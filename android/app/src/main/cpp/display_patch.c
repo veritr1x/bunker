@@ -79,6 +79,7 @@
 #include "title_now.h"
 #include "battle_mods.h"
 #include "camera_edge.h"
+#include "menu_fixes.h"
 #include "roulette_ads.h"
 #include "text_buffer.h"
 #include "game_region.h"
@@ -447,6 +448,8 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "World map: unsupported game binary; with the Original calendar, opening the map can hang");
     if (camera_edge_fix(base, write_word))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Story rooms: unsupported game binary; on very wide screens the camera stops short of the room's edge");
+    if (menu_fixes_apply(base, write_word))
+        __android_log_print(ANDROID_LOG_WARN, "Bunker", "Menus: unsupported game binary; the enhancement EXP preview, the Friends list and the Hidden Stories list keep the game's own behaviour");
     if (guerrilla_unlock_button(base, hook))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Guerrilla quests: unsupported game binary; Force Unlock shows before it exists");
     const char *scale = render_scale_init(upscale);  // before egl_sync_fix, whose lookups it joins

@@ -147,6 +147,21 @@ class OriginalApks(unittest.TestCase):
                 self.assertEqual((decoded / game_patch.LIB).read_bytes(), expected_lib)
                 self.assertEqual((decoded / game_patch.METADATA).read_bytes(), expected_metadata)
 
+    def test_menu_fixes_guard_the_global_binary(self):
+        # menu_fixes.c leaves the Japanese game alone: its sites are checked against the Global library only.
+        source = (ROOT / "android/app/src/main/cpp/menu_fixes.c").read_text()
+        sites = re.findall(r"\{(0x[0-9A-F]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", source)
+        self.assertEqual(len(sites), 7)
+        self.assertIn("if (bunker_game_japanese) return 0;", source)
+        for region, path in self.apks():
+            if region != "global":
+                continue
+            with zipfile.ZipFile(path) as apk:
+                lib = apk.read(game_patch.LIB)
+            for a, word, _ in sites:
+                offset = game_patch.elf_offset(lib, int(a, 16), 4)
+                self.assertEqual(struct.unpack_from("<I", lib, offset)[0], int(word, 16), a)
+
     def test_runtime_patch_guards_match_both_original_binaries(self):
         cpp = ROOT / "android/app/src/main/cpp"
         header = (cpp / "game_region.h").read_text()
