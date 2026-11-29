@@ -1,4 +1,7 @@
-"""Literal substring search over the desktop Archive's immutable text index."""
+"""Literal substring search over the Archive's immutable text index.
+
+The index needs SQLite's FTS5 module. Android's Python is built without it: there the index is left out and
+searches scan the text as they did before."""
 
 import json
 import sqlite3
@@ -14,7 +17,18 @@ def _bigrams(data):
     return " ".join(data[i:i + 2].hex() for i in range(len(data) - 1))
 
 
+def _has_fts5(db):
+    try:
+        db.execute("CREATE VIRTUAL TABLE temp.fts5_probe USING fts5(x)")
+    except sqlite3.OperationalError:
+        return False
+    db.execute("DROP TABLE temp.fts5_probe")
+    return True
+
+
 def build_search_index(db):
+    if not _has_fts5(db):
+        return
     # Positional bigrams support literal substrings as short as two characters.
     # Hex tokens also index spaces, punctuation and every UTF-8 byte unchanged.
     for table, column, where in (("line", "text", ""), ("text", "value", "WHERE " + _RECORD_KEYS)):
@@ -53,6 +67,8 @@ def find_rows(db, query, limit):
     # Every indexed row carries "all" for patterns truncated to zero or one byte.
     phrase = '"' + (_bigrams(prefix) or "all") + '"'
     like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'line_search'").fetchone():
+        return _scan_rows(db, like, limit)
     params = (phrase, like, limit)
     lines = db.execute(
         "SELECT scene.id, scene.area, scene.kind, scene.season, scene.chapter, scene.name, line.text, story_group.title "
@@ -62,4 +78,16 @@ def find_rows(db, query, limit):
     records = db.execute(
         "SELECT key, value FROM text_search JOIN text ON text.rowid = text_search.rowid "
         "WHERE text_search MATCH ? AND value LIKE ? ESCAPE '\\' ORDER BY text_search.rowid LIMIT ?", params).fetchall()
+    return lines, records
+
+
+def _scan_rows(db, like, limit):
+    """The same rows without the index (no FTS5 in this SQLite)."""
+    lines = db.execute(
+        "SELECT scene.id, scene.area, scene.kind, scene.season, scene.chapter, scene.name, line.text, story_group.title "
+        "FROM line JOIN scene ON scene.id = line.scene LEFT JOIN story_group ON story_group.kind = scene.kind "
+        "AND story_group.grp = scene.grp WHERE line.text LIKE ? ESCAPE '\\' ORDER BY line.rowid LIMIT ?", (like, limit)).fetchall()
+    records = db.execute(
+        f"SELECT key, value FROM text WHERE {_RECORD_KEYS} AND value LIKE ? ESCAPE '\\' ORDER BY text.rowid LIMIT ?",
+        (like, limit)).fetchall()
     return lines, records
