@@ -172,12 +172,15 @@ def notice_bundle(source, folder, part_size=NOTICE_PART_SIZE):
     folder.mkdir(parents=True, exist_ok=True)
     size = source.stat().st_size
     parts = []
+    digest = hashlib.sha256()
     with source.open("rb") as stream:
         while chunk := stream.read(part_size):
             name = "notices.zip" if size <= part_size else f"notices.zip.{len(parts) + 1:03d}"
             (folder / name).write_bytes(chunk)
+            digest.update(chunk)
             parts.append(name)
-    (folder / "notices.json").write_text(json.dumps({"parts": parts, "size": size}))
+    # The Linux launcher's update checks the pack it puts together against this digest.
+    (folder / "notices.json").write_text(json.dumps({"parts": parts, "size": size, "sha256": digest.hexdigest()}))
 
 
 def main():

@@ -32,6 +32,5 @@ if [[ ! -d "$runtime" ]]; then
     rm -rf -- "$temp"
     trap - EXIT
 fi
-export PATH="$runtime/python/bin:$PATH" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
-unset PYTHONHOME PYTHONPATH
-exec "$runtime/python/bin/python3" "$runtime/tools/web_launch.py" "$@"
+# The launcher starts Lunar Tear, Bunker and the game, as on Windows.
+exec "$runtime/launcher" "$@"

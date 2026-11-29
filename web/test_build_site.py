@@ -1,4 +1,6 @@
 import ast
+import shutil
+import subprocess
 import hashlib
 import unittest
 import json
@@ -113,6 +115,7 @@ class SiteFilesTest(unittest.TestCase):
                 self.assertTrue(all(len(chunk) <= limit for chunk in chunks))
                 self.assertEqual(b"".join(chunks), source.read_bytes())
                 self.assertEqual(manifest["size"], source.stat().st_size)
+                self.assertEqual(manifest["sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
                 if limit == source.stat().st_size:
                     self.assertEqual(manifest["parts"], ["notices.zip"])
 
@@ -282,6 +285,22 @@ class AppIdentityTest(unittest.TestCase):
         self.assertIn('"app_identity.js"', (HERE / "build_site.py").read_text())
         page = (HERE / "index.html").read_text()
         self.assertLess(page.index('<script src="app_identity.js"></script>'), page.index('<script src="app.js"></script>'))
+
+    def test_linux_play_script_starts_the_launcher(self):
+        script = (HERE / "linux-play.sh").read_text()
+        # The launcher's update fills in the same three marks and checks the same lines.
+        for mark in ("@ASSET@", "@VERSION@", "@SHA256@"):
+            self.assertEqual(script.count(mark), 1)
+        self.assertTrue(script.startswith("#!/usr/bin/env bash\n"))
+        self.assertTrue(script.rstrip().endswith('exec "$runtime/launcher" "$@"'))
+        self.assertNotIn("web_launch.py", script)
+        if shutil.which("bash"):
+            subprocess.run(["bash", "-n", HERE / "linux-play.sh"], check=True)
+
+    def test_linux_download_keeps_the_original_master(self):
+        worker = (HERE / "linux-worker.js").read_text()
+        self.assertIn('["original-master.bin.e", data.master, 0o644]', worker)
+        self.assertIn('["20240404193219.bin.e", master, 0o644]', worker)
 
 
 if __name__ == "__main__":

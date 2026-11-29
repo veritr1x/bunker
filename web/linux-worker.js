@@ -49,7 +49,8 @@ self.onmessage = async ({ data }) => {
     for (const [name, file, mode] of [
       ["Play.sh", new Blob([script]), 0o755], ["game.apk", data.game, 0o644],
       ["global-metadata.dat", metadata, 0o644], ["20240404193219.bin.e", master, 0o644],
-      ["notices.zip", noticePack, 0o644]
+      // The Content Patcher starts from the original, and an update patches it again.
+      ["original-master.bin.e", data.master, 0o644], ["notices.zip", noticePack, 0o644]
     ]) {
       tar.push(header(name, file.size, mode), file, new Uint8Array((512 - file.size % 512) % 512));
     }
