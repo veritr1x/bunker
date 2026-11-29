@@ -4,6 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.12.28 (2026-11-29)
+
+- Linux builds from the web builder now open the **Bunker** in the game with Ctrl+B, as on Windows, with Pod Programs, the Archive and Options. This needs reincomp 0.4.0, which the builder uses once it is published. [83b8f16f]
+- The Linux download now includes your original master data beside the patched one (about 8 MB more), so the Content Patcher works on Linux and **Update and restart** can update a Linux install in place. Linux installs made before this release still update by building again in the web builder. [83b8f16f]
+
 ## 1.12.27 (2026-11-26)
 
 - Original calendar: **Daily Quests** are in Subquests from a loop's first week. They were missing for the first 11 weeks (until the calendar reached 13 October 2021), because the game data of those weeks dated them in a way the calendar took for a placeholder. A calendar in use rebuilds its game data on the next start; there is no need to restart the calendar. [65406d28]
