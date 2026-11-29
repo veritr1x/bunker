@@ -4,6 +4,23 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.12.29 (2026-11-30)
+
+Android and iOS get the game-rule fixes and speed work that the Windows and Linux builds had since reincomp 0.5.0.
+
+- Shop: restoring stamina or arena plays with gems charges the price the game shows. [01376923]
+- Costume skills, costume Awakening and character Exalt check the whole purchase before anything is spent. [01376923]
+- Memoirs: auto-sale follows the sub numbers you chose, a boosted sale reports its real quantity, and enhancing to a milestone strengthens the abilities a memoir already has. [01376923]
+- Arena: your profile rank matches the leaderboard when points are tied, and battle history keeps the opponent's force and costumes. [01376923]
+- Decks keep each character's saved force when you rearrange a deck or copy a loadout. [01376923]
+- Quests: a result is refused when its save fails instead of being lost quietly. Replays from the World Map keep your selected party and map position, and the field checkpoint after a story battle is kept. [01376923]
+- Events: a login stamp is saved with its gift, so the same day's reward is not paid twice. Event achievements check the difficulty you played and, for City of Discontent and A Distant Peak, the event and quest. Progress not yet paid is checked again; rewards already collected stay. [01376923]
+- Mods › **Hard enemies** keeps the original enemy stats in main-story fights where the game gives you the party, such as Dimos's battle in Chapter 3-1. An install with the multiplier on rebuilds its game data once on the next start. [01376923]
+- Pod Programs: the item, costume, weapon and memoir editors show the new counts after a change without reloading, Upgrade Manager counts come from one reading of the save, the Gift list loads in batches, and a backup appears in the list only once it is complete. [01376923]
+- Pod Programs: fixed Calendar search and jumping with an imported original, Story Jump results that could belong to another quest, and Summon rates restoring its defaults from an incomplete form. Players you saved can be chosen before their next sign-in. [01376923]
+- The Archive, the Calendar page, Deck Builder and the game's menus read less on each visit: unchanged data is reused, Records and Schedule load a tab at a time, and menu badges no longer re-read the whole save. Archive search uses an index where the device's SQLite has FTS5; Android's does not and keeps the previous search. [01376923] [3712dbb3]
+- Android, Global game: the enhancement screen's EXP preview counts from the level the item will reach, the Friends list refreshes after you add a recommended player, and Hidden Stories opens a season at its first row. Not in the Japanese game or on iOS yet. [a58396b9]
+
 ## 1.12.28 (2026-11-29)
 
 - Linux builds from the web builder now open the **Bunker** in the game with Ctrl+B, as on Windows, with Pod Programs, the Archive and Options. This needs reincomp 0.4.0, which the builder uses once it is published. [83b8f16f]

@@ -1,5 +1,48 @@
 # Validation
 
+## The desktop builds' server and Pod Programs changes on Android and iOS — 2026-11-30
+
+- What moved: reincomp 0.5.0 applied 88 patches to Bunker 1.12.28's server and
+  Pod Programs at build time. They are now Bunker's own source (overlays,
+  five `lunar-tear-zzzzzzzzzzz-*` patches, one `lunar-base` patch), with their
+  Go tests. Left out as desktop-only: the Windows resource import, the desktop
+  consumable names, Licenses and Contact pages, the resource index, the notice
+  pack path and Notices compression. A prepare from the new sources gave the
+  same tree, byte for byte, as the patches applied by hand.
+- Host tests: `scripts/unit_tests.sh` passes. `go vet` is clean and `go test
+  ./...` passes except three tests that fail the same way without the change
+  on this Mac (port 3000 in use by another program; one test needs patched
+  game data).
+- Host crawl with a real save and game files: every Pod Programs page that
+  needs no form input (36 routes) under Python 3.11 and 3.13, and 106 Archive
+  pages of 37 kinds plus three searches under Python 3.13 after building the
+  index from the game files. No server errors.
+- Android 16 emulator (bunker_api36), installed over 1.12.28 with its save:
+  the update start, login, and the field. Restore Stamina showed 100 gems and
+  took 100 (free gems 208,601 to 208,501). Record: City of Discontent quest 1
+  started, cleared and paid its rewards and missions (`FinishEventQuest OK`).
+  Pod Programs: Content patcher with the calendar on, Save data, Display,
+  Language, Summon rates, Mods, Gift, Deck Builder (its pieces prepared), the
+  player list and a player's page. Archive: Home, Story, Records, Characters,
+  Music, Schedule and a search.
+- Found there and fixed: the Archive did not build ("no such module: fts5").
+  Android's Python ships SQLite 3.50.4 without FTS5. The search index is now
+  optional (`test_archive_search`).
+- Android menu fixes (`menu_fixes.c`): the seven original instructions match
+  the Global game library and the module applied without its warning. The
+  three screens themselves were not opened.
+- iOS: `ios/tools/simulator_smoke.sh` passes with the new server. iPhone 18
+  Pro Max, installed over 1.12.25 with its save: the server started, the game
+  logged in and reached the field. Launcher: Archive ready. Archive: Home, a
+  search (60 story lines for "mama"), Records and Schedule. Pod Programs:
+  Content patcher, Save data (its backup before the update listed), Mods,
+  Gift, Deck Builder (its pieces prepared), the player list and the player's
+  page. No quest was played and no purchase made on the phone.
+- Not checked: the Japanese Android game, the Hard enemies
+  rebuild of an install that had the multiplier on, memoir, Arena, Exalt and
+  Awakening changes in the game (their Go tests pass), and the player editors'
+  grant and upgrade actions on a device.
+
 ## Daily quests from a loop's first week — 2026-11-26
 
 - The weekly masters from launch: chapters 1-6 and 8 dated 2020-05-06 to 9999
