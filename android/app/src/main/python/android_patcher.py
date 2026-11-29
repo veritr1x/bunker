@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from web import config
 import android_runtime as runtime
+import pod_file_cache
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
@@ -287,11 +288,6 @@ def new_day():
 
 @router.get("/patcher")
 def view(request: Request, message: str = "", error: str = ""):
-    current = t("pods.patcher.imported")
-    metadata = active_label()
-    if isinstance(metadata, dict) and isinstance(metadata.get("label"), str) and metadata["label"]:
-        if metadata.get("sha256") == runtime.fingerprint(config.find_master_data_bin()):
-            current = shown_label(metadata["label"])
     import android_calendar as calendar
     state = calendar.read_state()
     schedule = start = None
@@ -312,6 +308,12 @@ def view(request: Request, message: str = "", error: str = ""):
         schedule = calendar.context(state)
         current = calendar.label(state)
     else:
+        current = t("pods.patcher.imported")
+        metadata = active_label()
+        if isinstance(metadata, dict) and isinstance(metadata.get("label"), str) and metadata["label"]:
+            digest = pod_file_cache.read(config.find_master_data_bin(), pod_file_cache.sha256)
+            if digest is not None and metadata.get("sha256") == digest.hex():
+                current = shown_label(metadata["label"])
         start = calendar.start_preview()
     return templates.TemplateResponse(request, "patcher.html", {"active": "patcher", "current": current,
         "presets": [(key, preset_label(key)) for key, _ in PRESETS], "splits": [(key, preset_label(key)) for key, _ in SPLITS],
@@ -412,6 +414,8 @@ def import_origin(source: UploadFile = File(...)):
         validate_master(candidate)
         origin = folder() / "origin.bin.e"
         if origin.exists():
+            if origin.read_bytes() == data:
+                return redirect(message=t("pods.patcher.original_updated"))
             shutil.copyfile(origin, folder() / "origin.previous.bin.e")
         os.replace(candidate, origin)
         return redirect(message=t("pods.patcher.original_updated"))

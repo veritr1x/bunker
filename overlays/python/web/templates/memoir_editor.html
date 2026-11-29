@@ -9,7 +9,7 @@
 
 <h1 class="bracket-header" data-side>{{ t("pods.memoirs.heading") }}{{ info(t("pods.memoirs.heading_info")) }}</h1>
 
-<p data-side>{{ t("pods.memoirs.owned", n=number(owned_count), cap=number(inventory_cap)) }}</p>
+<p data-side id="memoir-owned">{{ inventory.owned }}</p>
 
 <div id="ajax-banner" class="banner ajax-hidden" role="status" aria-live="polite"></div>
 
@@ -49,10 +49,10 @@
 <div class="panel grant-list">
   <div class="grant-form upgrade">
     <span class="grant-name">{{ t("pods.memoirs.upgrade_all") }}</span>
-    <span class="grant-id">{{ t_count("pods.memoirs.owned_memoirs", owned_count) }}{{ info(t("pods.memoirs.upgrade_all_info")) }}</span>
+    <span class="grant-id"><span id="memoir-upgrade-count">{{ inventory.upgrade }}</span>{{ info(t("pods.memoirs.upgrade_all_info")) }}</span>
     <span class="grant-current">&mdash;</span>
     <button type="button" id="upgrade-all-btn" class="grant-chosen-btn"
-            {% if owned_count == 0 %}disabled{% endif %}>{{ t("pods.player.run") }}</button>
+            {% if not inventory.options %}disabled{% endif %}>{{ t("pods.player.run") }}</button>
   </div>
 </div>
 
@@ -60,22 +60,19 @@
 <h2 class="bracket-header costume-group-header" data-toc>{{ t("pods.memoirs.fix_slots") }}{{ info(t("pods.memoirs.x10_info")) }}</h2>
 
 <div class="panel" style="padding:12px">
-  {% if owned_for_picker %}
-  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-    <label for="memoir-picker" style="font-size:var(--fs-label);color:var(--fg-mid);letter-spacing:0.15em;text-transform:uppercase">{{ t("pods.memoirs.memoir") }}</label>
-    <select id="memoir-picker" style="flex:1;min-width:min(340px,100%)">
-      {% for m in owned_for_picker %}
-      <option value="{{ m.uuid }}">
-        {% if m.set_name %}[{{ m.set_name }}] {% endif %}{{ m.memoir_name }} &middot; {{ t("pods.memoirs.level_short", level=m.level) }} &middot; #{{ m.uuid[:8] }}
-      </option>
-      {% endfor %}
-    </select>
-    <button type="button" id="fix-slots-btn" class="grant-chosen-btn">{{ t("pods.memoirs.rewrite_slots") }}</button>
+  <div id="memoir-controls" {% if not inventory.options %}hidden{% endif %}>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <label for="memoir-picker" style="font-size:var(--fs-label);color:var(--fg-mid);letter-spacing:0.15em;text-transform:uppercase">{{ t("pods.memoirs.memoir") }}</label>
+      <select id="memoir-picker" style="flex:1;min-width:min(340px,100%)">
+        {% for m in inventory.options %}
+        <option value="{{ m.uuid }}">{{ m.label }}</option>
+        {% endfor %}
+      </select>
+      <button type="button" id="fix-slots-btn" class="grant-chosen-btn">{{ t("pods.memoirs.rewrite_slots") }}</button>
+    </div>
+    <div id="fix-slots-editor" style="display:flex;flex-direction:column;gap:6px"></div>
   </div>
-  <div id="fix-slots-editor" style="display:flex;flex-direction:column;gap:6px"></div>
-  {% else %}
-  <p style="margin:0;color:var(--fg-mid);font-size:var(--fs-label);letter-spacing:0.1em">{{ t("pods.memoirs.none_yet") }}</p>
-  {% endif %}
+  <p id="memoir-empty" {% if inventory.options %}hidden{% endif %} style="margin:0;color:var(--fg-mid);font-size:var(--fs-label);letter-spacing:0.1em">{{ t("pods.memoirs.none_yet") }}</p>
 </div>
 
 <script>
@@ -262,6 +259,43 @@
   const initialOption = document.querySelector("#set-picker option");
   if (initialOption) renderSet(parseInt(initialOption.value, 10));
 
+  let inventoryRequest = 0;
+  async function refreshInventory(message) {
+    const request = ++inventoryRequest;
+    showBanner(message, "success");
+    try {
+      const response = await fetch("/users/" + userId + "/memoirs/inventory", {cache: "no-store"});
+      if (!response.ok) throw new Error(response.statusText);
+      const inventory = await response.json();
+      if (request !== inventoryRequest) return;
+
+      const picker = document.getElementById("memoir-picker");
+      const selected = picker.selectedOptions[0];
+      const existing = new Map(Array.from(picker.options, option => [option.value, option]));
+      let next = picker.firstElementChild;
+      for (const {uuid, label} of inventory.options) {
+        const option = existing.get(uuid) || new Option(label, uuid);
+        if (option.text !== label) option.text = label;
+        if (option === next) next = next.nextElementSibling;
+        else picker.insertBefore(option, next);
+        existing.delete(uuid);
+      }
+      for (const removed of existing.values()) removed.remove();
+      if (selected && selected.isConnected) selected.selected = true;
+      const empty = inventory.options.length === 0;
+      document.getElementById("memoir-controls").hidden = empty;
+      document.getElementById("memoir-empty").hidden = !empty;
+      document.getElementById("memoir-owned").textContent = inventory.owned;
+      document.getElementById("memoir-upgrade-count").textContent = inventory.upgrade;
+      const upgrade = document.getElementById("upgrade-all-btn");
+      if (upgrade.dataset.busy !== "1") upgrade.disabled = empty;
+    } catch (err) {
+      if (request === inventoryRequest) {
+        showBanner(message + " · " + fmt(MSG.network_error, {error: err.message}), "error");
+      }
+    }
+  }
+
   // ----- Grant set ----------------------------------------------------
   document.getElementById("grant-set-btn").addEventListener("click", async () => {
     const btn = document.getElementById("grant-set-btn");
@@ -282,7 +316,7 @@
       });
       const json = await res.json();
       if (!json.ok) { showBanner(json.error || MSG.failed, "error"); return; }
-      showBanner(fmt(plural(MSG.granted, json.applied), {name: setName, n: json.applied}), "success");
+      await refreshInventory(fmt(plural(MSG.granted, json.applied), {name: setName, n: json.applied}));
     } catch (err) {
       showBanner(fmt(MSG.network_error, {error: err.message}), "error");
     } finally {
@@ -304,7 +338,7 @@
         const res = await fetch("/users/" + userId + "/memoirs/upgrade_all", {method: "POST"});
         const json = await res.json();
         if (!json.ok) { showBanner(json.error || MSG.failed, "error"); return; }
-        showBanner(fmt(plural(MSG.upgraded, json.applied), {n: json.applied}), "success");
+        await refreshInventory(fmt(plural(MSG.upgraded, json.applied), {n: json.applied}));
       } catch (err) {
         showBanner(fmt(MSG.network_error, {error: err.message}), "error");
       } finally {

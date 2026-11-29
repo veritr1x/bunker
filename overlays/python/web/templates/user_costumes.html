@@ -63,7 +63,7 @@
   <label for="search-costumes" class="search-label">{{ t("pods.player.filter") }}</label>
   <input type="text" id="search-costumes" class="costume-search"
          placeholder="{{ t("pods.player.filter_placeholder") }}">
-  <span class="tab-stats">{{ t("pods.player.owned_count", owned=number(total_owned), total=number(total_count)) }}</span>
+  <span class="tab-stats"><span data-catalog-count>{{ t("pods.player.owned_count", owned=number(total_owned), total=number(total_count)) }}</span></span>
   <button type="button" class="grant-chosen-btn" id="grant-chosen-btn">{{ t("pods.player.grant_chosen") }}</button>
   <button type="button" class="grant-chosen-btn" id="update-karma-btn"
           {% if unlocked_karma_costume_count == 0 %}disabled{% endif %}>
@@ -85,9 +85,11 @@
   <span class="group-stats">{{ group.owned_count }}/{{ group.total_count }}</span>
 </h2>
 <div class="panel grant-list costume-list" data-group="{{ group.key }}">
-  {% for row in group.rows %}
-    {{ costume_row(row) }}
-  {% endfor %}
+  <div class="grant-rows">
+    {% for row in group.rows %}
+      {{ costume_row(row) }}
+    {% endfor %}
+  </div>
 </div>
 {% endfor %}
 
@@ -135,8 +137,9 @@
       }
       const currentOdds = (CURRENT_KARMA[cid] || {})[slot];
       const slotUnlocked = currentOdds !== undefined;
+      const choices = slotUnlocked ? pool : [];
       let selectedValue = "";
-      pool.forEach(entry => {
+      choices.forEach(entry => {
         if (entry.odds_number === currentOdds) {
           selectedValue = entry.value;
         }
@@ -155,7 +158,7 @@
       const opts = [
         `<option value=""${selectedValue ? "" : " selected"}>${placeholderLabel}</option>`,
       ];
-      pool.forEach(entry => {
+      choices.forEach(entry => {
         const isSel = entry.value === selectedValue;
         opts.push(
           `<option value="${entry.value}"${isSel ? " selected" : ""}>` +
@@ -184,17 +187,6 @@
   }
   hydrateKarmaSelects();
 
-  const searchInput = document.getElementById("search-costumes");
-  searchInput.addEventListener("input", () => {
-    const q = searchInput.value.trim().toLowerCase();
-    document.querySelectorAll(".grant-form.costume").forEach(row => {
-      const name = row.dataset.name || "";
-      const id = row.dataset.id || "";
-      const match = !q || name.includes(q) || id.includes(q);
-      row.style.display = match ? "" : "none";
-    });
-  });
-
   // ---------------- AJAX banner ----------------
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
@@ -205,29 +197,7 @@
     bannerTimer = setTimeout(() => bannerEl.classList.add("ajax-hidden"), 6000);
   }
 
-  // ---------------- Mark a row as just-granted ----------------
-  function markGranted(form) {
-    if (!form) return;
-    const display = form.querySelector("[data-current]");
-    if (display) {
-      display.innerHTML = '<span class="status-pill online"></span>';
-      display.firstChild.textContent = MSG.owned;
-    }
-    form.querySelectorAll("[data-amount], button[type=submit]").forEach(el => el.disabled = true);
-    form.classList.add("grant-success", "owned");
-  }
-
-  function applyResults(results) {
-    let n = 0;
-    results.forEach(r => {
-      const form = document.querySelector(`form[data-grant][data-id="${r.costume_id}"]`);
-      if (form) {
-        markGranted(form);
-        n++;
-      }
-    });
-    return n;
-  }
+  {% with result_key="costume_id" %}{% include "_gear_grants.js" %}{% endwith %}
 
   // ---------------- Single-row grant ----------------
   document.addEventListener("submit", async e => {
@@ -363,7 +333,6 @@
 
     btn.dataset.busy = "1";
     btn.disabled = true;
-    const original = btn.textContent;
     btn.textContent = MSG.working;
     try {
       const res = await fetch(`/users/${userId}/edit/costumes/grant_all_missing`, {method: "POST"});
@@ -378,8 +347,7 @@
       showBanner(fmt(MSG.network_error, {error: err.message}), "error");
     } finally {
       btn.dataset.busy = "0";
-      btn.disabled = false;
-      btn.textContent = original;
+      refreshGrantCounts();
     }
   });
 })();

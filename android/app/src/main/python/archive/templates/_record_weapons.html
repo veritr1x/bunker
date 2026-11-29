@@ -1,0 +1,10 @@
+  {% for asset, name, count, stories, art, has_model in weapons %}
+  <details class="panel fold" data-name="{{ name|lower }} {{ asset }}">
+    <summary>{{ name }} · {{ count }}</summary>
+    <div class="weapon">
+      {% if images and art %}<a class="art weapon-art" href="{{ img("full", art) }}"><img src="{{ img("view", art) }}" alt="{{ name }}" loading="lazy"></a>{% endif %}
+      {% if has_model %}<a class="button" href="/viewer/{{ asset }}">{{ model_label }}</a>{% endif %}
+    </div>
+    {% for title, text in stories %}<article class="record"><h3>{{ title }}</h3><p>{{ text|safe }}</p></article>{% endfor %}
+  </details>
+  {% endfor %}

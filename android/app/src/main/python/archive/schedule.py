@@ -136,6 +136,26 @@ class Stored:
             raise AttributeError(tab)
         return lambda: resolve(self.tabs[tab])
 
+    def listing(self, tab: str) -> list[dict]:
+        """Translate the fields the tab displays. A shop's inventory, a summon's shops
+        and an event's quest list are translated when their detail pages open."""
+        def entry(item):
+            summary = item.copy()
+            if tab == "shops":
+                summary["item_count"] = len(summary.pop("items", ()))
+            elif tab == "events":
+                summary.pop("levels", None)
+                summary["season_count"] = len(summary.pop("seasons", None) or ())
+            else:
+                summary.pop("shops", None)
+                summary.pop("medal", None)
+            return summary
+
+        groups = self.tabs[tab]
+        if tab in ("shops", "events", "summons"):
+            groups = [{**g, "items": [entry(item) for item in g["items"]]} for g in groups]
+        return resolve(groups)
+
     def find(self, tab: str, ident: int) -> dict | None:
         return resolve(next((i for g in self.tabs[tab] for i in g["items"] if i["id"] == ident), None))
 

@@ -345,6 +345,17 @@ a:hover { background: var(--accent); color: var(--bg-cream); border-bottom-color
   max-height: 600px;
   overflow-y: auto;
 }
+@media screen {
+  .item-grant-list { container-type: inline-size; }
+  @container (min-width: 62em) {
+    /* The wide editor uses single-line controls. Reserve their 44px height
+       while the browser skips the contents of offscreen inventory rows. */
+    .item-grant-list > .grant-form {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 44px;
+    }
+  }
+}
 .grant-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 90px 130px 130px 90px;
@@ -452,6 +463,9 @@ a:hover { background: var(--accent); color: var(--bg-cream); border-bottom-color
 .banner.ajax-hidden { display: none; }
 
 /* Costume editor: rarity badges and row layout */
+@media screen {
+  .grant-rows > .gear-measured { content-visibility: auto; }
+}
 .grant-form.costume {
   grid-template-columns: 70px minmax(0, 1fr) 110px 110px 80px 90px;
 }

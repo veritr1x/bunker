@@ -1,0 +1,13 @@
+diff --git a/server/internal/missions/engine.go b/server/internal/missions/engine.go
+--- a/server/internal/missions/engine.go
++++ b/server/internal/missions/engine.go
+@@ -550,6 +550,9 @@
+ 		if playedAny(r.NoTutorials, u.Tutorials) {
+ 			return 0
+ 		}
++		if _, corrected := eventQuestFilters[r.Condition]; corrected {
++			return cat.earnedEventClears(u, r.Quest)
++		}
+ 		var n int64
+ 		for id, q := range u.Quests {
+ 			if q.ClearCount > 0 && cat.QuestMatches(r.Quest, id) {

@@ -1,0 +1,74 @@
+{% if tab == "timeline" %}
+  {% for m in groups %}
+  <details class="panel fold"{% if loop.first %} open{% endif %}>
+    <summary>{{ m.label }}&nbsp;<span class="note">· {{ m["items"]|length }}</span></summary>
+    {% for e in m["items"] %}
+    <a class="sched-row" href="{{ e.link }}"><span class="kind">{{ e.kind }}</span><strong>{{ e.title }}</strong><span class="note">{{ e.label }}</span></a>
+    {% endfor %}
+  </details>
+  {% endfor %}
+{% elif tab in ("summons", "banners") %}
+  {% for m in groups %}
+  <details class="panel fold"{% if loop.first %} open{% endif %}>
+    <summary>{{ m.label }}&nbsp;<span class="note">· {{ m["items"]|length }}</span></summary>
+    <div class="cards wide">
+    {% for s in m["items"] %}
+      {# A home banner links to its summon (domain 1) or shop (2). #}
+      {% set link = "/schedule/summon/" ~ s.id if tab == "summons" else ("/schedule/summon/" ~ s.target if s.domain == 1 else ("/schedule/shop/" ~ s.target if s.domain == 2 else "")) %}
+      {% if link %}<a class="card" id="{{ "summon" if tab == "summons" else "banner" }}-{{ s.id }}" href="{{ link }}">{% else %}<div class="card" id="banner-{{ s.id }}">{% endif %}
+        <span class="art promo">{% if images and s.art %}<img src="{{ img("thumb", s.art) }}" alt="" loading="lazy">{% endif %}</span>
+        {% if tab == "summons" %}
+        <strong>{{ s.title }}</strong>
+        <span class="note">{% for r in s.runs if r.ran or not s.ran %}{{ r.label }}{% if not loop.last %} · {% endif %}{% endfor %}{% if s.exchange %} · {{ t("archive.schedule.exchange_dates") }}{% endif %}{% if (not s.runs or not s.runs[0].ran) and not s.english %} · {{ t("archive.schedule.no_english_art") }}{% endif %}</span>
+        {% else %}
+        <strong>{{ s.kind }}{% if s.name %}: {{ s.name }}{% endif %}</strong>
+        <span class="note">{{ s.when.label }}{% if not s.name %} · {{ s.target }}{% endif %}{% if s.also %} · {{ t("archive.schedule.dated_elsewhere") }}{% elif not s.when.ran and not s.art %} · {{ t("archive.schedule.no_english_art") }}{% endif %}</span>
+        {% endif %}
+      {% if link %}</a>{% else %}</div>{% endif %}
+    {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+{% elif tab == "events" %}
+  {% for k in groups %}
+  <details class="panel fold"{% if loop.first %} open{% endif %}>
+    <summary>{{ k.label }}&nbsp;<span class="note">· {{ k["items"]|length }}</span></summary>
+    <div class="cards wide">
+    {% for e in k["items"] %}
+      <a class="card" id="event-{{ e.id }}" href="/schedule/event/{{ e.id }}">
+        <span class="art promo">{% if images and e.art %}<img src="{{ img("thumb", e.art) }}" alt="" loading="lazy">{% endif %}</span>
+        <strong>{{ e.title }}</strong>
+        <span class="note">{{ e.when.label }}{% if e.season_count %} · {{ t_count("archive.schedule.season_count", e.season_count) }}{% endif %}</span>
+      </a>
+    {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+{% elif tab == "shops" %}
+  {% for m in groups %}
+  <details class="panel fold"{% if loop.first %} open{% endif %}>
+    <summary>{{ m.label }}&nbsp;<span class="note">· {{ m["items"]|length }}</span></summary>
+    {% for s in m["items"] %}
+    <a class="sched-row" id="shop-{{ s.id }}" href="/schedule/shop/{{ s.id }}"><span class="kind">{{ s.kind }}</span><strong>{{ s.name }}</strong><span class="note">{{ s.when.label }} · {{ t_count("archive.schedule.item_count", s.item_count) }}</span></a>
+    {% endfor %}
+  </details>
+  {% endfor %}
+{% else %}
+  {% for s in groups %}
+  <details class="panel fold" id="{{ s.key }}">
+    <summary>{{ s.label }}&nbsp;<span class="note">· {{ s["items"]|length }}</span></summary>
+    {% for i in s["items"] %}
+    <div class="sched-row{% if i.art %} with-art{% endif %}">
+      {% if images and i.art %}<span class="art promo small"><img src="{{ img("thumb", i.art) }}" alt="" loading="lazy"></span>{% endif %}
+      <strong>{{ i.title }}</strong><span class="note">{{ i.when.label }}</span>
+    </div>
+    {% endfor %}
+    {% if s.hidden %}<p class="note">{{ t("archive.schedule.more_undated", n=s.hidden) }}</p>{% endif %}
+  </details>
+  {% endfor %}
+  <script>
+  // Arriving from the timeline: open the section it points to.
+  const target = location.hash && document.getElementById(location.hash.slice(1));
+  if (target) target.open = true;
+  </script>
+{% endif %}

@@ -170,7 +170,7 @@ func Current() *Catalog {
 	if c, ok := cache[cats]; ok {
 		return c
 	}
-	c, err := load()
+	c, err := loadCatalog(cats.Quest)
 	if err != nil {
 		log.Printf("[missions] load: %v", err)
 		return nil
@@ -188,7 +188,7 @@ func read[T any](key string) []T {
 	return rows
 }
 
-func load() (*Catalog, error) {
+func loadCatalog(quests *masterdata.QuestCatalog) (*Catalog, error) {
 	rules, err := loadRules()
 	if err != nil {
 		return nil, err
@@ -219,7 +219,7 @@ func load() (*Catalog, error) {
 		places:        map[int32][]questPlace{},
 		chapterChars:  map[int32][]int32{},
 		costumeChar:   map[int32]int32{},
-		questBosses:   map[int32]int64{},
+		questBosses:   quests.BossCountByQuestId,
 		reportItems:   map[int32]bool{},
 		shopGroups:    map[int32]int32{},
 		exploreGroups: map[int32]int32{},
@@ -258,7 +258,7 @@ func load() (*Catalog, error) {
 	for _, r := range read[masterdata.EntityMMissionPassRewardGroup]("m_mission_pass_reward_group") {
 		c.PassRewards[r.MissionPassRewardGroupId] = append(c.PassRewards[r.MissionPassRewardGroupId], r)
 	}
-	for _, q := range read[masterdata.EntityMQuest]("m_quest") {
+	for _, q := range quests.QuestById {
 		c.QuestStamina[q.QuestId] = q.Stamina
 		c.QuestDailyMax[q.QuestId] = q.DailyClearableCount
 	}
@@ -300,7 +300,7 @@ func load() (*Catalog, error) {
 	for _, cc := range read[masterdata.EntityMEventQuestChapterCharacter]("m_event_quest_chapter_character") {
 		c.chapterChars[cc.EventQuestChapterId] = append(c.chapterChars[cc.EventQuestChapterId], cc.CharacterId)
 	}
-	for _, co := range read[masterdata.EntityMCostume]("m_costume") {
+	for _, co := range quests.CostumeById {
 		c.costumeChar[co.CostumeId] = co.CharacterId
 	}
 	limitCostume := map[int32]int32{}
@@ -312,7 +312,6 @@ func load() (*Catalog, error) {
 			c.chapterChars[r.EventQuestChapterId] = append(c.chapterChars[r.EventQuestChapterId], ch)
 		}
 	}
-	c.loadBosses()
 	for _, s := range read[masterdata.EntityMShop]("m_shop") {
 		c.shopGroups[s.ShopId] = s.ShopGroupType
 	}
@@ -357,59 +356,6 @@ func load() (*Catalog, error) {
 	return c, nil
 }
 
-// loadBosses counts the bosses (m_battle_npc_deck_character_type BattleEnemyType
-// BOSS) a quest's battles field: quest -> scenes -> battle group (one battle per
-// wave) -> enemy deck -> its three characters.
-func (c *Catalog) loadBosses() {
-	const enemyBoss = 2 // BattleEnemyType BOSS
-	type npcChar struct {
-		npc  int64
-		uuid string
-	}
-	boss := map[npcChar]bool{}
-	for _, t := range read[masterdata.EntityMBattleNpcDeckCharacterType]("m_battle_npc_deck_character_type") {
-		if t.BattleEnemyType == enemyBoss {
-			boss[npcChar{t.BattleNpcId, t.BattleNpcDeckCharacterUuid}] = true
-		}
-	}
-	type deckKey struct {
-		npc      int64
-		deckType int32
-		number   int32
-	}
-	deckBosses := map[deckKey]int64{}
-	for _, d := range read[masterdata.EntityMBattleNpcDeck]("m_battle_npc_deck") {
-		var n int64
-		for _, uuid := range []string{d.BattleNpcDeckCharacterUuid01, d.BattleNpcDeckCharacterUuid02, d.BattleNpcDeckCharacterUuid03} {
-			if uuid != "" && boss[npcChar{d.BattleNpcId, uuid}] {
-				n++
-			}
-		}
-		if n > 0 {
-			deckBosses[deckKey{d.BattleNpcId, d.DeckType, d.BattleNpcDeckNumber}] = n
-		}
-	}
-	battleBosses := map[int32]int64{}
-	for _, b := range read[masterdata.EntityMBattle]("m_battle") {
-		if n := deckBosses[deckKey{b.BattleNpcId, b.DeckType, b.BattleNpcDeckNumber}]; n > 0 {
-			battleBosses[b.BattleId] = n
-		}
-	}
-	groupBosses := map[int32]int64{}
-	for _, g := range read[masterdata.EntityMBattleGroup]("m_battle_group") {
-		groupBosses[g.BattleGroupId] += battleBosses[g.BattleId]
-	}
-	sceneBosses := map[int32]int64{}
-	for _, sb := range read[masterdata.EntityMQuestSceneBattle]("m_quest_scene_battle") {
-		sceneBosses[sb.QuestSceneId] += groupBosses[sb.BattleGroupId]
-	}
-	for _, sc := range read[masterdata.EntityMQuestScene]("m_quest_scene") {
-		if n := sceneBosses[sc.QuestSceneId]; n > 0 {
-			c.questBosses[sc.QuestId] += n
-		}
-	}
-}
-
 // rank is a sort order's place (1-based) among a sequence's sort orders.
 func rank[T any](seq []T, order int32, sortOrder func(T) int32) int32 {
 	n := int32(1)
@@ -447,7 +393,7 @@ func (c *Catalog) QuestMatches(f *QuestFilter, questId int32) bool {
 			ok := (f.Main && p.MainChapter != 0) ||
 				(f.Event && p.EventChapter != 0) ||
 				(p.EventChapter != 0 && contains(f.EventTypes, p.EventType)) ||
-				(p.EventChapter != 0 && contains(f.EventChapters, p.EventChapter)) ||
+				(p.EventChapter != 0 && matchesEventChapter(f.EventChapters, p.EventChapter)) ||
 				(p.MainChapter != 0 && contains(f.MainChapters, p.MainChapter)) ||
 				(f.DailyLimited && c.QuestDailyMax[questId] > 0) ||
 				contains(f.Quests, questId)

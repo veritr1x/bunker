@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 
+from pod_database import database_uri
 from bunker_text import t
 
 log = logging.getLogger("bunker.tools")
@@ -139,12 +140,19 @@ def adapt_services():
         if not config.GAME_DB_PATH.is_file():
             raise FileNotFoundError(t("pods.runtime.no_save"))
         backup_service.ensure_dirs()
-        dest = config.BACKUP_DIR / ("backup_" + datetime.now().strftime("%Y-%m-%dT%H-%M-%S-%f") + "_" + reason + ".db")
-        with contextlib.closing(sqlite3.connect(f"file:{config.GAME_DB_PATH}?mode=ro", uri=True)) as source:
-            with contextlib.closing(sqlite3.connect(dest)) as target:
-                source.backup(target)
+        timestamp = datetime.now().strftime("%Y-%m-%dT%H-%M-%S-%f")
+        dest = config.BACKUP_DIR / f"backup_{timestamp}-{secrets.token_hex(8)}_{reason}.db"
+        pending = dest.with_suffix(".partial")
+        try:
+            with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as source:
+                with contextlib.closing(sqlite3.connect(pending)) as target:
+                    source.backup(target)
+            info = backup_service._info_from_path(dest, pending.stat())
+            os.replace(pending, dest)
+        finally:
+            pending.unlink(missing_ok=True)
         backup_service.prune_to_last_n(config.BACKUP_RETENTION)
-        return backup_service._info_from_path(dest)
+        return info
     backup_service.create_backup = backup
 
     def swap(path):
@@ -152,7 +160,7 @@ def adapt_services():
         target = config.GAME_DB_PATH
         stage = target.with_suffix(".restore-tmp")
         try:
-            with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as source:
+            with contextlib.closing(sqlite3.connect(database_uri(path, "mode=ro"), uri=True)) as source:
                 if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise ValueError(t("pods.runtime.backup_damaged"))
                 if source.execute("SELECT count(*) FROM sqlite_master WHERE name='users'").fetchone()[0] != 1:
@@ -232,7 +240,7 @@ def prepare_data():
     revision = config.REVISIONS_DIR / "0" / "android" / "list.bin"
     if not revision.exists():
         revision = config.REVISIONS_DIR / "0" / "list.bin"
-    signature = {"master": fingerprint(master), "catalog": fingerprint(revision) if revision.exists() else None, "format": 3}
+    signature = {"master": fingerprint(master), "catalog": fingerprint(revision) if revision.exists() else None, "format": 4}
     if read_json(marker) == signature:
         return
     _report(t("pods.runtime.reading_data"))

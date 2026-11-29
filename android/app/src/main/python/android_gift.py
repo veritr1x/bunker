@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 
+from pod_database import database_uri
 from web import config
 import android_runtime as runtime
 import bunker_text
@@ -270,7 +271,7 @@ def send(user_id: int, possession_type: int, possession_id: int, count: int) -> 
 def _gift_rows(user_id, where, *args):
     if not config.GAME_DB_PATH.is_file():
         return []
-    with contextlib.closing(sqlite3.connect(f"file:{config.GAME_DB_PATH}?mode=ro", uri=True)) as db:
+    with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
         return db.execute("SELECT possession_type, possession_id, count, grant_datetime, description_gift_text_id, expiration_datetime"
                           " FROM user_gifts WHERE user_id = ? AND is_received = 0 AND " + where, (user_id, *args)).fetchall()
 

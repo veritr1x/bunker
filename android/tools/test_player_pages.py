@@ -32,7 +32,7 @@ EDITORS = {
                                karma_state_json={}),
     "user_weapons.html": dict(user_id=1, groups=[], inventory_cap=1),
     "memoir_editor.html": dict(user_id=1, sets=[], primary_options=[], sub_options=[], default_sub_order=[],
-                               legal_subs={}),
+                               legal_subs={}, inventory=dict(owned="", upgrade="", options=[])),
 }
 
 
@@ -51,8 +51,8 @@ class Plurals(unittest.TestCase):
             ("user_costumes.html", "missing_done"): ["Granted {n} missing costume.", "Granted {n} missing costumes."],
             ("user_weapons.html", "granted"): ["Granted {n} weapon.", "Granted {n} weapons."],
             ("user_weapons.html", "missing_done"): ["Granted {n} missing weapon.", "Granted {n} missing weapons."],
-            ("memoir_editor.html", "granted"): ["Granted {name}: {n} memoir. Reload to refresh.",
-                                                "Granted {name}: {n} memoirs. Reload to refresh."],
+            ("memoir_editor.html", "granted"): ["Granted {name}: {n} memoir.",
+                                                "Granted {name}: {n} memoirs."],
             ("memoir_editor.html", "upgraded"): ["Upgraded {n} memoir to level 15.", "Upgraded {n} memoirs to level 15."],
         }
         for (page, name), forms in expected.items():
@@ -119,9 +119,12 @@ class Plurals(unittest.TestCase):
         self.assertIn("0 of 4 owned companions below max level 50", page)
         self.assertIn(">5 owned weapons<", page)
         self.assertIn(">6 owned costumes<", page)
-        memoirs = dict(EDITORS["memoir_editor.html"], inventory_cap=9)
-        self.assertIn(">1 owned memoir<", render("memoir_editor.html", owned_count=1, **memoirs))
-        self.assertIn(">2 owned memoirs<", render("memoir_editor.html", owned_count=2, **memoirs))
+        # The memoir route counts the save and hands the page the finished text (web/routes/memoir_editor.py).
+        def memoirs(n):
+            inventory = dict(owned="", upgrade=bunker_text.t_count("pods.memoirs.owned_memoirs", n), options=[])
+            return render("memoir_editor.html", **dict(EDITORS["memoir_editor.html"], inventory=inventory))
+        self.assertIn(">1 owned memoir<", memoirs(1))
+        self.assertIn(">2 owned memoirs<", memoirs(2))
 
 
 if __name__ == "__main__":

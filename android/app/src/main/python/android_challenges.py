@@ -137,12 +137,15 @@ def linear_enemy_costumes(toc, blob, changed):
             if c >= PLAYER_ID_LIMIT and fs and all(t == 4 and len(p) >= 2 and p[1] == 0 for t, p in fs)}
 
 
-def big_hunt_costumes(toc, blob, changed):
-    """The enemy costumes of subjugation (Big Hunt) battles, as (BattleNpcId,
-    BattleNpcCostumeUuid): battle → its npc deck → the deck's characters →
-    their costumes. (Most enemies share BattleNpcId 1, so the id alone won't do.)"""
+def unscaled_enemy_costumes(toc, blob, changed):
+    """The NPC costume instances for Subjugation and fixed-party story battles."""
     rec = lambda t: records(toc, blob, changed, t)
     groups = {r["BattleGroupId"] for r in rec("m_battle_big_hunt")}
+    story_quests = {r["QuestId"] for r in rec("m_main_quest_sequence")}
+    story_scenes = {r["QuestSceneId"] for r in rec("m_quest_scene") if r["QuestId"] in story_quests}
+    rentals = {r["BattleGroupId"] for r in rec("m_battle_rental_deck")}
+    groups.update(r["BattleGroupId"] for r in rec("m_quest_scene_battle")
+                  if r["QuestSceneId"] in story_scenes and r["BattleGroupId"] in rentals)
     battles = {r["BattleId"] for r in rec("m_battle_group") if r["BattleGroupId"] in groups}
     decks = {(r["BattleNpcId"], r["DeckType"], r["BattleNpcDeckNumber"]) for r in rec("m_battle") if r["BattleId"] in battles}
     characters = {(d["BattleNpcId"], d[f"BattleNpcDeckCharacterUuid0{i}"]) for d in rec("m_battle_npc_deck")
@@ -186,11 +189,11 @@ def hard_enemies(toc, blob, changed, factor):
     if factor in (0, 1):
         return 0
     linear = linear_enemy_costumes(toc, blob, changed)
-    big_hunt = big_hunt_costumes(toc, blob, changed)
+    unscaled = unscaled_enemy_costumes(toc, blob, changed)
     stats = stat_sum(toc, blob, changed)
 
     def change(row):
-        if row["CostumeId"] < PLAYER_ID_LIMIT or (row["BattleNpcId"], row["BattleNpcCostumeUuid"]) in big_hunt or row["Level"] <= 0:
+        if row["CostumeId"] < PLAYER_ID_LIMIT or (row["BattleNpcId"], row["BattleNpcCostumeUuid"]) in unscaled or row["Level"] <= 0:
             return None
         if row["CostumeId"] in linear:
             level = int(row["Level"] * factor + 0.5)
@@ -375,7 +378,8 @@ def wanted(settings, words=None):
     """What the game data should hold: the challenges in settings and the active language pack's texts."""
     import android_master_text
     words = _words() if words is None else words
-    return {**{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES}, "texts": android_master_text.fingerprint(words)}
+    return {**{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES},
+            "fixedStoryParties": True, "texts": android_master_text.fingerprint(words)}
 
 
 def _settings():
@@ -467,7 +471,9 @@ def reapply_texts():
     # A master put in place outside Pod Programs (the launchers' master data import) has none of the layers.
     imported = (active(settings) or want["texts"]) and applied.get("master") != runtime.fingerprint(master) \
         and runtime.fingerprint(master) not in _copies()
-    if want["texts"] == applied["texts"] and not imported:
+    # Hard enemies applied by a build that also multiplied main-story fights with a fixed party.
+    stale = applied["hardEnemies"] > 1 and not applied.get("fixedStoryParties")
+    if want["texts"] == applied["texts"] and not imported and not stale:
         return False
     reapply()
     return True

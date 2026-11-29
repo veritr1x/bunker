@@ -72,6 +72,9 @@ func TestRegionalRuleSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range base {
+		if filter, ok := eventQuestFilters[want.Condition]; ok && want.Kind == "quest" {
+			want.Quest = &filter
+		}
 		got, ok := s.find(missionDefinition(want.MissionId, want.Condition, 1))
 		if !ok || ruleRevision(got) != ruleRevision(want) {
 			t.Fatalf("Global rule %d changed", want.MissionId)
@@ -170,6 +173,19 @@ func TestRegionalRepairBeforeClaimAndAcrossMasterSwitch(t *testing.T) {
 	}
 }
 
+func loadMasterCatalog(t *testing.T) *Catalog {
+	t.Helper()
+	quests, err := masterdata.LoadQuestCatalog(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := loadCatalog(quests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cat
+}
+
 // Optional private fixtures validate selection against the actual encrypted
 // masters. No game data is committed and input files are only read.
 func TestRegionalMasterDefinitions(t *testing.T) {
@@ -182,10 +198,7 @@ func TestRegionalMasterDefinitions(t *testing.T) {
 			if err := memorydb.Init(path); err != nil {
 				t.Fatal(err)
 			}
-			cat, err := load()
-			if err != nil {
-				t.Fatal(err)
-			}
+			cat := loadMasterCatalog(t)
 			for _, m := range cat.Missions {
 				if m.Rule.Kind != "" && m.Rule.Condition != condition(m.EntityMMission) {
 					t.Fatalf("mission %d has a rule for another definition", m.MissionId)
@@ -212,7 +225,8 @@ func TestRegionalMasterDefinitions(t *testing.T) {
 					hand[r.MissionId] = true
 				}
 				for id := range cat.ruleChanges {
-					if !hand[id] {
+					_, adjusted := eventQuestFilters[cat.ById[id].Rule.Condition]
+					if !hand[id] && !adjusted {
 						t.Errorf("Global rule %d has an unexpected revision", id)
 					}
 				}
@@ -234,10 +248,7 @@ func TestExtraRules(t *testing.T) {
 	if err := memorydb.Init(master); err != nil {
 		t.Fatal(err)
 	}
-	cat, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
+	cat := loadMasterCatalog(t)
 	var extra []Rule
 	if err := json.Unmarshal(extraRulesJSON, &extra); err != nil {
 		t.Fatal(err)

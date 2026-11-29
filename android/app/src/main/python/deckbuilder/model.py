@@ -19,6 +19,7 @@ import uuid as uuidlib
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from pod_database import database_uri
 import bunker_text
 
 # kind -> (table, uuid column, id column)
@@ -57,13 +58,13 @@ def connect_ro(path) -> sqlite3.Connection:
     which is exact when no -wal file exists."""
     path = str(path)
     try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+        con = sqlite3.connect(database_uri(path, "mode=ro"), uri=True, check_same_thread=False)
         con.execute("select 1 from sqlite_master limit 1").fetchall()
         return con
     except sqlite3.OperationalError:
         if os.path.exists(path + "-wal") and os.path.getsize(path + "-wal") > 0:
             raise
-        return sqlite3.connect(f"file:{path}?immutable=1", uri=True, check_same_thread=False)
+        return sqlite3.connect(database_uri(path, "mode=ro&immutable=1"), uri=True, check_same_thread=False)
 
 
 def snapshot(path) -> sqlite3.Connection:

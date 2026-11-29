@@ -9,18 +9,9 @@
   <a href="/records?tab=debris"{% if tab == "debris" %} class="on"{% endif %}>{{ t("archive.records.debris") }}</a>
 </nav>
 {% if tab == "weapons" %}
-  <div class="search-row"><input type="text" id="filter" placeholder="{{ t("archive.records.filter") }}" aria-label="{{ t("archive.records.filter") }}" value="{{ q }}"><span class="tab-stats">{{ t_count("archive.records.weapon_count", weapons|length) }}</span></div>
+  <div class="search-row"><input type="text" id="filter" placeholder="{{ t("archive.records.filter") }}" aria-label="{{ t("archive.records.filter") }}" value="{{ q }}"><span class="tab-stats">{{ t_count("archive.records.weapon_count", weapon_count) }}</span></div>
   <div id="weapons">
-  {% for w in weapons %}
-  <details class="panel fold" data-name="{{ w.name|lower }} {{ w.asset }}">
-    <summary>{{ w.name }} · {{ t_count("archive.records.story_count", w.stories|length) }}</summary>
-    <div class="weapon">
-      {% if images and w.art %}<a class="art weapon-art" href="{{ img("full", w.art) }}"><img src="{{ img("view", w.art) }}" alt="{{ w.name }}" loading="lazy"></a>{% endif %}
-      {% if has_model(w.asset) %}<a class="button" href="/viewer/{{ w.asset }}">{{ t("archive.characters.view_3d") }}</a>{% endif %}
-    </div>
-    {% for s in w.stories %}<article class="record"><h3>{{ t("archive.records.story", n=loop.index) }}</h3><p>{{ s|prose|safe }}</p></article>{% endfor %}
-  </details>
-  {% endfor %}
+{{ entries|safe }}
   </div>
   <script>
   const filter = document.getElementById("filter");
@@ -36,7 +27,7 @@
   {% for g in groups %}
   <details class="panel fold">
     <summary>{{ g.character }} · {{ t("archive.story.season", n=g.season) }} · {{ g["items"]|length }}</summary>
-    {% for item in g["items"] %}<article class="record"><h3>{{ item.title }}</h3><p>{{ item.text|prose|safe }}</p></article>{% endfor %}
+    {% for item in g["items"] %}<article class="record"><h3>{{ item.title }}</h3><p>{{ item.text|safe }}</p></article>{% endfor %}
   </details>
   {% endfor %}
 {% elif tab == "memoirs" %}

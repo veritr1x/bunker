@@ -10,23 +10,30 @@ when a loop ends.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
 import struct
 from typing import NamedTuple
 
+from markupsafe import Markup
+
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from pod_database import database_uri
 from web import config
+import pod_file_cache
+from pod_template_cache import PodTemplateCache
 import android_patcher as patcher
 import android_runtime as runtime
 from archive.schedule import ART_TITLES
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
+templates.env.bytecode_cache = PodTemplateCache("calendar-templates")
 import bunker_text  # noqa: E402
 from bunker_text import t, t_count  # noqa: E402
 bunker_text.install(templates)  # Bunker's own text, in the chosen language
@@ -968,7 +975,7 @@ def reached_chapters():
     at the start of a chapter with nothing in it cleared yet)."""
     import sqlite3
     try:
-        db = sqlite3.connect(f"file:{config.GAME_DB_PATH}?mode=ro", uri=True)
+        db = sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)
         try:
             cleared = {q for (q,) in db.execute("select distinct quest_id from user_quests where clear_count > 0")}
             try:
@@ -1308,6 +1315,10 @@ def table(name):
 
 def names(kind):
     data = runtime.read_json(config.NAMES_DIR / f"{kind}.json", {}) or {}
+    return _name_index(data)
+
+
+def _name_index(data):
     return {r["id"]: r["name"] for r in data.get("records", []) if isinstance(r, dict) and r.get("name_found") and isinstance(r.get("id"), int)}
 
 
@@ -1326,8 +1337,35 @@ def summon_art(asset):
     return f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""
 
 
+_SCHEDULE_TABLES = ("EventQuestChapter", "GachaMedal", "MomBanner", "ShopItem", "ShopItemCell",
+                    "ShopItemCellGroup", "Shop", "PvpSeason", "MissionPass", "BigHuntSchedule",
+                    "EnhanceCampaign", "QuestCampaign", "ConsumableItemTerm")
+_SCHEDULE_NAMES = ("event_quests", "gacha_banners", "consumables", "shops")
+
+
 def entries():
     """Dated content the Schedule page lists (Entry)."""
+    tables = tuple(config.MASTERDATA_DIR / f"EntityM{name}Table.json" for name in _SCHEDULE_TABLES)
+    labels = tuple(config.NAMES_DIR / f"{name}.json" for name in _SCHEDULE_NAMES)
+    versions = tuple(pod_file_cache.version(path) for path in tables + labels)
+    if None not in versions:
+        try:
+            return list(_schedule_entries(tables, labels, versions, bunker_text.revision()))
+        except (OSError, ValueError):
+            pass
+    # The catalog may still be installing. Keep the original partial view and
+    # retry unavailable files the next time the menu is opened.
+    return _build_entries(table, names)
+
+
+@lru_cache(maxsize=2)
+def _schedule_entries(table_paths, name_paths, versions, text_revision):
+    tables = {name: json.loads(path.read_text()) or [] for name, path in zip(_SCHEDULE_TABLES, table_paths)}
+    labels = {name: _name_index(json.loads(path.read_text()) or {}) for name, path in zip(_SCHEDULE_NAMES, name_paths)}
+    return tuple(_build_entries(tables.__getitem__, labels.__getitem__))
+
+
+def _build_entries(table, names):
     found = []
     event_names = names("event_quests")
     # The loop's game data already holds every run the history restored, each
@@ -1346,7 +1384,8 @@ def entries():
     medals = {row["ShopTransitionGachaId"]: row for row in table("GachaMedal")}
     offered = set(medals) | SHARED_MEDAL | SPECIAL_SUMMONS
     parked = set()
-    for row in table("MomBanner"):
+    banners = table("MomBanner")
+    for row in banners:
         gacha = row["DestinationDomainId"]
         if row["DestinationDomainType"] == 1 and gacha in PARKED_RERUNS and gacha in medals and gacha not in parked:
             # Only placeholder rows: the dates come from the medal (see parkedReruns).
@@ -1354,14 +1393,14 @@ def entries():
             convert = medals[gacha]["AutoConvertDatetime"]
             found.append(Entry("summon", banner_names.get(row["MomBannerId"]) or ART_TITLES.get(row["BannerAssetName"]), convert - PARKED_RERUNS[gacha], convert - 2 * DAY,
                                f"/schedule/summon/{gacha}", summon_art(row["BannerAssetName"])))
-    for row in table("MomBanner"):
+    for row in banners:
         if row["DestinationDomainType"] == 1 and row["DestinationDomainId"] in offered and row["DestinationDomainId"] not in PARKED_RERUNS:
             # Some titles are only in the banner art (ART_TITLES).
             found.append(Entry("summon", banner_names.get(row["MomBannerId"]) or ART_TITLES.get(row["BannerAssetName"]), row["StartDatetime"], row["EndDatetime"],
                                f"/schedule/summon/{row['DestinationDomainId']}", summon_art(row["BannerAssetName"])))
     # Summons with a medal but no banner row (server: bannerlessSummons).
-    with_banner = {row["DestinationDomainId"] for row in table("MomBanner") if row["DestinationDomainType"] == 1}
-    opens = shop_opens_by_price()
+    with_banner = {row["DestinationDomainId"] for row in banners if row["DestinationDomainType"] == 1}
+    opens = shop_opens_by_price(table)
     item_names = names("consumables")
     for gacha, medal in medals.items():
         start = opens.get(medal["ConsumableItemId"])
@@ -1392,7 +1431,7 @@ def entries():
     return [e for e in found if e[2] < NEVER and e[3] < NEVER and e[2] < e[3]]
 
 
-def shop_opens_by_price():
+def shop_opens_by_price(table=table):
     """When the first shop selling for each item opens (server: shopOpensByPrice)."""
     price = {r["ShopItemId"]: r["PriceId"] for r in table("ShopItem")}
     cell = {r["ShopItemCellId"]: r["ShopItemId"] for r in table("ShopItemCell")}
@@ -1505,17 +1544,38 @@ def set_timeline_hidden(kinds):
     runtime.write_json(timeline_file(), {"hidden": [k for k in kinds if k in TIMELINE_KINDS]})
 
 
+class UpdateDay(NamedTuple):
+    at: int
+    day: str
+    week: int
+    name: str
+    more: int
+    all: str
+
+
 def updates(state, items, after):
     """Days in the rest of the loop when new events or summons open, named by their first event."""
+    return [row._asdict() for row in _upcoming_days(state, items, after)]
+
+
+def _upcoming_days(state, items, after):
+    end = loop_end(state)
+    starts = tuple((e[0], e[1], e[2]) for e in items if e[0] in ("event", "summon") and after < e[2] < end)
+    return _update_days(starts, state["loopStart"], bunker_text.revision())
+
+
+@lru_cache(maxsize=4)
+def _update_days(starts, loop_start, text_revision):
+    state = {"loopStart": loop_start}
     days = {}
-    for kind, name, start, end, *_ in sorted(items, key=lambda e: (e[2], e[0] != "event")):
-        if kind in ("event", "summon") and after < start < loop_end(state):
-            day = days.setdefault(start_of_day(start), {"at": start, "names": [], "count": 0})
-            day["count"] += 1
-            if name:
-                day["names"].append(name)
-    return [{"at": v["at"], "day": day_label(v["at"]), "week": week_of(state, v["at"]), "name": (v["names"] or [t("pods.calendar.new_content")])[0],
-             "more": v["count"] - 1, "all": " ".join(v["names"])} for k, v in sorted(days.items())]
+    for kind, name, start in sorted(starts, key=lambda e: (e[2], e[0] != "event")):
+        day = days.setdefault(start_of_day(start), {"at": start, "names": [], "count": 0})
+        day["count"] += 1
+        if name:
+            day["names"].append(name)
+    return tuple(UpdateDay(v["at"], day_label(v["at"]), week_of(state, v["at"]),
+                           (v["names"] or [t("pods.calendar.new_content")])[0], v["count"] - 1, " ".join(v["names"]))
+                 for _, v in sorted(days.items()))
 
 
 # What a jump skips, by kind, in the order the Jump to page lists them.
@@ -1693,10 +1753,10 @@ def calendar_next(request: Request, by: str = "update"):
         target = now + WEEK
         title = t("pods.calendar.next_week")
     else:
-        upcoming = updates(state, items, now)
+        upcoming = _upcoming_days(state, items, now)
         if not upcoming:
             return redirect(error=t("pods.calendar.no_more_updates"))
-        target, title = upcoming[0]["at"], t("pods.calendar.next_update")
+        target, title = upcoming[0].at, t("pods.calendar.next_update")
     if target >= loop_end(state):
         return redirect(error=t("pods.calendar.past_loop_end"))
     view = preview(state, items, now, target)
@@ -1709,6 +1769,11 @@ def calendar_next(request: Request, by: str = "update"):
         "view": view, "opens": opens, "closes": closes})
 
 
+@lru_cache(maxsize=1024)
+def _choice_html(template, item, hidden, checked, text_revision):
+    return template.module.choice(item, hidden, checked)
+
+
 @router.get("/patcher/calendar/jump")
 def calendar_jump_view(request: Request, at: int = 0):
     state = read_state()
@@ -1716,10 +1781,14 @@ def calendar_jump_view(request: Request, at: int = 0):
         return redirect(error=t("pods.calendar.off_already"))
     now = game_now(state)
     items = entries()
-    upcoming = updates(state, items, now)
+    upcoming = _upcoming_days(state, items, now)
     week = week_of(state, now)
-    target = at or (upcoming[0]["at"] if upcoming else 0)
+    target = at or (upcoming[0].at if upcoming else 0)
     view = preview(state, items, now, target) if now < target < loop_end(state) else None
+    template = templates.get_template("_calendar_update_choice.html")
+    revision = bunker_text.revision()
+    choices = Markup("").join(_choice_html(template, item, index >= 5, item.at == target, revision)
+                              for index, item in enumerate(upcoming))
     return templates.TemplateResponse(request, "calendar_jump.html", {"active": "patcher", "now": now, "week": week,
-        "today": day_label(now), "weeks": LOOP_WEEKS, "updates": upcoming, "target": target, "view": view,
+        "today": day_label(now), "weeks": LOOP_WEEKS, "updates": upcoming, "choices": choices, "target": target, "view": view,
         "loopStart": state["loopStart"], "weekMillis": WEEK})

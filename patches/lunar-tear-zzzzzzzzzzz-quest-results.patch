@@ -1,0 +1,519 @@
+diff --git a/server/internal/masterdata/quest.go b/server/internal/masterdata/quest.go
+--- a/server/internal/masterdata/quest.go
++++ b/server/internal/masterdata/quest.go
+@@ -2,6 +2,7 @@
+ 
+ import (
+ 	"fmt"
++	"log"
+ 	"sort"
+ 
+ 	"lunar-tear/server/internal/utils"
+@@ -13,6 +14,7 @@
+ }
+ 
+ type QuestCatalog struct {
++	BossCountByQuestId                 map[int32]int64
+ 	SceneById                          map[int32]EntityMQuestScene
+ 	MissionById                        map[int32]EntityMQuestMission
+ 	QuestById                          map[int32]EntityMQuest
+@@ -653,11 +655,73 @@
+ 		WeaponSkillSlots:   skillSlots,
+ 		WeaponAbilitySlots: abilitySlots,
+ 
+-		PartsCatalog: partsCatalog,
++		PartsCatalog:       partsCatalog,
++		BossCountByQuestId: countQuestBosses(npcDecks, battles, battleGroups, sceneBattles, scenes),
+ 	}, nil
+ }
+ 
+ func (q *QuestCatalog) BattleOnlyTargetSceneIdFor(questId int32) (int32, bool) {
+ 	v, ok := q.BattleOnlyTargetSceneByQuestId[questId]
+ 	return v, ok
++}
++
++// countQuestBosses indexes the boss enemies in each quest for mission progress.
++func countQuestBosses(
++	decks []EntityMBattleNpcDeck, battles []EntityMBattle, groups []EntityMBattleGroup,
++	sceneBattles []EntityMQuestSceneBattle, scenes []EntityMQuestScene,
++) map[int32]int64 {
++	npcs, err := utils.ReadTable[EntityMBattleNpcDeckCharacterType]("m_battle_npc_deck_character_type")
++	if err != nil {
++		log.Printf("[missions] read m_battle_npc_deck_character_type: %v", err)
++		return nil
++	}
++	questBosses := map[int32]int64{}
++	const enemyBoss = 2 // BattleEnemyType BOSS
++	type npcChar struct {
++		npc  int64
++		uuid string
++	}
++	boss := map[npcChar]bool{}
++	for _, t := range npcs {
++		if t.BattleEnemyType == enemyBoss {
++			boss[npcChar{t.BattleNpcId, t.BattleNpcDeckCharacterUuid}] = true
++		}
++	}
++	type deckKey struct {
++		npc      int64
++		deckType int32
++		number   int32
++	}
++	deckBosses := map[deckKey]int64{}
++	for _, d := range decks {
++		var n int64
++		for _, uuid := range []string{d.BattleNpcDeckCharacterUuid01, d.BattleNpcDeckCharacterUuid02, d.BattleNpcDeckCharacterUuid03} {
++			if uuid != "" && boss[npcChar{d.BattleNpcId, uuid}] {
++				n++
++			}
++		}
++		if n > 0 {
++			deckBosses[deckKey{d.BattleNpcId, d.DeckType, d.BattleNpcDeckNumber}] = n
++		}
++	}
++	battleBosses := map[int32]int64{}
++	for _, b := range battles {
++		if n := deckBosses[deckKey{b.BattleNpcId, b.DeckType, b.BattleNpcDeckNumber}]; n > 0 {
++			battleBosses[b.BattleId] = n
++		}
++	}
++	groupBosses := map[int32]int64{}
++	for _, g := range groups {
++		groupBosses[g.BattleGroupId] += battleBosses[g.BattleId]
++	}
++	sceneBosses := map[int32]int64{}
++	for _, sb := range sceneBattles {
++		sceneBosses[sb.QuestSceneId] += groupBosses[sb.BattleGroupId]
++	}
++	for _, sc := range scenes {
++		if n := sceneBosses[sc.QuestSceneId]; n > 0 {
++			questBosses[sc.QuestId] += n
++		}
++	}
++	return questBosses
+ }
+diff --git a/server/internal/questflow/handler.go b/server/internal/questflow/handler.go
+--- a/server/internal/questflow/handler.go
++++ b/server/internal/questflow/handler.go
+@@ -9,12 +9,7 @@
+ 	"lunar-tear/server/internal/store"
+ )
+ 
+-type RewardGrant struct {
+-	PossessionType model.PossessionType
+-	PossessionId   int32
+-	Count          int32
+-	IsAutoSale     bool
+-}
++type RewardGrant = store.QuestRewardGrant
+ 
+ type FinishOutcome struct {
+ 	DropRewards                  []RewardGrant
+diff --git a/server/internal/questflow/quest.go b/server/internal/questflow/quest.go
+--- a/server/internal/questflow/quest.go
++++ b/server/internal/questflow/quest.go
+@@ -74,6 +74,7 @@
+ 		panic(fmt.Sprintf("unknown questId=%d for HandleQuestStart", questId))
+ 	}
+ 
++	user.Ext.Quest.ReplayResult = nil
+ 	h.initQuestState(user, questId)
+ 	ResetBattleStats(user)
+ 	if quest.Stamina > 0 {
+@@ -91,6 +92,7 @@
+ 	switch {
+ 	case isMenuPick:
+ 		snapshotMainQuestIfNeeded(user)
++		user.MainQuest.CurrentQuestFlowType = int32(model.QuestFlowTypeSubFlow)
+ 		sceneId := h.menuPickSceneId(questId, isBattleOnly)
+ 		user.MainQuest.ProgressQuestSceneId = sceneId
+ 		user.MainQuest.ProgressHeadQuestSceneId = sceneId
+@@ -108,7 +110,7 @@
+ 		}
+ 
+ 	case isReplayFlow:
+-		h.applyReplayStart(user, quest, questId, isBattleOnly, nowMillis)
++		h.applyReplayStart(user, quest, questState, nowMillis)
+ 		return
+ 	}
+ 
+@@ -154,7 +156,8 @@
+ 	}
+ }
+ 
+-func (h *QuestHandler) applyReplayStart(user *store.UserState, quest masterdata.EntityMQuest, questId int32, isBattleOnly bool, nowMillis int64) {
++func (h *QuestHandler) applyReplayStart(user *store.UserState, quest masterdata.EntityMQuest, questState store.UserQuestState, nowMillis int64) {
++	questId := questState.QuestId
+ 	flowType := h.replayFlowTypeFromQuestId(user, questId)
+ 	if model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType) {
+ 		flowType = model.QuestFlowType(user.MainQuest.CurrentQuestFlowType)
+@@ -162,7 +165,6 @@
+ 	user.MainQuest.CurrentQuestFlowType = int32(flowType)
+ 	user.MainQuest.LatestVersion = nowMillis
+ 
+-	questState := user.Quests[questId]
+ 	questState.LatestStartDatetime = nowMillis
+ 
+ 	if isMainQuestPlayable(quest) {
+@@ -181,7 +183,7 @@
+ 	}
+ 
+ 	log.Printf("[HandleQuestStart] replay quest=%d flowType=%s isBattleOnly=%v playable=%v current=%d head=%d",
+-		questId, flowType, isBattleOnly, isMainQuestPlayable(quest),
++		questId, flowType, questState.IsBattleOnly, isMainQuestPlayable(quest),
+ 		user.MainQuest.ReplayFlowCurrentQuestSceneId,
+ 		user.MainQuest.ReplayFlowHeadQuestSceneId)
+ }
+@@ -220,7 +222,7 @@
+ 	}
+ 	h.markMissionsCleared(user, questId, outcome.clearedMissionIds, nowMillis)
+ 	raritySet, rankSet := parseAutoSaleRules(user.AutoSaleSettings)
+-	h.grantDropRewards(user, outcome.DropRewards, raritySet, rankSet, nowMillis)
++	outcome.DropRewards = h.grantDropRewards(user, outcome.DropRewards, raritySet, rankSet, nowMillis)
+ 	if deck, ok := battleDeck(user, questId); ok {
+ 		h.grantQuestBonusDrops(user, h.QuestById[questId], deck, 1, nowMillis)
+ 	}
+@@ -279,13 +281,40 @@
+ 
+ 	h.initQuestState(user, questId)
+ 
+-	wasReplay := model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType)
+ 	wasMenuReplay := user.MainQuest.SavedContext.Active
++	wasReplay := !wasMenuReplay && model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType)
++
++	sceneId := user.MainQuest.ReplayFlowCurrentQuestSceneId
++	recordReplay := wasReplay && !isRetired && !isAnnihilated && sceneId != 0 && user.QuestAutoOrbit.MaxAutoOrbitCount == 0
++	battle := user.Ext.Quest.Battle
++	receipt := user.Ext.Quest.ReplayResult
++	if recordReplay && receipt != nil && receipt.QuestId == questId && receipt.SceneId == sceneId &&
++		battle.Waves == 0 && battle.DeckNumber == 0 && user.Quests[questId].QuestStateType == model.UserQuestStateTypeCleared {
++		// Loading the closing story can repopulate these progress fields.
++		user.MainQuest.ProgressQuestSceneId = 0
++		user.MainQuest.ProgressHeadQuestSceneId = 0
++		return FinishOutcome{DropRewards: receipt.Drops, ReplayFlowFirstClearRewards: receipt.FirstClear}
++	}
++	user.Ext.Quest.ReplayResult = nil
+ 
+ 	var outcome FinishOutcome
+ 	if !isRetired && !isAnnihilated {
++		// Continue can enter the next battle without a StartMainQuest request.
++		// Its waves still identify the player's quest deck.
++		if battle.DeckType == int32(model.DeckTypeQuest) && battle.DeckNumber > 0 && !h.RentalQuestIds[questId] {
++			key := store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: battle.DeckNumber}
++			if _, ok := user.Decks[key]; ok {
++				row := user.Quests[questId]
++				row.UserDeckNumber = battle.DeckNumber
++				user.Quests[questId] = row
++			}
++		}
+ 		outcome = h.evaluateFinishOutcome(user, questId, h.targetForMain(questId), wasReplay, nowMillis)
+ 		h.applyQuestVictory(user, questId, &outcome, nowMillis, wasReplay)
++		if recordReplay && battle.Waves > 0 {
++			user.Ext.Quest.ReplayResult = &store.QuestReplayResult{QuestId: questId, SceneId: sceneId,
++				Drops: outcome.DropRewards, FirstClear: outcome.ReplayFlowFirstClearRewards}
++		}
+ 
+ 		// A replay-flow finish must NOT move the MainFlow scene pointer: the
+ 		// finished quest is a replay-variant (30000+) with no chapter, so a
+@@ -293,8 +322,16 @@
+ 		// CalculatorWorldMap.GetCurrentSeasonId resolve chapter 0 and NRE. The
+ 		// replay's own position is tracked in ReplayFlowCurrentQuestSceneId.
+ 		if isMainQuestPlayable(quest) && !wasMenuReplay && !wasReplay {
+-			lastSceneId := h.getLastMainFlowSceneId(questId)
+-			h.advanceMainFlowScene(user, questId, lastSceneId)
++			finishSceneId := h.getLastMainFlowSceneId(questId)
++			// Both result types can award victory before the final field.
++			// Subsequent fields advance the checkpoint as the player enters them.
++			if scene, ok := h.SceneById[user.MainQuest.ProgressQuestSceneId]; ok && scene.QuestId == questId {
++				switch model.QuestResultType(scene.QuestResultType) {
++				case model.QuestResultTypeHalfResult, model.QuestResultTypeFullResult:
++					finishSceneId = scene.QuestSceneId
++				}
++			}
++			h.advanceMainFlowScene(user, questId, finishSceneId)
+ 		}
+ 	}
+ 
+@@ -335,6 +372,7 @@
+ 			ctx.CurrentQuestSceneId, ctx.HeadQuestSceneId, ctx.PortalCageInProgress, ctx.CurrentQuestFlowType)
+ 	}
+ 
++	ResetBattleStats(user)
+ 	return outcome
+ }
+ 
+@@ -367,7 +405,7 @@
+ 	var allDrops []RewardGrant
+ 	for range skipCount {
+ 		drops := h.computeDropRewards(user, questDef, target, nowMillis)
+-		h.grantDropRewards(user, drops, raritySet, rankSet, nowMillis)
++		drops = h.grantDropRewards(user, drops, raritySet, rankSet, nowMillis)
+ 		allDrops = append(allDrops, drops...)
+ 
+ 		if questDef.Gold != 0 {
+diff --git a/server/internal/questflow/rewards.go b/server/internal/questflow/rewards.go
+--- a/server/internal/questflow/rewards.go
++++ b/server/internal/questflow/rewards.go
+@@ -90,58 +90,65 @@
+ 
+ var autoSaleRarityTiers = map[int32]bool{10: true, 20: true, 30: true, 40: true, 50: true}
+ 
+-// Rarity tiers (10..50) and ranks (1..5) are disjoint, so the delimited values
+-// are classified by range — independent of the client's map key or delimiter.
++// The quest confirmation menu saves rarity codes under key 1 and zero-based
++// Sub No. choices under key 2. The rolled memoir's rank ranges from 1 to 5.
+ func parseAutoSaleRules(settings map[int32]store.AutoSaleSettingState) (raritySet, rankSet map[int32]bool) {
+-	raritySet = map[int32]bool{}
+-	rankSet = map[int32]bool{}
+-	for _, s := range settings {
+-		for _, n := range extractInts(s.PossessionAutoSaleItemValue) {
+-			switch {
+-			case autoSaleRarityTiers[n]:
+-				raritySet[n] = true
+-			case n >= 1 && n <= 5:
+-				rankSet[n] = true
++	const raritySetting, subNumberSetting = 1, 2
++	raritySet = make(map[int32]bool)
++	rankSet = make(map[int32]bool)
++	for _, key := range []int32{raritySetting, subNumberSetting} {
++		for field := range strings.SplitSeq(settings[key].PossessionAutoSaleItemValue, ",") {
++			n, err := strconv.ParseInt(strings.TrimSpace(field), 10, 32)
++			if err != nil {
++				continue
+ 			}
++			value := int32(n)
++			switch key {
++			case raritySetting:
++				if autoSaleRarityTiers[value] {
++					raritySet[value] = true
++				}
++			case subNumberSetting:
++				if value >= 0 && value < 5 {
++					rankSet[value+1] = true
++				}
++			}
+ 		}
+ 	}
+ 	return raritySet, rankSet
+ }
+ 
+-func extractInts(s string) []int32 {
+-	fields := strings.FieldsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
+-	out := make([]int32, 0, len(fields))
+-	for _, f := range fields {
+-		if v, err := strconv.Atoi(f); err == nil {
+-			out = append(out, int32(v))
+-		}
++func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGrant, raritySet, rankSet map[int32]bool, nowMillis int64) []RewardGrant {
++	if len(drops) == 0 {
++		return drops
+ 	}
+-	return out
+-}
+-
+-func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGrant, raritySet, rankSet map[int32]bool, nowMillis int64) {
+-	for i := range drops {
+-		d := drops[i]
+-		if d.PossessionType == model.PossessionTypeParts || d.PossessionType == model.PossessionTypePartsEnhanced {
+-			// Each memoir is its own roll; a drop grants its Count (a drop-rate
+-			// campaign rounds 1 up to 2). From the JCalandre/lunar-tear fork.
+-			var chosenId int32
+-			var sold bool
+-			for k := int32(0); k < max(d.Count, 1); k++ {
+-				if id, s := h.Granter.GrantOrSellPartsDrop(user, d.PossessionId, raritySet, rankSet, nowMillis); s {
+-					chosenId, sold = id, true
+-				}
+-			}
+-			if sold {
+-				// Sold parts have no inventory row, so the popup needs the rolled
+-				// variant id; kept parts read theirs from the parts table diff.
+-				drops[i].PossessionId = chosenId
+-				drops[i].IsAutoSale = true
+-			}
++	receipts := make([]RewardGrant, 0, len(drops))
++	for _, drop := range drops {
++		if drop.PossessionType != model.PossessionTypeParts && drop.PossessionType != model.PossessionTypePartsEnhanced {
++			h.applyRewardPossession(user, drop.PossessionType, drop.PossessionId, drop.Count, nowMillis)
++			receipts = append(receipts, drop)
+ 			continue
+ 		}
+-		h.applyRewardPossession(user, d.PossessionType, d.PossessionId, d.Count, nowMillis)
++
++		// A boosted drop rolls each memoir independently. Group consecutive
++		// identical receipts within this drop, keeping the actual ID of each sale.
++		first := len(receipts)
++		for range max(drop.Count, 1) {
++			id, sold := h.Granter.GrantOrSellPartsDrop(user, drop.PossessionId, raritySet, rankSet, nowMillis)
++			item := drop
++			item.Count = 1
++			item.IsAutoSale = sold
++			if sold {
++				item.PossessionId = id
++			}
++			if last := len(receipts) - 1; last >= first && receipts[last].IsAutoSale == sold && receipts[last].PossessionId == item.PossessionId {
++				receipts[last].Count++
++			} else {
++				receipts = append(receipts, item)
++			}
++		}
+ 	}
++	return receipts
+ }
+ 
+ func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef masterdata.EntityMQuest, target campaign.QuestTarget, nowMillis int64) []RewardGrant {
+diff --git a/server/internal/questflow/scene.go b/server/internal/questflow/scene.go
+--- a/server/internal/questflow/scene.go
++++ b/server/internal/questflow/scene.go
+@@ -199,7 +199,8 @@
+ 		}
+ 	}
+ 
+-	isReplay := model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType)
++	// A menu battle can resume from an older save with the World Map flow still selected.
++	isReplay := !user.MainQuest.SavedContext.Active && model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType)
+ 
+ 	if isMainQuestPlayable(quest) {
+ 		user.MainQuest.ProgressQuestSceneId = questSceneId
+diff --git a/server/internal/service/quest_bighunt.go b/server/internal/service/quest_bighunt.go
+--- a/server/internal/service/quest_bighunt.go
++++ b/server/internal/service/quest_bighunt.go
+@@ -13,6 +13,9 @@
+ 	"lunar-tear/server/internal/runtime"
+ 	"lunar-tear/server/internal/store"
+ 
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++
+ 	emptypb "google.golang.org/protobuf/types/known/emptypb"
+ )
+ 
+@@ -111,7 +114,7 @@
+ 	var scoreRewards []*pb.BigHuntReward
+ 	var battleReportWaves []*pb.BigHuntBattleReportWave
+ 
+-	s.users.UpdateUser(userId, func(user *store.UserState) {
++	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		engine.HandleBigHuntQuestFinish(user, bhQuest.QuestId, req.IsRetired, false, nowMillis)
+ 
+ 		if req.IsRetired || user.BigHuntProgress.IsDryRun {
+@@ -229,6 +232,9 @@
+ 		user.BigHuntBattleBinary = nil
+ 		user.BigHuntBattleDetail = store.BigHuntBattleDetail{}
+ 	})
++	if err != nil {
++		return nil, status.Errorf(codes.Internal, "save quest result: %v", err)
++	}
+ 
+ 	if scoreInfo == nil {
+ 		scoreInfo = &pb.BigHuntScoreInfo{}
+diff --git a/server/internal/service/quest_event.go b/server/internal/service/quest_event.go
+--- a/server/internal/service/quest_event.go
++++ b/server/internal/service/quest_event.go
+@@ -60,10 +60,13 @@
+ 	var outcome questflow.FinishOutcome
+ 	var endedDrops []store.AutoOrbitDropEntry
+ 	var loopEnded bool
+-	s.users.UpdateUser(userId, func(user *store.UserState) {
++	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		outcome = engine.HandleEventQuestFinish(user, req.EventQuestChapterId, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
+ 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeEvent, req.EventQuestChapterId, req.QuestId, nowMillis, outcome.DropRewards)
+ 	})
++	if err != nil {
++		return nil, status.Errorf(codes.Internal, "save quest result: %v", err)
++	}
+ 
+ 	autoOrbitReward := emptyAutoOrbitReward()
+ 	if loopEnded {
+diff --git a/server/internal/service/quest_extra.go b/server/internal/service/quest_extra.go
+--- a/server/internal/service/quest_extra.go
++++ b/server/internal/service/quest_extra.go
+@@ -8,6 +8,9 @@
+ 	"lunar-tear/server/internal/gametime"
+ 	"lunar-tear/server/internal/questflow"
+ 	"lunar-tear/server/internal/store"
++
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
+ )
+ 
+ func (s *QuestServiceServer) StartExtraQuest(ctx context.Context, req *pb.StartExtraQuestRequest) (*pb.StartExtraQuestResponse, error) {
+@@ -42,9 +45,12 @@
+ 	engine := s.holder.Get().QuestHandler
+ 	userId := CurrentUserId(ctx, s.users, s.sessions)
+ 	var outcome questflow.FinishOutcome
+-	s.users.UpdateUser(userId, func(user *store.UserState) {
++	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		outcome = engine.HandleExtraQuestFinish(user, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
+ 	})
++	if err != nil {
++		return nil, status.Errorf(codes.Internal, "save quest result: %v", err)
++	}
+ 
+ 	return &pb.FinishExtraQuestResponse{
+ 		DropReward:                      toProtoRewards(outcome.DropRewards),
+diff --git a/server/internal/service/quest_main.go b/server/internal/service/quest_main.go
+--- a/server/internal/service/quest_main.go
++++ b/server/internal/service/quest_main.go
+@@ -8,10 +8,12 @@
+ 
+ 	pb "lunar-tear/server/gen/proto"
+ 	"lunar-tear/server/internal/gametime"
++	"lunar-tear/server/internal/missions"
+ 	"lunar-tear/server/internal/model"
+ 	"lunar-tear/server/internal/questflow"
+ 	"lunar-tear/server/internal/runtime"
+ 	"lunar-tear/server/internal/store"
++	"lunar-tear/server/internal/userdata"
+ 
+ 	"google.golang.org/grpc/codes"
+ 	"google.golang.org/grpc/status"
+@@ -145,10 +147,13 @@
+ 	var outcome questflow.FinishOutcome
+ 	var endedDrops []store.AutoOrbitDropEntry
+ 	var loopEnded bool
+-	s.users.UpdateUser(userId, func(user *store.UserState) {
++	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		outcome = engine.HandleQuestFinish(user, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
+ 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeMain, 0, req.QuestId, nowMillis, outcome.DropRewards)
+ 	})
++	if err != nil {
++		return nil, status.Errorf(codes.Internal, "save quest result: %v", err)
++	}
+ 
+ 	autoOrbitReward := emptyAutoOrbitReward()
+ 	if loopEnded {
+@@ -361,7 +366,12 @@
+ 	log.Printf("[QuestService] SetAutoSaleSetting: items=%d", len(req.AutoSaleSettingItem))
+ 
+ 	userId := CurrentUserId(ctx, s.users, s.sessions)
+-	s.users.UpdateUser(userId, func(user *store.UserState) {
++	var before store.UserState
++	catalog := missions.Current()
++	after, err := s.users.UpdateUser(userId, func(user *store.UserState) {
++		// LoadUser presents time upgrades and linked reruns to the client.
++		store.LinkQuests(user)
++		before = store.CloneUserState(*user)
+ 		user.AutoSaleSettings = make(map[int32]store.AutoSaleSettingState, len(req.AutoSaleSettingItem))
+ 		for itemType, itemValue := range req.AutoSaleSettingItem {
+ 			user.AutoSaleSettings[itemType] = store.AutoSaleSettingState{
+@@ -369,7 +379,19 @@
+ 				PossessionAutoSaleItemValue: itemValue,
+ 			}
+ 		}
++		if catalog != nil {
++			now := gametime.NowMillis()
++			catalog.Track(&before, user, pb.QuestService_SetAutoSaleSetting_FullMethodName, req, now)
++			OpenLimitedOffers(user, now)
++		}
+ 	})
+ 
+-	return &pb.SetAutoSaleSettingResponse{}, nil
++	if err != nil {
++		return nil, status.Errorf(codes.Internal, "save memoir sale settings: %v", err)
++	}
++	changed := userdata.ChangedTables(&before, &after)
++	if len(changed) == 0 {
++		return &pb.SetAutoSaleSettingResponse{}, nil
++	}
++	return &pb.SetAutoSaleSettingResponse{DiffUserData: userdata.ComputeDelta(&before, &after, changed)}, nil
+ }

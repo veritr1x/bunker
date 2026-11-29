@@ -144,7 +144,9 @@ func (s *PvpServiceServer) StartBattle(ctx context.Context, req *pb.StartBattleR
 			log.Printf("[PvpService] StartBattle: not enough battle points; battling anyway")
 		}
 		profile := c.ProfileOf(u, store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: req.UseDeckNumber})
-		resp.OpponentDeckCharacter = c.Deck(cpu, profile, pvp.Strength(cpu.Point, u.Ext.Pvp.Point))
+		strength := pvp.Strength(cpu.Point, u.Ext.Pvp.Point)
+		resp.OpponentDeckCharacter = c.Deck(cpu, profile, strength)
+		u.Ext.Pvp.BattleDeck = pvp.BattleDeck(cpu, profile, strength)
 		u.Ext.Pvp.Opponent = cpu.PlayerId
 	})
 	return resp, err
@@ -182,7 +184,9 @@ func (s *PvpServiceServer) GetRanking(ctx context.Context, req *pb.GetRankingReq
 	err := s.arena(ctx, func(c *pvp.Catalog, u *store.UserState, season masterdata.EntityMPvpSeason, ladder *pvp.Ladder, now int64) {
 		p := &u.Ext.Pvp
 		profile := c.ProfileOf(u, store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: max(1, p.DefenseDeckNumber)})
-		for _, e := range ladder.Ranked(int(max(1, req.RankFrom)), rankingPage, p.Point) {
+		entries := ladder.Ranked(int(max(1, req.RankFrom)), rankingPage, p.Point)
+		c.DressRankingPage(ladder, entries, u, profile)
+		for _, e := range entries {
 			if e.Player {
 				resp.RankingUser = append(resp.RankingUser, &pb.RankingUser{
 					Rank: e.Rank, PlayerId: u.UserId, Name: u.Profile.Name, PvpPoint: p.Point,
@@ -190,7 +194,7 @@ func (s *PvpServiceServer) GetRanking(ctx context.Context, req *pb.GetRankingReq
 				})
 				continue
 			}
-			cpu := c.Dress(ladder, e.CPU, u)
+			cpu := e.CPU
 			resp.RankingUser = append(resp.RankingUser, &pb.RankingUser{
 				Rank: e.Rank, PlayerId: cpu.PlayerId, Name: cpu.Name, PvpPoint: cpu.Point,
 				DeckPower: pvp.DeckPower(profile, pvp.Strength(cpu.Point, p.Point)), FavoriteCostumeId: cpu.Costumes[0],
@@ -224,16 +228,20 @@ func (s *PvpServiceServer) battleLogs(c *pvp.Catalog, u *store.UserState, ladder
 		if !ok {
 			continue
 		}
-		cpu = c.Dress(ladder, cpu, u)
+		deck := l.Deck
+		if deck.Power == 0 {
+			// Older records used the viewer's current defense deck to display the opponent.
+			deck = pvp.BattleDeck(c.Dress(ladder, cpu, u), profile, pvp.Strength(l.Point, p.Point))
+		}
 		var costumes []int32
-		for _, id := range cpu.Costumes {
+		for _, id := range deck.Costumes {
 			if id != 0 {
 				costumes = append(costumes, id)
 			}
 		}
 		out = append(out, &pb.BattleLog{
 			PlayerId: cpu.PlayerId, Name: cpu.Name, PvpPoint: l.Point,
-			DeckPower: pvp.DeckPower(profile, pvp.Strength(l.Point, p.Point)), DeckCostumeId: costumes,
+			DeckPower: deck.Power, DeckCostumeId: costumes,
 			IsVictory: l.Victory, BattleDatetime: timestamppb.New(time.UnixMilli(l.Datetime)),
 			FluctuatedPvpPoint: l.Fluctuation, Rank: ladder.CPURank(cpu, p.Point),
 		})

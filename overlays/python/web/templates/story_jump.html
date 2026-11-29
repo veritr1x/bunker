@@ -18,7 +18,7 @@
   .sj-routes a.button:not(.on){background:transparent;color:var(--fg-dark);border:1px solid currentColor}
   .sj-routes a.button.on{background:var(--accent);color:var(--bg-cream);border-color:var(--accent)}
   .sj-sheet{position:fixed;left:0;right:0;bottom:0;max-height:80vh;overflow:auto;background:var(--bg-cream);border-top:2px solid var(--accent);padding:16px;z-index:50;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
-  .sj-sheet[hidden]{display:none}
+  .sj-sheet[hidden], .sj-sheet button[hidden]{display:none}
   .sj-sheet ul{margin:6px 0 10px;padding-left:18px}
   .sj-sheet .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
   .sj-sheet .acts button{width:auto}
@@ -96,7 +96,8 @@
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => k in values ? values[k] : m);
   const sheet = document.getElementById("sj-sheet"), title = document.getElementById("sj-title"),
         body = document.getElementById("sj-body"), go = document.getElementById("sj-go"), cancel = document.getElementById("sj-cancel");
-  let quest = 0, done = false, label = "";
+  let quest = 0, done = false, label = "", previewVersion = 0;
+  const targets = document.querySelectorAll("button[data-quest]");
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   const post = (path, q) => fetch(`/users/${USER}/story/${path}`, {method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({quest_id: q, season2_route: ROUTE})}).then(r => r.json()).catch(e => ({ok: false, error: String(e)}));
@@ -107,7 +108,7 @@
     return `<div class="sj-note">${head}</div>`
       + `<ul>${items}${r.gems ? `<li>${esc(fill(plural(TXT.gems, r.gems), {n: num(r.gems)}))}</li>` : ""}<li>${esc(TXT.expGold)}</li></ul>`;
   }
-  document.querySelectorAll("button[data-quest]").forEach(b => b.addEventListener("click", async e => {
+  targets.forEach(b => b.addEventListener("click", async e => {
     e.preventDefault();
     quest = +b.dataset.quest; done = false;
     label = b.dataset.label;
@@ -115,19 +116,24 @@
     body.textContent = TXT.working;
     go.disabled = true; go.hidden = false; cancel.textContent = TXT.cancel;
     sheet.hidden = false;
-    const mine = quest;
-    const r = await post("preview", mine);
-    if (quest !== mine || done) return;  // another Jump was tapped meanwhile: its own preview fills the panel
+    const version = ++previewVersion;
+    const r = await post("preview", quest);
+    if (version !== previewVersion) return;
     if (!r.ok) { body.innerHTML = `<p>${esc(r.error)}</p>`; go.hidden = true; return; }
     body.innerHTML = summary(r) + `<p class="sj-note">${esc(TXT.notPaid)}</p>`;
     go.disabled = false;
   }));
-  cancel.addEventListener("click", () => { sheet.hidden = true; if (done) location.reload(); });
+  cancel.addEventListener("click", () => { ++previewVersion; sheet.hidden = true; if (done) location.reload(); });
   go.addEventListener("click", async () => {
+    ++previewVersion;
+    targets.forEach(b => { b.disabled = true; });
     go.disabled = true; cancel.disabled = true; body.textContent = TXT.jumping;  // the jump can't be stopped part-way: wait for its result
     const r = await post("jump", quest);
     cancel.disabled = false;
-    if (!r.ok) { body.innerHTML = `<p>${esc(r.error)}</p>`; go.hidden = true; return; }
+    if (!r.ok) {
+      targets.forEach(b => { b.disabled = false; });
+      body.innerHTML = `<p>${esc(r.error)}</p>`; go.hidden = true; return;
+    }
     done = true; go.hidden = true; cancel.textContent = TXT.done;
     const cal = r.calendar.startsWith("failed")
       ? `<p>${esc(fill(TXT.opens, {reason: r.calendar.slice(8)}))}</p>`

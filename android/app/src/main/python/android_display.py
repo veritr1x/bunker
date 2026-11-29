@@ -53,12 +53,16 @@ def conf_path():
 
 
 def read_settings(path=None):
-    """The saved choices; unknown or missing values fall back to the game's own."""
-    settings = dict(DEFAULTS)
     try:
         lines = (path or conf_path()).read_text().splitlines()
     except OSError:
-        return settings
+        lines = ()
+    return parse_settings(lines)
+
+
+def parse_settings(lines):
+    """Read the supported choices from one snapshot of display.conf."""
+    settings = dict(DEFAULTS)
     allowed = {"fps": dict(FPS), "resolution": dict(RESOLUTIONS), "screen": dict(SCREENS), "textures": dict(TEXTURES), "idle": dict(IDLE), "heat": dict(HEAT),
                **{name: dict(EFFECT) for name in EFFECTS}, "upscale": dict(UPSCALE), "window": dict(WINDOW)}
     for line in lines:

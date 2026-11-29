@@ -1,0 +1,587 @@
+diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/src/main/python/tools/extract_names.py
+--- a/android/app/src/main/python/tools/extract_names.py
++++ b/android/app/src/main/python/tools/extract_names.py
+@@ -752,9 +752,17 @@
+     if not mask_buffer:
+         return buffer
+ 
++    length = min(header_length, len(buffer))
+     output = bytearray(buffer)
+-    for index in range(min(header_length, len(output))):
+-        output[index] = mask_buffer[index % len(mask_buffer)] ^ buffer[index]
++    # Use native bulk XOR. A whole number of periods keeps the mask aligned
++    # between blocks, including for fully masked, multi-megabyte assets.
++    block_size = min(length, max(1, 65536 // len(mask_buffer)) * len(mask_buffer))
++    mask_block = (mask_buffer * ((block_size + len(mask_buffer) - 1) // len(mask_buffer)))[:block_size]
++    for start in range(0, length, block_size):
++        size = min(block_size, length - start)
++        value = int.from_bytes(buffer[start:start + size], "little")
++        mask_value = int.from_bytes(mask_block[:size], "little")
++        output[start:start + size] = (value ^ mask_value).to_bytes(size, "little")
+     output[0] = 0x55
+     return bytes(output)
+ 
+@@ -1092,15 +1100,17 @@
+ 
+     entries: dict[str, str] = {}
+     for bundle_root in candidate_bundle_dirs(text_root, bundle_key, bundle_dirs):
+-        bundle_files = [bundle_root / f"{bundle_key}.assetbundle"]
++        base_file = bundle_root / f"{bundle_key}.assetbundle"
++        bundle_files = [base_file] if base_file.is_file() else []
+         bundle_dir_path = bundle_root / bundle_key
+         if bundle_dir_path.is_dir():
+             bundle_files.extend(sorted(bundle_dir_path.glob("*.assetbundle")))
+ 
++        # Numbered consumable bundles revise older names. Keep the first match
++        # in each search root by visiting its newest revision first.
++        if bundle_key == "consumable_item":
++            bundle_files.reverse()
+         for bundle_file in bundle_files:
+-            if not bundle_file.exists():
+-                continue
+-
+             try:
+                 mask = text_bundle_mask(text_root, bundle_file)
+                 decrypted = decrypt_text_bundle(bundle_file.read_bytes(), mask)
+diff --git a/android/app/src/main/python/web/routes/memoir_editor.py b/android/app/src/main/python/web/routes/memoir_editor.py
+--- a/android/app/src/main/python/web/routes/memoir_editor.py
++++ b/android/app/src/main/python/web/routes/memoir_editor.py
+@@ -69,6 +69,31 @@
+     return RedirectResponse(url="/users", status_code=303)
+ 
+ 
++def _inventory(user_id: int) -> dict:
++    names = {memoir["group_id"]: (group["name"], memoir["name"])
++             for group in memoir_service.SETS for memoir in group["memoirs"]}
++    options = []
++    for row in userdata_service.list_owned_memoirs(user_id):
++        group_id = (row.parts_id - 1) // 20 + 1
++        set_name, name = names.get(group_id, ("", f"parts_id={row.parts_id}"))
++        title = f"[{set_name}] {name}" if set_name else name
++        level = bunker_text.t("pods.memoirs.level_short", level=row.level)
++        options.append({"uuid": row.user_parts_uuid, "label": f"{title} · {level} · #{row.user_parts_uuid[:8]}"})
++
++    count = len(options)
++    return {
++        "options": options,
++        "owned": bunker_text.t("pods.memoirs.owned", n=bunker_text.number(count),
++                               cap=bunker_text.number(memoir_service.MEMOIR_INVENTORY_CAP)),
++        "upgrade": bunker_text.t_count("pods.memoirs.owned_memoirs", count),
++    }
++
++
++@router.get("/users/{user_id}/memoirs/inventory")
++def memoir_inventory(user_id: int):
++    return _inventory(user_id)
++
++
+ @router.get("/users/{user_id}/memoirs", response_class=HTMLResponse)
+ def memoir_editor_view(request: Request, user_id: int):
+     try:
+@@ -79,36 +104,6 @@
+     if user_match is None:
+         return _redirect("/users", error=bunker_text.t("pods.player.user_not_found", id=user_id))
+ 
+-    owned_count = userdata_service.get_memoir_count(user_id)
+-    owned_rows = userdata_service.list_owned_memoirs(user_id)
+-
+-    # Render-side dictionary so the template can show "Set Name :: Memoir
+-    # Name" for each owned uuid in the Fix Slots picker.
+-    group_to_memoir: dict[int, dict] = {}
+-    for s in memoir_service.SETS:
+-        for m in s["memoirs"]:
+-            group_to_memoir[m["group_id"]] = {
+-                "memoir_name": m["name"],
+-                "set_name": s["name"],
+-            }
+-
+-    owned_for_picker: list[dict] = []
+-    for r in owned_rows:
+-        # parts_id -> group_id: groups are 20 part rows each, R40 occupies
+-        # ids (g-1)*20+16 .. (g-1)*20+20. We accept any rarity here so the
+-        # picker can show R10/20/30 memoirs too if the user happens to own
+-        # them, but the editor's Build flow only ever creates R40.
+-        gid = (r.parts_id - 1) // 20 + 1
+-        info = group_to_memoir.get(gid, {"memoir_name": f"parts_id={r.parts_id}", "set_name": ""})
+-        owned_for_picker.append({
+-            "uuid": r.user_parts_uuid,
+-            "parts_id": r.parts_id,
+-            "level": r.level,
+-            "main_id": r.parts_status_main_id,
+-            "memoir_name": info["memoir_name"],
+-            "set_name": info["set_name"],
+-        })
+-
+     return templates.TemplateResponse(
+         request,
+         "memoir_editor.html",
+@@ -125,9 +120,7 @@
+                            "primaries": {"defaults": memoir_service.LEGAL_PRIMARY_DEFAULTS,
+                                          "allowed": [[k for k in memoir_service.LEGAL_SUB_KEYS
+                                                       if _main_ok(k, i)] for i in range(3)]}},
+-            "owned_count": owned_count,
+-            "inventory_cap": memoir_service.MEMOIR_INVENTORY_CAP,
+-            "owned_for_picker": owned_for_picker,
++            "inventory": _inventory(user_id),
+         },
+     )
+ 
+diff --git a/android/app/src/main/python/web/routes/upgrade_manager.py b/android/app/src/main/python/web/routes/upgrade_manager.py
+--- a/android/app/src/main/python/web/routes/upgrade_manager.py
++++ b/android/app/src/main/python/web/routes/upgrade_manager.py
+@@ -68,27 +68,40 @@
+ @router.get("/users/{user_id}/upgrades", response_class=HTMLResponse)
+ def upgrade_manager_view(request: Request, user_id: int):
+     try:
+-        users = userdata_service.list_users()
++        with userdata_service.read_snapshot() as connection:
++            users = userdata_service.list_users(connection=connection)
++            user_match = next((u for u in users if u.user_id == user_id), None)
++            if user_match is None:
++                return _redirect("/users", error=bunker_text.t("pods.player.user_not_found", id=user_id))
++
++            # Snapshot counts so the page can show "X owned / Y total" for each
++            # action's preview number.
++            owned_chars = userdata_service.get_owned_character_ids(user_id, connection=connection)
++            owned_comps = userdata_service.get_owned_companion_ids(user_id, connection=connection)
++            owned_remnants = userdata_service.get_owned_important_item_ids(user_id, connection=connection)
++            owned_thoughts = userdata_service.get_owned_thought_ids(user_id, connection=connection)
++            rebirths = userdata_service.get_character_rebirths(user_id, connection=connection)
++            companion_levels = userdata_service.get_companion_levels(user_id, connection=connection)
++            weapon_count = userdata_service.get_weapon_inventory_count(user_id, connection=connection)
++            costume_count = userdata_service.get_costume_count(user_id, connection=connection)
+     except FileNotFoundError as e:
+         return _redirect("/", error=str(e))
+-    user_match = next((u for u in users if u.user_id == user_id), None)
+-    if user_match is None:
+-        return _redirect("/users", error=bunker_text.t("pods.player.user_not_found", id=user_id))
+ 
+-    # Snapshot counts so the page can show "X owned / Y total" for each
+-    # action's preview number.
+-    owned_chars = userdata_service.get_owned_character_ids(user_id)
+-    owned_comps = userdata_service.get_owned_companion_ids(user_id)
+-    owned_remnants = userdata_service.get_owned_important_item_ids(user_id)
+-    owned_thoughts = userdata_service.get_owned_thought_ids(user_id)
+-    rebirths = userdata_service.get_character_rebirths(user_id)
+-    companion_levels = userdata_service.get_companion_levels(user_id)
+-    weapon_count = userdata_service.get_weapon_inventory_count(user_id)
+-    costume_count = userdata_service.get_costume_count(user_id)
+-    empty_karma_slots = userdata_service.get_empty_karma_slot_count(user_id)
+     try:
+-        karma_options = karma_service.get_karma_options()
+         karma_defaults = karma_service.compute_default_preferences()
++        karma_options = {
++            slot: [
++                (
++                    opt.effect_type,
++                    opt.target_id,
++                    (opt.effect_type, opt.target_id) == karma_defaults.get(slot),
++                    bunker_text.t("pods.upgrades.karma_option", rarity=opt.rarity,
++                                  groups=opt.group_count, label=opt.label),
++                )
++                for opt in options
++            ]
++            for slot, options in karma_service.get_karma_options().items()
++        }
+     except FileNotFoundError as e:
+         return _redirect("/", error=str(e))
+ 
+@@ -131,9 +144,7 @@
+             "companions_to_upgrade": companions_to_upgrade,
+             "owned_weapon_count": weapon_count,
+             "owned_costume_count": costume_count,
+-            "empty_karma_slots": empty_karma_slots,
+             "karma_options": karma_options,
+-            "karma_defaults": karma_defaults,
+         },
+     )
+ 
+diff --git a/android/app/src/main/python/web/routes/users.py b/android/app/src/main/python/web/routes/users.py
+--- a/android/app/src/main/python/web/routes/users.py
++++ b/android/app/src/main/python/web/routes/users.py
+@@ -27,10 +27,17 @@
+     return RedirectResponse(url=f"{target}{qs}", status_code=303)
+ 
+ 
++def _device_selection(connection):
++    select = templates.env.globals.get("device_selection")
++    return select(connection) if select else (False, None)
++
++
+ @router.get("/users", response_class=HTMLResponse)
+ def list_users_view(request: Request, message: str | None = None, error: str | None = None):
+     try:
+-        users = userdata_service.list_users()
++        with userdata_service.read_snapshot() as connection:
++            users = userdata_service.list_users(connection=connection)
++            _, in_use = _device_selection(connection)
+     except FileNotFoundError as e:
+         return _redirect("/", error=str(e))
+     return templates.TemplateResponse(
+@@ -41,6 +48,7 @@
+             "message": message,
+             "error": error,
+             "users": users,
++            "in_use": in_use,
+         },
+     )
+ 
+@@ -53,11 +61,14 @@
+     error: str | None = None,
+ ):
+     try:
+-        detail = userdata_service.get_user_detail(user_id)
++        with userdata_service.read_snapshot() as connection:
++            detail = userdata_service.get_user_detail(user_id, connection=connection)
++            if detail is None:
++                return _redirect("/users", error=bunker_text.t("pods.player.user_not_found", id=user_id))
++            can_select, in_use = _device_selection(connection)
++            points = android_arena.current_points(user_id, connection=connection)
+     except FileNotFoundError as e:
+         return _redirect("/", error=str(e))
+-    if detail is None:
+-        return _redirect("/users", error=bunker_text.t("pods.player.user_not_found", id=user_id))
+     return templates.TemplateResponse(
+         request,
+         "user_detail.html",
+@@ -66,6 +77,8 @@
+             "message": message,
+             "error": error,
+             "u": detail,
+-            "arena_points": android_arena.current_points(user_id),  # Bunker: Arena points
++            "in_use": in_use,
++            "arena_points": points,
++            "can_select": can_select,
+         },
+     )
+diff --git a/android/app/src/main/python/web/services/backup_service.py b/android/app/src/main/python/web/services/backup_service.py
+--- a/android/app/src/main/python/web/services/backup_service.py
++++ b/android/app/src/main/python/web/services/backup_service.py
+@@ -101,12 +101,19 @@
+ def list_backups() -> list[BackupInfo]:
+     """Return all backups, newest first."""
+     ensure_dirs()
+-    files = sorted(
+-        config.BACKUP_DIR.glob("backup_*.db"),
+-        key=lambda p: p.stat().st_mtime,
+-        reverse=True,
+-    )
+-    return [_info_from_path(f) for f in files]
++    snapshots = []
++    with os.scandir(config.BACKUP_DIR) as entries:
++        for entry in entries:
++            if not (entry.name.startswith("backup_") and entry.name.endswith(".db")):
++                continue
++            try:
++                stat = entry.stat()
++            except FileNotFoundError:
++                # Another backup may have pruned this entry since enumeration.
++                continue
++            snapshots.append((stat.st_mtime_ns, _info_from_path(Path(entry.path), stat)))
++    snapshots.sort(key=lambda item: item[0], reverse=True)
++    return [info for _, info in snapshots]
+ 
+ 
+ def prune_to_last_n(n: int) -> int:
+@@ -249,8 +256,9 @@
+     )
+ 
+ 
+-def _info_from_path(p: Path) -> BackupInfo:
+-    stat = p.stat()
++def _info_from_path(p: Path, stat: os.stat_result | None = None) -> BackupInfo:
++    if stat is None:
++        stat = p.stat()
+     stem = p.stem  # backup_YYYY-MM-DDTHH-MM-SS_reason
+     parts = stem.split("_", 2)
+     ts_str = parts[1] if len(parts) > 1 else ""
+diff --git a/android/app/src/main/python/web/services/karma_service.py b/android/app/src/main/python/web/services/karma_service.py
+--- a/android/app/src/main/python/web/services/karma_service.py
++++ b/android/app/src/main/python/web/services/karma_service.py
+@@ -76,6 +76,7 @@
+ _defaults_cache: dict[int, tuple[int, int]] | None = None
+ _pool_cache: dict[int, list[KarmaPoolEntry]] | None = None
+ _costume_slot_group_cache: dict[int, dict[int, int]] | None = None
++_ability_labels_cache: dict[int | None, str] | None = None
+ 
+ 
+ def _load_text_by_text_id() -> dict[int, str]:
+@@ -167,6 +168,22 @@
+     return resolve
+ 
+ 
++def _ability_labels() -> dict[int | None, str]:
++    global _ability_labels_cache
++    if _ability_labels_cache is None:
++        targets = _load_json(config.MASTERDATA_DIR / "EntityMCostumeLotteryEffectTargetAbilityTable.json")
++        resolve = _build_ability_resolver()
++        # Keep only labels used by Karma. The full resolver and its master tables
++        # can be released before the other equipment menu is opened.
++        labels = {
++            int(row["CostumeLotteryEffectTargetAbilityId"]): resolve(int(row["AbilityId"]), int(row["AbilityLevel"]))
++            for row in targets
++        }
++        labels[None] = resolve(0, 0)
++        _ability_labels_cache = labels
++    return _ability_labels_cache
++
++
+ def _load_json(path: Path) -> list[dict]:
+     if not path.exists():
+         raise FileNotFoundError(f"missing masterdata file: {path}")
+@@ -214,8 +231,7 @@
+     odds = _load_json(md / "EntityMCostumeLotteryEffectOddsGroupTable.json")
+     effects = _load_json(md / "EntityMCostumeLotteryEffectTable.json")
+     status = _load_json(md / "EntityMCostumeLotteryEffectTargetStatusUpTable.json")
+-    abilities = _load_json(md / "EntityMCostumeLotteryEffectTargetAbilityTable.json")
+-    resolve_ability = _build_ability_resolver()
++    ability_labels = _ability_labels()
+ 
+     # Group -> slot
+     group_to_slot: dict[int, int] = {
+@@ -229,12 +245,6 @@
+         tid = int(r["CostumeLotteryEffectTargetStatusUpId"])
+         status_by_target.setdefault(tid, []).append(r)
+ 
+-    # AbilityTargetId -> (AbilityId, AbilityLevel)
+-    ability_by_target: dict[int, tuple[int, int]] = {
+-        int(r["CostumeLotteryEffectTargetAbilityId"]): (int(r["AbilityId"]), int(r["AbilityLevel"]))
+-        for r in abilities
+-    }
+-
+     # (slot, effect_type, target_id) -> (label, rarity, group_set)
+     seen: dict[tuple[int, int, int], dict] = {}
+     for row in odds:
+@@ -250,8 +260,7 @@
+             if et == 2:
+                 label = _build_status_label(status_by_target.get(tid, []))
+             else:
+-                ab_id, ab_lvl = ability_by_target.get(tid, (0, 0))
+-                label = resolve_ability(ab_id, ab_lvl)
++                label = ability_labels.get(tid, ability_labels[None])
+             seen[key] = {"label": label, "rarity": rar, "groups": set()}
+         seen[key]["groups"].add(gid)
+ 
+@@ -298,17 +307,12 @@
+     odds = _load_json(md / "EntityMCostumeLotteryEffectOddsGroupTable.json")
+     effects = _load_json(md / "EntityMCostumeLotteryEffectTable.json")
+     status = _load_json(md / "EntityMCostumeLotteryEffectTargetStatusUpTable.json")
+-    abilities = _load_json(md / "EntityMCostumeLotteryEffectTargetAbilityTable.json")
+-    resolve_ability = _build_ability_resolver()
++    ability_labels = _ability_labels()
+ 
+     status_by_target: dict[int, list[dict]] = {}
+     for r in status:
+         tid = int(r["CostumeLotteryEffectTargetStatusUpId"])
+         status_by_target.setdefault(tid, []).append(r)
+-    ability_by_target: dict[int, tuple[int, int]] = {
+-        int(r["CostumeLotteryEffectTargetAbilityId"]): (int(r["AbilityId"]), int(r["AbilityLevel"]))
+-        for r in abilities
+-    }
+ 
+     pools: dict[int, list[KarmaPoolEntry]] = {}
+     for row in odds:
+@@ -318,8 +322,7 @@
+         if et == 2:
+             label = _build_status_label(status_by_target.get(tid, []))
+         else:
+-            ab_id, ab_lvl = ability_by_target.get(tid, (0, 0))
+-            label = resolve_ability(ab_id, ab_lvl)
++            label = ability_labels.get(tid, ability_labels[None])
+         pools.setdefault(gid, []).append(KarmaPoolEntry(
+             odds_number=int(row["OddsNumber"]),
+             effect_type=et,
+diff --git a/android/app/src/main/python/web/services/userdata_service.py b/android/app/src/main/python/web/services/userdata_service.py
+--- a/android/app/src/main/python/web/services/userdata_service.py
++++ b/android/app/src/main/python/web/services/userdata_service.py
+@@ -13,6 +13,7 @@
+ from datetime import datetime
+ from typing import Iterator
+ 
++from pod_database import database_uri
+ from web import config
+ 
+ 
+@@ -93,10 +94,13 @@
+ 
+ 
+ @contextmanager
+-def _readonly_conn() -> Iterator[sqlite3.Connection]:
++def _readonly_conn(connection: sqlite3.Connection | None = None) -> Iterator[sqlite3.Connection]:
++    if connection is not None:
++        yield connection
++        return
+     if not config.GAME_DB_PATH.exists():
+         raise FileNotFoundError(f"Game database not found: {config.GAME_DB_PATH}")
+-    uri = f"{config.GAME_DB_PATH.as_uri()}?mode=ro"
++    uri = database_uri(config.GAME_DB_PATH, "mode=ro")
+     conn = sqlite3.connect(uri, uri=True)
+     conn.row_factory = sqlite3.Row
+     try:
+@@ -105,6 +109,14 @@
+         conn.close()
+ 
+ 
++@contextmanager
++def read_snapshot() -> Iterator[sqlite3.Connection]:
++    """Read multiple inventory counts from the same version of the save."""
++    with _readonly_conn() as connection:
++        connection.execute("BEGIN")
++        yield connection
++
++
+ def _millis_to_dt(ms: int | None) -> datetime | None:
+     if not ms:
+         return None
+@@ -114,7 +126,7 @@
+         return None
+ 
+ 
+-def list_users() -> list[UserSummary]:
++def list_users(*, connection: sqlite3.Connection | None = None) -> list[UserSummary]:
+     """Return every user in game.db, ordered by user_id."""
+     sql = """
+         SELECT
+@@ -132,7 +144,7 @@
+         ORDER BY u.user_id
+     """
+     out: list[UserSummary] = []
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         for row in conn.execute(sql):
+             out.append(UserSummary(
+                 user_id=row["user_id"],
+@@ -146,9 +158,9 @@
+     return out
+ 
+ 
+-def get_user_detail(user_id: int) -> UserDetail | None:
++def get_user_detail(user_id: int, *, connection: sqlite3.Connection | None = None) -> UserDetail | None:
+     """Return a full read-only snapshot of one user, or None if not found."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         ident = conn.execute(
+             """
+             SELECT
+@@ -239,13 +251,13 @@
+     return {row["weapon_id"] for row in rows}
+ 
+ 
+-def get_weapon_inventory_count(user_id: int) -> int:
++def get_weapon_inventory_count(user_id: int, *, connection: sqlite3.Connection | None = None) -> int:
+     """Return the total number of weapon rows the user owns (counts duplicates).
+ 
+     The game enforces a hard 999-row limit on user_weapons; the editor uses
+     this to pre-flight grants and reject overflows.
+     """
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         row = conn.execute(
+             "SELECT COUNT(*) AS c FROM user_weapons WHERE user_id = ?",
+             (user_id,),
+@@ -253,9 +265,9 @@
+     return int(row["c"])
+ 
+ 
+-def get_owned_character_ids(user_id: int) -> set[int]:
++def get_owned_character_ids(user_id: int, *, connection: sqlite3.Connection | None = None) -> set[int]:
+     """Return the set of character_ids the user owns."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         rows = conn.execute(
+             "SELECT DISTINCT character_id FROM user_characters WHERE user_id = ?",
+             (user_id,),
+@@ -263,9 +275,9 @@
+     return {row["character_id"] for row in rows}
+ 
+ 
+-def get_owned_companion_ids(user_id: int) -> set[int]:
++def get_owned_companion_ids(user_id: int, *, connection: sqlite3.Connection | None = None) -> set[int]:
+     """Return the set of companion_ids the user has at least one of."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         rows = conn.execute(
+             "SELECT DISTINCT companion_id FROM user_companions WHERE user_id = ?",
+             (user_id,),
+@@ -273,9 +285,9 @@
+     return {row["companion_id"] for row in rows}
+ 
+ 
+-def get_character_rebirths(user_id: int) -> dict[int, int]:
++def get_character_rebirths(user_id: int, *, connection: sqlite3.Connection | None = None) -> dict[int, int]:
+     """Return character_id -> current rebirth_count for the user."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         rows = conn.execute(
+             "SELECT character_id, rebirth_count FROM user_character_rebirths "
+             "WHERE user_id = ?",
+@@ -284,9 +296,9 @@
+     return {row["character_id"]: row["rebirth_count"] for row in rows}
+ 
+ 
+-def get_owned_important_item_ids(user_id: int) -> set[int]:
++def get_owned_important_item_ids(user_id: int, *, connection: sqlite3.Connection | None = None) -> set[int]:
+     """Return the set of important_item_ids the user has at least one of."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         rows = conn.execute(
+             "SELECT DISTINCT important_item_id FROM user_important_items "
+             "WHERE user_id = ?",
+@@ -295,9 +307,9 @@
+     return {row["important_item_id"] for row in rows}
+ 
+ 
+-def get_owned_thought_ids(user_id: int) -> set[int]:
++def get_owned_thought_ids(user_id: int, *, connection: sqlite3.Connection | None = None) -> set[int]:
+     """Return the set of thought_ids (Debris) the user already has."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         rows = conn.execute(
+             "SELECT DISTINCT thought_id FROM user_thoughts WHERE user_id = ?",
+             (user_id,),
+@@ -315,9 +327,9 @@
+     return int(row["c"])
+ 
+ 
+-def get_companion_levels(user_id: int) -> list[int]:
++def get_companion_levels(user_id: int, *, connection: sqlite3.Connection | None = None) -> list[int]:
+     """Return one entry per owned companion row, value = current level."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         rows = conn.execute(
+             "SELECT level FROM user_companions WHERE user_id = ?",
+             (user_id,),
+@@ -325,9 +337,9 @@
+     return [int(r["level"]) for r in rows]
+ 
+ 
+-def get_costume_count(user_id: int) -> int:
++def get_costume_count(user_id: int, *, connection: sqlite3.Connection | None = None) -> int:
+     """Total number of costume rows owned by the user."""
+-    with _readonly_conn() as conn:
++    with _readonly_conn(connection) as conn:
+         row = conn.execute(
+             "SELECT COUNT(*) AS c FROM user_costumes WHERE user_id = ?",
+             (user_id,),
+diff --git a/android/app/src/main/python/web/templates/user_detail.html b/android/app/src/main/python/web/templates/user_detail.html
+--- a/android/app/src/main/python/web/templates/user_detail.html
++++ b/android/app/src/main/python/web/templates/user_detail.html
+@@ -6,15 +6,15 @@
+   <a href="/users">&larr; {{ t("pods.player.all_users") }}</a>
+ </p>
+ 
+-{% set in_use = device_player() if device_player is defined else None %}
++
+ <h1 class="bracket-header">{{ t("pods.player.this_device") }}</h1>
+ <div class="panel panel-corners">
+   {% if u.user_id == in_use %}
+   <p style="margin:0"><span class="status-pill online">{{ t("pods.users.in_use") }}</span> {{ t("pods.player.in_use_line") }}</p>
+-  {% elif in_use is none %}
++  {% elif not can_select %}
+   <p style="margin:0">{{ t("pods.player.deploy_first") }}</p>
+   {% else %}
+-  <div style="margin:0 0 12px">{{ t("pods.player.plays_as", id=in_use) }}{{ info(t("pods.player.switch_info")) }}</div>
++  {% if in_use is not none %}<div style="margin:0 0 12px">{{ t("pods.player.plays_as", id=in_use) }}{{ info(t("pods.player.switch_info")) }}</div>{% endif %}
+   <form method="post" action="/users/{{ u.user_id }}/use" onsubmit='return confirm({{ t("pods.player.use_confirm", id=u.user_id)|tojson }})'>
+     <button type="submit">{{ t("pods.player.use_player") }}</button>
+   </form>

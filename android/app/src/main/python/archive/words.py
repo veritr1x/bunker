@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
 
 import bunker_text
 
@@ -33,8 +34,14 @@ def number(n: int) -> str:
 
 
 def _words(match: re.Match) -> str:
+    return _reference(match.group(1), bunker_text.revision())
+
+
+@lru_cache(maxsize=4096)
+def _reference(encoded: str, language_version: int) -> str:
+    """Dates, quantities and labels recur across Archive entries in the same language."""
     try:
-        found = json.loads(match.group(1))
+        found = json.loads(encoded)
         if len(found) == 1:
             return bunker_text.number(found[0])
         key, params, *count = found

@@ -96,10 +96,10 @@
     <div style="margin:6px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <label for="karma-slot-{{ slot }}" style="min-width:70px;font-size:var(--fs-label);color:var(--fg-mid);letter-spacing:0.15em">{{ t("pods.upgrades.slot", slot=slot) }}</label>
       <select id="karma-slot-{{ slot }}" data-karma-slot="{{ slot }}" style="flex:1;min-width:min(300px,100%)">
-        {% for opt in karma_options.get(slot, []) %}
-        <option value="{{ opt.effect_type }}:{{ opt.target_id }}"
-                {% if karma_defaults.get(slot) and karma_defaults[slot][0] == opt.effect_type and karma_defaults[slot][1] == opt.target_id %}selected{% endif %}>
-          {{ t("pods.upgrades.karma_option", rarity=opt.rarity, groups=opt.group_count, label=opt.label) }}
+        {% for effect_type, target_id, selected, label in karma_options.get(slot, []) %}
+        <option value="{{ effect_type }}:{{ target_id }}"
+                {% if selected %}selected{% endif %}>
+          {{ label }}
         </option>
         {% endfor %}
       </select>

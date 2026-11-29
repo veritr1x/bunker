@@ -38,7 +38,7 @@
 <h2 class="bracket-header" data-toc>{{ t("pods.gacha.roulette") }}{{ info(t("pods.gacha.roulette_info")) }}</h2>
 <form action="/gacha/roulette" method="post" class="panel rates" id="roulette">
   <div class="pair">
-    {% for gems, percent in roulette %}<label>{{ t("pods.gacha.roulette_gems", gems=number(gems)) }}<input type="number" name="g{{ gems }}" min="0" max="100" step="0.1" value="{{ percent }}"></label>
+    {% for gems, percent in roulette %}<label>{{ t("pods.gacha.roulette_gems", gems=number(gems)) }}<input type="number" name="g{{ gems }}" required min="0" max="100" step="0.1" value="{{ percent }}"></label>
     {% endfor %}
   </div>
   <p id="roulette-total"></p>

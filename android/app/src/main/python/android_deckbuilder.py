@@ -21,6 +21,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 
+from pod_database import database_uri
 from web import config
 import android_runtime as runtime
 
@@ -77,17 +78,16 @@ class Session:
     and the generator; the last results by key."""
 
     def __init__(self, user_id: int):
-        from deckbuilder import experts, generate, model, sim
-        from deckbuilder.tables import Tables
+        path = stage_ready()
+        if path is None:
+            raise StageNotReady()
+        from deckbuilder import experts, model, sim
         self.user_id = user_id
         self.lock = threading.RLock()
         self.tables = _tables_for(runtime.fingerprint(config.find_master_data_bin()))
         sim.use(self.tables)
         self.experts = experts.Experts.load(self.tables)
         self.base = model.Save(model.snapshot(config.GAME_DB_PATH), user_id)    # read again after a write (drop_session)
-        path = stage_ready(self.tables, self.experts)
-        if path is None:
-            raise StageNotReady()
         self._open_stage(path)
 
     def _open_stage(self, path):
@@ -407,19 +407,21 @@ def _stage_pool():
     return (runtime.read_json(_stage_files()[1]) or {}).get("pool")
 
 
-def stage_ready(tables, experts, extra=()):
+def stage_ready(extra=()):
     """The staging save's path when it was made from this master data, this
     build's expert and ranking data and holds these costumes; else None."""
     path, _ = _stage_files()
+    if not path.is_file():
+        return None
     old, want = _stage_want(extra)
-    return path if path.exists() and old == want else None
+    return path if old == want else None
 
 
 def _owns_costume(user_id: int) -> bool:
     """Whether this player has a costume and a weapon. The stage is built from
     rows of theirs, so a save nobody has played yet has nothing to build from."""
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{config.GAME_DB_PATH}?mode=ro", uri=True)) as db:
+        with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
             return all(db.execute(f"select 1 from {table} where user_id=? limit 1", (user_id,)).fetchone()
                        for table in ("user_costumes", "user_weapons"))
     except sqlite3.Error:
@@ -445,7 +447,7 @@ def prepare(user_id: int, against=None, costumes=()) -> None:
     known = tables.idx("Costume", "CostumeId")
     extra = tuple(dict.fromkeys(list(extra) + [int(c) for c in costumes if str(c).isdigit() and int(c) in known]))
     with _lock:
-        if stage_ready(tables, experts, extra) is None:
+        if stage_ready(extra) is None:
             _, want = _stage_want(extra)
             from deckbuilder import model, screen
             ranked = screen.strength(tables, experts, model.Save(model.snapshot(config.GAME_DB_PATH), user_id))
@@ -642,13 +644,31 @@ def _portrait_cache():
     return Path(config.GAME_DB_PATH).parent / "deckbuilder" / "portraits"
 
 
+_costume_art_lock = threading.Lock()
+_costume_art_version = None
+_costume_art = {}
+
+
 def _costume_asset(costume_id):
-    """The costume's art folder name (ch013012), from the game's names."""
-    r = runtime.read_json(Path(config.NAMES_DIR) / "costumes.json") or {}
-    for rec in r.get("records", []) if isinstance(r, dict) else []:
-        if rec.get("id") == costume_id:
-            return rec.get("costume_actor_asset_id")
-    return None
+    """Index the portrait folders once per edition of the game's costume catalog."""
+    global _costume_art_version, _costume_art
+    path = Path(config.NAMES_DIR) / "costumes.json"
+    with _costume_art_lock:
+        try:
+            stamp = path.stat()
+        except OSError:
+            return None
+        version = (path, stamp.st_ino, stamp.st_mtime_ns, stamp.st_size)
+        if version != _costume_art_version:
+            catalog = runtime.read_json(path)
+            if not isinstance(catalog, dict):
+                return None
+            assets = {}
+            for rec in catalog.get("records", []):
+                assets.setdefault(rec.get("id"), rec.get("costume_actor_asset_id"))
+            _costume_art = assets
+            _costume_art_version = version
+        return _costume_art.get(costume_id)
 
 
 _portraits = {}

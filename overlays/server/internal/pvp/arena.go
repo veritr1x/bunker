@@ -228,6 +228,8 @@ func (c *Catalog) simulateDefense(u *store.UserState, ladder *Ladder, now int64)
 	if n <= 0 {
 		return
 	}
+	profile := c.ProfileOf(u, store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: p.DefenseDeckNumber})
+	table, quality := tableForProfile(u, profile)
 	start := p.DefenseChecked
 	if n > defensePerSync {
 		start = now - defensePerSync*defenseEvery
@@ -239,7 +241,8 @@ func (c *Catalog) simulateDefense(u *store.UserState, ladder *Ladder, now int64)
 		if !ok {
 			break
 		}
-		odds := 0.55 - (Strength(attacker.Point, p.Point)-1)*1.5
+		strength := Strength(attacker.Point, p.Point)
+		odds := 0.55 - (strength-1)*1.5
 		defended := r.Float64() < max(0.15, min(0.85, odds))
 		delta := DefenseDelta(p.Point, attacker.Point, defended)
 		p.Point = max(0, p.Point+delta)
@@ -251,11 +254,17 @@ func (c *Catalog) simulateDefense(u *store.UserState, ladder *Ladder, now int64)
 		p.Season.DefensePoint += delta
 		p.DefenseLog = pushLog(p.DefenseLog, store.PvpLog{
 			PlayerId: attacker.PlayerId, Point: attacker.Point, Victory: defended,
+			Deck:     BattleDeck(c.dressFor(table, ladder, attacker, quality, p), profile, strength),
 			Datetime: start + i*defenseEvery, Fluctuation: delta,
 		})
 	}
 	p.DefenseChecked = start + n*defenseEvery
 	p.LatestVersion = now
+}
+
+// BattleDeck records the opponent as faced, before the viewer's points or deck change.
+func BattleDeck(cpu CPU, profile Profile, strength float64) store.PvpBattleDeck {
+	return store.PvpBattleDeck{Power: DeckPower(profile, strength), Costumes: cpu.Costumes}
 }
 
 // Result is the outcome of a battle the player started.
@@ -284,7 +293,16 @@ func (c *Catalog) Finish(u *store.UserState, season masterdata.EntityMPvpSeason,
 	p.WinStreakUpdated = now
 	p.Point = max(0, p.Point+delta)
 	p.Season.AttackPoint += delta
-	p.AttackLog = pushLog(p.AttackLog, store.PvpLog{PlayerId: cpu.PlayerId, Point: cpu.Point, Victory: win, Datetime: now, Fluctuation: delta})
+	deck := p.BattleDeck
+	if p.Opponent != cpu.PlayerId || deck.Power == 0 {
+		// A battle started on an older save has no recorded attack deck.
+		profile := c.ProfileOf(u, store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: max(1, p.DefenseDeckNumber)})
+		deck = BattleDeck(cpu, profile, Strength(cpu.Point, res.BeforePoint))
+	}
+	p.AttackLog = pushLog(p.AttackLog, store.PvpLog{
+		PlayerId: cpu.PlayerId, Point: cpu.Point, Victory: win, Datetime: now, Fluctuation: delta, Deck: deck,
+	})
+	p.BattleDeck = store.PvpBattleDeck{}
 	p.Opponent = 0
 	p.LatestVersion = now
 	res.AfterPoint, res.AfterRank = p.Point, ladder.Rank(p.Point)

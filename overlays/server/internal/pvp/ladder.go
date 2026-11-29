@@ -90,8 +90,13 @@ func (l *Ladder) Rank(point int32) int32 { return l.above(point) + 1 }
 
 // CPURank is a computer player's rank with the player on the ladder too.
 func (l *Ladder) CPURank(cpu CPU, playerPoint int32) int32 {
-	rank := l.above(cpu.Point) + 1
-	if playerPoint > cpu.Point {
+	// Ranked uses the original player-ID order to break ties between CPUs.
+	position := sort.Search(len(l.order), func(i int) bool {
+		other := l.cpus[l.order[i]]
+		return other.Point < cpu.Point || (other.Point == cpu.Point && other.PlayerId >= cpu.PlayerId)
+	})
+	rank := int32(position + 1)
+	if playerPoint >= cpu.Point {
 		rank++
 	}
 	return rank

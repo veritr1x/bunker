@@ -210,6 +210,28 @@ func (c *Catalog) Dress(l *Ladder, cpu CPU, u *store.UserState) CPU {
 	return c.dressFor(t, l, cpu, PlayerQuality(dataDir, u.UserId, DeckPower(p, 1), t), &u.Ext.Pvp)
 }
 
+// tableForProfile reads the optional deck and player files once for a batch of opponents.
+func tableForProfile(u *store.UserState, profile Profile) (*DeckTable, float64) {
+	table := currentTable()
+	if table == nil {
+		return nil, 0
+	}
+	return table, PlayerQuality(dataDir, u.UserId, DeckPower(profile, 1), table)
+}
+
+// DressRankingPage uses one snapshot of the optional Deck Builder files for the page.
+func (c *Catalog) DressRankingPage(l *Ladder, entries []RankEntry, u *store.UserState, profile Profile) {
+	table, quality := tableForProfile(u, profile)
+	if table == nil {
+		return
+	}
+	for i := range entries {
+		if !entries[i].Player {
+			entries[i].CPU = c.dressFor(table, l, entries[i].CPU, quality, &u.Ext.Pvp)
+		}
+	}
+}
+
 // dressFor remembers the deck of each opponent on the current matching list
 // (or being fought), so the deck listed is the deck fought even when the
 // player's quality changes in between; a new matching list picks again.
@@ -248,7 +270,8 @@ func (c *Catalog) dress(t *DeckTable, l *Ladder, cpu CPU, quality float64) CPU {
 
 func (c *Catalog) pickIndex(t *DeckTable, l *Ladder, cpu CPU, quality float64) int {
 	r := rand.New(rand.NewPCG(uint64(cpu.PlayerId), uint64(math.Round(quality*100))))
-	return t.pickIndex(int(l.CPURank(cpu, 0)), max(l.Size(), 1), quality, r)
+	// Deck quality depends on the point bracket shared by tied opponents.
+	return t.pickIndex(int(l.Rank(cpu.Point)), max(l.Size(), 1), quality, r)
 }
 
 func withLoadout(cpu CPU, d DeckLoadout) CPU {

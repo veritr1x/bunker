@@ -1,10 +1,18 @@
 """Images, sounds, models and motions for the Archive: converted from asset bundles once, then kept as files."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import threading
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
+
+# Bound concurrent filesystem probes across Archive requests.
+MEDIA_WORKERS = 16
+MEDIA_FILES = ThreadPoolExecutor(max_workers=MEDIA_WORKERS, thread_name_prefix="archive-media")
 
 SIZES = {"thumb": 360, "view": 1400, "full": 0}
 # Models the viewer shows: costumes, weapons, companions, Mama and the cast, story characters, enemies.
@@ -75,6 +83,17 @@ class Sounds(Converted):
         return self.file(path)
 
 
+def catalog_root(path):
+    """Resolve resource junctions once per listing so bulk probes use the current target."""
+    return os.path.realpath(path) if os.name == "nt" else os.fspath(path)
+
+
+@lru_cache(maxsize=2048)
+def _model_paths(actors, asset):
+    folder = os.path.join(actors, asset, "mesh")
+    return os.path.join(folder, f"sk_{asset}.assetbundle"), os.path.join(folder, f"{asset}.assetbundle")
+
+
 class Models:
     """convert(actor_folder, target_glb) -> "" or an error: a costume or weapon as glTF, made on first use."""
 
@@ -103,12 +122,52 @@ class Models:
         with one or its own prefab; an enemy whose look borrows its family's skeleton (mt002004 uses mt002001's)."""
         if not re.fullmatch(MODEL, asset):
             return False
-        mesh = self.actors / asset / "mesh"
-        if (mesh / f"sk_{asset}.assetbundle").is_file():
-            return True
-        if asset[:2] in ("wp", "mt") and (mesh / f"{asset}.assetbundle").is_file():
-            return asset.startswith("wp") or any(self.actors.glob(f"{asset[:5]}*/mesh/sk_{asset[:5]}*.assetbundle"))
-        return False
+        own, mesh = self._model_files(asset)
+        return own or (mesh and (asset.startswith("wp") or self._family_skeleton(asset[:5])))
+
+    def _family_skeleton(self, family: str, *, actors=None) -> bool:
+        actors = self.actors if actors is None else actors
+        primary = family + "001"
+        return (actors / primary / "mesh" / f"sk_{primary}.assetbundle").exists() or any(
+            actors.glob(f"{family}*/mesh/sk_{family}*.assetbundle"))
+
+    def _model_files(self, asset: str, shared_skeletons=(), *, actors=None) -> tuple[bool, bool]:
+        skeleton, mesh = _model_paths(self.actors if actors is None else actors, asset)
+        if asset[:5] in shared_skeletons:
+            if os.path.isfile(mesh):
+                return False, True
+            return os.path.isfile(skeleton), False
+        own = os.path.isfile(skeleton)
+        return own, not own and asset.startswith(("wp", "mt")) and os.path.isfile(mesh)
+
+    def available(self, assets) -> set[str]:
+        assets = [asset for asset in assets if re.fullmatch(MODEL, asset)]
+        actors = Path(catalog_root(self.actors))
+        counts = Counter(asset[:5] for asset in assets if asset.startswith("mt"))
+        # Most looks in large enemy families have a mesh and use the primary
+        # skeleton. Check that skeleton once before probing their mesh files.
+        shared = {family for family, count in counts.items() if count >= MEDIA_WORKERS
+                  and os.path.exists(_model_paths(actors, family + "001")[0])}
+
+        def check_group(group):
+            return [(asset, self._model_files(asset, shared, actors=actors)) for asset in group]
+
+        # Probe in batches so checking each variant does not schedule a separate task.
+        groups = [assets[i::MEDIA_WORKERS] for i in range(min(MEDIA_WORKERS, len(assets)))]
+        present, skeletons, borrowed = set(), set(shared), {}
+        for group in MEDIA_FILES.map(check_group, groups):
+            for asset, (own, mesh) in group:
+                if own:
+                    present.add(asset)
+                    skeletons.add(asset[:5])
+                elif mesh and asset.startswith("wp"):
+                    present.add(asset)
+                elif mesh and asset.startswith("mt"):
+                    borrowed.setdefault(asset[:5], []).append(asset)
+        for family, variants in borrowed.items():
+            if family in skeletons or self._family_skeleton(family, actors=actors):
+                present.update(variants)
+        return present
 
 
 class Motions:

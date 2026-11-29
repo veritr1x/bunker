@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter
 from fastapi.responses import RedirectResponse
 
+from pod_database import database_uri
 import android_runtime as runtime
 import bunker_text
 from web import config
@@ -28,15 +29,25 @@ def _device_id(db):
     return row[0] if row else None
 
 
+def device_selection(db):
+    """Return whether a sign-in exists and which saved player currently holds it."""
+    try:
+        row = db.execute(
+            "SELECT u.user_id FROM (SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1) AS last "
+            "LEFT JOIN users AS u ON u.uuid = last.uuid"
+        ).fetchone()
+    except sqlite3.Error:
+        return False, None
+    return row is not None, row[0] if row else None
+
+
 def device_player():
     """The user_id the game signs in as on this device, or None."""
     if not config.GAME_DB_PATH.is_file():
         return None
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{config.GAME_DB_PATH}?mode=ro", uri=True)) as db:
-            device = _device_id(db)
-            row = device and db.execute("SELECT user_id FROM users WHERE uuid = ?", (device,)).fetchone()
-            return row[0] if row else None
+        with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
+            return device_selection(db)[1]
     except sqlite3.Error:
         return None
 
@@ -137,4 +148,6 @@ def install(app):
     import importlib
     app.include_router(router)
     for name in ("users",):
-        importlib.import_module("web.routes." + name).templates.env.globals["device_player"] = device_player
+        env = importlib.import_module("web.routes." + name).templates.env
+        env.globals["device_player"] = device_player
+        env.globals["device_selection"] = device_selection

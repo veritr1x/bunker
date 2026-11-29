@@ -11,6 +11,7 @@ jumped to is open (android_calendar.reopen_reached_chapters).
 from __future__ import annotations
 
 import contextlib
+from functools import lru_cache
 import json
 import sqlite3
 
@@ -19,6 +20,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 import android_calendar as cal
+from pod_database import database_uri
 from web import config
 
 router = APIRouter()
@@ -62,19 +64,38 @@ def _name(possession_type, possession_id):
 
 # --- The story's shape (master data) ------------------------------------------
 
+def _version(path):
+    stat = path.stat()
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
 def _story():
+    tables = ("MainQuestRoute", "MainQuestSequenceGroup", "MainQuestSequence", "MainQuestChapter")
+    paths = tuple(config.MASTERDATA_DIR / f"EntityM{name}Table.json" for name in tables)
+    try:
+        return _catalog_story(paths, tuple(_version(path) for path in paths))
+    except (OSError, ValueError):
+        return _build_story(*(cal.table(name) for name in tables))
+
+
+@lru_cache(maxsize=1)
+def _catalog_story(paths, versions):
+    return _build_story(*(json.loads(path.read_bytes()) or [] for path in paths))
+
+
+def _build_story(routes, groups, sequences, chapter_rows):
     """Seasons → routes → chapters → quests (difficulty 1), in play order."""
-    routes = sorted(cal.table("MainQuestRoute"), key=lambda r: r["SortOrder"])
+    routes = sorted(routes, key=lambda r: r["SortOrder"])
     season_of = {r["MainQuestRouteId"]: r["MainQuestSeasonId"] for r in routes}
     seasons: dict[int, list[int]] = {}
     for r in routes:
         seasons.setdefault(r["MainQuestSeasonId"], []).append(r["MainQuestRouteId"])
-    main = {g["MainQuestSequenceGroupId"]: g["MainQuestSequenceId"] for g in cal.table("MainQuestSequenceGroup") if g["DifficultyType"] == 1}
+    main = {g["MainQuestSequenceGroupId"]: g["MainQuestSequenceId"] for g in groups if g["DifficultyType"] == 1}
     seqs: dict[int, list[dict]] = {}
-    for s in cal.table("MainQuestSequence"):
+    for s in sequences:
         seqs.setdefault(s["MainQuestSequenceId"], []).append(s)
     chapters: dict[int, list[dict]] = {}
-    for c in sorted(cal.table("MainQuestChapter"), key=lambda c: c["SortOrder"]):
+    for c in sorted(chapter_rows, key=lambda c: c["SortOrder"]):
         if c["MainQuestSequenceGroupId"] not in main:
             continue
         quests = [s["QuestId"] for s in sorted(seqs.get(main[c["MainQuestSequenceGroupId"]], []), key=lambda s: s["SortOrder"])]
@@ -83,25 +104,44 @@ def _story():
 
 
 def _titles():
-    """Chapter titles, season titles and route characters from the game's text (names/main_quests.json)."""
+    path = config.NAMES_DIR / "main_quests.json"
     try:
-        data = json.loads((config.NAMES_DIR / "main_quests.json").read_text(encoding="utf-8"))
+        return _chapter_titles(path, _version(path))
     except (OSError, ValueError, AttributeError):
         return {}
+
+
+@lru_cache(maxsize=1)
+def _chapter_titles(path, version):
+    """Chapter titles, season titles and route characters from the game's text (names/main_quests.json)."""
+    data = json.loads(path.read_bytes())
     records = data.get("records", []) if isinstance(data, dict) else data
     return {r["id"]: r for r in records if isinstance(r, dict) and isinstance(r.get("id"), int)}
+
+
+@lru_cache(maxsize=1)
+def _scene_quests(path, version):
+    """Map scenes to quests for this edition of the installed catalog."""
+    return {row["QuestSceneId"]: row["QuestId"] for row in json.loads(path.read_bytes())}
 
 
 def _position(user_id):
     """The quest the save's story is at (0 if none) and the quests it has cleared."""
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{config.GAME_DB_PATH}?mode=ro", uri=True)) as db:
+        with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
+            db.execute("BEGIN")
             cleared = {q for (q,) in db.execute("select quest_id from user_quests where user_id = ? and clear_count > 0", (user_id,))}
             row = db.execute("select head_quest_scene_id from user_main_quest where user_id = ?", (user_id,)).fetchone()
     except sqlite3.Error:
         return 0, set()
-    scene_quest = {r["QuestSceneId"]: r["QuestId"] for r in cal.table("QuestScene")}
-    return scene_quest.get(row[0] if row else 0, 0), cleared
+    if not row or not row[0]:
+        return 0, cleared
+    path = config.MASTERDATA_DIR / "EntityMQuestSceneTable.json"
+    try:
+        scene_quests = _scene_quests(path, _version(path))
+    except (OSError, ValueError):
+        return 0, cleared
+    return scene_quests.get(row[0], 0), cleared
 
 
 def _taken_route(seasons, chapters, route_of, head, cleared):

@@ -65,7 +65,7 @@
   <button type="button" class="tab-btn active" data-target="tab-gems">{{ t("pods.items.tab_gems") }}</button>
   {% for tab in tabs %}
     <button type="button" class="tab-btn" data-target="tab-{{ tab.key }}">
-      {{ TABS.get(tab.key, tab.label) }} <span class="tab-count">{{ tab.owned_count }}/{{ tab.total_count }}</span>
+      {{ TABS.get(tab.key, tab.label) }} <span class="tab-count"><span data-owned-count>{{ tab.owned_count }}</span>/{{ tab.total_count }}</span>
     </button>
   {% endfor %}
 </nav>
@@ -111,7 +111,7 @@
       <button type="button" class="max-all-btn" data-action="max_materials">{{ t("pods.items.max_all") }}</button>
     {% endif %}
   </div>
-  <div class="panel grant-list">
+  <div class="panel grant-list item-grant-list">
     {% for item in tab.rows %}
       {% if tab.key == "important" %}
         {{ important_row(item) }}
@@ -154,15 +154,15 @@
 
   // Per-tab search filter (matches name or id)
   document.querySelectorAll(".tab-search").forEach(input => {
+    const pane = document.getElementById("tab-" + input.dataset.tab);
+    const style = document.createElement("style");
+    document.head.appendChild(style);
     input.addEventListener("input", () => {
       const q = input.value.trim().toLowerCase();
-      const pane = document.getElementById("tab-" + input.dataset.tab);
-      pane.querySelectorAll(".grant-form").forEach(row => {
-        const name = row.dataset.name || "";
-        const id = row.dataset.id || "";
-        const match = !q || name.includes(q) || id.includes(q);
-        row.style.display = match ? "" : "none";
-      });
+      const value = CSS.escape(q);
+      style.textContent = q
+        ? `#${pane.id} .grant-form:not([data-name*="${value}"], [data-id*="${value}"]) { display: none; }`
+        : "";
     });
   });
 
@@ -198,8 +198,17 @@
     form.classList.add("grant-success");
   }
 
+  function refreshOwnedCount(pane) {
+    const badge = document.querySelector(`.tab-btn[data-target="${pane.id}"] [data-owned-count]`);
+    if (!badge) return;
+    const rows = pane.querySelectorAll("form[data-grant]");
+    const unowned = pane.querySelectorAll("[data-current] .not-owned, [data-current] .offline");
+    badge.textContent = rows.length - unowned.length;
+  }
+
   function applyResults(results, planByKey) {
     // results is a list of {possession_type, possession_id, amount}
+    const changedPanes = new Set();
     let grantedRows = 0;
     results.forEach(r => {
       const key = r.possession_type + ":" + r.possession_id;
@@ -215,8 +224,10 @@
         if (amt && amt.type !== "checkbox") amt.value = "";
         if (amt && amt.type === "checkbox") amt.checked = false;
       }
+      changedPanes.add(form.closest(".tab-pane"));
       grantedRows++;
     });
+    changedPanes.forEach(refreshOwnedCount);
     return grantedRows;
   }
 
@@ -290,7 +301,16 @@
         return;
       }
       const display = form.querySelector("[data-current]");
-      if (display) display.textContent = num(count);
+      const pane = form.closest(".tab-pane");
+      if (count === 0 && pane.id !== "tab-gems") {
+        const empty = document.createElement("span");
+        empty.className = "not-owned";
+        empty.textContent = "—";
+        display.replaceChildren(empty);
+      } else {
+        display.textContent = num(count);
+      }
+      refreshOwnedCount(pane);
       amtEl.value = "";
       form.classList.add("grant-success");
       showBanner(fmt(MSG.set_one, {amount: num(count), id: pid}), "success");

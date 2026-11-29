@@ -11,6 +11,10 @@ from __future__ import annotations
 
 import json
 import os
+import time
+from pathlib import Path
+from threading import Lock
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
@@ -39,6 +43,31 @@ ROULETTE_GEMS = (10, 30, 50, 100, 3000)
 ROULETTE_DEFAULTS = [60.0, 25.0, 10.0, 4.7, 0.3]
 
 
+# Both the local game server and Pod request handlers consume these files.
+_file_lock = Lock()
+
+
+def _read_rates(path):
+    with _file_lock:
+        return json.loads(path.read_text())
+
+
+def _publish_rates(path, pending=None):
+    with _file_lock:
+        for attempt in range(6):
+            try:
+                if pending is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    os.replace(pending, path)
+                return
+            except PermissionError as exc:
+                # A Windows reader may briefly hold the destination without delete sharing.
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 5:
+                    raise
+                time.sleep(.001 * 2**attempt)
+
+
 def roulette_path():
     return config.GAME_DB_PATH.parent / "roulette_rates.json"
 
@@ -54,19 +83,29 @@ def validate_roulette(percents):
 def read_roulette(path=None):
     """The saved roulette chances; a missing or invalid file means the defaults."""
     try:
-        percents = [float(p) for p in json.loads((path or roulette_path()).read_text())["percents"]]
+        percents = [float(p) for p in _read_rates(path or roulette_path())["percents"]]
         validate_roulette(percents)
         return percents
     except (OSError, ValueError, TypeError, KeyError):
         return list(ROULETTE_DEFAULTS)
 
 
+def _write_rates(path, data):
+    temp = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                              prefix=path.name + ".", suffix=".tmp", delete=False)
+    pending = Path(temp.name)
+    try:
+        with temp:
+            json.dump(data, temp, indent=2)
+            temp.write("\n")
+        _publish_rates(path, pending)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def write_roulette(percents, path=None):
     validate_roulette(percents)
-    path = path or roulette_path()
-    pending = path.with_name(path.name + ".tmp")
-    pending.write_text(json.dumps({"percents": percents}, indent=2) + "\n")
-    os.replace(pending, path)
+    _write_rates(path or roulette_path(), {"percents": percents})
 
 
 def rates_path():
@@ -89,7 +128,7 @@ def read_settings(path=None):
     """The saved rates; a missing or invalid file means the defaults."""
     settings = dict(DEFAULTS)
     try:
-        saved = json.loads((path or rates_path()).read_text())
+        saved = _read_rates(path or rates_path())
         merged = {**settings, **{k: saved[k] for k in DEFAULTS if k in saved}}
         merged["multiMinRarity"] = int(merged["multiMinRarity"])
         merged["stepUpBoost"] = bool(merged["stepUpBoost"])
@@ -103,14 +142,11 @@ def read_settings(path=None):
 
 def write_settings(settings, path=None):
     validate(settings)
-    path = path or rates_path()
-    pending = path.with_name(path.name + ".tmp")
-    pending.write_text(json.dumps(settings, indent=2) + "\n")
-    os.replace(pending, path)
+    _write_rates(path or rates_path(), settings)
 
 
 def reset(path=None):
-    (path or rates_path()).unlink(missing_ok=True)
+    _publish_rates(path or rates_path())
 
 
 @router.get("/gacha")
@@ -122,13 +158,17 @@ def view(request: Request, message: str = "", error: str = ""):
 
 
 @router.post("/gacha/roulette")
-def save_roulette(g10: float = Form(...), g30: float = Form(...), g50: float = Form(...), g100: float = Form(...),
-                  g3000: float = Form(...), action: str = Form("save")):
+def save_roulette(g10: str = Form(""), g30: str = Form(""), g50: str = Form(""),
+                  g100: str = Form(""), g3000: str = Form(""), action: str = Form("save")):
     if action == "reset":
-        roulette_path().unlink(missing_ok=True)
+        reset(roulette_path())
         return redirect(message=bunker_text.t("pods.gacha.roulette_reset"))
     try:
-        write_roulette([g10, g30, g50, g100, g3000])
+        percents = [float(value) for value in (g10, g30, g50, g100, g3000)]
+    except ValueError:
+        return redirect(error=bunker_text.t("pods.gacha.error_roulette_range"))
+    try:
+        write_roulette(percents)
     except Exception as exc:
         return redirect(error=str(exc))
     return redirect(message=bunker_text.t("pods.gacha.roulette_saved"))

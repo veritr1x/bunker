@@ -80,9 +80,19 @@ func (s *FriendServiceServer) GetUser(ctx context.Context, req *pb.GetUserReques
 	return &pb.GetUserResponse{User: card.user()}, nil
 }
 
+func (s *FriendServiceServer) friendMenu(userID int64) (store.FriendState, int32, error) {
+	if reader, ok := s.users.(interface {
+		LoadFriendMenu(int64) (store.FriendState, int32, error)
+	}); ok {
+		return reader.LoadFriendMenu(userID)
+	}
+	user, err := s.users.LoadUser(userID)
+	return user.Ext.Friends, user.Ext.Pvp.Point, err
+}
+
 func (s *FriendServiceServer) GetFriendList(ctx context.Context, req *pb.GetFriendListRequest) (*pb.GetFriendListResponse, error) {
 	resp := &pb.GetFriendListResponse{FriendUser: []*pb.FriendUser{}}
-	u, err := s.users.LoadUser(CurrentUserId(ctx, s.users, s.sessions))
+	friends, _, err := s.friendMenu(CurrentUserId(ctx, s.users, s.sessions))
 	if err != nil {
 		return resp, nil
 	}
@@ -91,7 +101,7 @@ func (s *FriendServiceServer) GetFriendList(ctx context.Context, req *pb.GetFrie
 		return resp, nil
 	}
 	now, day := gametime.NowMillis(), cheerDay()
-	f := &u.Ext.Friends
+	f := &friends
 	for _, id := range pvp.FriendIds(f) {
 		card, ok := w.card(id, now)
 		if !ok {
@@ -111,7 +121,8 @@ func (s *FriendServiceServer) GetFriendList(ctx context.Context, req *pb.GetFrie
 
 func (s *FriendServiceServer) SearchRecommendedUsers(ctx context.Context, _ *emptypb.Empty) (*pb.SearchRecommendedUsersResponse, error) {
 	resp := &pb.SearchRecommendedUsersResponse{Users: []*pb.User{}}
-	u, err := s.users.LoadUser(CurrentUserId(ctx, s.users, s.sessions))
+	userID := CurrentUserId(ctx, s.users, s.sessions)
+	friends, point, err := s.friendMenu(userID)
 	if err != nil {
 		return resp, nil
 	}
@@ -120,7 +131,7 @@ func (s *FriendServiceServer) SearchRecommendedUsers(ctx context.Context, _ *emp
 		return resp, nil
 	}
 	now := gametime.NowMillis()
-	for _, cpu := range w.c.Recommend(&u.Ext.Friends, w.ladder, u.Ext.Pvp.Point, u.UserId, cheerDay()) {
+	for _, cpu := range w.c.Recommend(&friends, w.ladder, point, userID, cheerDay()) {
 		if card, ok := w.card(cpu.PlayerId, now); ok {
 			resp.Users = append(resp.Users, card.user())
 		}

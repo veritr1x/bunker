@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"sync/atomic"
 
 	"lunar-tear/server/internal/model"
@@ -32,14 +33,18 @@ func OriginalQuest(id int32) int32 {
 // IsQuestCopy tells an earlier run's copy of a quest.
 func IsQuestCopy(id int32) bool { return id >= questCopyBase }
 
-var questCopies atomic.Pointer[map[int32][]int32] // original -> its copies in the game data
+var questCopies atomic.Pointer[map[int32][]int32] // original -> original and its copies in the game data
 
 // SetQuestCopies records the copies among the game data's quests (runtime.Holder, on each load).
 func SetQuestCopies(questIds []int32) {
 	families := map[int32][]int32{}
 	for _, id := range questIds {
 		if IsQuestCopy(id) {
-			families[OriginalQuest(id)] = append(families[OriginalQuest(id)], id)
+			original := OriginalQuest(id)
+			if families[original] == nil {
+				families[original] = []int32{original}
+			}
+			families[original] = append(families[original], id)
 		}
 	}
 	questCopies.Store(&families)
@@ -49,8 +54,8 @@ func SetQuestCopies(questIds []int32) {
 func QuestFamily(id int32) []int32 {
 	original := OriginalQuest(id)
 	if p := questCopies.Load(); p != nil {
-		if copies, ok := (*p)[original]; ok {
-			return append([]int32{original}, copies...)
+		if members, ok := (*p)[original]; ok {
+			return slices.Clone(members)
 		}
 	}
 	return []int32{id}
@@ -62,11 +67,10 @@ func LinkQuests(u *UserState) {
 	if p == nil || len(*p) == 0 || u.Quests == nil {
 		return
 	}
-	for original, copies := range *p {
-		members := append([]int32{original}, copies...)
+	for _, members := range *p {
 		linkQuestStates(u, members)
-		linkQuestMissions(u, members)
 	}
+	linkQuestMissions(u, *p)
 }
 
 func linkQuestStates(u *UserState, members []int32) {
@@ -112,30 +116,26 @@ func linkQuestStates(u *UserState, members []int32) {
 	}
 }
 
-func linkQuestMissions(u *UserState, members []int32) {
-	if u.QuestMissions == nil {
-		return
-	}
-	in := map[int32]bool{}
-	for _, id := range members {
-		in[id] = true
-	}
-	shared := map[int32]UserQuestMissionState{}
+// Fold each saved mission into its registered rerun family once, then
+// share the result with each played member of that family.
+func linkQuestMissions(u *UserState, families map[int32][]int32) {
+	shared := make(map[QuestMissionKey]UserQuestMissionState)
 	for k, m := range u.QuestMissions {
-		if !in[k.QuestId] {
+		original := OriginalQuest(k.QuestId)
+		members := families[original]
+		if len(members) == 0 || (k.QuestId != original && !slices.Contains(members, k.QuestId)) {
 			continue
 		}
-		s, seen := shared[k.QuestMissionId]
-		if !seen {
-			s = UserQuestMissionState{QuestMissionId: k.QuestMissionId}
-		}
+		familyKey := QuestMissionKey{QuestId: original, QuestMissionId: k.QuestMissionId}
+		s := shared[familyKey]
 		s.ProgressValue = max(s.ProgressValue, m.ProgressValue)
 		s.IsClear = s.IsClear || m.IsClear
 		s.LatestClearDatetime = max(s.LatestClearDatetime, m.LatestClearDatetime)
-		shared[k.QuestMissionId] = s
+		shared[familyKey] = s
 	}
-	for mission, s := range shared {
-		for _, id := range members {
+	for key, s := range shared {
+		mission := key.QuestMissionId
+		for _, id := range families[key.QuestId] {
 			if _, played := u.Quests[id]; !played {
 				continue
 			}

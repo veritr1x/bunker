@@ -4,14 +4,13 @@
 {% block content %}
 <h1>{{ t("pods.patcher.title") }}</h1>
 <h2 class="bracket-header">{{ t("pods.calendar.jump_to") }}{{ info(t("pods.calendar.jump_to_info")) }}</h2>
+<style>#pick .choice[hidden] { display: none; }</style>
 <form action="/patcher/calendar/jump" method="get" class="panel" id="pick">
   <dl class="kv plain"><dt>{{ t("pods.calendar.now") }}</dt><dd>{{ t("pods.calendar.week_day", week=week, day=today) }}</dd></dl>
   <div class="label">{{ t("common.search") }}</div>
   <input type="search" id="find" aria-label="{{ t("pods.calendar.search_label") }}" placeholder="{{ t("pods.calendar.search_placeholder") }}" style="width: 100%; box-sizing: border-box">
   <div class="label">{{ t("pods.calendar.coming_up") }}</div>
-  {% for item in updates %}
-  <label class="choice" data-names="{{ item.all|lower }}" {% if loop.index > 5 %}hidden{% endif %}><input type="radio" name="at" value="{{ item.at }}" {% if item.at == target %}checked{% endif %} onchange="this.form.submit()"><span><span class="wk">{{ t("pods.calendar.week_day", week=item.week, day=item.day) }}</span><strong>{{ item.name }}{% if item.more %} <span class="when">{{ t("pods.calendar.plus_more", n=item.more) }}</span>{% endif %}</strong></span></label>
-  {% endfor %}
+  {{ choices }}
   {% if not updates %}<p>{{ t("pods.calendar.no_updates") }}</p>{% endif %}
   {% if week < weeks %}
   <div class="label">{{ t("pods.calendar.pick_week") }}</div>

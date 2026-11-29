@@ -12,10 +12,11 @@
   .gift-tabs button:hover{background:none;color:var(--fg-dark);transform:none}
   .gift-tabs button.on{color:var(--fg-dark);border-bottom-color:currentColor}
   .gift-list{max-height:40vh;overflow:auto}
-  .gift-row{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 8px;border-bottom:1px solid color-mix(in srgb,var(--fg-dark) 12%,transparent);cursor:pointer}
+  .gift-list [hidden]{display:none}
+  .gift-row{content-visibility:auto;contain-intrinsic-block-size:auto 1.4em;width:100%;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:none;text-align:start;min-height:0;display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 8px;border-bottom:1px solid color-mix(in srgb,var(--fg-dark) 12%,transparent);cursor:pointer}
   .gift-row:hover{background:color-mix(in srgb,var(--fg-dark) 8%,transparent)}
   .gift-row.sel{background:color-mix(in srgb,var(--fg-dark) 18%,transparent);font-weight:bold}
-  .gift-row.owned{color:var(--fg-mid);cursor:default}
+  .gift-row.owned:disabled{background:transparent;color:var(--fg-mid);cursor:default}
   .gift-group{margin:12px 0 4px;font-family:var(--mono);font-size:var(--fs-label);letter-spacing:.14em;text-transform:uppercase;color:var(--fg-mid)}
   .gift-send{display:grid;grid-template-columns:1fr 140px auto;gap:10px;align-items:center}
   .gift-waiting td{padding:4px 12px 4px 0}
@@ -43,7 +44,10 @@
   <input id="q" type="search" placeholder="{{ t("common.search") }}" style="width:100%">
   <div class="gift-cats" id="cats">{% for card in cards %}<button type="button" class="gift-card" data-card="{{ card.name }}">{{ card.name }}</button>{% endfor %}</div>
   <div class="gift-tabs" id="tabs"></div>
-  <div class="gift-list" id="list"></div>
+  <div class="gift-list" id="list">
+    <div id="gift-rows"></div>
+    <button id="gift-more" type="button" hidden>{{ t("pods.gift.show_more") }}</button>
+  </div>
 </div>
 
 <h2 class="bracket-header" data-side>{{ t("pods.gift.send_step") }}</h2>
@@ -79,30 +83,70 @@
   const $ = id => document.getElementById(id);
   let card = CARDS[0], group = card.groups[0], chosen = null;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  const catalogRows = CARDS.flatMap(card => card.groups.flatMap(group =>
+    group.entries.map(entry => ({card, group, entry, searchName: entry.name.toLowerCase()}))));
+  const list = $("list"), rows = $("gift-rows"), more = $("gift-more");
+  let matches = [], rendered = 0, searching = false;
+
+  function appendRows() {
+    const end = Math.min(rendered + 20, matches.length);
+    const html = [];
+    for (let i = rendered; i < end; ++i) {
+      const {card, group, entry: e} = matches[i];
+      if (searching && (i === 0 || matches[i - 1].group !== group)) {
+        html.push(`<div class="gift-group">${esc(card.name)} › ${esc(group.name)}</div>`);
+      }
+      const selected = chosen && chosen.possession_type === e.possession_type && chosen.possession_id === e.possession_id;
+      html.push(`<button type="button" class="gift-row${selected ? " sel" : ""}${e.blocked ? " owned" : ""}"` +
+        ` data-index="${i}" data-t="${e.possession_type}" data-i="${e.possession_id}" aria-pressed="${!!selected}"${e.blocked ? " disabled" : ""}>` +
+        `<span>${esc(e.name)}${e.blocked ? " · " + esc(e.blocked) : ""}</span><span class="note">${"★".repeat(e.stars)}</span></button>`);
+    }
+    rows.insertAdjacentHTML("beforeend", html.join(""));
+    rendered = end;
+    more.hidden = rendered >= matches.length;
+  }
+
+  // Keep each input responsive even when a search matches the entire catalogue.
+  // The button also exposes the remaining entries to keyboard and assistive input.
+  more.addEventListener("click", () => {
+    const firstNew = rendered;
+    appendRows();
+    const next = matches.findIndex((row, i) => i >= firstNew && i < rendered && !row.entry.blocked);
+    if (next >= 0) rows.querySelector(`[data-index="${next}"]`).focus();
+    else if (more.hidden) $("q").focus();
+  });
+  list.addEventListener("scroll", () => {
+    if (!more.hidden && list.scrollTop > 0 && list.scrollHeight - list.clientHeight - list.scrollTop < 80) {
+      appendRows();
+    }
+  }, {passive: true});
+
   function draw() {
     const q = $("q").value.trim().toLowerCase();
-    document.querySelectorAll(".gift-card").forEach(b => b.classList.toggle("on", !q && b.dataset.card === card.name));
-    $("tabs").innerHTML = q ? "" : card.groups.filter(g => g.entries.length).map(g =>
-      `<button type="button" data-group="${esc(g.name)}" class="${g === group ? "on" : ""}">${esc(g.name)}</button>`).join("");
-    const sources = q ? CARDS.flatMap(c => c.groups.map(g => [c, g])) : [[card, group]];
-    const html = [];
-    for (const [c, g] of sources) {
-      const items = g.entries.filter(e => !q || e.name.toLowerCase().includes(q));
-      if (!items.length) continue;
-      if (q) html.push(`<div class="gift-group">${esc(c.name)} › ${esc(g.name)}</div>`);
-      for (const e of items.slice(0, 400)) {
-        const sel = chosen && chosen.possession_type === e.possession_type && chosen.possession_id === e.possession_id;
-        html.push(`<div class="gift-row${sel ? " sel" : ""}${e.blocked ? " owned" : ""}" data-t="${e.possession_type}" data-i="${e.possession_id}">` +
-                  `<span>${esc(e.name)}${e.blocked ? " · " + esc(e.blocked) : ""}</span><span class="note">${"★".repeat(e.stars)}</span></div>`);
-      }
+    if (!searching || !q) {
+      document.querySelectorAll(".gift-card").forEach(b => b.classList.toggle("on", !q && b.dataset.card === card.name));
+      $("tabs").innerHTML = q ? "" : card.groups.filter(g => g.entries.length).map(g =>
+        `<button type="button" data-group="${esc(g.name)}" class="${g === group ? "on" : ""}">${esc(g.name)}</button>`).join("");
     }
-    $("list").innerHTML = html.join("") || `<p class="note">${esc(TXT.nothing)}</p>`;
+    searching = !!q;
+    matches = catalogRows.filter(row => q ? row.searchName.includes(q) : row.group === group);
+    rendered = 0;
+    rows.replaceChildren();
+    if (!matches.length) rows.innerHTML = `<p class="note">${esc(TXT.nothing)}</p>`;
+    appendRows();
+    list.scrollTop = 0;
   }
-  function find(t, i) {
-    for (const c of CARDS) for (const g of c.groups) for (const e of g.entries) if (e.possession_type === t && e.possession_id === i) return e;
-  }
+
   async function pick(e) {
-    chosen = e; draw();
+    chosen = e;
+    for (const row of rows.querySelectorAll(".sel")) {
+      row.classList.remove("sel");
+      row.setAttribute("aria-pressed", "false");
+    }
+    for (const row of rows.querySelectorAll(`[data-t="${e.possession_type}"][data-i="${e.possession_id}"]`)) {
+      row.classList.add("sel");
+      row.setAttribute("aria-pressed", "true");
+    }
     $("what").textContent = e.name; $("send").disabled = true; $("count").disabled = true; $("count").value = 1;
     $("hint").textContent = TXT.checking;
     const r = await fetch(`/gift/room?user=${USER}&type=${e.possession_type}&id=${e.possession_id}`).then(r => r.json()).catch(() => ({}));
@@ -127,7 +171,7 @@
   $("tabs").addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return;
     group = card.groups.find(g => g.name === b.dataset.group); draw(); });
   $("list").addEventListener("click", ev => { const r = ev.target.closest(".gift-row"); if (!r || r.classList.contains("owned")) return;
-    pick(find(+r.dataset.t, +r.dataset.i)); });
+    pick(matches[Number(r.dataset.index)].entry); });
   $("q").addEventListener("input", draw);
   $("send").addEventListener("click", async () => {
     const sending = chosen, count = sending.one_per_gift ? 1 : Number($("count").value);

@@ -24,18 +24,29 @@ var webUsers userLoader
 // SetWebUsers lets the summon pages read the player's save; nil: they don't.
 func SetWebUsers(u userLoader) { webUsers = u }
 
+// summonBox reads only the level and prize counts when the store supports it.
+func summonBox(r *http.Request, bannerID int32) (store.GachaBannerState, bool) {
+	id, err := strconv.ParseInt(r.URL.Query().Get("userId"), 10, 64)
+	if webUsers == nil || err != nil || id <= 0 {
+		return store.GachaBannerState{}, false
+	}
+	if boxes, ok := webUsers.(interface {
+		LoadSummonBox(int64, int32) (store.GachaBannerState, error)
+	}); ok {
+		box, err := boxes.LoadSummonBox(id, bannerID)
+		return box, err == nil
+	}
+	user, err := webUsers.LoadUser(id)
+	return user.Gacha.BannerStates[bannerID], err == nil
+}
+
 // prizeSectionHTML lists a prize box summon's prizes for Summons Details:
 // each with its amount and, for limited ones, how many the player's box has
 // left (the game passes the player as userId), else the notice's stock.
 func prizeSectionHTML(r *http.Request, words *bunkertext.Texts, gachaId int32, prizes []masterdata.Prize) string {
 	var left []int32
-	if webUsers != nil {
-		if id, err := strconv.ParseInt(r.URL.Query().Get("userId"), 10, 64); err == nil && id > 0 {
-			if user, err := webUsers.LoadUser(id); err == nil {
-				bs := user.Gacha.BannerStates[gachaId]
-				left = gacha.PrizesLeft(&bs, prizes)
-			}
-		}
+	if bs, known := summonBox(r, gachaId); known {
+		left = gacha.PrizesLeft(&bs, prizes)
 	}
 	esc := html.EscapeString
 	n := func(v int32) string { return words.Number(int64(v)) }
@@ -108,16 +119,8 @@ func prizeBoxMode(g *pb.Gacha, entry store.GachaCatalogEntry, bs *store.GachaBan
 // prizes (targets in bold), the player's level and what is left in it (the
 // game passes the player as userId), and the prizes every level shares.
 func eventBoxHTML(r *http.Request, t *gameText, box masterdata.EventSummon) string {
-	level, known := int32(0), false
-	var bs store.GachaBannerState
-	if webUsers != nil {
-		if id, err := strconv.ParseInt(r.URL.Query().Get("userId"), 10, 64); err == nil && id > 0 {
-			if user, err := webUsers.LoadUser(id); err == nil {
-				bs, known = user.Gacha.BannerStates[box.Base], true
-				level = gacha.EventLevel(bs)
-			}
-		}
-	}
+	bs, known := summonBox(r, box.Base)
+	level := gacha.EventLevel(bs)
 	esc := html.EscapeString
 	words := t.words
 	say := func(key string, params map[string]string) string { return escText.Replace(words.T(key, params)) }

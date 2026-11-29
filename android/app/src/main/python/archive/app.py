@@ -3,19 +3,20 @@ from __future__ import annotations
 
 import hashlib
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
+from pod_template_cache import archive_templates
 
 import bunker_text
 from bunker_text import t
 
 from . import index
 from .media import SIZES, VERSION, Models, Motions, Sounds, Textures
-from .content import KINDS, Archive, kind_name, plain, prose, quoted, rich
+from .content import KINDS, Archive, kind_name
 from .schedule import TABS as SCHEDULE_TABS
 from .words import resolve
 
@@ -45,7 +46,7 @@ class Builder:
         self.lock = threading.Lock()
 
     def ready(self) -> bool:
-        return not self.state["running"] and self.db_path.exists() and index.is_current(self.db_path, self.revision, self.master)
+        return not self.state["running"] and index.is_current(self.db_path, self.revision, self.master)
 
     def start(self):
         with self.lock:
@@ -99,12 +100,8 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     sounds = Sounds(revision / "assetbundle", data_dir / "sounds", sound)
     models = Models(revision / "assetbundle", data_dir / "models", model)
     motions = Motions(revision / "assetbundle", data_dir / "motions", motion)
-    templates = Jinja2Templates(directory=str(HERE / "templates"))
+    templates = archive_templates(HERE / "templates")
     bunker_text.install(templates)  # Bunker's own text, in the chosen language
-    templates.env.filters["rich"] = rich
-    templates.env.filters["prose"] = prose
-    templates.env.filters["plain"] = plain
-    templates.env.filters["quoted"] = quoted
     # The WebView keeps static files across app updates; their URLs change with their content instead.
     own = sorted(p for p in (HERE / "static").rglob("*") if p.is_file() and "vendor" not in p.parts)
     static_version = hashlib.sha256(b"".join(p.read_bytes() for p in own)).hexdigest()[:12]
@@ -152,9 +149,7 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     def home(request: Request):
         if not builder.ready():
             return RedirectResponse("/setup")
-        summary = archive.meta("summary")
-        return page(request, "home.html", "home", built=archive.meta("built", ""), summary=summary,
-                    counts={"movies": sum(len(g["items"]) for g in archive.movies())})
+        return page(request, "home.html", "home")
 
     @app.get("/setup")
     def setup(request: Request):
@@ -217,14 +212,23 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             place = archive.group_title(found["kind"], found["grp"]) or kind_name(found["kind"])
         return page(request, "reader.html", "story", scene=found, back=back, place=place)
 
+    @lru_cache(maxsize=1)
+    def weapon_listing(template, model_label, weapons):
+        return template.render(weapons=weapons, model_label=model_label)
+
     @app.get("/records")
     def records(request: Request, tab: str = "weapons", q: str = ""):
         need_index(request)
         values = {"tab": tab, "q": q}
         if tab == "weapons":
-            values["weapons"] = archive.weapons()
+            # Recheck live assets, then reuse the listing while its displayed values match.
+            rows = archive.weapons(available_models=viewable_assets, formatted=True)
+            weapons = tuple((w["asset"], w["name"], w["story_count"], tuple(w["stories"]), w["art"], w["has_model"])
+                            for w in rows)
+            values.update(weapon_count=len(rows), entries=weapon_listing(
+                templates.get_template("_record_weapons.html"), t("archive.characters.view_3d"), weapons))
         elif tab == "reports":
-            values["groups"] = archive.reports()
+            values["groups"] = archive.formatted_reports()
         elif tab == "archives":
             values["items"] = archive.lost_archives()
         elif tab == "memoirs":
@@ -247,8 +251,8 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             raise HTTPException(404)
         return FileResponse(target, media_type="video/mp4")
 
-    def viewable(asset: str) -> bool:
-        return model is not None and models.has(asset)
+    def viewable_assets(assets):
+        return models.available(assets) if model is not None else set()
 
     def character_tabs():
         return (("playable", t("archive.characters.playable")), ("companions", t("archive.characters.companions")),
@@ -261,10 +265,10 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         if tab == "playable":
             values["characters"] = archive.characters()
         elif tab == "companions":
-            values["companions"] = archive.companions()
+            values["companions"] = archive.companions(cards_only=True)
         elif tab in Archive.MODEL_TABS:
             # The models the viewer can show, by section; the families nobody names last.
-            families = archive.model_families(tab, viewable)
+            families = archive.model_families(tab, available=viewable_assets)
             values["groups"] = [{"name": Archive.model_section(s), "families": [f for f in families if f["section"] == s]}
                                 for s in Archive.MODEL_TABS[tab] + ("Unnamed",)]
         else:
@@ -282,7 +286,7 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     @app.get("/characters/{character_id}")
     def character(request: Request, character_id: int):
         need_index(request)
-        found = archive.character(character_id)
+        found = archive.character(character_id, full_art=False)
         if not found:
             raise HTTPException(404)
         return page(request, "character.html", "characters", character=found)
@@ -290,7 +294,7 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     @app.get("/costume/{asset}")
     def costume(request: Request, asset: str):
         need_index(request)
-        found = archive.costume(asset)
+        found = archive.costume(asset, sibling_art=False)
         if not found:
             raise HTTPException(404)
         return page(request, "costume.html", "characters", costume=found)
@@ -306,31 +310,34 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                 raise HTTPException(404)
             return page(request, "viewer.html", "records", subject=asset, heading=name, siblings=[],
                         crumbs=[("/records?tab=weapons", t("archive.records.weapons")), (f"/records?tab=weapons&q={asset}", name)], motions=[])
-        own_motions = archive.motions(asset) if motion is not None and motions.ready(asset) else []
+        def own_motions():
+            return archive.motions(asset) if motion is not None and motions.ready(asset) else []
+
         if asset.startswith("cm"):
             found = archive.companion(asset)
             if not found:
                 raise HTTPException(404)
             return page(request, "viewer.html", "characters", subject=asset, heading=found["name"], siblings=[],
                         crumbs=[("/characters?tab=companions", t("archive.characters.companions")), (f"/companion/{asset}", found["name"])],
-                        motions=own_motions)
+                        motions=own_motions())
         if not asset.startswith("ch"):
-            found = archive.model(asset, viewable)
+            found = archive.model(asset, available=viewable_assets)
             if not found:
                 raise HTTPException(404)
             family, tab = found["family"], found["tab"]
             return page(request, "viewer.html", "characters", subject=asset, heading=found["model"]["label"],
                         crumbs=[(f"/characters?tab={tab}", t("archive.characters.enemies") if tab == "enemies" else t("archive.characters.cast")),
                                 (f"/characters?tab={tab}#{family['family']}", family["name"])],
-                        siblings=[(m["asset"], m["label"]) for m in family["models"]], motions=own_motions,
+                        siblings=[(m["asset"], m["label"]) for m in family["models"]], motions=own_motions(),
                         sibling_title=t("archive.characters.look"))
-        found = archive.costume(asset)
+        found = archive.costume(asset, sibling_art=False)
         if not found:
             raise HTTPException(404)
         character = found["character"]
+        available = viewable_assets(c["asset"] for c in character["costumes"])
         return page(request, "viewer.html", "characters", subject=asset, heading=found["name"],
                     crumbs=[("/characters", t("archive.menu.characters")), (f"/characters/{character['id']}", character["name"])],
-                    siblings=[(c["asset"], c["name"]) for c in character["costumes"] if models.has(c["asset"])],
+                    siblings=[(c["asset"], c["name"]) for c in character["costumes"] if c["asset"] in available],
                     motions=archive.motions(asset) if motion is not None else [])
 
     @app.get("/media/model/{asset}.glb")
@@ -389,10 +396,15 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             raise HTTPException(422, str(exc))
         return FileResponse(png, media_type="image/png", headers=CACHED)
 
+    @lru_cache(maxsize=1)
+    def music_tracks(version):
+        # Track buttons and locations depend only on the current index and language.
+        return templates.get_template("_music_tracks.html").render(groups=archive.music())
+
     @app.get("/music")
     def music(request: Request):
         need_index(request)
-        return page(request, "music.html", "music", groups=archive.music())
+        return page(request, "music.html", "music", tracks=music_tracks(archive.localized_index_version()))
 
     @app.get("/media/audio/{path:path}")
     def audio_file(path: str):
@@ -404,13 +416,18 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             raise HTTPException(422, str(exc))
         return FileResponse(ogg, media_type="audio/ogg", headers=CACHED)
 
+    @lru_cache(maxsize=len(SCHEDULE_TABS))
+    def schedule_entries(tab, version):
+        groups = archive.schedule(tab).listing(tab)
+        return templates.get_template("_schedule_entries.html").render(tab=tab, groups=groups)
+
     @app.get("/schedule")
     def schedule(request: Request, tab: str = "timeline"):
         need_index(request)
         if tab not in dict(SCHEDULE_TABS):
             raise HTTPException(404)
-        return page(request, "schedule.html", "schedule", tab=tab, tabs=resolve(SCHEDULE_TABS), groups=getattr(archive.schedule(), tab)(),
-                    original=original)
+        return page(request, "schedule.html", "schedule", tab=tab, tabs=resolve(SCHEDULE_TABS),
+                    entries=schedule_entries(tab, archive.localized_index_version()), original=original)
 
     @app.get("/schedule/{kind}/{ident}")
     def schedule_entry(request: Request, kind: str, ident: int):
@@ -418,7 +435,8 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         tabs = {"summon": "summons", "event": "events", "shop": "shops"}
         if kind not in tabs:
             raise HTTPException(404)
-        found = archive.schedule().find(tabs[kind], ident)
+        tab = tabs[kind]
+        found = archive.schedule(tab).find(tab, ident)
         if not found:
             # Pod Programs' timeline links by id; one the Archive doesn't list opens its tab.
             return RedirectResponse(f"/schedule?tab={tabs[kind]}")

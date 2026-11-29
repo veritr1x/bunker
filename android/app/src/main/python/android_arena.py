@@ -16,6 +16,7 @@ from urllib.parse import quote_plus
 from fastapi import APIRouter, Form
 from fastapi.responses import RedirectResponse
 
+from pod_database import database_uri
 import bunker_text
 from web import config
 
@@ -37,11 +38,13 @@ def _shim(payload):
         raise ArenaError(str(exc)) from exc
 
 
-def current_points(user_id: int, db_path=None) -> int:
+def current_points(user_id: int, db_path=None, *, connection=None) -> int:
     """The Arena points the save holds for the player; 0 when it has none."""
     path = db_path or config.GAME_DB_PATH
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+        source = (contextlib.nullcontext(connection) if connection is not None else
+                  contextlib.closing(sqlite3.connect(database_uri(path, "mode=ro"), uri=True)))
+        with source as db:
             row = db.execute("select data from user_bunker_ext where user_id = ?", (int(user_id),)).fetchone()
     except sqlite3.Error:
         return 0

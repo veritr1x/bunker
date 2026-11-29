@@ -1,0 +1,181 @@
+diff --git a/server/internal/service/deck.go b/server/internal/service/deck.go
+--- a/server/internal/service/deck.go
++++ b/server/internal/service/deck.go
+@@ -274,7 +274,7 @@
+ 	userId := CurrentUserId(ctx, s.users, s.sessions)
+ 
+ 	var resultType int32
+-	s.users.UpdateUser(userId, func(user *store.UserState) {
++	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		slots := store.ReadDeckSlots(user, model.DeckType(req.FromDeckType), req.FromUserDeckNumber)
+ 		if slots == nil {
+ 			return
+@@ -282,17 +282,43 @@
+ 
+ 		nowMillis := gametime.NowMillis()
+ 		fromKey := store.DeckKey{DeckType: model.DeckType(req.FromDeckType), UserDeckNumber: req.FromUserDeckNumber}
+-		srcName := user.Decks[fromKey].Name
++		source := user.Decks[fromKey]
++		sourceIDs := [3]string{source.UserDeckCharacterUuid01, source.UserDeckCharacterUuid02, source.UserDeckCharacterUuid03}
++		var powers [3]int32
++		for i, id := range sourceIDs {
++			powers[i] = user.DeckCharacters[id].Power
++		}
+ 
+ 		store.ApplyDeckReplacement(user, model.DeckType(req.ToDeckType), req.ToUserDeckNumber, slots, nowMillis)
+ 
+ 		toKey := store.DeckKey{DeckType: model.DeckType(req.ToDeckType), UserDeckNumber: req.ToUserDeckNumber}
+ 		deck := user.Decks[toKey]
+-		deck.Name = srcName
++		deck.Name = source.Name
++		deck.Power = source.Power
+ 		user.Decks[toKey] = deck
++		for i, id := range [3]string{deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03} {
++			if id == "" {
++				continue
++			}
++			ch := user.DeckCharacters[id]
++			ch.Power = powers[i]
++			ch.LatestVersion = nowMillis
++			user.DeckCharacters[id] = ch
++		}
+ 
++		note := user.DeckTypeNotes[toKey.DeckType]
++		if deck.Power > note.MaxDeckPower {
++			note.DeckType = toKey.DeckType
++			note.MaxDeckPower = deck.Power
++			note.LatestVersion = nowMillis
++			user.DeckTypeNotes[toKey.DeckType] = note
++		}
++
+ 		resultType = 1
+ 	})
+ 
++	if err != nil {
++		return nil, err
++	}
+ 	return &pb.CopyDeckResponse{ResultType: resultType}, nil
+ }
+diff --git a/server/internal/service/parts.go b/server/internal/service/parts.go
+--- a/server/internal/service/parts.go
++++ b/server/internal/service/parts.go
+@@ -220,14 +220,19 @@
+ 		return
+ 	}
+ 
++	previousLevel := int32(1)
+ 	for slotIdx, lvl := range unlockLevels {
++		if lvl < part.Level {
++			previousLevel = lvl
++		}
+ 		if part.Level != lvl {
+ 			continue
+ 		}
+ 		statusIndex := int32(slotIdx + 1)
+ 		key := store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: statusIndex}
+ 		if _, exists := user.PartsStatusSubs[key]; exists {
+-			continue
++			strengthenPartsSubStatus(catalog, user, uuid, pool, previousLevel, part.Level, nowMillis)
++			return
+ 		}
+ 
+ 		pick := pool[rand.Intn(len(pool))]
+@@ -253,7 +258,50 @@
+ 		}
+ 		log.Printf("[PartsService] Enhance: granted sub-status slot=%d lotteryId=%d kind=%d calc=%d val=%d",
+ 			statusIndex, pick, def.StatusKindType, def.StatusCalculationType, statusValue)
++		return
++	}
++	if part.Level == partsMaxLevel {
++		strengthenPartsSubStatus(catalog, user, uuid, pool, previousLevel, part.Level, nowMillis)
++	}
++}
++
++// Apply the catalog's growth between milestones to the saved roll. Imported
++// memoirs can carry a different lottery ID for the same kind and calculation.
++func strengthenPartsSubStatus(catalog *masterdata.PartsCatalog, user *store.UserState, uuid string, pool []int32, previousLevel, level int32, nowMillis int64) {
++	type candidate struct {
++		key  store.PartsStatusSubKey
++		gain int32
++	}
++	var eligible []candidate
++	for index := int32(1); index <= 4; index++ {
++		key := store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: index}
++		sub, ok := user.PartsStatusSubs[key]
++		if !ok {
++			continue
++		}
++		for _, id := range pool {
++			def := catalog.PartsStatusMainById[id]
++			if def.StatusKindType != sub.StatusKindType || def.StatusCalculationType != sub.StatusCalculationType {
++				continue
++			}
++			if curve, ok := catalog.FuncResolver.Resolve(def.StatusNumericalFunctionId); ok {
++				gain := curve.Evaluate(level) - curve.Evaluate(previousLevel)
++				if gain > 0 {
++					eligible = append(eligible, candidate{key, gain})
++				}
++			}
++			break
++		}
+ 	}
++	if len(eligible) == 0 {
++		return
++	}
++	pick := eligible[rand.Intn(len(eligible))]
++	sub := user.PartsStatusSubs[pick.key]
++	sub.StatusChangeValue += pick.gain
++	sub.Level = max(sub.Level, level)
++	sub.LatestVersion = nowMillis
++	user.PartsStatusSubs[pick.key] = sub
+ }
+ 
+ func (s *PartsServiceServer) ReplacePreset(ctx context.Context, req *pb.PartsReplacePresetRequest) (*pb.PartsReplacePresetResponse, error) {
+diff --git a/server/internal/store/helpers.go b/server/internal/store/helpers.go
+--- a/server/internal/store/helpers.go
++++ b/server/internal/store/helpers.go
+@@ -853,6 +853,31 @@
+ 	return keys[0]
+ }
+ 
++// Placement changes retain the character rows whose force the client last refreshed.
++func placedDeckCharacters(user *UserState, deck DeckState, slots []DeckCharacterInput) ([3]string, bool) {
++	available := [3]string{deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03}
++	var placed [3]string
++	for i, slot := range slots[:min(len(slots), len(placed))] {
++		if slot.UserCostumeUuid == "" {
++			continue
++		}
++		for j, id := range available {
++			ch, found := user.DeckCharacters[id]
++			if id != "" && found && ch.UserCostumeUuid == slot.UserCostumeUuid &&
++				ch.MainUserWeaponUuid == slot.MainUserWeaponUuid && ch.UserCompanionUuid == slot.UserCompanionUuid &&
++				ch.UserThoughtUuid == slot.UserThoughtUuid && ch.DressupCostumeId == slot.DressupCostumeId &&
++				slices.Equal(user.DeckSubWeapons[id], slot.SubWeaponUuids) && slices.Equal(user.DeckParts[id], slot.PartsUuids) {
++				placed[i], available[j] = id, ""
++				break
++			}
++		}
++		if placed[i] == "" {
++			return placed, false
++		}
++	}
++	return placed, available == [3]string{}
++}
++
+ func ApplyDeckReplacement(user *UserState, deckType model.DeckType, userDeckNumber int32, slots []DeckCharacterInput, nowMillis int64) {
+ 	deckKey := DeckKey{DeckType: deckType, UserDeckNumber: userDeckNumber}
+ 	deck := user.Decks[deckKey]
+@@ -864,6 +889,12 @@
+ 	if deck.Power == 0 {
+ 		deck.Power = 100
+ 	}
++	if placed, ok := placedDeckCharacters(user, deck, slots); ok {
++		deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03 = placed[0], placed[1], placed[2]
++		deck.LatestVersion = nowMillis
++		user.Decks[deckKey] = deck
++		return
++	}
+ 
+ 	for _, oldUuid := range []string{deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03} {
+ 		if oldUuid == "" {

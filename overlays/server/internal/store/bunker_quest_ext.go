@@ -3,14 +3,33 @@ package store
 import (
 	"reflect"
 	"slices"
+
+	"lunar-tear/server/internal/model"
 )
 
 // QuestExtState is Bunker's quest save data the Lunar Tear schema has no room
 // for: the battle record of the quest run in progress (quest missions are
 // judged against it) and the Recollections of Dusk deck locks.
 type QuestExtState struct {
+	ReplayResult           *QuestReplayResult       `json:"replayResult,omitempty"`
 	Battle                 QuestBattleState         `json:"battle"`
 	LimitContentRestricted []LimitContentRestricted `json:"limitContentRestricted,omitempty"`
+}
+
+type QuestRewardGrant struct {
+	PossessionType model.PossessionType
+	PossessionId   int32
+	Count          int32
+	IsAutoSale     bool
+}
+
+// QuestReplayResult keeps the reward screen for a completed World Map battle.
+// The client can resume its closing story after the clear was already saved.
+type QuestReplayResult struct {
+	QuestId    int32
+	SceneId    int32
+	Drops      []QuestRewardGrant
+	FirstClear []QuestRewardGrant
 }
 
 // QuestBattleState is the BattleDetail of every FinishWave since the quest
@@ -52,6 +71,12 @@ type LimitContentRestricted struct {
 
 func (q QuestExtState) Clone() QuestExtState {
 	out := q
+	if q.ReplayResult != nil {
+		result := *q.ReplayResult
+		result.Drops = slices.Clone(result.Drops)
+		result.FirstClear = slices.Clone(result.FirstClear)
+		out.ReplayResult = &result
+	}
 	out.Battle.LastWaveHp = slices.Clone(q.Battle.LastWaveHp)
 	out.LimitContentRestricted = slices.Clone(q.LimitContentRestricted)
 	return out

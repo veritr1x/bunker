@@ -51,7 +51,7 @@
          placeholder="{{ t("pods.player.filter_placeholder") }}">
   <span class="tab-stats">
     {{ t("pods.weapons.inventory") }} <span id="inventory-count">{{ inventory_count }}</span> / {{ inventory_cap }}
-    &middot; {{ t("pods.player.owned_count", owned=number(total_owned), total=number(total_count)) }}
+    &middot; <span data-catalog-count>{{ t("pods.player.owned_count", owned=number(total_owned), total=number(total_count)) }}</span>
   </span>
   <button type="button" class="grant-chosen-btn" id="grant-chosen-btn">{{ t("pods.player.grant_chosen") }}</button>
   <button type="button" class="max-all-btn" id="grant-missing-btn"
@@ -70,9 +70,11 @@
   <span class="group-stats">{{ group.owned_count }}/{{ group.total_count }}</span>
 </h2>
 <div class="panel grant-list costume-list" data-group="{{ group.key }}">
-  {% for row in group.rows %}
-    {{ weapon_row(row) }}
-  {% endfor %}
+  <div class="grant-rows">
+    {% for row in group.rows %}
+      {{ weapon_row(row) }}
+    {% endfor %}
+  </div>
 </div>
 {% endfor %}
 
@@ -92,17 +94,6 @@
   const plural = (forms, n) => forms[PLURAL.select(n)] ?? forms.other;
   const fmt = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => k in values ? values[k] : m);
 
-  const searchInput = document.getElementById("search-weapons");
-  searchInput.addEventListener("input", () => {
-    const q = searchInput.value.trim().toLowerCase();
-    document.querySelectorAll(".grant-form.weapon").forEach(row => {
-      const name = row.dataset.name || "";
-      const id = row.dataset.id || "";
-      const match = !q || name.includes(q) || id.includes(q);
-      row.style.display = match ? "" : "none";
-    });
-  });
-
   // ---------------- AJAX banner ----------------
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
@@ -120,29 +111,7 @@
     if (el) el.textContent = n;
   }
 
-  // ---------------- Mark a row as just-granted ----------------
-  function markGranted(form) {
-    if (!form) return;
-    const display = form.querySelector("[data-current]");
-    if (display) {
-      display.innerHTML = '<span class="status-pill online"></span>';
-      display.firstChild.textContent = MSG.owned;
-    }
-    form.querySelectorAll("[data-amount], button[type=submit]").forEach(el => el.disabled = true);
-    form.classList.add("grant-success", "owned");
-  }
-
-  function applyResults(results) {
-    let n = 0;
-    results.forEach(r => {
-      const form = document.querySelector(`form[data-grant][data-id="${r.weapon_id}"]`);
-      if (form) {
-        markGranted(form);
-        n++;
-      }
-    });
-    return n;
-  }
+  {% with result_key="weapon_id" %}{% include "_gear_grants.js" %}{% endwith %}
 
   // ---------------- Single-row grant ----------------
   document.addEventListener("submit", async e => {
@@ -222,7 +191,6 @@
 
     btn.dataset.busy = "1";
     btn.disabled = true;
-    const original = btn.textContent;
     btn.textContent = MSG.working;
     try {
       const res = await fetch(`/users/${userId}/edit/weapons/grant_all_missing`, {method: "POST"});
@@ -238,8 +206,7 @@
       showBanner(fmt(MSG.network_error, {error: err.message}), "error");
     } finally {
       btn.dataset.busy = "0";
-      btn.disabled = false;
-      btn.textContent = original;
+      refreshGrantCounts();
     }
   });
 })();

@@ -8,8 +8,10 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
+type extReader interface{ QueryRow(string, ...any) *sql.Row }
+
 // loadExt reads Bunker's JSON save document; a missing or unreadable one is empty.
-func loadExt(db *sql.DB, uid int64, u *store.UserState) {
+func loadExt(db extReader, uid int64, u *store.UserState) {
 	var data string
 	err := db.QueryRow(`SELECT data FROM user_bunker_ext WHERE user_id = ?`, uid).Scan(&data)
 	if err == nil {

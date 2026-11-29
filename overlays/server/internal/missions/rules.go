@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"reflect"
 
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/store"
@@ -50,6 +51,9 @@ func newRuleSet(base, regional []Rule) (*ruleSet, error) {
 	}
 	for _, rules := range [][]Rule{base, regional} {
 		for _, r := range rules {
+			if filter, ok := eventQuestFilters[r.Condition]; ok && r.Kind == "quest" {
+				r.Quest = &filter
+			}
 			if r.Condition[0] == 0 || r.Kind == "" {
 				return nil, fmt.Errorf("mission rule %d has no condition or kind", r.MissionId)
 			}
@@ -59,7 +63,7 @@ func newRuleSet(base, regional []Rule) (*ruleSet, error) {
 				}
 			}
 			s.byId[r.MissionId] = append(s.byId[r.MissionId], r)
-			if previous, ok := s.byCondition[r.Condition]; ok && ruleRevision(previous) != ruleRevision(r) {
+			if previous, ok := s.byCondition[r.Condition]; ok && !sameRule(previous, r) {
 				s.ambiguous[r.Condition] = true
 			}
 			s.byCondition[r.Condition] = r
@@ -89,16 +93,29 @@ func (s *ruleSet) find(m masterdata.EntityMMission) (Rule, bool) {
 	return Rule{}, false
 }
 
-func ruleRevision(r Rule) string {
+// The saved revision hashes the filter criteria. Identity is excluded, and
+// Gachas is encoded with omitempty, so nil and empty summon lists are equal.
+func criteria(r Rule) Rule {
 	r.MissionId = 0
 	r.Condition = ruleCondition{}
-	b, _ := json.Marshal(r)
+	if len(r.Gachas) == 0 {
+		r.Gachas = nil
+	}
+	return r
+}
+
+func sameRule(a, b Rule) bool {
+	return reflect.DeepEqual(criteria(a), criteria(b))
+}
+
+func ruleRevision(r Rule) string {
+	b, _ := json.Marshal(criteria(r))
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
 
 func (s *ruleSet) change(id int32, actual Rule) string {
-	if ruleRevision(s.legacy[id]) == ruleRevision(actual) {
+	if sameRule(s.legacy[id], actual) {
 		return ""
 	}
 	return ruleRevision(actual)
@@ -126,8 +143,13 @@ func (cat *Catalog) reconcileRules(u *store.UserState, now int64) {
 			continue
 		}
 		if rec, ok := u.Missions[id]; ok && rec.MissionProgressStatusType != StatusRewardReceived {
-			u.Missions[id] = store.UserMissionState{MissionId: id, StartDatetime: now,
-				MissionProgressStatusType: StatusInProgress, LatestVersion: now}
+			m := cat.ById[id]
+			if _, corrected := eventQuestFilters[m.Rule.Condition]; corrected && m.Rule.Kind == "quest" && current != "" {
+				cat.reconcileEventQuest(u, m, rec, now)
+			} else {
+				u.Missions[id] = store.UserMissionState{MissionId: id, StartDatetime: now,
+					MissionProgressStatusType: StatusInProgress, LatestVersion: now}
+			}
 		}
 		if current == "" {
 			delete(u.Ext.MissionRuleRevisions, id)

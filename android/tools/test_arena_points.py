@@ -104,7 +104,7 @@ class ArenaPoints(unittest.TestCase):
                             inventory_counts=[], stackables=[])
         app = FastAPI()
         app.include_router(users.router)
-        with mock.patch.object(users.userdata_service, "get_user_detail", lambda user_id: detail):
+        with mock.patch.object(users.userdata_service, "get_user_detail", lambda user_id, **_: detail):
             r = TestClient(app).get("/users/1")
         self.assertEqual(r.status_code, 200, r.text[:500])
         self.assertIn("Arena points", r.text)

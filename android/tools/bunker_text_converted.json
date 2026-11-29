@@ -2,6 +2,9 @@
   "_": "Pages and modules whose words all come from Bunker's catalogue (test_bunker_catalogue.py checks them); paths from the repository root.",
   "templates": [
     "android/app/src/main/python/archive/templates/_info.html",
+    "android/app/src/main/python/archive/templates/_music_tracks.html",
+    "android/app/src/main/python/archive/templates/_record_weapons.html",
+    "android/app/src/main/python/archive/templates/_schedule_entries.html",
     "android/app/src/main/python/archive/templates/base.html",
     "android/app/src/main/python/archive/templates/character.html",
     "android/app/src/main/python/archive/templates/characters.html",
@@ -25,6 +28,7 @@
     "android/app/src/main/python/archive/templates/setup.html",
     "android/app/src/main/python/archive/templates/story.html",
     "android/app/src/main/python/archive/templates/viewer.html",
+    "overlays/python/web/templates/_calendar_update_choice.html",
     "overlays/python/web/templates/_info.html",
     "overlays/python/web/templates/backup.html",
     "overlays/python/web/templates/base.html",

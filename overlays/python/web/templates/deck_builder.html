@@ -117,8 +117,9 @@
   #f-picked{margin:6px 0}
   .f-chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:12px 8px;align-content:start}
   .f-chars .fc{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0;text-align:center;font-size:var(--fs-label);line-height:1.2}
+  .f-chars .fc[hidden]{display:none}
   .f-chars .fc:hover{background:none;transform:none}
-  .f-chars .fc .por{aspect-ratio:3/4;transition:opacity .12s}
+  .f-chars .fc .por{aspect-ratio:3/4;content-visibility:auto;transition:opacity .12s}
   .f-chars .fc .nm{display:block;overflow-wrap:break-word;hyphens:auto}
   .f-chars .fc .nm b{display:block}
   .f-chars .fc .nm b{font-weight:700}
@@ -404,17 +405,29 @@ async function fetchCostumes() {
   }
   if (mode === state.mode) drawCostumes();
 }
-// The grid is drawn again only when the list or the search changes; a tap changes marks
-// in place (markCostumes), so the portraits already shown are not loaded again.
+// Keep portrait buttons alive while filtering so their images and layout can be reused.
+let renderedCostumes;
 function drawCostumes() {
   const list = costumeLists[state.mode]; if (!Array.isArray(list)) return;
-  const q = $("f-find").value.trim().toLowerCase();
-  const shown = list.filter(c => !q || c.name.toLowerCase().includes(q) || c.character.toLowerCase().includes(q));
-  $("f-chars").innerHTML = shown.length ? shown.map(c =>
+  const grid = $("f-chars");
+  if (list !== renderedCostumes) {
+    grid.innerHTML = list.map(c =>
     `<button type="button" role="listitem" class="fc" data-id="${c.id}" aria-pressed="false" title="${esc(c.name)}">
       <div class="por e-${esc(c.element)}">${pic(c.id)}<span class="mark">✓</span></div>
-      <span class="nm"><b>${esc(c.character)}</b>${esc(c.name.replace(c.character, "").trim())}</span></button>`).join("") : `<p class="help">${esc(TXT.noCostume)}</p>`;
-  markCostumes();
+      <span class="nm"><b>${esc(c.character)}</b>${esc(c.name.replace(c.character, "").trim())}</span></button>`).join("")
+      + '<p class="help" hidden></p>';
+    grid.lastElementChild.textContent = TXT.noCostume;
+    renderedCostumes = list;
+    markCostumes();
+  }
+  const q = $("f-find").value.trim().toLowerCase();
+  let matches = 0;
+  list.forEach((c, i) => {
+    const match = !q || c.name.toLowerCase().includes(q) || c.character.toLowerCase().includes(q);
+    grid.children[i].toggleAttribute("hidden", !match);
+    if (match) matches++;
+  });
+  grid.lastElementChild.hidden = matches !== 0;
 }
 function markCostumes() {
   const list = costumeLists[state.mode]; if (!Array.isArray(list)) return;
@@ -448,7 +461,8 @@ function countFilters() {
 function clearFilters() {
   document.querySelectorAll(".chips[data-name]").forEach(box => box.querySelectorAll("button").forEach((b, i) => b.classList.toggle("on", !!box.dataset.one && i === 0)));
   Object.assign(state, {strategy: "any", el_l: "", el_m: "", el_r: "", must: [], exclude_el: [], include: [], exclude: []});
-  if ($("f-find").value) { $("f-find").value = ""; drawCostumes(); } else markCostumes();
+  if ($("f-find").value) { $("f-find").value = ""; drawCostumes(); }
+  markCostumes();
   document.querySelectorAll("input[data-min]").forEach(r => { r.value = 0; document.querySelector(`[data-show="${r.dataset.min}"]`).textContent = "—"; });
   dirty = true; countFilters();
   if ($("filters-panel").hidden) sheet(false);

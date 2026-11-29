@@ -7,6 +7,17 @@ import (
 	"lunar-tear/server/internal/utils"
 )
 
+// The shop catalog and limited offers both index these immutable master rows.
+func shopTable[T any](name string) func() ([]T, error) {
+	return bunkercache.Values(func() ([]T, error) { return utils.ReadTable[T](name) })
+}
+
+var (
+	readShopItemCells      = shopTable[EntityMShopItemCell]("m_shop_item_cell")
+	readShopItemCellGroups = shopTable[EntityMShopItemCellGroup]("m_shop_item_cell_group")
+	readShops              = shopTable[EntityMShop]("m_shop")
+)
+
 // Limited-time offers. The Limited shop (m_config LIMITED_SHOP_ID) sells
 // packs that only show while the player has them "opened" (IUserLimitedOpen,
 // target type SHOP_ITEM_CELL with the cell's id). What opened each one for a
@@ -30,18 +41,23 @@ var LimitedOffers = bunkercache.Values(func() ([]LimitedOffer, map[int32]Limited
 	}
 	opens, err := utils.ReadTable[EntityMShopItemCellLimitedOpen]("m_shop_item_cell_limited_open")
 	read(err, "m_shop_item_cell_limited_open")
-	cells, err := utils.ReadTable[EntityMShopItemCell]("m_shop_item_cell")
+	cells, err := readShopItemCells()
 	read(err, "m_shop_item_cell")
-	groups, err := utils.ReadTable[EntityMShopItemCellGroup]("m_shop_item_cell_group")
+	groups, err := readShopItemCellGroups()
 	read(err, "m_shop_item_cell_group")
 	terms, err := utils.ReadTable[EntityMShopItemCellTerm]("m_shop_item_cell_term")
 	read(err, "m_shop_item_cell_term")
-	shops, err := utils.ReadTable[EntityMShop]("m_shop")
+	shops, err := readShops()
 	read(err, "m_shop")
 
-	itemOfCell := map[int32]int32{}
+	itemOfCell := make(map[int32]int32, len(opens))
+	for _, o := range opens {
+		itemOfCell[o.ShopItemCellId] = 0
+	}
 	for _, c := range cells {
-		itemOfCell[c.ShopItemCellId] = c.ShopItemId
+		if _, limited := itemOfCell[c.ShopItemCellId]; limited {
+			itemOfCell[c.ShopItemCellId] = c.ShopItemId
+		}
 	}
 	termById := map[int32]EntityMShopItemCellTerm{}
 	for _, t := range terms {
@@ -57,6 +73,9 @@ var LimitedOffers = bunkercache.Values(func() ([]LimitedOffer, map[int32]Limited
 	}
 	where := map[int32]place{}
 	for _, g := range groups {
+		if _, limited := itemOfCell[g.ShopItemCellId]; !limited {
+			continue
+		}
 		if s, ok := shopOfGroup[g.ShopItemCellGroupId]; ok {
 			where[g.ShopItemCellId] = place{s, g.ShopItemCellTermId}
 		}

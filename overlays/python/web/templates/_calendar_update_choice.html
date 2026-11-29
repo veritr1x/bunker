@@ -1,0 +1,3 @@
+{% macro choice(item, hidden, checked) %}
+  <label class="choice" data-names="{{ item.all|lower }}" {% if hidden %}hidden{% endif %}><input type="radio" name="at" value="{{ item.at }}" {% if checked %}checked{% endif %} onchange="this.form.submit()"><span><span class="wk">{{ t("pods.calendar.week_day", week=item.week, day=item.day) }}</span><strong>{{ item.name }}{% if item.more %} <span class="when">{{ t("pods.calendar.plus_more", n=item.more) }}</span>{% endif %}</strong></span></label>
+  {% endmacro %}

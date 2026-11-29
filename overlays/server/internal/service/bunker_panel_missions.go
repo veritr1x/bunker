@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"lunar-tear/server/internal/bunkercache"
 	"lunar-tear/server/internal/bunkertext"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
@@ -224,13 +225,7 @@ func possessionName(t *gameText, kind, id int32) string {
 	case model.PossessionTypeMaterial:
 		key = fmt.Sprintf("material.name.%d", id)
 	case model.PossessionTypeConsumableItem: // named by its art, not its id
-		if rows, err := utils.ReadTable[masterdata.EntityMConsumableItem]("m_consumable_item"); err == nil {
-			for _, c := range rows {
-				if c.ConsumableItemId == id {
-					key = fmt.Sprintf("consumable_item.name.%d%03d", c.AssetCategoryId, c.AssetVariationId)
-				}
-			}
-		}
+		key = consumableTextKeys()[id]
 	case model.PossessionTypeCompanion:
 		if rows, err := utils.ReadTable[masterdata.EntityMCompanion]("m_companion"); err == nil {
 			for _, c := range rows {
@@ -254,16 +249,20 @@ func itemName(t *gameText, key string) string {
 	return t.text(key)
 }
 
-// consumableName is a consumable item's own name, "" when the game has none for it.
-func consumableName(t *gameText, id int32) string {
-	if rows, err := utils.ReadTable[masterdata.EntityMConsumableItem]("m_consumable_item"); err == nil {
-		for _, c := range rows {
-			if c.ConsumableItemId == id {
-				return itemName(t, fmt.Sprintf("consumable_item.name.%d%03d", c.AssetCategoryId, c.AssetVariationId))
-			}
+// Consumable names use their art IDs. Rebuild this index when the master data changes.
+var consumableTextKeys = bunkercache.Value(func() map[int32]string {
+	keys := make(map[int32]string)
+	rows, err := utils.ReadTable[masterdata.EntityMConsumableItem]("m_consumable_item")
+	if err == nil {
+		for _, item := range rows {
+			keys[item.ConsumableItemId] = fmt.Sprintf("consumable_item.name.%d%03d", item.AssetCategoryId, item.AssetVariationId)
 		}
 	}
-	return ""
+	return keys
+})
+
+func consumableName(t *gameText, id int32) string {
+	return itemName(t, consumableTextKeys()[id])
 }
 
 // panelClose closes the game's web view: its mission dialog closes on a

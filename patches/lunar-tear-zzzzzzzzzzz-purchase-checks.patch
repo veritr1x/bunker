@@ -1,0 +1,364 @@
+diff --git a/server/internal/masterdata/costume.go b/server/internal/masterdata/costume.go
+--- a/server/internal/masterdata/costume.go
++++ b/server/internal/masterdata/costume.go
+@@ -19,7 +19,9 @@
+ 	LimitBreakCostByRarity map[int32]NumericalFunc
+ 
+ 	AwakenByCostumeId           map[int32]EntityMCostumeAwaken
+-	AwakenPriceByGroup          map[int32]int32
++	awakenPrices                awakenTiers
++	awakenMaterialGroups        awakenTiers
++	awakenMaterials             map[int32]map[int32]int32
+ 	AwakenEffectsByGroupAndStep map[int32]map[int32]EntityMCostumeAwakenEffectGroup
+ 	AwakenStatusUpByGroup       map[int32][]EntityMCostumeAwakenStatusUpGroup
+ 	AwakenItemAcquireById       map[int32]EntityMCostumeAwakenItemAcquire
+@@ -63,6 +65,14 @@
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load costume awaken price table: %w", err)
+ 	}
++	awakenStepRows, err := utils.ReadTable[EntityMCostumeAwakenStepMaterialGroup]("m_costume_awaken_step_material_group")
++	if err != nil {
++		return nil, fmt.Errorf("load costume awaken material steps: %w", err)
++	}
++	awakenMaterialRows, err := utils.ReadTable[EntityMCostumeAwakenMaterialGroup]("m_costume_awaken_material_group")
++	if err != nil {
++		return nil, fmt.Errorf("load costume awaken materials: %w", err)
++	}
+ 	awakenEffectRows, err := utils.ReadTable[EntityMCostumeAwakenEffectGroup]("m_costume_awaken_effect_group")
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load costume awaken effect table: %w", err)
+@@ -107,7 +117,9 @@
+ 		LimitBreakCostByRarity: make(map[int32]NumericalFunc, len(rarities)),
+ 
+ 		AwakenByCostumeId:           make(map[int32]EntityMCostumeAwaken, len(awakenRows)),
+-		AwakenPriceByGroup:          make(map[int32]int32, len(awakenPriceRows)),
++		awakenPrices:                make(awakenTiers, len(awakenPriceRows)),
++		awakenMaterialGroups:        make(awakenTiers, len(awakenStepRows)),
++		awakenMaterials:             make(map[int32]map[int32]int32),
+ 		AwakenEffectsByGroupAndStep: make(map[int32]map[int32]EntityMCostumeAwakenEffectGroup),
+ 		AwakenStatusUpByGroup:       make(map[int32][]EntityMCostumeAwakenStatusUpGroup),
+ 		AwakenItemAcquireById:       make(map[int32]EntityMCostumeAwakenItemAcquire, len(awakenItemAcquireRows)),
+@@ -161,7 +173,18 @@
+ 		catalog.AwakenByCostumeId[row.CostumeId] = row
+ 	}
+ 	for _, row := range awakenPriceRows {
+-		catalog.AwakenPriceByGroup[row.CostumeAwakenPriceGroupId] = row.Gold
++		catalog.awakenPrices[[2]int32{row.CostumeAwakenPriceGroupId, row.AwakenStepLowerLimit}] = row.Gold
++	}
++	for _, row := range awakenStepRows {
++		catalog.awakenMaterialGroups[[2]int32{row.CostumeAwakenStepMaterialGroupId, row.AwakenStepLowerLimit}] = row.CostumeAwakenMaterialGroupId
++	}
++	for _, row := range awakenMaterialRows {
++		options := catalog.awakenMaterials[row.CostumeAwakenMaterialGroupId]
++		if options == nil {
++			options = make(map[int32]int32)
++			catalog.awakenMaterials[row.CostumeAwakenMaterialGroupId] = options
++		}
++		options[row.MaterialId] = row.Count
+ 	}
+ 	for _, row := range awakenEffectRows {
+ 		m, ok := catalog.AwakenEffectsByGroupAndStep[row.CostumeAwakenEffectGroupId]
+@@ -224,6 +247,29 @@
+ 	return thresholds[level]
+ }
+ 
++type awakenTiers map[[2]int32]int32
++
++func (tiers awakenTiers) at(group, step int32) (int32, bool) {
++	for ; step >= 0; step-- {
++		if value, ok := tiers[[2]int32{group, step}]; ok {
++			return value, true
++		}
++	}
++	return 0, false
++}
++
++// AwakeningCost looks up the price and allowed stones for a defined costume step.
++func (c *CostumeCatalog) AwakeningCost(costumeID, step int32) (int32, map[int32]int32, bool) {
++	row, found := c.AwakenByCostumeId[costumeID]
++	if _, ok := c.AwakenEffectsByGroupAndStep[row.CostumeAwakenEffectGroupId][step]; !found || !ok {
++		return 0, nil, false
++	}
++	gold, priced := c.awakenPrices.at(row.CostumeAwakenPriceGroupId, step)
++	group, grouped := c.awakenMaterialGroups.at(row.CostumeAwakenStepMaterialGroupId, step)
++	options := c.awakenMaterials[group]
++	return gold, options, priced && gold >= 0 && grouped && len(options) > 0
++}
++
+ // ApplyAwakenStep applies the effect a costume gains at one awakening step:
+ // a status up or a thought (abilities are resolved by the client).
+ func (c *CostumeCatalog) ApplyAwakenStep(user *store.UserState, userCostumeUuid string, costumeId, step int32, nowMillis int64) {
+diff --git a/server/internal/masterdata/shop.go b/server/internal/masterdata/shop.go
+--- a/server/internal/masterdata/shop.go
++++ b/server/internal/masterdata/shop.go
+@@ -71,6 +71,12 @@
+ 		catalog.Items[row.ShopItemId] = row
+ 	}
+ 	for _, row := range contents {
++		// Recovery items carry a placeholder possession row. Their actual
++		// contents come from m_shop_item_content_effect.
++		const shopItemContentEffect = 2
++		if catalog.Items[row.ShopItemId].ShopItemContentType == shopItemContentEffect {
++			continue
++		}
+ 		catalog.Contents[row.ShopItemId] = append(catalog.Contents[row.ShopItemId], row)
+ 	}
+ 	for _, row := range effects {
+@@ -84,15 +90,15 @@
+ 		catalog.LimitedStockReset[row.ShopItemLimitedStockId] = ShopStockReset{Type: row.ShopItemAutoResetType, Period: row.ShopItemAutoResetPeriod}
+ 	}
+ 
+-	shops, err := utils.ReadTable[EntityMShop]("m_shop")
++	shops, err := readShops()
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load shop table: %w", err)
+ 	}
+-	cellGroups, err := utils.ReadTable[EntityMShopItemCellGroup]("m_shop_item_cell_group")
++	cellGroups, err := readShopItemCellGroups()
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load shop item cell group table: %w", err)
+ 	}
+-	cells, err := utils.ReadTable[EntityMShopItemCell]("m_shop_item_cell")
++	cells, err := readShopItemCells()
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load shop item cell table: %w", err)
+ 	}
+diff --git a/server/internal/service/character.go b/server/internal/service/character.go
+--- a/server/internal/service/character.go
++++ b/server/internal/service/character.go
+@@ -4,6 +4,9 @@
+ 	"context"
+ 	"log"
+ 
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++
+ 	pb "lunar-tear/server/gen/proto"
+ 	"lunar-tear/server/internal/gametime"
+ 	"lunar-tear/server/internal/masterdata"
+@@ -34,35 +37,48 @@
+ 	stepGroupId, ok := catalog.StepGroupByCharacterId[req.CharacterId]
+ 	if !ok {
+ 		log.Printf("[CharacterService] Rebirth: no step group for characterId=%d", req.CharacterId)
+-		return &pb.RebirthResponse{}, nil
++		return nil, status.Error(codes.FailedPrecondition, "character has no exaltation steps")
+ 	}
+ 
++	var applied bool
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		current := user.CharacterRebirths[req.CharacterId]
+ 		currentCount := current.RebirthCount
+ 		targetCount := currentCount + req.RebirthCount
+ 
++		goldID := config.ConsumableItemIdForGold
++		gold := int64(config.CharacterRebirthConsumeGold) * int64(req.RebirthCount)
++		if req.RebirthCount <= 0 || targetCount <= currentCount || gold > int64(user.ConsumableItems[goldID]) {
++			return
++		}
++
++		required := make(map[int32]int32)
+ 		for count := currentCount; count < targetCount; count++ {
+ 			step, ok := catalog.StepByGroupAndCount[masterdata.StepKey{GroupId: stepGroupId, BeforeRebirthCount: count}]
+ 			if !ok {
+-				log.Printf("[CharacterService] Rebirth: no step row for groupId=%d beforeCount=%d", stepGroupId, count)
+ 				return
+ 			}
+-
+-			goldId := config.ConsumableItemIdForGold
+-			user.ConsumableItems[goldId] = max(user.ConsumableItems[goldId]-config.CharacterRebirthConsumeGold, 0)
+-			log.Printf("[CharacterService] Rebirth: consumed gold=%d", config.CharacterRebirthConsumeGold)
+-
+-			materials := catalog.MaterialsByGroupId[step.CharacterRebirthMaterialGroupId]
++			materials, ok := catalog.MaterialsByGroupId[step.CharacterRebirthMaterialGroupId]
++			if !ok && step.CharacterRebirthMaterialGroupId != 0 {
++				return
++			}
+ 			for _, mat := range materials {
+-				user.Materials[mat.MaterialId] -= mat.Count
+-				if user.Materials[mat.MaterialId] <= 0 {
+-					delete(user.Materials, mat.MaterialId)
++				if mat.Count > user.Materials[mat.MaterialId]-required[mat.MaterialId] {
++					return
+ 				}
+-				log.Printf("[CharacterService] Rebirth: consumed material=%d count=%d", mat.MaterialId, mat.Count)
++				required[mat.MaterialId] += mat.Count
+ 			}
+ 		}
+ 
++		user.ConsumableItems[goldID] -= int32(gold)
++		for id, count := range required {
++			user.Materials[id] -= count
++			if user.Materials[id] == 0 {
++				delete(user.Materials, id)
++			}
++		}
++		applied = true
++
+ 		log.Printf("[CharacterService] Rebirth: characterId=%d count %d -> %d", req.CharacterId, currentCount, targetCount)
+ 		user.CharacterRebirths[req.CharacterId] = store.CharacterRebirthState{
+ 			CharacterId:   req.CharacterId,
+@@ -75,5 +91,8 @@
+ 		return nil, err
+ 	}
+ 
++	if !applied {
++		return nil, status.Error(codes.FailedPrecondition, "exaltation steps or payment unavailable")
++	}
+ 	return &pb.RebirthResponse{}, nil
+ }
+diff --git a/server/internal/service/costume.go b/server/internal/service/costume.go
+--- a/server/internal/service/costume.go
++++ b/server/internal/service/costume.go
+@@ -6,6 +6,9 @@
+ 	"log"
+ 	"math/rand"
+ 
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++
+ 	pb "lunar-tear/server/gen/proto"
+ 	"lunar-tear/server/internal/campaign"
+ 	"lunar-tear/server/internal/gametime"
+@@ -116,50 +119,44 @@
+ 
+ 	cat := s.holder.Get()
+ 	catalog := cat.Costume
+-	config := cat.GameConfig
++	goldID := cat.GameConfig.ConsumableItemIdForGold
+ 	userId := CurrentUserId(ctx, s.users, s.sessions)
+ 	nowMillis := gametime.NowMillis()
+ 
++	var applied bool
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		costume, ok := user.Costumes[req.UserCostumeUuid]
+-		if !ok {
+-			log.Printf("[CostumeService] Awaken: costume uuid=%s not found", req.UserCostumeUuid)
++		if !ok || len(req.Materials) != 1 {
+ 			return
+ 		}
+-
+-		awakenRow, ok := catalog.AwakenByCostumeId[costume.CostumeId]
+-		if !ok {
+-			log.Printf("[CostumeService] Awaken: no awaken data for costumeId=%d", costume.CostumeId)
++		nextStep := costume.AwakenCount + 1
++		gold, options, available := catalog.AwakeningCost(costume.CostumeId, nextStep)
++		if !available || user.ConsumableItems[goldID] < gold {
+ 			return
+ 		}
+-
+-		nextStep := costume.AwakenCount + 1
+-
+-		if gold, ok := catalog.AwakenPriceByGroup[awakenRow.CostumeAwakenPriceGroupId]; ok {
+-			user.ConsumableItems[config.ConsumableItemIdForGold] -= gold
+-			log.Printf("[CostumeService] Awaken: gold cost=%d", gold)
+-		}
+-
+-		for materialId, count := range req.Materials {
+-			cur := user.Materials[materialId]
+-			if cur < count {
+-				log.Printf("[CostumeService] Awaken: insufficient material id=%d have=%d need=%d", materialId, cur, count)
+-				count = cur
++		for id, count := range req.Materials {
++			required, allowed := options[id]
++			if !allowed || count <= 0 || count != required || user.Materials[id] < count {
++				return
+ 			}
+-			user.Materials[materialId] = cur - count
++			user.Materials[id] -= count
+ 		}
+-
++		user.ConsumableItems[goldID] -= gold
+ 		costume.AwakenCount = nextStep
+ 		costume.LatestVersion = nowMillis
+ 		user.Costumes[req.UserCostumeUuid] = costume
+ 		log.Printf("[CostumeService] Awaken: costumeId=%d awakenCount=%d", costume.CostumeId, nextStep)
+ 
+ 		catalog.ApplyAwakenStep(user, req.UserCostumeUuid, costume.CostumeId, nextStep, nowMillis)
++		applied = true
+ 	})
+ 	if err != nil {
+ 		return nil, fmt.Errorf("costume awaken: %w", err)
+ 	}
+ 
++	if !applied {
++		return nil, status.Error(codes.FailedPrecondition, "costume awakening or selected payment is unavailable")
++	}
+ 	return &pb.AwakenResponse{}, nil
+ }
+ 
+@@ -172,6 +169,7 @@
+ 	userId := CurrentUserId(ctx, s.users, s.sessions)
+ 	nowMillis := gametime.NowMillis()
+ 
++	var refused error
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		costume, ok := user.Costumes[req.UserCostumeUuid]
+ 		if !ok {
+@@ -209,33 +207,38 @@
+ 		}
+ 		maxLevel := maxLevelFunc.Evaluate(1)
+ 
+-		addCount := req.AddLevelCount
+-		if currentLevel+addCount > maxLevel {
+-			addCount = maxLevel - currentLevel
+-		}
++		addCount := min(req.AddLevelCount, maxLevel-currentLevel)
+ 		if addCount <= 0 {
+-			log.Printf("[CostumeService] EnhanceActiveSkill: already at max level %d", currentLevel)
+ 			return
+ 		}
+ 
++		// The confirmation covers all selected levels in a single purchase.
++		materials := make(map[int32]int64)
++		var gold int64
++		costFunc, priced := catalog.ActiveSkillCostByRarity[cm.RarityType]
+ 		for lvl := currentLevel; lvl < currentLevel+addCount; lvl++ {
+-			key := [2]int32{enhanceMatId, lvl}
+-			mats := catalog.ActiveSkillEnhanceMats[key]
+-			for _, mat := range mats {
+-				cur := user.Materials[mat.MaterialId]
+-				cost := mat.Count
+-				if cur < cost {
+-					log.Printf("[CostumeService] EnhanceActiveSkill: insufficient material id=%d have=%d need=%d", mat.MaterialId, cur, cost)
+-					cost = cur
+-				}
+-				user.Materials[mat.MaterialId] = cur - cost
++			for _, mat := range catalog.ActiveSkillEnhanceMats[[2]int32{enhanceMatId, lvl}] {
++				materials[mat.MaterialId] += int64(mat.Count)
+ 			}
+-
+-			if costFunc, ok := catalog.ActiveSkillCostByRarity[cm.RarityType]; ok {
+-				goldCost := costFunc.Evaluate(lvl + 1)
+-				user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
++			if priced {
++				gold += int64(costFunc.Evaluate(lvl + 1))
++			}
++		}
++		goldID := config.ConsumableItemIdForGold
++		if gold > int64(user.ConsumableItems[goldID]) {
++			refused = status.Error(codes.FailedPrecondition, "insufficient gold for costume skill enhancement")
++			return
++		}
++		for id, count := range materials {
++			if count > int64(user.Materials[id]) {
++				refused = status.Errorf(codes.FailedPrecondition, "insufficient costume skill material %d", id)
++				return
+ 			}
+ 		}
++		for id, count := range materials {
++			user.Materials[id] -= int32(count)
++		}
++		user.ConsumableItems[goldID] -= int32(gold)
+ 
+ 		skill.UserCostumeUuid = req.UserCostumeUuid
+ 		skill.Level = currentLevel + addCount
+@@ -247,6 +250,9 @@
+ 		return nil, fmt.Errorf("costume enhance active skill: %w", err)
+ 	}
+ 
++	if refused != nil {
++		return nil, refused
++	}
+ 	return &pb.EnhanceActiveSkillResponse{}, nil
+ }
+ 

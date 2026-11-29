@@ -22,6 +22,7 @@ _extra: dict[str, str] = {}
 _translation: dict[str, str] = {}
 _language = "en"
 _loaded: tuple | None = None
+_revision = 0
 
 
 def english() -> dict[str, str]:
@@ -40,7 +41,8 @@ def english() -> dict[str, str]:
 def use(texts: dict | None, language: str | None = None) -> None:
     """Translate with these texts, in this language (its plural forms), from now on (None: English only).
     Non-text values are ignored."""
-    global _translation, _language, _loaded
+    global _translation, _language, _loaded, _revision
+    _revision += 1
     _translation = {key: value for key, value in (texts or {}).items()
                     if isinstance(key, str) and isinstance(value, str) and value}
     _language = language if texts and isinstance(language, str) and language else "en"
@@ -64,13 +66,21 @@ def language() -> str:
     return _language
 
 
+def revision() -> int:
+    """Changes whenever the texts used to render the menus change."""
+    return _revision
+
+
 @contextlib.contextmanager
 def extra(texts: dict[str, str]):
     """More English texts for a while (tests)."""
+    global _revision
+    _revision += 1
     _extra.update(texts)
     try:
         yield
     finally:
+        _revision += 1
         for key in texts:
             _extra.pop(key, None)
 

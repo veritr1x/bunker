@@ -27,9 +27,14 @@ func NewMissionInterceptor(users store.UserRepository, sessions store.SessionRep
 		if cat == nil || userId == 0 {
 			return handler(ctx, req)
 		}
-		before, err := users.LoadUser(userId)
-		if err != nil {
-			return handler(ctx, req)
+		readOnly := missionDiffOnly(info.FullMethod)
+		var before store.UserState
+		if !readOnly {
+			var err error
+			before, err = users.LoadUser(userId)
+			if err != nil {
+				return handler(ctx, req)
+			}
 		}
 		resp, handlerErr := handler(ctx, req)
 		if handlerErr != nil || resp == nil {
@@ -38,14 +43,24 @@ func NewMissionInterceptor(users store.UserRepository, sessions store.SessionRep
 		var tracked store.UserState
 		after, err := users.UpdateUser(userId, func(u *store.UserState) {
 			tracked = store.CloneUserState(*u)
+			baseline := &before
+			if readOnly {
+				// All state changes on this menu read start here.
+				store.LinkQuests(&tracked)
+				baseline = &tracked
+			}
 			now := gametime.NowMillis()
-			cat.Track(&before, u, info.FullMethod, req, now)
+			cat.Track(baseline, u, info.FullMethod, req, now)
 			// A chapter cleared or the loadout tutorial finished opens its
 			// limited-time offer with the Original calendar.
 			service.OpenLimitedOffers(u, now)
 		})
 		if err != nil {
 			log.Printf("[missions] %s: %v", info.FullMethod, err)
+			return resp, nil
+		}
+		if getter, ok := resp.(diffUserDataGetter); readOnly && ok && hasDiffField(resp) && len(getter.GetDiffUserData()) == 0 {
+			setResponseDiff(resp, &tracked, &after)
 			return resp, nil
 		}
 		// A handler that fills in its own diff skips the diff interceptor's own

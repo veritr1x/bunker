@@ -17,15 +17,19 @@ import re
 import sqlite3
 import time
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
+from pod_database import database_uri
+from pod_file_cache import version
 import bunker_text
 
 from . import schedule
+from .search_index import build_search_index, upgrade_search_index
 from .words import t
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
-FORMAT = 19
+FORMAT = 20
 SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose names the server's pages can show (the
 # Anecdotes' panel sheets in the game's language). Story lines stay English.
@@ -629,17 +633,33 @@ def load_tables(master_path: Path, names, required: bool = False) -> dict[str, l
 
 
 def signature(revision: Path, master: Path) -> dict:
-    stat = lambda p: [p.stat().st_size, int(p.stat().st_mtime)] if p.exists() else None
+    def stat(path):
+        try:
+            info = path.stat()
+        except (OSError, ValueError):
+            if path.exists():
+                raise
+            return None
+        return [info.st_size, int(info.st_mtime)]
     return {"format": FORMAT, "catalog": stat(revision / "list.bin"), "master": stat(master)}
 
 
+@lru_cache(maxsize=8)
+def _stored_signature(db_path: Path, database_version, wal_version):
+    with contextlib.closing(sqlite3.connect(database_uri(db_path, "mode=ro"), uri=True)) as db:
+        row = db.execute("SELECT value FROM meta WHERE key='signature'").fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def is_current(db_path: Path, revision: Path, master: Path) -> bool:
+    stamp = version(db_path)
+    if stamp is None:
+        return False
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)) as db:
-            row = db.execute("SELECT value FROM meta WHERE key='signature'").fetchone()
-        return bool(row) and json.loads(row[0]) == signature(revision, master)
+        stored = _stored_signature(db_path, stamp, version(db_path.with_name(db_path.name + "-wal")))
     except sqlite3.Error:
         return False
+    return stored is not None and stored == signature(revision, master)
 
 
 def build(revision: Path, master: Path, db_path: Path, progress=lambda done, total, step: None, scenario=None) -> dict:
@@ -653,6 +673,9 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         raise FileNotFoundError(bunker_text.t("archive.setup.no_english"))
     if not master.is_file():
         raise FileNotFoundError(bunker_text.t("archive.setup.no_master"))
+    previous = upgrade_search_index(db_path, signature(revision, master))
+    if previous is not None:
+        return previous
     started = time.time()
     # The launcher can build the index before the Archive has ever opened (and made its folder).
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -784,6 +807,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     if resources.is_dir():
         for file in sorted(resources.glob("*.mp4")):
             db.execute("INSERT INTO movie VALUES (?,?,?)", (file.stem, file.name, file.stat().st_size))
+    build_search_index(db)
     db.execute("CREATE INDEX line_scene ON line(scene, seq)")
     db.execute("CREATE INDEX scene_place ON scene(area, season, chapter, grp)")
     db.execute("CREATE INDEX image_place ON image(category, grp, name)")
@@ -804,7 +828,9 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     progress(len(bundles), len(bundles), bunker_text.t("archive.setup.schedule"))
     from .content import Archive
     plan = Archive(pending, revision).schedule()
-    db.execute("INSERT INTO meta VALUES ('schedule', ?)", (json.dumps(plan.tabs, ensure_ascii=False),))
+    db.executemany("INSERT INTO meta VALUES (?, ?)",
+                   (("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":")))
+                    for tab, groups in plan.tabs.items()))
     db.commit()
     db.close()
     os.replace(pending, db_path)

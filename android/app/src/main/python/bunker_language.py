@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+import pod_file_cache
 from bunker_text import t
 
 MAX_PACK_BYTES = 64 << 20  # pack.go MaxPackBytes
@@ -85,6 +86,13 @@ def _read(path: Path) -> bytes | None:
         return None
 
 
+def _description(stream):
+    try:
+        return read_pack(stream.read(MAX_PACK_BYTES + 1))
+    except PackError:
+        return None
+
+
 SHIPPED_DIR = Path(__file__).resolve().parent / "shipped_languages"
 
 
@@ -114,13 +122,9 @@ class Languages:
         found = []
         for source in ("shipped", "loaded"):
             for path in sorted(self._folder(source).glob("*.json")):
-                data = _read(path)
-                try:
-                    info = read_pack(data, source, path) if data is not None else None
-                except PackError:
-                    info = None
+                info = pod_file_cache.read(path, _description)
                 if info and path.stem == info.language:
-                    found.append(info)
+                    found.append(replace(info, source=source, path=path))
         return found
 
     def load(self, data: bytes) -> PackInfo:
@@ -177,8 +181,12 @@ class Languages:
         source, _, language = str(choice).partition(":")
         if source != "shipped" or not CODE.fullmatch(language):
             return False
-        shipped = _read(self.shipped_dir / f"{language}.json")
-        if shipped is None or shipped == _read(self.active_path):
+        path = self.shipped_dir / f"{language}.json"
+        digest = pod_file_cache.read(path, pod_file_cache.sha256)
+        if digest is None or digest == pod_file_cache.read(self.active_path, pod_file_cache.sha256):
+            return False
+        shipped = _read(path)
+        if shipped is None:
             return False
         try:
             read_pack(shipped)
@@ -189,11 +197,11 @@ class Languages:
 
     def active(self, packs: list[PackInfo] | None = None) -> str:
         """The choice the active pack matches, "en" without one, or "other" (packs: from packs(), to read them once)."""
-        data = _read(self.active_path)
-        if data is None:
+        digest = pod_file_cache.read(self.active_path, pod_file_cache.sha256)
+        if digest is None:
             return "en"
         for info in self.packs() if packs is None else packs:
-            if _read(info.path) == data:
+            if pod_file_cache.read(info.path, pod_file_cache.sha256) == digest:
                 return f"{info.source}:{info.language}"
         return "other"
 

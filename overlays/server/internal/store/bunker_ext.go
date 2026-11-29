@@ -72,6 +72,9 @@ type PvpState struct {
 	DefenseChecked     int64   `json:"defenseChecked,omitempty"` // defense battles are simulated up to here
 	Matching           []int64 `json:"matching,omitempty"`       // computer players offered
 	Opponent           int64   `json:"opponent,omitempty"`       // battle started, not finished
+
+	// BattleDeck records the opponent at the start of the current battle.
+	BattleDeck PvpBattleDeck `json:"battleDeck,omitzero"`
 	// OpponentDecks are the Deck Builder table decks (by position) of the opponents
 	// listed or being fought, so the deck listed is the deck fought (pvp/decktable.go).
 	OpponentDecks     map[int64]int32   `json:"opponentDecks,omitempty"`
@@ -87,12 +90,19 @@ type PvpState struct {
 	LatestVersion        int64             `json:"latestVersion,omitempty"`
 }
 
+type PvpBattleDeck struct {
+	Power    int32    `json:"power"`
+	Costumes [3]int32 `json:"costumes"`
+}
+
 type PvpLog struct {
 	PlayerId    int64 `json:"playerId"`
 	Point       int32 `json:"point"` // the opponent's points
 	Victory     bool  `json:"victory"`
 	Datetime    int64 `json:"datetime"`
 	Fluctuation int32 `json:"fluctuation"` // the player's point change
+
+	Deck PvpBattleDeck `json:"deck,omitzero"`
 }
 
 type PvpSeasonStats struct {
@@ -232,6 +242,7 @@ func (e ExtState) Equal(o ExtState) bool {
 		maps.Equal(e.LevelBonusConfirmed, o.LevelBonusConfirmed) &&
 		maps.Equal(e.CharacterViewerFields, o.CharacterViewerFields) &&
 		maps.Equal(e.History, o.History) &&
+		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) &&
 		e.Pvp.Equal(o.Pvp) && e.Quest.Equal(o.Quest) &&
 		e.Friends.Equal(o.Friends) && e.LastDeck == o.LastDeck &&
 		maps.EqualFunc(e.PanelMissions, o.PanelMissions, PanelMissionState.equal)

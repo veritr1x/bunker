@@ -2,16 +2,23 @@
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import html
 import json
+import os
 import re
 import sqlite3
 import time
 from collections import Counter
+from functools import lru_cache
+from .media import MEDIA_FILES, MEDIA_WORKERS, catalog_root
+from pod_database import database_uri
+from pod_file_cache import version
 from .memo import memo
+from .search_index import find_rows
 from pathlib import Path
 
-from bunker_text import t, t_count
+from bunker_text import revision as text_revision, t, t_count
 
 from .schedule import Schedule, Stored, month_short
 from .words import said
@@ -19,6 +26,18 @@ from .words import said
 # The stories outside the main one: Dark Memories (end contents), Recollections of Dusk (limit contents),
 # Character Quests, the "Record" events, and Side Stories.
 KINDS = ("eid", "lid", "cid", "vid", "sid")
+
+
+def _media_rows(read, rows):
+    """Check media in parallel while retaining the order of the catalog."""
+    rows = list(rows)
+    batch_size = max(1, (len(rows) + MEDIA_WORKERS - 1) // MEDIA_WORKERS)
+
+    def read_batch(start):
+        return [read(row) for row in rows[start:start + batch_size]]
+
+    batches = MEDIA_FILES.map(read_batch, range(0, len(rows), batch_size))
+    return [row for batch in batches for row in batch]
 
 
 def kind_name(kind: str) -> str:
@@ -31,27 +50,31 @@ def kind_name(kind: str) -> str:
 def season_named(season: int, title: str) -> str:
     return t("archive.story.season_named", n=season, title=title)
 _TAG = re.compile(r"<(?!/?i>)/?[a-z][^<>]*>", re.I)
+_ITALIC = re.compile(r"(&lt;/?i&gt;)", re.I)
 _ANY_TAG = re.compile(r"</?[a-z][^<>]*>", re.I)
 _OPEN_ITALIC = re.compile(r"</?i(?![a-z>])", re.I)  # "</I." in one summary: a tag missing its ">"
 
 
 def rich(text: str) -> str:
     """Game text as safe HTML: italics kept, other markup dropped, newlines kept."""
+    if not text or "<" not in text:
+        return html.escape(text or "", quote=False).replace("\n", "<br>")
     safe = html.escape(_TAG.sub("", _OPEN_ITALIC.sub(r"\g<0>>", text or "")), quote=False)
-    out, depth = [], 0
-    # Some game text opens italics without closing them; keep every tag paired so nothing leaks into the page.
-    for part in re.split(r"(&lt;/?i&gt;)", safe, flags=re.I):
-        part = part.lower() if re.fullmatch(r"&lt;/?i&gt;", part, re.I) else part
-        if part == "&lt;i&gt;":
+    parts = _ITALIC.split(safe)
+    depth = 0
+    # The captured tags occupy odd slots. Balance them even when a game string omits a closing tag.
+    for i in range(1, len(parts), 2):
+        tag = parts[i].lower()
+        if tag == "&lt;i&gt;":
+            parts[i] = "<i>"
             depth += 1
-            out.append("<i>")
-        elif part == "&lt;/i&gt;":
+        elif tag == "&lt;/i&gt;":
+            parts[i] = "</i>" if depth else ""
             if depth:
                 depth -= 1
-                out.append("</i>")
         else:
-            out.append(part)
-    return "".join(out).replace("\n", "<br>") + "</i>" * depth
+            parts[i] = tag
+    return "".join(parts).replace("\n", "<br>") + "</i>" * depth
 
 
 # A line break the game put in only to fit its narrow text box: the next line
@@ -67,14 +90,30 @@ _LABEL = re.compile(r"[A-Z][A-Za-z ]{0,20}:")  # "Sender: Commander"
 def prose(text: str) -> str:
     """Story text as safe HTML (rich) that reflows to the screen: the game's
     mid-sentence line breaks become spaces."""
-    lines = (text or "").split("\n")
-    out = lines[0].rstrip()
-    for prev, line in zip(lines, lines[1:]):
-        prev, line = prev.rstrip(), line.strip()
-        soft = line and prev and not _LABEL.match(line) and (
-            _GOES_ON.match(line) or _GOES_ON_CAPITAL.match(line) and (prev[-1].islower() or prev.endswith(",") and len(prev) > 20))
-        out += (" " if soft else "\n") + line
-    return rich(out)
+    if not text or "\n" not in text:
+        return rich((text or "").rstrip())
+    lines = text.split("\n")
+    previous = lines[0].rstrip()
+    parts = [previous]
+    for raw in lines[1:]:
+        current = raw.rstrip()
+        line = current.lstrip()
+        soft = False
+        if previous and line:
+            first = line[0]
+            if "a" <= first <= "z":
+                soft = True
+            elif first in ("'", '"', "<") and _GOES_ON.match(line):
+                soft = True
+            elif previous[-1].islower() or previous.endswith(",") and len(previous) > 20:
+                capital = "A" <= first <= "Z" or first == "—"
+                if first == "<":
+                    capital = _GOES_ON_CAPITAL.match(line)
+                soft = capital and (":" not in line or not _LABEL.match(line))
+        parts.append((" " if soft else "\n") + line)
+        # The original line width includes its indentation when testing a comma.
+        previous = current
+    return rich("".join(parts))
 
 
 def quoted(text: str) -> str:
@@ -84,7 +123,9 @@ def quoted(text: str) -> str:
 
 def plain(text: str, limit: int | None = None) -> str:
     """Game text as one line without markup; past limit, cut at a word and marked with an ellipsis."""
-    text = " ".join(_ANY_TAG.sub("", _OPEN_ITALIC.sub(r"\g<0>>", text or "")).split())
+    if text and "<" in text:
+        text = _ANY_TAG.sub("", _OPEN_ITALIC.sub(r"\g<0>>", text))
+    text = " ".join((text or "").split())
     if limit and len(text) > limit:
         text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:—-") + "…"
     return text
@@ -93,18 +134,27 @@ def plain(text: str, limit: int | None = None) -> str:
 class Archive:
     def __init__(self, db_path: Path, revision: Path):
         self.db_path, self.revision = Path(db_path), Path(revision)
+        self.art_root = os.fspath(self.revision / "assetbundle")
+        self.wal_path = self.db_path.with_name(self.db_path.name + "-wal")
+
+    def _index_version(self):
+        # The builder publishes by replacement. A live WAL can also hold committed changes.
+        return version(self.db_path), version(self.wal_path)
+
+    def localized_index_version(self):
+        return self._index_version(), text_revision()
 
     @contextlib.contextmanager
     def db(self):
         """A read-only connection, closed when the block ends."""
-        db = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
+        db = sqlite3.connect(database_uri(self.db_path, "mode=ro"), uri=True)
         db.row_factory = sqlite3.Row
         try:
             yield db
         finally:
             db.close()
 
-    @memo
+    @memo(version=_index_version)
     def master(self, table: str) -> list[dict]:
         with self.db() as db:
             row = db.execute("SELECT value FROM meta WHERE key=?", ("master:" + table,)).fetchone()
@@ -125,57 +175,67 @@ class Archive:
         return row[0] if row else default
 
     # ---- Story ----------------------------------------------------------------
-    def season_title(self, season: int) -> str:
-        return self.text(f"quest.main.season_title.{season}") or t("archive.story.season", n=season)
+    def season_title(self, season: int, labels: dict[str, str] | None = None) -> str:
+        key = f"quest.main.season_title.{season}"
+        title = self.text(key) if labels is None else labels.get(key)
+        return title or t("archive.story.season", n=season)
 
-    def chapter_label(self, season: int, chapter: int) -> tuple[str, str]:
-        """(number, title) for a main-story chapter. Chapters regrouped by quest are route * 100 + order and
-        named by the game's own labels; without that, Season 1 maps by its 'Ch. N' labels."""
-        if chapter >= 100:
-            route, order = divmod(chapter, 100)
-            number = self.text(f"quest.main.chapter_number.{season}.{route}.{order}")
-            title = self.text(f"quest.main.chapter_title.{season}.{route}.{order}")
-            return (number or t("archive.story.chapter", n=order)), (title if title and title != number else "")
+    def chapter_label(self, season: int, chapter: int, labels: dict[str, str] | None = None) -> tuple[str, str]:
+        """Chapters regrouped by quest are route * 100 + order. Older Season 1 indexes use 'Ch. N' labels."""
         if chapter == 0:
             return t("archive.story.prologue"), ""
         if chapter == 99:
             return t("archive.story.other_scenes"), ""
+        if labels is None and (chapter >= 100 or season == 1):
+            labels = self.texts("quest.main.chapter_")
+        if chapter >= 100:
+            route, order = divmod(chapter, 100)
+            number = labels.get(f"quest.main.chapter_number.{season}.{route}.{order}", "")
+            title = labels.get(f"quest.main.chapter_title.{season}.{route}.{order}", "")
+            return (number or t("archive.story.chapter", n=order)), (title if title != number else "")
         if season == 1:
-            numbers = self.texts("quest.main.chapter_number.1.1.")
-            for key, label in numbers.items():
-                if re.match(rf"Ch\. {chapter}\b", label):
-                    return label, self.text(key.replace("chapter_number", "chapter_title"))
+            for key, label in labels.items():
+                if key.startswith("quest.main.chapter_number.1.1.") and re.match(rf"Ch\. {chapter}\b", label):
+                    return label, labels.get(key.replace("chapter_number", "chapter_title"), "")
         return t("archive.story.chapter", n=chapter), ""
 
     def main_chapters(self) -> list[dict]:
         with self.db() as db:
-            rows = db.execute("SELECT season, chapter, count(*) scenes, sum(lines) lines FROM scene WHERE area='main' "
-                              "GROUP BY season, chapter ORDER BY season, chapter = 99, chapter").fetchall()
+            rows = db.execute("""
+                WITH chapters AS (
+                    SELECT season, chapter, count(*) scenes, sum(lines) lines FROM scene
+                    WHERE area='main' GROUP BY season, chapter
+                )
+                SELECT c.*, (
+                    SELECT line.text FROM scene JOIN line ON line.scene=scene.id
+                    WHERE area='main' AND season=c.season AND chapter=c.chapter
+                      AND kind != 'narration' AND length(line.text)>12 ORDER BY sort, seq LIMIT 1
+                ) preview FROM chapters c ORDER BY c.season, c.chapter=99, c.chapter
+            """).fetchall()
+        labels = self.texts("quest.main.")
         seasons = {}
         for r in rows:
-            number, title = self.chapter_label(r["season"], r["chapter"])
-            seasons.setdefault(r["season"], {"season": r["season"], "title": self.season_title(r["season"]), "chapters": []})
-            seasons[r["season"]]["chapters"].append({"chapter": r["chapter"], "number": number, "title": title,
-                                                     "scenes": r["scenes"], "lines": r["lines"],
-                                                     "preview": self.first_line("main", r["season"], r["chapter"])})
+            season, chapter = r["season"], r["chapter"]
+            if season not in seasons:
+                seasons[season] = {"season": season, "title": self.season_title(season, labels), "chapters": []}
+            number, title = self.chapter_label(season, chapter, labels)
+            seasons[season]["chapters"].append({"chapter": chapter, "number": number, "title": title,
+                                               "scenes": r["scenes"], "lines": r["lines"], "preview": plain(r["preview"], 90)})
         return list(seasons.values())
-
-    def first_line(self, area, season, chapter) -> str:
-        with self.db() as db:
-            row = db.execute("SELECT line.text FROM scene JOIN line ON line.scene = scene.id WHERE area=? AND season=? AND chapter=? "
-                             "AND kind != 'narration' AND length(line.text) > 12 ORDER BY sort, seq LIMIT 1", (area, season, chapter)).fetchone()
-        return plain(row[0] if row else "", 90)
 
     def sub_groups(self, kind: str) -> list[dict]:
         with self.db() as db:
-            rows = db.execute("SELECT scene.grp, season, count(*) scenes, sum(lines) lines, min(id) first, story_group.title FROM scene "
-                              "LEFT JOIN story_group ON story_group.kind = scene.kind AND story_group.grp = scene.grp "
-                              "WHERE scene.kind=? GROUP BY scene.grp ORDER BY season, scene.grp", (kind,)).fetchall()
-            out = []
-            for r in rows:
-                line = db.execute("SELECT text FROM line WHERE scene=? AND length(text) > 12 ORDER BY seq LIMIT 1", (r["first"],)).fetchone()
-                out.append({**dict(r), "title": said(r["title"]), "preview": plain(line[0] if line else "", 90)})
-        return out
+            rows = db.execute("""
+                WITH groups AS (
+                    SELECT grp, season, count(*) scenes, sum(lines) lines, min(id) first FROM scene
+                    WHERE kind=? GROUP BY grp
+                )
+                SELECT g.*, story_group.title, (
+                    SELECT text FROM line WHERE scene=g.first AND length(text)>12 ORDER BY seq LIMIT 1
+                ) preview FROM groups g LEFT JOIN story_group ON story_group.kind=? AND story_group.grp=g.grp
+                ORDER BY g.season, g.grp
+            """, (kind, kind)).fetchall()
+        return [{**dict(r), "title": said(r["title"]), "preview": plain(r["preview"], 90)} for r in rows]
 
     def group_title(self, kind: str, grp: str) -> str:
         """The story's name (a character, an event), or "" when the index has none."""
@@ -189,12 +249,10 @@ class Archive:
             if value is not None:
                 where.append(column + "=?"); args.append(value)
         with self.db() as db:
-            rows = db.execute("SELECT * FROM scene WHERE " + " AND ".join(where) + " ORDER BY grp, sort, name", args).fetchall()
-            out = []
-            for r in rows:
-                line = db.execute("SELECT text FROM line WHERE scene=? AND length(text) > 3 ORDER BY seq LIMIT 1", (r["id"],)).fetchone()
-                out.append({**dict(r), "preview": plain(line[0] if line else "", 100)})
-        return out
+            rows = db.execute("SELECT scene.*, (SELECT text FROM line WHERE line.scene=scene.id AND length(text)>3 "
+                              "ORDER BY seq LIMIT 1) preview FROM scene WHERE " + " AND ".join(where) +
+                              " ORDER BY grp, sort, name", args).fetchall()
+        return [{**dict(r), "preview": plain(r["preview"], 100)} for r in rows]
 
     def scene(self, scene_id: int) -> dict | None:
         with self.db() as db:
@@ -227,8 +285,11 @@ class Archive:
         with self.db() as db:
             rows = db.execute("SELECT section, heading, title, text, art FROM library ORDER BY section, heading_sort, heading, sort").fetchall()
         sections = []
+        labels = {}
         for section, heading, title, text, art in rows:
-            name, unit = self.library_section(section)
+            if section not in labels:
+                labels[section] = self.library_section(section)
+            name, unit = labels[section]
             if not sections or sections[-1]["name"] != name:
                 sections.append({"name": name, "unit": unit, "headings": []})
             heading = said(heading)
@@ -243,9 +304,8 @@ class Archive:
         return sections
 
     # ---- Records --------------------------------------------------------------
-    def weapons(self) -> list[dict]:
-        """Every weapon with stories, with its art (ui/weapon/<id>/<id>_full) and model asset. The game keeps
-        two "Defective" versions under weapon.story.replace.<id>; they share their weapon's art and model."""
+    def _weapon_stories(self) -> list[dict]:
+        """The two Defective weapon stories have their own text and share the base weapon's media."""
         names = self.weapon_names()
         weapons = {}
         for key, value in self.texts("weapon.story.").items():
@@ -255,34 +315,72 @@ class Archive:
             # Skip placeholders ("-": wp004512) and a stray copy keyed wp00650529.
             if not index.isdigit() or not re.fullmatch(r"wp\d{6}", asset) or value.strip() in ("", "-"):
                 continue
-            name = names.get(prefix + asset) or asset
-            weapons.setdefault(prefix + asset, {"id": prefix + asset, "asset": asset, "name": name, "art": self.weapon_art(asset), "stories": {}})
-            weapons[prefix + asset]["stories"][int(index)] = value
-        out = []
-        for w in sorted(weapons.values(), key=lambda w: w["name"]):
-            w["stories"] = [w["stories"][i] for i in sorted(w["stories"])]
-            out.append(w)
-        return out
+            weapon_id = prefix + asset
+            if weapon_id not in weapons:
+                weapons[weapon_id] = {"id": weapon_id, "asset": asset, "name": names.get(weapon_id) or asset,
+                                      "stories": {}}
+            weapons[weapon_id]["stories"][int(index)] = value
 
-    def weapon_art(self, asset: str) -> str | None:
+        ordered = sorted(weapons.values(), key=lambda weapon: weapon["name"])
+        for weapon in ordered:
+            stories = weapon["stories"]
+            weapon["stories"] = [stories[i] for i in sorted(stories)]
+        return ordered
+
+    @memo(version=localized_index_version)
+    def _formatted_weapon_stories(self) -> list[dict]:
+        weapons = self._weapon_stories()
+        labels = {}
+        for weapon in weapons:
+            stories = weapon["stories"]
+            count = len(stories)
+            if count not in labels:
+                labels[count] = (t_count("archive.records.story_count", count),
+                                 [t("archive.records.story", n=i + 1) for i in range(count)])
+            weapon["story_count"], titles = labels[count]
+            weapon["stories"] = [(title, prose(text)) for title, text in zip(titles, stories)]
+        return weapons
+
+    def weapons(self, has_model=None, *, formatted=False, available_models=None) -> list[dict]:
+        """Include current artwork and model availability each time the list opens."""
+        root = catalog_root(self.art_root)
+        weapons = self._formatted_weapon_stories() if formatted else self._weapon_stories()
+        if available_models is not None:
+            has_model = available_models(w["asset"] for w in weapons).__contains__
+
+        def add_media(weapon):
+            asset = weapon["asset"]
+            entry = {**weapon, "art": self.weapon_art(asset, root=root)}
+            if has_model is not None:
+                entry["has_model"] = has_model(asset)
+            return entry
+
+        return _media_rows(add_media, weapons)
+
+    def _available_art(self, path: str, *, root=None) -> str | None:
+        return path if os.path.isfile(os.path.join(self.art_root if root is None else root, path)) else None
+
+    def weapon_art(self, asset: str, *, root=None) -> str | None:
         path = f"ui/weapon/{asset}/{asset}_full.assetbundle"
-        return path if (self.revision / "assetbundle" / path).is_file() else None
+        return self._available_art(path, root=root)
 
-    def weapon_names(self) -> dict[str, str]:
+    def weapon_names(self, asset: str | None = None) -> dict[str, str]:
         """Weapon (or replace.<weapon>) -> name. Keys end in the weapon's evolution step, which
         need not start at 1 (Hamelin Prototype Sword II is wp001043.5-7), so take the lowest."""
         found = {}
-        for key, value in self.texts("weapon.name.").items():
+        prefix = f"weapon.name.{asset}." if asset is not None else "weapon.name."
+        for key, value in self.texts(prefix).items():
             head, _, step = key.removeprefix("weapon.name.").rpartition(".")
             if step.isdigit() and value and (head not in found or int(step) < found[head][0]):
                 found[head] = (int(step), value)
         return {head: value for head, (_, value) in found.items()}
 
     def weapon_name(self, asset: str) -> str:
-        return self.weapon_names().get(asset, "")
+        return self.weapon_names(asset).get(asset, "")
 
-    def character_name(self, character_id) -> str:
-        name = self.text(f"character.name.{character_id}") or self.text(f"character.name.{character_id}.1")
+    def character_name(self, character_id, names=None) -> str:
+        lookup = self.text if names is None else names.get
+        name = lookup(f"character.name.{character_id}") or lookup(f"character.name.{character_id}.1")
         if name:
             return name
         # Story-only characters have no name of their own; their costume's name stands in.
@@ -294,52 +392,86 @@ class Archive:
                 return costume
         return t("archive.characters.unnamed")
 
+    @memo(version=localized_index_version)
+    def formatted_reports(self) -> list[dict]:
+        # Report bodies reflow across hundreds of pages of text. Keep the formatted
+        # copy for this index and language alongside the Archive that owns it.
+        groups = self.reports()
+        for group in groups:
+            for item in group["items"]:
+                item["text"] = prose(item["text"])
+        return groups
+
     def reports(self) -> list[dict]:
+        texts = self.texts("report.")
+        names = self.texts("character.name.")
         groups = {}
         for row in sorted(self.master("m_report"), key=lambda r: (r["MainQuestSeasonId"], r["CharacterId"], r["ReportNumber"])):
             asset = row["ReportAssetId"]
-            body = self.text(f"report.description.{asset}")
+            body = texts.get(f"report.description.{asset}")
             if not body:
                 continue
-            group = groups.setdefault((row["MainQuestSeasonId"], row["CharacterId"]),
-                                      {"season": row["MainQuestSeasonId"], "character": self.character_name(row["CharacterId"]), "items": []})
-            group["items"].append({"title": self.text(f"report.title.{asset}") or t("archive.records.report_number", n=f"{row['ReportNumber']:02d}"), "text": body})
+            key = row["MainQuestSeasonId"], row["CharacterId"]
+            if key not in groups:
+                groups[key] = {"season": key[0], "character": self.character_name(key[1], names), "items": []}
+            groups[key]["items"].append({"title": texts.get(f"report.title.{asset}") or t("archive.records.report_number", n=f"{row['ReportNumber']:02d}"), "text": body})
         return list(groups.values())
 
     def lost_archives(self) -> list[dict]:
+        texts = self.texts("cage.memory.")
         out = []
         for row in sorted(self.master("m_cage_memory"), key=lambda r: (r["MainQuestSeasonId"], r["SortOrder"])):
             asset = row["CageMemoryAssetId"]
-            body = self.text(f"cage.memory.description.{asset}")
+            body = texts.get(f"cage.memory.description.{asset}")
             if body:
-                out.append({"season": row["MainQuestSeasonId"], "title": self.text(f"cage.memory.title.{asset}", str(asset)), "text": body})
+                out.append({"season": row["MainQuestSeasonId"], "title": texts.get(f"cage.memory.title.{asset}", str(asset)), "text": body})
         return out
+
+    @memo(version=_index_version)
+    def _record_texts(self, prefix):
+        return self.texts(prefix)
 
     def debris(self) -> list[dict]:
         """Each Debris with its picture (ui/thought/thought<id>/thought<id>_standard)."""
-        out = []
-        for key, name in sorted(self.texts("thought.name.").items()):
+        root = catalog_root(self.art_root)
+        descriptions = self._record_texts("thought.description.")
+
+        def entry(pair):
+            key, name = pair
             number = key.rsplit(".", 1)[-1]
             art = f"ui/thought/thought{number}/thought{number}_standard.assetbundle"
-            out.append({"title": name, "text": self.text(f"thought.description.{number}"),
-                        "art": art if (self.revision / "assetbundle" / art).is_file() else None})
-        return out
+            return {"title": name, "text": descriptions.get(f"thought.description.{number}", ""),
+                    "art": self._available_art(art, root=root)}
+
+        return _media_rows(entry, sorted(self._record_texts("thought.name.").items()))
 
     def memoirs(self) -> list[dict]:
         """Memoirs by series, in the game's order; each with its text and picture (ui/memory/memory<asset>)."""
         series = {r["PartsSeriesId"]: r for r in self.master("m_parts_series")}
+        texts = self._record_texts("parts.group.")
+        root = catalog_root(self.art_root)
+        series_names = self._record_texts("parts.series.name.")
         groups = {}
-        for row in sorted(self.master("m_parts_group"), key=lambda r: (r["PartsSeriesId"], r["SortOrder"], r["PartsGroupId"])):
-            text = self.text(f"parts.group.description.{row['PartsGroupId']}")
-            name = self.text(f"parts.group.name.{row['PartsGroupId']}")
+
+        def entry(row):
+            text = texts.get(f"parts.group.description.{row['PartsGroupId']}")
+            name = texts.get(f"parts.group.name.{row['PartsGroupId']}")
             if not name or not text:
+                return None
+            asset = f"memory{row['PartsGroupAssetId']:03d}"
+            directory = f"ui/memory/{asset}/{asset}"
+            art = (self._available_art(f"{directory}_full.assetbundle", root=root)
+                   or self._available_art(f"{directory}_standard.assetbundle", root=root))
+            return {"title": name, "text": text, "art": art}
+
+        rows = sorted(self.master("m_parts_group"), key=lambda r: (r["PartsSeriesId"], r["SortOrder"], r["PartsGroupId"]))
+        for row, item in zip(rows, _media_rows(entry, rows)):
+            if item is None:
                 continue
             s = series.get(row["PartsSeriesId"], {})
-            group = groups.setdefault(row["PartsSeriesId"], {"name": self.text(f"parts.series.name.{s.get('PartsSeriesAssetId', row['PartsSeriesId'])}")
+            group = groups.setdefault(row["PartsSeriesId"], {"name": series_names.get(f"parts.series.name.{s.get('PartsSeriesAssetId', row['PartsSeriesId'])}")
                                                              or t("archive.records.other"), "items": []})
-            asset = f"memory{row['PartsGroupAssetId']:03d}"
-            art = next((p for kind in ("full", "standard") if (self.revision / "assetbundle" / (p := f"ui/memory/{asset}/{asset}_{kind}.assetbundle")).is_file()), None)
-            group["items"].append({"title": name, "text": text, "art": art})
+            group["items"].append(item)
         return list(groups.values())
 
     # ---- Movies ---------------------------------------------------------------
@@ -363,6 +495,7 @@ class Archive:
         name = re.sub(r"_(?:(?:en|ja|ko)voice_(?:en|ja|ko)text|en|ja|ko)$", "", name)
         return re.sub(r"^mmmm", "mm", name)
 
+    @memo(version=localized_index_version)
     def movies(self) -> list[dict]:
         """Each season's Library cutscenes and story scenes, the title-screen movies, then the clips the game's
         announcements played (summons, new areas, anniversaries) by year, titled by their caption."""
@@ -374,9 +507,15 @@ class Archive:
                 files.setdefault("mm" + name[4:], f)
         bases = sorted({self.movie_base(n) for n in files})
         season_groups = {}
+        season_names = self.texts("quest.main.season_title.")
+        movie_titles = self.texts("movie.title.name.")
+        chapter_numbers = self.texts("quest.main.chapter_number.")
 
         def season_group(season):
-            return season_groups.setdefault(season, {"name": season_named(season, self.season_title(season)), "items": []})
+            if season not in season_groups:
+                title = self.season_title(season, season_names)
+                season_groups[season] = {"name": season_named(season, title), "items": []}
+            return season_groups[season]
 
         assets = {m["MovieId"]: m["AssetId"] for m in self.master("m_movie")}
         used = set()
@@ -391,13 +530,13 @@ class Archive:
                 continue
             used.add(base)
             category = row["LibraryMovieCategoryId"]
-            title = self.text(f"movie.title.name.{row['TitleLibraryTextId']}") or (t("archive.movies.untitled_title_screen") if category >= 100 else base)
+            title = movie_titles.get(f"movie.title.name.{row['TitleLibraryTextId']}") or (t("archive.movies.untitled_title_screen") if category >= 100 else base)
             item = {"title": title, "file": file["file"], "size": file["size"]}
             (title_screen if category >= 100 else season_group(category))["items"].append(item)
         for base in bases:  # title-screen movies the Library does not list (mv103)
             if re.fullmatch(r"mv1\d\d", base) and base not in used and (file := self.pick_movie(base, files)):
                 used.add(base)
-                title = self.text(f"movie.title.name.{100000 + int(base[2:]) - 100}") or base
+                title = movie_titles.get(f"movie.title.name.{100000 + int(base[2:]) - 100}") or base
                 title_screen["items"].append({"title": title, "file": file["file"], "size": file["size"]})
         title_screen["items"].sort(key=lambda m: m["file"])
         # Story scenes: mm + season + route + chapter order + part, named by the chapter.
@@ -408,7 +547,7 @@ class Archive:
                 continue
             used.add(base)
             season, route, order, part = (int(x) for x in m.groups())
-            chapter = self.text(f"quest.main.chapter_number.{season}.{route}.{order}") or t("archive.story.chapter", n=order)
+            chapter = chapter_numbers.get(f"quest.main.chapter_number.{season}.{route}.{order}") or t("archive.story.chapter", n=order)
             season_group(season)["items"].append({"title": t("archive.movies.part", chapter=chapter, n=part), "file": file["file"], "size": file["size"]})
         groups = [season_groups[s] for s in sorted(season_groups)] + ([title_screen] if title_screen["items"] else [])
         # Announcements: the clip, its caption, and when it ran.
@@ -464,51 +603,74 @@ class Archive:
         query = query.strip()
         if len(query) < 2:
             return {"lines": [], "records": []}
-        like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         with self.db() as db:
-            lines = db.execute("SELECT scene.id, scene.area, scene.kind, scene.season, scene.chapter, scene.name, line.text, story_group.title "
-                               "FROM line JOIN scene ON scene.id = line.scene LEFT JOIN story_group ON story_group.kind = scene.kind "
-                               "AND story_group.grp = scene.grp WHERE line.text LIKE ? ESCAPE '\\' LIMIT ?", (like, limit)).fetchall()
-            records = db.execute("SELECT key, value FROM text WHERE (key LIKE 'weapon.story.%' OR key LIKE 'report.description.%' "
-                                 "OR key LIKE 'cage.memory.description.%') AND value LIKE ? ESCAPE '\\' LIMIT ?", (like, limit)).fetchall()
+            lines, records = find_rows(db, query, limit)
         return {"lines": [{**dict(r), "title": said(r["title"])} for r in lines], "records": [dict(r) for r in records]}
 
     # ---- Characters -----------------------------------------------------------
-    def characters(self) -> list[dict]:
+    @memo(version=localized_index_version)
+    def _playable_catalog(self):
         order = {r["CharacterId"]: r.get("SortOrder", 0) for r in self.master("m_character")}
+        names = self.texts("character.name.")
+        costumes = {}
+        owners = {}
         with self.db() as db:
-            rows = db.execute("SELECT character, count(*) costumes, min(costume) first FROM costume GROUP BY character").fetchall()
-            out = []
-            for r in rows:
-                first = db.execute("SELECT asset FROM costume WHERE character=? ORDER BY costume LIMIT 1", (r["character"],)).fetchone()[0]
-                out.append({"id": r["character"], "name": self.character_name(r["character"]), "costumes": r["costumes"],
-                            "icon": f"ui/costume/{first}/{first}_portrait.assetbundle"})
-        # Characters with names of their own come first; story-only ones (named by a costume) last.
-        named = lambda c: bool(self.text(f"character.name.{c['id']}") or self.text(f"character.name.{c['id']}.1"))
-        return sorted(out, key=lambda c: (not named(c), order.get(c["id"], 0), c["id"]))
+            rows = db.execute("""
+                SELECT c.character, c.asset, c.rarity, n.value AS name,
+                       CASE WHEN d.key IS NULL THEN '' ELSE d.value END AS story
+                FROM costume c
+                LEFT JOIN text n ON n.key = 'costume.name.' || c.asset
+                LEFT JOIN text d ON d.key = 'costume.description.' || c.asset
+                ORDER BY c.character, c.costume
+            """)
+            for character_id, asset, rarity, name, story in rows:
+                outfits = costumes.setdefault(character_id, [])
+                owners[asset] = character_id, len(outfits)
+                outfits.append({
+                    "asset": asset, "name": name, "rarity": rarity, "story": story,
+                    "portrait": f"ui/costume/{asset}/{asset}_portrait.assetbundle",
+                })
 
-    def character(self, character_id: int) -> dict | None:
-        with self.db() as db:
-            rows = db.execute("SELECT * FROM costume WHERE character=? ORDER BY costume", (character_id,)).fetchall()
-        if not rows:
-            return None
-        costumes = []
-        for r in rows:
-            asset = r["asset"]
-            name = self.text(f"costume.name.{asset}")
-            # A few story variants have no name of their own; the character's stands in, never the asset id.
-            name = name if name and name != "-" else self.character_name(character_id)
-            costumes.append({"asset": asset, "name": name, "rarity": r["rarity"],
-                             "story": self.text(f"costume.description.{asset}"),
-                             "portrait": f"ui/costume/{asset}/{asset}_portrait.assetbundle",
-                             "full": self.costume_art(asset)})
+        def own_name(character_id):
+            key = f"character.name.{character_id}"
+            return names.get(key) or names.get(key + ".1")
+
+        roster = {}
+        for character_id in sorted(costumes, key=lambda cid: (not own_name(cid), order.get(cid, 0), cid)):
+            outfits = costumes[character_id]
+            # Story-only characters take the first named costume in index order.
+            name = own_name(character_id) or next((c["name"] for c in outfits if c["name"] and c["name"] != "-"),
+                                                 t("archive.characters.unnamed"))
+            for c in outfits:
+                if not c["name"] or c["name"] == "-":
+                    c["name"] = name
+            roster[character_id] = {"id": character_id, "name": name, "costumes": outfits}
+        return roster, owners
+
+    def characters(self) -> list[dict]:
+        roster, _ = self._playable_catalog()
+        return [{"id": c["id"], "name": c["name"], "costumes": len(c["costumes"]), "icon": c["costumes"][0]["portrait"]}
+                for c in roster.values()]
+
+    @memo(version=localized_index_version)
+    def _character_voices(self, character_id):
         with self.db() as db:
             rows = db.execute("SELECT kind, path FROM character_voice WHERE character=? ORDER BY seq", (character_id,)).fetchall()
         voices, counts = [], {}
         for kind, path in rows:
             counts[kind] = counts.get(kind, 0) + 1
             voices.append({"label": t("archive.characters.voice_numbered", kind=self.voice_kind(kind), n=counts[kind]), "path": path})
-        return {"id": character_id, "name": self.character_name(character_id), "costumes": costumes, "voices": voices}
+        return voices
+
+    def character(self, character_id: int, *, full_art: bool = True) -> dict | None:
+        roster, _ = self._playable_catalog()
+        if character_id not in roster:
+            return None
+        return self._character_media(roster[character_id], full_art)
+
+    def _character_media(self, entry, full_art):
+        outfits = [{**c, "full": self.costume_art(c["asset"])} if full_art else c.copy() for c in entry["costumes"]]
+        return {**entry, "costumes": outfits, "voices": [v.copy() for v in self._character_voices(entry["id"])]}
 
     @staticmethod
     def voice_kind(kind: str) -> str:
@@ -541,7 +703,12 @@ class Archive:
                 {"part": r["part"], "path": r["path"]})
 
         first, names = {}, {}
-        section_name = lambda index: names.setdefault(index, self.music_section(index))  # noqa: E731
+
+        def section_name(index):
+            if index not in names:
+                names[index] = self.music_section(index)
+            return names[index]
+
         for r in uses:
             track, place = tracks.get(r["track"]), said(r["place"])
             if not track or place in track["places"]:
@@ -567,42 +734,58 @@ class Archive:
                 return path
         return None
 
-    def costume(self, asset: str) -> dict | None:
-        with self.db() as db:
-            row = db.execute("SELECT character FROM costume WHERE asset=?", (asset,)).fetchone()
-        if not row:
+    def costume(self, asset: str, *, sibling_art: bool = True) -> dict | None:
+        roster, owners = self._playable_catalog()
+        if asset not in owners:
             return None
-        found = self.character(row[0])
-        at = next(i for i, c in enumerate(found["costumes"]) if c["asset"] == asset)
+        character_id, at = owners[asset]
+        found = self._character_media(roster[character_id], sibling_art)
         siblings = found["costumes"]
+        if not sibling_art:
+            siblings[at]["full"] = self.costume_art(asset)
         return {**siblings[at], "character": found, "position": at + 1, "count": len(siblings),
                 "previous": siblings[at - 1]["asset"] if at > 0 else None,
                 "next": siblings[at + 1]["asset"] if at + 1 < len(siblings) else None}
 
     # ---- Companions ---------------------------------------------------------------
-    def companions(self) -> list[dict]:
-        """The companions in the game's catalogue order, with their art (ui/companion/<asset>/<asset>_<kind>)."""
+    @memo(version=_index_version)
+    def _companion_catalog(self) -> dict[str, dict]:
         order = {r["CompanionId"]: r["SortOrder"] for r in self.master("m_catalog_companion")}
-        out, seen = [], set()
+        names = self.texts("companion.name.")
+        descriptions = self.texts("companion.description.")
+        catalog = {}
         for row in sorted(self.master("m_companion"), key=lambda r: (order.get(r["CompanionId"], 1 << 40), r["CompanionId"])):
             asset = f"cm{row['ActorSkeletonId']:03d}{row['AssetVariationId']:03d}"
-            name = self.text(f"companion.name.{asset}")
-            if asset in seen or not name or row["CompanionId"] not in order:
-                continue
-            seen.add(asset)
-            art = {kind: path for kind in ("full", "large", "standard")
-                   if (self.revision / "assetbundle" / (path := f"ui/companion/{asset}/{asset}_{kind}.assetbundle")).is_file()}
-            out.append({"asset": asset, "name": name, "text": self.text(f"companion.description.{asset}"),
-                        "card": art.get("standard") or art.get("large"), "full": art.get("full") or art.get("large")})
-        return out
+            name = names.get(f"companion.name.{asset}")
+            if row["CompanionId"] in order and name and asset not in catalog:
+                catalog[asset] = {"asset": asset, "name": name, "text": descriptions.get(f"companion.description.{asset}", "")}
+        return catalog
+
+    def _companion_art(self, companion: dict, *, card_only: bool = False, root=None) -> dict:
+        asset = companion["asset"]
+        def art(kind):
+            path = f"ui/companion/{asset}/{asset}_{kind}.assetbundle"
+            return self._available_art(path, root=root)
+        standard = art("standard")
+        if card_only:
+            return {**companion, "card": standard or art("large")}
+        full = art("full")
+        large = art("large") if not (standard and full) else None
+        return {**companion, "card": standard or large, "full": full or large}
+
+    def companions(self, *, cards_only: bool = False) -> list[dict]:
+        """The companions in catalogue order, with the art available in this revision."""
+        root = catalog_root(self.art_root)
+        return _media_rows(lambda c: self._companion_art(c, root=root, card_only=cards_only), self._companion_catalog().values())
 
     def companion(self, asset: str) -> dict | None:
-        found = self.companions()
-        at = next((i for i, c in enumerate(found) if c["asset"] == asset), None)
-        if at is None:
+        catalog = self._companion_catalog()
+        if asset not in catalog:
             return None
-        return {**found[at], "position": at + 1, "count": len(found),
-                "previous": found[at - 1]["asset"] if at > 0 else None, "next": found[at + 1]["asset"] if at + 1 < len(found) else None}
+        assets = list(catalog)
+        at = assets.index(asset)
+        return {**self._companion_art(catalog[asset]), "position": at + 1, "count": len(assets),
+                "previous": assets[at - 1] if at else None, "next": assets[at + 1] if at + 1 < len(assets) else None}
 
     # ---- Other models -------------------------------------------------------------
     # index.MODEL_SECTIONS, in order: the main cast, the other story characters, enemies.
@@ -615,14 +798,30 @@ class Archive:
         return {"cast": t("archive.characters.main_cast"), "story": t("archive.characters.story_characters"),
                 "enemies": t("archive.characters.enemies"), "Unnamed": t("archive.characters.unnamed")}[section]
 
-    def model_families(self, tab: str, keep=lambda asset: True) -> list[dict]:
+    @memo(version=_index_version)
+    def _model_rows(self):
+        with self.db() as db:
+            return db.execute("SELECT * FROM model ORDER BY section, family, asset").fetchall()
+
+    def model_families(self, tab: str, keep=lambda asset: True, *, selected_family: str | None = None, available=None) -> list[dict]:
         """A Characters tab's other models (those keep() allows), family by family (mt008: Multi-limb Type and its
         looks). Families the game never names come last, numbered, in an "Unnamed" section."""
-        sections = self.MODEL_TABS[tab]
-        with self.db() as db:
-            rows = db.execute("SELECT * FROM model WHERE section IN (%s) ORDER BY section, family, asset" % ",".join("?" * len(sections)),
-                              [self.MODEL_SECTIONS.index(s) for s in sections]).fetchall()
+        sections = {self.MODEL_SECTIONS.index(s) for s in self.MODEL_TABS[tab]}
+        rows = [r for r in self._model_rows() if r["section"] in sections]
+        if selected_family is not None:
+            selected = [r for r in rows if r["family"] == selected_family]
+            if any(not said(r["family_name"]) for r in selected):
+                # Earlier unnamed families determine the number shown for this one.
+                # Visibility can remove a whole family or leave it with one named look.
+                stop = (selected[0]["section"], selected_family)
+                preceding = {r["family"] for r in rows if (r["section"], r["family"]) < stop and not said(r["family_name"])}
+                rows = [r for r in rows if r["family"] == selected_family or r["family"] in preceding]
+            else:
+                rows = selected
         out = []
+        if available is not None:
+            present = available(r["asset"] for r in rows)
+            keep = present.__contains__
         for r in rows:
             if not keep(r["asset"]):
                 continue
@@ -639,17 +838,18 @@ class Archive:
                 family["name"] = t("archive.characters.enemy", n=unnamed) if tab == "enemies" else t("archive.characters.figure", n=unnamed)
             # Each look is named for itself where it can be, else numbered.
             names = [m["name"] or family["name"] for m in family["models"]]
-            for i, m in enumerate(family["models"]):
-                m["label"] = names[i] if names.count(names[i]) == 1 else f"{names[i]} · {names[:i + 1].count(names[i])}"
+            totals, seen = Counter(names), Counter()
+            for model, name in zip(family["models"], names):
+                seen[name] += 1
+                model["label"] = name if totals[name] == 1 else f"{name} · {seen[name]}"
         return [f for f in out if f["section"] != "Unnamed"] + [f for f in out if f["section"] == "Unnamed"]
 
-    def model(self, asset: str, keep=lambda asset: True) -> dict | None:
-        with self.db() as db:
-            row = db.execute("SELECT section, family FROM model WHERE asset=?", (asset,)).fetchone()
+    def model(self, asset: str, keep=lambda asset: True, *, available=None) -> dict | None:
+        row = next((r for r in self._model_rows() if r["asset"] == asset), None)
         if not row:
             return None
         tab = next(name for name, sections in self.MODEL_TABS.items() if self.MODEL_SECTIONS[row["section"]] in sections)
-        family = next((f for f in self.model_families(tab, keep) if f["family"] == row["family"]), None)
+        family = next((f for f in self.model_families(tab, keep, selected_family=row["family"], available=available) if f["family"] == row["family"]), None)
         model = next((m for m in family["models"] if m["asset"] == asset), None) if family else None
         return {"tab": tab, "family": family, "model": model} if model else None
 
@@ -671,19 +871,21 @@ class Archive:
                  "record": t("archive.gallery.record_covers")}
         return names.get(grp) or grp.replace("_", " ").capitalize()
 
-    def group_label(self, category: str, grp: str) -> str:
+    def group_label(self, category: str, grp: str, event_titles: dict | None = None) -> str:
         if category == "stills":
             return t("archive.story.season", n=grp[6:]) if re.fullmatch(r"season\d+", grp) else grp
         if category == "library":
             return self.library_group(grp)
         if category == "photos":
             return t("archive.gallery.photos")
-        return self.group_title("vid", grp) or t("archive.gallery.event", n=grp)  # event scenes: their Record event
+        title = self.group_title("vid", grp) if event_titles is None else said(event_titles.get(grp))
+        return title or t("archive.gallery.event", n=grp)
 
     def gallery(self, category: str) -> list[dict]:
         with self.db() as db:
             rows = db.execute("SELECT grp, count(*) n, min(path) cover FROM image WHERE category=? GROUP BY grp ORDER BY grp", (category,)).fetchall()
-        return [{"grp": r["grp"], "label": self.group_label(category, r["grp"]), "count": r["n"], "cover": r["cover"]} for r in rows]
+            event_titles = dict(db.execute("SELECT grp, title FROM story_group WHERE kind='vid'")) if category == "events" else None
+        return [{"grp": r["grp"], "label": self.group_label(category, r["grp"], event_titles), "count": r["n"], "cover": r["cover"]} for r in rows]
 
     def gallery_images(self, category: str, grp: str) -> list[dict]:
         """A group's pictures in order, gathered under their sections (a chapter, a part, a character)."""
@@ -711,14 +913,29 @@ class Archive:
                 "previous": names[at - 1] if at > 0 else None, "next": names[at + 1] if at + 1 < len(names) else None}
 
     # ---- Schedule -----------------------------------------------------------------
-    @memo
-    def schedule(self) -> Stored:
-        """The Schedule, as the index build worked it out; worked out now for an index without it (the index
-        build itself)."""
-        stored = self.meta("schedule")
-        if stored:
-            return Stored(json.loads(stored))
+    @memo(version=_index_version)
+    def _legacy_schedule_tabs(self):
+        # Split a legacy index once, keeping each tab as JSON until it is opened.
         with self.db() as db:
+            return dict(db.execute("SELECT part.key, part.value FROM meta, json_each(meta.value) AS part "
+                                   "WHERE meta.key='schedule'"))
+
+    @memo(version=_index_version)
+    def schedule(self, tab: str | None = None) -> Stored:
+        """Read just the requested tab. Older indexes keep the complete Schedule in one row."""
+        if tab is not None:
+            stored = self.meta("schedule:" + tab)
+            if stored is None:
+                stored = self._legacy_schedule_tabs().get(tab)
+            return Stored({tab: json.loads(stored)}) if stored is not None else self.schedule()
+        with self.db() as db:
+            tabs = {key[len("schedule:"):]: json.loads(value) for key, value in
+                    db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule:*' ORDER BY rowid")}
+            if tabs:
+                return Stored(tabs)
+            legacy = db.execute("SELECT value FROM meta WHERE key='schedule'").fetchone()
+            if legacy:
+                return Stored(json.loads(legacy[0]))
             costumes = [r[0] for r in db.execute("SELECT asset FROM costume")]
         return Stored.worked_out(Schedule(self.master, self.texts, lambda path: (self.revision / "assetbundle" / path).is_file(),
                                           self.weapon_names(), costumes, [c["asset"] for c in self.companions()]))
@@ -726,29 +943,48 @@ class Archive:
     # ---- 3D motions -------------------------------------------------------------
     MOTION_GROUPS = {"tw": "field", "bt": "battle"}
 
-    def motions(self, asset: str) -> list[dict]:
-        """The body motions for a model's skeleton family (ch008001 -> ch008): field first, then battle."""
-        family = asset[:5]
-        folder = self.revision / "assetbundle" / "3d" / "motion" / family / "general"
-        out = []
-        for f in sorted(folder.glob("anim_*.assetbundle")) if folder.is_dir() else []:
-            m = re.fullmatch(rf"anim_(tw|bt)_{family}_(.+)", f.stem)
+    @staticmethod
+    @lru_cache(maxsize=256)
+    def _motion_labels(family, filenames, language_version):
+        # Each skeleton's looks share the same motion folder. Parse and translate
+        # its file names once per listing and language, then filter by costume.
+        phases = {"st": t("archive.characters.motion_start"), "lp": t("archive.characters.motion_loop"),
+                  "en": t("archive.characters.motion_end")}
+        labels = []
+        for filename in filenames:
+            clip = filename[:-len(".assetbundle")]
+            m = re.fullmatch(rf"anim_(tw|bt)_{family}_(.+)", clip)
             if not m:
                 continue
             parts = m.group(2).split("_")
             if parts[0] == "blend":
-                continue  # an additive layer (Mama's umbrella or the baby) over a base motion; it moves no bones alone
-            if any(re.fullmatch(r"[a-z]{2}\d{6}", w) and w != asset for w in parts):
-                continue  # another costume's own version of a move
-            words = [w for w in parts if not w.isdigit() and not re.fullmatch(r"[a-z]{2}\d{6}", w) and w not in ("lp", "st", "en")]
+                continue  # An additive layer over a base motion moves no bones alone.
+            costumes = tuple(w for w in parts if re.fullmatch(r"[a-z]{2}\d{6}", w))
+            words = [w for w in parts if not w.isdigit() and w not in costumes and w not in phases]
             label = " ".join(words).capitalize() or m.group(2)
             numbers = [w.lstrip("0") or "0" for w in parts if w.isdigit()]
             if numbers and numbers != ["1"]:
                 label += " " + ".".join(numbers)
-            phases = {"st": t("archive.characters.motion_start"), "lp": t("archive.characters.motion_loop"),
-                      "en": t("archive.characters.motion_end")}
             ending = [phases[w] for w in parts[-2:] if w in phases]
-            out.append({"clip": f.stem, "group": self.MOTION_GROUPS[m.group(1)], "label": label + (f" ({', '.join(ending)})" if ending else "")})
+            if ending:
+                label += f" ({', '.join(ending)})"
+            labels.append((clip, m.group(1), label, costumes))
+        return tuple(labels)
+
+    def motions(self, asset: str) -> list[dict]:
+        """Body motions for this costume, with field motions first and battle motions next."""
+        family = asset[:5]
+        folder = self.revision / "assetbundle" / "3d" / "motion" / family / "general"
+        try:
+            filenames = fnmatch.filter(os.listdir(folder), "anim_*.assetbundle")
+        except (FileNotFoundError, NotADirectoryError, PermissionError):
+            return []
+        if not filenames:
+            return []
+        filenames.sort(key=os.path.normcase)
+        out = [{"clip": clip, "group": self.MOTION_GROUPS[group], "label": label}
+               for clip, group, label, costumes in self._motion_labels(family, tuple(filenames), text_revision())
+               if not costumes or all(costume == asset for costume in costumes)]
         # Names that still collide (rare spellings of one move) get a number each.
         seen = {}
         for m in out:
