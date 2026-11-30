@@ -144,7 +144,7 @@ func TestQuestSkipGoldGetsTheCollectionBonus(t *testing.T) {
 	ownCostume(u, "b", 22, 0)
 	gold := h.Config.ConsumableItemIdForGold
 	before := u.ConsumableItems[gold]
-	if _, err := h.HandleQuestSkip(u, testQuest, 2, 1, 0); err != nil {
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 2, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := u.ConsumableItems[gold] - before; got != 220 {

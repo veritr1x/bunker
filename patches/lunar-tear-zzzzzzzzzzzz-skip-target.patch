@@ -1,0 +1,43 @@
+diff --git a/server/internal/questflow/quest.go b/server/internal/questflow/quest.go
+--- a/server/internal/questflow/quest.go
++++ b/server/internal/questflow/quest.go
+@@ -383,14 +383,15 @@ var ErrSkipRefused = errors.New("quest skip refused")
+ // HandleQuestSkip clears a quest skipCount times with skip tickets. It
+ // refuses, changing nothing, when the count is outside 1..QUEST_SKIP_MAX_COUNT_AT_ONCE
+ // or the tickets or stamina are short. deckNumber is the quest deck whose
+-// quest bonuses apply.
+-func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, skipCount, deckNumber int32, nowMillis int64) (FinishOutcome, error) {
++// quest bonuses apply; questChapterId is the chapter the game skips it in (0
++// when it names none).
++func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, questChapterId, skipCount, deckNumber int32, nowMillis int64) (FinishOutcome, error) {
+ 	questDef, ok := h.QuestById[questId]
+ 	if !ok {
+ 		return FinishOutcome{}, fmt.Errorf("%w: unknown questId=%d", ErrSkipRefused, questId)
+ 	}
+ 
+-	target := h.targetForMain(questId)
++	target := h.skipTarget(questId, questChapterId, nowMillis) // Bunker: the quest's own kind (bunker_skip_target.go)
+ 	maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
+ 	perSkipStamina := h.staminaWithCampaign(user, questDef.Stamina, target, nowMillis)
+ 	skipTicketId := h.Config.ConsumableItemIdForQuestSkipTicket
+diff --git a/server/internal/service/quest_main.go b/server/internal/service/quest_main.go
+--- a/server/internal/service/quest_main.go
++++ b/server/internal/service/quest_main.go
+@@ -234,7 +234,7 @@ func (s *QuestServiceServer) SkipQuest(ctx context.Context, req *pb.SkipQuestReq
+ 	var outcome questflow.FinishOutcome
+ 	var skipErr error
+ 	if _, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+-		outcome, skipErr = skipQuests(cat, user, req.UseEffectItem, []*pb.SkipQuestInfo{{QuestId: req.QuestId, SkipCount: req.SkipCount}}, req.UserDeckNumber, nowMillis)
++		outcome, skipErr = skipQuests(cat, user, req.UseEffectItem, []*pb.SkipQuestInfo{{QuestId: req.QuestId, QuestType: req.QuestType, QuestChapterId: req.QuestChapterId, SkipCount: req.SkipCount}}, req.UserDeckNumber, nowMillis)
+ 	}); err != nil {
+ 		return nil, err
+ 	}
+@@ -276,7 +276,7 @@ func skipQuests(cat *runtime.Catalogs, user *store.UserState, items []*pb.UseEff
+ 	}
+ 	var total questflow.FinishOutcome
+ 	for _, q := range quests {
+-		outcome, err := cat.QuestHandler.HandleQuestSkip(&trial, q.QuestId, q.SkipCount, deckNumber, nowMillis)
++		outcome, err := cat.QuestHandler.HandleQuestSkip(&trial, q.QuestId, q.QuestChapterId, q.SkipCount, deckNumber, nowMillis)
+ 		if err != nil {
+ 			return questflow.FinishOutcome{}, err
+ 		}

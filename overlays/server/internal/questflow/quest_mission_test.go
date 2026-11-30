@@ -174,14 +174,14 @@ func TestQuestSkipGuards(t *testing.T) {
 	u.ConsumableItems[2003] = 5
 
 	for _, n := range []int32{0, 101, 3, 6} { // bad counts, too little stamina (30 > 25), too few tickets
-		if _, err := h.HandleQuestSkip(u, testQuest, n, 1, 0); !errors.Is(err, ErrSkipRefused) {
+		if _, err := h.HandleQuestSkip(u, testQuest, 0, n, 1, 0); !errors.Is(err, ErrSkipRefused) {
 			t.Fatalf("skip %d: err %v", n, err)
 		}
 	}
 	if u.ConsumableItems[2003] != 5 || u.Status.StaminaMilliValue != 25000 {
 		t.Fatal("a refused skip changed the save")
 	}
-	if _, err := h.HandleQuestSkip(u, testQuest, 2, 1, 0); err != nil {
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 2, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if u.ConsumableItems[2003] != 3 || u.Status.StaminaMilliValue != 5000 || u.Quests[testQuest].ClearCount != 2 {

@@ -100,7 +100,7 @@ func TestFreeSkipsSpendNoTickets(t *testing.T) {
 	useMods(t, `{"freeSkips": true}`)
 	for _, tickets := range []int32{0, 1} {
 		h, u := setup(tickets)
-		if _, err := h.HandleQuestSkip(u, testQuest, 3, 1, 0); err != nil {
+		if _, err := h.HandleQuestSkip(u, testQuest, 0, 3, 1, 0); err != nil {
 			t.Fatalf("%d tickets: %v", tickets, err)
 		}
 		if u.ConsumableItems[2003] != tickets || u.Quests[testQuest].ClearCount != 3 {
@@ -109,7 +109,7 @@ func TestFreeSkipsSpendNoTickets(t *testing.T) {
 	}
 	useMods(t, `{}`)
 	h, u := setup(1)
-	if _, err := h.HandleQuestSkip(u, testQuest, 3, 1, 0); !errors.Is(err, ErrSkipRefused) {
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 3, 1, 0); !errors.Is(err, ErrSkipRefused) {
 		t.Fatalf("without the mod, 3 skips on 1 ticket: %v", err)
 	}
 }
