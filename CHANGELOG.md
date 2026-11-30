@@ -4,6 +4,10 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.12.31 (2026-12-01)
+
+Photos taken at photo spots now appear in the Photo App after you leave the spot and reopen the album. The server saves the visit when the game reports it. [42b600fa]
+
 ## 1.12.30 (2026-12-01)
 
 Two server fixes: quest skips on campaign subquests, and the force shown for Arena opponents.
