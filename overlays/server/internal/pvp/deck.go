@@ -73,7 +73,7 @@ func (c *Catalog) ProfileOf(u *store.UserState, key store.DeckKey) Profile {
 	if n == 0 {
 		return p
 	}
-	p.Power = deck.Power
+	p.Power = knownPower(u, deck) // not the unreported placeholder (bunker_deck_power.go)
 	p.CostumeLevel, p.CostumeLB, p.SkillLevel, p.CharacterLevel = cl/n, clb/n, sk/n, chl/n
 	p.WeaponLevel, p.WeaponLB = wl/n, wlb/n
 	if wsn > 0 {
