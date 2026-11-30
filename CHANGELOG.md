@@ -4,6 +4,13 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.12.30 (2026-12-01)
+
+Two server fixes: quest skips on campaign subquests, and the force shown for Arena opponents.
+
+- Quests: skipping a subquest costs the stamina the game shows. On a subquest with a half-stamina campaign the skip was charged the full price, and since 1.12.29 it was refused when you could not pay that, which the game reported as "Process failed" and a return to the title screen. A skip now also follows the subquest's other campaigns and drop rules, as a normal clear does; skipped event quests no longer drop the main story's Slab Fragments. This showed with calendars where a campaign covers only some subquests, such as the Original calendar. [a004f839]
+- Arena: opponents are no longer listed with a Total Force of about 100. That happened when the game had never reported the force of your defense deck; the list now uses the strongest Arena deck it has a force for, or else your highest known deck force. The battles themselves were not affected. [f912f4c2]
+
 ## 1.12.29 (2026-11-30)
 
 Android and iOS get the game-rule fixes and speed work that the Windows and Linux builds had since reincomp 0.5.0.

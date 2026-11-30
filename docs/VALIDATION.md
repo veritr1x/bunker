@@ -1,5 +1,30 @@
 # Validation
 
+## Quest skips on campaign subquests and the Arena opponents' force — 2026-12-01
+
+- Skip price, found on the Android 16 emulator (bunker_api36) with 1.12.29 and
+  the Original calendar: the Dark Lair's Easy quest showed a skip price of 7
+  stamina and the server took 15 (`ConsumeStamina cost=15`). Skips of a story
+  quest and of an event quest without a campaign, with and without stamina
+  items, went through; with stamina shown at 999 (1005 on the server) a
+  1000-stamina skip went through too.
+- The fix on the game data (`TestSkipPriceOnTheGameData`): that skip costs 7
+  during a half-stamina campaign. Over every skippable quest, the old and new
+  prices differ for 189 of 4,500 on the emulator's data and date, and for none
+  of 3,453 on a default install (its game-wide campaign halves every quest
+  either way). The same skip on the Windows build (reincomp 0.5.1 under
+  CrossOver, default data) was charged the 7 it showed.
+- Arena force, from a player's log on 1.12.27: the defense deck was Arena deck
+  3, whose force the game never sent (only deck 1's, once), and the list showed
+  opponents at 100 and 104. `TestProfilePowerIgnoresTheUnreportedPlaceholder`
+  covers a reported deck, an unreported one beside a reported one, and none
+  reported.
+- Host tests: `scripts/unit_tests.sh` passes; `go test ./...` passes except one
+  test that needs port 3000, which another program holds on this Mac.
+- Not checked: neither fix in the game itself (no build was installed), the
+  refused skip's "Process failed" screen, and the reporting player's own log
+  for the skip.
+
 ## The desktop builds' server and Pod Programs changes on Android and iOS — 2026-11-30
 
 - What moved: reincomp 0.5.0 applied 88 patches to Bunker 1.12.28's server and
