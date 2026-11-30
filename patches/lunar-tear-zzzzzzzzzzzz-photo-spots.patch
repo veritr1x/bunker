@@ -1,0 +1,28 @@
+diff --git a/server/internal/service/cageornament.go b/server/internal/service/cageornament.go
+--- a/server/internal/service/cageornament.go
++++ b/server/internal/service/cageornament.go
+@@ -62,10 +62,21 @@ func (s *CageOrnamentServiceServer) ReceiveReward(ctx context.Context, req *pb.R
+ 	}, nil
+ }
+ 
+-// RecordAccess only notes that the player opened a cage ornament. The client
+-// has no table for it, so there is nothing to store: writing a reward row here
+-// would show the ornament's reward as received without granting it.
++// RecordAccess notes that the player opened a cage ornament. For an ornament
++// with a reward there is nothing to store: writing a reward row here would
++// show its reward as received without granting it. A photo spot has no
++// reward, and its row is the photo the Photo App lists (bunker_photo_spots.go).
+ func (s *CageOrnamentServiceServer) RecordAccess(ctx context.Context, req *pb.RecordAccessRequest) (*pb.RecordAccessResponse, error) {
+ 	log.Printf("[CageOrnamentService] RecordAccess: cageOrnamentId=%d", req.CageOrnamentId)
++	cat := s.holder.Get()
++	if cat.CageOrnament.IsPhotoSpot(req.CageOrnamentId) {
++		userId := CurrentUserId(ctx, s.users, s.sessions)
++		nowMillis := gametime.NowMillis()
++		if _, err := s.users.UpdateUser(userId, func(user *store.UserState) {
++			recordPhoto(cat.CageOrnament, user, req.CageOrnamentId, nowMillis)
++		}); err != nil {
++			return nil, err
++		}
++	}
+ 	return &pb.RecordAccessResponse{}, nil
+ }
