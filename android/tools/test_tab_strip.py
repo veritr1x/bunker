@@ -23,7 +23,8 @@ TEMPLATES = root / "overlays/python/web/templates"
 STATIC = root / "overlays/python/web/static"
 TABS = {"/": "home", "/patcher": "patcher", "/users": "users", "/backups": "backups", "/display": "display",
         "/language": "language", "/gacha": "gacha", "/mods": "mods", "/gift": "gift", "/items": "items",
-        "/costumes": "costumes", "/weapons": "weapons", "/upgrades": "upgrades", "/memoirs": "memoirs", "/story": "story"}
+        "/costumes": "costumes", "/weapons": "weapons", "/upgrades": "upgrades", "/memoirs": "memoirs", "/story": "story",
+        "/missions": "missions"}
 
 try:
     from jinja2 import DictLoader, Environment, FileSystemLoader, ChoiceLoader

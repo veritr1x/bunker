@@ -13,7 +13,7 @@ PAGES = {
     "patcher.html": True, "users.html": False, "backup.html": False, "display.html": True,
     "gacha.html": True, "mods.html": True, "gift.html": False, "deck_builder.html": False,
     "user_items.html": False, "user_costumes.html": True, "user_weapons.html": True,
-    "upgrade_manager.html": True, "memoir_editor.html": True,
+    "upgrade_manager.html": True, "memoir_editor.html": True, "mission_editor.html": False,
 }
 
 

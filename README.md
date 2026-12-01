@@ -68,6 +68,11 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     story tutorials before it are done, and the game picks up there. Season 2 asks which route;
     a preview lists what a jump gives, and a snapshot is taken first. Forward only.
 
+  - **Mission Editor**: every mission by category, with what the save has done of each. Tick one
+    to complete it, ready to claim in the game or as already claimed; untick it to reset it.
+    Whole categories, or every mission, can be completed or reset at once. A snapshot is taken
+    first.
+
   - **Start a new day** (Content): everything daily starts over at once.
 
   - **Display**: frame rate up to the screen's maximum refresh rate, and resolution up to the

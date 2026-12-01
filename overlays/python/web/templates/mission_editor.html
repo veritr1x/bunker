@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% from "_info.html" import info %}
+{% block title %}{{ t("pods.missions.page_title", id=user_id) }}{% endblock %}
+{% block content %}
+<style>
+  .me-options{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+  .me-options label.me-as{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0}
+  .me-options select{width:auto;min-width:0;max-width:100%}
+  .me-options .row-checkbox{min-height:36px}
+  .me-acts{display:flex;flex-wrap:wrap;gap:8px}
+  .me-acts button{flex:1 1 140px;width:auto}
+  .me-list{padding:0}
+  .me-row{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 12px;margin:0;cursor:pointer;
+    border-bottom:1px dashed color-mix(in srgb,var(--fg-dark) 18%,transparent)}
+  .me-row:last-of-type{border-bottom:none}
+  .me-row input{flex:none;width:20px;height:20px;accent-color:var(--accent);cursor:pointer}
+  .me-row .t{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+  .me-row .t small{display:block;font-family:var(--mono);font-size:var(--fs-label);color:var(--fg-mid)}
+  .me-row .s{flex:none;font-family:var(--mono);font-size:var(--fs-label);letter-spacing:.06em;white-space:nowrap;color:var(--fg-mid);text-align:right}
+  .me-row.done{background:color-mix(in srgb,var(--success) 16%,transparent)}
+  .me-row.done .s{color:var(--success);font-weight:bold}
+  .me-row.shut .t{color:var(--fg-mid)}
+  .me-row.busy{opacity:.5;pointer-events:none}
+  .me-empty{padding:16px;color:var(--fg-mid);font-size:var(--fs-small)}
+  .me-more{display:block;width:100%}
+  .me-stats{font-family:var(--mono);font-size:var(--fs-label);color:var(--fg-mid)}
+  /* An upright phone: the categories are one strip that scrolls sideways, the open one in view. */
+  @media (max-width: 600px) {
+    .me-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+    .me-tabs::-webkit-scrollbar{display:none}
+    .me-tabs .tab-btn{flex:none;white-space:nowrap;padding:10px 14px;letter-spacing:.12em}
+  }
+  /* A phone on its side: the categories are a column beside the list. */
+  .page-side .tab-bar{flex-direction:column;flex-wrap:nowrap;gap:3px;margin-top:8px;border-bottom:none}
+  .page-side .tab-bar .tab-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:7px 10px;letter-spacing:.1em;text-align:left}
+  .page-side .me-options{flex-direction:column;align-items:stretch;gap:6px}
+  .page-side .me-options select{width:100%}
+</style>
+
+<p style="margin-top:0" data-side><a href="/users/{{ user_id }}">&larr; {{ t("pods.player.back", id=user_id) }}</a></p>
+<h1 class="bracket-header" data-side>{{ t("pods.missions.title") }}{{ info(t("pods.missions.title_info")) }}</h1>
+
+<div id="ajax-banner" class="banner ajax-hidden" role="status" aria-live="polite"></div>
+
+{% if not tabs %}
+<div class="banner error" data-side>&gt; {{ t("pods.missions.no_data") }}</div>
+{% else %}
+<nav class="tab-bar me-tabs" data-side>
+  {% for tab in tabs %}
+  <button type="button" class="tab-btn{% if loop.first %} active{% endif %}" data-category="{{ tab.id }}"><span>{{ tab.name }}</span> <span class="tab-count" data-count></span></button>
+  {% endfor %}
+</nav>
+
+<div class="panel me-options" data-side>
+  <label class="me-as"><span>{{ t("pods.missions.complete_as") }}{{ info(t("pods.missions.complete_as_info")) }}</span>
+    <select id="me-as">
+      <option value="clear">{{ t("pods.missions.as_clear") }}</option>
+      <option value="received">{{ t("pods.missions.as_received") }}</option>
+    </select>
+  </label>
+  <label class="row-checkbox"><input type="checkbox" id="me-open" checked><span>{{ t("pods.missions.open_only") }}</span></label>
+  <label class="row-checkbox"><input type="checkbox" id="me-hide"><span>{{ t("pods.missions.hide_completed") }}</span></label>
+</div>
+
+<div class="search-row">
+  <label for="me-search" class="search-label">{{ t("pods.player.filter") }}</label>
+  <input type="text" id="me-search" placeholder="{{ t("pods.player.filter_placeholder") }}" autocomplete="off">
+  <span class="me-stats" id="me-stats"></span>
+</div>
+<div class="me-acts">
+  <button type="button" data-bulk="complete">{{ t("pods.missions.complete_shown") }}</button>
+  <button type="button" data-bulk="reset">{{ t("pods.missions.reset_shown") }}</button>
+</div>
+
+<div class="panel me-list" id="me-list"><div class="me-empty">{{ t("common.loading") }}</div></div>
+
+<h2 class="bracket-header costume-group-header">{{ t("pods.missions.all_categories") }}{{ info(t("pods.missions.all_categories_info")) }}</h2>
+<div class="panel me-acts">
+  <button type="button" class="danger" data-all="complete">{{ t("pods.missions.complete_all") }}</button>
+  <button type="button" data-all="reset">{{ t("pods.missions.reset_all") }}</button>
+</div>
+
+<script>
+(() => {
+  const USER = {{ user_id }}, LIMIT = 300;
+  const TXT = {{ {
+    "claimed": t("pods.missions.state_claimed"), "ready": t("pods.missions.state_ready"), "closed": t("pods.missions.closed"),
+    "id": t("pods.items.id", id="{id}"), "none": t("pods.missions.none_shown"), "more": plural_forms("pods.missions.show_more"),
+    "stats": t("pods.missions.stats", done="{done}", total="{total}"),
+    "working": t("pods.player.working"), "network": t("pods.player.network_error", error="{error}"),
+    "nothing": t("pods.missions.nothing_to_change"),
+    "confirm_complete": plural_forms("pods.missions.confirm_complete"), "confirm_reset": plural_forms("pods.missions.confirm_reset"),
+    "confirm_all_complete": t("pods.missions.confirm_all_complete"), "confirm_all_reset": t("pods.missions.confirm_all_reset"),
+    "confirm_all_open_complete": t("pods.missions.confirm_all_open_complete"), "confirm_all_open_reset": t("pods.missions.confirm_all_open_reset"),
+  }|tojson }};
+  const LOCALE = {{ text_language()|tojson }};
+  const PLURAL = new Intl.PluralRules(LOCALE);
+  const NUM = new Intl.NumberFormat(LOCALE, {numberingSystem: "latn"}), num = n => NUM.format(n);
+  const plural = (forms, n) => forms[PLURAL.select(n)] ?? forms.other;
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => k in values ? values[k] : m);
+  const $ = id => document.getElementById(id);
+  const list = $("me-list"), search = $("me-search"), openOnly = $("me-open"), hide = $("me-hide"), as = $("me-as"), stats = $("me-stats");
+  const tabs = [...document.querySelectorAll(".tab-btn[data-category]")];
+  const DONE = 2, CLAIMED = 9;
+  // A row is [id, name, target, open now, status, progress] (android_missions.view).
+  let category = +tabs[0].dataset.category, rows = [], counts = {}, shown = LIMIT, loads = 0, busy = false;
+
+  const banner = $("ajax-banner");
+  let bannerTimer = null;
+  function say(text, kind) {
+    banner.textContent = "> " + text;
+    banner.className = "banner " + (kind === "error" ? "error" : "success");
+    clearTimeout(bannerTimer);
+    if (kind !== "busy") bannerTimer = setTimeout(() => banner.classList.add("ajax-hidden"), 6000);
+  }
+
+  function visible() {
+    const q = search.value.trim().toLowerCase();
+    return rows.filter(r => (!openOnly.checked || r[3]) && (!hide.checked || r[4] < DONE)
+      && (!q || r[1].toLowerCase().includes(q) || String(r[0]).includes(q)));
+  }
+
+  function drawCounts() {
+    tabs.forEach(b => {
+      const n = counts[b.dataset.category];
+      if (n) b.querySelector("[data-count]").textContent = openOnly.checked ? `${num(n.open_done)}/${num(n.open)}` : `${num(n.done)}/${num(n.total)}`;
+    });
+  }
+
+  function draw() {
+    const all = visible(), part = all.slice(0, shown);
+    stats.textContent = fill(TXT.stats, {done: num(all.filter(r => r[4] >= DONE).length), total: num(all.length)});
+    list.textContent = "";
+    if (!all.length) {
+      const empty = document.createElement("div");
+      empty.className = "me-empty"; empty.textContent = TXT.none;
+      list.append(empty);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const r of part) {
+      const done = r[4] >= DONE, row = document.createElement("label"), box = document.createElement("input"),
+            text = document.createElement("span"), small = document.createElement("small"), state = document.createElement("span");
+      row.className = "me-row" + (done ? " done" : "") + (r[3] ? "" : " shut");
+      box.type = "checkbox"; box.checked = done; box.dataset.id = r[0];
+      text.className = "t"; text.textContent = r[1];
+      small.textContent = fill(TXT.id, {id: r[0]}) + (r[3] ? "" : " · " + TXT.closed);
+      text.append(small);
+      state.className = "s";
+      state.textContent = r[4] === CLAIMED ? TXT.claimed : done ? TXT.ready : `${num(r[5])}/${num(r[2])}`;
+      row.append(box, text, state);
+      frag.append(row);
+    }
+    list.append(frag);
+    if (all.length > part.length) {
+      const more = document.createElement("button"), left = all.length - part.length;
+      more.type = "button"; more.className = "me-more";
+      more.textContent = fill(plural(TXT.more, left), {n: num(left)});
+      more.addEventListener("click", () => { shown += LIMIT; draw(); });
+      list.append(more);
+    }
+  }
+
+  async function load() {
+    const mine = ++loads;
+    try {
+      const r = await fetch(`/users/${USER}/missions/list?category=${category}`).then(r => r.json());
+      if (mine !== loads) return;
+      rows = r.rows; counts = r.counts;
+    } catch (e) {
+      if (mine !== loads) return;
+      say(fill(TXT.network, {error: String(e)}), "error");
+    }
+    drawCounts(); draw();
+  }
+
+  // One change at a time: the game's server stops around each.
+  async function change(body) {
+    if (busy) return false;
+    busy = true;
+    document.querySelectorAll("[data-bulk], [data-all]").forEach(b => { b.disabled = true; });
+    say(TXT.working, "busy");
+    let r;
+    try {
+      r = await fetch(`/users/${USER}/missions/set`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).then(r => r.json());
+    } catch (e) {
+      r = {ok: false, error: fill(TXT.network, {error: String(e)})};
+    }
+    busy = false;
+    document.querySelectorAll("[data-bulk], [data-all]").forEach(b => { b.disabled = false; });
+    say(r.ok ? r.message : r.error || r.detail || "", r.ok ? "success" : "error");
+    await load();
+    return r.ok;
+  }
+
+  tabs.forEach(b => b.addEventListener("click", () => {
+    category = +b.dataset.category; shown = LIMIT; rows = [];
+    tabs.forEach(o => o.classList.toggle("active", o === b));
+    b.scrollIntoView({block: "nearest", inline: "center"});
+    load();
+  }));
+  search.addEventListener("input", () => { shown = LIMIT; draw(); });
+  hide.addEventListener("change", () => { shown = LIMIT; draw(); });
+  openOnly.addEventListener("change", () => { shown = LIMIT; drawCounts(); draw(); });
+
+  // A tick completes the mission the way chosen above; taking the tick away resets it.
+  list.addEventListener("change", e => {
+    const box = e.target.closest("input[data-id]");
+    if (!box) return;
+    if (busy) { box.checked = !box.checked; return; }
+    box.closest(".me-row").classList.add("busy");
+    change({status: box.checked ? as.value : "reset", ids: [+box.dataset.id]});
+  });
+
+  document.querySelectorAll("[data-bulk]").forEach(b => b.addEventListener("click", () => {
+    const reset = b.dataset.bulk === "reset";
+    const ids = visible().filter(r => reset ? (r[4] >= DONE || r[5] > 0) : r[4] < DONE).map(r => r[0]);
+    if (!ids.length) { say(TXT.nothing, "success"); return; }
+    if (!confirm(fill(plural(reset ? TXT.confirm_reset : TXT.confirm_complete, ids.length), {n: num(ids.length)}))) return;
+    change({status: reset ? "reset" : as.value, ids});
+  }));
+
+  document.querySelectorAll("[data-all]").forEach(b => b.addEventListener("click", () => {
+    const reset = b.dataset.all === "reset", open = openOnly.checked;
+    if (!confirm(TXT["confirm_all_" + (open ? "open_" : "") + (reset ? "reset" : "complete")])) return;
+    change({status: reset ? "reset" : as.value, all: true, open_only: open});
+  }));
+
+  load();
+})();
+</script>
+{% endif %}
+{% endblock %}

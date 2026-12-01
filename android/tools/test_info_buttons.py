@@ -148,7 +148,7 @@ class PlayerLinks(unittest.TestCase):
         page = RENDER("user_detail.html", u=u)
         row = page[page.index('<div class="actions">'):]
         row = row[:row.index("</div>")]
-        for name in ("Items", "Costumes", "Weapons", "Upgrades", "Memoirs", "Story Jump"):
+        for name in ("Items", "Costumes", "Weapons", "Upgrades", "Memoirs", "Story Jump", "Missions"):
             self.assertIn(f'class="button">{name}</a>', row)
         self.assertNotIn("[ EDIT", page)
 
