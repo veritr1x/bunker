@@ -40,6 +40,7 @@ const (
 	scaleAttribute     = 3
 	noBone             = 0xB0B0B0B0 // a path no skeleton has
 	minHipScale        = 0.005      // a smaller difference is not worth a copy of every clip
+	personaPath        = "root/persona"
 )
 
 func skeletonPath(model string) string { return "3d)actor)" + model + ")mesh)sk_" + model }
@@ -278,6 +279,67 @@ func scaleHips(o serializedObject, order binary.ByteOrder, ratio float32, helper
 	return len(wanted), nil
 }
 
+// holdAtNoSize is an AnimationClip object with one more curve: the bone named
+// by path (as clips name bones) held at scale 0 for the whole clip. The curve
+// is a constant one, added as the last binding and the last three constants,
+// which is the order a clip counts its curves in.
+func holdAtNoSize(o serializedObject, order binary.ByteOrder, path uint32) ([]byte, error) {
+	w, err := walkObject(o, order)
+	if err != nil {
+		return nil, err
+	}
+	constantArray := child(o.tree, child(o.tree, named(o.tree, "m_ConstantClip"), 0), 0)
+	deltaArray := child(o.tree, named(o.tree, "m_ValueArrayDelta"), 0)
+	bindingArray := child(o.tree, named(o.tree, "genericBindings"), 0)
+	constant, ok1 := w.arrays[constantArray]
+	deltas, ok2 := w.elems[deltaArray]
+	bindings, ok3 := w.elems[bindingArray]
+	if !ok1 || !ok2 || !ok3 || len(deltas) == 0 || len(bindings) < 2 {
+		return nil, errors.New("the clip's curves were not found")
+	}
+	const deltaSize = 8 // m_Start, m_Stop
+	bindingSize := bindings[1] - bindings[0]
+	template := -1 // a binding of a bone's place, size or turn, to copy the fields a Transform binding has
+	for _, at := range bindings {
+		if at+bindingSize <= len(o.body) && int32(order.Uint32(o.body[at+20:])) == transformClass {
+			template = at
+			break
+		}
+	}
+	if bindingSize < 24 || template < 0 {
+		return nil, errors.New("unreadable curve binding")
+	}
+	binding := bytes.Clone(o.body[template : template+bindingSize])
+	order.PutUint32(binding, path)
+	order.PutUint32(binding[4:], scaleAttribute)
+	body := bytes.Clone(o.body)
+	add := func(at int, n uint32) { order.PutUint32(body[at:], order.Uint32(body[at:])+n) }
+	add(w.at[constantArray], 3)
+	add(w.at[deltaArray], 3)
+	add(w.at[bindingArray], 1)
+	if size := named(o.tree, "m_MuscleClipSize"); size >= 0 {
+		add(w.at[size], 3*4+3*deltaSize)
+	}
+	// The three places grow in the order they lie in the object: the constants, the deltas, the bindings.
+	cuts := []struct {
+		at   int
+		more []byte
+	}{
+		{constant[0] + constant[1]*4, make([]byte, 3*4)},
+		{deltas[len(deltas)-1] + deltaSize, make([]byte, 3*deltaSize)},
+		{bindings[len(bindings)-1] + bindingSize, binding},
+	}
+	out, from := make([]byte, 0, len(body)+64), 0
+	for _, c := range cuts {
+		if c.at < from || c.at > len(body) {
+			return nil, errors.New("the clip's curves are not where they should be")
+		}
+		out = append(append(out, body[from:c.at]...), c.more...)
+		from = c.at
+	}
+	return append(out, body[from:]...), nil
+}
+
 // buildScaledClip is a donor's clip bundle (raw, masked as donorPath) for
 // another family: masked as path, named for it, its hips' movement scaled by
 // ratio. oldCAB and newCAB are the names of the bundle's file before and
@@ -302,6 +364,7 @@ func buildScaledClip(raw []byte, donorPath, path string, ratio float32, helpers 
 		return nil, 0, "", "", err
 	}
 	changed := 0
+	var clipTree []treeNode
 	for _, o := range objects {
 		if o.classID == animationClipClass {
 			n, freed, err := fitClip(o, order, ratio, helpers)
@@ -312,7 +375,21 @@ func buildScaledClip(raw []byte, donorPath, path string, ratio float32, helpers 
 				changed += n
 			}
 			changed += freed
+			clipTree = o.tree
 		}
+	}
+	// A model with a Persona (Joker, Crow and the others of that collaboration) carries it as a second skeleton
+	// under root/persona, which its battle motions keep out of sight. Nothing in a borrowed field motion does:
+	// it stood beside the character with its arms out (2026-12-01). Every copy holds it at no size.
+	if persona := crc32.ChecksumIEEE([]byte(personaPath)); helpers[persona] && clipTree != nil {
+		var n int
+		data, n, err = rewriteObjects(data, animationClipClass, func(body []byte, order binary.ByteOrder) ([]byte, error) {
+			return holdAtNoSize(serializedObject{classID: animationClipClass, body: body, tree: clipTree}, order, persona)
+		})
+		if err != nil {
+			return nil, 0, "", "", err
+		}
+		changed += n
 	}
 	if changed == 0 && !always {
 		return nil, 0, "", "", errNoHips

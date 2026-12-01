@@ -2,6 +2,8 @@ package translation
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"math"
 	"os"
 	"path/filepath"
@@ -291,5 +293,61 @@ func TestRealGuestInHinasPlace(t *testing.T) {
 	}
 	if len(m.Added) != 185 || scenes < 100 { // every clip of Hina's, and the scenes that play them
 		t.Fatalf("%d clips, %d scenes", len(m.Added), scenes)
+	}
+}
+
+// With the game files: Crow carries his Persona as a second skeleton, which a borrowed field motion must hold
+// at no size (it stood beside him with its arms out).
+func TestRealPersonaIsHeldAtNoSize(t *testing.T) {
+	const model, donor, to = "ch047001", "3d)motion)ch021)general)anim_tw_ch021_run_01_lp", "3d)motion)ch047)general)anim_tw_ch047_from_ch021_run_01_lp"
+	_, helpers, err := skeleton(readDumpBundle(t, "3d/actor/"+model+"/mesh/sk_"+model), skeletonPath(model))
+	persona := crc32.ChecksumIEEE([]byte(personaPath))
+	if err != nil || !helpers[persona] {
+		t.Fatalf("Crow's Persona was not found: %v", err)
+	}
+	if _, plain, _ := skeleton(readDumpBundle(t, "3d/actor/ch001003/mesh/sk_ch001003"), skeletonPath("ch001003")); plain[persona] {
+		t.Fatal("2P has no Persona")
+	}
+	raw := readDumpBundle(t, "3d/motion/ch021/general/anim_tw_ch021_run_01_lp")
+	counts := func(bundle []byte, path string) (constants, deltas, bindings int, last []byte, lastConstants []byte) {
+		t.Helper()
+		b := openBanner(t, bundle, path)
+		objects, order, err := readObjects(b.nodes[0].data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range objects {
+			if o.classID != animationClipClass {
+				continue
+			}
+			w, err := walkObject(o, order)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := w.arrays[child(o.tree, child(o.tree, named(o.tree, "m_ConstantClip"), 0), 0)]
+			d := w.elems[child(o.tree, named(o.tree, "m_ValueArrayDelta"), 0)]
+			g := w.elems[child(o.tree, named(o.tree, "genericBindings"), 0)]
+			at := g[len(g)-1]
+			return c[1], len(d), len(g), bytes.Clone(o.body[at : at+24]), bytes.Clone(o.body[c[0]+(c[1]-3)*4 : c[0]+c[1]*4])
+		}
+		t.Fatal("no clip")
+		return
+	}
+	c0, d0, g0, _, _ := counts(raw, donor)
+	out, _, _, _, err := buildScaledClip(raw, donor, to, 1, helpers, false) // also at Yuzuki's own height: the Persona alone asks for a copy
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1, d1, g1, last, held := counts(out, to)
+	if c1 != c0+3 || d1 != d0+3 || g1 != g0+1 {
+		t.Fatalf("constants %d→%d, deltas %d→%d, bindings %d→%d", c0, c1, d0, d1, g0, g1)
+	}
+	order := binary.LittleEndian
+	if order.Uint32(last) != persona || order.Uint32(last[4:]) != scaleAttribute || int32(order.Uint32(last[20:])) != transformClass || !bytes.Equal(held, make([]byte, 12)) {
+		t.Fatalf("the last binding % x holds % x", last, held)
+	}
+	plain, _ := unityasset.Unmask(out, to)
+	if _, err := unityasset.ParseBundle(plain); err != nil {
+		t.Fatal(err)
 	}
 }

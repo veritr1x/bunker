@@ -65,7 +65,7 @@ type Motions struct {
 }
 
 const (
-	motionVersion    = "7"
+	motionVersion    = "8"
 	motionMark       = "+motions:"
 	assetBundleClass = 142
 	entryDependency  = 8
