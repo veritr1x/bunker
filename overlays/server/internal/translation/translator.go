@@ -21,7 +21,8 @@ import (
 type Translator struct {
 	packPath, buildsDir, statePath, statusPath string
 	assetsRevision, listPath                   string
-	bannersDir                                 string
+	bannersDir, motionsDir                     string
+	wantMotions                                []Motion                          // the Story characters mod's (motions.go)
 	packFile                                   func(name string) ([]byte, error) // a file of the notice pack
 	rebuild                                    Rebuilder
 	build                                      buildFunc
@@ -37,6 +38,10 @@ type Translator struct {
 	served   *Manifest // the build named by the last list served (nil: the originals)
 	done     chan struct{}
 	banners  *Banners // Bunker's own banners (banners.go), added to every list served
+	motions  *Motions // field motions for the Story characters mod (motions.go), in every list served
+	// The list the game holds names the motions: until then their object ids
+	// mean the game files' own bundles, which is what an asset request gets.
+	motionsServed bool
 }
 
 // New reads the active pack from <assetRoot>/translation/active.json, keeps
@@ -54,6 +59,7 @@ func New(assetRoot, dataRoot, platform string) *Translator {
 		packPath:       filepath.Join(assetRoot, "translation", "active.json"),
 		buildsDir:      filepath.Join(assetRoot, "translation", "build"),
 		bannersDir:     filepath.Join(assetRoot, "translation", "banners"),
+		motionsDir:     filepath.Join(assetRoot, "translation", "motions"),
 		statePath:      filepath.Join(dataRoot, "translation-state.json"),
 		statusPath:     filepath.Join(assetRoot, "translation", "status.json"),
 		assetsRevision: assets,
@@ -82,6 +88,12 @@ func (t *Translator) Start() {
 		log.Printf("[Banners] off: %v", err)
 	} else {
 		t.banners = b
+	}
+	if m, err := buildMotions(t.assetsRevision, t.listPath, t.listMD5, t.motionsDir, t.wantMotions); err != nil {
+		log.Printf("[Motions] off: %v", err)
+	} else if m != nil {
+		t.motions = m
+		t.motionsServed = strings.Contains(t.storedState(), motionMark+m.ID)
 	}
 	if id := t.storedFingerprint(); id != "" {
 		if m, err := LoadManifest(filepath.Join(t.buildsDir, id)); err == nil && m.ListMD5 == t.listMD5 {
@@ -162,16 +174,29 @@ func (t *Translator) loadPack() (*Pack, error) {
 	return LoadPack(t.packPath)
 }
 
-func (t *Translator) storedFingerprint() string {
+// UseMotions asks for the field motions the Story characters mod needs (before Start).
+func (t *Translator) UseMotions(wants []Motion) { t.wantMotions = wants }
+
+// storedState is the fingerprint of the list last served: the build, then a
+// mark for each of the banners and the motions it had.
+func (t *Translator) storedState() string {
 	data, err := os.ReadFile(t.statePath)
 	if err != nil {
 		return ""
 	}
 	var s state
-	if json.Unmarshal(data, &s) != nil || strings.HasPrefix(s.Fingerprint, "none:") {
+	if json.Unmarshal(data, &s) != nil {
 		return ""
 	}
-	build, _, _ := strings.Cut(s.Fingerprint, bannerMark)
+	return s.Fingerprint
+}
+
+func (t *Translator) storedFingerprint() string {
+	s := t.storedState()
+	if strings.HasPrefix(s, "none:") {
+		return ""
+	}
+	build, _, _ := strings.Cut(s, "+") // bannerMark, motionMark
 	return build
 }
 
@@ -268,7 +293,7 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 	}
 	m := t.choose()
 	requested := requestedRevision(r.URL.Path)
-	if _, err := os.Stat(t.statePath); m == nil && t.banners == nil && errors.Is(err, os.ErrNotExist) && requested <= t.original {
+	if _, err := os.Stat(t.statePath); m == nil && t.banners == nil && t.motions == nil && errors.Is(err, os.ErrNotExist) && requested <= t.original {
 		next.ServeHTTP(w, r) // never translated: the list as it always was
 		return false
 	}
@@ -285,13 +310,27 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 			fingerprint = strings.TrimPrefix(fingerprint, "none:") + bannerMark + t.banners.ID
 			added = t.banners.Added
 		}
+		var deps map[string][]uint64
+		if t.motions != nil {
+			fingerprint = strings.TrimPrefix(fingerprint, "none:") + motionMark + t.motions.ID
+			all := make(map[string]Entry, len(changes)+len(t.motions.Entries))
+			for id, e := range changes {
+				all[id] = e
+			}
+			for id := range t.motions.Deps { // the controllers; the clips' entries are added
+				all[id] = t.motions.Entries[id]
+			}
+			changes, deps = all, t.motions.Deps
+			added = append(append([][]byte(nil), added...), t.motions.Added...)
+		}
 		revision, err := ServedRevision(t.statePath, t.original, requested, fingerprint)
 		if err == nil {
 			var out []byte
-			if out, err = PatchList(body, revision, changes, added); err == nil {
+			if out, err = patchList(body, revision, changes, deps, added); err == nil {
 				body = out
 				changed = t.served != m
 				t.served = m
+				t.motionsServed = t.motions != nil
 				log.Printf("[Translation] list revision %d, %d translated bundles", revision, len(changes))
 			}
 		}
@@ -323,6 +362,11 @@ func (t *Translator) File(objectID string) (path, md5 string, ok bool) {
 			return filepath.Join(t.bannersDir, b.ID, objectID+".assetbundle"), e.MD5, true
 		}
 	}
+	if m := t.motions; m != nil && t.motionsServed {
+		if e, found := m.Entries[objectID]; found {
+			return filepath.Join(t.motionsDir, e.MD5+".assetbundle"), e.MD5, true
+		}
+	}
 	return "", "", false
 }
 
@@ -333,9 +377,15 @@ func (t *Translator) File(objectID string) (path, md5 string, ok bool) {
 func (t *Translator) serveAsset(w http.ResponseWriter, r *http.Request, id string) bool {
 	t.mu.Lock()
 	var dir string
+	name := id
 	if m := t.served; m != nil {
 		if _, ok := m.Entries[id]; ok {
 			dir = filepath.Join(t.buildsDir, m.ID)
+		}
+	}
+	if m := t.motions; dir == "" && m != nil && t.motionsServed {
+		if e, ok := m.Entries[id]; ok {
+			dir, name = t.motionsDir, e.MD5
 		}
 	}
 	// A banner's object id names its bytes, so a game asking for it was given a list naming them.
@@ -348,7 +398,7 @@ func (t *Translator) serveAsset(w http.ResponseWriter, r *http.Request, id strin
 	if dir == "" {
 		return false
 	}
-	f, err := os.Open(filepath.Join(dir, id+".assetbundle"))
+	f, err := os.Open(filepath.Join(dir, name+".assetbundle"))
 	if err != nil {
 		return false
 	}

@@ -31,7 +31,10 @@ COMFORT_MOD = "https://github.com/NavHobbyDev/lunar-tear-comfort-mod"
 MAX_MULTIPLIER = 10
 
 # (group, [(key, kind, title, what it does)]). kind is "bool", "multiplier"
-# (×1–×10) or "hard" (Hard enemies). Keys match internal/mods.Settings. A group's
+# (×1–×10), "hard" (Hard enemies), "storyall" (Play the story as: one costume for every main character) or
+# "story" (the costume each story character is shown as, which is what the game data and the server use; the
+# page works it out from "storyall" and the choices per character: android_story_characters). Keys match
+# internal/mods.Settings. A group's
 # title is the catalogue's "pods.mods.group.<group>"; titles and what each mod
 # does are catalogue keys, translated when the page shows them.
 GROUPS = [
@@ -54,6 +57,8 @@ GROUPS = [
     ]),
     ("world", [
         ("storyFriends", "bool", "pods.mods.mod.story_friends", "pods.mods.mod.story_friends_info"),
+        ("storyCharacter", "storyall", "pods.mods.mod.story_character", "pods.mods.mod.story_character_info"),
+        ("storyCharacters", "story", "pods.mods.mod.story_characters", "pods.mods.mod.story_characters_info"),
     ]),
     ("challenges", [
         ("hardEnemies", "hard", "pods.mods.mod.hard_enemies", "pods.mods.mod.hard_enemies_info"),
@@ -66,7 +71,8 @@ KIND = {key: kind for _, mods in GROUPS for key, kind, *_ in mods}
 CHALLENGE_KEYS = ("hardEnemies", "weaknessOnly", "slowSkills")
 # Hard enemies: the enemies' strength and the reward bonus it pays.
 HARD_ENEMIES = {1.5: 2, 2: 3, 3: 4, 5: 6}
-OFF = {key: (1 if KIND[key] in ("multiplier", "hard") else False) for key in KEYS}
+OFF = {key: (1 if KIND[key] in ("multiplier", "hard") else {} if KIND[key] == "story" else 0 if KIND[key] == "storyall" else False)
+       for key in KEYS}
 COMFORT_KEYS = ("staminaFree", "staminaItemsToGold", "ticketsToGems", "shopUnlimited", "lostItemGems",
                 "noDuplicateFourStar", "pityRewards")
 # (title, what it does, values); title and what are catalogue keys.
@@ -76,7 +82,7 @@ PRESETS = {
                 {**{key: True for key in COMFORT_KEYS}, "rewardMultiplier": MAX_MULTIPLIER}),
     "everything": ("pods.mods.preset.everything", "pods.mods.preset.everything_info",
                    {key: (MAX_MULTIPLIER if KIND[key] == "multiplier" else True)
-                    for group, mods in GROUPS if group != "challenges" for key, *_ in mods}),
+                    for group, mods in GROUPS if group != "challenges" for key, kind, *_ in mods if kind not in ("story", "storyall")}),
 }
 
 
@@ -128,6 +134,12 @@ def validate(settings):
     h = settings.get("hardEnemies", 1)
     if isinstance(h, bool) or h not in (1, *HARD_ENEMIES):
         raise ValueError(bunker_text.t("pods.mods.error_hard_enemies"))
+    import android_story_characters as story
+    if settings.get("storyCharacters", {}) != story.normal(settings):
+        raise ValueError(bunker_text.t("pods.mods.error_story_characters"))
+    everyone = settings.get("storyCharacter", 0)
+    if not isinstance(everyone, int) or isinstance(everyone, bool) or (everyone < 0 and everyone not in story.SIDE):
+        raise ValueError(bunker_text.t("pods.mods.error_story_characters"))
 
 
 def read_settings(path=None):
@@ -141,6 +153,13 @@ def read_settings(path=None):
             elif KIND[k] == "hard":
                 h = float(settings[k] or 1)
                 settings[k] = int(h) if h.is_integer() else h
+            elif KIND[k] == "story":
+                import android_story_characters as story
+                settings[k] = story.normal(settings)  # a choice this build does not know is left out
+            elif KIND[k] == "storyall":
+                import android_story_characters as story
+                everyone = int(settings[k] or 0)
+                settings[k] = everyone if everyone > 0 or everyone in story.SIDE else 0
             else:
                 settings[k] = bool(settings[k])
         validate(settings)
@@ -170,20 +189,45 @@ def preset_of(settings):
     return None
 
 
+def story_view(settings):
+    """The story characters for the page: who can be replaced (the main characters, the other story characters,
+    and Mama, Papa and Carrier), each one's saved choice, and the looks to choose from, by character, with the
+    game's own pictures. Empty lists until the game's names were read."""
+    import android_story_characters as story
+    main, others, costumes = story.options()
+    side = story.side() if main else []
+    groups = [{"name": character, "items": [{**c, "img": f"/decks/portrait/{c['id']}.png"} for c in looks]} for character, looks in costumes]
+    groups += [{"name": s["name"], "icon": True, "items": [{**s, "img": f"/mods/story/icon/{-s['id']}.png"}]} for s in side]
+    return {"story_main": main, "story_others": others, "story_side": side, "story_groups": groups,
+            "story_picked": story.picked(settings), "story_keep": story.KEEP}
+
+
+@router.get("/mods/story/icon/{actor}.png")
+def story_icon(actor: int):
+    """Mama's, Papa's or Carrier's icon from the game's own files."""
+    import android_deckbuilder
+    import android_story_characters as story
+    asset = story.SIDE_ICONS.get(-actor)
+    return android_deckbuilder._game_png(asset and f"ui/actor/{asset}/{asset}_01_actor_icon.assetbundle")
+
+
 @router.get("/mods")
 def view(request: Request, message: str = "", error: str = ""):
     import android_patcher
     settings = read_settings()
+    import android_story_characters as story
     return templates.TemplateResponse(request, "mods.html", {**bonus_view(settings, android_patcher.new_day_today()),
+        **story_view(settings),
         "active": "mods", "settings": settings, "groups": GROUPS,
         "presets": PRESETS, "current": preset_of(settings), "max_multiplier": MAX_MULTIPLIER, "hard_enemies": HARD_ENEMIES, "source": COMFORT_MOD,
         "message": message, "error": error})
 
 
 def save_settings(settings):
-    """Saves the mods; when a challenge changed, the game data is built again
-    with them (android_challenges.reapply) with the server stopped around it,
-    and the game goes back to its title screen. Returns whether it did."""
+    """Saves the mods; when a challenge or a story character changed, the game
+    data is built again with them (android_challenges.reapply) with the server
+    stopped around it, and the game goes back to its title screen. Returns
+    whether it did."""
     import android_challenges as challenges
     import android_runtime as runtime
     before = read_settings()
@@ -191,7 +235,7 @@ def save_settings(settings):
     # Against what the game data has, not the last mods.json: a save that
     # failed part-way is applied again rather than taken as done.
     want, applied = challenges.wanted(read_settings()), challenges.applied_challenges()
-    if all(want[k] == applied[k] for k in challenges.CHALLENGES):  # the language's texts are Language's business
+    if all(want[k] == applied[k] for k in challenges.DATA_MODS):  # the language's texts are Language's business
         return False
     live = runtime.game_live()
     if live:
@@ -212,12 +256,16 @@ def save_settings(settings):
     return True
 
 
-def saved_message(title, reapplied, settings):
+def saved_message(title, reapplied, settings, had_story=False):
     """title: what was saved ("Saved.", already translated), then what happens next."""
     import android_challenges as challenges
     import android_runtime as runtime
     if reapplied and challenges.active(settings):
         return bunker_text.t("pods.mods.saved_challenges_on", saved=title, next=runtime.next_step())
+    if reapplied and settings.get("storyCharacters"):
+        return bunker_text.t("pods.mods.saved_story_characters_on", saved=title, next=runtime.next_step())
+    if reapplied and had_story:
+        return bunker_text.t("pods.mods.saved_story_characters_off", saved=title, next=runtime.next_step())
     if reapplied:
         return bunker_text.t("pods.mods.saved_challenges_off", saved=title, next=runtime.next_step())
     return bunker_text.t("pods.mods.saved_next_action", saved=title)
@@ -226,12 +274,13 @@ def saved_message(title, reapplied, settings):
 @router.post("/mods")
 async def save(request: Request):
     form = await request.form()
+    had_story = bool(read_settings()["storyCharacters"])
     try:
         # Off the event loop: a challenge change rewrites the game data for seconds.
-        reapplied = await run_in_threadpool(save_settings, {k: form_value(k, form.get(k)) for k in KEYS})
+        reapplied = await run_in_threadpool(save_settings, {k: form_value(k, form.get(k), form) for k in KEYS})
     except Exception as exc:
         return redirect(error=str(exc))
-    return redirect(message=saved_message(bunker_text.t("pods.mods.saved"), reapplied, read_settings()))
+    return redirect(message=saved_message(bunker_text.t("pods.mods.saved"), reapplied, read_settings(), had_story))
 
 
 @router.post("/mods/preset")
@@ -240,15 +289,38 @@ async def preset(request: Request):
     if name not in PRESETS:
         return redirect(error=bunker_text.t("common.unknown_preset"))
     title, _, values = PRESETS[name]
+    had_story = bool(read_settings()["storyCharacters"])
     try:
         reapplied = await run_in_threadpool(save_settings, values)
     except Exception as exc:
         return redirect(error=str(exc))
-    return redirect(message=saved_message(bunker_text.t("pods.mods.preset_saved", preset=bunker_text.t(title)), reapplied, read_settings()))
+    return redirect(message=saved_message(bunker_text.t("pods.mods.preset_saved", preset=bunker_text.t(title)), reapplied, read_settings(), had_story))
 
 
-def form_value(key, raw):
+def without_story_characters(settings):
+    """settings with every story character as the story has them; the other mods stay."""
+    return {**settings, "storyCharacter": 0, "storyCharacters": {}}
+
+
+@router.post("/mods/story/reset")
+async def reset_story_characters():
+    """The Reset button under Story characters: saved at once, whatever else the form holds."""
+    before = read_settings()
+    try:
+        reapplied = await run_in_threadpool(save_settings, without_story_characters(before))
+    except Exception as exc:
+        return redirect(error=str(exc))
+    return redirect(message=saved_message(bunker_text.t("pods.mods.saved"), reapplied, read_settings(), bool(before["storyCharacters"])))
+
+
+def form_value(key, raw, form=None):
     """A mod's value from the page's form."""
+    if KIND[key] == "storyall":
+        return int(raw or 0)
+    if KIND[key] == "story":  # a field per character, "<key>.<character>": a costume, "" (as everyone) or to keep them
+        import android_story_characters as story
+        picked = {name.split(".", 1)[1]: value for name, value in (form or {}).items() if name.startswith(key + ".")}
+        return story.effective(int((form or {}).get("storyCharacter") or 0), picked)
     if KIND[key] == "multiplier":
         return int(raw or 1)
     if KIND[key] == "hard":

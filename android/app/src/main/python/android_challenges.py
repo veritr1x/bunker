@@ -271,14 +271,22 @@ def active(settings):
     return settings.get("hardEnemies", 1) not in (0, 1) or bool(settings.get("weaknessOnly")) or bool(settings.get("slowSkills"))
 
 
+def changes_data(settings):
+    """Whether a mod that lives in the game data is on: a challenge, or Story characters (android_story_characters)."""
+    import android_story_characters as story
+    return active(settings) or story.active(settings)
+
+
 def transform(source, output, settings, words=None):
-    """Writes source's game data with the challenges in settings and the language pack's texts (words: from the
-    active pack when None; android_master_text) to output. False, writing nothing, when neither applies."""
+    """Writes source's game data with the challenges and story characters in settings and the language pack's
+    texts (words: from the active pack when None; android_master_text) to output. False, writing nothing, when
+    none applies."""
     words = _words() if words is None else words
-    if not active(settings) and not words:
+    if not changes_data(settings) and not words:
         return False
     import android_calendar as cal
     import android_master_text
+    import android_story_characters as story
     toc, blob = cal.read_master(source)
     changed = {}
     if active(settings):
@@ -287,6 +295,7 @@ def transform(source, output, settings, words=None):
             weakness_only(toc, blob, changed)
         if settings.get("slowSkills"):
             slow_skills(toc, blob, changed)
+    story.apply(toc, blob, changed, settings)
     android_master_text.apply(toc, blob, changed, words)
     if not changed:
         return False  # words for rows this game data lacks: it stays exactly as it is
@@ -347,7 +356,13 @@ def _state_file():
 
 CHALLENGES = ("hardEnemies", "weaknessOnly", "slowSkills")
 # "texts": which language pack's texts are in the game data (android_master_text.fingerprint; "" for none)
-NONE_APPLIED = {"hardEnemies": 1, "weaknessOnly": False, "slowSkills": False, "texts": ""}
+# "storyCharacters": Mods › World › Story characters, as android_story_characters.normal keeps it
+NONE_APPLIED = {"hardEnemies": 1, "weaknessOnly": False, "slowSkills": False, "storyCharacters": {}, "texts": ""}
+# How android_story_characters makes its stand-ins: 1 every look of a protagonist; 2 gestures by the names of
+# the server's copies at the model's size, without the protagonist's default stand, walk and run.
+STORY_LOOKS = 2
+# What Mods saves into the game data: a change to any of these builds it again.
+DATA_MODS = CHALLENGES + ("storyCharacters",)
 
 
 def _state():
@@ -377,9 +392,10 @@ def applied_challenges():
 def wanted(settings, words=None):
     """What the game data should hold: the challenges in settings and the active language pack's texts."""
     import android_master_text
+    import android_story_characters as story
     words = _words() if words is None else words
-    return {**{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES},
-            "fixedStoryParties": True, "texts": android_master_text.fingerprint(words)}
+    return {**{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES}, "storyCharacters": story.normal(settings),
+            "fixedStoryParties": True, "storyLooks": STORY_LOOKS, "texts": android_master_text.fingerprint(words)}
 
 
 def _settings():
@@ -433,7 +449,7 @@ def finish(path, settings=None, words=None):
         shutil.copyfile(source, path)
     settings = _settings() if settings is None else settings
     words = _words() if words is None else words
-    if active(settings) or words:  # the challenges, the language pack's texts, or both
+    if changes_data(settings) or words:  # the challenges, the story characters, the language pack's texts
         sha = runtime.fingerprint(path)
         keep = _folder() / f"unchallenged-{sha[:16]}.bin.e"
         shutil.copyfile(path, keep)
@@ -469,10 +485,12 @@ def reapply_texts():
     settings = _settings()
     want, applied = wanted(settings), applied_challenges()
     # A master put in place outside Pod Programs (the launchers' master data import) has none of the layers.
-    imported = (active(settings) or want["texts"]) and applied.get("master") != runtime.fingerprint(master) \
+    imported = (changes_data(settings) or want["texts"]) and applied.get("master") != runtime.fingerprint(master) \
         and runtime.fingerprint(master) not in _copies()
     # Hard enemies applied by a build that also multiplied main-story fights with a fixed party.
     stale = applied["hardEnemies"] > 1 and not applied.get("fixedStoryParties")
+    # Story characters applied by a build that made the stand-ins another way.
+    stale = stale or (bool(applied["storyCharacters"]) and applied.get("storyLooks") != STORY_LOOKS)
     if want["texts"] == applied["texts"] and not imported and not stale:
         return False
     reapply()

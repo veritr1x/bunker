@@ -24,7 +24,8 @@ class Settings(unittest.TestCase):
         self.assertEqual(s, android_mods.OFF)
         self.assertEqual(s["rewardMultiplier"], 1)
         self.assertFalse(any(v for k, v in s.items() if android_mods.KIND[k] == "bool"))
-        self.assertTrue(all(v == 1 for k, v in s.items() if android_mods.KIND[k] != "bool"))
+        self.assertTrue(all(v == 1 for k, v in s.items() if android_mods.KIND[k] in ("multiplier", "hard")))
+        self.assertEqual((s["storyCharacters"], s["storyCharacter"]), ({}, 0))
         self.assertEqual(android_mods.preset_of(s), "original")
 
     def test_saving_and_reading_back(self):
@@ -63,6 +64,9 @@ class Settings(unittest.TestCase):
         s = android_mods.read_settings(self.path)
         self.assertEqual(android_mods.preset_of(s), "everything")
         for key, kind, *_ in (m for g, mods in android_mods.GROUPS if g != "challenges" for m in mods):
+            if kind in ("story", "storyall"):
+                self.assertFalse(s[key])  # a choice of costumes, not a switch: "Everything" leaves the story's own
+                continue
             self.assertEqual(s[key], True if kind == "bool" else android_mods.MAX_MULTIPLIER, key)
         self.assertEqual((s["hardEnemies"], s["weaknessOnly"], s["slowSkills"]), (1, False, False))
 
@@ -73,7 +77,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(groups["Quests"], ["staminaFree", "unlimitedDailyPlays", "freeSkips", "rewardMultiplier", "expMultiplier"])
         self.assertEqual(groups["Items & shops"], ["staminaItemsToGold", "ticketsToGems", "shopUnlimited", "lostItemGems"])
         self.assertEqual(groups["Summons"], ["noDuplicateFourStar", "pityRewards"])
-        self.assertEqual(groups["World"], ["storyFriends"])
+        self.assertEqual(groups["World"], ["storyFriends", "storyCharacter", "storyCharacters"])
         self.assertEqual(groups["Challenges"], ["hardEnemies", "weaknessOnly", "slowSkills"])
         self.assertEqual(android_mods.CHALLENGE_KEYS, ("hardEnemies", "weaknessOnly", "slowSkills"))
 
@@ -114,6 +118,60 @@ class Settings(unittest.TestCase):
         self.path.write_text('{"rewardMultiplier": 50, "staminaFree": true}')
         self.assertEqual(android_mods.read_settings(self.path), android_mods.OFF)
 
+    def test_story_characters_are_saved_as_character_to_costume(self):
+        android_mods.write_settings({"storyCharacters": {"10113": 24003, "10105": 10100}}, self.path)
+        self.assertEqual(json.loads(self.path.read_text())["storyCharacters"], {"10105": 10100, "10113": 24003})
+        s = android_mods.read_settings(self.path)
+        self.assertEqual(s["storyCharacters"], {"10105": 10100, "10113": 24003})
+        self.assertIsNone(android_mods.preset_of(s))
+        self.assertFalse(android_mods.comfort_on(s))  # not a comfort mod: challenges keep their bonus
+        self.assertEqual(android_mods.challenge_bonus({**s, "hardEnemies": 2}), 3)
+        # Not a story character, the character's own costume, not a costume id: refused, nothing written.
+        for bad in ({"24003": 10100}, {"10113": 10113}, {"10113": "2B"}, {"10113": 0}, ["10113"], True):
+            with self.assertRaises(ValueError, msg=bad):
+                android_mods.write_settings({"storyCharacters": bad}, self.path)
+        for bad in (-1, True, "2B"):
+            with self.assertRaises(ValueError, msg=bad):
+                android_mods.write_settings({"storyCharacter": bad}, self.path)
+        # Mama, Papa and Carrier, by minus their actor: someone to replace, and someone to play, the story as too.
+        side = {"-4001001": 24003, "10113": -4004001}
+        android_mods.write_settings({"storyCharacters": side, "storyCharacter": -4002001}, self.path)
+        s = android_mods.read_settings(self.path)
+        self.assertEqual((s["storyCharacters"], s["storyCharacter"]), (side, -4002001))
+        for bad in ({"-4001001": -4001001}, {"-5": 24003}, {"10113": -5}):
+            with self.assertRaises(ValueError, msg=bad):
+                android_mods.write_settings({"storyCharacters": bad}, self.path)
+        # A file naming a character this build does not know keeps the rest.
+        self.path.write_text('{"storyCharacters": {"10113": 24003, "99999": 5}, "staminaFree": true}')
+        s = android_mods.read_settings(self.path)
+        self.assertEqual((s["storyCharacters"], s["staminaFree"]), ({"10113": 24003}, True))
+        android_mods.write_settings({}, self.path)
+        self.assertFalse(self.path.exists())
+
+    def test_one_costume_for_the_main_characters_and_a_choice_for_each(self):
+        value = lambda form: android_mods.form_value("storyCharacters", None, form)
+        main = ["10104", "10105", "10111", "10112", "10113", "10114"]  # Argo, the girl, Levania, Fio, Hina, Yuzuki
+        # "Play the story as" alone: every main character, and no other.
+        self.assertEqual(value({"storyCharacter": "24003"}), {k: 24003 for k in main})
+        self.assertEqual(android_mods.form_value("storyCharacter", "24003", {}), 24003)
+        self.assertEqual(android_mods.form_value("storyCharacter", "", {}), 0)
+        self.assertEqual(value({"storyCharacter": "-4001001", "storyCharacters.-4004001": "24003", "storyCharacters.-4002001": ""}),
+                         {"-4004001": 24003, **{k: -4001001 for k in main}})
+        # One of them another costume, one kept as the story has them, and one of the other characters changed.
+        form = {"storyCharacter": "24003", "storyCharacters.10114": "25005", "storyCharacters.10112": "original",
+                "storyCharacters.10113": "", "storyCharacters.10100": "24004", "storyCharacters.10115": ""}
+        want = {k: 24003 for k in main if k != "10112"} | {"10114": 25005, "10100": 24004}
+        self.assertEqual(value(form), dict(sorted(want.items())))
+        # Without it, only what is chosen for a character; as Hina's own costume, Hina stays herself.
+        self.assertEqual(value({"storyCharacters.10113": "24003", "storyCharacters.10114": "", "staminaFree": "on"}), {"10113": 24003})
+        self.assertEqual(value({"staminaFree": "on"}), {})
+        self.assertEqual(value({"storyCharacter": "10113"}), {k: 10113 for k in main if k != "10113"})
+        # The page shows the saved setting as it was chosen.
+        import android_story_characters as story
+        shown = story.picked({"storyCharacter": 24003, "storyCharacters": value(form)})
+        self.assertEqual((shown[10113], shown[10114], shown[10112], shown[10100], shown[10115]), ("", 25005, "original", 24004, ""))
+        self.assertEqual(set(story.picked({}).values()), {""})
+
     def test_keys_match_the_server(self):
         server = (root / "overlays/server/internal/mods/mods.go").read_text()
         for key in android_mods.KEYS:
@@ -124,8 +182,8 @@ class Page(unittest.TestCase):
     def test_the_page_renders_every_mod_and_credits_the_comfort_mod(self):
         html = self.render()
         for _, mods in android_mods.GROUPS:
-            for key, _kind, title, *_ in mods:
-                self.assertIn(f'name="{key}"', html)
+            for key, kind, title, *_ in mods:
+                self.assertIn(f'name="{key}.10113"' if kind == "story" else f'name="{key}"', html)
                 self.assertIn(bunker_text.t(title), html)
         self.assertIn("NavHobbyDev", html)
         self.assertIn(android_mods.COMFORT_MOD, html)
@@ -137,7 +195,60 @@ class Page(unittest.TestCase):
         self.assertIn(f'Most mods come from the <a href="{android_mods.COMFORT_MOD}">Lunar Tear Comfort Mod</a> by NavHobbyDev.', comfort)
         self.assertNotIn('<p class="credit" data-side>Most mods', html)
 
-    def render(self, settings=None, paused=False):
+    MAIN = [{"id": 10113, "name": "Hina (Dedicated Pupil)"}, {"id": 10114, "name": "Yuzuki (Devoted Student)"}]
+    OTHERS = [{"id": 10100, "name": "Rion (Sickly Exile)"}]
+    COSTUMES = [("2B", [{"id": 24003, "name": "Praying Battler"}]), ("Hina", [{"id": 10113, "name": "Dedicated Pupil"}])]
+
+    def test_story_characters_one_choice_and_one_for_each(self):
+        import android_story_characters as story
+        html = self.render({"storyCharacter": 24003, "storyCharacters": {"10113": 24003}})  # Yuzuki kept as he is
+        # Each choice is a hidden field the form saves, and a button (the field's label is its label) that
+        # opens the chooser. The looks to choose from are the chooser's, by character.
+        self.assertIn('<input type="hidden" name="storyCharacter" value="24003">', html)
+        self.assertIn('<label for="storyCharacter">Play the story as', html)
+        self.assertIn('<button type="button" class="story-pick" id="storyCharacter" data-kind="all" data-who="Play the story as"></button>', html)
+        self.assertIn('<details class="story-each" open>', html)  # a character has its own choice: shown
+        each = html[html.index('<details class="story-each"'):]
+        each = each[:each.index("</details>")]
+        self.assertIn("<summary>Choose for each character</summary>", each)
+        self.assertIn('<input type="hidden" name="storyCharacters.10113" value="">', each)  # Hina: as everyone
+        self.assertIn('<label for="storyCharacters.10113">Hina (Dedicated Pupil)</label>', each)
+        self.assertIn('id="storyCharacters.10113" data-kind="main" data-who="Hina" data-self="10113"></button>', each)
+        self.assertIn('<input type="hidden" name="storyCharacters.10114" value="original">', each)  # Yuzuki: kept
+        # The other story characters, and Mama, Papa and Carrier: as they are unless one is chosen.
+        self.assertIn("Other story characters", each)
+        self.assertIn('<input type="hidden" name="storyCharacters.10100" value="">', each)
+        self.assertIn('id="storyCharacters.10100" data-kind="others"', each)
+        self.assertLess(each.index("Other story characters"), each.rindex("Mama, Papa and Carrier"))
+        for ident, name in ((-4001001, "Mama"), (-4004001, "Papa"), (-4002001, "Carrier")):
+            self.assertIn(f'<input type="hidden" name="storyCharacters.{ident}" value="">', each)
+            self.assertIn(f'id="storyCharacters.{ident}" data-kind="side" data-who="{name}" data-self="{ident}"></button>', each)
+        # In a row the label is the last but one, which the page's side-by-side layout goes by (automata.css).
+        import re
+        for row in re.findall(r'<div class="setting">(.*?)</div>', each, flags=re.S):
+            self.assertRegex(row.strip(), r'^<input type="hidden"[^>]*>\s*<label[^>]*>[^<]*</label>\s*<button[^>]*></button>$')
+        self.assertIn('<div id="story-chooser" class="story-chooser" hidden>', html)
+        self.assertIn('{"items": [{"id": 24003, "img": "/decks/portrait/24003.png", "name": "Praying Battler"}], "name": "2B"}', html)
+        # Reset: one press, saved at once, and only the story characters change.
+        self.assertIn('<button type="submit" class="secondary" formaction="/mods/story/reset" formnovalidate>Reset story characters</button>', html)
+        cleared = android_mods.without_story_characters({**android_mods.OFF, "staminaFree": True, "storyCharacter": 24003,
+                                                         "storyCharacters": {"10113": 24003, "10100": 24004}})
+        self.assertEqual(cleared, {**android_mods.OFF, "staminaFree": True})
+        self.assertIn("/mods/story/reset", [r.path for r in android_mods.router.routes])
+        # With no choice of its own the section is folded.
+        self.assertIn('<details class="story-each">', self.render({"storyCharacter": 24003, "storyCharacters": {str(c): 24003 for c in story.MAIN}}))
+        self.assertIn('<details class="story-each">', self.render())
+        # A costume choice is neither a comfort mod nor a challenge to the live bonus line.
+        self.assertIn('el.name.startsWith("storyCharacter")', html)
+        # Before the game's names were read there is nothing to choose from, and the page says why.
+        empty = self.render(main=[], costumes=[], others=[])
+        self.assertNotIn('name="storyCharacters.', empty)
+        self.assertNotIn('<select name="storyCharacter"', empty)
+        self.assertNotIn("/mods/story/reset", empty)
+        self.assertIn("Start the game once first, so the costume list can load.", empty)
+
+    def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS):
+        import android_story_characters as story
         from jinja2 import Environment, FileSystemLoader
         env = Environment(loader=FileSystemLoader(str(root / "overlays/python/web/templates")), autoescape=True)  # as the app
         import bunker_text
@@ -146,6 +257,9 @@ class Page(unittest.TestCase):
         return env.get_template("mods.html").render(active="mods", settings=settings, groups=android_mods.GROUPS,
             presets=android_mods.PRESETS, current=android_mods.preset_of(settings), max_multiplier=10,
             hard_enemies=android_mods.HARD_ENEMIES, source=android_mods.COMFORT_MOD, message="", error="",
+            story_main=main, story_others=others, story_side=story.side() if main else [],
+            story_groups=[{"name": name, "items": [{**c, "img": f"/decks/portrait/{c['id']}.png"} for c in looks]} for name, looks in costumes],
+            story_picked=story.picked(settings), story_keep=story.KEEP,
             **android_mods.bonus_view(settings, paused))
 
     def test_page_groups_render_and_fold(self):
@@ -181,6 +295,13 @@ class Page(unittest.TestCase):
                              "Saved. Challenges are on. NEXT")
             self.assertEqual(android_mods.saved_message("Saved.", True, {**android_mods.OFF}),
                              "Saved. Challenges are off. NEXT")
+            self.assertEqual(android_mods.saved_message("Saved.", True, {**android_mods.OFF, "storyCharacters": {"10113": 24003}}),
+                             "Saved. The story now uses the characters you picked. NEXT")
+            self.assertEqual(android_mods.saved_message("Saved.", True, {**android_mods.OFF}, had_story=True),
+                             "Saved. The story is back to its own characters. NEXT")
+            self.assertEqual(android_mods.saved_message("Saved.", True, {**android_mods.OFF, "slowSkills": True,
+                                                                         "storyCharacters": {"10113": 24003}}),
+                             "Saved. Challenges are on. NEXT")
 
     def test_saving_keeps_pod_programs_answering(self):
         # A challenge change rewrites the game data for seconds: that runs
@@ -207,6 +328,30 @@ class Page(unittest.TestCase):
             asyncio.run(android_mods.save(Request({})))
             asyncio.run(android_mods.preset(Request({"name": "original"})))
         self.assertEqual(ran, ["off it", "off it"])
+
+    def test_reset_puts_the_story_characters_back_and_keeps_the_other_mods(self):
+        import asyncio
+        from urllib.parse import parse_qs, urlparse
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mods.json"
+            android_mods.write_settings({"staminaFree": True, "rewardMultiplier": 3, "storyCharacter": 24003,
+                                         "storyCharacters": {"10113": 24003, "10100": 24004}}, path)
+            saved = []
+
+            def save_settings(settings):  # as the page's: writes the file; the game data is not this test's business
+                saved.append(settings)
+                android_mods.write_settings(settings, path)
+                return True
+            with unittest.mock.patch.object(android_mods, "save_settings", save_settings), \
+                    unittest.mock.patch.object(android_mods, "mods_path", lambda: path), \
+                    unittest.mock.patch.object(android_runtime, "next_step", lambda: "NEXT"):
+                response = asyncio.run(android_mods.reset_story_characters())
+            after = android_mods.read_settings(path)
+            self.assertEqual((after["storyCharacter"], after["storyCharacters"]), (0, {}))
+            self.assertEqual((after["staminaFree"], after["rewardMultiplier"]), (True, 3))
+            self.assertEqual(len(saved), 1)
+            message = parse_qs(urlparse(response.headers["location"]).query)["message"][0]
+            self.assertEqual(message, "Saved. The story is back to its own characters. NEXT")
 
     def test_changing_mods_leaves_the_game_running(self):
         # The server reads mods.json as each mod is used: nothing to restart.

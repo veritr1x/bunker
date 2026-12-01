@@ -42,8 +42,9 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to
     ×10. Items & shops: stamina items and premium tickets that arrive as gold and gems, unlimited
     restocking shop items, Lost Items that give gems. Summons: no duplicate ★4, summon medals
-    traded for gems. World: friends from the story. Challenges: hard enemies, weakness only and
-    slow skills, for a reward bonus up to ×10. "Comfort" turns on the Comfort Mod's set and
+    traded for gems. World: friends from the story, and story characters, which lets you walk
+    the main story and the Cage as any costume in place of a protagonist. Challenges: hard
+    enemies, weakness only and slow skills, for a reward bonus up to ×10. "Comfort" turns on the Comfort Mod's set and
     "Everything" every mod but the challenges. Most of the Comfort set comes from the
     [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
 

@@ -1,0 +1,680 @@
+package translation
+
+import (
+	"bytes"
+	"crypto/md5"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/crc32"
+	"log"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"lunar-tear/server/mobile/unityasset"
+)
+
+// Field motions for the Story characters mod (Pod Programs > Mods > World).
+//
+// On the story's maps and in the Cage a 3D model moves with its own family's
+// controller, 3d)motion)<family>)tw01_<family>_ac)tw01_<family>_ac: the idle,
+// walk, run, turn, jump and climb states and the clips they play. Characters
+// the story never walks (2B, 9S, A2 and other guests) have only the empty
+// template there, so their model stands in a T-pose. The body bones of every
+// character share their names, so another family's clips move them: a family
+// without field motions is given the controller of the protagonist it stands
+// in for, under its own name, and that controller's clips as dependencies.
+//
+// The built bundle is the donor's with the bundle's own record renamed (the
+// game loads the controller by the path the record lists; with the donor's it
+// waits forever) and its file named as the family's own (two loaded bundles
+// may not share a file name, and the donor's is loaded too when the donor
+// walks in the same scene). Nothing else changes.
+
+// Motion asks for Family's field-motion controller to be Donor's ("ch001",
+// "ch020"). Model and DonorModel are the two models ("ch001003", "ch004001"),
+// by whose hip heights the motions are scaled (motionclips.go); without them
+// the donor's clips are played as they are.
+//
+// A want is for both of a donor's uses unless it says otherwise: the family's
+// controller (how it stands, walks and runs: NoScenes asks for this alone),
+// and the story's scenes that play the donor's clips, which are served with
+// copies at the model's size (NoController asks for this alone: the family
+// walks like someone else, or with motions of its own).
+type Motion struct {
+	Family, Donor, Model, DonorModel string
+	NoController, NoScenes           bool
+}
+
+// Motions are the built controllers: their list entries by object id (the
+// family's own controller's, whose bytes they replace) and each one's
+// dependencies, the donor's (entry numbers of list.bin).
+type Motions struct {
+	ID    string   `json:"id"`    // names the bundles built: the same ones, the same list
+	Key   string   `json:"key"`   // names what they were built from and for
+	Added [][]byte `json:"added"` // the scaled clips' entries, added to the list (whole entries)
+
+	Entries map[string]Entry    `json:"entries"`
+	Deps    map[string][]uint64 `json:"deps"`
+}
+
+const (
+	motionVersion    = "7"
+	motionMark       = "+motions:"
+	assetBundleClass = 142
+	entryDependency  = 8
+	fieldClipMark    = ")anim_tw_" // a field-motion clip: 3d)motion)<family>)general)anim_tw_<family>_<move>
+)
+
+func motionPath(family string) string {
+	return "3d)motion)" + family + ")tw01_" + family + "_ac)tw01_" + family + "_ac"
+}
+
+// rewriteObjects passes the objects of class through edit and lays every
+// object out again (as rewriteTextAssets does). It reports how many changed.
+func rewriteObjects(sf []byte, class int32, edit func(body []byte, order binary.ByteOrder) ([]byte, error)) ([]byte, int, error) {
+	dataOffset, order, objects, err := objectTable(sf)
+	if err != nil {
+		return nil, 0, err
+	}
+	sort.Slice(objects, func(i, j int) bool { return objects[i].start < objects[j].start })
+	out := bytes.Clone(sf[:dataOffset])
+	changed := 0
+	for _, o := range objects {
+		body := sf[dataOffset+o.start : dataOffset+o.start+o.size]
+		if o.classID == class {
+			if body, err = edit(body, order); err != nil {
+				return nil, 0, err
+			}
+			changed++
+		}
+		for (len(out)-dataOffset)%8 != 0 {
+			out = append(out, 0)
+		}
+		order.PutUint32(out[o.at:], uint32(len(out)-dataOffset))
+		order.PutUint32(out[o.at+4:], uint32(len(body)))
+		out = append(out, body...)
+	}
+	binary.BigEndian.PutUint32(out[4:], uint32(len(out)))
+	return out, changed, nil
+}
+
+func putString(b *bytes.Buffer, order binary.ByteOrder, s string) {
+	binary.Write(b, order, uint32(len(s)))
+	b.WriteString(s)
+	b.Write(make([]byte, (4-b.Len()%4)%4))
+}
+
+// renameAssetBundle renames an AssetBundle object: its name, the paths its
+// container lists and its bundle name each go through rename; the rest is kept.
+//
+//	string m_Name
+//	PPtr m_PreloadTable[]           (12 bytes each)
+//	pair m_Container[]              (string path, int preloadIndex, int preloadSize, PPtr asset)
+//	AssetInfo m_MainAsset           (20 bytes)
+//	uint m_RuntimeCompatibility
+//	string m_AssetBundleName
+//	…
+func renameAssetBundle(body []byte, order binary.ByteOrder, rename func(string) string) ([]byte, error) {
+	r := &byteReader{b: body}
+	str := func() string {
+		s := string(r.take(int(r.u32(order))))
+		r.align(4)
+		return s
+	}
+	var out bytes.Buffer
+	putString(&out, order, rename(str()))
+	preload := r.count(order, 12)
+	binary.Write(&out, order, uint32(preload))
+	out.Write(r.take(preload * 12))
+	paths := r.count(order, 24)
+	binary.Write(&out, order, uint32(paths))
+	for i := 0; i < paths && r.err == nil; i++ {
+		putString(&out, order, rename(str()))
+		out.Write(r.take(20))
+	}
+	out.Write(r.take(20 + 4))
+	putString(&out, order, rename(str()))
+	if r.err != nil || r.p > len(body) {
+		return nil, errors.New("unreadable AssetBundle object")
+	}
+	out.Write(body[r.p:])
+	return out.Bytes(), nil
+}
+
+// buildMotion is the donor's controller bundle (rawDonor, masked as
+// donorPath) as family's: masked as path, its file named as rawOwn's (the
+// family's own controller bundle). crc is list.bin's.
+// files names the clips' files the controller is to play instead of the
+// donor's: (the donor's file, the family's copy).
+func buildMotion(rawDonor, rawOwn []byte, donorPath, path, donor, family string, files [][2]string) (out []byte, crc uint32, err error) {
+	read := func(raw []byte, name string) (*nodeBundle, error) {
+		plain, err := unityasset.Unmask(raw, name)
+		if err != nil {
+			return nil, err
+		}
+		b, err := readNodes(plain)
+		if err == nil && len(b.nodes) != 1 {
+			err = fmt.Errorf("bundle has %d files, want 1", len(b.nodes))
+		}
+		return b, err
+	}
+	b, err := read(rawDonor, donorPath)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%s: %w", donorPath, err)
+	}
+	own, err := read(rawOwn, path)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%s: %w", path, err)
+	}
+	renamed := false
+	data, n, err := rewriteObjects(b.nodes[0].data, assetBundleClass, func(body []byte, order binary.ByteOrder) ([]byte, error) {
+		return renameAssetBundle(body, order, func(s string) string {
+			to := strings.ReplaceAll(s, donor, family)
+			renamed = renamed || to != s
+			return to
+		})
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("%s: %w", donorPath, err)
+	}
+	if n != 1 || !renamed {
+		return nil, 0, fmt.Errorf("%s: %d bundle records, none named for %s", donorPath, n, donor)
+	}
+	for _, f := range files {
+		if len(f[0]) != len(f[1]) || !bytes.Contains(data, []byte(f[0])) {
+			return nil, 0, fmt.Errorf("%s does not play the clip file %s", donorPath, f[0])
+		}
+		data = bytes.ReplaceAll(data, []byte(f[0]), []byte(f[1]))
+	}
+	b.nodes[0].data, b.nodes[0].name = data, own.nodes[0].name
+	bundle, err := writeNodes(b)
+	if err != nil {
+		return nil, 0, err
+	}
+	marker := rawOwn[0]
+	if marker != 0x31 && marker != 0x32 {
+		marker = 0x32
+	}
+	return Mask(bundle, path, marker), crc32.ChecksumIEEE(data), nil
+}
+
+type listedMotion struct {
+	objectID string
+	deps     []uint64
+}
+
+// listedMotions reads the controllers' entries from list.bin (by path) and
+// whether each has field-motion clips among its dependencies.
+func listedMotions(list []byte, paths map[string]bool) (found map[string]listedMotion, moves map[string]bool, err error) {
+	found, moves = map[string]listedMotion{}, map[string]bool{}
+	owner := map[uint64][]string{} // dependency's entry number -> the controllers that name it
+	err = walkFields(list, func(f protoField) bool {
+		if f.number != listBundleField || f.wire != 2 {
+			return true
+		}
+		e, ok := parseEntry(f.bytes)
+		if !ok || !paths[e.Path] {
+			return true
+		}
+		m := listedMotion{objectID: e.ObjectID}
+		walkFields(f.bytes, func(g protoField) bool {
+			if g.number == entryDependency && g.wire == 0 {
+				m.deps = append(m.deps, g.varint)
+				owner[g.varint] = append(owner[g.varint], e.Path)
+			}
+			return true
+		})
+		found[e.Path] = m
+		return true
+	})
+	if err != nil || len(owner) == 0 {
+		return found, moves, err
+	}
+	err = walkFields(list, func(f protoField) bool {
+		if f.number != listBundleField || f.wire != 2 {
+			return true
+		}
+		var number uint64
+		var path []byte
+		walkFields(f.bytes, func(g protoField) bool {
+			switch {
+			case g.number == entryNumber && g.wire == 0:
+				number = g.varint
+			case g.number == entryPath && g.wire == 2:
+				path = g.bytes
+				return false
+			}
+			return true
+		})
+		if owners := owner[number]; owners != nil && bytes.Contains(path, []byte(fieldClipMark)) {
+			for _, o := range owners {
+				moves[o] = true
+			}
+		}
+		return true
+	})
+	return found, moves, err
+}
+
+// hipRatio is how much higher w's model keeps its hips than the donor's (1 when
+// either cannot be read), and the model's helper bones.
+func hipRatio(assets string, w Motion) (float64, map[uint32]bool) {
+	if w.Model == "" || w.DonorModel == "" {
+		return 1, nil
+	}
+	read := func(model string) (float64, map[uint32]bool, error) {
+		raw, err := os.ReadFile(bannerBundlePath(assets, skeletonPath(model)))
+		if err != nil {
+			return 0, nil, err
+		}
+		return skeleton(raw, skeletonPath(model))
+	}
+	own, helpers, err := read(w.Model)
+	if err != nil {
+		log.Printf("[Motions] %s: %v (motions keep %s's size)", w.Model, err, w.Donor)
+		return 1, nil
+	}
+	height := func(model string) (float64, error) { h, _, err := read(model); return h, err }
+	donor, err := height(w.DonorModel)
+	if err != nil {
+		log.Printf("[Motions] %s: %v (motions keep %s's size)", w.DonorModel, err, w.Donor)
+		return 1, helpers
+	}
+	if r := own / donor; r > 0.25 && r < 4 {
+		return r, helpers
+	}
+	return 1, helpers
+}
+
+// scaledClipPath names family's copy of a donor's clip; the same path when it is not the donor's field clip.
+func scaledClipPath(path, donor, family string) string {
+	from, to := ")motion)"+donor+")general)anim_tw_"+donor+"_", ")motion)"+family+")general)anim_tw_"+family+"_from_"+donor+"_"
+	return strings.Replace(path, from, to, 1)
+}
+
+type listedClip struct {
+	path  string
+	entry []byte
+}
+
+// clipList is what adding clips to the list needs: every field clip's entry
+// by number, the object ids in use and the highest number.
+type clipList struct {
+	byNumber map[uint64]listedClip
+	ids      map[string]bool
+	top      uint64
+	players  []clipPlayer // the bundles that depend on a field clip, in the list's order
+}
+
+type clipPlayer struct {
+	objectID, path string
+	deps           []uint64
+}
+
+// clipNumber is the list number of an added clip: its own for good. The game
+// knows an entry by its number, and kept asking for the object a number had
+// in an earlier list when a later build gave the number to another clip
+// ("Failed to download data", 2026-12-01). So a number comes from the clip's
+// path and bytes, far above the game files' own numbers and the banners'.
+func clipNumber(e Entry, used map[uint64]bool) uint64 {
+	sum := sha256.Sum256([]byte(e.Path + ":" + e.MD5))
+	n := uint64(1)<<30 | uint64(binary.BigEndian.Uint32(sum[:4]))&(1<<30-1)
+	for used[n] {
+		n++
+	}
+	used[n] = true
+	return n
+}
+
+func readClipList(list []byte) (*clipList, error) {
+	c := &clipList{byNumber: map[uint64]listedClip{}, ids: map[string]bool{}}
+	var withDeps []clipPlayer
+	err := walkFields(list, func(f protoField) bool {
+		if f.number != listBundleField || f.wire != 2 {
+			return true
+		}
+		var number uint64
+		var path string
+		var p clipPlayer
+		walkFields(f.bytes, func(g protoField) bool {
+			switch {
+			case g.number == entryNumber && g.wire == 0:
+				number = g.varint
+				c.top = max(c.top, number)
+			case g.number == entryPath && g.wire == 2:
+				path = string(g.bytes)
+			case g.number == entryDependency && g.wire == 0:
+				p.deps = append(p.deps, g.varint)
+			case g.number == entryObjectID && g.wire == 2:
+				p.objectID = string(g.bytes)
+				c.ids[p.objectID] = true
+			}
+			return true
+		})
+		if p.path = path; len(p.deps) > 0 {
+			withDeps = append(withDeps, p)
+		}
+		if strings.Contains(path, fieldClipMark) {
+			c.byNumber[number] = listedClip{path, f.bytes}
+		}
+		return true
+	})
+	for _, p := range withDeps {
+		for _, d := range p.deps {
+			if _, clip := c.byNumber[d]; clip {
+				c.players = append(c.players, p)
+				break
+			}
+		}
+	}
+	return c, err
+}
+
+// wantedMotions is wants without repeats (a family's first donor stays), sorted.
+func wantedMotions(wants []Motion) []Motion {
+	seen, out := map[string]bool{}, []Motion(nil)
+	for _, w := range wants {
+		if w.Family == "" || w.Donor == "" || w.Family == w.Donor || w.NoController || seen[w.Family] {
+			continue
+		}
+		seen[w.Family] = true
+		out = append(out, w)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Family < out[j].Family })
+	return out
+}
+
+// motionPairs is every (family, donor) of wants once, sorted: each replaced
+// protagonist's motions are scaled for the model that stands in for it, also
+// when another protagonist's controller is the one the family moves with.
+func motionPairs(wants []Motion) []Motion {
+	at, out := map[[2]string]int{}, []Motion(nil)
+	for _, w := range wants {
+		k := [2]string{w.Family, w.Donor}
+		if w.Family == "" || w.Donor == "" || w.Family == w.Donor {
+			continue
+		}
+		if i, seen := at[k]; seen { // asked for twice: for everything either asks for
+			out[i].NoController = out[i].NoController && w.NoController
+			out[i].NoScenes = out[i].NoScenes && w.NoScenes
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, w)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Family < out[j].Family || out[i].Family == out[j].Family && out[i].Donor < out[j].Donor
+	})
+	return out
+}
+
+func donorClipPrefix(donor string) string {
+	return "3d)motion)" + donor + ")general)anim_tw_" + donor + "_"
+}
+
+// buildMotions builds what wants asks for into dir and returns it; nil when
+// nothing is needed. A build already on disk is used as it is.
+//
+//   - A family without field motions gets its first donor's controller.
+//   - Where the model's hips rest at another height than the donor's, the
+//     donor's clips are copied at the model's size (motionclips.go), and every
+//     bundle that plays them (the controller, the story's scenes) is served
+//     with the copies in their place. A family with field motions of its own
+//     keeps its controller: only the story's scenes change for it.
+//
+// Bundles are kept by their md5 and never removed, not even with the mod off.
+// The game's download cache links to these files and the game remembers which
+// md5 it holds for an object: when a later list names that md5 again (the mod
+// turned back on, a choice changed back) the game downloads nothing and loads
+// its cached copy. With the file gone it waited for it forever, at "Loading…
+// 25%" (2026-12-01).
+func buildMotions(assets, listPath, listMD5, dir string, wants []Motion) (*Motions, error) {
+	pairs := motionPairs(wants)
+	if len(pairs) == 0 {
+		return nil, nil
+	}
+	key := motionVersion + ":" + listMD5
+	paths := map[string]bool{}
+	ratios := map[[2]string]float64{}
+	helpers := map[string]map[uint32]bool{}
+	byDonor := map[string]Motion{}
+	for _, w := range pairs {
+		r, loose := hipRatio(assets, w)
+		if math.Abs(r-1) < minHipScale {
+			r = 1
+		}
+		if helpers[w.Family] == nil {
+			helpers[w.Family] = loose // a family's models share their skeleton's bones
+		}
+		ratios[[2]string{w.Family, w.Donor}] = r
+		if _, taken := byDonor[w.Donor]; !taken && !w.NoScenes {
+			byDonor[w.Donor] = w // whose model the scenes with this donor's clips now show
+		}
+		key += fmt.Sprintf(":%s=%s*%.4f/%v/%v", w.Family, w.Donor, r, w.NoController, w.NoScenes)
+		paths[motionPath(w.Family)], paths[motionPath(w.Donor)] = true, true
+	}
+	file := func(e Entry) string { return filepath.Join(dir, e.MD5+".assetbundle") }
+	if data, err := os.ReadFile(filepath.Join(dir, "motions.json")); err == nil {
+		var m Motions
+		if json.Unmarshal(data, &m) == nil && m.Key == key && m.ID != "" {
+			complete := true
+			for _, e := range m.Entries {
+				if _, err := os.Stat(file(e)); err != nil {
+					complete = false
+				}
+			}
+			if complete {
+				return &m, nil
+			}
+		}
+	}
+	list, err := os.ReadFile(listPath)
+	if err != nil {
+		return nil, err
+	}
+	listed, moves, err := listedMotions(list, paths)
+	if err != nil {
+		return nil, err
+	}
+	clips, err := readClipList(list)
+	if err != nil {
+		return nil, err
+	}
+	m := &Motions{Key: key, Entries: map[string]Entry{}, Deps: map[string][]uint64{}}
+	built := sha256.New()
+	save := func(e Entry, out []byte) error {
+		if _, err := os.Stat(file(e)); err == nil {
+			return nil // the same bytes as an earlier build's: the file stays where it is
+		}
+		return writeFileAtomic(file(e), out, 0644)
+	}
+	entryOf := func(id, path string, out []byte, crc uint32) Entry {
+		digest := md5.Sum(out)
+		return Entry{ObjectID: id, Path: path, Size: uint64(len(out)), CRC: crc, MD5: hex.EncodeToString(digest[:])}
+	}
+
+	// The copies of the donors' clips, made as they are asked for.
+	type clipCopy struct {
+		number uint64
+		files  [2]string // the donor's file, the copy's
+		ok     bool
+	}
+	type copyKey struct {
+		number uint64
+		family string
+	}
+	copies := map[copyKey]clipCopy{}
+	numbers := map[uint64]bool{}
+	// copyOf is the copy of a donor's clip for family; for "", for the family the story's scenes now show.
+	copyOf := func(number uint64, family string) (clipCopy, error) {
+		t, ok := clips.byNumber[number]
+		if !ok {
+			return clipCopy{}, nil
+		}
+		var w Motion
+		for _, pair := range pairs {
+			if strings.HasPrefix(t.path, donorClipPrefix(pair.Donor)) && (pair.Family == family || family == "" && byDonor[pair.Donor].Family == pair.Family && !pair.NoScenes) {
+				w = pair
+			}
+		}
+		key := copyKey{number, w.Family}
+		if c, done := copies[key]; done {
+			return c, nil
+		}
+		copies[key] = clipCopy{}
+		ratio := ratios[[2]string{w.Family, w.Donor}]
+		to := scaledClipPath(t.path, w.Donor, w.Family)
+		if w.Family == "" || ratio == 0 || to == t.path {
+			return clipCopy{}, nil
+		}
+		raw, err := os.ReadFile(bannerBundlePath(assets, t.path))
+		if err != nil {
+			log.Printf("[Motions] %s: %v (played at %s's size)", t.path, err, w.Donor)
+			return clipCopy{}, nil
+		}
+		// A scene pair's clips are all copied: the game data names the stand-in's gestures by the copies' names.
+		scaled, crc, oldFile, newFile, err := buildScaledClip(raw, t.path, to, float32(ratio), helpers[w.Family], !w.NoScenes)
+		if err != nil {
+			if !errors.Is(err, errNoHips) {
+				log.Printf("[Motions] %s: %v (played at %s's size)", t.path, err, w.Donor)
+			}
+			return clipCopy{}, nil
+		}
+		e := entryOf(objectID(scaled, clips.ids), to, scaled, crc)
+		if err := save(e, scaled); err != nil {
+			return clipCopy{}, err
+		}
+		c := clipCopy{number: clipNumber(e, numbers), files: [2]string{oldFile, newFile}, ok: true}
+		copies[key] = c
+		m.Entries[e.ObjectID] = e
+		m.Added = append(m.Added, newEntry(t.entry, e, c.number))
+		fmt.Fprintf(built, "%s:%s;", e.Path, e.MD5)
+		return c, nil
+	}
+	// withCopies is deps with the clips that have copies replaced by them, and those clips' files.
+	withCopies := func(deps []uint64, family string) ([]uint64, [][2]string, error) {
+		out, files := append([]uint64(nil), deps...), [][2]string(nil)
+		for i, number := range deps {
+			c, err := copyOf(number, family)
+			if err != nil {
+				return nil, nil, err
+			}
+			if c.ok {
+				out[i] = c.number
+				files = append(files, c.files)
+			}
+		}
+		return out, files, nil
+	}
+
+	for _, w := range wantedMotions(wants) { // a family's controller: its first donor's
+		path, donorPath := motionPath(w.Family), motionPath(w.Donor)
+		own, ok := listed[path]
+		donor, donorOK := listed[donorPath]
+		switch {
+		case !ok || !donorOK:
+			log.Printf("[Motions] %s from %s: not in the game files", w.Family, w.Donor)
+			continue
+		case moves[path]:
+			continue // it walks with its own
+		case !moves[donorPath]:
+			log.Printf("[Motions] %s from %s: %s has no field motions either", w.Family, w.Donor, w.Donor)
+			continue
+		}
+		rawDonor, err := os.ReadFile(bannerBundlePath(assets, donorPath))
+		if err != nil {
+			log.Printf("[Motions] %s: %v", w.Family, err)
+			continue
+		}
+		rawOwn, err := os.ReadFile(bannerBundlePath(assets, path))
+		if err != nil {
+			log.Printf("[Motions] %s: %v", w.Family, err)
+			continue
+		}
+		deps, files, err := withCopies(donor.deps, w.Family)
+		if err != nil {
+			return nil, err
+		}
+		out, crc, err := buildMotion(rawDonor, rawOwn, donorPath, path, w.Donor, w.Family, files)
+		if err != nil {
+			log.Printf("[Motions] %s from %s: %v", w.Family, w.Donor, err)
+			continue
+		}
+		e := entryOf(own.objectID, path, out, crc)
+		if err := save(e, out); err != nil {
+			return nil, err
+		}
+		m.Entries[e.ObjectID], m.Deps[e.ObjectID] = e, deps
+		fmt.Fprintf(built, "%s:%s:%v;", e.ObjectID, e.MD5, deps) // in the wants' order, which is sorted
+		log.Printf("[Motions] %s moves with %s's field motions (%d clips at ×%.3f)", w.Family, w.Donor, len(files), ratios[[2]string{w.Family, w.Donor}])
+	}
+
+	{ // the scenes that play a donor's clips: the same scenes, with the copies
+		// Every clip of a replaced protagonist has its copy, played by a scene or not: Pod Programs gives the
+		// stand-in the protagonist's gestures under the copies' names (android_story_characters.py), and the
+		// game waits forever for a clip the list lacks.
+		all := make([]uint64, 0, len(clips.byNumber))
+		for number := range clips.byNumber {
+			all = append(all, number)
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i] < all[j] })
+		for _, number := range all {
+			if _, err := copyOf(number, ""); err != nil {
+				return nil, err
+			}
+		}
+		scenes := 0
+		for _, ref := range clips.players {
+			if paths[ref.path] {
+				continue // a controller: a family's own, or built above
+			}
+			deps, files, err := withCopies(ref.deps, "")
+			if err != nil {
+				return nil, err
+			}
+			if len(files) == 0 {
+				continue
+			}
+			raw, err := os.ReadFile(bannerBundlePath(assets, ref.path))
+			if err != nil {
+				log.Printf("[Motions] %s: %v (played at the story's own size)", ref.path, err)
+				continue
+			}
+			out, crc, err := withClipFiles(raw, ref.path, files)
+			if errors.Is(err, errNoClipFiles) {
+				continue
+			}
+			if err != nil {
+				log.Printf("[Motions] %s: %v (played at the story's own size)", ref.path, err)
+				continue
+			}
+			e := entryOf(ref.objectID, ref.path, out, crc)
+			if err := save(e, out); err != nil {
+				return nil, err
+			}
+			m.Entries[e.ObjectID], m.Deps[e.ObjectID] = e, deps
+			fmt.Fprintf(built, "%s:%s:%v;", e.ObjectID, e.MD5, deps)
+			scenes++
+		}
+		log.Printf("[Motions] %d clips at the models' own size, in %d scenes", len(m.Added), scenes)
+	}
+	if len(m.Entries) == 0 {
+		return nil, nil
+	}
+	m.ID = hex.EncodeToString(built.Sum(nil))[:16]
+	data, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeFileAtomic(filepath.Join(dir, "motions.json"), data, 0644); err != nil {
+		return nil, err
+	}
+	return m, nil
+}

@@ -16,6 +16,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -51,6 +54,15 @@ type Settings struct {
 	ExpMultiplier int32 `json:"expMultiplier"`
 	// StoryFriends: characters from the story join your friends and the Arena.
 	StoryFriends bool `json:"storyFriends"`
+	// StoryCharacters: another costume in place of a main-story protagonist,
+	// on the story's maps and in the Cage ("<protagonist's costume>": costume).
+	// Pod Programs puts the stand-ins into the game data; the server builds
+	// field motions for the costumes that have none (translation/motions.go).
+	StoryCharacters StoryCharacters `json:"storyCharacters"`
+	// StoryCharacter is the page's "Play the story as": the one costume for
+	// every main character. Pod Programs keeps it for its page; what it
+	// comes to for each character is in StoryCharacters, which is what counts.
+	StoryCharacter int32 `json:"storyCharacter"`
 
 	// Challenges change the game data (Pod Programs applies them); the server
 	// reads them for the challenge bonus.
@@ -62,6 +74,46 @@ type Settings struct {
 	WeaknessOnly bool `json:"weaknessOnly"`
 	// SlowSkills: your skills take 50% longer to come back.
 	SlowSkills bool `json:"slowSkills"`
+}
+
+// StoryCharacters is mods.json's {"<protagonist's costume>": costume} kept as
+// "protagonist=costume" pairs in id order, joined by commas (so Settings
+// stays comparable); "" is none.
+type StoryCharacters string
+
+// UnmarshalJSON reads the object; entries that are not costume ids are left
+// out, and anything but such an object is none (the other mods stay as they are).
+func (c *StoryCharacters) UnmarshalJSON(data []byte) error {
+	var raw map[string]int32
+	if err := json.Unmarshal(data, &raw); err != nil {
+		*c = ""
+		return nil
+	}
+	keys := make([]int, 0, len(raw))
+	for k, v := range raw {
+		if n, err := strconv.Atoi(k); err == nil && n != 0 && v != 0 {
+			keys = append(keys, n)
+		}
+	}
+	sort.Ints(keys)
+	pairs := make([]string, len(keys))
+	for i, k := range keys {
+		pairs[i] = fmt.Sprintf("%d=%d", k, raw[strconv.Itoa(k)])
+	}
+	*c = StoryCharacters(strings.Join(pairs, ","))
+	return nil
+}
+
+// Pairs are the replacements, in the protagonists' id order: (protagonist's costume, costume).
+func (c StoryCharacters) Pairs() [][2]int32 {
+	var out [][2]int32
+	for _, pair := range strings.Split(string(c), ",") {
+		var p, v int32
+		if n, _ := fmt.Sscanf(pair, "%d=%d", &p, &v); n == 2 {
+			out = append(out, [2]int32{p, v})
+		}
+	}
+	return out
 }
 
 // hardEnemiesBonus is each Hard enemies setting's reward bonus.

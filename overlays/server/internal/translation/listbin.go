@@ -149,6 +149,12 @@ func appendBytesField(b []byte, number int, v []byte) []byte {
 // It walks the list once without collecting its 200,000 entries: only the
 // object id of each entry is read, and only the changed ones are decoded.
 func PatchList(data []byte, revision uint64, changes map[string]Entry, added [][]byte) ([]byte, error) {
+	return patchList(data, revision, changes, nil, added)
+}
+
+// patchList is PatchList that also replaces the dependencies (entry numbers)
+// of the changed entries deps names, by object id.
+func patchList(data []byte, revision uint64, changes map[string]Entry, deps map[string][]uint64, added [][]byte) ([]byte, error) {
 	out := make([]byte, 0, len(data)+64)
 	found := map[string]bool{}
 	err := walkFields(data, func(f protoField) bool {
@@ -163,8 +169,19 @@ func PatchList(data []byte, revision uint64, changes map[string]Entry, added [][
 				break
 			}
 			var entry []byte
+			newDeps, replaceDeps := deps[string(id)]
+			putDeps := func() {
+				for _, d := range newDeps {
+					entry = appendVarintField(entry, entryDependency, d)
+				}
+				newDeps = nil
+			}
 			walkFields(f.bytes, func(g protoField) bool {
+				if replaceDeps && g.number > entryDependency {
+					putDeps() // where the entry keeps them: before its later fields
+				}
 				switch {
+				case replaceDeps && g.number == entryDependency && g.wire == 0:
 				case g.number == entrySize && g.wire == 0:
 					entry = appendVarintField(entry, entrySize, change.Size)
 				case g.number == entryCRC && g.wire == 0:
@@ -176,6 +193,7 @@ func PatchList(data []byte, revision uint64, changes map[string]Entry, added [][
 				}
 				return true
 			})
+			putDeps()
 			out = appendBytesField(out, listBundleField, entry)
 			found[change.ObjectID] = true
 			return true

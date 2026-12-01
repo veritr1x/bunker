@@ -755,7 +755,10 @@ body { padding-bottom: 64px; }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; min-height: 44px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .choice:last-of-type { border-bottom: none; }
-.choice input { width: 20px; height: 20px; min-height: 0; margin: 3px 0 0; accent-color: var(--accent); flex: none; }
+/* The box and the first line of its text share one 20px row, so the text sits level with the box's middle at
+   every text size (a 3px nudge on the box left small text riding high beside it). */
+.choice input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--accent); flex: none; }
+.choice > span { line-height: 20px; }
 .choice strong { font-size: var(--fs-body); }
 .choice .note, .choice .wk { display: block; margin-top: 2px; font-family: var(--mono); font-size: var(--fs-label); line-height: 1.5; color: var(--fg-mid); }
 .loop-meter { height: 6px; margin-top: 16px; background: var(--bg-cream-dark); position: relative; }
@@ -900,6 +903,9 @@ form.panel[aria-disabled="true"] { opacity: 0.5; }
   .page-main .setting { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 2px 14px; align-items: center; padding: 7px 0; }
   .page-main .setting label { grid-column: 1; margin: 0; font-size: var(--fs-small); }
   .page-main .setting select { grid-column: 2; grid-row: 1 / span 2; }
+  /* A row without a note under its label: the label takes both rows the field spans, so it sits level with the
+     field's middle (in the first row alone it rode at the field's top edge). */
+  .page-main .setting > label:nth-last-child(2) { grid-row: 1 / span 2; }
   .page-main .setting .note { grid-column: 1; margin: 0; font-size: var(--fs-label); }
   /* Short records: two across. */
   .page-main [data-grid2] { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

@@ -12,6 +12,53 @@
   .bonus b{font-size:var(--fs-display);letter-spacing:.06em}
   .bonus.paused b{text-decoration:line-through;opacity:.5}
   .setting .note{display:block;margin-top:4px}
+  .story-each > summary{cursor:pointer;padding:12px 0;font-weight:700}
+  .story-each .story-others{margin:14px 0 2px}
+  .story-reset{margin:10px 0 4px;align-items:center}
+  /* A story character's choice: a field like the page's other fields, with the look's picture; it opens the chooser. */
+  .story-pick{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:3px 26px 3px 4px;position:relative;background:transparent;color:var(--fg-dark);border:2px solid var(--accent);font:400 var(--fs-input)/1.3 var(--mono);letter-spacing:0;text-transform:none;text-align:left}
+  .story-pick:hover{background:transparent;transform:none}
+  .story-pick::after{content:"\203A";position:absolute;right:10px;top:50%;transform:translateY(-50%)}
+  .story-pick img{width:26px;height:26px;flex:none;object-fit:cover;object-position:top;background:var(--bg-cream-dark)}
+  .story-pick img.icon{object-fit:contain}
+  .story-pick .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .story-pick.plain{padding-left:10px}
+  /* The chooser: a screen of its own over the page. Who is chosen for, the plain choices and a filter; then the
+     characters, and a character's looks. */
+  .story-chooser{position:fixed;inset:0;z-index:20;overflow-y:auto;background:var(--bg-cream);padding:10px 16px 24px}
+  .story-chooser[hidden],.story-chooser [hidden]{display:none}
+  .story-chooser h1{margin:4px 0 10px;letter-spacing:.14em}
+  .story-chooser .panel{margin:10px 0}
+  .sc-now{margin:0}
+  .sc-stack{display:grid;gap:6px;margin-top:8px}
+  .sc-stack button{width:100%}
+  .sc-main .bracket-header{margin-top:14px}
+  .sc-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+  .sc-tiles.looks{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+  .sc-tile{display:block;min-height:0;padding:0;background:var(--panel);color:var(--fg-dark);border:1px solid var(--accent);font:400 var(--fs-label)/1.25 var(--mono);letter-spacing:0;text-transform:none;text-align:left}
+  .sc-tile:hover{background:var(--panel);transform:none}
+  .sc-tile .por{display:block;aspect-ratio:3/4;position:relative;overflow:hidden;background:var(--bg-cream-dark)}
+  .sc-tile .por img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
+  .sc-tile .por img.icon{object-fit:contain;padding:14%}
+  .sc-tile .nm{display:block;height:calc(2.5em + 9px);padding:4px 5px 5px;overflow:hidden}
+  .sc-tile .nm small{display:block;font-size:inherit;color:var(--fg-mid);white-space:nowrap}
+  .sc-tile.on{outline:2px solid var(--accent);outline-offset:1px}
+  .sc-tile.on .nm{background:var(--accent);color:var(--bg-cream)}
+  .sc-tile.on .nm small{color:var(--bg-cream)}
+  .sc-none{font-family:var(--mono);font-size:var(--fs-small);color:var(--fg-mid)}
+  @media (orientation: landscape) and (max-height: 599px) and (min-width: 560px) {
+    .page-main .setting .story-pick{grid-column:2;grid-row:1 / span 2;font-size:var(--fs-small)}
+    .story-chooser{left:148px;z-index:10;display:grid;grid-template-columns:228px minmax(0,1fr);gap:18px;align-items:start;padding:0 max(14px,var(--hole-right,0px)) 12px 16px}
+    .sc-side{position:sticky;top:0;padding-top:8px}
+    .sc-main{padding-top:8px}
+    .story-chooser h1{margin:0 0 6px;font-size:var(--fs-small)}
+    .story-chooser .panel{padding:8px 10px;margin:8px 0}
+    .sc-side .search-row{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+    .sc-side .search-row > *{margin:0}
+    .sc-side .search-row input{width:100%;min-width:0}
+    .sc-side button{width:100%}
+    .sc-main .bracket-header{margin-top:0}
+  }
 </style>
 <h1 data-side>{{ t("pods.mods.title") }}{{ info(t("pods.mods.title_info")) }}</h1>
 
@@ -51,6 +98,32 @@
         {% for n in range(1, max_multiplier + 1) %}<option value="{{ n }}"{% if settings[key] == n %} selected{% endif %}>{% if n == 1 %}{{ t("pods.mods.off_x1") }}{% else %}×{{ n }}{% endif %}</option>{% endfor %}
       </select>
     </div>
+    {% elif kind == "storyall" %}
+    <div class="setting">
+      {% if story_main %}<input type="hidden" name="{{ key }}" value="{{ settings[key] or "" }}">{% endif %}
+      <label for="{{ key }}">{{ t(title) }}{{ info(t(what)) }}</label>
+      {% if story_main %}
+      <button type="button" class="story-pick" id="{{ key }}" data-kind="all" data-who="{{ t(title) }}"></button>
+      {% else %}<span class="note">{{ t("pods.mods.story_characters_no_names") }}</span>{% endif %}
+    </div>
+    {% elif kind == "story" %}
+    {% if story_main %}
+    <details class="story-each"{% if story_picked.values()|select|list %} open{% endif %}>
+    <summary>{{ t(title) }}</summary>
+    <p class="note">{{ t(what) }}</p>
+    {% for rows, group, heading in ((story_main, "main", ""), (story_others, "others", t("pods.mods.story_characters_others")), (story_side, "side", t("pods.mods.story_characters_side"))) %}
+    {% if heading and rows %}<p class="note story-others">{{ heading }}</p>{% endif %}
+    {% for p in rows %}
+    <div class="setting">
+      <input type="hidden" name="{{ key }}.{{ p.id }}" value="{{ story_picked[p.id] }}">
+      <label for="{{ key }}.{{ p.id }}">{{ p.name }}</label>
+      <button type="button" class="story-pick" id="{{ key }}.{{ p.id }}" data-kind="{{ group }}" data-who="{{ p.name.split(" (")[0] }}" data-self="{{ p.id }}"></button>
+    </div>
+    {% endfor %}
+    {% endfor %}
+    </details>
+    <div class="actions story-reset"><button type="submit" class="secondary" formaction="/mods/story/reset" formnovalidate>{{ t("pods.mods.story_characters_reset") }}</button>{{ info(t("pods.mods.story_characters_reset_info")) }}</div>
+    {% endif %}
     {% else %}
     <label class="choice"><input type="checkbox" name="{{ key }}"{% if settings[key] %} checked{% endif %}><span><strong>{{ t(title) }}</strong>{{ info(t(what)) }}</span></label>
     {% endif %}
@@ -60,6 +133,120 @@
   {% endfor %}
   <div class="actions"><button type="submit">{{ t("common.save") }}</button></div>
 </form>
+{% if story_main %}
+<div id="story-chooser" class="story-chooser" hidden>
+  <div class="sc-side">
+    <h1 class="bracket-header" id="sc-who"></h1>
+    <div class="panel">
+      <p class="credit sc-now" id="sc-now"></p>
+      <div class="sc-stack" id="sc-plain"></div>
+    </div>
+    <div class="search-row"><label class="search-label" for="sc-filter">{{ t("pods.player.filter") }}</label><input type="text" id="sc-filter" autocomplete="off"></div>
+    <div class="sc-stack"><button type="button" class="secondary" id="sc-back">{{ t("pods.mods.story_chooser_back") }}</button></div>
+  </div>
+  <div class="sc-main">
+    <div class="actions" id="sc-crumb" hidden><button type="button" class="secondary" id="sc-all">{{ t("pods.mods.story_chooser_all") }}</button></div>
+    <h2 class="bracket-header"><span id="sc-head"></span><span class="group-stats" id="sc-count"></span></h2>
+    <div class="sc-tiles" id="sc-tiles"></div>
+    <p class="sc-none" id="sc-none" hidden>{{ t("pods.mods.story_chooser_none") }}</p>
+  </div>
+</div>
+<script>
+(() => {
+  // Story characters: each field opens the chooser; a choice goes into the field's hidden input, saved with the form.
+  const GROUPS = {{ story_groups|tojson }}, KEEP = {{ story_keep|tojson }};
+  const SAME = {{ t("pods.mods.story_characters_same")|tojson }}, ORIGINAL = {{ t("pods.mods.story_characters_original")|tojson }},
+        NOW = {{ t("pods.mods.story_chooser_now", name="{name}")|tojson }}, CHARACTERS = {{ t("pods.mods.story_chooser_characters")|tojson }};
+  const looks = {};
+  GROUPS.forEach(g => g.items.forEach(i => { looks[i.id] = {...i, who: g.name, icon: g.icon}; }));
+  const el = id => document.getElementById(id);
+  const chooser = el("story-chooser"), tiles = el("sc-tiles"), filter = el("sc-filter");
+  const input = field => field.parentNode.querySelector("input[type=hidden]");
+  const named = (value, kind) => {
+    const look = looks[value];
+    if (look) return look.who === look.name ? look.who : look.who + " \u00b7 " + look.name;
+    return value === "" && kind === "main" ? SAME : ORIGINAL;
+  };
+  const picture = (look, lazy) => {
+    const img = document.createElement("img");
+    img.alt = ""; img.src = look.img; if (lazy) img.loading = "lazy"; if (look.icon) img.className = "icon";
+    img.onerror = () => img.remove();
+    return img;
+  };
+  function show(field) {
+    const value = input(field).value, look = looks[value], name = document.createElement("span");
+    field.textContent = "";
+    field.classList.toggle("plain", !look);
+    if (look) field.append(picture(look));
+    name.className = "nm"; name.textContent = named(value, field.dataset.kind);
+    field.append(name);
+  }
+  let target = null, group = null;
+  function choose(value) {
+    input(target).value = value;
+    show(target);
+    input(target).dispatchEvent(new Event("change", {bubbles: true}));
+    history.back();
+  }
+  const tile = (look, name, note, on, act) => {
+    const b = document.createElement("button"), por = document.createElement("span"), nm = document.createElement("span");
+    b.type = "button"; b.className = "sc-tile" + (on ? " on" : "");
+    por.className = "por"; por.append(picture(look, true));
+    nm.className = "nm"; nm.textContent = name;
+    if (note) { const small = document.createElement("small"); small.textContent = note; nm.append(small); }
+    b.append(por, nm); b.onclick = act;
+    return b;
+  };
+  function draw() {
+    const q = filter.value.trim().toLowerCase(), self = target.dataset.self || "", value = input(target).value;
+    const own = g => g.items.filter(i => String(i.id) !== self);
+    const hit = (g, i) => !q || (g.name + " " + i.name).toLowerCase().includes(q);
+    tiles.textContent = "";
+    tiles.classList.toggle("looks", !!group);
+    el("sc-crumb").hidden = !group;
+    let n = 0;
+    if (group) {
+      own(group).forEach(i => { n++; tiles.append(tile({...i, icon: group.icon}, i.name, "", String(i.id) === value, () => choose(String(i.id)))); });
+      el("sc-head").textContent = group.name;
+    } else {
+      GROUPS.forEach(g => {
+        const items = own(g);
+        if (!items.length || !items.some(i => hit(g, i))) return;
+        n++;
+        const on = items.some(i => String(i.id) === value);
+        tiles.append(tile({...items[0], icon: g.icon}, g.name, items.length > 1 ? String(items.length) : "", on,
+          () => { if (items.length === 1) choose(String(items[0].id)); else { group = g; draw(); chooser.scrollTop = 0; } }));
+      });
+      el("sc-head").textContent = CHARACTERS;
+    }
+    el("sc-count").textContent = n;
+    el("sc-none").hidden = n > 0;
+  }
+  function open(field) {
+    target = field; group = null; filter.value = "";
+    el("sc-who").textContent = field.dataset.who;
+    el("sc-now").textContent = NOW.replace("{name}", named(input(field).value, field.dataset.kind));
+    const plain = el("sc-plain");
+    plain.textContent = "";
+    (field.dataset.kind === "main" ? [["", SAME], [KEEP, ORIGINAL]] : [["", ORIGINAL]]).forEach(([value, text]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "secondary"; b.textContent = text; b.onclick = () => choose(value);
+      plain.append(b);
+    });
+    draw();
+    chooser.hidden = false; chooser.scrollTop = 0;
+    document.documentElement.style.overflow = "hidden";
+    history.pushState({storyChooser: true}, "");
+  }
+  // Closing is always a step back, so the device's back button closes the chooser too.
+  addEventListener("popstate", () => { chooser.hidden = true; document.documentElement.style.overflow = ""; });
+  document.querySelectorAll(".story-pick").forEach(field => { show(field); field.addEventListener("click", () => open(field)); });
+  el("sc-back").onclick = () => history.back();
+  el("sc-all").onclick = () => { group = null; draw(); };
+  filter.addEventListener("input", () => { group = null; draw(); });
+})();
+</script>
+{% endif %}
 <script>
 (() => {
   // Folded groups are remembered on this device only.
@@ -87,7 +274,7 @@
     x = Math.min(x, 10);
     let comfort = false;
     form.querySelectorAll("input[type=checkbox], select").forEach(el => {
-      if (CHALLENGES.includes(el.name) || WORLD.includes(el.name)) return;
+      if (CHALLENGES.includes(el.name) || WORLD.includes(el.name) || el.name.startsWith("storyCharacter")) return;
       if (el.type === "checkbox" ? el.checked : Number(el.value) > 1) comfort = true;
     });
     document.getElementById("bonus-x").textContent = "×" + x;

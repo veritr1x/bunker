@@ -3,6 +3,7 @@ package mods
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -139,5 +140,42 @@ func TestOldSettingsFileKeepsItsMods(t *testing.T) {
 	s := Get()
 	if !s.StaminaFree || s.Multiplier() != 10 || s.ExpFactor() != 1 || s.HardEnemies != 0 || s.FreeSkips || s.UnlimitedDailyPlays || s.StoryFriends || s.WeaknessOnly || s.SlowSkills {
 		t.Fatalf("got %+v", s)
+	}
+}
+
+func TestStoryCharacters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mods.json")
+	SetPath(path)
+	defer SetPath("")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"storyCharacters": {"10114": 25005, "10113": 24003, "x": 5, "10105": 0}}`)
+	got := Get()
+	if want := [][2]int32{{10113, 24003}, {10114, 25005}}; !reflect.DeepEqual(got.StoryCharacters.Pairs(), want) {
+		t.Fatalf("pairs %v (%q)", got.StoryCharacters.Pairs(), got.StoryCharacters)
+	}
+	if got.Comfort() || got.ChallengeBonus(false) != 1 {
+		t.Fatal("story characters are neither a comfort mod nor a challenge")
+	}
+	// Mama, Papa and Carrier are negative numbers, on either side.
+	write(`{"storyCharacters": {"-4001001": 24003, "10113": -4004001}}`)
+	if want := [][2]int32{{-4001001, 24003}, {10113, -4004001}}; !reflect.DeepEqual(Get().StoryCharacters.Pairs(), want) {
+		t.Fatalf("pairs %v", Get().StoryCharacters.Pairs())
+	}
+	write(`{"storyCharacters": {}, "staminaFree": true}`)
+	if got := Get(); got.StoryCharacters != "" || got.StoryCharacters.Pairs() != nil || !got.StaminaFree {
+		t.Fatalf("%+v", got)
+	}
+	write(`{"staminaFree": true} `)
+	if got := Get(); got.StoryCharacters != "" || !got.StaminaFree {
+		t.Fatalf("a file from before the mod: %+v", got)
+	}
+	write(`{"staminaFree": true, "storyCharacters": true}`)
+	if got := Get(); got.StoryCharacters != "" || !got.StaminaFree {
+		t.Fatalf("a damaged choice must not turn the other mods off: %+v", got)
 	}
 }

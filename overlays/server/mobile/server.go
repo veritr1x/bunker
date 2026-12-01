@@ -239,7 +239,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 	// The game's Notices screen, from the notice pack the launcher copies in.
 	notices := service.NewNotices(service.NoticePackPath(assetRoot), gametime.NowMillis)
 	translator := translation.New(assetRoot, dataRoot, platform)
-	translator.UseNoticePack(notices.PackFile) // the recreated banners (translation/banners.go)
+	translator.UseNoticePack(notices.PackFile)         // the recreated banners (translation/banners.go)
+	mods.SetPath(filepath.Join(dataRoot, "mods.json")) // Pod Programs > Mods
+	translator.UseMotions(service.StoryMotions())      // Mods > World > Story characters
 	translator.Start()
 	links := service.NewOctoLinks(octoRoot, assetRoot, platform)
 	links.AlsoLink(translator.File)
@@ -288,7 +290,6 @@ func Start(dataRoot, assetRoot string) (err error) {
 	service.SetArchiveRoot(dataRoot)
 	gacha.SetRatesPath(filepath.Join(dataRoot, "gacha_rates.json"))
 	gacha.SetRouletteRatesPath(filepath.Join(dataRoot, "roulette_rates.json"))
-	mods.SetPath(filepath.Join(dataRoot, "mods.json"))                  // Pod Programs > Mods
 	gametime.SetDayStartPath(filepath.Join(dataRoot, "day-start.json")) // Pod Programs > Content > Start a new day
 	interceptor.SetTitleMarker(filepath.Join(dataRoot, "title.now"))    // title_now.c
 	registerServices(s.grpc, local(8003), cdnURL, "http://"+local(3000), filepath.Join(assetRoot, "assets", "release", MasterName), store, holder, false)
