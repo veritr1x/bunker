@@ -1988,9 +1988,7 @@
        "rule": {
         "k": "quest",
         "q": {
-         "event_types": [
-          6
-         ]
+         "main": true
         }
        },
        "text": "Clear 50 story quests"

@@ -285,7 +285,7 @@ def quest_filter(name: str, n: Names, opt: int) -> dict | None:
         (r"clear (a|\d+) main quests?( on hard)?", lambda m: q.setdefault("main", True)),
         (r"clear main quests?", lambda m: q.setdefault("main", True)),
         (r"clear a main quest or (a )?story quest", lambda m: q.update(main=True, event_types=[6])),
-        (r"clear (a|\d+) story quests?", lambda m: q.setdefault("event_types", [6])),
+        (r"clear (a|\d+) story quests?", lambda m: q.setdefault("main", True)),  # the main story: the game gives these the main quests' own condition
         (r"clear a guerrilla quest", lambda m: q.setdefault("event_types", [5])),
         (r"clear (a|\d+) (subquests?|event quests?)", lambda m: q.setdefault("event", True)),
         (r"clear (a|\d+) normal event quest|clear (a|\d+) hard event quest|clear (a|\d+) very hard event quest",
