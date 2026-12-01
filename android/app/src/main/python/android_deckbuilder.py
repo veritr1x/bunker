@@ -624,7 +624,7 @@ def _spec_json(spec):
 def _portrait_source():
     """(assetbundle folder's parent, convert) for the game files the player
     imported, converting like the Archive (the Go library: through Java on
-    Android, in process on iOS); None without game files or a converter."""
+    Android, in process on iOS, by the server on Windows and Linux); None without game files or a converter."""
     import android_archive
     revision = android_archive.revision_root(Path(config.ASSETS_DIR).parent)
     if not (revision / "assetbundle").is_dir():
@@ -636,7 +636,9 @@ def _portrait_source():
         try:
             convert = android_archive.android_converters()["decode"]
         except ImportError:
-            return None
+            convert = runtime.TEXTURE  # Windows and Linux: the server converts (desktop_runtime)
+            if not convert:
+                return None
     return revision, convert
 
 
