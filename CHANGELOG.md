@@ -4,6 +4,12 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.13.0 (2026-12-01)
+
+- Pod Programs adds a Mission Editor. You can complete or reset missions individually or by category, mark rewards as claimed, and claim eligible rewards in game. Bunker backs up the save before applying changes. [eb72348]
+- Under World, you can choose which characters and costumes appear on story maps and in the Cage, including Mama, Papa and Carrier. Collaboration costumes display correctly, and the character chooser and Deck Builder can show portraits on Windows and Linux. [5f1bc9d, 567b483, 74bfec8]
+- Main-story clears now count toward the Anecdote panel and other missions that ask you to clear story quests. [c9cd632]
+
 ## 1.12.31 (2026-12-01)
 
 Photos taken at photo spots now appear in the Photo App after you leave the spot and reopen the album. The server saves the visit when the game reports it. [42b600fa]
