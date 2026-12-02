@@ -1,0 +1,289 @@
+{% extends "second_base.html" %}
+{#- The Battle tab: the fight the game is in. The live part (HP, cooldowns, the wave) is what the game itself writes
+    twice a second; it is drawn only while those values keep coming and is taken away the moment they stop. The
+    card under it (missions, enemies, drops, the deck) is from the save and the game's tables. Asked for from
+    /second/battle/state twice a second. Nothing here changes the save. -#}
+{% block head %}
+<style>
+  .second-main { overflow-y: auto; }
+  .battle { padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 16px; }
+  .battle [hidden] { display: none !important; }
+  #battle-none { margin: 40px 8px; text-align: center; font: var(--fs-small)/1.6 var(--mono); color: var(--fg-mid); }
+  .battle-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .battle-head h1 { margin: 0; font: 600 20px/1.2 var(--sans); min-width: 0; overflow-wrap: anywhere; }
+  .battle-head .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { padding: 5px 9px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; border: var(--border-thin);
+    color: var(--fg-dark); white-space: nowrap; }
+  .chip.strong { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  .battle h2 { margin: 0 0 8px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-mid); }
+  #battle-live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 14px; background: var(--panel); border: var(--border-thick); }
+  @media (max-width: 560px) { #battle-live { grid-template-columns: minmax(0, 1fr); } }
+  .fighter { margin: 0 0 12px; }
+  .fighter:last-child { margin-bottom: 0; }
+  .fighter.down { opacity: .45; }
+  .fighter .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+  .fighter .name { font: 600 var(--fs-body)/1.2 var(--sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fighter .numbers { flex: none; font: var(--fs-small)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--fg-mid); }
+  .bar { height: 12px; border: var(--border-thin); background: var(--bg-cream-dark); }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s linear; }
+  .bar.low i { background: var(--danger); }
+  .skills { display: flex; gap: 6px; margin-top: 6px; }
+  .skills .bar { flex: 1 1 0; height: 6px; }
+  .skills .bar i { background: var(--fg-mid); }
+  .skills .bar.ready { border-color: var(--fg-dark); }
+  .skills .bar.ready i { background: var(--fg-dark); }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+  #battle-card { display: flex; flex-direction: column; gap: 16px; }
+  .battle ul { list-style: none; margin: 0; padding: 0; }
+  .missions li { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font: var(--fs-body)/1.3 var(--sans); }
+  .missions li::before { content: "\25C7"; flex: none; font: var(--fs-body)/1 var(--mono); color: var(--fg-mid); }
+  .missions li.done::before { content: "\25C6"; color: var(--fg-dark); }
+  .missions li.done { color: var(--fg-mid); }
+  .waves .wave { display: flex; align-items: flex-start; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .waves .wave > b { flex: none; width: 64px; font: 600 var(--fs-label)/1.6 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-mid); }
+  .waves .wave ul { flex: 1 1 auto; min-width: 0; }
+  .waves .wave li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 2px 0; font: var(--fs-body)/1.3 var(--sans); }
+  .waves .wave li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .waves .wave li small { flex: none; font: var(--fs-small)/1.2 var(--mono); color: var(--fg-mid); white-space: nowrap; }
+  .waves .boss { margin-inline-start: 8px; padding: 2px 6px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  .drops { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .drops h3 { margin: 0 0 4px; font: 600 var(--fs-small)/1.2 var(--sans); }
+  .drops li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font: var(--fs-small)/1.3 var(--sans); }
+  .drops li span:last-child { flex: none; font-family: var(--mono); color: var(--fg-mid); }
+  .deck { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .deck figure { margin: 0; padding: 8px; background: var(--panel); border: var(--border-thin); }
+  .deck .portrait { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; object-position: top; display: block; background: var(--bg-cream-dark); }
+  .deck figcaption { margin: 6px 0; font: 600 var(--fs-small)/1.2 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .deck .pieces { display: flex; flex-wrap: wrap; gap: 4px; }
+  .deck .pieces img { width: 34px; height: 34px; object-fit: contain; background: var(--bg-cream-dark); border: 1px solid var(--line); }
+</style>
+{% endblock %}
+{% block content %}
+<div class="battle">
+  <p id="battle-none">{{ t("pods.second.battle.none") }}</p>
+  <header class="battle-head" id="battle-head" hidden>
+    <h1 id="battle-name"></h1>
+    <div class="chips" id="battle-chips"></div>
+  </header>
+  <section id="battle-live" hidden></section>
+  <section id="battle-card" hidden></section>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const TEXT = {{ {
+    "wave": t("pods.second.battle.wave", n="{n}", m="{m}"),
+    "wave_n": t("pods.second.battle.wave_n", n="{n}"),
+    "hp": t("pods.second.battle.hp", hp="{hp}", max="{max}"),
+    "party": t("pods.second.battle.party"),
+    "enemies": t("pods.second.battle.enemies"),
+    "enemy_n": t("pods.second.battle.enemy_n", n="{n}"),
+    "paused": t("pods.second.battle.paused"),
+    "won": t("pods.second.battle.won"),
+    "lost": t("pods.second.battle.lost"),
+    "retired": t("pods.second.battle.retired"),
+    "missions": t("pods.second.battle.missions"),
+    "by_wave": t("pods.second.battle.by_wave"),
+    "boss": t("pods.second.battle.boss"),
+    "weak": t("pods.second.battle.weak", element="{element}"),
+    "drops": t("pods.second.battle.drops"),
+    "first_clear": t("pods.second.battle.first_clear"),
+    "pickup": t("pods.second.battle.pickup"),
+    "deck": t("pods.second.battle.deck"),
+    "times": t("pods.second.battle.times", n="{n}"),
+    "kind": {
+      "main": t("pods.second.battle.kind.main"), "event": t("pods.second.battle.kind.event"), "extra": t("pods.second.battle.kind.extra"),
+      "bighunt": t("pods.second.battle.kind.bighunt"), "arena": t("pods.second.battle.kind.arena"), "other": t("pods.second.battle.kind.other"),
+    },
+  } | tojson }};
+  const END = {1: TEXT.won, 2: TEXT.lost, 3: TEXT.retired};
+  const none = document.getElementById("battle-none"), head = document.getElementById("battle-head");
+  const name = document.getElementById("battle-name"), chips = document.getElementById("battle-chips");
+  const live = document.getElementById("battle-live"), card = document.getElementById("battle-card");
+  const number = new Intl.NumberFormat(document.documentElement.lang || undefined);
+  let drawn = null, shown = null, asking = false;
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+  function bar(part, cls) {
+    const outer = el("div", "bar" + (cls ? " " + cls : "")), inner = el("i");
+    inner.style.width = Math.round(Math.max(0, Math.min(1, part)) * 1000) / 10 + "%";
+    outer.append(inner);
+    return outer;
+  }
+  function picture(cls, label) {
+    const img = el("img", cls);
+    img.alt = label || "";
+    img.loading = "lazy";
+    img.addEventListener("error", () => { img.style.visibility = "hidden"; });
+    return img;
+  }
+
+  // One fighter of the live part: the name, HP as a bar with its numbers, and for the party the skills' cooldowns.
+  function fighter(one, label) {
+    const box = el("div", "fighter" + (one.alive ? "" : " down")), row = el("div", "row");
+    const part = one.max > 0 ? one.hp / one.max : 0;
+    row.append(el("span", "name", label),
+               el("span", "numbers", TEXT.hp.replace("{hp}", number.format(one.hp)).replace("{max}", number.format(one.max))));
+    box.append(row, bar(part, part <= .25 ? "low" : ""));
+    if (one.skills && one.skills.length) {
+      const skills = el("div", "skills");
+      for (const skill of one.skills) {
+        skills.append(bar(skill.max > 0 ? Math.min(1, skill.cool / skill.max) : 1, skill.cool >= skill.max ? "ready" : ""));
+      }
+      box.append(skills);
+    }
+    return box;
+  }
+
+  function drawLive(values, about) {
+    // The game gives its enemies no names during a fight: the card's names for this wave stand in when the
+    // card's waves are this fight's waves.
+    const waves = about && about.waves && about.waves.length === values.waves ? about.waves[values.wave - 1] : null;
+    const party = el("div"), enemies = el("div");
+    party.append(el("h2", "", TEXT.party));
+    for (const one of values.party) party.append(fighter(one, one.name || ""));
+    enemies.append(el("h2", "", TEXT.enemies));
+    values.enemies.forEach((one, i) => {
+      const known = waves && waves.length === values.enemies.length && waves[i] ? waves[i].name : "";
+      enemies.append(fighter(one, one.name || known || TEXT.enemy_n.replace("{n}", number.format(i + 1))));
+    });
+    live.replaceChildren(party, enemies);
+  }
+
+  function drawHead(state) {
+    const about = state.card, values = state.live;
+    name.textContent = about ? about.name || TEXT.kind[about.kind] || TEXT.kind.other : TEXT.kind.other;
+    const list = [];
+    if (about && about.name && TEXT.kind[about.kind] && about.name !== TEXT.kind[about.kind]) list.push(el("span", "chip", TEXT.kind[about.kind]));
+    if (values) {
+      if (values.waves > 0) list.push(el("span", "chip strong", TEXT.wave.replace("{n}", number.format(values.wave)).replace("{m}", number.format(values.waves))));
+      if (END[values.end]) list.push(el("span", "chip strong", END[values.end]));
+      else if (values.paused) list.push(el("span", "chip", TEXT.paused));
+    }
+    chips.replaceChildren(...list);
+  }
+
+  function section(title, cls) {
+    const box = el("section", cls);
+    box.append(el("h2", "", title));
+    return box;
+  }
+
+  function drawCard(about) {
+    const parts = [];
+    if (about.missions) {
+      const box = section(TEXT.missions, "missions"), list = el("ul");
+      for (const mission of about.missions) list.append(el("li", mission.done ? "done" : "", mission.text));
+      box.append(list);
+      parts.push(box);
+    }
+    if (about.waves) {
+      const box = section(TEXT.by_wave, "waves");
+      about.waves.forEach((wave, i) => {
+        const row = el("div", "wave"), list = el("ul");
+        row.append(el("b", "", TEXT.wave_n.replace("{n}", number.format(i + 1))));
+        for (const enemy of wave) {
+          const item = el("li"), label = el("span", "", enemy.name || TEXT.enemy_n.replace("{n}", number.format(wave.indexOf(enemy) + 1)));
+          if (enemy.boss) label.append(el("span", "boss", TEXT.boss));
+          item.append(label);
+          if (enemy.element_name) {
+            item.append(el("small", "", enemy.weak_name ? enemy.element_name + " · " + TEXT.weak.replace("{element}", enemy.weak_name) : enemy.element_name));
+          }
+          list.append(item);
+        }
+        row.append(list);
+        box.append(row);
+      });
+      parts.push(box);
+    }
+    if (about.drops) {
+      const box = section(TEXT.drops, ""), grid = el("div", "drops");
+      for (const [key, title] of [["first_clear", TEXT.first_clear], ["pickup", TEXT.pickup]]) {
+        if (!about.drops[key]) continue;
+        const column = el("div"), list = el("ul");
+        column.append(el("h3", "", title));
+        for (const drop of about.drops[key]) {
+          const item = el("li");
+          item.append(el("span", "", drop.name), el("span", "", TEXT.times.replace("{n}", number.format(drop.count))));
+          list.append(item);
+        }
+        column.append(list);
+        grid.append(column);
+      }
+      box.append(grid);
+      parts.push(box);
+    }
+    if (about.deck) {
+      const box = section(TEXT.deck, ""), grid = el("div", "deck");
+      for (const character of about.deck) {
+        const figure = el("figure"), pieces = el("div", "pieces");
+        const img = picture("portrait", character.name);
+        img.src = character.portrait;
+        figure.append(img, el("figcaption", "", character.name));
+        for (const piece of character.pieces) {
+          const img = picture("", piece.name);
+          img.title = piece.name;
+          img.src = piece.icon;
+          pieces.append(img);
+        }
+        figure.append(pieces);
+        grid.append(figure);
+      }
+      box.append(grid);
+      parts.push(box);
+    }
+    card.replaceChildren(...parts);
+    card.hidden = parts.length === 0;
+  }
+
+  function show(state) {
+    // The save says the quest is over before the result screen is left: while the game's values keep coming, the
+    // card drawn last stays.
+    if (state.live && !state.card && shown) state = {live: state.live, card: shown, version: drawn};
+    none.hidden = Boolean(state.card || state.live);
+    head.hidden = !state.card && !state.live;
+    if (state.version !== drawn) {
+      drawn = state.version;
+      shown = state.card;
+      if (state.card) drawCard(state.card);
+      else { card.hidden = true; card.replaceChildren(); }
+    }
+    drawHead(state);
+    // The live part is only ever this answer's values: with none, it goes now.
+    if (!state.live) {
+      live.hidden = true;
+      live.replaceChildren();
+      return;
+    }
+    drawLive(state.live, state.card);
+    live.hidden = false;
+  }
+
+  async function refresh() {
+    if (document.visibilityState !== "visible") return;
+    if (asking) return;
+    asking = true;
+    try {
+      const answer = await fetch("/second/battle/state", {cache: "no-store"});
+      if (!answer.ok) throw new Error(String(answer.status));
+      show(await answer.json());
+    } catch (error) {
+      show({live: null, card: shown, version: drawn});
+    } finally {
+      asking = false;
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 500);
+  document.addEventListener("visibilitychange", refresh);
+})();
+</script>
+{% endblock %}

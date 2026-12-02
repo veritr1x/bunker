@@ -16,6 +16,7 @@ from deckbuilder.tables import Tables  # noqa: E402
 
 SCHEMA = """
 create table user_battle (user_id integer primary key, is_active integer not null default 0);
+create table user_main_quest (user_id integer primary key, progress_quest_scene_id integer default 0);
 create table user_quests (user_id integer, quest_id integer, quest_state_type integer default 0, user_deck_number integer default 0,
     latest_start_datetime integer default 0, clear_count integer default 0, primary key (user_id, quest_id));
 create table user_quest_missions (user_id integer, quest_id integer, quest_mission_id integer, is_clear integer default 0,
@@ -130,7 +131,7 @@ class Case(unittest.TestCase):
         self.db = sqlite3.connect(self.save)
         self.addCleanup(self.db.close)
         self.db.executescript(SCHEMA)
-        self.run_sql("insert into user_battle values (1, 0)", "insert into user_event_quest values (1, 0)",
+        self.run_sql("insert into user_battle values (1, 0)", "insert into user_main_quest values (1, 0)", "insert into user_event_quest values (1, 0)",
                      "insert into user_extra_quest values (1, 0)", "insert into user_big_hunt_state values (1, 0, 0, 0)")
 
     def run_sql(self, *statements):
@@ -243,9 +244,26 @@ class Current(Case):
         self.assertEqual(self.current(), {"kind": "arena", "quest_id": None, "deck_type": 2, "deck_number": 3, "fighting": True,
                                           "opponent": [30001]})
 
-    def test_a_fight_the_save_cannot_place(self):
+    def test_the_battle_flag_alone_places_nothing(self):
+        # The server leaves the flag on when a fight is quit or the game is closed in one: with no quest in play
+        # it says nothing.
         self.run_sql("update user_battle set is_active = 1")
-        self.assertEqual(self.current(), {"kind": "other", "quest_id": None, "deck_type": 0, "deck_number": 0, "fighting": True})
+        self.assertIsNone(self.current())
+
+    def test_a_cleared_quest_fought_again(self):
+        # The game leaves a cleared quest cleared while it is played again and keeps the scene it is at
+        # (user_main_quest): the quest is the one started last.
+        self.run_sql("insert into user_quests values (1, 305, 2, 3, 5000, 1)", "insert into user_quests values (1, 306, 2, 1, 4000, 1)",
+                     "update user_main_quest set progress_quest_scene_id = 77", "update user_battle set is_active = 1")
+        self.assertEqual(self.current(), {"kind": "main", "quest_id": 305, "deck_type": 1, "deck_number": 3, "fighting": True})
+
+    def test_a_cleared_quest_that_was_quit_is_not_in_play(self):
+        self.run_sql("insert into user_quests values (1, 305, 2, 3, 5000, 1)", "update user_battle set is_active = 1")
+        self.assertIsNone(self.current())
+
+    def test_a_save_without_the_scene_table(self):
+        self.run_sql("insert into user_quests values (1, 305, 2, 3, 5000, 1)", "drop table user_main_quest", "update user_battle set is_active = 1")
+        self.assertIsNone(self.current())
 
     def test_another_players_rows_are_not_read(self):
         self.db.execute("insert into user_quests (user_id, quest_id, quest_state_type) values (2, 305, 1)")
@@ -367,9 +385,9 @@ class Card(Case):
         self.assertEqual((card["name"], card["kind"]), ("Subjugation Battle", "bighunt"))
         self.assertEqual(card["waves"][1][0]["boss"], True)
 
-    def test_a_fight_the_save_cannot_place(self):
+    def test_a_fight_the_save_cannot_place_has_no_card(self):
         self.run_sql("update user_battle set is_active = 1", "update user_quests set quest_state_type = 2")
-        self.assertEqual(self.card(), {"name": "Battle", "kind": "other"})
+        self.assertIsNone(second_battle.current(self.save, 1))
 
 
 class Routes(Case):
@@ -401,10 +419,12 @@ class Routes(Case):
         self.quest(305)  # in play, walking between fights
         self.assertEqual(self.state(), {"battle": False})
 
-    def test_an_active_battle_means_a_fight_without_live_values(self):
+    def test_the_saves_battle_flag_alone_is_no_fight(self):
+        # The flag stays on after a fight is quit, so only the game's own values say a fight is running.
         self.quest(305)
         self.run_sql("update user_battle set is_active = 1")
-        self.assertEqual(self.state(), {"battle": True})
+        self.assertEqual(self.state(), {"battle": False})
+        self.assertEqual(self.client.get("/second/battle/state").json()["card"]["name"], "Quest 1")
 
     def test_the_battle_state(self):
         self.quest(305)

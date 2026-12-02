@@ -38,6 +38,10 @@ def create_app(token: str, origin: str):
     app.include_router(second_tabs.router)
     app.include_router(second_map.router)
     app.include_router(second_battle.router)
+    # The Battle tab's deck pictures are the Deck Builder's: its two picture routes, nothing else of it.
+    import android_deckbuilder
+    app.add_api_route("/decks/portrait/{costume_id}.png", android_deckbuilder.portrait, methods=["GET"])
+    app.add_api_route("/decks/icon/{kind}/{piece_id}.png", android_deckbuilder.icon, methods=["GET"])
 
     @app.middleware("http")
     async def language(request, call_next):

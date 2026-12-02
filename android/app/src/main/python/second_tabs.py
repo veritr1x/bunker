@@ -33,11 +33,6 @@ async def bunker(request: Request):
     return page(request, "second_bunker.html", "bunker")
 
 
-@router.get("/second/battle")
-async def battle_tab(request: Request):
-    return page(request, "second_base.html", "battle")
-
-
 @router.get("/second/state")
 async def state():
     return {"battle": battle_on()}

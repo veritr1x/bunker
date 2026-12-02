@@ -97,9 +97,9 @@ def _one(db, sql, user_id, default=0):
 
 
 def current(save, user_id) -> dict | None:
-    """The fight or quest the save is in: {"kind": "main" | "event" | "extra" | "bighunt" | "arena" | "other",
+    """The fight or quest the save is in: {"kind": "main" | "event" | "extra" | "bighunt" | "arena",
     "quest_id", "deck_type", "deck_number", "fighting"} (an Arena fight also has "opponent": costume ids, a
-    Subjugation one "big_hunt_quest_id"). None when no quest is in play and no battle is on. "fighting" is the
+    Subjugation one "big_hunt_quest_id"). None when nothing is in play. "fighting" is the
     save's battle flag: a story quest stays in play between its fights."""
     if user_id is None:
         return None
@@ -109,6 +109,11 @@ def current(save, user_id) -> dict | None:
             fighting = bool(_one(db, "select is_active from user_battle where user_id = ?", user_id))
             quest = db.execute("select quest_id, user_deck_number from user_quests where user_id = ? and quest_state_type = ?"
                                " order by latest_start_datetime desc, quest_id desc limit 1", (user_id, ACTIVE)).fetchone()
+            if quest is None and _one(db, "select progress_quest_scene_id from user_main_quest where user_id = ?", user_id):
+                # A cleared quest stays cleared while it is played again; the save keeps the scene it is at until it
+                # is finished or quit. The quest is the one started last.
+                quest = db.execute("select quest_id, user_deck_number from user_quests where user_id = ? and latest_start_datetime > 0"
+                                   " order by latest_start_datetime desc, quest_id desc limit 1", (user_id,)).fetchone()
             event = _one(db, "select current_quest_id from user_event_quest where user_id = ?", user_id)
             extra = _one(db, "select current_quest_id from user_extra_quest where user_id = ?", user_id)
             hunt = _one(db, "select current_big_hunt_quest_id, deck_type, deck_number from user_big_hunt_state where user_id = ?", user_id, None)
@@ -126,7 +131,8 @@ def current(save, user_id) -> dict | None:
         return {"kind": "bighunt", "quest_id": None, "big_hunt_quest_id": hunt[0], "deck_type": hunt[1], "deck_number": hunt[2],
                 "fighting": fighting}
     if quest is None:
-        return {"kind": "other", "quest_id": None, "deck_type": 0, "deck_number": 0, "fighting": True} if fighting else None
+        # The battle flag alone places nothing: the server leaves it on when a fight is quit.
+        return None
     # The deck of the waves fought so far is the server's note; before the first wave, the quest's own row.
     note = _part(ext, "quest", "battle")
     noted = fighting and _int(note.get("deckType")) and _int(note.get("deckNumber"))
@@ -402,14 +408,18 @@ def _card(now):
 
 
 def battle_on() -> bool:
-    """Whether a fight is running now: the game is writing live values, or the save says a battle is on."""
+    """Whether a fight is running now: the game is writing live values. The save's battle flag does not say so: the
+    server leaves it on when a fight is quit or the game is closed in one."""
     try:
-        if live(_live_path(), _now_ms()) is not None:
-            return True
-        now = current(*_save())
-        return bool(now and now["fighting"])
+        return live(_live_path(), _now_ms()) is not None
     except Exception:  # a save being replaced, a player not chosen yet: no fight
         return False
+
+
+@router.get("/second/battle")
+async def battle_tab(request: Request):
+    import second_tabs
+    return second_tabs.page(request, "second_battle.html", "battle")
 
 
 @router.get("/second/battle/state")
