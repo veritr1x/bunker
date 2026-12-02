@@ -4,6 +4,14 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.14.0 (2026-12-03)
+
+Controller buttons that act straight on the game, a second screen for two-screen handhelds, and a check on re-packed game APKs.
+
+- Controller: on Android and iPhone the buttons now act straight on the game: LB and RB choose a character or a menu tab, X, Y, RT and LT use skills, the D-pad switches Auto and double speed, R3 aims at the next enemy, and Menu opens the battle menu, the game's menu or the field's menu. Once the ring has faded, A presses a dialog's OK, answers Yes where the field asks, or uses the mark over something to examine; B also closes an item's pop-up, and the stick, the D-pad, the mouse wheel and the Page keys scroll lists, one entry at a time where a list settles on one (the Summons banners). The field's menu opens even with its button out of sight. Pod Programs has a Controller page: a guide with a picture of an Xbox or PlayStation controller, a table of every button, and the settings (cursor speed, dead zone, direct buttons, walking, touchpad, ring fade). The same code runs in the Windows and Linux players. [e7c8bc76, eecbf967, 0e88314a, 5dacb4b9]
+- Second screen: on a two-screen handheld such as the AYN Thor, the launcher's Second screen option opens Bunker on the lower display beside the game (Auto takes only a built-in display, so a phone mirrored to a television is left alone). Its Map tab shows the chapter the save is in, with start points, scarecrows and pickups, the player's place as it walks, and what is left to find; its Battle tab shows the fight: the wave, each party member's HP and skill cooldowns, the opponents' HP, the quest's missions, enemies, drops and deck. Its Bunker tab opens the launcher, Pod Programs and the Archive there, and the game's Bunker button shows that tab instead of covering the game. Checked on an emulator with a simulated second display, not on a two-screen device. [f546c9ea, 32eba407, e049954f, 1017918d, ca4c9a26, 98325921, 71d53cf6, c0ffff41, bd4dc032, b660d8d5, b678676f, 9608feab, c8d1f7ab, 34bef399, 3be217d7]
+- Builders: a re-packed game APK is refused with "Not an original game APK" and the file at fault. An APK with a dummy or missing dex file in the game's list built an app that closed as it opened. [fefd94a7]
+
 ## 1.13.0 (2026-12-01)
 
 - Pod Programs adds a Mission Editor. You can complete or reset missions individually or by category, mark rewards as claimed, and claim eligible rewards in game. Bunker backs up the save before applying changes. [eb72348]
