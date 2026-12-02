@@ -117,7 +117,7 @@ def run(body, harness=HARNESS):
         main = Path(tmp) / "main.c"
         main.write_text(harness % body)
         exe = Path(tmp) / "frame"
-        subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-Wno-unused-function", "-I", str(CPP), "-o", str(exe), str(main),
+        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function", "-I", str(CPP), "-o", str(exe), str(main),
                         str(CPP / "controller_actions.c"), str(CPP / "controller_rules.c"), "-lm"], check=True)
         return subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout.split()
 
