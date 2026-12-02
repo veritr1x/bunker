@@ -1001,6 +1001,7 @@
   "pods.controller.guide.target.title": "Targets",
   "pods.controller.guide.walk.text": "{l3} switches between walking and running. You keep walking until you press it again.",
   "pods.controller.guide.walk.title": "Walking",
+  "pods.controller.guide_heading": "How to play with a controller",
   "pods.controller.info": "What each button does on each screen of the game, and how the controller feels. Pair an Xbox or PlayStation controller in the device's Bluetooth settings, or connect it over USB. Changes apply when you return to the game.",
   "pods.controller.key.a": "Mouse click, or Enter to confirm",
   "pods.controller.key.aim": "Mouse",

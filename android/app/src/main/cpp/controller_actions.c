@@ -735,19 +735,23 @@ static void scroll(Touch *t, float x, float y, float right, float down) {
     PAD_LOG("scroll: list %p by %.3f,%.3f at %.2f,%.2f", list, right, down, x, y);
     if (!list) return;
     // A list that settles on one entry at a time (the Summons banners) springs back from a place between two.
-    // It is moved an entry at a time by the game's own call: at once for a wheel notch or a Page key, and
-    // about four entries a second while a stick is held.
+    // It is moved an entry at a time by the game's own call: one entry at once for each new push, wheel notch
+    // or Page key, and then about three more a second for as long as the stick or the D-pad stays held.
     if (enabled(list, "get_IsSnap")) {
         static float pushed;
+        static int way;
         static uint64_t pushed_at;
         float amount = down ? down : right;
-        if (time - pushed_at > 400 || (pushed > 0) != (amount > 0)) pushed = 0;
-        pushed += amount; pushed_at = time;
-        if (pushed > -.4f && pushed < .4f && amount > -.2f && amount < .2f) return;
+        int now_way = amount > 0 ? 1 : -1;
+        // A push is new after a pause (a frame or two without one is not a pause) or when it turns round.
+        int fresh = time - pushed_at > 150 || now_way != way;
+        pushed = fresh ? 0 : pushed + amount;
+        pushed_at = time; way = now_way;
+        if (!fresh && pushed > -.5f && pushed < .5f && amount > -.2f && amount < .2f) return;
         int count = number(list, "_snapListCount"), focus = -1, next;
         uint8_t skip = 0;
         unbox(get(list, "get_PrevFocusIndex", 0, NULL), &focus, sizeof focus);
-        next = focus + (pushed > 0 ? 1 : -1);
+        next = focus + now_way;
         pushed = 0;
         PAD_LOG("scroll: entry %d of %d to %d", focus, count, next);
         if (focus >= 0 && next >= 0 && next < count)

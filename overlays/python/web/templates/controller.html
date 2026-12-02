@@ -23,6 +23,20 @@
   .guide svg .lit { fill: var(--fg-dark); stroke: var(--fg-dark); stroke-width: 2; }
   .guide svg .glow { fill: none; stroke: var(--fg-dark); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .guide svg .ring { fill: none; stroke: var(--danger); stroke-width: 3; }
+  /* The marks on a controller's buttons: the letters, the four shapes, the cap of a stick. */
+  .guide svg .mark, .guide svg .mark-on { fill: none; stroke: var(--fg-mid); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .guide svg .mark-on { stroke: var(--bg-cream); }
+  .guide svg .glyph { fill: var(--fg-mid); font: 700 9.5px var(--mono); text-anchor: middle; }
+  .guide svg .glyph.on { fill: var(--bg-cream); }
+  .guide svg .surface { stroke-dasharray: 3 3; }
+  /* The guide folds away, a section at a time, so the settings are not under a wall of it. */
+  details.fold { margin: 10px 0 0; }
+  details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); padding: 0 12px; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary::after { content: "+"; margin-left: auto; font-size: var(--fs-lead); }
+  details.fold[open] > summary::after { content: "\2212"; }
+  details.fold > summary h2 { margin: 0; padding: 6px 0; font-size: var(--fs-lead); color: inherit; background: none; border: 0; }
+  details.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* A narrow screen (a phone held upright): each button becomes a block of its own, so nothing scrolls sideways. */
   @media (max-width: 640px) {
     table.buttons thead { display: none; }
@@ -34,29 +48,58 @@
   }
   @media (max-width: 560px) { .guide-picture { grid-template-columns: 1fr; } .guide-picture > div + div { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
-{#- The controller, with the topic's buttons lit. The centre button that opens the Bunker is the left one on an Xbox pad (View) and the right one on a PlayStation pad (Options); the game's menu button is the other. #}
+{#- The controller, with the topic's buttons lit: each maker's own, so the picture matches what is in the hand.
+    The centre button that opens the Bunker is the left one on an Xbox pad (View) and the right one on a
+    PlayStation pad (Options); the game's menu button is the other (Menu, Create). #}
+{% macro on(name, lit) -%}{{ "lit" if name in lit else "idle" }}{%- endmacro %}
+{% macro mark(name, lit) -%}{{ "mark-on" if name in lit else "mark" }}{%- endmacro %}
+{% macro stick(cx, cy, name, press, lit) -%}
+  <circle cx="{{ cx }}" cy="{{ cy }}" r="15" class="{{ on(name, lit) }}"/><circle cx="{{ cx }}" cy="{{ cy }}" r="8" class="{{ mark(name, lit) }}"/>
+  {% if press in lit %}<circle cx="{{ cx }}" cy="{{ cy }}" r="15" class="glow"/><circle cx="{{ cx }}" cy="{{ cy }}" r="8" class="lit"/>{% endif %}
+{%- endmacro %}
 {% macro pad_picture(lit, pad) -%}
-{% set left = "launcher" if pad == "xbox" else "menu" %}{% set right = "menu" if pad == "xbox" else "launcher" %}
-<svg viewBox="0 0 300 190" role="img" aria-label="{{ t("pods.controller.guide.pad_picture") }}">
-  <rect x="62" y="6" width="42" height="14" rx="5" class="{{ "lit" if "lt" in lit else "idle" }}"/>
-  <rect x="196" y="6" width="42" height="14" rx="5" class="{{ "lit" if "rt" in lit else "idle" }}"/>
-  <rect x="52" y="26" width="62" height="14" rx="6" class="{{ "lit" if "lb" in lit else "idle" }}"/>
-  <rect x="186" y="26" width="62" height="14" rx="6" class="{{ "lit" if "rb" in lit else "idle" }}"/>
-  <path class="idle" d="M70 46 H230 C262 46 276 78 282 122 C287 160 270 182 250 176 C232 170 222 146 200 146 H100 C78 146 68 170 50 176 C30 182 13 160 18 122 C24 78 38 46 70 46 Z"/>
-  <circle cx="86" cy="88" r="15" class="{{ "lit" if "stick" in lit else "idle" }}"/>
-  {% if "l3" in lit %}<circle cx="86" cy="88" r="15" class="glow"/><circle cx="86" cy="88" r="7" class="lit"/>{% endif %}
-  <path class="{{ "lit" if "dpad" in lit else "idle" }}" d="M112 116 h10 v-10 h10 v10 h10 v10 h-10 v10 h-10 v-10 h-10 z"/>
-  {% if "dpad_up" in lit %}<rect x="122" y="106" width="10" height="10" class="lit"/>{% endif %}
-  {% if "dpad_right" in lit %}<rect x="132" y="116" width="10" height="10" class="lit"/>{% endif %}
-  <circle cx="186" cy="122" r="15" class="{{ "lit" if "aim" in lit else "idle" }}"/>
-  {% if "r3" in lit %}<circle cx="186" cy="122" r="15" class="glow"/><circle cx="186" cy="122" r="7" class="lit"/>{% endif %}
-  <circle cx="224" cy="72" r="7" class="{{ "lit" if "y" in lit else "idle" }}"/>
-  <circle cx="208" cy="88" r="7" class="{{ "lit" if "x" in lit else "idle" }}"/>
-  <circle cx="240" cy="88" r="7" class="{{ "lit" if "b" in lit else "idle" }}"/>
-  <circle cx="224" cy="104" r="7" class="{{ "lit" if "a" in lit else "idle" }}"/>
-  <rect x="134" y="80" width="12" height="7" rx="3" class="{{ "lit" if left in lit else "idle" }}"/>
-  <rect x="154" y="80" width="12" height="7" rx="3" class="{{ "lit" if right in lit else "idle" }}"/>
+{% if pad == "playstation" %}
+<svg viewBox="0 0 300 190" role="img" data-pad="playstation" aria-label="{{ t("pods.controller.guide.pad_picture") }}">
+  <rect x="62" y="4" width="40" height="15" rx="7" class="{{ on("lt", lit) }}"/>
+  <rect x="198" y="4" width="40" height="15" rx="7" class="{{ on("rt", lit) }}"/>
+  <rect x="52" y="24" width="62" height="10" rx="5" class="{{ on("lb", lit) }}"/>
+  <rect x="186" y="24" width="62" height="10" rx="5" class="{{ on("rb", lit) }}"/>
+  <path class="idle" d="M66 40 H234 C254 40 266 58 274 96 C282 134 288 168 270 178 C252 186 238 160 226 142 H74 C62 160 48 186 30 178 C12 168 18 134 26 96 C34 58 46 40 66 40 Z"/>
+  <rect x="112" y="46" width="76" height="44" rx="8" class="surface idle"/>
+  <rect x="100" y="50" width="6" height="12" rx="3" data-centre="left" class="{{ on("menu", lit) }}"/>
+  <rect x="194" y="50" width="6" height="12" rx="3" data-centre="right" class="{{ on("launcher", lit) }}"/>
+  <path class="{{ "lit" if "dpad" in lit or "dpad_up" in lit else "idle" }}" d="M72 66 h12 v10 l-6 6 l-6 -6 z"/>
+  <path class="{{ "lit" if "dpad" in lit or "dpad_right" in lit else "idle" }}" d="M96 78 v12 h-10 l-6 -6 l6 -6 z"/>
+  <path class="{{ on("dpad", lit) }}" d="M72 102 h12 v-10 l-6 -6 l-6 6 z"/>
+  <path class="{{ on("dpad", lit) }}" d="M60 78 v12 h10 l6 -6 l-6 -6 z"/>
+  <circle cx="222" cy="69" r="8.5" class="{{ on("y", lit) }}"/><path class="{{ mark("y", lit) }}" d="M222 64.2 l4.6 7.8 h-9.2 z"/>
+  <circle cx="207" cy="84" r="8.5" class="{{ on("x", lit) }}"/><rect x="203.2" y="80.2" width="7.6" height="7.6" class="{{ mark("x", lit) }}"/>
+  <circle cx="237" cy="84" r="8.5" class="{{ on("b", lit) }}"/><circle cx="237" cy="84" r="4.3" class="{{ mark("b", lit) }}"/>
+  <circle cx="222" cy="99" r="8.5" class="{{ on("a", lit) }}"/><path class="{{ mark("a", lit) }}" d="M218.6 95.6 l6.8 6.8 M225.4 95.6 l-6.8 6.8"/>
+  {{ stick(118, 122, "stick", "l3", lit) }}
+  {{ stick(182, 122, "aim", "r3", lit) }}
+  <circle cx="150" cy="124" r="5" class="idle"/>
 </svg>
+{% else %}
+<svg viewBox="0 0 300 190" role="img" data-pad="xbox" aria-label="{{ t("pods.controller.guide.pad_picture") }}">
+  <rect x="64" y="4" width="38" height="14" rx="6" class="{{ on("lt", lit) }}"/>
+  <rect x="198" y="4" width="38" height="14" rx="6" class="{{ on("rt", lit) }}"/>
+  <rect x="50" y="24" width="66" height="12" rx="6" class="{{ on("lb", lit) }}"/>
+  <rect x="184" y="24" width="66" height="12" rx="6" class="{{ on("rb", lit) }}"/>
+  <path class="idle" d="M70 42 H230 C262 42 276 76 282 120 C287 160 270 182 250 176 C232 170 222 148 200 148 H100 C78 148 68 170 50 176 C30 182 13 160 18 120 C24 76 38 42 70 42 Z"/>
+  <circle cx="150" cy="60" r="8" class="idle"/><path class="mark" d="M146 56 l8 8 M154 56 l-8 8"/>
+  {{ stick(84, 84, "stick", "l3", lit) }}
+  <path class="{{ on("dpad", lit) }}" d="M102.5 119.5 h9 v-9 h9 v9 h9 v9 h-9 v9 h-9 v-9 h-9 z"/>
+  {% if "dpad_up" in lit %}<rect x="111.5" y="110.5" width="9" height="9" class="lit"/>{% endif %}
+  {% if "dpad_right" in lit %}<rect x="120.5" y="119.5" width="9" height="9" class="lit"/>{% endif %}
+  {{ stick(184, 124, "aim", "r3", lit) }}
+  {% for name, letter, x, y in (("y", t("pods.controller.button.y.xbox"), 226, 69), ("x", t("pods.controller.button.x.xbox"), 211, 84), ("b", t("pods.controller.button.b.xbox"), 241, 84), ("a", t("pods.controller.button.a.xbox"), 226, 99)) %}
+  <circle cx="{{ x }}" cy="{{ y }}" r="8.5" class="{{ on(name, lit) }}"/><text x="{{ x }}" y="{{ y + 3.4 }}" class="glyph{{ " on" if name in lit }}">{{ letter }}</text>
+  {% endfor %}
+  <circle cx="136" cy="84" r="5" data-centre="left" class="{{ on("launcher", lit) }}"/>
+  <circle cx="164" cy="84" r="5" data-centre="right" class="{{ on("menu", lit) }}"/>
+</svg>
+{% endif %}
 {%- endmacro %}
 {#- Where the buttons act: a sketch of the screen, with no art of the game's. #}
 {% macro person(x, y) -%}<circle cx="{{ x }}" cy="{{ y }}" r="9" class="idle"/><path class="idle" d="M{{ x - 12 }} {{ y + 44 }} l4 -30 h16 l4 30"/>{%- endmacro %}
@@ -94,30 +137,6 @@
   <div class="guide-pads">
     {% for name, title in pads %}<a href="/controller?pad={{ name }}" aria-label="{{ t(title) }}" title="{{ t(title) }}"{% if name == pad %} aria-current="true"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="{{ logos[name] }}"/></svg></a>{% endfor %}
   </div>
-  {% for section in guide %}
-  <h2 class="guide-bar" data-toc>{{ t(section.title) }}</h2>
-  {% for topic in section.topics %}<section class="guide-topic">
-    <h3>{{ t(topic.title) }}</h3>
-    <div class="guide-picture">
-      <div><p class="cap">{{ t("pods.controller.guide.on_controller") }}</p>{{ pad_picture(topic.lit, pad) }}</div>
-      <div><p class="cap">{{ t("pods.controller.guide.in_game") }}</p>{{ scene_picture(topic.scene) }}</div>
-    </div>
-    <p class="words">{{ topic.text }}</p>
-    {% if topic.keyboard %}<p class="words keys">{{ topic.keyboard }}</p>{% endif %}
-  </section>
-  {% endfor %}{% endfor %}
-</div>
-<h2 class="bracket-header" data-toc>{{ t("pods.controller.all_buttons") }}</h2>
-<div class="panel">
-  <div>
-  <table class="buttons">
-    <thead><tr><th>{{ t("pods.controller.column.button") }}</th>{% if keys %}<th>{{ t("pods.controller.column.key") }}</th>{% endif %}<th>{{ t("pods.controller.column.field") }}</th><th>{{ t("pods.controller.column.battle") }}</th><th>{{ t("pods.controller.column.menus") }}</th></tr></thead>
-    <tbody>
-    {% for row in rows %}<tr><th scope="row">{{ t(row.button) }}</th>{% if keys %}<td data-label="{{ t("pods.controller.column.key") }}">{{ t(row.key) }}</td>{% endif %}{% for screen, label in columns %}<td data-label="{{ t(label) }}">{% if row[screen] %}{{ t(row[screen]) }}{% else %}{{ t("pods.controller.nothing") }}{% endif %}</td>{% endfor %}</tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
 </div>
 <form action="/controller" method="post">
   <input type="hidden" name="pad" value="{{ pad }}">
@@ -131,4 +150,34 @@
   </div>
   <div class="actions"><button type="submit">{{ t("common.save") }}</button></div>
 </form>
+<h2 class="bracket-header" data-toc>{{ t("pods.controller.guide_heading") }}</h2>
+<div class="guide">
+  {% for section in guide %}
+  <details class="fold">
+  <summary><h2 data-toc>{{ t(section.title) }}</h2></summary>
+  {% for topic in section.topics %}<section class="guide-topic">
+    <h3>{{ t(topic.title) }}</h3>
+    <div class="guide-picture">
+      <div><p class="cap">{{ t("pods.controller.guide.on_controller") }}</p>{{ pad_picture(topic.lit, pad) }}</div>
+      <div><p class="cap">{{ t("pods.controller.guide.in_game") }}</p>{{ scene_picture(topic.scene) }}</div>
+    </div>
+    <p class="words">{{ topic.text }}</p>
+    {% if topic.keyboard %}<p class="words keys">{{ topic.keyboard }}</p>{% endif %}
+  </section>
+  {% endfor %}
+  </details>
+  {% endfor %}
+  <details class="fold">
+  <summary><h2 data-toc>{{ t("pods.controller.all_buttons") }}</h2></summary>
+  <div class="panel">
+  <table class="buttons">
+    <thead><tr><th>{{ t("pods.controller.column.button") }}</th>{% if keys %}<th>{{ t("pods.controller.column.key") }}</th>{% endif %}<th>{{ t("pods.controller.column.field") }}</th><th>{{ t("pods.controller.column.battle") }}</th><th>{{ t("pods.controller.column.menus") }}</th></tr></thead>
+    <tbody>
+    {% for row in rows %}<tr><th scope="row">{{ t(row.button) }}</th>{% if keys %}<td data-label="{{ t("pods.controller.column.key") }}">{{ t(row.key) }}</td>{% endif %}{% for screen, label in columns %}<td data-label="{{ t(label) }}">{% if row[screen] %}{{ t(row[screen]) }}{% else %}{{ t("pods.controller.nothing") }}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </details>
+</div>
 {% endblock %}

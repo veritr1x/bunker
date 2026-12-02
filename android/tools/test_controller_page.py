@@ -102,16 +102,38 @@ class Page(unittest.TestCase):
             for topic in group:
                 for button in topic["lit"]:
                     self.assertIn(button, named)
-                    self.assertTrue('"%s" in lit' % button in template or button in ("launcher", "menu"), button)
+                    self.assertIn('"%s"' % button, template.split("{% macro pad_picture")[1].split("{%- endmacro %}")[0])
                 self.assertIn('kind == "%s"' % topic["scene"], template)
 
     def test_the_bunker_button_is_lit_on_the_side_the_pad_has_it(self):
         # View is the left centre button of an Xbox pad; Options the right one of a PlayStation pad.
         def centre(html):
             topic = html.split("The Bunker</h3>")[1].split("</section>")[0]
-            return re.findall(r'<rect x="(134|154)" y="80"[^>]*class="(\w+)"', topic)
-        self.assertEqual(centre(self.render("xbox")), [("134", "lit"), ("154", "idle")])
-        self.assertEqual(centre(self.render("playstation")), [("134", "idle"), ("154", "lit")])
+            return re.findall(r'data-centre="(left|right)" class="(\w+)"', topic)
+        self.assertEqual(centre(self.render("xbox")), [("left", "lit"), ("right", "idle")])
+        self.assertEqual(centre(self.render("playstation")), [("left", "idle"), ("right", "lit")])
+
+    def test_each_maker_has_its_own_controller_drawn(self):
+        xbox, playstation = self.render("xbox"), self.render("playstation")
+        # An Xbox pad has lettered buttons and its left stick above the D-pad; a PlayStation pad has
+        # the four shapes, a touchpad, and both sticks side by side below.
+        self.assertIn('data-pad="xbox"', xbox)
+        self.assertNotIn('data-pad="playstation"', xbox)
+        self.assertIn('class="surface', playstation)
+        self.assertNotIn('class="surface', xbox)
+        for letter in "ABXY":
+            self.assertIn(">%s</text>" % letter, xbox)
+        self.assertNotIn("</text>", playstation.split('data-pad="playstation"')[1].split("</svg>")[0])
+
+    def test_the_settings_come_first_and_the_guide_folds_away(self):
+        html = self.render("xbox")
+        self.assertLess(html.index('name="cursor_speed"'), html.index('class="guide-topic"'))
+        self.assertLess(html.index('name="cursor_speed"'), html.index("All buttons</h2>"))
+        # Four sections and the table of every button: each folded until it is opened.
+        folds = re.findall(r"<details class=\"fold\"( open)?>", html)
+        self.assertEqual(folds, [""] * 5)
+        for title in ("Basics", "Field", "Battle", "Menus", "All buttons"):
+            self.assertRegex(html, r"<summary>\s*<h2[^>]*>%s</h2>" % title)
 
     def test_a_translation_cannot_put_markup_in_the_guide(self):
         import bunker_text
