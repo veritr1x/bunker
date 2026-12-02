@@ -29,6 +29,9 @@
 // If anything is missing the game runs as it was; an exception from the game
 // stops the mods for that battle. Every finding is one log line.
 #include "battle_mods.h"
+#ifdef __ANDROID__
+#include "battle_live.h"  // the second screen's live values: Android only
+#endif
 
 #include <pthread.h>
 #include <stdint.h>
@@ -340,6 +343,10 @@ static int any_recorded(void) { return recorded[0].actor != NULL; }
 
 static void tick(void) {
     void *record = current_battle();
+    // The second screen's live values, in every kind of battle (reads only; NULL when there is no battle).
+#ifdef __ANDROID__
+    battle_live_tick(record);
+#endif
     if (!record || refused) return;
     if (arena < 0) {
         arena = unbox(call(game.is_pvp, NULL), 0) & 0xff;

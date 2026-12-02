@@ -77,6 +77,7 @@
 #include "guerrilla_unlock.h"
 #include "bunker_button.h"
 #include "title_now.h"
+#include "battle_live.h"
 #include "battle_mods.h"
 #include "camera_edge.h"
 #include "menu_fixes.h"
@@ -434,6 +435,8 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle mods: the game's IL2CPP API is missing; no battle mods");
     else if (battle_mods_path[0] && battle_mods_ui_init(game_symbol, bunker_log))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle mods: the game's IL2CPP API is missing; no MODS button");
+    if (battle_live_init(game_symbol, bunker_log))
+        __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle live: the game's IL2CPP API is missing; no live battle values for the second screen");
     if (title_marker[0] && title_now_init(game_symbol, bunker_log, title_marker))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Title now: the game's IL2CPP API is missing; the next call returns to the title screen");
     uint32_t *snap = (uint32_t *)(base + game_rva(kSnapArrive.rva));
@@ -532,6 +535,18 @@ JNIEXPORT void JNICALL Java_org_veritr1x_bunker_DisplayPatch_battleModsPath(JNIE
     if (!chars) return;
     snprintf(battle_mods_path, sizeof battle_mods_path, "%s", chars);
     (*env)->ReleaseStringUTFChars(env, path, chars);
+}
+
+/** Where the second screen's marker is and where the live battle values go (battle_live.c); before apply. */
+JNIEXPORT void JNICALL Java_org_veritr1x_bunker_DisplayPatch_battleLivePaths(JNIEnv *env, jclass cls, jstring marker, jstring target) {
+    (void)cls;
+    const char *marker_chars = (*env)->GetStringUTFChars(env, marker, NULL);
+    const char *target_chars = marker_chars ? (*env)->GetStringUTFChars(env, target, NULL) : NULL;
+    if (target_chars) {
+        battle_live_paths(marker_chars, target_chars);
+        (*env)->ReleaseStringUTFChars(env, target, target_chars);
+    }
+    if (marker_chars) (*env)->ReleaseStringUTFChars(env, marker, marker_chars);
 }
 
 /** The device's heat as it changes (render_pace_set_thermal's levels). */
