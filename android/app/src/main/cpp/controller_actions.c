@@ -734,6 +734,26 @@ static void scroll(Touch *t, float x, float y, float right, float down) {
     used_at = time;
     PAD_LOG("scroll: list %p by %.3f,%.3f at %.2f,%.2f", list, right, down, x, y);
     if (!list) return;
+    // A list that settles on one entry at a time (the Summons banners) springs back from a place between two.
+    // It is moved an entry at a time by the game's own call: at once for a wheel notch or a Page key, and
+    // about four entries a second while a stick is held.
+    if (enabled(list, "get_IsSnap")) {
+        static float pushed;
+        static uint64_t pushed_at;
+        float amount = down ? down : right;
+        if (time - pushed_at > 400 || (pushed > 0) != (amount > 0)) pushed = 0;
+        pushed += amount; pushed_at = time;
+        if (pushed > -.4f && pushed < .4f && amount > -.2f && amount < .2f) return;
+        int count = number(list, "_snapListCount"), focus = -1, next;
+        uint8_t skip = 0;
+        unbox(get(list, "get_PrevFocusIndex", 0, NULL), &focus, sizeof focus);
+        next = focus + (pushed > 0 ? 1 : -1);
+        pushed = 0;
+        PAD_LOG("scroll: entry %d of %d to %d", focus, count, next);
+        if (focus >= 0 && next >= 0 && next < count)
+            invoke(api.object_get_class(list), list, "ForceSnapFocus", 2, (void *[]){&next, &skip}, NULL);
+        return;
+    }
     float view[4], content[4], at[2];
     if (!unbox(get(field(list, "_viewPort"), "get_rect", 0, NULL), view, sizeof view) ||
         !unbox(get(field(list, "_content"), "get_rect", 0, NULL), content, sizeof content) ||
