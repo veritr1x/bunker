@@ -24,6 +24,10 @@
         <!-- The Archive gets a process of its own, ended when it closes: Python, WebView and the picture
              converters would otherwise stay in the server's memory for the rest of the game. -->
         <activity android:name=".ArchiveActivity" android:process=":archive" android:exported="false" android:resizeableActivity="true" android:enableOnBackInvokedCallback="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <!-- The second screen of a two-screen handheld, beside the running game: a task of its own (the other
+             screens share the game's, and showing one on another display would move the game) and a process of
+             its own, ended when it closes. -->
+        <activity android:name=".SecondScreenActivity" android:process=":second" android:taskAffinity="org.veritr1x.bunker.second" android:launchMode="singleTask" android:exported="false" android:resizeableActivity="true" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation" />
         <!-- Ends the server's process after Pod Programs and reopens the launcher in a fresh one (RestartActivity.java). -->
         <activity android:name=".RestartActivity" android:process=":restart" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" />

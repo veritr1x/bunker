@@ -47,7 +47,8 @@ final class SecondDisplay {
     /** The display the second screen opens on now, or -1. */
     static int find(Context c) {
         String mode = mode(c);
-        if ("off".equals(mode)) return -1;
+        // Android 10 is the first that says whether an app may open on a display.
+        if ("off".equals(mode) || Build.VERSION.SDK_INT < 29) return -1;
         Display[] displays = c.getSystemService(DisplayManager.class).getDisplays();
         int[] ids = new int[displays.length], sinks = new int[displays.length];
         boolean[] allowed = new boolean[displays.length];

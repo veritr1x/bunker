@@ -431,6 +431,9 @@ public final class MainActivity extends ControllerActivity {
             d.dismiss();
             if(which==current)return;
             SecondDisplay.mode(this,modes[which]);
+            // At once: Off closes the screen; Auto or On opens it beside a game that is running.
+            SecondScreenActivity.close(this);
+            if(SecondScreenActivity.gameAlive(this))SecondScreenActivity.open(this,"map");
             Toast.makeText(this,Texts.t(this,"launcher.second.about"),Toast.LENGTH_LONG).show();
         }).setNegativeButton(Texts.t(this,"common.cancel"),null).show();
     }
@@ -537,7 +540,11 @@ public final class MainActivity extends ControllerActivity {
             if (resume) intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             String unity=DisplayPatch.unityArguments(this);
             if(unity!=null)intent.putExtra("unity",unity);
-            startActivity(intent);
+            // The game always on the device's own display; the second screen beside it, where there is one.
+            android.app.ActivityOptions options=android.app.ActivityOptions.makeBasic();
+            options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+            startActivity(intent,options.toBundle());
+            SecondScreenActivity.open(this,"map");
         }
     }
     private void openUrl(String url){

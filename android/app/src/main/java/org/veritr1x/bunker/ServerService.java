@@ -39,9 +39,16 @@ public final class ServerService extends Service {
         } catch(Exception ignored) {}
         main.postDelayed(this,2000);
     }};
+    /** A second display that comes back while the game runs (a handheld's lower screen woken, a cable): the second screen opens on it again. */
+    private final android.hardware.display.DisplayManager.DisplayListener displays=new android.hardware.display.DisplayManager.DisplayListener(){
+        @Override public void onDisplayAdded(int id){if(running&&SecondScreenActivity.gameAlive(ServerService.this))SecondScreenActivity.open(ServerService.this,"map");}
+        @Override public void onDisplayRemoved(int id){}
+        @Override public void onDisplayChanged(int id){}
+    };
     @Override public void onCreate() {
         super.onCreate();
         instance=this;
+        getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(displays,main);
         NativeBridge.setLogDir(FilesStore.logs(this).getAbsolutePath());logLastExit();NativeBridge.setBackupDir(new java.io.File(new java.io.File(getFilesDir(),"tools"),"backups").getAbsolutePath());
         labelled=Texts.generation(this);channel();
         wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"lunartear:server");
@@ -339,12 +346,15 @@ public final class ServerService extends Service {
         } catch(Exception e) { return Said.text("launcher.selftest.unchecked","error",String.valueOf(e.getMessage())); }
     }
     private void finishForeground() {
+        SecondScreenActivity.close(this);
         if(wake!=null&&wake.isHeld())wake.release();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
     @Override public void onDestroy() {
         if(instance==this)instance=null;
+        SecondScreenActivity.close(this);
+        getSystemService(android.hardware.display.DisplayManager.class).unregisterDisplayListener(displays);
         cancelled=true;main.removeCallbacks(monitor);
         if(wake!=null&&wake.isHeld()) wake.release();
         // Never block the main thread waiting for Go's graceful shutdown.
