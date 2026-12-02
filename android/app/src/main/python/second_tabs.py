@@ -19,7 +19,8 @@ def page(request: Request, name: str, tab: str, **context):
 
 def battle_on() -> bool:
     """Whether a fight is running now: the Battle tab takes the screen while it is."""
-    return False
+    import second_battle
+    return second_battle.battle_on()
 
 
 @router.get("/")

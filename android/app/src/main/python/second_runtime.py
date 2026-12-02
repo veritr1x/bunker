@@ -30,12 +30,14 @@ def create_app(token: str, origin: str):
     from fastapi.staticfiles import StaticFiles
     from web import config
     bunker_text.install_everywhere()  # before any page module makes its templates
+    import second_battle
     import second_map
     import second_tabs
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=str(config.ROOT / "web" / "static")), name="static")
     app.include_router(second_tabs.router)
     app.include_router(second_map.router)
+    app.include_router(second_battle.router)
 
     @app.middleware("http")
     async def language(request, call_next):

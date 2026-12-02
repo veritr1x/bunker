@@ -31,6 +31,8 @@
     "pods.mods.mod.",
     "pods.mods.preset.",
     "pods.patcher.label.",
+    "pods.second.battle.kind.",
+    "pods.second.battle.weapon.",
     "pods.second.map.kind.",
     "pods.story.kind.",
     "pods.story.state.",

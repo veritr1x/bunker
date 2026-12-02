@@ -91,6 +91,7 @@
     "android/app/src/main/python/deckbuilder/tables.py",
     "android/app/src/main/python/deckbuilder/text.py",
     "android/app/src/main/python/second_map.py",
+    "android/app/src/main/python/second_battle.py",
     "android/app/src/main/python/second_runtime.py",
     "android/app/src/main/python/second_tabs.py"
   ]
