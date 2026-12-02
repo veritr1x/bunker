@@ -73,7 +73,7 @@ def _texture(bundle, target, size):
     return _result("/texture", json.dumps({"bundle": str(bundle), "target": str(target), "size": int(size)}).encode())
 
 
-def start(data_root, asset_root, tools_root, original_master="", port=0):
+def start(data_root, asset_root, tools_root, original_master="", port=0, controller=""):
     """Prepare the editors and serve them on loopback. Returns the url and token."""
     patcher = Path(tools_root) / "patcher"
     patcher.mkdir(parents=True, exist_ok=True)
@@ -100,6 +100,9 @@ def start(data_root, asset_root, tools_root, original_master="", port=0):
     token = secrets.token_urlsafe(32)
     app = android_runtime.create_app(token, url)
     app.state.desktop_pods = True
+    # The player says whether it has the controller's direct buttons and keys (android_controller.platform).
+    if controller:  # a host may also have set it on the app it wraps (reincomp's desktop_services.py)
+        app.state.desktop_controller = controller
     server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
     thread = threading.Thread(target=lambda: server.run(sockets=[sock]), name="lunar-tools", daemon=True)
     thread.start()
@@ -113,8 +116,7 @@ def start(data_root, asset_root, tools_root, original_master="", port=0):
     raise RuntimeError("Pod Programs did not start.")
 
 
-def main():
-    global _control, _token
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", required=True)
     parser.add_argument("--assets", required=True)
@@ -122,7 +124,14 @@ def main():
     parser.add_argument("--control", required=True)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--original-master", default="")
-    args = parser.parse_args()
+    # Given by a player that has the controller's direct buttons and keys: the Controller page is shown for it.
+    parser.add_argument("--controller", choices=("windows", "linux"), default="")
+    return parser, parser.parse_args(argv)
+
+
+def main():
+    global _control, _token
+    parser, args = arguments()
     # Progress messages hold text a Windows console code page cannot encode.
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
@@ -130,7 +139,7 @@ def main():
     _token = os.environ.get("BUNKER_CONTROL_TOKEN", "")
     if not _token:
         parser.error("BUNKER_CONTROL_TOKEN is not set")
-    print(json.dumps(start(args.data, args.assets, args.tools, args.original_master, args.port)), flush=True)
+    print(json.dumps(start(args.data, args.assets, args.tools, args.original_master, args.port, args.controller)), flush=True)
     sys.stdin.read()
 
 

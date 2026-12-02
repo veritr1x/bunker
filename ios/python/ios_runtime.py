@@ -114,6 +114,9 @@ def _adapt_patcher():
                 kwargs["message"] = kwargs["message"].replace(t("pods.runtime.deploy"), t("pods.runtime.restart_ios"))
             return redirect(**kwargs)
         module.redirect = ios_redirect
+    # The DualSense touchpad moves the cursor on iPhone and iPad (LunarPad.m).
+    import android_controller
+    android_controller.TOUCHPAD = True
     # Texture size goes to Unity on the game's command line, which only Android's launcher sets.
     android_display.TEXTURES = android_display.TEXTURES[:1]
     # Upscaling: MetalFX on iPhone and iPad (LunarUpscale.m) in place of Android's FSR 1 and SGSR.

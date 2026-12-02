@@ -181,6 +181,14 @@ its own framework, as iOS requires.
 - The original master data is bundled, so content presets work without
   importing it.
 
+## Controller
+
+The buttons are listed in the README and in Pod Programs → Controller. On a PlayStation controller
+the Create button opens the battle menu and the game's Menu. iOS normally uses that button for
+screenshots and recordings; the game switches that off while it has the controller and puts it back
+when the app leaves the foreground or the controller disconnects. The DualSense touchpad moves the
+cursor, and pressing it taps.
+
 ## Sign-in
 
 The game's account page opens in Safari, which sends the game to the

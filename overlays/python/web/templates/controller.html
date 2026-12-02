@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "_info.html" import info %}
+{% block title %}{{ t("pods.controller.title") }}{% endblock %}
+{% block content %}
+{#- The buttons', actions' and options' words are catalogue keys (android_controller.py): t(key) translates them. #}
+<h1 data-side>{{ t("pods.controller.title") }}{{ info(t("pods.controller.info")) }}</h1>
+<style>
+  /* The guide follows the game's own Help: a section bar, a topic, a picture, a few words with the key terms marked. */
+  .guide-pads { display: flex; gap: 8px; margin: 0 0 12px; }
+  .guide-pads a { display: inline-flex; padding: 7px 18px; border: 1px solid var(--line); color: var(--fg-dark); line-height: 0; }
+  .guide-pads a[aria-current] { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); border-color: var(--panel-inverse-bg); }
+  .guide-pads svg { width: 24px; height: 24px; }
+  .guide-bar { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); font-size: var(--fs-lead); padding: 4px 12px; margin: 18px 0 0; }
+  .guide-topic h3 { margin: 12px 0 8px; padding: 0 12px 6px; border-bottom: 1px solid var(--line); font-size: var(--fs-lead); }
+  .guide-picture { display: grid; grid-template-columns: 1fr 1.25fr; border: 1px solid var(--line); }
+  .guide-picture > div { padding: 12px; min-width: 0; }
+  .guide-picture > div + div { border-left: 1px solid var(--line); }
+  .guide-picture svg { display: block; width: 100%; height: auto; }
+  .guide-picture .cap { margin: 0 0 4px; font-size: var(--fs-label); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-mid); }
+  .guide-topic p.words { margin: 10px 12px 0; }
+  .guide-topic .key { color: var(--danger); }
+  .guide svg .idle { fill: none; stroke: var(--fg-mid); stroke-width: 2; }
+  .guide svg .lit { fill: var(--fg-dark); stroke: var(--fg-dark); stroke-width: 2; }
+  .guide svg .glow { fill: none; stroke: var(--fg-dark); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .guide svg .ring { fill: none; stroke: var(--danger); stroke-width: 3; }
+  /* A narrow screen (a phone held upright): each button becomes a block of its own, so nothing scrolls sideways. */
+  @media (max-width: 640px) {
+    table.buttons thead { display: none; }
+    table.buttons, table.buttons tbody, table.buttons tr, table.buttons th, table.buttons td { display: block; width: auto; }
+    table.buttons tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+    table.buttons th { padding: 0 0 4px; border: 0; text-align: left; }
+    table.buttons td { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; padding: 2px 0; border: 0; }
+    table.buttons td::before { content: attr(data-label); opacity: .7; }
+  }
+  @media (max-width: 560px) { .guide-picture { grid-template-columns: 1fr; } .guide-picture > div + div { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+{#- The controller, with the topic's buttons lit. The centre button that opens the Bunker is the left one on an Xbox pad (View) and the right one on a PlayStation pad (Options); the game's menu button is the other. #}
+{% macro pad_picture(lit, pad) -%}
+{% set left = "launcher" if pad == "xbox" else "menu" %}{% set right = "menu" if pad == "xbox" else "launcher" %}
+<svg viewBox="0 0 300 190" role="img" aria-label="{{ t("pods.controller.guide.pad_picture") }}">
+  <rect x="62" y="6" width="42" height="14" rx="5" class="{{ "lit" if "lt" in lit else "idle" }}"/>
+  <rect x="196" y="6" width="42" height="14" rx="5" class="{{ "lit" if "rt" in lit else "idle" }}"/>
+  <rect x="52" y="26" width="62" height="14" rx="6" class="{{ "lit" if "lb" in lit else "idle" }}"/>
+  <rect x="186" y="26" width="62" height="14" rx="6" class="{{ "lit" if "rb" in lit else "idle" }}"/>
+  <path class="idle" d="M70 46 H230 C262 46 276 78 282 122 C287 160 270 182 250 176 C232 170 222 146 200 146 H100 C78 146 68 170 50 176 C30 182 13 160 18 122 C24 78 38 46 70 46 Z"/>
+  <circle cx="86" cy="88" r="15" class="{{ "lit" if "stick" in lit else "idle" }}"/>
+  {% if "l3" in lit %}<circle cx="86" cy="88" r="15" class="glow"/><circle cx="86" cy="88" r="7" class="lit"/>{% endif %}
+  <path class="{{ "lit" if "dpad" in lit else "idle" }}" d="M112 116 h10 v-10 h10 v10 h10 v10 h-10 v10 h-10 v-10 h-10 z"/>
+  {% if "dpad_up" in lit %}<rect x="122" y="106" width="10" height="10" class="lit"/>{% endif %}
+  {% if "dpad_right" in lit %}<rect x="132" y="116" width="10" height="10" class="lit"/>{% endif %}
+  <circle cx="186" cy="122" r="15" class="{{ "lit" if "aim" in lit else "idle" }}"/>
+  {% if "r3" in lit %}<circle cx="186" cy="122" r="15" class="glow"/><circle cx="186" cy="122" r="7" class="lit"/>{% endif %}
+  <circle cx="224" cy="72" r="7" class="{{ "lit" if "y" in lit else "idle" }}"/>
+  <circle cx="208" cy="88" r="7" class="{{ "lit" if "x" in lit else "idle" }}"/>
+  <circle cx="240" cy="88" r="7" class="{{ "lit" if "b" in lit else "idle" }}"/>
+  <circle cx="224" cy="104" r="7" class="{{ "lit" if "a" in lit else "idle" }}"/>
+  <rect x="134" y="80" width="12" height="7" rx="3" class="{{ "lit" if left in lit else "idle" }}"/>
+  <rect x="154" y="80" width="12" height="7" rx="3" class="{{ "lit" if right in lit else "idle" }}"/>
+</svg>
+{%- endmacro %}
+{#- Where the buttons act: a sketch of the screen, with no art of the game's. #}
+{% macro person(x, y) -%}<circle cx="{{ x }}" cy="{{ y }}" r="9" class="idle"/><path class="idle" d="M{{ x - 12 }} {{ y + 44 }} l4 -30 h16 l4 30"/>{%- endmacro %}
+{% macro arrow(x1, y1, x2, y2) -%}{% set dx = 1 if x2 > x1 else (-1 if x2 < x1 else 0) %}{% set dy = 1 if y2 > y1 else (-1 if y2 < y1 else 0) %}<path class="glow" d="M{{ x1 }} {{ y1 }} L{{ x2 }} {{ y2 }} M{{ x2 - 9 * dx - 7 * dy }} {{ y2 - 9 * dy - 7 * dx }} L{{ x2 }} {{ y2 }} L{{ x2 - 9 * dx + 7 * dy }} {{ y2 - 9 * dy + 7 * dx }}"/>{%- endmacro %}
+{% macro party(chosen=-1, skills=false) -%}
+  {% for x in (60, 185, 310) %}{% set mine = loop.index0 == chosen %}
+  <path class="{{ "glow" if mine else "idle" }}" d="M{{ x }} 98 l32 32 -32 32 -32 -32 z"/>
+  <path class="{{ "lit" if mine and skills else "idle" }}" d="M{{ x + 42 }} 104 l13 13 -13 13 -13 -13 z"/>
+  <path class="{{ "lit" if mine and skills else "idle" }}" d="M{{ x + 42 }} 138 l13 13 -13 13 -13 -13 z"/>
+  {% endfor %}
+{%- endmacro %}
+{% macro corner(lit=false) -%}{% for x in (286, 318, 350) %}<rect x="{{ x }}" y="10" width="24" height="14" rx="3" class="{{ "lit" if lit else "idle" }}"/>{% endfor %}{%- endmacro %}
+{% macro enemies(aimed=false) -%}{% for x in (150, 190, 230) %}<path class="idle" d="M{{ x - 10 }} 62 q10 -26 20 0 z"/>{% endfor %}{% if aimed %}<path class="ring" d="M176 30 h-6 v10 M204 30 h6 v10 M176 70 h-6 v-10 M204 70 h6 v-10"/>{% endif %}{%- endmacro %}
+{% macro scene_picture(kind) -%}
+<svg viewBox="0 0 380 190" role="img" aria-label="{{ t("pods.controller.guide.scene_picture") }}">
+  {% if kind == "move" %}{{ person(150, 70) }}{{ arrow(120, 96, 70, 96) }}{{ arrow(180, 96, 230, 96) }}{{ arrow(150, 50, 150, 16) }}{{ arrow(150, 124, 150, 160) }}<circle cx="300" cy="60" r="10" class="ring"/>{{ arrow(300, 80, 300, 120) }}
+  {% elif kind == "tap" %}<rect x="120" y="60" width="140" height="56" rx="4" class="idle"/><circle cx="190" cy="88" r="10" class="ring"/><circle cx="190" cy="88" r="20" class="glow"/>{{ arrow(70, 30, 30, 30) }}<rect x="300" y="14" width="56" height="20" rx="4" class="lit"/>
+  {% elif kind == "bunker" %}<rect x="20" y="20" width="340" height="150" rx="4" class="idle"/><rect x="150" y="34" width="196" height="122" class="glow"/><path class="glow" d="M164 56 h100 M164 80 h168 M164 100 h168 M164 120 h120"/>{{ arrow(120, 95, 146, 95) }}
+  {% elif kind == "confirm" %}<rect x="70" y="24" width="240" height="132" rx="4" class="idle"/><path class="idle" d="M96 56 h188 M96 78 h150"/><rect x="92" y="112" width="88" height="26" rx="4" class="idle"/><rect x="200" y="112" width="88" height="26" rx="4" class="lit"/>
+  {% elif kind == "prompt" %}{{ person(120, 80) }}<rect x="214" y="70" width="40" height="70" class="idle"/><path class="lit" d="M234 30 l14 14 -14 14 -14 -14 z"/>{{ arrow(150, 110, 204, 110) }}
+  {% elif kind == "menu" %}{{ person(120, 70) }}<path class="lit" d="M320 120 l28 28 -28 28 -28 -28 z"/>
+  {% elif kind == "lists" %}<rect x="60" y="16" width="230" height="158" rx="4" class="idle"/>{% for y in (30, 66, 102, 138) %}<rect x="74" y="{{ y }}" width="202" height="26" rx="3" class="idle"/>{% endfor %}<rect x="300" y="30" width="6" height="60" rx="3" class="lit"/>{{ arrow(340, 80, 340, 30) }}{{ arrow(340, 110, 340, 160) }}
+  {% elif kind == "autorun" %}{{ person(120, 70) }}{{ arrow(150, 96, 250, 96) }}{{ arrow(170, 76, 230, 76) }}<rect x="300" y="14" width="56" height="20" rx="4" class="lit"/>
+  {% elif kind == "walk" %}{{ person(80, 30) }}{{ arrow(110, 56, 150, 56) }}{{ person(80, 110) }}{{ arrow(110, 136, 300, 136) }}
+  {% elif kind == "select" %}{{ corner() }}{{ enemies() }}{{ party(1) }}<circle cx="185" cy="130" r="9" class="ring"/>{{ arrow(150, 84, 90, 84) }}{{ arrow(220, 84, 280, 84) }}
+  {% elif kind == "skills" %}{{ corner() }}{{ enemies() }}{{ party(1, true) }}<path class="lit" d="M185 110 l20 20 -20 20 -20 -20 z"/>
+  {% elif kind == "companion" %}{{ corner() }}{{ party() }}{% for x in (240, 276, 312) %}<path class="lit" d="M{{ x }} 46 l15 15 -15 15 -15 -15 z"/>{% endfor %}<path class="glow" d="M352 46 l15 15 -15 15 -15 -15 z"/>
+  {% elif kind == "system" %}{{ corner(true) }}{{ enemies() }}{{ party() }}
+  {% elif kind == "target" %}{{ corner() }}{{ enemies(true) }}{{ party() }}{{ arrow(216, 20, 250, 20) }}
+  {% elif kind == "tabs" %}<rect x="20" y="20" width="340" height="110" rx="4" class="idle"/>{% for i in range(8) %}<rect x="{{ 20 + i * 43 }}" y="146" width="39" height="20" rx="3" class="{{ "lit" if i == 3 else "idle" }}"/>{% endfor %}{{ arrow(140, 136, 100, 136) }}{{ arrow(196, 136, 236, 136) }}
+  {% endif %}
+</svg>
+{%- endmacro %}
+<div class="guide">
+  <div class="guide-pads">
+    {% for name, title in pads %}<a href="/controller?pad={{ name }}" aria-label="{{ t(title) }}" title="{{ t(title) }}"{% if name == pad %} aria-current="true"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="{{ logos[name] }}"/></svg></a>{% endfor %}
+  </div>
+  {% for section in guide %}
+  <h2 class="guide-bar" data-toc>{{ t(section.title) }}</h2>
+  {% for topic in section.topics %}<section class="guide-topic">
+    <h3>{{ t(topic.title) }}</h3>
+    <div class="guide-picture">
+      <div><p class="cap">{{ t("pods.controller.guide.on_controller") }}</p>{{ pad_picture(topic.lit, pad) }}</div>
+      <div><p class="cap">{{ t("pods.controller.guide.in_game") }}</p>{{ scene_picture(topic.scene) }}</div>
+    </div>
+    <p class="words">{{ topic.text }}</p>
+    {% if topic.keyboard %}<p class="words keys">{{ topic.keyboard }}</p>{% endif %}
+  </section>
+  {% endfor %}{% endfor %}
+</div>
+<h2 class="bracket-header" data-toc>{{ t("pods.controller.all_buttons") }}</h2>
+<div class="panel">
+  <div>
+  <table class="buttons">
+    <thead><tr><th>{{ t("pods.controller.column.button") }}</th>{% if keys %}<th>{{ t("pods.controller.column.key") }}</th>{% endif %}<th>{{ t("pods.controller.column.field") }}</th><th>{{ t("pods.controller.column.battle") }}</th><th>{{ t("pods.controller.column.menus") }}</th></tr></thead>
+    <tbody>
+    {% for row in rows %}<tr><th scope="row">{{ t(row.button) }}</th>{% if keys %}<td data-label="{{ t("pods.controller.column.key") }}">{{ t(row.key) }}</td>{% endif %}{% for screen, label in columns %}<td data-label="{{ t(label) }}">{% if row[screen] %}{{ t(row[screen]) }}{% else %}{{ t("pods.controller.nothing") }}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<form action="/controller" method="post">
+  <input type="hidden" name="pad" value="{{ pad }}">
+  <h2 class="bracket-header" data-toc>{{ t("pods.controller.settings") }}</h2>
+  <div class="panel">
+    {% for key, label, explanation, values in options %}<div class="setting">
+      <label for="{{ key }}">{{ t(label) }}{{ info(t(explanation) ~ (" " ~ t("pods.controller.setting.direct_buttons_keys") if keys and key == "direct_buttons" else "")) }}</label>
+      <select name="{{ key }}" id="{{ key }}">{% for value, title in values %}<option value="{{ value }}"{% if settings[key] == value %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="actions"><button type="submit">{{ t("common.save") }}</button></div>
+</form>
+{% endblock %}

@@ -90,7 +90,7 @@ static NSDictionary *Status(void) {
 }
 static BOOL Running(void) { return [Status()[@"state"] isEqual:@"running"]; }
 void LTDisplayStart(NSString *toolsRoot);  // LunarDisplay.m
-void LTPadStart(void);
+void LTPadStart(NSString *toolsRoot);  // LunarPad.m
 BOOL LTToolsControllerBack(UIViewController *controller);
 void LTWindowStart(void);  // LunarWindow.m
 void LTAppLog(NSString *line);  // LunarWindow.m: an "[App]" line in the server log
@@ -2694,7 +2694,7 @@ __attribute__((constructor)) static void LunarTearLoad(void) {
         }
         lt_rebind_image_symbols("UnityFramework.framework/UnityFramework", kReachability, sizeof(kReachability) / sizeof(kReachability[0]));
         LTDisplayStart(ToolsRoot());
-        LTPadStart();
+        LTPadStart(ToolsRoot());
         LTWindowStart();  // [Display] lines in the server log
         // Start before Unity boots, without waiting: the Go runtime's own
         // initializer runs after this one, so every Go call waits until this

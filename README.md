@@ -130,15 +130,35 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
 ## Android and iOS controller controls
 
 Pair an Xbox or PlayStation controller in the device’s Bluetooth settings, or connect it over USB.
+Buttons act directly on the screen the game shows. Pod Programs → Controller shows this table on the
+device and holds the settings: cursor speed, stick dead zone, the battle and menu buttons, walking,
+the DualSense touchpad and the cursor ring’s fade.
 
-| Action | Xbox | PlayStation |
-| --- | --- | --- |
-| Move in 2D and 3D scenes, or scroll in Bunker | Left stick or D-pad | Left stick or D-pad |
-| Move the cursor | Right stick | Right stick |
-| Tap at the cursor, or hold and drag | A | Cross |
-| Go back | B | Circle |
-| Use the current scene’s Skip control | Y | Triangle |
-| Open Bunker during play or return to the game | View (Select/Back) | Options |
+| Button (Xbox / PlayStation) | Field | Battle | Menus |
+| --- | --- | --- | --- |
+| Left stick | Move | Move | Scroll the list under the cursor |
+| D-pad | Move | Up: Auto. Right: double speed | Scroll the list under the cursor |
+| Right stick | Move the cursor | Move the cursor | Move the cursor |
+| A / Cross | Tap at the cursor, or hold and drag. With the cursor at rest: OK on a dialog, Yes on a question, or examine, enter or talk | Tap. With the cursor at rest: OK on a dialog | Same as in a battle |
+| B / Circle | Go back; closes a dialog or an item’s pop-up | Same | Same |
+| X / Square | Auto-run on or off | Weapon skill 1 of the selected character | — |
+| Y / Triangle | Skip | Weapon skill 2, or Skip when a Skip button shows | Skip |
+| LB, RB / L1, R1 | — | Previous, next character | Previous, next tab of the menu bar |
+| RT / R2 | — | Character skill of the selected character | — |
+| LT / L2 | — | Open or close the companion skills | — |
+| Left stick press / L3 | Walk on or off | — | — |
+| Right stick press / R3 | — | Next target | — |
+| Menu / Create | Open or close the game’s menu | Battle menu | Menu |
+| View / Options | Open Bunker or return to the game | Same | Same |
+
+In a battle the cursor ring rests on the selected character’s portrait. While the companion skills are
+open, X, Y and RT (Square, Triangle and R2) use companion skill 1, 2 and 3 instead. A button presses the game’s
+own button, so a skill that is cooling down, a locked Auto button or anything behind a dialog does
+nothing. The ring fades a second after the cursor last moved; from then on A confirms: it presses a
+dialog’s OK (or its Close when that is its only button), answers Yes where the field asks, or uses the
+field’s mark over something to examine, enter or talk to. Move the cursor and A taps again. On iPhone and iPad, a finger on the
+DualSense touchpad moves the cursor and pressing it taps; the Create button is the game’s while the
+game is in front, so it takes no screenshots there.
 
 ## Screenshots
 

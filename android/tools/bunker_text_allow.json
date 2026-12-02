@@ -40,7 +40,15 @@
     "launcher.state.",
     "launcher.chip.",
     "launcher.size.",
-    "pods.gift.sender_in_game"
+    "pods.gift.sender_in_game",
+    "pods.controller.action.",
+    "pods.controller.button.",
+    "pods.controller.option.",
+    "pods.controller.pad.",
+    "pods.controller.setting.",
+    "pods.controller.guide.",
+    "pods.controller.key.",
+    "pods.controller.section."
   ],
   "upstream": [
     "Important Items",

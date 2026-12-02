@@ -8,7 +8,7 @@ bundle=org.veritr1x.bunker.padtest
 mkdir -p "$app"
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 xcrun --sdk iphonesimulator clang -isysroot "$sdk" -target "$(uname -m)-apple-ios14.0-simulator" \
-    -fobjc-arc -I "$root/android/app/src/main/cpp" "$root/ios/devtools/ControlHost/PadInputTest.m" \
+    -fobjc-arc -I "$root/android/app/src/main/cpp" "$root/ios/devtools/ControlHost/PadInputTest.m" "$root/android/app/src/main/cpp/controller_rules.c" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework GameController -framework QuartzCore -framework WebKit -o "$app/ControllerTest"
 python3 - "$app/Info.plist" "$bundle" <<'PY'
 import plistlib,sys

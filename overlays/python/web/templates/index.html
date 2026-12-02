@@ -15,6 +15,7 @@
   {{ program("/patcher", t("pods.home.patcher"), t("pods.home.patcher_about"), False) }}
   {{ program("/backups", t("pods.home.backups"), t("pods.home.backups_about"), False) }}
   {{ program("/display", t("pods.home.display"), t("pods.home.display_about"), False) }}
+  {% if not (request and request.app.state.desktop_pods and not request.app.state.desktop_controller) %}{{ program("/controller", t("pods.home.controller"), t("pods.home.controller_about"), False) }}{% endif %}
   {{ program("/language", t("pods.home.language"), t("pods.home.language_about"), False) }}
   {{ program("/gacha", t("pods.home.gacha"), t("pods.home.gacha_about"), False) }}
   {{ program("/mods", t("pods.home.mods"), t("pods.home.mods_about"), False) }}

@@ -31,7 +31,30 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     private float lx, ly, rx, ry, hx, hy, px, py;
     private boolean focused, scheduled, visible, finger;
     private final Rect visibleArea = new Rect();
-    private static native void gameAction(int action);
+    // controller_rules.h's buttons; the game side decides what each one does on the screen it shows.
+    static final int BTN_X = 1, BTN_Y = 2, BTN_LB = 4, BTN_RB = 5, BTN_LT = 6, BTN_RT = 7, BTN_L3 = 8, BTN_R3 = 9,
+        BTN_MENU = 10, BTN_DPAD_UP = 11, BTN_DPAD_RIGHT = 12, BTN_A = 13, BTN_B = 3;
+    // Added to BTN_B: Back itself goes to the game as the Back key, so the game side only closes what Back does not reach.
+    static final int HOST_BACK = 0x40;
+    private static final int SCREEN_BATTLE = 1, SCREEN_MENUS = 2;
+    // tools/controller.conf (Pod Programs' Controller page), read each time this window takes the controller.
+    private float cursorSpeed = 1, deadZone = 1;
+    private boolean ringFade = true;
+    private final float[] state = new float[7], limited = new float[2];
+    private final int[] triggers = {1, 1};
+    private long aimedAt, watchUntil;
+    private float markX = Float.NaN, markY = Float.NaN;
+    private boolean battle, menus, canConfirm, popover, confirming, walking, walkHeld, padUp, padRight, parked;
+    private final java.io.File settingsFile;
+    private static native void gameButton(int button);
+    private static native void gameWalk(boolean held);
+    private static native float[] gameSettings(String path);
+    private static native void gameState(float[] out);
+    private static native void gameScroll(float x, float y, float amount);
+    private static native float ringOpacity(float seconds, boolean fade);
+    private static native float walkRadius(float dpi);
+    private static native void walkLimit(float ox, float oy, float[] point, float radius);
+    private static native boolean trigger(int[] armed, int slot, float value);
 
     PadInput(Activity activity, Window window, Window.Callback target, boolean game, Runnable toggle, Runnable back) {
         this.target = target;
@@ -40,6 +63,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         this.back = back;
         root = window.getDecorView();
         devices = activity.getSystemService(InputManager.class);
+        settingsFile = new java.io.File(new java.io.File(activity.getFilesDir(), "tools"), "controller.conf");
         for (int i = 0; i < 2; i++) {
             ids[i] = new MotionEvent.PointerProperties();
             coords[i] = new MotionEvent.PointerCoords();
@@ -49,7 +73,10 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     void focus(boolean active) {
         if (active == focused) return;
         focused = active;
-        if (active) devices.registerInputDeviceListener(this, null);
+        if (active) {
+            devices.registerInputDeviceListener(this, null);
+            loadSettings();
+        }
         else {
             devices.unregisterInputDeviceListener(this);
             reset();
@@ -57,6 +84,16 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         }
     }
     public void onInputDeviceAdded(int id) {}
+    // With a controller in hand and nothing pressed, look at the game twice a second: a battle
+    // that starts marks its selected character without waiting for a button.
+    private final Runnable glance = new Runnable() {
+        @Override public void run() {
+            if (!focused || !game || device < 0) { glancing = false; return; }
+            schedule();
+            root.postDelayed(this, 500);
+        }
+    };
+    private boolean glancing;
     public void onInputDeviceChanged(int id) { if (id == device) reset(); }
     public void onInputDeviceRemoved(int id) { if (id == device) reset(); }
 
@@ -70,10 +107,41 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         boolean sony = vendor == 0x054c || label.contains("dualshock") || label.contains("dualsense");
         return key == (sony ? KeyEvent.KEYCODE_BUTTON_START : KeyEvent.KEYCODE_BUTTON_SELECT);
     }
-    private void command(int action) {
-        if (game) try { gameAction(action); } catch (UnsatisfiedLinkError unavailable) {
+    /** The menu button: the centre button that does not open the Bunker. */
+    static boolean menuButton(int key, int vendor, String name) {
+        return (key == KeyEvent.KEYCODE_BUTTON_START || key == KeyEvent.KEYCODE_BUTTON_SELECT) && !launcherButton(key, vendor, name);
+    }
+    private void command(int button) {
+        // Keep reading the game's state for a moment: the press may start a battle's marker.
+        if (button != 0) { watchUntil = SystemClock.uptimeMillis() + 1000; schedule(); }
+        if (game) try { gameButton(button); } catch (UnsatisfiedLinkError unavailable) {
             android.util.Log.w("Bunker", "Controller game actions unavailable", unavailable);
         }
+    }
+    private void loadSettings() {
+        if (!game) return;
+        try {
+            float[] values = gameSettings(settingsFile.getPath());
+            if (values == null || values.length < 6) return;
+            cursorSpeed = values[0]; deadZone = values[1]; ringFade = values[5] != 0;
+        } catch (UnsatisfiedLinkError unavailable) {
+            android.util.Log.w("Bunker", "Controller settings unavailable", unavailable);
+        }
+    }
+    /** What the game shows now: in a battle the D-pad is buttons, and the ring marks the selected character. */
+    private void readState() {
+        if (!game) return;
+        try { gameState(state); } catch (UnsatisfiedLinkError unavailable) { return; }
+        battle = state[0] == SCREEN_BATTLE;
+        menus = state[0] == SCREEN_MENUS;
+        canConfirm = state[5] != 0;
+        popover = state[6] != 0;
+        walking = state[4] != 0;
+    }
+    private void walk(boolean held) {
+        if (held == walkHeld) return;
+        walkHeld = held;
+        if (game) try { gameWalk(held); } catch (UnsatisfiedLinkError unavailable) { /* walking still limits the push */ }
     }
     boolean key(KeyEvent e) {
         if (!controller(e)) return false;
@@ -87,19 +155,48 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
             if (first) { cancelTouches(); toggle.run(); }
             return true;
         }
+        if (menuButton(key, d.getVendorId(), d.getName())) {
+            if (!game) return false;
+            device = e.getDeviceId();
+            if (first && !overGamePage()) command(BTN_MENU);
+            return true;
+        }
+        int direct = key == KeyEvent.KEYCODE_BUTTON_X ? BTN_X : key == KeyEvent.KEYCODE_BUTTON_L1 ? BTN_LB
+            : key == KeyEvent.KEYCODE_BUTTON_R1 ? BTN_RB : key == KeyEvent.KEYCODE_BUTTON_THUMBL ? BTN_L3
+            : key == KeyEvent.KEYCODE_BUTTON_THUMBR ? BTN_R3 : 0;
+        if (direct != 0) {
+            if (!game) return false;
+            device = e.getDeviceId();
+            if (first && !overGamePage()) command(direct);
+            return true;
+        }
         switch (key) {
         case KeyEvent.KEYCODE_BUTTON_A:
+            // Once the ring has faded, A belongs to a dialog's button or the field's prompt when the game has one.
+            // A ring that never fades (the setting) is always where A taps.
+            if (first) {
+                readState();
+                confirming = game && canConfirm && !contact[1] && !overGamePage() && !visible;
+                if (confirming) command(BTN_A);
+            }
+            if (confirming) { if (!down) confirming = false; break; }
             if (!finger && bounds()) {
+                parked = false;
                 showCursor();
                 if (first) change(1, true, px, py);
                 else if (!down) change(1, false, px, py);
             }
             break;
         case KeyEvent.KEYCODE_BUTTON_B:
-            if (first) back.run();
+            if (first) {
+                readState();
+                // The pop-up over an item has no Back of its own: B closes it, and only it.
+                if (game && popover && !overGamePage()) command(BTN_B | HOST_BACK);
+                else back.run();
+            }
             break;
         case KeyEvent.KEYCODE_BUTTON_Y:
-            if (first && !overGamePage()) command(1);
+            if (first && !overGamePage()) command(BTN_Y);
             break;
         case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
         case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN:
@@ -120,9 +217,16 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         boolean z = e.getDevice().getMotionRange(MotionEvent.AXIS_Z, e.getSource()) != null;
         rx = e.getAxisValue(z ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX);
         ry = e.getAxisValue(z ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY);
-        float left = gain(lx, ly, .24f), right = gain(rx, ry, .265f);
+        float left = gain(lx, ly, Math.min(.9f, .24f * deadZone)), right = gain(rx, ry, Math.min(.9f, .265f * deadZone));
         lx *= left; ly *= left; rx *= right; ry *= right;
         hx = e.getAxisValue(MotionEvent.AXIS_HAT_X); hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        if (game) try {
+            // Controllers report a trigger on one of two axes each.
+            float lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+            float rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+            if (trigger(triggers, 0, lt) && !overGamePage()) command(BTN_LT);
+            if (trigger(triggers, 1, rt) && !overGamePage()) command(BTN_RT);
+        } catch (UnsatisfiedLinkError unavailable) { /* no direct buttons without the game library */ }
         schedule();
         return true;
     }
@@ -134,6 +238,8 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             cancelTouches();
             hideCursor();
+            parked = false; markX = markY = Float.NaN;  // the marker returns when the finger lifts
+            walk(false);
             finger = true;
         } else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
             finger = false;
@@ -146,6 +252,8 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         Choreographer.getInstance().removeFrameCallback(this);
         scheduled = false; lastFrame = 0;
         arrows = 0; lx = ly = rx = ry = hx = hy = 0; device = -1;
+        walk(false);
+        padUp = padRight = parked = false; triggers[0] = triggers[1] = 1; markX = markY = Float.NaN;
         hideCursor();
     }
     private void cancelTouches() {
@@ -186,24 +294,49 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     }
     @Override public void doFrame(long time) {
         scheduled = false;
+        if (game && device >= 0 && !glancing) { glancing = true; root.postDelayed(glance, 500); }
         if (!focused || finger || !bounds()) { lastFrame = 0; return; }
         float dt = lastFrame == 0 ? 1f/60 : Math.min(.05f, (time - lastFrame) * 1e-9f);
         lastFrame = time;
+        readState();
         if (rx != 0 || ry != 0) {
-            px = Math.max(0, Math.min(width - 1, px + rx * height * dt));
-            py = Math.max(0, Math.min(height - 1, py + ry * height * dt));
+            px = Math.max(0, Math.min(width - 1, px + rx * height * dt * cursorSpeed));
+            py = Math.max(0, Math.min(height - 1, py + ry * height * dt * cursorSpeed));
+            parked = false;
             showCursor();
             if (contact[1]) drag(1, px, py);
+        } else if (battle && state[1] != 0 && !contact[1] && !overGamePage()) {
+            // The ring marks the selected character; the game gives the place as a share of the screen, from the bottom left.
+            float mx = Math.max(0, Math.min(width - 1, state[2] * width)), my = Math.max(0, Math.min(height - 1, (1 - state[3]) * height));
+            // Once per place: after that the cursor is the player's, until the selection moves.
+            if (mx != markX || my != markY) { markX = px = mx; markY = py = my; parked = true; showCursor(); }
+        } else if (parked && (!battle || state[1] == 0)) {
+            parked = false;  // the portrait is covered or gone: the ring fades from where it stood
+            aimedAt = time;
         }
+        if (!battle) markX = markY = Float.NaN;  // the next battle marks its first character again
+        fade(time);
         float dx = ((arrows & 8) != 0 ? 1 : 0) - ((arrows & 4) != 0 ? 1 : 0);
         float dy = ((arrows & 2) != 0 ? 1 : 0) - ((arrows & 1) != 0 ? 1 : 0);
         if (dx == 0 && dy == 0) { dx = hx; dy = hy; }
+        if (battle && !overGamePage()) {
+            // In a battle the D-pad is Auto (up) and double speed (right); only the stick moves.
+            boolean up = dy < -.5f, right = dx > .5f;
+            if (up && !padUp) command(BTN_DPAD_UP);
+            if (right && !padRight) command(BTN_DPAD_RIGHT);
+            padUp = up; padRight = right;
+            dx = dy = 0;
+        } else padUp = padRight = false;
         if (dx == 0 && dy == 0) { dx = lx; dy = ly; }
         float scale = Math.max(1, (float)Math.hypot(dx, dy));
         dx /= scale; dy /= scale;
         if (!game || ((dx != 0 || dy != 0) && overGamePage())) {
             change(0, false, x[0], y[0]);
             if (dx != 0 || dy != 0) scroll(dx * dt * 14, dy * dt * 14);
+        } else if (menus) {
+            // In the menus the stick and the D-pad scroll the list under the ring; nothing is there to walk on.
+            change(0, false, x[0], y[0]);
+            if (dy != 0) try { gameScroll(px / width, 1 - py / height, dy * dt * 1.6f); } catch (UnsatisfiedLinkError unavailable) { /* no list scrolls */ }
         } else if (dx == 0 && dy == 0) change(0, false, x[0], y[0]);
         else {
             float ax = width * Keyboard.ANCHOR_X, ay = height * Keyboard.ANCHOR_Y;
@@ -211,11 +344,29 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
                 anchoredAt = time;
                 change(0, true, ax, ay);
             } else if (time - anchoredAt >= 200_000_000L) {
-                drag(0, ax + dx * height * .15f, ay + dy * height * .15f);
+                limited[0] = ax + dx * height * .15f; limited[1] = ay + dy * height * .15f;
+                if (walking) try {
+                    // A push of 0.35 cm is a walk to the game, whatever the screen's size.
+                    walkLimit(ax, ay, limited, walkRadius(root.getResources().getDisplayMetrics().xdpi));
+                } catch (UnsatisfiedLinkError unavailable) { /* runs instead */ }
+                drag(0, limited[0], limited[1]);
             }
         }
-        if (rx != 0 || ry != 0 || dx != 0 || dy != 0) schedule();
+        walk(walking && contact[0]);
+        boolean watching = game && device >= 0 && (battle || (visible && ringFade) || SystemClock.uptimeMillis() < watchUntil);
+        if (rx != 0 || ry != 0 || dx != 0 || dy != 0 || padUp || padRight || watching) schedule();
         else lastFrame = 0;
+    }
+    /** The ring is full for a moment after it was last aimed, then fades away; the next aim shows it again. */
+    private void fade(long time) {
+        if (!visible) return;
+        if (aimedAt == 0 || parked) { aimedAt = time; }
+        float opacity = 1;
+        if (game && !parked && !contact[1]) try {
+            opacity = ringOpacity((time - aimedAt) * 1e-9f, ringFade);
+        } catch (UnsatisfiedLinkError unavailable) { /* stays visible */ }
+        if (opacity <= 0) { hideCursor(); return; }
+        if (cursorWindow != null && cursorWindow.getContentView() != null) cursorWindow.getContentView().setAlpha(opacity);
     }
     private void scroll(float dx, float dy) {
         MotionEvent.PointerCoords at = coords[0];
@@ -279,6 +430,8 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         else if (root.isAttachedToWindow()) cursorWindow.showAtLocation(root, Gravity.TOP | Gravity.LEFT, cx, cy);
     }
     private void showCursor() {
+        aimedAt = 0;
+        schedule();  // the frames that fade it
         placeCursor();
         if (!visible && !game) root.getOverlay().add(cursor);
         visible = true;

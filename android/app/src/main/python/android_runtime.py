@@ -314,7 +314,7 @@ def _prepare_data():
 # mods as each is used,
 # display at the next launch, the timeline's filter, a backup copied with
 # SQLite's online backup), so they need nothing closed.
-LIVE_SAFE = frozenset(("/gacha", "/gacha/roulette", "/gacha/preset", "/mods", "/mods/preset", "/display", "/patcher/calendar/timeline", "/backups/create",
+LIVE_SAFE = frozenset(("/gacha", "/gacha/roulette", "/gacha/preset", "/mods", "/mods/preset", "/display", "/controller", "/patcher/calendar/timeline", "/backups/create",
                        "/language/load"))  # a loaded pack is only kept; choosing it is the change
 # These change what the game reads only as it launches: they move its clock
 # back (the calendar turned off, "Show original dates"), and the game keeps
@@ -402,6 +402,7 @@ def create_app(token, origin):
     from web.app import create_app as base_app
     from android_patcher import router
     import android_display
+    import android_controller
     import android_gacha
     import android_deckbuilder
     import android_gift
@@ -417,6 +418,7 @@ def create_app(token, origin):
     import android_calendar
     app.include_router(android_calendar.router)
     app.include_router(android_display.router)
+    app.include_router(android_controller.router)
     app.include_router(android_gacha.router)
     app.include_router(android_gift.router)
     app.include_router(android_language.router)
