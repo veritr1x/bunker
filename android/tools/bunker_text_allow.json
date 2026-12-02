@@ -31,6 +31,7 @@
     "pods.mods.mod.",
     "pods.mods.preset.",
     "pods.patcher.label.",
+    "pods.second.map.kind.",
     "pods.story.kind.",
     "pods.story.state.",
     "launcher.state.",

@@ -28,7 +28,7 @@ CONVERTED: list[Path] = [ROOT / p for p in _CONVERTED["templates"]]
 CONVERTED_PY: list[Path] = [ROOT / p for p in _CONVERTED["python"]]
 
 # Where t() calls live.
-SOURCES = [*POD.glob("*.html"), *ARCHIVE.glob("*.html"), *PY.glob("android_*.py"),
+SOURCES = [*POD.glob("*.html"), *ARCHIVE.glob("*.html"), *PY.glob("android_*.py"), *PY.glob("second_*.py"),
            *(p for p in PY.glob("bunker_*.py") if p.name != "bunker_text.py"),
            *(PY / "archive").glob("*.py"), *(PY / "deckbuilder").glob("*.py"), ROOT / "ios/python/ios_runtime.py",
            *(ROOT / "patches").glob("lunar-base-*.patch")]
