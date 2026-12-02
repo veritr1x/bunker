@@ -1,5 +1,69 @@
 # Validation
 
+## Second screen (Map, Battle and Bunker on a lower display) — 2026-12-02
+
+No two-screen device was used. Everything here was seen on an Android 16 emulator (a copy of
+bunker_api36) with a simulated second display of 1240 by 1080 at 240 dpi, the game 3.7.1 with the
+20240404193219 game data, and the option set to On (Auto takes only a display Android calls built
+in, which a simulated one is not).
+
+- Host tests: the display choice, the manifest, the pages' server, the map and battle data, both
+  pages, the live values' format and the close paths (174 pass in the nine second-screen test
+  files). `scripts/unit_tests.sh` passes. Connected tests on the emulator: 18 of 19 pass, with
+  SecondDisplayTest among them; `UpdaterTest.testPlayerFacingErrors` fails as it does on main (it
+  expects English from `Updater.explain`, which gives the catalogue's reference since the
+  launcher's text was moved to the catalogue).
+- Opening and closing: the second screen opened beside the game about 3 s after the game
+  started, on the lower display, in a process of its own (129 MB with the map shown). The game
+  kept the focus: after taps below, the focused window was still the game's. Opened in the same
+  moment as the game, the game's display stayed upright with the game drawn sideways; the wait
+  that fixed it is 2.5 s after the game's process appears. Taking the display away while the
+  game ran closed the screen and ended its process; putting it back opened the screen again.
+  Stopping the server closed it.
+- Map: the chapter the save was in showed with its picture turned as the game turns it, the
+  start points, scarecrows and the pickups the game had been given. Places were compared with
+  the game's own Map screen for two of the four ways a picture can be turned (chapters 15 and
+  16); the other two rest on the same formula. One finger moved the map; a tap on an icon
+  showed its card; the chapter list followed the game and refused chapters ahead of the save.
+  Two-finger zoom, and a pickup going from not found to found, were seen only in a desktop
+  browser against the same pages.
+- Live battle values: the game wrote them in a story quest, a three-wave event quest and an
+  Arena battle, and only while the second screen was open. Removing the screen's marker removed
+  the file within 2 s; sending the game to the background removed it within 3 s. The game marks a
+  fight as won after its first wave and leaves it so; the file says won only on the last wave
+  with no opponent left. "Paused" was never seen.
+- Battle tab: in each of those three fights the lower screen went to Battle about 2 s after the
+  first values, the HP bars and cooldown bars followed the fight, and the wave counted up. The
+  card showed the quest's missions, each wave's enemies with element and weakness, and the drops;
+  the Arena card showed the opponent's three characters. On the result screen the tab showed Won
+  or Lost with the card still there, and went back to the Map when the result was left. With the
+  game's process killed mid-fight the bars were gone within 3 s. A fight quit from the game's
+  Resume prompt left the server's battle flag on in the save; the tab no longer reads that flag,
+  and after the quit it showed the Map.
+- Deck on the card: shown for a quest in play outside a fight. During a story quest that uses the
+  game's temporary deck, and in the Arena, no deck was shown.
+- Bunker tab: the launcher, Pod Programs and the Archive each opened on the lower display and
+  closed back to the tab. While one was open the game kept animating and its audio player stayed
+  started (read from `dumpsys audio`, not heard); the keys went to the screen below, as
+  expected. After each close the game was again the focused window, and a held W walked the
+  character. Pod Programs opened from the lower launcher closed back to that launcher. DEPLOY on
+  the lower launcher brought the running game forward without starting it again. The game's
+  Bunker button showed the Bunker tab and left the game uncovered.
+- One display: with the simulated display removed and the option at Auto, the game's Bunker
+  button opened the launcher over the game as before, Pod Programs and the Archive opened and
+  closed, DEPLOY went back to the game and a story fight was played. No `:second` process ran
+  and neither `saves/second.on` nor `saves/battle.now` was made.
+- For the owner of an AYN Thor or another two-screen handheld to confirm: that Auto picks the
+  lower panel (and that a phone plugged into a television is left alone); that a touch on the
+  lower screen leaves the controller and the keys with the game; that the game's sound carries
+  on while a Bunker screen is open below and after it closes; that the game's picture is the
+  right way up when both screens open; and that nothing flickers when the second screen opens.
+- Not checked: Ctrl+B with a second screen (the same code path as the Bunker button), a
+  Subjugation battle and an extra quest on the Battle tab (host tests only), a change made in
+  Pod Programs from the lower screen (the game goes to its title screen as before, by the same
+  server code), a display unplugged while a Bunker screen is open on it, and any language but
+  English.
+
 ## Quest skips on campaign subquests and the Arena opponents' force — 2026-12-01
 
 - Skip price, found on the Android 16 emulator (bunker_api36) with 1.12.29 and
