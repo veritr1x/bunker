@@ -68,6 +68,7 @@ def start(data_root: str, asset_root: str, tools_root: str) -> str:
     from java import jclass
     native = jclass("org.veritr1x.bunker.NativeBridge")
     android_runtime.TEXTURE = lambda bundle, target, size: native.texture(bundle, target, size)
+    android_runtime.WORLD_MAP = lambda bundle, target: native.worldMap(bundle, target)
     # No editing shim: these pages change nothing.
     android_runtime.configure(data_root, asset_root, tools_root, None)
     android_runtime.prepare_data()

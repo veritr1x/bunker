@@ -42,6 +42,16 @@ func Motion(clipBundle, actorFolder, target string) string {
 	return ""
 }
 
+// WorldMap writes what a world map bundle holds to target as JSON, for the second
+// screen's map: how a chapter's map picture was taken, or a level's start points and
+// obelisks. It returns "" or an error.
+func WorldMap(bundle, target string) string {
+	if err := unityasset.WorldMapToJSON(bundle, target); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 // Scenario writes, for the Archive's index, the story lines every event map in dir
 // plays and who says them, as JSON to target. It returns "" or an error.
 func Scenario(dir, target string) string {

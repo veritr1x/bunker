@@ -34,6 +34,9 @@ _native = None
 # The game's texture decoder (bundle, target PNG, longest side) -> "" or an error,
 # set by each platform's start: banner art for the Schedule page's timeline.
 TEXTURE = None
+# The game's world map reader (bundle, target JSON) -> "" or an error, set by the second
+# screen's start (second_runtime.py): a chapter map's placement and a level's points.
+WORLD_MAP = None
 _data_root = None
 _asset_root = None
 _report = lambda message: None

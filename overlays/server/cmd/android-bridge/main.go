@@ -85,6 +85,11 @@ func LunarScenario(dir, target *C.char) *C.char {
 	return C.CString(mobile.Scenario(C.GoString(dir), C.GoString(target)))
 }
 
+//export LunarWorldMap
+func LunarWorldMap(bundle, target *C.char) *C.char {
+	return C.CString(mobile.WorldMap(C.GoString(bundle), C.GoString(target)))
+}
+
 //export LunarImportSaves
 func LunarImportSaves(data, source *C.char) *C.char {
 	return C.CString(mobile.ImportSaves(C.GoString(data), C.GoString(source)))
