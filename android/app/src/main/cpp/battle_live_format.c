@@ -74,6 +74,15 @@ int battle_live_end(int game_end, int wave, int waves, int enemies_alive) {
     return game_end == 1 && wave >= waves && enemies_alive == 0 ? 1 : 0;
 }
 
+int battle_live_seen(BattleLiveSeen *seen, const void *fighter) {
+    if (!fighter) return 1;
+    for (int i = 0; i < seen->count; i++)
+        if (seen->met[i] == fighter) return 1;
+    if (seen->count >= BATTLE_LIVE_SEEN) return 1;
+    seen->met[seen->count++] = fighter;
+    return 0;
+}
+
 size_t battle_live_utf8(const unsigned short *text, int length, char *out, size_t size) {
     size_t used = 0;
     if (!size) return 0;

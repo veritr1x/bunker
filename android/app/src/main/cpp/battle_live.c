@@ -230,6 +230,7 @@ static int read_battle(void *battle, BattleLive *out) {
     void *hash_object = call(game.player_party_hash, battle);
     int32_t player_hash = id_of(hash_object, 0);
     struct { void *party; int by_hash, team; } parties[MAX_PARTIES];
+    BattleLiveSeen seen = {0};
     int party_count = 0, matched = 0, opponents_alive = 0;
     uint8_t *teams;
     int team_count = wrapped_list(call(game.teams, battle), &teams);
@@ -258,7 +259,8 @@ static int read_battle(void *battle, BattleLive *out) {
         int count = wrapped_list(call(game.party_actors, parties[p].party), &actors);
         for (int a = 0; a < count && !threw; a++) {
             void *actor = item(actors, a);
-            if (!actor) continue;
+            // The game keeps the same fighters in each wave's party: each is read once.
+            if (!actor || battle_live_seen(&seen, actor)) continue;
             if (mine && out->party_count < BATTLE_LIVE_PARTY) {
                 if (read_actor(actor, 1, &out->party[out->party_count])) out->party_count++;
             } else if (!mine) {

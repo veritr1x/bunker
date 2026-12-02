@@ -45,6 +45,18 @@ int battle_live_format(const BattleLive *state, char *out, size_t size);
  * retreat counts as it is; a value the game does not have is 0. */
 int battle_live_end(int game_end, int wave, int waves, int enemies_alive);
 
+#define BATTLE_LIVE_SEEN 64
+
+/** The fighters read so far in one reading of a battle. */
+typedef struct {
+    int count;
+    const void *met[BATTLE_LIVE_SEEN];
+} BattleLiveSeen;
+
+/** 1 when the fighter was met before in this reading (the game keeps the same fighters in each wave's party), when
+ * it is NULL, or when there is no room to remember more; else 0, and it is remembered. */
+int battle_live_seen(BattleLiveSeen *seen, const void *fighter);
+
 /** Copies a name of the game's (UTF-16, length units) as UTF-8 with its 0, cut between characters to fit size.
  * Half of a surrogate pair is left out. Returns the bytes written, without the 0. */
 size_t battle_live_utf8(const unsigned short *text, int length, char *out, size_t size);

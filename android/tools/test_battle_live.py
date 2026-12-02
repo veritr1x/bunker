@@ -152,6 +152,29 @@ class End(unittest.TestCase):
         self.assertEqual(self.end(-1, 1, 1, 0), 0)
 
 
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class Once(unittest.TestCase):
+    """In a fight of several waves the game keeps the same fighters in each wave's party (seen in an event fight:
+    3 opponents listed as 6 in wave 2): each is read once."""
+
+    def test_a_fighter_met_again_is_known(self):
+        out = run('int things[3] = {0}; int order[] = {0, 1, 0, 2, 1}; BattleLiveSeen seen = {0};'
+                  'for (int i = 0; i < 5; i++) printf("%d", battle_live_seen(&seen, &things[order[i]]));'
+                  'printf(" %d", seen.count);')
+        self.assertEqual(out, "00101 3")
+
+    def test_nothing_is_never_new(self):
+        out = run('BattleLiveSeen seen = {0}; printf("%d %d", battle_live_seen(&seen, NULL), seen.count);')
+        self.assertEqual(out, "1 0")
+
+    def test_past_the_room_everything_counts_as_met(self):
+        # No room to remember more: the rest is left out rather than shown twice.
+        out = run('static int things[BATTLE_LIVE_SEEN + 2]; BattleLiveSeen seen = {0}; int fresh = 0;'
+                  'for (int i = 0; i < BATTLE_LIVE_SEEN + 2; i++) fresh += !battle_live_seen(&seen, &things[i]);'
+                  'printf("%d %d", fresh == BATTLE_LIVE_SEEN, seen.count == BATTLE_LIVE_SEEN);')
+        self.assertEqual(out, "1 1")
+
+
 class Hook(unittest.TestCase):
     """The reader runs from Battle Mods' hook in every kind of battle, on Android, and only reads."""
 
@@ -168,6 +191,11 @@ class Hook(unittest.TestCase):
         for name, args in re.findall(r'find\(\w+, "(\w+)", (\d)\)', text):
             self.assertEqual(args, "1", name)
         self.assertNotIn("set_", text)
+
+    def test_each_fighter_is_read_once(self):
+        text = (CPP / "battle_live.c").read_text()
+        walk = text[text.index("static int read_battle("):text.index("// --- The file")]
+        self.assertIn("if (!actor || battle_live_seen(&seen, actor)) continue;", walk)
 
     def test_built_into_the_library(self):
         build = (root / "android/tools/build_native.sh").read_text()
