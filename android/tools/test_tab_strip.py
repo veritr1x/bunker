@@ -98,13 +98,20 @@ class TabStrip(unittest.TestCase):
         page = self.page()
         page.goto("http://bunker.test/gacha")
         self.assertTrue(self.strip(page)["scrolls"], "the tabs should overflow a phone's width")
-        page.evaluate("document.querySelector('nav.primary').scrollLeft = 420")
+        # Scroll the strip so that Mods is in view near its left edge (its place
+        # moves as tabs are added before it), then open Mods: the strip stays put.
+        place = page.evaluate("""() => {
+            const nav = document.querySelector("nav.primary"), mods = nav.querySelector('a[href="/mods"]');
+            nav.scrollLeft = Math.round(mods.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - 40);
+            return nav.scrollLeft;
+        }""")
+        self.assertGreater(place, 0, "Mods should lie past a phone's width")
         page.wait_for_timeout(100)
         page.evaluate("document.querySelector('nav.primary a[href=\"/mods\"]').click()")
         page.wait_for_selector("#page:text('mods')")
         s = self.strip(page)
         self.assertTrue(s["shown"])
-        self.assertAlmostEqual(s["left"], 420, delta=2)
+        self.assertAlmostEqual(s["left"], place, delta=2)
 
     def test_the_open_tab_is_in_view(self):
         page = self.page()
