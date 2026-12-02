@@ -37,10 +37,85 @@ return 0; }
 '''
 
 
-def run(body):
+# A game with every class but nothing in it: each class is found (and each lookup counted by name), each method
+# runs and answers zero, FindObjectsOfType finds no object, and the current EventSystem and its raycast exist.
+# Enough for a frame to get past finding the EventSystem and to act on presses, so what each press looks up
+# shows what it did.
+WORLD = r'''
+#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <unistd.h>
+#include "controller_actions.h"
+typedef struct { void *pointer; } Method;
+static struct { const char *name; int count; } looked[256];
+static int kinds;
+static int lookups(const char *name) {
+    for (int i = 0; i < kinds; i++) if (!strcmp(looked[i].name, name)) return looked[i].count;
+    return 0;
+}
+static char zeros[64], box[64], array[64];
+static void *domain_get(void) { return (void *)1; }
+static void *one_assembly[] = {(void *)2};
+static void **domain_get_assemblies(void *d, size_t *n) { (void)d; *n = 1; return one_assembly; }
+static void *assembly_get_image(void *a) { (void)a; return (void *)3; }
+static void *class_from_name(void *i, const char *ns, const char *name) {
+    (void)i; (void)ns;
+    for (int k = 0; k < kinds; k++) if (!strcmp(looked[k].name, name)) { looked[k].count++; return &looked[k]; }
+    looked[kinds].name = name; looked[kinds].count = 1;
+    return &looked[kinds++];
+}
+static Method methods[16];
+static int next_method;
+static Method *method_from_name(void *k, const char *name, int count) {
+    (void)k; (void)count;
+    Method *m = &methods[next_method++ & 15];
+    m->pointer = (void *)name;
+    return m;
+}
+static void *field_from_name(void *k, const char *name) { (void)k; return (void *)name; }
+static void field_get_value(void *obj, void *f, void *out) {
+    (void)obj;
+    if (!strcmp((const char *)f, "m_RaycastResultCache")) { void *b = box; memcpy(out, &b, sizeof b); }
+}
+static void *get_type(void *k) { return k; }
+static void *object_get_class(void *obj) { (void)obj; return &looked[0]; }
+static void *object_new(void *k) { (void)k; return box; }
+static void *object_unbox(void *b) { (void)b; return zeros; }
+static void *runtime_invoke(Method *m, void *obj, void **args, void **error) {
+    (void)obj; (void)args; *error = NULL;
+    return !strcmp((const char *)m->pointer, "FindObjectsOfType") ? (void *)array : (void *)box;
+}
+static uintptr_t zero(void) { return 0; }
+static void *resolve(const char *name) {
+    static const struct { const char *name; void *f; } table[] = {
+        {"il2cpp_domain_get", (void *)domain_get}, {"il2cpp_domain_get_assemblies", (void *)domain_get_assemblies},
+        {"il2cpp_assembly_get_image", (void *)assembly_get_image}, {"il2cpp_class_from_name", (void *)class_from_name},
+        {"il2cpp_class_get_method_from_name", (void *)method_from_name}, {"il2cpp_class_get_field_from_name", (void *)field_from_name},
+        {"il2cpp_field_get_value", (void *)field_get_value}, {"il2cpp_class_get_type", (void *)get_type},
+        {"il2cpp_type_get_object", (void *)get_type}, {"il2cpp_object_get_class", (void *)object_get_class},
+        {"il2cpp_object_new", (void *)object_new}, {"il2cpp_object_unbox", (void *)object_unbox},
+        {"il2cpp_runtime_invoke", (void *)runtime_invoke}, {"il2cpp_array_length", (void *)zero},
+        {"il2cpp_array_object_header_size", (void *)zero}};
+    for (size_t i = 0; i < sizeof table / sizeof *table; i++) if (!strcmp(name, table[i].name)) return table[i].f;
+    return NULL;
+}
+// Ready, with the screen looked at once by a first press, so the next 250 ms of frames look only for what they act on.
+static void start(void) {
+    bunker_pad_prepare(resolve); bunker_pad_frame(NULL, 0);
+    bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0);
+}
+int main(void) {
+%s
+return 0; }
+'''
+
+
+def run(body, harness=HARNESS):
     with tempfile.TemporaryDirectory() as tmp:
         main = Path(tmp) / "main.c"
-        main.write_text(HARNESS % body)
+        main.write_text(harness % body)
         exe = Path(tmp) / "frame"
         subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-Wno-unused-function", "-I", str(CPP), "-o", str(exe), str(main),
                         str(CPP / "controller_actions.c"), str(CPP / "controller_rules.c"), "-lm"], check=True)
@@ -77,6 +152,63 @@ class Frame(unittest.TestCase):
                   'printf("%d %d %d", s.screen, s.park, s.walking);')
         self.assertEqual(out, [out[0], "0", "0"])
         self.assertIn(out[0], {"0", "1", "2"})
+
+
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class Presses(unittest.TestCase):
+    """Against a game whose classes exist but hold nothing: what each press looks up shows what it did."""
+
+    def test_back_looks_for_the_back_key_handlers(self):
+        out = run('start(); int before = lookups("OutGameAndroidBackKey"); bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
+                  'printf("%d %d", before, lookups("OutGameAndroidBackKey"));', WORLD)
+        self.assertEqual(out, ["0", "1"])
+
+    def test_only_the_last_eight_of_more_waiting_presses_are_acted_on(self):
+        out = run('start(); for (int i = 0; i < 11; i++) bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
+                  'printf("%d", lookups("OutGameAndroidBackKey"));', WORLD)
+        self.assertEqual(out, ["8"])
+
+    def test_a_press_older_than_half_a_second_is_dropped(self):
+        out = run('start(); bunker_pad_request(PAD_BTN_B); usleep(600000); bunker_pad_frame(NULL, 0);'
+                  'int stale = lookups("OutGameAndroidBackKey"); bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
+                  'printf("%d %d", stale, lookups("OutGameAndroidBackKey"));', WORLD)
+        self.assertEqual(out, ["0", "1"])
+
+    def test_the_hosts_back_only_closes_the_pop_up_and_is_answered(self):
+        # Windows' Escape: the game hears it as Back from the host, so here only the pop-up is looked for, never the
+        # back-key handlers or the dialogs, and the host is told it was handled (no pop-up closed: the low bit is 0).
+        out = run('start(); int dialogs = lookups("DialogManager"), pops = lookups("PopoverAction"); unsigned before = bunker_pad_host_backs();'
+                  'bunker_pad_request(PAD_BTN_B | BUNKER_PAD_HOST_BACK); bunker_pad_frame(NULL, 0);'
+                  'printf("%u %u %d %d %d", before, bunker_pad_host_backs(), lookups("PopoverAction") - pops,'
+                  'lookups("OutGameAndroidBackKey"), lookups("DialogManager") - dialogs);', WORLD)
+        self.assertEqual(out, ["0", "2", "1", "0", "0"])
+
+    def test_a_covered_frame_leaves_the_hosts_back_unanswered(self):
+        out = run('start(); bunker_pad_request(PAD_BTN_B | BUNKER_PAD_HOST_BACK); bunker_pad_frame(NULL, 1);'
+                  'printf("%u", bunker_pad_host_backs());', WORLD)
+        self.assertEqual(out, ["0"])
+
+    def test_a_scroll_is_used_by_one_frame_and_finding_no_list_is_remembered(self):
+        out = run('start(); bunker_pad_scroll(.5f, .5f, 0, .3f); bunker_pad_frame(NULL, 0); int first = lookups("DarkScrollRect");'
+                  'bunker_pad_frame(NULL, 0); int idle = lookups("DarkScrollRect");'
+                  'bunker_pad_scroll(.5f, .5f, .2f, 0); bunker_pad_frame(NULL, 0); int held = lookups("DarkScrollRect");'
+                  'usleep(450000); bunker_pad_scroll(.5f, .5f, 0, .1f); bunker_pad_frame(NULL, 0);'
+                  'printf("%d %d %d %d", first, idle, held, lookups("DarkScrollRect"));', WORLD)
+        # Looked for once; a frame without scrolling looks for nothing; a sideways scroll within 400 ms does not look
+        # again for the list that was not there; after 400 ms it is looked for again.
+        self.assertEqual(out, ["1", "1", "1", "2"])
+
+    def test_with_direct_buttons_off_a_controller_never_makes_the_screen_be_told_apart_but_a_key_does(self):
+        out = run('PadSettings off; pad_settings_defaults(&off); off.direct_buttons = 0; bunker_pad_settings(&off);'
+                  'start(); int pad = lookups("BattleSystemMenuPresenter");'
+                  'bunker_pad_request(PAD_BTN_RB | BUNKER_PAD_KEY); bunker_pad_frame(NULL, 0);'
+                  'printf("%d %d", pad, lookups("BattleSystemMenuPresenter"));', WORLD)
+        self.assertEqual(out, ["0", "1"])
+
+    def test_next_target_goes_to_the_enemies(self):
+        # In the field R3 means nothing; the target cycling itself needs a battle, which this game has not.
+        out = run('start(); bunker_pad_request(PAD_BTN_R3); bunker_pad_frame(NULL, 0); printf("%d", lookups("BattleEnemyStatusView"));', WORLD)
+        self.assertEqual(out, ["0"])
 
 
 if __name__ == "__main__":

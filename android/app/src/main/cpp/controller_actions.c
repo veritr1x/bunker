@@ -38,9 +38,11 @@ static atomic_uint_fast64_t asked_at;
 // The settings and the published state cross threads as whole words.
 static atomic_uint_fast32_t setting_bits = 0xF;
 static atomic_uint_fast64_t state_bits, park_bits;
-// A scroll waits here as thousandths of the list's height, with where the ring is.
-static atomic_int scroll_amount;
+// A scroll waits here as thousandths of the list's width and height, with where the ring is.
+static atomic_int scroll_right, scroll_down;
 static atomic_uint_fast64_t scroll_at;
+// The host's Backs handled: twice their number, plus one when the last closed the pop-up over an item.
+static atomic_uint host_backs;
 // Game thread only.
 static struct {
     int screen, selected, walking, target, walk_applied, walk_level, confirm, popover, direct;
@@ -65,12 +67,14 @@ void bunker_pad_walk(int held) { atomic_store(&walk_held, held != 0); }
 void bunker_pad_settings(const PadSettings *s) {
     atomic_store(&setting_bits, (s->direct_buttons ? 1u : 0) | (s->walk_toggle ? 2u : 0) | (s->touchpad ? 4u : 0) | (s->ring_fade ? 8u : 0));
 }
-void bunker_pad_scroll(float x, float y, float amount) {
+void bunker_pad_scroll(float x, float y, float right, float down) {
     uint32_t px, py;
     memcpy(&px, &x, sizeof px); memcpy(&py, &y, sizeof py);
     atomic_store(&scroll_at, (uint64_t)px << 32 | py);
-    atomic_fetch_add(&scroll_amount, (int)(amount * 1000));
+    atomic_fetch_add(&scroll_right, (int)(right * 1000));
+    atomic_fetch_add(&scroll_down, (int)(down * 1000));
 }
+unsigned bunker_pad_host_backs(void) { return atomic_load(&host_backs); }
 void bunker_pad_state(PadState *out) {
     uint64_t bits = atomic_load(&state_bits), park = atomic_load(&park_bits);
     uint32_t x = (uint32_t)(park >> 32), y = (uint32_t)park;
@@ -109,9 +113,9 @@ JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameState(JNIEnv *env, 
     jfloat values[] = {(jfloat)s.screen, (jfloat)s.park, s.park_x, s.park_y, (jfloat)s.walking, (jfloat)s.confirm, (jfloat)s.popover};
     (*env)->SetFloatArrayRegion(env, out, 0, 7, values);
 }
-JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameScroll(JNIEnv *env, jclass cls, jfloat x, jfloat y, jfloat amount) {
+JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameScroll(JNIEnv *env, jclass cls, jfloat x, jfloat y, jfloat right, jfloat down) {
     (void)env; (void)cls;
-    bunker_pad_scroll(x, y, amount);
+    bunker_pad_scroll(x, y, right, down);
 }
 JNIEXPORT jfloat JNICALL Java_org_veritr1x_bunker_PadInput_ringOpacity(JNIEnv *env, jclass cls, jfloat seconds, jboolean fade) {
     (void)env; (void)cls;
@@ -174,6 +178,7 @@ static int enabled(void *obj, const char *name) {
     uint8_t yes = 0;
     return unbox(get(obj, name, 0, NULL), &yes, sizeof yes) && yes;
 }
+static int active(void *obj) { return obj && enabled(obj, "get_isActiveAndEnabled"); }
 static void *instances(const char *ns, const char *name) {
     void *result = NULL, *type = as_type(klass(ns, name));
     if (type) invoke(klass("UnityEngine","Object"), NULL, "FindObjectsOfType", 1, (void *[]){type}, &result);
@@ -267,24 +272,45 @@ static const char *name_of(void *obj, char *out, size_t size) {
 #else
 #define HIT_TRACE(front, button, pos, count) ((void)0)
 #endif
-static int hit(void *button, Touch *t, float pos[2]) {
+// The frontmost UI thing (a GameObject) at the centre of something on the screen, or NULL (hit_stage says how
+// far it got: 3 and NULL is nothing there at all). hidden: the thing itself may be out of sight.
+static void *front_at(void *thing, Touch *t, float pos[2], int hidden) {
     hit_stage = 1;
-    if (!enabled(button, "get_isActiveAndEnabled")) return 0;
+    if (!thing || (!hidden && !enabled(thing, "get_isActiveAndEnabled"))) return NULL;
     hit_stage = 2;
-    if (!centre(button, pos)) return 0;
+    if (!centre(thing, pos)) return NULL;
     hit_stage = 3;
-    void *transform = get(button, "get_transform", 0, NULL);
     if (!invoke(api.object_get_class(t->pointer), t->pointer, "set_position", 1, (void *[]){pos}, NULL) ||
-        !invoke(api.object_get_class(t->system), t->system, "RaycastAll", 2, (void *[]){t->pointer, t->results}, NULL)) return 0;
+        !invoke(api.object_get_class(t->system), t->system, "RaycastAll", 2, (void *[]){t->pointer, t->results}, NULL)) return NULL;
     int count = 0, first = 0;
     void *front = NULL;
-    if (!unbox(get(t->results, "get_Count", 0, NULL), &count, sizeof count) || !count) { HIT_TRACE(NULL, button, pos, 0); return 0; }
+    if (!unbox(get(t->results, "get_Count", 0, NULL), &count, sizeof count) || !count) { HIT_TRACE(NULL, thing, pos, 0); return NULL; }
     hit_stage = 4;
-    if (!unbox(get(t->results, "get_Item", 1, (void *[]){&first}), &front, sizeof front)) return 0;
+    if (!unbox(get(t->results, "get_Item", 1, (void *[]){&first}), &front, sizeof front)) return NULL;
     hit_stage = 5;
-    HIT_TRACE(front, button, pos, count);
+    HIT_TRACE(front, thing, pos, count);
+    return front;
+}
+// What is under the transform of under (a component or GameObject), itself included.
+static int within(void *obj, void *under) {
     uint8_t descendant = 0;
-    return unbox(get(get(front, "get_transform", 0, NULL), "IsChildOf", 1, (void *[]){transform}), &descendant, 1) && descendant;
+    return obj && under && unbox(get(get(obj, "get_transform", 0, NULL), "IsChildOf", 1, (void *[]){get(under, "get_transform", 0, NULL)}), &descendant, 1) && descendant;
+}
+// The button is the frontmost thing where it stands.
+static int hit(void *button, Touch *t, float pos[2]) { return within(front_at(button, t, pos, 0), button); }
+// Nothing lies over thing where it stands: the frontmost UI thing there is thing itself (or within it), or there is
+// nothing there at all. For what the game reaches without a UI raycast of its own (the prompt, the hidden menu
+// button): its own display is under the same root as the fade, the "connecting" blocker and the Yes/No panel,
+// so only thing itself counts. Not being able to look does not stop it.
+static int uncovered(void *thing, Touch *t) {
+    float pos[2];
+    void *front = front_at(thing, t, pos, 1);
+#ifdef BUNKER_PAD_TRACE
+    char a[64], b[64];
+    PAD_LOG("  uncovered: front %s (parent %s), stage %d", name_of(front, a, sizeof a),
+            name_of(get(get(front, "get_transform", 0, NULL), "get_parent", 0, NULL), b, sizeof b), hit_stage);
+#endif
+    return !front || within(front, thing);
 }
 // Presses a button the way a finger would, if it is the frontmost thing where it stands.
 static int press(void *owner, void *button, Touch *t, int splash) {
@@ -298,18 +324,14 @@ static int press(void *owner, void *button, Touch *t, int splash) {
            invoke(api.object_get_class(button), button, "OnPointerClick", 1, (void *[]){t->pointer}, NULL);
 }
 typedef struct { const char *ns, *owner, *field; } Binding;
-// The first of these buttons that can be pressed, on any live owner. from: start at that owner, for cycling.
-static int press_any(const Binding *bindings, size_t count, Touch *t, uintptr_t from, uintptr_t *pressed) {
+// The first of these buttons that can be pressed, on any live owner.
+static int press_any(const Binding *bindings, size_t count, Touch *t) {
     for (size_t i = 0; i < count; i++) {
         void *found = instances(bindings[i].ns, bindings[i].owner);
         uintptr_t n = found ? api.array_length(found) : 0;
         for (uintptr_t j = 0; j < n; ++j) {
-            uintptr_t at = (from + j) % n;
-            void *owner = item(found, at);
-            if (press(owner, field(owner, bindings[i].field), t, !strcmp(bindings[i].owner,"SplashScreen"))) {
-                if (pressed) *pressed = at;
-                return 1;
-            }
+            void *owner = item(found, j);
+            if (press(owner, field(owner, bindings[i].field), t, !strcmp(bindings[i].owner,"SplashScreen"))) return 1;
         }
     }
     return 0;
@@ -331,7 +353,7 @@ static int skip(Touch *t) {
         {"Dark.View.Title","SplashScreen","_splashTap"},
         {"Dark.View.Title","SplashScreen","_splashSoundTextTap"}
     };
-    return press_any(bindings, sizeof bindings / sizeof *bindings, t, 0, NULL);
+    return press_any(bindings, sizeof bindings / sizeof *bindings, t);
 }
 static int number(void *obj, const char *name) {
     void *f = obj ? api.class_get_field_from_name(api.object_get_class(obj), name) : NULL;
@@ -404,6 +426,32 @@ static int companion_skill(int which, Touch *t) {
     if (which < count) press(views[which], field(views[which], "_skillButton"), t, 0);
     return 1;
 }
+// Enemy panel a comes before b: their panels are stacked down the left of the screen (each a little to the side),
+// so from the top down; side by side, from the left.
+static int before(const float a[2], const float b[2]) {
+    return a[1] - b[1] > 8 || (b[1] - a[1] <= 8 && a[0] < b[0]);
+}
+// R3 aims at the enemy whose panel follows the last one it aimed at, in the panels' order on the screen
+// (now.target counts from the first; 0 at the start of a battle, so the first press takes the second).
+static int next_target(Touch *t) {
+    enum { MAX_ENEMIES = 16 };
+    void *found = instances(HUD, "BattleEnemyStatusView"), *views[MAX_ENEMIES];
+    float places[MAX_ENEMIES][2];
+    int count = 0;
+    for (uintptr_t j = 0; found && j < api.array_length(found) && count < MAX_ENEMIES; ++j) {
+        float pos[2];
+        void *button = field(item(found, j), "_enemyButton");
+        if (!active(button) || !centre(button, pos)) continue;
+        int at = count++;
+        for (; at > 0 && before(pos, places[at - 1]); --at) { memcpy(places[at], places[at - 1], sizeof places[at]); views[at] = views[at - 1]; }
+        memcpy(places[at], pos, sizeof pos); views[at] = item(found, j);
+    }
+    for (int i = 0; i < count; i++) {
+        int at = (now.target + 1 + i) % count;
+        if (press(views[at], field(views[at], "_enemyButton"), t, 0)) { now.target = at; return 1; }
+    }
+    return 0;
+}
 static void *event_system;  // the EventSystem of this frame, for the raycasts
 static void publish(void) {
     float pos[2] = {0, 0};
@@ -460,7 +508,7 @@ static int any_active(const char *ns, const char *name, const char *shown) {
 }
 // Which screen the game shows, and who is selected. Searching the scene costs time, so it is
 // done four times a second at most, and only while a controller is asking.
-static int confirmable(void);
+static int confirmable(Touch *t);
 static void look(uint64_t time, int direct) {
     int screen = PAD_SCREEN_FIELD;
     if (direct) {
@@ -473,7 +521,8 @@ static void look(uint64_t time, int direct) {
     }
     if (screen != PAD_SCREEN_FIELD) now.walking = 0;
     now.screen = screen;
-    now.confirm = confirmable() != 0;
+    Touch t = {0};
+    now.confirm = confirmable(event_system && touch(&t, event_system) ? &t : NULL) != 0;
     now.popover = popover() != NULL;
     now.scanned_at = time;
     publish();
@@ -508,7 +557,6 @@ static int traced(const char *what, int result) { (void)what; return result; }
 #endif
 static int dialog_say;
 #define DIALOG_LOG(...) do { if (dialog_say) PAD_LOG(__VA_ARGS__); } while (0)
-static int active(void *obj) { return obj && enabled(obj, "get_isActiveAndEnabled"); }
 // The frame (title, OK, Cancel, Close) of the dialog in front, if one is open. Error dialogs lie over the others.
 static void *front_dialog(void) {
     static const char *const managers[] = {"CommonDialogManager", "DialogManager"};
@@ -524,11 +572,13 @@ static void *front_dialog(void) {
     }
     return NULL;
 }
-// The field's prompt (the mark over something to examine, enter or talk to), when it can be used.
-static void *field_prompt(void) {
-    void *found = instances(HUD, "AccessIconAction");
+// The field's prompt (the mark over something to examine, enter or talk to), when it can be used: not while
+// something lies over its tap area (a fade, the "connecting" blocker, the Yes/No panel).
+static void *field_prompt(Touch *t) {
+    void *found = t ? instances(HUD, "AccessIconAction") : NULL;
     for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
         void *obj = item(found, j), *parameter = active(obj) && flag(obj, "_isVisible") ? field(obj, "_currentAccessIconParameter") : NULL;
+        if (parameter && !uncovered(field(obj, "_tapFieldCanvasGroup"), t)) { PAD_LOG("prompt: covered"); continue; }
         void *refuse = parameter ? get(parameter, "get_OnDisableTouch", 0, NULL) : NULL, *refused = NULL;
         uint8_t no = 0;
         if (refuse && invoke(api.object_get_class(refuse), refuse, "Invoke", 0, NULL, &refused) && unbox(refused, &no, 1) && no) continue;
@@ -576,18 +626,18 @@ static void lift(void) {
     drop(&lifting.detector); lifting.waiting = 0;
 }
 // What A acts on while the ring is at rest: 2 a dialog's button or an answer, 1 the field's prompt, 0 nothing.
-static int confirmable(void) {
+static int confirmable(Touch *t) {
     void *frame = front_dialog();
     if (frame) return active(field(frame, "_okButton")) || active(field(frame, "_closeButton")) || active(field(frame, "_cancelButton")) ? 2 : 0;
     if (choice(3)) return 2;
-    return now.screen == PAD_SCREEN_FIELD && field_prompt() ? 1 : 0;
+    return now.screen == PAD_SCREEN_FIELD && field_prompt(t) ? 1 : 0;
 }
 static int confirm(Touch *t) {
 
     dialog_say = 1;
     void *frame = front_dialog();
     dialog_say = 0;
-    PAD_LOG("confirm: dialog %p, prompt %p", frame, frame ? NULL : field_prompt());
+    PAD_LOG("confirm: dialog %p", frame);
     if (frame) {
         // OK where the dialog has one. A dialog that only informs has one button, Close, which some
         // dialogs keep in the place of Cancel.
@@ -597,24 +647,45 @@ static int confirm(Touch *t) {
     }
     void *yes = choice(3);
     if (yes) return answer(yes, t);
-    void *prompt = now.screen == PAD_SCREEN_FIELD ? field_prompt() : NULL, *tap = prompt ? field(prompt, "OnTap") : NULL;
+    void *prompt = now.screen == PAD_SCREEN_FIELD ? field_prompt(t) : NULL, *tap = prompt ? field(prompt, "OnTap") : NULL;
     int32_t id = 0;
     return tap && unbox(get(prompt, "get_AccessIconObjectId", 0, NULL), &id, sizeof id) &&
            invoke(api.object_get_class(tap), tap, "Invoke", 1, (void *[]){&id}, NULL);
 }
 // The field hides its menu button while nothing is touched, so a press may find it out of sight:
-// then the button's own action is used, unless a dialog is open.
+// then the button's own action is used, unless a dialog is open or something lies over
+// the place where the button stands.
+static struct { Kept action; uint64_t at; int waiting; } menu_wait;
 static int field_menu(Touch *t) {
     void *found = instances("Dark.View.HeadUpDisplay.Menu", "MomMenuButtonAction");
     for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
-        void *obj = item(found, j);
+        void *obj = item(found, j), *button = field(obj, "_momMenuButton");
         if (!active(obj)) continue;
-        if (press(obj, field(obj, "_momMenuButton"), t, 0)) return 1;
-        void *root = field(obj, "_momMenuButtonRootObject");
-        if (now.screen == PAD_SCREEN_FIELD && !front_dialog() && root && enabled(root, "get_activeInHierarchy") &&
-            invoke(api.object_get_class(obj), obj, "OnTapMomMenuButton", 0, NULL, NULL)) return 1;
+        if (press(obj, button, t, 0)) return 1;
+        // The button's own parts are switched off while it is out of sight, so they say nothing here. What
+        // stops it is a dialog, a question waiting for its answer, or something in front of where it stands.
+        if (now.screen != PAD_SCREEN_FIELD || front_dialog() || choice(3) || choice(2) || !uncovered(button, t)) continue;
+        // Out of sight, the button's action is ignored: the button is brought in first, as a touch would, and
+        // its action used once it has come in.
+        PAD_LOG("menu: hidden, in %d, root %d", flag(obj, "_isMomMenuButtonIn"), enabled(field(obj, "_momMenuButtonRootObject"), "get_activeInHierarchy"));
+        if (flag(obj, "_isMomMenuButtonIn")) return invoke(api.object_get_class(obj), obj, "OnTapMomMenuButton", 0, NULL, NULL);
+        void *k = klass("Dark.View.HeadUpDisplay.Menu", "MomMenuButtonInParameter"), *in = k ? api.object_new(k) : NULL;
+        if (!in || !invoke(k, in, ".ctor", 0, NULL, NULL) || !invoke(api.object_get_class(obj), obj, "In", 1, (void *[]){in}, NULL)) continue;
+        keep(&menu_wait.action, obj); menu_wait.at = milliseconds(); menu_wait.waiting = 1;
+        return 1;
     }
     return 0;
+}
+// The menu's action, once its button has come in (or after a second at most); dropped if a dialog or a
+// question has come up meanwhile, or the field is no longer showing.
+static void menu_after_in(void) {
+    void *obj = kept(&menu_wait.action);
+    uint64_t waited = milliseconds() - menu_wait.at;
+    if (!menu_wait.waiting || (!flag(obj, "_isMomMenuButtonIn") && waited < 1000) || waited < 150) return;
+    PAD_LOG("menu: after in %d ms, in %d", (int)waited, flag(obj, "_isMomMenuButtonIn"));
+    if (active(obj) && now.screen == PAD_SCREEN_FIELD && !front_dialog() && !choice(3) && !choice(2))
+        PAD_LOG("menu: action %d", invoke(api.object_get_class(obj), obj, "OnTapMomMenuButton", 0, NULL, NULL));
+    drop(&menu_wait.action); menu_wait.waiting = 0;
 }
 // The list a scroll is for: the one under the ring, else the first on the screen that can scroll.
 static void *list_at(Touch *t, float x, float y) {
@@ -639,29 +710,42 @@ static void *list_at(Touch *t, float x, float y) {
         if (active(item(found, j)) && enabled(item(found, j), "get_CanScroll")) return item(found, j);
     return NULL;
 }
-static void scroll(Touch *t, float x, float y, float amount) {
+// Moves one axis of a list by amount (a share of what it shows); 1 if it moved.
+static int scroll_axis(float *at, float shown, float whole, float amount) {
+    float range = whole - shown;
+    if (shown <= 0 || range <= 0 || !amount) return 0;
+    // The game's lists count from the top and from the left: 0 there, 1 at the far end.
+    *at += amount * shown / range;
+    if (*at < 0) *at = 0;
+    if (*at > 1) *at = 1;
+    return 1;
+}
+static void scroll(Touch *t, float x, float y, float right, float down) {
     static Kept remembered;
-    static uint64_t found_at;
+    static uint64_t used_at, looked_at;
     uint64_t time = milliseconds();
     void *list = kept(&remembered);
-    // Looking for the list costs time; while the stick is held the one found is kept, and so is finding none.
-    if (time - found_at > 400 || (list && !active(list))) keep(&remembered, list = list_at(t, x, y));
-    found_at = time;
-    PAD_LOG("scroll: list %p amount %.3f at %.2f,%.2f", list, amount, x, y);
+    // Looking for the list costs time. While the scrolling goes on the list found is kept; finding none is
+    // remembered too, for 400 ms, so a stick held where nothing scrolls does not search the scene each frame.
+    if (list ? time - used_at > 400 || !active(list) : time - looked_at > 400) {
+        keep(&remembered, list = list_at(t, x, y));
+        looked_at = time;
+    }
+    used_at = time;
+    PAD_LOG("scroll: list %p by %.3f,%.3f at %.2f,%.2f", list, right, down, x, y);
     if (!list) return;
     float view[4], content[4], at[2];
     if (!unbox(get(field(list, "_viewPort"), "get_rect", 0, NULL), view, sizeof view) ||
         !unbox(get(field(list, "_content"), "get_rect", 0, NULL), content, sizeof content) ||
         !unbox(get(list, "get_normalizedPosition", 0, NULL), at, sizeof at)) return;
-    int vertical = flag(list, "_isVerticalScroll") || !flag(list, "_isHorizontalScroll");
-    float shown = vertical ? view[3] : view[2], range = (vertical ? content[3] : content[2]) - shown;
-    PAD_LOG("scroll: vertical %d shown %.0f range %.0f at %.3f,%.3f", vertical, shown, range, at[0], at[1]);
-    if (shown <= 0 || range <= 0) return;
-    // The game's lists count from the top and from the left: 0 there, 1 at the far end.
-    float step = amount * shown / range, *axis = &at[vertical ? 1 : 0];
-    *axis += step;
-    if (*axis < 0) *axis = 0;
-    if (*axis > 1) *axis = 1;
+    // Each way the list scrolls takes the amount for that way. A list that scrolls only sideways also takes
+    // an amount down as one to the right, so the mouse wheel and the Page keys move it.
+    int across = flag(list, "_isHorizontalScroll"), vertical = flag(list, "_isVerticalScroll") || !across;
+    if (across && !vertical && !right) right = down;
+    PAD_LOG("scroll: across %d vertical %d view %.0fx%.0f content %.0fx%.0f at %.3f,%.3f", across, vertical, view[2], view[3], content[2], content[3], at[0], at[1]);
+    int moved = across && scroll_axis(&at[0], view[2], content[2], right);
+    moved |= vertical && scroll_axis(&at[1], view[3], content[3], down);
+    if (!moved) return;
     invoke(api.object_get_class(list), list, "ResetVelocity", 0, NULL, NULL);
     invoke(api.object_get_class(list), list, "set_normalizedPosition", 1, (void *[]){at}, NULL);
 }
@@ -671,14 +755,12 @@ static void act(int action, Touch *t) {
         battle_auto = {"Dark.View.HeadUpDisplay","BattleAutoView","_autoButton"},
         battle_speed = {"Dark.View.HeadUpDisplay","BattleHighSpeedView","_doubleSpeedButton"},
         battle_menu = {"Dark.View.HeadUpDisplay","BattleMenuView","_menuButton"},
-        enemy = {"Dark.View.HeadUpDisplay","BattleEnemyStatusView","_enemyButton"},
         menu = {"Dark.View.HeadUpDisplay.Footer","FooterButton","_menuButton"};
-    uintptr_t pressed = 0;
     void *view;
     switch (action) {
     case PAD_ACT_SKIP: skip(t); break;
     case PAD_ACT_BACK: go_back(); break;
-    case PAD_ACT_AUTO_RUN: traced("auto_run", press_any(&auto_run, 1, t, 0, NULL)); break;
+    case PAD_ACT_AUTO_RUN: traced("auto_run", press_any(&auto_run, 1, t)); break;
     case PAD_ACT_WALK_TOGGLE: now.walking = !now.walking; publish(); break;
     case PAD_ACT_SKILL_1:
         if (!traced("companion 1", companion_skill(0, t)) && now.selected >= 0) traced("skill 1", weapon_skill(now.selected, 0, t));
@@ -691,18 +773,18 @@ static void act(int action, Touch *t) {
         view = now.selected >= 0 ? field(own_skill(now.selected), "_battleAllyCostumeSkillView") : NULL;
         traced("own skill", press(view, field(view, "_skillButton"), t, 0));
         break;
-    case PAD_ACT_COMPANION: traced("companion", press_any(&companion, 1, t, 0, NULL)); break;
+    case PAD_ACT_COMPANION: traced("companion", press_any(&companion, 1, t)); break;
     case PAD_ACT_PREV_ALLY: select_ally(-1); break;
     case PAD_ACT_NEXT_ALLY: select_ally(1); break;
     case PAD_ACT_NEXT_TARGET:
-        if (traced("target", press_any(&enemy, 1, t, (uintptr_t)now.target + 1, &pressed))) now.target = (int)pressed;
+        traced("target", next_target(t));
         break;
-    case PAD_ACT_BATTLE_AUTO: traced("battle_auto", press_any(&battle_auto, 1, t, 0, NULL)); break;
-    case PAD_ACT_BATTLE_SPEED: traced("battle_speed", press_any(&battle_speed, 1, t, 0, NULL)); break;
-    case PAD_ACT_BATTLE_MENU: traced("battle_menu", press_any(&battle_menu, 1, t, 0, NULL)); break;
+    case PAD_ACT_BATTLE_AUTO: traced("battle_auto", press_any(&battle_auto, 1, t)); break;
+    case PAD_ACT_BATTLE_SPEED: traced("battle_speed", press_any(&battle_speed, 1, t)); break;
+    case PAD_ACT_BATTLE_MENU: traced("battle_menu", press_any(&battle_menu, 1, t)); break;
     case PAD_ACT_PREV_TAB: tab(-1, t); break;
     case PAD_ACT_NEXT_TAB: tab(1, t); break;
-    case PAD_ACT_MENU: traced("menu", press_any(&menu, 1, t, 0, NULL) || field_menu(t)); break;
+    case PAD_ACT_MENU: traced("menu", press_any(&menu, 1, t) || field_menu(t)); break;
     case PAD_ACT_CONFIRM: traced("confirm", confirm(t)); break;
     }
 }
@@ -747,15 +829,16 @@ static void frame(void *self, int covered) {
     apply_walk(atomic_load(&walk_held) && now.walking);
     unsigned end = atomic_load(&written), at = atomic_load(&taken);
     // Something lies over the game (the host says so): what was pressed is not for the game.
-    int scrolled = atomic_exchange(&scroll_amount, 0);
+    int right = atomic_exchange(&scroll_right, 0), down = atomic_exchange(&scroll_down, 0), scrolled = right || down;
     if (covered) {
         atomic_store(&taken, end);
         drop(&lifting.detector); lifting.waiting = 0;  // the finger that was down is forgotten with the rest
+        drop(&menu_wait.action); menu_wait.waiting = 0;
         return;
     }
     if (end - at > QUEUE) at = end - QUEUE;
     int watching = time - atomic_load(&asked_at) < 2000;
-    if (!watching && at == end && !scrolled && !lifting.waiting) return;
+    if (!watching && at == end && !scrolled && !lifting.waiting && !menu_wait.waiting) return;
     // A host that calls bunker_pad_frame may leave the EventSystem to be found here.
     if (!self) {
         static void *systems;
@@ -766,6 +849,7 @@ static void frame(void *self, int covered) {
         }
     }
     lift();
+    menu_after_in();
     // Keys act on the screen that is really showing, so once one is used the screen is watched either way.
     // The first key looks at once: until then, with "direct buttons" off, the screen was not being told apart.
     static int keys_seen;
@@ -778,13 +862,17 @@ static void frame(void *self, int covered) {
         uint32_t px = (uint32_t)(place >> 32), py = (uint32_t)place;
         float x, y;
         memcpy(&x, &px, sizeof x); memcpy(&y, &py, sizeof y);
-        scroll(&t, x, y, (float)scrolled / 1000);
+        scroll(&t, x, y, (float)right / 1000, (float)down / 1000);
     }
     for (; at != end; ++at) {
         uint64_t entry = atomic_load(&queue[at % QUEUE]);
         // A press stamped after this frame's clock was read is fresh, not half a second old.
         if ((entry >> 8) <= time && time - (entry >> 8) > 500) continue;
-        if (entry & BUNKER_PAD_HOST_BACK) { close_popover(); continue; }
+        if (entry & BUNKER_PAD_HOST_BACK) {
+            unsigned closed = close_popover() != 0;
+            atomic_store(&host_backs, ((atomic_load(&host_backs) >> 1) + 1) << 1 | closed);
+            continue;
+        }
         int key = (entry & BUNKER_PAD_KEY) != 0;
         if (key && typing(self)) continue;  // the key is a letter of what is being written
         PadSettings direct_on = settings;

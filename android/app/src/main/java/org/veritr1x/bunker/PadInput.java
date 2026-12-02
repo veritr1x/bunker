@@ -50,7 +50,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     private static native void gameWalk(boolean held);
     private static native float[] gameSettings(String path);
     private static native void gameState(float[] out);
-    private static native void gameScroll(float x, float y, float amount);
+    private static native void gameScroll(float x, float y, float right, float down);
     private static native float ringOpacity(float seconds, boolean fade);
     private static native float walkRadius(float dpi);
     private static native void walkLimit(float ox, float oy, float[] point, float radius);
@@ -334,9 +334,10 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
             change(0, false, x[0], y[0]);
             if (dx != 0 || dy != 0) scroll(dx * dt * 14, dy * dt * 14);
         } else if (menus) {
-            // In the menus the stick and the D-pad scroll the list under the ring; nothing is there to walk on.
+            // In the menus the stick and the D-pad scroll the list under the ring, either way (the game side uses the
+            // way the list scrolls); nothing is there to walk on.
             change(0, false, x[0], y[0]);
-            if (dy != 0) try { gameScroll(px / width, 1 - py / height, dy * dt * 1.6f); } catch (UnsatisfiedLinkError unavailable) { /* no list scrolls */ }
+            if (dx != 0 || dy != 0) try { gameScroll(px / width, 1 - py / height, dx * dt * 1.6f, dy * dt * 1.6f); } catch (UnsatisfiedLinkError unavailable) { /* no list scrolls */ }
         } else if (dx == 0 && dy == 0) change(0, false, x[0], y[0]);
         else {
             float ax = width * Keyboard.ANCHOR_X, ay = height * Keyboard.ANCHOR_Y;

@@ -18,8 +18,8 @@ void bunker_pad_state(PadState *out) { *out = gameState; }
 void bunker_pad_walk(int held) { walkCalls++; walkHeld = held; }
 void bunker_pad_settings(const PadSettings *settings) {}
 static int scrolls;
-static float scrolled;
-void bunker_pad_scroll(float x, float y, float amount) { scrolls++; scrolled += amount; }
+static float scrolled, scrolledRight;
+void bunker_pad_scroll(float x, float y, float right, float down) { scrolls++; scrolled += down; scrolledRight += right; }
 @interface Recorder : UIView
 @property(nonatomic) int began, moved, ended, cancelled, maxCount;
 @property(nonatomic) CGPoint last;
@@ -133,8 +133,16 @@ static NSString *check(void) {
     // In the menus the stick scrolls the list and puts no finger on the movement stick.
     gameState.screen = PAD_SCREEN_MENUS; began = game.began;
     [p.leftThumbstick setValueForXAxis:0 yAxis:-1]; frame(6); frame(6.3); frame(6.35);
-    CHECK(scrolls > 0 && scrolled > 0 && game.began == began);
+    CHECK(scrolls > 0 && scrolled > 0 && scrolledRight == 0 && game.began == began);
     [p.leftThumbstick setValueForXAxis:0 yAxis:0]; frame(6.4);
+    // Sideways too: the game side uses the way the list scrolls.
+    scrolled = 0;
+    [p.leftThumbstick setValueForXAxis:1 yAxis:0]; frame(6.45); frame(6.5);
+    CHECK(scrolledRight > 0 && scrolled == 0 && game.began == began);
+    scrolledRight = 0;
+    [p.leftThumbstick setValueForXAxis:-1 yAxis:0]; frame(6.55); frame(6.6);
+    CHECK(scrolledRight < 0 && game.began == began);
+    [p.leftThumbstick setValueForXAxis:0 yAxis:0]; frame(6.95);
     gameState.screen = PAD_SCREEN_FIELD; int cancelled = game.cancelled;
     [p.dpad setValueForXAxis:-1 yAxis:0]; frame(8); frame(8.25);
     [bridge detach]; CHECK(game.cancelled == cancelled + 1);

@@ -13,9 +13,14 @@ void bunker_pad_request(int button);
 void bunker_pad_walk(int held);
 void bunker_pad_settings(const PadSettings *settings);
 // Scrolls the list under (x, y) (shares of the screen from the bottom left; the ring's place), or the list
-// on the screen when none is there, by amount: a share of the list's own height, down (or right) positive.
-// Amounts add up until the game's next frame.
-void bunker_pad_scroll(float x, float y, float amount);
+// on the screen when none is there: right and down are shares of what the list shows across and down, positive
+// to the right and down. Each way the list scrolls takes its own amount; a list that scrolls only sideways
+// takes down as right when right is 0 (the mouse wheel). Amounts add up until the game's next frame.
+void bunker_pad_scroll(float x, float y, float right, float down);
+// How the host's Backs (BUNKER_PAD_HOST_BACK) went: twice the number handled, plus 1 when the last one closed
+// the pop-up over an item. A host that keeps its own Back from the game until it knows (Escape on Windows)
+// reads it after a request: a Back that closed the pop-up is not also the game's Back.
+unsigned bunker_pad_host_backs(void);
 // What the game side last saw. screen: PAD_SCREEN_*. park: the cursor ring belongs at
 // (park_x, park_y), as a share of the screen's width and height from the bottom left, to mark the selected character.
 // walking: L3 has switched walking on. Asking also keeps the game side watching the screen.

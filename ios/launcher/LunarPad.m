@@ -322,10 +322,11 @@ static NSString *gSettingsPath;
     }
     if (!stick.x && !stick.y) { [self walk:NO]; return; }
     if (game && _state.screen == PAD_SCREEN_MENUS) {
-        // In the menus the stick and the D-pad scroll the list under the ring; nothing is there to walk on.
+        // In the menus the stick and the D-pad scroll the list under the ring, either way (the game side uses the
+        // way the list scrolls); nothing is there to walk on.
         if (_move) { [self touch:_move phase:UITouchPhaseCancelled at:_move.point]; _move = nil; }
         [self walk:NO];
-        if (stick.y) bunker_pad_scroll(_point.x / _size.width, 1 - _point.y / _size.height, stick.y * dt * 1.6);
+        bunker_pad_scroll(_point.x / _size.width, 1 - _point.y / _size.height, stick.x * dt * 1.6, stick.y * dt * 1.6);
         return;
     }
     if (!game) {
