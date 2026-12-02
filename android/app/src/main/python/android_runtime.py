@@ -230,7 +230,29 @@ def reason_label(reason):
     return t(REASONS[reason]) if reason in REASONS else reason
 
 
+@contextlib.contextmanager
+def _preparing():
+    """One process prepares the game's tables at a time: on Android Pod Programs and the second screen
+    (second_runtime.py) each run this in their own process, and one must not clear the other's half-made folder.
+    Where there is no fcntl (Windows) there is one process, and nothing to wait for."""
+    from web import config
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with open(config.DATA_DIR / "prepare.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def prepare_data():
+    with _preparing():
+        _prepare_data()
+
+
+def _prepare_data():
     from web import config
     import tools
     from tools import dump_masterdata, extract_names

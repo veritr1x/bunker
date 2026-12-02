@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+{#- The second screen (SecondScreenActivity): the lower display of a two-screen handheld, beside the running game.
+    Its own shell, not Pod Programs' base.html: no Pod menu, no live-game notice, nothing that changes the save. -#}
+{%- set theme = request.cookies.get("lunar_theme", "") if request else "" -%}
+<html lang="{{ text_language() }}"{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>{{ t("pods.second.title") }}</title>
+  <link rel="stylesheet" href="/static/css/automata.css">
+  <style>
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; background: var(--bg-cream); color: var(--fg-dark); font-family: var(--sans); font-size: var(--fs-body);
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; padding: 0; }
+  .second-tabs { flex: none; display: flex; border-bottom: 2px solid var(--fg-dark); background: var(--bg-cream-dark); }
+  .second-tabs a { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 56px; box-sizing: border-box;
+    font: 600 var(--fs-small)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; text-decoration: none;
+    color: var(--fg-mid); border-right: 1px solid var(--line); }
+  .second-tabs a:last-child { border-right: 0; }
+  .second-tabs a.on { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  .second-tabs a.idle:not(.on) { opacity: .45; }
+  .second-main { flex: 1 1 auto; min-height: 0; position: relative; overflow: auto; -webkit-overflow-scrolling: touch; }
+  .second-pad { padding: 20px; }
+  .second-note { font: var(--fs-small)/1.5 var(--mono); color: var(--fg-mid); }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body data-tab="{{ tab }}">
+  <nav class="second-tabs">
+    <a href="/second/map"{% if tab == "map" %} class="on"{% endif %}>{{ t("pods.second.tab.map") }}</a>
+    <a href="/second/battle" id="second-battle-tab" class="{% if tab == "battle" %}on {% endif %}idle">{{ t("pods.second.tab.battle") }}</a>
+    <a href="/second/bunker"{% if tab == "bunker" %} class="on"{% endif %}>{{ t("pods.second.tab.bunker") }}</a>
+  </nav>
+  <main class="second-main">{% block content %}{% endblock %}</main>
+  <script>
+  // A fight takes the screen: the Battle tab opens by itself when one starts and gives the screen back to the tab
+  // it took it from when the fight ends. A tab picked by hand during a fight is left alone until the next fight.
+  (function () {
+    const tab = document.body.dataset.tab, battleTab = document.getElementById("second-battle-tab");
+    const store = window.sessionStorage;
+    document.querySelectorAll(".second-tabs a").forEach(a => a.addEventListener("click", () => {
+      store.removeItem("second.took");
+      if (a !== battleTab) store.setItem("second.left", "1");
+    }));
+    async function check() {
+      if (document.visibilityState !== "visible") return;
+      let battle;
+      try { battle = (await (await fetch("/second/state", {cache: "no-store"})).json()).battle; } catch (e) { return; }
+      battleTab.classList.toggle("idle", !battle);
+      if (battle && tab !== "battle" && !store.getItem("second.left")) {
+        store.setItem("second.took", location.pathname + location.search);
+        location.replace("/second/battle");
+      } else if (!battle) {
+        store.removeItem("second.left");
+        const back = store.getItem("second.took");
+        if (tab === "battle" && back) { store.removeItem("second.took"); location.replace(back); }
+      }
+    }
+    check();
+    setInterval(check, 2000);
+    document.addEventListener("visibilitychange", check);
+  })();
+  </script>
+  {% block script %}{% endblock %}
+</body>
+</html>

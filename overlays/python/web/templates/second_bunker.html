@@ -1,0 +1,21 @@
+{% extends "second_base.html" %}
+{% block head %}
+<style>
+  .second-bunker { display: grid; gap: 14px; max-width: 640px; margin: 0 auto; }
+  .second-bunker button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 72px; box-sizing: border-box; padding: 0 22px;
+    font: 600 var(--fs-lead)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; text-align: start;
+    color: var(--fg-dark); background: var(--panel); border: var(--border-thin); }
+  .second-bunker button:active { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  .second-bunker button::after { content: "\25B8"; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="second-pad">
+  <div class="second-bunker">
+    <p class="second-note">{{ t("pods.second.bunker.intro") }}</p>
+    <button type="button" onclick="window.BunkerSecond&&BunkerSecond.open('launcher')"><span>{{ t("pods.second.bunker.launcher") }}</span></button>
+    <button type="button" onclick="window.BunkerSecond&&BunkerSecond.open('programs')"><span>{{ t("pods.second.bunker.programs") }}</span></button>
+    <button type="button" onclick="window.BunkerSecond&&BunkerSecond.open('archive')"><span>{{ t("pods.second.bunker.archive") }}</span></button>
+  </div>
+</div>
+{% endblock %}

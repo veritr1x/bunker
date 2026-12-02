@@ -44,6 +44,8 @@
     "overlays/python/web/templates/mission_editor.html",
     "overlays/python/web/templates/mods.html",
     "overlays/python/web/templates/patcher.html",
+    "overlays/python/web/templates/second_base.html",
+    "overlays/python/web/templates/second_bunker.html",
     "overlays/python/web/templates/story_jump.html",
     "overlays/python/web/templates/upgrade_manager.html",
     "overlays/python/web/templates/user_costumes.html",
@@ -86,6 +88,8 @@
     "android/app/src/main/python/deckbuilder/stage.py",
     "android/app/src/main/python/deckbuilder/subjugation.py",
     "android/app/src/main/python/deckbuilder/tables.py",
-    "android/app/src/main/python/deckbuilder/text.py"
+    "android/app/src/main/python/deckbuilder/text.py",
+    "android/app/src/main/python/second_runtime.py",
+    "android/app/src/main/python/second_tabs.py"
   ]
 }
