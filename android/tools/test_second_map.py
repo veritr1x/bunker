@@ -227,6 +227,11 @@ class Chapters(Save):
         got = second_map.chapters(TABLES, self.save, USER)
         self.assertEqual([(c["id"], c["reached"], c["current"]) for c in got], [(0, True, False), (1, True, False), (2, True, True)])
 
+    def test_chapters_behind_the_save_are_reached(self):
+        # A save brought forward without its earlier quests marked cleared still has those chapters behind it.
+        self.at(current=6, head=6)
+        self.assertEqual([c["reached"] for c in second_map.chapters(TABLES, self.save, USER)], [True, True, True])
+
     def test_names(self):
         got = second_map.chapters(TABLES, self.save, USER, titles={2: {"name": "The Girl of Light"}})
         self.assertEqual([c["name"] for c in got], ["Mama's Room", "Chapter 1", "The Girl of Light"])

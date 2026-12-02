@@ -46,6 +46,7 @@
     "overlays/python/web/templates/patcher.html",
     "overlays/python/web/templates/second_base.html",
     "overlays/python/web/templates/second_bunker.html",
+    "overlays/python/web/templates/second_map.html",
     "overlays/python/web/templates/story_jump.html",
     "overlays/python/web/templates/upgrade_manager.html",
     "overlays/python/web/templates/user_costumes.html",

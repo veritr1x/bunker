@@ -1,0 +1,272 @@
+{% extends "second_base.html" %}
+{#- The Map tab: a chapter's map picture with its start points, scarecrows and pickups, drawn from
+    /second/map/state and asked for again every two seconds. Drag to move, pinch to zoom, tap an icon for its card.
+    The icons are this page's own drawings. Nothing here changes the save. -#}
+{% block head %}
+<style>
+  .second-main { overflow: hidden; display: flex; flex-direction: column; }
+  .map-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .map-bar button { min-height: 44px; padding: 0 16px; font: 600 var(--fs-small)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    color: var(--fg-dark); background: var(--panel); border: var(--border-thin); }
+  .map-bar button:active { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  #map-chapter { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: start; }
+  #map-chapter span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #map-chapter::after { content: "\25BE"; flex: none; }
+  #map-view { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; background: #7b756b; touch-action: none; }
+  #map-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  #map-picture { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  #map-picture[hidden] { display: none; }
+  .map-icon { position: absolute; width: 0; height: 0; }
+  .map-icon button { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; padding: 0; border: 0; background: none;
+    transform: scale(var(--inv, 1)); display: block; }
+  .map-icon svg { width: 34px; height: 34px; display: block; overflow: visible; }
+  .map-icon .disc { fill: #e7e1cc; stroke: #2e2b25; stroke-width: 2; }
+  .map-icon .ink { fill: #2e2b25; }
+  .map-icon .line { fill: none; stroke: #2e2b25; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .map-icon text { font: 700 15px/1 var(--mono); fill: #2e2b25; text-anchor: middle; dominant-baseline: central; }
+  .map-icon.found button { opacity: .45; }
+  .map-icon.locked .disc { fill: #8f897d; stroke-dasharray: 4 3; }
+  /* Where the save is: a glow under its start point, which keeps its number and its card. */
+  .map-icon.here button { pointer-events: none; }
+  .map-icon.here .halo { fill: rgba(255, 246, 216, .4); }
+  .map-icon.here .ring { fill: none; stroke: #fff6d8; stroke-width: 3; animation: map-here 1.6s ease-out infinite; transform-origin: 22px 22px; }
+  .map-icon.picked .disc { stroke: #fff6d8; stroke-width: 3; }
+  @keyframes map-here { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .map-icon.here .ring { animation: none; } }
+  .map-note { position: absolute; left: 12px; right: 12px; top: 12px; padding: 10px 14px; background: var(--panel); border: var(--border-thin);
+    font: var(--fs-small)/1.5 var(--mono); color: var(--fg-dark); }
+  #map-card { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 12px 16px; background: var(--panel); border: var(--border-thick); }
+  #map-card[hidden], .map-note[hidden], #map-chapters[hidden] { display: none; }
+  #map-card b { font: 600 var(--fs-lead)/1.2 var(--sans); }
+  #map-card span { font: var(--fs-small)/1.2 var(--mono); color: var(--fg-mid); white-space: nowrap; }
+  #map-chapters { position: absolute; inset: 0; z-index: 5; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--bg-cream); padding: 12px; }
+  #map-chapters h2 { margin: 14px 4px 6px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-mid); }
+  #map-chapters button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; box-sizing: border-box; margin: 0 0 6px;
+    padding: 0 16px; font: var(--fs-body)/1.2 var(--sans); text-align: start; color: var(--fg-dark); background: var(--panel); border: var(--border-thin); }
+  #map-chapters button.on { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  #map-chapters button:disabled { opacity: .4; }
+  #map-chapters button small { font: var(--fs-label)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="map-bar">
+  <button type="button" id="map-chapter" aria-haspopup="true"><span id="map-chapter-name">&nbsp;</span></button>
+  <button type="button" id="map-whole">{{ t("pods.second.map.whole") }}</button>
+</div>
+<div id="map-view">
+  <div id="map-layer"><img id="map-picture" alt="" hidden></div>
+  <p class="map-note" id="map-no-picture" hidden>{{ t("pods.second.map.no_picture") }}</p>
+  <p class="map-note" id="map-no-map" hidden>{{ t("pods.second.map.no_map") }}</p>
+  <div id="map-card" hidden><b id="map-card-name"></b><span id="map-card-detail"></span></div>
+  <div id="map-chapters" hidden></div>
+</div>
+{#- The icons, drawn here: a disc with a mark for each kind. -#}
+<template id="map-icons">
+  <svg data-kind="start" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><text x="22" y="22"></text></svg>
+  <svg data-kind="scarecrow_post" viewBox="0 0 44 44"><path class="disc" d="M22 8 34 22 22 36 10 22Z"/><path class="line" d="M22 15v14M16 20h12"/></svg>
+  <svg data-kind="here" viewBox="0 0 44 44"><circle class="halo" cx="22" cy="22" r="21"/><circle class="ring" cx="22" cy="22" r="19"/></svg>
+  <svg data-kind="birds" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><path class="line" d="M14 20q4-5 8 1q4-6 8-1M22 21v6"/></svg>
+  <svg data-kind="hidden_birds" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><path class="ink" d="M13 23q5-9 9-2q4-7 9 2q-5-3-9 3q-4-6-9-3Z"/></svg>
+  <svg data-kind="items" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><circle class="ink" cx="16" cy="22" r="2.4"/><circle class="ink" cx="22" cy="22" r="2.4"/><circle class="ink" cx="28" cy="22" r="2.4"/></svg>
+  <svg data-kind="stories" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><path class="line" d="M15 16h14v12H15zM22 16v12"/></svg>
+  <svg data-kind="archives" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><path class="line" d="M16 15h12v14H16zM19 20h6M19 24h6"/></svg>
+  <svg data-kind="scarecrow" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><path class="line" d="M22 14v16M15 19h14M18 30h8"/></svg>
+  <svg data-kind="other" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><circle class="ink" cx="22" cy="22" r="3"/></svg>
+</template>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const WORDS = {{ {
+    "follow": t("pods.second.map.follow"),
+    "season": t("pods.story.season_n", n="{n}"),
+    "start": t("pods.second.map.start", n="{n}"),
+    "locked": t("pods.second.map.locked"),
+    "reached": t("pods.second.map.reached"),
+    "post": t("pods.second.map.scarecrow"),
+    "here": t("pods.second.map.here"),
+    "count": t("pods.second.map.count", found="{found}", total="{total}"),
+    "found": t("pods.second.map.found"),
+    "not_found": t("pods.second.map.not_found"),
+    "current": t("pods.second.map.current"),
+  } | tojson }};
+  const MIN_ZOOM = 1, MAX_ZOOM = 4;
+  const store = window.sessionStorage, PICKED = "second.map.chapter";
+  const view = document.getElementById("map-view"), layer = document.getElementById("map-layer"), picture = document.getElementById("map-picture");
+  const card = document.getElementById("map-card"), list = document.getElementById("map-chapters");
+  const icons = document.getElementById("map-icons").content;
+  let state = null, drawn = "", zoom = 1, x = 0, y = 0, side = 0, shownChapter = null, touched = false;
+
+  // --- Where the map is: a square of `side` pixels (the whole map fits the view), moved and zoomed ---------
+  function fit() {
+    const box = view.getBoundingClientRect();
+    side = Math.max(Math.min(box.width, box.height), 1);
+    layer.style.width = layer.style.height = side + "px";
+  }
+  function place() {
+    const box = view.getBoundingClientRect(), size = side * zoom;
+    // The map never leaves the view: its middle stays inside it.
+    x = Math.min(Math.max(x, box.width / 2 - size), box.width / 2);
+    y = Math.min(Math.max(y, box.height / 2 - size), box.height / 2);
+    layer.style.transform = "translate(" + x + "px," + y + "px) scale(" + zoom + ")";
+    layer.style.setProperty("--inv", 1 / zoom);   // icons keep their size
+  }
+  function whole() {
+    fit();
+    const box = view.getBoundingClientRect();
+    zoom = 1; x = (box.width - side) / 2; y = (box.height - side) / 2; touched = false;
+    place();
+  }
+  function zoomAt(next, cx, cy) {
+    next = Math.min(Math.max(next, MIN_ZOOM), MAX_ZOOM);
+    x = cx - (cx - x) * next / zoom; y = cy - (cy - y) * next / zoom; zoom = next;
+    place();
+  }
+
+  // --- One finger moves, two zoom ---------------------------------------------------------------------------
+  const fingers = new Map();
+  let moved = false, pinch = 0;
+  function spread() { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
+  function middle() { const [a, b] = [...fingers.values()]; const box = view.getBoundingClientRect(); return [(a.x + b.x) / 2 - box.left, (a.y + b.y) / 2 - box.top]; }
+  view.addEventListener("pointerdown", e => {
+    if (!list.hidden) return;
+    fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if (fingers.size === 1) moved = false;
+    if (fingers.size === 2) pinch = spread();
+  });
+  view.addEventListener("pointermove", e => {
+    const was = fingers.get(e.pointerId);
+    if (!was) return;
+    const now = {x: e.clientX, y: e.clientY};
+    fingers.set(e.pointerId, now);
+    if (fingers.size === 1) {
+      if (!moved && Math.hypot(now.x - was.x, now.y - was.y) < 1) return;
+      moved = touched = true; x += now.x - was.x; y += now.y - was.y; place();
+    } else if (fingers.size === 2 && pinch > 0) {
+      moved = touched = true;
+      const wide = spread(), [cx, cy] = middle();
+      zoomAt(zoom * wide / pinch, cx, cy); pinch = wide;
+    }
+  });
+  function lift(e) { fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; }
+  view.addEventListener("pointerup", lift);
+  view.addEventListener("pointercancel", lift);
+  view.addEventListener("wheel", e => {   // a mouse, on the emulator
+    e.preventDefault();
+    const box = view.getBoundingClientRect();
+    touched = true;
+    zoomAt(zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - box.left, e.clientY - box.top);
+  }, {passive: false});
+  view.addEventListener("click", e => { if (!e.target.closest(".map-icon, #map-card, #map-chapters")) pick(null); });
+  document.getElementById("map-whole").addEventListener("click", whole);
+  // The view's size is not known until the page is laid out, and changes when the display does: a map nobody
+  // has moved stays whole and in the middle, a moved one keeps what it shows.
+  new ResizeObserver(() => {
+    if (!touched) return whole();
+    const was = side; fit();
+    if (was) { x *= side / was; y *= side / was; }
+    place();
+  }).observe(view);
+
+  // --- The icons ----------------------------------------------------------------------------------------------
+  let picked = null;
+  function pick(icon) {
+    if (picked) picked.classList.remove("picked");
+    picked = icon;
+    card.hidden = !icon;
+    if (!icon) return;
+    icon.classList.add("picked");
+    document.getElementById("map-card-name").textContent = icon.dataset.name;
+    document.getElementById("map-card-detail").textContent = icon.dataset.detail;
+  }
+  function icon(kind, at, name, detail, cls, label) {
+    const holder = document.createElement("div");
+    holder.className = "map-icon " + kind + (cls ? " " + cls : "");
+    holder.style.left = (at.u * 100) + "%"; holder.style.top = (at.v * 100) + "%";
+    holder.dataset.name = name; holder.dataset.detail = detail; holder.dataset.key = kind + ":" + at.u + ":" + at.v;
+    const button = document.createElement("button");
+    button.type = "button"; button.setAttribute("aria-label", name + (detail ? ", " + detail : ""));
+    const drawing = (icons.querySelector('svg[data-kind="' + kind + '"]') || icons.querySelector('svg[data-kind="other"]')).cloneNode(true);
+    if (label !== undefined) drawing.querySelector("text").textContent = label;
+    button.appendChild(drawing);
+    button.addEventListener("click", e => { e.stopPropagation(); if (!moved) pick(picked === holder ? null : holder); });
+    holder.appendChild(button);
+    layer.appendChild(holder);
+  }
+  function draw() {
+    const key = state.chapter + ":" + state.version;
+    if (key === drawn) return;
+    const again = picked ? picked.dataset.key : null;
+    drawn = key;
+    layer.querySelectorAll(".map-icon").forEach(old => old.remove());
+    pick(null);
+    const has = state.starts.length || state.pickups.length || state.obelisks.length;
+    document.getElementById("map-no-map").hidden = !!(has || state.picture);
+    document.getElementById("map-no-picture").hidden = !!(state.picture || !has);
+    picture.hidden = !state.picture;
+    if (state.picture) {
+      if (picture.getAttribute("src") !== state.picture) picture.src = state.picture;
+      picture.style.transform = "rotate(" + state.turn + "deg)";   // the game shows the picture turned; the places are for it turned
+    } else picture.removeAttribute("src");
+    // Underneath first: where the save is, scarecrows, pickups, then start points.
+    const here = state.here;
+    if (here) icon("here", here, WORDS.here, "");
+    state.obelisks.forEach(o => icon("scarecrow_post", o, WORDS.post, ""));
+    state.pickups.forEach(p => icon(p.type, p, p.name, p.of > 1 ? WORDS.count.replace("{found}", p.done).replace("{total}", p.of)
+      : (p.done >= p.of ? WORDS.found : WORDS.not_found), p.done >= p.of ? "found" : ""));
+    state.starts.forEach(s => icon("start", s, WORDS.start.replace("{n}", s.number),
+      here && here.u === s.u && here.v === s.v ? WORDS.here : s.locked ? WORDS.locked : WORDS.reached, s.locked ? "locked" : "", s.number));
+    if (again) { const same = [...layer.querySelectorAll(".map-icon")].find(i => i.dataset.key === again); if (same) pick(same); }
+    if (shownChapter !== state.chapter) { shownChapter = state.chapter; whole(); }
+    const now = state.chapters.find(c => c.id === state.chapter);
+    document.getElementById("map-chapter-name").textContent = now ? now.name : "";
+  }
+
+  // --- The chapters -------------------------------------------------------------------------------------------
+  function chapters() {
+    list.textContent = "";
+    const follow = document.createElement("button");
+    follow.type = "button"; follow.textContent = WORDS.follow; follow.className = store.getItem(PICKED) === null ? "on" : "";
+    follow.addEventListener("click", () => { store.removeItem(PICKED); list.hidden = true; refresh(); });
+    list.appendChild(follow);
+    let group = null;
+    state.chapters.forEach(c => {
+      if (c.group !== group) {
+        group = c.group;
+        if (group) { const head = document.createElement("h2"); head.textContent = WORDS.season.replace("{n}", group); list.appendChild(head); }
+      }
+      const button = document.createElement("button"), name = document.createElement("span");
+      button.type = "button"; name.textContent = c.name; button.appendChild(name);
+      if (c.current) { const mark = document.createElement("small"); mark.textContent = WORDS.current; button.appendChild(mark); }
+      button.disabled = !c.reached;   // chapters ahead of the save keep their maps to themselves
+      if (String(c.id) === store.getItem(PICKED)) button.className = "on";
+      button.addEventListener("click", () => { store.setItem(PICKED, String(c.id)); list.hidden = true; refresh(); });
+      list.appendChild(button);
+    });
+  }
+  document.getElementById("map-chapter").addEventListener("click", () => {
+    if (!state) return;
+    if (list.hidden) chapters();
+    list.hidden = !list.hidden;
+  });
+
+  // --- Asking -------------------------------------------------------------------------------------------------
+  let asking = false;
+  async function refresh() {
+    if (document.visibilityState !== "visible" || asking) return;
+    asking = true;
+    try {
+      const chosen = store.getItem(PICKED);
+      const answer = await fetch("/second/map/state" + (chosen === null ? "" : "?chapter=" + encodeURIComponent(chosen)), {cache: "no-store"});
+      if (answer.ok) { state = await answer.json(); draw(); }
+    } catch (e) { /* the next ask will do */ }
+    asking = false;
+  }
+  fit(); whole();
+  refresh();
+  setInterval(refresh, 2000);
+  document.addEventListener("visibilitychange", refresh);
+})();
+</script>
+{% endblock %}

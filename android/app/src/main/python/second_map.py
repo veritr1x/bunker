@@ -16,7 +16,7 @@ import math
 from pathlib import Path
 import sqlite3
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from bunker_text import t
@@ -136,8 +136,10 @@ def chapters(tables, save, user_id, titles=None) -> list[dict]:
     head = quest_of.get(read["head"], 0)
     titles = titles or {}
     out = [{"id": CAGE, "name": t("pods.second.map.cage"), "group": 0, "reached": True, "current": False}]
-    for chapter in story:
-        reached = chapter["id"] == current or head in chapter["quests"] or any(q in read["cleared"] for q in chapter["quests"])
+    # Reached: every chapter up to the one the save's story is at, and any with a quest it has cleared.
+    furthest = max((i for i, c in enumerate(story) if c["id"] == current or head in c["quests"]), default=0)
+    for index, chapter in enumerate(story):
+        reached = index <= furthest or any(q in read["cleared"] for q in chapter["quests"])
         out.append({"id": chapter["id"], "name": titles.get(chapter["id"], {}).get("name") or t("pods.story.chapter_n", n=chapter["id"]),
                     "group": chapter["season"], "reached": reached, "current": chapter["id"] == current})
     return out
@@ -306,6 +308,12 @@ def _files():
 def _titles():
     import android_story
     return android_story._titles()
+
+
+@router.get("/second/map")
+async def map_tab(request: Request):
+    import second_tabs
+    return second_tabs.page(request, "second_map.html", "map")
 
 
 @router.get("/second/map/state")

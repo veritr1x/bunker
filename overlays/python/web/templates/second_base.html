@@ -20,7 +20,9 @@
   .second-tabs a:last-child { border-right: 0; }
   .second-tabs a.on { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
   .second-tabs a.idle:not(.on) { opacity: .45; }
-  .second-main { flex: 1 1 auto; min-height: 0; position: relative; overflow: auto; -webkit-overflow-scrolling: touch; }
+  /* The whole screen under the tabs: Pod Programs' centred column (automata.css's main) is not for here. */
+  .second-main { flex: 1 1 auto; min-height: 0; position: relative; overflow: auto; -webkit-overflow-scrolling: touch;
+    width: 100%; max-width: none; margin: 0; padding: 0; box-sizing: border-box; }
   .second-pad { padding: 20px; }
   .second-note { font: var(--fs-small)/1.5 var(--mono); color: var(--fg-mid); }
   </style>
