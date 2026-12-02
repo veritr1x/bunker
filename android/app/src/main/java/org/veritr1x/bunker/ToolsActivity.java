@@ -131,6 +131,9 @@ public final class ToolsActivity extends ControllerActivity {
         startService(new Intent(this,ServerService.class).setAction(ServerService.CLOSE_TOOLS));
     }
     private void returnToLauncher(){
+        // Opened over the second screen, beside a game that plays on: only this screen goes. (When the server was
+        // stopped for a change the second screen has closed with it, and the way out below is the right one.)
+        if(getIntent().getBooleanExtra(SecondScreenActivity.FROM,false)&&ServerService.running){finish();return;}
         // Python and WebView cannot be unloaded, and this process serves the game next. When the server
         // was stopped for a change, the launcher reopens in a fresh process; when the game played on,
         // this process still serves it and stays.

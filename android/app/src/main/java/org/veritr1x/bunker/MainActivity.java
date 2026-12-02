@@ -141,6 +141,8 @@ public final class MainActivity extends ControllerActivity {
         top.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
         Button more=look.outlined("⋮");more.setTextSize(20);more.setLetterSpacing(0);more.setPadding(0,0,0,0);more.setContentDescription(Texts.t(this,"launcher.main.options"));more.setOnClickListener(this::showOptions);
         top.addView(more,new LinearLayout.LayoutParams(dp(compact?36:44),dp(compact?36:44)));
+        // Over the second screen there is no game to go back to on this display: a way to close.
+        if(fromSecond()){Button close=look.outlined(Texts.upper(this,Texts.t(this,"common.close")));close.setPadding(dp(14),0,dp(14),0);close.setOnClickListener(v->finish());LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,dp(compact?36:44));cp.setMargins(dp(8),0,0,0);top.addView(close,cp);}
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.setMargins(0,0,0,dp(compact?12:20));body.addView(top,tp);
         // [ UPDATE ]: shown when a newer Bunker is released. Two rows: the message with WHAT'S NEW,
         // then UPDATE (or WEB BUILDER when this app can't update itself), LATER and SKIP.
@@ -188,7 +190,7 @@ public final class MainActivity extends ControllerActivity {
             pods=link(links,Texts.upper(this,Texts.t(this,"launcher.main.pod_programs")),v->onOption(8));pods.setContentDescription(Texts.t(this,"launcher.main.open_pods_hint"));
             ((LinearLayout)pods).addView(podsInfo(),((LinearLayout)pods).getChildCount()-1);
             View rule=new View(this);rule.setBackgroundColor(look.line);links.addView(rule,new LinearLayout.LayoutParams(-1,1));
-            archive=link(links,Texts.upper(this,Texts.t(this,"launcher.main.archive")),v->startActivity(new Intent(this,ArchiveActivity.class)));archive.setContentDescription(Texts.t(this,"launcher.main.open_archive_hint"));
+            archive=link(links,Texts.upper(this,Texts.t(this,"launcher.main.archive")),v->startActivity(screen(ArchiveActivity.class)));archive.setContentDescription(Texts.t(this,"launcher.main.open_archive_hint"));
             LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
             LinearLayout right=new LinearLayout(this);right.setOrientation(LinearLayout.VERTICAL);
             block(left,Texts.t(this,"launcher.main.system"),system,0);
@@ -208,7 +210,7 @@ public final class MainActivity extends ControllerActivity {
             // [ ARCHIVE ]: story, records, characters, pictures, movies and music, read from the game files. The game keeps running.
             LinearLayout records=panel();
             Button archiveButton=look.outlined(Texts.upper(this,Texts.t(this,"launcher.main.open"))+"  ›");archiveButton.setTextSize(13);archiveButton.setContentDescription(Texts.t(this,"launcher.main.open_archive_hint"));
-            archiveButton.setOnClickListener(v->startActivity(new Intent(this,ArchiveActivity.class)));archive=archiveButton;
+            archiveButton.setOnClickListener(v->startActivity(screen(ArchiveActivity.class)));archive=archiveButton;
             LinearLayout.LayoutParams rb=new LinearLayout.LayoutParams(-1,dp(48));rb.setMargins(0,dp(6),0,dp(6));records.addView(archiveButton,rb);
             block(body,Texts.t(this,"launcher.main.system"),system,20);
             block(body,Texts.t(this,"launcher.main.play"),launch,20);
@@ -458,7 +460,7 @@ public final class MainActivity extends ControllerActivity {
             case 9: confirmSaveImport();break;
             case 10: query(3);break;
             case 11: {Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"lunar-tear-log-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip");startActivityForResult(i,LOGS);break;}
-            case 8: autoAttempted=true;launchWhenReady=false;startActivity(new Intent(this,ToolsActivity.class));break;
+            case 8: autoAttempted=true;launchWhenReady=false;startActivity(screen(ToolsActivity.class));break;
         }
     }
     /** About: the version, the credits (licence lines stay as their authors wrote them) and the disclaimer. */
@@ -522,6 +524,10 @@ public final class MainActivity extends ControllerActivity {
     @Override protected void controllerToggle() {
         if (getIntent().getBooleanExtra("fromGame", false) && running && !busy && !tools) openGame(true);
     }
+    /** Opened from the second screen's Bunker tab (SecondScreenActivity): this launcher is on the lower display. */
+    private boolean fromSecond(){return getIntent().getBooleanExtra(SecondScreenActivity.FROM,false);}
+    /** Pod Programs or the Archive, told where it was opened from: over the second screen they only close. */
+    private Intent screen(Class<?> screen){return new Intent(this,screen).putExtra(SecondScreenActivity.FROM,fromSecond());}
     private void openGame(){ openGame(false); }
     private void openGame(boolean resume){
         if(indexing)openedWhileIndexing=true;
@@ -537,7 +543,9 @@ public final class MainActivity extends ControllerActivity {
         } catch(PackageManager.NameNotFoundException ignored){}
         if(intent==null)dialog().setTitle(Texts.t(this,"launcher.install_game.title")).setMessage(Texts.t(this,"launcher.install_game.message")).setPositiveButton(Texts.t(this,"common.ok"),null).show();
         else {
-            if (resume) intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            if (resume || fromSecond()) intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            // From the lower display: the game's own task on its own display, not a game started in this one.
+            if (fromSecond()) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             String unity=DisplayPatch.unityArguments(this);
             if(unity!=null)intent.putExtra("unity",unity);
             // The game always on the device's own display; the second screen beside it, where there is one.
@@ -545,6 +553,7 @@ public final class MainActivity extends ControllerActivity {
             options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
             startActivity(intent,options.toBundle());
             SecondScreenActivity.openWithGame(this);
+            if (fromSecond()) finish();
         }
     }
     private void openUrl(String url){

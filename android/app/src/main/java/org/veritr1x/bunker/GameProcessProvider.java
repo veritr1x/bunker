@@ -163,6 +163,8 @@ public final class GameProcessProvider extends ContentProvider {
      */
     static void openBunker() {
         if (app == null) return;
+        // With a second screen the Bunker is its third tab, and the game is not covered.
+        if (SecondDisplay.find(app) != -1) { SecondScreenActivity.open(app, "bunker"); return; }
         app.startActivity(new Intent(app, MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra("manage", true).putExtra("fromGame", true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
