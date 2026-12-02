@@ -376,6 +376,7 @@ public final class MainActivity extends ControllerActivity {
         option(panel,menu,11,Texts.t(this,"launcher.menu.export_log"),true);
         option(panel,menu,15,autoDeploy(this)?Texts.t(this,"launcher.menu.auto_deploy_on"):Texts.t(this,"launcher.menu.auto_deploy_off"),true);
         option(panel,menu,12,Texts.t(this,"launcher.menu.display","mode",Texts.t(this,"launcher.display."+Look.display(this))),true);
+        if(SecondDisplay.any(this))option(panel,menu,16,Texts.t(this,"launcher.menu.second","mode",Texts.t(this,"launcher.second."+SecondDisplay.mode(this))),true);
         option(panel,menu,13,Updater.enabled(this)?Texts.t(this,"launcher.menu.updates_on"):Texts.t(this,"launcher.menu.updates_off"),true);
         option(panel,menu,14,Texts.t(this,"launcher.menu.check_updates"),true);
         option(panel,menu,5,Texts.t(this,"launcher.menu.app_settings"),true);
@@ -422,6 +423,17 @@ public final class MainActivity extends ControllerActivity {
             recreate();
         }).setNegativeButton(Texts.t(this,"common.cancel"),null).show();
     }
+    /** The second display of a two-screen device (SecondDisplay): built-in ones only, any, or none. */
+    private void chooseSecond(){
+        String[] modes={"auto","on","off"};
+        int current=java.util.Arrays.asList(modes).indexOf(SecondDisplay.mode(this));
+        dialog().setTitle(Texts.t(this,"launcher.second.title")).setSingleChoiceItems(new String[]{Texts.t(this,"launcher.second.auto"),Texts.t(this,"launcher.second.on"),Texts.t(this,"launcher.second.off")},Math.max(0,current),(d,which)->{
+            d.dismiss();
+            if(which==current)return;
+            SecondDisplay.mode(this,modes[which]);
+            Toast.makeText(this,Texts.t(this,"launcher.second.about"),Toast.LENGTH_LONG).show();
+        }).setNegativeButton(Texts.t(this,"common.cancel"),null).show();
+    }
     /** Auto deploy (⋮ menu, on by default): opening Bunker starts Lunar Tear and the game; off, it opens on the launcher. */
     static boolean autoDeploy(Context c){return c.getSharedPreferences("launcher",MODE_PRIVATE).getBoolean("autoDeploy",true);}
     private void onOption(int id){
@@ -430,6 +442,7 @@ public final class MainActivity extends ControllerActivity {
                 if(!on){autoAttempted=true;launchWhenReady=false;}   // off now: nothing starts by itself from here
                 Toast.makeText(this,on?Texts.t(this,"launcher.menu.auto_deploy_on_toast"):Texts.t(this,"launcher.menu.auto_deploy_off_toast"),Toast.LENGTH_SHORT).show();break;}
             case 12: chooseDisplay();break;
+            case 16: chooseSecond();break;
             case 13: Updater.enabled(this,!Updater.enabled(this));if(Updater.enabled(this))Updater.recheck(this,r->renderUpdate());break;
             case 14: Updater.recheck(this,r->renderUpdate());Toast.makeText(this,Texts.t(this,"launcher.menu.checking_updates"),Toast.LENGTH_SHORT).show();break;
             case 1: autoAttempted=true;launchWhenReady=false;run(ServerService.STOP,null);break;
