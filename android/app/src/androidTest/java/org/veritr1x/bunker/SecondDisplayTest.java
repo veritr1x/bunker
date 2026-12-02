@@ -11,6 +11,17 @@ public final class SecondDisplayTest extends TestCase {
         return SecondDisplay.pick(mode, ids, sinks, allowed);
     }
 
+    public void testTheGameIsInFrontWhenForegroundOrVisible() {
+        assertTrue(SecondDisplay.inFront(android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND));
+        assertTrue(SecondDisplay.inFront(android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE));
+    }
+
+    public void testTheGameIsNotInFrontBehindAnotherApp() {
+        assertFalse(SecondDisplay.inFront(android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE));
+        assertFalse(SecondDisplay.inFront(android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED));
+        assertFalse(SecondDisplay.inFront(android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE));
+    }
+
     public void testAutoTakesABuiltInSecondDisplay() {
         assertEquals(7, pick("auto", new int[]{7}, new int[]{BUILT_IN}, new boolean[]{true}));
     }

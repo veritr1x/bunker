@@ -8,8 +8,8 @@ bunker_api36) with a simulated second display of 1240 by 1080 at 240 dpi, the ga
 in, which a simulated one is not).
 
 - Host tests: the display choice, the manifest, the pages' server, the map and battle data, both
-  pages, the live values' format and the close paths (174 pass in the nine second-screen test
-  files). `scripts/unit_tests.sh` passes. Connected tests on the emulator: 18 of 19 pass, with
+  pages, the live values' format and the close paths (188 pass in the nine second-screen test
+  files). `scripts/unit_tests.sh` passes. Connected tests on the emulator: 20 of 21 pass, with
   SecondDisplayTest among them; `UpdaterTest.testPlayerFacingErrors` fails as it does on main (it
   expects English from `Updater.explain`, which gives the catalogue's reference since the
   launcher's text was moved to the catalogue).
@@ -41,7 +41,18 @@ in, which a simulated one is not).
   Resume prompt left the server's battle flag on in the save; the tab no longer reads that flag,
   and after the quit it showed the Map.
 - Deck on the card: shown for a quest in play outside a fight. During a story quest that uses the
-  game's temporary deck, and in the Arena, no deck was shown.
+  game's temporary deck no deck was shown. In the Arena none was shown on the emulator; the card
+  now takes the deck the server notes at the wave's start, checked against a save taken during
+  an Arena fight (three characters with their pictures), not seen again on the screen.
+- After a review of the whole change: a game left for the home screen above stayed behind it
+  when a Bunker screen was opened and closed below (before, the game was brought forward). With
+  the choice set to Off while the game ran, the game's Bunker button opened the launcher over
+  the game and no second screen. Changed and covered by host tests only: an opponent or a
+  Subjugation quest left noted by a game closed mid-fight no longer names a later quest's
+  fight; a map read while its picture or level files were still missing is read again (after a
+  minute, or when the screen next opens), as is a kept map file cut off mid-write; the game
+  opened from the launcher on the main display goes where the launcher is, as before the second
+  screen; changing the choice between Auto and On leaves an open screen open.
 - Bunker tab: the launcher, Pod Programs and the Archive each opened on the lower display and
   closed back to the tab. While one was open the game kept animating and its audio player stayed
   started (read from `dumpsys audio`, not heard); the keys went to the screen below, as

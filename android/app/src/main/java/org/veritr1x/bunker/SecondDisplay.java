@@ -44,6 +44,10 @@ final class SecondDisplay {
         return -1;
     }
 
+    /** Whether a process of that importance is on a screen now. The second screen gives the game its focus back
+     *  only then: a game the player left for another app stays behind it. */
+    static boolean inFront(int importance) { return importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE; }
+
     /** The display the second screen opens on now, or -1. */
     static int find(Context c) {
         String mode = mode(c);

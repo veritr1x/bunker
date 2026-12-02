@@ -285,11 +285,12 @@ class GameFiles(unittest.TestCase):
         (self.bundles / "ui/world_map/map/wm_map_001.assetbundle").write_bytes(b"map")
         (self.bundles / "ui/world_map/map/one.assetbundle").write_bytes(b"picture")
         self.calls = []
+        getattr(second_map, "_partial", {}).clear()
 
     def files(self, convert=None, texture=None):
         def world_map(bundle, target):
             self.calls.append(bundle)
-            Path(target).write_text('{"imageDirection": 0, "picture": "map/one.assetbundle", "levels": []}')
+            Path(target).write_text('{"imageDirection": 0, "picture": "map/one.assetbundle", "levels": [{"level": 1}]}')
             return ""
         def decode(bundle, target, size):
             Path(target).write_bytes(b"png")
@@ -307,6 +308,50 @@ class GameFiles(unittest.TestCase):
         (self.bundles / "ui/world_map/map/wm_map_001.assetbundle").write_bytes(b"another map")
         self.files().world_map(1)
         self.assertEqual(len(self.calls), 2)
+
+    def test_a_file_cut_off_while_it_was_written_is_read_again(self):
+        # The screen's process ends when the screen closes; a file half written then must not stay for good.
+        self.files().world_map(1)
+        kept = next((self.root / "cache").glob("wm_001-*.json"))
+        kept.write_text('{"imageDirection": 0, "pict')
+        self.assertEqual(self.files().world_map(1)["picture"], "map/one.assetbundle")
+        self.assertEqual(len(self.calls), 2)
+
+    def partial(self, text):
+        def world_map(bundle, target):
+            self.calls.append(bundle)
+            Path(target).write_text(text)
+            return ""
+        return world_map
+
+    def test_a_map_read_before_its_picture_arrived_is_not_kept(self):
+        # Game files still being copied: the map's own bundle is there, the picture's is not yet. The next
+        # time the screen opens, the map is read again.
+        partial = self.partial('{"imageDirection": 0, "picture": "", "levels": [{"level": 1}]}')
+        self.assertEqual(self.files(convert=partial).world_map(1)["picture"], "")
+        self.assertEqual(list((self.root / "cache").glob("wm_001-*.json")), [])
+        second_map._partial.clear()   # the screen opened again: a new process
+        self.assertEqual(self.files().world_map(1)["picture"], "map/one.assetbundle")
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_map_read_before_its_levels_arrived_is_not_kept(self):
+        partial = self.partial('{"imageDirection": 0, "picture": "map/one.assetbundle", "levels": []}')
+        self.files(convert=partial).world_map(1)
+        self.assertEqual(list((self.root / "cache").glob("wm_001-*.json")), [])
+
+    def test_a_map_with_a_part_missing_is_read_again_only_after_a_minute(self):
+        # The page asks every two seconds; the bundles are not gone through each time.
+        partial = self.partial('{"imageDirection": 0, "picture": "", "levels": [{"level": 1}]}')
+        now = [100.0]
+        with mock.patch.object(second_map, "_clock", lambda: now[0]):
+            # A reader is made for each question the page asks.
+            self.files(convert=partial).world_map(1)
+            now[0] += 59
+            self.assertEqual(self.files(convert=partial).world_map(1)["picture"], "")
+            self.assertEqual(len(self.calls), 1)
+            now[0] += 2
+            self.files(convert=partial).world_map(1)
+            self.assertEqual(len(self.calls), 2)
 
     def test_no_bundle_no_map(self):
         self.assertIsNone(self.files().world_map(2))

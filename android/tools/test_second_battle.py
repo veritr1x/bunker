@@ -24,7 +24,7 @@ create table user_quest_missions (user_id integer, quest_id integer, quest_missi
 create table user_event_quest (user_id integer primary key, current_quest_id integer default 0);
 create table user_extra_quest (user_id integer primary key, current_quest_id integer default 0);
 create table user_big_hunt_state (user_id integer primary key, current_big_hunt_quest_id integer default 0, deck_type integer default 0,
-    deck_number integer default 0);
+    deck_number integer default 0, latest_version integer default 0);
 create table user_bunker_ext (user_id integer primary key, data text not null default '{}');
 create table user_decks (user_id integer, deck_type integer, user_deck_number integer, user_deck_character_uuid01 text default '',
     user_deck_character_uuid02 text default '', user_deck_character_uuid03 text default '');
@@ -132,7 +132,7 @@ class Case(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.executescript(SCHEMA)
         self.run_sql("insert into user_battle values (1, 0)", "insert into user_main_quest values (1, 0)", "insert into user_event_quest values (1, 0)",
-                     "insert into user_extra_quest values (1, 0)", "insert into user_big_hunt_state values (1, 0, 0, 0)")
+                     "insert into user_extra_quest values (1, 0)", "insert into user_big_hunt_state values (1, 0, 0, 0, 0)")
 
     def run_sql(self, *statements):
         for sql in statements:
@@ -240,9 +240,42 @@ class Current(Case):
     def test_an_arena_battle(self):
         self.quest(305)  # the story quest stays in play while the Arena is visited
         self.run_sql("update user_battle set is_active = 1")
-        self.ext({"pvp": {"opponent": 9000001, "battleDeck": {"power": 5, "costumes": [30001, 0, 0]}}, "lastDeck": {"deckType": 2, "userDeckNumber": 3}})
+        self.ext({"pvp": {"opponent": 9000001, "battleDeck": {"power": 5, "costumes": [30001, 0, 0]}}, "quest": {"battle": {"deckType": 2, "deckNumber": 3}}})
         self.assertEqual(self.current(), {"kind": "arena", "quest_id": None, "deck_type": 2, "deck_number": 3, "fighting": True,
                                           "opponent": [30001]})
+
+    ARENA_NOTE = {"opponent": 9000001, "battleDeck": {"power": 5, "costumes": [30001, 0, 0]}}
+
+    def test_an_arena_note_left_behind_does_not_place_a_quests_fight(self):
+        # The game closed in an Arena fight: the opponent stays noted. The fight under way is the one whose deck
+        # the server noted at its wave's start (the Arena's decks are type 2).
+        self.quest(305, deck=4)
+        self.run_sql("update user_battle set is_active = 1")
+        self.ext({"pvp": self.ARENA_NOTE, "quest": {"battle": {"deckType": 1, "deckNumber": 4}}})
+        self.assertEqual(self.current(), {"kind": "main", "quest_id": 305, "deck_type": 1, "deck_number": 4, "fighting": True})
+
+    def test_an_arena_note_left_behind_before_the_quests_first_wave(self):
+        self.quest(305, deck=4)
+        self.run_sql("update user_battle set is_active = 1")   # left on too
+        self.ext({"pvp": self.ARENA_NOTE})
+        self.assertEqual(self.current()["kind"], "main")
+
+    def test_an_arena_deck_note_is_not_a_quests_deck(self):
+        # The flag and the deck note left by an Arena fight that was settled: a quest shows its own deck.
+        self.quest(305, deck=4)
+        self.run_sql("update user_battle set is_active = 1")
+        self.ext({"quest": {"battle": {"deckType": 2, "deckNumber": 9}}})
+        self.assertEqual(self.current(), {"kind": "main", "quest_id": 305, "deck_type": 1, "deck_number": 4, "fighting": True})
+
+    def test_a_subjugation_left_behind_gives_way_to_a_quest_started_later(self):
+        self.run_sql("update user_big_hunt_state set current_big_hunt_quest_id = 7, deck_type = 3, deck_number = 2, latest_version = 1000")
+        self.quest(305, started=5000)
+        self.assertEqual(self.current()["kind"], "main")
+
+    def test_a_subjugation_started_after_the_quest_in_play(self):
+        self.run_sql("update user_big_hunt_state set current_big_hunt_quest_id = 7, deck_type = 3, deck_number = 2, latest_version = 9000")
+        self.quest(305, started=5000)
+        self.assertEqual(self.current()["kind"], "bighunt")
 
     def test_the_battle_flag_alone_places_nothing(self):
         # The server leaves the flag on when a fight is quit or the game is closed in one: with no quest in play
@@ -371,7 +404,8 @@ class Card(Case):
 
     def test_an_arena_battle_has_no_missions_or_drops(self):
         self.run_sql("update user_battle set is_active = 1")
-        self.ext({"pvp": {"opponent": 9000001, "battleDeck": {"costumes": [30001, 20001, 0]}}})
+        self.ext({"pvp": {"opponent": 9000001, "battleDeck": {"costumes": [30001, 20001, 0]}},
+                  "quest": {"battle": {"deckType": 2, "deckNumber": 1}}})
         card = self.card()
         self.assertEqual((card["name"], card["kind"]), ("Arena", "arena"))
         self.assertEqual(card["waves"], [[{"name": "Divergent 2B", "boss": False}, {"name": "Abyssal Rion", "boss": False}]])

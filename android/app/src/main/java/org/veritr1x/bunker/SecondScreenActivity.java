@@ -64,12 +64,14 @@ public final class SecondScreenActivity extends Activity {
     /** Closes the second screen if it is open (from the server's process: a message, it runs in its own). */
     static void close(Context context){context.sendBroadcast(new Intent(CLOSE).setPackage(context.getPackageName()));}
     /** Whether the game's own process runs (the app's main process; Bunker's are named after a colon). */
-    static boolean gameAlive(Context context){
+    static boolean gameAlive(Context context){return gameImportance(context)!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE;}
+    /** How far in front the game's process is (RunningAppProcessInfo.importance), or IMPORTANCE_GONE. */
+    static int gameImportance(Context context){
         java.util.List<ActivityManager.RunningAppProcessInfo> processes=context.getSystemService(ActivityManager.class).getRunningAppProcesses();
-        if(processes==null)return false;
+        if(processes==null)return ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE;
         for(ActivityManager.RunningAppProcessInfo process:processes)
-            if(process.uid==android.os.Process.myUid()&&process.processName.equals(context.getPackageName()))return true;
-        return false;
+            if(process.uid==android.os.Process.myUid()&&process.processName.equals(context.getPackageName()))return process.importance;
+        return ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE;
     }
 
     private WebView web;
@@ -97,6 +99,12 @@ public final class SecondScreenActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         look=Look.of(this);look.apply(this);
         if(misplaced()){finish();return;}
+        // The game's process keeps the choice it read when it started; this one reads it now. Off since then:
+        // nothing opens here, and the game's Bunker button gets the launcher it opened before.
+        if(SecondDisplay.find(this)==-1){
+            if("bunker".equals(getIntent().getStringExtra(TAB)))launcher();
+            finish();return;
+        }
         shownOn=displayId();
         initWebView();
         try{FilesStore.data(this).mkdirs();marker(this).createNewFile();}catch(java.io.IOException ignored){}
@@ -159,11 +167,22 @@ public final class SecondScreenActivity extends Activity {
         if(Build.VERSION.SDK_INT<29)return;
         new Handler(Looper.getMainLooper()).postDelayed(()->{
             if(isFinishing()||isDestroyed())return;
+            // A game the player left for another app on the main display stays behind it.
+            if(!SecondDisplay.inFront(gameImportance(this)))return;
             try{
                 for(ActivityManager.AppTask task:getSystemService(ActivityManager.class).getAppTasks())
                     if(task.getTaskInfo().taskId!=getTaskId())task.moveToFront();
             }catch(RuntimeException error){android.util.Log.w("LunarTear","The game could not be given the focus back",error);}
         },300);
+    }
+    /** The launcher over the game on the main display, as the game's Bunker button opens it without a second screen. */
+    private void launcher(){
+        ActivityOptions options=ActivityOptions.makeBasic();
+        options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+        try{
+            startActivity(new Intent(this,MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra("manage",true).putExtra("fromGame",true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),options.toBundle());
+        }catch(RuntimeException error){android.util.Log.w("LunarTear","The launcher could not open",error);}
     }
     private void show(Intent intent){
         String tab=intent.getStringExtra(TAB);

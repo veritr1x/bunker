@@ -15,6 +15,7 @@ import json
 import math
 from pathlib import Path
 import sqlite3
+import time
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -207,6 +208,11 @@ def chapter_state(tables, save, user_id, chapter_id, files) -> dict:
 
 # --- The game's files -----------------------------------------------------------------
 
+_clock = time.monotonic
+RETRY_SECONDS = 60   # a map read with a part missing is read again after this long
+_partial = {}        # (the kept file's path): (when read, what was read) for maps read with a part missing
+
+
 class Files:
     """Each chapter's map from the game's files: read by the native library once per bundle, and kept in a
     folder of Bunker's own (the name carries the bundle's size and date, so an updated bundle is read again)."""
@@ -226,16 +232,38 @@ class Files:
         if not self.convert:
             return None
         target = self.cache / f"wm_{int(chapter):03d}-{stat.st_size}-{stat.st_mtime_ns}.json"
-        try:
-            if not target.is_file():
+        partial = _partial.get(str(target))
+        if partial and _clock() - partial[0] < RETRY_SECONDS:
+            return partial[1]
+        data = self._kept(target)
+        if data is None:
+            try:
                 self.cache.mkdir(parents=True, exist_ok=True)
                 for old in self.cache.glob(f"wm_{int(chapter):03d}-*.json"):
                     old.unlink(missing_ok=True)
-                if str(self.convert(str(bundle), str(target)) or ""):
-                    target.unlink(missing_ok=True)
-                    return None
+                failed = str(self.convert(str(bundle), str(target)) or "")
+            except OSError:
+                return None
+            data = None if failed else self._kept(target)
+            if data is None:
+                target.unlink(missing_ok=True)
+                return None
+        if not data.get("picture") or not data.get("levels"):
+            # The picture and the level points are in other bundles than the map's own; with game files still
+            # arriving they can be missing. Such a reading is not kept: the name would never change.
+            target.unlink(missing_ok=True)
+            _partial[str(target)] = (_clock(), data)
+        return data
+
+    @staticmethod
+    def _kept(target):
+        """What a kept file holds, or None: not there, or cut off while it was written (it is removed)."""
+        try:
             data = json.loads(target.read_bytes())
-        except (OSError, ValueError):
+        except OSError:
+            return None
+        except ValueError:
+            target.unlink(missing_ok=True)
             return None
         return data if isinstance(data, dict) else None
 

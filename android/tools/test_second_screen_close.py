@@ -81,7 +81,23 @@ class Launcher(unittest.TestCase):
         self.assertIn("if (resume || fromSecond()) intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);", body)
         self.assertIn("if (fromSecond()) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);", body)
         self.assertIn("options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);", body)
-        self.assertRegex(body, r"startActivity\(intent,options\.toBundle\(\)\);\s*SecondScreenActivity\.openWithGame\(this\);\s*if \(fromSecond\(\)\) finish\(\);")
+        self.assertRegex(body, r"SecondScreenActivity\.openWithGame\(this\);\s*if \(fromSecond\(\)\) finish\(\);")
+
+    def test_the_game_is_sent_to_a_display_only_from_the_lower_launcher(self):
+        # From the launcher on the main display the game opens where the launcher is, as it always did (a
+        # launcher on a desktop-mode monitor keeps the game there).
+        body = method(self.text, "private void openGame(boolean resume)")
+        self.assertRegex(body, r"if \(fromSecond\(\)\) \{[^}]*options\.setLaunchDisplayId\(Display\.DEFAULT_DISPLAY\);\s*startActivity\(intent,options\.toBundle\(\)\);\s*\}"
+                               r"\s*else startActivity\(intent\);")
+        self.assertEqual(body.count("setLaunchDisplayId"), 1)
+
+    def test_changing_the_choice_closes_the_screen_only_when_no_display_fits(self):
+        # Auto to On on a handheld: the screen stays. (Closed and opened in one go, the closing screen's process
+        # took the new one with it.)
+        body = method(self.text, "private void chooseSecond()")
+        self.assertIn("if(SecondDisplay.find(this)==-1)SecondScreenActivity.close(this);\n"
+                      '            else if(SecondScreenActivity.gameAlive(this))SecondScreenActivity.open(this,"map");', body)
+        self.assertEqual(body.count("SecondScreenActivity.close(this)"), 1)
 
 
 class BunkerButton(unittest.TestCase):
@@ -107,6 +123,37 @@ class BunkerButton(unittest.TestCase):
         text = source("SecondScreenActivity.java")
         self.assertIn("Intent intent=new Intent(SecondScreenActivity.this,screen).putExtra(FROM,true);", text)
         self.assertIn('static final String FROM="fromSecond";', text)
+
+
+class SecondScreen(unittest.TestCase):
+    def setUp(self):
+        self.text = source("SecondScreenActivity.java")
+
+    def test_the_game_is_brought_forward_only_when_it_is_in_front(self):
+        # The player left the game for another app above and the lower screen woke: the game stays where it is.
+        body = method(self.text, "private void focusGame()")
+        self.assertIn("if(!SecondDisplay.inFront(gameImportance(this)))return;", body)
+        self.assertLess(body.index("SecondDisplay.inFront"), body.index("moveToFront"))
+        self.assertIn("static boolean inFront(int importance) { return importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE; }",
+                      source("SecondDisplay.java"))
+
+    def test_it_does_not_open_when_the_choice_says_no(self):
+        # The game's process keeps the choice it read at its start: asked to open after Off was chosen, the
+        # screen (a new process, reading the choice now) closes itself before it shows anything.
+        body = method(self.text, "@Override public void onCreate(Bundle state)")
+        self.assertIn("if(SecondDisplay.find(this)==-1){", body)
+        self.assertLess(body.index("SecondDisplay.find(this)==-1"), body.index("createNewFile"))
+        self.assertLess(body.index("SecondDisplay.find(this)==-1"), body.index("new WebView"))
+
+    def test_the_bunker_button_then_opens_the_launcher_as_before(self):
+        body = method(self.text, "@Override public void onCreate(Bundle state)")
+        refused = body[body.index("if(SecondDisplay.find(this)==-1){"):body.index("shownOn=displayId();")]
+        self.assertIn('if("bunker".equals(getIntent().getStringExtra(TAB)))launcher();', refused)
+        self.assertIn("finish();return;", refused)
+        launcher = method(self.text, "private void launcher()")
+        self.assertIn('new Intent(this,MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra("manage",true).putExtra("fromGame",true)', launcher)
+        self.assertIn("Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT", launcher)
+        self.assertIn("options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);", launcher)
 
 
 if __name__ == "__main__":

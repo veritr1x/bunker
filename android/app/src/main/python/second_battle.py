@@ -107,37 +107,39 @@ def current(save, user_id) -> dict | None:
         with contextlib.closing(sqlite3.connect(database_uri(save, "mode=ro"), uri=True)) as db:
             db.execute("BEGIN")
             fighting = bool(_one(db, "select is_active from user_battle where user_id = ?", user_id))
-            quest = db.execute("select quest_id, user_deck_number from user_quests where user_id = ? and quest_state_type = ?"
-                               " order by latest_start_datetime desc, quest_id desc limit 1", (user_id, ACTIVE)).fetchone()
+            quest = db.execute("select quest_id, user_deck_number, latest_start_datetime from user_quests where user_id = ?"
+                               " and quest_state_type = ? order by latest_start_datetime desc, quest_id desc limit 1", (user_id, ACTIVE)).fetchone()
             if quest is None and _one(db, "select progress_quest_scene_id from user_main_quest where user_id = ?", user_id):
                 # A cleared quest stays cleared while it is played again; the save keeps the scene it is at until it
                 # is finished or quit. The quest is the one started last.
-                quest = db.execute("select quest_id, user_deck_number from user_quests where user_id = ? and latest_start_datetime > 0"
+                quest = db.execute("select quest_id, user_deck_number, latest_start_datetime from user_quests where user_id = ? and latest_start_datetime > 0"
                                    " order by latest_start_datetime desc, quest_id desc limit 1", (user_id,)).fetchone()
             event = _one(db, "select current_quest_id from user_event_quest where user_id = ?", user_id)
             extra = _one(db, "select current_quest_id from user_extra_quest where user_id = ?", user_id)
-            hunt = _one(db, "select current_big_hunt_quest_id, deck_type, deck_number from user_big_hunt_state where user_id = ?", user_id, None)
+            hunt = _one(db, "select current_big_hunt_quest_id, deck_type, deck_number, latest_version from user_big_hunt_state where user_id = ?",
+                        user_id, None)
             ext = _ext(db, user_id)
     except sqlite3.Error:
         return None
+    # The deck the server noted at the start of the wave being fought says what kind of fight it is: an opponent
+    # or a Subjugation quest stays noted when the game is closed in such a fight, and must not place a later one.
+    note = _part(ext, "quest", "battle")
+    noted = (_int(note.get("deckType")), _int(note.get("deckNumber"))) if fighting else (0, 0)
     pvp = _part(ext, "pvp")
-    if fighting and _int(pvp.get("opponent")):
-        last = _part(ext, "lastDeck")
+    if fighting and _int(pvp.get("opponent")) and noted[0] == ARENA_DECK:
         costumes = _part(pvp, "battleDeck").get("costumes")
-        return {"kind": "arena", "quest_id": None, "deck_type": ARENA_DECK,
-                "deck_number": _int(last.get("userDeckNumber")) if last.get("deckType") == ARENA_DECK else 0, "fighting": True,
+        return {"kind": "arena", "quest_id": None, "deck_type": ARENA_DECK, "deck_number": noted[1], "fighting": True,
                 "opponent": [c for c in costumes if _int(c)] if isinstance(costumes, list) else []}
-    if hunt and hunt[0]:
+    if hunt and hunt[0] and (quest is None or _int(hunt[3]) >= _int(quest[2])):
         return {"kind": "bighunt", "quest_id": None, "big_hunt_quest_id": hunt[0], "deck_type": hunt[1], "deck_number": hunt[2],
                 "fighting": fighting}
     if quest is None:
         # The battle flag alone places nothing: the server leaves it on when a fight is quit.
         return None
     # The deck of the waves fought so far is the server's note; before the first wave, the quest's own row.
-    note = _part(ext, "quest", "battle")
-    noted = fighting and _int(note.get("deckType")) and _int(note.get("deckNumber"))
+    mine = noted[0] and noted[1] and noted[0] != ARENA_DECK
     return {"kind": "event" if quest[0] == event else "extra" if quest[0] == extra else "main", "quest_id": quest[0],
-            "deck_type": note["deckType"] if noted else QUEST_DECK, "deck_number": note["deckNumber"] if noted else quest[1],
+            "deck_type": noted[0] if mine else QUEST_DECK, "deck_number": noted[1] if mine else quest[1],
             "fighting": fighting}
 
 

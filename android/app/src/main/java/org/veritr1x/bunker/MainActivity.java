@@ -433,9 +433,10 @@ public final class MainActivity extends ControllerActivity {
             d.dismiss();
             if(which==current)return;
             SecondDisplay.mode(this,modes[which]);
-            // At once: Off closes the screen; Auto or On opens it beside a game that is running.
-            SecondScreenActivity.close(this);
-            if(SecondScreenActivity.gameAlive(this))SecondScreenActivity.open(this,"map");
+            // At once: a choice no display fits (Off, or Auto without a built-in one) closes the screen; one that
+            // fits opens it beside a game that is running, or leaves it open.
+            if(SecondDisplay.find(this)==-1)SecondScreenActivity.close(this);
+            else if(SecondScreenActivity.gameAlive(this))SecondScreenActivity.open(this,"map");
             Toast.makeText(this,Texts.t(this,"launcher.second.about"),Toast.LENGTH_LONG).show();
         }).setNegativeButton(Texts.t(this,"common.cancel"),null).show();
     }
@@ -548,10 +549,14 @@ public final class MainActivity extends ControllerActivity {
             if (fromSecond()) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             String unity=DisplayPatch.unityArguments(this);
             if(unity!=null)intent.putExtra("unity",unity);
-            // The game always on the device's own display; the second screen beside it, where there is one.
-            android.app.ActivityOptions options=android.app.ActivityOptions.makeBasic();
-            options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
-            startActivity(intent,options.toBundle());
+            // From the lower display the game goes to the device's own; from the launcher above it opens
+            // where the launcher is, as it always did.
+            if (fromSecond()) {
+                android.app.ActivityOptions options=android.app.ActivityOptions.makeBasic();
+                options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+                startActivity(intent,options.toBundle());
+            }
+            else startActivity(intent);
             SecondScreenActivity.openWithGame(this);
             if (fromSecond()) finish();
         }
