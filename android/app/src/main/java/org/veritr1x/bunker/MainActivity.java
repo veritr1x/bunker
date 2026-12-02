@@ -544,7 +544,7 @@ public final class MainActivity extends ControllerActivity {
             android.app.ActivityOptions options=android.app.ActivityOptions.makeBasic();
             options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
             startActivity(intent,options.toBundle());
-            SecondScreenActivity.open(this,"map");
+            SecondScreenActivity.openWithGame(this);
         }
     }
     private void openUrl(String url){

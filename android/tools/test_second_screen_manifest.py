@@ -140,7 +140,16 @@ class Launcher(unittest.TestCase):
     def test_the_game_opens_on_the_main_display(self):
         body = method(source("MainActivity.java"), "private void openGame(boolean resume)")
         self.assertIn("setLaunchDisplayId(Display.DEFAULT_DISPLAY)", body)
-        self.assertLess(body.index("startActivity(intent,"), body.index('SecondScreenActivity.open(this,"map")'))
+        self.assertLess(body.index("startActivity(intent,"), body.index("SecondScreenActivity.openWithGame(this)"))
+
+    def test_the_second_screen_waits_for_the_game(self):
+        # Opened in the same moment as the game, the game's display never turned to landscape (seen on the
+        # emulator: the game drawn sideways). It opens once the game's process runs and has had time to turn.
+        self.assertNotIn("SecondScreenActivity.open(", method(source("MainActivity.java"), "private void openGame(boolean resume)"))
+        body = method(source("SecondScreenActivity.java"), "static void openWithGame(Context context)")
+        self.assertIn("gameAlive(app)", body)
+        self.assertIn("SETTLE_MS", body)
+        self.assertLess(body.index("gameAlive(app)"), body.index('open(app,"map")'))
 
     def test_the_choice_applies_at_once(self):
         body = method(source("MainActivity.java"), "private void chooseSecond()")

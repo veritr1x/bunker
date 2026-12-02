@@ -45,6 +45,22 @@ public final class SecondScreenActivity extends Activity {
         try{context.startActivity(intent,options.toBundle());}
         catch(RuntimeException error){android.util.Log.w("LunarTear","The second screen could not open on display "+display,error);}
     }
+    /** Opens the second screen beside a game that was just started: once the game's process runs and has had
+     *  time to turn its display. Opened in the same moment, the game's display stayed upright with the game drawn
+     *  sideways on it (its turn to landscape never finished). Gives up if the game has not started in 20 seconds. */
+    static void openWithGame(Context context){
+        Context app=context.getApplicationContext();
+        android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+        main.postDelayed(new Runnable(){
+            int tries=40;
+            @Override public void run(){
+                if(gameAlive(app))main.postDelayed(()->{if(gameAlive(app))open(app,"map");},SETTLE_MS);
+                else if(--tries>0)main.postDelayed(this,500);
+            }
+        },500);
+    }
+    /** How long after the game's process appears its display has turned (well under a second on the emulator). */
+    private static final long SETTLE_MS=2500;
     /** Closes the second screen if it is open (from the server's process: a message, it runs in its own). */
     static void close(Context context){context.sendBroadcast(new Intent(CLOSE).setPackage(context.getPackageName()));}
     /** Whether the game's own process runs (the app's main process; Bunker's are named after a colon). */
