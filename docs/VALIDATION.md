@@ -8,8 +8,8 @@ bunker_api36) with a simulated second display of 1240 by 1080 at 240 dpi, the ga
 in, which a simulated one is not).
 
 - Host tests: the display choice, the manifest, the pages' server, the map and battle data, both
-  pages, the live values' format and the close paths (188 pass in the nine second-screen test
-  files). `scripts/unit_tests.sh` passes. Connected tests on the emulator: 20 of 21 pass, with
+  pages, the live values' format, the player's place and the close paths (267 pass in the ten
+  second-screen test files). `scripts/unit_tests.sh` passes. Connected tests on the emulator: 20 of 21 pass, with
   SecondDisplayTest among them; `UpdaterTest.testPlayerFacingErrors` fails as it does on main (it
   expects English from `Updater.explain`, which gives the catalogue's reference since the
   launcher's text was moved to the catalogue).
@@ -27,6 +27,23 @@ in, which a simulated one is not).
   showed its card; the chapter list followed the game and refused chapters ahead of the save.
   Two-finger zoom, and a pickup going from not found to found, were seen only in a desktop
   browser against the same pages.
+- Where the player is, on the map: the game wrote the character's place five times a second
+  while the second screen was open (`saves/map.now`). Standing at the chapter's first scarecrow
+  the pin was on that scarecrow's icon; after a short walk it had moved along the path the same
+  way, with its arrow the way walked, and the map kept it in the middle. A drag let go of it
+  (Follow me unlit) and the map stayed where it was put. The place is read from the game's step
+  counter: the character object's own position stayed at the level's start while it walked.
+  The arrow is the way last walked (the game keeps no facing there), so it does not turn while
+  the character stands. Not seen: the pin in Mama's Room (the save says when the player is
+  there; host tests only), after a change of level or chapter, on a map turned the other two
+  ways, during the game's auto-walk, and with the character on a moving platform.
+- Notices and counts: the Notices button showed how many pickups are left in the chapters
+  reached, and its list a line for each kind in each chapter, the chapter the save is in
+  first; the chapter list showed how many are left in each. The lines for Lost Items, Hidden
+  Black Birds and Lost Archives use the game's own sentences as its Notifications list showed
+  them; the other kinds' sentences are Bunker's. The game's list gives a date with each line;
+  this one gives the chapter and the number left. Tapping a line to open its chapter was not
+  tried on the emulator.
 - Live battle values: the game wrote them in a story quest, a three-wave event quest and an
   Arena battle, and only while the second screen was open. Removing the screen's marker removed
   the file within 2 s; sending the game to the background removed it within 3 s. The game marks a

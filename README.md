@@ -94,7 +94,8 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
   several quests at once, and story choices.
 
 - **Second screen** (Android, two-screen handhelds such as the AYN Thor): the lower display
-  shows a Map of the chapter you are in (start points, scarecrows and pickups; drag and zoom), a
+  shows a Map of the chapter you are in (where you are, followed as you walk; start points,
+  scarecrows and pickups, with a list of what is left to find; drag and zoom), a
   Battle tab with the fight's HP, skill cooldowns and wave, the quest's missions, enemies and
   drops, and a Bunker tab that opens the launcher, Pod Programs and the Archive below while the
   game plays on above. The game's Bunker button opens that tab. ⋮ › Second screen sets Auto, On

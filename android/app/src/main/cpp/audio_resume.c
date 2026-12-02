@@ -23,6 +23,8 @@
 #include <stdint.h>
 #include <time.h>
 
+#include "map_live.h"
+
 typedef struct { void *pointer; } MethodInfo;
 
 static void (*focus_original)(bool focus, const void *method);
@@ -57,6 +59,7 @@ static void frame(const void *method) {
         start_output();
         __android_log_print(ANDROID_LOG_INFO, "Bunker", "Music: audio output started again after a pause");
     }
+    map_live_tick();  // the player's place for the second screen's map: this is the one callback run on every screen
     frame_original(method);
 }
 

@@ -273,6 +273,200 @@ class Routes(Save):
         self.assertEqual(self.served().get("/second/map/picture/..%2F1.png").status_code, 404)
 
 
+class Live(unittest.TestCase):
+    """The place the game writes while the second screen is open (saves/map.now)."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "map.now"
+
+    def written(self, text):
+        self.path.write_text(text)
+        return second_map.live(self.path, 10_000)
+
+    def test_reads_what_the_game_wrote(self):
+        self.assertEqual(self.written('{"t":9000,"x":-42.5,"y":-5,"z":106,"yaw":270.0}'), {"x": -42.5, "z": 106.0, "yaw": 270.0})
+
+    def test_a_place_with_no_facing_yet(self):
+        self.assertEqual(self.written('{"t":9000,"x":1,"y":0,"z":2,"yaw":null}'), {"x": 1.0, "z": 2.0, "yaw": None})
+
+    def test_older_than_three_seconds_is_not_given(self):
+        self.assertIsNone(self.written('{"t":6999,"x":1,"y":0,"z":2,"yaw":0}'))
+        self.assertIsNotNone(self.written('{"t":7000,"x":1,"y":0,"z":2,"yaw":0}'))
+
+    def test_from_a_clock_ahead_of_ours_is_not_given(self):
+        self.assertIsNone(self.written('{"t":13001,"x":1,"y":0,"z":2,"yaw":0}'))
+
+    def test_no_file(self):
+        self.assertIsNone(second_map.live(self.path, 10_000))
+
+    def test_not_what_the_game_writes(self):
+        for text in ("", "[]", "{", '{"t":9000}', '{"t":true,"x":1,"z":2}', '{"t":9000,"x":"1","z":2,"yaw":0}',
+                     '{"t":9000,"x":1e999,"z":2,"yaw":0}', '{"t":9000,"x":1,"z":2,"yaw":"north"}', '{"t":9000,"x":true,"z":2}'):
+            self.assertIsNone(self.written(text), text)
+
+
+class LivePlace(Save):
+    """Where that place is on the map shown."""
+
+    def placed(self, chapter=1, values=None, files=None):
+        return second_map.live_place(TABLES, self.save, USER, chapter, files or Files(), values or {"x": 50.0, "z": -50.0, "yaw": 0.0})
+
+    def test_on_the_chapter_the_save_is_in(self):
+        self.at(current=3, head=3)
+        self.assertEqual(self.placed(), {"u": 0.75, "v": 0.75, "turn": 0})
+
+    def test_is_where_the_level_start_of_the_same_place_is(self):
+        self.at(current=3, head=3)
+        here = self.placed()
+        start = self.state()["starts"][1]
+        self.assertEqual((here["u"], here["v"]), (start["u"], start["v"]))
+
+    def test_facing_east_points_right(self):
+        self.at(current=3, head=3)
+        self.assertEqual(self.placed(values={"x": 0.0, "z": 0.0, "yaw": 90.0})["turn"], 90)
+
+    def test_facing_on_a_picture_shown_turned(self):
+        self.at(current=3, head=3)
+        turned = {1: dict(MAPS[1], imageDirection=2)}
+        self.assertEqual(self.placed(values={"x": 0.0, "z": 0.0, "yaw": 0.0}, files=Files(turned))["turn"], 180)
+        quarter = {1: dict(MAPS[1], imageDirection=1)}
+        self.assertEqual(self.placed(values={"x": 0.0, "z": 0.0, "yaw": 0.0}, files=Files(quarter))["turn"], 270)
+
+    def test_no_facing_known(self):
+        self.at(current=3, head=3)
+        self.assertIsNone(self.placed(values={"x": 0.0, "z": 0.0, "yaw": None})["turn"])
+
+    def test_not_on_another_chapters_map(self):
+        self.at(current=3, head=3)
+        self.assertIsNone(self.placed(chapter=2))
+
+    def test_nothing_read(self):
+        self.at(current=3, head=3)
+        self.assertIsNone(second_map.live_place(TABLES, self.save, USER, 1, Files(), None))
+
+    def test_a_place_off_the_picture_is_not_shown(self):
+        self.at(current=3, head=3)
+        self.assertIsNone(self.placed(values={"x": 500.0, "z": 0.0, "yaw": 0.0}))
+
+    def test_no_map_for_the_chapter(self):
+        self.at(current=3, head=3)
+        self.assertIsNone(self.placed(files=Files({})))
+
+    def test_in_mamas_room_it_is_on_that_map_only(self):
+        self.at(current=3, head=3)
+        self.run_sql("CREATE TABLE user_portal_cage (user_id INTEGER PRIMARY KEY, is_current_progress INTEGER NOT NULL DEFAULT 0)")
+        self.run_sql("insert into user_portal_cage values (?, 1)", USER)
+        room = {**MAPS, 0: dict(MAPS[1])}
+        self.assertIsNone(self.placed(files=Files(room)))
+        self.assertEqual(self.placed(chapter=0, files=Files(room))["u"], 0.75)
+
+    def test_out_of_mamas_room_it_is_not_on_that_map(self):
+        self.at(current=3, head=3)
+        self.run_sql("CREATE TABLE user_portal_cage (user_id INTEGER PRIMARY KEY, is_current_progress INTEGER NOT NULL DEFAULT 0)")
+        self.run_sql("insert into user_portal_cage values (?, 0)", USER)
+        self.assertIsNone(self.placed(chapter=0, files=Files({**MAPS, 0: dict(MAPS[1])})))
+        self.assertIsNotNone(self.placed())
+
+
+class LiveRoute(Routes):
+    def asked(self, text, chapter=1):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "map.now"
+        if text is not None:
+            path.write_text(text)
+        with mock.patch.object(second_map, "_live_path", lambda: path), mock.patch.object(second_map, "_now_ms", lambda: 10_000):
+            return self.served().get(f"/second/map/live?chapter={chapter}")
+
+    def test_the_place_on_the_map_shown(self):
+        self.at(current=3, head=3)
+        self.assertEqual(self.asked('{"t":9500,"x":50,"y":0,"z":-50,"yaw":90}').json(), {"here": {"u": 0.75, "v": 0.75, "turn": 90}})
+
+    def test_nothing_written(self):
+        self.at(current=3, head=3)
+        self.assertEqual(self.asked(None).json(), {"here": None})
+
+    def test_old_values(self):
+        self.at(current=3, head=3)
+        self.assertEqual(self.asked('{"t":1,"x":50,"y":0,"z":-50,"yaw":90}').json(), {"here": None})
+
+    def test_another_chapter(self):
+        self.at(current=3, head=3)
+        self.assertEqual(self.asked('{"t":9500,"x":50,"y":0,"z":-50,"yaw":90}', chapter=2).json(), {"here": None})
+
+    def test_is_not_kept_by_the_browser(self):
+        self.assertIn("no-store", self.asked(None).headers.get("cache-control", ""))
+
+
+class Notices(Save):
+    """What is left to find, by chapter and kind, as the game's Notifications list tells it."""
+
+    def notices(self):
+        return second_map.notices(TABLES, self.save, USER, {1: {"name": "The Dawn"}})
+
+    def test_one_line_for_each_kind_left_in_a_chapter(self):
+        self.at(current=3, head=3)
+        self.holds(501), self.holds(502)
+        self.assertEqual(self.notices(), [
+            {"chapter": 1, "name": "The Dawn", "kind": "birds", "text": second_map.t("pods.second.map.notice.birds"), "left": 1},
+            {"chapter": 1, "name": "The Dawn", "kind": "stories", "text": second_map.t("pods.second.map.notice.stories"), "left": 1}])
+
+    def test_found_ones_are_not_listed(self):
+        self.at(current=3, head=3)
+        self.holds(501), self.holds(502)
+        self.run_sql("insert into user_gimmick_progress values (?, 501, 501, 9001, 1)", USER)
+        self.assertEqual([n["kind"] for n in self.notices()], ["birds"])
+
+    def test_a_pickup_of_several_counts_once_until_all_are_found(self):
+        self.at(current=3, head=3)
+        self.holds(502)
+        self.run_sql("insert into user_gimmick_ornament_progress values (?, 502, 502, 1001, 1, 7)", USER)
+        self.assertEqual([(n["kind"], n["left"]) for n in self.notices()], [("birds", 1)])
+        self.run_sql("update user_gimmick_ornament_progress set progress_value_bit = 31")
+        self.assertEqual(self.notices(), [])
+
+    def test_the_chapter_the_save_is_in_comes_first(self):
+        # The game's own list is about the chapter the player is in.
+        tables = dict(TABLES, GimmickOrnament=TABLES["GimmickOrnament"][:1] + [dict(TABLES["GimmickOrnament"][1], ChapterId=2)])
+        self.holds(501), self.holds(502)
+        self.at(current=3, head=6, cleared=(101, 102))
+        self.assertEqual([n["chapter"] for n in second_map.notices(tables, self.save, USER, {})], [1, 2])
+        self.at(current=6, head=6, cleared=(101, 102))
+        self.assertEqual([n["chapter"] for n in second_map.notices(tables, self.save, USER, {})], [2, 1])
+
+    def test_nothing_held_nothing_listed(self):
+        self.at(current=3, head=3)
+        self.assertEqual(self.notices(), [])
+
+    def test_chapters_ahead_of_the_save_are_not_listed(self):
+        tables = dict(TABLES, GimmickOrnament=[dict(row, ChapterId=2) for row in TABLES["GimmickOrnament"]])
+        self.at(current=3, head=3)
+        self.holds(501)
+        self.assertEqual(second_map.notices(tables, self.save, USER, {}), [])
+        self.at(current=6, head=6, cleared=(101, 102))
+        self.assertEqual([n["chapter"] for n in second_map.notices(tables, self.save, USER, {})], [2])
+
+    def test_a_chapter_with_no_title_has_its_number(self):
+        self.at(current=3, head=3)
+        self.holds(501)
+        self.assertEqual(second_map.notices(TABLES, self.save, USER, {})[0]["name"], second_map.t("pods.story.chapter_n", n=1))
+
+    def test_each_chapter_says_how_many_are_left(self):
+        self.at(current=3, head=3)
+        self.holds(501), self.holds(502)
+        self.assertEqual([(c["id"], c["left"]) for c in second_map.chapters(TABLES, self.save, USER)], [(0, 0), (1, 2), (2, 0)])
+
+    def test_the_state_carries_the_notices(self):
+        self.at(current=3, head=3)
+        self.holds(501)
+        got = Routes.served(self).get("/second/map/state").json()
+        self.assertEqual([(n["chapter"], n["kind"]) for n in got["notices"]], [(1, "stories")])
+
+    client = Routes.client
+
+
 class GameFiles(unittest.TestCase):
     """second_map.Files: the chapter's map read once by the native library, and kept."""
 

@@ -33,6 +33,12 @@ NAMES = {"birds": "pods.second.map.kind.birds", "items": "pods.second.map.kind.i
          "hidden_birds": "pods.second.map.kind.hidden_birds", "stories": "pods.second.map.kind.stories",
          "archives": "pods.second.map.kind.archives", "scarecrow": "pods.second.map.kind.scarecrow",
          "other": "pods.second.map.kind.other"}
+# What the Notifications list says of a kind that has something left to find.
+NOTICES = {"birds": "pods.second.map.notice.birds", "items": "pods.second.map.notice.items",
+           "hidden_birds": "pods.second.map.notice.hidden_birds", "stories": "pods.second.map.notice.stories",
+           "archives": "pods.second.map.notice.archives", "scarecrow": "pods.second.map.notice.scarecrow",
+           "other": "pods.second.map.notice.other"}
+STALE_MS = 3000   # a place the game wrote longer ago than this is not shown
 
 
 def project(info: dict, x: float, z: float) -> tuple[float, float]:
@@ -53,6 +59,14 @@ def project(info: dict, x: float, z: float) -> tuple[float, float]:
     return 0.5 + (dx * cos - dy * sin) / width, 0.5 - (dx * sin + dy * cos) / height
 
 
+def heading(info: dict, x: float, z: float, yaw: float) -> int:
+    """Degrees clockwise from up, on the picture as shown, of a facing in a level (the game's yaw: 0 looks north
+    along z, 90 east along x)."""
+    width, height = info["imageSize"]
+    (u0, v0), (u1, v1) = project(info, x, z), project(info, x + math.sin(math.radians(yaw)), z + math.cos(math.radians(yaw)))
+    return round(math.degrees(math.atan2((u1 - u0) * width, -(v1 - v0) * height))) % 360
+
+
 def turn(info: dict) -> int:
     """Degrees clockwise the page turns the picture, to show it as the game does (which turns it the other way
     round by quarter turns)."""
@@ -68,9 +82,10 @@ def _place(info, point):
 
 def _read(save, user_id):
     """What the map needs from the save, read in one go: {"current", "head": scene ids, "cleared": quest ids,
-    "held": [(schedule, sequence)], "done": {(schedule, sequence, gimmick)}, "bits": {(…, ornament index): bits}}.
+    "held": [(schedule, sequence)], "done": {(schedule, sequence, gimmick)}, "bits": {(…, ornament index): bits},
+    "cage": the player is in Mama's Room}.
     A save that is not there, or is not one yet, reads as a new one."""
-    out = {"current": 0, "head": 0, "cleared": set(), "held": [], "done": set(), "bits": {}}
+    out = {"current": 0, "head": 0, "cleared": set(), "held": [], "done": set(), "bits": {}, "cage": False}
     if user_id is None:
         return out
     try:
@@ -85,6 +100,11 @@ def _read(save, user_id):
             bits = {tuple(r[:4]): r[4] for r in db.execute(
                 "select gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, gimmick_ornament_index, progress_value_bit"
                 " from user_gimmick_ornament_progress where user_id = ?", (user_id,))}
+            try:
+                room = db.execute("select is_current_progress from user_portal_cage where user_id = ?", (user_id,)).fetchone()
+                out["cage"] = bool(room and room[0])
+            except sqlite3.Error:
+                pass   # a save from before the table: not in the room
     except sqlite3.Error:
         return out
     if row:
@@ -130,28 +150,48 @@ def _current(chapters, quest_of, read):
 
 def chapters(tables, save, user_id, titles=None) -> list[dict]:
     """The chapters the map can show, Mama's Room first: {"id", "name", "group" (0, or the season), "reached",
-    "current"}."""
-    read = _read(save, user_id)
+    "current", "left" (pickups not all found, of a chapter reached)}."""
+    return _listed(tables, _read(save, user_id), titles)[0]
+
+
+def _listed(tables, read, titles=None):
+    """The chapters (see chapters) and what is left to find in each ({chapter: {kind: n}})."""
     story, _, quest_of = _story(tables, read)
     current = _current(story, quest_of, read)
     head = quest_of.get(read["head"], 0)
     titles = titles or {}
-    out = [{"id": CAGE, "name": t("pods.second.map.cage"), "group": 0, "reached": True, "current": False}]
+    left = _left(tables, read)
+    out = [{"id": CAGE, "name": t("pods.second.map.cage"), "group": 0, "reached": True, "current": False,
+            "left": sum(left.get(CAGE, {}).values())}]
     # Reached: every chapter up to the one the save's story is at, and any with a quest it has cleared.
     furthest = max((i for i, c in enumerate(story) if c["id"] == current or head in c["quests"]), default=0)
     for index, chapter in enumerate(story):
         reached = index <= furthest or any(q in read["cleared"] for q in chapter["quests"])
         out.append({"id": chapter["id"], "name": titles.get(chapter["id"], {}).get("name") or t("pods.story.chapter_n", n=chapter["id"]),
-                    "group": chapter["season"], "reached": reached, "current": chapter["id"] == current})
-    return out
+                    "group": chapter["season"], "reached": reached, "current": chapter["id"] == current,
+                    "left": sum(left.get(chapter["id"], {}).values()) if reached else 0})
+    return out, left
+
+
+def notices(tables, save, user_id, titles=None) -> list[dict]:
+    """What is left to find in the chapters reached, a line for each kind in each chapter: [{"chapter", "name" (the
+    chapter's), "kind", "text", "left"}]: the chapter the save is in first (the game's own list is about that one), then the
+    others in their order. Chapters ahead of the save are left out."""
+    return _notices(*_listed(tables, _read(save, user_id), titles))
+
+
+def _notices(listed, left):
+    return [{"chapter": c["id"], "name": c["name"], "kind": kind, "text": t(NOTICES[kind]), "left": left[c["id"]][kind]}
+            for c in sorted(listed, key=lambda c: not c["current"]) if c["reached"] and c["left"] for kind in sorted(left[c["id"]])]
 
 
 # --- A chapter ----------------------------------------------------------------------
 
-def _pickups(tables, read, chapter_id, info):
-    """The chapter's pickups the game has been given. The server gives the game the sequences that are open (a
-    schedule that has begun, and whose quest, if it asks for one, is cleared: GimmickCatalog.ActiveScheduleKeys)
-    and keeps them in the save; the map shows those, so it never differs from the game's own."""
+def _held(tables, read, chapter_id=None):
+    """The pickups the game has been given, of one chapter or of all: {key: {"kind", "row" (its place in the
+    game's tables), "done", "of"}}. The server gives the game the sequences that are open (a schedule that has
+    begun, and whose quest, if it asks for one, is cleared: GimmickCatalog.ActiveScheduleKeys) and keeps them in
+    the save; the map shows those, so it never differs from the game's own."""
     sequences = {row["GimmickSequenceId"]: row["GimmickGroupId"] for row in tables["GimmickSequence"]}
     groups: dict[int, list] = {}
     for row in tables["GimmickGroup"]:
@@ -159,7 +199,7 @@ def _pickups(tables, read, chapter_id, info):
     gimmicks = {row["GimmickId"]: row for row in tables["Gimmick"]}
     ornaments: dict[int, list] = {}
     for row in tables["GimmickOrnament"]:
-        if row["ChapterId"] == chapter_id:
+        if chapter_id is None or row["ChapterId"] == chapter_id:
             ornaments.setdefault(row["GimmickOrnamentGroupId"], []).append(row)
     found: dict[tuple, dict] = {}
     for schedule, sequence in read["held"]:
@@ -173,9 +213,25 @@ def _pickups(tables, read, chapter_id, info):
                 kind = KINDS.get(gimmick["GimmickType"], "other")
                 key = (gimmick["GimmickType"], row["GimmickOrnamentGroupId"], index)
                 if key not in found or done > found[key]["done"]:
-                    found[key] = {"type": kind, **_place(info, (row["PositionX"], row["PositionY"], row["PositionZ"])),
-                                  "done": done, "of": of, "name": t(NAMES[kind])}
-    return [found[key] for key in sorted(found)]
+                    found[key] = {"kind": kind, "row": row, "done": done, "of": of}
+    return found
+
+
+def _pickups(tables, read, chapter_id, info):
+    """A chapter's pickups as the map shows them."""
+    found = _held(tables, read, chapter_id)
+    return [{"type": one["kind"], **_place(info, (one["row"]["PositionX"], one["row"]["PositionY"], one["row"]["PositionZ"])),
+             "done": one["done"], "of": one["of"], "name": t(NAMES[one["kind"]])} for one in (found[key] for key in sorted(found))]
+
+
+def _left(tables, read) -> dict:
+    """What is left to find: {chapter: {kind: how many pickups not all found}}."""
+    out: dict[int, dict] = {}
+    for one in _held(tables, read).values():
+        if one["done"] < one["of"]:
+            kinds = out.setdefault(one["row"]["ChapterId"], {})
+            kinds[one["kind"]] = kinds.get(one["kind"], 0) + 1
+    return out
 
 
 def chapter_state(tables, save, user_id, chapter_id, files) -> dict:
@@ -204,6 +260,47 @@ def chapter_state(tables, save, user_id, chapter_id, files) -> dict:
         out["pickups"] = _pickups(tables, read, chapter_id, info)
     out["version"] = hashlib.sha1(json.dumps(out, sort_keys=True).encode()).hexdigest()[:12]
     return out
+
+
+# --- Where the player is, live ------------------------------------------------------------
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def live(path, now_ms: int) -> dict | None:
+    """The place the game wrote (saves/map.now, map_live.c), {"x", "z", "yaw" (None until the character has
+    moved)}, or None: no file, not what the game writes, or older than three seconds (the game is closed, or in
+    a screen with no character, or its clock and ours disagree)."""
+    try:
+        data = json.loads(Path(path).read_bytes())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or isinstance(data.get("t"), bool) or not isinstance(data.get("t"), int):
+        return None
+    if not _number(data.get("x")) or not _number(data.get("z")) or not (data.get("yaw") is None or _number(data["yaw"])):
+        return None
+    if abs(now_ms - data["t"]) > STALE_MS:
+        return None
+    return {"x": float(data["x"]), "z": float(data["z"]), "yaw": None if data.get("yaw") is None else float(data["yaw"])}
+
+
+def live_place(tables, save, user_id, chapter_id, files, values) -> dict | None:
+    """Where the player is on a chapter's map as shown: {"u", "v", "turn" (degrees clockwise from up, or None)}.
+    None when nothing was read, when the player is on another map (the chapter the save is in, or Mama's Room
+    while the save says the player is there), or when the place is off the picture."""
+    info = files.world_map(chapter_id) if values else None
+    if not info:
+        return None
+    read = _read(save, user_id)
+    story, _, quest_of = _story(tables, read)
+    if chapter_id != (CAGE if read["cage"] else _current(story, quest_of, read)):
+        return None
+    u, v = project(info, values["x"], values["z"])
+    if not (0 <= u <= 1 and 0 <= v <= 1):
+        return None
+    facing = None if values["yaw"] is None else heading(info, values["x"], values["z"], values["yaw"])
+    return {"u": round(u, 4), "v": round(v, 4), "turn": facing}
 
 
 # --- The game's files -----------------------------------------------------------------
@@ -347,11 +444,29 @@ async def map_tab(request: Request):
 @router.get("/second/map/state")
 def state(chapter: int | None = None):
     tables, (save, user_id), files = _tables(), _save(), _files()
-    listed = chapters(tables, save, user_id, _titles())
+    listed, left = _listed(tables, _read(save, user_id), _titles())
     known = {c["id"] for c in listed}
     if chapter not in known:
         chapter = next((c["id"] for c in listed if c["current"]), CAGE)
-    return JSONResponse({"chapter": chapter, "chapters": listed, **chapter_state(tables, save, user_id, chapter, files)})
+    return JSONResponse({"chapter": chapter, "chapters": listed, "notices": _notices(listed, left),
+                         **chapter_state(tables, save, user_id, chapter, files)})
+
+
+def _live_path():
+    from web import config
+    return Path(config.GAME_DB_PATH).parent / "map.now"   # FilesStore.data: DisplayPatch.mapLivePaths
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+@router.get("/second/map/live")
+def live_state(chapter: int):
+    """Where the player is on the chapter's map now; asked several times a second while the map shows."""
+    tables, (save, user_id), files = _tables(), _save(), _files()
+    here = live_place(tables, save, user_id, chapter, files, live(_live_path(), _now_ms()))
+    return JSONResponse({"here": here}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/second/map/picture/{chapter}.png")

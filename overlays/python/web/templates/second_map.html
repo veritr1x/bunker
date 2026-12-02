@@ -1,14 +1,18 @@
 {% extends "second_base.html" %}
 {#- The Map tab: a chapter's map picture with its start points, scarecrows and pickups, drawn from
     /second/map/state and asked for again every two seconds. Drag to move, pinch to zoom, tap an icon for its card.
-    The icons are this page's own drawings. Nothing here changes the save. -#}
+    Where the player is comes from /second/map/live four times a second (the game writes it while this screen is
+    open): a pin with the way it faces, which the map follows until a finger moves it. Notices lists what is left
+    to find. The icons are this page's own drawings. Nothing here changes the save. -#}
 {% block head %}
 <style>
   .second-main { overflow: hidden; display: flex; flex-direction: column; }
   .map-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
   .map-bar button { min-height: 44px; padding: 0 16px; font: 600 var(--fs-small)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
     color: var(--fg-dark); background: var(--panel); border: var(--border-thin); }
-  .map-bar button:active { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  .map-bar button:active, .map-bar button.on { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  .map-bar button[hidden] { display: none; }
+  .map-bar button small { margin-inline-start: 8px; font: inherit; opacity: .7; }
   #map-chapter { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: start; }
   #map-chapter span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #map-chapter::after { content: "\25BE"; flex: none; }
@@ -31,27 +35,43 @@
   .map-icon.here .halo { fill: rgba(255, 246, 216, .4); }
   .map-icon.here .ring { fill: none; stroke: #fff6d8; stroke-width: 3; animation: map-here 1.6s ease-out infinite; transform-origin: 22px 22px; }
   .map-icon.picked .disc { stroke: #fff6d8; stroke-width: 3; }
+  /* Where the player is now: a pin above everything, with an arrow the way the character last walked. The glow
+     on the level's start point is all the save knows, so it gives way. */
+  #map-layer.live .map-icon.here { display: none; }
+  .map-icon.you { z-index: 3; transition: left .25s linear, top .25s linear; }
+  .map-icon.you[hidden] { display: none; }
+  .map-icon.you button { pointer-events: none; left: -24px; top: -24px; width: 48px; height: 48px; }
+  .map-icon.you svg { width: 48px; height: 48px; }
+  .map-icon.you .disc { fill: #2e2b25; stroke: #fff6d8; stroke-width: 2.5; }
+  .map-icon.you .arrow { fill: #fff6d8; stroke: #2e2b25; stroke-width: 1.5; stroke-linejoin: round; transform-origin: 22px 22px; transform: rotate(var(--turn, 0deg)); }
+  .map-icon.you .dot { fill: #fff6d8; }
+  .map-icon.you.facing .dot, .map-icon.you:not(.facing) .arrow { display: none; }
+  @media (prefers-reduced-motion: reduce) { .map-icon.you { transition: none; } }
   @keyframes map-here { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .map-icon.here .ring { animation: none; } }
   .map-note { position: absolute; left: 12px; right: 12px; top: 12px; padding: 10px 14px; background: var(--panel); border: var(--border-thin);
     font: var(--fs-small)/1.5 var(--mono); color: var(--fg-dark); }
   #map-card { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
     padding: 12px 16px; background: var(--panel); border: var(--border-thick); }
-  #map-card[hidden], .map-note[hidden], #map-chapters[hidden] { display: none; }
+  #map-card[hidden], .map-note[hidden], .map-sheet[hidden] { display: none; }
   #map-card b { font: 600 var(--fs-lead)/1.2 var(--sans); }
   #map-card span { font: var(--fs-small)/1.2 var(--mono); color: var(--fg-mid); white-space: nowrap; }
-  #map-chapters { position: absolute; inset: 0; z-index: 5; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--bg-cream); padding: 12px; }
-  #map-chapters h2 { margin: 14px 4px 6px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-mid); }
-  #map-chapters button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; box-sizing: border-box; margin: 0 0 6px;
+  .map-sheet { position: absolute; inset: 0; z-index: 5; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--bg-cream); padding: 12px; }
+  .map-sheet h2 { margin: 14px 4px 6px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-mid); }
+  .map-sheet button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; box-sizing: border-box; margin: 0 0 6px;
     padding: 0 16px; font: var(--fs-body)/1.2 var(--sans); text-align: start; color: var(--fg-dark); background: var(--panel); border: var(--border-thin); }
-  #map-chapters button.on { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
-  #map-chapters button:disabled { opacity: .4; }
-  #map-chapters button small { font: var(--fs-label)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .map-sheet button.on { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
+  .map-sheet button:disabled { opacity: .4; }
+  .map-sheet button small { flex: none; margin-inline-start: 12px; font: var(--fs-label)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .map-sheet button span { flex: 1 1 auto; min-width: 0; }
+  .map-sheet p { margin: 14px 4px; font: var(--fs-small)/1.5 var(--mono); color: var(--fg-mid); }
 </style>
 {% endblock %}
 {% block content %}
 <div class="map-bar">
   <button type="button" id="map-chapter" aria-haspopup="true"><span id="map-chapter-name">&nbsp;</span></button>
+  <button type="button" id="map-follow" hidden>{{ t("pods.second.map.follow_me") }}</button>
+  <button type="button" id="map-notices" aria-haspopup="true">{{ t("pods.second.map.notices") }}<small id="map-notices-count"></small></button>
   <button type="button" id="map-whole">{{ t("pods.second.map.whole") }}</button>
 </div>
 <div id="map-view">
@@ -59,12 +79,14 @@
   <p class="map-note" id="map-no-picture" hidden>{{ t("pods.second.map.no_picture") }}</p>
   <p class="map-note" id="map-no-map" hidden>{{ t("pods.second.map.no_map") }}</p>
   <div id="map-card" hidden><b id="map-card-name"></b><span id="map-card-detail"></span></div>
-  <div id="map-chapters" hidden></div>
+  <div id="map-chapters" class="map-sheet" hidden></div>
+  <div id="map-notices-list" class="map-sheet" hidden></div>
 </div>
 {#- The icons, drawn here: a disc with a mark for each kind. -#}
 <template id="map-icons">
   <svg data-kind="start" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><text x="22" y="22"></text></svg>
   <svg data-kind="scarecrow_post" viewBox="0 0 44 44"><path class="disc" d="M22 8 34 22 22 36 10 22Z"/><path class="line" d="M22 15v14M16 20h12"/></svg>
+  <svg data-kind="you" viewBox="0 0 44 44"><path class="arrow" d="M22 1 32 18H12Z"/><circle class="disc" cx="22" cy="24" r="9"/><circle class="dot" cx="22" cy="22" r="3.5"/></svg>
   <svg data-kind="here" viewBox="0 0 44 44"><circle class="halo" cx="22" cy="22" r="21"/><circle class="ring" cx="22" cy="22" r="19"/></svg>
   <svg data-kind="birds" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><path class="line" d="M14 20q4-5 8 1q4-6 8-1M22 21v6"/></svg>
   <svg data-kind="hidden_birds" viewBox="0 0 44 44"><circle class="disc" cx="22" cy="22" r="13"/><path class="ink" d="M13 23q5-9 9-2q4-7 9 2q-5-3-9 3q-4-6-9-3Z"/></svg>
@@ -90,13 +112,19 @@
     "found": t("pods.second.map.found"),
     "not_found": t("pods.second.map.not_found"),
     "current": t("pods.second.map.current"),
+    "left": t("pods.second.map.left", n="{n}"),
+    "none": t("pods.second.map.notices_none"),
   } | tojson }};
   const MIN_ZOOM = 1, MAX_ZOOM = 4;
   const store = window.sessionStorage, PICKED = "second.map.chapter";
   const view = document.getElementById("map-view"), layer = document.getElementById("map-layer"), picture = document.getElementById("map-picture");
   const card = document.getElementById("map-card"), list = document.getElementById("map-chapters");
   const icons = document.getElementById("map-icons").content;
+  const followButton = document.getElementById("map-follow"), sheet = document.getElementById("map-notices-list");
   let state = null, drawn = "", zoom = 1, x = 0, y = 0, side = 0, shownChapter = null, touched = false;
+  // Where the player is (null when the game gives no place), its pin, and whether the map keeps it in the middle:
+  // "auto" starts following when a place first comes on a map nobody has moved, "on", or "off".
+  let live = null, you = null, follow = "auto";
 
   // --- Where the map is: a square of `side` pixels (the whole map fits the view), moved and zoomed ---------
   function fit() {
@@ -111,6 +139,12 @@
     y = Math.min(Math.max(y, box.height / 2 - size), box.height / 2);
     layer.style.transform = "translate(" + x + "px," + y + "px) scale(" + zoom + ")";
     layer.style.setProperty("--inv", 1 / zoom);   // icons keep their size
+    followButton.classList.toggle("on", follow === "on");
+  }
+  function centre() {
+    const box = view.getBoundingClientRect();
+    x = box.width / 2 - live.u * side * zoom; y = box.height / 2 - live.v * side * zoom;
+    place();
   }
   function whole() {
     fit();
@@ -130,7 +164,7 @@
   function spread() { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }
   function middle() { const [a, b] = [...fingers.values()]; const box = view.getBoundingClientRect(); return [(a.x + b.x) / 2 - box.left, (a.y + b.y) / 2 - box.top]; }
   view.addEventListener("pointerdown", e => {
-    if (!list.hidden) return;
+    if (!list.hidden || !sheet.hidden) return;
     fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
     if (fingers.size === 1) moved = false;
     if (fingers.size === 2) pinch = spread();
@@ -142,9 +176,9 @@
     fingers.set(e.pointerId, now);
     if (fingers.size === 1) {
       if (!moved && Math.hypot(now.x - was.x, now.y - was.y) < 1) return;
-      moved = touched = true; x += now.x - was.x; y += now.y - was.y; place();
+      moved = touched = true; follow = "off"; x += now.x - was.x; y += now.y - was.y; place();
     } else if (fingers.size === 2 && pinch > 0) {
-      moved = touched = true;
+      moved = touched = true; follow = "off";
       const wide = spread(), [cx, cy] = middle();
       zoomAt(zoom * wide / pinch, cx, cy); pinch = wide;
     }
@@ -158,8 +192,12 @@
     touched = true;
     zoomAt(zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - box.left, e.clientY - box.top);
   }, {passive: false});
-  view.addEventListener("click", e => { if (!e.target.closest(".map-icon, #map-card, #map-chapters")) pick(null); });
-  document.getElementById("map-whole").addEventListener("click", whole);
+  view.addEventListener("click", e => { if (!e.target.closest(".map-icon, #map-card, .map-sheet")) pick(null); });
+  document.getElementById("map-whole").addEventListener("click", () => { follow = "off"; whole(); });
+  followButton.addEventListener("click", () => {
+    follow = follow === "on" ? "off" : "on";
+    if (follow === "on" && live) { touched = true; if (zoom < 2) zoom = 2.5; centre(); } else place();
+  });
   // The view's size is not known until the page is laid out, and changes when the display does: a map nobody
   // has moved stays whole and in the middle, a moved one keeps what it shows.
   new ResizeObserver(() => {
@@ -199,7 +237,7 @@
     if (key === drawn) return;
     const again = picked ? picked.dataset.key : null;
     drawn = key;
-    layer.querySelectorAll(".map-icon").forEach(old => old.remove());
+    layer.querySelectorAll(".map-icon:not(.you)").forEach(old => old.remove());
     pick(null);
     const has = state.starts.length || state.pickups.length || state.obelisks.length;
     document.getElementById("map-no-map").hidden = !!(has || state.picture);
@@ -218,10 +256,62 @@
     state.starts.forEach(s => icon("start", s, WORDS.start.replace("{n}", s.number),
       here && here.u === s.u && here.v === s.v ? WORDS.here : s.locked ? WORDS.locked : WORDS.reached, s.locked ? "locked" : "", s.number));
     if (again) { const same = [...layer.querySelectorAll(".map-icon")].find(i => i.dataset.key === again); if (same) pick(same); }
-    if (shownChapter !== state.chapter) { shownChapter = state.chapter; whole(); }
+    if (shownChapter !== state.chapter) { shownChapter = state.chapter; whole(); follow = "auto"; show(null); locate(); }
     const now = state.chapters.find(c => c.id === state.chapter);
     document.getElementById("map-chapter-name").textContent = now ? now.name : "";
   }
+
+  // --- Where the player is ------------------------------------------------------------------------------------
+  function show(here) {
+    live = here;
+    layer.classList.toggle("live", !!here);
+    followButton.hidden = !here;
+    if (!here) { if (you) you.hidden = true; return; }
+    if (!you) {
+      you = document.createElement("div");
+      you.className = "map-icon you";
+      const button = document.createElement("button");
+      button.type = "button"; button.tabIndex = -1; button.setAttribute("aria-label", WORDS.here);
+      button.appendChild(icons.querySelector('svg[data-kind="you"]').cloneNode(true));
+      you.appendChild(button);
+    }
+    if (you.parentNode !== layer || layer.lastElementChild !== you) layer.appendChild(you);   // above the other icons
+    you.hidden = false;
+    you.style.left = (here.u * 100) + "%"; you.style.top = (here.v * 100) + "%";
+    you.classList.toggle("facing", here.turn !== null);
+    if (here.turn !== null) you.style.setProperty("--turn", here.turn + "deg");
+    if (follow === "auto" && !touched) { follow = "on"; touched = true; if (zoom < 2) zoom = 2.5; }
+    if (follow === "on") centre();
+  }
+  let locating = false;
+  async function locate() {
+    if (document.visibilityState !== "visible" || locating || !state) return;
+    locating = true;
+    try {
+      const asked = state.chapter;
+      const answer = await fetch("/second/map/live?chapter=" + encodeURIComponent(asked), {cache: "no-store"});
+      if (answer.ok && state.chapter === asked) show((await answer.json()).here);
+    } catch (e) { /* the next ask will do */ }
+    locating = false;
+  }
+
+  // --- What is left to find -----------------------------------------------------------------------------------
+  function notices() {
+    sheet.textContent = "";
+    if (!state.notices.length) { const none = document.createElement("p"); none.textContent = WORDS.none; sheet.appendChild(none); }
+    state.notices.forEach(n => {
+      const button = document.createElement("button"), text = document.createElement("span"), mark = document.createElement("small");
+      button.type = "button"; text.textContent = n.text; mark.textContent = n.name + " \u00b7 " + WORDS.left.replace("{n}", n.left);
+      button.appendChild(text); button.appendChild(mark);
+      button.addEventListener("click", () => { store.setItem(PICKED, String(n.chapter)); sheet.hidden = true; refresh(); });
+      sheet.appendChild(button);
+    });
+  }
+  document.getElementById("map-notices").addEventListener("click", () => {
+    if (!state) return;
+    if (sheet.hidden) notices();
+    sheet.hidden = !sheet.hidden; list.hidden = true;
+  });
 
   // --- The chapters -------------------------------------------------------------------------------------------
   function chapters() {
@@ -239,6 +329,7 @@
       const button = document.createElement("button"), name = document.createElement("span");
       button.type = "button"; name.textContent = c.name; button.appendChild(name);
       if (c.current) { const mark = document.createElement("small"); mark.textContent = WORDS.current; button.appendChild(mark); }
+      if (c.left) { const left = document.createElement("small"); left.textContent = WORDS.left.replace("{n}", c.left); button.appendChild(left); }
       button.disabled = !c.reached;   // chapters ahead of the save keep their maps to themselves
       if (String(c.id) === store.getItem(PICKED)) button.className = "on";
       button.addEventListener("click", () => { store.setItem(PICKED, String(c.id)); list.hidden = true; refresh(); });
@@ -248,7 +339,7 @@
   document.getElementById("map-chapter").addEventListener("click", () => {
     if (!state) return;
     if (list.hidden) chapters();
-    list.hidden = !list.hidden;
+    list.hidden = !list.hidden; sheet.hidden = true;
   });
 
   // --- Asking -------------------------------------------------------------------------------------------------
@@ -259,13 +350,18 @@
     try {
       const chosen = store.getItem(PICKED);
       const answer = await fetch("/second/map/state" + (chosen === null ? "" : "?chapter=" + encodeURIComponent(chosen)), {cache: "no-store"});
-      if (answer.ok) { state = await answer.json(); draw(); }
+      if (answer.ok) {
+        state = await answer.json(); draw();
+        const left = state.notices.reduce((sum, n) => sum + n.left, 0);
+        document.getElementById("map-notices-count").textContent = left ? String(left) : "";
+      }
     } catch (e) { /* the next ask will do */ }
     asking = false;
   }
   fit(); whole();
   refresh();
   setInterval(refresh, 2000);
+  setInterval(locate, 250);
   document.addEventListener("visibilitychange", refresh);
 })();
 </script>

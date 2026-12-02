@@ -70,6 +70,8 @@ final class DisplayPatch {
             battleModsPath(new File(context.getFilesDir(), "saves/battle_mods.conf").getPath());  // battle_mods.c: beside the saves
             // battle_live.c: the second screen's marker (SecondScreenActivity.marker) and the live battle values it reads
             battleLivePaths(new File(context.getFilesDir(), "saves/second.on").getPath(), new File(context.getFilesDir(), "saves/battle.now").getPath());
+            // map_live.c: the same marker, and the player's place the second screen's map reads
+            mapLivePaths(new File(context.getFilesDir(), "saves/second.on").getPath(), new File(context.getFilesDir(), "saves/map.now").getPath());
             result = apply(fps, size, idle, heat, effectsOff, upscale);
             if (result.isEmpty() && fps > 30 && heat) followHeat(context);
         } catch (Throwable error) {
@@ -308,6 +310,7 @@ final class DisplayPatch {
     /** battle_mods.c: the Arena battle mods' settings file (battle_mods.conf, beside the saves). */
     private static native void battleModsPath(String path);
     private static native void battleLivePaths(String marker, String target);
+    private static native void mapLivePaths(String marker, String target);
 
     /** Hands the device's heat to render_pace.c as it changes (Android 10 and later). */
     private static void followHeat(Application context) {

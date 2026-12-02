@@ -75,5 +75,50 @@ class MapPage(unittest.TestCase):
         self.assertIn('"second.map.chapter"', self.text)
 
 
+class LivePin(MapPage):
+    def test_asks_where_the_player_is_four_times_a_second_while_shown(self):
+        self.assertIn('"/second/map/live?chapter="', self.text)
+        self.assertRegex(self.text, r"setInterval\(\s*locate\s*,\s*250\s*\)")
+        body = self.text.split("async function locate()", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn('document.visibilityState !== "visible"', body)
+        self.assertIn("locating", body)   # one ask at a time
+
+    def test_draws_the_player_with_an_icon_of_its_own(self):
+        self.assertIn('data-kind="you"', self.text)
+        self.assertIn(ENGLISH["pods.second.map.here"], self.text)
+
+    def test_the_pin_takes_the_place_of_the_glow(self):
+        # With a live place, the glow on the level's start point (all the save knows) is not shown as well.
+        self.assertRegex(self.text, r"#map-layer\.live \.map-icon\.here\s*\{[^}]*display:\s*none")
+
+    def test_can_follow_the_player_and_let_go(self):
+        self.assertIn('id="map-follow"', self.text)
+        self.assertIn(ENGLISH["pods.second.map.follow_me"], self.text)
+        # A finger moving the map lets go; so does asking for the whole map.
+        self.assertRegex(self.text, r'moved = touched = true;[^\n]*follow = "off"')
+        self.assertRegex(self.text, r'getElementById\("map-whole"\)\.addEventListener\("click",[^\n]*follow = "off"')
+
+    def test_the_follow_button_shows_only_with_a_place_to_follow(self):
+        self.assertRegex(self.text, r'id="map-follow"[^>]*hidden')
+
+
+class NoticesList(MapPage):
+    def test_has_the_notices_button_and_list(self):
+        self.assertIn('id="map-notices"', self.text)
+        self.assertIn('id="map-notices-list"', self.text)
+        self.assertIn(ENGLISH["pods.second.map.notices"], self.text)
+        self.assertIn(ENGLISH["pods.second.map.notices_none"], self.text)
+
+    def test_a_notice_opens_its_chapter(self):
+        body = self.text.split("function notices()", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("store.setItem(PICKED, String(n.chapter))", body)
+
+    def test_chapters_say_how_many_are_left(self):
+        body = self.text.split("function chapters()", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("c.left", body)
+        self.assertIn("{n} left".replace("{n}", ""), ENGLISH["pods.second.map.left"].replace("{n}", ""))
+        self.assertIn("WORDS.left", body)
+
+
 if __name__ == "__main__":
     unittest.main()
