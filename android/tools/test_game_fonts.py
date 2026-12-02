@@ -311,8 +311,9 @@ class AndroidBuild(unittest.TestCase):
         a = self.assemble_apk
         apk, companion, out = self.dir / "game.apk", self.dir / "companion.apk", self.dir / "out.apk"
         with zipfile.ZipFile(apk, "w") as z:
-            for name in ("AndroidManifest.xml", a.LIB, a.METADATA, a.SETTINGS, "resources.arsc", "classes.dex"):
+            for name in ("AndroidManifest.xml", a.LIB, a.METADATA, a.SETTINGS, "resources.arsc"):
                 z.writestr(name, b"x")
+            z.writestr("classes.dex", b"dex\n035\0" + b"\0" * 104)
             for name, data in game_font_files().items():
                 z.writestr(name, data)
         with zipfile.ZipFile(companion, "w") as z:

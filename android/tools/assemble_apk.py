@@ -388,6 +388,7 @@ def assemble(apk, master, companion_apk, output, log=print, port_offset=0, notic
         for required in ("AndroidManifest.xml", LIB, METADATA, SETTINGS, "resources.arsc"):
             if required not in names:
                 raise RuntimeError(f"Not the ARM64 game APK: {required} is missing")
+        build_info.check_game_dex(game)
         log("Patching the game library and metadata…")
         patched_files = Path(tempfile.mkdtemp(prefix="game-"))
         try:

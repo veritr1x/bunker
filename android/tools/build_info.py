@@ -23,6 +23,35 @@ def check_companion(companion):
         raise RuntimeError("The launcher bundle is out of date for this game patch. Rebuild the launcher with this builder before packaging.")
 
 
+NOT_ORIGINAL = "Not an original game APK: "
+
+
+def check_game_dex(game):
+    """The number of the game's dex files, all of which Android will load; refuses any other APK.
+
+    Android loads classes.dex, classes2.dex and so on, and stops at the first one that is missing or is
+    not a dex file. The launcher's dex files go after the game's, so in a re-packed APK with a gap or a
+    dummy file among them the launcher would never load: the app would close as it opens."""
+    names = [n for n in game.namelist() if re.fullmatch(r"classes\d*\.dex", n)]
+    if not names:
+        raise RuntimeError(NOT_ORIGINAL + "classes.dex is missing")
+    # Only classes.dex, classes2.dex, classes3.dex… are names Android loads.
+    for name in sorted(names):
+        if not re.fullmatch(r"classes([2-9]|[1-9]\d+)?\.dex", name):
+            raise RuntimeError(NOT_ORIGINAL + name + " does not belong. Use the unmodified 3.7.1 APK.")
+    expected = ["classes.dex"] + ["classes%d.dex" % n for n in range(2, len(names) + 1)]
+    for name in expected:
+        if name not in names:
+            raise RuntimeError(NOT_ORIGINAL + name + " is missing. Use the unmodified 3.7.1 APK.")
+    for name in expected:
+        with game.open(name) as entry:
+            head = entry.read(8)
+        # A dex header is 112 bytes and starts "dex\n", three digits and a zero byte.
+        if game.getinfo(name).file_size < 112 or not re.fullmatch(rb"dex\n\d{3}\0", head):
+            raise RuntimeError(NOT_ORIGINAL + name + " is not a dex file. Use the unmodified 3.7.1 APK.")
+    return len(expected)
+
+
 def describe(companion, game_dex, port_offset, notices=None, app_id=None, app_name=None):
     """build.json for an APK made from the companion (launcher) APK; notices is the notice pack's sha256.
     app_id and app_name are a second copy's package and label, kept so updates keep them."""
