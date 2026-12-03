@@ -22,7 +22,7 @@
   {% if u.user_id != in_use %}
   <form method="post" action="/users/{{ u.user_id }}/delete" style="margin-top:12px"
         onsubmit='return confirm({{ t("pods.users.delete_confirm", id=u.user_id)|tojson }})'>
-    <button type="submit" class="secondary">{{ t("pods.users.delete_player") }}</button>{{ info(t("pods.users.delete_info")) }}
+    <button type="submit" class="danger">{{ t("pods.users.delete_player") }}</button>{{ info(t("pods.users.delete_info")) }}
   </form>
   {% endif %}
 </div>
