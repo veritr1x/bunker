@@ -1,0 +1,21 @@
+diff --git a/server/internal/service/gimmick.go b/server/internal/service/gimmick.go
+index 73b85c47..af6d6b90 100644
+--- a/server/internal/service/gimmick.go
++++ b/server/internal/service/gimmick.go
+@@ -98,11 +98,12 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 	var ornamentRewards []*pb.GimmickReward
+ 	var sequenceCleared bool
+ 	s.users.UpdateUser(userId, func(user *store.UserState) {
+-		// A gimmick with its own release condition (the Lost Archives found
+-		// only after another one) gives nothing before it is released.
++		// The game offers a gimmick only once its own release condition holds
++		// (the 28 Lost Archives, released by finding another), so a claim is
++		// granted. Refusing when this server's reading of the condition
++		// disagreed left Lost Archives in the Cage that could not be claimed.
+ 		if !cat.Gimmick.GimmickReleased(*user, req.GimmickId) {
+-			log.Printf("[GimmickService] UpdateGimmickProgress: gimmick %d not released yet, ignored", req.GimmickId)
+-			return
++			log.Printf("[GimmickService] UpdateGimmickProgress: gimmick %d claimed before its release condition holds here; granted, as the game offered it", req.GimmickId)
+ 		}
+ 		nowMillis := gametime.NowMillis()
+ 		progressKey := store.GimmickKey{
