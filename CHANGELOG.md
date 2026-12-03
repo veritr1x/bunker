@@ -4,6 +4,14 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.15.0 (2026-12-03)
+
+Pod Programs' Content section chooses summons and events by family or one by one, with the game's banners and what each holds, and a saved player can be deleted.
+
+- Pod Programs: Content replaces its presets and their unnamed "smaller splits" with Summons, Record events, Variation events and Bonus quests, each All, None or Choose…. Choose shows the game's own banners with a name filter; each banner's "i" shows what it holds (a summon's exchange lineup, an event's quests, exchange lineup and first-clear rewards), and a costume or weapon there opens its Archive page. Medal exchanges follow their summons and Record shops their events unless their box is cleared; None for summons leaves only the event summon open. Quick picks Everything and Story only, Custom for anything else, and a count of what is open in each family. A saved preset shows as the choices that build the same game data, and the choices are rebuilt after an update as presets were. [8573077a]
+- Pod Programs: a player's page has a red Delete player button that removes the player and everything it holds from the save, after a backup (Save Data, "Player Delete"). The player the game signs in as is not deleted: start a new player or use another one first. [6037869a, 1e22a0a4]
+- Web builder: a game APK or IPA damaged on its way to the device (an entry that no longer matches its checksum, or a file cut short) is named as such, with what to do, instead of a zipfile traceback; the builder's own errors show as their sentence. [055a920a]
+
 ## 1.14.1 (2026-12-03)
 
 Lost Archives in the Cage can be claimed again, and Pod Programs' bulk buttons leave Dark Memory weapons alone unless asked.
