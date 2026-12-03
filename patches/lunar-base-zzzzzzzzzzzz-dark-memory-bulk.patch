@@ -1,0 +1,176 @@
+diff --git a/android/app/src/main/python/web/services/weapon_service.py b/android/app/src/main/python/web/services/weapon_service.py
+index 285d3999..41d3a927 100644
+--- a/android/app/src/main/python/web/services/weapon_service.py
++++ b/android/app/src/main/python/web/services/weapon_service.py
+@@ -254,6 +254,32 @@ def get_catalog() -> list[WeaponRecord]:
+     return out
+ 
+ 
++_dark_memory_ids: frozenset[int] | None = None
++
++
++def dark_memory_weapon_ids() -> frozenset[int]:
++    """Every weapon id in a Dark Memory evolution chain, from its first form to
++    its R50 final one (Upgrade Manager leaves them out unless asked)."""
++    global _dark_memory_ids
++    if _dark_memory_ids is not None:
++        return _dark_memory_ids
++    evo_path = config.MASTERDATA_DIR / "EntityMWeaponEvolutionGroupTable.json"
++    try:
++        evo_data = json.loads(evo_path.read_text(encoding="utf-8"))
++    except (json.JSONDecodeError, OSError) as e:
++        raise WeaponError(f"failed to read weapon catalog source: {e}")
++    chains: dict[int, list[dict]] = {}
++    for row in evo_data:
++        chains.setdefault(int(row["WeaponEvolutionGroupId"]), []).append(row)
++    ids: set[int] = set()
++    for chain in chains.values():
++        chain.sort(key=lambda x: int(x["EvolutionOrder"]))
++        if len(chain) == 11 and int(chain[-1]["WeaponId"]) in _DARK_MEMORY_FINAL_IDS:
++            ids.update(int(row["WeaponId"]) for row in chain)
++    _dark_memory_ids = frozenset(ids)
++    return _dark_memory_ids
++
++
+ def grouped_catalog(owned_ids: set[int]) -> list[dict]:
+     """Return groups in display order, each containing its rows.
+ 
+@@ -396,9 +422,12 @@ def grant_all_missing(
+     user_id: int,
+     owned_ids: set[int],
+     inventory_count: int,
++    include_dark_memory: bool = False,
+ ) -> BatchOutcome:
+-    """Grant every catalog weapon the user doesn't yet own."""
+-    missing = [rec.id for rec in get_catalog() if rec.id not in owned_ids]
++    """Grant every catalog weapon the user doesn't yet own. Dark Memory weapons
++    are earned in their own quests, so they are left out unless asked for."""
++    missing = [rec.id for rec in get_catalog() if rec.id not in owned_ids
++               and (include_dark_memory or rec.group_key != GROUP_DARK_MEMORY)]
+     if not missing:
+         return BatchOutcome(succeeded=0, duration_ms=0, granted_ids=[])
+     return grant_weapons(user_id, missing, owned_ids, inventory_count)
+diff --git a/android/app/src/main/python/web/routes/weapon_editor.py b/android/app/src/main/python/web/routes/weapon_editor.py
+index a5e7679b..405f58aa 100644
+--- a/android/app/src/main/python/web/routes/weapon_editor.py
++++ b/android/app/src/main/python/web/routes/weapon_editor.py
+@@ -73,7 +73,9 @@ def weapon_editor_view(
+ 
+     total_owned = sum(g["owned_count"] for g in groups)
+     total_count = sum(g["total_count"] for g in groups)
+-    missing_count = total_count - total_owned
++    # Grant all missing leaves Dark Memory weapons out unless its box is ticked.
++    missing_count = sum(g["total_count"] - g["owned_count"] for g in groups
++                        if g["key"] != weapon_service.GROUP_DARK_MEMORY)
+ 
+     return templates.TemplateResponse(
+         request,
+@@ -132,11 +134,11 @@ def grant_batch_endpoint(user_id: int, payload: dict[str, Any] = Body(...)) -> J
+ 
+ 
+ @router.post("/users/{user_id}/edit/weapons/grant_all_missing")
+-def grant_all_missing_endpoint(user_id: int) -> JSONResponse:
++def grant_all_missing_endpoint(user_id: int, include_dark_memory: bool = False) -> JSONResponse:
+     try:
+         owned = userdata_service.get_owned_weapon_ids(user_id)
+         inventory_count = userdata_service.get_weapon_inventory_count(user_id)
+-        outcome = weapon_service.grant_all_missing(user_id, owned, inventory_count)
++        outcome = weapon_service.grant_all_missing(user_id, owned, inventory_count, include_dark_memory)
+     except weapon_service.WeaponError as e:
+         return _err(str(e))
+     except FileNotFoundError as e:
+diff --git a/android/app/src/main/python/web/services/upgrade_service.py b/android/app/src/main/python/web/services/upgrade_service.py
+index 0af96150..59d12f65 100644
+--- a/android/app/src/main/python/web/services/upgrade_service.py
++++ b/android/app/src/main/python/web/services/upgrade_service.py
+@@ -413,7 +413,7 @@ def upgrade_all_companions(user_id: int) -> UpgradeOutcome:
+     )
+ 
+ 
+-def upgrade_all_weapons(user_id: int) -> UpgradeOutcome:
++def upgrade_all_weapons(user_id: int, include_dark_memory: bool = False) -> UpgradeOutcome:
+     """Mass-upgrade every owned weapon: evolve to the chain's final id, set
+     LimitBreakCount to the cap, refine if eligible, enhance to the level
+     cap, and set every weapon-skill + ability slot to its max level. Story
+@@ -428,7 +428,14 @@ def upgrade_all_weapons(user_id: int) -> UpgradeOutcome:
+         level cap rises to 100.
+       - Other 4-Star (R40 base): evolves once to R50; refines if eligible.
+       - 3-Star (R30 base): evolves once to R40; usually no refine.
++
++    Dark Memory weapons are left as they are unless include_dark_memory.
+     """
++    from web.services import weapon_service
++    try:
++        skip = [] if include_dark_memory else sorted(weapon_service.dark_memory_weapon_ids())
++    except weapon_service.WeaponError as e:
++        raise UpgradeError(str(e))
+     _ensure_shim_available()
+     bin_path = _ensure_master_data()
+     backup_service.create_backup(reason=BACKUP_REASON)
+@@ -438,6 +445,7 @@ def upgrade_all_weapons(user_id: int) -> UpgradeOutcome:
+         "db_path": str(config.GAME_DB_PATH),
+         "master_data_path": bin_path,
+         "user_id": user_id,
++        "skip_weapon_ids": skip,
+     }, timeout=600)
+     duration_ms = int((time.monotonic() - started) * 1000)
+     return UpgradeOutcome(
+diff --git a/android/app/src/main/python/web/routes/upgrade_manager.py b/android/app/src/main/python/web/routes/upgrade_manager.py
+index 6f7214db..780ae9a6 100644
+--- a/android/app/src/main/python/web/routes/upgrade_manager.py
++++ b/android/app/src/main/python/web/routes/upgrade_manager.py
+@@ -224,9 +224,9 @@ def upgrade_all_companions_endpoint(user_id: int) -> JSONResponse:
+ 
+ 
+ @router.post("/users/{user_id}/upgrades/upgrade_all_weapons")
+-def upgrade_all_weapons_endpoint(user_id: int) -> JSONResponse:
++def upgrade_all_weapons_endpoint(user_id: int, include_dark_memory: bool = False) -> JSONResponse:
+     try:
+-        outcome = upgrade_service.upgrade_all_weapons(user_id)
++        outcome = upgrade_service.upgrade_all_weapons(user_id, include_dark_memory)
+     except upgrade_service.UpgradeError as e:
+         return _err(str(e))
+     except FileNotFoundError as e:
+diff --git a/server/internal/lunarbase/main.go b/server/internal/lunarbase/main.go
+index 571dab65..6765db3d 100644
+--- a/server/internal/lunarbase/main.go
++++ b/server/internal/lunarbase/main.go
+@@ -156,10 +156,12 @@ type request struct {
+ 	Grants         []grantSpec  `json:"grants"`
+ 	CostumeIDs     []int32      `json:"costume_ids"`
+ 	Weapons        []weaponSpec `json:"weapons"`
+-	CompanionIDs   []int32      `json:"companion_ids"`
+-	ThoughtIDs     []int32      `json:"thought_ids"`
+-	Exaltations    []exaltSpec  `json:"exaltations"`
+-	PanelIDs       []int32      `json:"panel_ids"`
++	// upgrade_all_weapons leaves these weapon ids as they are (Dark Memory).
++	SkipWeaponIDs []int32     `json:"skip_weapon_ids,omitempty"`
++	CompanionIDs  []int32     `json:"companion_ids"`
++	ThoughtIDs    []int32     `json:"thought_ids"`
++	Exaltations   []exaltSpec `json:"exaltations"`
++	PanelIDs      []int32     `json:"panel_ids"`
+ 	// KarmaPreferences keys are slot numbers as strings ("1", "2", "3")
+ 	// because Go's JSON tag-mapped struct fields would force a fixed key
+ 	// shape; using map[string][]karmaPref lets the Python side just emit
+diff --git a/server/internal/lunarbase/mass_upgrades.go b/server/internal/lunarbase/mass_upgrades.go
+index 54d66127..b644be7a 100644
+--- a/server/internal/lunarbase/mass_upgrades.go
++++ b/server/internal/lunarbase/mass_upgrades.go
+@@ -162,10 +162,17 @@ func runUpgradeAllWeapons(req *request) (int, error) {
+ 	}
+ 	defer db.Close()
+ 
++	skip := make(map[int32]bool, len(req.SkipWeaponIDs))
++	for _, id := range req.SkipWeaponIDs {
++		skip[id] = true
++	}
+ 	now := time.Now().UnixMilli()
+ 	applied := 0
+ 	_, err = st.UpdateUser(req.UserID, func(u *store.UserState) {
+ 		for wUuid, weapon := range u.Weapons {
++			if skip[weapon.WeaponId] {
++				continue
++			}
+ 			oldId := weapon.WeaponId
+ 
+ 			// 1. Evolve to chain end. Walk EvolutionNextWeaponId, forwarding

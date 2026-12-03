@@ -62,18 +62,20 @@
     lists.forEach(list => listSizes.observe(list));
   }
 
+  // A box beside Grant all missing can leave one group out (Dark Memory weapons).
+  const optionalGroup = document.getElementById("grant-missing-optional");
   function refreshGrantCounts() {
-    let totalOwned = 0;
+    let totalOwned = 0, missing = 0;
     for (const list of document.querySelectorAll(".grant-list[data-group]")) {
       const total = list.querySelectorAll("form[data-grant]").length;
       const owned = list.querySelectorAll("form[data-grant].owned").length;
       list.previousElementSibling.querySelector(".group-stats").textContent = owned + "/" + total;
       totalOwned += owned;
+      if (!optionalGroup || optionalGroup.checked || list.dataset.group !== optionalGroup.dataset.group) missing += total - owned;
     }
     document.querySelector("[data-catalog-count]").textContent = fmt(ownedLabel, {
       owned: formatCount.format(totalOwned), total: formatCount.format(grantRows.size)
     });
-    const missing = grantRows.size - totalOwned;
     const button = document.getElementById("grant-missing-btn");
     if (button.dataset.busy !== "1") {
       button.disabled = missing === 0;
@@ -99,3 +101,4 @@
     refreshGrantCounts();
     return added;
   }
+  if (optionalGroup) optionalGroup.addEventListener("change", refreshGrantCounts);

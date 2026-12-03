@@ -58,6 +58,7 @@
           {% if missing_count == 0 %}disabled{% endif %}>
     {{ t("pods.player.grant_missing", n=number(missing_count)) }}
   </button>
+  <label class="row-checkbox"><input type="checkbox" id="grant-missing-optional" data-group="dark_memory"><span>{{ t("pods.weapons.include_dark_memory") }}</span></label>
 </div>
 
 {#- The services name each group in English; these are their names in the catalogue. -#}
@@ -193,7 +194,8 @@
     btn.disabled = true;
     btn.textContent = MSG.working;
     try {
-      const res = await fetch(`/users/${userId}/edit/weapons/grant_all_missing`, {method: "POST"});
+      const darkMemory = document.getElementById("grant-missing-optional").checked ? "?include_dark_memory=true" : "";
+      const res = await fetch(`/users/${userId}/edit/weapons/grant_all_missing${darkMemory}`, {method: "POST"});
       const json = await res.json();
       if (!json.ok) {
         showBanner(json.error || MSG.failed, "error");

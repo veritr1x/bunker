@@ -67,7 +67,8 @@
   </div>
   <div class="grant-form upgrade">
     <span class="grant-name">{{ t("pods.upgrades.weapons") }}</span>
-    <span class="grant-id">{{ t_count("pods.upgrades.weapons_count", owned_weapon_count) }}{{ info(t("pods.upgrades.weapons_info")) }}</span>
+    <span class="grant-id">{{ t_count("pods.upgrades.weapons_count", owned_weapon_count) }}{{ info(t("pods.upgrades.weapons_info")) }}
+      <label class="row-checkbox"><input type="checkbox" id="upgrade-dark-memory"><span>{{ t("pods.weapons.include_dark_memory") }}</span></label></span>
     <span class="grant-current">&mdash;</span>
     <button type="button" data-upgrade="upgrade_all_weapons" class="grant-chosen-btn"
             {% if owned_weapon_count == 0 %}disabled{% endif %}>{{ t("pods.player.run") }}</button>
@@ -156,7 +157,8 @@
           fetchOpts.headers = {"Content-Type": "application/json"};
           fetchOpts.body = JSON.stringify({preferences: readKarmaPreferences()});
         }
-        const res = await fetch(`/users/${userId}/upgrades/${action}`, fetchOpts);
+        const query = action === "upgrade_all_weapons" && document.getElementById("upgrade-dark-memory").checked ? "?include_dark_memory=true" : "";
+        const res = await fetch(`/users/${userId}/upgrades/${action}${query}`, fetchOpts);
         const json = await res.json();
         if (!json.ok) {
           showBanner(json.error || MSG.failed, "error");
