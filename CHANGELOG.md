@@ -4,6 +4,14 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.14.1 (2026-12-03)
+
+Lost Archives in the Cage can be claimed again, and Pod Programs' bulk buttons leave Dark Memory weapons alone unless asked.
+
+- Cage: a Lost Archive the game offers can be claimed. The server refused the claim when its own reading of the Lost Archive's release condition (finding one of four other Lost Archives) said not yet, so the Lost Archive gave nothing. [db8ac297]
+- Pod Programs: Weapon Editor's Grant all missing and Upgrade Manager's Upgrade all weapons leave Dark Memory weapons out, unless their new "Include Dark Memory weapons" box is ticked; Grant all missing's count follows the box. [ea5ae424]
+- Pod Programs: rows granted on the Costume, Weapon and Item editors are marked in the theme's colours, a darker panel with an ink bar; the fixed green left their text unreadable in the dark theme. The Content tab's timeline hint no longer speaks of a phone on Windows, Linux and iPad. [421bb213, 0f039c09]
+
 ## 1.14.0 (2026-12-03)
 
 Controller buttons that act straight on the game, a second screen for two-screen handhelds, and a check on re-packed game APKs.
