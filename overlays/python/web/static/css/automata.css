@@ -432,11 +432,13 @@ a:hover { background: var(--accent); color: var(--bg-cream); border-bottom-color
   opacity: 0.5;
 }
 
-/* Successful grant: row stays sage-green until a full page refresh.
-   Hover override keeps the success color visible while still distinguishing the row. */
+/* Successful grant: the row keeps a darker panel tone and an ink bar until a full
+   page refresh. Theme colours, so the row's text stays readable in light and dark;
+   hover keeps the mark. */
 .grant-form.grant-success,
 .grant-form.grant-success:hover {
-  background: #aab882;
+  background: var(--bg-cream-dark);
+  box-shadow: inset 4px 0 0 var(--fg-dark);
 }
 
 /* Toolbar action buttons */
