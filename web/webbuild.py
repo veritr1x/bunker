@@ -4,6 +4,7 @@ The page mirrors the repository under /repo, mounts the player's own files
 read-only under /input and the prebuilt bundles under /bundles. Nothing is
 uploaded anywhere; everything runs in the browser.
 """
+import contextlib
 import os
 import re
 from pathlib import Path
@@ -20,6 +21,39 @@ import assemble_apk  # noqa: E402
 import ipa_stream  # noqa: E402
 
 MASTER = "20240404193219.bin.e"
+
+
+def game_damage(error, game):
+    """The page's message when error comes from a damaged game file, else None.
+
+    A zip entry whose bytes no longer match its CRC, or a file that is no longer a
+    zip at all, means the APK or IPA was cut short or changed on its way to this
+    device: building again from the same file fails the same way."""
+    if not isinstance(error, zipfile.BadZipFile):
+        return None
+    try:
+        with zipfile.ZipFile(game) as archive:
+            names = set(archive.namelist())
+    except (OSError, zipfile.BadZipFile):
+        names = None
+    entry = re.search(r"for file '([^']+)'", str(error))
+    if names is not None and not (entry and entry[1] in names):
+        return None  # Another archive (a bundle), or a fault the game file cannot explain.
+    where = f" ({entry[1]} does not match its checksum)" if entry else ""
+    kind = "IPA" if str(game).lower().endswith(".ipa") else "APK"
+    return (f"The game {kind} is damaged{where}: it was probably cut short or changed while it was downloaded "
+            f"or copied. Get the original 3.7.1 {kind} again, copy it to this device again, and build again.")
+
+
+@contextlib.contextmanager
+def _reading_game(game):
+    try:
+        yield
+    except zipfile.BadZipFile as error:
+        message = game_damage(error, game)
+        if message:
+            raise ValueError(message) from error
+        raise
 
 
 def addresses(port_offset=0):
@@ -73,6 +107,12 @@ def build_android(apk, master, companion, output, log=print, port_offset=0, noti
     if not notices or not Path(notices).is_file():
         raise ValueError("The notice pack is missing; download the builder's notices bundle before building the APK")
     notices = Path(notices)
+    with _reading_game(apk):
+        _assemble_android(apk, master, companion, output, log, port_offset, notices, app_id, app_name)
+    log("Signed APK ready to install.")
+
+
+def _assemble_android(apk, master, companion, output, log, port_offset, notices, app_id, app_name):
     if callable(output):
         pieces = _Pieces(output)
         log("Signing with the public Bunker key as the APK is written…")
@@ -84,7 +124,6 @@ def build_android(apk, master, companion, output, log=print, port_offset=0, noti
                               notices=notices, app_id=app_id, app_name=app_name)
         log("Signing with the public Bunker key…")
         apk_sign.sign(Path(output))
-    log("Signed APK ready to install.")
 
 
 class _Pieces:
@@ -106,6 +145,12 @@ class _Pieces:
 
 
 def build_ios(ipa, master, framework_zip, python_zip, output, log=print, port_offset=0, notices=None, app_id=None, app_name=None):
+    """See _build_ios; a damaged game IPA is reported as such."""
+    with _reading_game(ipa):
+        return _build_ios(ipa, master, framework_zip, python_zip, output, log, port_offset, notices, app_id, app_name)
+
+
+def _build_ios(ipa, master, framework_zip, python_zip, output, log=print, port_offset=0, notices=None, app_id=None, app_name=None):
     """Builds the unsigned IPA without unpacking the game (ipa_stream): a browser holds every file in memory.
 
     output is a path, or a function that takes the IPA in pieces. The bundles are

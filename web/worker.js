@@ -122,6 +122,9 @@ self.onmessage = async ({ data }) => {
     for (const file of FS.readdir("/bundles")) if (file !== "." && file !== "..") FS.unlink("/bundles/" + file);
     self.postMessage({ type: "done", value: { name, blob } });
   } catch (error) {
-    post("error", String(error.message || error).split("\n").filter(Boolean).slice(-3).join("\n"));
+    const lines = String(error.message || error).split("\n").filter(Boolean);
+    // The builder's own errors (ValueError, RuntimeError) are sentences for the page: show only the sentence.
+    const own = /^(?:ValueError|RuntimeError): (.+)$/.exec(lines[lines.length - 1] || "");
+    post("error", own ? own[1] : lines.slice(-3).join("\n"));
   }
 };

@@ -202,6 +202,47 @@ def expected_messages(case):
     return {MESSAGES[("appId", case["platform"])], MESSAGES[("appId", "long")], MESSAGES[("appId", "game")]}
 
 
+class DamagedGameTest(unittest.TestCase):
+    """A game file damaged on its way to the device gets a sentence, not a zipfile traceback."""
+
+    def build(self, folder, game_bytes):
+        import webbuild
+        game = Path(folder) / "game.apk"
+        game.write_bytes(game_bytes)
+        return webbuild, game
+
+    def stored_game(self):
+        import io
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("classes.dex", b"dex\n035\0" + bytes(120))
+            z.writestr("lib/arm64-v8a/libil2cpp.so", b"ELF" + bytes(4000))
+        return bytearray(data.getvalue())
+
+    def test_a_bad_crc_in_the_game_names_the_entry(self):
+        raw = self.stored_game()
+        raw[raw.index(b"ELF") + 100] = 1  # one byte of the library changed
+        with tempfile.TemporaryDirectory() as folder:
+            webbuild, game = self.build(folder, bytes(raw))
+            with self.assertRaises(ValueError) as caught, webbuild._reading_game(game):
+                with zipfile.ZipFile(game) as z:
+                    z.read("lib/arm64-v8a/libil2cpp.so")
+            self.assertIn("game APK is damaged (lib/arm64-v8a/libil2cpp.so does not match its checksum)", str(caught.exception))
+
+    def test_a_game_that_is_not_a_zip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            webbuild, game = self.build(folder, bytes(self.stored_game())[:-200])
+            with self.assertRaises(ValueError) as caught, webbuild._reading_game(game):
+                zipfile.ZipFile(game)
+            self.assertIn("game APK is damaged:", str(caught.exception))
+
+    def test_a_damaged_bundle_is_not_blamed_on_the_game(self):
+        with tempfile.TemporaryDirectory() as folder:
+            webbuild, game = self.build(folder, bytes(self.stored_game()))
+            with self.assertRaises(zipfile.BadZipFile), webbuild._reading_game(game):
+                raise zipfile.BadZipFile("Bad CRC-32 for file 'assets/launcher.bin'")
+
+
 class AppIdentityTest(unittest.TestCase):
     cases = json.loads((HERE / "app_identity_cases.json").read_text())
 
