@@ -21,6 +21,7 @@ from web import config
 
 router = APIRouter()
 REASON = "player-switch"
+DELETE_REASON = "player-delete"
 
 
 def _device_id(db):
@@ -107,6 +108,27 @@ def new_player(path=None, backup=None) -> int | None:
     return row[0]
 
 
+def delete_player(user_id: int, path=None, backup=None) -> None:
+    """Deletes a saved player and everything it holds. Not the player this
+    device signs in as: its sign-in is how Pod Programs knows this device's ID
+    (start a new player or use another one first)."""
+    path = path or config.GAME_DB_PATH
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        if db.execute("SELECT 1 FROM users WHERE user_id = ?", (user_id,)).fetchone() is None:
+            raise ValueError(bunker_text.t("pods.users.player_not_found", id=user_id))
+        if device_selection(db)[1] == user_id:
+            raise ValueError(bunker_text.t("pods.users.delete_in_use"))
+        tables = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+                  if name != "users" and any(col[1] == "user_id" for col in db.execute(f'PRAGMA table_info("{name}")'))]
+    if backup:
+        backup(DELETE_REASON)
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        with db:  # one transaction: every table of the player, then the player
+            for name in tables:
+                db.execute(f'DELETE FROM "{name}" WHERE user_id = ?', (user_id,))
+            db.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
+
+
 def _back(user_id, **kwargs):
     return RedirectResponse(f"/users/{user_id}?" + urlencode(kwargs), status_code=303)
 
@@ -126,6 +148,18 @@ def use(user_id: int):
         response.headers["X-Bunker-Unchanged"] = "1"
         return response
     return _back(user_id, message=bunker_text.t("pods.users.switched") + " " + runtime.next_step())
+
+
+@router.post("/users/{user_id}/delete")
+def delete(user_id: int):
+    from web.services import backup_service
+    try:
+        if backup_service.detect_lunar_tear_running():
+            raise ValueError(bunker_text.t("pods.users.stop_to_delete"))
+        delete_player(user_id, backup=backup_service.create_backup)
+    except Exception as exc:
+        return _back(user_id, error=str(exc))
+    return RedirectResponse("/users?" + urlencode({"message": bunker_text.t("pods.users.deleted", id=user_id)}), status_code=303)
 
 
 @router.post("/users/new")

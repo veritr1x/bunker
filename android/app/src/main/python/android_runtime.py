@@ -223,6 +223,7 @@ REASONS = {"manual": "pods.backup.reason.manual", "auto": "pods.backup.reason.au
            "costume-editor": "pods.backup.reason.costume_editor", "weapon-editor": "pods.backup.reason.weapon_editor",
            "upgrade-manager": "pods.backup.reason.upgrade_manager", "memoir-editor": "pods.backup.reason.memoir_editor",
            "pre-restore": "pods.backup.reason.pre_restore", "player-switch": "pods.backup.reason.player_switch",
+           "player-delete": "pods.backup.reason.player_delete",
            "update": "pods.backup.reason.update", "gift": "pods.backup.reason.gift", "deck builder": "pods.backup.reason.deck_builder",
            "story jump": "pods.backup.reason.story_jump", "arena points": "pods.backup.reason.arena_points",
            "mission editor": "pods.backup.reason.mission_editor"}

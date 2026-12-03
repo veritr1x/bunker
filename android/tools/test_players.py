@@ -81,6 +81,30 @@ class UsePlayer(unittest.TestCase):
         self.assertTrue(android_players.use_player(1, self.save))
         self.assertEqual(self.owners()[0]["phone"], 1)
 
+    def test_delete_removes_the_player_and_everything_it_holds(self):
+        with contextlib.closing(sqlite3.connect(self.save)) as db, db:
+            for user in (1, 2):
+                db.execute("INSERT INTO user_gem (user_id, paid_gem, free_gem) VALUES (?, 1, 2)", (user,))
+            db.execute("INSERT INTO sessions (rowid, session_key, user_id, uuid, expire_at) VALUES (0, 's0', 2, 'old-phone', '2026-09-01T12:00:00Z')")  # an older sign-in of player 2
+        android_players.delete_player(2, self.save, self.backups.append)
+        self.assertEqual(self.backups, ["player-delete"])
+        with contextlib.closing(sqlite3.connect(self.save)) as db:
+            db.execute("PRAGMA foreign_keys = ON")
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+            for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+                if any(col[1] == "user_id" for col in db.execute(f'PRAGMA table_info("{table}")')):
+                    self.assertEqual(db.execute(f'SELECT count(*) FROM "{table}" WHERE user_id = 2').fetchone()[0], 0, table)
+            self.assertEqual(db.execute("SELECT count(*) FROM user_gem WHERE user_id = 1").fetchone()[0], 1)  # the other player is untouched
+        self.assertEqual(self.owners(), ({"phone": 1}, {"phone": 1}))
+
+    def test_the_player_in_use_and_unknown_players_are_not_deleted(self):
+        with self.assertRaisesRegex(ValueError, "signs in as"):
+            android_players.delete_player(1, self.save, self.backups.append)
+        with self.assertRaisesRegex(ValueError, "not found"):
+            android_players.delete_player(9, self.save, self.backups.append)
+        self.assertEqual(self.backups, [])
+        self.assertEqual(sorted(self.owners()[0].values()), [1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()
