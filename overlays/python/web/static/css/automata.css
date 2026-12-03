@@ -949,3 +949,52 @@ input[type="text"], input[type="number"], input[type="search"], select, textarea
 }
 /* Explanations behind an ⓘ (base.html), in every orientation: a page's intro beside its title, a note beside what it explains. */
 [data-side="intro"]:not(.open), [data-info]:not(.open) { display: none !important; }
+
+/* Content patcher › Content (patcher.html): families with All / None / Choose…, banner tiles, the "i" popup. */
+#open-now .on-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid rgba(127,127,127,.18);
+  font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .1em; }
+#open-now .on-row span { color: var(--fg-mid); text-transform: uppercase; }
+#open-now .on-row b { white-space: nowrap; }
+.cp .fam { border-top: 1px solid rgba(127,127,127,.35); padding: 14px 0 10px; }
+.cp .fam:first-of-type { border-top: 0; }
+.cp .fam-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cp .fam-head strong { min-width: 9em; }
+.cp .fam-head .group-stats { font-family: var(--mono); font-size: var(--fs-label); color: var(--fg-mid); letter-spacing: .1em; }
+.cp .fam-head .tl-chips { margin: 0 0 0 auto; }
+.cp .fam .note { margin: 6px 0 0; }
+.cp .search-row { margin: 10px 0 0; }
+.cp .tiles { display: grid; gap: 10px; margin-top: 10px; max-height: 520px; overflow-y: auto; padding: 2px; }
+.cp .tiles.wide { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.cp .tiles.tall { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.cp .tile { position: relative; border: 1px solid rgba(127,127,127,.35); opacity: .55; transition: opacity .15s; }
+.cp .tile.on { opacity: 1; border-color: var(--fg-dark); box-shadow: inset 0 0 0 1px var(--fg-dark); }
+.cp .tile-art { cursor: pointer; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.25); overflow: hidden; }
+/* A summon's home banner is 319x162 in the middle of a square 360x360 texture: frame it and scale the padding away. */
+.cp .tiles.wide .tile-art, .cp-banner.wide { aspect-ratio: 319 / 162; }
+.cp .tiles.tall .tile-art, .cp-banner.tall { aspect-ratio: 295 / 360; }
+.cp .tile-art img, .cp-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cp .tiles.wide .tile-art img, .cp-banner.wide img { transform: scale(1.1285); }
+.cp .tile-art.tl-plain { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .2em; text-transform: uppercase; color: var(--fg-mid); }
+.cp .tile-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 6px 6px 8px; text-align: left; }
+.cp .tile-foot .row-checkbox, .cp .tile-foot details.info { margin: 0; }
+.cp .tile-name { display: block; margin: 0; font-size: 13px; line-height: 1.3; font-weight: normal; text-align: left; cursor: pointer; }
+.cp .tile-name span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-pop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.cp-pop-box { width: min(760px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; margin: 0; }
+.cp-pop-head { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.cp-banner { display: block; flex: none; overflow: hidden; }
+.cp-banner.wide { width: 180px; }
+.cp-banner.tall { width: 84px; }
+.cp-pop-head > div { flex: 1; }
+.cp-pop-head strong { font-size: 18px; }
+.cp-pop .label { margin-top: 12px; }
+.cp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 6px; }
+.cp-card { display: flex; gap: 10px; align-items: center; border: 1px solid rgba(127,127,127,.35); padding: 6px; text-decoration: none; color: inherit; }
+a.cp-card, a.cp-card:hover { border-bottom: none; }
+a.cp-card:hover { background: var(--bg-cream-dark); color: var(--fg-dark); }
+.cp-pic { flex: none; width: 54px; height: 72px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); }
+.cp-card.costume .cp-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.cp-card.weapon .cp-pic { height: 54px; }
+.cp-card.weapon .cp-pic img { max-width: 100%; max-height: 100%; }
+.cp-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-sub, .cp-meta { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .1em; color: var(--fg-mid); }

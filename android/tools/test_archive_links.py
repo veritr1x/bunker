@@ -17,12 +17,18 @@ CASES = {
     "bunker-archive://evil/schedule/summon/1": None,
     "bunker-archive:/schedule/summon/": None,
     "http://127.0.0.1/schedule/summon/1": None,
+    # The Content section's popup: a costume's page, a weapon in the weapon list.
+    "bunker-archive:/costume/ch026005": "/costume/ch026005",
+    "bunker-archive:/records?tab=weapons&q=Desolate%20Loss": "/records?tab=weapons&q=Desolate%20Loss",
+    "bunker-archive:/costume/../setup": None,
+    "bunker-archive:/records?tab=weapons&q=x&tab=setup": None,
+    "bunker-archive:/records?tab=costumes&q=x": None,
 }
 
 
 @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "needs a JDK")
 class Android(unittest.TestCase):
-    def test_only_summon_and_event_pages_open(self):
+    def test_only_the_linked_pages_open(self):
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / "Main.java"
             # Each argument is a link; "-" stands for none.

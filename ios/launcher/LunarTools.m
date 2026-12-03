@@ -231,7 +231,7 @@ NSString *LTToolsStop(void) {
 // "bunker-archive:/schedule/summon/46"; the link opens the Archive at that page.
 // Only those pages open. Android uses the same rule (ArchiveLinks.java,
 // android/tools/test_archive_links.py).
-static NSString *const kArchiveLink = @"^bunker-archive:(/schedule/(?:summon|event)/[0-9]+)$";
+static NSString *const kArchiveLink = @"^bunker-archive:(/schedule/(?:summon|event)/[0-9]+|/costume/[a-z0-9_]+|/records\\?tab=weapons&q=[A-Za-z0-9%._~-]+)$";
 
 static NSString *ArchivePath(NSString *link) {
     if (!link) return nil;

@@ -31,6 +31,8 @@ SPLITS = [(f"{key}_{index}", "pods.patcher.label.split_" + key.lower()) for key,
 # ("Full", "Gacha_3"), RESTORED, or calendar_id(loop). Other text (Mods, Gift: "Imported master data" in the chosen
 # language) is shown as it is.
 RESTORED = "restored"
+# The Content section's choices (android_content): active.json also keeps them, as "choices".
+CUSTOM = "custom"
 # Labels written before ids were kept (the English names of Bunker 1.x), read as their ids.
 LEGACY = {"All content": "Full", "Story": "Clear", "Gacha shops": "Gacha", "Record events": "Rec", "Variation events": "Var",
           "Bonus quests": "Bonus", "Gacha 1": "Gacha_1", "Gacha 2": "Gacha_2", "Gacha 3": "Gacha_3", "Gacha 4": "Gacha_4",
@@ -66,6 +68,14 @@ def shown_label(label):
         return preset_label(label)
     if label == RESTORED:
         return t("pods.patcher.label.restored")
+    if label == CUSTOM:
+        import android_content as content
+        active = active_label()
+        choices = active.get("choices") if isinstance(active, dict) else None
+        try:
+            return t("pods.patcher.label." + content.label(content.normal(choices, get_config())))
+        except (ValueError, TypeError, KeyError):
+            return t("pods.patcher.label.custom")
     loop = re.fullmatch(r"calendar-(\d+)", label)
     if loop:
         return t("pods.patcher.label_calendar", loop=loop.group(1))
@@ -207,7 +217,7 @@ def master_history():
     return sorted(folder().glob("master_*.bin.e"), reverse=True)
 
 
-def activate(candidate, label):
+def activate(candidate, label, choices=None):
     import android_challenges as challenges
     validate_master(candidate)
     challenges.on_activate(candidate)  # Mods › Challenges, applied once
@@ -235,7 +245,14 @@ def activate(candidate, label):
         (config.DATA_DIR / "catalog-version.json").unlink(missing_ok=True)
         runtime.prepare_data()
         raise
-    runtime.write_json(folder() / "active.json", {"label": label, "sha256": runtime.fingerprint(master)})
+    active = {"label": label, "sha256": runtime.fingerprint(master)}
+    if label == CUSTOM:
+        # Mods and Gift rebuild the game data under the same label: the Content choices stay with it.
+        before = runtime.read_json(folder() / "active.json")
+        kept = before.get("choices") if isinstance(before, dict) and before.get("label") == CUSTOM else None
+        if choices is not None or kept is not None:
+            active["choices"] = choices if choices is not None else kept
+    runtime.write_json(folder() / "active.json", active)
     for old in master_history()[10:]:
         old.unlink()
     challenges.after_activate()
@@ -315,10 +332,59 @@ def view(request: Request, message: str = "", error: str = ""):
             if digest is not None and metadata.get("sha256") == digest.hex():
                 current = shown_label(metadata["label"])
         start = calendar.start_preview()
+    import android_content as content
+    cfg = get_config()
+    choices, known = current_choices(cfg)
+    try:
+        catalogue = content.catalogue(cfg)
+    except Exception:  # names or tables still being prepared: the families still work by All and None
+        catalogue = {f: [] for f, _, _ in content.FAMILIES}
     return templates.TemplateResponse(request, "patcher.html", {"active": "patcher", "current": current,
+        "choices": choices, "choices_known": known, "catalogue": catalogue, "families": [f for f, _, _ in content.FAMILIES],
         "presets": [(key, preset_label(key)) for key, _ in PRESETS], "splits": [(key, preset_label(key)) for key, _ in SPLITS],
         "configuration": json.dumps(get_config(), indent=2), "history": [p.name for p in master_history()], "message": message, "error": error,
         "calendar": schedule, "start": start})
+
+
+def current_choices(cfg):
+    """What the Content section shows: (the choices that made the game data, True), else (Everything, False)."""
+    import android_content as content
+    active = active_label()
+    master = config.find_master_data_bin()
+    if isinstance(active, dict) and master.is_file() and active.get("sha256") == runtime.fingerprint(master):
+        try:
+            if active.get("label") == CUSTOM and isinstance(active.get("choices"), dict):
+                return content.normal(active["choices"], cfg), True
+            legacy = content.from_preset(active.get("label"), cfg)
+            if legacy:
+                return content.normal(legacy, cfg), True
+        except (ValueError, TypeError):
+            pass
+    return content.normal(content.everything(), cfg), False
+
+
+def _build(args, label, choices=None):
+    """Builds master data from the original with the patcher's arguments and makes it the game's."""
+    candidate = folder() / "candidate.bin.e"
+    try:
+        origin = folder() / "origin.bin.e"
+        if not origin.exists():
+            raise ValueError(t("pods.patcher.load_original"))
+        from patcher import patch_masterdata
+        patch_masterdata = importlib.reload(patch_masterdata)
+        log = runtime.cli(patch_masterdata, ["--input", origin, "--output", candidate, *args])
+        (folder() / "last-patch.log").write_text(log)
+        activate(candidate, label, choices)
+    finally:
+        candidate.unlink(missing_ok=True)
+
+
+def apply_choices(choices, cfg):
+    """Builds the master data for the Content section's choices (android_content) and makes it the game's."""
+    import android_content as content
+    choices = content.normal(choices, cfg)
+    _build(content.arguments(choices, cfg), CUSTOM, choices)
+    return choices
 
 
 def apply_preset(preset, cfg):
@@ -343,12 +409,16 @@ def reapply_preset():
     master data is still what that preset made (active.json). Returns True when it did."""
     active = active_label()
     presets = dict(PRESETS + SPLITS)
-    if not (isinstance(active, dict) and active.get("label") in presets):
+    custom = isinstance(active, dict) and active.get("label") == CUSTOM and isinstance(active.get("choices"), dict)
+    if not (isinstance(active, dict) and (active.get("label") in presets or custom)):
         return False
     master = config.find_master_data_bin()
     if not master.is_file() or runtime.fingerprint(master) != active.get("sha256"):
         return False  # Imported, restored or changed since.
-    apply_preset(active["label"], get_config())
+    if custom:
+        apply_choices(active["choices"], get_config())
+    else:
+        apply_preset(active["label"], get_config())
     return True
 
 
@@ -373,7 +443,7 @@ def update_for(version):
 
 
 @router.post("/patcher/apply")
-def apply(preset: str = Form(...), configuration: str = Form("")):
+def apply(preset: str = Form(""), choices: str = Form(""), configuration: str = Form("")):
     import android_calendar as calendar
     if calendar.read_state():
         return redirect(error=t("pods.patcher.calendar_on"))
@@ -381,11 +451,27 @@ def apply(preset: str = Form(...), configuration: str = Form("")):
         cfg = json.loads(configuration) if configuration.strip() else get_config()
         if not isinstance(cfg, dict):
             raise ValueError(t("pods.patcher.not_object"))
-        apply_preset(preset, cfg)
+        if choices.strip():
+            apply_choices(json.loads(choices), cfg)
+        else:
+            apply_preset(preset, cfg)
         runtime.write_json(folder() / "config.json", cfg, indent=2)
         return redirect(message=t("pods.patcher.applied", next=runtime.next_step()))
     except Exception as exc:
         return redirect(error=str(exc))
+
+
+@router.get("/patcher/content/item")
+def content_item(family: str, id: int):
+    """What a summon or event holds, for the Content section's popup (android_content.details)."""
+    import android_content as content
+    from fastapi import HTTPException
+    if family not in [f for f, _, _ in content.FAMILIES]:
+        raise HTTPException(404)
+    try:
+        return content.details(get_config(), family, id)
+    except KeyError:
+        raise HTTPException(404)
 
 
 @router.post("/patcher/restore")

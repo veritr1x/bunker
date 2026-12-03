@@ -178,6 +178,11 @@
 <form action="/patcher/calendar/off" method="post" class="actions"><button type="submit" class="secondary">{{ t("pods.patcher.calendar_off") }}</button>{{ info(t("pods.patcher.calendar_off_info")) }}</form>
 {% else %}
 <p data-side>{{ t("pods.patcher.current") }} <strong>{{ current }}</strong></p>
+<h2 class="bracket-header" data-side id="open-now-head">{{ t("pods.patcher.open_now") if choices_known else t("pods.patcher.after_apply") }}</h2>
+<div class="panel" data-side>
+  <div id="open-now"></div>
+  <p class="note" style="margin:10px 0 0">{{ t("pods.patcher.always_open") }}</p>
+</div>
 
 <h2 class="bracket-header" data-toc>{{ t("pods.patcher.schedule") }}</h2>
 <div class="panel">
@@ -206,13 +211,12 @@
 </form>
 
 <section id="presets">
-<h2 class="bracket-header" data-toc>{{ t("pods.patcher.content") }}</h2>
-<form action="/patcher/apply" method="post" class="panel" data-busy>
-  <label for="preset">{{ t("pods.patcher.content") }}{{ info(t("pods.patcher.content_info")) }}</label>
-  <select name="preset" id="preset">
-    <optgroup label="{{ t("pods.patcher.standard") }}">{% for key, title in presets %}<option value="{{ key }}">{{ title }}</option>{% endfor %}</optgroup>
-    <optgroup label="{{ t("pods.patcher.smaller_splits") }}">{% for key, title in splits %}<option value="{{ key }}">{{ title }}</option>{% endfor %}</optgroup>
-  </select>
+<h2 class="bracket-header" data-toc>{{ t("pods.patcher.content") }}{{ info(t("pods.patcher.content_info")) }}</h2>
+<form action="/patcher/apply" method="post" class="panel cp" data-busy id="content-form">
+  <input type="hidden" name="choices" id="choices-field">
+  <div class="label">{{ t("pods.patcher.quick_picks") }}</div>
+  <div class="tl-chips" id="picks"></div>
+  <div id="families"></div>
   <details><summary>{{ t("pods.patcher.advanced") }}</summary>
     <textarea name="configuration" aria-label="{{ t("pods.patcher.configuration") }}" rows="14" spellcheck="false">{{ configuration }}</textarea>
   </details>
@@ -220,6 +224,157 @@
   <span class="busy-note" hidden>{{ t("pods.patcher.applying") }}</span>
 </form>
 </section>
+<script type="application/json" id="cp-data">{{ {"catalogue": catalogue, "choices": choices, "known": choices_known}|tojson }}</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById("cp-data").textContent);
+  const MSG = {{ {"summons": t("pods.patcher.family.summons"), "record": t("pods.patcher.family.record"),
+    "variation": t("pods.patcher.family.variation"), "bonus": t("pods.patcher.family.bonus"),
+    "all": t("pods.patcher.mode_all"), "none": t("pods.patcher.mode_none"), "choose": t("pods.patcher.mode_choose"),
+    "count": t("pods.patcher.open_count", n="{n}", total="{total}"), "summonsNone": t("pods.patcher.summons_none_note"),
+    "summonShops": t("pods.patcher.summon_shops"), "recordShops": t("pods.patcher.record_shops"),
+    "medalShops": t("pods.patcher.medal_shops"), "medalOpen": t("pods.patcher.medal_shops_open"), "medalClosed": t("pods.patcher.medal_shops_closed"),
+    "everything": t("pods.patcher.label.everything"), "storyOnly": t("pods.patcher.label.story_only"), "custom": t("pods.patcher.label.custom"),
+    "filter": t("pods.patcher.filter_name"), "ticked": t("pods.patcher.ticked", n="{n}", total="{total}"), "noMatch": t("pods.patcher.no_match"),
+    "contains": t("pods.patcher.contains"), "costumes": t("pods.patcher.costumes"), "weapons": t("pods.patcher.weapons"),
+    "otherRewards": t("pods.patcher.other_rewards"), "summon": t("pods.patcher.kind.summon"), "event": t("pods.patcher.kind.event"),
+    "close": t("common.close"), "loading": t("pods.patcher.loading"), "openNow": t("pods.patcher.open_now"),
+    "afterApply": t("pods.patcher.after_apply")}|tojson }};
+  const FAMILIES = ["summons", "record", "variation", "bonus"];
+  const SHOPS = {summons: MSG.summonShops, record: MSG.recordShops};
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (all, name) => name in values ? values[name] : all);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const art = path => "/patcher/calendar/art?path=" + encodeURIComponent(path).replace(/%2F/g, "/");
+  const mode = {}, chosen = {}, filter = {};
+  for (const k of FAMILIES) { mode[k] = D.choices[k].mode; chosen[k] = new Set(D.choices[k].ids); }
+  const shops = {...D.choices.shops};
+  // Choose… starts from what is open: All ticks every item, None none.
+  const startChoosing = k => { if (mode[k] === "all") chosen[k] = new Set(D.catalogue[k].map(r => r.id)); if (mode[k] === "none") chosen[k] = new Set(); };
+  const total = k => D.catalogue[k].length;
+  const count = k => mode[k] === "all" ? total(k) : mode[k] === "none" ? 0 : chosen[k].size;
+  const first = JSON.stringify({...D.choices});
+  const saved = () => Object.fromEntries([...FAMILIES.map(k => [k, {mode: mode[k], ids: mode[k] === "choose" ? [...chosen[k]] : []}]), ["shops", shops]]);
+
+  // The saved choices and the page's compare by what they open (IDs in any order).
+  const canon = text => { const c = JSON.parse(text);
+    return JSON.stringify([...FAMILIES.map(k => [c[k].mode, c[k].mode === "choose" ? [...c[k].ids].sort((a, b) => a - b) : []]), !!c.shops.summons, !!c.shops.record]); };
+  const sameChoices = now => canon(now) === canon(first);
+
+  function summary() {
+    const box = document.getElementById("open-now"); box.replaceChildren();
+    const line = (a, b) => { const r = el("div", "on-row"); r.append(el("span", "", a), el("b", "", b)); box.append(r); };
+    for (const k of FAMILIES) line(MSG[k], `${count(k)} / ${total(k)}`);
+    document.querySelectorAll("[data-count]").forEach(n => { n.textContent = fill(MSG.count, {n: count(n.dataset.count), total: total(n.dataset.count)}); });
+    line(MSG.medalShops, shops.summons && mode.summons !== "none" ? MSG.medalOpen : MSG.medalClosed);
+    const picks = document.getElementById("picks"); picks.replaceChildren();
+    const every = FAMILIES.every(k => mode[k] === "all") && shops.summons && shops.record, story = FAMILIES.every(k => mode[k] === "none");
+    for (const [label, on, set] of [[MSG.everything, every, "all"], [MSG.storyOnly, story, "none"]]) {
+      const b = el("button", "tl-chip" + (on ? " on" : ""), label); b.type = "button";
+      b.onclick = () => { for (const k of FAMILIES) mode[k] = set; if (set === "all") { shops.summons = shops.record = true; } draw(); };
+      picks.append(b);
+    }
+    if (!every && !story) { const c = el("button", "tl-chip on", MSG.custom); c.type = "button"; c.setAttribute("aria-pressed", "true"); picks.append(c); }
+    const now = JSON.stringify(saved());
+    document.getElementById("choices-field").value = now;
+    // Open now while the choices are what made the game data; After Apply once they differ, or when unknown.
+    document.getElementById("open-now-head").firstChild.textContent = D.known && sameChoices(now) ? MSG.openNow : MSG.afterApply;
+  }
+
+  function popup(k, item) {
+    document.querySelector(".cp-pop")?.remove();
+    const shade = el("div", "cp-pop"); const box = el("div", "panel cp-pop-box"); shade.append(box);
+    const shut = () => { shade.remove(); document.removeEventListener("keydown", esc); };
+    const esc = e => { if (e.key === "Escape") shut(); };
+    shade.onclick = e => { if (e.target === shade) shut(); };
+    document.addEventListener("keydown", esc);
+    const head = el("div", "cp-pop-head");
+    if (item.art) { const frame = el("span", "cp-banner " + (k === "summons" ? "wide" : "tall")); const img = el("img"); img.src = art(item.art); img.alt = "";
+      img.onerror = () => frame.remove(); frame.append(img); head.append(frame); }
+    const title = el("div"); title.append(el("div", "label", k === "summons" ? MSG.summon : MSG[k]), el("strong", "", item.name));
+    const close = el("button", "secondary", MSG.close); close.type = "button"; close.onclick = shut;
+    head.append(title, close); box.append(head);
+    const body = el("div", "", MSG.loading); box.append(body);
+    document.body.append(shade);
+    fetch(`/patcher/content/item?family=${k}&id=${item.id}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
+      body.replaceChildren();
+      if (d.summary) body.append(el("p", "note", d.summary));
+      const section = (label, cards) => {
+        if (!cards.length) return;
+        body.append(el("div", "label", label));
+        const grid = el("div", "cp-cards");
+        for (const c of cards) {
+          const a = el(c.link ? "a" : "div", "cp-card " + c.kind); if (c.link) a.href = "bunker-archive:" + c.link;
+          const pic = el("div", "cp-pic"); const i = el("img"); i.src = c.art; i.alt = ""; i.loading = "lazy"; i.onerror = () => i.remove(); pic.append(i);
+          const txt = el("div", "cp-txt"); txt.append(el("span", "cp-sub", c.sub), el("b", "", c.name), el("span", "cp-meta", "★".repeat(c.stars || 0)));
+          a.append(pic, txt); grid.append(a);
+        }
+        body.append(grid);
+      };
+      section(MSG.costumes, d.cards.filter(c => c.kind === "costume"));
+      section(MSG.weapons, d.cards.filter(c => c.kind === "weapon"));
+      if (d.rewards.length) { body.append(el("div", "label", MSG.otherRewards)); const ul = el("ul", "terms"); d.rewards.forEach(t => ul.append(el("li", "", t))); body.append(ul); }
+    }).catch(() => body.replaceChildren());
+  }
+
+  function list(k, box) {
+    const row = el("div", "search-row");
+    const input = el("input"); input.type = "text"; input.placeholder = MSG.filter; input.value = filter[k] || ""; input.setAttribute("aria-label", MSG.filter);
+    const stats = el("span", "tab-stats");
+    const tally = () => { stats.textContent = fill(MSG.ticked, {n: chosen[k].size, total: total(k)}); };
+    row.append(input, stats); box.append(row); tally();
+    const wrap = el("div", "tiles " + (k === "summons" ? "wide" : "tall")); box.append(wrap);
+    const shown = () => { const q = (filter[k] || "").toLowerCase(); return D.catalogue[k].filter(r => !q || r.name.toLowerCase().includes(q)); };
+    const fillTiles = () => {
+      wrap.replaceChildren();
+      for (const r of [...shown()].sort((a, b) => (chosen[k].has(b.id) - chosen[k].has(a.id)) || a.name.localeCompare(b.name))) {
+        const tile = el("div", "tile" + (chosen[k].has(r.id) ? " on" : ""));
+        const id = `cp-${k}-${r.id}`;
+        const cb = el("input"); cb.type = "checkbox"; cb.id = id; cb.checked = chosen[k].has(r.id);
+        cb.onchange = () => { cb.checked ? chosen[k].add(r.id) : chosen[k].delete(r.id); tile.classList.toggle("on", cb.checked); tally(); summary(); };
+        const pic = el("label", "tile-art"); pic.htmlFor = id;
+        const plain = () => { pic.replaceChildren(); pic.classList.add("tl-plain"); pic.textContent = k === "summons" ? MSG.summon : MSG.event; };
+        if (r.art) { const img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = art(r.art); img.onerror = plain; pic.append(img); } else plain();
+        const foot = el("div", "tile-foot");
+        const tick = el("span", "row-checkbox"); tick.append(cb);
+        const name = el("label", "tile-name"); name.htmlFor = id; name.append(el("span", "", r.name));
+        const more = el("details", "info"); const sum = el("summary", "", "i"); sum.setAttribute("aria-label", MSG.contains);
+        sum.onclick = e => { e.preventDefault(); popup(k, r); }; more.append(sum, el("div"));
+        foot.append(tick, name, more);
+        tile.append(pic, foot); wrap.append(tile);
+      }
+      if (!wrap.children.length) wrap.append(el("p", "note", MSG.noMatch));
+    };
+    input.oninput = () => { filter[k] = input.value; fillTiles(); };
+    fillTiles();
+  }
+
+  function draw() {
+    const box = document.getElementById("families"); box.replaceChildren();
+    for (const k of FAMILIES) {
+      const f = el("div", "fam"); const head = el("div", "fam-head");
+      const stat = el("span", "group-stats"); stat.dataset.count = k;
+      head.append(el("strong", "", MSG[k]), stat);
+      const chips = el("div", "tl-chips");
+      for (const m of ["all", "none", "choose"]) {
+        const b = el("button", "tl-chip" + (mode[k] === m ? " on" : ""), MSG[m]); b.type = "button";
+        if (m === "choose" && !total(k)) b.disabled = true;  // names still being prepared
+        b.onclick = () => { if (m === "choose" && mode[k] !== "choose") startChoosing(k); mode[k] = m; draw(); };
+        chips.append(b);
+      }
+      head.append(chips); f.append(head);
+      if (k === "summons" && mode[k] === "none") f.append(el("p", "note", MSG.summonsNone));
+      if (SHOPS[k] && mode[k] !== "none") {
+        const l = el("label", "row-checkbox"); const cb = el("input"); cb.type = "checkbox"; cb.checked = shops[k];
+        cb.onchange = () => { shops[k] = cb.checked; summary(); }; l.append(cb, el("span", "", SHOPS[k])); f.append(l);
+      }
+      if (mode[k] === "choose") list(k, f);
+      box.append(f);
+    }
+    summary();
+  }
+  draw();
+})();
+</script>
 <script>
   // Presets are off while the calendar is on: choosing it shows its start panel in their place.
   function schedule(calendar) {
@@ -242,5 +397,5 @@
   <p><a href="/patcher/export" download>{{ t("pods.patcher.export") }}</a></p>
 </details>
 <p class="credit">{{ t("pods.patcher.credit") }}</p>
-<script>document.querySelectorAll('[data-busy]').forEach(form => form.addEventListener('submit', () => {form.querySelector('button').disabled = true; form.querySelector('.busy-note').hidden = false;}));</script>
+<script>document.querySelectorAll('[data-busy]').forEach(form => form.addEventListener('submit', () => {form.querySelector('button[type=submit]').disabled = true; form.querySelector('.busy-note').hidden = false;}));</script>
 {% endblock %}
