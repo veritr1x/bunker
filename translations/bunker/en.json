@@ -1828,7 +1828,7 @@
   "pods.patcher.start_calendar": "Start calendar",
   "pods.patcher.starts": "Starts",
   "pods.patcher.timeline": "Timeline",
-  "pods.patcher.timeline_info": "Times are in this phone's time zone. Tap a summon or an event to open it in the Archive.",
+  "pods.patcher.timeline_info": "Times are in this device's time zone. Select a summon or an event to open it in the Archive.",
   "pods.patcher.title": "Content patcher",
   "pods.patcher.tl_days": "{n}d",
   "pods.patcher.tl_ended": "ended",
