@@ -4,11 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.15.1 (2026-12-04)
 
 A new player chooses the voice language before the name.
 
-- Game: the first time a new player's name entry comes up on a device, the game's own Settings > Game screen opens over it with only the voice choice (English or Japanese). The choice applies at once, without the restart the game asks for when the voice is changed in its settings; Cancel keeps the voice as it was. Asked once per device (the marker voice_language.asked beside the saves); players who are not new never see it, and the Japanese game is left as it is. Android and iOS; the C code can be built into the desktop players too.
+- Game: the first time a new player's name entry comes up on a device, the game's own Settings > Game screen opens over it with only the voice choice (English or Japanese). The choice applies at once, without the restart the game asks for when the voice is changed in its settings; Cancel keeps the voice as it was. Asked once per device (the marker voice_language.asked beside the saves); players who are not new never see it, and the Japanese game is left as it is. Android and iOS; the C code can be built into the desktop players too. [fd70de71, 9abf04fb]
 
 ## 1.15.0 (2026-12-03)
 
