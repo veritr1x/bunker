@@ -80,6 +80,7 @@
 #include "battle_live.h"
 #include "map_live.h"
 #include "battle_mods.h"
+#include "voice_language.h"
 #include "camera_edge.h"
 #include "menu_fixes.h"
 #include "roulette_ads.h"
@@ -436,6 +437,16 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle mods: the game's IL2CPP API is missing; no battle mods");
     else if (battle_mods_path[0] && battle_mods_ui_init(game_symbol, bunker_log))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle mods: the game's IL2CPP API is missing; no MODS button");
+    // The global game's new player chooses the voice before the name (voice_language.c); the marker
+    // that it was asked on this device sits beside the saves, as battle_mods.conf does.
+    if (!bunker_game_japanese && battle_mods_path[0]) {
+        char voice_marker[1024];
+        const char *slash = strrchr(battle_mods_path, '/');
+        int dir = slash ? (int)(slash - battle_mods_path) : 0;
+        snprintf(voice_marker, sizeof voice_marker, "%.*s/voice_language.asked", dir, battle_mods_path);
+        if (voice_language_init(game_symbol, bunker_log, voice_marker, 1))
+            __android_log_print(ANDROID_LOG_WARN, "Bunker", "Voice language: the game's IL2CPP API is missing; no voice step for a new player");
+    }
     if (battle_live_init(game_symbol, bunker_log))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle live: the game's IL2CPP API is missing; no live battle values for the second screen");
     if (map_live_init(game_symbol, bunker_log))

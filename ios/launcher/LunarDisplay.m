@@ -63,6 +63,7 @@
 #include "title_now.h"
 #include "roulette_ads.h"
 #include "battle_mods.h"
+#include "voice_language.h"
 
 typedef struct { void *pointer; } LTMethod;  // Il2Cpp MethodInfo starts with its code pointer.
 
@@ -519,6 +520,10 @@ void LTDisplayStart(NSString *toolsRoot) {
         NSLog(@"[LunarTear] Battle mods: the game's IL2CPP API is missing; no battle mods");
     else if (battle_mods_ui_init(IL2CPPSymbol, BattleModsLog))
         NSLog(@"[LunarTear] Battle mods: the game's IL2CPP API is missing; no MODS button");
+    // A new player chooses the voice before the name (voice_language.c); asked once per device.
+    NSString *voiceMarker = [documents stringByAppendingPathComponent:@"saves/voice_language.asked"];
+    if (voice_language_init(IL2CPPSymbol, GameLog, voiceMarker.fileSystemRepresentation, 1))
+        NSLog(@"[LunarTear] Voice language: the game's IL2CPP API is missing; no voice step for a new player");
     if (bunker_button_init(IL2CPPSymbol, GameLog, LTOpenBunker))
         NSLog(@"[LunarTear] Bunker button: the game's IL2CPP API is missing; no button in the top row");
     if (gFps && (gFlyingMom = flying_mom_init(IL2CPPSymbol, GameLog)))

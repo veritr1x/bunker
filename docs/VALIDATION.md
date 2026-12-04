@@ -1,5 +1,28 @@
 # Validation
 
+## Voice language for a new player — 2026-12-04
+
+- Host tests: the step's rules (android/tools/test_voice_language.py: asked once per device,
+  opened once when the name entry comes up, nothing applied while the screen sets itself up,
+  the choice applied as it is made, Cancel restoring it, giving up when the screen never
+  opens) and the Android and iOS wiring; they fail without the change. voice_language.c
+  compiles with the NDK (-Wall -Wextra, no warnings) and with MinGW for Windows.
+- Android 16 emulator (bunker_api36), global game, the library built from this branch put
+  over the installed one, a new player made by freeing the device's ID in a copy of the save:
+  - Tap to Start: the name entry came up and the voice screen opened over it at once, showing
+    only Language > Voice (English, Japanese) with Cancel and OK; the name entry did not show
+    through.
+  - Japanese, OK: saved and live voice 23, voices read from "ko" (the global game's Japanese
+    dub); the name entry came back; a name was registered and the prologue started.
+  - English, then Cancel: English applied (voices from "en"), then Japanese put back ("ko").
+  - English, OK, then another new player on the same device: no voice screen; the step hooks
+    nothing once the marker is there.
+- The voice was not listened to (the emulator recordings have no sound): it was checked
+  through the game's own voice folder.
+- Not checked: iOS (built from the same C; not run), the Japanese game (the step is off
+  there), a real device, and a controller on the voice screen.
+- The emulator's save, players and voice setting were put back afterwards.
+
 ## Second screen (Map, Battle and Bunker on a lower display) — 2026-12-02
 
 No two-screen device was used. Everything here was seen on an Android 16 emulator (a copy of

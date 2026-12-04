@@ -48,6 +48,9 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     "Everything" every mod but the challenges. Most of the Comfort set comes from the
     [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
 
+  - **Voice language** (in the game, not Pod Programs): a new player chooses English or
+    Japanese voices before entering a name, on the game's own Settings > Game screen cut down
+    to the voice choice. It applies at once, without a restart, and is asked once per device.
   - **Battle mods** (in the game, not Pod Programs): in Arena battles a **MODS** button beside
     fast-forward opens **BATTLE MODS**, the game's own dialog, with No death (your characters
     cannot be defeated), One hit (any hit defeats an opponent) and Zero cooldown (your skills
