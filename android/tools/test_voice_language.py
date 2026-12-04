@@ -51,6 +51,39 @@ def opened(saved=ENGLISH):
     return [(0, 0, 0, 0, saved, 0), (0, 1, 0, 0, saved, 0), (0, 0, 0, 0, saved, 0), (0, 0, 1, saved, saved, 0)]
 
 
+HOST = r"""
+#include <stdio.h>
+#include "voice_language.h"
+static void *none(const char *name) { (void)name; return NULL; }
+static void say(const char *line) { puts(line); }
+int main(int argc, char **argv) {
+    (void)argc;
+    printf("init %d\n", voice_language_init(none, say, argv[1], 0));
+    printf("prepare %d\n", voice_language_prepare());
+    voice_language_frame();
+    puts("frame done");
+    return 0;
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class DesktopHost(unittest.TestCase):
+    """A desktop player calls init, prepare and frame itself (start 0), as Windows' frame hook does."""
+
+    def test_a_device_asked_before_needs_nothing_of_the_game(self):
+        # Asked before: init loads none of the IL2CPP API, so prepare and frame must not use it.
+        with tempfile.TemporaryDirectory() as tmp:
+            main, exe, marker = Path(tmp) / "host.c", Path(tmp) / "host", Path(tmp) / "voice_language.asked"
+            main.write_text(HOST)
+            marker.write_text("")
+            subprocess.run(["cc", "-std=gnu11", "-I", str(CPP), "-o", str(exe), str(main), str(CPP / "voice_language.c"),
+                            str(SOURCE), "-lpthread"], check=True)
+            out = subprocess.run([str(exe), str(marker)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(out.stdout.splitlines(), ["init 0", "prepare 0", "frame done"])
+
+
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
 class VoiceStep(unittest.TestCase):
     def test_a_device_asked_before_is_not_asked_again(self):

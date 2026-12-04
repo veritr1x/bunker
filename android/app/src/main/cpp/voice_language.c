@@ -424,6 +424,7 @@ static void *install(void *unused) {
 }
 
 int voice_language_prepare(void) {
+    if (step.phase == VOICE_DONE) return 0;  // asked before: init loaded none of the API, and nothing is needed
     if (look_up()) {
         char line[200];
         snprintf(line, sizeof line, "Voice language: the game lacks %s; no voice step", missing ? missing : "something");
