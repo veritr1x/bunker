@@ -20,6 +20,7 @@ import (
 var forwardedPorts = []int{8003, 8080, 3000, 8090, 8091}
 
 type forwarder struct {
+	host      string // the computer, as the launcher named it
 	listeners []net.Listener
 	mu        sync.Mutex
 	conns     map[net.Conn]bool
@@ -45,7 +46,7 @@ func Forward(host string) string {
 	if forwarding != nil {
 		forwarding.close()
 	}
-	f := &forwarder{conns: map[net.Conn]bool{}}
+	f := &forwarder{host: host, conns: map[net.Conn]bool{}}
 	for _, port := range forwardedPorts {
 		l, e := listen(local(port))
 		if e != nil {
