@@ -90,7 +90,7 @@ func Validate(root string) error {
 			return fmt.Errorf("import master data (%s) before starting", MasterName)
 		}
 	}
-	for _, p := range []string{"assets/revisions/0/android/list.bin", "assets/revisions/0/list.bin"} {
+	for _, p := range []string{"assets/revisions/0/android/list.bin", "assets/revisions/0/list.bin", "assets/revisions/0/ios/list.bin"} {
 		if s, e := os.Stat(filepath.Join(root, p)); e == nil && s.Mode().IsRegular() && s.Size() > 0 {
 			return nil
 		}
@@ -242,11 +242,12 @@ func Start(dataRoot, assetRoot string) (err error) {
 	bunkertext.SetActive(filepath.Join(assetRoot, "translation", "active.json"))
 	// The game's Notices screen, from the notice pack the launcher copies in.
 	notices := service.NewNotices(service.NoticePackPath(assetRoot), gametime.NowMillis)
-	translator := translation.New(assetRoot, dataRoot, platform)
-	translator.UseNoticePack(notices.PackFile)         // the recreated banners (translation/banners.go)
 	mods.SetPath(filepath.Join(dataRoot, "mods.json")) // Pod Programs > Mods
-	translator.UseMotions(service.StoryMotions())      // Mods > World > Story characters
-	translator.Start()
+	// One translator, or one for each platform with -listen (platforms.go).
+	translator := startTranslators(assetRoot, dataRoot, platform, func(t *translation.Translator) {
+		t.UseNoticePack(notices.PackFile)    // the recreated banners (translation/banners.go)
+		t.UseMotions(service.StoryMotions()) // Mods > World > Story characters
+	})
 	links := service.NewOctoLinks(octoRoot, assetRoot, platform)
 	links.AlsoLink(translator.File)
 	go links.Sweep()

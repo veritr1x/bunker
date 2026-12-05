@@ -71,6 +71,22 @@ func New(assetRoot, dataRoot, platform string) *Translator {
 	}
 }
 
+// NewApart is New for iOS on a computer's server beside Android's
+// (mobile/platforms.go): the same pack, but its builds, banners, motions,
+// list cache and status are kept in <assetRoot>/translation/<platform>/ and
+// its served revision in <dataRoot>/translation-state-<platform>.json, so
+// neither translator removes or serves the other's.
+func NewApart(assetRoot, dataRoot, platform string) *Translator {
+	t := New(assetRoot, dataRoot, platform)
+	dir := filepath.Join(assetRoot, "translation", platform)
+	t.buildsDir = filepath.Join(dir, "build") // and list-cache.json beside it
+	t.bannersDir = filepath.Join(dir, "banners")
+	t.motionsDir = filepath.Join(dir, "motions")
+	t.statusPath = filepath.Join(dir, "status.json")
+	t.statePath = filepath.Join(dataRoot, "translation-state-"+platform+".json")
+	return t
+}
+
 type buildFunc func(assetsRevision string, list []Entry, listMD5 string, pack *Pack, dir string, rebuild Rebuilder) (*Manifest, error)
 
 // Start reads list.bin and the active pack. A pack whose build is not on disk
