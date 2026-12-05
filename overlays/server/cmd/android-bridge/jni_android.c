@@ -89,6 +89,12 @@ JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_start(JNIEnv *en
     (*env)->ReleaseStringUTFChars(env, assets, a);
     return result(env, error);
 }
+JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_forward(JNIEnv *env, jclass type, jstring host) {
+    const char *h = (*env)->GetStringUTFChars(env, host, NULL);
+    char *error = h ? LunarForward((char *)h) : NULL;
+    if (h) (*env)->ReleaseStringUTFChars(env, host, h);
+    return result(env, error);
+}
 JNIEXPORT void JNICALL Java_org_veritr1x_bunker_NativeBridge_stop(JNIEnv *env, jclass type) { LunarStop(); }
 JNIEXPORT void JNICALL Java_org_veritr1x_bunker_NativeBridge_requestTitle(JNIEnv *env, jclass type) { LunarRequestTitle(); }
 JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_status(JNIEnv *env, jclass type) { return result(env, LunarStatus()); }

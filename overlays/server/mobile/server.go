@@ -144,6 +144,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 	if active != nil {
 		return nil
 	}
+	if forwarding != nil {
+		return errors.New("this device plays on a server elsewhere (Forward); stop that first")
+	}
 	setStatus("starting", "")
 	log.Printf("Bunker %s", bunkerversion.Version)
 	s := &instance{}
@@ -342,7 +345,11 @@ var startedData, startedAssets string
 func Revive() string {
 	lifecycle.Lock()
 	running, data, assets := active != nil, startedData, startedAssets
+	host := forwardedHost()
 	lifecycle.Unlock()
+	if host != "" {
+		return Forward(host)
+	}
 	if !running {
 		return ""
 	}
@@ -358,9 +365,15 @@ func Revive() string {
 	return ""
 }
 
+// Stop stops the server, or ends Forward.
 func Stop() {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
+	if forwarding != nil {
+		forwarding.close()
+		forwarding = nil
+		log.Print("Stopped playing on the server elsewhere")
+	}
 	if active != nil {
 		setStatus("stopping", "")
 		s := active

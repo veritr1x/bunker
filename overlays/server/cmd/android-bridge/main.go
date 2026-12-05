@@ -34,6 +34,14 @@ func LunarPorts() *C.char { return C.CString(mobile.Ports()) }
 //export LunarSelfTest
 func LunarSelfTest() *C.char { return C.CString(mobile.SelfTest()) }
 
+// LunarForward plays on a computer's server (host) in place of LunarStart:
+// this device's game, assets, accounts, Pod Programs and Archive ports, each
+// plus the port offset, are piped to the same ports there. "" or the reason;
+// LunarStop ends it.
+//
+//export LunarForward
+func LunarForward(host *C.char) *C.char { return C.CString(mobile.Forward(C.GoString(host))) }
+
 //export LunarStop
 func LunarStop() { mobile.Stop() }
 
