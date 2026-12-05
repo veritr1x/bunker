@@ -10,7 +10,12 @@ package lunarbase
 //   - a character new to the player comes with its rank and Mythic Slab rows;
 //   - an owned costume changes only when the player ticked it ("raise"): it
 //     then takes the staged values, keeping its own uuid, with its
-//     character's rank and board;
+//     character's rank (never lowered), exalt and board;
+//   - a ticked costume of the deck the player does not own raises its
+//     character the same way, when they have it through another costume;
+//   - the stained glass named ("stained_glass") is given as the stage holds
+//     it (the characters raised or new to the player: what Deck Builder
+//     ranked them with);
 //   - only the selected deck slots are replaced.
 //
 // Everything is checked before anything changes, so a refused write leaves
@@ -59,7 +64,12 @@ type deckSlotSpec struct {
 type deckWriteSpec struct {
 	Slots      []deckSlotSpec  `json:"slots"`
 	Characters []*deckCharSpec `json:"characters"` // left, middle, right; null = empty
-	Raise      []int32         `json:"raise"`      // owned costume ids the player ticked
+	// Costume ids the player ticked: an owned costume (raised with its character), or a costume of the deck the player
+	// does not own whose character they have through another costume (the character is raised).
+	Raise []int32 `json:"raise"`
+	// Stained glass (important item ids) the stage holds, given as the stage holds them: those of the characters
+	// raised or new to the player (Deck Builder's model.glass_grants).
+	StainedGlass []int32 `json:"stained_glass"`
 }
 
 type deckWriteEnv struct {
@@ -225,9 +235,33 @@ func applyDeckWrite(u, stage *store.UserState, spec deckWriteSpec, env deckWrite
 	if len(u.Parts)+newParts > partsCap {
 		return fmt.Errorf("not enough room for memoirs: %d more would pass the limit of %d (you hold %d)", newParts, partsCap, len(u.Parts))
 	}
+	inDeck := map[int32]bool{} // the deck's costume ids
+	for _, c := range spec.Characters {
+		if c == nil {
+			continue
+		}
+		from := u
+		if c.Costume.Source == "stage" {
+			from = stage
+		}
+		id, _ := held(from, "costume", c.Costume.UUID)
+		inDeck[id] = true
+	}
+	characterOnly := map[int32]bool{} // ticked costumes the player does not own: their characters are raised
 	for _, id := range spec.Raise {
-		if _, ok := ownedCostume(u, id); !ok {
+		if _, ok := ownedCostume(u, id); ok {
+			continue
+		}
+		ch, known := env.characterOf[id]
+		_, has := u.Characters[ch]
+		if !inDeck[id] || !known || !has {
 			return fmt.Errorf("costume %d to raise is not owned", id)
+		}
+		characterOnly[id] = true
+	}
+	for _, id := range spec.StainedGlass {
+		if stage == nil || stage.ImportantItems[id] <= 0 {
+			return fmt.Errorf("stained glass %d is not in the stage", id)
 		}
 	}
 
@@ -251,7 +285,14 @@ func applyDeckWrite(u, stage *store.UserState, spec deckWriteSpec, env deckWrite
 		}
 	}
 	for _, id := range spec.Raise {
+		if characterOnly[id] { // the costume came from the stage above, raised and with its karma: only the character
+			copyCharacterRows(u, stage, env.characterOf[id], env, now)
+			continue
+		}
 		raiseCostume(u, stage, id, env, now)
+	}
+	for _, id := range spec.StainedGlass {
+		u.ImportantItems[id] = max(u.ImportantItems[id], stage.ImportantItems[id])
 	}
 	for _, slot := range spec.Slots {
 		writeDeck(u, slot, spec.Characters, uuids, now)
@@ -376,10 +417,10 @@ func copyCostumeRows(u, s *store.UserState, from, to string, now int64) {
 	}
 }
 
-// copyCharacterRows gives u the staged character's rank and Mythic Slab.
+// copyCharacterRows gives u the staged character's rank (never lowering u's), exalt and Mythic Slab.
 func copyCharacterRows(u, s *store.UserState, ch int32, env deckWriteEnv, now int64) {
 	if c, ok := s.Characters[ch]; ok {
-		if _, has := u.Characters[ch]; !has {
+		if mine, has := u.Characters[ch]; !has || mine.Level < c.Level {
 			c.LatestVersion = now
 			u.Characters[ch] = c
 		}

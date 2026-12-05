@@ -335,7 +335,8 @@ class Generator:
         return round(r, 4), round(m, 4)
 
     def rate(self, deck, criteria) -> float:
-        return self.outcome(deck, criteria)[0]
+        """The deck's win rate against the opponents its list was ranked against (the bake's for a baked list)."""
+        return self.outcome(deck, criteria, self.baked_opponents() if self.baked_applies(criteria) else None)[0]
 
     def evaluate(self, lineup, criteria) -> Result | None:
         expert = next((l for l in self.experts.lineups() if l.costumes == lineup), None)
@@ -470,8 +471,8 @@ class Generator:
 
     def _baked_result(self, rec, criteria, rank) -> Result:
         """A baked deck as a Result: its baked loadouts (a debris taken twice goes to the next: baked.deck_loadouts),
-        built with the player's own costumes raised (All maxed writes them so). Its win rate, margin and Force are the
-        bake's, which ranked it (a Force-list deck's win rate is simulated: that gear was never fought)."""
+        built with the player's own costumes and characters raised (All maxed writes them so). Ranked by the bake; its
+        win rate, margin and Force are this deck's, simulated against the bake's opponents."""
         from deckbuilder import baked as bk
         from deckbuilder.explain import short_reason
         which = self._baked.loadouts_for(criteria.sort)
@@ -498,15 +499,11 @@ class Generator:
             tags = [EFFECT_LABEL[e] for e in EFFECTS if e in eff][:3]
             _, actors, _ = power.actors_for(deck, self.tables)
             stats = [power.character_stats(a, self.tables) if a else None for a in actors]
-            if rec.attack_win or rec.attack_margin or rec.defense_win or rec.defense_margin:
-                # the numbers it was ranked by, so the list reads in order (the bake fought it fully raised; a save's
-                # own karma and ranks can move a written deck's results a little)
-                win, margin = (rec.defense_win, rec.defense_margin) if criteria.deck_for == "defense" else (rec.attack_win, rec.attack_margin)
-                force = rec.force
-            else:
-                # the Force list: its gear was never fought, so simulated against the bake's opponents
-                win, margin = self.outcome(deck, criteria, self.baked_opponents())
-                force = rec.force
+            # The deck as a write with every raise ticked makes it, against the bake's opponents: what the detail's
+            # summary shows. The bake ranked it as the stage holds it, where every costume is owned and fully raised and
+            # so adds its level bonus to its character: these can be a little below the bake's own numbers.
+            win, margin = self.outcome(deck, criteria, self.baked_opponents())
+            force = power.deck_power(deck, self.tables).total
             self._baked_results[k] = Result(
                 rank=0, lineup=rec.lineup, name=" · ".join(self.tables.character_name(c) for c in rec.lineup),
                 expert=any(l.costumes == rec.lineup for l in self.experts.lineups()), deck=deck, strategy=strategies[0],

@@ -183,14 +183,19 @@ class StageDeckTest(unittest.TestCase):
         raises = model.raises_needed([staged], base, self.stage, model.Inventory(base, tables()))
         self.assertIn((LOW, "level", 61, 100), [(r.costume_id, r.field, r.current, r.target) for r in raises])
 
-    def test_raise_gives_the_slab_and_keeps_the_players_rank(self):
+    def test_raise_gives_the_slab_and_the_rank_never_lower(self):
+        """Raising a costume gives its character the staged Mythic Slab and rank (as All maxed ranks it), but a rank
+        above the stage's stays the player's (as the write does)."""
         base = model.Save(snapshot_con(IPAD), 1)
         cid = tables().idx("Costume", "CostumeId")[LOW]["CharacterId"]
-        base.db.execute("update user_characters set level=4 where character_id=?", (cid,))   # above the stage's rank 1
-        raised = model.compose(base, self.stage, [self.low_spec(base)], 2, 9, tables(), raises=[LOW])
         rank = lambda s: s.one("select level from user_characters where user_id=? and character_id=?", cid)["level"]
-        self.assertEqual(rank(raised.save), rank(base))           # as the write does: the rank stays the player's
+        base.db.execute("update user_characters set level=4 where character_id=?", (cid,))   # below the stage's
+        raised = model.compose(base, self.stage, [self.low_spec(base)], 2, 9, tables(), raises=[LOW])
+        self.assertEqual(rank(raised.save), rank(self.stage))
         self.assertEqual(self.slab(raised.save, cid), self.slab(self.stage, cid))
+        base.db.execute("update user_characters set level=? where character_id=?", (rank(self.stage) + 1, cid))
+        raised = model.compose(base, self.stage, [self.low_spec(base)], 2, 9, tables(), raises=[LOW])
+        self.assertEqual(rank(raised.save), rank(self.stage) + 1)
 
     def test_raise_all_raises_every_owned_costume_of_the_deck(self):
         """All maxed: the player's own costumes and characters count fully raised (and are raised on write)."""

@@ -17,6 +17,7 @@ from deckbuilder import generate, model  # noqa: E402
 
 IPAD = "129f58f58f43"          # 20 costumes, quest deck 1/1 (34010, 34012, 34011)
 UNSTAGED = 10100               # Sickly Exile Rion: in no pool or expert lineup
+RION = 33029                   # Oathbound Exile Rion: not this player's, but Rion is (rank 1), through three other costumes
 
 
 def save_file(path: Path):
@@ -166,6 +167,94 @@ class SessionTest(unittest.TestCase):
         self.assertEqual([c.total for c in r.characters].count(0), 1)
         quest = model.Deck(s.base, 1, 1)
         self.assertIn("missing", model.deck_summary(quest, s.tables))
+
+    def full_save(self):
+        """The fixture's rows in a save with the server's whole schema (bunker-edit new-stage), so deck_write can load it."""
+        import subprocess
+        from deckbuilder_testlib import _edit_tool
+        self.save.unlink()
+        subprocess.run([str(_edit_tool()), "new-stage", str(self.save)], check=True, capture_output=True)
+        con = sqlite3.connect(self.save)
+        for name, t in json.loads((FIX / "saves" / f"{IPAD}.json").read_text()).items():
+            cols = {r[1] for r in con.execute(f"pragma table_info({name})")}
+            if not cols:
+                continue
+            con.execute(f"delete from {name} where user_id=1")
+            for row in t["rows"]:
+                row = {k: v for k, v in row.items() if k in cols}
+                con.execute(f"insert or replace into {name} ({','.join(row)}) values ({','.join('?' * len(row))})", tuple(row.values()))
+        con.commit()
+        con.close()
+
+    def write_with_bunker_edit(self, payload):
+        """deck_write on the save, as the Android bridge runs it (the stage beside it)."""
+        if payload.get("action") != "deck_write":
+            return self.shim(payload)
+        import subprocess
+        from deckbuilder_testlib import _edit_tool
+        body = dict(payload, db_path=str(self.save), stage_path=str(Path(self.save).parent / "deckbuilder" / "stage.db"),
+                    master_data_path=str(MASTER_BIN))
+        out = subprocess.run([str(_edit_tool())], input=json.dumps(body), capture_output=True, text=True)
+        result = json.loads(out.stdout.strip().splitlines()[-1])
+        if not result.get("ok"):
+            raise db.DeckBuilderError(result.get("error"))
+        return result
+
+    def test_all_maxed_writes_the_deck_it_ranks(self):
+        """All maxed ranks a deck with the player's characters raised. This player has Rion (rank 1, no Mythic Slab)
+        through other costumes but not Oathbound Exile Rion: her deck's raise list offers Rion's rank and slab (ticked
+        under All maxed), and with everything ticked the write summary's Force and win rate are the card's. Writing it
+        makes that deck in the save. Before, the write kept Rion as she was and the summary read below the card."""
+        from deckbuilder import power
+        self.full_save()
+        db.prepare(1)
+        s = db.session(1)
+        r = s.page(db.criteria_from(s, {"mode": "best", "include": str(RION)}), 0, 1).items[0]
+        card = db.card(s, r)
+        raises = s.detail(r)["raises"]
+        rion = {x["field"]: (x["current"], x["target"]) for x in raises if x["costume_id"] == RION}
+        self.assertEqual(rion.get("rank"), (1, 10), raises)
+        self.assertIn("mythic_slab", rion)
+        self.assertEqual([x["name"] for x in raises if x["costume_id"] == RION][0], "Rion")
+        ticked = sorted({x["costume_id"] for x in raises})
+        self.assertEqual(s.rescore(r, ticked), {"force": card["force"], "win_pct": card["win_pct"]})
+        self.assertLess(s.rescore(r, [])["force"], card["force"])        # as they are
+        # the write applies what the summary previewed
+        self.shim = db._shim
+        with mock.patch.object(db, "_shim", self.write_with_bunker_edit), mock.patch.object(db, "_backup", lambda: None), \
+             mock.patch.object(db, "refresh_arena", lambda user_id: None):
+            out = db.write({"user": 1, "key": db.result_key(r), "slots": [{"deck_type": 2, "number": 5}], "raise": ticked})
+        self.assertIsInstance(out, dict, getattr(out, "body", out))
+        save = model.Save(model.snapshot(self.save), 1)
+        self.assertEqual(power.deck_power(model.Deck(save, 2, 5), s.tables).total, card["force"])
+        rion = s.tables.idx("Costume", "CostumeId")[RION]["CharacterId"]
+        self.assertEqual(save.one("select level from user_characters where user_id=? and character_id=?", rion)["level"], 10)
+
+    def test_a_subjugation_loadout_raises_the_characters_it_ranks(self):
+        """A Subjugation loadout's decks are ranked as All maxed builds them (deckbuilder.subjugation: equip, Force of
+        each deck): Rion's character is offered to raise, and with everything ticked each deck's Force as written is
+        the ranked one."""
+        from types import SimpleNamespace
+        from deckbuilder import equip, power
+        db.prepare(1)
+        s = db.session(1)
+        decks = []
+        for phase, lineup in enumerate(((RION,), (35036,), (34010,)), 1):
+            eq = equip.equip(lineup, equip.Mode("best"), s.base, s.stage, s.tables, s.experts, deck_type=5, deck_number=100 + phase)
+            decks.append(SimpleNamespace(lineup=lineup, phase=phase, equipped=eq, force=power.deck_power(eq.deck, s.tables).total))
+        lo = SimpleNamespace(decks=decks)
+        ticked = sorted(s.loadout_raisable(lo))
+        self.assertIn(RION, ticked)
+        self.assertEqual(s.loadout_force(lo, ticked), [d.force for d in decks])
+        self.assertLess(s.loadout_force(lo, [])[0], decks[0].force)
+
+    def test_what_i_own_summary_is_the_card(self):
+        """What I own ranks the decks as the player has them: nothing ticked, the write summary is the card."""
+        db.prepare(1)
+        s = db.session(1)
+        for r in s.page(db.criteria_from(s, {"mode": "owned"}), 0, 2).items:
+            card = db.card(s, r)
+            self.assertEqual(s.rescore(r, []), {"force": card["force"], "win_pct": card["win_pct"]})
 
 
 if __name__ == "__main__":

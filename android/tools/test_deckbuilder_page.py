@@ -66,6 +66,9 @@ class FakeSession:
     def raisable(self, r):
         return {35036}
 
+    def glass(self, specs, raises):
+        return [220001] if 35036 in raises else []
+
     def opponents(self):
         return [{"id": 9000001, "name": "Operator 6O", "points": 5140, "costumes": [31032, 35036, 33029]}]
 
@@ -304,6 +307,8 @@ class PageTest(unittest.TestCase):
         html = self.c.get("/decks", params={"user": 1}).text
         self.assertIn('if (state.mode === "best") document.querySelectorAll("#w-raise input").forEach(b => (b.checked = true));', html)
         self.assertIn('"mythic_slab": "Mythic Slab"', html)   # the catalogue's words, in TXT.field
+        # a character the player has through another costume is raised too: its rank, exalts and stained glass
+        self.assertIn('"rank": "rank", "exalt": "exalts",\n          "stained_glass": "stained glass"}', html)
 
     def test_subjugation_is_a_mode_with_a_boss_and_difficulty(self):
         html = self.c.get("/decks", params={"user": 1}).text
@@ -400,6 +405,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(payload["action"], "deck_write")
         self.assertEqual(payload["deck"]["slots"], [{"deck_type": 2, "number": 2, "power": 413318}])
         self.assertEqual(payload["deck"]["raise"], [35036])
+        self.assertEqual(payload["deck"]["stained_glass"], [220001])     # the raised characters' (model.glass_grants)
         first = payload["deck"]["characters"][0]
         self.assertEqual(first["costume"], {"uuid": "c1", "source": "stage"})
         self.assertEqual(first["subs"], [{"uuid": "w2", "source": "save"}])

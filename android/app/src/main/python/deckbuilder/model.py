@@ -295,15 +295,17 @@ def character_board_ids(tables, character_id) -> list[int]:
 
 
 def _copy_character(dst, src: Save, character_id, uid, tables):
-    """The character's Mythic Slab and exalt rows from src, replacing dst's; its rank only when dst has
-    none (as deck_write: the player's rank stays)."""
+    """The character's Mythic Slab and exalt rows from src, replacing dst's; its rank from src unless dst's is
+    higher (as deck_write: a rank is never lowered)."""
     present = lambda t: dst.execute("select 1 from sqlite_master where name=?", (t,)).fetchone() and src.has(t)
     for t in CHARACTER_TABLES:
         if t == "user_character_boards" or not present(t):
             continue
-        if t == "user_characters" and dst.execute("select 1 from user_characters where user_id=? and character_id=?",
-                                                  (uid, character_id)).fetchone():
-            continue
+        if t == "user_characters":
+            mine = dst.execute("select level from user_characters where user_id=? and character_id=?", (uid, character_id)).fetchone()
+            theirs = src.one("select level from user_characters where user_id=? and character_id=?", character_id)
+            if mine and (not theirs or mine[0] >= theirs["level"]):
+                continue
         dst.execute(f"delete from {t} where user_id=? and character_id=?", (uid, character_id))
         rows = src.q(f"select * from {t} where user_id=? and character_id=?", character_id)
         for r in rows:
@@ -355,8 +357,8 @@ def compose(base: Save, stage: Save | None, specs: list, deck_type: int, deck_nu
         mine = base.pick(ref.kind, **{KINDS[ref.kind][2]: src["stage"].piece_id(ref.kind, ref.uuid)})
         return PieceRef(ref.kind, mine, "save") if mine else ref
     specs = [s._replace(costume=as_owned(s.costume), debris=as_owned(s.debris)) if s else None for s in specs]
-    if raise_all:
-        raises = sorted(set(raises) | set(owned_costumes(specs, base)))
+    if raise_all:       # exactly what the raise list offers, so a write with everything ticked is this deck
+        raises = sorted(set(raises) | set(raisable(specs, base, stage, tables)))
     for spec in specs:
         if spec is None:
             continue
@@ -367,16 +369,23 @@ def compose(base: Save, stage: Save | None, specs: list, deck_type: int, deck_nu
                     cid = _character_id(src["stage"], ref.uuid, tables)
                     if cid and not con.execute("select 1 from user_characters where user_id=? and character_id=?", (uid, cid)).fetchone():
                         _copy_character(con, src["stage"], cid, uid, tables)    # a character new to the player comes fully raised
-    if raises and stage is not None:
+    if raises and stage is not None and stage is not base:
+        deck = set(deck_costumes(specs, base, stage))
         for costume_id in raises:
             mine = base.pick("costume", costume_id=costume_id)
             theirs = stage.pick("costume", costume_id=costume_id)
-            if not mine or not theirs:
+            if not theirs:
                 continue
-            _copy_piece(con, stage, PieceRef("costume", theirs, "stage"), uid, new_uuid=mine)
             cid = _character_id(stage, theirs, tables)
-            if cid:
+            if mine:
+                _copy_piece(con, stage, PieceRef("costume", theirs, "stage"), uid, new_uuid=mine)
+            elif costume_id not in deck or not has_character(base, cid):
+                continue
+            if cid:     # an owned costume's character, or one the player has through another costume
                 _copy_character(con, stage, cid, uid, tables)
+    for item_id, count in glass_grants(specs, base, stage, tables, raises):
+        con.execute("delete from user_important_items where user_id=? and important_item_id=?", (uid, item_id))
+        _insert(con, "user_important_items", [{"user_id": uid, "important_item_id": item_id, "count": count}])
     for spec in specs:
         if spec is not None and spec.karma and spec.costume and spec.costume.source == "stage":
             for slot, odds in spec.karma.items():
@@ -454,6 +463,12 @@ class Inventory:
                            " where d.user_id=? and c.costume_id=? order by 1, 2", costume_id)
         return [(r["deck_type"], r["user_deck_number"]) for r in rows]
 
+    def decks_using_character(self, character_id) -> list:
+        """(deck_type, number) of the player's decks with this character in them, in any costume."""
+        mine = [r["costume_id"] for r in self.save.q("select distinct costume_id from user_costumes where user_id=?")]
+        costumes = self.tables.idx("Costume", "CostumeId")
+        return sorted({d for c in mine if (costumes.get(c) or {}).get("CharacterId") == character_id for d in self.decks_using(c)})
+
 
 def owned_costumes(specs, base: Save) -> list[int]:
     """Costume ids of the deck that are the player's own (a staged one they own counts as theirs)."""
@@ -475,35 +490,145 @@ def _slab(save: Save, character_id) -> int:
                     character_id)["n"]
 
 
-def raises_needed(specs, base: Save, stage: Save, inventory: Inventory) -> list:
-    """What raising each owned costume of the deck to max would change: one item
-    per field below the staged (fully raised) value."""
+def has_character(save: Save, character_id) -> bool:
+    """Whether the save has this character (through any costume)."""
+    return bool(character_id) and save.one("select 1 x from user_characters where user_id=? and character_id=?",
+                                           character_id) is not None
+
+
+def deck_costumes(specs, base: Save, stage: Save | None) -> list[int]:
+    """The deck's costume ids, left to right."""
     out = []
     for spec in specs:
         if spec is None or spec.costume is None:
             continue
+        src = stage if spec.costume.source == "stage" and stage is not None else base
+        cid = src.piece_id("costume", spec.costume.uuid)
+        if cid is not None:
+            out.append(cid)
+    return out
+
+
+def _rank(save: Save, character_id) -> int:
+    r = save.one("select level from user_characters where user_id=? and character_id=?", character_id)
+    return r["level"] if r else 0
+
+
+def _exalt(save: Save, character_id) -> int:
+    if not save.has("user_character_rebirths"):
+        return 0
+    r = save.one("select rebirth_count from user_character_rebirths where user_id=? and character_id=?", character_id)
+    return r["rebirth_count"] if r else 0
+
+
+STAINED_GLASS = 5       # ImportantItemType; the stage's characters hold every one (deckbuilder.stage)
+_GLASS: dict = {}
+
+
+def stained_glass_ids(tables, costume_id) -> frozenset:
+    """The stained glass (important item ids) that give this costume's character stats: those for the character or
+    for the costume's weapon type (power.stained_glass_status)."""
+    key = (id(tables), costume_id)
+    if key not in _GLASS:
+        c = tables.idx("Costume", "CostumeId").get(costume_id) or {}
+        ch, skillful = c.get("CharacterId"), c.get("SkillfulWeaponType")
+        glass = tables.idx("StainedGlass", "StainedGlassId")
+        targets = tables.grp("StainedGlassStatusUpTargetGroup", "StainedGlassStatusUpTargetGroupId")
+        out = set()
+        for it in tables.T("ImportantItem"):
+            g = glass.get(it["ExternalReferenceId"]) if it["ImportantItemType"] == STAINED_GLASS else None
+            if g and any((t["StatusUpTargetType"] == 1 and t["TargetValue"] == ch) or (t["StatusUpTargetType"] == 2 and t["TargetValue"] == skillful)
+                         for t in targets.get(g["StainedGlassStatusUpTargetGroupId"], [])):
+                out.add(it["ImportantItemId"])
+        _GLASS[key] = frozenset(out)
+    return _GLASS[key]
+
+
+def _glass(save: Save, ids) -> dict:
+    """{important item id: count} of these the save holds."""
+    if not ids or not save.has("user_important_items"):
+        return {}
+    return {r["important_item_id"]: r["count"] for r in save.q("select important_item_id, count from user_important_items where user_id=? and count>0")
+            if r["important_item_id"] in ids}
+
+
+def _raise_items(specs, base: Save, stage: Save | None, tables):
+    """(costume id, field, current, target) for each thing a write can raise, keyed by the deck's costume id: an owned
+    costume to the staged one, with its character; a character the player has through another costume to the staged
+    character (rank, exalt, Mythic Slab, stained glass). All maxed counts them all raised."""
+    if stage is None or stage is base:
+        return
+    costumes = tables.idx("Costume", "CostumeId") if tables is not None else {}
+    for spec in specs:
+        if spec is None or spec.costume is None:
+            continue
         uuid = spec.costume.uuid
+        costume_id = (stage if spec.costume.source == "stage" else base).piece_id("costume", uuid)
         if spec.costume.source == "stage":       # a staged costume the player owns is written as theirs (deck_write)
-            uuid = base.pick("costume", costume_id=stage.piece_id("costume", spec.costume.uuid)) if stage is not base else None
-            if not uuid:
-                continue
-        mine = base.one("select * from user_costumes where user_id=? and user_costume_uuid=?", uuid)
-        theirs = stage.one("select * from user_costumes where user_id=? and costume_id=?", mine["costume_id"]) if mine else None
+            uuid = base.pick("costume", costume_id=costume_id)
+        theirs = stage.one("select * from user_costumes where user_id=? and costume_id=?", costume_id)
         if not theirs:
             continue
-        used = inventory.decks_using(mine["costume_id"])
-        for f in COSTUME_RAISE_FIELDS:
-            if f in mine and f in theirs and mine[f] < theirs[f]:
-                out.append(RaiseItem(mine["costume_id"], f, mine[f], theirs[f], used))
-        mk = lambda s, u: sum(1 for r in s.q("select odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=?", u) if r["odds_number"])
-        a, b = mk(base, mine["user_costume_uuid"]), mk(stage, theirs["user_costume_uuid"])
-        if a < b:
-            out.append(RaiseItem(mine["costume_id"], "karma", a, b, used))
-        ch = inventory.tables and inventory.tables.idx("Costume", "CostumeId").get(mine["costume_id"], {}).get("CharacterId")
-        if ch:
-            a, b = _slab(base, ch), _slab(stage, ch)
+        ch = (costumes.get(costume_id) or {}).get("CharacterId")
+        if uuid:
+            mine = base.one("select * from user_costumes where user_id=? and user_costume_uuid=?", uuid)
+            for f in COSTUME_RAISE_FIELDS:
+                if f in mine and f in theirs and mine[f] < theirs[f]:
+                    yield costume_id, f, mine[f], theirs[f]
+            mk = lambda s, u: sum(1 for r in s.q("select odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=?", u) if r["odds_number"])
+            a, b = mk(base, mine["user_costume_uuid"]), mk(stage, theirs["user_costume_uuid"])
             if a < b:
-                out.append(RaiseItem(mine["costume_id"], "mythic_slab", a, b, used))
+                yield costume_id, "karma", a, b
+        elif not has_character(base, ch):
+            continue            # a character new to the player comes fully raised
+        if not ch:
+            continue
+        for f, read in (("rank", _rank), ("exalt", _exalt), ("mythic_slab", _slab)):
+            a, b = read(base, ch), read(stage, ch)
+            if a < b:
+                yield costume_id, f, a, b
+        ids = stained_glass_ids(tables, costume_id)
+        a, b = len(_glass(base, ids)), len(_glass(stage, ids))
+        if a < b:
+            yield costume_id, "stained_glass", a, b
+
+
+def raisable(specs, base: Save, stage: Save | None, tables) -> list[int]:
+    """The deck's costume ids a write can raise (those raises_needed lists)."""
+    return list(dict.fromkeys(x[0] for x in _raise_items(specs, base, stage, tables)))
+
+
+def glass_grants(specs, base: Save, stage: Save | None, tables, raises) -> list[tuple[int, int]]:
+    """(important item id, count): the stained glass a write gives, as the stage holds it, for each character it raises
+    (raises: ticked costume ids) and each character new to the player (it comes fully raised)."""
+    if stage is None or stage is base:
+        return []
+    raises, costumes = set(raises), tables.idx("Costume", "CostumeId")
+    out = {}
+    for spec in specs:
+        if spec is None or spec.costume is None:
+            continue
+        costume_id = (stage if spec.costume.source == "stage" else base).piece_id("costume", spec.costume.uuid)
+        ch = (costumes.get(costume_id) or {}).get("CharacterId")
+        if not ch or not (costume_id in raises or not has_character(base, ch)):
+            continue
+        ids = stained_glass_ids(tables, costume_id)
+        mine = _glass(base, ids)
+        out.update({k: v for k, v in _glass(stage, ids).items() if k not in mine})
+    return sorted(out.items())
+
+
+def raises_needed(specs, base: Save, stage: Save, inventory: Inventory) -> list:
+    """What raising each owned costume of the deck, and each character the player has, to max would change: one item
+    per field below the staged (fully raised) value."""
+    out, used = [], {}
+    for costume_id, f, a, b in _raise_items(specs, base, stage, inventory.tables):
+        if costume_id not in used:
+            if base.pick("costume", costume_id=costume_id) or inventory.tables is None:
+                used[costume_id] = inventory.decks_using(costume_id)
+            else:           # the character's: every deck with it, in any costume
+                used[costume_id] = inventory.decks_using_character(inventory.tables.idx("Costume", "CostumeId")[costume_id]["CharacterId"])
+        out.append(RaiseItem(costume_id, f, a, b, used[costume_id]))
     return out
 
 

@@ -150,9 +150,16 @@ class Session:
         from deckbuilder import model
         inv = model.Inventory(self.base, self.tables)
         labels = {(s.deck_type, s.number): s.label for s in model.slots(self.base, self.tables)}
-        return [{"costume_id": x.costume_id, "name": self.tables.costume_name(x.costume_id), "field": x.field, "current": x.current,
+        # an owned costume by its name; a character the player has through another costume by the character's
+        name = lambda c: self.tables.costume_name(c) if self.base.pick("costume", costume_id=c) else self.tables.character_name(c)
+        return [{"costume_id": x.costume_id, "name": name(x.costume_id), "field": x.field, "current": x.current,
                  "target": x.target, "used_in": [labels.get(u) or bunker_text.t("pods.decks.deck_n", n=u[1]) for u in x.used_in]}
                 for x in model.raises_needed(specs, self.base, self.stage, inv)]
+
+    def glass(self, specs, raises):
+        """The stained glass a write of these characters gives (model.glass_grants), by important item id."""
+        from deckbuilder import model
+        return [item for item, _ in model.glass_grants(specs, self.base, self.stage, self.tables, raises)]
 
     def characters(self, deck, equipped, elements, lines):
         """Each character of a deck with its pieces, as the deck view lists them."""
@@ -842,7 +849,8 @@ def write(payload: dict = Body(...)):
     raises = sorted(set(raises))
     force = s.force(r, raises)
     deck = {"slots": [{"deck_type": t, "number": n, "power": force} for t, n in targets],
-            "characters": [_spec_json(x) for x in r.equipped.specs], "raise": raises}
+            "characters": [_spec_json(x) for x in r.equipped.specs], "raise": raises,
+            "stained_glass": s.glass(r.equipped.specs, raises)}
     try:
         _backup()
         _shim({"action": "deck_write", "user_id": user_id, "deck": deck})
@@ -868,8 +876,10 @@ def _write_loadout(s, user_id, lo, raises):
     try:
         _backup()
         for d, force in zip(lo.decks, forces):
+            mine = [c for c in raises if c in d.lineup]
             deck = {"slots": [{"deck_type": SUBJUGATION, "number": 100 + d.phase, "power": force}],
-                    "characters": [_spec_json(x) for x in d.equipped.specs], "raise": [c for c in raises if c in d.lineup]}
+                    "characters": [_spec_json(x) for x in d.equipped.specs], "raise": mine,
+                    "stained_glass": s.glass(d.equipped.specs, mine)}
             _shim({"action": "deck_write", "user_id": user_id, "deck": deck})
     except (DeckBuilderError, ValueError, FileNotFoundError) as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)

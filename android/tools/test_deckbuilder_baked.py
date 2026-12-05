@@ -137,12 +137,17 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual([r.rank for r in page.items], [1, 2, 3, 4])
         self.assertEqual(page.total, len(self.rows))
         r = page.items[0]
-        # the baked numbers, which ranked it: the list reads in order
-        self.assertEqual((r.win_rate, r.margin, r.force), (self.rows[0].attack_win, self.rows[0].attack_margin, self.rows[0].force))
+        # ranked by the bake, but its numbers are the deck's as a write makes it, against the bake's opponents: what
+        # the deck's write summary shows with everything ticked
+        from deckbuilder import power
+        self.assertEqual((r.win_rate, r.margin), self.gen.outcome(r.deck, self.criteria(), self.gen.baked_opponents()))
+        self.assertEqual(r.force, power.deck_power(r.deck, tables()).total)
+        self.assertEqual(r.win_rate, self.gen.rate(r.deck, self.criteria()))
         d = self.gen.page(self.criteria(deck_for="defense"), 0, 2)
         top = sorted(self.rows, key=lambda r: -r.defense_win)[:2]
         self.assertEqual([r.lineup for r in d.items], [r.lineup for r in top])
-        self.assertEqual([(r.win_rate, r.margin) for r in d.items], [(r.defense_win, r.defense_margin) for r in top])
+        self.assertEqual([(r.win_rate, r.margin) for r in d.items],
+                         [self.gen.outcome(r.deck, self.criteria(deck_for="defense"), self.gen.baked_opponents()) for r in d.items])
 
     def test_filters_and_force_sort(self):
         page = self.gen.page(self.criteria(exclude=frozenset({35036})), 0, 50)

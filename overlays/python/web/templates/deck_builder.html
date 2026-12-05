@@ -319,7 +319,9 @@ const TXT = {
   forceN: {{ t("pods.decks.force_n", n="{n}")|tojson }}, override: {{ t("pods.decks.data_override")|tojson }},
   field: {"level": {{ t("pods.decks.field.level")|tojson }}, "limit_break_count": {{ t("pods.decks.field.limit_breaks")|tojson }},
           "awaken_count": {{ t("pods.decks.field.awakening")|tojson }}, "costume_lottery_effect_unlocked_slot_count": {{ t("pods.decks.field.karma_slots")|tojson }},
-          "karma": {{ t("pods.decks.field.karma")|tojson }}, "mythic_slab": {{ t("pods.decks.field.mythic_slab")|tojson }}},
+          "karma": {{ t("pods.decks.field.karma")|tojson }}, "mythic_slab": {{ t("pods.decks.field.mythic_slab")|tojson }},
+          "rank": {{ t("pods.decks.field.rank")|tojson }}, "exalt": {{ t("pods.decks.field.exalts")|tojson }},
+          "stained_glass": {{ t("pods.decks.field.stained_glass")|tojson }}},
   slabFilled: {{ t("pods.decks.mythic_slab_filled")|tojson }}, alsoUsed: {{ t("pods.decks.also_used", decks="{decks}")|tojson }},
   subjugation: {{ t("pods.decks.subjugation")|tojson }}, difficulty: {{ t("pods.decks.difficulty_n", n="{n}")|tojson }},
   damageLabel: {{ t("pods.decks.damage")|tojson }}, knockdowns: {{ t("pods.decks.knockdowns")|tojson }}, decks: {{ t("pods.decks.decks")|tojson }},
@@ -562,7 +564,7 @@ async function openDetail(key, el) {
   raiseBoxes(d);
   rescore();
 }
-// The owned costumes a write can raise; All maxed ticks them all.
+// The owned costumes, and characters owned through other costumes, a write can raise; All maxed ticks them all.
 function raiseBoxes(d) {
   const FIELD = TXT.field;
   const byCostume = {};

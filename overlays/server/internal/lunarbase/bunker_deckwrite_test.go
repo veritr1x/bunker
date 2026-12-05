@@ -270,3 +270,74 @@ func TestDeckWriteKarmaOverride(t *testing.T) {
 		t.Fatal("the stage's karma changed")
 	}
 }
+
+// All maxed ranks a deck with its characters raised: a ticked costume of the deck the player does not own raises its
+// character when they have it through another costume (rank never lowered, exalt, board), the costume keeps its own
+// karma, and the stained glass named comes as the stage holds it. Refused for a character they do not have and for
+// stained glass the stage lacks.
+func TestDeckWriteRaisesACharacterOwnedThroughAnotherCostume(t *testing.T) {
+	u, s := deckWriteStates()
+	s.Costumes["s-101"] = store.CostumeState{UserCostumeUuid: "s-101", CostumeId: 101, Level: 100, AwakenCount: 5}
+	s.Characters[10] = store.CharacterState{CharacterId: 10, Level: 10}
+	s.CharacterBoards[1001] = store.CharacterBoardState{CharacterBoardId: 1001, PanelReleaseBit1: 255}
+	s.ImportantItems[220001] = 1
+	if u.CostumeLotteryEffects == nil {
+		u.CostumeLotteryEffects = map[store.CostumeLotteryEffectKey]store.CostumeLotteryEffectState{}
+	}
+	env := deckWriteEnv{characterOf: map[int32]int32{100: 10, 101: 10, 200: 20, 300: 30}, boardsOf: map[int32][]int32{10: {1001}}}
+	spec := writeSpec(t, `{"slots":[{"deck_type":2,"number":2,"power":1}],
+	 "characters":[{"costume":{"uuid":"s-101","source":"stage"},"karma":{"1":5}}],"raise":[101],"stained_glass":[220001]}`)
+	if err := applyDeckWrite(u, s, spec, env, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if u.Characters[10].Level != 10 || u.CharacterRebirths[10].RebirthCount != 5 || u.CharacterBoards[1001].PanelReleaseBit1 != 255 {
+		t.Fatalf("character not raised: %+v %+v", u.Characters[10], u.CharacterRebirths[10])
+	}
+	if u.ImportantItems[220001] != 1 {
+		t.Fatal("the stained glass was not given")
+	}
+	if u.Costumes["c-own"].Level != 50 {
+		t.Fatal("the player's other costume of the character changed")
+	}
+	for k, c := range u.Costumes {
+		if c.CostumeId == 101 && u.CostumeLotteryEffects[store.CostumeLotteryEffectKey{UserCostumeUuid: k, SlotNumber: 1}].OddsNumber != 5 {
+			t.Fatal("the deck's costume lost its own karma")
+		}
+	}
+
+	u, s = deckWriteStates()
+	s.Characters[10] = store.CharacterState{CharacterId: 10, Level: 10}
+	u.Characters[10] = store.CharacterState{CharacterId: 10, Level: 4}
+	if err := applyDeckWrite(u, s, writeSpec(t, `{"slots":[{"deck_type":2,"number":2}],
+	 "characters":[{"costume":{"uuid":"c-own","source":"save"}}],"raise":[100]}`), env, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if u.Characters[10].Level != 10 {
+		t.Fatalf("a ticked costume's character kept rank %d", u.Characters[10].Level)
+	}
+	u, s = deckWriteStates()
+	u.Characters[10] = store.CharacterState{CharacterId: 10, Level: 12} // above the stage's: never lowered
+	if err := applyDeckWrite(u, s, writeSpec(t, `{"slots":[{"deck_type":2,"number":2}],
+	 "characters":[{"costume":{"uuid":"c-own","source":"save"}}],"raise":[100]}`), env, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if u.Characters[10].Level != 12 {
+		t.Fatalf("rank lowered to %d", u.Characters[10].Level)
+	}
+
+	for _, raw := range []string{
+		`{"slots":[{"deck_type":2,"number":2}],"characters":[{"costume":{"uuid":"s-200","source":"stage"}}],"raise":[200]}`,
+		`{"slots":[{"deck_type":2,"number":2}],"characters":[{"costume":{"uuid":"c-own","source":"save"}}],"raise":[101]}`,
+		`{"slots":[{"deck_type":2,"number":2}],"characters":[{"costume":{"uuid":"c-own","source":"save"}}],"stained_glass":[220002]}`,
+	} {
+		u, s = deckWriteStates()
+		s.Costumes["s-101"] = store.CostumeState{UserCostumeUuid: "s-101", CostumeId: 101, Level: 100}
+		before, _ := json.Marshal(u)
+		if err := applyDeckWrite(u, s, writeSpec(t, raw), env, 1000); err == nil {
+			t.Fatalf("%s: written", raw)
+		}
+		if after, _ := json.Marshal(u); string(after) != string(before) {
+			t.Fatal("a refused write changed the save")
+		}
+	}
+}
