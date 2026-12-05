@@ -19,15 +19,19 @@ import (
 // and the pack beside the game files; each device writes them where its game
 // and launcher read them (Sync). The routes only read files at fixed names.
 //
-//	GET /bunker/settings/android|ios  {"display": display.conf's text or null, "controller": controller.conf's
-//	                                  or null (null: the game's own defaults), "clientDays": the generation,
-//	                                  "text": the pack's SHA-256 in hex, "" when none is applied}
+//	GET /bunker/settings/<platform>   android, ios, or windows and linux (reincomp's players):
+//	                                  {"platform": the one asked for, "display": display.conf's text or null,
+//	                                  "controller": controller.conf's or null (null: the game's own defaults),
+//	                                  "clientDays": the generation, "text": the pack's SHA-256 in hex, "" when
+//	                                  none is applied}
 //	GET /bunker/text                  the pack (translation/active.json); 404 when none is applied
 func deviceRoutes(mux *http.ServeMux, dataRoot, assetRoot string) {
 	pack := filepath.Join(assetRoot, "translation", "active.json")
 	mux.HandleFunc("GET /bunker/settings/{platform}", func(w http.ResponseWriter, r *http.Request) {
 		platform := r.PathValue("platform")
-		if platform != "android" && platform != "ios" {
+		switch platform {
+		case "android", "ios", "windows", "linux":
+		default:
 			http.NotFound(w, r)
 			return
 		}
@@ -47,7 +51,7 @@ func deviceRoutes(mux *http.ServeMux, dataRoot, assetRoot string) {
 			tag = hex.EncodeToString(sum[:])
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"display": text("display.conf"), "controller": text("controller.conf"),
+		json.NewEncoder(w).Encode(map[string]any{"platform": platform, "display": text("display.conf"), "controller": text("controller.conf"),
 			"clientDays": generation, "text": tag})
 	})
 	mux.HandleFunc("GET /bunker/text", func(w http.ResponseWriter, r *http.Request) {

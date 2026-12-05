@@ -46,6 +46,9 @@ WINDOW = [("stretch", "pods.display.option.window_stretch")]
 WINDOW_IOS = [("fit", "pods.display.option.window_fit")]
 DEFAULTS = {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "on", "heat": "on",
             "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"}
+# As defined here, before ios_runtime or a Windows or Linux player changes them: android_platforms.py's tables.
+ANDROID = {"fps": FPS, "resolution": RESOLUTIONS, "screen": SCREENS, "textures": TEXTURES, "idle": IDLE, "heat": HEAT,
+           **{name: EFFECT for name in EFFECTS}, "upscale": UPSCALE, "window": WINDOW, "defaults": dict(DEFAULTS)}
 
 
 def conf_path():

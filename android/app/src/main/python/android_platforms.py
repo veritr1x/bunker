@@ -2,6 +2,7 @@
 
 Only with Pod Programs served to other devices (desktop_runtime.py --listen). On a phone, and on a computer's own
 player, android_display and android_controller write the files the game beside them reads, as they always have.
+The platforms are Android, iOS (iPhone and iPad), and reincomp's players on Windows and Linux.
 
 Each platform's settings are in the save folder, where the server hands them to the devices
 (mobile/devices.go, GET /bunker/settings/<platform>), and each device's launcher writes them where its game reads
@@ -29,21 +30,49 @@ import android_display
 import bunker_text
 from web import config
 
-PLATFORMS = ("android", "ios")
+PLATFORMS = ("android", "ios", "windows", "linux")
+DESKTOP = ("windows", "linux")
 
 
 def names():
-    return {"android": bunker_text.t("pods.platform.android"), "ios": bunker_text.t("pods.platform.ios")}
+    return {"android": bunker_text.t("pods.platform.android"), "ios": bunker_text.t("pods.platform.ios"),
+            "windows": bunker_text.t("pods.platform.windows"), "linux": bunker_text.t("pods.platform.linux")}
+
+
+# reincomp's players (its desktop_display.py): their frame rates and resolutions, FSR 3.1, FSR 4 and DLSS on
+# Windows, the upscaler's quality and sharpening and the window's mode, written after Android's settings.
+DESKTOP_FPS = [(str(rate), f"pods.display.option.fps_{rate}") for rate in (30, 60, 90, 120, 144, 165)] + [("max", "pods.display.option.fps_max")]
+DESKTOP_RESOLUTIONS = [("default", "pods.display.option.res_desktop_default")] + [
+    (str(edge), f"pods.display.option.res_{edge}") for edge in (540, 640, 720, 900, 1080, 1440, 2160)] + [("native", "pods.display.option.res_native")]
+WINDOWS_UPSCALE = [("off", "pods.display.option.upscale_off"), ("fsr31", "pods.display.option.upscale_fsr31"),
+                   ("fsr4", "pods.display.option.upscale_fsr4"), ("dlss", "pods.display.option.upscale_dlss")]
+FSR_QUALITY = [(str(n), f"pods.display.option.fsr_quality_{n}") for n in range(5)]
+FSR_SHARPNESS = [(str(n), "") for n in range(101)]
+WINDOW_MODES = [("windowed", "pods.display.option.window_windowed"), ("borderless", "pods.display.option.window_borderless"),
+                ("exclusive", "pods.display.option.window_exclusive")]
 
 
 def options(platform):
-    """The display choices a platform's game takes, in display.conf's order."""
-    d = android_display
-    table = {"fps": d.FPS, "resolution": d.RESOLUTIONS, "screen": d.SCREENS, "textures": d.TEXTURES, "idle": d.IDLE,
-             "heat": d.HEAT, **{name: d.EFFECT for name in d.EFFECTS}, "upscale": d.UPSCALE, "window": d.WINDOW}
+    """The display choices a platform's game takes, in display.conf's order; one choice is written, not shown."""
+    d = android_display.ANDROID
+    table = {key: list(d[key]) for key in d if key != "defaults"}
     if platform == "ios":  # as ios_runtime._adapt_patcher makes them on an iPhone or iPad
-        table.update(textures=d.TEXTURES[:1], upscale=d.UPSCALE[:1] + d.UPSCALE_IOS, window=d.WINDOW[:1] + d.WINDOW_IOS)
+        table.update(textures=d["textures"][:1], upscale=d["upscale"][:1] + android_display.UPSCALE_IOS,
+                     window=d["window"][:1] + android_display.WINDOW_IOS)
+    elif platform in DESKTOP:
+        table.update(fps=DESKTOP_FPS, resolution=DESKTOP_RESOLUTIONS, screen=d["screen"][:1], heat=d["heat"][:1],
+                     upscale=WINDOWS_UPSCALE, fsr_quality=FSR_QUALITY, fsr_sharpness=FSR_SHARPNESS, window_mode=WINDOW_MODES)
+        if platform == "linux":  # no upscaler, idle rate or effect switches there yet
+            table.update(upscale=d["upscale"][:1], idle=d["idle"][1:], **{name: d[name][:1] for name in android_display.EFFECTS})
     return table
+
+
+def defaults(platform):
+    """What a platform's game does with nothing saved."""
+    if platform in DESKTOP:
+        return {**android_display.ANDROID["defaults"], "fps": "144", "idle": "off", "fsr_quality": "1", "fsr_sharpness": "20",
+                "window_mode": "windowed"}
+    return dict(android_display.ANDROID["defaults"])
 
 
 def folder(platform):
@@ -53,8 +82,21 @@ def folder(platform):
 def chosen(request, asked):
     if asked in PLATFORMS:
         return asked
-    agent = request.headers.get("user-agent", "")
-    return "ios" if any(name in agent for name in ("iPhone", "iPad", "Macintosh", "CFNetwork")) else "android"
+    return from_agent(request.headers.get("user-agent", ""))
+
+
+def from_agent(agent):
+    """The platform a browser says it runs on. Android's says Linux too, and WebKitGTK's (reincomp's Linux window)
+    says Safari but X11, so the order matters; WebView2 says Windows."""
+    if "Android" in agent:
+        return "android"
+    if any(name in agent for name in ("iPhone", "iPad", "iPod")):
+        return "ios"
+    if "Windows" in agent:
+        return "windows"
+    if "X11" in agent or "Linux" in agent:
+        return "linux"
+    return "ios" if any(name in agent for name in ("Macintosh", "CFNetwork", "Darwin")) else "android"
 
 
 def _write(path, text):
@@ -70,7 +112,7 @@ def read_display(platform):
         lines = (folder(platform) / "display.conf").read_text(encoding="utf-8").splitlines()
     except (OSError, ValueError):
         lines = ()
-    settings = dict(android_display.DEFAULTS)
+    settings = defaults(platform)
     for line in lines:
         key, _, value = line.partition("=")
         if key.strip() in allowed and value.strip() in dict(allowed[key.strip()]):
@@ -81,6 +123,8 @@ def read_display(platform):
 def write_display(platform, choices):
     allowed, settings = options(platform), read_display(platform)
     for key, value in choices.items():
+        if value is None:  # not on the page: kept
+            continue
         if key not in allowed or value not in dict(allowed[key]):
             raise ValueError(bunker_text.t("pods.display.unknown_setting"))
         settings[key] = value
@@ -120,18 +164,21 @@ def display_view(request: Request, platform: str = "", message: str = "", error:
         "resolution_options": table["resolution"], "screen_options": table["screen"], "texture_options": table["textures"],
         "idle_options": table["idle"], "heat_options": table["heat"], "effect_options": table["shadows"],
         "upscale_options": table["upscale"], "window_options": table["window"], "result": None,
+        "window_mode_options": table.get("window_mode", []), "fsr_quality_options": table.get("fsr_quality", []),
         "platform": platform, "platforms": names().items(), "message": message, "error": error})
 
 
 @router.post("/display")
-def display_save(platform: str = Form(...), fps: str = Form(...), resolution: str = Form(...), screen: str = Form("full"),
-                 textures: str = Form("full"), idle: str = Form("on"), heat: str = Form("on"), shadows: str = Form("on"),
-                 reflections: str = Form("on"), bloom: str = Form("on"), upscale: str = Form("off"), window: str = Form("stretch")):
+def display_save(platform: str = Form(...), fps: str = Form(...), resolution: str = Form(...), screen: str = Form(None),
+                 textures: str = Form(None), idle: str = Form(None), heat: str = Form(None), shadows: str = Form(None),
+                 reflections: str = Form(None), bloom: str = Form(None), upscale: str = Form(None), window: str = Form(None),
+                 window_mode: str = Form(None), fsr_quality: str = Form(None), fsr_sharpness: str = Form(None)):
     if platform not in PLATFORMS:
         return _redirect("/display", "android", error=bunker_text.t("pods.platform.unknown"))
     try:
         write_display(platform, dict(fps=fps, resolution=resolution, screen=screen, textures=textures, idle=idle, heat=heat,
-                                     shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window))
+                                     shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window,
+                                     window_mode=window_mode, fsr_quality=fsr_quality, fsr_sharpness=fsr_sharpness))
     except Exception as exc:
         return _redirect("/display", platform, error=str(exc))
     return _redirect("/display", platform, message=_saved(platform))
@@ -141,8 +188,9 @@ def display_save(platform: str = Form(...), fps: str = Form(...), resolution: st
 def controller_view(request: Request, platform: str = "", pad: str = "xbox", message: str = "", error: str = ""):
     platform = chosen(request, platform)
     settings = android_controller.read_settings(folder(platform) / "controller.conf")
-    # The DualSense touchpad moves the cursor on iPhone and iPad (ios_runtime).
-    page = android_controller.page(pad, settings, touchpad=platform == "ios")
+    # The DualSense touchpad moves the cursor on iPhone, iPad (ios_runtime) and Windows; the players on Windows
+    # and Linux have a key for each button too.
+    page = android_controller.page(pad, settings, touchpad=platform in ("ios", "windows"), keys=platform in DESKTOP)
     return android_controller.templates.TemplateResponse(request, "controller.html", {
         **page, "platform": platform, "platforms": names().items(), "message": message, "error": error})
 

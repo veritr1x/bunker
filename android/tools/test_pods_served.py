@@ -113,6 +113,49 @@ class PlatformSettings(unittest.TestCase):
         self.app.state.desktop_pods = True  # as desktop_runtime.start sets it, without --controller
         for path in ("/", "/display"):
             self.assertIn('href="/controller"', self.c.get(path).text, path)
+    def test_windows_and_linux_are_reincomps_players(self):
+        # reincomp's desktop_display.install: its choices, and its file (Android's settings, then the upscaler's and the window's).
+        values = lambda platform: {key: [v for v, _ in choices] for key, choices in self.settings.options(platform).items()}
+        windows, linux = values("windows"), values("linux")
+        self.assertEqual(windows["fps"], ["30", "60", "90", "120", "144", "165", "max"])
+        self.assertEqual(windows["resolution"], ["default", "540", "640", "720", "900", "1080", "1440", "2160", "native"])
+        self.assertEqual(windows["upscale"], ["off", "fsr31", "fsr4", "dlss"])
+        self.assertEqual((windows["screen"], windows["heat"], windows["window"]), (["full"], ["on"], ["stretch"]))
+        self.assertEqual(list(windows)[-3:], ["fsr_quality", "fsr_sharpness", "window_mode"])
+        self.assertEqual((linux["upscale"], linux["idle"], linux["shadows"], linux["bloom"]), (["off"], ["off"], ["on"], ["on"]))
+        english = __import__("bunker_text").english()
+        for platform in self.settings.PLATFORMS:
+            table = values(platform)
+            for key, value in self.settings.defaults(platform).items():
+                self.assertIn(value, table[key], (platform, key))
+            for choices in self.settings.options(platform).values():
+                self.assertTrue(all(words in english for _, words in choices if words), platform)
+        r = self.c.post("/display", data={"platform": "windows", "fps": "165", "resolution": "1440", "upscale": "dlss",
+                                          "fsr_quality": "3", "window_mode": "borderless"}, follow_redirects=False)
+        self.assertIn("message=", r.headers["location"])
+        self.assertEqual((self.settings.folder("windows") / "display.conf").read_text(),
+                         "fps=165\nresolution=1440\nscreen=full\ntextures=full\nidle=off\nheat=on\nshadows=on\nreflections=on\n"
+                         "bloom=on\nupscale=dlss\nwindow=stretch\nfsr_quality=3\nfsr_sharpness=20\nwindow_mode=borderless\n")
+        page = self.c.get("/display?platform=linux").text
+        self.assertIn('name="window_mode"', page)
+        self.assertNotIn('name="fsr_quality"', page)  # no upscaler on Linux yet
+        self.assertNotIn('name="shadows"', page)
+        key = __import__("bunker_text").t("pods.controller.column.key")  # a key for each button on Windows and Linux
+        self.assertIn(key, self.c.get("/controller?platform=linux").text)
+        self.assertNotIn(key, self.c.get("/controller?platform=android").text)
+
+    def test_the_browser_says_which_platform(self):
+        for agent, platform in (
+                ("Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36", "android"),
+                ("Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15", "ios"),
+                ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15", "ios"),
+                # WebView2, reincomp's Windows window
+                ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36 Edg/126.0", "windows"),
+                # WebKitGTK, reincomp's Linux window: Safari's words, but X11
+                ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", "linux"),
+                ("Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0", "linux"),
+                ("", "android"), ("curl/8.5", "android")):
+            self.assertEqual(self.settings.from_agent(agent), platform, agent)
 
     def test_each_clearing_of_the_day_markers_is_counted_for_the_devices(self):
         self.calendar.client_days_file().parent.mkdir(parents=True)

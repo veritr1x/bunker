@@ -25,12 +25,13 @@ func TestDevicesFetchTheirSettings(t *testing.T) {
 		return w.Code, body
 	}
 	settings := func(platform string) (s struct {
+		Platform            string
 		Display, Controller *string
 		ClientDays          int64
 		Text                string
 	}) {
 		code, body := get("/bunker/settings/" + platform)
-		if code != 200 || json.Unmarshal(body, &s) != nil {
+		if code != 200 || json.Unmarshal(body, &s) != nil || s.Platform != platform {
 			t.Fatalf("%s: %d %s", platform, code, body)
 		}
 		return s
@@ -52,13 +53,15 @@ func TestDevicesFetchTheirSettings(t *testing.T) {
 	if s.Display == nil || *s.Display != "fps=60\nupscale=metalfx\n" || s.Controller != nil || s.ClientDays != 3 || s.Text != hex.EncodeToString(sum[:]) {
 		t.Fatalf("saved: %+v", s)
 	}
-	if s := settings("android"); s.Display != nil || s.ClientDays != 3 {
-		t.Fatalf("Android has iOS's: %+v", s)
+	for _, other := range []string{"android", "windows", "linux"} {
+		if s := settings(other); s.Display != nil || s.ClientDays != 3 {
+			t.Fatalf("%s has iOS's: %+v", other, s)
+		}
 	}
 	if code, body := get("/bunker/text"); code != 200 || string(body) != string(pack) {
 		t.Fatalf("pack: %d %s", code, body)
 	}
-	if code, _ := get("/bunker/settings/windows"); code != 404 {
+	if code, _ := get("/bunker/settings/macos"); code != 404 {
 		t.Fatalf("unknown platform: %d", code)
 	}
 }
