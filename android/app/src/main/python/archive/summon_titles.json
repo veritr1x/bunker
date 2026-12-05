@@ -1,6 +1,17 @@
 {
   "_": "Summon titles the game text gets wrong, has only in Japanese or only in its banner art: game content, in the global game's English. schedule.py reads them.",
   "fixed": {
+    "limited_124": "New Year's Holidays Guaranteed Free Summons",
+    "limited_469": "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2",
+    "limited_470": "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 3",
+    "limited_525": "Paid Only New Chapter Unacquired ★★★★ Witch Guaranteed Summons",
+    "limited_528": "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign",
+    "limited_529": "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign",
+    "limited_530": "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign",
+    "limited_531": "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign",
+    "limited_536": "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign",
+    "limited_537": "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign",
+    "limited_538": "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign",
     "limited_152": "Paid Only: Lacrima Girl Summons",
     "limited_153": "Lacrima Girl Summons",
     "limited_163": "Fractured Weapon Summons",

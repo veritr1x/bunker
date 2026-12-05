@@ -1,5 +1,24 @@
 # Validation
 
+## Content's unnamed summons — 2026-12-05
+
+Host only: no emulator, device or desktop player was used.
+
+- The report (an install's prepared data, catalogue() run in a process of its own): 11 tiles "Summons #N".
+  Reproduced with android/tools/test_content_names_live.py on the global game data (20240404193219), the
+  Android resource dump's revisions and the server's summon-list.json: prepare_data as an install runs it, then
+  catalogue() with no game text where the process looks. 1.15.2 gives exactly those 11; after, 465 tiles, none
+  unnamed and no two alike. The game text names 469, 470, 525 and 528-531 (text/en/gacha_title_0250200 and
+  _0300300); 124 and 536-538 have no gacha.title at all (notice 1239, Bunker's recreated notice for 124).
+- The CrossOver install on the Mac (reincomp-play, its own prepared data read in place, nothing written; data
+  prepared by 1.15.2 as catalog format 4): with its game text (data/assets/assets/revisions, all 92
+  gacha_title bundles) 1.15.2 leaves 124 and 536-538 unnamed, and all 11 without it; after, none either way
+  (test_content_names_live.py --pods).
+- Host tests: test_content_choices.py's InstallTiles fails without the change. Go tests of masterdata,
+  service, runtime and gametime pass with BUNKER_TEST_MASTER set; `scripts/unit_tests.sh` passes (in a worktree
+  with the main checkout's submodules and prepared server linked in).
+- Not checked: the Choose page in a running install (prepare_data reruns once after the update, format 5).
+
 ## Content's summon names in Choose — 2026-12-05
 
 Host only: no emulator, device or desktop player was used.

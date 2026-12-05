@@ -249,6 +249,52 @@ class SummonTiles(Tables):
         self.assertEqual(len(names), len(set(names)), [n for n in names if names.count(n) > 1])
 
 
+class InstallTiles(Tables):
+    """Choose on an install: the game text's summon titles are the ones prepare_data kept beside the names
+    (names/gacha_titles.json), whatever process reads them. A check with the install's prepared data left 11
+    summons as "Summons #N": seven the game text names (the Recollections of Dusk Barrier-Guaranteed summons, a
+    New Chapter Witch summon, the Re[in]carnation Appreciation Gala free summons) and four it does not."""
+
+    def setUp(self):
+        super().setUp()
+        names = self.dir / "names"
+        names.mkdir()
+        gala = "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign"
+        (names / "gacha_titles.json").write_text(json.dumps({
+            "gacha.title.limited_469": "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2",
+            "gacha.title.limited_525": "Paid Only New Chapter Unacquired ★★★★ Witch Guaranteed Summons",
+            "gacha.title.limited_528": gala, "gacha.title.limited_529": gala}))
+        (self.dir / "EntityMMomBannerTable.json").write_text("[]")
+        for name, value in (("NAMES_DIR", names), ("REVISIONS_DIR", self.dir / "no-assets")):
+            patch = mock.patch.object(config, name, value, create=True)
+            patch.start()
+            self.addCleanup(patch.stop)
+        day = 86_400_000
+        listed = [{"id": i, "asset": f"limited_{i}", "start": 1_690_106_400_000 + n * 7 * day}
+                  for n, i in enumerate((528, 529, 536, 537, 538))]
+        listed += [{"id": 469, "asset": "limited_469"}, {"id": 525, "asset": "limited_525"},
+                   {"id": 124, "asset": "limited_124", "start": 1_641_002_400_000}]
+        (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": []}))
+
+    def test_every_summon_has_a_name(self):
+        tiles = {tile["id"] - content.SUMMON_KEY: tile["name"] for tile in content.catalogue(CONFIG)["summons"]
+                 if tile["id"] >= content.SUMMON_KEY}
+        self.assertEqual([n for n in tiles.values() if n.startswith("Summons #")], [])
+        self.assertEqual(tiles[469], "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2")
+        self.assertEqual(tiles[124], "New Year's Holidays Guaranteed Free Summons")
+        self.assertEqual(tiles[538], "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign · 20 Aug 2023")
+        names = list(tiles.values())
+        self.assertEqual(len(names), len(set(names)), names)
+
+    def test_every_summon_has_a_name_without_the_game_text(self):
+        # Data an earlier Bunker prepared (no gacha_titles.json), read where the game's text is not: the fixed
+        # titles name them all until prepare_data runs again.
+        (config.NAMES_DIR / "gacha_titles.json").unlink()
+        tiles = [tile["name"] for tile in content.catalogue(CONFIG)["summons"] if tile["id"] >= content.SUMMON_KEY]
+        self.assertEqual([n for n in tiles if n.startswith("Summons #")], [])
+        self.assertEqual(len(tiles), len(set(tiles)), tiles)
+
+
 class Active(unittest.TestCase):
     """active.json keeps the choices, also when Mods or Gift rebuild the game data under the same label; the
     server's content.json beside the save follows them."""

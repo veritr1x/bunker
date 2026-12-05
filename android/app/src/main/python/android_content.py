@@ -298,8 +298,11 @@ def _summon_titles():
 
 
 def _game_titles():
-    """The game text's summon titles ({"gacha.title.<art>": title}), read from the game's text as the names are
-    (android_runtime.prepare_data); {} while it is not there."""
+    """The game text's summon titles ({"gacha.title.<art>": title}), as prepare_data keeps them beside the names
+    (names/gacha_titles.json); until it has, read from the game's text; {} without either."""
+    kept = runtime.read_json(config.NAMES_DIR / runtime.GAME_TITLES)
+    if isinstance(kept, dict) and kept:
+        return {k: v for k, v in kept.items() if isinstance(k, str) and isinstance(v, str)}
     try:
         from tools import extract_names
         return extract_names.load_bundle_entries(extract_names.resolve_text_root(config.REVISIONS_DIR, "0"), "gacha_title", [""])

@@ -59,6 +59,10 @@ def cli(module, arguments):
     return output.getvalue()
 
 
+# Beside the names prepare_data extracts: the game text's summon titles, by art ("gacha.title.<art>").
+GAME_TITLES = "gacha_titles.json"
+
+
 def read_json(path, default=None):
     """A JSON file's value, or default when it is missing or damaged."""
     try:
@@ -267,7 +271,7 @@ def _prepare_data():
     revision = config.REVISIONS_DIR / "0" / "android" / "list.bin"
     if not revision.exists():
         revision = config.REVISIONS_DIR / "0" / "list.bin"
-    signature = {"master": fingerprint(master), "catalog": fingerprint(revision) if revision.exists() else None, "format": 4}
+    signature = {"master": fingerprint(master), "catalog": fingerprint(revision) if revision.exists() else None, "format": 5}
     if read_json(marker) == signature:
         return
     _report(t("pods.runtime.reading_data"))
@@ -304,6 +308,10 @@ def _prepare_data():
     for kind in kinds:
         if kind in extract_names.KIND_CONFIG:
             extract_names.extract_kind(kind, config.MASTERDATA_DIR, text_root, config.NAMES_DIR)
+    # Every summon title of the game text, by art: Content names the summons no home banner opens by them
+    # (android_content._game_titles). Format 5 has it.
+    titles = extract_names.load_bundle_entries(text_root, "gacha_title", [""])
+    write_json(config.NAMES_DIR / GAME_TITLES, {k: v for k, v in sorted(titles.items()) if k.startswith("gacha.title.")})
     for name in ("names", "costume", "weapon", "karma", "upgrade", "memoir"):
         importlib.reload(importlib.import_module("web.services." + name + "_service"))
     adapt_services()
