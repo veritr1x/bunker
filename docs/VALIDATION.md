@@ -1,5 +1,22 @@
 # Validation
 
+## Event login bonuses catch up the days the calendar skips — 2026-12-05
+
+Host only: no emulator, device or desktop player was used.
+
+- Host tests (bunker_login_bonus_test.go) on the global game data (20240404193219), with card 9
+  (open 11-17 August 2021, seven stamps): at 7 weeks a week, a login the next real day on
+  18 August gives all seven stamps although the card has ended (none before the change); away
+  two real days at 7 weeks a week, six (the day the clock stood on at the first reset is a day
+  not played); Next week on the same real day, seven (one before); away nine real days at speed
+  1 and then Next week, the jumped week's five days of the card (none before); away five real
+  days at speed 1, only today's stamp, as before. Nothing is caught up on a first login, after
+  the clock went back, or on another calendar than the last login's; a new loop carries on; with
+  the calendar off nothing is stamped and the saved login clock is cleared. They fail without
+  the change. Go tests of the whole server pass with BUNKER_TEST_MASTER set, except
+  server/mobile's TestMissingAssetsDoesNotOpenPorts, which needs port 3000 (another program held
+  it); `scripts/unit_tests.sh` passes.
+
 ## Content's Summons choice on every summon — 2026-12-05
 
 Host only: no emulator, device or desktop player was used.

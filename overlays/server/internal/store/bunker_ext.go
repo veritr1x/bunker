@@ -38,6 +38,10 @@ type ExtState struct {
 	// EventLoginBonuses are the stamp cards of dated login bonuses, beside the
 	// everyday one in UserState.LoginBonus.
 	EventLoginBonuses map[int32]UserLoginBonusState `json:"eventLoginBonuses,omitempty"`
+	// LoginClock is where the clocks stood at the last login bonus with the
+	// Original calendar on: the dated cards catch up the game days the
+	// calendar skipped since (service/bunker_login_bonus.go).
+	LoginClock LoginClockState `json:"loginClock,omitzero"`
 	// Beginner and Comeback are the player's beginner and comeback campaigns
 	// (internal/campaign/status.go).
 	Beginner CampaignJoinState `json:"beginner"`
@@ -201,6 +205,14 @@ func (p PanelMissionState) equal(o PanelMissionState) bool {
 	return maps.Equal(p.Progress, o.Progress) && maps.Equal(p.Claimed, o.Claimed) && maps.Equal(p.PageDone, o.PageDone)
 }
 
+// LoginClockState is the game and real time of a login bonus, and the loop
+// start of the calendar it was on.
+type LoginClockState struct {
+	Game      int64 `json:"game"`
+	Real      int64 `json:"real"`
+	LoopStart int64 `json:"loopStart"`
+}
+
 // LimitedOpenState is one limited-time offer's window for a player.
 type LimitedOpenState struct {
 	Open  int64 `json:"open"`
@@ -242,7 +254,7 @@ func (e ExtState) Equal(o ExtState) bool {
 		maps.Equal(e.LevelBonusConfirmed, o.LevelBonusConfirmed) &&
 		maps.Equal(e.CharacterViewerFields, o.CharacterViewerFields) &&
 		maps.Equal(e.History, o.History) &&
-		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) &&
+		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock &&
 		e.Pvp.Equal(o.Pvp) && e.Quest.Equal(o.Quest) &&
 		e.Friends.Equal(o.Friends) && e.LastDeck == o.LastDeck &&
 		maps.EqualFunc(e.PanelMissions, o.PanelMissions, PanelMissionState.equal)
