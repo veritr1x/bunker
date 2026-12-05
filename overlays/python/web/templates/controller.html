@@ -135,11 +135,13 @@
 {%- endmacro %}
 <div class="guide">
   <div class="guide-pads">
-    {% for name, title in pads %}<a href="/controller?pad={{ name }}" aria-label="{{ t(title) }}" title="{{ t(title) }}"{% if name == pad %} aria-current="true"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="{{ logos[name] }}"/></svg></a>{% endfor %}
+    {% for name, title in pads %}<a href="/controller?pad={{ name }}{% if platform %}&platform={{ platform }}{% endif %}" aria-label="{{ t(title) }}" title="{{ t(title) }}"{% if name == pad %} aria-current="true"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="{{ logos[name] }}"/></svg></a>{% endfor %}
   </div>
 </div>
+{% with extra = "&pad=" ~ pad %}{% include "_platform_choice.html" %}{% endwith %}
 <form action="/controller" method="post">
   <input type="hidden" name="pad" value="{{ pad }}">
+  {% if platform %}<input type="hidden" name="platform" value="{{ platform }}">{% endif %}
   <h2 class="bracket-header" data-toc>{{ t("pods.controller.settings") }}</h2>
   <div class="panel">
     {% for key, label, explanation, values in options %}<div class="setting">

@@ -5,7 +5,9 @@
 {#- The options' words are catalogue keys (android_display.py): t(title) translates them. #}
 <h1 data-side>{{ t("pods.display.title") }}{{ info(t("pods.display.info")) }}</h1>
 {% if result and not result.ok %}<div class="banner error">&gt; {{ t("pods.display.failed", error=result.error) }}</div>{% endif %}
+{% with extra = "" %}{% include "_platform_choice.html" %}{% endwith %}
 <form action="/display" method="post">
+  {% if platform %}<input type="hidden" name="platform" value="{{ platform }}">{% endif %}
   <h2 class="bracket-header" data-toc>{{ t("pods.display.frame_rate") }}</h2>
   <div class="panel">
     <div class="setting">

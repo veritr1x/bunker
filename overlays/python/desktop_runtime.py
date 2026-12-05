@@ -17,7 +17,8 @@ For the devices that play on this computer (bunker-server -listen), --listen <ad
 too (0.0.0.0: every network), at 8090 plus --port-offset (bunker-server's -port-offset) unless --port is given,
 by any name and without the cookie: only a network you trust (LAN, VPN) should reach it. The Archive is then
 served on the next port, its index beside the save folder (<data>/../archive), and the second screen at
-/second/map; each device's launcher forwards those two ports here.
+/second/map; each device's launcher forwards those two ports here. Display and Controller are kept per platform
+(android_platforms.py), and each device fetches its own from bunker-server before Play.
 """
 from __future__ import annotations
 
@@ -156,6 +157,9 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port):
                                 + request.path_params.get("path", "") + query, status_code=303)
     app.router.add_route("/bunker/archive", open_archive, methods=["GET"])
     app.router.add_route("/bunker/archive/{path:path}", open_archive, methods=["GET"])
+    # Display and Controller for each platform, which each device fetches from the server before Play.
+    import android_platforms
+    android_platforms.install(app)
     # The second screen: the same pages as on a phone's lower display (second_runtime.py), without live values.
     android_runtime.WORLD_MAP = lambda bundle, target: _convert("/worldmap", bundle=bundle, target=target)
     app.router.routes.extend(route for route in second_tabs.router.routes if route.path != "/")

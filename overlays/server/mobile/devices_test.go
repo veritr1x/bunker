@@ -1,0 +1,64 @@
+package mobile
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// A device fetches its platform's settings, the day markers' generation and
+// the language pack from the server it plays on.
+func TestDevicesFetchTheirSettings(t *testing.T) {
+	data, assets := t.TempDir(), t.TempDir()
+	mux := http.NewServeMux()
+	deviceRoutes(mux, data, assets)
+	get := func(path string) (int, []byte) {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		body, _ := io.ReadAll(w.Result().Body)
+		return w.Code, body
+	}
+	settings := func(platform string) (s struct {
+		Display, Controller *string
+		ClientDays          int64
+		Text                string
+	}) {
+		code, body := get("/bunker/settings/" + platform)
+		if code != 200 || json.Unmarshal(body, &s) != nil {
+			t.Fatalf("%s: %d %s", platform, code, body)
+		}
+		return s
+	}
+	if s := settings("ios"); s.Display != nil || s.Controller != nil || s.ClientDays != 0 || s.Text != "" {
+		t.Fatalf("nothing saved: %+v", s)
+	}
+	if code, _ := get("/bunker/text"); code != 404 {
+		t.Fatalf("no pack: %d", code)
+	}
+	os.MkdirAll(filepath.Join(data, "platforms/ios"), 0o755)
+	os.WriteFile(filepath.Join(data, "platforms/ios/display.conf"), []byte("fps=60\nupscale=metalfx\n"), 0o644)
+	os.WriteFile(filepath.Join(data, "client-days.generation"), []byte("3\n"), 0o644)
+	pack := []byte(`{"language":"pt"}`)
+	os.MkdirAll(filepath.Join(assets, "translation"), 0o755)
+	os.WriteFile(filepath.Join(assets, "translation/active.json"), pack, 0o644)
+	sum := sha256.Sum256(pack)
+	s := settings("ios")
+	if s.Display == nil || *s.Display != "fps=60\nupscale=metalfx\n" || s.Controller != nil || s.ClientDays != 3 || s.Text != hex.EncodeToString(sum[:]) {
+		t.Fatalf("saved: %+v", s)
+	}
+	if s := settings("android"); s.Display != nil || s.ClientDays != 3 {
+		t.Fatalf("Android has iOS's: %+v", s)
+	}
+	if code, body := get("/bunker/text"); code != 200 || string(body) != string(pack) {
+		t.Fatalf("pack: %d %s", code, body)
+	}
+	if code, _ := get("/bunker/settings/windows"); code != 404 {
+		t.Fatalf("unknown platform: %d", code)
+	}
+}

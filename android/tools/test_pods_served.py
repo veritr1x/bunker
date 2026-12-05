@@ -65,6 +65,63 @@ class Served(unittest.TestCase):
         self.assertTrue({"/second/map", "/second/battle", "/second/bunker"} <= paths)
 
 
+class PlatformSettings(unittest.TestCase):
+    """Display and Controller kept on the computer for each platform, which each device fetches before Play."""
+
+    def setUp(self):
+        import android_calendar, android_runtime, android_platforms
+        self.calendar, self.settings = android_calendar, android_platforms
+        self.dir = tempfile.TemporaryDirectory()
+        work = Path(self.dir.name)
+        android_runtime.configure(work / "saves", work / "server", work / "tools", lambda *a: "{}", print)
+        self.mark = android_calendar.mark_client_days_reset
+        from fastapi.testclient import TestClient
+        self.app = android_runtime.create_app("token", "http://127.0.0.1:8888", served=True)
+        android_platforms.install(self.app)
+        self.c = TestClient(self.app, base_url="http://192.168.1.5:8090", headers={"Origin": "http://192.168.1.5:8090"})
+
+    def tearDown(self):
+        self.calendar.mark_client_days_reset = self.mark
+        self.dir.cleanup()
+
+    def test_each_platform_keeps_its_own_display_and_controller(self):
+        iphone = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
+        page = self.c.get("/display", headers=iphone).text
+        self.assertIn('name="platform" value="ios"', page)
+        self.assertNotIn('value="fsr"', page)  # iOS has no FSR; MetalFX instead
+        self.assertIn('name="platform" value="android"', self.c.get("/display").text)
+        r = self.c.post("/display", data={"platform": "ios", "fps": "60", "resolution": "native", "upscale": "metalfx"},
+                        follow_redirects=False)
+        self.assertEqual(r.status_code, 303, r.text)
+        self.assertIn("message=", r.headers["location"])
+        ios = (self.settings.folder("ios") / "display.conf").read_text()
+        self.assertIn("fps=60\n", ios)
+        self.assertIn("upscale=metalfx\n", ios)
+        self.assertFalse(self.settings.folder("android").exists())
+        # An Android-only choice is refused for iOS, and nothing is written.
+        r = self.c.post("/display", data={"platform": "ios", "fps": "30", "resolution": "native", "upscale": "fsr"},
+                        follow_redirects=False)
+        self.assertIn("error=", r.headers["location"])
+        self.assertEqual((self.settings.folder("ios") / "display.conf").read_text(), ios)
+        r = self.c.post("/controller", data={"platform": "android", "pad": "playstation", "cursor_speed": "fast"},
+                        follow_redirects=False)
+        self.assertEqual(r.status_code, 303, r.text)
+        self.assertIn("cursor_speed=fast", (self.settings.folder("android") / "controller.conf").read_text())
+        self.assertIn("platform=android", self.c.get("/controller?platform=android&pad=playstation").text)
+
+    def test_the_controller_page_is_in_the_menu_and_on_the_home_page(self):
+        self.app.state.desktop_pods = True  # as desktop_runtime.start sets it, without --controller
+        for path in ("/", "/display"):
+            self.assertIn('href="/controller"', self.c.get(path).text, path)
+
+    def test_each_clearing_of_the_day_markers_is_counted_for_the_devices(self):
+        self.calendar.client_days_file().parent.mkdir(parents=True)
+        self.calendar.mark_client_days_reset()
+        self.calendar.clock_moved(2, 1)
+        self.assertEqual(self.settings.generation_path().read_text(), "2\n")
+        self.assertTrue(self.calendar.client_days_file().exists())  # the computer's own player, as before
+
+
 class Arguments(unittest.TestCase):
     def test_pod_programs_and_the_archive_follow_the_servers_port_offset(self):
         import desktop_runtime

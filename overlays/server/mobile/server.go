@@ -231,6 +231,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 	cdn := service.NewOctoHTTPServer(prefix+strings.Repeat("r", 43-len(prefix)), assetRoot)
 	cdnMux := http.NewServeMux()
 	cdnMux.HandleFunc("/companion/health", healthHandler)
+	if servesOthers() {
+		deviceRoutes(cdnMux, dataRoot, assetRoot) // what each device fetches before Play (devices.go)
+	}
 	// The game's download cache: files/octo beside files/server on Android,
 	// Library/octo beside Documents on iOS.
 	octoRoot, platform := filepath.Join(filepath.Dir(assetRoot), "octo"), "android"

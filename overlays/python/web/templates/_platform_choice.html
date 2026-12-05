@@ -1,0 +1,4 @@
+{#- Served to other devices (android_platforms.py): whose settings these are. -#}
+{% if platform %}<p class="platform-choice">{{ t("pods.platform.for") }}:
+  {% for name, title in platforms %}{% if name == platform %}<strong>{{ title }}</strong>{% else %}<a href="?platform={{ name }}{{ extra }}">{{ title }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+</p>{% endif %}
