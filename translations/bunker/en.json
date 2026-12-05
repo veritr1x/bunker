@@ -742,6 +742,7 @@
   "launcher.selftest.failed": "The game couldn't reach Lunar Tear:",
   "launcher.selftest.port": "Port {port} ({name}): {detail}",
   "launcher.selftest.unchecked": "Couldn't check Lunar Tear: {error}",
+  "launcher.server.hint": "The name or IP address of a computer that runs Bunker's server for your player. Leave it empty to play on this device. Display, Controller and day settings from the computer apply when the game next starts.",
   "launcher.server.info": "Leave empty to play on this device. To play one save from every device, name the computer that runs bunker-server -listen and its Pod Programs with --listen, by its name or address. Its port offset must be this build's.",
   "launcher.server.this_device": "This device",
   "launcher.server.title": "Server",

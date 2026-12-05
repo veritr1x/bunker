@@ -24,7 +24,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "android/tools"))
 import game_fonts  # noqa: E402
-from bunker_ios_update import ADJUST_SITES, SDK_SWITCHES, SETTINGS, UNITY, patch_unity_connect  # noqa: E402
+from bunker_ios_update import ADJUST_SITES, LOCAL_NETWORK, SDK_SWITCHES, SETTINGS, UNITY, patch_unity_connect  # noqa: E402
 import guerrilla_unlock  # noqa: E402
 from ipa_stream import LEFTOVERS  # noqa: E402
 import gimmick_capacity  # noqa: E402
@@ -138,6 +138,7 @@ def patch_info(app, bundle_id=None, display_name=None, port_offset=0):
     ats["NSAllowsLocalNetworking"] = True
     # The analytics libraries can't reach their servers offline; keep them from starting.
     info.update(SDK_SWITCHES)
+    info.update(LOCAL_NETWORK)  # ⋮ › Server plays on a computer on the network
     if bundle_id:
         info["CFBundleIdentifier"] = bundle_id
     # Bunker's own version, from the launcher framework (build_framework.sh).

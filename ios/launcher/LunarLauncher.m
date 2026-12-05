@@ -94,6 +94,10 @@ void LTPadStart(NSString *toolsRoot);  // LunarPad.m
 BOOL LTToolsControllerBack(UIViewController *controller);
 void LTWindowStart(void);  // LunarWindow.m
 void LTAppLog(NSString *line);  // LunarWindow.m: an "[App]" line in the server log
+NSString *LTServerHost(void);  // LunarRemote.m: the computer to play on, nil for this device
+NSString *LTPlayOnServer(NSString *host, NSString *toolsRoot, NSString *saves, NSString *serverRoot);
+NSString *LTServerPage(int port);
+void LTAskServer(UIViewController *presenter, void (^changed)(void));
 /** Bunker's version, from the app's Info.plist (package_ipa.py), or "dev". */
 static NSString *BunkerVersion(void) {
     return NSBundle.mainBundle.infoDictionary[@"BunkerVersion"] ?: @"dev";
@@ -224,7 +228,7 @@ static void ShowIndex(NSString *state, NSString *detail) {
 }
 
 static void CheckArchiveIndex(void) {
-    if (gIndexChecking || !LTToolsAvailable() || !HasCatalog()) return;
+    if (gIndexChecking || LTServerHost() || !LTToolsAvailable() || !HasCatalog()) return;  // a computer's Archive keeps its own
     NSString *checked = [ArchiveRoot() stringByAppendingPathComponent:@"index.checked"];
     NSString *inputs = IndexInputs();
     if ([[NSString stringWithContentsOfFile:checked encoding:NSUTF8StringEncoding error:nil] isEqualToString:inputs] &&
@@ -307,11 +311,12 @@ static NSString *SelfTestFailure(NSString *report) {
 
 // Starts the server; returns an empty string on success.
 static NSString *StartServer(void) {
+    NSString *host = LTServerHost();  // a computer's server keeps the game files
     EnsureMaster();
     PointAtNotices();
-    if (!AttachInPlace())
+    if (!host && !AttachInPlace())
         return Said(@"launcher.ios.files.folder_unreachable");
-    if (!HasCatalog()) return Said(@"launcher.ios.files.choose_then_check");
+    if (!host && !HasCatalog()) return Said(@"launcher.ios.files.choose_then_check");
     TakeString(LunarSetLogDir((char *)LogFolder().fileSystemRepresentation));
     // Pod Programs' snapshots folder (ToolsRoot()/backups): the save is copied there before an update.
     TakeString(LunarSetBackupDir((char *)[ToolsRoot() stringByAppendingPathComponent:@"backups"].fileSystemRepresentation));
@@ -320,9 +325,10 @@ static NSString *StartServer(void) {
     NSNumber *offset = [NSBundle.mainBundle objectForInfoDictionaryKey:@"LunarPortOffset"];
     NSString *error = offset ? TakeString(LunarSetPortOffset(offset.intValue)) : @"";
     if (error.length) return error;
-    error = TakeString(LunarStart((char *)gSaves.fileSystemRepresentation, (char *)gServerRoot.fileSystemRepresentation));
+    error = host ? LTPlayOnServer(host, ToolsRoot(), gSaves, gServerRoot)
+        : TakeString(LunarStart((char *)gSaves.fileSystemRepresentation, (char *)gServerRoot.fileSystemRepresentation));
     if (error.length) return error;
-    // Confirm the game can reach this server on every port before playing.
+    // Confirm the game can reach this server (or, through the forwarder, the computer's) on every port before playing.
     NSString *failure = SelfTestFailure(TakeString(LunarSelfTest()));
     if (failure) { LunarStop(); return failure; }
     return @"";
@@ -1669,29 +1675,32 @@ static const CGFloat kInfoSize = 18;
     self.archiveLine.attributedText = Tracked([TUpper(TSaid(gIndexText ?: Said(@"launcher.index.not_checked"))) stringByAppendingString:
         gIndexDetail.length ? [@" · " stringByAppendingString:gIndexDetail] : @""], Mono(13), Ink(), .8);
     unsigned long long saved = FileSize([gSaves stringByAppendingPathComponent:@"game.db"]);
-    self.save.attributedText = Tracked(saved ? [@"game.db" stringByAppendingFormat:@" · %@", TSize((long long)saved)] : T(@"launcher.main.no_save"), Mono(13), Ink(), .8);
+    NSString *host = LTServerHost();  // the save and the game files are the computer's
+    self.save.attributedText = Tracked(host ? T(@"launcher.menu.server", @"server", host)
+        : saved ? [@"game.db" stringByAppendingFormat:@" · %@", TSize((long long)saved)] : T(@"launcher.main.no_save"), Mono(13), Ink(), .8);
     self.back.hidden = !running || gImporting;
     self.quit.hidden = !gRestartNeeded;
     self.check.hidden = running || gRestartNeeded || gToolsOpen;
     // Unavailable, CHANGE keeps its place, unseen: hidden, it would leave the
     // chip alone in its row, which would then hold the row, and with it both
     // columns, to the chip's width (the whole screen squashed to one narrow column).
-    BOOL unavailable = gImporting || gRestartNeeded || gToolsOpen;
+    BOOL unavailable = gImporting || gRestartNeeded || gToolsOpen || host;
     self.choose.alpha = unavailable ? 0 : 1;
     self.choose.enabled = !unavailable;
     self.choose.isAccessibilityElement = !unavailable;
     self.cancel.hidden = !gImporting;
     self.more.menu = [self optionsMenu:running];
-    self.pods.enabled = LTToolsAvailable() && !gImporting && !gToolsOpen && catalog && !self.spinner.isAnimating;
+    // On a computer's server they are its pages, open while this device plays there (openTools).
+    self.pods.enabled = LTToolsAvailable() && !gImporting && !gToolsOpen && (host ? running : catalog) && !self.spinner.isAnimating;
     self.pods.alpha = self.pods.enabled ? 1 : .45;
-    self.archive.enabled = LTToolsAvailable() && !gImporting && catalog && FileSize(MasterPath()) > 0;
+    self.archive.enabled = LTToolsAvailable() && !gImporting && (host ? running : catalog && FileSize(MasterPath()) > 0);
     self.archive.alpha = self.archive.enabled ? 1 : .45;
     for (NSArray<UIButton *> *pair in @[@[self.pods, self.podsLink], @[self.archive, self.archiveLink]]) {
         pair[1].enabled = pair[0].enabled;
         pair[1].alpha = pair[0].alpha;
     }
     // Only what the chips and buttons don't already say.
-    NSString *text = gMessage.length ? TSaid(gMessage) : catalog ? @"" : T(@"launcher.ios.main.choose_to_play");
+    NSString *text = gMessage.length ? TSaid(gMessage) : (catalog || host) ? @"" : T(@"launcher.ios.main.choose_to_play");
     if (gRestartNeeded && !gMessage.length)
         text = T(@"launcher.ios.main.changes_saved");
     // During an import its progress is beside the game files; [ PLAY ] keeps only CANCEL IMPORT.
@@ -1710,10 +1719,18 @@ static const CGFloat kInfoSize = 18;
     };
     UIAction *server = gRestartNeeded ? item(T(@"launcher.ios.menu.start"), @"play.circle", NO, ^{}) : running
         ? item(T(@"launcher.menu.stop"), @"stop.circle", idle, ^{ [weakSelf stopServer]; })
-        : item(T(@"launcher.ios.menu.start"), @"play.circle", idle && HasCatalog(), ^{ [weakSelf retry]; });
-    UIAction *master = item(T(@"launcher.menu.import_master"), @"square.and.arrow.down", idle && !gRestartNeeded, ^{ [weakSelf pick:1]; });
-    UIAction *restore = item(T(@"launcher.menu.import_save"), @"tray.and.arrow.down", idle, ^{ [weakSelf confirmSaveImport]; });
-    UIAction *backup = item(T(@"launcher.menu.export_save"), @"square.and.arrow.up", idle && FileSize([gSaves stringByAppendingPathComponent:@"game.db"]) > 0, ^{ [weakSelf exportSaves]; });
+        : item(T(@"launcher.ios.menu.start"), @"play.circle", idle && (HasCatalog() || LTServerHost()), ^{ [weakSelf retry]; });
+    // The server: this device, or a computer's (LunarRemote.m), which keeps the master data and the save.
+    NSString *host = LTServerHost();
+    UIAction *where = item(T(@"launcher.menu.server", @"server", host ?: T(@"launcher.server.this_device")), @"desktopcomputer", idle, ^{
+        // Another server serves the game from its next start, as an imported save: nothing serves it from here meanwhile.
+        LTAskServer(weakSelf, ^{
+            [weakSelf busy:Said(@"launcher.ios.busy.stopping") work:^NSString *{ LunarStop(); return @""; } done:^(NSString *error) { gRestartNeeded = YES; [weakSelf refresh]; }];
+        });
+    });
+    UIAction *master = item(T(@"launcher.menu.import_master"), @"square.and.arrow.down", idle && !gRestartNeeded && !host, ^{ [weakSelf pick:1]; });
+    UIAction *restore = item(T(@"launcher.menu.import_save"), @"tray.and.arrow.down", idle && !host, ^{ [weakSelf confirmSaveImport]; });
+    UIAction *backup = item(T(@"launcher.menu.export_save"), @"square.and.arrow.up", idle && !host && FileSize([gSaves stringByAppendingPathComponent:@"game.db"]) > 0, ^{ [weakSelf exportSaves]; });
     UIAction *log = item(T(@"launcher.menu.log"), @"doc.text", YES, ^{ [weakSelf showLog]; });
     UIAction *exportLog = item(T(@"launcher.menu.export_log"), @"square.and.arrow.up.on.square", YES, ^{ [weakSelf exportLogs]; });
     UIAction *check = item(T(@"launcher.menu.check"), @"checkmark.shield", running, ^{ [weakSelf checkServer]; });
@@ -1749,7 +1766,7 @@ static const CGFloat kInfoSize = 18;
     UIAction *help = item(T(@"launcher.menu.help"), @"questionmark.circle", YES, ^{ [weakSelf help]; });
     UIAction *about = item(T(@"launcher.menu.about"), @"info.circle", YES, ^{ [weakSelf about]; });
     return [UIMenu menuWithTitle:@"" children:@[
-        [UIMenu menuWithTitle:TUpper(T(@"launcher.main.lunar_tear")) image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[server, check, autoDeploy]],
+        [UIMenu menuWithTitle:TUpper(T(@"launcher.main.lunar_tear")) image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[server, check, autoDeploy, where]],
         [UIMenu menuWithTitle:TUpper(T(@"launcher.menu.data")) image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[master, backup, restore]],
         [UIMenu menuWithTitle:TUpper(T(@"launcher.menu.support")) image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[log, exportLog, display, updates, checkNow, settings, help, about]],
     ]];
@@ -2009,6 +2026,18 @@ static const CGFloat kInfoSize = 18;
     [self presentViewController:alert animated:YES completion:nil];
 }
 - (void)openTools {
+    if (LTServerHost()) {
+        // The computer's Pod Programs, through the forwarder: nothing here stops, and no Python starts. Its pages
+        // take no cookie (desktop_runtime.py --listen), so any token will do.
+        __weak typeof(self) weakSelf = self;
+        __block __weak UIViewController *tools = nil;
+        UIViewController *browser = LTToolsBrowser(LTServerPage(8090), @"-", ^{ [weakSelf dismissViewControllerAnimated:YES completion:nil]; }, ^(NSString *path) {
+            if (tools) [weakSelf openArchiveAt:path from:tools];
+        });
+        tools = browser;
+        [self presentViewController:browser animated:YES completion:nil];
+        return;
+    }
     gToolsOpen = YES;
     // With the game running, Pod Programs opens beside it; the first change that
     // needs the game closed stops it then (LunarToolsCloseGame).
@@ -2054,6 +2083,11 @@ static const CGFloat kInfoSize = 18;
 }
 // The Archive, on its home page or a timeline link's page, over the launcher or Pod Programs.
 - (void)openArchiveAt:(NSString *)path from:(UIViewController *)presenter {
+    if (LTServerHost()) {  // the computer's Archive, as Pod Programs
+        __weak UIViewController *from = presenter;
+        [presenter presentViewController:LTArchiveBrowser(LTServerPage(8091), @"-", path, ^{ [from dismissViewControllerAnimated:YES completion:nil]; }) animated:YES completion:nil];
+        return;
+    }
     __block NSString *url = nil, *token = nil;
     NSString *root = ArchiveRoot();
     self.archive.enabled = NO;
@@ -2648,9 +2682,10 @@ static void BecameActive(void) {
     }
     // iOS can reclaim listening sockets during a long suspension; restart then.
     dispatch_async(gQueue, ^{
-        NSString *error = HasCatalog() ? StartServer() : @"";
+        NSString *host = LTServerHost();  // a computer's server: forwarding again needs no game files here
+        NSString *error = (HasCatalog() || host) ? StartServer() : @"";
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (error.length || !HasCatalog()) { gMessage = error; ShowLauncher(); }
+            if (error.length || !(HasCatalog() || host)) { gMessage = error; ShowLauncher(); }
         });
     });
 }

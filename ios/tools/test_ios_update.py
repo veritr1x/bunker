@@ -175,6 +175,7 @@ class BuildIpaTests(unittest.TestCase):
         for key, value in bunker_ios_update.SDK_SWITCHES.items():
             self.assertIs(info[key], value, key)
         self.assertNotIn("UIRequiresFullScreen", info)  # Stage Manager may resize the game
+        self.assertEqual(info["NSLocalNetworkUsageDescription"], bunker_ios_update.LOCAL_NETWORK["NSLocalNetworkUsageDescription"])
 
 
 class UnityPatchTests(unittest.TestCase):
