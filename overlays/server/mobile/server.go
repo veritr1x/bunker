@@ -136,7 +136,8 @@ func (s *instance) close() {
 }
 
 // Start blocks until all three listeners and data stores are ready. All endpoints
-// are loopback-only; no router, internet connection, or account is required.
+// are loopback-only unless SetListenHost names another address; no router,
+// internet connection, or account is required.
 func Start(dataRoot, assetRoot string) (err error) {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
@@ -160,7 +161,7 @@ func Start(dataRoot, assetRoot string) (err error) {
 		return err
 	}
 	// Reserve all ports before changing databases or loading catalogs.
-	for _, addr := range []string{local(8003), local(8080), local(3000)} {
+	for _, addr := range []string{bound(8003), bound(8080), bound(3000)} {
 		l, e := listen(addr)
 		if e != nil {
 			return e

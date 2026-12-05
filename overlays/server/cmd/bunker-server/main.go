@@ -7,6 +7,9 @@
 // "bunker-server import" puts the game files in place first (import.go).
 // "bunker-server saves" exports and imports save backups (saves.go).
 // With -control it also serves a loopback endpoint for Pod Programs (control.go).
+// With -listen it opens the three ports on another address, so phones and
+// other computers play on this server; the game on each is
+// still told 127.0.0.1, where the launcher's forwarder answers.
 //
 // It runs until it is interrupted, or until its standard input closes when
 // -stdin is given (a launcher that exits then takes the server with it).
@@ -39,6 +42,7 @@ func main() {
 	backups := flag.String("backups", "", "directory for the save snapshot taken before a new version first opens a save (default: backups inside -data)")
 	stdin := flag.Bool("stdin", false, "stop when standard input closes")
 	check := flag.Bool("self-test", false, "after starting, check that each service answers, then report")
+	listen := flag.String("listen", "", "open the ports on this address instead of loopback, for other devices (0.0.0.0: every network, loopback included)")
 	control := flag.String("control", "", "also serve the control endpoint Pod Programs uses, on this loopback address (such as 127.0.0.1:0); the token is read from BUNKER_CONTROL_TOKEN")
 	flag.Parse()
 	if *data == "" || *assets == "" || flag.NArg() != 0 {
@@ -57,6 +61,7 @@ func main() {
 	if e := mobile.SetPortOffset(*offset); e != "" {
 		fail(e)
 	}
+	mobile.SetListenHost(*listen)
 	if e := mobile.Start(*data, *assets); e != nil {
 		fail(e.Error())
 	}

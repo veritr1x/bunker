@@ -52,6 +52,33 @@ func offset() int {
 // local returns the loopback address for one of the game's ports.
 func local(port int) string { return fmt.Sprintf("127.0.0.1:%d", port+offset()) }
 
+// listenHost is where the server opens its ports: loopback unless
+// bunker-server's -listen names another address, so other devices reach it.
+// The game is still told 127.0.0.1 (local): on another device that is the
+// device's own forwarder (forward.go).
+var listenHost atomic.Pointer[string]
+
+// SetListenHost opens the ports on host ("0.0.0.0" for every network,
+// loopback included) from the next Start; "" is loopback.
+func SetListenHost(host string) { listenHost.Store(&host) }
+
+// bound returns the address the server opens one of its ports on.
+func bound(port int) string {
+	if h := listenHost.Load(); h != nil && *h != "" {
+		return net.JoinHostPort(*h, fmt.Sprint(port+offset()))
+	}
+	return local(port)
+}
+
+// reach returns the address SelfTest connects to: loopback, unless the ports
+// are open on one other address only.
+func reach(port int) string {
+	if h := listenHost.Load(); h != nil && *h != "" && !net.ParseIP(*h).IsUnspecified() {
+		return bound(port)
+	}
+	return local(port)
+}
+
 // Ports reports the ports in use, as {"game":8003,"assets":8080,"accounts":3000}.
 func Ports() string {
 	b, _ := json.Marshal(map[string]int{"game": 8003 + offset(), "assets": 8080 + offset(), "accounts": 3000 + offset()})
@@ -94,7 +121,7 @@ func SelfTest() string {
 
 func checkGame() check {
 	c := check{Name: "game", Port: 8003 + offset()}
-	conn, e := grpc.NewClient(local(8003), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, e := grpc.NewClient(reach(8003), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if e != nil {
 		c.Detail = e.Error()
 		return c
@@ -117,7 +144,7 @@ func checkGame() check {
 func checkHTTP(name string, port int) check {
 	c := check{Name: name, Port: port + offset()}
 	client := &http.Client{Timeout: 3 * time.Second}
-	resp, e := client.Get("http://" + local(port) + "/companion/health")
+	resp, e := client.Get("http://" + reach(port) + "/companion/health")
 	if e != nil {
 		c.Detail = "no answer: " + e.Error()
 		return c
