@@ -34,7 +34,8 @@ import (
 //     With None or Choose, a summon beyond the home banners is open only when
 //     it is listed in "open" or has the banner art of one that is. Home banner
 //     summons keep what the patcher gave them, and so do the event summons
-//     (their own tab, which follows the events).
+//     (their own tab, which follows the events); the ticket summons always
+//     stay open (beyondHomeBanners).
 //
 // content.json counts only while the game data carries the patcher's closed
 // home banners: game data made another way since (the Original calendar, a
@@ -95,10 +96,15 @@ type summonListItem struct {
 // beyondHomeBanners is which premium summons Content's file governs: those the
 // server added (not in dataIds, the game data's catalog) and the game data's
 // summons with no home banner row (bannered: summons some m_mom_banner row opens).
+// The ticket summons (every draw takes a ticket: the guaranteed-summon
+// tickets) are not: they always stay open, so the tickets a player holds can be
+// used, and so the Summons screen always has a premium summon. The game opens
+// it on its Premium tab (GachaTopScreenPresenter.SetSelected falls back to
+// label 1) and, with none there, never draws its tabs or list.
 func beyondHomeBanners(entries []store.GachaCatalogEntry, dataIds, bannered map[int32]bool) map[int32]bool {
 	out := map[int32]bool{}
 	for _, e := range entries {
-		if e.GachaLabelType != model.GachaLabelPremium {
+		if e.GachaLabelType != model.GachaLabelPremium || ticketOnly(e) {
 			continue
 		}
 		if !dataIds[e.GachaId] || !bannered[e.GachaId] {
@@ -106,6 +112,16 @@ func beyondHomeBanners(entries []store.GachaCatalogEntry, dataIds, bannered map[
 		}
 	}
 	return out
+}
+
+// ticketOnly is whether every draw of a summon takes a ticket (an item).
+func ticketOnly(e store.GachaCatalogEntry) bool {
+	for _, p := range e.PricePhases {
+		if p.PriceType != model.PriceTypeConsumableItem {
+			return false
+		}
+	}
+	return len(e.PricePhases) > 0
 }
 
 // twinsOfHomeBanners is each added twin whose regular summon is a home
@@ -123,10 +139,10 @@ func twinsOfHomeBanners(file summonRulesFile, dataIds, bannered map[int32]bool) 
 // offeredHomes is the home banners' summons the server can show with the
 // calendar off, whatever the patcher did with their ends: all but those that
 // start later (159 and 414, whose only banner rows are parked in 2099).
-func offeredHomes(entries []store.GachaCatalogEntry, governed map[int32]bool, now int64) []int32 {
+func offeredHomes(entries []store.GachaCatalogEntry, dataIds, bannered map[int32]bool, now int64) []int32 {
 	out := []int32{}
 	for _, e := range entries {
-		if e.GachaLabelType == model.GachaLabelPremium && !governed[e.GachaId] && e.StartDatetime <= now {
+		if e.GachaLabelType == model.GachaLabelPremium && dataIds[e.GachaId] && bannered[e.GachaId] && e.StartDatetime <= now {
 			out = append(out, e.GachaId)
 		}
 	}
@@ -253,7 +269,7 @@ func applyContent(entries []store.GachaCatalogEntry, file summonRulesFile, dataI
 	if !calendarOn {
 		// Content is chosen with the calendar off; its list is what that shows.
 		list := summonList(entries, governed, twinsOfHomeBanners(file, dataIds, bannered))
-		if err := writeSummonList(filepath.Join(dir, summonListFileName), list, offeredHomes(entries, governed, now)); err != nil {
+		if err := writeSummonList(filepath.Join(dir, summonListFileName), list, offeredHomes(entries, dataIds, bannered, now)); err != nil {
 			log.Printf("content: summon list: %v", err)
 		}
 	}

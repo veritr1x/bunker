@@ -1871,7 +1871,7 @@
   "pods.patcher.starts": "Starts",
   "pods.patcher.summon_numbered": "Summons #{n}",
   "pods.patcher.summon_shops": "Open the medal exchanges of open summons",
-  "pods.patcher.summons_none_note": "The event summon always stays open.",
+  "pods.patcher.summons_none_note": "The event summon and the ticket summons, where summon tickets you hold are used, always stay open.",
   "pods.patcher.ticked": "{n} ticked of {total}",
   "pods.patcher.timeline": "Timeline",
   "pods.patcher.timeline_info": "Times are in this device's time zone. Select a summon or an event to open it in the Archive.",

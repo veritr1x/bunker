@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 
 	"lunar-tear/server/internal/model"
@@ -42,6 +43,19 @@ func contentCatalog(t *testing.T) ([]store.GachaCatalogEntry, summonRulesFile, m
 }
 
 func itoa(id int32) string { b, _ := json.Marshal(id); return string(b) }
+
+// ticketSummons are the summons every draw of which takes a ticket
+// (summon_rules.json: the guaranteed-summon ticket summons).
+var ticketSummons = []int32{970001, 970002, 970003, 970004, 970005, 970006, 970007, 970008, 970009}
+
+func ids(set map[int32]bool) []int32 {
+	out := []int32{}
+	for id := range set {
+		out = append(out, id)
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a] < out[b] })
+	return out
+}
 
 func openPremium(entries []store.GachaCatalogEntry, now int64) map[int32]bool {
 	out := map[int32]bool{}
@@ -84,8 +98,11 @@ func TestContentNoneClosesEverySummonBeyondTheHomeBanners(t *testing.T) {
 	withContent(t, `{"summons": {"mode": "none", "open": [200003]}}`)
 	withBanners(t, bannered, true)
 	entries = applyContent(entries, file, dataIds, false, contentNow)
-	if open := openPremium(entries, contentNow); len(open) != 0 {
-		t.Fatalf("open with Summons on None: %v", open)
+	// The ticket summons stay: the game's Summons screen opens on its Premium
+	// tab and showed fog, no tabs and no list with no premium summon at all.
+	open := openPremium(entries, contentNow)
+	if fmt.Sprint(ids(open)) != fmt.Sprint(ticketSummons) {
+		t.Fatalf("open with Summons on None: %v, want the ticket summons %v", ids(open), ticketSummons)
 	}
 	for _, e := range entries {
 		if e.GachaId == 200003 && !(e.StartDatetime <= contentNow && contentNow < e.EndDatetime) {
@@ -102,7 +119,7 @@ func TestContentChooseOpensOnlyTheChosenSummons(t *testing.T) {
 	withBanners(t, bannered, true)
 	entries = applyContent(entries, file, dataIds, false, contentNow)
 	open := openPremium(entries, contentNow)
-	if len(open) != 2 || !open[123] || !open[35] {
+	if len(open) != 2+len(ticketSummons) || !open[123] || !open[35] {
 		t.Fatalf("open: %v", open)
 	}
 }
@@ -191,5 +208,8 @@ func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	}
 	if _, ok := byId[200003]; ok {
 		t.Error("an event summon is listed")
+	}
+	if _, ok := byId[970001]; ok {
+		t.Error("a ticket summon is listed")
 	}
 }

@@ -22,9 +22,16 @@ Host only: no emulator, device or desktop player was used.
   - after: None, no premium summon (the event summons and Mama's Dream stay); All, 472, and
     Choose lists the same 472 summons; Choose with two home banners, two other summons and a
     paid-only twin, exactly those five.
-- Not checked: the Summons screen itself in the game, the Choose page with its 472 tiles (the
-  added summons' art comes from their banner bundles where the game files have one), iOS and the
-  desktop players.
+- Android emulator, the APK built from this branch, Story only: content.json and
+  summon-list.json were written and the home banner showed only Mama's Dream, but the Summons
+  screen stayed in fog with no tabs and no list. The game opens it on its Premium tab
+  (GachaTopScreenPresenter.SetSelected falls back to label 1 when no summon is picked) and draws
+  nothing when that tab has no summon. The nine ticket summons (every draw takes a summon
+  ticket, 970001-970009) now always stay open and are left out of Choose, which lists 463; the
+  None note says so. Host test: None leaves exactly the ticket summons; it fails without the
+  change. The Summons screen with them has not been seen yet.
+- Not checked: the Choose page with its tiles (the added summons' art comes from their banner
+  bundles where the game files have one), iOS and the desktop players.
 
 ## Voice language for a new player — 2026-12-04
 
