@@ -278,10 +278,15 @@ func Start(dataRoot, assetRoot string) (err error) {
 	store := sqlite.New(db, gametime.Now)
 	service.SetWebUsers(store)   // Summons Details shows the player's prize box
 	service.SetPanelUsers(store) // the Anecdotes' panel sheets read and pay the player's save
+	chain := []grpc.UnaryServerInterceptor{interceptor.Recover, interceptor.Platform, interceptor.Logging}
+	if servesOthers() {
+		chain = append(chain, interceptor.OnePlayer(store)) // every device plays the save's one player
+	}
+	chain = append(chain, interceptor.ReturnToTitle, interceptor.NewDiffInterceptor(store, store), interceptor.NewMissionInterceptor(store, store), interceptor.ViewTimes, interceptor.TimeSync)
 	s.grpc = grpc.NewServer(
 		// Accept keepalive pings down to 1s apart, also between calls, instead of closing the connection (gRPC default: 5 min).
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: time.Second, PermitWithoutStream: true}),
-		grpc.ChainUnaryInterceptor(interceptor.Recover, interceptor.Platform, interceptor.Logging, interceptor.ReturnToTitle, interceptor.NewDiffInterceptor(store, store), interceptor.NewMissionInterceptor(store, store), interceptor.ViewTimes, interceptor.TimeSync), grpc.UnknownServiceHandler(interceptor.UnknownService))
+		grpc.ChainUnaryInterceptor(chain...), grpc.UnknownServiceHandler(interceptor.UnknownService))
 	service.InitBunker(holder)
 	pvp.SetDataDir(dataRoot) // Deck Builder's deck table beside the save (pvp/decktable.go)
 	summonNotices := map[int32]int32{}

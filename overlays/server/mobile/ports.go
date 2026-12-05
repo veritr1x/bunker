@@ -64,16 +64,19 @@ func SetListenHost(host string) { listenHost.Store(&host) }
 
 // bound returns the address the server opens one of its ports on.
 func bound(port int) string {
-	if h := listenHost.Load(); h != nil && *h != "" {
-		return net.JoinHostPort(*h, fmt.Sprint(port+offset()))
+	if servesOthers() {
+		return net.JoinHostPort(*listenHost.Load(), fmt.Sprint(port+offset()))
 	}
 	return local(port)
 }
 
+// servesOthers reports whether other devices play on this server (-listen).
+func servesOthers() bool { h := listenHost.Load(); return h != nil && *h != "" }
+
 // reach returns the address SelfTest connects to: loopback, unless the ports
 // are open on one other address only.
 func reach(port int) string {
-	if h := listenHost.Load(); h != nil && *h != "" && !net.ParseIP(*h).IsUnspecified() {
+	if servesOthers() && !net.ParseIP(*listenHost.Load()).IsUnspecified() {
 		return bound(port)
 	}
 	return local(port)
