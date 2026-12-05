@@ -179,24 +179,32 @@ public final class ServerService extends Service {
             try {
                 FilesStore.recover(this);
                 if(START.equals(action)) {
-                    FilesStore.ensureBootstrap(this);
-                    FilesStore.noticeSource(this);
-                    if(DataUpdate.needed(FilesStore.data(this),ToolsRuntime.directory(this),BuildConfig.BUNKER_VERSION)) {
-                        update(Said.text("launcher.detail.updating_data"));
-                        // A failure leaves the game data as it was; the game still starts.
-                        try {ToolsRuntime.updateData(this);}
-                        catch(Exception error){android.util.Log.e("LunarTear","Game data update failed",error);}
+                    // A computer's server (RemoteServer): nothing here is prepared or started, its ports are forwarded.
+                    String host=RemoteServer.host(this);
+                    if(host.isEmpty()) {
+                        FilesStore.ensureBootstrap(this);
+                        FilesStore.noticeSource(this);
+                        if(DataUpdate.needed(FilesStore.data(this),ToolsRuntime.directory(this),BuildConfig.BUNKER_VERSION)) {
+                            update(Said.text("launcher.detail.updating_data"));
+                            // A failure leaves the game data as it was; the game still starts.
+                            try {ToolsRuntime.updateData(this);}
+                            catch(Exception error){android.util.Log.e("LunarTear","Game data update failed",error);}
+                        }
                     }
                     String error=NativeBridge.setPortOffset(Ports.offset(this));
                     if(error==null||!error.isEmpty()) throw new IllegalStateException(error==null?Said.text("launcher.error.no_answer"):error);
-                    error=NativeBridge.start(FilesStore.data(this).getAbsolutePath(),FilesStore.root(this).getAbsolutePath());
+                    error=host.isEmpty()?NativeBridge.start(FilesStore.data(this).getAbsolutePath(),FilesStore.root(this).getAbsolutePath()):NativeBridge.forward(host);
                     if(error==null||!error.isEmpty()) throw new IllegalStateException(error==null?Said.text("launcher.error.no_answer"):error);
                     if(cancelled) { NativeBridge.stop(); throw new InterruptedException(Said.text("launcher.detail.start_cancelled")); }
                     // Confirm the game can reach this server on every port before playing.
                     String failure=selfTestFailure(NativeBridge.selfTest());
                     if(failure!=null) { NativeBridge.stop(); throw new IllegalStateException(failure); }
+                    // The computer's Display, Controller, day markers and language pack, before the game reads them.
+                    // Without them the game still plays, with this device's, and the notification says why.
+                    String sync=host.isEmpty()?"":NativeBridge.sync(ToolsRuntime.directory(this).getAbsolutePath(),FilesStore.data(this).getAbsolutePath(),FilesStore.root(this).getAbsolutePath());
                     running=true;state="running";
-                    detail=Said.text("launcher.detail.ready");
+                    detail=sync==null||!sync.isEmpty()?Said.text("launcher.detail.not_synced","host",host,"error",String.valueOf(sync)):Said.text("launcher.detail.ready");
+                    if(sync==null||!sync.isEmpty()) android.util.Log.w("LunarTear","Settings from "+host+" not synced: "+sync);
                     main.post(monitor);
                 } else {
                     FilesStore.Progress progress=new FilesStore.Progress(){

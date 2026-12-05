@@ -4,6 +4,10 @@ public final class NativeBridge {
     static { System.loadLibrary("lunar"); }
     private NativeBridge() {}
     public static native String start(String dataDirectory, String assetDirectory);
+    /** Instead of start: the game's and the pages' loopback ports piped to the same ports on a computer that runs bunker-server -listen (RemoteServer); "" or an error. */
+    public static native String forward(String host);
+    /** While forwarding: the computer's Display, Controller, day markers and language pack written where this device reads them; "" or an error. */
+    public static native String sync(String toolsDirectory, String savesDirectory, String serverRoot);
     public static native void stop();
     /** The running game returns to its title screen on its next call (a change made beside it). */
     public static native void requestTitle();
