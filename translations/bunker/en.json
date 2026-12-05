@@ -1995,6 +1995,7 @@
   "pods.runtime.preparing_names": "Preparing item names…",
   "pods.runtime.previous_save_backed_up": "Previous save backed up",
   "pods.runtime.reading_data": "Reading game data…",
+  "pods.runtime.restart_devices": "Restart the game on each device that plays on this computer.",
   "pods.runtime.restart_ios": "Close Pod Programs, then restart the game.",
   "pods.runtime.save_in_use": "Save is still in use",
   "pods.runtime.saved": "Saved. {next}",

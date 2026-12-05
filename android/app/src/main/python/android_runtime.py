@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import hashlib
 import importlib
 import io
@@ -364,8 +365,16 @@ def changed_game(response):
     return True
 
 
+# Served to other devices (desktop_runtime.py --listen), a change in CLOSES cannot close the game on them: it is
+# made as any other, and its message asks for the game to be restarted on each device, whose launcher clears the
+# day markers before that start.
+_restart_devices = contextvars.ContextVar("restart_devices", default=False)
+
+
 def next_step():
     """How a change reaches the game, for the message after it."""
+    if _restart_devices.get():
+        return t("pods.runtime.restart_devices")
     if game_live():
         return t("pods.runtime.title_screen")
     return t("pods.runtime.deploy")
@@ -384,7 +393,9 @@ def install_game_guard(app, live, close, pause=lambda: pause_game(), resume=lamb
         path = request.url.path
         if request.method in ("GET", "HEAD") or path in LIVE_SAFE or not live():
             return await call_next(request)
-        if path in CLOSES:
+        if path in CLOSES and getattr(app.state, "served", False):
+            _restart_devices.set(True)
+        elif path in CLOSES:
             error = await run_in_threadpool(close)
             if error:
                 return JSONResponse({"ok": False, "error": error}, status_code=500)
@@ -403,7 +414,10 @@ def install_game_guard(app, live, close, pause=lambda: pause_game(), resume=lamb
                 log.warning("The server did not start again beside the game: %s", error)
 
 
-def create_app(token, origin):
+def create_app(token, origin, served=False):
+    """Pod Programs. served: for other devices too (desktop_runtime.py --listen), by any name that reaches this
+    computer and without the cookie (the owner's LAN or VPN is trusted); a change must still come from the pages
+    themselves (Origin http://<Host>)."""
     from fastapi.responses import JSONResponse
     # Before any page module makes its templates: they all get t() (Bunker's own text, bunker_text.py).
     import bunker_text
@@ -423,6 +437,7 @@ def create_app(token, origin):
     import android_items
     import android_missions
     app = base_app()
+    app.state.served = served
     app.include_router(router)
     import android_calendar
     app.include_router(android_calendar.router)
@@ -454,9 +469,13 @@ def create_app(token, origin):
     async def private_session(request, call_next):
         # The non-exported Android activity receives this random cookie over
         # private IPC. Loopback binding alone does not authenticate other apps.
-        if request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_tools", ""), token):
+        if served:
+            here = "http://" + request.headers.get("host", "")
+        elif request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_tools", ""), token):
             return JSONResponse({"ok": False, "error": t("common.private_session_required")}, status_code=403)
-        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, origin):
+        else:
+            here = origin
+        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, here):
             return JSONResponse({"ok": False, "error": t("common.invalid_origin")}, status_code=403)
         async with serial:
             try:

@@ -12,6 +12,12 @@ back to its title screen when the change needs it.
 
 Prints {"url": ..., "token": ...} on one line once the pages are served, then
 runs until standard input closes. The pages want the cookie lunar_tools=<token>.
+
+For the devices that play on this computer (bunker-server -listen), --listen <address> serves the pages there
+too (0.0.0.0: every network), at 8090 plus --port-offset (bunker-server's -port-offset) unless --port is given,
+by any name and without the cookie: only a network you trust (LAN, VPN) should reach it. The Archive is then
+served on the next port, its index beside the save folder (<data>/../archive), and the second screen at
+/second/map; each device's launcher forwards those two ports here.
 """
 from __future__ import annotations
 
@@ -73,8 +79,93 @@ def _texture(bundle, target, size):
     return _result("/texture", json.dumps({"bundle": str(bundle), "target": str(target), "size": int(size)}).encode())
 
 
-def start(data_root, asset_root, tools_root, original_master="", port=0, controller=""):
-    """Prepare the editors and serve them on loopback. Returns the url and token."""
+def _convert(path, **fields):
+    """A converter's control request: "" or the error. Not behind _lock: a converter neither edits the save nor
+    stops the server, and the Archive's index takes a while, which an edit should not wait for."""
+    request = urllib.request.Request(_control + path, data=json.dumps({k: str(v) for k, v in fields.items()}).encode(),
+                                     method="POST", headers={"X-Bunker-Token": _token})
+    try:
+        with urllib.request.urlopen(request, timeout=600) as response:
+            answer = json.loads(response.read().decode())
+    except (OSError, ValueError) as error:
+        return f"The server did not answer: {error}"
+    return "" if answer.get("ok") else str(answer.get("error") or "The server refused.")
+
+
+def converters():
+    """The Archive's converters (android_archive.android_converters), through the server's control endpoint."""
+    return dict(decode=_texture,
+                sound=lambda bundle, target: _convert("/audio", bundle=bundle, target=target),
+                model=lambda actor, target: _convert("/model", actor=actor, target=target),
+                motion=lambda clip, actor, target: _convert("/motion", clip=clip, actor=actor, target=target),
+                scenario=lambda folder, target: _convert("/scenario", folder=folder, target=target))
+
+
+def _address(host, port):
+    return "http://" + ("[" + host + "]" if ":" in host else host) + ":" + str(port)
+
+
+def _bind(host, port):
+    sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET)
+    sock.bind((host, int(port)))
+    return sock
+
+
+def _serve(app, sock, name):
+    """Serves app on sock in a thread; returns once it answers."""
+    import uvicorn
+    server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
+    thread = threading.Thread(target=lambda: server.run(sockets=[sock]), name=name, daemon=True)
+    thread.start()
+    for _ in range(500):
+        if server.started:
+            return
+        if not thread.is_alive():
+            break
+        time.sleep(.02)
+    sock.close()
+    raise RuntimeError(f"{name} did not start.")
+
+
+def serve_others(app, data_root, asset_root, tools_root, listen, port):
+    """--listen: the Archive on the port after Pod Programs', and the second screen's pages in Pod Programs."""
+    import android_archive
+    import second_battle
+    import second_map
+    import second_tabs
+    from fastapi.responses import RedirectResponse
+    original = android_archive.original_master
+
+    def original_master(assets, root):
+        # The game's own master data, which Pod Programs keep in --tools.
+        origin = Path(tools_root) / "patcher" / "origin.bin.e"
+        return (origin, True) if origin.is_file() else original(assets, root)
+    android_archive.original_master = original_master
+    android_archive._tools_on_path()
+    # Beside the save folder, where the server reads the game's names from the index (service.SetArchiveRoot).
+    root = Path(data_root).resolve().parent / "archive"
+    sock = _bind(listen, port + 1 if port else 0)
+    archive_port = sock.getsockname()[1]
+    # The index is built when the Archive is first opened (its setup page), not as this starts.
+    _serve(android_archive.create_app(Path(asset_root), root, "", "", converters(), served=True), sock, "lunar-archive")
+
+    def open_archive(request):
+        # Pod Programs' links into the Archive: the apps open them themselves; a browser goes to its port.
+        query = "?" + request.url.query if request.url.query else ""
+        return RedirectResponse(_address(request.url.hostname or "127.0.0.1", archive_port) + "/"
+                                + request.path_params.get("path", "") + query, status_code=303)
+    app.router.add_route("/bunker/archive", open_archive, methods=["GET"])
+    app.router.add_route("/bunker/archive/{path:path}", open_archive, methods=["GET"])
+    # The second screen: the same pages as on a phone's lower display (second_runtime.py), without live values.
+    android_runtime.WORLD_MAP = lambda bundle, target: _convert("/worldmap", bundle=bundle, target=target)
+    app.router.routes.extend(route for route in second_tabs.router.routes if route.path != "/")
+    app.include_router(second_map.router)
+    app.include_router(second_battle.router)
+
+
+def start(data_root, asset_root, tools_root, original_master="", port=0, controller="", listen=""):
+    """Prepare the editors and serve them on loopback, or on listen for other devices too. Returns the url and
+    token."""
     patcher = Path(tools_root) / "patcher"
     patcher.mkdir(parents=True, exist_ok=True)
     origin = patcher / "origin.bin.e"
@@ -93,27 +184,23 @@ def start(data_root, asset_root, tools_root, original_master="", port=0, control
     android_runtime.close_game = lambda: "Close the game, make this change from the Bunker, then start the game again."
     android_runtime.pause_game = lambda: _result("/pause")
     android_runtime.resume_game = lambda title=True: _result("/resume?title=" + ("1" if title else "0"))
-    import uvicorn
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", int(port)))
-    url = "http://127.0.0.1:" + str(sock.getsockname()[1])
+    sock = _bind(listen or "127.0.0.1", port)
+    # On every network this computer itself still opens the pages on loopback.
+    url = _address({"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1"}.get(listen, listen), sock.getsockname()[1])
     token = secrets.token_urlsafe(32)
-    app = android_runtime.create_app(token, url)
+    # Without --listen the call is as it was: reincomp's players wrap create_app(token, origin).
+    app = android_runtime.create_app(token, url, served=True) if listen else android_runtime.create_app(token, url)
     app.state.desktop_pods = True
     # The player says whether it has the controller's direct buttons and keys (android_controller.platform).
     if controller:  # a host may also have set it on the app it wraps (reincomp's desktop_services.py)
         app.state.desktop_controller = controller
-    server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
-    thread = threading.Thread(target=lambda: server.run(sockets=[sock]), name="lunar-tools", daemon=True)
-    thread.start()
-    for _ in range(500):
-        if server.started:
-            return {"url": url, "token": token}
-        if not thread.is_alive():
-            break
-        time.sleep(.02)
-    sock.close()
-    raise RuntimeError("Pod Programs did not start.")
+    if listen:
+        serve_others(app, data_root, asset_root, tools_root, listen, sock.getsockname()[1])
+    try:
+        _serve(app, sock, "lunar-tools")
+    except RuntimeError:
+        raise RuntimeError("Pod Programs did not start.")
+    return {"url": url, "token": token}
 
 
 def arguments(argv=None):
@@ -126,6 +213,9 @@ def arguments(argv=None):
     parser.add_argument("--original-master", default="")
     # Given by a player that has the controller's direct buttons and keys: the Controller page is shown for it.
     parser.add_argument("--controller", choices=("windows", "linux"), default="")
+    # For the devices that play on this computer (see above).
+    parser.add_argument("--listen", default="")
+    parser.add_argument("--port-offset", type=int, default=0)
     return parser, parser.parse_args(argv)
 
 
@@ -139,7 +229,10 @@ def main():
     _token = os.environ.get("BUNKER_CONTROL_TOKEN", "")
     if not _token:
         parser.error("BUNKER_CONTROL_TOKEN is not set")
-    print(json.dumps(start(args.data, args.assets, args.tools, args.original_master, args.port, args.controller)), flush=True)
+    port = args.port or (8090 + args.port_offset if args.listen else 0)
+    if args.listen and not 0 < port < 65535:
+        parser.error(f"Pod Programs' port {port} and the Archive's after it must be below 65536")
+    print(json.dumps(start(args.data, args.assets, args.tools, args.original_master, port, args.controller, args.listen)), flush=True)
     sys.stdin.read()
 
 

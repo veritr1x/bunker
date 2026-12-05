@@ -22,6 +22,9 @@ import (
 //	POST /resume?title=1    start them again; title=1 sends the game to its title screen
 //	GET  /status            the server's status
 //	POST /texture           {"bundle","target","size"}: decode one texture to a PNG
+//	POST /audio, /model, /motion, /scenario, /worldmap
+//	                        the Archive's and the second screen's other converters,
+//	                        as the phone bridge has them: {"bundle","actor","clip","folder","target"}
 func serveControl(address, token, data, assets string) (string, error) {
 	listener, e := net.Listen("tcp", address)
 	if e != nil {
@@ -83,6 +86,23 @@ func serveControl(address, token, data, assets string) (string, error) {
 		}
 		result(w, mobile.Texture(request.Bundle, request.Target, request.Size))
 	})
+	converters := map[string]func(bundle, actor, clip, folder, target string) string{
+		"/audio":    func(bundle, _, _, _, target string) string { return mobile.Audio(bundle, target) },
+		"/model":    func(_, actor, _, _, target string) string { return mobile.Model(actor, target) },
+		"/motion":   func(_, actor, clip, _, target string) string { return mobile.Motion(clip, actor, target) },
+		"/scenario": func(_, _, _, folder, target string) string { return mobile.Scenario(folder, target) },
+		"/worldmap": func(bundle, _, _, _, target string) string { return mobile.WorldMap(bundle, target) },
+	}
+	for path, convert := range converters {
+		handle(http.MethodPost, path, func(w http.ResponseWriter, r *http.Request) {
+			var request struct{ Bundle, Actor, Clip, Folder, Target string }
+			if e := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&request); e != nil {
+				result(w, e.Error())
+				return
+			}
+			result(w, convert(request.Bundle, request.Actor, request.Clip, request.Folder, request.Target))
+		})
+	}
 	go func() {
 		if e := http.Serve(listener, mux); e != nil {
 			fmt.Fprintln(os.Stderr, "bunker-server: control: "+e.Error())
