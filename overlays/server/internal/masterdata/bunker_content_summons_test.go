@@ -169,7 +169,9 @@ func TestContentClosedSummonStaysClosedUnderNoticeWindows(t *testing.T) {
 }
 
 // The list Content shows: one summon per banner art beyond the home
-// banners, a twin naming the home banner summon it runs with.
+// banners, a twin naming the home banner summon it runs with, when each first
+// ran (an added summon's own window, not its calendar-off 1999) and which
+// summons take paid gems only, so Content tells apart summons of one name.
 func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	entries, file, dataIds, bannered := contentCatalog(t)
 	// 159: a home banner's summon whose only rows are parked in 2099.
@@ -186,6 +188,7 @@ func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	var list struct {
 		Summons []summonListItem
 		Homes   []int32
+		Paid    []int32
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
 		t.Fatal(err)
@@ -205,6 +208,16 @@ func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	}
 	if byId[10001].Asset != "limited_10001" || byId[123].Id != 123 || byId[35].Follows != 34 || byId[59].Follows != 0 {
 		t.Errorf("list: 10001 %+v, 123 %+v, 35 %+v, 59 %+v", byId[10001], byId[123], byId[35], byId[59])
+	}
+	if byId[123].Start != 1640311200000 || byId[10001].Start != 1640000000000 || byId[35].Start != 0 {
+		t.Errorf("first runs: 123 %d, 10001 %d, 35 %d (it runs on 34's dates)", byId[123].Start, byId[10001].Start, byId[35].Start)
+	}
+	paid := map[int32]bool{}
+	for _, id := range list.Paid {
+		paid[id] = true
+	}
+	if !paid[35] || paid[34] || paid[123] || paid[10001] {
+		t.Errorf("paid-only summons: %v", list.Paid)
 	}
 	if _, ok := byId[200003]; ok {
 		t.Error("an event summon is listed")

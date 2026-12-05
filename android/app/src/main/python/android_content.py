@@ -38,6 +38,7 @@ COSTUME, WEAPON = 1, 2
 SUMMON_KEY = 100_000_000
 LIST_FILE, CHOICE_FILE = "summon-list.json", "content.json"
 GACHA_DOMAIN = 1  # m_mom_banner.DestinationDomainType of a summon
+FAR_FUTURE = 4_000_000_000_000  # a start this late (2096) is a placeholder: the server's "never" is 2099
 
 
 def ids(cfg, key):
@@ -76,7 +77,7 @@ def home_summons(cfg):
 
 
 def extra_summons(cfg):
-    """[{"key", "id", "asset", "medal"}]: the summons beyond the home banners the server listed (LIST_FILE),
+    """[{"key", "id", "asset", "medal", "start"}]: the summons beyond the home banners the server listed (LIST_FILE),
     in its order, but those a home banner covers: its own summon, a rerun on its art (one summon per art is
     listed), and a paid-only twin of a summon the configuration never opens (the patcher keeps it closed).
     None until the server has listed them."""
@@ -99,7 +100,8 @@ def extra_summons(cfg):
         if gacha in gachas or asset in arts or (follows and follows not in gachas):
             continue
         medal = item.get("medal") if isinstance(item.get("medal"), int) else 0
-        out.append({"key": SUMMON_KEY + gacha, "id": gacha, "asset": asset, "medal": medal})
+        start = item.get("start") if isinstance(item.get("start"), int) else None
+        out.append({"key": SUMMON_KEY + gacha, "id": gacha, "asset": asset, "medal": medal, "start": start})
     return out
 
 
@@ -295,6 +297,50 @@ def _summon_titles():
         return {}
 
 
+def _game_titles():
+    """The game text's summon titles ({"gacha.title.<art>": title}), read from the game's text as the names are
+    (android_runtime.prepare_data); {} while it is not there."""
+    try:
+        from tools import extract_names
+        return extract_names.load_bundle_entries(extract_names.resolve_text_root(config.REVISIONS_DIR, "0"), "gacha_title", [""])
+    except (Exception, SystemExit):  # resolve_text_root exits when there is no text
+        return {}
+
+
+def _told_apart(tiles, runs, paid):
+    """Summons that share a name (a paid-only twin the game text names as its regular summon, the weekly summons,
+    reruns) are told apart: a paid-only one beside others by its paid gems, then each by the month it first ran,
+    or its day where the month is shared too, or its summon number where no date tells them apart.
+    runs: tile id -> (summon id, when it first ran); paid: the summon ids that take paid gems only."""
+    from collections import Counter
+    from archive.schedule import LAUNCH, day, month_short
+    from archive.words import said  # the Archive's dates are references, put in words here
+
+    def start(tile):
+        at = runs[tile["id"]][1]
+        return at if isinstance(at, int) and LAUNCH <= at < FAR_FUTURE else None
+
+    def unique(group, label):
+        labels = [said(label(start(tile))) if start(tile) else "" for tile in group]
+        shared = Counter(labels)
+        return [x if x and shared[x] == 1 else "" for x in labels]
+
+    def split(tiles):
+        groups = {}
+        for tile in tiles:
+            groups.setdefault(tile["name"], []).append(tile)
+        return [group for group in groups.values() if len(group) > 1]
+
+    for group in split(tiles):
+        if len({runs[tile["id"]][0] in paid for tile in group}) > 1 and "paid" not in group[0]["name"].lower():
+            for tile in group:
+                if runs[tile["id"]][0] in paid:
+                    tile["name"] += " · " + t("archive.schedule.paid_gems")
+    for group in split(tiles):
+        for tile, by_month, by_day in zip(group, unique(group, month_short), unique(group, day)):
+            tile["name"] += " · " + (by_month or by_day or t("pods.patcher.summon_numbered", n=runs[tile["id"]][0]))
+
+
 def catalogue(cfg):
     """{family: [{"id", "name", "art"}]} in the configuration's order; art is a bundle path for the timeline's art route."""
     titles = _summon_titles()
@@ -302,13 +348,25 @@ def catalogue(cfg):
     banners = {r["MomBannerId"]: r for r in _table("MomBanner")}
     banner_names, item_names = _names("gacha_banners"), _names("consumables")
     medals = {r["ShopTransitionGachaId"]: r for r in _table("GachaMedal")}
+    game_titles = _game_titles()
+
+    def summon_name(gacha, asset, banner_name, medal_item):
+        # As the Archive's summon_title: the fixed title where the game text has another summon's (the two Abstract
+        # Ruler summons are swapped) or none, then the game text by the summon's art, so a paid-only twin is not
+        # named by the shard it shares with its regular summon.
+        keys = [asset] if asset else []
+        keys += [f"limited_{gacha}", f"limited_{gacha:02d}"] if isinstance(gacha, int) and gacha > 0 else []
+        game = next((v for v in (game_titles.get("gacha.title." + k) for k in keys) if v and v != "-"), "")
+        return (FIXED_TITLES.get(asset) or game or banner_name or ART_TITLES.get(asset)
+                or _shard_title(item_names.get(medal_item)) or t("pods.patcher.summon_numbered", n=gacha))
+
     out = {"summons": []}
+    runs = {}  # tile id -> (summon id, when it first ran), to tell apart summons of the same name
     for item, _, _ in home_summons(cfg):
         row = banners.get(item, {})
         asset, gacha = row.get("BannerAssetName") or "", row.get("DestinationDomainId")
-        name = (banner_names.get(item) or FIXED_TITLES.get(asset) or ART_TITLES.get(asset)
-                or _shard_title(item_names.get(medals.get(gacha, {}).get("ConsumableItemId")))
-                or t("pods.patcher.summon_numbered", n=gacha or item))
+        name = summon_name(gacha or item, asset, banner_names.get(item), medals.get(gacha, {}).get("ConsumableItemId"))
+        runs[item] = (gacha or item, row.get("StartDatetime"))
         out["summons"].append({"id": item, "name": _plain(name), "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
     # The server's other summons. Some have a home banner row of their own the configuration leaves out (the
     # server added them on its summon id): the game text names them by it.
@@ -318,9 +376,11 @@ def catalogue(cfg):
             by_gacha.setdefault(row.get("DestinationDomainId"), row.get("MomBannerId"))
     for extra in extra_summons(cfg) or []:
         asset, gacha = extra["asset"], extra["id"]
-        name = (banner_names.get(by_gacha.get(gacha)) or FIXED_TITLES.get(asset) or ART_TITLES.get(asset)
-                or _shard_title(item_names.get(extra["medal"])) or t("pods.patcher.summon_numbered", n=gacha))
+        name = summon_name(gacha, asset, banner_names.get(by_gacha.get(gacha)), extra["medal"])
+        runs[extra["key"]] = (gacha, extra.get("start"))
         out["summons"].append({"id": extra["key"], "name": _plain(name), "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
+    listed = _server_list() or {}
+    _told_apart(out["summons"], runs, {i for i in listed.get("paid") or [] if isinstance(i, int)})
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
     event_names = _names("event_quests")
     for family in EVENTS:

@@ -28,7 +28,8 @@ import (
 //   - summon-list.json, written here as the catalog is built with the calendar
 //     off: the summons beyond the home banners, one per banner art (the summon
 //     list shows one per art), for Content to list beside the home banners,
-//     and which home banners' summons the server can show ("homes").
+//     which home banners' summons the server can show ("homes") and which
+//     summons take paid gems only ("paid").
 //   - content.json, written by Content as its choices make the game data:
 //     {"summons": {"mode": "all" | "none" | "choose", "open": [summon ids]}}.
 //     With None or Choose, a summon beyond the home banners is open only when
@@ -84,12 +85,15 @@ func (c contentChoice) limits() bool {
 }
 
 // summonListItem is one summon beyond the home banners: its id, banner art,
-// medal (its shard, for the exchange it fills) and, for a paid-only twin of a
-// home banner's summon, that summon (Follows): the twin runs on its dates.
+// medal (its shard, for the exchange it fills), when it first ran (Start,
+// which Content shows to tell apart summons of the same name) and, for a
+// paid-only twin of a home banner's summon, that summon (Follows): the twin
+// runs on its dates.
 type summonListItem struct {
 	Id      int32  `json:"id"`
 	Asset   string `json:"asset"`
 	Medal   int32  `json:"medal,omitempty"`
+	Start   int64  `json:"start,omitempty"`
 	Follows int32  `json:"follows,omitempty"`
 }
 
@@ -109,6 +113,23 @@ func beyondHomeBanners(entries []store.GachaCatalogEntry, dataIds, bannered map[
 		}
 		if !dataIds[e.GachaId] || !bannered[e.GachaId] {
 			out[e.GachaId] = true
+		}
+	}
+	return out
+}
+
+// paidOnly is the premium summons every draw of which takes paid gems: Content
+// tells a paid-only twin from its regular summon by it where the game text
+// gives both the same title.
+func paidOnly(entries []store.GachaCatalogEntry) []int32 {
+	out := []int32{}
+	for _, e := range entries {
+		paid := e.GachaLabelType == model.GachaLabelPremium && len(e.PricePhases) > 0
+		for _, p := range e.PricePhases {
+			paid = paid && p.PriceType == model.PriceTypePaidGem
+		}
+		if paid {
+			out = append(out, e.GachaId)
 		}
 	}
 	return out
@@ -149,8 +170,29 @@ func offeredHomes(entries []store.GachaCatalogEntry, dataIds, bannered map[int32
 	return out
 }
 
+// firstRuns is when each summon first ran, for the list: an added summon's
+// own window (with the calendar off it is open from 1999), the others' start
+// in the game data. Unknown (always open) is left out.
+func firstRuns(entries []store.GachaCatalogEntry, file summonRulesFile) map[int32]int64 {
+	added := map[int32]int64{}
+	for _, n := range file.New {
+		added[n.Id] = n.Start
+	}
+	out := map[int32]int64{}
+	for _, e := range entries {
+		start, ok := added[e.GachaId]
+		if !ok || start == 0 {
+			start = e.StartDatetime
+		}
+		if alwaysOpenStart < start && start < alwaysOpenEnd {
+			out[e.GachaId] = start
+		}
+	}
+	return out
+}
+
 // summonList is the governed summons in catalog order, one per banner art.
-func summonList(entries []store.GachaCatalogEntry, governed map[int32]bool, follows map[int32]int32) []summonListItem {
+func summonList(entries []store.GachaCatalogEntry, governed map[int32]bool, follows map[int32]int32, starts map[int32]int64) []summonListItem {
 	seen := map[string]bool{}
 	out := []summonListItem{}
 	for _, e := range entries {
@@ -163,7 +205,7 @@ func summonList(entries []store.GachaCatalogEntry, governed map[int32]bool, foll
 			}
 			seen[e.BannerAssetName] = true
 		}
-		out = append(out, summonListItem{Id: e.GachaId, Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId, Follows: follows[e.GachaId]})
+		out = append(out, summonListItem{Id: e.GachaId, Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId, Start: starts[e.GachaId], Follows: follows[e.GachaId]})
 	}
 	return out
 }
@@ -244,8 +286,8 @@ func readContentChoice(path string) (contentChoice, bool) {
 	return c, true
 }
 
-func writeSummonList(path string, items []summonListItem, homes []int32) error {
-	raw, err := json.Marshal(map[string]any{"summons": items, "homes": homes})
+func writeSummonList(path string, items []summonListItem, homes, paid []int32) error {
+	raw, err := json.Marshal(map[string]any{"summons": items, "homes": homes, "paid": paid})
 	if err != nil {
 		return err
 	}
@@ -268,8 +310,8 @@ func applyContent(entries []store.GachaCatalogEntry, file summonRulesFile, dataI
 	governed := beyondHomeBanners(entries, dataIds, bannered)
 	if !calendarOn {
 		// Content is chosen with the calendar off; its list is what that shows.
-		list := summonList(entries, governed, twinsOfHomeBanners(file, dataIds, bannered))
-		if err := writeSummonList(filepath.Join(dir, summonListFileName), list, offeredHomes(entries, dataIds, bannered, now)); err != nil {
+		list := summonList(entries, governed, twinsOfHomeBanners(file, dataIds, bannered), firstRuns(entries, file))
+		if err := writeSummonList(filepath.Join(dir, summonListFileName), list, offeredHomes(entries, dataIds, bannered, now), paidOnly(entries)); err != nil {
 			log.Printf("content: summon list: %v", err)
 		}
 	}

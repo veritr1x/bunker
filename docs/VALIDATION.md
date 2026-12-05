@@ -1,5 +1,23 @@
 # Validation
 
+## Content's summon names in Choose — 2026-12-05
+
+Host only: no emulator, device or desktop player was used.
+
+- Host tests: test_content_choices.py's SummonTiles (the two Abstract Ruler summons get their own titles, a
+  paid-only twin named by its shard gets "Paid gems", weekly summons the month and free summon days the day
+  they first ran, no two tiles alike, also without the game text) fail without the change;
+  bunker_content_summons_test.go checks the list's first runs and paid-only summons. Go tests of
+  masterdata, service, runtime and gametime pass with BUNKER_TEST_MASTER set; `scripts/unit_tests.sh`
+  passes (run in a worktree with the main checkout's submodules and prepared server linked in).
+- The global game data (20240404193219): the server's summon-list.json built from it (calendar off), then
+  Content's Choose tiles from Pod Programs' patcher configuration, with the global English game text
+  (translations/game/shop/en.json) standing in for the game's text bundles: before, 465 tiles, 290 of them
+  sharing 96 names (two "Paid Only: Abstract Ruler Summons", 105 weekly summons on 11 names); after, all
+  465 named apart (Abstract Ruler Summons and Paid Only: Abstract Ruler Summons), 165 of them with a date,
+  "Paid gems" or a summon number. Without the game text the names are apart as well (221 marked).
+- Not checked: the Choose page itself on a device, and other languages' month names.
+
 ## Event login bonuses catch up the days the calendar skips — 2026-12-05
 
 Host only: no emulator, device or desktop player was used.

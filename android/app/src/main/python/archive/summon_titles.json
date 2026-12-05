@@ -1,6 +1,10 @@
 {
   "_": "Summon titles the game text gets wrong, has only in Japanese or only in its banner art: game content, in the global game's English. schedule.py reads them.",
   "fixed": {
+    "limited_152": "Paid Only: Lacrima Girl Summons",
+    "limited_153": "Lacrima Girl Summons",
+    "limited_163": "Fractured Weapon Summons",
+    "limited_164": "Paid Only: Fractured Weapon Summons",
     "limited_416": "Abstract Ruler Summons",
     "limited_417": "Paid Only: Abstract Ruler Summons",
     "limited_428": "Subjugation Conquest Summons",

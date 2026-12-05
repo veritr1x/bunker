@@ -175,6 +175,80 @@ class ServerSummons(Tables):
         self.assertEqual(self.told(choices)["open"], [123, 200003])
 
 
+class SummonTiles(Tables):
+    """Summons' names in Choose. The game text swaps the two Abstract Ruler summons' titles and names a paid-only
+    twin as its regular summon; the weekly summons and free summon days share one title. Choose showed two
+    "Paid Only: Abstract Ruler Summons" tiles (and dozens of pairs alike), so a player deselecting one still saw
+    the other on the Summons screen."""
+
+    def setUp(self):
+        super().setUp()
+        homes = content.members(CONFIG, "summons")
+        self.ruler, self.witch = homes[0][0], homes[1][0]
+        rows = [{"MomBannerId": self.ruler, "DestinationDomainType": 1, "DestinationDomainId": 416, "BannerAssetName": "limited_416",
+                 "StartDatetime": self.at(2022, 9, 30)},
+                {"MomBannerId": self.witch, "DestinationDomainType": 1, "DestinationDomainId": 99, "BannerAssetName": "limited_99",
+                 "StartDatetime": self.at(2021, 10, 21)}]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
+        names = self.dir / "names"
+        names.mkdir()
+        # The names as prepare_data extracts them: a home banner by the game text of its art.
+        (names / "gacha_banners.json").write_text(json.dumps({"records": [
+            {"id": self.ruler, "name": "Paid Only: Abstract Ruler Summons", "name_found": True},
+            {"id": self.witch, "name": "Abstract Witch Summons", "name_found": True}]}))
+        (names / "consumables.json").write_text(json.dumps({"records": [{"id": 8015, "name": "Shard (Abstract Witch)", "name_found": True}]}))
+        patch = mock.patch.object(config, "NAMES_DIR", names, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        game = {"limited_416": "Paid Only: Abstract Ruler Summons", "limited_417": "Abstract Ruler Summons",
+                "limited_99": "Abstract Witch Summons", "limited_10001": "Weekly Summons A", "limited_10004": "Weekly Summons A",
+                "limited_456": "New Year's Celebration Free 10x Summons Daily",
+                "limited_457": "New Year's Celebration Free 10x Summons Daily", "limited_9001": "Halloween Lucky Summons"}
+        patch = mock.patch.object(content, "_game_titles", lambda: {"gacha.title." + k: v for k, v in game.items()}, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        listed = [{"id": 417, "asset": "limited_417", "medal": 8105, "start": self.at(2022, 9, 30)},  # the paid-only one
+                  {"id": 100, "asset": "limited_100", "medal": 8015, "start": self.at(2021, 10, 21)},  # no title: its shard's
+                  {"id": 10001, "asset": "limited_10001", "medal": 8036, "start": self.at(2022, 3, 1)},
+                  {"id": 10004, "asset": "limited_10004", "medal": 8037, "start": self.at(2022, 4, 5)},
+                  {"id": 456, "asset": "limited_456", "start": self.at(2023, 1, 7)},
+                  {"id": 457, "asset": "limited_457", "start": self.at(2023, 1, 14)},
+                  {"id": 9001, "asset": "limited_9001"}]  # no date: a summon the game text alone names
+        (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": [416, 99], "paid": [417, 100]}))
+
+    @staticmethod
+    def at(year, month, day):
+        from datetime import datetime, timezone
+        return int(datetime(year, month, day, 10, tzinfo=timezone.utc).timestamp() * 1000)
+
+    def tiles(self):
+        return {tile["id"]: tile["name"] for tile in content.catalogue(CONFIG)["summons"]}
+
+    def test_abstract_rulers_two_tiles_have_their_own_names(self):
+        tiles = self.tiles()
+        self.assertEqual(tiles[self.ruler], "Abstract Ruler Summons")  # the regular one (summon 416)
+        self.assertEqual(tiles[content.SUMMON_KEY + 417], "Paid Only: Abstract Ruler Summons")
+
+    def test_summons_of_one_name_are_told_apart(self):
+        tiles, key = self.tiles(), content.SUMMON_KEY
+        self.assertEqual(tiles[self.witch], "Abstract Witch Summons")
+        self.assertEqual(tiles[key + 100], "Abstract Witch Summons · Paid gems")  # a paid-only twin of the same month
+        self.assertEqual((tiles[key + 10001], tiles[key + 10004]), ("Weekly Summons A · Mar 2022", "Weekly Summons A · Apr 2022"))
+        self.assertEqual((tiles[key + 456], tiles[key + 457]), ("New Year's Celebration Free 10x Summons Daily · 7 Jan 2023",
+                                                                 "New Year's Celebration Free 10x Summons Daily · 14 Jan 2023"))
+        self.assertEqual(tiles[key + 9001], "Halloween Lucky Summons")
+        names = list(tiles.values())
+        self.assertEqual(len(names), len(set(names)), [n for n in names if names.count(n) > 1])
+
+    def test_without_the_game_text_the_fixed_titles_still_name_them(self):
+        with mock.patch.object(content, "_game_titles", lambda: {}, create=True):
+            tiles = self.tiles()
+        self.assertEqual(tiles[self.ruler], "Abstract Ruler Summons")
+        self.assertEqual(tiles[content.SUMMON_KEY + 417], "Paid Only: Abstract Ruler Summons")
+        names = list(tiles.values())
+        self.assertEqual(len(names), len(set(names)), [n for n in names if names.count(n) > 1])
+
+
 class Active(unittest.TestCase):
     """active.json keeps the choices, also when Mods or Gift rebuild the game data under the same label; the
     server's content.json beside the save follows them."""
