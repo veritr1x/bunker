@@ -4,9 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.15.3 (2026-12-05)
 
-- Pod Programs: every summon in Content's Choose has a name again. On an install, 11 summons showed as "Summons #124", "Summons #469" and so on: the Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2 and 3, the Paid Only New Chapter Unacquired ★★★★ Witch Guaranteed Summons, the seven Re[in]carnation Appreciation Gala Up to 280 Free Summons, and the New Year's Holidays Guaranteed Free Summons. Four have no title in the game text at all, so they were unnamed on every install. The other seven are named only by the game text, which Choose read from the game's text files, so they were unnamed wherever those files were not where it looked. All 11 now have fixed titles (the game text's for the seven; for the Gala's Abyssal, Fractured and all-series summons, 536-538, and the New Year's free summons, 124, their notices'), also in the Archive and Summons Details. Preparing the game data also keeps the game text's summon titles beside the other names (names/gacha_titles.json), and Choose reads them from there, so it no longer depends on where the game's text is; after the update, Pod Programs prepares the game data again once.
+Every summon in Pod Programs' Content has its name.
+
+- Pod Programs: every summon in Content's Choose has a name again. On an install, 11 summons showed as "Summons #124", "Summons #469" and so on: the Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2 and 3, the Paid Only New Chapter Unacquired ★★★★ Witch Guaranteed Summons, the seven Re[in]carnation Appreciation Gala Up to 280 Free Summons, and the New Year's Holidays Guaranteed Free Summons. Four have no title in the game text at all, so they were unnamed on every install. The other seven are named only by the game text, which Choose read from the game's text files, so they were unnamed wherever those files were not where it looked. All 11 now have fixed titles (the game text's for the seven; for the Gala's Abyssal, Fractured and all-series summons, 536-538, and the New Year's free summons, 124, their notices'), also in the Archive and Summons Details. Preparing the game data also keeps the game text's summon titles beside the other names (names/gacha_titles.json), and Choose reads them from there, so it no longer depends on where the game's text is; after the update, Pod Programs prepares the game data again once. [0f965fdd]
 
 ## 1.15.2 (2026-12-05)
 
