@@ -252,6 +252,10 @@ def activate(candidate, label, choices=None):
         kept = before.get("choices") if isinstance(before, dict) and before.get("label") == CUSTOM else None
         if choices is not None or kept is not None:
             active["choices"] = choices if choices is not None else kept
+    # The server closes the summons no home banner opens by them (content.json beside the save); game data
+    # made any other way leaves them as the server has them.
+    import android_content as content
+    content.publish(active.get("choices"), get_config())
     runtime.write_json(folder() / "active.json", active)
     for old in master_history()[10:]:
         old.unlink()

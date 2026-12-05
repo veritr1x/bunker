@@ -24,7 +24,9 @@ def lists(arguments):
     return out
 
 
-class Choices(unittest.TestCase):
+class Tables(unittest.TestCase):
+    """The game data's tables and the save folder, in a temporary folder."""
+
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         (self.dir / "EntityMEventQuestChapterTable.json").write_text(json.dumps(CHAPTERS))
@@ -33,10 +35,17 @@ class Choices(unittest.TestCase):
         patch = mock.patch.object(config, "MASTERDATA_DIR", self.dir, create=True)
         patch.start()
         self.addCleanup(patch.stop)
+        self.save = self.dir / "save"
+        self.save.mkdir()
+        patch = mock.patch.object(config, "GAME_DB_PATH", self.save / "game.db", create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def build(self, choices):
         return lists(content.arguments(content.normal(choices, CONFIG), CONFIG))
 
+
+class Choices(Tables):
     def test_every_older_preset_builds_the_same_lists(self):
         # A player's saved preset is shown as choices; applying them unchanged must not change the game data.
         for preset, _ in ap.PRESETS + ap.SPLITS:
@@ -98,28 +107,105 @@ class Choices(unittest.TestCase):
         self.assertEqual(content.label(content.normal(content.from_preset("Gacha_3", CONFIG), CONFIG)), "custom")
 
 
+class ServerSummons(Tables):
+    """Summons beyond the home banners (weekly summons, multi-steps, those recovered from notices): the server
+    lists them (summon-list.json), Content lists them after the home banners, and the server closes those the
+    choices leave out (content.json). Summons on None left about 250 of them on the Summons screen."""
+
+    def setUp(self):
+        super().setUp()
+        homes = content.members(CONFIG, "summons")
+        self.home, self.other_home = homes[0][0], homes[1][0]
+        # Home banner rows: two configured summons (gacha 34 and 38), the event summon (891: gacha 200003), and
+        # a banner the configuration leaves out (gacha 77, always closed by the patcher).
+        rows = [{"MomBannerId": self.home, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"},
+                {"MomBannerId": self.other_home, "DestinationDomainType": 1, "DestinationDomainId": 38, "BannerAssetName": "limited_38"},
+                {"MomBannerId": 891, "DestinationDomainType": 1, "DestinationDomainId": 200003, "BannerAssetName": "common_200003"},
+                {"MomBannerId": 99999, "DestinationDomainType": 1, "DestinationDomainId": 77, "BannerAssetName": "limited_77"}]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
+        listed = [{"id": 10001, "asset": "limited_10001", "medal": 8036},  # a weekly summon
+                  {"id": 35, "asset": "limited_35", "follows": 34},       # the paid-only twin of a home banner's summon
+                  {"id": 78, "asset": "limited_78", "follows": 77},       # the twin of a summon the patcher keeps closed
+                  {"id": 9034, "asset": "limited_34"},                    # a rerun on a home banner's art
+                  {"id": 123, "asset": "limited_123"}]                    # a summon recovered from its notice
+        # The home banners' summons the server can show: 38 starts in 2099 (as 159 and 414 do).
+        (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": [34, 77]}))
+        self.weekly, self.twin, self.notice = (content.SUMMON_KEY + i for i in (10001, 35, 123))
+
+    def told(self, choices):
+        """What content.json tells the server for choices."""
+        content.publish(content.normal(choices, CONFIG), CONFIG)
+        return json.loads((self.save / content.CHOICE_FILE).read_text())["summons"]
+
+    def test_the_server_summons_are_listed_and_counted(self):
+        keys = content.keys(CONFIG, "summons")
+        homes = [i for i, _, _ in content.members(CONFIG, "summons") if i != self.other_home]  # one the server never shows
+        self.assertEqual(keys, homes + [self.weekly, self.twin, self.notice])
+        choices = content.everything()
+        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (len(homes) + 3, len(homes) + 3))
+        choices["summons"] = {"mode": "choose", "ids": [self.home, self.notice]}
+        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (2, len(homes) + 3))
+        # Every home banner chosen is not every summon any more.
+        choices["summons"] = {"mode": "choose", "ids": homes}
+        self.assertEqual(content.normal(choices, CONFIG)["summons"]["mode"], "choose")
+        choices["summons"] = {"mode": "choose", "ids": keys}
+        self.assertEqual(content.normal(choices, CONFIG)["summons"]["mode"], "all")
+
+    def test_none_tells_the_server_to_close_every_other_summon(self):
+        choices = content.everything()
+        choices["summons"] = {"mode": "none", "ids": []}
+        self.assertEqual(self.told(choices), {"mode": "none", "open": [200003]})  # the event summon stays
+
+    def test_a_chosen_server_summon_stays_open_and_out_of_the_patchers_lists(self):
+        choices = content.story_only()
+        choices["summons"] = {"mode": "choose", "ids": [self.home, self.notice, self.twin]}
+        built = self.build(choices)
+        self.assertEqual(built["--banners"], {self.home, *content.ids(CONFIG, "GACHA_EVENT")})
+        self.assertEqual(self.told(choices), {"mode": "choose", "open": [34, 35, 123, 200003]})
+
+    def test_all_leaves_the_server_summons_open(self):
+        self.assertEqual(self.told(content.everything())["mode"], "all")
+
+    def test_a_summon_the_server_has_not_listed_yet_stays_chosen(self):
+        # After an update the launcher rebuilds the game data before the server starts.
+        (self.save / content.LIST_FILE).unlink()
+        choices = content.story_only()
+        choices["summons"] = {"mode": "choose", "ids": [self.notice]}
+        self.assertEqual(content.normal(choices, CONFIG)["summons"], {"mode": "choose", "ids": [self.notice]})
+        self.assertEqual(self.told(choices)["open"], [123, 200003])
+
+
 class Active(unittest.TestCase):
-    """active.json keeps the choices, also when Mods or Gift rebuild the game data under the same label."""
+    """active.json keeps the choices, also when Mods or Gift rebuild the game data under the same label; the
+    server's content.json beside the save follows them."""
 
     def test_activate_keeps_the_choices(self):
         folder = Path(tempfile.mkdtemp())
         master = folder / "master.bin.e"
         master.write_bytes(b"x")
         candidate = folder / "candidate.bin.e"
+        save = folder / "save"
+        save.mkdir()
+        told = save / content.CHOICE_FILE
         with mock.patch.object(ap, "folder", lambda: folder), mock.patch.object(ap, "validate_master", lambda path: None), \
                 mock.patch.object(config, "find_master_data_bin", lambda: master, create=True), \
+                mock.patch.object(config, "MASTERDATA_DIR", folder / "tables", create=True), \
+                mock.patch.object(config, "GAME_DB_PATH", save / "game.db", create=True), \
                 mock.patch.object(ap.runtime, "prepare_data", lambda: None), \
                 mock.patch.dict(sys.modules, {"android_challenges": mock.Mock(unchallenged=lambda m: m)}):
             choices = content.story_only()
             candidate.write_bytes(b"y")
             ap.activate(candidate, ap.CUSTOM, choices)
             self.assertEqual(json.loads((folder / "active.json").read_text())["choices"], choices)
+            self.assertEqual(json.loads(told.read_text())["summons"]["mode"], "none")
             candidate.write_bytes(b"z")
             ap.activate(candidate, ap.CUSTOM)  # as Mods and Gift do
             self.assertEqual(json.loads((folder / "active.json").read_text())["choices"], choices)
+            self.assertEqual(json.loads(told.read_text())["summons"]["mode"], "none")
             candidate.write_bytes(b"w")
             ap.activate(candidate, "Full")
             self.assertNotIn("choices", json.loads((folder / "active.json").read_text()))
+            self.assertFalse(told.exists())  # a preset (or the calendar, a restored copy) is not Content's
 
 
 if __name__ == "__main__":

@@ -4,6 +4,12 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+Pod Programs' Content decides every summon on the Summons screen.
+
+- Pod Programs: Content's Summons choice now covers all the summons the server offers, not just the 155 home banners. The patcher only opens and closes home banner summons. The server also offers about 320 others that no home banner opens: the weekly summons, multi-steps and others the game data has only by their medal, and the summons recovered from notices and banner art. These ignored Content, so with Summons on None the Summons screen still listed about 250 premium summons (the 1st Anniversary "Up to 220 Free Summons", Yuletide Wishes and more), and with any choice the screen looked much the same. Choose now lists those summons after the home banners, and the count matches the screen: 472 with All. None leaves only the event summons, Choose leaves only what was chosen (a chosen paid-only twin also opens without its regular summon), and All is as before. The server writes the summons it can show to summon-list.json beside the save. Content writes its choice to content.json beside the save. The server ignores content.json unless the game data is Content's, so presets, the Original calendar and restored copies are unaffected. Choose no longer lists the two home banner summons that never open with the calendar off (summons 159 and 414, whose banners are parked in 2099). A summon the patcher closed stays closed when the calendar's notice windows apply. After the update, the launcher rebuilds the game data from the saved choices, and the summons follow them from the next start.
+
 ## 1.15.1 (2026-12-04)
 
 A new player chooses the voice language before the name.

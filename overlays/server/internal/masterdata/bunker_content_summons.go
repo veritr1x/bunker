@@ -1,0 +1,269 @@
+package masterdata
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
+	"lunar-tear/server/internal/utils"
+)
+
+// Pod Programs › Content › Summons (android_content.py) chooses which summons
+// are open. The patcher closes the summons of the game's home banners it is
+// not given (their m_mom_banner rows end on 2020-01-01), but the server offers
+// many summons no home banner opens: the weekly summons, multi-steps and
+// others the game data has only by their medal (bannerlessSummons), and the
+// summons recovered from notices and banner art (summon_rules.json "new"),
+// which are open from 1999 to 2099 with the calendar off. Those followed no
+// choice: with Summons on None the Summons screen still listed about 250.
+//
+// So the server and Pod Programs share two files beside the save:
+//
+//   - summon-list.json, written here as the catalog is built with the calendar
+//     off: the summons beyond the home banners, one per banner art (the summon
+//     list shows one per art), for Content to list beside the home banners,
+//     and which home banners' summons the server can show ("homes").
+//   - content.json, written by Content as its choices make the game data:
+//     {"summons": {"mode": "all" | "none" | "choose", "open": [summon ids]}}.
+//     With None or Choose, a summon beyond the home banners is open only when
+//     it is listed in "open" or has the banner art of one that is. Home banner
+//     summons keep what the patcher gave them, and so do the event summons
+//     (their own tab, which follows the events).
+//
+// content.json counts only while the game data carries the patcher's closed
+// home banners: game data made another way since (the Original calendar, a
+// restored or imported copy) is not Content's, and its summons stay as they
+// are. The choice is applied after the calendar's notice windows, so nothing
+// Content closed opens again.
+
+// patcherExpiry is when the patcher ends what it closes (EXPIRED_END_MS, 2020-01-01).
+const patcherExpiry int64 = 1577836800000
+
+// The two files' names, beside the save.
+const (
+	contentFileName    = "content.json"
+	summonListFileName = "summon-list.json"
+)
+
+var contentDir struct {
+	sync.Mutex
+	path string
+}
+
+// SetContentDir names the save folder, where content.json and summon-list.json
+// are; "" leaves the summons as the game data and rules have them.
+func SetContentDir(dir string) {
+	contentDir.Lock()
+	contentDir.path = dir
+	contentDir.Unlock()
+}
+
+func contentFolder() string {
+	contentDir.Lock()
+	defer contentDir.Unlock()
+	return contentDir.path
+}
+
+type contentChoice struct {
+	Summons struct {
+		Mode string  `json:"mode"`
+		Open []int32 `json:"open"`
+	} `json:"summons"`
+}
+
+// limits is whether the choice closes summons (None or Choose).
+func (c contentChoice) limits() bool {
+	return c.Summons.Mode == "none" || c.Summons.Mode == "choose"
+}
+
+// summonListItem is one summon beyond the home banners: its id, banner art,
+// medal (its shard, for the exchange it fills) and, for a paid-only twin of a
+// home banner's summon, that summon (Follows): the twin runs on its dates.
+type summonListItem struct {
+	Id      int32  `json:"id"`
+	Asset   string `json:"asset"`
+	Medal   int32  `json:"medal,omitempty"`
+	Follows int32  `json:"follows,omitempty"`
+}
+
+// beyondHomeBanners is which premium summons Content's file governs: those the
+// server added (not in dataIds, the game data's catalog) and the game data's
+// summons with no home banner row (bannered: summons some m_mom_banner row opens).
+func beyondHomeBanners(entries []store.GachaCatalogEntry, dataIds, bannered map[int32]bool) map[int32]bool {
+	out := map[int32]bool{}
+	for _, e := range entries {
+		if e.GachaLabelType != model.GachaLabelPremium {
+			continue
+		}
+		if !dataIds[e.GachaId] || !bannered[e.GachaId] {
+			out[e.GachaId] = true
+		}
+	}
+	return out
+}
+
+// twinsOfHomeBanners is each added twin whose regular summon is a home
+// banner's: it is open on that summon's dates.
+func twinsOfHomeBanners(file summonRulesFile, dataIds, bannered map[int32]bool) map[int32]int32 {
+	out := map[int32]int32{}
+	for _, n := range file.New {
+		if n.Pair != 0 && !dataIds[n.Id] && dataIds[n.Pair] && bannered[n.Pair] {
+			out[n.Id] = n.Pair
+		}
+	}
+	return out
+}
+
+// offeredHomes is the home banners' summons the server can show with the
+// calendar off, whatever the patcher did with their ends: all but those that
+// start later (159 and 414, whose only banner rows are parked in 2099).
+func offeredHomes(entries []store.GachaCatalogEntry, governed map[int32]bool, now int64) []int32 {
+	out := []int32{}
+	for _, e := range entries {
+		if e.GachaLabelType == model.GachaLabelPremium && !governed[e.GachaId] && e.StartDatetime <= now {
+			out = append(out, e.GachaId)
+		}
+	}
+	return out
+}
+
+// summonList is the governed summons in catalog order, one per banner art.
+func summonList(entries []store.GachaCatalogEntry, governed map[int32]bool, follows map[int32]int32) []summonListItem {
+	seen := map[string]bool{}
+	out := []summonListItem{}
+	for _, e := range entries {
+		if !governed[e.GachaId] {
+			continue
+		}
+		if e.BannerAssetName != "" {
+			if seen[e.BannerAssetName] {
+				continue
+			}
+			seen[e.BannerAssetName] = true
+		}
+		out = append(out, summonListItem{Id: e.GachaId, Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId, Follows: follows[e.GachaId]})
+	}
+	return out
+}
+
+// applyContentSummons closes the governed summons the choice leaves out (an
+// end on patcherExpiry, as the patcher closes a home banner). A chosen twin
+// whose regular summon the patcher closed is open as long as the calendar-off
+// summons are.
+func applyContentSummons(entries []store.GachaCatalogEntry, governed map[int32]bool, choice contentChoice, calendarOn bool, now int64) []store.GachaCatalogEntry {
+	if !choice.limits() {
+		return entries
+	}
+	open := map[int32]bool{}
+	for _, id := range choice.Summons.Open {
+		open[id] = true
+	}
+	arts := map[string]bool{}
+	for _, e := range entries {
+		if governed[e.GachaId] && open[e.GachaId] && e.BannerAssetName != "" {
+			arts[e.BannerAssetName] = true
+		}
+	}
+	closed := 0
+	for i := range entries {
+		e := &entries[i]
+		if !governed[e.GachaId] {
+			continue
+		}
+		if !open[e.GachaId] && !arts[e.BannerAssetName] {
+			e.EndDatetime = patcherExpiry
+			closed++
+			continue
+		}
+		if !calendarOn && e.EndDatetime != 0 && e.EndDatetime <= now {
+			e.StartDatetime, e.EndDatetime = alwaysOpenStart, alwaysOpenEnd
+		}
+	}
+	log.Printf("content: %d summons beyond the home banners closed, %d chosen", closed, len(open))
+	return entries
+}
+
+// bannerState is the summons some home banner row opens (m_mom_banner,
+// summon rows) and whether the patcher closed any of them (Content made the
+// game data).
+var homeBanners = bannerState
+
+func bannerState() (bannered map[int32]bool, patched bool) {
+	bannered = map[int32]bool{}
+	rows, err := utils.ReadTable[EntityMMomBanner]("m_mom_banner")
+	if err != nil {
+		return bannered, false
+	}
+	for _, b := range rows {
+		if b.DestinationDomainType != model.MomBannerDomainGacha {
+			continue
+		}
+		bannered[b.DestinationDomainId] = true
+		if b.EndDatetime == patcherExpiry {
+			patched = true
+		}
+	}
+	return bannered, patched
+}
+
+func readContentChoice(path string) (contentChoice, bool) {
+	var c contentChoice
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, false
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &c)
+	}
+	if err != nil {
+		log.Printf("content: %s: %v", path, err)
+		return c, false
+	}
+	return c, true
+}
+
+func writeSummonList(path string, items []summonListItem, homes []int32) error {
+	raw, err := json.Marshal(map[string]any{"summons": items, "homes": homes})
+	if err != nil {
+		return err
+	}
+	pending := path + ".tmp"
+	if err := os.WriteFile(pending, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(pending, path)
+}
+
+// applyContent lists the summons beyond the home banners for Content and
+// applies its choice (see the top of this file). dataIds is the game data's
+// catalog, before the added summons.
+func applyContent(entries []store.GachaCatalogEntry, file summonRulesFile, dataIds map[int32]bool, calendarOn bool, now int64) []store.GachaCatalogEntry {
+	dir := contentFolder()
+	if dir == "" {
+		return entries
+	}
+	bannered, patched := homeBanners()
+	governed := beyondHomeBanners(entries, dataIds, bannered)
+	if !calendarOn {
+		// Content is chosen with the calendar off; its list is what that shows.
+		list := summonList(entries, governed, twinsOfHomeBanners(file, dataIds, bannered))
+		if err := writeSummonList(filepath.Join(dir, summonListFileName), list, offeredHomes(entries, governed, now)); err != nil {
+			log.Printf("content: summon list: %v", err)
+		}
+	}
+	choice, ok := readContentChoice(filepath.Join(dir, contentFileName))
+	if !ok || !choice.limits() {
+		return entries
+	}
+	if !patched {
+		log.Printf("content: %s left alone: the game data is not Content's", contentFileName)
+		return entries
+	}
+	return applyContentSummons(entries, governed, choice, calendarOn, now)
+}

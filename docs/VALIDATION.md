@@ -1,5 +1,31 @@
 # Validation
 
+## Content's Summons choice on every summon — 2026-12-05
+
+Host only: no emulator, device or desktop player was used.
+
+- Host tests: the server's side (bunker_content_summons_test.go: None closes the added and
+  medal-only summons and keeps the event summons, Choose opens only the chosen ones and a chosen
+  twin without its regular summon, All and game data Content did not make are left alone, the
+  notice windows do not reopen what the patcher or Content closed, and the list for Content) and
+  Pod Programs' (test_content_choices.py: the server's summons listed and counted, what
+  content.json says for None, Choose and All, a chosen summon kept while the list is missing,
+  activate writing and removing content.json). They fail without the change. Go tests of
+  masterdata, service, runtime and gametime pass with BUNKER_TEST_MASTER set;
+  `scripts/unit_tests.sh` passes.
+- The global game data (20240404193219) patched by Pod Programs' own patcher with the arguments
+  Content builds, then the server's catalog built from it (calendar off) and the premium summons
+  open now counted, one per banner art, as GetGachaList lists them:
+  - before the change, Summons on None: 286 open, 250 of them premium (129 the game data has by
+    their medal only, 121 added from notices and banner art) and 36 event summons; on All, 475
+    premium summons, while Choose listed 155;
+  - after: None, no premium summon (the event summons and Mama's Dream stay); All, 472, and
+    Choose lists the same 472 summons; Choose with two home banners, two other summons and a
+    paid-only twin, exactly those five.
+- Not checked: the Summons screen itself in the game, the Choose page with its 472 tiles (the
+  added summons' art comes from their banner bundles where the game files have one), iOS and the
+  desktop players.
+
 ## Voice language for a new player — 2026-12-04
 
 - Host tests: the step's rules (android/tools/test_voice_language.py: asked once per device,

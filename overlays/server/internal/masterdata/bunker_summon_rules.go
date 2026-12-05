@@ -403,12 +403,17 @@ func loadSummonRules() (map[int32]summonRule, error) {
 }
 
 // ApplySummonRules prices the catalog's summons by their recovered rules and
-// adds the summons only the notices and banner art recover.
+// adds the summons only the notices and banner art recover. Pod Programs ›
+// Content's choice comes last (bunker_content_summons.go).
 func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEntry {
 	file, err := loadSummonRulesFile()
 	if err != nil {
 		log.Printf("summon rules off: %v", err)
 		return entries
+	}
+	dataIds := make(map[int32]bool, len(entries))
+	for _, e := range entries {
+		dataIds[e.GachaId] = true
 	}
 	entries = applySummonRules(entries, file.Rules)
 	artCards = file.ArtCards
@@ -429,7 +434,8 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	calendarOn := gametime.CurrentCalendar() != nil
 	entries = applyNoticeWindows(entries, file.Rules, gametime.CalendarOffset(), calendarOn)
 	entries = addNewSummonsFor(entries, file, gametime.CalendarOffset(), calendarOn)
-	return withoutFalseSales(AddEventSummons(entries))
+	entries = withoutFalseSales(AddEventSummons(entries))
+	return applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())
 }
 
 // withoutFalseSales leaves a price phase's regular price only where it is
@@ -450,12 +456,16 @@ func withoutFalseSales(entries []store.GachaCatalogEntry) []store.GachaCatalogEn
 
 // applyNoticeWindows runs the summons whose rule has a notice window for that
 // window, moved by offset to the calendar's loop. With the calendar off the
-// game data has every summon open, which stays.
+// game data has every summon open, which stays. A summon the patcher closed
+// (Pod Programs › Content left it out) stays closed.
 func applyNoticeWindows(entries []store.GachaCatalogEntry, rules map[int32]summonRule, offset int64, calendarOn bool) []store.GachaCatalogEntry {
 	if !calendarOn {
 		return entries
 	}
 	for i := range entries {
+		if entries[i].EndDatetime == patcherExpiry {
+			continue
+		}
 		if r, ok := rules[entries[i].GachaId]; ok && r.Start > 0 && r.End > r.Start {
 			entries[i].StartDatetime, entries[i].EndDatetime = r.Start+offset, r.End+offset
 		}

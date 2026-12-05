@@ -10,6 +10,14 @@ lists here, so the configuration stays the one source of IDs.
 
 choices: {"summons" | "record" | "variation" | "bonus": {"mode": "all" | "none" | "choose", "ids": [...]},
           "shops": {"summons": bool, "record": bool}}
+
+The patcher opens and closes the home banners' summons only. The server offers
+many more (weekly summons, multi-steps, those recovered from notices and banner
+art), which no home banner opens: it lists them in summon-list.json beside the
+save as it builds its catalog, and Summons lists them after the home banners,
+keyed SUMMON_KEY + their summon id (apart from the home banners' MomBannerIds).
+The server closes those left out by the choices Content writes to content.json
+beside the save (server: masterdata/bunker_content_summons.go).
 """
 from __future__ import annotations
 
@@ -25,6 +33,11 @@ FAMILIES = (("summons", "GACHA_PREM", 5), ("record", "EVENTS_REC", 5), ("variati
 EVENTS = ("record", "variation", "bonus")
 MODES = ("all", "none", "choose")
 COSTUME, WEAPON = 1, 2
+# The summons beyond the home banners: their key is SUMMON_KEY + summon id (summon ids stay under 10 million,
+# MomBannerIds under 100,000). The server lists them in LIST_FILE and reads the choices from CHOICE_FILE.
+SUMMON_KEY = 100_000_000
+LIST_FILE, CHOICE_FILE = "summon-list.json", "content.json"
+GACHA_DOMAIN = 1  # m_mom_banner.DestinationDomainType of a summon
 
 
 def ids(cfg, key):
@@ -40,6 +53,90 @@ def members(cfg, family):
     return [(item, n, place) for n in range(1, sets + 1) for place, item in enumerate(ids(cfg, f"{prefix}_{n}"))]
 
 
+def _save_dir():
+    return config.GAME_DB_PATH.parent
+
+
+def _server_list():
+    """The server's LIST_FILE: {"summons": [...], "homes": [summon ids]}, or None until it has written it (as it starts)."""
+    listed = runtime.read_json(_save_dir() / LIST_FILE)
+    return listed if isinstance(listed, dict) and isinstance(listed.get("summons"), list) else None
+
+
+def home_summons(cfg):
+    """The configuration's summons (members()) the server can show: with the calendar off two never open (their
+    only home banner rows start in 2099), and Content leaves them out once the server has said so."""
+    found = members(cfg, "summons")
+    listed = _server_list()
+    if listed is None or not isinstance(listed.get("homes"), list):
+        return found
+    shown = {i for i in listed["homes"] if isinstance(i, int)} | {s.get("id") for s in listed["summons"] if isinstance(s, dict)}
+    banners = {r.get("MomBannerId"): r for r in _table("MomBanner")}
+    return [m for m in found if m[0] not in banners or banners[m[0]].get("DestinationDomainId") in shown]
+
+
+def extra_summons(cfg):
+    """[{"key", "id", "asset", "medal"}]: the summons beyond the home banners the server listed (LIST_FILE),
+    in its order, but those a home banner covers: its own summon, a rerun on its art (one summon per art is
+    listed), and a paid-only twin of a summon the configuration never opens (the patcher keeps it closed).
+    None until the server has listed them."""
+    listed = _server_list()
+    if listed is None:
+        return None
+    items = listed["summons"]
+    banners = {r.get("MomBannerId"): r for r in _table("MomBanner")}
+    homes = [banners[item] for item, _, _ in members(cfg, "summons") if item in banners]
+    gachas = {r.get("DestinationDomainId") for r in homes}
+    arts = {r.get("BannerAssetName") for r in homes if r.get("BannerAssetName")}
+    out, seen = [], set()
+    for item in items:
+        gacha = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(gacha, int) or not 0 < gacha < SUMMON_KEY or gacha in seen:
+            continue
+        seen.add(gacha)
+        asset = item.get("asset") if isinstance(item.get("asset"), str) else ""
+        follows = item.get("follows")
+        if gacha in gachas or asset in arts or (follows and follows not in gachas):
+            continue
+        medal = item.get("medal") if isinstance(item.get("medal"), int) else 0
+        out.append({"key": SUMMON_KEY + gacha, "id": gacha, "asset": asset, "medal": medal})
+    return out
+
+
+def keys(cfg, family):
+    """Every item a family's choices can hold: the configuration's, then for summons the server's others
+    (None for those while the server has not listed them)."""
+    if family == "summons":
+        extra = extra_summons(cfg)
+        return [item for item, _, _ in home_summons(cfg)] + [e["key"] for e in extra] if extra is not None else None
+    return [item for item, _, _ in members(cfg, family)]
+
+
+def server_choice(choices, cfg):
+    """What content.json tells the server: the summons mode, and the summons open with None or Choose (the
+    chosen ones, the event summon's and the chosen home banners' summons, which the server leaves to the patcher
+    unless it added them under a home banner's summon id)."""
+    summons = choices.get("summons") if isinstance(choices.get("summons"), dict) else {}
+    mode = summons.get("mode") if summons.get("mode") in MODES else "all"
+    chosen = [i for i in summons.get("ids") or [] if isinstance(i, int)] if mode == "choose" else []
+    homes = {*(i for i in chosen if i < SUMMON_KEY), *ids(cfg, "GACHA_EVENT")}
+    gachas = {r.get("DestinationDomainId") for r in _table("MomBanner")
+              if r.get("MomBannerId") in homes and r.get("DestinationDomainType") == GACHA_DOMAIN}
+    gachas |= {i - SUMMON_KEY for i in chosen if i >= SUMMON_KEY}
+    return {"summons": {"mode": mode, "open": sorted(g for g in gachas if isinstance(g, int))}}
+
+
+def publish(choices, cfg):
+    """Writes content.json for the game data the choices made (as normal() left them, and as they are kept:
+    a summon the server has not listed yet stays chosen), or removes it (None: the game data is not Content's:
+    a preset, the calendar, a restored copy)."""
+    path = _save_dir() / CHOICE_FILE
+    if not isinstance(choices, dict):
+        path.unlink(missing_ok=True)
+        return
+    runtime.write_json(path, server_choice(choices, cfg))
+
+
 def everything():
     return {**{f: {"mode": "all", "ids": []} for f, _, _ in FAMILIES}, "shops": {"summons": True, "record": True}}
 
@@ -49,18 +146,22 @@ def story_only():
 
 
 def normal(choices, cfg):
-    """choices as saved: known families and modes, IDs that belong to the family; "choose" with nothing is "none"."""
+    """choices as saved: known families and modes, IDs that belong to the family; "choose" with nothing is "none".
+    A summon beyond the home banners stays chosen while the server's list is missing (it cannot be checked)."""
     if not isinstance(choices, dict):
         raise ValueError(t("pods.patcher.not_object"))
     out = {}
     for family, _, _ in FAMILIES:
         entry = choices.get(family) if isinstance(choices.get(family), dict) else {}
         mode = entry.get("mode") if entry.get("mode") in MODES else "all"
-        known = {item for item, _, _ in members(cfg, family)}
-        chosen = sorted({int(i) for i in entry.get("ids") or [] if isinstance(i, (int, str)) and str(i).isdigit() and int(i) in known})
+        listed = keys(cfg, family)
+        known = set(listed) if listed is not None else {item for item, _, _ in members(cfg, family)}
+        unlisted = lambda i: listed is None and family == "summons" and SUMMON_KEY < i < 2 * SUMMON_KEY
+        chosen = sorted({int(i) for i in entry.get("ids") or [] if isinstance(i, (int, str)) and str(i).isdigit()
+                         and (int(i) in known or unlisted(int(i)))})
         if mode == "choose" and not chosen:
             mode = "none"
-        if mode == "choose" and len(chosen) == len(known):
+        if mode == "choose" and known <= set(chosen):
             mode, chosen = "all", []
         out[family] = {"mode": mode, "ids": chosen if mode == "choose" else []}
     shops = choices.get("shops") if isinstance(choices.get("shops"), dict) else {}
@@ -102,7 +203,8 @@ def counts(choices, cfg):
     """{family: (open, total)}"""
     out = {}
     for family, _, _ in FAMILIES:
-        total = len(members(cfg, family))
+        listed = keys(cfg, family)
+        total = len(listed if listed is not None else members(cfg, family))
         mode = choices[family]["mode"]
         out[family] = (total if mode == "all" else 0 if mode == "none" else len(choices[family]["ids"]), total)
     return out
@@ -122,7 +224,8 @@ def arguments(choices, cfg):
         elif mode == "choose":
             events = join(events, listed(choices[family]["ids"]))
     summons = choices["summons"]["mode"]
-    banners = join(get("GACHA_PREM_ALL") if summons == "all" else listed(choices["summons"]["ids"]) if summons == "choose" else "",
+    homes = [i for i in choices["summons"]["ids"] if i < SUMMON_KEY]  # the others are the server's (publish)
+    banners = join(get("GACHA_PREM_ALL") if summons == "all" else listed(homes) if summons == "choose" else "",
                    get("GACHA_EVENT"))
     shops = join(get("SHOPS_MAIN"), get("SHOPS_EXTRA"))
     if choices["shops"]["summons"] and summons != "none":
@@ -200,13 +303,24 @@ def catalogue(cfg):
     banner_names, item_names = _names("gacha_banners"), _names("consumables")
     medals = {r["ShopTransitionGachaId"]: r for r in _table("GachaMedal")}
     out = {"summons": []}
-    for item, _, _ in members(cfg, "summons"):
+    for item, _, _ in home_summons(cfg):
         row = banners.get(item, {})
         asset, gacha = row.get("BannerAssetName") or "", row.get("DestinationDomainId")
         name = (banner_names.get(item) or FIXED_TITLES.get(asset) or ART_TITLES.get(asset)
                 or _shard_title(item_names.get(medals.get(gacha, {}).get("ConsumableItemId")))
                 or t("pods.patcher.summon_numbered", n=gacha or item))
         out["summons"].append({"id": item, "name": _plain(name), "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
+    # The server's other summons. Some have a home banner row of their own the configuration leaves out (the
+    # server added them on its summon id): the game text names them by it.
+    by_gacha = {}
+    for row in sorted(banners.values(), key=lambda r: r.get("MomBannerId") or 0):
+        if row.get("DestinationDomainType") == GACHA_DOMAIN:
+            by_gacha.setdefault(row.get("DestinationDomainId"), row.get("MomBannerId"))
+    for extra in extra_summons(cfg) or []:
+        asset, gacha = extra["asset"], extra["id"]
+        name = (banner_names.get(by_gacha.get(gacha)) or FIXED_TITLES.get(asset) or ART_TITLES.get(asset)
+                or _shard_title(item_names.get(extra["medal"])) or t("pods.patcher.summon_numbered", n=gacha))
+        out["summons"].append({"id": extra["key"], "name": _plain(name), "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
     event_names = _names("event_quests")
     for family in EVENTS:
@@ -263,9 +377,14 @@ def summon_shops(item):
     """The medal exchanges a summon's shard buys in (its home banner's summon, m_gacha_medal)."""
     banner = next((r for r in _table("MomBanner") if r.get("MomBannerId") == item), {})
     medal = next((r["ConsumableItemId"] for r in _table("GachaMedal") if r.get("ShopTransitionGachaId") == banner.get("DestinationDomainId")), None)
-    if medal is None:
+    return medal_shops(medal)
+
+
+def medal_shops(medal):
+    """The exchanges selling for a medal (its consumable item)."""
+    if not medal:
         return []
-    items = {r["ShopItemId"] for r in _table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") == medal}
+    items ={r["ShopItemId"] for r in _table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") == medal}
     cells = {r["ShopItemCellId"] for r in _table("ShopItemCell") if r.get("ShopItemId") in items}
     groups = {r["ShopItemCellGroupId"] for r in _table("ShopItemCellGroup") if r.get("ShopItemCellId") in cells}
     return sorted(r["ShopId"] for r in _table("Shop") if r.get("ShopItemCellGroupId") in groups)
@@ -297,6 +416,10 @@ def details(cfg, family, item):
     if entry is None:
         raise KeyError(item)
     out = {**entry, "summary": "", "cards": [], "rewards": []}
+    if family == "summons" and item >= SUMMON_KEY:
+        medal = next((e["medal"] for e in extra_summons(cfg) or [] if e["key"] == item), 0)
+        out["cards"] = _cards(p for p in _shop_possessions(medal_shops(medal)) if p[0] in (COSTUME, WEAPON))
+        return out
     if family == "summons":
         shops = summon_shops(item) + paired_shops(cfg, "summons", "SHOPS_GACHA", [item])
         out["cards"] = _cards(p for p in _shop_possessions(dict.fromkeys(shops)) if p[0] in (COSTUME, WEAPON))

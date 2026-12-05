@@ -1,0 +1,195 @@
+package masterdata
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
+)
+
+// A day in 2026, the calendar off.
+const contentNow int64 = 1796000000000
+
+// contentCatalog is what the catalog holds with the calendar off once
+// Content made the game data with Summons on None: home banner summons 34
+// and 38 closed by the patcher, a weekly summon (10001) the game data has by
+// its medal only, and every summon summon_rules.json adds (twin 35 runs on
+// 34's dates, 39 on 38's; 59 and 123 are open from 1999 to 2099).
+func contentCatalog(t *testing.T) ([]store.GachaCatalogEntry, summonRulesFile, map[int32]bool, map[int32]bool) {
+	t.Helper()
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := func(id int32) store.GachaCatalogEntry {
+		e := basicEntry(id)
+		e.GachaLabelType, e.BannerAssetName = model.GachaLabelPremium, "limited_"+itoa(id)
+		e.StartDatetime, e.EndDatetime = alwaysOpenStart, patcherExpiry
+		return e
+	}
+	weekly := basicEntry(10001)
+	weekly.GachaLabelType, weekly.BannerAssetName = model.GachaLabelPremium, "limited_10001"
+	weekly.StartDatetime, weekly.EndDatetime = 1640000000000, alwaysOpenEnd
+	entries := []store.GachaCatalogEntry{home(34), home(38), weekly}
+	dataIds := map[int32]bool{34: true, 38: true, 10001: true}
+	bannered := map[int32]bool{34: true, 38: true}
+	entries = addNewSummonsFor(entries, file, 0, false)
+	return entries, file, dataIds, bannered
+}
+
+func itoa(id int32) string { b, _ := json.Marshal(id); return string(b) }
+
+func openPremium(entries []store.GachaCatalogEntry, now int64) map[int32]bool {
+	out := map[int32]bool{}
+	for _, e := range entries {
+		if e.GachaLabelType == model.GachaLabelPremium && e.StartDatetime <= now && now < e.EndDatetime {
+			out[e.GachaId] = true
+		}
+	}
+	return out
+}
+
+func withContent(t *testing.T, choice string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if choice != "" {
+		if err := os.WriteFile(filepath.Join(dir, contentFileName), []byte(choice), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	SetContentDir(dir)
+	t.Cleanup(func() { SetContentDir("") })
+	return dir
+}
+
+func withBanners(t *testing.T, bannered map[int32]bool, patched bool) {
+	t.Helper()
+	homeBanners = func() (map[int32]bool, bool) { return bannered, patched }
+	t.Cleanup(func() { homeBanners = bannerState })
+}
+
+// Summons on None: the summons the server added and those the game data has
+// by their medal only closed with the home banners' (a player saw the 1st
+// Anniversary "Up to 220 Free Summons", Yuletide Wishes and more on the
+// Summons screen with None). The event summons stay.
+func TestContentNoneClosesEverySummonBeyondTheHomeBanners(t *testing.T) {
+	entries, file, dataIds, bannered := contentCatalog(t)
+	if open := openPremium(entries, contentNow); !open[59] || !open[123] || !open[10001] {
+		t.Fatalf("the added and weekly summons should be open before Content: %v", open)
+	}
+	withContent(t, `{"summons": {"mode": "none", "open": [200003]}}`)
+	withBanners(t, bannered, true)
+	entries = applyContent(entries, file, dataIds, false, contentNow)
+	if open := openPremium(entries, contentNow); len(open) != 0 {
+		t.Fatalf("open with Summons on None: %v", open)
+	}
+	for _, e := range entries {
+		if e.GachaId == 200003 && !(e.StartDatetime <= contentNow && contentNow < e.EndDatetime) {
+			t.Fatalf("the event summon closed: %+v", e)
+		}
+	}
+}
+
+// Choose: only the chosen summons, also a paid-only twin of a home banner's
+// summon the patcher closed (it runs on that summon's dates otherwise).
+func TestContentChooseOpensOnlyTheChosenSummons(t *testing.T) {
+	entries, file, dataIds, bannered := contentCatalog(t)
+	withContent(t, `{"summons": {"mode": "choose", "open": [123, 35]}}`)
+	withBanners(t, bannered, true)
+	entries = applyContent(entries, file, dataIds, false, contentNow)
+	open := openPremium(entries, contentNow)
+	if len(open) != 2 || !open[123] || !open[35] {
+		t.Fatalf("open: %v", open)
+	}
+}
+
+// All, no choice (a preset, the calendar) and game data Content did not make
+// leave the summons as they are.
+func TestContentLeavesTheSummonsWithoutItsChoice(t *testing.T) {
+	for name, c := range map[string]struct {
+		choice  string
+		patched bool
+	}{
+		"all":          {`{"summons": {"mode": "all", "open": []}}`, true},
+		"no choice":    {"", true},
+		"another data": {`{"summons": {"mode": "none", "open": []}}`, false},
+	} {
+		entries, file, dataIds, bannered := contentCatalog(t)
+		before := openPremium(entries, contentNow)
+		withContent(t, c.choice)
+		withBanners(t, bannered, c.patched)
+		after := openPremium(applyContent(entries, file, dataIds, false, contentNow), contentNow)
+		if len(after) != len(before) {
+			t.Errorf("%s: %d open, %d before", name, len(after), len(before))
+		}
+	}
+}
+
+// With the calendar on the notice windows move the summons; a summon Content
+// closed is not opened by them: a home banner's the patcher closed, and one
+// beyond the home banners (applyContent comes after them).
+func TestContentClosedSummonStaysClosedUnderNoticeWindows(t *testing.T) {
+	entries, file, dataIds, bannered := contentCatalog(t)
+	// 900: a home banner's summon the patcher closed; 10002: a weekly summon.
+	entries = append(entries,
+		store.GachaCatalogEntry{GachaId: 900, GachaLabelType: model.GachaLabelPremium, BannerAssetName: "limited_900",
+			StartDatetime: alwaysOpenStart, EndDatetime: patcherExpiry},
+		store.GachaCatalogEntry{GachaId: 10002, GachaLabelType: model.GachaLabelPremium, BannerAssetName: "limited_10002",
+			StartDatetime: alwaysOpenStart, EndDatetime: alwaysOpenEnd})
+	dataIds[900], bannered[900], dataIds[10002] = true, true, true
+	window := summonRule{Start: 1700000000000, End: 1701000000000}
+	entries = applyNoticeWindows(entries, map[int32]summonRule{900: window, 10002: window}, 0, true)
+	withContent(t, `{"summons": {"mode": "none", "open": []}}`)
+	withBanners(t, bannered, true)
+	entries = applyContent(entries, file, dataIds, true, window.Start+1)
+	if open := openPremium(entries, window.Start+1); open[900] || open[10002] {
+		t.Fatalf("open in their notice window with Summons on None: %v", open)
+	}
+}
+
+// The list Content shows: one summon per banner art beyond the home
+// banners, a twin naming the home banner summon it runs with.
+func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
+	entries, file, dataIds, bannered := contentCatalog(t)
+	// 159: a home banner's summon whose only rows are parked in 2099.
+	entries = append(entries, store.GachaCatalogEntry{GachaId: 159, GachaLabelType: model.GachaLabelPremium, BannerAssetName: "limited_159",
+		StartDatetime: 4090788000000, EndDatetime: 4093228799000})
+	dataIds[159], bannered[159] = true, true
+	dir := withContent(t, "")
+	withBanners(t, bannered, true)
+	applyContent(entries, file, dataIds, false, contentNow)
+	raw, err := os.ReadFile(filepath.Join(dir, summonListFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Summons []summonListItem
+		Homes   []int32
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(list.Homes) != "[34 38]" {
+		t.Errorf("home banners' summons the server shows: %v", list.Homes)
+	}
+	byId, arts := map[int32]summonListItem{}, map[string]bool{}
+	for _, s := range list.Summons {
+		if arts[s.Asset] {
+			t.Errorf("art %s listed twice", s.Asset)
+		}
+		byId[s.Id], arts[s.Asset] = s, true
+	}
+	if _, ok := byId[34]; ok {
+		t.Error("a home banner summon is listed")
+	}
+	if byId[10001].Asset != "limited_10001" || byId[123].Id != 123 || byId[35].Follows != 34 || byId[59].Follows != 0 {
+		t.Errorf("list: 10001 %+v, 123 %+v, 35 %+v, 59 %+v", byId[10001], byId[123], byId[35], byId[59])
+	}
+	if _, ok := byId[200003]; ok {
+		t.Error("an event summon is listed")
+	}
+}

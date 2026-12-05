@@ -27,6 +27,7 @@ import (
 	"lunar-tear/server/internal/gacha"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/interceptor"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/mods"
 	"lunar-tear/server/internal/pvp"
 	"lunar-tear/server/internal/runtime"
@@ -191,6 +192,8 @@ func Start(dataRoot, assetRoot string) (err error) {
 		log.Printf("calendar: move to the first summons: %v", e)
 	}
 	gametime.SetCalendar(calendar)
+	// Pod Programs > Content's summons: content.json and summon-list.json beside the save.
+	masterdata.SetContentDir(dataRoot)
 	// A start in the same process after a change (Pod Programs beside the
 	// running game) builds every table derived from the master data again:
 	// NewHolder's Reload invalidates them once the new master data is loaded.
