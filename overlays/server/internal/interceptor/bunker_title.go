@@ -57,6 +57,11 @@ var titleMarker atomic.Pointer[string]
 // markerWritten is set while the pending return's marker was written.
 var markerWritten atomic.Bool
 
+// gameCalled is set by the game's first call to Lunar Tear (pauses and
+// resumes keep it): before it no game has signed in, so none has anything to
+// reload.
+var gameCalled atomic.Bool
+
 // SetTitleMarker names the marker file; a stale one is removed unless a return
 // is pending.
 func SetTitleMarker(path string) {
@@ -74,8 +79,15 @@ func markerPath() string {
 }
 
 // RequestTitle sends the game back to its title screen on its next call, or
-// sooner where the game sees the marker.
+// sooner where the game sees the marker. Nothing before the game's first call:
+// a game that has not started, or is still starting, loads everything as it
+// signs in, and a marker left for it showed the dialog on its splash screen,
+// before its text was loaded ("Refresh / unknown").
 func RequestTitle() {
+	if !gameCalled.Load() {
+		log.Printf("[Title] no game has called yet; it loads the change as it signs in")
+		return
+	}
 	titlePending.Store(true)
 	if path := markerPath(); path != "" {
 		err := os.WriteFile(path, nil, 0o644)
@@ -134,7 +146,11 @@ func ReturnToTitle(ctx context.Context, req any, info *grpc.UnaryServerInfo, han
 	// The launcher's own health check as Lunar Tear starts is not the game's
 	// call: failing it made a second change in a row stop the server and close
 	// the game, with the return still pending from the first.
-	if !titlePending.Load() || strings.HasPrefix(info.FullMethod, "/grpc.health.v1.Health/") {
+	if strings.HasPrefix(info.FullMethod, "/grpc.health.v1.Health/") {
+		return handler(ctx, req)
+	}
+	gameCalled.Store(true)
+	if !titlePending.Load() {
 		return handler(ctx, req)
 	}
 	if keep, signsIn := titleKeeps(info.FullMethod); keep {

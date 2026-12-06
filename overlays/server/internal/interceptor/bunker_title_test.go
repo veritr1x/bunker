@@ -31,6 +31,9 @@ func call(method string) (error, metadata.MD, bool) {
 	return err, stream.md, ran
 }
 
+// aGameIsRunning: the game has called Lunar Tear, so a change is for it.
+func aGameIsRunning() { gameCalled.Store(true) }
+
 func TestReturnToTitleFailsOneCallWithTheGamesTitleError(t *testing.T) {
 	titlePending.Store(false)
 	if err, _, ran := call("/apb.api.gift.GiftService/GetGiftList"); err != nil || !ran {
@@ -52,6 +55,7 @@ func TestReturnToTitleFailsOneCallWithTheGamesTitleError(t *testing.T) {
 }
 
 func TestReturnToTitleLetsBattleResultsThroughAndWaits(t *testing.T) {
+	aGameIsRunning()
 	RequestTitle()
 	if err, _, ran := call("/apb.api.battle.BattleService/FinishWave"); err != nil || !ran {
 		t.Fatalf("FinishWave: err=%v ran=%v", err, ran)
@@ -65,6 +69,7 @@ func TestReturnToTitleLetsBattleResultsThroughAndWaits(t *testing.T) {
 }
 
 func TestReturnToTitleEndsWhenTheGameSignsIn(t *testing.T) {
+	aGameIsRunning()
 	RequestTitle()
 	if err, _, ran := call("/apb.api.user.UserService/Auth"); err != nil || !ran {
 		t.Fatalf("Auth: err=%v ran=%v", err, ran)
@@ -75,6 +80,7 @@ func TestReturnToTitleEndsWhenTheGameSignsIn(t *testing.T) {
 }
 
 func TestTheLaunchersHealthCheckIsNotTheGamesCall(t *testing.T) {
+	aGameIsRunning()
 	titlePending.Store(false)
 	RequestTitle()
 	// Two changes in a row: Lunar Tear starts again with the return pending and checks itself.
@@ -97,6 +103,7 @@ func withMarker(t *testing.T) string {
 	markerWritten.Store(false)
 	SetTitleMarker(path)
 	t.Cleanup(func() { SetTitleMarker(""); titlePending.Store(false); markerWritten.Store(false) })
+	aGameIsRunning()
 	return path
 }
 
@@ -140,6 +147,7 @@ func TestSigningInRemovesTheMarker(t *testing.T) {
 }
 
 func TestAMarkerThatCouldNotBeWrittenStillRedirects(t *testing.T) {
+	aGameIsRunning()
 	path := filepath.Join(t.TempDir(), "missing-folder", "title.now")
 	titlePending.Store(false)
 	SetTitleMarker(path)
@@ -158,5 +166,47 @@ func TestAStaleMarkerIsRemovedAtStart(t *testing.T) {
 	t.Cleanup(func() { SetTitleMarker("") })
 	if exists(path) {
 		t.Fatal("a marker from an earlier run was kept")
+	}
+}
+
+// The player's log: a change in Pod Programs before the game had started left
+// a marker, and the game, starting, showed "Refresh / unknown" on its splash.
+func TestNoReturnBeforeTheGamesFirstCall(t *testing.T) {
+	path := withMarker(t)
+	gameCalled.Store(false)
+	t.Cleanup(aGameIsRunning)
+	RequestTitle()
+	if exists(path) || TitlePending() {
+		t.Fatal("a return for a game that has not called yet")
+	}
+	// Lunar Tear checks itself as it starts again: not the game.
+	call("/grpc.health.v1.Health/Check")
+	RequestTitle()
+	if exists(path) || TitlePending() {
+		t.Fatal("the launcher's health check counted as the game")
+	}
+	// The game signs in; a change after that is for it.
+	if err, _, ran := call("/apb.api.user.UserService/Auth"); err != nil || !ran {
+		t.Fatalf("auth: err=%v ran=%v", err, ran)
+	}
+	RequestTitle()
+	if !exists(path) || !TitlePending() {
+		t.Fatal("no return for the game that has signed in")
+	}
+}
+
+// title_now.c removes a marker it finds as the game starts: the new game's
+// sign-in ends the return, and the call after it goes through.
+func TestAMarkerRemovedAsTheGameStartsEndsWithItsSignIn(t *testing.T) {
+	path := withMarker(t)
+	RequestTitle()
+	os.Remove(path) // a new game started
+	for _, method := range []string{"/apb.api.config.ConfigService/GetReviewServerConfig", "/apb.api.user.UserService/Auth", "/apb.api.user.UserService/GetUserData"} {
+		if err, _, ran := call(method); err != nil || !ran {
+			t.Fatalf("%s: err=%v ran=%v", method, err, ran)
+		}
+	}
+	if TitlePending() {
+		t.Fatal("still pending after the new game signed in")
 	}
 }

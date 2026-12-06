@@ -4,7 +4,9 @@
 /**
  * Loads the IL2CPP API through resolve ("il2cpp_domain_get", ...) and names
  * the marker file Lunar Tear writes when the game should go back to its title
- * screen (interceptor.RequestTitle). Returns 0, or -1 if the API is missing.
+ * screen (interceptor.RequestTitle), and removes one already there: the game
+ * is starting, and signing in loads everything. Returns 0, or -1 if the API is
+ * missing.
  */
 int title_now_init(void *(*resolve)(const char *name), void (*log)(const char *message), const char *marker);
 
