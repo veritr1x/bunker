@@ -259,3 +259,104 @@ func TestOctoLinksUnlinksBrokenLinkBeforeServing(t *testing.T) {
 		w.Write(data)
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/resource-bundle-server/unso-300116832-assetbundle/02Vz10", nil))
 }
+
+// newMovieFixture is newLinkFixture for a movie (a "resources" file) on the
+// given platform: the server's copy, the links, and the cache entry's path.
+func newMovieFixture(t *testing.T, platform string, data []byte) (*OctoLinks, string, string) {
+	t.Helper()
+	root := t.TempDir()
+	sum := md5.Sum(data)
+	md5Hex := hex.EncodeToString(sum[:])
+	server := filepath.Join(root, "server", "assets", "revisions", "0", "resources", "mm01010701.mp4")
+	if err := os.MkdirAll(filepath.Dir(server), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(server, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	links := NewOctoLinks(filepath.Join(root, "octo"), filepath.Join(root, "server"), platform)
+	links.find = func(objectId, assetType string) []assetCandidate {
+		if objectId != "nWEidv" || assetType != "resources" {
+			return nil
+		}
+		return []assetCandidate{{Path: server, Revision: "0", ExpectedMD5: md5Hex}}
+	}
+	// Cache folder: hex of "R" + object id, in bucket 6 of app 201 (the Japanese game).
+	cached := filepath.Join(root, "octo", "v1", "201", "6", "526E5745696476", md5Hex+".mp4")
+	return links, server, cached
+}
+
+// On iOS with symbolic links (game files used in place from another app's
+// folder), the system's player cannot open a movie through a link: the
+// Japanese game waited on a black screen at the opening's scene 7 movie.
+func TestOctoLinksKeepsMoviesRealOnIOSWhenSymbolic(t *testing.T) {
+	data := bytes.Repeat([]byte("movie bytes "), 800)
+	links, _, cached := newMovieFixture(t, "ios", data)
+	links.symbolic = true
+	writeCached(t, cached, data)
+
+	links.Sweep()
+
+	if info, err := os.Lstat(cached); err != nil || !info.Mode().IsRegular() {
+		t.Fatal("a movie became a symbolic link on iOS")
+	}
+	if links.disabled() {
+		t.Fatal("keeping a movie real turned the links off")
+	}
+}
+
+// Hard links refused on the first movie: no symbolic link either, and links
+// stay on (symbolic) for the asset bundles.
+func TestOctoLinksFirstRefusalOnAMovieKeepsItReal(t *testing.T) {
+	data := bytes.Repeat([]byte("movie bytes "), 800)
+	links, server, cached := newMovieFixture(t, "ios", data)
+	writeCached(t, cached, data)
+	sum := md5.Sum(data)
+	temp := filepath.Join(filepath.Dir(cached), ".x.link")
+	links.symbolic = true // as after os.Link was refused across containers
+	if err := links.makeLink(server, temp, "resources"); err != errKeepReal {
+		t.Fatalf("makeLink = %v", err)
+	}
+	if links.link(cached, "nWEidv", "resources", hex.EncodeToString(sum[:])) {
+		t.Fatal("a movie was linked")
+	}
+	if _, err := os.Lstat(temp); !os.IsNotExist(err) || links.disabled() {
+		t.Fatal("a link was made, or links turned off")
+	}
+}
+
+// A movie linked by an earlier version is removed, so the game downloads its own copy.
+func TestOctoLinksRemovesLinkedMoviesOnIOS(t *testing.T) {
+	data := bytes.Repeat([]byte("movie bytes "), 800)
+	links, server, cached := newMovieFixture(t, "ios", data)
+	links.symbolic = true
+	if err := os.MkdirAll(filepath.Dir(cached), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := symlinkRelative(server, cached); err != nil {
+		t.Fatal(err)
+	}
+
+	links.Sweep()
+
+	if _, err := os.Lstat(cached); !os.IsNotExist(err) {
+		t.Fatal("the linked movie was kept")
+	}
+	if got, _ := os.ReadFile(server); !bytes.Equal(got, data) {
+		t.Fatal("the server's copy changed")
+	}
+}
+
+// Android's players read movies through the links: they stay linked there.
+func TestOctoLinksStillLinksMoviesOnAndroid(t *testing.T) {
+	data := bytes.Repeat([]byte("movie bytes "), 800)
+	links, server, cached := newMovieFixture(t, "android", data)
+	links.symbolic = true
+	writeCached(t, cached, data)
+
+	links.Sweep()
+
+	if info, err := os.Lstat(cached); err != nil || info.Mode()&os.ModeSymlink == 0 || !sameFile(t, cached, server) {
+		t.Fatal("an Android movie was not linked")
+	}
+}

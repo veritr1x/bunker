@@ -30,6 +30,13 @@ import (
 // every start, and could not save them through the broken links). Such links
 // are pointed at the server's copy again when the server starts.
 //
+// On iOS a movie (a "resources" file) is never a symbolic link: the system's
+// player opens it outside the game, and cannot follow a link into another
+// app's folder (game files used in place from the Global app's folder, or from
+// Files), so the game waited on a black screen. With symbolic links, movies stay
+// the game's own downloaded copies, and links made before are removed so the
+// game downloads them again. Hard links are real files, and stay.
+//
 // The game writes cache files in place (FileMode.Create, which also follows a
 // symbolic link), so before serving a file whose cache entry is a link, the
 // entry is removed: a new download then goes to a fresh file and never into
@@ -45,6 +52,15 @@ type OctoLinks struct {
 	off      bool
 	symbolic bool // hard links were refused: link symbolically
 	saved    int64
+}
+
+// errKeepReal: the file is not linked symbolically (keepReal); not a failure.
+var errKeepReal = errors.New("kept as a real file")
+
+// keepReal reports whether files of this type are never symbolic links:
+// movies on iOS, which its player opens outside the game.
+func (l *OctoLinks) keepReal(assetType string) bool {
+	return l.platform == "ios" && assetType == "resources"
 }
 
 // symbolicMinSize: smaller files are left as they are once links are
@@ -71,6 +87,9 @@ func (l *OctoLinks) Wrap(next http.Handler) http.Handler {
 		l.unlink(objectId, assetType)
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sw, r)
+		if assetType == "resources" { // movies: few, and played by the system's player, which reads them in ranges
+			log.Printf("[Octo] resource %s %s range=%q -> %d", r.Method, objectId, r.Header.Get("Range"), sw.status)
+		}
 		if sw.status == http.StatusOK {
 			go l.linkLater(objectId, assetType)
 		}
@@ -239,8 +258,8 @@ func (l *OctoLinks) link(path, objectId, assetType, sum string) bool {
 		if server.Size() != cached.Size() {
 			continue
 		}
-		if l.symbolic && cached.Size() < symbolicMinSize {
-			return false // a symbolic link takes as much space as this file
+		if l.symbolic && (cached.Size() < symbolicMinSize || l.keepReal(assetType)) {
+			return false // a symbolic link takes as much space as this file, or a movie (keepReal)
 		}
 		if actual, err := fileMD5Hex(c.Path, server); err != nil || !strings.EqualFold(actual, sum) {
 			continue
@@ -251,7 +270,9 @@ func (l *OctoLinks) link(path, objectId, assetType, sum string) bool {
 		}
 		temp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".link") // never read as a cache file
 		os.Remove(temp)
-		if err := l.makeLink(c.Path, temp); err != nil {
+		if err := l.makeLink(c.Path, temp, assetType); err == errKeepReal {
+			return false
+		} else if err != nil {
 			l.off = true
 			log.Printf("[OctoLinks] off: %v", err)
 			return false
@@ -271,6 +292,11 @@ func (l *OctoLinks) link(path, objectId, assetType, sum string) bool {
 // path, and points any other (absolute or broken) at that copy again. The
 // entry's name is its md5, checked against the server's copy.
 func (l *OctoLinks) relink(path, objectId, assetType, sum string) bool {
+	if l.keepReal(assetType) {
+		// A movie linked before: the game downloads its own copy again.
+		os.Remove(path)
+		return false
+	}
 	if target, err := os.Readlink(path); err == nil && !filepath.IsAbs(target) {
 		if _, err := os.Stat(path); err == nil {
 			return true
@@ -307,7 +333,7 @@ func (l *OctoLinks) relink(path, objectId, assetType, sum string) bool {
 
 // makeLink links temp to the server's file: a hard link while those work,
 // otherwise a symbolic link.
-func (l *OctoLinks) makeLink(server, temp string) error {
+func (l *OctoLinks) makeLink(server, temp, assetType string) error {
 	if !l.symbolic {
 		err := os.Link(server, temp)
 		if err == nil || !(errors.Is(err, os.ErrPermission) || isCrossDevice(err)) {
@@ -315,6 +341,9 @@ func (l *OctoLinks) makeLink(server, temp string) error {
 		}
 		log.Printf("[OctoLinks] hard links refused (%v); using symbolic links", err)
 		l.symbolic = true
+	}
+	if l.keepReal(assetType) {
+		return errKeepReal
 	}
 	return symlinkRelative(server, temp)
 }
