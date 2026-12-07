@@ -4,6 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+- iOS: the Japanese game's IPA (com.square-enix.NieRSPjp, 3.7.1) builds as the Global one does, in scripts/build.py and the web builder, as the Japanese APK already did. The game is told by its code, not the file's name; give it the Japanese master data, 20240405123139.bin.e (the build warns when it gets the other game's). It keeps its own bundle ID unless you give one, so it installs beside the Global game. The changes Bunker and lunar-scripts make are made at the Japanese game's own addresses, each checked against the original first; the Global game is patched exactly as before. As on Android, the Japanese game shows バンカー on the Bunker button and Japanese words on the MODS screen, and is left as it is for the roulette ads and the voice step. Experimental: checked against both games' binaries and by tests, not yet played on an iPhone, iPad or Mac. [af7d1810]
+- Build: the CLI build with the Japanese master data runs through the server's tests again; four tests of Global's data now skip on it. [469dca25]
+
 ## 1.15.4 (2026-12-07)
 
 No "Refresh" dialog reading "unknown" as the game starts.
