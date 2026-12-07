@@ -4,9 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.15.4 (2026-12-07)
 
-- Game: a change in Pod Programs no longer brings up a "Refresh" dialog reading "unknown" as the game starts. Pod Programs sends a running game back to its title screen after a change, and it did so even when the game was not running yet or was still starting: the next game to start showed the dialog on its splash screen, before its text was loaded, and pressing OK could leave it stuck until the servers were restarted. A game that is starting loads everything as it signs in, so it needs no return: the server now asks for one only once the game has called it, the game drops a request left from before it started, and it shows the dialog only once it has signed in (until then, signing in ends the return). A change while you play still brings up "Returning to title screen." at once, after the battle in a battle. On the desktop players, the game's part comes with players built with this version.
+No "Refresh" dialog reading "unknown" as the game starts.
+
+- Game: a change in Pod Programs no longer brings up a "Refresh" dialog reading "unknown" as the game starts. Pod Programs sends a running game back to its title screen after a change, and it did so even when the game was not running yet or was still starting: the next game to start showed the dialog on its splash screen, before its text was loaded, and pressing OK could leave it stuck until the servers were restarted. A game that is starting loads everything as it signs in, so it needs no return: the server now asks for one only once the game has called it, the game drops a request left from before it started, and it shows the dialog only once it has signed in (until then, signing in ends the return). A change while you play still brings up "Returning to title screen." at once, after the battle in a battle. On the desktop players, the game's part comes with players built with this version. [50ef5fdc]
 
 ## 1.15.3 (2026-12-05)
 
