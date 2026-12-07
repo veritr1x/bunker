@@ -248,6 +248,9 @@ func TestExtraRules(t *testing.T) {
 	if err := memorydb.Init(master); err != nil {
 		t.Fatal(err)
 	}
+	if japaneseMaster(t) {
+		t.Skip("Global's missions; the Japanese master has its own (rules_regional.json)")
+	}
 	cat := loadMasterCatalog(t)
 	var extra []Rule
 	if err := json.Unmarshal(extraRulesJSON, &extra); err != nil {

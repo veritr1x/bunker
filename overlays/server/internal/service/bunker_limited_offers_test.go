@@ -107,6 +107,9 @@ func TestAHardPackNeedsTheHardChapter(t *testing.T) {
 // The Ch. 6 Completion Pack went on sale on 1 November 2021 (notice 140).
 func TestTheChapter6PackOpensFromItsNotice(t *testing.T) {
 	_, users := harness(t)
+	if japaneseMaster(t) {
+		t.Skip("Global's Ch. 6 pack notice; the Japanese master has its own offers")
+	}
 	u := &users.user
 	clearChapter(u, 7, 1)
 	before := masterdata.Chapter6PackSale - 24*hour

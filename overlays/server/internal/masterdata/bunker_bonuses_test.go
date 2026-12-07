@@ -89,6 +89,9 @@ func TestCollectionBonusesFromTables(t *testing.T) {
 
 func TestCollectionBonusesOnTheGameData(t *testing.T) {
 	loadBonusTestMaster(t)
+	if japaneseMaster(t) {
+		t.Skip("Global's Collection Bonus; the Japanese master has none")
+	}
 	all := CollectionBonuses()
 	if len(all) != 21 {
 		t.Fatalf("%d bonuses, want 21", len(all))

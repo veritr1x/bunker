@@ -67,6 +67,9 @@ func TestListedDropsOnTheGameData(t *testing.T) {
 	if err := memorydb.Init(path); err != nil {
 		t.Fatal(err)
 	}
+	if japaneseMaster(t) {
+		t.Skip("Global's quest drops; the Japanese master lists its own")
+	}
 	c := ListedDrops()
 	total := 0
 	for q, ms := range c.Materials {
