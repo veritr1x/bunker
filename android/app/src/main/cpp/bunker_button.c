@@ -31,7 +31,7 @@
 #include "bunker_button_layout.h"
 #include "bunker_icon.h"
 #include "title_now.h"
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)  // Android, iOS
 #include "game_region.h"
 #endif
 
@@ -219,7 +219,7 @@ static void add_button(void *self) {
     }
     void *texts = components(copy, k_text);
     const char *title = "Bunker";
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)
     if (bunker_game_japanese) title = "バンカー";
 #endif
     for (size_t i = 0; i < array_length(texts); i++)

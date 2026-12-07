@@ -184,7 +184,7 @@ The browser processes both files locally.
 Limitations:
 
 - **You still need your own files**: the original 3.7.1 ARM64 APK or a decrypted 3.7.1 IPA, the
-  `20240404193219.bin.e` master data (`20240405123139.bin.e` for the Japanese APK), and the resource
+  `20240404193219.bin.e` master data (`20240405123139.bin.e` for the Japanese APK or IPA), and the resource
   dump. Other versions are refused.
 - **The Android APK is signed with a public key**, so you can install it directly. Every web build
   installs over the previous one. The key ([`web/signing/bunker-key.p12`](web/signing/bunker-key.p12),
@@ -212,6 +212,9 @@ Limitations:
 - **Android regions:** Global (English/Korean) and Japanese 3.7.1 ARM64 APKs are
   detected automatically. Japanese support is experimental; emulator startup and
   opening gameplay are checked. See [Android regions](docs/ANDROID-REGIONS.md).
+- **The Japanese IPA** (`com.square-enix.NieRSPjp`) builds too, detected by its code, with
+  `20240405123139.bin.e`. It is experimental and not yet played on a device; see
+  [The Japanese game](docs/IOS.md#the-japanese-game).
 
 To build everything locally instead, follow the step-by-step guide below.
 
@@ -335,8 +338,8 @@ None of these are included in this repository. Put them anywhere; the commands b
 | File | Needed for |
 | --- | --- |
 | Original game APK, version 3.7.1, ARM64 (`…nierspww_3.7.1…apk`) | Android |
-| Decrypted game IPA, version 3.7.1 (`com.square-enix.NieRSPww_3.7.1.ipa`) | iPhone/iPad |
-| Master data `20240404193219.bin.e` | both |
+| Decrypted game IPA, version 3.7.1 (`com.square-enix.NieRSPww_3.7.1.ipa`; the Japanese `com.square-enix.NieRSPjp` also works) | iPhone/iPad |
+| Master data `20240404193219.bin.e` (`20240405123139.bin.e` for the Japanese APK or IPA) | both |
 | Resource dump: `resource_dump_android.7z` and/or `resource_dump_ios.7z` | Android / iPhone/iPad |
 
 ### 2. Install the tools

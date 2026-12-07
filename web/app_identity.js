@@ -7,7 +7,7 @@
     ios: [/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/, 155,
       "The App ID must be at least two parts separated by dots, using only letters, digits and - (iOS)."],
   };
-  const GAME_IDS = ["com.square_enix.android_googleplay.nierspww", "com.square_enix.android_googleplay.nierspjp", "com.square-enix.nierspww"];
+  const GAME_IDS = ["com.square_enix.android_googleplay.nierspww", "com.square_enix.android_googleplay.nierspjp", "com.square-enix.nierspww", "com.square-enix.nierspjp"];
   const NAME_LIMIT = 30;
 
   // Python's str.strip() and len() work on code points: trim the same whitespace, count code points.

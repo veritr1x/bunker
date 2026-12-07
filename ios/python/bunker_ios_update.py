@@ -34,18 +34,33 @@ ADJUST_SITES = ((0x18F10C4, 0xA9BD57F6, 0xD65F03C0),)
 
 def unity_sites():
     """Every UnityFramework change Bunker makes, so an update brings the current ones to an
-    installed app (package_ipa.prepare_app makes the same changes in a new build)."""
+    installed app (package_ipa.prepare_app makes the same changes in a new build). These are
+    the Global game's places; ios_regions.for_region moves them to the Japanese game's."""
     import gimmick_capacity, guerrilla_unlock, remain_days, scroll_snap, text_buffer
     return (ADJUST_SITES + text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + guerrilla_unlock.SITES
             + gimmick_capacity.SITES)
 
 
-def patch_unity(source, target, sites=None):
+def game_region(path):
+    """"global" or "jp": which game the installed UnityFramework is (ios_regions.py). One that is
+    neither is taken for Global, whose changes then refuse it (patch_unity)."""
+    import ios_regions
+    try:
+        return ios_regions.identify_file(path)
+    except (RuntimeError, OSError):
+        return "global"
+
+
+def patch_unity(source, target, sites=None, region="global"):
     """Copies UnityFramework from the open file source to target with Bunker's changes made.
 
     Streams the 100 MB library: on iOS this runs in the game's process. A change already
-    made is fine; any other word at a site stops the update."""
-    sites = {offset: (original, patched) for offset, original, patched in (unity_sites() if sites is None else sites)}
+    made is fine; any other word at a site stops the update. Without sites, every change
+    (unity_sites) at the region's places."""
+    if sites is None:
+        import ios_regions
+        sites = unity_sites() if region == "global" else ios_regions.for_region(unity_sites(), region)
+    sites = {offset: (original, patched) for offset, original, patched in sites}
     position = 0
     while True:
         chunk = bytearray(source.read(1 << 20))
@@ -166,8 +181,9 @@ def build_ipa(app_dir, framework_zip, python_zip, sha_framework, sha_python, out
                 elif relative.as_posix() == UNITY:  # earlier builds lack later changes (Adjust, the 999-day cap, ...)
                     unity = zipfile.ZipInfo(prefix + UNITY, now)
                     unity.external_attr = 0o100755 << 16
+                    region = game_region(path)  # the Global or the Japanese game
                     with path.open("rb") as source, out.open(unity, "w", force_zip64=True) as target:
-                        patch_unity(source, target)
+                        patch_unity(source, target, region=region)
                 else:
                     out.write(path, prefix + relative.as_posix())
             if notices_zip:

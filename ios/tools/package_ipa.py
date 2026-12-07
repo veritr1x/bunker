@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Merge the locally built launcher/server into a user-supplied patched IPA.
 
-Run the upstream lunar-scripts IPA patcher first. This tool adds
+Run patch_game_ipa.py first (lunar-scripts' IPA patcher for the Global game). This tool adds
 LunarTear.framework, makes the game executable load it at launch, enables
 Finder/Files access to the app's Documents folder for the game files, adds
 the Python runtime for Tools when given, and optionally signs the result. It never edits the source IPA and does not
@@ -28,8 +28,10 @@ from bunker_ios_update import ADJUST_SITES, SDK_SWITCHES, SETTINGS, UNITY, patch
 import guerrilla_unlock  # noqa: E402
 from ipa_stream import LEFTOVERS  # noqa: E402
 import gimmick_capacity  # noqa: E402
+import ios_regions  # noqa: E402
 import remain_days  # noqa: E402
 import scroll_snap  # noqa: E402
+import text_buffer  # noqa: E402
 from text_buffer import patch_text_buffer, patch_words  # noqa: E402
 
 MH_MAGIC_64 = 0xFEEDFACF
@@ -146,9 +148,15 @@ def patch_info(app, bundle_id=None, display_name=None, port_offset=0):
     return info
 
 
-def turn_off_adjust(path):
+def turn_off_adjust(path, region="global"):
     """Adjust (install tracking) start returns at once, patched where the library lies."""
-    return patch_words(path, ADJUST_SITES, "Unsupported game binary: expected 3.7.1 UnityFramework at 0x{offset:X}")
+    return patch_words(path, ios_regions.for_region(ADJUST_SITES, region),
+                       "Unsupported game binary: expected 3.7.1 UnityFramework at 0x{offset:X}")
+
+
+def game_region(unity):
+    """"global" or "jp": the game whose UnityFramework this is (ios_regions.py)."""
+    return ios_regions.identify_file(unity)
 
 
 def place(source, target, move=False):
@@ -282,17 +290,24 @@ def prepare_app(app, framework, python=None, notices=None, bundle_id=None, port_
     settings.write_bytes(patch_unity_connect(settings.read_bytes()))
     print("Unity Connect (Unity's analytics): off")
     add_letters(app)
-    turn_off_adjust(app / UNITY)
+    # The Global or the Japanese game: the same changes, each at its own game's addresses (ios_regions.py).
+    unity = frameworks / "UnityFramework.framework" / "UnityFramework"
+    region = game_region(unity)
+    print("Game:", ios_regions.REGIONS[region]["label"])
+
+    def sites(table):
+        return ios_regions.for_region(table, region)
+    turn_off_adjust(app / UNITY, region)
     print("Adjust (install tracking): off")
-    changed = patch_text_buffer(frameworks / "UnityFramework.framework" / "UnityFramework")
+    changed = patch_text_buffer(unity, sites(text_buffer.SITES))
     print("Text builder fix:", f"{changed} instructions" if changed else "already applied")
-    changed = patch_text_buffer(frameworks / "UnityFramework.framework" / "UnityFramework", scroll_snap.SITES)
+    changed = patch_text_buffer(unity, sites(scroll_snap.SITES))
     print("Snapping list fix:", f"{changed} instruction" if changed else "already applied")
-    changed = patch_text_buffer(frameworks / "UnityFramework.framework" / "UnityFramework", remain_days.SITES)
+    changed = patch_text_buffer(unity, sites(remain_days.SITES))
     print("Remaining days cap:", f"{changed} instructions" if changed else "already applied")
-    changed = patch_text_buffer(frameworks / "UnityFramework.framework" / "UnityFramework", gimmick_capacity.SITES)
+    changed = patch_text_buffer(unity, sites(gimmick_capacity.SITES))
     print("World map gimmick capacity:", f"{changed} instruction" if changed else "already applied")
-    changed = patch_words(frameworks / "UnityFramework.framework" / "UnityFramework", guerrilla_unlock.SITES,
+    changed = patch_words(unity, sites(guerrilla_unlock.SITES),
                           "Unsupported UnityFramework at 0x{offset:X}; guerrilla Force Unlock button not changed")
     print("Guerrilla unlock button:", f"{changed} instructions" if changed else "already applied")
     return info
@@ -300,7 +315,7 @@ def prepare_app(app, framework, python=None, notices=None, bundle_id=None, port_
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--patched-ipa", type=Path, required=True, help="Output of lunar-scripts ios/patch_ipa.py")
+    p.add_argument("--patched-ipa", type=Path, required=True, help="Output of patch_game_ipa.py (lunar-scripts' ios/patch_ipa.py for the Global game)")
     p.add_argument("--framework", type=Path, required=True, help="Built LunarTear.framework")
     p.add_argument("--python", type=Path, help="Output of build_python.py, for Tools")
     p.add_argument("--output", type=Path, required=True)

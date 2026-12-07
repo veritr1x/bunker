@@ -24,12 +24,22 @@ without a computer or Internet.
 
 You need a Mac with Xcode, plus the tools in [BUILD.md](BUILD.md) except the
 Android ones, and Python 3.13 (`uv python install 3.13` is enough). Use your
-own decrypted 3.7.1 IPA.
+own decrypted 3.7.1 IPA: the Global game (`com.square-enix.NieRSPww`, English
+and Korean) or the Japanese one (`com.square-enix.NieRSPjp`, experimental; see
+[The Japanese game](#the-japanese-game)).
 
 ```sh
 python3.11 scripts/build.py \
   --ipa /path/to/com.square-enix.NieRSPww_3.7.1.ipa \
   --master /path/to/20240404193219.bin.e
+```
+
+For the Japanese game, give its IPA and its master data, `20240405123139.bin.e`:
+
+```sh
+python3.11 scripts/build.py \
+  --ipa /path/to/com.square-enix.NieRSPjp_v3.7.1.ipa \
+  --master /path/to/20240405123139.bin.e
 ```
 
 This writes an unsigned `artifacts/bunker.ipa`. Sideloadly or
@@ -38,8 +48,11 @@ AltStore can sign and install it with your Apple ID.
 **Pick one bundle ID and keep it.** iOS keeps an app's saves and game files
 under its bundle ID: an IPA signed with another ID installs as a second app,
 empty, and deleting an app deletes its data. Keep the game's own ID,
-`com.square-enix.NieRSPww`, if your profile allows it (a wildcard profile
-does); otherwise use one ID of your team's for every build and update.
+`com.square-enix.NieRSPww` (`com.square-enix.NieRSPjp` for the Japanese game),
+if your profile allows it (a wildcard profile does); otherwise use one ID of
+your team's for every build and update. Without `--bundle-id` the IPA keeps the
+game's own ID. The Global and the Japanese game have different IDs, so they
+install side by side, each with its own saves and game files.
 For a second copy beside the first, give the web builder's **Custom name** a
 different App ID (and a name, so the two icons differ), then sign the IPA with
 that same ID. Give it its own port offset if both should run at once.
@@ -75,6 +88,56 @@ python3.11 ios/tools/sign_ipa.py bunker.ipa --bundle-id com.square-enix.NieRSPww
   --sign-identity '<codesign identity>' --profile inputs/ios-development.mobileprovision
 xcrun devicectl device install app --device <device UDID> bunker-signed.ipa
 ```
+
+## The Japanese game
+
+The builder and the web builder take the Japanese 3.7.1 IPA as well as the
+Global one, as they do the Japanese APK. They tell the two apart by the game's
+code (UnityFramework), not by the file's name; a bundle ID that is one game's
+own must agree with it. Give the Japanese game its own master data,
+`20240405123139.bin.e`: the build says which master data the game takes and
+warns when it is given the other game's, judged by the master data's contents.
+
+The Japanese UnityFramework has the same code as the Global one at other
+addresses. Each change Bunker and lunar-scripts make in the Global game is made
+at the Japanese game's own place, found by method name and full signature in
+both games' IL2CPP metadata and checked against the original instructions
+before anything is written (`ios/python/ios_region_map.py`, derived by
+`ios/tools/derive_ios_regions.py`). The Global game is still patched by
+lunar-scripts' `ios/patch_ipa.py`, unchanged. The Japanese game also needs:
+
+- its endpoints rewritten as whole metadata literals, including a web address
+  that carries credentials, as for its APK;
+- its `NetworkConfig` asset's server name, which would win over the metadata,
+  passed over, so the game signs in to Bunker's server;
+- no Facebook changes: the Japanese game has no Facebook frameworks.
+
+At run time the launcher tells the games apart by where `il2cpp_init` lies.
+As on Android, the Japanese game shows バンカー on the Bunker button and
+Japanese words on the MODS screen, and it is left as it is where its APK is: no
+roulette ad hook (it has no IronSource) and no voice step for a new player. The
+in-app updater makes its changes at the Japanese game's places too.
+
+Its game files are the iOS resource dump, as for the Global game. Like the
+Japanese APK, it is experimental: its builds were checked against both games'
+binaries and by the tests below, not yet played on an iPhone, iPad or Mac. See
+[Android regions](ANDROID-REGIONS.md) for what was checked on the Japanese APK.
+
+To check every address against your own IPAs and master data (nothing is
+changed):
+
+```sh
+export BUNKER_GLOBAL_IPA=/private/com.square-enix.NieRSPww_3.7.1.ipa
+export BUNKER_JP_IPA=/private/com.square-enix.NieRSPjp_v3.7.1.ipa
+export BUNKER_TEST_GLOBAL_MASTER=/private/20240404193219.bin.e
+export BUNKER_TEST_JP_MASTER=/private/20240405123139.bin.e
+cd ios/tools && python3.11 -m unittest test_ios_regions -v
+```
+
+To derive the map again, put each game's `UnityFramework`,
+`global-metadata.dat` and Il2CppDumper's `dump/script.json` in a private
+folder, then run
+`python3.11 ios/tools/derive_ios_regions.py --global-dir /private/global --jp-dir /private/jp`.
 
 ## Updates
 

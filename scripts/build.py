@@ -10,7 +10,9 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
+import zipfile
 
 from prepare import ROOT, prepare
 
@@ -158,7 +160,8 @@ def build_ios(args, env, python, master):
     with tempfile.TemporaryDirectory(prefix="game-", dir=work) as temp:
         patched = Path(temp) / "patched.ipa"
         grpc, http, auth = addresses(args.port_offset)
-        run(python, ROOT / "upstream/lunar-scripts/ios/patch_ipa.py", args.ipa,
+        # lunar-scripts' patcher for the Global game; the same changes at its own addresses for the Japanese one.
+        run(python, ROOT / "ios/tools/patch_game_ipa.py", args.ipa,
             "--grpc-addr", grpc, "--http-addr", http, "--auth-host", auth, "-o", patched, env=env)
         run(ROOT / "ios/tools/build_framework.sh", master, Path(temp) / "framework", args.master.resolve(), env=env)
         run(python, ROOT / "ios/tools/build_python.py", Path(temp) / "python", env=env)
@@ -178,10 +181,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--apk", type=Path, help="Original Global (English/Korean) or Japanese ARM64 game 3.7.1 APK (builds Android)")
-    target.add_argument("--ipa", type=Path, help="Original decrypted game 3.7.1 IPA (builds iPhone)")
-    parser.add_argument("--master", type=Path, required=True, help="Original 20240404193219.bin.e")
+    target.add_argument("--ipa", type=Path, help="Original decrypted 3.7.1 IPA: Global (English/Korean) or Japanese (builds iPhone)")
+    parser.add_argument("--master", type=Path, required=True,
+                        help="Original master data: 20240404193219.bin.e for the Global game, 20240405123139.bin.e for the Japanese one")
     parser.add_argument("--bundle-id", help="iPhone: bundle ID for signing with your own Apple team. Use the same one for every build: "
-                        "saves stay with the bundle ID (com.square-enix.NieRSPww, the game's own, if your profile allows it)")
+                        "saves stay with the bundle ID (the game's own if your profile allows it: com.square-enix.NieRSPww, "
+                        "or com.square-enix.NieRSPjp for the Japanese game). Without it the game keeps its own")
     parser.add_argument("--sign-identity", help="iPhone: codesign identity; requires --profile")
     parser.add_argument("--profile", type=Path, help="iPhone: provisioning profile for --bundle-id")
     parser.add_argument("--notices", type=Path, default=ROOT / "inputs/bunker-notices.zip",
@@ -198,6 +203,16 @@ def main():
     else:
         args.ipa = source
     master = args.master.resolve(strict=True)
+    region = None
+    if not android:
+        # The Global or the Japanese game, told by its code (ios/python/ios_regions.py), not the file name.
+        sys.path.insert(0, str(ROOT / "ios/python"))
+        import ios_regions
+        try:
+            region = ios_regions.identify_ipa(args.ipa)
+        except (RuntimeError, zipfile.BadZipFile) as error:
+            parser.error(f"{args.ipa.name}: {error}")
+        print(f"Game: {ios_regions.REGIONS[region]['label']} 3.7.1 IPA; its master data is {ios_regions.REGIONS[region]['master']}")
     env = os.environ.copy()
     if env.get("JAVA_HOME"):
         env["PATH"] = str(Path(env["JAVA_HOME"]) / "bin") + os.pathsep + env["PATH"]
@@ -218,6 +233,8 @@ def main():
         run("python3.11", "-m", "venv", venv, env=env)
     python = venv / "bin/python"
     run(python, "-m", "pip", "install", "-r", ROOT / "scripts/requirements-build.txt", env=env)
+    if region:  # A warning, not a refusal: the server takes either master data with either game.
+        run(python, ROOT / "android/tools/master_region.py", "--game", region, master, env=env)
     if android:
         assets = ROOT / "android/app/src/main/assets/lunar"
         assets.mkdir(parents=True, exist_ok=True)

@@ -29,7 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)  // Android, iOS
 #include "game_region.h"
 #endif
 
@@ -148,7 +148,7 @@ static const char *const kEnglish[] = {"MODS", "BATTLE MODS", "No Death", "One H
 static const char *const kJapanese[] = {"改造", "バトル改造", "不死", "一撃", "クールタイムなし", "ON", "OFF", "閉じる"};
 
 static const char *text(int id) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)
     if (bunker_game_japanese) return kJapanese[id];
 #endif
     (void)kJapanese;

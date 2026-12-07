@@ -30,10 +30,10 @@ function update() {
     ? "BUILDS REINCOMP " + reincompVersion + " · BUNKER " + bunkerVersion : "BUILDS BUNKER " + bunkerVersion;
   $("ports").hidden = desktop;
   $("custom-name").hidden = desktop;
-  $("game-help").textContent = ios ? "Your decrypted 3.7.1 game IPA." : desktop ? "Original Global 3.7.1 ARM64 game APK." : "Original 3.7.1 ARM64 APK: Global (English/Korean) or Japanese (experimental).";
+  $("game-help").textContent = ios ? "Your decrypted 3.7.1 game IPA: Global (English/Korean) or Japanese (experimental)." : desktop ? "Original Global 3.7.1 ARM64 game APK." : "Original 3.7.1 ARM64 APK: Global (English/Korean) or Japanese (experimental).";
   $("game").accept = ios ? ".ipa" : ".apk";
-  $("master-help").innerHTML = ios || desktop ? "The original master data, <code>20240404193219.bin.e</code>."
-    : "The original master data: <code>20240404193219.bin.e</code> for the Global APK, <code>20240405123139.bin.e</code> for the Japanese APK.";
+  $("master-help").innerHTML = desktop ? "The original master data, <code>20240404193219.bin.e</code>."
+    : `The original master data: <code>20240404193219.bin.e</code> for the Global ${ios ? "IPA" : "APK"}, <code>20240405123139.bin.e</code> for the Japanese ${ios ? "IPA" : "APK"}.`;
   const identity = checkIdentity();
   $("build-help").textContent = linux
     ? `Builds a native Linux TAR from your two files. First launch downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Supply your resource dump when you play.`

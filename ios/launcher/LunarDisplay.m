@@ -64,6 +64,7 @@
 #include "roulette_ads.h"
 #include "battle_mods.h"
 #include "voice_language.h"
+#include "game_region.h"  // bunker_game_japanese, set below (GameIsJapanese)
 
 typedef struct { void *pointer; } LTMethod;  // Il2Cpp MethodInfo starts with its code pointer.
 
@@ -351,7 +352,8 @@ static BOOL ResolveZones(void) {
 // first ticks can come before its engine managers exist; Time and Application
 // then read a null manager (the crash at 0xc8). In the 3.7.1 UnityFramework the
 // managers are a table at 0x639c930 (GetManagerFromContext at 0xd2d058) and the
-// time manager is entry 7. Another build skips the check.
+// time manager is entry 7; in the Japanese game's, 0x5c3d930 (at 0x8f43d4)
+// (ios/python/ios_region_map.py, UNITY_MANAGERS). Another build skips the check.
 static BOOL UnityStarted(void) {
     static void **timeManager;
     static BOOL unchecked;
@@ -360,8 +362,9 @@ static BOOL UnityStarted(void) {
         Dl_info info;
         if (!dladdr((void *)il2cpp.domain_get, &info)) { unchecked = YES; return YES; }
         uint8_t *base = info.dli_fbase;
-        if (*(uint32_t *)(base + 0xd2d060) != 0xf860d900) { unchecked = YES; return YES; }  // ldr x0, [x8, w0, sxtw #3]
-        timeManager = (void **)(base + 0x639c930) + 7;
+        uintptr_t load = bunker_game_japanese ? 0x8f43dc : 0xd2d060, table = bunker_game_japanese ? 0x5c3d930 : 0x639c930;
+        if (*(uint32_t *)(base + load) != 0xf860d900) { unchecked = YES; return YES; }  // ldr x0, [x8, w0, sxtw #3]
+        timeManager = (void **)(base + table) + 7;
     }
     return *timeManager != NULL;
 }
@@ -458,6 +461,17 @@ static int RenderTargetSize(NSString *name) {
 }
 
 static void *IL2CPPSymbol(const char *name) { return dlsym(RTLD_DEFAULT, name); }
+
+// The Global or the Japanese game, by where il2cpp_init lies in UnityFramework (as display_patch.c does on
+// Android): the same code, at other addresses (ios/python/ios_region_map.py, IL2CPP_INIT). The bundle ID
+// says nothing: a second copy has its own.
+int bunker_game_japanese;
+static BOOL GameIsJapanese(void) {
+    void *init = dlsym(RTLD_DEFAULT, "il2cpp_init");
+    Dl_info info;
+    if (!init || !dladdr(init, &info)) return NO;
+    return (uintptr_t)init - (uintptr_t)info.dli_fbase == 0x12df0a0;
+}
 void LTOpenBunker(void);  // LunarLauncher.m
 static void GameLog(const char *message) { NSLog(@"[LunarTear] %s", message); }
 
@@ -507,7 +521,10 @@ void LTDisplayStart(NSString *toolsRoot) {
     LOAD(class_get_field_from_name) LOAD(field_get_offset) LOAD(field_static_get_value) LOAD(field_static_set_value) LOAD(runtime_class_init)
     LOAD(class_get_type) LOAD(type_get_object) LOAD(gchandle_new) LOAD(gchandle_free)
 #undef LOAD
-    if (roulette_ads_init(IL2CPPSymbol, GameLog, dlsym(RTLD_DEFAULT, "UnitySendMessage"))) {
+    bunker_game_japanese = GameIsJapanese();
+    if (bunker_game_japanese) NSLog(@"[LunarTear] The Japanese game: its own words on the Bunker and MODS buttons; no roulette ads or voice step");
+    // The Japanese game has no IronSource (its ads); as on Android, the roulette is left as it is.
+    if (!bunker_game_japanese && roulette_ads_init(IL2CPPSymbol, GameLog, dlsym(RTLD_DEFAULT, "UnitySendMessage"))) {
         gAds = -1;
         NSLog(@"[LunarTear] Special Gift Roulette: the game's IL2CPP API is missing");
     }
@@ -520,9 +537,10 @@ void LTDisplayStart(NSString *toolsRoot) {
         NSLog(@"[LunarTear] Battle mods: the game's IL2CPP API is missing; no battle mods");
     else if (battle_mods_ui_init(IL2CPPSymbol, BattleModsLog))
         NSLog(@"[LunarTear] Battle mods: the game's IL2CPP API is missing; no MODS button");
-    // A new player chooses the voice before the name (voice_language.c); asked once per device.
+    // A new player of the Global game chooses the voice before the name (voice_language.c); asked once per
+    // device. The Japanese game is left alone, as on Android.
     NSString *voiceMarker = [documents stringByAppendingPathComponent:@"saves/voice_language.asked"];
-    if (voice_language_init(IL2CPPSymbol, GameLog, voiceMarker.fileSystemRepresentation, 1))
+    if (!bunker_game_japanese && voice_language_init(IL2CPPSymbol, GameLog, voiceMarker.fileSystemRepresentation, 1))
         NSLog(@"[LunarTear] Voice language: the game's IL2CPP API is missing; no voice step for a new player");
     if (bunker_button_init(IL2CPPSymbol, GameLog, LTOpenBunker))
         NSLog(@"[LunarTear] Bunker button: the game's IL2CPP API is missing; no button in the top row");

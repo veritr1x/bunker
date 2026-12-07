@@ -72,7 +72,8 @@ APP_ID_RULES = {
     "ios": (re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"), 155,
             "The App ID must be at least two parts separated by dots, using only letters, digits and - (iOS)."),
 }
-GAME_IDS = {"com.square_enix.android_googleplay.nierspww", "com.square_enix.android_googleplay.nierspjp", "com.square-enix.nierspww"}
+GAME_IDS = {"com.square_enix.android_googleplay.nierspww", "com.square_enix.android_googleplay.nierspjp", "com.square-enix.nierspww",
+            "com.square-enix.nierspjp"}
 NAME_LIMIT = 30
 
 
@@ -161,8 +162,17 @@ def _build_ios(ipa, master, framework_zip, python_zip, output, log=print, port_o
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     try:
+        sys.path.insert(0, str(REPO / "ios/python"))
+        import ios_regions
+        import master_region
+        region = ios_regions.identify_ipa(ipa)  # the Global or the Japanese game, by its code
+        log(f"Game: {ios_regions.REGIONS[region]['label']} 3.7.1 IPA.")
+        warning = master_region.pairing_warning(region, Path(master).read_bytes(), ios_regions.REGIONS[region]["label"])
+        if warning:
+            log("Warning: " + warning)
         log("Patching the game…")
-        patcher = assemble_apk.load("patch_ipa", REPO / "upstream/lunar-scripts/ios/patch_ipa.py")
+        # lunar-scripts' ios/patch_ipa.py for the Global game; the same changes at the Japanese game's addresses for it.
+        patcher = assemble_apk.load("patch_game_ipa", REPO / "ios/tools/patch_game_ipa.py")
         # The patcher takes out only the files it and Bunker change, and keeps them instead of repacking.
         patcher.unpack_ipa = ipa_stream.extract_for_patching
         patcher.repack_ipa = shutil.move

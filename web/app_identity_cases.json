@@ -138,6 +138,14 @@
   "field": "appId"
  },
  {
+  "platform": "ios",
+  "appId": "com.square-enix.NieRSPjp",
+  "appName": "",
+  "portOffset": 10000,
+  "ok": false,
+  "field": "appId"
+ },
+ {
   "platform": "android",
   "appId": "com.example.nier2",
   "appName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",

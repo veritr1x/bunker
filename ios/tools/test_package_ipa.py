@@ -94,7 +94,7 @@ class InfoTests(unittest.TestCase):
                     plistlib.dump(original, handle)
                 with mock.patch.multiple(package_ipa, place=mock.DEFAULT, insert_dylib=mock.DEFAULT, patch_unity_connect=lambda b: b,
                                          add_letters=mock.DEFAULT, turn_off_adjust=mock.DEFAULT, patch_text_buffer=mock.DEFAULT,
-                                         patch_words=mock.DEFAULT):
+                                         patch_words=mock.DEFAULT, game_region=lambda unity: "global"):
                     (app / package_ipa.SETTINGS).parent.mkdir(parents=True, exist_ok=True)
                     (app / package_ipa.SETTINGS).write_bytes(b"")
                     info = package_ipa.prepare_app(app, Path(temp) / "framework", **options)
