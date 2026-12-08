@@ -4,10 +4,13 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.16.0 (2026-12-08)
+
+The Japanese game's IPA builds and plays as the Global one does, and the game's movies play when its files are used in place.
 
 - iOS: the Japanese game's IPA (com.square-enix.NieRSPjp, 3.7.1) builds as the Global one does, in scripts/build.py and the web builder, as the Japanese APK already did. The game is told by its code, not the file's name; give it the Japanese master data, 20240405123139.bin.e (the build warns when it gets the other game's). It keeps its own bundle ID unless you give one, so it installs beside the Global game. The changes Bunker and lunar-scripts make are made at the Japanese game's own addresses, each checked against the original first; the Global game is patched exactly as before. As on Android, the Japanese game shows バンカー on the Bunker button and Japanese words on the MODS screen, and is left as it is for the roulette ads and the voice step. Experimental: checked against both games' binaries and by tests, not yet played on an iPhone, iPad or Mac. [af7d1810]
 - Build: the CLI build with the Japanese master data runs through the server's tests again; four tests of Global's data now skip on it. [469dca25]
+- iOS: movies play when the game files are used in place from another folder (Files, or another NieR app's folder). The game downloads each movie into its own cache and plays it from there; with the game files outside the app, Bunker can only link cached files symbolically, and the system's video player cannot open a movie through such a link, so the screen stayed black after story scene 7. Movies now stay the game's own files in that case (asset bundles are still linked), links made by an earlier version are removed at start, and each movie request is logged. [b4865bc0]
 
 ## 1.15.4 (2026-12-07)
 
