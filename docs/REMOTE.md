@@ -19,22 +19,26 @@ bunker-server import -assets <game files> -master 20240404193219.bin.e -dump res
 bunker-server import -assets <game files> -dump resource_dump_ios.7z        # only if an iPhone or iPad plays
 ```
 
-Start the server first: Pod Programs needs the control address it prints.
+Then start both programs with one command, from this repository:
 
 ```sh
-export BUNKER_CONTROL_TOKEN=<any 16 or more random characters>   # shared by the two programs, never leaves the computer
-
-bunker-server -data <saves> -assets <game files> -listen 0.0.0.0 -port-offset <N> -control 127.0.0.1:0
-# prints its ports, then {"control":"http://127.0.0.1:<port>"}
-
-PYTHONUTF8=1 python android/app/src/main/python/desktop_runtime.py --data <saves> --assets <game files> \
-    --tools <a folder for Pod Programs' own files> --control <that control URL> --listen 0.0.0.0 --port-offset <N>
+python3.11 scripts/serve.py --data <saves> --assets <game files> [--port-offset <N>]
 ```
 
-`bunker-server` is in every release, or `go build ./cmd/bunker-server` in `server/` after
-`scripts/prepare.py`. Pod Programs needs Python 3.11 with `scripts/requirements-build.txt` and fastapi, uvicorn, jinja2 and
-python-multipart at the versions in `scripts/requirements-test.txt` (which installs all of them).
-`-listen` takes `0.0.0.0` (every network) or one of the computer's addresses.
+It starts `bunker-server` and Pod Programs with a control token made for this run, prints the
+computer's addresses and the ports the devices use, shows both programs' output, and stops both
+on Ctrl+C or when either ends. Pod Programs' own files go in `pod-programs` beside the save
+folder (`--tools` for another). `--listen` takes `0.0.0.0` (every network, the default) or one
+of the computer's addresses. It runs `.build/bunker-server`, built with Go after
+`scripts/prepare.py` when missing (delete it to rebuild after an update), or a release's with `--server <bunker-server>`. The Python
+that runs it needs `scripts/requirements-test.txt` installed; it names what is missing.
+
+By hand, that is two programs sharing a token: `bunker-server -data <saves> -assets <game files>
+-listen 0.0.0.0 -port-offset <N> -control 127.0.0.1:0` with `BUNKER_CONTROL_TOKEN` set to 16 or
+more random characters prints `{"control":"<url>"}`, and `PYTHONUTF8=1 python3.11
+android/app/src/main/python/desktop_runtime.py` takes the same `--data`, `--assets`,
+`--listen` and `--port-offset`, that `--control <url>` and `--tools <folder>`, with the same
+token in its environment.
 
 The devices reach these ports, each plus the offset; open them in the computer's firewall:
 
