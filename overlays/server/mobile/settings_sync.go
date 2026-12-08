@@ -44,6 +44,7 @@ func Sync(toolsDir, savesDir, serverRoot string) string {
 	if syncPlatform != "android" && syncPlatform != "ios" {
 		return "No settings for " + syncPlatform
 	}
+	titleSaves.Store(&savesDir) // title_watch.go
 	if e := syncSettings(host, toolsDir, savesDir, serverRoot); e != nil {
 		log.Printf("[Sync] %v", e)
 		return e.Error()

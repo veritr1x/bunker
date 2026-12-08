@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"lunar-tear/server/internal/interceptor"
 )
 
 // What the devices that play on a computer's server (-listen) fetch from it
@@ -23,7 +25,8 @@ import (
 //	                                  {"platform": the one asked for, "display": display.conf's text or null,
 //	                                  "controller": controller.conf's or null (null: the game's own defaults),
 //	                                  "clientDays": the generation, "text": the pack's SHA-256 in hex, "" when
-//	                                  none is applied}
+//	                                  none is applied, "title": changes with each return to the title
+//	                                  screen requested, 0 before the first (title_watch.go)}
 //	GET /bunker/text                  the pack (translation/active.json); 404 when none is applied
 func deviceRoutes(mux *http.ServeMux, dataRoot, assetRoot string) {
 	pack := filepath.Join(assetRoot, "translation", "active.json")
@@ -52,7 +55,7 @@ func deviceRoutes(mux *http.ServeMux, dataRoot, assetRoot string) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"platform": platform, "display": text("display.conf"), "controller": text("controller.conf"),
-			"clientDays": generation, "text": tag})
+			"clientDays": generation, "text": tag, "title": titleRequested()})
 	})
 	mux.HandleFunc("GET /bunker/text", func(w http.ResponseWriter, r *http.Request) {
 		b, e := os.ReadFile(pack)
@@ -67,3 +70,6 @@ func deviceRoutes(mux *http.ServeMux, dataRoot, assetRoot string) {
 		w.Write(b)
 	})
 }
+
+// titleRequested is the server's last return to the title screen (bunker_title.go).
+var titleRequested = interceptor.TitleRequested

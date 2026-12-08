@@ -59,9 +59,11 @@ a computer is named. Empty the setting to play on the device again; its own save
 
 - The save. It has one player: the device that signed in last plays, and another device still
   in the game returns to the title screen on its next step.
-- Pod Programs and the Archive, opened from each device's launcher as before.
+- Pod Programs and the Archive, opened from each device's launcher as before. A change in
+  Pod Programs that returns the game to its title screen, made from any device or browser,
+  does so on every device that plays within a few seconds, as on a phone's own server.
 - Display and Controller, kept apart for Android, iOS, Windows and Linux, and set in the
   computer's Pod Programs from that device. They, the day reset and the language pack are
-  fetched before the game starts; if the computer cannot be asked, the device's last ones are used.
+  fetched before the game starts, so a change to them applies at the next start; if the computer cannot be asked, the device's last ones are used.
 
 The second screen's Map, Battle and Bunker pages are served, without live values yet.

@@ -15,6 +15,9 @@ import (
 // A device fetches its platform's settings, the day markers' generation and
 // the language pack from the server it plays on.
 func TestDevicesFetchTheirSettings(t *testing.T) {
+	old := titleRequested
+	titleRequested = func() int64 { return 0 }
+	t.Cleanup(func() { titleRequested = old })
 	data, assets := t.TempDir(), t.TempDir()
 	mux := http.NewServeMux()
 	deviceRoutes(mux, data, assets)
@@ -29,6 +32,7 @@ func TestDevicesFetchTheirSettings(t *testing.T) {
 		Display, Controller *string
 		ClientDays          int64
 		Text                string
+		Title               int64
 	}) {
 		code, body := get("/bunker/settings/" + platform)
 		if code != 200 || json.Unmarshal(body, &s) != nil || s.Platform != platform {
@@ -36,7 +40,7 @@ func TestDevicesFetchTheirSettings(t *testing.T) {
 		}
 		return s
 	}
-	if s := settings("ios"); s.Display != nil || s.Controller != nil || s.ClientDays != 0 || s.Text != "" {
+	if s := settings("ios"); s.Display != nil || s.Controller != nil || s.ClientDays != 0 || s.Text != "" || s.Title != 0 {
 		t.Fatalf("nothing saved: %+v", s)
 	}
 	if code, _ := get("/bunker/text"); code != 404 {
@@ -57,6 +61,10 @@ func TestDevicesFetchTheirSettings(t *testing.T) {
 		if s := settings(other); s.Display != nil || s.ClientDays != 3 {
 			t.Fatalf("%s has iOS's: %+v", other, s)
 		}
+	}
+	titleRequested = func() int64 { return 1700000000000 } // a change in Pod Programs (title_watch.go)
+	if s := settings("android"); s.Title != 1700000000000 {
+		t.Fatalf("title: %+v", s)
 	}
 	if code, body := get("/bunker/text"); code != 200 || string(body) != string(pack) {
 		t.Fatalf("pack: %d %s", code, body)

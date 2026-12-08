@@ -33,6 +33,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -62,6 +63,14 @@ var markerWritten atomic.Bool
 // reload.
 var gameCalled atomic.Bool
 
+// titleRequested changes with each return requested (the time in Unix
+// milliseconds, always more than before); 0 before the first. Devices playing
+// on this server poll it (mobile.deviceRoutes) and send their game back too.
+var titleRequested atomic.Int64
+
+// TitleRequested is the last request's value, 0 while none was made.
+func TitleRequested() int64 { return titleRequested.Load() }
+
 // SetTitleMarker names the marker file; a stale one is removed unless a return
 // is pending.
 func SetTitleMarker(path string) {
@@ -89,6 +98,7 @@ func RequestTitle() {
 		return
 	}
 	titlePending.Store(true)
+	titleRequested.Store(max(time.Now().UnixMilli(), titleRequested.Load()+1))
 	if path := markerPath(); path != "" {
 		err := os.WriteFile(path, nil, 0o644)
 		markerWritten.Store(err == nil)

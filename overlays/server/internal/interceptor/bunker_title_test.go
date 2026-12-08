@@ -210,3 +210,16 @@ func TestAMarkerRemovedAsTheGameStartsEndsWithItsSignIn(t *testing.T) {
 		t.Fatal("still pending after the new game signed in")
 	}
 }
+
+// Devices playing on this server see each request (mobile.watchTitle).
+func TestEachRequestChangesTitleRequested(t *testing.T) {
+	aGameIsRunning()
+	before := TitleRequested()
+	RequestTitle()
+	first := TitleRequested()
+	RequestTitle()
+	if first <= before || TitleRequested() <= first {
+		t.Fatalf("title requested: %d, %d, %d", before, first, TitleRequested())
+	}
+	call("/apb.api.user.UserService/Auth")
+}

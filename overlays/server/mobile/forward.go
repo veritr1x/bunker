@@ -24,6 +24,7 @@ type forwarder struct {
 	listeners []net.Listener
 	mu        sync.Mutex
 	conns     map[net.Conn]bool
+	done      chan struct{} // closed with the forwarder: ends watchTitle
 }
 
 var forwarding *forwarder
@@ -46,7 +47,7 @@ func Forward(host string) string {
 	if forwarding != nil {
 		forwarding.close()
 	}
-	f := &forwarder{host: host, conns: map[net.Conn]bool{}}
+	f := &forwarder{host: host, conns: map[net.Conn]bool{}, done: make(chan struct{})}
 	for _, port := range forwardedPorts {
 		l, e := listen(local(port))
 		if e != nil {
@@ -58,6 +59,7 @@ func Forward(host string) string {
 		go f.serve(l, net.JoinHostPort(host, fmt.Sprint(port+offset())))
 	}
 	forwarding = f
+	go f.watchTitle(titlePoll, syncPlatform)
 	setStatus("running", "")
 	log.Printf("Playing on the server at %s: game %d, assets %d, accounts %d, Pod Programs %d, Archive %d", host,
 		8003+offset(), 8080+offset(), 3000+offset(), 8090+offset(), 8091+offset())
@@ -143,6 +145,9 @@ func (f *forwarder) close() {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.conns != nil {
+		close(f.done)
+	}
 	for c := range f.conns {
 		c.Close()
 	}
