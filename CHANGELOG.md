@@ -4,6 +4,13 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.16.1 (2026-12-08)
+
+Bunker's first shipped translation: Italiano.
+
+- Translations: Italiano ships with Bunker, by TedMosly (pull request 24). Pod Programs › Language offers it without loading a pack: Bunker's own screens, the game's menus, story, missions, skills and abilities, and the master data's texts. Names of characters, weapons, costumes, items and quests stay in English on purpose, to match wikis and guides; a text with no translation shows the English. [6c0fae79, f8714f02]
+- Android and iOS: the launcher's own screens follow a full language pack. The launchers ignored a chosen pack over 8 MB, and a pack with the game's texts is some 15 MB, so with Italiano chosen Pod Programs and the game were Italian while the Bunker screen, its buttons and the notification stayed English. Both now take a pack up to the 64 MB Pod Programs and the server take; on Android the file is streamed and only the launcher's own words are kept.
+
 ## 1.16.0 (2026-12-08)
 
 The Japanese game's IPA builds and plays as the Global one does, and the game's movies play when its files are used in place.

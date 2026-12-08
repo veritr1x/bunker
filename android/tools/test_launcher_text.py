@@ -35,8 +35,21 @@ class Pack(unittest.TestCase):
         self.assertIn("FilesStore.root(", text)
         self.assertIn('"translation/active.json"', text)
 
-    def test_a_pack_is_read_only_when_small(self):
-        self.assertRegex(source("Texts.java"), r"MAX_PACK\s*=\s*8\s*\*\s*1024\s*\*\s*1024")
+    def test_a_full_pack_is_read(self):
+        # A pack with the game's texts is some 15 MB (Italiano: 15,304,020 bytes); at 8 MB the launcher stayed English.
+        text = source("Texts.java")
+        self.assertRegex(text, r"MAX_PACK\s*=\s*64L\s*\*\s*1024\s*\*\s*1024")
+        self.assertIn("MAX_PACK_BYTES = 64 << 20", (ROOT / "android/app/src/main/python/bunker_language.py").read_text())
+
+    def test_only_the_launchers_words_are_held(self):
+        # The file is streamed: the game's and the master data's texts are passed over, and the launcher's own
+        # part is refused past its limit.
+        text = source("Texts.java")
+        self.assertIn("new JsonReader(", text)
+        self.assertIn("pack.skipValue();", text)
+        self.assertRegex(text, r"MAX_WORDS\s*=\s*8\s*\*\s*1024\s*\*\s*1024")
+        self.assertIn('if (held > MAX_WORDS) throw new IOException("too large");', text)
+        self.assertNotIn("new JSONObject(new String(read(new FileInputStream(file)", text)
 
     def test_the_phones_language_is_never_used(self):
         text = source("Texts.java")

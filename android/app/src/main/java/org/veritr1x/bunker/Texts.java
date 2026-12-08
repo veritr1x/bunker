@@ -4,14 +4,18 @@ import android.content.Context;
 import android.icu.text.NumberFormat;
 import android.icu.text.PluralRules;
 import android.icu.util.ULocale;
+import android.util.JsonReader;
+import android.util.JsonToken;
 
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,7 +35,9 @@ import java.util.regex.Pattern;
 final class Texts {
     private Texts() { }
 
-    static final long MAX_PACK = 8 * 1024 * 1024;  // a loaded pack is untrusted: larger ones are ignored
+    static final long MAX_PACK = 64L * 1024 * 1024;  // a loaded pack is untrusted: larger ones are ignored (bunker_language.MAX_PACK_BYTES)
+    // The launcher's own part of a pack. The game's texts make a full pack some 15 MB; they are passed over, never held.
+    static final long MAX_WORDS = 8 * 1024 * 1024;
     // A language tag as bunker_language.CODE accepts it ("pt-BR", "zh-Hans").
     private static final Pattern CODE = Pattern.compile("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}");
 
@@ -118,17 +124,31 @@ final class Texts {
         Map<String, String> words = new HashMap<>();
         String tag = "en";
         if (file.isFile() && file.length() <= MAX_PACK) {
-            try {
-                JSONObject pack = new JSONObject(new String(read(new FileInputStream(file), MAX_PACK), StandardCharsets.UTF_8));
-                JSONObject bunker = pack.optJSONObject("bunker");
-                if (bunker != null) {
-                    for (Iterator<String> keys = bunker.keys(); keys.hasNext(); ) {
-                        String key = keys.next();
-                        Object value = bunker.opt(key);
-                        if (value instanceof String && !((String) value).isEmpty()) words.put(key, (String) value);
+            try (JsonReader pack = new JsonReader(new InputStreamReader(new BufferedInputStream(new FileInputStream(file), 1 << 16), StandardCharsets.UTF_8))) {
+                String said = "";
+                long held = 0;
+                pack.beginObject();
+                while (pack.hasNext()) {
+                    String part = pack.nextName();
+                    if (part.equals("bunker") && pack.peek() == JsonToken.BEGIN_OBJECT) {
+                        pack.beginObject();
+                        while (pack.hasNext()) {
+                            String key = pack.nextName();
+                            if (pack.peek() != JsonToken.STRING) { pack.skipValue(); continue; }
+                            String value = pack.nextString();
+                            if (value.isEmpty()) continue;
+                            held += key.length() + value.length();
+                            if (held > MAX_WORDS) throw new IOException("too large");
+                            words.put(key, value);
+                        }
+                        pack.endObject();
+                    } else if (part.equals("language") && pack.peek() == JsonToken.STRING) {
+                        said = pack.nextString();
+                    } else {
+                        pack.skipValue();  // the game's and the master data's texts
                     }
                 }
-                String said = pack.optString("language", "");
+                pack.endObject();
                 if (!words.isEmpty() && CODE.matcher(said).matches()) tag = said;
             } catch (Exception | OutOfMemoryError broken) {
                 android.util.Log.w("LunarTear", "Language pack unreadable: English", broken);

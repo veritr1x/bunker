@@ -190,9 +190,17 @@ class Wrapper(unittest.TestCase):
                                   'say(TUpper(@"files")); say(TNumber(1.5)); say(TSize(1400000));')
         self.assertEqual(out, ["Kapat", "Cancel", "OK", "tr", "FİLES", "1,5", "1,4 MB"])
 
+    def test_a_full_pack_is_read(self):
+        # A pack with the game's texts is some 15 MB (Italiano: 15,304,020 bytes); at 8 MB the launcher stayed English.
+        game = {f"ui.key.{n}": "x" * 150 for n in range(100_000)}
+        pack = {"bunker": {"common.close": "Chiudi"}, "format": 1, "game": game, "language": "it", "master": {}}
+        raw = json.dumps(pack, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        self.assertGreater(len(raw), 15_000_000)
+        self.assertEqual(self.run_with(None, 'say(T(@"common.close")); say(TLanguage());', raw), ["Chiudi", "it"])
+
     def test_hostile_packs_give_english(self):
         cases = {
-            "too large": (None, b'{"language": "tr", "bunker": {"common.close": "' + b"x" * (8 * 1024 * 1024) + b'"}}'),
+            "too large": (None, b'{"language": "tr", "bunker": {"common.close": "' + b"x" * (64 * 1024 * 1024) + b'"}}'),
             "not json": (None, b"\xff\xfe nonsense"),
             "not an object": (["common.close", "Kapat"], None),
             "a bad tag": ({"language": "x-\U0001F916", "bunker": {"common.close": "Kapat"}}, None),

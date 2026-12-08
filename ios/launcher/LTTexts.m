@@ -1,7 +1,9 @@
 // See LTTexts.h; Android's Texts.java does the same.
 #import "LTTexts.h"
 
-static const unsigned long long kMaxPack = 8 * 1024 * 1024;  // a loaded pack is untrusted: larger ones are ignored
+// A loaded pack is untrusted: larger ones are ignored. A full pack is some 15 MB (the game's texts are in it), and
+// Pod Programs and the server take one up to this size (bunker_language.MAX_PACK_BYTES).
+static const unsigned long long kMaxPack = 64ull * 1024 * 1024;
 
 static NSString *gCatalogue, *gServerRoot;
 static NSDictionary *gEnglish;
