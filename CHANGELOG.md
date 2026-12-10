@@ -4,7 +4,9 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.16.3 (2026-12-10)
+
+A controller's Start no longer opens an empty menu over a 2D story.
 
 - Controller: Start does nothing in a 2D story (a weapon story's picture book). The game has no menu there: it keeps Mama's button away and a touch does not bring it in, but the controller's Menu action brought the button in and used it, which opened a menu showing only the blurred scene (reported from reincomp 0.6.5 on Windows). The action now leaves the hidden button alone while the story's actor is in a picture book (ActorController.IsInPictureBook). Host tests and a compile only; not yet tried in a game with a controller.
 
