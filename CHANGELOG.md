@@ -4,7 +4,9 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.16.4 (2026-12-10)
+
+Content's Choose opens only the chosen summons' medal exchanges.
 
 - Pod Programs: Content's Choose opens the medal exchanges of the chosen summons only. With "Open the medal exchanges of open summons" ticked and 14 of 463 summons chosen, the shop's Exchange listed nearly every summon's shard exchange: every shop selling for a summon medal was opened whatever was chosen, a leftover from when the server opened every summon itself. A chosen summon now opens the exchange listed with it and the exchanges selling for its own medal or shard (a rerun or a multi-step shares it), for home banners and the server's other summons alike, and the event summon's as before. All still opens every exchange. The older one-part summon presets follow the same rule. Tests only; not yet seen in a game.
 
