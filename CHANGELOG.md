@@ -6,6 +6,7 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Importing game files (Windows, Linux):** on Windows an import no longer fails at its last step with "Access is denied" while a virus scanner or the search indexer is still reading the new files. The importer waits for them. If the files still cannot be moved into place, they are kept, and importing the same archive again finishes without extracting it a second time. Importing a save waits in the same way.
 - **Web builder:** a Windows build is offered as two downloads, the EXE and its data file, to keep in one folder. Chrome and Edge can also save both into a folder you choose. This starts with reincomp 0.7.0; an older kit still gives one EXE.
 
 ## 1.16.4 (2026-12-10)
