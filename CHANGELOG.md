@@ -4,6 +4,10 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+- **Web builder:** a Windows build is offered as two downloads, the EXE and its data file, to keep in one folder. Chrome and Edge can also save both into a folder you choose. This starts with reincomp 0.7.0; an older kit still gives one EXE.
+
 ## 1.16.4 (2026-12-10)
 
 Content's Choose opens only the chosen summons' medal exchanges.

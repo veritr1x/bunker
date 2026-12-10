@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let worker;
 let url = null;
+let parts = [];  // A Windows build's two files: {name, blob, url, started}.
 let building = false;  // One build at a time, however fast the button is pressed.
 let windowsAvailable = false;
 let windowsRuntime;
@@ -36,9 +37,9 @@ function update() {
     : `The original master data: <code>20240404193219.bin.e</code> for the Global ${ios ? "IPA" : "APK"}, <code>20240405123139.bin.e</code> for the Japanese ${ios ? "IPA" : "APK"}.`;
   const identity = checkIdentity();
   $("build-help").textContent = linux
-    ? `Builds a native Linux TAR from your two files. First launch downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Supply your resource dump when you play.`
+    ? `Builds a Linux TAR from your two files. The first start downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Choose your resource dump when you play.`
     : windows
-    ? (windowsRuntime ? "Builds the Windows EXE in your browser using a precompiled runtime. The first build downloads about 630 MB. Choose your game resources in the launcher." : windowsAvailable ? "The first Windows build can take hours. Keep this tab open. To resume, select the same files in this browser. Choose resources in the launcher." : "The Windows compiler is not included in this build of the site.")
+    ? (windowsRuntime ? "Builds the Windows game in your browser. The first build downloads about 630 MB. Choose your game resources in the launcher." : windowsAvailable ? "The first Windows build can take hours. Keep this tab open. To resume, choose the same files in this browser. Choose your game resources in the launcher." : "The Windows compiler is not included in this build of the site.")
     : "Takes a few minutes and needs about 2 GB of free memory. A desktop browser works best.";
   $("build").disabled = building || (windows && !windowsAvailable) || (linux && !linuxRelease) || !($("game").files[0] && $("master").files[0]) || !identity.ok;
   for (const id of ["game", "master"]) {
@@ -97,6 +98,9 @@ $("build").addEventListener("click", () => {
   $("result").style.display = "none";
   $("log").textContent = "";
   if (url) URL.revokeObjectURL(url);
+  for (const part of parts) URL.revokeObjectURL(part.url);
+  url = null;
+  parts = [];
   worker = new Worker(desktop ? platform() + "-worker.js" : "worker.js", {
     type: desktop ? "module" : "classic"
   });
@@ -117,11 +121,19 @@ function handleMessage({ data }) {
   if (data.type === "log") log(data.value);
   if (data.type === "error") endBuild("Build failed: " + data.value);
   if (data.type === "done") {
-    const { name, blob } = data.value;
-    url = URL.createObjectURL(blob);
-    $("download").href = url;
-    $("download").download = name;
-    $("download").textContent = `Download ${name} (${Math.round(blob.size / 1048576)} MB)`;
+    const { name, blob, split, dataName } = data.value;
+    const twoFiles = Number.isSafeInteger(split) && split > 0 && split < blob.size && !!dataName;
+    $("download").hidden = twoFiles;
+    $("windows-files").hidden = !twoFiles;
+    if (twoFiles) {
+      showParts([{ name, blob: blob.slice(0, split, "application/vnd.microsoft.portable-executable") },
+                 { name: dataName, blob: blob.slice(split, blob.size, "application/octet-stream") }]);
+    } else {
+      url = URL.createObjectURL(blob);
+      $("download").href = url;
+      $("download").download = name;
+      $("download").textContent = `Download ${name} (${Math.round(blob.size / 1048576)} MB)`;
+    }
     $("sign-android").hidden = !name.endsWith(".apk");
     $("play-windows").hidden = !name.endsWith(".apk");
     $("install-windows").hidden = !name.endsWith(".exe");
@@ -131,5 +143,60 @@ function handleMessage({ data }) {
     endBuild("Done.");
   }
 }
+
+// A Windows build is two files, the launcher and its data. Each download starts from the player's own click,
+// and browsers that can write into a chosen folder (Chrome, Edge) also offer to save both there at once.
+function showParts(files) {
+  parts = files.map((file) => ({ ...file, url: URL.createObjectURL(file.blob), started: false }));
+  const megabytes = (blob) => Math.max(1, Math.round(blob.size / 1048576)).toLocaleString("en-US") + " MB";
+  for (const [index, id] of ["exe", "data"].entries()) {
+    const part = parts[index], link = $("download-" + id);
+    $(id + "-name").textContent = part.name;
+    $(id + "-size").textContent = (index ? "Your game data" : "The launcher") + " · " + megabytes(part.blob);
+    link.href = part.url;
+    link.download = part.name;
+    link.textContent = index ? "Download data" : "Download EXE";
+    link.classList.remove("got");
+    link.onclick = () => {
+      part.started = true;
+      link.classList.add("got");
+      link.textContent = "Download again";
+      partsStatus();
+    };
+  }
+  $("save-folder").hidden = typeof window.showDirectoryPicker !== "function";
+  $("save-folder").disabled = false;
+  partsStatus();
+}
+
+function partsStatus(text, done) {
+  const started = parts.filter((part) => part.started).length;
+  $("parts-status").textContent = text || (started === 2 ? "2 of 2 started. When both finish, open the EXE in their folder."
+    : started + " of 2 started. You need both files.");
+  $("parts-status").classList.toggle("done", done ?? started === 2);
+}
+
+$("save-folder").addEventListener("click", async () => {
+  let folder;
+  try {
+    folder = await window.showDirectoryPicker({ id: "bunker-windows-build", mode: "readwrite" });
+  } catch (error) {
+    if (error.name !== "AbortError") partsStatus("Could not open a folder: " + error.message, false);
+    return;
+  }
+  $("save-folder").disabled = true;
+  try {
+    for (const [index, part] of parts.entries()) {
+      partsStatus(`Saving ${part.name} (${index + 1} of 2) in ${folder.name}…`, false);
+      const file = await folder.getFileHandle(part.name, { create: true });
+      await part.blob.stream().pipeTo(await file.createWritable());
+    }
+    partsStatus(`Both files are in ${folder.name}. Open ${parts[0].name} there.`, true);
+  } catch (error) {
+    partsStatus(`Could not save in ${folder.name}: ${error.message}. Use the two download buttons.`, false);
+  } finally {
+    $("save-folder").disabled = false;
+  }
+});
 
 update();

@@ -94,6 +94,19 @@
   #result { display: none; }
   #download { align-self: flex-start; text-decoration: none; background: var(--command); color: var(--on-command); padding: 14px 20px; font-weight: 700; letter-spacing: .2em; font-size: 13px; }
   .note { font-size: 14px; }
+  #windows-files { display: flex; flex-direction: column; gap: 12px; }
+  #windows-files[hidden] { display: none; }
+  .part { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; border: 1px solid var(--line); padding: 12px; }
+  .part .step { font: 13px var(--mono); color: var(--mid); }
+  .part b { display: block; overflow-wrap: anywhere; }
+  .part small { color: var(--mid); font-size: 13px; }
+  .part a, #save-folder { text-decoration: none; background: var(--command); color: var(--on-command); border: 0; padding: 12px 16px; font: 700 12px var(--sans); letter-spacing: .16em; cursor: pointer; text-align: center; }
+  .part a.got { background: transparent; color: var(--ink); outline: 2px solid var(--ink); outline-offset: -2px; }
+  #save-folder { align-self: flex-start; }
+  #save-folder:disabled { opacity: .4; cursor: default; }
+  #parts-status { font: 12px var(--mono); margin: 0; padding: 8px 10px; border: 1px dashed var(--ink); }
+  #parts-status.done { border-style: solid; }
+  @media (max-width: 520px) { .part { grid-template-columns: 24px minmax(0, 1fr); } .part a { grid-column: 1 / -1; } }
 
 
   footer { border-top: 3px double var(--ink); margin-top: 32px; padding: 18px 20px 28px; text-align: center; font-size: 13px; color: var(--mid); display: flex; flex-direction: column; gap: 6px; }
@@ -166,16 +179,16 @@
         <p id="build-help">Takes a few minutes and needs about 2 GB of free memory. A desktop browser works best.</p>
         <details id="ports">
           <summary>EXPERIMENTAL :: PORT OFFSET</summary>
-          <p style="margin:8px 0">The game talks to its server on this device through ports 8003, 8080 and 3000. If another app
-            already uses one of them, the launcher tells you. An offset moves all three. For example, 30000 gives 38003, 38080
-            and 33000. Leave it at 0 unless you need it, and use the same offset for updates.</p>
+          <p style="margin:8px 0">The game uses ports 8003, 8080 and 3000 on this device. If another app uses one, the
+            launcher says so. An offset moves all three: 30000 gives 38003, 38080 and 33000. Leave it at 0 unless you
+            need it, and keep the same offset for updates.</p>
           <label>Offset <input type="number" id="port-offset" value="0" min="0" max="57455" step="1"></label>
         </details>
         <details id="custom-name">
           <summary>EXPERIMENTAL :: CUSTOM NAME</summary>
-          <p style="margin:8px 0">A different App ID installs as a separate app, beside the one you have, with its own saves
-            and game files. With the same port offset as the first copy, only one copy can run at a time; give it its own offset (above) to run both. Use the same App ID,
-            name and port offset for every update. Leave both empty for the usual app.</p>
+          <p style="margin:8px 0">A different App ID installs a second copy beside the first, with its own saves and
+            game files. To run both at once, give it its own port offset (above). Keep the same App ID, name and offset
+            for every update. Leave both empty for the usual app.</p>
           <div class="fields">
             <label>App ID <input type="text" id="app-id" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="com.example.nier2"></label>
             <small class="field-hint" id="app-id-hint"></small>
@@ -194,36 +207,47 @@
       <h2 class="head"><span>[</span><span>04 Install</span><span class="rule"></span><span>]</span></h2>
       <div class="frame">
         <a id="download" download>Download</a>
-        <p class="note" id="install-linux" hidden>Extract the TAR into a writable folder and run <code>./Play.sh</code>.
-          The first launch downloads the native runtime. In Bunker, select <b>Choose</b>, pick your resource archive
-          or imported library, then select <b>Deploy</b>. For terminal setup, use <code>./Play.sh --dump "/path/to/archive"</code>
-          or <code>./Play.sh --assets "/path/to/library"</code>.</p>
-        <p class="note" id="install-windows" hidden>Move the EXE into the folder where you want to play. Open it,
-          choose your Android resource dump if prompted, then select <b>Deploy</b> when verification finishes.</p>
-        <p class="note" id="sign-android">The APK is signed and ready to install. Every APK built on this page is signed
-          with the same public Bunker key, so a newer build installs over an older one and keeps your saves.
+        <div id="windows-files" hidden>
+          <p class="note">Your build is two files. Save both in the folder where you want to play.</p>
+          <div class="part"><span class="step">1</span>
+            <div><b id="exe-name">NierReincarnation.exe</b><small id="exe-size">The launcher</small></div>
+            <a id="download-exe" download>Download EXE</a></div>
+          <div class="part"><span class="step">2</span>
+            <div><b id="data-name">NierReincarnation.pak</b><small id="data-size">Your game data</small></div>
+            <a id="download-data" download>Download data</a></div>
+          <p id="parts-status" role="status">0 of 2 started. You need both files.</p>
+          <button id="save-folder" type="button" hidden>Save both to a folder</button>
+        </div>
+        <p class="note" id="install-linux" hidden>Extract the TAR into a folder you can write to and run
+          <code>./Play.sh</code>. The first start downloads the runtime. In Bunker, select <b>Choose</b>, pick your
+          resource archive or imported library, then select <b>Deploy</b>. From a terminal:
+          <code>./Play.sh --dump "/path/to/archive"</code> or <code>./Play.sh --assets "/path/to/library"</code>.</p>
+        <p class="note" id="install-windows" hidden>Keep both files together and under the same name. Open the EXE,
+          choose your Android resource dump if asked, then select <b>Deploy</b>.</p>
+        <p class="note" id="sign-android">The APK is signed and ready to install. Every build from this page uses the
+          same public Bunker key, so a newer build installs over an older one and keeps your saves. Anyone's build can
+          install over yours too; to prevent that, sign with your own key.
           <a href="bunker-key.p12" download>Download the key</a> (<code>bunker-key.p12</code>, password and alias
-          <code>bunker</code>) to sign your own builds the same way. The key is public, so anyone's build can install
-          over yours. To prevent this, sign with a key of your own instead.</p>
-        <p class="note" id="play-windows">The same APK runs on a Windows PC with an Intel or AMD processor, in Google's
-          Android Emulator. Download <code>Bunker.exe</code> from the
-          <a href="https://github.com/veritr1x/bunker/releases/latest">latest release</a> and put it in one folder with the APK,
-          named <code>bunker.apk</code>, and <code>resource_dump_android.7z</code>. Turn on <b>Windows Hypervisor Platform</b>
-          in Windows features, then double-click <code>Bunker.exe</code>. The first start downloads about 2.3 GB from
-          Google and copies the game files in. Open the launcher with Ctrl+B and move with WASD. See
+          <code>bunker</code>) to sign your own builds the same way.</p>
+        <p class="note" id="play-windows">This APK also runs on a Windows PC (Intel or AMD) in Google's Android
+          Emulator. Put <code>Bunker.exe</code> from the
+          <a href="https://github.com/veritr1x/bunker/releases/latest">latest release</a> in one folder with the APK,
+          named <code>bunker.apk</code>, and <code>resource_dump_android.7z</code>. Turn on
+          <b>Windows Hypervisor Platform</b> in Windows features, then open <code>Bunker.exe</code>. The first start
+          downloads about 2.3 GB from Google. Ctrl+B opens the launcher and WASD moves. See
           <a href="https://github.com/veritr1x/bunker/blob/main/docs/WINDOWS.md">Play on Windows</a>.</p>
-        <p class="note" id="sign-ios" hidden>The IPA is unsigned. Install it with Sideloadly or AltStore and your Apple ID,
-          or sign it with your own certificate. Use the same bundle ID for updates to keep your saves.
-          The same IPA runs on a Mac with Apple silicon if your Apple developer team signs it for that Mac.
-          Build it with a port offset (for example 30000), and open the launcher with ⌘B. See
+        <p class="note" id="sign-ios" hidden>The IPA is unsigned. Install it with Sideloadly or AltStore and your
+          Apple ID, or sign it with your own certificate. Keep the same bundle ID for updates to keep your saves.
+          It also runs on an Apple silicon Mac once your Apple developer team signs it for that Mac: build it with a
+          port offset (for example 30000) and open the launcher with ⌘B. See
           <a href="https://github.com/veritr1x/bunker#play-on-a-mac">Play on a Mac</a>.</p>
       </div>
     </section>
 
-    <p class="note">Then copy the resource dump's <code>.7z</code> to the device and choose it in the Bunker.
-      The app unpacks only the files the game uses. An extracted folder works too, as described in the
+    <p class="note">Then copy the resource dump's <code>.7z</code> to the device and choose it in the Bunker, which
+      unpacks only the files the game uses. An extracted folder works too; see the
       <a href="https://github.com/veritr1x/bunker#5-get-the-game-files-onto-the-device-about-21-gb">guide</a>.
-      The Android build made here has no in-game Facebook account link. Offline play, Pod Programs and save backups work.</p>
+      The Android build has no in-game Facebook account link. Offline play, Pod Programs and save backups work.</p>
 </main>
 
 <footer>

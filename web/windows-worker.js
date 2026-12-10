@@ -15,7 +15,21 @@ self.onmessage = async ({ data }) => {
     if (pe.getUint32(0, true) !== 0x4550 || pe.getUint16(4, true) !== 0x8664 || pe.getUint16(24, true) !== 0x20b) {
       throw new Error("The compiler did not produce a Windows x64 executable.");
     }
-    self.postMessage({ type: "done", value: { name: "Nier Reincarnation.exe", blob } });
+    // The build is the launcher followed by the player package, which ends in a footer giving its lengths.
+    // split is where the launcher ends: the page offers the two halves as two files, and the launcher reads
+    // the package from "NierReincarnation.pak" beside it.
+    const footer = new DataView(await blob.slice(blob.size - 28).arrayBuffer());
+    const magic = new TextDecoder().decode(new Uint8Array(footer.buffer, 0, 16));
+    const split = blob.size - 28 - footer.getUint32(16, true) - Number(footer.getBigUint64(20, true));
+    if (magic !== "BUNKER.WINDOWS.1" || !Number.isSafeInteger(split) || split < 512) throw new Error("The compiler returned no player package.");
+    // Launchers before reincomp 0.7.0 only read the package from inside the EXE, so their build stays one file.
+    const kit = await (await fetch(new URL("./windows/kit.json", import.meta.url))).json();
+    const [major, minor] = String(kit.reincompVersion || "0.0.0").split(".").map(Number);
+    if (!(major > 0 || minor >= 7)) {
+      self.postMessage({ type: "done", value: { name: "Nier Reincarnation.exe", blob } });
+      return;
+    }
+    self.postMessage({ type: "done", value: { name: "NierReincarnation.exe", blob, split, dataName: "NierReincarnation.pak" } });
   } catch (error) {
     self.postMessage({ type: "error", value: error.message || String(error) });
   }
