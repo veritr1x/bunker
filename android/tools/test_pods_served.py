@@ -23,21 +23,35 @@ class Served(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def client(self, served, base="http://192.168.1.5:8090"):
+    def client(self, served, base="http://192.168.1.5:8090", names=()):
         from fastapi.testclient import TestClient
-        app = self.runtime.create_app("token", "http://127.0.0.1:8888", served=served)
+        app = self.runtime.create_app("token", "http://127.0.0.1:8888", served=served, names=names)
         return app, TestClient(app, base_url=base)
 
     def test_without_listen_the_app_is_made_as_before(self):
         # reincomp's players replace create_app with one that takes (token, origin) only.
         source = (root / "overlays/python/desktop_runtime.py").read_text()
-        self.assertIn("create_app(token, url, served=True) if listen else android_runtime.create_app(token, url)", source)
+        self.assertIn("create_app(token, url, served=True, names=names) if listen else android_runtime.create_app(token, url)", source)
 
-    def test_any_name_reaches_the_pages_without_the_cookie(self):
+    def test_the_computers_addresses_and_names_reach_the_pages_without_the_cookie(self):
+        import socket
         _, phone = self.client(False)
         self.assertEqual(phone.get("/bunker/state").status_code, 403)  # on a phone, as before
-        for base in ("http://192.168.1.5:8090", "http://127.0.0.1:8090", "http://studio.lan:8090"):
+        own = socket.gethostname().split(".")[0]
+        for base in ("http://192.168.1.5:8090", "http://127.0.0.1:8090", "http://localhost:8090",
+                     f"http://{own}:8090", f"http://{own.upper()}.local:8090"):
             self.assertEqual(self.client(True, base)[1].get("/bunker/state").status_code, 200, base)
+
+    def test_a_name_that_is_not_the_computers_is_refused(self):
+        # A page elsewhere that points its own name at this computer (DNS rebinding) sends that name as Host.
+        import android_archive
+        self.assertEqual(self.client(True, "http://evil.example:8090")[1].get("/bunker/state").status_code, 403)
+        self.assertEqual(self.client(True, "http://studio.tail1234.ts.net:8090")[1].get("/bunker/state").status_code, 403)
+        named = self.client(True, "http://Studio.tail1234.ts.net:8090", names=["studio.tail1234.ts.net"])[1]
+        self.assertEqual(named.get("/bunker/state").status_code, 200)  # --name
+        self.assertTrue(android_archive.known_host("[fd7a::1]:8090"))
+        self.assertFalse(android_archive.known_host("192.168.1.5.evil.example:8090"))
+        self.assertFalse(android_archive.known_host(""))
 
     def test_a_change_must_come_from_the_pages_themselves(self):
         _, c = self.client(True)
@@ -57,7 +71,7 @@ class Served(unittest.TestCase):
             desktop_runtime.serve_others(app, self.dir.name + "/saves", self.dir.name + "/server", self.dir.name + "/tools", "127.0.0.1", 0)
         finally:
             android_archive.create_app, desktop_runtime._serve = make, serve
-        self.assertEqual(served, [{"served": True}])
+        self.assertEqual(served, [{"served": True, "names": ()}])
         r = c.get("/bunker/archive/records?tab=weapons&q=Fang", follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         self.assertRegex(r.headers["location"], r"^http://192\.168\.1\.5:\d+/records\?tab=weapons&q=Fang$")

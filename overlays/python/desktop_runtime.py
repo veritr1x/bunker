@@ -15,7 +15,8 @@ runs until standard input closes. The pages want the cookie lunar_tools=<token>.
 
 For the devices that play on this computer (bunker-server -listen), --listen <address> serves the pages there
 too (0.0.0.0: every network), at 8090 plus --port-offset (bunker-server's -port-offset) unless --port is given,
-by any name and without the cookie: only a network you trust (LAN, VPN) should reach it. The Archive is then
+without the cookie: only a network you trust (LAN, VPN) should reach it. They answer at this computer's
+addresses and its own name; --name <host> (repeatable) adds another it is reached by. The Archive is then
 served on the next port, its index beside the save folder (<data>/../archive), and the second screen at
 /second/map; each device's launcher forwards those two ports here. Display and Controller are kept per platform
 (android_platforms.py), and each device fetches its own from bunker-server before Play.
@@ -128,7 +129,7 @@ def _serve(app, sock, name):
     raise RuntimeError(f"{name} did not start.")
 
 
-def serve_others(app, data_root, asset_root, tools_root, listen, port):
+def serve_others(app, data_root, asset_root, tools_root, listen, port, names=()):
     """--listen: the Archive on the port after Pod Programs', and the second screen's pages in Pod Programs."""
     import android_archive
     import second_battle
@@ -148,7 +149,8 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port):
     sock = _bind(listen, port + 1 if port else 0)
     archive_port = sock.getsockname()[1]
     # The index is built when the Archive is first opened (its setup page), not as this starts.
-    _serve(android_archive.create_app(Path(asset_root), root, "", "", converters(), served=True), sock, "lunar-archive")
+    _serve(android_archive.create_app(Path(asset_root), root, "", "", converters(), served=True, names=names), sock,
+           "lunar-archive")
 
     def open_archive(request):
         # Pod Programs' links into the Archive: the apps open them themselves; a browser goes to its port.
@@ -167,7 +169,7 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port):
     app.include_router(second_battle.router)
 
 
-def start(data_root, asset_root, tools_root, original_master="", port=0, controller="", listen=""):
+def start(data_root, asset_root, tools_root, original_master="", port=0, controller="", listen="", names=()):
     """Prepare the editors and serve them on loopback, or on listen for other devices too. Returns the url and
     token."""
     patcher = Path(tools_root) / "patcher"
@@ -193,13 +195,13 @@ def start(data_root, asset_root, tools_root, original_master="", port=0, control
     url = _address({"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1"}.get(listen, listen), sock.getsockname()[1])
     token = secrets.token_urlsafe(32)
     # Without --listen the call is as it was: reincomp's players wrap create_app(token, origin).
-    app = android_runtime.create_app(token, url, served=True) if listen else android_runtime.create_app(token, url)
+    app = android_runtime.create_app(token, url, served=True, names=names) if listen else android_runtime.create_app(token, url)
     app.state.desktop_pods = True
     # The player says whether it has the controller's direct buttons and keys (android_controller.platform).
     if controller:  # a host may also have set it on the app it wraps (reincomp's desktop_services.py)
         app.state.desktop_controller = controller
     if listen:
-        serve_others(app, data_root, asset_root, tools_root, listen, sock.getsockname()[1])
+        serve_others(app, data_root, asset_root, tools_root, listen, sock.getsockname()[1], names)
     try:
         _serve(app, sock, "lunar-tools")
     except RuntimeError:
@@ -220,6 +222,7 @@ def arguments(argv=None):
     # For the devices that play on this computer (see above).
     parser.add_argument("--listen", default="")
     parser.add_argument("--port-offset", type=int, default=0)
+    parser.add_argument("--name", action="append", default=[])
     return parser, parser.parse_args(argv)
 
 
@@ -236,7 +239,7 @@ def main():
     port = args.port or (8090 + args.port_offset if args.listen else 0)
     if args.listen and not 0 < port < 65535:
         parser.error(f"Pod Programs' port {port} and the Archive's after it must be below 65536")
-    print(json.dumps(start(args.data, args.assets, args.tools, args.original_master, port, args.controller, args.listen)), flush=True)
+    print(json.dumps(start(args.data, args.assets, args.tools, args.original_master, port, args.controller, args.listen, args.name)), flush=True)
     sys.stdin.read()
 
 

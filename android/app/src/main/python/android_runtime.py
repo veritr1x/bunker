@@ -414,10 +414,10 @@ def install_game_guard(app, live, close, pause=lambda: pause_game(), resume=lamb
                 log.warning("The server did not start again beside the game: %s", error)
 
 
-def create_app(token, origin, served=False):
-    """Pod Programs. served: for other devices too (desktop_runtime.py --listen), by any name that reaches this
-    computer and without the cookie (the owner's LAN or VPN is trusted); a change must still come from the pages
-    themselves (Origin http://<Host>)."""
+def create_app(token, origin, served=False, names=()):
+    """Pod Programs. served: for other devices too (desktop_runtime.py --listen), without the cookie (the owner's
+    LAN or VPN is trusted), by this computer's address, its own name or one of names
+    (android_archive.known_host); a change must still come from the pages themselves (Origin http://<Host>)."""
     from fastapi.responses import JSONResponse
     # Before any page module makes its templates: they all get t() (Bunker's own text, bunker_text.py).
     import bunker_text
@@ -470,6 +470,9 @@ def create_app(token, origin, served=False):
         # The non-exported Android activity receives this random cookie over
         # private IPC. Loopback binding alone does not authenticate other apps.
         if served:
+            import android_archive
+            if not android_archive.known_host(request.headers.get("host", ""), names):
+                return JSONResponse({"ok": False, "error": t("common.unknown_host")}, status_code=403)
             here = "http://" + request.headers.get("host", "")
         elif request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_tools", ""), token):
             return JSONResponse({"ok": False, "error": t("common.private_session_required")}, status_code=403)

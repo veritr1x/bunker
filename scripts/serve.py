@@ -3,7 +3,7 @@
 --listen, with a control token made for this run.
 
     python3.11 scripts/serve.py --data <saves> --assets <game files> [--tools <Pod Programs' folder>]
-        [--listen 0.0.0.0] [--port-offset N] [--server <bunker-server>]
+        [--listen 0.0.0.0] [--port-offset N] [--name <host>] [--server <bunker-server>]
 
 Without --server it runs .build/bunker-server, built with Go if missing. Both programs' output is shown here;
 Ctrl+C, or either one ending, stops both."""
@@ -55,6 +55,8 @@ def main(argv=None):
     parser.add_argument("--tools", help="Pod Programs' own files (default: pod-programs beside --data)")
     parser.add_argument("--listen", default="0.0.0.0")
     parser.add_argument("--port-offset", type=int, default=0)
+    parser.add_argument("--name", action="append", default=[], metavar="HOST",
+                        help="another name this computer is reached by, for the pages opened in a browser (repeatable)")
     parser.add_argument("--server")
     args = parser.parse_args(argv)
     missing = [package for module, package in PACKAGES.items() if importlib.util.find_spec(module) is None]
@@ -81,7 +83,8 @@ def main(argv=None):
         threading.Thread(target=lambda: [print(rest, end="", flush=True) for rest in children[0].stdout], daemon=True).start()
         children.append(subprocess.Popen([sys.executable, str(RUNTIME), "--data", args.data, "--assets", args.assets,
                                           "--tools", tools, "--control", json.loads(line)["control"],
-                                          "--listen", args.listen, "--port-offset", offset], **group))
+                                          "--listen", args.listen, "--port-offset", offset,
+                                          *(part for name in args.name for part in ("--name", name))], **group))
         print(f"\nOther devices: Server = {' or '.join(addresses(args.listen))}, port offset {offset}. Open these ports:\n"
               + "".join(f"  {port + args.port_offset}  {what}\n" for port, what in PORTS) + "Ctrl+C stops both.", flush=True)
         while all(child.poll() is None for child in children):

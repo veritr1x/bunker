@@ -354,6 +354,7 @@
   "common.restore": "Restore",
   "common.save": "Save",
   "common.search": "Search",
+  "common.unknown_host": "This name is not known as this computer's. Use its address, or give the name when the server is started (--name).",
   "common.unknown_preset": "Unknown preset",
   "common.user_n": "User {id}",
   "common.weekday_short.fri": "Fri",

@@ -46,6 +46,10 @@ another):
 | 8090 | Pod Programs, second screen pages |
 | 8091 | Archive |
 
+A browser can open Pod Programs too, at `http://<address>:8090`. They answer at the computer's IP
+addresses and its own name; for another name, such as a full DNS name, add `--name <host>` to
+step 4 (repeatable).
+
 ## 2. Name the server on each device
 
 - **Android:** ⋮ › Server, then the server's name or IP address. Deploy as usual.
