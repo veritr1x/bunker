@@ -1,5 +1,17 @@
 # Validation
 
+## Battle mods in story battles — 2026-12-10
+
+Host only: no emulator, device or desktop player was used.
+
+- Host tests: android/tools/test_battle_mods.py (24 pass with test_title_now.py): `story=on|off` is read and
+  written, a file without the line reads as off, the Arena gets the chosen mods whatever Story Battles is,
+  other battles get none with it off and the chosen ones with it on.
+- battle_mods.c, battle_mods_settings.c and battle_mods_ui.c compile with gcc -std=gnu11 -Wall -Wextra.
+- Not checked: the dialog's four rows on a screen (the rows are 1.2 button heights apart where three were
+  1.5), the MODS button in a quest's HUD, and the player's party being found in a story battle with a guest
+  or a party the story supplies.
+
 ## Content's unnamed summons — 2026-12-05
 
 Host only: no emulator, device or desktop player was used.

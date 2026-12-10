@@ -1,4 +1,4 @@
-// Arena battle mods: the settings file and the per-frame rules (battle_mods_settings.h).
+// Battle mods: the settings file and the per-frame rules (battle_mods_settings.h).
 #include "battle_mods_settings.h"
 
 #include <stdio.h>
@@ -31,14 +31,15 @@ void battle_mods_parse(const char *text, BattleMods *out) {
             if (equals(ks, ke, "no_death")) out->no_death = on;
             else if (equals(ks, ke, "one_hit")) out->one_hit = on;
             else if (equals(ks, ke, "zero_cooldown")) out->zero_cooldown = on;
+            else if (equals(ks, ke, "story")) out->story = on;
         }
         line = next ? next + 1 : NULL;
     }
 }
 
 int battle_mods_format(const BattleMods *mods, char *buf, size_t len) {
-    int n = snprintf(buf, len, "no_death=%s\none_hit=%s\nzero_cooldown=%s\n", mods->no_death ? "on" : "off",
-                     mods->one_hit ? "on" : "off", mods->zero_cooldown ? "on" : "off");
+    int n = snprintf(buf, len, "no_death=%s\none_hit=%s\nzero_cooldown=%s\nstory=%s\n", mods->no_death ? "on" : "off",
+                     mods->one_hit ? "on" : "off", mods->zero_cooldown ? "on" : "off", mods->story ? "on" : "off");
     return n < 0 || (size_t)n >= len ? -1 : n;
 }
 
@@ -85,6 +86,13 @@ int battle_mods_opponent_hp(int one_hit, int hp) { return one_hit && hp > 1 ? 1 
 int battle_mods_cooltime(int zero_cooldown, int current, int max) { return zero_cooldown && max > 0 ? max : current; }
 
 int battle_mods_player_touch(int no_death, int max) { return no_death || max == BATTLE_MODS_HUGE_HP; }
+
+int battle_mods_applies(int arena, int story) { return arena || story; }
+
+BattleMods battle_mods_effective(const BattleMods *mods, int arena) {
+    BattleMods off = {0, 0, 0, mods->story};
+    return battle_mods_applies(arena, mods->story) ? *mods : off;
+}
 
 int battle_mods_same_party(int a_found, int a, int b_found, int b) { return a_found && b_found && a == b; }
 

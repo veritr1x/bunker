@@ -56,7 +56,11 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     cannot be defeated), One hit (any hit defeats an opponent) and Zero cooldown (your skills
     are always ready). Each takes effect at once, mid-battle too; the battle pauses while the
     dialog is open. The choices are kept for later battles and after a restart. Other battles
-    are left as they are.
+    are left as they are unless you turn on the dialog's fourth row, **Story Battles**: the
+    button and the three mods then work in quests and story battles too, until you turn it
+    off. It is off at first; without an Arena battle to open the dialog in, add the line
+    `story=on` to `battle_mods.conf` beside the saves. A fight the story means you to lose
+    may not play out as written with the mods on.
 
   - **Deck Builder**: decks for the Arena and for Subjugation, from what you own or with
     everything maxed. Each deck shows its characters and gear, why each piece was picked, the

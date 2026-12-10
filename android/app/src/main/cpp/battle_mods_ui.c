@@ -1,4 +1,4 @@
-// Arena battle mods: the MODS button and the BATTLE MODS popup, for Android
+// Battle mods: the MODS button and the BATTLE MODS popup, for Android
 // and iOS (the iOS launcher builds this file too). The mods themselves are
 // battle_mods.c, which calls hud_frame after each BattleSystemMenuPresenter
 // Update.
@@ -17,7 +17,9 @@
 //   button. Each row is a label in the dialog's own message text and, on the
 //   right, a copy of its OK button reading ON or of its cancel button reading
 //   OFF (one shown at a time); tapping it flips the mod. A row tap flips the mod
-//   (battle_mods_set: applied from the next frame and saved).
+//   (battle_mods_set: applied from the next frame and saved). The fourth row,
+//   Story Battles, lets the three work outside the Arena too (issue 26); the
+//   button shows in the Arena always, and in other battles while that row is on.
 // - The battle pauses while the popup is open (BattleGame._paused) and goes
 //   on when it closes.
 // The copies are made as bunker_button.c makes its own (Instantiate(Object)
@@ -143,9 +145,10 @@ static void *action_for(void (*fn)(void *target, Method *m), void *target) {
 
 // --- Text ----------------------------------------------------------------------
 
-enum { T_MODS, T_TITLE, T_NO_DEATH, T_ONE_HIT, T_ZERO_COOLDOWN, T_ON, T_OFF, T_CLOSE };
-static const char *const kEnglish[] = {"MODS", "BATTLE MODS", "No Death", "One Hit", "Zero Cooldown", "ON", "OFF", "CLOSE"};
-static const char *const kJapanese[] = {"改造", "バトル改造", "不死", "一撃", "クールタイムなし", "ON", "OFF", "閉じる"};
+// The rows' labels are in the rows' order, from T_NO_DEATH.
+enum { T_MODS, T_TITLE, T_NO_DEATH, T_ONE_HIT, T_ZERO_COOLDOWN, T_STORY, T_ON, T_OFF, T_CLOSE };
+static const char *const kEnglish[] = {"MODS", "BATTLE MODS", "No Death", "One Hit", "Zero Cooldown", "Story Battles", "ON", "OFF", "CLOSE"};
+static const char *const kJapanese[] = {"改造", "バトル改造", "不死", "一撃", "クールタイムなし", "ストーリー戦闘", "ON", "OFF", "閉じる"};
 
 static const char *text(int id) {
 #if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)
@@ -159,12 +162,13 @@ static const char *text(int id) {
 
 static BattleModsPopup popup;  // its life: battle_mods_settings.c, host-tested
 static uint32_t dialog;         // GC handle on the dressed MessageDialogPresenter
-static void *rows_on[3], *rows_off[3];  // each row's ON and OFF buttons (one shown; either is its tap target)
+#define ROWS 4  // No Death, One Hit, Zero Cooldown, Story Battles
+static void *rows_on[ROWS], *rows_off[ROWS];  // each row's ON and OFF buttons (one shown; either is its tap target)
 static uint32_t paused;         // GC handle on the BattleContext whose game the popup paused
 static uint8_t paused_before;   // BattleGame._paused as it was, given back on release
 
 static int *mod_of(BattleMods *mods, int row) {
-    return row == 0 ? &mods->no_death : row == 1 ? &mods->one_hit : &mods->zero_cooldown;
+    return row == 0 ? &mods->no_death : row == 1 ? &mods->one_hit : row == 2 ? &mods->zero_cooldown : &mods->story;
 }
 
 /** Shows the row's ON or OFF button, as its mod is. */
@@ -177,7 +181,7 @@ static void label_row(int row) {
 
 static void row_tap(void *target, Method *m) {
     (void)m;
-    for (int row = 0; row < 3; row++) {
+    for (int row = 0; row < ROWS; row++) {
         if (rows_on[row] != target && rows_off[row] != target) continue;
         BattleMods mods = battle_mods_get();
         int *mod = mod_of(&mods, row);
@@ -270,8 +274,9 @@ static int dress_dialog(void *presenter) {
     void *size = call(m_size, call(m_component_tr, ok, NULL), NULL);
     float height = size ? FIELD(size, 20, float) : 0;  // Vector2 boxed: x at 16, y at 20
     if (height <= 0) height = 80;
-    for (int row = 0; row < 3 && !failed; row++) {
-        float y = (1 - row) * height * 1.5f, margin = height * 0.75f;
+    // Four rows in the room three took at one and a half button heights apart, and a little more.
+    for (int row = 0; row < ROWS && !failed; row++) {
+        float y = ((ROWS - 1) * 0.5f - row) * height * 1.2f, margin = height * 0.75f;
         void *label = NULL;
         void *label_tr = copy_into(message_object, content, "battle_mods_label", &label);
         if (!label_tr) return 0;
@@ -301,7 +306,7 @@ static int dress_dialog(void *presenter) {
 
 static void open_popup(void *target, Method *m) {
     (void)target, (void)m;
-    if (popup.state != BATTLE_MODS_POPUP_CLOSED || !battle_mods_in_arena()) return;
+    if (popup.state != BATTLE_MODS_POPUP_CLOSED || !battle_mods_available()) return;
     void *dialogs = call(m_dialogs, NULL, NULL);
     if (!dialogs) return;
     int size = 1;  // DialogSize.Medium
@@ -441,7 +446,7 @@ static void hud_frame(void *presenter) {
     if (made_for != presenter || !alive(button_object)) {
         if (hud) { il2cpp.gchandle_free(hud); hud = 0; }
         button_object = NULL;
-        if (!battle_mods_in_arena()) return;  // not yet known, or not the Arena: no button
+        if (!battle_mods_available()) return;  // not yet known, or not the Arena and Story battles is off: no button
         add_button(presenter);
         if (!button_object || failed) return;
     }

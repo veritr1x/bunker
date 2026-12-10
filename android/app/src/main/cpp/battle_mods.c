@@ -1,6 +1,7 @@
-// Arena battle mods, for Android and iOS (the iOS launcher builds this file
-// too): No death, One hit and Zero cooldown, applied live, each battle frame,
-// in Arena battles only. The choices are in battle_mods.conf beside the saves
+// Battle mods, for Android and iOS (the iOS launcher builds this file too):
+// No death, One hit and Zero cooldown, applied live, each battle frame, in
+// Arena battles, and in every other battle (quests, the story) only while
+// Story battles is on (story=on, off unless the player asks: issue 26). The choices are in battle_mods.conf beside the saves
 // (battle_mods_settings.c); the MODS button and popup are battle_mods_ui.c.
 //
 // The game works battles out on the device. Each frame, after the HUD's own
@@ -14,7 +15,12 @@
 //   a GC handle until Unity destroys it. Its _userdata is the battle's record.
 //   (TurnbaseFrameCounterController._instance, which Display uses, is null in
 //   the Arena.)
-// - Arena only: KernelTurnBattle.IsCurrentStoryIsPvp(), once per battle.
+// - Arena or not: KernelTurnBattle.IsCurrentStoryIsPvp(), once per battle.
+//   Outside the Arena nothing is touched unless Story battles is on. There the
+//   player's party is found the same way (a guest or a party the story supplies
+//   has the battle's hash too; team 1 otherwise). A fight the story means to be
+//   lost, or an enemy meant to survive a hit, may not play out as written:
+//   that is why it is the player's choice.
 // - Fighters: FieldBattle ListParameterTeam -> FieldTeam parties ->
 //   FieldParty actors. The player's party is the one whose PartyHash is the
 //   battle's CurrentPlayerDeckPartyHash. Filler slots (max HP 1,234,567,890)
@@ -81,7 +87,8 @@ static void (*report)(const char *message);
 static void (*update_original)(void *self, Method *method);
 static void (*hud_hook)(void *presenter);
 static char settings_path[1024];
-static BattleMods mods;
+static BattleMods mods;    // the settings
+static BattleMods active;  // what this frame applies: the settings where the mods apply, else all off
 
 static void say(const char *message) {
     if (report) report(message);
@@ -200,6 +207,7 @@ static void *item(uint8_t *items, int i) { return *(void **)(items + 32 + 8 * i)
 static uint32_t held;           // GC handle on the BattleContext
 static void *battle;            // its record, for this battle
 static int arena = -1;          // -1 not known yet
+static int offered;             // outside the Arena: Story battles was on during this battle
 static int sides_known;      // the player's party is found (or the fallback taken) for this battle
 static int32_t player_hash;  // the battle's CurrentPlayerDeckPartyHash
 static int player_hash_found; // the game gave one
@@ -213,6 +221,7 @@ static struct { void *actor; int32_t real_max; } recorded[MAX_ACTORS];
 static void new_battle(void *record) {
     battle = record;
     arena = -1;
+    offered = 0;
     refused = 0;
     sides_known = 0;
     memset(recorded, 0, sizeof recorded);
@@ -265,15 +274,15 @@ static void apply_player(void *actor, void *status) {
     int32_t hp = unbox(call(game.hp, args), -1), max = unbox(call(game.max_hp, args), -1);
     if (hp < 0 || max <= 0 || battle_mods_is_filler(max)) return;
     // Only while No death is on, or to give back the max it raised; otherwise the game owns HP.
-    if (!battle_mods_player_touch(mods.no_death, max)) return;
+    if (!battle_mods_player_touch(active.no_death, max)) return;
     // The own max is the one seen first, before No death raises it.
     int32_t real = real_max_of(actor, max);
     if (real <= 0) return;
-    int32_t want_max = battle_mods_player_max(mods.no_death, real);
+    int32_t want_max = battle_mods_player_max(active.no_death, real);
     if (want_max != max) { void *a[] = {status, actor, &want_max}; call(game.set_max, a); }
-    int32_t want_hp = battle_mods_player_hp(mods.no_death, hp, real);
+    int32_t want_hp = battle_mods_player_hp(active.no_death, hp, real);
     if (want_hp != hp) { void *a[] = {status, actor, &want_hp}; call(game.set_hp, a); }
-    if (!mods.no_death && !refused) forget(actor);
+    if (!active.no_death && !refused) forget(actor);
 }
 
 static void apply_cooldowns(void *actor) {
@@ -350,10 +359,16 @@ static void tick(void) {
     if (!record || refused) return;
     if (arena < 0) {
         arena = unbox(call(game.is_pvp, NULL), 0) & 0xff;
-        say(arena ? "Battle mods: Arena battle" : "Battle mods: not an Arena battle; left as it is");
+        say(arena ? "Battle mods: Arena battle"
+                  : mods.story ? "Battle mods: not an Arena battle; Story battles is on"
+                               : "Battle mods: not an Arena battle; left as it is");
     }
+    if (refused) return;
+    if (!arena && mods.story) offered = 1;
+    // Outside the Arena the mods are off unless Story battles is on; switched off mid-battle, what No death raised is given back.
+    active = battle_mods_effective(&mods, arena);
     // Nothing on and nothing to give back: leave the battle alone.
-    if (!arena || refused || (!mods.no_death && !mods.one_hit && !mods.zero_cooldown && !any_recorded())) return;
+    if (!active.no_death && !active.one_hit && !active.zero_cooldown && !any_recorded()) return;
     void *bargs[] = {record};
     if (!sides_known && find_sides(record)) return;
     uint8_t *teams;
@@ -378,8 +393,8 @@ static void tick(void) {
                 if (!status) continue;
                 if (mine) {
                     apply_player(actor, status);
-                    if (mods.zero_cooldown) apply_cooldowns(actor);
-                } else if (mods.one_hit) {
+                    if (active.zero_cooldown) apply_cooldowns(actor);
+                } else if (active.one_hit) {
                     apply_opponent(actor, status);
                 }
             }
@@ -393,6 +408,8 @@ void *battle_mods_context(void) {
 }
 
 int battle_mods_in_arena(void) { return battle && arena == 1 && !refused; }
+
+int battle_mods_available(void) { return battle && !refused && (arena == 1 || (arena == 0 && (offered || mods.story))); }
 
 static void update_hook(void *self, Method *m) {
     update_original(self, m);
@@ -433,8 +450,8 @@ static void *install(void *unused) {
     update_original = (void (*)(void *, Method *))game.update->pointer;
     game.update->pointer = (void *)update_hook;
     char line[160];
-    snprintf(line, sizeof line, "Battle mods: ready (no death %s, one hit %s, zero cooldown %s)",
-             mods.no_death ? "on" : "off", mods.one_hit ? "on" : "off", mods.zero_cooldown ? "on" : "off");
+    snprintf(line, sizeof line, "Battle mods: ready (no death %s, one hit %s, zero cooldown %s, story battles %s)",
+             mods.no_death ? "on" : "off", mods.one_hit ? "on" : "off", mods.zero_cooldown ? "on" : "off", mods.story ? "on" : "off");
     say(line);
     return NULL;
 }

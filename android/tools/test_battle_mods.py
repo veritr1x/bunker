@@ -23,7 +23,7 @@ def run(body, files=None):
         return out, saved
 
 
-PRINT = 'printf("%d %d %d %d", r, m.no_death, m.one_hit, m.zero_cooldown);'
+PRINT = 'printf("%d %d %d %d %d", r, m.no_death, m.one_hit, m.zero_cooldown, m.story);'
 
 
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
@@ -33,25 +33,31 @@ class Settings(unittest.TestCase):
         return [int(x) for x in out.split()][1:]
 
     def test_parse(self):
-        self.assertEqual(self.parse("no_death=on\none_hit=off\r\nzero_cooldown=on\nfoo=on\n"), [1, 0, 1])
-        self.assertEqual(self.parse(""), [0, 0, 0])
-        self.assertEqual(self.parse("no_death=ON"), [0, 0, 0])  # the value is exact
-        self.assertEqual(self.parse("  one_hit = on  \n\n"), [0, 1, 0])
+        self.assertEqual(self.parse("no_death=on\none_hit=off\r\nzero_cooldown=on\nfoo=on\n"), [1, 0, 1, 0])
+        self.assertEqual(self.parse(""), [0, 0, 0, 0])
+        self.assertEqual(self.parse("no_death=ON"), [0, 0, 0, 0])  # the value is exact
+        self.assertEqual(self.parse("  one_hit = on  \n\n"), [0, 1, 0, 0])
+
+    def test_story_is_off_unless_asked_for(self):
+        # A file written before Story battles existed has no story line: the mods stay the Arena's.
+        self.assertEqual(self.parse("no_death=on\none_hit=on\nzero_cooldown=on\n"), [1, 1, 1, 0])
+        self.assertEqual(self.parse("story=on\n"), [0, 0, 0, 1])
+        self.assertEqual(self.parse("story=yes\n"), [0, 0, 0, 0])
 
     def test_round_trip(self):
-        out, saved = run('BattleMods s = {1, 1, 0}; int w = battle_mods_save("mods.conf", &s);'
+        out, saved = run('BattleMods s = {1, 1, 0, 1}; int w = battle_mods_save("mods.conf", &s);'
                          'BattleMods m; int r = battle_mods_load("mods.conf", &m); printf("%d ", w); ' + PRINT)
-        self.assertEqual(out.split(), ["0", "0", "1", "1", "0"])
-        self.assertEqual(saved["mods.conf"], "no_death=on\none_hit=on\nzero_cooldown=off\n")
+        self.assertEqual(out.split(), ["0", "0", "1", "1", "0", "1"])
+        self.assertEqual(saved["mods.conf"], "no_death=on\none_hit=on\nzero_cooldown=off\nstory=on\n")
 
     def test_missing_or_truncated_file(self):
-        out, _ = run('BattleMods m = {1, 1, 1}; int r = battle_mods_load("missing.conf", &m); ' + PRINT)
-        self.assertEqual(out.split(), ["-1", "0", "0", "0"])
-        out, _ = run('BattleMods m = {1, 1, 1}; int r = battle_mods_load("cut.conf", &m); ' + PRINT, {"cut.conf": "no_dea"})
-        self.assertEqual(out.split()[1:], ["0", "0", "0"])
+        out, _ = run('BattleMods m = {1, 1, 1, 1}; int r = battle_mods_load("missing.conf", &m); ' + PRINT)
+        self.assertEqual(out.split(), ["-1", "0", "0", "0", "0"])
+        out, _ = run('BattleMods m = {1, 1, 1, 1}; int r = battle_mods_load("cut.conf", &m); ' + PRINT, {"cut.conf": "no_dea"})
+        self.assertEqual(out.split()[1:], ["0", "0", "0", "0"])
 
     def test_format_too_small(self):
-        out, _ = run('BattleMods s = {0, 0, 0}; char b[8]; printf("%d", battle_mods_format(&s, b, sizeof b));')
+        out, _ = run('BattleMods s = {0, 0, 0, 0}; char b[8]; printf("%d", battle_mods_format(&s, b, sizeof b));')
         self.assertEqual(out, "-1")
 
 
@@ -76,6 +82,27 @@ class Rules(unittest.TestCase):
 
     def test_filler(self):
         self.assertEqual(self.values(["battle_mods_is_filler(1234567890)", "battle_mods_is_filler(421632)"]), [1, 0])
+
+
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class StoryBattles(unittest.TestCase):
+    """Outside the Arena the mods work only while Story battles is on."""
+
+    def effective(self, mods, arena):
+        out, _ = run('BattleMods s = {%s}; BattleMods m = battle_mods_effective(&s, %d); '
+                     'int r = battle_mods_applies(%d, s.story); %s' % (mods, arena, arena, PRINT))
+        return [int(x) for x in out.split()]
+
+    def test_arena_is_as_before_whatever_story_is(self):
+        self.assertEqual(self.effective("1, 1, 1, 0", 1), [1, 1, 1, 1, 0])
+        self.assertEqual(self.effective("1, 0, 1, 1", 1), [1, 1, 0, 1, 1])
+
+    def test_other_battles_are_left_alone_by_default(self):
+        self.assertEqual(self.effective("1, 1, 1, 0", 0), [0, 0, 0, 0, 0])
+
+    def test_other_battles_take_the_mods_when_story_is_on(self):
+        self.assertEqual(self.effective("1, 1, 1, 1", 0), [1, 1, 1, 1, 1])
+        self.assertEqual(self.effective("0, 1, 0, 1", 0), [1, 0, 1, 0, 1])
 
 
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")

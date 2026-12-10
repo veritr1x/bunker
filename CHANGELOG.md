@@ -4,6 +4,10 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+- Battle mods: No death, One hit and Zero cooldown can work in quests and story battles too (issue 26). BATTLE MODS has a fourth row, Story Battles, off at first; while it is on, the MODS button shows in every battle and the three mods apply there as they do in the Arena. `story=on` in `battle_mods.conf` does the same for a player who never opens the dialog in the Arena. Arena battles are exactly as before, and with the row off other battles are left alone as before. Host-tested and compiled; not yet seen in a running game.
+
 ## 1.16.1 (2026-12-08)
 
 Bunker's first shipped translation: Italiano.
