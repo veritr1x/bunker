@@ -234,10 +234,14 @@ def arguments(choices, cfg):
         if summons == "all":
             shops = join(shops, get("SHOPS_GACHA_ALL"))
         else:
-            shops = join(shops, listed(paired_shops(cfg, "summons", "SHOPS_GACHA", choices["summons"]["ids"])))
-        # Lunar Tear opens more summons than the configuration lists (weekly ones, multi-steps): a summon
-        # gives its shard only while its exchange is open (android_patcher.medal_exchanges).
-        shops = join(shops, listed(medal_exchanges()))
+            # Only the chosen summons' exchanges, and the event summon's: each one's paired shop and the
+            # shops selling for its medal or shard (a rerun or a multi-step gives the same one).
+            shops = join(shops, listed(paired_shops(cfg, "summons", "SHOPS_GACHA", choices["summons"]["ids"])),
+                         listed(summon_exchanges(cfg, choices["summons"]["ids"])))
+        if summons == "all":
+            # Lunar Tear opens more summons than the configuration lists (weekly ones, multi-steps): a summon
+            # gives its shard only while its exchange is open (android_patcher.medal_exchanges).
+            shops = join(shops, listed(medal_exchanges()))
     record = choices["record"]["mode"]
     if choices["shops"]["record"] and record != "none":
         shops = join(shops, get("SHOPS_EVENT_ALL") if record == "all" else listed(paired_shops(cfg, "record", "SHOPS_EVENT", choices["record"]["ids"])))
@@ -441,6 +445,24 @@ def summon_shops(item):
     banner = next((r for r in _table("MomBanner") if r.get("MomBannerId") == item), {})
     medal = next((r["ConsumableItemId"] for r in _table("GachaMedal") if r.get("ShopTransitionGachaId") == banner.get("DestinationDomainId")), None)
     return medal_shops(medal)
+
+
+def summon_exchanges(cfg, chosen):
+    """The exchanges selling for the medals and shards of the chosen summons (home banners and the server's
+    others) and of the event summon, which is always open."""
+    homes = {*(i for i in chosen if i < SUMMON_KEY), *ids(cfg, "GACHA_EVENT")}
+    gachas = {r.get("DestinationDomainId") for r in _table("MomBanner") if r.get("MomBannerId") in homes}
+    medals = {r.get("ConsumableItemId") for r in _table("GachaMedal") if r.get("ShopTransitionGachaId") in gachas}
+    wanted = {i for i in chosen if i >= SUMMON_KEY}
+    if wanted:
+        medals |= {e["medal"] for e in extra_summons(cfg) or [] if e["key"] in wanted}
+    medals -= {None, 0}
+    if not medals:
+        return []
+    items = {r["ShopItemId"] for r in _table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") in medals}
+    cells = {r["ShopItemCellId"] for r in _table("ShopItemCell") if r.get("ShopItemId") in items}
+    groups = {r["ShopItemCellGroupId"] for r in _table("ShopItemCellGroup") if r.get("ShopItemCellId") in cells}
+    return sorted(r["ShopId"] for r in _table("Shop") if r.get("ShopItemCellGroupId") in groups and isinstance(r.get("ShopId"), int))
 
 
 def medal_shops(medal):

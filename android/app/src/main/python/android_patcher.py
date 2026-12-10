@@ -179,7 +179,12 @@ def arguments(preset, cfg):
             if family == "Rec":
                 shops += ", " + get("SHOPS_EVENT_" + index)
     if preset in ("Full", "Gacha") or preset.startswith("Gacha_"):
-        exchanges = medal_exchanges()
+        if preset.startswith("Gacha_"):
+            # One part of the summons: its own exchanges only, as Content's Choose opens them.
+            import android_content
+            exchanges = android_content.summon_exchanges(cfg, android_content.ids(cfg, "GACHA_PREM_" + preset.split("_")[1]))
+        else:
+            exchanges = medal_exchanges()
         if exchanges:
             shops = ", ".join(filter(None, [shops, ", ".join(str(s) for s in exchanges)]))
     permanent = permanent_chapters()

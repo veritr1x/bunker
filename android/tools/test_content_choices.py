@@ -67,7 +67,27 @@ class Choices(Tables):
         self.assertNotIn(second[0], built["--banners"])
         self.assertIn(content.ids(CONFIG, f"SHOPS_GACHA_{first[1]}")[first[2]], built["--exchange-shops"])
         self.assertNotIn(content.ids(CONFIG, f"SHOPS_GACHA_{second[1]}")[second[2]], built["--exchange-shops"])
-        self.assertIn(8170, built["--exchange-shops"])  # the summons Lunar Tear opens itself
+        self.assertNotIn(8170, built["--exchange-shops"])  # the exchange of a summon that was not chosen
+
+    def test_only_the_chosen_summons_medal_exchanges_open(self):
+        # With 14 of 463 summons chosen the shop listed nearly every summon's exchange: each exchange selling
+        # for a summon medal was opened whatever was chosen.
+        first, second = content.members(CONFIG, "summons")[:2]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(
+            [{"MomBannerId": first[0], "DestinationDomainType": content.GACHA_DOMAIN, "DestinationDomainId": 617}]))
+        choices = content.story_only()
+        choices["summons"] = {"mode": "choose", "ids": [first[0]]}
+        self.assertIn(8170, self.build(choices)["--exchange-shops"])  # its medal's exchange
+        choices["summons"] = {"mode": "choose", "ids": [second[0]]}
+        self.assertNotIn(8170, self.build(choices)["--exchange-shops"])
+        # One of the server's own summons, chosen by its key.
+        key = content.SUMMON_KEY + 617
+        extra = [{"key": key, "id": 617, "asset": "", "medal": 8170, "start": None}]
+        with mock.patch.object(content, "extra_summons", return_value=extra):
+            self.assertIn(8170, content.summon_exchanges(CONFIG, [key]))
+            self.assertEqual(content.summon_exchanges(CONFIG, [key + 1]), [])
+        choices = content.everything()
+        self.assertIn(8170, self.build(choices)["--exchange-shops"])  # All still opens every one
 
     def test_the_shop_boxes_close_the_exchanges(self):
         choices = content.everything()

@@ -70,9 +70,10 @@ class Presets(unittest.TestCase):
         # the calendar off every summon is open, the weekly ones among them.
         for name, rows in MEDAL_TABLES.items():
             (self.dir / f"EntityM{name}Table.json").write_text(json.dumps(rows))
-        for preset in ("Full", "Gacha", "Gacha_1"):
+        for preset in ("Full", "Gacha"):
             self.assertIn("8170", shops(ap.arguments(preset, CONFIG)), preset)
-        for preset in ("Clear", "Rec", "Var_1"):
+        # One part of the summons opens its own exchanges only: 8170's summon (617) is not a home banner's.
+        for preset in ("Clear", "Rec", "Var_1", "Gacha_1"):
             self.assertNotIn("8170", shops(ap.arguments(preset, CONFIG)), preset)
         self.assertNotIn("5999", shops(ap.arguments("Full", CONFIG)))  # sells for gold
 
