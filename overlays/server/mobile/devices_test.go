@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // A device fetches its platform's settings, the day markers' generation and
@@ -31,7 +32,7 @@ func TestDevicesFetchTheirSettings(t *testing.T) {
 		Platform            string
 		Display, Controller *string
 		ClientDays          int64
-		Text                string
+		Text, Server        string
 		Title               int64
 	}) {
 		code, body := get("/bunker/settings/" + platform)
@@ -58,9 +59,16 @@ func TestDevicesFetchTheirSettings(t *testing.T) {
 		t.Fatalf("saved: %+v", s)
 	}
 	for _, other := range []string{"android", "windows", "linux"} {
-		if s := settings(other); s.Display != nil || s.ClientDays != 3 {
-			t.Fatalf("%s has iOS's: %+v", other, s)
+		if o := settings(other); o.Display != nil || o.ClientDays != 3 || o.Server == "" || o.Server != s.Server {
+			t.Fatalf("%s has iOS's, or another server ID than %q: %+v", other, s.Server, o)
 		}
+	}
+	// The pack is read again only when it changed (every device asks every two seconds).
+	pack = []byte(`{"language":"it"}`)
+	os.WriteFile(filepath.Join(assets, "translation/active.json"), pack, 0o644)
+	os.Chtimes(filepath.Join(assets, "translation/active.json"), time.Time{}, time.Now().Add(time.Hour))
+	if sum := sha256.Sum256(pack); settings("ios").Text != hex.EncodeToString(sum[:]) {
+		t.Fatal("a changed pack kept its old tag")
 	}
 	titleRequested = func() int64 { return 1700000000000 } // a change in Pod Programs (title_watch.go)
 	if s := settings("android"); s.Title != 1700000000000 {

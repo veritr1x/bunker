@@ -105,6 +105,18 @@ func TestReviveForwardsAgainWhenAPortWentDead(t *testing.T) {
 	resp.Body.Close()
 }
 
+// A server on this device already answers on the ports: nothing is opened over them.
+func TestForwardToThisDeviceOpensNoPorts(t *testing.T) {
+	Stop()
+	t.Cleanup(Stop)
+	if e := Forward("127.0.0.1"); e != "" {
+		t.Fatal(e)
+	}
+	if n := len(forwarding.listeners); n != 0 {
+		t.Fatalf("%d ports opened", n)
+	}
+}
+
 func TestForwardRefusesPortsOutOfRange(t *testing.T) {
 	Stop()
 	t.Cleanup(func() { portOffsetSet.Store(false) })

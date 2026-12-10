@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -30,7 +31,12 @@ var syncPlatform = runtime.GOOS
 // the first time it plays on a server (they came from another save), and then
 // each time that server counted a clearing since this device last looked.
 // toolsDir/client-days.seen keeps the server and its count, so a restarted
-// app clears nothing more, and another server clears them again.
+// app clears nothing more, and another server clears them again. The server
+// is known by the ID it gives ("server"), whatever name it was reached by, or
+// by that name when it is an older one that gives none.
+//
+// reincomp's players sync through bunker-server -forward, with no serverRoot:
+// they keep no language pack.
 func Sync(toolsDir, savesDir, serverRoot string) string {
 	lifecycle.Lock()
 	host := ""
@@ -40,9 +46,6 @@ func Sync(toolsDir, savesDir, serverRoot string) string {
 	lifecycle.Unlock()
 	if host == "" {
 		return "Not playing on a computer's server"
-	}
-	if syncPlatform != "android" && syncPlatform != "ios" {
-		return "No settings for " + syncPlatform
 	}
 	titleSaves.Store(&savesDir) // title_watch.go
 	if e := syncSettings(host, toolsDir, savesDir, serverRoot); e != nil {
@@ -76,7 +79,7 @@ func syncSettings(host, toolsDir, savesDir, serverRoot string) error {
 	var s struct {
 		Display, Controller *string
 		ClientDays          int64
-		Text                string
+		Text, Server        string
 	}
 	if e := json.Unmarshal(body, &s); e != nil {
 		return fmt.Errorf("settings: %w", e)
@@ -87,7 +90,7 @@ func syncSettings(host, toolsDir, savesDir, serverRoot string) error {
 		}
 	}
 	seen := filepath.Join(toolsDir, "client-days.seen")
-	generation := host + " " + strconv.FormatInt(s.ClientDays, 10)
+	generation := cmp.Or(s.Server, host) + " " + strconv.FormatInt(s.ClientDays, 10)
 	if b, _ := os.ReadFile(seen); string(b) != generation {
 		empty := ""
 		if e := place(filepath.Join(savesDir, "client-days.reset"), &empty); e != nil {
@@ -96,6 +99,9 @@ func syncSettings(host, toolsDir, savesDir, serverRoot string) error {
 		if e := place(seen, &generation); e != nil {
 			return e
 		}
+	}
+	if serverRoot == "" {
+		return nil
 	}
 	pack := filepath.Join(serverRoot, "translation", "active.json")
 	have := ""

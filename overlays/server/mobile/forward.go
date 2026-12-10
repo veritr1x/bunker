@@ -33,7 +33,9 @@ var forwarding *forwarder
 
 // Forward pipes this device's game, assets, accounts, Pod Programs and
 // Archive ports (each plus the port offset) to host, a computer's server, in
-// place of Start. Returns "" or the reason; Stop ends it.
+// place of Start. Returns "" or the reason; Stop ends it. A server on this
+// device itself (bunker-server -forward 127.0.0.1) already answers on them:
+// nothing is piped, and Sync reads from it.
 func Forward(host string) string {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
@@ -50,7 +52,11 @@ func Forward(host string) string {
 		forwarding.close()
 	}
 	f := &forwarder{host: host, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	here := host == "localhost" || host == "127.0.0.1"
 	for _, port := range forwardedPorts {
+		if here {
+			break
+		}
 		l, e := listen(local(port))
 		if e != nil {
 			f.close()
@@ -61,7 +67,9 @@ func Forward(host string) string {
 		go f.serve(l, net.JoinHostPort(host, fmt.Sprint(port+offset())))
 	}
 	forwarding = f
-	go f.watchTitle(titlePoll, syncPlatform)
+	if !here { // a server here writes the game's marker itself
+		go f.watchTitle(titlePoll, syncPlatform)
+	}
 	setStatus("running", "")
 	log.Printf("Playing on the server at %s: game %d, assets %d, accounts %d, Pod Programs %d, Archive %d", host,
 		8003+offset(), 8080+offset(), 3000+offset(), 8090+offset(), 8091+offset())
@@ -114,12 +122,21 @@ func (f *forwarder) pipe(c net.Conn, to string) {
 	done := make(chan struct{})
 	go func() {
 		io.Copy(s, c)
-		s.(*net.TCPConn).CloseWrite()
+		closeWrite(s)
 		close(done)
 	}()
 	io.Copy(c, s)
-	c.(*net.TCPConn).CloseWrite()
+	closeWrite(c)
 	<-done
+}
+
+// closeWrite tells c's other end that nothing more comes, and still reads from it.
+func closeWrite(c net.Conn) {
+	if half, ok := c.(interface{ CloseWrite() error }); ok {
+		half.CloseWrite()
+	} else {
+		c.Close()
+	}
 }
 
 // track keeps a piped connection so close ends it; false once closed.

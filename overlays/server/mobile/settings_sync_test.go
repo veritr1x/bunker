@@ -80,13 +80,27 @@ func TestSyncTakesTheComputersSettings(t *testing.T) {
 	if read(reset) != "" {
 		t.Fatal("a clearing on the computer did not reach the device")
 	}
-	// Another server: its save is another, so they are cleared again.
+	// The same server by another name is the same save: nothing is cleared.
 	os.Remove(reset)
 	Forward("127.0.0.3")
+	sync()
+	if read(reset) != "<none>" {
+		t.Fatal("the same server by another name cleared the day markers")
+	}
+	// Another server: its save is another, so they are cleared again.
+	os.Remove(filepath.Join(data, "server.id"))
 	sync()
 	if read(reset) != "" {
 		t.Fatal("a new server did not clear the day markers")
 	}
+	// reincomp's players (bunker-server -forward) keep no language pack.
+	syncPlatform = "windows"
+	write(filepath.Join(data, "platforms/windows/display.conf"), "fps=165\n")
+	desktop := t.TempDir()
+	if e := Sync(desktop, saves, ""); e != "" || read(filepath.Join(desktop, "display.conf")) != "fps=165\n" {
+		t.Fatalf("windows: %q, display %q", e, read(filepath.Join(desktop, "display.conf")))
+	}
+	syncPlatform = "ios"
 	// A pack that does not parse is not installed; none on the computer removes this device's.
 	write(filepath.Join(assets, "translation/active.json"), `{"language":`)
 	if e := Sync(tools, saves, server); e == "" || read(pack) != `{"language":"pt"}` {

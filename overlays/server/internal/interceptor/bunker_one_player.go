@@ -15,9 +15,9 @@ import (
 	"fmt"
 	"log"
 	"strings"
-	"time"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/gametime"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -52,7 +52,7 @@ func OnePlayer(s OnePlayerStore) grpc.UnaryServerInterceptor {
 			r.Uuid = shared(r.Uuid)
 			if userId, err := s.GetUserByUUID(r.Uuid); err == nil {
 				log.Printf("[OnePlayer] RegisterUser: this device plays userId=%d", userId)
-				return &pb.RegisterUserResponse{UserId: userId, Signature: fmt.Sprintf("sig_%d_%d", userId, time.Now().Unix())}, nil
+				return &pb.RegisterUserResponse{UserId: userId, Signature: fmt.Sprintf("sig_%d_%d", userId, gametime.Now().Unix())}, nil
 			}
 			return handler(ctx, r)
 		case *pb.AuthUserRequest:
