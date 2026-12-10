@@ -1,7 +1,7 @@
 {
-  "reincompVersion": "0.6.6",
+  "reincompVersion": "0.7.0",
   "bunkerVersion": "1.16.4",
-  "asset": "reincomp-linux-x86_64-0.6.6.tar.gz",
-  "sha256": "c0a3431472b6b046581e008a92454bbc16af722f4398c4c7404f7aad3ea2ec88",
-  "size": 447056660
+  "asset": "reincomp-linux-x86_64-0.7.0.tar.gz",
+  "sha256": "c98cac8a898143f545f6bfeff6269ea0c55ce7cefeba6f96085b7306af5fb290",
+  "size": 447058177
 }
