@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,6 +26,7 @@ type forwarder struct {
 	mu        sync.Mutex
 	conns     map[net.Conn]bool
 	done      chan struct{} // closed with the forwarder: ends watchTitle
+	down      atomic.Bool   // the computer did not answer: logged once, not at every try
 }
 
 var forwarding *forwarder
@@ -98,9 +100,12 @@ func (f *forwarder) pipe(c net.Conn, to string) {
 	defer c.Close()
 	s, e := net.DialTimeout("tcp", to, 5*time.Second)
 	if e != nil {
-		log.Printf("[Forward] %s: %v", to, e)
+		if !f.down.Swap(true) {
+			log.Printf("[Forward] %s: %v", to, e)
+		}
 		return
 	}
+	f.down.Store(false)
 	defer s.Close()
 	if !f.track(c, s) {
 		return

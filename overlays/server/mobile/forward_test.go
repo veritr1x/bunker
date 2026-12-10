@@ -1,9 +1,11 @@
 package mobile
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"strings"
@@ -112,5 +114,27 @@ func TestForwardRefusesPortsOutOfRange(t *testing.T) {
 	}
 	if e := Forward(""); e == "" {
 		t.Fatal("forwarded to nowhere")
+	}
+}
+
+// A computer that is off is logged once, not at every connection tried.
+func TestForwardLogsAnUnreachableServerOnce(t *testing.T) {
+	gone, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	to := gone.Addr().String()
+	gone.Close()
+	var lines bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&lines)
+	f := &forwarder{conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	for range 3 {
+		here, there := net.Pipe()
+		f.pipe(here, to)
+		there.Close()
+	}
+	if n := strings.Count(lines.String(), "[Forward]"); n != 1 {
+		t.Fatalf("%d lines: %s", n, lines.String())
 	}
 }
