@@ -656,6 +656,15 @@ static int confirm(Touch *t) {
 // then the button's own action is used, unless a dialog is open or something lies over
 // the place where the button stands.
 static struct { Kept action; uint64_t at; int waiting; } menu_wait;
+// A 2D story (a weapon story's picture book) has no menu: the game keeps the button away there and a touch
+// does not bring it in. Bringing it in from here opened a menu over the story that showed nothing but the
+// blurred scene.
+static int picture_book(void) {
+    void *found = instances("Dark.Animation.Actor", "ActorController");
+    for (uintptr_t j = 0; found && j < api.array_length(found); ++j)
+        if (active(item(found, j)) && enabled(item(found, j), "get_IsInPictureBook")) return 1;
+    return 0;
+}
 static int field_menu(Touch *t) {
     void *found = instances("Dark.View.HeadUpDisplay.Menu", "MomMenuButtonAction");
     for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
@@ -664,7 +673,7 @@ static int field_menu(Touch *t) {
         if (press(obj, button, t, 0)) return 1;
         // The button's own parts are switched off while it is out of sight, so they say nothing here. What
         // stops it is a dialog, a question waiting for its answer, or something in front of where it stands.
-        if (now.screen != PAD_SCREEN_FIELD || front_dialog() || choice(3) || choice(2) || !uncovered(button, t)) continue;
+        if (now.screen != PAD_SCREEN_FIELD || front_dialog() || choice(3) || choice(2) || !uncovered(button, t) || picture_book()) continue;
         // Out of sight, the button's action is ignored: the button is brought in first, as a touch would, and
         // its action used once it has come in.
         PAD_LOG("menu: hidden, in %d, root %d", flag(obj, "_isMomMenuButtonIn"), enabled(field(obj, "_momMenuButtonRootObject"), "get_activeInHierarchy"));
@@ -683,7 +692,7 @@ static void menu_after_in(void) {
     uint64_t waited = milliseconds() - menu_wait.at;
     if (!menu_wait.waiting || (!flag(obj, "_isMomMenuButtonIn") && waited < 1000) || waited < 150) return;
     PAD_LOG("menu: after in %d ms, in %d", (int)waited, flag(obj, "_isMomMenuButtonIn"));
-    if (active(obj) && now.screen == PAD_SCREEN_FIELD && !front_dialog() && !choice(3) && !choice(2))
+    if (active(obj) && now.screen == PAD_SCREEN_FIELD && !front_dialog() && !choice(3) && !choice(2) && !picture_book())
         PAD_LOG("menu: action %d", invoke(api.object_get_class(obj), obj, "OnTapMomMenuButton", 0, NULL, NULL));
     drop(&menu_wait.action); menu_wait.waiting = 0;
 }
