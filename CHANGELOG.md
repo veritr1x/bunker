@@ -4,10 +4,16 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.17.0 (2026-12-11)
 
+One save for all your devices, and a free camera for the story's 3D scenes and the 3D Viewer.
+
+- **One server for several devices (new):** keep one save on a computer and play it from an Android phone, an iPhone or iPad, and reincomp on Windows and Linux. Each launcher has a new Server setting for the computer's name or IP address. Leave it empty and the device plays on itself, as before. By neverether (pull request 27).
+- **Server:** a device that names a server needs no game files of its own. Pod Programs, the Archive, and the Display and Controller settings come from the server, kept apart for Android, iOS, Windows and Linux. The save has one player: the device that signed in last plays.
+- **Server:** there is no password and no encryption, so use it on your own network or a VPN. `docs/REMOTE.md` says how to start the server and which ports it uses.
 - **Free camera (new):** fly the camera yourself in the story's 3D scenes and the 3D Viewer. Turn it on under Pod Programs > Mods > Camera. A CAM button then sits at the top left of the scene, opposite AUTO: it comes and goes with AUTO, and is lit like AUTO while the camera is flown. Pressing both sticks of a controller together switches it too.
-- **Free camera controls:** touch: drag on the left of the screen to move, on the right to look. Controller: left stick moves, right stick looks, the triggers sink and rise, A is fast, B is Back as usual. The Android and iOS parts were written but could not be built or run on a device before this entry was written.
+- **Free camera controls:** touch: drag on the left of the screen to move, on the right to look. Controller: left stick moves, right stick looks, the triggers sink and rise, A is fast, B is Back as usual.
+- **Free camera on Android and iOS:** new in this release and not yet tried on a device. If it misbehaves, turn it off under Pod Programs > Mods > Camera.
 - **Web builder:** a Windows build is offered as two downloads, the EXE and its data file, to keep in one folder. Chrome and Edge can also save both into a folder you choose. This starts with reincomp 0.7.0; an older kit still gives one EXE.
 
 ## 1.16.4 (2026-12-10)
