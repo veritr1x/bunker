@@ -135,7 +135,6 @@ static void *call(Method *method, void *object, void **args) {
 #define FIELD(object, offset, type) (*(type *)((uint8_t *)(object) + (offset)))
 static size_t array_length(void *array) { return array ? FIELD(array, 24, size_t) : 0; }
 static void *array_item(void *array, size_t i) { return ((void **)((uint8_t *)array + 32))[i]; }
-static int unboxed_bool(void *boxed) { return boxed ? FIELD(boxed, 16, uint8_t) : 0; }
 static void *type_of(void *klass) { return il2cpp.type_get_object(il2cpp.class_get_type(klass)); }
 // A Unity object Unity has not destroyed (m_CachedPtr is cleared then).
 static int alive(void *object) { return object && FIELD(object, 16, void *); }
