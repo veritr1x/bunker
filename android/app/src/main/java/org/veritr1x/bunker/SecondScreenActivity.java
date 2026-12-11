@@ -139,6 +139,12 @@ public final class SecondScreenActivity extends Activity {
             @JavascriptInterface public void close(){runOnUiThread(SecondScreenActivity.this::finish);}
         },"BunkerSecond");
         setContentView(stage);
+        // A computer's second screen pages (RemoteServer): opened through the forwarder, without starting them here.
+        if(RemoteServer.active(this)){
+            origin=RemoteServer.pages(this);
+            CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict",ok->show(getIntent()));
+            return;
+        }
         final File assets=FilesStore.root(this),data=FilesStore.data(this),tools=new File(getFilesDir(),"tools");
         new Thread(()->{
             try{

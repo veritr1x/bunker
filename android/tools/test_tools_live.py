@@ -199,6 +199,17 @@ class GameGuard(unittest.TestCase):
         self.assertEqual((r.status_code, r.json()), (500, {"ok": False, "error": "The game could not be closed"}))
         self.assertEqual(calls, [])
 
+    def test_served_to_other_devices_launch_only_changes_ask_for_a_restart_on_each(self):
+        # desktop_runtime.py --listen: the game runs on other devices, which cannot be closed from here.
+        game = Game()
+        c, calls = client(game)
+        c.app.state.served = True
+        c.app.post("/patcher/new-day")(lambda: {"next": android_runtime.next_step()})
+        r = c.post("/patcher/new-day")
+        self.assertEqual(r.json()["next"], android_runtime.t("pods.runtime.restart_devices"))
+        self.assertEqual((game.closed, game.events, game.titles), (0, ["pause", "resume"], [True]))
+        self.assertNotEqual(android_runtime.next_step(), android_runtime.t("pods.runtime.restart_devices"))
+
     def test_without_a_running_game_nothing_changes(self):
         game = Game(live=False)
         c, calls = client(game)

@@ -110,7 +110,22 @@ def build_index(asset_root: str, archive_root: str, scenario=_ANDROID) -> str:
     return index_status(asset_root, archive_root)
 
 
-def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, converters=None):
+def known_host(host: str, names=()) -> bool:
+    """Whether a served page was asked for at this computer: by an IP address, by its own name, or by one given
+    with --name. A page elsewhere whose own name is made to lead here (DNS rebinding) is not."""
+    import ipaddress
+    name = (host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0]).lower().rstrip(".")
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        own = socket.gethostname().lower()
+        short = own.split(".")[0]
+        return name in {"localhost", own, short, short + ".local", *(n.lower() for n in names)}
+
+
+def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, converters=None, served=False, names=()):
+    """The Archive. served: for other devices too, as Pod Programs (android_runtime.create_app)."""
     from fastapi.responses import JSONResponse
     from archive.app import create_app as archive_app
     master, original = original_master(asset_root, archive_root)
@@ -121,9 +136,12 @@ def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, co
     @app.middleware("http")
     async def private_session(request, call_next):
         # Same rule as Pod Programs: only the launcher's WebView holds this cookie.
-        if request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_archive", ""), token):
+        here = "http://" + request.headers.get("host", "") if served else origin
+        if served and not known_host(request.headers.get("host", ""), names):
+            return JSONResponse({"ok": False, "error": bunker_text.t("common.unknown_host")}, status_code=403)
+        if not served and (request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_archive", ""), token)):
             return JSONResponse({"ok": False, "error": bunker_text.t("common.private_session_required")}, status_code=403)
-        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, origin):
+        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, here):
             return JSONResponse({"ok": False, "error": bunker_text.t("common.invalid_origin")}, status_code=403)
         response = await call_next(request)
         if not request.url.path.startswith("/media/"):

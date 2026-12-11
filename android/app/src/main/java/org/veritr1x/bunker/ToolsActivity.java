@@ -23,6 +23,8 @@ public final class ToolsActivity extends ControllerActivity {
     private TextView message;
     private Button close;
     private boolean bound,closing,loaded;
+    /** A computer's Pod Programs (RemoteServer): opened through the forwarder, without starting them here. */
+    private boolean remote;
     private String origin="",download="";
     /** A phone on its side: no top bar or system bars, and the page runs under the camera hole. */
     private boolean compact;
@@ -103,6 +105,12 @@ public final class ToolsActivity extends ControllerActivity {
         });
         setContentView(body);
         if(compact)hideBars();
+        remote=RemoteServer.active(this);
+        if(remote){
+            loaded=true;origin=RemoteServer.pages(this);
+            CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict",ok->web.loadUrl(origin+"/"));
+            return;
+        }
         bound=bindService(new Intent(this,ServerService.class),connection,BIND_AUTO_CREATE);
         startForegroundService(new Intent(this,ServerService.class).setAction(ServerService.TOOLS));
         handler.postDelayed(poll,300);
@@ -128,7 +136,8 @@ public final class ToolsActivity extends ControllerActivity {
     private boolean local(String url){return !origin.isEmpty()&&(url.equals(origin)||url.startsWith(origin+"/"));}
     private void closeTools(){
         if(closing)return;closing=true;close.setEnabled(false);message.setText("> "+Texts.t(this,"launcher.tools.closing"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);
-        startService(new Intent(this,ServerService.class).setAction(ServerService.CLOSE_TOOLS));
+        if(remote)returnToLauncher();
+        else startService(new Intent(this,ServerService.class).setAction(ServerService.CLOSE_TOOLS));
     }
     private void returnToLauncher(){
         // Opened over the second screen, beside a game that plays on: only this screen goes. (When the server was

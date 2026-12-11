@@ -209,6 +209,13 @@ content presets, as on Android) is on the Bunker itself. Tap **⋮** for:
   the Bunker opens over the game at each launch until you tap **Deploy**, as on
   Android. Lunar Tear starts with the app either way: it has to be up before the
   game starts.
+- **Server**: this device (the default), or the name or IP address of a computer
+  that runs `bunker-server -listen`. Lunar Tear then passes the game on to that
+  computer instead of serving it here, and Pod Programs and the Archive are the
+  computer's; the game files, master data and save stay there. A new server is
+  used once NieR is opened again (iOS asks once to use the local network). The
+  computer's Display, Controller and day settings are fetched as the game starts
+  and apply from its next start.
 - **Import master data** replaces the bundled master-data file.
 - **Export save backup** saves `game.db`, `auth.db` and `auth.key` in a ZIP.
 - **Import save backup** restores such a ZIP, from iOS or Android, or a bare

@@ -17,7 +17,7 @@ class AutoDeploy(unittest.TestCase):
         self.assertRegex(LAUNCHER, r'BOOL on = !AutoDeploy\(\);\s*\[NSUserDefaults\.standardUserDefaults setBool:on forKey:@"BunkerAutoDeploy"\];')
         self.assertIn('on ? Said(@"launcher.menu.auto_deploy_on_toast") : Said(@"launcher.menu.auto_deploy_off_toast")', LAUNCHER)
         # in the Lunar Tear group, beside starting and checking it
-        self.assertRegex(LAUNCHER, r'children:@\[server, check, autoDeploy\]')
+        self.assertRegex(LAUNCHER, r'children:@\[server, check, autoDeploy[,\]]')
 
     def test_off_opens_the_menu_at_launch(self):
         # at launch only (the constructor), not each time the app comes back

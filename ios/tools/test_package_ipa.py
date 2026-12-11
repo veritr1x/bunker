@@ -79,6 +79,7 @@ class InfoTests(unittest.TestCase):
             self.assertEqual(info["MinimumOSVersion"], "14.0")
             self.assertTrue(info["UIFileSharingEnabled"])
             self.assertTrue(info["LSSupportsOpeningDocumentsInPlace"])
+            self.assertIn("Server setting", info["NSLocalNetworkUsageDescription"])  # iOS asks before the forwarder reaches a computer
             self.assertEqual(info["CFBundleIdentifier"], "org.example.nier")
             with (app / "Info.plist").open("rb") as handle:
                 self.assertEqual(plistlib.load(handle)["CFBundleDisplayName"], "NieR")

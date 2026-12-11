@@ -20,7 +20,9 @@ import (
 //
 // -dump is the resource dump as a .7z or .zip. It is extracted beside the
 // current files and swapped in only when it is complete, so a failed import
-// leaves what was there. -master is the master data file
+// leaves what was there. Its game files go to revisions/0/<platform>, as
+// their bundles say, and the other platform's are kept, so Android and iOS
+// devices can play on one server (mobile/platforms.go). -master is the master data file
 // (20240404193219.bin.e); it is checked before it replaces the current one.
 // Progress is printed as one JSON object per line.
 func importCommand(arguments []string) {
@@ -78,7 +80,11 @@ func importDump(root, assets, master, dump string) error {
 		}
 	}
 	say("finishing", 0, 0)
-	if !exists(filepath.Join(stage, "revisions/0/android/list.bin")) && !exists(filepath.Join(stage, "revisions/0/list.bin")) {
+	held, e := mobile.SplitDump(filepath.Join(stage, "revisions", "0"))
+	if e != nil {
+		return e
+	}
+	if len(held) == 0 {
 		return errors.New("That archive holds no game file list (revisions/0). Choose the resource dump.")
 	}
 	// The master data and the calendar's next loop are kept across an import.
@@ -101,6 +107,9 @@ func importDump(root, assets, master, dump string) error {
 			os.Rename(old, assets)
 		}
 		return e
+	}
+	if e := mobile.KeepOtherPlatforms(filepath.Join(old, "revisions", "0"), filepath.Join(assets, "revisions", "0"), held); e != nil {
+		return fmt.Errorf("%w; the earlier game files are in %s", e, old)
 	}
 	return os.RemoveAll(old)
 }

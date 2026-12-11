@@ -7,6 +7,17 @@
 // "bunker-server import" puts the game files in place first (import.go).
 // "bunker-server saves" exports and imports save backups (saves.go).
 // With -control it also serves a loopback endpoint for Pod Programs (control.go).
+// With -listen it opens the three ports on another address, so phones and
+// other computers play on this server; the game on each is
+// still told 127.0.0.1, where the launcher's forwarder answers.
+//
+// With -forward <host> it serves nothing: it opens the same ports, Pod
+// Programs' and the Archive's on this computer and passes each connection to
+// the Bunker server at host, as the phone launchers do (mobile/forward.go), for
+// reincomp's players. That server's Display and Controller for this platform
+// are written in -settings, and the markers the player watches in -data
+// (title.now, client-days.reset). It prints {"forward": host} once the server
+// has answered, or ends with the reason.
 //
 // It runs until it is interrupted, or until its standard input closes when
 // -stdin is given (a launcher that exits then takes the server with it).
@@ -39,8 +50,26 @@ func main() {
 	backups := flag.String("backups", "", "directory for the save snapshot taken before a new version first opens a save (default: backups inside -data)")
 	stdin := flag.Bool("stdin", false, "stop when standard input closes")
 	check := flag.Bool("self-test", false, "after starting, check that each service answers, then report")
+	listen := flag.String("listen", "", "open the ports on this address instead of loopback, for other devices (0.0.0.0: every network, loopback included)")
 	control := flag.String("control", "", "also serve the control endpoint Pod Programs uses, on this loopback address (such as 127.0.0.1:0); the token is read from BUNKER_CONTROL_TOKEN")
+	forward := flag.String("forward", "", "instead of serving, pass this computer's ports on to the Bunker server at this host (with -data, -settings and that server's -port-offset)")
+	settings := flag.String("settings", "", "with -forward: the folder that server's Display and Controller are written in")
 	flag.Parse()
+	if *forward != "" && *data != "" && *settings != "" && flag.NArg() == 0 {
+		if e := mobile.SetPortOffset(*offset); e != "" {
+			fail(e)
+		}
+		if e := mobile.Forward(*forward); e != "" {
+			fail(e)
+		}
+		if e := mobile.Sync(*settings, *data, ""); e != "" {
+			mobile.Stop()
+			fail(e)
+		}
+		fmt.Printf("{\"forward\":%q}\n", *forward)
+		wait(*stdin)
+		return
+	}
 	if *data == "" || *assets == "" || flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
@@ -57,6 +86,7 @@ func main() {
 	if e := mobile.SetPortOffset(*offset); e != "" {
 		fail(e)
 	}
+	mobile.SetListenHost(*listen)
 	if e := mobile.Start(*data, *assets); e != nil {
 		fail(e.Error())
 	}
@@ -75,11 +105,17 @@ func main() {
 	if *check {
 		fmt.Println(mobile.SelfTest())
 	}
+	wait(*stdin)
+}
+
+// wait stops the server or the forwarder when this is interrupted, or when
+// standard input closes for -stdin.
+func wait(stdin bool) {
 	done := make(chan struct{}, 2)
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	go func() { <-signals; done <- struct{}{} }()
-	if *stdin {
+	if stdin {
 		go func() { io.Copy(io.Discard, os.Stdin); done <- struct{}{} }()
 	}
 	<-done

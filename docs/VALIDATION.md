@@ -1,5 +1,25 @@
 # Validation
 
+## One server, every device (docs/REMOTE.md) — 2026-12-10
+
+A contributor's runs, on their own devices. No iPhone or iPad was used.
+
+- Computer: Ubuntu 24.04 x86-64, started with `python3.11 scripts/serve.py` on the Global Android resource dump
+  and master (20240404193219), port offset 0, reached over a LAN and over Tailscale.
+- Android (Pixel, Android 17), the APK built from this branch with `scripts/build.py`: Server set to the
+  computer's address, the game played on its save with no game files on the phone; Pod Programs and the
+  Archive opened from the launcher; a change in Pod Programs (gems) returned the game to its title screen
+  within a few seconds; Server changed and cleared from the ⋮ menu, while stopped and while running.
+- Windows, reincomp 0.6.5's package with its launcher, launcher page, server and Pod Programs built from
+  the two branches (reincomp's own build steps; the recompiled player is 0.6.5's): played on the Linux
+  computer's server; a wrong address reopened the launcher with the error; `-server` served the save and the
+  same EXE then played on that server.
+- Linux: reincomp's Linux Bunker step (build/linux_player/bunker_runtime.py) built from this branch, and its
+  launcher's `--server` brought up the server, Pod Programs and the Archive. No Linux player was run.
+- iOS: the iOS branch build (framework, Python runtime, the simulator's controller check) passes. Nothing was
+  run on a device: the Server setting, the forwarder and the settings sync on iOS are unverified.
+- Not run: a phone on a Windows computer's server; the second screen's pages (served without live values).
+
 ## Battle mods in story battles — 2026-12-10
 
 Host only: no emulator, device or desktop player was used.

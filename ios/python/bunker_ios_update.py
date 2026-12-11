@@ -23,6 +23,8 @@ SDK_SWITCHES = {"FirebaseDataCollectionDefaultEnabled": False,
                 "FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED": True, "FirebaseCrashlyticsCollectionEnabled": False,
                 "FirebaseMessagingAutoInitEnabled": False, "FacebookAutoInitEnabled": False,
                 "FacebookAutoLogAppEventsEnabled": False, "FacebookAdvertiserIDCollectionEnabled": False}
+# Why iOS asks before the app reaches a computer on the network: ⋮ › Server forwards the game to one (LunarRemote.m).
+LOCAL_NETWORK = {"NSLocalNetworkUsageDescription": "Bunker connects to the computer named in its Server setting to play on its server."}
 
 
 UNITY = "Frameworks/UnityFramework.framework/UnityFramework"
@@ -166,6 +168,7 @@ def build_ipa(app_dir, framework_zip, python_zip, sha_framework, sha_python, out
                     info = plistlib.loads(path.read_bytes())
                     info["BunkerVersion"] = new_build.get("version", "dev")
                     info.update(SDK_SWITCHES)  # earlier builds left them on
+                    info.update(LOCAL_NETWORK)  # earlier builds could not ask
                     info.pop("UIRequiresFullScreen", None)  # earlier builds kept the window the iPad's shape
                     if notices_zip:
                         info["BunkerNotices"] = sha_notices

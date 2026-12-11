@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Pod Programs on a computer for the devices that play on it (desktop_runtime.py --listen): the pages answer by
+any name without the cookie, a change must still come from the pages themselves, the Archive's links lead to its
+port and the second screen's pages are there.
+
+Needs fastapi and httpx (the Android Python requirements) and the prepared Tools sources (scripts/prepare.py).
+"""
+from pathlib import Path
+import sys, tempfile, unittest
+
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "android/app/src/main/python"))
+
+
+class Served(unittest.TestCase):
+    def setUp(self):
+        import android_runtime
+        self.runtime = android_runtime
+        self.dir = tempfile.TemporaryDirectory()
+        work = Path(self.dir.name)
+        android_runtime.configure(work / "saves", work / "server", work / "tools", lambda *a: "{}", print)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def client(self, served, base="http://192.168.1.5:8090", names=()):
+        from fastapi.testclient import TestClient
+        app = self.runtime.create_app("token", "http://127.0.0.1:8888", served=served, names=names)
+        return app, TestClient(app, base_url=base)
+
+    def test_without_listen_the_app_is_made_as_before(self):
+        # reincomp's players replace create_app with one that takes (token, origin) only.
+        source = (root / "overlays/python/desktop_runtime.py").read_text()
+        self.assertIn("create_app(token, url, served=True, names=names) if listen else android_runtime.create_app(token, url)", source)
+
+    def test_the_computers_addresses_and_names_reach_the_pages_without_the_cookie(self):
+        import socket
+        _, phone = self.client(False)
+        self.assertEqual(phone.get("/bunker/state").status_code, 403)  # on a phone, as before
+        own = socket.gethostname().split(".")[0]
+        for base in ("http://192.168.1.5:8090", "http://127.0.0.1:8090", "http://localhost:8090",
+                     f"http://{own}:8090", f"http://{own.upper()}.local:8090"):
+            self.assertEqual(self.client(True, base)[1].get("/bunker/state").status_code, 200, base)
+
+    def test_a_name_that_is_not_the_computers_is_refused(self):
+        # A page elsewhere that points its own name at this computer (DNS rebinding) sends that name as Host.
+        import android_archive
+        self.assertEqual(self.client(True, "http://evil.example:8090")[1].get("/bunker/state").status_code, 403)
+        self.assertEqual(self.client(True, "http://studio.tail1234.ts.net:8090")[1].get("/bunker/state").status_code, 403)
+        named = self.client(True, "http://Studio.tail1234.ts.net:8090", names=["studio.tail1234.ts.net"])[1]
+        self.assertEqual(named.get("/bunker/state").status_code, 200)  # --name
+        self.assertTrue(android_archive.known_host("[fd7a::1]:8090"))
+        self.assertFalse(android_archive.known_host("192.168.1.5.evil.example:8090"))
+        self.assertFalse(android_archive.known_host(""))
+
+    def test_a_change_must_come_from_the_pages_themselves(self):
+        _, c = self.client(True)
+        self.assertEqual(c.post("/backups/create", headers={"Origin": "http://evil.example"}).status_code, 403)
+        self.assertEqual(c.post("/backups/create", headers={"Origin": "http://127.0.0.1:8090"}).status_code, 403)
+        self.assertNotEqual(c.post("/nothing", headers={"Origin": "http://192.168.1.5:8090"}).status_code, 403)
+
+    def test_the_archive_and_the_second_screen_are_served_beside(self):
+        import android_archive
+        import desktop_runtime
+        from fastapi import FastAPI
+        app, c = self.client(True)
+        served, make = [], android_archive.create_app
+        android_archive.create_app = lambda *a, **k: served.append(k) or FastAPI()
+        serve, desktop_runtime._serve = desktop_runtime._serve, lambda *a: None
+        try:
+            desktop_runtime.serve_others(app, self.dir.name + "/saves", self.dir.name + "/server", self.dir.name + "/tools", "127.0.0.1", 0)
+        finally:
+            android_archive.create_app, desktop_runtime._serve = make, serve
+        self.assertEqual(served, [{"served": True, "names": ()}])
+        r = c.get("/bunker/archive/records?tab=weapons&q=Fang", follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertRegex(r.headers["location"], r"^http://192\.168\.1\.5:\d+/records\?tab=weapons&q=Fang$")
+        paths = {route.path for route in app.routes}
+        self.assertTrue({"/second/map", "/second/battle", "/second/bunker"} <= paths)
+
+
+class PlatformSettings(unittest.TestCase):
+    """Display and Controller kept on the computer for each platform, which each device fetches before Play."""
+
+    def setUp(self):
+        import android_calendar, android_runtime, android_platforms
+        self.calendar, self.settings = android_calendar, android_platforms
+        self.dir = tempfile.TemporaryDirectory()
+        work = Path(self.dir.name)
+        android_runtime.configure(work / "saves", work / "server", work / "tools", lambda *a: "{}", print)
+        self.mark = android_calendar.mark_client_days_reset
+        from fastapi.testclient import TestClient
+        self.app = android_runtime.create_app("token", "http://127.0.0.1:8888", served=True)
+        android_platforms.install(self.app)
+        self.c = TestClient(self.app, base_url="http://192.168.1.5:8090", headers={"Origin": "http://192.168.1.5:8090"})
+
+    def tearDown(self):
+        self.calendar.mark_client_days_reset = self.mark
+        self.dir.cleanup()
+
+    def test_each_platform_keeps_its_own_display_and_controller(self):
+        iphone = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
+        page = self.c.get("/display", headers=iphone).text
+        self.assertIn('name="platform" value="ios"', page)
+        self.assertNotIn('value="fsr"', page)  # iOS has no FSR; MetalFX instead
+        self.assertIn('name="platform" value="android"', self.c.get("/display").text)
+        r = self.c.post("/display", data={"platform": "ios", "fps": "60", "resolution": "native", "upscale": "metalfx"},
+                        follow_redirects=False)
+        self.assertEqual(r.status_code, 303, r.text)
+        self.assertIn("message=", r.headers["location"])
+        ios = (self.settings.folder("ios") / "display.conf").read_text()
+        self.assertIn("fps=60\n", ios)
+        self.assertIn("upscale=metalfx\n", ios)
+        self.assertFalse(self.settings.folder("android").exists())
+        # An Android-only choice is refused for iOS, and nothing is written.
+        r = self.c.post("/display", data={"platform": "ios", "fps": "30", "resolution": "native", "upscale": "fsr"},
+                        follow_redirects=False)
+        self.assertIn("error=", r.headers["location"])
+        self.assertEqual((self.settings.folder("ios") / "display.conf").read_text(), ios)
+        r = self.c.post("/controller", data={"platform": "android", "pad": "playstation", "cursor_speed": "fast"},
+                        follow_redirects=False)
+        self.assertEqual(r.status_code, 303, r.text)
+        self.assertIn("cursor_speed=fast", (self.settings.folder("android") / "controller.conf").read_text())
+        self.assertIn("platform=android", self.c.get("/controller?platform=android&pad=playstation").text)
+
+    def test_the_controller_page_is_in_the_menu_and_on_the_home_page(self):
+        self.app.state.desktop_pods = True  # as desktop_runtime.start sets it, without --controller
+        for path in ("/", "/display"):
+            self.assertIn('href="/controller"', self.c.get(path).text, path)
+    def test_windows_and_linux_are_reincomps_players(self):
+        # reincomp's desktop_display.install: its choices, and its file (Android's settings, then the upscaler's and the window's).
+        values = lambda platform: {key: [v for v, _ in choices] for key, choices in self.settings.options(platform).items()}
+        windows, linux = values("windows"), values("linux")
+        self.assertEqual(windows["fps"], ["30", "60", "90", "120", "144", "165", "max"])
+        self.assertEqual(windows["resolution"], ["default", "540", "640", "720", "900", "1080", "1440", "2160", "native"])
+        self.assertEqual(windows["upscale"], ["off", "fsr31", "fsr4", "dlss"])
+        self.assertEqual((windows["screen"], windows["heat"], windows["window"]), (["full"], ["on"], ["stretch"]))
+        self.assertEqual(list(windows)[-3:], ["fsr_quality", "fsr_sharpness", "window_mode"])
+        self.assertEqual((linux["upscale"], linux["idle"], linux["shadows"], linux["bloom"]), (["off"], ["off"], ["on"], ["on"]))
+        english = __import__("bunker_text").english()
+        for platform in self.settings.PLATFORMS:
+            table = values(platform)
+            for key, value in self.settings.defaults(platform).items():
+                self.assertIn(value, table[key], (platform, key))
+            for choices in self.settings.options(platform).values():
+                self.assertTrue(all(words in english for _, words in choices if words), platform)
+        r = self.c.post("/display", data={"platform": "windows", "fps": "165", "resolution": "1440", "upscale": "dlss",
+                                          "fsr_quality": "3", "window_mode": "borderless"}, follow_redirects=False)
+        self.assertIn("message=", r.headers["location"])
+        self.assertEqual((self.settings.folder("windows") / "display.conf").read_text(),
+                         "fps=165\nresolution=1440\nscreen=full\ntextures=full\nidle=off\nheat=on\nshadows=on\nreflections=on\n"
+                         "bloom=on\nupscale=dlss\nwindow=stretch\nfsr_quality=3\nfsr_sharpness=20\nwindow_mode=borderless\n")
+        page = self.c.get("/display?platform=linux").text
+        self.assertIn('name="window_mode"', page)
+        self.assertNotIn('name="fsr_quality"', page)  # no upscaler on Linux yet
+        self.assertNotIn('name="shadows"', page)
+        key = __import__("bunker_text").t("pods.controller.column.key")  # a key for each button on Windows and Linux
+        self.assertIn(key, self.c.get("/controller?platform=linux").text)
+        self.assertNotIn(key, self.c.get("/controller?platform=android").text)
+
+    def test_the_browser_says_which_platform(self):
+        for agent, platform in (
+                ("Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36", "android"),
+                ("Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15", "ios"),
+                ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15", "ios"),
+                # WebView2, reincomp's Windows window
+                ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36 Edg/126.0", "windows"),
+                # WebKitGTK, reincomp's Linux window: Safari's words, but X11
+                ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", "linux"),
+                ("Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0", "linux"),
+                ("", "android"), ("curl/8.5", "android")):
+            self.assertEqual(self.settings.from_agent(agent), platform, agent)
+
+    def test_each_clearing_of_the_day_markers_is_counted_for_the_devices(self):
+        self.calendar.client_days_file().parent.mkdir(parents=True)
+        self.calendar.mark_client_days_reset()
+        self.calendar.clock_moved(2, 1)
+        self.assertEqual(self.settings.generation_path().read_text(), "2\n")
+        self.assertTrue(self.calendar.client_days_file().exists())  # the computer's own player, as before
+
+
+class Arguments(unittest.TestCase):
+    def test_pod_programs_and_the_archive_follow_the_servers_port_offset(self):
+        import desktop_runtime
+        base = ["--data", "d", "--assets", "a", "--tools", "t", "--control", "c"]
+        args = desktop_runtime.arguments(base + ["--listen", "0.0.0.0", "--port-offset", "7"])[1]
+        self.assertEqual((args.listen, args.port_offset), ("0.0.0.0", 7))
+        self.assertEqual(desktop_runtime.arguments(base)[1].listen, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

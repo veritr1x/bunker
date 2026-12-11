@@ -90,7 +90,7 @@ func Validate(root string) error {
 			return fmt.Errorf("import master data (%s) before starting", MasterName)
 		}
 	}
-	for _, p := range []string{"assets/revisions/0/android/list.bin", "assets/revisions/0/list.bin"} {
+	for _, p := range []string{"assets/revisions/0/android/list.bin", "assets/revisions/0/list.bin", "assets/revisions/0/ios/list.bin"} {
 		if s, e := os.Stat(filepath.Join(root, p)); e == nil && s.Mode().IsRegular() && s.Size() > 0 {
 			return nil
 		}
@@ -136,12 +136,16 @@ func (s *instance) close() {
 }
 
 // Start blocks until all three listeners and data stores are ready. All endpoints
-// are loopback-only; no router, internet connection, or account is required.
+// are loopback-only unless SetListenHost names another address; no router,
+// internet connection, or account is required.
 func Start(dataRoot, assetRoot string) (err error) {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
 	if active != nil {
 		return nil
+	}
+	if forwarding != nil {
+		return errors.New("this device plays on a server elsewhere (Forward); stop that first")
 	}
 	setStatus("starting", "")
 	log.Printf("Bunker %s", bunkerversion.Version)
@@ -160,7 +164,7 @@ func Start(dataRoot, assetRoot string) (err error) {
 		return err
 	}
 	// Reserve all ports before changing databases or loading catalogs.
-	for _, addr := range []string{local(8003), local(8080), local(3000)} {
+	for _, addr := range []string{bound(8003), bound(8080), bound(3000)} {
 		l, e := listen(addr)
 		if e != nil {
 			return e
@@ -227,6 +231,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 	cdn := service.NewOctoHTTPServer(prefix+strings.Repeat("r", 43-len(prefix)), assetRoot)
 	cdnMux := http.NewServeMux()
 	cdnMux.HandleFunc("/companion/health", healthHandler)
+	if servesOthers() {
+		deviceRoutes(cdnMux, dataRoot, assetRoot) // what each device fetches before Play (devices.go)
+	}
 	// The game's download cache: files/octo beside files/server on Android,
 	// Library/octo beside Documents on iOS.
 	octoRoot, platform := filepath.Join(filepath.Dir(assetRoot), "octo"), "android"
@@ -241,11 +248,12 @@ func Start(dataRoot, assetRoot string) (err error) {
 	bunkertext.SetActive(filepath.Join(assetRoot, "translation", "active.json"))
 	// The game's Notices screen, from the notice pack the launcher copies in.
 	notices := service.NewNotices(service.NoticePackPath(assetRoot), gametime.NowMillis)
-	translator := translation.New(assetRoot, dataRoot, platform)
-	translator.UseNoticePack(notices.PackFile)         // the recreated banners (translation/banners.go)
 	mods.SetPath(filepath.Join(dataRoot, "mods.json")) // Pod Programs > Mods
-	translator.UseMotions(service.StoryMotions())      // Mods > World > Story characters
-	translator.Start()
+	// One translator, or one for each platform with -listen (platforms.go).
+	translator := startTranslators(assetRoot, dataRoot, platform, func(t *translation.Translator) {
+		t.UseNoticePack(notices.PackFile)    // the recreated banners (translation/banners.go)
+		t.UseMotions(service.StoryMotions()) // Mods > World > Story characters
+	})
 	links := service.NewOctoLinks(octoRoot, assetRoot, platform)
 	links.AlsoLink(translator.File)
 	go links.Sweep()
@@ -277,10 +285,15 @@ func Start(dataRoot, assetRoot string) (err error) {
 	store := sqlite.New(db, gametime.Now)
 	service.SetWebUsers(store)   // Summons Details shows the player's prize box
 	service.SetPanelUsers(store) // the Anecdotes' panel sheets read and pay the player's save
+	chain := []grpc.UnaryServerInterceptor{interceptor.Recover, interceptor.Platform, interceptor.Logging}
+	if servesOthers() {
+		chain = append(chain, interceptor.OnePlayer(store)) // every device plays the save's one player
+	}
+	chain = append(chain, interceptor.ReturnToTitle, interceptor.NewDiffInterceptor(store, store), interceptor.NewMissionInterceptor(store, store), interceptor.ViewTimes, interceptor.TimeSync)
 	s.grpc = grpc.NewServer(
 		// Accept keepalive pings down to 1s apart, also between calls, instead of closing the connection (gRPC default: 5 min).
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: time.Second, PermitWithoutStream: true}),
-		grpc.ChainUnaryInterceptor(interceptor.Recover, interceptor.Platform, interceptor.Logging, interceptor.ReturnToTitle, interceptor.NewDiffInterceptor(store, store), interceptor.NewMissionInterceptor(store, store), interceptor.ViewTimes, interceptor.TimeSync), grpc.UnknownServiceHandler(interceptor.UnknownService))
+		grpc.ChainUnaryInterceptor(chain...), grpc.UnknownServiceHandler(interceptor.UnknownService))
 	service.InitBunker(holder)
 	pvp.SetDataDir(dataRoot) // Deck Builder's deck table beside the save (pvp/decktable.go)
 	summonNotices := map[int32]int32{}
@@ -335,7 +348,11 @@ var startedData, startedAssets string
 func Revive() string {
 	lifecycle.Lock()
 	running, data, assets := active != nil, startedData, startedAssets
+	host := forwardedHost()
 	lifecycle.Unlock()
+	if host != "" {
+		return Forward(host)
+	}
 	if !running {
 		return ""
 	}
@@ -351,9 +368,15 @@ func Revive() string {
 	return ""
 }
 
+// Stop stops the server, or ends Forward.
 func Stop() {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
+	if forwarding != nil {
+		forwarding.close()
+		forwarding = nil
+		log.Print("Stopped playing on the server elsewhere")
+	}
 	if active != nil {
 		setStatus("stopping", "")
 		s := active

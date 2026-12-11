@@ -47,7 +47,7 @@
     <a href="/users" {% if active == "users" %}class="active"{% endif %}>{{ t("pods.menu.players") }}</a>
     <a href="/backups" {% if active == "backups" %}class="active"{% endif %}>{{ t("pods.menu.save_data") }}</a>
     <a href="/display" {% if active == "display" %}class="active"{% endif %}>{{ t("pods.menu.display") }}</a>
-    {% if not (request and request.app.state.desktop_pods and not request.app.state.desktop_controller) %}<a href="/controller" {% if active == "controller" %}class="active"{% endif %}>{{ t("pods.menu.controller") }}</a>{% endif %}
+    {% if not (request and request.app.state.desktop_pods and not request.app.state.desktop_controller and not request.app.state.served) %}<a href="/controller" {% if active == "controller" %}class="active"{% endif %}>{{ t("pods.menu.controller") }}</a>{% endif %}
     <a href="/language" {% if active == "language" %}class="active"{% endif %}>{{ t("pods.menu.language") }}</a>
     <a href="/gacha" {% if active == "gacha" %}class="active"{% endif %}>{{ t("pods.menu.summon_rates") }}</a>
     <a href="/mods" {% if active == "mods" %}class="active"{% endif %}>{{ t("pods.menu.mods") }}</a>

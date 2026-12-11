@@ -50,6 +50,8 @@ public final class MainActivity extends ControllerActivity {
     private int permille=-1;
     private String last="";
     private boolean running=false,busy=false,tools=false,bound=false,autoAttempted=false,launchWhenReady=true,foreground=false;
+    /** ⋮ Server names a computer (RemoteServer): its server, save, game files and Archive are used, not this device's. */
+    private boolean remote;
     private String serverState="stopped",serverDetail="";
     private Messenger service;
     private final Messenger replies=new Messenger(new Handler(Looper.getMainLooper(),message->{
@@ -58,7 +60,7 @@ public final class MainActivity extends ControllerActivity {
         if(message.what==2) displayLog(b.getString("native","{}"));
         if(message.what==3) showServerCheck(b.getString("selftest",""));
         if(foreground&&running&&!tools&&launchWhenReady){launchWhenReady=false;launchAfterIndex();}
-        else if(foreground&&!busy&&!running&&!tools&&!autoAttempted&&FilesStore.ready(this)){autoAttempted=true;run(ServerService.START,null);}
+        else if(foreground&&!busy&&!running&&!tools&&!autoAttempted&&(remote||FilesStore.ready(this))){autoAttempted=true;run(ServerService.START,null);}
         return true;
     }));
     private final ServiceConnection connection=new ServiceConnection(){
@@ -117,6 +119,7 @@ public final class MainActivity extends ControllerActivity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         look=Look.of(this);look.apply(this);
+        remote=RemoteServer.active(this);
         shownGeneration=Texts.generation(this);
         addMenuShortcut();
         // Auto deploy off (⋮ menu): opened as "manage" is, the launcher stays until DEPLOY.
@@ -174,13 +177,15 @@ public final class MainActivity extends ControllerActivity {
         row(system,Texts.upper(this,Texts.t(this,"launcher.main.lunar_tear")),status,progress);
         save=look.monoText("",13,look.ink);row(system,Texts.upper(this,Texts.t(this,"launcher.main.save")),save,look.info(Texts.t(this,"launcher.main.save"),Texts.t(this,"launcher.main.save_info")));
         archiveLine=look.monoText(indexShown(),13,look.ink);row(system,Texts.upper(this,Texts.t(this,"launcher.main.archive")),archiveLine);
+        // A computer's server: the game files are imported and the Archive's index is built there.
+        if(remote){((View)assetButton.getParent()).setVisibility(View.GONE);((View)archiveLine.getParent()).setVisibility(View.GONE);}
         bar=new Look.Segments(look);LinearLayout.LayoutParams barParams=new LinearLayout.LayoutParams(-1,dp(14));barParams.setMargins(0,dp(10),0,dp(6));system.addView(bar,barParams);
         progressText=look.monoText("",12,look.ink);system.addView(progressText);
         // [ PLAY ]: what happens next, and Deploy.
         LinearLayout launch=panel();
         detail=look.monoText("",12,look.ink);LinearLayout.LayoutParams dp1=new LinearLayout.LayoutParams(-1,-2);dp1.setMargins(0,dp(compact?2:6),0,dp(compact?8:12));launch.addView(detail,dp1);
         play=look.solid(Texts.upper(this,Texts.t(this,"launcher.main.deploy"))+"  ▶");play.setContentDescription(Texts.t(this,"launcher.main.deploy_hint"));
-        play.setOnClickListener(v->{launchWhenReady=true;autoAttempted=true;if(running){launchWhenReady=false;openGame();}else run(ServerService.START,null);});
+        play.setOnClickListener(v->{launchWhenReady=true;autoAttempted=true;if(running){launchWhenReady=false;if(remote)syncThenOpen();else openGame();}else run(ServerService.START,null);});
         LinearLayout.LayoutParams bp2=new LinearLayout.LayoutParams(-1,dp(compact?48:56));bp2.setMargins(0,0,0,dp(6));launch.addView(play,bp2);
         if(twoColumns){
             // On its side: System on the left; Play and the two programs on the right,
@@ -258,11 +263,11 @@ public final class MainActivity extends ControllerActivity {
     @Override public void onPause(){foreground=false;Updater.listener=null;handler.removeCallbacks(tick);if(bound){unbindService(connection);bound=false;service=null;}super.onPause();}
     @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("attempted",autoAttempted);out.putBoolean("launch",launchWhenReady);super.onSaveInstanceState(out);}
     private void refresh(){
-        boolean hasAssets=FilesStore.list(this).length()>0,hasMaster=FilesStore.master(this).length()>0,ready=hasAssets&&hasMaster;
+        boolean hasAssets=FilesStore.list(this).length()>0,hasMaster=FilesStore.master(this).length()>0,ready=remote||hasAssets&&hasMaster;
         String key=serverState+serverDetail+busy+running+tools+hasAssets+hasMaster+permille+Texts.language(this);
         if(archiveLine!=null&&!indexShown().contentEquals(archiveLine.getText()))archiveLine.setText(indexShown());
         // Opened from the game: no launch step checks the index, so check it now (built in the background if needed).
-        if(!indexChecked&&!indexing&&!launchWhenReady&&!tools&&FilesStore.ready(this))checkIndex(false);
+        if(!remote&&!indexChecked&&!indexing&&!launchWhenReady&&!tools&&FilesStore.ready(this))checkIndex(false);
         String alert=ServerService.alert;
         if(alert!=null&&!isFinishing()){ServerService.alert=null;dialog().setTitle(Texts.t(this,"launcher.files_dialog.link_title")).setMessage(Texts.said(this,alert)).setPositiveButton(Texts.t(this,"common.ok"),null).show();}
         if(key.equals(last))return;last=key;
@@ -278,7 +283,7 @@ public final class MainActivity extends ControllerActivity {
         else if(attention)look.chip(status,state,look.alert,look.paper);
         else look.chip(status,state,look.chip,look.ink);
         File db=new File(FilesStore.data(this),"game.db");
-        save.setText(db.isFile()?"game.db"+" · "+Texts.size(this,db.length()):Texts.t(this,"launcher.main.no_save"));
+        save.setText(remote?RemoteServer.host(this):db.isFile()?"game.db"+" · "+Texts.size(this,db.length()):Texts.t(this,"launcher.main.no_save"));
         boolean measured=importing&&permille>=0;
         // A measured copy shows the bar with time left; anything else, the spinner.
         progress.setVisibility(busy&&!measured?View.VISIBLE:View.GONE);
@@ -287,16 +292,17 @@ public final class MainActivity extends ControllerActivity {
         progressText.setVisibility(importing?View.VISIBLE:View.GONE);
         progressText.setText(importing?(measured?Texts.t(this,"launcher.progress.percent","n",Texts.number(this,permille/10))+" · ":"")+Texts.said(this,serverDetail):"");
         play.setEnabled(!busy&&!tools&&ready);play.setAlpha(play.isEnabled()?1f:.45f);
-        pods.setEnabled(!busy&&ready);pods.setAlpha(pods.isEnabled()?1f:.45f);
-        archive.setEnabled(!busy&&ready);archive.setAlpha(archive.isEnabled()?1f:.45f);
+        // A computer's pages open through the forwarder, there while Lunar Tear runs.
+        pods.setEnabled(!busy&&(remote?running:ready));pods.setAlpha(pods.isEnabled()?1f:.45f);
+        archive.setEnabled(!busy&&(remote?running:ready));archive.setAlpha(archive.isEnabled()?1f:.45f);
         String message="";
         boolean warning=attention||"cancelled".equals(serverState);
         if(warning)message=Texts.said(this,serverDetail);
         else if(importing)message=Texts.t(this,"launcher.main.keep_open");
         else if(busy&&!"starting".equals(serverState)&&!"stopping".equals(serverState))message=Texts.said(this,serverDetail);
         else if("saves_exported".equals(serverState)||"save_imported".equals(serverState))message=Texts.said(this,serverDetail);
-        else if(hasAssets&&!hasMaster){message=Texts.t(this,"launcher.main.import_master");warning=true;}
-        else if(!hasAssets&&FilesStore.linkedFolder(this)!=null){warning=true;message=FilesStore.canUseInPlace()?Texts.t(this,"launcher.main.folder_missing","folder",FilesStore.linkedFolder(this)):Texts.t(this,"launcher.main.folder_access");}
+        else if(!remote&&hasAssets&&!hasMaster){message=Texts.t(this,"launcher.main.import_master");warning=true;}
+        else if(!remote&&!hasAssets&&FilesStore.linkedFolder(this)!=null){warning=true;message=FilesStore.canUseInPlace()?Texts.t(this,"launcher.main.folder_missing","folder",FilesStore.linkedFolder(this)):Texts.t(this,"launcher.main.folder_access");}
         else if("stopped".equals(serverState)&&!serverDetail.isEmpty())message=Texts.said(this,serverDetail);
         if(message.isEmpty())message=tools?Texts.t(this,"launcher.main.close_pods_first"):"";
         detail.setText(warning?"> "+message:message);detail.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);detail.setTextColor(warning?look.alert:look.ink);
@@ -368,15 +374,19 @@ public final class MainActivity extends ControllerActivity {
         if(running||busy)section(panel,Texts.t(this,"launcher.main.lunar_tear"));
         if(running||busy)option(panel,menu,1,busy?Texts.t(this,"common.cancel"):Texts.t(this,"launcher.menu.stop"),true);
         if(running)option(panel,menu,10,Texts.t(this,"launcher.menu.check"),true);
-        section(panel,Texts.t(this,"launcher.menu.data"));
-        if(!idle){TextView note=look.monoText("> "+Texts.t(this,"launcher.menu.stop_first"),11,look.alert);note.setPadding(0,0,0,dp(4));panel.addView(note);}
-        option(panel,menu,2,Texts.t(this,"launcher.menu.import_master"),idle);
-        option(panel,menu,3,Texts.t(this,"launcher.menu.export_save"),idle&&new File(FilesStore.data(this),"game.db").isFile());
-        option(panel,menu,9,Texts.t(this,"launcher.menu.import_save"),idle);
+        // A computer's server keeps the save, the game data and the server log there: these would act on this device's unused ones.
+        if(!remote){
+            section(panel,Texts.t(this,"launcher.menu.data"));
+            if(!idle){TextView note=look.monoText("> "+Texts.t(this,"launcher.menu.stop_first"),11,look.alert);note.setPadding(0,0,0,dp(4));panel.addView(note);}
+            option(panel,menu,2,Texts.t(this,"launcher.menu.import_master"),idle);
+            option(panel,menu,3,Texts.t(this,"launcher.menu.export_save"),idle&&new File(FilesStore.data(this),"game.db").isFile());
+            option(panel,menu,9,Texts.t(this,"launcher.menu.import_save"),idle);
+        }
         section(panel,Texts.t(this,"launcher.menu.support"));
-        option(panel,menu,4,Texts.t(this,"launcher.menu.log"),true);
+        if(!remote)option(panel,menu,4,Texts.t(this,"launcher.menu.log"),true);
         option(panel,menu,11,Texts.t(this,"launcher.menu.export_log"),true);
         option(panel,menu,15,autoDeploy(this)?Texts.t(this,"launcher.menu.auto_deploy_on"):Texts.t(this,"launcher.menu.auto_deploy_off"),true);
+        option(panel,menu,17,Texts.t(this,"launcher.menu.server","server",remote?RemoteServer.host(this):Texts.t(this,"launcher.server.this_device")),!busy);
         option(panel,menu,12,Texts.t(this,"launcher.menu.display","mode",Texts.t(this,"launcher.display."+Look.display(this))),true);
         if(SecondDisplay.any(this))option(panel,menu,16,Texts.t(this,"launcher.menu.second","mode",Texts.t(this,"launcher.second."+SecondDisplay.mode(this))),true);
         option(panel,menu,13,Updater.enabled(this)?Texts.t(this,"launcher.menu.updates_on"):Texts.t(this,"launcher.menu.updates_off"),true);
@@ -413,6 +423,23 @@ public final class MainActivity extends ControllerActivity {
         item.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName(Button.class.getName());}});
         panel.addView(item,new LinearLayout.LayoutParams(-1,-2));
         View rule=new View(this);rule.setBackgroundColor(look.line);panel.addView(rule,new LinearLayout.LayoutParams(-1,1));
+    }
+    /** ⋮ Server: a computer's name or address plays on its server (RemoteServer); empty, on this device. */
+    private void chooseServer(){
+        EditText field=new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        field.setText(RemoteServer.host(this));
+        field.setHint(Texts.t(this,"launcher.server.this_device"));
+        field.setTextColor(look.ink);field.setHintTextColor(look.mid);  // the dialog follows Look, the activity's theme does not
+        FrameLayout box=new FrameLayout(this);box.setPadding(dp(20),dp(10),dp(20),0);box.addView(field);
+        dialog().setTitle(Texts.t(this,"launcher.server.title")).setMessage(Texts.t(this,"launcher.server.info")).setView(box)
+            .setNegativeButton(Texts.t(this,"common.cancel"),null)
+            .setPositiveButton(Texts.t(this,"common.ok"),(d,w)->{
+                if(field.getText().toString().trim().equals(RemoteServer.host(this)))return;
+                // Another server is another save: what runs now is stopped, as ⋮ › Stop does.
+                if(running||tools){autoAttempted=true;launchWhenReady=false;run(ServerService.STOP,null);}
+                RemoteServer.host(this,field.getText().toString());recreate();}).show();
     }
     /** Light, dark, or the phone's own setting. */
     private void chooseDisplay(){
@@ -461,6 +488,7 @@ public final class MainActivity extends ControllerActivity {
             case 9: confirmSaveImport();break;
             case 10: query(3);break;
             case 11: {Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"lunar-tear-log-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip");startActivityForResult(i,LOGS);break;}
+            case 17: chooseServer();break;
             case 8: autoAttempted=true;launchWhenReady=false;startActivity(screen(ToolsActivity.class));break;
         }
     }
@@ -489,6 +517,7 @@ public final class MainActivity extends ControllerActivity {
      * Archive and the pages that name things from it are ready in the game.
      */
     private void launchAfterIndex(){
+        if(remote){openGame();return;}  // the Archive's index is the computer's
         if(indexChecked||indexing){if(!indexing)openGame();return;}
         checkIndex(true);
     }
@@ -530,6 +559,14 @@ public final class MainActivity extends ControllerActivity {
     /** Pod Programs or the Archive, told where it was opened from: over the second screen they only close. */
     private Intent screen(Class<?> screen){return new Intent(this,screen).putExtra(SecondScreenActivity.FROM,fromSecond());}
     private void openGame(){ openGame(false); }
+    /** Deploy while playing on a computer: its settings again (changed there since), then the game; a failed sync still plays. */
+    private void syncThenOpen(){
+        new Thread(()->{
+            String error=NativeBridge.sync(ToolsRuntime.directory(this).getAbsolutePath(),FilesStore.data(this).getAbsolutePath(),FilesStore.root(this).getAbsolutePath());
+            if(error==null||!error.isEmpty())android.util.Log.w("LunarTear","Settings from "+RemoteServer.host(this)+" not synced: "+error);
+            runOnUiThread(this::openGame);
+        },"sync").start();
+    }
     private void openGame(boolean resume){
         if(indexing)openedWhileIndexing=true;
         Intent intent=null;

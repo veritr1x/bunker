@@ -104,6 +104,12 @@ public final class ArchiveActivity extends ControllerActivity {
         });
         setContentView(stage);
         applyCompact(getResources().getConfiguration());
+        // A computer's Archive (RemoteServer): opened through the forwarder, without starting one here.
+        if(RemoteServer.active(this)){
+            origin=RemoteServer.archive(this);
+            CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict",ok->web.loadUrl(origin+start()));
+            return;
+        }
         final File assets=FilesStore.root(this),data=new File(getFilesDir(),"archive");
         new Thread(()->{
             try{

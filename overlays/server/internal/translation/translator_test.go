@@ -389,3 +389,58 @@ func TestV2ListPath(t *testing.T) {
 		t.Fatalf("revision %d", revision)
 	}
 }
+
+// One server with both platforms' game files: each platform's translator
+// builds from its own bundles and keeps its builds, served revision and
+// status apart, so neither serves the other's bundles or removes its build.
+func TestApartTranslatorKeepsItsOwnBuild(t *testing.T) {
+	r := newRootsIn(t, "android")
+	list, _ := sampleList()
+	ios := filepath.Join(r.asset, "assets/revisions/0/ios")
+	for path, data := range map[string][]byte{
+		"list.bin":                             list,
+		"assetbundle/text/en/ui.assetbundle":   []byte("ios ui"),
+		"assetbundle/text/en/gift.assetbundle": []byte("ios gift"),
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(ios, path)), 0755)
+		if err := os.WriteFile(filepath.Join(ios, path), data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.setPack(t, "um")
+	fromBundle := func(raw []byte, name string, values map[string]string) ([]byte, uint32, bool, error) {
+		if name != "text)en)ui" {
+			return nil, 0, false, nil
+		}
+		return []byte(string(raw) + ":" + values["k"]), 9, true, nil
+	}
+	android := New(r.asset, r.data, "android")
+	apple := NewApart(r.asset, r.data, "ios")
+	for _, tr := range []*Translator{android, apple} {
+		tr.rebuild = fromBundle
+		tr.Start()
+		tr.wait()
+	}
+	for _, c := range []struct {
+		tr   *Translator
+		want string
+	}{{android, "ui:um"}, {apple, "ios ui:um"}, {android, "ui:um"}} {
+		h := c.tr.Wrap(next(r))
+		if _, entries := listOf(t, get(t, h, listURL)); entries[uiID].Size != uint64(len(c.want)) {
+			t.Fatalf("listed ui %+v", entries[uiID])
+		}
+		if body := get(t, h, uiURL); string(body) != c.want {
+			t.Fatalf("ui %q, want %q", body, c.want)
+		}
+	}
+	for _, f := range []string{
+		filepath.Join(r.data, "translation-state.json"),
+		filepath.Join(r.data, "translation-state-ios.json"),
+		filepath.Join(android.buildsDir, android.served.ID),
+		filepath.Join(r.asset, "translation/ios/build", apple.served.ID),
+	} {
+		if _, err := os.Stat(f); err != nil {
+			t.Error(err)
+		}
+	}
+}

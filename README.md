@@ -108,6 +108,10 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
   game plays on above. The game's Bunker button opens that tab. ⋮ › Second screen sets Auto, On
   or Off. Tested on an emulator only; see [validation](docs/VALIDATION.md).
 
+- **Optional Server Mode**: Optionally, run bunker server and play from Android, iPhone,
+  iPad and reincomp's Windows and Linux players. For one player on a network you trust.
+  See [one server](docs/REMOTE.md).
+
 - **Arena**: battles against computer players on a ladder of 5,000, with decks
   raised to match yours. Points, grades, rank, win rewards, battle points,
   history, defense battles while you are away, weekly rewards and season
