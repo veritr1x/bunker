@@ -4,6 +4,12 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 1.17.2 (2026-12-11)
+
+With Hina or Yuzuki replaced by a story character, the tower's scenes of the second season lead on again.
+
+- **Story characters:** with the walker of The Sun and the Moon replaced (Hina or Yuzuki), "The Moon V" stopped after the platform's ride: you could walk, but the Black Scarecrow could not be reached. Sixteen of the tower's scenes switch a part that only Hina's and Yuzuki's own models have, and the scene's setup stopped there with any other model. The server now serves those scenes without that switch for a replaced walker. Seen with 9S in "The Moon V"; the other fifteen scenes are covered by a test on the game's files, not played. Reported as reincomp issue 25.
+
 ## 1.17.1 (2026-12-11)
 
 One save for all your devices, and a free camera for the story's 3D scenes and the 3D Viewer.
