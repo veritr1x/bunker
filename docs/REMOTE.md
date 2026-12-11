@@ -54,7 +54,7 @@ step 4 (repeatable).
 
 - **Android:** ⋮ › Server, then the server's name or IP address. Deploy as usual.
 - **iPhone and iPad:** ⋮ › Lunar Tear › Server. iOS asks once to use the local network.
-- **Windows and Linux (reincomp):** Server host under Server ports.
+- **Windows and Linux (reincomp):** ⋮ › Modify server › Another computer, then the Server host. In reincomp 0.7.1 and earlier: ⋮ › Server ports, then the Server host.
 
 A device needs no game files of its own while a remote server is named. Empty the setting to play
 on the device again; its own save is untouched.
