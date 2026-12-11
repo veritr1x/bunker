@@ -4,9 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## 1.17.0 (2026-12-11)
+## 1.17.1 (2026-12-11)
 
 One save for all your devices, and a free camera for the story's 3D scenes and the 3D Viewer.
+
+- **Release:** 1.17.0 was tagged but not published, because its Android build stopped. 1.17.1 is the first release with these changes.
 
 - **One server for several devices (new):** keep one save on a computer and play it from an Android phone, an iPhone or iPad, and reincomp on Windows and Linux. Each launcher has a new Server setting for the computer's name or IP address. Leave it empty and the device plays on itself, as before. By neverether (pull request 27).
 - **Server:** a device that names a server needs no game files of its own. Pod Programs, the Archive, and the Display and Controller settings come from the server, kept apart for Android, iOS, Windows and Linux. The save has one player: the device that signed in last plays.
