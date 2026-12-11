@@ -303,6 +303,25 @@ class Page(unittest.TestCase):
                                                                          "storyCharacters": {"10113": 24003}}),
                              "Saved. Challenges are on. NEXT")
 
+    def test_free_camera_is_a_file_the_game_reads(self):
+        # free_cam.conf beside the saves (free_cam.c reads it): on is "enabled=on", off is no file.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "free_cam.conf"
+            self.assertFalse(android_mods.read_free_camera(path))
+            android_mods.write_free_camera(True, path)
+            self.assertEqual(path.read_text(), "enabled=on\n")
+            self.assertTrue(android_mods.read_free_camera(path))
+            path.write_text("enabled = off\n")
+            self.assertFalse(android_mods.read_free_camera(path))
+            android_mods.write_free_camera(False, path)
+            self.assertFalse(path.exists())
+
+    def test_free_camera_is_offered_only_where_the_game_has_it(self):
+        from types import SimpleNamespace as N
+        self.assertFalse(android_mods.free_camera_offered(N()))
+        self.assertFalse(android_mods.free_camera_offered(N(app=N(state=N()))))
+        self.assertTrue(android_mods.free_camera_offered(N(app=N(state=N(free_camera=True)))))
+
     def test_saving_keeps_pod_programs_answering(self):
         # A challenge change rewrites the game data for seconds: that runs
         # off the event loop, so other pages keep loading meanwhile.

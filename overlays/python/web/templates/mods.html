@@ -131,6 +131,14 @@
   </div>
   </details>
   {% endfor %}
+  {% if free_camera_offered %}
+  <details class="mods-group" data-group="camera" open>
+  <summary class="bracket-header" data-toc="{{ t("pods.mods.group.camera") }}">{{ t("pods.mods.group.camera") }}<span class="fold" aria-hidden="true"></span></summary>
+  <div class="panel">
+    <label class="choice"><input type="checkbox" name="freeCamera"{% if free_camera %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.free_camera") }}</strong>{{ info(t("pods.mods.mod.free_camera_info")) }}</span></label>
+  </div>
+  </details>
+  {% endif %}
   <div class="actions"><button type="submit">{{ t("common.save") }}</button></div>
 </form>
 {% if story_main %}

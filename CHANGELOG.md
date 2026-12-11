@@ -6,6 +6,8 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Free camera (new):** fly the camera yourself in the story's 3D scenes and the 3D Viewer. Turn it on under Pod Programs > Mods > Camera. A CAM button then sits at the top left of the scene, opposite AUTO: it comes and goes with AUTO, and is lit like AUTO while the camera is flown. Pressing both sticks of a controller together switches it too.
+- **Free camera controls:** touch: drag on the left of the screen to move, on the right to look. Controller: left stick moves, right stick looks, the triggers sink and rise, A is fast, B is Back as usual. The Android and iOS parts were written but could not be built or run on a device before this entry was written.
 - **Web builder:** a Windows build is offered as two downloads, the EXE and its data file, to keep in one folder. Chrome and Edge can also save both into a folder you choose. This starts with reincomp 0.7.0; an older kit still gives one EXE.
 
 ## 1.16.4 (2026-12-10)

@@ -269,7 +269,7 @@ class RealGames(unittest.TestCase):
         sources = [ROOT / "ios/launcher/LunarDisplay.m", ROOT / "ios/launcher/LunarLauncher.m"] + [
             cpp / f"{n}.c" for n in ("flying_mom", "render_pace", "badge_pace", "render_effects", "bunker_button",
                                      "controller_actions", "title_now", "big_hunt_season", "arena_season", "battle_mods",
-                                     "battle_mods_ui", "voice_language")]
+                                     "battle_mods_ui", "voice_language", "free_cam", "free_cam_ui")]
         for source in sources:
             text = re.sub(r"//[^\n]*", "", source.read_text())
             for literal in set(re.findall(r'"([A-Za-z_<>][A-Za-z0-9_<>.`$|]*)"', text)):

@@ -80,6 +80,7 @@
 #include "battle_live.h"
 #include "map_live.h"
 #include "battle_mods.h"
+#include "free_cam.h"
 #include "voice_language.h"
 #include "camera_edge.h"
 #include "menu_fixes.h"
@@ -446,6 +447,17 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         snprintf(voice_marker, sizeof voice_marker, "%.*s/voice_language.asked", dir, battle_mods_path);
         if (voice_language_init(game_symbol, bunker_log, voice_marker, 1))
             __android_log_print(ANDROID_LOG_WARN, "Bunker", "Voice language: the game's IL2CPP API is missing; no voice step for a new player");
+    }
+    // The free camera (free_cam.c): its setting sits beside the saves too. On a phone it is flown by touch as
+    // well as by a controller.
+    if (battle_mods_path[0]) {
+        char free_cam_path[1024];
+        const char *slash = strrchr(battle_mods_path, '/');
+        int dir = slash ? (int)(slash - battle_mods_path) : 0;
+        snprintf(free_cam_path, sizeof free_cam_path, "%.*s/free_cam.conf", dir, battle_mods_path);
+        free_cam_touch(1);
+        if (free_cam_init(game_symbol, bunker_log, free_cam_path, 1))
+            __android_log_print(ANDROID_LOG_WARN, "Bunker", "Free camera: the game's IL2CPP API is missing; no free camera");
     }
     if (battle_live_init(game_symbol, bunker_log))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle live: the game's IL2CPP API is missing; no live battle values for the second screen");

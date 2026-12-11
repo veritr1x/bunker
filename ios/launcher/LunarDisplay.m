@@ -63,6 +63,7 @@
 #include "title_now.h"
 #include "roulette_ads.h"
 #include "battle_mods.h"
+#include "free_cam.h"
 #include "voice_language.h"
 #include "game_region.h"  // bunker_game_japanese, set below (GameIsJapanese)
 
@@ -537,6 +538,12 @@ void LTDisplayStart(NSString *toolsRoot) {
         NSLog(@"[LunarTear] Battle mods: the game's IL2CPP API is missing; no battle mods");
     else if (battle_mods_ui_init(IL2CPPSymbol, BattleModsLog))
         NSLog(@"[LunarTear] Battle mods: the game's IL2CPP API is missing; no MODS button");
+    // The free camera (free_cam.c): its setting sits beside the saves too. On a phone it is flown by touch as
+    // well as by a controller.
+    NSString *freeCamera = [documents stringByAppendingPathComponent:@"saves/free_cam.conf"];
+    free_cam_touch(1);
+    if (free_cam_init(IL2CPPSymbol, GameLog, freeCamera.fileSystemRepresentation, 1))
+        NSLog(@"[LunarTear] Free camera: the game's IL2CPP API is missing; no free camera");
     // A new player of the Global game chooses the voice before the name (voice_language.c); asked once per
     // device. The Japanese game is left alone, as on Android.
     NSString *voiceMarker = [documents stringByAppendingPathComponent:@"saves/voice_language.asked"];

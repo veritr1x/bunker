@@ -3,6 +3,7 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #include "controller_actions.h"
+#include "free_cam.h"
 #include <math.h>
 
 UIWindow *LTPadWindow(void);
@@ -211,6 +212,10 @@ static NSString *gSettingsPath;
     NSUInteger pressed = mask & ~_mask, released = _mask & ~mask;
     _mask = mask;
     if (pressed & 8) { [self cancel]; LTPadToggle(); return; }
+    // Both sticks pressed together switch the free camera (free_cam.c), where Pod Programs > Mods allows it.
+    if ((mask & 384) == 384 && (pressed & 384)) { [self cancel]; free_cam_request_toggle(); return; }
+    // While it is flown the controller is the camera's (-frame: hands it the sticks). B stays Back.
+    if (free_cam_active() && !(pressed & 2)) return;
     UIView *root = window.rootViewController.view;
     UIView *hit = [window hitTest:_point withEvent:nil];
     BOOL game = [root.layer isKindOfClass:CAMetalLayer.class] && (hit == root || [hit isDescendantOfView:root]) &&
@@ -265,6 +270,14 @@ static NSString *gSettingsPath;
     [self settings:now];
     bunker_pad_state(&_state);
     GCExtendedGamepad *p = _controller.extendedGamepad;
+    if (free_cam_active()) {
+        // The left stick moves, the right stick looks, the triggers sink and rise, A is fast. Axis counts downward.
+        CGPoint move = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
+        CGPoint look = Axis(p.rightThumbstick, MIN(.9, .265 * _settings.dead_zone));
+        const float left[2] = {(float)move.x, (float)-move.y}, right[2] = {(float)look.x, (float)-look.y};
+        free_cam_pad(left, right, p.leftTrigger.value, p.rightTrigger.value, p.buttonA.isPressed, (float)dt);
+        return;
+    }
     UIView *root = window.rootViewController.view, *hit = [window hitTest:_point withEvent:nil];
     BOOL game = [root.layer isKindOfClass:CAMetalLayer.class] && !window.rootViewController.presentedViewController && !Ancestor(hit, WKWebView.class);
     BOOL battle = game && _state.screen == PAD_SCREEN_BATTLE;

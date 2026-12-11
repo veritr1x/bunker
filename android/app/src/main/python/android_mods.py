@@ -122,6 +122,37 @@ def mods_path():
     return config.GAME_DB_PATH.parent / "mods.json"
 
 
+def free_camera_path():
+    return config.GAME_DB_PATH.parent / "free_cam.conf"
+
+
+def read_free_camera(path=None):
+    """Whether the free camera is allowed (free_cam.conf beside the saves, which the game reads: free_cam.c)."""
+    try:
+        lines = (path or free_camera_path()).read_text().splitlines()
+    except OSError:
+        return False
+    values = dict((part.strip() for part in line.split("=", 1)) for line in lines if "=" in line)
+    return values.get("enabled") == "on"
+
+
+def write_free_camera(allowed, path=None):
+    """Saves the choice; the game takes it within a second, with no restart. Off removes the file."""
+    path = path or free_camera_path()
+    if not allowed:
+        path.unlink(missing_ok=True)
+        return
+    pending = path.with_name(path.name + ".tmp")
+    pending.write_text("enabled=on\n")
+    os.replace(pending, path)
+
+
+def free_camera_offered(request):
+    """Whether this game can fly its camera: the player that runs these pages says so (app.state.free_camera)."""
+    state = getattr(getattr(request, "app", None), "state", None)
+    return bool(getattr(state, "free_camera", False))
+
+
 def validate(settings):
     if set(settings) - set(KEYS):
         raise ValueError(bunker_text.t("pods.mods.error_unknown_mod"))
@@ -219,6 +250,7 @@ def view(request: Request, message: str = "", error: str = ""):
     return templates.TemplateResponse(request, "mods.html", {**bonus_view(settings, android_patcher.new_day_today()),
         **story_view(settings),
         "active": "mods", "settings": settings, "groups": GROUPS,
+        "free_camera_offered": free_camera_offered(request), "free_camera": read_free_camera(),
         "presets": PRESETS, "current": preset_of(settings), "max_multiplier": MAX_MULTIPLIER, "hard_enemies": HARD_ENEMIES, "source": COMFORT_MOD,
         "message": message, "error": error})
 
@@ -276,6 +308,8 @@ async def save(request: Request):
     form = await request.form()
     had_story = bool(read_settings()["storyCharacters"])
     try:
+        if free_camera_offered(request):
+            write_free_camera(form.get("freeCamera") == "on")
         # Off the event loop: a challenge change rewrites the game data for seconds.
         reapplied = await run_in_threadpool(save_settings, {k: form_value(k, form.get(k), form) for k in KEYS})
     except Exception as exc:

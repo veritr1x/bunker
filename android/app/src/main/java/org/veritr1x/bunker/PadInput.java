@@ -55,6 +55,18 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     private static native float walkRadius(float dpi);
     private static native void walkLimit(float ox, float oy, float[] point, float radius);
     private static native boolean trigger(int[] armed, int slot, float value);
+    // The free camera (free_cam.c): both sticks pressed together switch it where Pod Programs > Mods allows it.
+    // While it is flown the controller is the camera's: the left stick moves, the right stick looks, the
+    // triggers sink and rise, A is fast. B and the Bunker's button stay what they are.
+    private static native void freeCamToggle();
+    private static native boolean freeCamActive();
+    private static native void freeCamPad(float lx, float ly, float rx, float ry, float lt, float rt, boolean fast, float seconds);
+    private boolean thumbLeft, thumbRight, flyFast;
+    private float leftTrigger, rightTrigger;
+    private boolean flying() {
+        if (!game) return false;
+        try { return freeCamActive(); } catch (UnsatisfiedLinkError unavailable) { return false; }
+    }
 
     PadInput(Activity activity, Window window, Window.Callback target, boolean game, Runnable toggle, Runnable back) {
         this.target = target;
@@ -161,6 +173,21 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
             if (first && !overGamePage()) command(BTN_MENU);
             return true;
         }
+        if (key == KeyEvent.KEYCODE_BUTTON_THUMBL) thumbLeft = down;
+        if (key == KeyEvent.KEYCODE_BUTTON_THUMBR) thumbRight = down;
+        if (game && first && thumbLeft && thumbRight &&
+            (key == KeyEvent.KEYCODE_BUTTON_THUMBL || key == KeyEvent.KEYCODE_BUTTON_THUMBR)) {
+            device = e.getDeviceId();
+            try { freeCamToggle(); } catch (UnsatisfiedLinkError unavailable) { /* no free camera without the game library */ }
+            schedule();
+            return true;
+        }
+        if (flying() && key != KeyEvent.KEYCODE_BUTTON_B) {
+            if (key == KeyEvent.KEYCODE_BUTTON_A) flyFast = down;
+            device = e.getDeviceId();
+            schedule();
+            return true;
+        }
         int direct = key == KeyEvent.KEYCODE_BUTTON_X ? BTN_X : key == KeyEvent.KEYCODE_BUTTON_L1 ? BTN_LB
             : key == KeyEvent.KEYCODE_BUTTON_R1 ? BTN_RB : key == KeyEvent.KEYCODE_BUTTON_THUMBL ? BTN_L3
             : key == KeyEvent.KEYCODE_BUTTON_THUMBR ? BTN_R3 : 0;
@@ -224,8 +251,10 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
             // Controllers report a trigger on one of two axes each.
             float lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
             float rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
-            if (trigger(triggers, 0, lt) && !overGamePage()) command(BTN_LT);
-            if (trigger(triggers, 1, rt) && !overGamePage()) command(BTN_RT);
+            leftTrigger = lt; rightTrigger = rt;
+            boolean flown = flying();
+            if (trigger(triggers, 0, lt) && !flown && !overGamePage()) command(BTN_LT);
+            if (trigger(triggers, 1, rt) && !flown && !overGamePage()) command(BTN_RT);
         } catch (UnsatisfiedLinkError unavailable) { /* no direct buttons without the game library */ }
         schedule();
         return true;
@@ -294,6 +323,18 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     }
     @Override public void doFrame(long time) {
         scheduled = false;
+        if (focused && flying()) {
+            // The controller flies the camera: no ring, no walking finger. Android's sticks count downward.
+            cancelTouches();
+            float seconds = lastFrame == 0 ? 1f/60 : Math.min(.05f, (time - lastFrame) * 1e-9f);
+            lastFrame = time;
+            try { freeCamPad(lx, -ly, rx, -ry, leftTrigger, rightTrigger, flyFast, seconds); } catch (UnsatisfiedLinkError unavailable) { return; }
+            // Once more with everything at rest, so the camera stops; then only when the controller moves again.
+            if (lx != 0 || ly != 0 || rx != 0 || ry != 0 || leftTrigger > 0 || rightTrigger > 0 || flyFast) schedule();
+            else lastFrame = 0;
+            return;
+        }
+        flyFast = false;
         if (game && device >= 0 && !glancing) { glancing = true; root.postDelayed(glance, 500); }
         if (!focused || finger || !bounds()) { lastFrame = 0; return; }
         float dt = lastFrame == 0 ? 1f/60 : Math.min(.05f, (time - lastFrame) * 1e-9f);

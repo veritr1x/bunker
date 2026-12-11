@@ -514,6 +514,8 @@ def start(data_root, asset_root, tools_root, reporter):
     _base_url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     _token = secrets.token_urlsafe(32)
     app = create_app(_token, _base_url)
+    # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
+    app.state.free_camera = True
     _server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
     _thread = threading.Thread(target=lambda: _server.run(sockets=[sock]), name="lunar-tools", daemon=True)
     _thread.start()
