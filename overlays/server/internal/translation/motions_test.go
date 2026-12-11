@@ -215,7 +215,7 @@ func motionRoots(t *testing.T) roots {
 
 func startMotions(t *testing.T, r roots, wants ...Motion) *Translator {
 	tr := New(r.asset, r.data, "android")
-	tr.UseMotions(wants)
+	tr.UseMotions(wants, nil)
 	tr.Start()
 	tr.wait()
 	return tr

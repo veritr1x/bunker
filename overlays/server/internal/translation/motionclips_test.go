@@ -156,7 +156,7 @@ func TestRealMotionsAtTheModelsSize(t *testing.T) {
 	}
 	dir := t.TempDir()
 	want := []Motion{{Family: "ch001", Donor: "ch004", Model: "ch001003", DonorModel: "ch004001"}}
-	m, err := buildMotions(assets, filepath.Join(assets, "list.bin"), "md5", dir, want)
+	m, err := buildMotions(assets, filepath.Join(assets, "list.bin"), "md5", dir, want, nil)
 	if err != nil || m == nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestRealMotionsAtTheModelsSize(t *testing.T) {
 		t.Fatalf("%d scenes", scenes)
 	}
 	// The same again is the same build, from the files on disk.
-	again, err := buildMotions(assets, filepath.Join(assets, "list.bin"), "md5", dir, want)
+	again, err := buildMotions(assets, filepath.Join(assets, "list.bin"), "md5", dir, want, nil)
 	if err != nil || again.ID != m.ID {
 		t.Fatalf("%v, id %s then %s", err, m.ID, again.ID)
 	}
@@ -242,7 +242,7 @@ func TestRealWalkLikeHinaInTheGirlsScenes(t *testing.T) {
 	m, err := buildMotions(assets, filepath.Join(assets, "list.bin"), "md5", t.TempDir(), []Motion{
 		{Family: "ch001", Donor: "ch020", Model: "ch001003", DonorModel: "ch020001", NoScenes: true},
 		{Family: "ch001", Donor: "ch004", Model: "ch001003", DonorModel: "ch004001", NoController: true},
-	})
+	}, nil)
 	if err != nil || m == nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestRealGuestInHinasPlace(t *testing.T) {
 	m, err := buildMotions(assets, filepath.Join(assets, "list.bin"), "md5", t.TempDir(), []Motion{
 		{Family: "ch003", Donor: "ch020", Model: "ch003001", DonorModel: "ch020001", NoScenes: true},
 		{Family: "ch003", Donor: "ch020", Model: "ch003001", DonorModel: "ch020001", NoController: true},
-	})
+	}, nil)
 	if err != nil || m == nil {
 		t.Fatal(err)
 	}

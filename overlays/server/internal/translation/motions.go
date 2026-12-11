@@ -422,6 +422,8 @@ func donorClipPrefix(donor string) string {
 // buildMotions builds what wants asks for into dir and returns it; nil when
 // nothing is needed. A build already on disk is used as it is.
 //
+//   - The tower's scripts are served without the run-variation switches of
+//     still, the replaced walkers' actor objects (runswitches.go).
 //   - A family without field motions gets its first donor's controller.
 //   - Where the model's hips rest at another height than the donor's, the
 //     donor's clips are copied at the model's size (motionclips.go), and every
@@ -435,12 +437,24 @@ func donorClipPrefix(donor string) string {
 // turned back on, a choice changed back) the game downloads nothing and loads
 // its cached copy. With the file gone it waited for it forever, at "Loading…
 // 25%" (2026-12-01).
-func buildMotions(assets, listPath, listMD5, dir string, wants []Motion) (*Motions, error) {
+func buildMotions(assets, listPath, listMD5, dir string, wants []Motion, still []int32) (*Motions, error) {
 	pairs := motionPairs(wants)
-	if len(pairs) == 0 {
+	if len(pairs) == 0 && len(still) == 0 {
 		return nil, nil
 	}
 	key := motionVersion + ":" + listMD5
+	walkers := map[int32]bool{}
+	for _, actor := range still {
+		walkers[actor] = true
+	}
+	if len(walkers) > 0 {
+		ids := make([]int, 0, len(walkers))
+		for actor := range walkers {
+			ids = append(ids, int(actor))
+		}
+		sort.Ints(ids)
+		key += fmt.Sprintf(":still=%v", ids)
+	}
 	paths := map[string]bool{}
 	ratios := map[[2]string]float64{}
 	helpers := map[string]map[uint32]bool{}
@@ -664,6 +678,48 @@ func buildMotions(assets, listPath, listMD5, dir string, wants []Motion) (*Motio
 			scenes++
 		}
 		log.Printf("[Motions] %d clips at the models' own size, in %d scenes", len(m.Added), scenes)
+	}
+	if len(walkers) > 0 { // the tower's scripts, without the replaced walkers' run-variation switches (runswitches.go)
+		maps := map[string]bool{}
+		for _, path := range runSwitchMaps {
+			maps[path] = true
+		}
+		scripts, _, err := listedMotions(list, maps)
+		if err != nil {
+			return nil, err
+		}
+		served := 0
+		for _, path := range runSwitchMaps {
+			script, ok := scripts[path]
+			if !ok {
+				continue
+			}
+			source, deps := bannerBundlePath(assets, path), script.deps
+			if e, built := m.Entries[script.objectID]; built { // already served with clips at the model's size
+				source, deps = file(e), m.Deps[script.objectID]
+			}
+			raw, err := os.ReadFile(source)
+			if err != nil {
+				log.Printf("[Motions] %s: %v (its run switches stay)", path, err)
+				continue
+			}
+			out, crc, n, err := withoutRunSwitches(raw, path, walkers)
+			if err != nil {
+				log.Printf("[Motions] %s: %v (its run switches stay)", path, err)
+				continue
+			}
+			if n == 0 {
+				continue
+			}
+			e := entryOf(script.objectID, path, out, crc)
+			if err := save(e, out); err != nil {
+				return nil, err
+			}
+			m.Entries[e.ObjectID], m.Deps[e.ObjectID] = e, deps
+			fmt.Fprintf(built, "%s:%s:%v;", e.ObjectID, e.MD5, deps)
+			served++
+		}
+		log.Printf("[Motions] %d tower scripts without the run switches of %d replaced walkers", served, len(walkers))
 	}
 	if len(m.Entries) == 0 {
 		return nil, nil

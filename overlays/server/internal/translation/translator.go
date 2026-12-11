@@ -23,6 +23,7 @@ type Translator struct {
 	assetsRevision, listPath                   string
 	bannersDir, motionsDir                     string
 	wantMotions                                []Motion                          // the Story characters mod's (motions.go)
+	wantStill                                  []int32                           // its replaced walkers' actor objects (runswitches.go)
 	packFile                                   func(name string) ([]byte, error) // a file of the notice pack
 	rebuild                                    Rebuilder
 	build                                      buildFunc
@@ -105,7 +106,7 @@ func (t *Translator) Start() {
 	} else {
 		t.banners = b
 	}
-	if m, err := buildMotions(t.assetsRevision, t.listPath, t.listMD5, t.motionsDir, t.wantMotions); err != nil {
+	if m, err := buildMotions(t.assetsRevision, t.listPath, t.listMD5, t.motionsDir, t.wantMotions, t.wantStill); err != nil {
 		log.Printf("[Motions] off: %v", err)
 	} else if m != nil {
 		t.motions = m
@@ -190,8 +191,11 @@ func (t *Translator) loadPack() (*Pack, error) {
 	return LoadPack(t.packPath)
 }
 
-// UseMotions asks for the field motions the Story characters mod needs (before Start).
-func (t *Translator) UseMotions(wants []Motion) { t.wantMotions = wants }
+// UseMotions asks for the field motions the Story characters mod needs, and for the tower's scripts
+// without the run-variation switches of still, the replaced walkers' actor objects (before Start).
+func (t *Translator) UseMotions(wants []Motion, still []int32) {
+	t.wantMotions, t.wantStill = wants, still
+}
 
 // storedState is the fingerprint of the list last served: the build, then a
 // mark for each of the banners and the motions it had.

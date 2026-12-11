@@ -21,6 +21,12 @@ the server builds all of these from the same setting
 (internal/translation/motions.go, motionclips.go), and the stand-in's
 gestures are named by the copies' names here.
 
+Hina and Yuzuki run the second season's tower with run variations, a part the
+game gives no other model, and the tower's scripts switch it for their actor
+objects without asking whether it is there. With someone else in their place
+the server serves those scripts without the switches
+(internal/translation/runswitches.go): a scene whose switch failed never ended.
+
 Mama, Papa and Carrier are no costumes: they are named by their actor, as a
 negative number (SIDE), both as someone to replace and as someone to play.
 Their bodies are nothing like a person's, so no clip of one fits the other:

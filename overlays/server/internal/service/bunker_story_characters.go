@@ -4,6 +4,7 @@ package service
 
 import (
 	"log"
+	"slices"
 	"strings"
 
 	"lunar-tear/server/internal/masterdata"
@@ -16,22 +17,43 @@ import (
 // (translation/motions.go builds them): a walk for each chosen costume's model
 // family that has none, and the replaced protagonist's scene motions at the
 // model's size.
-func StoryMotions() []translation.Motion {
+//
+// still are the actor objects of the replaced tower walkers, whose run-variation
+// switches the tower's scripts are served without (translation/runswitches.go).
+func StoryMotions() (motions []translation.Motion, still []int32) {
 	pairs := mods.Get().StoryCharacters.Pairs()
 	if len(pairs) == 0 {
-		return nil
+		return nil, nil
 	}
+	still = replacedWalkers(pairs)
 	costumes, err := utils.ReadTable[masterdata.EntityMCostume]("m_costume")
 	if err != nil {
 		log.Printf("[Motions] off: %v", err)
-		return nil
+		return nil, still
 	}
 	actors, err := utils.ReadTable[masterdata.EntityMActor]("m_actor")
 	if err != nil {
 		log.Printf("[Motions] off: %v", err)
-		return nil
+		return nil, still
 	}
-	return storyMotions(pairs, costumes, actors)
+	return storyMotions(pairs, costumes, actors), still
+}
+
+// towerWalkers are Hina and Yuzuki, by their own costumes, and the actor
+// object each walks the second season's tower as: the only models the game
+// gives run variations, which the tower's scripts switch by that object.
+var towerWalkers = map[int32]int32{10113: 19008, 10114: 19007}
+
+// replacedWalkers are the actor objects of the tower walkers pairs replace, sorted.
+func replacedWalkers(pairs [][2]int32) []int32 {
+	var out []int32
+	for _, p := range pairs {
+		if object, ok := towerWalkers[p[0]]; ok && !slices.Contains(out, object) {
+			out = append(out, object)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func storyMotions(pairs [][2]int32, costumes []masterdata.EntityMCostume, actors []masterdata.EntityMActor) []translation.Motion {

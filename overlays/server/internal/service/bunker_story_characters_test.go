@@ -54,3 +54,17 @@ func TestStoryMotionsMama(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// Hina and Yuzuki replaced, in any way: the tower's scripts lose the run switches of their actor objects.
+// Anyone else replaced: none.
+func TestReplacedWalkers(t *testing.T) {
+	if got := replacedWalkers([][2]int32{{10114, 25005}, {10105, 25005}, {10113, 45003}, {10114, 45003}}); !reflect.DeepEqual(got, []int32{19007, 19008}) {
+		t.Fatalf("%v", got)
+	}
+	if got := replacedWalkers([][2]int32{{10114, 45003}}); !reflect.DeepEqual(got, []int32{19007}) { // Yuzuki as his own other costume
+		t.Fatalf("%v", got)
+	}
+	if got := replacedWalkers([][2]int32{{10105, 25005}, {-4001001, 24003}}); got != nil {
+		t.Fatalf("%v", got)
+	}
+}
