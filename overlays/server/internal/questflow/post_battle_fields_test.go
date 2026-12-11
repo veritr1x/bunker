@@ -14,13 +14,17 @@ func TestFinishBeforePostBattleFieldScenes(t *testing.T) {
 		kind     model.QuestResultType
 		progress int32
 		want     int32
+		last     bool // the quest is its chapter's last
 	}{
-		{"half result followed by field scenes", model.QuestResultTypeHalfResult, result, result},
-		{"full result followed by field scenes", model.QuestResultTypeFullResult, result, result},
-		{"ordinary finish", model.QuestResultTypeFullResult, ending, ending},
-		{"non-result progress", model.QuestResultTypeNone, result, ending},
-		{"missing progress", model.QuestResultTypeFullResult, 0, ending},
-		{"another quest's result", model.QuestResultTypeFullResult, 99, ending},
+		{"half result followed by field scenes", model.QuestResultTypeHalfResult, result, result, false},
+		{"full result followed by field scenes", model.QuestResultTypeFullResult, result, result, false},
+		{"ordinary finish", model.QuestResultTypeFullResult, ending, ending, false},
+		{"non-result progress", model.QuestResultTypeNone, result, ending, false},
+		{"missing progress", model.QuestResultTypeFullResult, 0, ending, false},
+		{"another quest's result", model.QuestResultTypeFullResult, 99, ending, false},
+		// Quest 61 (scene 211, then 261): the game enters no scene after this result.
+		{"full result of a chapter's last quest", model.QuestResultTypeFullResult, result, ending, true},
+		{"half result of a chapter's last quest", model.QuestResultTypeHalfResult, result, result, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := testHandler()
@@ -33,6 +37,9 @@ func TestFinishBeforePostBattleFieldScenes(t *testing.T) {
 				ending: {QuestId: testQuest, QuestSceneId: ending, SortOrder: 4},
 				99:     {QuestId: testQuest + 1, QuestSceneId: 99, QuestResultType: int32(tc.kind)},
 			}
+			if tc.last {
+				h.ChapterLastSceneByQuestId = map[int32]int32{testQuest: ending}
+			}
 			user := testUser()
 			user.MainQuest.CurrentQuestSceneId = first
 			user.MainQuest.HeadQuestSceneId = first
@@ -41,8 +48,8 @@ func TestFinishBeforePostBattleFieldScenes(t *testing.T) {
 			if got := user.Quests[testQuest].ClearCount; got != 1 {
 				t.Fatalf("clear count = %d, want 1", got)
 			}
-			if m := user.MainQuest; m.CurrentQuestSceneId != tc.want || m.HeadQuestSceneId != tc.want {
-				t.Fatalf("field current/head after victory = %d/%d, want %d", m.CurrentQuestSceneId, m.HeadQuestSceneId, tc.want)
+			if m := user.MainQuest; m.CurrentQuestSceneId != tc.want || m.HeadQuestSceneId != tc.want || m.IsReachedLastQuestScene != (tc.want == ending) {
+				t.Fatalf("field current/head after victory = %d/%d (last scene reached %v), want %d", m.CurrentQuestSceneId, m.HeadQuestSceneId, m.IsReachedLastQuestScene, tc.want)
 			}
 			if tc.want == result {
 				for _, next := range []int32{bridge, ending} {

@@ -215,7 +215,7 @@ diff --git a/server/internal/questflow/quest.go b/server/internal/questflow/ques
  
  		// A replay-flow finish must NOT move the MainFlow scene pointer: the
  		// finished quest is a replay-variant (30000+) with no chapter, so a
-@@ -293,8 +322,16 @@
+@@ -293,8 +322,23 @@
  		// CalculatorWorldMap.GetCurrentSeasonId resolve chapter 0 and NRE. The
  		// replay's own position is tracked in ReplayFlowCurrentQuestSceneId.
  		if isMainQuestPlayable(quest) && !wasMenuReplay && !wasReplay {
@@ -226,15 +226,22 @@ diff --git a/server/internal/questflow/quest.go b/server/internal/questflow/ques
 +			// Subsequent fields advance the checkpoint as the player enters them.
 +			if scene, ok := h.SceneById[user.MainQuest.ProgressQuestSceneId]; ok && scene.QuestId == questId {
 +				switch model.QuestResultType(scene.QuestResultType) {
-+				case model.QuestResultTypeHalfResult, model.QuestResultTypeFullResult:
++				case model.QuestResultTypeHalfResult:
 +					finishSceneId = scene.QuestSceneId
++				case model.QuestResultTypeFullResult:
++					// After the full result of a chapter's last quest the game leaves
++					// the quest without entering the scene behind it (quest 61: 211,
++					// then 261), so that finish goes to the end of the quest.
++					if last, ok := h.ChapterLastSceneByQuestId[questId]; !ok || h.SceneById[last].QuestId != questId {
++						finishSceneId = scene.QuestSceneId
++					}
 +				}
 +			}
 +			h.advanceMainFlowScene(user, questId, finishSceneId)
  		}
  	}
  
-@@ -335,6 +372,7 @@
+@@ -335,6 +379,7 @@
  			ctx.CurrentQuestSceneId, ctx.HeadQuestSceneId, ctx.PortalCageInProgress, ctx.CurrentQuestFlowType)
  	}
  
@@ -242,7 +249,7 @@ diff --git a/server/internal/questflow/quest.go b/server/internal/questflow/ques
  	return outcome
  }
  
-@@ -367,7 +405,7 @@
+@@ -367,7 +412,7 @@
  	var allDrops []RewardGrant
  	for range skipCount {
  		drops := h.computeDropRewards(user, questDef, target, nowMillis)

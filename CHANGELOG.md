@@ -4,6 +4,10 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+- **Main story:** the end of chapter 7 leads on again. After the last quest's closing movie and its result screen the game showed a white screen, and every later start replayed the movie and ended white again. Finishing that quest now moves the story to its end, so the scene after it plays and the next chapter begins. A save already stuck there shows the white screen once more after the result; start the game again and it continues.
+
 ## 1.17.2 (2026-12-11)
 
 With Hina or Yuzuki replaced by a story character, the tower's scenes of the second season lead on again.
