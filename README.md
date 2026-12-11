@@ -38,13 +38,14 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     own Gift Box as "From Bunker, with love." and is claimed there like any other gift, with the
     game still running.
 
-  - **Mods**: optional changes to how the game plays, all off by default, in five groups.
+  - **Mods**: optional changes to how the game plays, all off by default, in six groups.
     Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to
     ×10. Items & shops: stamina items and premium tickets that arrive as gold and gems, unlimited
     restocking shop items, Lost Items that give gems. Summons: no duplicate ★4, summon medals
     traded for gems. World: friends from the story, and story characters, which lets you walk
     the main story and the Cage as any costume in place of a protagonist. Challenges: hard
-    enemies, weakness only and slow skills, for a reward bonus up to ×10. "Comfort" turns on the Comfort Mod's set and
+    enemies, weakness only and slow skills, for a reward bonus up to ×10. Camera: the free
+    camera, below. "Comfort" turns on the Comfort Mod's set and
     "Everything" every mod but the challenges. Most of the Comfort set comes from the
     [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
 
@@ -61,6 +62,14 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     off. It is off at first; without an Arena battle to open the dialog in, add the line
     `story=on` to `battle_mods.conf` beside the saves. A fight the story means you to lose
     may not play out as written with the mods on.
+  - **Free camera** (in the game; turn it on under Mods › Camera): fly the camera yourself in
+    the story's 3D scenes and the 3D Viewer. A **CAM** button then sits at the top left of the
+    scene, opposite AUTO; it comes and goes with AUTO and is lit while the camera is flown.
+    Touch: drag on the left of the screen to move, on the right to look. Controller: press
+    both sticks together to switch it, then the left stick moves, the right stick looks, the
+    triggers sink and rise, and A is fast. The character stays where it is while you fly, and
+    the game's own camera returns when you switch it off. New on Android and iOS and not yet
+    tried on a device; reincomp's Windows and Linux players have it too (F6).
 
   - **Deck Builder**: decks for the Arena and for Subjugation, from what you own or with
     everything maxed. Each deck shows its characters and gear, why each piece was picked, the
@@ -109,7 +118,10 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
   or Off. Tested on an emulator only; see [validation](docs/VALIDATION.md).
 
 - **Optional Server Mode**: Optionally, run bunker server and play from Android, iPhone,
-  iPad and reincomp's Windows and Linux players. For one player on a network you trust.
+  iPad and reincomp's Windows and Linux players. Each launcher has a Server setting for the
+  computer's name or IP address. A device that names a server needs no game files of its own:
+  the save, Pod Programs, the Archive, and the Display and Controller settings come from the
+  server. For one player, with no password and no encryption, on a network you trust.
   See [one server](docs/REMOTE.md).
 
 - **Arena**: battles against computer players on a ladder of 5,000, with decks
@@ -143,7 +155,9 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
 Pair an Xbox or PlayStation controller in the device’s Bluetooth settings, or connect it over USB.
 Buttons act directly on the screen the game shows. Pod Programs → Controller shows this table on the
 device and holds the settings: cursor speed, stick dead zone, the battle and menu buttons, walking,
-the DualSense touchpad and the cursor ring’s fade.
+the DualSense touchpad and the cursor ring’s fade. With the free camera turned on (Mods › Camera),
+pressing both sticks together flies the camera: the sticks move and look, the triggers sink and rise,
+A is fast and B is still Back. Press both sticks again to switch it off.
 
 | Button (Xbox / PlayStation) | Field | Battle | Menus |
 | --- | --- | --- | --- |
@@ -201,6 +215,9 @@ Limitations:
   different key, you must uninstall the app first, and that deletes its data.
 - **The iOS IPA is unsigned.** Install it with Sideloadly or AltStore, or sign it with your own
   certificate. Keep the same bundle ID for updates.
+- **A Windows build is two downloads**, the EXE and its data file. Keep them in one folder.
+  Windows and Linux builds are [reincomp](https://github.com/veritr1x/reincomp)'s
+  players and appear once its release for this Bunker version is published.
 - **Use a desktop browser** with about 2 GB of free memory. Phones may run out of memory.
 - **The Android web build has no in-game Facebook account link**, because that patch needs a
   decompiler. Offline play, Pod Programs, the Archive and save backup and import all work. The
@@ -534,7 +551,7 @@ Full pins: [upstream.lock.json](upstream.lock.json). Credits: [third-party notes
 
 ## Translating
 
-The game and Bunker can be played in languages the game never had: its menus, items, missions and story, Mama's lines, and Bunker's own screens. Translations are plain text files in [`translations/`](translations/), sent as pull requests and checked automatically. No coding needed: see [Contributing a translation](CONTRIBUTING.md). Players load a language in Pod Programs › Language.
+The game and Bunker can be played in languages the game never had: its menus, items, missions and story, Mama's lines, and Bunker's own screens. Translations are plain text files in [`translations/`](translations/), sent as pull requests and checked automatically. No coding needed: see [Contributing a translation](CONTRIBUTING.md). Players load a language in Pod Programs › Language. Italiano ships with Bunker, by TedMosly.
 
 ## Status
 
