@@ -7,6 +7,11 @@ static int back, skip, taps;
 UIWindow *LTPadWindow(void) { return window; }
 void LTPadBack(void) { back++; }
 void LTPadToggle(void) {}
+// The free camera (free_cam.c) is not flown in this test: the controller acts on the game as before.
+static int freeCamToggles;
+void free_cam_request_toggle(void) { freeCamToggles++; }
+int free_cam_active(void) { return 0; }
+void free_cam_pad(const float left[2], const float right[2], float sink, float rise, int fast, float seconds) {}
 static int presses[PAD_BTN_COUNT], walkCalls, walkHeld;
 static PadState gameState;
 void bunker_pad_request(int button) {
