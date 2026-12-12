@@ -242,7 +242,7 @@ func TestTexturesWithMotionsAndBanners(t *testing.T) {
 	tr.rebuild = translateUI
 	tr.Start()
 	tr.wait()
-	tr.banners = &Banners{ID: "bannersid"}  // stand-ins: the real ones need the notice pack and game bundles
+	tr.banners = &Banners{ID: "bannersid"} // stand-ins: the real ones need the notice pack and game bundles
 	tr.motions = &Motions{ID: "motionsid"}
 	h := tr.Wrap(next(r))
 	_, entries := listOf(t, get(t, h, listURL))

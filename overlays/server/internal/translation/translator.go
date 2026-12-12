@@ -28,7 +28,7 @@ type Translator struct {
 	rebuild                                    Rebuilder
 	build                                      buildFunc
 	forget                                     func(bundles map[string]string) // the game's cache, before copies are deleted (UseCache)
-	retryDelays                                []time.Duration // waits before each retry of a failed build
+	retryDelays                                []time.Duration                 // waits before each retry of a failed build
 
 	mu       sync.Mutex
 	ready    bool   // list.bin was read

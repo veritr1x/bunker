@@ -112,14 +112,14 @@ func TestParseTexturePackRefuses(t *testing.T) {
 		"object id with dots": {func(m map[string]any) {
 			m["bundles"] = map[string]any{"../x": map[string]any{"path": "p", "size": 1, "crc": 1, "md5": strings.Repeat("0", 32)}}
 		}, "bad_index"},
-		"md5 not hex":      {func(m map[string]any) { bundleOf(m)["md5"] = strings.Repeat("z", 32) }, "bad_index"},
-		"md5 upper case":   {func(m map[string]any) { bundleOf(m)["md5"] = strings.Repeat("A", 32) }, "bad_index"},
-		"size zero":        {func(m map[string]any) { bundleOf(m)["size"] = 0 }, "bad_index"},
-		"no path":          {func(m map[string]any) { bundleOf(m)["path"] = "" }, "bad_index"},
-		"list md5 short":   {func(m map[string]any) { m["list_md5"] = "abc" }, "bad_index"},
-		"name too long":    {func(m map[string]any) { m["name"] = strings.Repeat("n", 81) }, "bad_index"},
-		"version too long": {func(m map[string]any) { m["version"] = strings.Repeat("1", 41) }, "bad_index"},
-		"about too long":   {func(m map[string]any) { m["about"] = strings.Repeat("a", 401) }, "bad_index"},
+		"md5 not hex":            {func(m map[string]any) { bundleOf(m)["md5"] = strings.Repeat("z", 32) }, "bad_index"},
+		"md5 upper case":         {func(m map[string]any) { bundleOf(m)["md5"] = strings.Repeat("A", 32) }, "bad_index"},
+		"size zero":              {func(m map[string]any) { bundleOf(m)["size"] = 0 }, "bad_index"},
+		"no path":                {func(m map[string]any) { bundleOf(m)["path"] = "" }, "bad_index"},
+		"list md5 short":         {func(m map[string]any) { m["list_md5"] = "abc" }, "bad_index"},
+		"name too long":          {func(m map[string]any) { m["name"] = strings.Repeat("n", 81) }, "bad_index"},
+		"version too long":       {func(m map[string]any) { m["version"] = strings.Repeat("1", 41) }, "bad_index"},
+		"about too long":         {func(m map[string]any) { m["about"] = strings.Repeat("a", 401) }, "bad_index"},
 		"name with a line break": {func(m map[string]any) { m["name"] = "a\nb" }, "bad_index"},
 	}
 	for name, c := range cases {

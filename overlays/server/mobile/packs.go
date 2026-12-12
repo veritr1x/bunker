@@ -1,0 +1,318 @@
+package mobile
+
+import (
+	"crypto/md5"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+
+	"lunar-tear/server/internal/service"
+	"lunar-tear/server/internal/translation"
+)
+
+// Texture packs, as Pod Programs works with them (Pod Programs › Texture
+// packs). Everything the page does goes through Packs: one JSON request, one
+// JSON answer, the same on a phone (the bridge) and beside bunker-server on a
+// computer (its control endpoint). The packs themselves are read by the
+// server as it starts (internal/translation/textures.go); the page stops the
+// server around a change, as it does around any other.
+//
+// Requests: {"op":"list"}, {"op":"enable","id","on"}, {"op":"remove","id"},
+// and the import's (packs_import.go). Every answer has "ok"; a refusal is
+// {"ok":false,"error":{"code","detail"}}, and the page puts the code in words.
+
+var packsMu sync.Mutex // one request at a time changes the packs' folder
+
+var packIDName = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
+
+type packFault struct {
+	Code   string `json:"code"`
+	Detail string `json:"detail"`
+}
+
+type packRequest struct {
+	Op     string `json:"op"`
+	ID     string `json:"id"`
+	On     bool   `json:"on"`
+	URL    string `json:"url"`
+	Path   string `json:"path"`
+	Delete bool   `json:"delete"`
+}
+
+type packBuild struct {
+	Platform string `json:"platform"`
+	State    string `json:"state"` // "ok", "wrong_game_files", "wrong_platform" (no game files of it here), "broken"
+}
+
+type packInfo struct {
+	ID      string      `json:"id"`
+	Name    string      `json:"name"`
+	Version string      `json:"version"`
+	About   string      `json:"about"`
+	Scale   int         `json:"scale"`
+	Size    uint64      `json:"size"`
+	On      bool        `json:"on"`
+	Builds  []packBuild `json:"builds"`
+}
+
+func packAnswer(v map[string]any) string {
+	v["ok"] = true
+	data, _ := json.Marshal(v)
+	return string(data)
+}
+
+func packRefusal(code, detail string) string {
+	data, _ := json.Marshal(map[string]any{"ok": false, "error": packFault{code, detail}})
+	return string(data)
+}
+
+// Packs answers one texture-pack request from Pod Programs. It works whether
+// or not the server is running.
+func Packs(assetRoot, request string) string {
+	var r packRequest
+	if json.Unmarshal([]byte(request), &r) != nil {
+		return packRefusal("bad_request", "")
+	}
+	root := filepath.Join(assetRoot, translation.TexturePacksDir)
+	switch r.Op {
+	case "list":
+		packsMu.Lock()
+		defer packsMu.Unlock()
+		return packAnswer(map[string]any{"packs": listPacks(assetRoot, root), "memory": physicalMemory(), "import": importState()})
+	case "enable":
+		packsMu.Lock()
+		defer packsMu.Unlock()
+		return enablePack(assetRoot, root, r.ID, r.On)
+	case "remove":
+		packsMu.Lock()
+		defer packsMu.Unlock()
+		return removePack(assetRoot, root, r.ID)
+	}
+	if answer, ok := importRequest(assetRoot, root, r); ok {
+		return answer
+	}
+	return packRefusal("bad_request", r.Op)
+}
+
+// gameLists is this server's game files by platform: a phone's own
+// platform's; on a computer Android's (revisions/0/android, else revisions/0)
+// and iOS's (revisions/0/ios), as the server's translators find them
+// (platforms.go). Each is the path of a list.bin.
+func gameLists(assetRoot string) map[string]string {
+	zero := filepath.Join(assetRoot, "assets", "revisions", "0")
+	lists := map[string]string{}
+	add := func(platform string, trees ...string) {
+		for _, tree := range trees {
+			if hasList(tree) {
+				lists[platform] = filepath.Join(tree, "list.bin")
+				return
+			}
+		}
+	}
+	switch devicePlatform {
+	case 0:
+		add("android", filepath.Join(zero, "android"), zero)
+		add("ios", filepath.Join(zero, "ios"))
+	default:
+		platform := "android"
+		if runtime.GOOS == "ios" {
+			platform = "ios"
+		}
+		add(platform, filepath.Join(zero, platform), zero)
+	}
+	return lists
+}
+
+// packFits tells each installed build's state, reading each platform's list
+// once and only when a pack of that platform is there.
+type packFits struct {
+	lists map[string]string
+	read  map[string]*translation.GameList
+}
+
+func newPackFits(assetRoot string) *packFits {
+	return &packFits{lists: gameLists(assetRoot), read: map[string]*translation.GameList{}}
+}
+
+func (f *packFits) state(p *translation.TexturePack) string {
+	if p.Bundles == nil {
+		return "broken"
+	}
+	path, ok := f.lists[p.Platform]
+	if !ok {
+		return "wrong_platform"
+	}
+	list, ok := f.read[p.Platform]
+	if !ok {
+		list, _ = translation.ReadGameList(path, p.Platform)
+		f.read[p.Platform] = list
+	}
+	if list == nil || p.Fits(list) != nil {
+		return "wrong_game_files"
+	}
+	return "ok"
+}
+
+// listPacks is the packs here: those switched on in their order, then the rest by id.
+func listPacks(assetRoot, root string) []packInfo {
+	fits := newPackFits(assetRoot)
+	byID := map[string]*packInfo{}
+	var ids []string
+	for _, p := range translation.InstalledPacks(root) {
+		info := byID[p.ID]
+		if info == nil {
+			info = &packInfo{ID: p.ID, Name: p.ID}
+			byID[p.ID] = info
+			ids = append(ids, p.ID)
+		}
+		if p.Bundles != nil && info.Scale == 0 { // the first build that reads names the pack
+			info.Name, info.Version, info.About, info.Scale, info.Size = p.Name, p.Version, p.About, p.Scale, p.Size()
+		}
+		info.Builds = append(info.Builds, packBuild{p.Platform, fits.state(p)})
+	}
+	sort.Strings(ids)
+	packs := []packInfo{}
+	for _, id := range translation.ReadEnabled(root) {
+		if info := byID[id]; info != nil && !info.On {
+			info.On = true
+			packs = append(packs, *info)
+		}
+	}
+	for _, id := range ids {
+		if !byID[id].On {
+			packs = append(packs, *byID[id])
+		}
+	}
+	return packs
+}
+
+// buildsOf is the installed builds of one pack.
+func buildsOf(root, id string) []*translation.TexturePack {
+	var builds []*translation.TexturePack
+	if !packIDName.MatchString(id) {
+		return nil
+	}
+	for _, p := range translation.InstalledPacks(root) {
+		if p.ID == id {
+			builds = append(builds, p)
+		}
+	}
+	return builds
+}
+
+func enablePack(assetRoot, root, id string, on bool) string {
+	builds := buildsOf(root, id)
+	if len(builds) == 0 {
+		return packRefusal("unknown_pack", id)
+	}
+	if importingID() == id {
+		return packRefusal("busy", id)
+	}
+	enabled := translation.ReadEnabled(root)
+	was := false
+	var others []string
+	for _, e := range enabled {
+		if e == id {
+			was = true
+		} else {
+			others = append(others, e)
+		}
+	}
+	if on == was {
+		return packAnswer(map[string]any{"changed": false})
+	}
+	if on {
+		fits, fit := newPackFits(assetRoot), false
+		for _, p := range builds {
+			fit = fit || fits.state(p) == "ok"
+		}
+		if !fit {
+			return packRefusal("does_not_fit", id)
+		}
+		others = append(enabled, id)
+	}
+	if err := translation.WriteEnabled(root, others); err != nil {
+		return packRefusal("failed", err.Error())
+	}
+	return packAnswer(map[string]any{"changed": true})
+}
+
+// installedBundles is the files of an installed build, object id to md5, for
+// the game's cache to forget: from its index, or, when that cannot be read,
+// from the files themselves.
+func installedBundles(dir string) map[string]string {
+	bundles := map[string]string{}
+	if data, err := os.ReadFile(filepath.Join(dir, "pack.json")); err == nil {
+		if p, err := translation.ParseTexturePack(data); err == nil {
+			for id, b := range p.Bundles {
+				bundles[id] = b.MD5
+			}
+			return bundles
+		}
+	}
+	files, _ := os.ReadDir(filepath.Join(dir, "bundles"))
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".assetbundle")
+		if !ok {
+			continue
+		}
+		if file, err := os.Open(filepath.Join(dir, "bundles", f.Name())); err == nil {
+			h := md5.New()
+			if _, err := io.Copy(h, file); err == nil {
+				bundles[id] = hex.EncodeToString(h.Sum(nil))
+			}
+			file.Close()
+		}
+	}
+	return bundles
+}
+
+// deleteBuild removes an installed build: the game's cached copies of its
+// files first (service.Forget), since the game would otherwise wait forever
+// on a link to a file that is gone, then the folder.
+func deleteBuild(assetRoot, dir string) error {
+	service.Forget(octoRootFor(assetRoot), installedBundles(dir), nil)
+	return os.RemoveAll(dir)
+}
+
+func removePack(assetRoot, root, id string) string {
+	builds := buildsOf(root, id)
+	if len(builds) == 0 {
+		return packRefusal("unknown_pack", id)
+	}
+	if importingID() == id {
+		return packRefusal("busy", id)
+	}
+	wasOn := false
+	var others []string
+	for _, e := range translation.ReadEnabled(root) {
+		if e == id {
+			wasOn = true
+		} else {
+			others = append(others, e)
+		}
+	}
+	if wasOn {
+		if err := translation.WriteEnabled(root, others); err != nil {
+			return packRefusal("failed", err.Error())
+		}
+	}
+	for _, p := range builds {
+		if err := deleteBuild(assetRoot, p.Dir); err != nil {
+			return packRefusal("failed", err.Error())
+		}
+	}
+	return packAnswer(map[string]any{"was_on": wasOn})
+}
+
+// The import's part of Packs (packs_import.go).
+func importState() any                                                   { return map[string]any{"running": false} }
+func importingID() string                                                { return "" }
+func importRequest(assetRoot, root string, r packRequest) (string, bool) { return "", false }
