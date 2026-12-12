@@ -285,6 +285,7 @@ static float rect_width(void *transform) {
 
 static void update_hook(void *self, Method *method) {
     update_original(self, method);
+    bunker_startup_header(self);
     title_now_tick();  // a change in Pod Programs: back to the title screen now
     if (failed) return;
     Row *seen = row_for(self);

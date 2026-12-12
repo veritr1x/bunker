@@ -386,43 +386,77 @@ static void keep(Kept *k, void *obj) {
 }
 static void *kept(const Kept *k) { return k->handle ? handles.target(k->handle) : k->bare; }
 
-// Mods > Startup uses the controller's IL2CPP helpers on the Unity thread.
+// Startup and interface mods use the controller's IL2CPP helpers on the Unity thread.
 // Never send a general Skip, which could reach a story scene.
 static struct {
-    int splash, movies;
-    uint64_t next_lookup;
-    Kept screen;
+    int splash, movies, news, hide_counts, hide_roulette;
+    uint64_t next_lookup, next_roulette;
+    Kept screen, roulette;
 } startup;
 
 void bunker_startup_load(const char *path) {
     drop(&startup.screen);
+    drop(&startup.roulette);
     memset(&startup, 0, sizeof startup);
     FILE *file = path ? fopen(path, "r") : NULL;
     char line[32];
     if (!file) return;
-    if (fgets(line, sizeof line, file)) {
+    while (fgets(line, sizeof line, file)) {
         line[strcspn(line, "\r\n")] = 0;
-        startup.splash = startup.movies = !strcmp(line, "enabled=on");
+        if (!strcmp(line, "enabled=on")) startup.splash = startup.movies = 1;
+        else if (!strcmp(line, "skip_news=on")) startup.news = 1;
+        else if (!strcmp(line, "hide_reward_counts=on")) startup.hide_counts = 1;
+        else if (!strcmp(line, "hide_roulette=on")) startup.hide_roulette = 1;
     }
     fclose(file);
 }
 
-// CalculatorMovie.TryGetPlayTitleFlowMovieId only selects rows whose start
-// is before now and end is after now. Give those rows an empty interval in
-// memory. Do not edit the shared date objects, the master file, or the list
-// of viewed movies. Story movies and the title's movie button use other paths.
-static int skip_login_movies(void) {
-    void *master = NULL;
-    if (!invoke(klass("Dark", "DatabaseDefine"), NULL, "get_Master", 0, NULL, &master) || !master) return 0;
-    void *table = get(master, "get_EntityMTitleFlowMovieTable", 0, NULL);
+// Give only the selected announcements or title-flow movies an empty display
+// interval in memory. Leave shared dates, the master file and view history alone.
+static int skip_scheduled(void *master, const char *getter, int news) {
+    void *table = get(master, getter, 0, NULL);
     void *rows = field(table, "data");
     if (!rows) return 0;  // Master data still loading.
     uintptr_t count = api.array_length(rows);
     for (uintptr_t i = 0; i < count; i++) {
-        void *row = item(rows, i), *start = get(row, "get_StartDatetime", 0, NULL);
+        void *row = item(rows, i);
+        // DokanType.APPEAL (1) is Mama's News. Keep the one-time feature introductions.
+        if (news && number(row, "<DokanType>k__BackingField") != 1) continue;
+        void *start = get(row, "get_StartDatetime", 0, NULL);
         if (start) invoke(api.object_get_class(row), row, "set_EndDatetime", 1, (void *[]){start}, NULL);
     }
     return 1;
+}
+
+// Return false if a scene change destroyed a previously remembered button.
+static int hide_component(void *component) {
+    void *object = get(component, "get_gameObject", 0, NULL);
+    if (!object) return 0;
+    uint8_t off = 0;
+    if (enabled(object, "get_activeSelf"))
+        invoke(api.object_get_class(object), object, "SetActive", 1, (void *[]){&off}, NULL);
+    return 1;
+}
+
+// HeaderButtons can turn badges back on after a transition. Hide just the
+// count objects, leaving the buttons, other badges and reward data untouched.
+void bunker_startup_header(void *header) {
+    if (!prepared) return;
+    if (startup.hide_counts) {
+        hide_component(field(header, "_giftBadge"));
+        hide_component(field(header, "_missionBadge"));
+    }
+    // The roulette is a sibling of the header. Its button owns the remaining
+    // spins and countdown. Leave the action itself running for menu transitions.
+    if (!startup.hide_roulette || hide_component(kept(&startup.roulette))) return;
+    uint64_t time = milliseconds();
+    if (time < startup.next_roulette) return;
+    startup.next_roulette = time + 1000;
+    void *found = instances("Dark.View.HeadUpDisplay.Menu", "RouletteRewardButtonAction");
+    if (!found || !api.array_length(found)) return;
+    void *button = field(item(found, 0), "_rouletteRewardButton");
+    if (hide_component(button) && handles.weak && handles.target && handles.release)
+        keep(&startup.roulette, button);
 }
 
 static void skip_splash(void) {
@@ -455,14 +489,19 @@ static void skip_splash(void) {
 }
 
 int bunker_startup_frame(void) {
-    if (!prepared || (!startup.splash && !startup.movies)) return 0;
+    if (!prepared || (!startup.splash && !startup.movies && !startup.news)) return 0;
     uint64_t time = milliseconds();
     if (startup.splash && (startup.screen.handle || time >= startup.next_lookup)) skip_splash();
     if (time >= startup.next_lookup) {
-        if (startup.movies && skip_login_movies()) startup.movies = 0;
+        void *master = NULL;
+        if ((startup.movies || startup.news) &&
+            invoke(klass("Dark", "DatabaseDefine"), NULL, "get_Master", 0, NULL, &master) && master) {
+            if (startup.movies && skip_scheduled(master, "get_EntityMTitleFlowMovieTable", 0)) startup.movies = 0;
+            if (startup.news && skip_scheduled(master, "get_EntityMDokanTable", 1)) startup.news = 0;
+        }
         startup.next_lookup = time + (startup.splash ? 32 : 100);
     }
-    return startup.splash || startup.movies;
+    return startup.splash || startup.movies || startup.news;
 }
 
 // A character's own-skill presenter (its button marks the selected character), or NULL.

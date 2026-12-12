@@ -62,7 +62,13 @@ static char zeros[64], box[64], array[64];
 static int opening, title, loaded, hidden, taps, movies;
 static char splash, canvas, table, yes = 1, movie[2];
 static void *screen[] = {&splash}, *rows[] = {movie, movie + 1};
-static uintptr_t length(void *a) { return a == screen ? 1 : a == rows ? 2 : 0; }
+static char news_table, daily, introduction, header, gift, mission, action, roulette;
+static void *news_rows[] = {&daily, &introduction}, *actions[] = {&action};
+static int announcements, introductions, counts, buttons, unexpected;
+static uintptr_t length(void *a) {
+    if (a == screen || a == actions) return 1;
+    return a == rows || a == news_rows ? 2 : 0;
+}
 static void *domain_get(void) { return (void *)1; }
 static void *one_assembly[] = {(void *)2};
 static void **domain_get_assemblies(void *d, size_t *n) { (void)d; *n = 1; return one_assembly; }
@@ -84,6 +90,11 @@ static Method *method_from_name(void *k, const char *name, int count) {
 static void *field_from_name(void *k, const char *name) { (void)k; return (void *)name; }
 static void field_get_value(void *obj, void *f, void *out) {
     if (obj == &table && !strcmp(f, "data")) *(void **)out = rows;
+    if (obj == &news_table && !strcmp(f, "data")) *(void **)out = news_rows;
+    if (!strcmp(f, "<DokanType>k__BackingField")) *(int *)out = obj == &daily ? 1 : 3;
+    if (obj == &header && !strcmp(f, "_giftBadge")) *(void **)out = &gift;
+    if (obj == &header && !strcmp(f, "_missionBadge")) *(void **)out = &mission;
+    if (obj == &action && !strcmp(f, "_rouletteRewardButton")) *(void **)out = &roulette;
     if (!strcmp((const char *)f, "m_RaycastResultCache")) { void *b = box; memcpy(out, &b, sizeof b); }
 }
 static void *get_type(void *k) { return k; }
@@ -96,6 +107,7 @@ static void *runtime_invoke(Method *m, void *obj, void **args, void **error) {
     if (!strcmp(name, "FindObjectsOfType")) {
         const char *kind = ((struct Kind *)args[0])->name;
         if ((opening && !strcmp(kind, "SplashScreen")) || (title && !strcmp(kind, "TitleScreen"))) return screen;
+        if (!strcmp(kind, "RouletteRewardButtonAction")) return actions;
         return array;
     }
     if (obj == &splash && !strcmp(name, "get_isActiveAndEnabled")) return &yes;
@@ -104,8 +116,20 @@ static void *runtime_invoke(Method *m, void *obj, void **args, void **error) {
     if (obj == &splash && !strcmp(name, "OnTap")) ++taps;
     if (!strcmp(name, "get_Master") && !loaded) return NULL;
     if (!strcmp(name, "get_EntityMTitleFlowMovieTable")) return &table;
+    if (!strcmp(name, "get_EntityMDokanTable")) return &news_table;
     if (!strcmp(name, "get_StartDatetime")) return obj;
-    if (!strcmp(name, "set_EndDatetime") && args[0] == obj) ++movies;
+    if (!strcmp(name, "set_EndDatetime") && args[0] == obj) {
+        if (obj == &daily) ++announcements;
+        else if (obj == &introduction) ++introductions;
+        else ++movies;
+    }
+    if (!strcmp(name, "get_gameObject")) return obj;
+    if (!strcmp(name, "get_activeSelf")) return &yes;
+    if (!strcmp(name, "SetActive") && !*(uint8_t *)args[0]) {
+        if (obj == &gift || obj == &mission) ++counts;
+        else if (obj == &roulette) ++buttons;
+        else ++unexpected;
+    }
     return box;
 }
 static uintptr_t zero(void) { return 0; }
@@ -145,6 +169,42 @@ def run(body, harness=HARNESS):
 
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
 class Frame(unittest.TestCase):
+    def test_news_only_leaves_the_intro_movies_and_feature_introductions_alone(self):
+        out = run(r'''
+            FILE *f = fopen("skip_startup.conf", "w");
+            fputs("skip_news=on\n", f); fclose(f);
+            bunker_startup_load("skip_startup.conf");
+            bunker_pad_prepare(resolve);
+            opening = 1;
+            printf("%d ", bunker_startup_frame());
+            loaded = 1;
+            usleep(120000);
+            printf("%d ", bunker_startup_frame());
+            bunker_startup_header(&header);
+            printf("%d %d %d %d %d %d", announcements, introductions, movies, taps, counts, buttons);
+        ''', WORLD)
+        self.assertEqual(out, ["1", "0", "1", "0", "0", "0", "0", "0"])
+
+    def test_interface_mods_target_only_the_selected_objects_even_after_refresh(self):
+        out = run(r'''
+            bunker_pad_prepare(resolve);
+            const char *choices[] = {"hide_reward_counts=on\n", "hide_roulette=on\n",
+                                     "hide_reward_counts=on\r\nhide_roulette=on\r\n", ""};
+            for (int i = 0; i < 4; ++i) {
+                FILE *f = fopen("skip_startup.conf", "w");
+                fputs(choices[i], f); fclose(f);
+                bunker_startup_load("skip_startup.conf");
+                counts = buttons = 0;
+                bunker_startup_header(&header);
+                printf("%d %d %d ", counts, buttons, bunker_startup_frame());
+                bunker_startup_header(&header);
+                printf("%d ", counts);
+            }
+            printf("%d", unexpected);
+        ''', WORLD)
+        self.assertEqual(out, ["2", "0", "0", "4", "0", "1", "0", "0",
+                               "2", "1", "0", "4", "0", "0", "0", "0", "0"])
+
     def test_startup_off_does_no_lookups(self):
         out = run(r'''
             bunker_pad_prepare(resolve);

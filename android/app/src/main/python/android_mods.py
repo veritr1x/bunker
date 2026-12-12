@@ -130,23 +130,36 @@ def startup_path():
     return config.GAME_DB_PATH.parent / "skip_startup.conf"
 
 
-def read_switch(path):
-    """Startup and camera options are independent of the gameplay presets."""
+# Device settings read on launch, independent of gameplay presets and bonuses.
+# Keep the original splash setting's "enabled" key for existing installs.
+STARTUP_SWITCHES = {"skipStartup": "enabled", "skipMamaNews": "skip_news",
+                    "hideRewardCounts": "hide_reward_counts", "hideRoulette": "hide_roulette"}
+
+
+def read_switches(path):
     try:
         lines = path.read_text().splitlines()
     except (OSError, UnicodeError):
-        return False
+        return set()
     values = dict((part.strip() for part in line.split("=", 1)) for line in lines if "=" in line)
-    return values.get("enabled") == "on"
+    return {key for key, value in values.items() if value == "on"}
 
 
-def write_switch(path, enabled):
-    if not enabled:
+def write_switches(path, keys):
+    if not keys:
         path.unlink(missing_ok=True)
         return
     pending = path.with_name(path.name + ".tmp")
-    pending.write_text("enabled=on\n")
+    pending.write_text("".join(f"{key}=on\n" for key in sorted(keys)))
     os.replace(pending, path)
+
+
+def read_switch(path):
+    return "enabled" in read_switches(path)
+
+
+def write_switch(path, enabled):
+    write_switches(path, {"enabled"} if enabled else set())
 
 
 def free_camera_offered(request):
@@ -253,7 +266,7 @@ def view(request: Request, message: str = "", error: str = ""):
         **story_view(settings),
         "active": "mods", "settings": settings, "groups": GROUPS,
         "free_camera_offered": free_camera_offered(request), "free_camera": read_switch(free_camera_path()),
-        "skip_startup": read_switch(startup_path()),
+        "startup": read_switches(startup_path()),
         "presets": PRESETS, "current": preset_of(settings), "max_multiplier": MAX_MULTIPLIER, "hard_enemies": HARD_ENEMIES, "source": COMFORT_MOD,
         "message": message, "error": error})
 
@@ -315,10 +328,10 @@ async def save(request: Request):
             write_switch(free_camera_path(), form.get("freeCamera") == "on")
         # Off the event loop: a challenge change rewrites the game data for seconds.
         reapplied = await run_in_threadpool(save_settings, {k: form_value(k, form.get(k), form) for k in KEYS})
-        skip = form.get("skipStartup") == "on"
-        changed = skip != read_switch(startup_path())
+        startup = {key for name, key in STARTUP_SWITCHES.items() if form.get(name) == "on"}
+        changed = startup != read_switches(startup_path())
         if changed:
-            write_switch(startup_path(), skip)
+            write_switches(startup_path(), startup)
     except Exception as exc:
         return redirect(error=str(exc))
     message = saved_message(bunker_text.t("pods.mods.saved"), reapplied, read_settings(), had_story)

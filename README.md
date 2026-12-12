@@ -38,7 +38,7 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     own Gift Box as "From Bunker, with love." and is claimed there like any other gift, with the
     game still running.
 
-  - **Mods**: optional changes to how the game plays, all off by default, in seven groups.
+  - **Mods**: optional changes to how the game plays, all off by default, in eight groups.
     Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to
     ×10. Items & shops: stamina items and premium tickets that arrive as gold and gems, unlimited
     restocking shop items, Lost Items that give gems. Summons: no duplicate ★4, summon medals
@@ -49,8 +49,12 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     and save. From the next launch the game skips the opening notice, logos, sound reminder
     and automatic movies after login. Tap to Start, story scenes and movies you select
     yourself stay available. Skipping a movie leaves its watched status unchanged.
+    **Skip Mama’s daily news** is a separate choice and keeps feature introductions and login bonuses.
+    Under **Interface**, hide the mission and gift counts or hide Mama’s roulette button.
+    Hiding counts leaves your rewards in Missions and Gift Box for you to claim. Gifts can still expire.
+    Startup and interface changes take effect on the next launch.
     "Comfort" turns on the Comfort Mod's set and "Everything" turns on the gameplay mods
-    except challenges. Presets leave Startup and Camera alone. Most of the Comfort set comes from the
+    except challenges. Presets leave Startup, Interface and Camera alone. Most of the Comfort set comes from the
     [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
 
   - **Voice language** (in the game, not Pod Programs): a new player chooses English or

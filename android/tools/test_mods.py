@@ -239,7 +239,8 @@ class Page(unittest.TestCase):
         self.assertIn('<details class="story-each">', self.render({"storyCharacter": 24003, "storyCharacters": {str(c): 24003 for c in story.MAIN}}))
         self.assertIn('<details class="story-each">', self.render())
         # A costume choice is neither a comfort mod nor a challenge to the live bonus line.
-        self.assertIn('el.name.startsWith("storyCharacter")', html)
+        self.assertIn('data-group="world" open>', html)
+        self.assertIn('form.querySelectorAll("[data-comfort] input[type=checkbox], [data-comfort] select")', html)
         # Before the game's names were read there is nothing to choose from, and the page says why.
         empty = self.render(main=[], costumes=[], others=[])
         self.assertNotIn('name="storyCharacters.', empty)
@@ -247,7 +248,7 @@ class Page(unittest.TestCase):
         self.assertNotIn("/mods/story/reset", empty)
         self.assertIn("Start the game once first, so the costume list can load.", empty)
 
-    def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS, skip_startup=False):
+    def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS, startup=()):
         import android_story_characters as story
         from jinja2 import Environment, FileSystemLoader
         env = Environment(loader=FileSystemLoader(str(root / "overlays/python/web/templates")), autoescape=True)  # as the app
@@ -259,7 +260,7 @@ class Page(unittest.TestCase):
             hard_enemies=android_mods.HARD_ENEMIES, source=android_mods.COMFORT_MOD, message="", error="",
             story_main=main, story_others=others, story_side=story.side() if main else [],
             story_groups=[{"name": name, "items": [{**c, "img": f"/decks/portrait/{c['id']}.png"} for c in looks]} for name, looks in costumes],
-            story_picked=story.picked(settings), story_keep=story.KEEP, skip_startup=skip_startup,
+            story_picked=story.picked(settings), story_keep=story.KEEP, startup=startup,
             **android_mods.bonus_view(settings, paused))
 
     def test_page_groups_render_and_fold(self):
@@ -333,7 +334,7 @@ class Page(unittest.TestCase):
             self.assertIn("next launch", message)
             self.assertEqual(path.read_text(), "enabled=on\n")
             self.assertEqual(save.call_args.args[0], android_mods.OFF)
-            html = self.render({"hardEnemies": 2}, skip_startup=android_mods.read_switch(path))
+            html = self.render({"hardEnemies": 2}, startup=android_mods.read_switches(path))
             self.assertIn('name="skipStartup" checked', html)
             self.assertIn("Earned on every quest clear.", html)
             request.form.return_value = {"name": "original"}
@@ -345,6 +346,31 @@ class Page(unittest.TestCase):
             self.assertTrue(path.exists())
             save.side_effect = None
             asyncio.run(android_mods.save(request))
+            self.assertFalse(path.exists())
+
+    def test_news_counts_and_roulette_save_independently(self):
+        import asyncio
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.object(android_mods.config, "GAME_DB_PATH", Path(tmp) / "game.db"), \
+                unittest.mock.patch.object(android_mods, "save_settings", return_value=False) as save, \
+                unittest.mock.patch.object(android_mods, "read_settings", lambda: dict(android_mods.OFF)):
+            path = Path(tmp) / "skip_startup.conf"
+            request = unittest.mock.Mock(spec=["form"])
+            names = {"skipStartup": "enabled", "skipMamaNews": "skip_news",
+                     "hideRewardCounts": "hide_reward_counts", "hideRoulette": "hide_roulette"}
+            for selected in [set(names), {"skipMamaNews"}, {"hideRewardCounts"}, {"hideRoulette"}, set()]:
+                request.form = unittest.mock.AsyncMock(return_value={name: "on" for name in selected})
+                asyncio.run(android_mods.save(request))
+                self.assertEqual(save.call_args.args[0], android_mods.OFF)
+                switches = android_mods.read_switches(path)
+                self.assertEqual(switches, {names[name] for name in selected})
+                html = self.render(startup=switches)
+                for name in names:
+                    checked = " checked" if name in selected else ""
+                    self.assertIn(f'name="{name}"{checked}>', html)
+                self.assertNotIn('data-group="interface" open data-comfort', html)
+                self.assertIn('data-group="quests" open data-comfort', html)
             self.assertFalse(path.exists())
 
     def test_free_camera_is_offered_only_where_the_game_has_it(self):

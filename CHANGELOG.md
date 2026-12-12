@@ -8,6 +8,9 @@ under its heading, down to the previous release.
 
 - Under **Pod Programs → Mods → Startup**, you can skip the opening screens and automatic
   movies after login. The option is off by default and takes effect on the next launch.
+- **Mods → Startup** also lets you skip Mama’s daily news. Under **Mods → Interface**
+  you can hide the mission and gift counts and Mama’s roulette button independently.
+  Missions and Gift Box still open as usual for claiming rewards.
 
 ## 1.17.3 (2026-12-12)
 

@@ -34,6 +34,8 @@ void bunker_pad_prepare(void *(*resolve)(const char *));
 // ticker can drive the first frames before EventSystem.Update is installed.
 void bunker_startup_load(const char *path);
 int bunker_startup_frame(void);
+// Apply the interface choices after the game updates its top row.
+void bunker_startup_header(void *header);
 void bunker_pad_install(void);
 // For a host that cannot be hooked (the Windows and Linux players): call once per frame on the game's
 // thread in place of bunker_pad_install. system: the current EventSystem, or NULL to have it looked up.

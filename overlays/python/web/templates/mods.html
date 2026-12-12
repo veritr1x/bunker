@@ -76,7 +76,7 @@
 <form action="/mods" method="post" id="mods-form">
   {% for group, mods in groups %}
   {% set group_title = "pods.mods.group." ~ group %}
-  <details class="mods-group" data-group="{{ group }}" open>
+  <details class="mods-group" data-group="{{ group }}" open{% if group in ("quests", "items", "summons") %} data-comfort{% endif %}>
   <summary class="bracket-header" data-toc="{{ t(group_title) }}"{% if group == "challenges" %} id="challenges-head"{% endif %}>{{ t(group_title) }}<span class="fold" aria-hidden="true"></span></summary>
   <div class="panel">
     {% if group == "challenges" %}
@@ -134,7 +134,15 @@
   <details class="mods-group" data-group="startup" open>
   <summary class="bracket-header" data-toc="{{ t("pods.mods.group.startup") }}">{{ t("pods.mods.group.startup") }}<span class="fold" aria-hidden="true"></span></summary>
   <div class="panel">
-    <label class="choice"><input type="checkbox" name="skipStartup"{% if skip_startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.skip_startup") }}</strong>{{ info(t("pods.mods.mod.skip_startup_info")) }}</span></label>
+    <label class="choice"><input type="checkbox" name="skipStartup"{% if "enabled" in startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.skip_startup") }}</strong>{{ info(t("pods.mods.mod.skip_startup_info")) }}</span></label>
+    <label class="choice"><input type="checkbox" name="skipMamaNews"{% if "skip_news" in startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.skip_news") }}</strong>{{ info(t("pods.mods.mod.skip_news_info")) }}</span></label>
+  </div>
+  </details>
+  <details class="mods-group" data-group="interface" open>
+  <summary class="bracket-header" data-toc="{{ t("pods.mods.group.interface") }}">{{ t("pods.mods.group.interface") }}<span class="fold" aria-hidden="true"></span></summary>
+  <div class="panel">
+    <label class="choice"><input type="checkbox" name="hideRewardCounts"{% if "hide_reward_counts" in startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.hide_reward_counts") }}</strong>{{ info(t("pods.mods.mod.hide_reward_counts_info")) }}</span></label>
+    <label class="choice"><input type="checkbox" name="hideRoulette"{% if "hide_roulette" in startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.hide_roulette") }}</strong>{{ info(t("pods.mods.mod.hide_roulette_info")) }}</span></label>
   </div>
   </details>
   {% if free_camera_offered %}
@@ -279,7 +287,6 @@
   const form = document.getElementById("mods-form");
   const BONUS_OFF = {{ t("pods.mods.bonus_off")|tojson }}, BONUS_PAUSED_COMFORT = {{ t("pods.mods.bonus_paused_comfort")|tojson }},
         BONUS_PAUSED_NEW_DAY = {{ t("pods.mods.bonus_paused_new_day")|tojson }}, BONUS_EARNED = {{ t("pods.mods.bonus_earned")|tojson }};
-  const CHALLENGES = ["hardEnemies", "weaknessOnly", "slowSkills"], OTHER = ["storyFriends", "freeCamera", "skipStartup"];
   function update() {
     const f = new FormData(form);
     let x = HARD[f.get("hardEnemies")] || 1;
@@ -287,8 +294,7 @@
     if (f.get("slowSkills")) x *= 2;
     x = Math.min(x, 10);
     let comfort = false;
-    form.querySelectorAll("input[type=checkbox], select").forEach(el => {
-      if (CHALLENGES.includes(el.name) || OTHER.includes(el.name) || el.name.startsWith("storyCharacter")) return;
+    form.querySelectorAll("[data-comfort] input[type=checkbox], [data-comfort] select").forEach(el => {
       if (el.type === "checkbox" ? el.checked : Number(el.value) > 1) comfort = true;
     });
     document.getElementById("bonus-x").textContent = "×" + x;
