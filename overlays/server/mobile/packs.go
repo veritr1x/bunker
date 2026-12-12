@@ -311,8 +311,3 @@ func removePack(assetRoot, root, id string) string {
 	}
 	return packAnswer(map[string]any{"was_on": wasOn})
 }
-
-// The import's part of Packs (packs_import.go).
-func importState() any                                                   { return map[string]any{"running": false} }
-func importingID() string                                                { return "" }
-func importRequest(assetRoot, root string, r packRequest) (string, bool) { return "", false }

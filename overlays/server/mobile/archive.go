@@ -125,6 +125,8 @@ func ImportArchiveFd(fd int, stage string) string {
 }
 
 func importFile(f *os.File, stage string, freeBytes int64) string {
+	importRunning.Store(true) // a texture pack is not added meanwhile (packs_import.go)
+	defer importRunning.Store(false)
 	defer releaseMemory() // up to four LZMA2 decoders of 64 MB each
 	resetProgress()
 	info, e := f.Stat()
@@ -159,6 +161,8 @@ func resetProgress() {
 // fails or is cancelled: the next import from the same link skips those
 // blocks. A stage from another link is cleared first.
 func ImportLink(link, stage string, freeBytes int64) string {
+	importRunning.Store(true) // a texture pack is not added meanwhile (packs_import.go)
+	defer importRunning.Store(false)
 	defer releaseMemory()
 	resetProgress()
 	ctx, cancel := context.WithCancel(context.Background())
