@@ -5,8 +5,8 @@
 // camera belongs and writes its Transform and field of view. That Unity message is taken over through its
 // MethodInfo.methodPointer, as battle_mods.c does with the battle HUD's Update. The game's own method runs first;
 // while the free camera is on, the brain's output camera is then given the free pose instead, so the frame is
-// drawn from it. The brain writes the camera again every frame, so switching the free camera off gives the
-// camera back at once and nothing has to be restored. No game code is changed (iOS cannot write code pages).
+// drawn from it. TURN puts the brain's transform back before movement is read on the next frame, since
+// the game uses it as a reference for the stick. No game code is changed (iOS cannot write code pages).
 // The desktop players run the game's code translated and see every managed call, so they do not hook: they call
 // free_cam_prepare once IL2CPP is up and free_cam_late after each CinemachineBrain.LateUpdate.
 //
@@ -47,12 +47,16 @@ static struct {
     void *(*runtime_invoke)(Method *method, void *object, void **args, void **exception);
     void *(*thread_attach)(void *domain);
     void *(*get_corlib)(void);
-    // Only for flying by touch; without them the camera is flown by the controller alone.
+    // Optional, for flying by touch and attaching to a character.
     void *(*class_get_field_from_name)(void *klass, const char *name);
     size_t (*field_get_offset)(void *field);
     void *(*class_get_type)(void *klass);
     void *(*type_get_object)(void *type);
     void (*field_static_get_value)(void *field, void *value);
+    void (*field_get_value)(void *object, void *field, void *value);
+    uint32_t (*gchandle_new_weakref)(void *object, int track_resurrection);
+    void *(*gchandle_get_target)(uint32_t handle);
+    void (*gchandle_free)(uint32_t handle);
 } il2cpp;
 
 static struct {
@@ -62,6 +66,19 @@ static struct {
     Method *position, *set_position, *rotation, *set_rotation;  // Transform
     Method *delta;                                            // Time.unscaledDeltaTime
 } game;
+
+// A shot belongs to one model and one scene camera. Neither should be kept
+// alive by the camera, or replaced silently when the scene changes.
+static struct {
+    Method *state, *controller, *accessor, *model;
+    Method *find, *game_object, *active;
+    void *viewer, *viewer_actor;
+    uint32_t root_handle, camera_handle;
+    FreeCamAttachment attachment;
+    FreeCamTurn turn;
+    float scene_position[3], scene_rotation[4];
+    int restore;
+} follow;
 
 // Flying by touch.
 static struct {
@@ -78,10 +95,11 @@ static int quiet;           // the game's field gestures were switched off here,
 
 static void (*report)(const char *message);
 static void (*late_original)(void *self, Method *method);
+static void (*update_original)(void *self, Method *method);
 static char settings_path[1024];
 static FreeCamSettings settings;
 static int ready;       // the engine's methods are found
-static int on;          // the player flies the camera
+static FreeCamMode mode;  // written on Unity's thread, read also by the controller
 static int placed;      // the pose is taken from the camera since it was switched on
 static int refused;     // the engine threw: off until asked again
 static int frames;      // since the setting was last read
@@ -91,12 +109,34 @@ static FreeCamPose pose;
 static FreeCamInput pending;
 static volatile char pending_lock;
 static volatile int toggles;  // presses of the switch not yet acted on
+static FreeCamMode requested;
 
 static void lock_pending(void) { while (__atomic_test_and_set(&pending_lock, __ATOMIC_ACQUIRE)) {} }
 static void unlock_pending(void) { __atomic_clear(&pending_lock, __ATOMIC_RELEASE); }
 
 static void say(const char *message) {
     if (report) report(message);
+}
+
+static void release_touch(void);
+
+FreeCamMode free_cam_mode(void) { return __atomic_load_n(&mode, __ATOMIC_ACQUIRE); }
+int free_cam_active(void) { return free_cam_mode() == FREE_CAM_FLY; }
+
+static void change_mode(FreeCamMode next) {
+    follow.restore = 0;
+    if (next == FREE_CAM_OFF || next == FREE_CAM_FLY) {
+        if (follow.root_handle) il2cpp.gchandle_free(follow.root_handle);
+        if (follow.camera_handle) il2cpp.gchandle_free(follow.camera_handle);
+        follow.root_handle = follow.camera_handle = 0;
+    }
+    if (next != FREE_CAM_FLY) release_touch();
+    free_cam_touch_reset(&fingers);
+    lock_pending();
+    memset(&pending, 0, sizeof pending);
+    unlock_pending();
+    __atomic_store_n(&requested, FREE_CAM_OFF, __ATOMIC_RELEASE);
+    __atomic_store_n(&mode, next, __ATOMIC_RELEASE);
 }
 
 static void *find_class(const char *ns, const char *name) {
@@ -173,7 +213,7 @@ static void *call(Method *m, void *object, void **args) {
             say(line);
         }
         refused = 1;
-        on = 0;
+        change_mode(FREE_CAM_OFF);
         return NULL;
     }
     return result;
@@ -187,8 +227,8 @@ static int alive(void *object) { return object && *(void **)((uint8_t *)object +
 static void read_settings(void) {
     frames = 0;
     free_cam_load(settings_path, &settings);
-    if (!settings.enabled && on) {
-        on = 0;
+    if (!settings.enabled && free_cam_mode() != FREE_CAM_OFF) {
+        change_mode(FREE_CAM_OFF);
         say("Free camera: switched off in the settings");
     }
 }
@@ -269,16 +309,144 @@ static void fly_by_touch(FreeCamInput *input) {
     free_cam_touch_step(&fingers, down, used, (float)*(int *)unboxed(width), (float)*(int *)unboxed(height), input);
 }
 
+// --- Attach to a character ---------------------------------------------------
+
+// These methods are optional. A missing character (e.g. loading a scene)
+// leaves the composed shot alone and the player can still fly the camera.
+static void look_up_follow(void) {
+    void *state = find_class("Dark", "KernelState");
+    void *actors = find_class("Dark.Variable", "StateActor");
+    void *controller = find_class("Dark.Animation.Actor", "ActorController");
+    void *accessor = find_class("Dark.Animation.Actor", "ActorAccessor");
+    follow.state = own_method(state, "get_StateActor", 0);
+    follow.controller = own_method(actors, "get_CurrentUserActorController", 0);
+    follow.accessor = own_method(controller, "get_Accessor", 0);
+    follow.model = own_method(accessor, "get_ModelRoot", 0);
+    follow.game_object = own_method(find_class("UnityEngine", "Component"), "get_gameObject", 0);
+    follow.active = own_method(find_class("UnityEngine", "GameObject"), "get_activeInHierarchy", 0);
+    if (!il2cpp.class_get_field_from_name || !il2cpp.field_get_value || !il2cpp.class_get_type || !il2cpp.type_get_object) return;
+    follow.viewer = find_class("Dark.Game.TurnBattle.Camera", "TurnBattleViewerVirtualCameraFreeRun");
+    if (follow.viewer) follow.viewer_actor = il2cpp.class_get_field_from_name(follow.viewer, "_actorAccessor");
+    follow.find = own_method(find_class("UnityEngine", "Object"), "FindObjectOfType", 1);
+}
+
+static void *try_get(Method *getter, void *object) {
+    if (!getter) return NULL;
+    void *exception = NULL;
+    void *value = il2cpp.runtime_invoke(getter, object, NULL, &exception);
+    return exception ? NULL : value;
+}
+
+// Look for the 3D Viewer's selected actor only at attachment time. The story
+// actor can still exist behind the viewer. Its controller stays at the spawn
+// point even while walking, so in both scenes use the moving model root.
+static void *character_root(void) {
+    void *accessor = NULL;
+    if (follow.viewer_actor && follow.find) {
+        void *type = il2cpp.type_get_object(il2cpp.class_get_type(follow.viewer)), *exception = NULL;
+        void *viewer = type ? il2cpp.runtime_invoke(follow.find, NULL, &type, &exception) : NULL;
+        if (!exception && alive(viewer)) {
+            il2cpp.field_get_value(viewer, follow.viewer_actor, &accessor);
+            return alive(accessor) ? try_get(follow.model, accessor) : NULL;
+        }
+    }
+    void *actors = try_get(follow.state, NULL);
+    void *controller = actors ? try_get(follow.controller, actors) : NULL;
+    if (alive(controller)) accessor = try_get(follow.accessor, controller);
+    return alive(accessor) ? try_get(follow.model, accessor) : NULL;
+}
+
+static int read_anchor(void *root, FreeCamAnchor *anchor) {
+    if (!alive(root)) return 0;
+    void *go = try_get(follow.game_object, root);
+    void *active = alive(go) ? try_get(follow.active, go) : NULL;
+    if (!active || !*(uint8_t *)unboxed(active)) return 0;
+    void *p = try_get(game.position, root), *q = try_get(game.rotation, root);
+    if (!p || !q) return 0;
+    memcpy(anchor->position, unboxed(p), sizeof anchor->position);
+    anchor->yaw = free_cam_heading(unboxed(q));
+    return 1;
+}
+
+static int attach(void *camera, FreeCamAnchor *anchor) {
+    if (!il2cpp.gchandle_new_weakref || !il2cpp.gchandle_get_target || !il2cpp.gchandle_free) return 0;
+    if (!follow.model) look_up_follow();
+    void *root = character_root();
+    if (!read_anchor(root, anchor)) return 0;
+    follow.root_handle = il2cpp.gchandle_new_weakref(root, 0);
+    follow.camera_handle = il2cpp.gchandle_new_weakref(camera, 0);
+    if (follow.root_handle && follow.camera_handle) return 1;
+    change_mode(FREE_CAM_FLY);
+    return 0;
+}
+
+// In the viewer a held stick is interpreted relative to the camera *every
+// frame*. Leaving our orbit in the transform makes the actor turn again,
+// even in a straight run. Keep Cinemachine's pose for gameplay and apply
+// the composed shot only after it has finished its next LateUpdate.
+static void remember_scene_camera(void *transform) {
+    void *position = call(game.position, transform, NULL);
+    if (!position) return;
+    memcpy(follow.scene_position, unboxed(position), sizeof follow.scene_position);
+    void *rotation = call(game.rotation, transform, NULL);
+    if (!rotation) return;
+    memcpy(follow.scene_rotation, unboxed(rotation), sizeof follow.scene_rotation);
+    follow.restore = 1;
+}
+
+void free_cam_begin_frame(void) {
+    if (!follow.restore) return;
+    follow.restore = 0;
+    void *camera = il2cpp.gchandle_get_target(follow.camera_handle);
+    void *transform = alive(camera) ? try_get(game.transform, camera) : NULL;
+    if (!alive(transform)) return;
+    call(game.set_rotation, transform, (void *[]){follow.scene_rotation});
+    if (!refused) call(game.set_position, transform, (void *[]){follow.scene_position});
+}
+
+static void follow_character(void *camera, FreeCamMode want) {
+    FreeCamMode current = free_cam_mode();
+    FreeCamAnchor now;
+    if (current == FREE_CAM_FLY) {
+        if (!attach(camera, &now)) {
+            say("Free camera: no active character to follow");
+            return;
+        }
+    } else {
+        if (il2cpp.gchandle_get_target(follow.camera_handle) != camera ||
+            !read_anchor(il2cpp.gchandle_get_target(follow.root_handle), &now)) {
+            change_mode(FREE_CAM_OFF);
+            say("Free camera: character or scene left, returning to game camera");
+            return;
+        }
+        FreeCamAnchor frame = now;
+        if (current == FREE_CAM_RELATIVE) {
+            void *delta = call(game.delta, NULL, NULL);
+            if (refused) return;
+            frame.yaw = free_cam_turn_step(&follow.turn, now.yaw, delta ? *(float *)unboxed(delta) : 0);
+        }
+        free_cam_follow_pose(&pose, &follow.attachment, &frame, current);
+        if (want == FREE_CAM_OFF) return;  // no change requested
+        if (want == current) {
+            change_mode(FREE_CAM_FLY);
+            say("Free camera: detached");
+            return;
+        }
+    }
+    // Changing how the camera follows also starts from the current framing.
+    follow.attachment = (FreeCamAttachment){pose, now};
+    follow.turn = (FreeCamTurn){now.yaw, 0};
+    change_mode(want);
+    say(want == FREE_CAM_RELATIVE ? "Free camera: following with turns" : "Free camera: following at a fixed angle");
+}
+
 /** After the brain's own LateUpdate: its output camera, when it is the scene's, is given the free pose. */
 static void tick(void *brain) {
     if (!ready) return;
     if (++frames > 60) read_settings();  // about once a second: Pod Programs > Mods may have changed it
-    for (int asked = __atomic_exchange_n(&toggles, 0, __ATOMIC_ACQ_REL); asked > 0; asked--) free_cam_set(!on);
+    for (int asked = __atomic_exchange_n(&toggles, 0, __ATOMIC_ACQ_REL); asked > 0; asked--) free_cam_toggle();
     free_cam_ui_frame(settings.enabled);
-    if (!on) {
-        if (quiet) release_touch();
-        return;
-    }
+    if (free_cam_mode() == FREE_CAM_OFF) return;
     void *camera = call(game.output_camera, brain, NULL);
     if (!alive(camera)) return;
     void *main = call(game.main_camera, NULL, NULL);
@@ -299,19 +467,30 @@ static void tick(void *brain) {
         placed = 1;
         say("Free camera: on");
     }
-    void *delta = call(game.delta, NULL, NULL);
-    lock_pending();
-    FreeCamInput input = pending;
-    // The held values stay until the input side replaces them; the per-frame amounts are used up.
-    pending.look[0] = pending.look[1] = pending.speed_steps = pending.zoom = 0;
-    unlock_pending();
-    if (by_touch && !touch_state) look_up_touch();
-    if (by_touch && touch_state > 0) {
-        hold_touch();
-        if (!refused) fly_by_touch(&input);
+    FreeCamMode want = __atomic_exchange_n(&requested, FREE_CAM_OFF, __ATOMIC_ACQ_REL);
+    if (want != FREE_CAM_OFF || !free_cam_active()) {
+        follow_character(camera, want);
+        if (free_cam_mode() == FREE_CAM_OFF) return;
+    } else {
+        void *delta = call(game.delta, NULL, NULL);
+        if (refused) return;
+        lock_pending();
+        FreeCamInput input = pending;
+        // Held values stay until replaced. Use the per-frame amounts once.
+        pending.look[0] = pending.look[1] = pending.speed_steps = pending.zoom = 0;
+        unlock_pending();
+        if (by_touch && !touch_state) look_up_touch();
+        if (by_touch && touch_state > 0) {
+            hold_touch();
+            if (!refused) fly_by_touch(&input);
+            if (refused) return;
+        }
+        free_cam_pose_step(&pose, &input, delta ? *(float *)unboxed(delta) : 0);
+    }
+    if (free_cam_mode() == FREE_CAM_RELATIVE) {
+        remember_scene_camera(transform);
         if (refused) return;
     }
-    free_cam_pose_step(&pose, &input, delta ? *(float *)unboxed(delta) : 0);
     float rotation[4];
     free_cam_pose_rotation(&pose, rotation);
     void *pargs[] = {pose.position}, *rargs[] = {rotation}, *fargs[] = {&pose.fov};
@@ -325,6 +504,11 @@ static void late_hook(void *self, Method *m) {
     tick(self);
 }
 
+static void update_hook(void *self, Method *m) {
+    free_cam_begin_frame();
+    update_original(self, m);
+}
+
 void free_cam_late(void *brain) { tick(brain); }
 void *free_cam_late_method(void) { return ready ? game.late_update : NULL; }
 
@@ -336,27 +520,32 @@ int free_cam_allowed(void) {
     return settings.enabled;
 }
 
-int free_cam_active(void) { return on; }
-
 void free_cam_set(int want) {
     if (!want) {
-        if (on) say("Free camera: off");
-        on = 0;
+        if (free_cam_mode() != FREE_CAM_OFF) say("Free camera: off");
+        change_mode(FREE_CAM_OFF);
         return;
     }
-    if (on || !free_cam_allowed()) return;
-    lock_pending();
-    memset(&pending, 0, sizeof pending);
-    unlock_pending();
+    if (free_cam_mode() != FREE_CAM_OFF || !free_cam_allowed()) return;
     refused = 0;
     placed = 0;
-    free_cam_touch_reset(&fingers);
-    on = 1;
+    change_mode(FREE_CAM_FLY);
 }
 
-void free_cam_toggle(void) { free_cam_set(!on); }
+void free_cam_toggle(void) {
+    FreeCamMode current = free_cam_mode();
+    if (current == FREE_CAM_RELATIVE || current == FREE_CAM_FIXED) {
+        change_mode(FREE_CAM_FLY);
+        say("Free camera: detached");
+    } else free_cam_set(current == FREE_CAM_OFF);
+}
 
 void free_cam_request_toggle(void) { __atomic_add_fetch(&toggles, 1, __ATOMIC_ACQ_REL); }
+
+void free_cam_request_follow(FreeCamMode want) {
+    if ((want == FREE_CAM_RELATIVE || want == FREE_CAM_FIXED) && free_cam_mode() != FREE_CAM_OFF)
+        __atomic_store_n(&requested, want, __ATOMIC_RELEASE);
+}
 
 void free_cam_touch(int fly) { by_touch = fly; }
 
@@ -376,6 +565,10 @@ JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_freeCamToggle(JNIEnv *e
 JNIEXPORT jboolean JNICALL Java_org_veritr1x_bunker_PadInput_freeCamActive(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
     return free_cam_active() != 0;
+}
+JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_freeCamFollow(JNIEnv *env, jclass cls, jboolean fixed) {
+    (void)env; (void)cls;
+    free_cam_request_follow(fixed ? FREE_CAM_FIXED : FREE_CAM_RELATIVE);
 }
 // Sticks to the right and upward positive (Android's count downward: the caller turns them).
 JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_freeCamPad(JNIEnv *env, jclass cls, jfloat lx, jfloat ly, jfloat rx,
@@ -417,6 +610,14 @@ static void *install(void *unused) {
     }
     il2cpp.thread_attach(il2cpp.domain_get());
     if (look_up()) return NULL;
+    // Phones run the UI input pass on every screen. Other Bunker modules
+    // also use EventSystem.Update, so chain the existing entry atomically.
+    Method *update = own_method(find_class("UnityEngine.EventSystems", "EventSystem"), "Update", 0);
+    if (update && update->pointer) {
+        void *previous = __atomic_load_n(&update->pointer, __ATOMIC_ACQUIRE);
+        do update_original = (void (*)(void *, Method *))previous;
+        while (!__atomic_compare_exchange_n(&update->pointer, &previous, (void *)update_hook, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
+    }
     late_original = (void (*)(void *, Method *))game.late_update->pointer;
     game.late_update->pointer = (void *)late_hook;
     say(settings.enabled ? "Free camera: ready (allowed)" : "Free camera: ready (not allowed in the settings)");
@@ -437,7 +638,8 @@ int free_cam_init(void *(*resolve)(const char *name), void (*log)(const char *me
 #undef LOAD
 #define OPTIONAL(name) *(void **)&il2cpp.name = resolve("il2cpp_" #name);
     OPTIONAL(class_get_field_from_name) OPTIONAL(field_get_offset) OPTIONAL(class_get_type) OPTIONAL(type_get_object)
-    OPTIONAL(field_static_get_value)
+    OPTIONAL(field_static_get_value) OPTIONAL(field_get_value)
+    OPTIONAL(gchandle_new_weakref) OPTIONAL(gchandle_get_target) OPTIONAL(gchandle_free)
 #undef OPTIONAL
     free_cam_ui_init(resolve, log);  // without it there is no CAM button; the shortcuts still work
     if (!hook) return 0;

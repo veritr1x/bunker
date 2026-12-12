@@ -51,12 +51,72 @@ int free_cam_load(const char *path, FreeCamSettings *out) {
 
 static float clamp(float value, float low, float high) { return value < low ? low : value > high ? high : value; }
 
+float free_cam_hud_alpha(FreeCamHud *hud, float seconds, FreeCamMode mode, int clicked, int fingers) {
+    if (!hud->started || mode != hud->mode || seconds < hud->shown_at || clicked || fingers > hud->fingers)
+        hud->shown_at = seconds;
+    hud->started = 1;
+    hud->mode = mode;
+    hud->fingers = fingers;
+    // A quarter-second fade ending three seconds after the last interaction.
+    return clamp((3.0f - (seconds - hud->shown_at)) / .25f, 0, 1);
+}
+
+float free_cam_heading(const float rotation[4]) {
+    const float x = rotation[0], y = rotation[1], z = rotation[2], w = rotation[3];
+    return atan2f(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) / RADIANS;
+}
+
+float free_cam_turn_step(FreeCamTurn *turn, float heading, float seconds) {
+    // Critically damped heading. The character can reverse in a handful of
+    // frames. Limit the spring's reach so the orbit has a steady top speed
+    // on a large turn and eases into the original framing at either end.
+    if (!(seconds > 0)) return turn->yaw;
+    const float omega = 18, max_speed = 210, reach = 2 * max_speed / omega;
+    const float dt = fminf(seconds, .05f); // no jump after a loading stall
+    const int steps = (int)ceilf(dt * 120); // same response at 30, 60 and 120 Hz
+    const float step = dt / steps, decay = expf(-omega * step);
+    for (int i = 0; i < steps; i++) {
+        float delta = remainderf(heading - turn->yaw, 360);
+        // Near a half turn, tiny changes can flip which way is shortest.
+        if (fabsf(delta) > 178 && delta * turn->speed < 0)
+            delta -= copysignf(360, delta);
+        if (fabsf(delta) < .01f && fabsf(turn->speed) < .2f) {
+            turn->yaw = heading;
+            turn->speed = 0;
+            break;
+        }
+        float offset = clamp(delta, -reach, reach);
+        float drift = (turn->speed - omega * offset) * step;
+        turn->yaw = remainderf(turn->yaw + offset + (drift - offset) * decay, 360);
+        turn->speed = (turn->speed - omega * drift) * decay;
+    }
+    return turn->yaw;
+}
+
+void free_cam_follow_pose(FreeCamPose *out, const FreeCamAttachment *attachment, const FreeCamAnchor *now, FreeCamMode mode) {
+    const FreeCamAnchor *start = &attachment->origin;
+    *out = attachment->shot;
+    // Translation alone keeps the original world-space offset and viewing angle.
+    for (int i = 0; i < 3; i++) out->position[i] += now->position[i] - start->position[i];
+    if (mode != FREE_CAM_RELATIVE) return;
+    // Orbit the *offset* by exactly the character's turn. Turning the view by
+    // the same amount preserves off-centre framing without aiming at the actor.
+    const float turn = remainderf(now->yaw - start->yaw, 360);
+    if (turn == 0) return;
+    const float x = attachment->shot.position[0] - start->position[0];
+    const float z = attachment->shot.position[2] - start->position[2];
+    const float s = sinf(turn * RADIANS), c = cosf(turn * RADIANS);
+    out->position[0] = now->position[0] + c * x + s * z;
+    out->position[2] = now->position[2] + c * z - s * x;
+    out->yaw += turn;
+}
+
 void free_cam_pose_from(FreeCamPose *pose, const float position[3], const float rotation[4], float fov) {
     const float x = rotation[0], y = rotation[1], z = rotation[2], w = rotation[3];
     // The rotation's forward axis (it turns +Z); a camera's roll is dropped.
-    const float fx = 2 * (x * z + w * y), fy = 2 * (y * z - w * x), fz = 1 - 2 * (x * x + y * y);
+    const float fy = 2 * (y * z - w * x);
     memcpy(pose->position, position, sizeof pose->position);
-    pose->yaw = atan2f(fx, fz) / RADIANS;
+    pose->yaw = free_cam_heading(rotation);
     pose->pitch = clamp(-asinf(clamp(fy, -1, 1)) / RADIANS, -FREE_CAM_PITCH_MAX, FREE_CAM_PITCH_MAX);
     pose->fov = clamp(fov, FREE_CAM_FOV_MIN, FREE_CAM_FOV_MAX);
     if (!(pose->speed >= FREE_CAM_SPEED_MIN && pose->speed <= FREE_CAM_SPEED_MAX)) pose->speed = FREE_CAM_SPEED;

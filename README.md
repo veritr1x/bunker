@@ -70,14 +70,17 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     off. It is off at first; without an Arena battle to open the dialog in, add the line
     `story=on` to `battle_mods.conf` beside the saves. A fight the story means you to lose
     may not play out as written with the mods on.
-  - **Free camera** (in the game; turn it on under Mods › Camera): fly the camera yourself in
-    the story's 3D scenes and the 3D Viewer. A **CAM** button then sits at the top left of the
-    scene, opposite AUTO; it comes and goes with AUTO and is lit while the camera is flown.
-    Touch: drag on the left of the screen to move, on the right to look. Controller: press
-    both sticks together to switch it, then the left stick moves, the right stick looks, the
-    triggers sink and rise, and A is fast. The character stays where it is while you fly, and
-    the game's own camera returns when you switch it off. New on Android and iOS and not yet
-    tried on a device; reincomp's Windows and Linux players have it too (F6).
+  - **Free camera** works in the story's 3D scenes and the 3D Viewer. Enable it under
+    **Mods › Camera**, then tap **CAM**, press both sticks or press **F6** on desktop.
+    Drag on the left to move and on the right to look. On a controller, the left stick
+    moves, the right stick looks, the triggers lower and raise the camera and A speeds it up.
+    Once you have the shot, choose **TURN** (X or F7) to follow the character's turns
+    smoothly. Start behind them to keep a back view, or beside them to keep a profile.
+    Movement uses the game's normal camera direction while the shot swings around.
+    **FIXED** (Y or F8) follows their movement while facing the same world direction.
+    Both keep your framing and zoom and give movement back to the character.
+    Tap the selected mode or **CAM** to detach in place. Tap **CAM** again to restore
+    the game camera. The controls hide after three seconds. Tap the scene to show them again.
 
   - **Deck Builder**: decks for the Arena and for Subjugation, from what you own or with
     everything maxed. Each deck shows its characters and gear, why each piece was picked, the
@@ -169,8 +172,9 @@ Pair an Xbox or PlayStation controller in the device’s Bluetooth settings, or 
 Buttons act directly on the screen the game shows. Pod Programs → Controller shows this table on the
 device and holds the settings: cursor speed, stick dead zone, the battle and menu buttons, walking,
 the DualSense touchpad and the cursor ring’s fade. With the free camera turned on (Mods › Camera),
-pressing both sticks together flies the camera: the sticks move and look, the triggers sink and rise,
-A is fast and B is still Back. Press both sticks again to switch it off.
+press both sticks together to fly the camera. The sticks move and look, the triggers lower and raise
+the camera, A speeds it up and B is still Back. X / Square follows the character's turns and
+Y / Triangle keeps a fixed angle. Press both sticks to detach, then again to switch it off.
 
 | Button (Xbox / PlayStation) | Field | Battle | Menus |
 | --- | --- | --- | --- |

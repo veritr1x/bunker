@@ -1656,7 +1656,7 @@
   "pods.mods.mod.exp_multiplier": "Moltiplicatore EXP",
   "pods.mods.mod.exp_multiplier_info": "Moltiplica l'EXP che una quest dà a te, ai tuoi personaggi e ai loro costumi.",
   "pods.mods.mod.free_camera": "Telecamera libera",
-  "pods.mods.mod.free_camera_info": "Muovi tu la telecamera nel Visualizzatore 3D e nelle scene 3D della storia. Il pulsante CAM nella scena la attiva e la disattiva, come F6 e la pressione di entrambe le levette insieme. Tocco: trascina a sinistra per muoverti, a destra per guardare. Tastiera: W A S D, E e Q, e il tasto destro del mouse per guardare. Controller: le levette e i grilletti.",
+  "pods.mods.mod.free_camera_info": "Nella storia o nel Visualizzatore 3D, tocca CAM, premi F6 o premi entrambe le levette. Trascina a sinistra per muoverti e a destra per guardare, usa le levette e i grilletti oppure WASD, E/Q e il tasto destro del mouse. Con TURN (X o F7) la telecamera ruota dolcemente con il personaggio. Se la posizioni alle sue spalle, resta alle sue spalle. Con FIXED (Y o F8) lo segue senza ruotare. Tocca CAM per sganciare la telecamera e di nuovo per uscire. I comandi scompaiono dopo tre secondi. Tocca la scena per mostrarli.",
   "pods.mods.mod.free_skips": "Salti gratis",
   "pods.mods.mod.free_skips_info": "Saltare una quest non consuma biglietti salto.",
   "pods.mods.mod.hard_enemies": "Nemici più forti",

@@ -1719,7 +1719,7 @@
   "pods.mods.mod.exp_multiplier": "EXP multiplier",
   "pods.mods.mod.exp_multiplier_info": "Multiplies the EXP a quest gives you, your characters and their costumes.",
   "pods.mods.mod.free_camera": "Free camera",
-  "pods.mods.mod.free_camera_info": "Fly the camera yourself in the 3D Viewer and the story's 3D scenes. The CAM button in the scene switches it on and off, as do F6 and pressing both sticks together. Touch: drag on the left to move, on the right to look. Keyboard: W A S D, E and Q, and the right mouse button to look. Controller: the sticks and the triggers.",
+  "pods.mods.mod.free_camera_info": "In the story or 3D Viewer, tap CAM, press F6 or press both sticks. Drag on the left to move and on the right to look, use the sticks and triggers, or use WASD, E/Q and the right mouse button. TURN (X or F7) turns smoothly with the character. Start behind them to stay behind them. FIXED (Y or F8) follows without turning. Tap CAM to detach, then again to exit. The controls hide after three seconds. Tap the scene to show them.",
   "pods.mods.mod.free_skips": "Free skips",
   "pods.mods.mod.free_skips_info": "Skipping a quest uses no skip tickets.",
   "pods.mods.mod.hard_enemies": "Hard enemies",

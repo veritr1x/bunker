@@ -30,6 +30,44 @@ typedef struct {
     float speed;  // units a second
 } FreeCamPose;
 
+typedef enum {
+    FREE_CAM_OFF, FREE_CAM_FLY, FREE_CAM_RELATIVE, FREE_CAM_FIXED
+} FreeCamMode;
+
+/** Zero on entry to a scene. The camera buttons fade after a tap or mode change. */
+typedef struct {
+    FreeCamMode mode;
+    float shown_at;
+    int started, fingers;
+} FreeCamHud;
+
+float free_cam_hud_alpha(FreeCamHud *hud, float seconds, FreeCamMode mode, int clicked, int fingers);
+
+// Attach to the character's ground frame. Animation of the head, spine and feet
+// must not change the framing, roll the horizon or shake the shot.
+typedef struct {
+    float position[3];
+    float yaw;
+} FreeCamAnchor;
+
+typedef struct {
+    FreeCamPose shot;
+    FreeCamAnchor origin;
+} FreeCamAttachment;
+
+/** TURN eases the orbit and the look together. Initialise to the subject's
+ * heading and zero angular speed on every attachment. */
+typedef struct {
+    float yaw, speed;
+} FreeCamTurn;
+
+float free_cam_turn_step(FreeCamTurn *turn, float heading, float seconds);
+
+/** Heading about world up, in degrees, from a Unity rotation (x, y, z, w). */
+float free_cam_heading(const float rotation[4]);
+/** Rebuild from the original shot every frame, even after many complete turns. */
+void free_cam_follow_pose(FreeCamPose *out, const FreeCamAttachment *attachment, const FreeCamAnchor *now, FreeCamMode mode);
+
 #define FREE_CAM_SPEED 3.0f
 #define FREE_CAM_SPEED_MIN 0.05f
 #define FREE_CAM_SPEED_MAX 200.0f

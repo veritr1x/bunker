@@ -6,6 +6,9 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Free camera.** Set up a shot in the story or 3D Viewer and tap **TURN** to follow
+  the character's turns smoothly or **FIXED** to keep the viewing direction. Tap the selected mode
+  to detach in place. The controls hide after three seconds and return with a tap.
 - Under **Pod Programs → Mods → Startup**, you can skip the opening screens and automatic
   movies after login. The option is off by default and takes effect on the next launch.
 - **Mods → Startup** also lets you skip Mama’s daily news. Under **Mods → Interface**

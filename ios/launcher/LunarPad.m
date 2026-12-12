@@ -215,7 +215,11 @@ static NSString *gSettingsPath;
     // Both sticks pressed together switch the free camera (free_cam.c), where Pod Programs > Mods allows it.
     if ((mask & 384) == 384 && (pressed & 384)) { [self cancel]; free_cam_request_toggle(); return; }
     // While it is flown the controller is the camera's (-frame: hands it the sticks). B stays Back.
-    if (free_cam_active() && !(pressed & 2)) return;
+    if (free_cam_active() && !(pressed & 2)) {
+        if (pressed & 16) free_cam_request_follow(FREE_CAM_RELATIVE);  // X
+        else if (pressed & 4) free_cam_request_follow(FREE_CAM_FIXED);  // Y
+        return;
+    }
     UIView *root = window.rootViewController.view;
     UIView *hit = [window hitTest:_point withEvent:nil];
     BOOL game = [root.layer isKindOfClass:CAMetalLayer.class] && (hit == root || [hit isDescendantOfView:root]) &&

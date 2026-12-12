@@ -6,7 +6,7 @@
 int free_cam_ui_init(void *(*resolve)(const char *name), void (*log)(const char *message));
 /** Finds the game's classes. Unity's thread, once IL2CPP has finished starting. */
 void free_cam_ui_ready(void);
-/** Each frame on Unity's thread: adds the CAM button to a scene that has none, and shows it while allowed. */
+/** On Unity's thread, handle taps and show the camera controls briefly after each interaction. */
 void free_cam_ui_frame(int allowed);
 
 #endif

@@ -15,7 +15,7 @@ def run(body, files=None):
         for name, text in (files or {}).items():
             (Path(tmp) / name).write_bytes(text.encode())
         main = Path(tmp) / "main.c"
-        main.write_text('#include <stdio.h>\n#include <string.h>\n#include "free_cam_pose.h"\nint main(void) {\n'
+        main.write_text('#include <math.h>\n#include <stdio.h>\n#include <string.h>\n#include "free_cam_pose.h"\nint main(void) {\n'
                         'FreeCamPose p; memset(&p, 0, sizeof p); FreeCamInput in; memset(&in, 0, sizeof in);\n'
                         'float at[3] = {1, 2, 3}, level[4] = {0, 0, 0, 1}, q[4]; (void)at; (void)level; (void)q;\n'
                         + body + "\nreturn 0; }\n")
@@ -134,7 +134,196 @@ class Touch(unittest.TestCase):
                          [0, 0, 0, 0, 0, 0])
 
 
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class Follow(unittest.TestCase):
+    # The subject is deliberately off centre. Looking at the character, or
+    # rotating around the camera instead of the character, must fail this test.
+    SETUP = ('p = (FreeCamPose){{3, 5, 9}, 37, -13, 42, 7};'
+             'FreeCamAttachment a = {p, {{1, 2, 5}, 30}};'
+             'FreeCamAnchor now = {{10, 3, -6}, 120};')
+    RESULT = POSE + 'printf("%f %f ", p.fov, p.speed);'
+
+    def test_no_snap_on_attachment_or_when_reframing(self):
+        self.assertEqual(numbers(self.SETUP +
+                                 'free_cam_follow_pose(&p, &a, &a.origin, FREE_CAM_RELATIVE);' + self.RESULT +
+                                 'free_cam_follow_pose(&p, &a, &now, FREE_CAM_RELATIVE);'
+                                 'a = (FreeCamAttachment){p, now};'
+                                 'free_cam_follow_pose(&p, &a, &now, FREE_CAM_FIXED);' + self.RESULT),
+                         [3, 5, 9, 37, -13, 42, 7, 14, 6, -8, 127, -13, 42, 7])
+
+    def test_fixed_does_not_orbit_or_aim(self):
+        self.assertEqual(numbers(self.SETUP + 'free_cam_follow_pose(&p, &a, &now, FREE_CAM_FIXED);' + self.RESULT),
+                         [12, 6, -2, 37, -13, 42, 7])
+
+    def test_relative_crosses_the_heading_seam_and_does_not_drift(self):
+        self.assertEqual(numbers(self.SETUP +
+                                 'a.origin.yaw = 135; now.yaw = -135;'
+                                 'for (int i=0; i<10000; i++) {'
+                                 '  free_cam_follow_pose(&p, &a, &now, FREE_CAM_RELATIVE);'
+                                 '  free_cam_follow_pose(&p, &a, &a.origin, FREE_CAM_RELATIVE);'
+                                 '}' + self.RESULT +
+                                 'free_cam_follow_pose(&p, &a, &now, FREE_CAM_RELATIVE);' + self.RESULT),
+                         [3, 5, 9, 37, -13, 42, 7, 14, 6, -8, 127, -13, 42, 7])
+
+    def test_turn_reverses_smoothly_at_different_frame_rates(self):
+        # A held stick can reverse the character almost immediately. The camera
+        # travels the shorter arc at a bounded speed, then settles exactly.
+        data = numbers('for (int hz=30; hz<=120; hz*=2) {'
+                       ' FreeCamTurn t = {0}; float peak=0, last=0, half=0;'
+                       ' for (int i=1; i<=2*hz; i++) {'
+                       '   float angle=free_cam_turn_step(&t,180,1.f/hz);'
+                       '   if (angle<last || angle>180) return 2;'
+                       '   peak=fmaxf(peak,(angle-last)*hz); last=angle;'
+                       '   if (i==hz/2) half=angle;'
+                       ' }'
+                       ' printf("%f %f %f %f ",half,peak,t.yaw,t.speed);'
+                       '}')
+        for half, peak, final, speed in zip(*[iter(data)] * 4):
+            self.assertAlmostEqual(half, data[0], delta=.05)
+            self.assertTrue(80 < half < 110)
+            self.assertLessEqual(peak, 210)
+            self.assertEqual([final, speed], [180, 0])
+
+    def test_turn_crosses_the_angle_seam_and_ignores_stalls(self):
+        values = numbers('FreeCamTurn t={179,0};'
+                         'printf("%f ",free_cam_turn_step(&t,0,0));'
+                         'for (int i=0; i<60; i++) {'
+                         '  float yaw=free_cam_turn_step(&t,-179,1.f/60);'
+                         '  if (fabsf(yaw)<179) return 2;'
+                         '}'
+                         'printf("%f ",t.yaw);'
+                         'printf("%f",remainderf(free_cam_turn_step(&t,0,5)+179,360));')
+        self.assertEqual(values[:2], [179, -179])
+        self.assertTrue(0 < values[2] < 11)
+
+    def test_turn_eases_around_the_moving_subject_without_losing_the_shot(self):
+        values = numbers(self.SETUP +
+                         'FreeCamTurn t={a.origin.yaw,0};'
+                         'for(int i=0;i<120;i++){'
+                         '  FreeCamAnchor frame=now;'
+                         '  frame.yaw=free_cam_turn_step(&t,now.yaw,1.f/60);'
+                         '  free_cam_follow_pose(&p,&a,&frame,FREE_CAM_RELATIVE);'
+                         '  float x=p.position[0]-now.position[0], z=p.position[2]-now.position[2];'
+                         '  float angle=(p.yaw-a.shot.yaw)*0.01745329252f;'
+                         '  if(fabsf(x*cosf(angle)-z*sinf(angle)-2)>.001f ||'
+                         '     fabsf(x*sinf(angle)+z*cosf(angle)-4)>.001f) return 3;'
+                         '  if(i==0) printf("%f ",p.yaw);'
+                         '}' + self.RESULT)
+        self.assertTrue(37 < values[0] < 39)
+        self.assertEqual(values[1:], [14, 6, -8, 127, -13, 42, 7])
+
+    def test_turn_can_reverse_mid_orbit_and_reattach_without_leftover_momentum(self):
+        values = numbers('FreeCamTurn t={0};'
+                         'for(int i=0;i<12;i++)free_cam_turn_step(&t,90,1.f/60);'
+                         'for(int i=0;i<120;i++)free_cam_turn_step(&t,-90,1.f/60);'
+                         'printf("%f %f ",t.yaw,t.speed);'
+                         'free_cam_turn_step(&t,-45,.02f);'
+                         't=(FreeCamTurn){52,0};'
+                         'printf("%f",free_cam_turn_step(&t,52,.02f));')
+        self.assertEqual(values, [-90, 0, 52])
+
+    def test_heading_is_independent_of_pitch_and_quaternion_sign(self):
+        self.assertEqual(numbers('p.yaw=-73; p.pitch=21; free_cam_pose_rotation(&p,q);'
+                                 'printf("%f ",free_cam_heading(q));'
+                                 'for(int i=0;i<4;i++){q[i]=-q[i];} printf("%f",free_cam_heading(q));'),
+                         [-73, -73])
+
+
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class Hud(unittest.TestCase):
+    START = ('FreeCamHud h={0};'
+             '\n#define SHOW(t, mode, click, fingers) printf("%f ", free_cam_hud_alpha(&h,t,mode,click,fingers))\n')
+
+    def test_three_seconds_in_flight_and_both_follow_modes(self):
+        for mode in ("FREE_CAM_OFF", "FREE_CAM_FLY", "FREE_CAM_RELATIVE", "FREE_CAM_FIXED"):
+            with self.subTest(mode=mode):
+                self.assertEqual(numbers(self.START + f'FreeCamMode m={mode};'
+                                         'SHOW(7,m,0,0); SHOW(9.75,m,0,0); SHOW(9.875,m,0,0); SHOW(10,m,0,0);'
+                                         'SHOW(13,m,1,0); SHOW(16,m,0,0);'),
+                                 [1, 1, .5, 0, 1, 0])
+
+    def test_switching_mode_reveals_the_selection_even_without_a_click(self):
+        self.assertEqual(numbers(self.START +
+                                 'SHOW(0,FREE_CAM_FLY,0,0); SHOW(4,FREE_CAM_FLY,0,0);'
+                                 'SHOW(5,FREE_CAM_RELATIVE,0,0); SHOW(7,FREE_CAM_FIXED,0,0);'
+                                 'SHOW(9,FREE_CAM_FIXED,0,0); SHOW(10,FREE_CAM_FIXED,0,0);'
+                                 'SHOW(12,FREE_CAM_FLY,0,0);'),
+                         [1, 0, 1, 1, 1, 0, 1])
+
+    def test_new_fingers_wake_the_row_but_a_continuous_drag_does_not(self):
+        self.assertEqual(numbers(self.START + 'FreeCamMode m=FREE_CAM_RELATIVE;'
+                                 'SHOW(0,m,0,0); SHOW(4,m,0,1); SHOW(6,m,0,1); SHOW(7,m,0,1);'
+                                 'SHOW(8,m,0,2); SHOW(12,m,0,1); SHOW(13,m,0,0); SHOW(14,m,0,1);'),
+                         [1, 1, 1, 0, 1, 0, 0, 1])
+
+
 CPP = SOURCE.parent
+
+
+@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+class TurnInput(unittest.TestCase):
+    def test_movement_sees_the_scene_camera_once_per_frame(self):
+        # The 3D Viewer steers against the last camera transform. Feeding
+        # the TURN view into the next input sample makes a held stick spin.
+        source = r"""
+#include <assert.h>
+#include "free_cam.c"
+typedef struct { void *header[2]; float data[4]; } Box;
+static Box at={{0},{2,5,7}}, rotation={{0},{0,0,0,1}};
+static void *camera[3];
+static Method transform, position, heading, set_position, set_heading;
+static int writes;
+static void *target(uint32_t handle) { assert(handle==1); return camera; }
+static void *invoke(Method *m, void *object, void **args, void **e) {
+    (void)e;
+    assert(object==camera);
+    if(m==&transform) return camera;
+    if(m==&position) return &at;
+    if(m==&heading) return &rotation;
+    if(m==&set_position) memcpy(at.data,args[0],3*sizeof(float));
+    else if(m==&set_heading) memcpy(rotation.data,args[0],4*sizeof(float));
+    else assert(0);
+    writes++;
+    return NULL;
+}
+int main(void) {
+    camera[2]=camera;
+    game.transform=&transform;
+    game.position=&position;
+    game.rotation=&heading;
+    game.set_position=&set_position;
+    game.set_rotation=&set_heading;
+    il2cpp.runtime_invoke=invoke;
+    il2cpp.gchandle_get_target=target;
+    follow.camera_handle=1;
+    change_mode(FREE_CAM_RELATIVE);
+    for(int i=0;i<120;i++){
+        remember_scene_camera(camera);
+        at.data[0]=9;
+        rotation.data[1]=1; rotation.data[3]=0;
+        free_cam_begin_frame();
+        assert(at.data[0]==2 && rotation.data[1]==0 && rotation.data[3]==1);
+        free_cam_begin_frame();
+        assert(writes==2*(i+1));
+    }
+    remember_scene_camera(camera);
+    change_mode(FREE_CAM_FIXED);
+    free_cam_begin_frame();
+    assert(writes==240);
+    change_mode(FREE_CAM_RELATIVE);
+    remember_scene_camera(camera);
+    camera[2]=NULL;  // The scene ended between drawing and sampling input.
+    free_cam_begin_frame();
+    assert(writes==240);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            main, exe = Path(tmp) / "turn.c", Path(tmp) / "turn"
+            main.write_text(source)
+            subprocess.run(["cc", "-std=gnu11", "-Wall", "-Werror", "-I", str(CPP), "-o", str(exe), str(main),
+                            str(SOURCE), str(CPP / "free_cam_ui.c"), "-lm", "-pthread"], check=True)
+            subprocess.run([str(exe)], check=True, cwd=tmp)
 
 
 class Wiring(unittest.TestCase):
@@ -153,11 +342,12 @@ class Wiring(unittest.TestCase):
     def test_android_controller(self):
         pad = (root / "android/app/src/main/java/org/veritr1x/bunker/PadInput.java").read_text()
         core = (CPP / "free_cam.c").read_text()
-        for name in ("freeCamToggle", "freeCamActive", "freeCamPad"):
+        for name in ("freeCamToggle", "freeCamFollow", "freeCamActive", "freeCamPad"):
             self.assertIn("private static native ", pad)
             self.assertIn(" " + name + "(", pad)
             self.assertIn("Java_org_veritr1x_bunker_PadInput_" + name + "(", core)
         self.assertIn("first && thumbLeft && thumbRight", pad)
+        self.assertIn("freeCamFollow(key == KeyEvent.KEYCODE_BUTTON_Y)", pad)
         self.assertIn("freeCamPad(lx, -ly, rx, -ry, leftTrigger, rightTrigger, flyFast, seconds)", pad)
 
     def test_ios_builds_and_starts_it(self):
@@ -170,6 +360,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("free_cam_init(IL2CPPSymbol, GameLog, freeCamera.fileSystemRepresentation, 1)", display)
         pad = (root / "ios/launcher/LunarPad.m").read_text()
         self.assertIn("if ((mask & 384) == 384 && (pressed & 384)) { [self cancel]; free_cam_request_toggle(); return; }", pad)
+        self.assertIn("if (pressed & 16) free_cam_request_follow(FREE_CAM_RELATIVE)", pad)
+        self.assertIn("if (pressed & 4) free_cam_request_follow(FREE_CAM_FIXED)", pad)
         self.assertIn("free_cam_pad(left, right, p.leftTrigger.value, p.rightTrigger.value, p.buttonA.isPressed, (float)dt);", pad)
 
     def test_the_pages_offer_it_where_the_game_has_it(self):

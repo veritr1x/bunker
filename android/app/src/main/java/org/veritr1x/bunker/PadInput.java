@@ -59,6 +59,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     // While it is flown the controller is the camera's: the left stick moves, the right stick looks, the
     // triggers sink and rise, A is fast. B and the Bunker's button stay what they are.
     private static native void freeCamToggle();
+    private static native void freeCamFollow(boolean fixed);
     private static native boolean freeCamActive();
     private static native void freeCamPad(float lx, float ly, float rx, float ry, float lt, float rt, boolean fast, float seconds);
     private boolean thumbLeft, thumbRight, flyFast;
@@ -183,6 +184,9 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
             return true;
         }
         if (flying() && key != KeyEvent.KEYCODE_BUTTON_B) {
+            if (first && (key == KeyEvent.KEYCODE_BUTTON_X || key == KeyEvent.KEYCODE_BUTTON_Y)) {
+                try { freeCamFollow(key == KeyEvent.KEYCODE_BUTTON_Y); } catch (UnsatisfiedLinkError unavailable) { /* older game library */ }
+            }
             if (key == KeyEvent.KEYCODE_BUTTON_A) flyFast = down;
             device = e.getDeviceId();
             schedule();
