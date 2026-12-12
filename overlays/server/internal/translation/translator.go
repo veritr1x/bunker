@@ -43,6 +43,11 @@ type Translator struct {
 	// The list the game holds names the motions: until then their object ids
 	// mean the game files' own bundles, which is what an asset request gets.
 	motionsServed bool
+	// The texture packs switched on (textures.go), for platform's game files.
+	platform       string
+	texturesDir    string
+	textures       *Textures
+	texturesServed bool // the list the game holds names their files
 }
 
 // New reads the active pack from <assetRoot>/translation/active.json, keeps
@@ -65,11 +70,22 @@ func New(assetRoot, dataRoot, platform string) *Translator {
 		statusPath:     filepath.Join(assetRoot, "translation", "status.json"),
 		assetsRevision: assets,
 		listPath:       list,
+		platform:       packPlatform(platform),
+		texturesDir:    filepath.Join(assetRoot, TexturePacksDir), // one folder for every platform's packs
 		rebuild:        DefaultRebuilder,
 		build:          Build,
 		retryDelays:    []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute},
 		done:           make(chan struct{}),
 	}
+}
+
+// packPlatform is the platform whose texture packs a translator serves: the
+// one it was made for, Android's when none was named.
+func packPlatform(platform string) string {
+	if platform == "" {
+		return "android"
+	}
+	return platform
 }
 
 // NewApart is New for iOS on a computer's server beside Android's
@@ -111,6 +127,12 @@ func (t *Translator) Start() {
 	} else if m != nil {
 		t.motions = m
 		t.motionsServed = strings.Contains(t.storedState(), motionMark+m.ID)
+	}
+	if x, err := buildTextures(t.texturesDir, t.platform, t.listPath); err != nil {
+		log.Printf("[Textures] off: %v", err)
+	} else if x != nil {
+		t.textures = x
+		t.texturesServed = strings.Contains(t.storedState(), textureMark+x.ID)
 	}
 	if id := t.storedFingerprint(); id != "" {
 		if m, err := LoadManifest(filepath.Join(t.buildsDir, id)); err == nil && m.ListMD5 == t.listMD5 {
@@ -313,7 +335,7 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 	}
 	m := t.choose()
 	requested := requestedRevision(r.URL.Path)
-	if _, err := os.Stat(t.statePath); m == nil && t.banners == nil && t.motions == nil && errors.Is(err, os.ErrNotExist) && requested <= t.original {
+	if _, err := os.Stat(t.statePath); m == nil && t.banners == nil && t.motions == nil && t.textures == nil && errors.Is(err, os.ErrNotExist) && requested <= t.original {
 		next.ServeHTTP(w, r) // never translated: the list as it always was
 		return false
 	}
@@ -329,6 +351,19 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 			// Never "none:": a list with banners must go above the game's.
 			fingerprint = strings.TrimPrefix(fingerprint, "none:") + bannerMark + t.banners.ID
 			added = t.banners.Added
+		}
+		if t.textures != nil {
+			fingerprint = strings.TrimPrefix(fingerprint, "none:") + textureMark + t.textures.ID
+			// The packs' files, with the language pack's laid over them: a
+			// bundle the language pack rebuilt stays the language pack's.
+			all := make(map[string]Entry, len(changes)+len(t.textures.Entries))
+			for id, e := range t.textures.Entries {
+				all[id] = e
+			}
+			for id, e := range changes {
+				all[id] = e
+			}
+			changes = all
 		}
 		var deps map[string][]uint64
 		if t.motions != nil {
@@ -351,6 +386,7 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 				changed = t.served != m
 				t.served = m
 				t.motionsServed = t.motions != nil
+				t.texturesServed = t.textures != nil
 				log.Printf("[Translation] list revision %d, %d translated bundles", revision, len(changes))
 			}
 		}
@@ -387,6 +423,12 @@ func (t *Translator) File(objectID string) (path, md5 string, ok bool) {
 			return filepath.Join(t.motionsDir, e.MD5+".assetbundle"), e.MD5, true
 		}
 	}
+	// Last, as in the list: the language pack's and the motions' entries are laid over the packs'.
+	if x := t.textures; x != nil && t.texturesServed {
+		if e, found := x.Entries[objectID]; found {
+			return x.Files[objectID], e.MD5, true
+		}
+	}
 	return "", "", false
 }
 
@@ -396,7 +438,7 @@ func (t *Translator) File(objectID string) (path, md5 string, ok bool) {
 // not match the size, CRC and md5 the game expects.
 func (t *Translator) serveAsset(w http.ResponseWriter, r *http.Request, id string) bool {
 	t.mu.Lock()
-	var dir string
+	var dir, file string
 	name := id
 	if m := t.served; m != nil {
 		if _, ok := m.Entries[id]; ok {
@@ -414,11 +456,18 @@ func (t *Translator) serveAsset(w http.ResponseWriter, r *http.Request, id strin
 			dir = filepath.Join(t.bannersDir, b.ID)
 		}
 	}
-	t.mu.Unlock()
-	if dir == "" {
-		return false
+	// A texture pack's file, where the list names none of the above for the object.
+	if x := t.textures; dir == "" && x != nil && t.texturesServed {
+		file = x.Files[id]
 	}
-	f, err := os.Open(filepath.Join(dir, name+".assetbundle"))
+	t.mu.Unlock()
+	if file == "" {
+		if dir == "" {
+			return false
+		}
+		file = filepath.Join(dir, name+".assetbundle")
+	}
+	f, err := os.Open(file)
 	if err != nil {
 		return false
 	}
