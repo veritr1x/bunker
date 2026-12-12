@@ -1,6 +1,9 @@
 package service
 
 import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,6 +58,37 @@ func TestVersionChangesWithTheView(t *testing.T) {
 	on, _ := s.GetLatestMasterDataVersion(nil, nil)
 	if off.LatestMasterDataVersion == on.LatestMasterDataVersion {
 		t.Fatalf("same version %s in both modes", on.LatestMasterDataVersion)
+	}
+}
+
+func TestServeClientMasterRanges(t *testing.T) {
+	path := os.Getenv("BUNKER_TEST_MASTER")
+	if path == "" {
+		t.Skip("set BUNKER_TEST_MASTER to the original game data")
+	}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Use a private copy so even a broken handler cannot change the fixture.
+	master := filepath.Join(t.TempDir(), "master.bin.e")
+	if err := os.WriteFile(master, src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	serveClientMaster(w, httptest.NewRequest(http.MethodGet, "/", nil), master)
+	if w.Code != http.StatusOK || w.Body.Len() < 4096 || bytes.Equal(src, w.Body.Bytes()) {
+		t.Fatalf("expected an updated client master, HTTP %d", w.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Range", "bytes=1024-4095")
+	part := httptest.NewRecorder()
+	serveClientMaster(part, req, master)
+	if part.Code != http.StatusPartialContent || !bytes.Equal(part.Body.Bytes(), w.Body.Bytes()[1024:4096]) {
+		t.Fatalf("inconsistent range, HTTP %d", part.Code)
+	}
+	if after, err := os.ReadFile(master); err != nil || !bytes.Equal(src, after) {
+		t.Fatal("master on disk changed")
 	}
 }
 

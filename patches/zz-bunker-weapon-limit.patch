@@ -1,0 +1,120 @@
+diff --git a/server/internal/masterdata/config.go b/server/internal/masterdata/config.go
+--- a/server/internal/masterdata/config.go
++++ b/server/internal/masterdata/config.go
+@@ -4,6 +4,7 @@
+ 	"fmt"
+ 	"strconv"
+ 
++	"lunar-tear/server/internal/masterdata/memorydb"
+ 	"lunar-tear/server/internal/utils"
+ )
+ 
+@@ -54,7 +55,7 @@
+ 
+ 	kv := make(map[string]string, len(rows))
+ 	for _, r := range rows {
+-		kv[r.ConfigKey] = r.Value
++		kv[r.ConfigKey] = memorydb.ConfigValue(r.ConfigKey, r.Value)
+ 	}
+ 
+ 	cfg := &GameConfig{}
+diff --git a/server/internal/service/octo.go b/server/internal/service/octo.go
+--- a/server/internal/service/octo.go
++++ b/server/internal/service/octo.go
+@@ -487,7 +487,7 @@
+ func (s *OctoHTTPServer) serveDatabaseBinE(w http.ResponseWriter, r *http.Request, _ string) {
+ 	filePath := viewMasterFile(filepath.Join(s.BaseDir, "assets", "release", "20240404193219.bin.e"))
+ 	w.Header().Set("Content-Type", "application/octet-stream")
+-	http.ServeFile(w, r, filePath)
++	serveClientMaster(w, r, filePath)
+ }
+ 
+ func (s *OctoHTTPServer) handleWebAPI(w http.ResponseWriter, r *http.Request, path string) {
+diff --git a/android/app/src/main/python/web/services/weapon_service.py b/android/app/src/main/python/web/services/weapon_service.py
+--- a/android/app/src/main/python/web/services/weapon_service.py
++++ b/android/app/src/main/python/web/services/weapon_service.py
+@@ -33,7 +33,7 @@
+ also grant the evolved R50, but per game convention their stories 2-4 are
+ deferred to the upgrade stage where we will track max-level explicitly.
+ 
+-The 999-row inventory cap is hard-enforced server-side: every grant call is
++The inventory cap is hard-enforced server-side: every grant call is
+ pre-flighted and the whole batch is refused if it would push the user over.
+ GrantWeapon does NOT self-skip already-owned weapons (each call inserts a
+ fresh UUID), so we filter requested ids against user_weapons here.
+@@ -53,7 +53,16 @@
+ 
+ BACKUP_REASON: Final[str] = "weapon-editor"
+ 
+-WEAPON_INVENTORY_CAP: Final[int] = 999
++def inventory_cap() -> int:
++    """Match memorydb.ConfigValue, retaining any non-stock limit."""
++    path = config.MASTERDATA_DIR / "EntityMConfigTable.json"
++    try:
++        rows = json.loads(path.read_text(encoding="utf-8"))
++        limit = int(next(row["Value"] for row in rows if row["ConfigKey"] == "POSSESSION_COUNT_LIMIT_WEAPON"))
++    except (OSError, KeyError, StopIteration, TypeError, ValueError):
++        raise WeaponError("Cannot read the weapon inventory limit from the game data.") from None
++    return 2000 if limit == 999 else limit
++
+ 
+ GROUP_RECOLLECTIONS: Final[str] = "recollections"
+ GROUP_DARK_MEMORY: Final[str] = "dark_memory"
+@@ -353,13 +362,14 @@
+ 
+ 
+ def _check_inventory_capacity(current: int, to_grant: int) -> None:
+-    """Raise WeaponError if granting would push the user over the 999 cap."""
++    """Raise WeaponError if granting would push the user over the cap."""
++    cap = inventory_cap()
+     projected = current + to_grant
+-    if projected > WEAPON_INVENTORY_CAP:
+-        raise WeaponError(
+-            f"You have {current} / {WEAPON_INVENTORY_CAP} weapons. "
++    if projected > cap:
++        raise WeaponError(
++            f"You have {current} / {cap} weapons. "
+             f"Granting {to_grant} would push you to {projected}. "
+-            f"Remove {projected - WEAPON_INVENTORY_CAP} weapons in-game before retrying."
++            f"Free up {projected - cap} more {'slot' if projected - cap == 1 else 'slots'} in-game before retrying."
+         )
+ 
+ 
+@@ -373,7 +383,7 @@
+ 
+     Already-owned weapons are filtered out client-side here because GrantWeapon
+     does NOT self-skip — each call adds a fresh UUID. We also pre-flight the
+-    999-row inventory cap and refuse the entire batch if it would overflow.
++    inventory cap and refuse the entire batch if it would overflow.
+ 
+     Each granted weapon may carry extra_story_unlocks (e.g. Dark Memory R50,
+     where stories 2-4 unlock at evolution milestones we skipped by granting
+diff --git a/android/app/src/main/python/web/routes/weapon_editor.py b/android/app/src/main/python/web/routes/weapon_editor.py
+--- a/android/app/src/main/python/web/routes/weapon_editor.py
++++ b/android/app/src/main/python/web/routes/weapon_editor.py
+@@ -7,7 +7,7 @@
+ Two key differences from the Costume Editor:
+ - GrantWeapon does NOT self-skip already-owned weapons (each call inserts a
+   fresh UUID). The service filters owned ids before invoking the shim.
+-- The game enforces a hard 999-row inventory cap. Every grant is pre-flighted
++- The game enforces an inventory cap. Every grant is pre-flighted
+   and the whole batch is refused if it would push the user over.
+ """
+ 
+@@ -67,6 +67,7 @@
+         owned = userdata_service.get_owned_weapon_ids(user_id)
+         inventory_count = userdata_service.get_weapon_inventory_count(user_id)
+         groups = weapon_service.grouped_catalog(owned)
++        inventory_cap = weapon_service.inventory_cap()
+     except weapon_service.WeaponError as e:
+         return _redirect("/", error=str(e))
+ 
+@@ -91,7 +92,7 @@
+             "total_count": total_count,
+             "missing_count": missing_count,
+             "inventory_count": inventory_count,
+-            "inventory_cap": weapon_service.WEAPON_INVENTORY_CAP,
++            "inventory_cap": inventory_cap,
+         },
+     )
+ 

@@ -109,8 +109,32 @@ func rawGiftRoom(user *store.UserState, g *store.PossessionGranter, t model.Poss
 		return left(int64(len(user.Weapons)), g.Limits.Weapon, waitingBunker(user, t, id, true))
 	case model.PossessionTypeParts:
 		return left(int64(len(user.Parts)), g.Limits.Parts, waitingBunker(user, t, id, true))
-	case model.PossessionTypeCostume, model.PossessionTypeCompanion:
-		return 1 // an owned one turns into its exchange items when claimed
+	case model.PossessionTypeCostume:
+		// GrantFull consumes a duplicate even when it has no exchange row.
+		// Reserve the first copy for a gift already waiting in the box.
+		copies := waitingBunker(user, t, id, false)
+		for _, c := range user.Costumes {
+			if c.CostumeId == id {
+				copies++
+				break
+			}
+		}
+		if copies == 0 {
+			return 1
+		}
+		exchange := g.CostumeDuplicateExchange[id]
+		if len(exchange) == 0 {
+			return 0
+		}
+		for _, item := range exchange {
+			if item.PossessionType == model.PossessionTypeMaterial &&
+				rawGiftRoom(user, g, model.PossessionTypeMaterial, item.PossessionId) < copies*int64(item.Count) {
+				return 0
+			}
+		}
+		return 1
+	case model.PossessionTypeCompanion:
+		return 1
 	case model.PossessionTypeThought:
 		for _, th := range user.Thoughts {
 			if th.ThoughtId == id {
@@ -184,6 +208,15 @@ func giftGranter(req *request) (*store.PossessionGranter, error) {
 		return nil, fmt.Errorf("load consumable items: %w", err)
 	}
 	g := questflow.BuildGranter(catalog, gameConfig)
+	if model.PossessionType(req.PossessionType) == model.PossessionTypeCostume {
+		// send_gift runs with the server paused. Use the same exchange rows
+		// as the live Gift Box, including costumes with no exchange at all.
+		tables, err := masterdata.LoadGranterTables()
+		if err != nil {
+			return nil, fmt.Errorf("load costume exchanges: %w", err)
+		}
+		g.CostumeDuplicateExchange = tables.CostumeDuplicateExchange
+	}
 	withLimits(g, gameConfig, items)
 	g.Rewrite = runtime.ModRewrite(items, gameConfig.ConsumableItemIdForGold)
 	return g, nil

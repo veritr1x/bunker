@@ -45,6 +45,8 @@ _process = ctypes.CDLL(None)
 _process.LunarEdit.argtypes = [ctypes.c_char_p] * 3
 _process.LunarEdit.restype = ctypes.c_void_p
 _process.LunarToolsReport.argtypes = [ctypes.c_char_p]
+_process.LunarLog.argtypes = [ctypes.c_char_p]
+_process.LunarLog.restype = None
 _process.free.argtypes = [ctypes.c_void_p]
 # The Archive's converters, in the same Go library (server/cmd/android-bridge).
 for _name, _count in (("LunarTexture", 2), ("LunarAudio", 2), ("LunarModel", 2), ("LunarMotion", 3), ("LunarScenario", 2)):
@@ -163,6 +165,45 @@ def update_data(data_root, asset_root, tools_root, original_master, version):
     return updated
 
 
+def _log_edits(app):
+    """Log the outcome even when an edit is refused before LunarEdit runs.
+    Record only the operation, HTTP status and numeric totals, never a player,
+    cookie, weapon list, file path or arbitrary error text.
+    """
+    async def traced(scope, receive, send):
+        path = scope.get("path", "")
+        if path in ("/gift/room", "/gift/send"):
+            action = path[1:]
+        elif path.startswith("/users/") and path.endswith("/edit/weapons/grant_all_missing"):
+            action = "grant_all_missing"
+        else:
+            return await app(scope, receive, send)
+
+        status = None
+
+        async def forward(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            elif message["type"] == "http.response.body" and status is not None:
+                # These routes return a single JSON response. Log the status
+                # alone if the response is empty, split or not JSON.
+                line = f"[Pods] {action} HTTP {status}"
+                with contextlib.suppress(ValueError):
+                    result = json.loads(message.get("body", b""))
+                    if isinstance(result, dict):
+                        for key in ("room", "applied", "inventory_count"):
+                            if type(result.get(key)) is int:
+                                line += f" {key}={result[key]}"
+                _process.LunarLog(line.encode())
+                status = None
+            await send(message)
+
+        await app(scope, receive, forward)
+
+    return traced
+
+
 def start(data_root, asset_root, tools_root, original_master):
     """Prepare the editors and serve them on loopback. Returns url and token as JSON."""
     global _server, _thread
@@ -187,7 +228,7 @@ def start(data_root, asset_root, tools_root, original_master):
     app = android_runtime.create_app(token, url)
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
-    _server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
+    _server = uvicorn.Server(uvicorn.Config(_log_edits(app), log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
     _thread = threading.Thread(target=lambda: _server.run(sockets=[sock]), name="lunar-tools", daemon=True)
     _thread.start()
     for _ in range(500):

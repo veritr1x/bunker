@@ -19,6 +19,11 @@
   .gift-row.owned:disabled{background:transparent;color:var(--fg-mid);cursor:default}
   .gift-group{margin:12px 0 4px;font-family:var(--mono);font-size:var(--fs-label);letter-spacing:.14em;text-transform:uppercase;color:var(--fg-mid)}
   .gift-send{display:grid;grid-template-columns:1fr 140px auto;gap:10px;align-items:center}
+  @media (max-width: 520px) {
+    .gift-send{grid-template-columns:minmax(0,1fr) auto}
+    .gift-send strong{grid-column:1 / -1;overflow-wrap:anywhere}
+    .gift-send input{width:100%;min-width:0}
+  }
   .gift-waiting td{padding:4px 12px 4px 0}
 /* A phone on its side: Send in the side column (base.html, automata.css). */
 @media (orientation: landscape) and (max-height: 599px) and (min-width: 560px){
@@ -72,8 +77,8 @@
 (() => {
   const NUM = new Intl.NumberFormat({{ text_language()|tojson }}, {numberingSystem: "latn"}), num = n => NUM.format(n);
   const CARDS = JSON.parse(document.getElementById("gift-data").textContent), USER = {{ user }};
-  const ONE = {1: {{ t("pods.gift.one_per_gift_costume")|tojson }},
-               14: {{ t("pods.gift.one_per_gift")|tojson }}};  // other kinds sent one per gift (costumes, weapons) use 1's
+  const ONE = {{ t("pods.gift.one_per_gift")|tojson }};
+  const EXCHANGE = {{ t("pods.gift.one_per_gift_costume")|tojson }};
   const TXT = {nothing: {{ t("pods.gift.nothing_matches")|tojson }}, checking: {{ t("pods.gift.checking")|tojson }},
                noRoom: {{ t("pods.gift.no_room")|tojson }}, upTo: {{ t("pods.gift.up_to", n="{n}")|tojson }},
                tooMany: {{ t("pods.gift.too_many", n="{n}")|tojson }}, whole: {{ t("pods.gift.whole_number")|tojson }},
@@ -83,8 +88,12 @@
   const $ = id => document.getElementById(id);
   let card = CARDS[0], group = card.groups[0], chosen = null;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  // The item names say "Slab Fragment" and the costume list is labelled "Characters".
+  // Include the translated group and the editor's name for costumes in the search.
+  const costumes = {{ t("pods.home.costumes")|tojson }};
   const catalogRows = CARDS.flatMap(card => card.groups.flatMap(group =>
-    group.entries.map(entry => ({card, group, entry, searchName: entry.name.toLowerCase()}))));
+    group.entries.map(entry => ({card, group, entry, searchName:
+      [entry.name, group.name, entry.possession_type === 1 ? costumes : ""].join("\n").toLowerCase()}))));
   const list = $("list"), rows = $("gift-rows"), more = $("gift-more");
   let matches = [], rendered = 0, searching = false;
 
@@ -153,7 +162,7 @@
     if (chosen !== e) return;
     const room = r.room || 0;
     if (!room) { $("hint").textContent = r.error || TXT.noRoom; return; }
-    if (e.one_per_gift) { $("hint").textContent = ONE[e.possession_type] || ONE[1]; $("count").max = 1; }
+    if (e.one_per_gift) { $("hint").textContent = e.no_exchange ? ONE : EXCHANGE; $("count").max = 1; }
     else { $("hint").textContent = fill(TXT.upTo, {n: num(room)}); $("count").max = room; $("count").disabled = false; }
     $("send").disabled = false;
   }

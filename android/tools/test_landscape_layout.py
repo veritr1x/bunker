@@ -55,6 +55,11 @@ class Css(unittest.TestCase):
 
 
 class Pages(unittest.TestCase):
+    def test_weapon_result_stays_with_the_controls(self):
+        html = read("templates/user_weapons.html")
+        self.assertRegex(html, r'<div id="ajax-banner"[^>]* data-side[ >]')
+        self.assertIn("bannerEl.scrollIntoView", html)
+
     def test_each_page_marks_its_side_column(self):
         for page, toc in PAGES.items():
             with self.subTest(page=page):

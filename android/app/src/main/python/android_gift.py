@@ -369,17 +369,29 @@ def _players():
 
 
 def page_cards(user_id: int) -> list[dict]:
-    """The catalog for the page; debris that can't be sent say why ("blocked"):
-    owned (the game gives nothing for a second one) or already in the Gift Box."""
-    owned = _owned_debris(user_id)
-    waiting_debris = {g["possession_id"] for g in waiting(user_id) if g["possession_type"] == THOUGHT}
+    """Mark copies the game gives nothing for, whether owned or still in the box."""
+    from web.services import userdata_service
+    try:
+        costumes = userdata_service.get_owned_costume_ids(user_id)
+    except (FileNotFoundError, sqlite3.Error):
+        costumes = set()
+    owned = {THOUGHT: _owned_debris(user_id), COSTUME: costumes}
+    pending = {(g["possession_type"], g["possession_id"]) for g in waiting(user_id)}
+    exchanges = {r["CostumeId"] for r in _table("CostumeDuplicationExchangePossessionGroup")}
 
-    def blocked(e):
-        if e.possession_type != THOUGHT:
-            return ""
-        return (bunker_text.t("pods.gift.owned") if e.possession_id in owned else
-                bunker_text.t("pods.gift.in_gift_box") if e.possession_id in waiting_debris else "")
-    return [{"name": c.name, "groups": [{"name": g.name, "entries": [dict(asdict(e), blocked=blocked(e)) for e in g.entries]}
+    def row(e):
+        kind, ident = e.possession_type, e.possession_id
+        result = dict(asdict(e), blocked="")
+        if kind != THOUGHT and not (kind == COSTUME and ident not in exchanges):
+            return result
+        result["no_exchange"] = True
+        if ident in owned[kind]:
+            result["blocked"] = bunker_text.t("pods.gift.owned")
+        elif (kind, ident) in pending:
+            result["blocked"] = bunker_text.t("pods.gift.in_gift_box")
+        return result
+
+    return [{"name": c.name, "groups": [{"name": g.name, "entries": [row(e) for e in g.entries]}
                                         for g in c.groups]} for c in catalog(game_now())]
 
 

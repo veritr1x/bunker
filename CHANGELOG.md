@@ -6,6 +6,11 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Weapons.** The default inventory now holds 2,000 weapons, up from 999. Existing saves get the extra space automatically. Custom limits are unchanged.
+- **iOS diagnostics.** Exported logs now include the HTTP status of Pod Programs gift checks, sends and Grant All Missing in the Weapon Editor, plus available room and weapon totals when returned.
+- **Pod Programs, Weapon Editor.** In landscape, Grant All Missing now shows its result beside the button even after you scroll down the weapon list. If the batch would exceed the inventory limit, the message tells you how many slots to free.
+- **Pod Programs, Gift.** Searching for “slabs” or “costumes” finds the items, and Send fits on narrow screens. For costumes with no duplicate exchange, a copy you own or have waiting in the Gift Box can no longer be sent again. The game used to accept those copies and give nothing in return.
+
 - **Main story:** the end of chapter 7 leads on again. After the last quest's closing movie and its result screen the game showed a white screen, and every later start replayed the movie and ended white again. Finishing that quest now moves the story to its end, so the scene after it plays and the next chapter begins. A save already stuck there shows the white screen once more after the result; start the game again and it continues.
 
 ## 1.17.2 (2026-12-11)

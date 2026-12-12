@@ -82,9 +82,45 @@ func TestCharacterIsOnePerGift(t *testing.T) {
 	if err := sendGift(user, g, model.PossessionTypeCostume, 11011, 2, 1000); err == nil {
 		t.Fatal("two copies of a character in one gift")
 	}
+	g.CostumeDuplicateExchange = map[int32][]store.DuplicateExchange{
+		11011: {{PossessionType: model.PossessionTypeMaterial, PossessionId: 311009, Count: 10}},
+	}
 	user.Costumes["c"] = store.CostumeState{CostumeId: 11011}
 	if err := sendGift(user, g, model.PossessionTypeCostume, 11011, 1, 1000); err != nil {
 		t.Fatalf("an owned character could not be sent: %v", err)
+	}
+}
+
+func TestCostumeWithoutExchangeCanOnlyBeSentOnce(t *testing.T) {
+	user, g := giftUser()
+	const costume = model.PossessionTypeCostume
+	if err := sendGift(user, g, costume, 10108, 1, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if err := sendGift(user, g, costume, 10108, 1, 1001); err == nil || len(user.Gifts.NotReceived) != 1 {
+		t.Fatal("sent a second copy with no exchange while the first was waiting")
+	}
+	user.Gifts.NotReceived = nil
+	user.Costumes["c"] = store.CostumeState{CostumeId: 10108}
+	if got := giftRoom(user, g, costume, 10108); got != 0 {
+		t.Fatalf("owned costume with no exchange: room %d", got)
+	}
+}
+
+func TestCostumeGiftReservesExchangeMaterials(t *testing.T) {
+	user, g := giftUser()
+	g.CostumeDuplicateExchange = map[int32][]store.DuplicateExchange{
+		31000: {{PossessionType: model.PossessionTypeMaterial, PossessionId: 311009, Count: 10}},
+	}
+	user.Materials[311009] = 99988
+	addBunkerGift(user, model.PossessionTypeMaterial, 311009, 1, 1000)
+	for i := 0; i < 2; i++ { // a new costume and one duplicate
+		if err := sendGift(user, g, model.PossessionTypeCostume, 31000, 1, 1000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := giftRoom(user, g, model.PossessionTypeCostume, 31000); got != 0 {
+		t.Fatalf("another exchange would overflow: room %d", got)
 	}
 }
 

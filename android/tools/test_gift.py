@@ -239,9 +239,30 @@ class Page(Sending):
         self.assertEqual(debris[20100831]["blocked"], "In Gift Box")
         self.assertEqual(debris[10100834]["blocked"], "")
 
+    def test_costume_copies_require_an_exchange(self):
+        import sqlite3
+        with sqlite3.connect(self.db) as db:
+            db.execute("CREATE TABLE user_costumes (user_id INTEGER, costume_id INTEGER)")
+            db.execute("INSERT INTO user_costumes VALUES (1, 10100)")
+            db.execute("INSERT INTO user_gifts (user_id, user_gift_uuid, possession_type, possession_id, count,"
+                       " description_gift_text_id) VALUES (2, 'w', 1, 10100, 1, 90000)")
+
+        def costume(user):
+            return next(e for c in gift.page_cards(user) for g in c["groups"] for e in g["entries"]
+                        if e["possession_type"] == gift.COSTUME)
+
+        self.assertEqual(costume(1)["blocked"], "Owned")
+        self.assertEqual(costume(2)["blocked"], "In Gift Box")
+        self.assertEqual(costume(3)["blocked"], "")
+        self.assertTrue(costume(3)["no_exchange"])
+        table = "EntityMCostumeDuplicationExchangePossessionGroupTable.json"
+        (self.dir / "masterdata" / table).write_text(json.dumps([{"CostumeId": 10100}]))
+        self.assertEqual(costume(1)["blocked"], "")
+        self.assertNotIn("no_exchange", costume(2))
+
     def test_the_page_refuses_rather_than_trims(self):
         page = self.page()
-        self.assertNotIn("Math.min(", page)  # a count above the room is refused, not cut down
+        self.assertNotIn("Math.min(", page[page.index('$("send").addEventListener'):])  # pagination uses Math.min
         self.assertIn("Too many: up to", page)
         self.assertIn("const sending = chosen", page)  # the item named after a send is the one sent
 

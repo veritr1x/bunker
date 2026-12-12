@@ -45,6 +45,27 @@ class GrantAllMissing(unittest.TestCase):
         self.assertEqual(self.grant(include_dark_memory=True), [DARK_FINAL, 420031, 300001])
 
 
+class WeaponCapacity(unittest.TestCase):
+    def test_stock_and_custom_limits(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(weapon_service.config, "MASTERDATA_DIR", Path(tmp)):
+            path = Path(tmp) / "EntityMConfigTable.json"
+            for configured, limit in [(999, 2000), (2000, 2000), (500, 500), (2750, 2750)]:
+                with self.subTest(configured=configured):
+                    path.write_text(json.dumps([
+                        {"ConfigKey": "POSSESSION_COUNT_LIMIT_PARTS", "Value": "999"},
+                        {"ConfigKey": "POSSESSION_COUNT_LIMIT_WEAPON", "Value": str(configured)},
+                    ]))
+                    self.assertEqual(weapon_service.inventory_cap(), limit)
+                    weapon_service._check_inventory_capacity(limit - 2, 2)
+                    with self.assertRaisesRegex(weapon_service.WeaponError, "1 more slot "):
+                        weapon_service._check_inventory_capacity(limit - 2, 3)
+
+    def test_missing_limit_refuses_grants(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(weapon_service.config, "MASTERDATA_DIR", Path(tmp)):
+            with self.assertRaises(weapon_service.WeaponError):
+                weapon_service._check_inventory_capacity(0, 1)
+
+
 class DarkMemoryIds(unittest.TestCase):
     def test_whole_chain_of_an_eleven_step_dark_memory(self):
         rows = [{"WeaponEvolutionGroupId": 1, "EvolutionOrder": n, "WeaponId": DARK_FINAL - 10 + n} for n in range(11)]

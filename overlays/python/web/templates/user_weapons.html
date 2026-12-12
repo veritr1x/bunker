@@ -43,7 +43,8 @@
 </script>
 
 
-<div id="ajax-banner" class="banner ajax-hidden" role="status" aria-live="polite"></div>
+{# In landscape the list can be hundreds of rows down while the grant controls stay in view. #}
+<div id="ajax-banner" class="banner ajax-hidden" role="status" aria-live="polite" data-side></div>
 
 <div class="search-row" data-side>
   <label for="search-weapons" class="search-label">{{ t("pods.player.filter") }}</label>
@@ -101,6 +102,11 @@
   function showBanner(text, kind) {
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
+    // A short side column can scroll independently. Keep its result visible
+    // without losing the player's position in the weapon list.
+    if (bannerEl.closest(".page-side") || document.getElementById("grant-missing-btn").dataset.busy === "1") {
+      bannerEl.scrollIntoView({block: "nearest"});
+    }
     if (bannerTimer) clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => bannerEl.classList.add("ajax-hidden"), 8000);
   }
