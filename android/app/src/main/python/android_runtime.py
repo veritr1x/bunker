@@ -330,7 +330,8 @@ def _prepare_data():
 LIVE_SAFE = frozenset(("/gacha", "/gacha/roulette", "/gacha/preset", "/mods", "/mods/preset", "/display", "/controller", "/patcher/calendar/timeline", "/backups/create",
                        "/language/load",  # a loaded pack is only kept; choosing it is the change
                        # a texture pack is added beside the game and stays off; switching it on is the change
-                       "/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/cancel"))
+                       "/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/upload/discard", "/textures/cancel",
+                       "/textures/discard"))
 # These change what the game reads only as it launches: they move its clock
 # back (the calendar turned off, "Show original dates"), and the game keeps
 # day markers in memory that only a fresh start clears (client-days.reset,

@@ -41,6 +41,7 @@ class Bridge:
         self.memory = 8 * GIB
         self.adding = {"running": False, "id": "", "name": "", "done": 0, "total": 0, "finished": False, "error": None}
         self.answers = {}
+        self.staged = None
 
     def __call__(self, request):
         self.requests.append(request)
@@ -48,7 +49,7 @@ class Bridge:
         if op in self.answers:
             return self.answers[op]
         if op == "list":
-            return {"ok": True, "packs": self.packs, "memory": self.memory, "import": self.adding}
+            return {"ok": True, "packs": self.packs, "memory": self.memory, "import": self.adding, "staged": self.staged}
         if op == "progress":
             return {"ok": True, **self.adding}
         return {"ok": True}
@@ -157,7 +158,8 @@ class TexturesPageTest(unittest.TestCase):
         self.assertIn("message", self.query(response))
 
     def test_which_changes_stop_the_game(self):
-        for path in ("/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/cancel"):
+        for path in ("/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/upload/discard",
+                     "/textures/cancel", "/textures/discard"):
             self.assertIn(path, android_runtime.LIVE_SAFE)
         for path in ("/textures/switch", "/textures/remove"):
             self.assertNotIn(path, android_runtime.LIVE_SAFE)
@@ -256,6 +258,64 @@ class TexturesPageTest(unittest.TestCase):
         self.assertNotIn(added, self.client.get("/textures").text)
         self.bridge.packs = []  # removed since
         self.assertNotIn(added, self.client.get("/textures").text)
+
+    def test_an_unfinished_pack_is_shown_and_can_be_discarded(self):
+        self.bridge.staged = {"id": "ui-2x", "size": 5_000_000}
+        page = self.client.get("/textures").text
+        self.assertIn(bunker_text.t("pods.textures.unfinished", id="ui-2x", size="5 MB"), page)
+        self.assertIn('action="/textures/discard"', page)
+        self.query(self.client.post("/textures/discard"))
+        self.assertEqual(self.bridge.sent("discard"), [{"op": "discard"}])
+        self.bridge.staged = None
+        self.assertNotIn('action="/textures/discard"', self.client.get("/textures").text)
+
+    def test_an_upload_larger_than_the_free_space_is_refused_at_its_first_piece(self):
+        self.patch(android_textures, "free_space", lambda path: 1_000_000)
+        refused = self.client.post("/textures/upload", params={"offset": 0, "total": 3_000_000_000}, content=b"first piece")
+        self.assertEqual(refused.status_code, 507)
+        self.assertIn("GB", refused.json()["error_text"])
+        self.assertFalse((config.DATA_DIR / "texture-pack-upload.zip").exists())
+        self.patch(android_textures, "free_space", lambda path: 10_000_000_000)
+        self.assertEqual(self.client.post("/textures/upload", params={"offset": 0, "total": 3_000_000_000}, content=b"first piece").json(), {"size": 11})
+
+    def test_a_piece_that_cannot_be_written_takes_the_upload_with_it(self):
+        self.client.post("/textures/upload", params={"offset": 0}, content=b"first ")
+
+        def full(path, offset, body):
+            raise OSError(28, "No space left on device")
+        self.patch(android_textures, "write_piece", full)
+        failed = self.client.post("/textures/upload", params={"offset": 6}, content=b"second")
+        self.assertEqual(failed.status_code, 507)
+        self.assertTrue(failed.json()["error_text"])
+        self.assertFalse((config.DATA_DIR / "texture-pack-upload.zip").exists())
+
+    def test_an_upload_can_be_discarded(self):
+        self.client.post("/textures/upload", params={"offset": 0}, content=b"first ")
+        self.assertEqual(self.client.post("/textures/upload/discard").status_code, 200)
+        self.assertFalse((config.DATA_DIR / "texture-pack-upload.zip").exists())
+        self.assertEqual(self.client.post("/textures/upload/discard").status_code, 200)  # nothing there: still fine
+
+    def test_an_upload_the_server_refuses_is_not_kept(self):
+        self.client.post("/textures/upload", params={"offset": 0}, content=b"zip bytes")
+        self.bridge.answers["add_file"] = {"ok": False, "error": {"code": "busy", "detail": ""}}
+        self.assertIn("error", self.query(self.client.post("/textures/upload/finish")))
+        self.assertFalse((config.DATA_DIR / "texture-pack-upload.zip").exists())
+
+    def test_an_abandoned_upload_goes_when_the_page_is_opened(self):
+        self.client.post("/textures/upload", params={"offset": 0}, content=b"half a zip")
+        self.client.get("/textures")
+        self.assertFalse((config.DATA_DIR / "texture-pack-upload.zip").exists())
+
+    def test_the_upload_of_a_running_import_is_left_alone(self):
+        self.client.post("/textures/upload", params={"offset": 0}, content=b"being read")
+        self.bridge.adding = dict(self.bridge.adding, running=True, id="ui-2x", name="UI art 2×")
+        self.client.get("/textures")
+        self.assertTrue((config.DATA_DIR / "texture-pack-upload.zip").exists())
+
+    def patch(self, module, name, value):
+        before = getattr(module, name)
+        self.addCleanup(lambda: setattr(module, name, before))
+        setattr(module, name, value)
 
     def test_a_bridge_that_fails_is_an_error_not_a_crash(self):
         def broken(request):

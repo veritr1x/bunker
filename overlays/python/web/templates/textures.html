@@ -20,6 +20,11 @@
 {% elif adding.new and adding.name %}
 <div class="banner success">&gt; {{ t("pods.textures.added", name=adding.name) }}</div>
 {% endif %}
+{% if staged and not adding.running %}
+<form action="/textures/discard" method="post" class="banner">&gt; {{ t("pods.textures.unfinished", id=staged.id, size=staged.size) }}
+  <div class="actions"><button type="submit">{{ t("pods.textures.discard") }}</button></div>
+</form>
+{% endif %}
 
 <h2 class="bracket-header" data-toc>{{ t("pods.textures.installed") }}</h2>
 <div class="panel">
@@ -91,13 +96,18 @@ send.addEventListener("click", async () => {
   try {
     let offset = 0;
     do {
-      const sent = await fetch("/textures/upload?offset=" + offset, {method: "POST", body: file.slice(offset, offset + piece)});
-      if (!sent.ok) throw new Error(String(sent.status));
+      const sent = await fetch("/textures/upload?offset=" + offset + "&total=" + file.size, {method: "POST", body: file.slice(offset, offset + piece)});
+      if (!sent.ok) {
+        const answer = await sent.json().catch(() => ({}));
+        if (answer.error_text) failed.textContent = answer.error_text;
+        throw new Error(String(sent.status));
+      }
       offset += piece;
       fill(document.getElementById("copy-bar"), file.size ? Math.min(1, offset / file.size) : 1);
     } while (offset < file.size);
     document.getElementById("copy-done").submit();
   } catch (error) {
+    fetch("/textures/upload/discard", {method: "POST"}).catch(() => {});  // what was copied goes
     send.disabled = false; copying.hidden = true; failed.hidden = false;
   }
 });

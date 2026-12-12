@@ -12,6 +12,7 @@ the game loads (a new pack is off), so it runs beside the game (LIVE_SAFE).
 """
 from __future__ import annotations
 
+import shutil
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
@@ -34,6 +35,21 @@ SMALL_MEMORY = 4 << 30
 
 def upload_path():
     return config.DATA_DIR / UPLOAD_NAME
+
+
+def free_space(path) -> int:
+    """The bytes free where the upload is kept."""
+    return shutil.disk_usage(path).free
+
+
+def write_piece(path, offset: int, body: bytes) -> None:
+    with open(path, "ab" if offset else "wb") as file:
+        file.write(body)
+
+
+def drop_upload() -> None:
+    """The upload is the player's copy of a pack file, kept only until the import has read it."""
+    upload_path().unlink(missing_ok=True)
 
 
 def ask(request: dict) -> dict:
@@ -112,6 +128,11 @@ def view(request: Request, message: str = "", error: str = ""):
     served = bool(getattr(request.app.state, "served", False))
     listed = answer.get("packs") or []
     adding = dict(answer.get("import") or {})
+    if not adding.get("running"):
+        drop_upload()  # an upload that was abandoned (the page closed, the copy failed): nothing reads it now
+    staged = answer.get("staged") or None
+    if staged:
+        staged = {"id": staged.get("id") or "", "size": size_text(staged.get("size"))}
     adding["error_text"] = error_text(adding.get("error"))
     # The server remembers how the last import ended until the next one: "added, switch it on" is said only
     # while that pack is here and off.
@@ -123,7 +144,7 @@ def view(request: Request, message: str = "", error: str = ""):
         error = error_text(answer.get("error"))
     return templates.TemplateResponse(request, "textures.html", {
         "active": "textures", "available": android_runtime.PACKS is not None, "packs": [describe(pack, served) for pack in listed],
-        "adding": adding, "warn": warn, "message": message, "error": error})
+        "adding": adding, "staged": staged, "warn": warn, "message": message, "error": error})
 
 
 @router.get("/textures/progress")
@@ -143,16 +164,33 @@ def add_link(url: str = Form("")):
 
 
 @router.post("/textures/upload")
-async def upload(request: Request, offset: int = 0):
-    """One piece of a pack file the player picked, appended to the upload; offset 0 starts it again."""
+async def upload(request: Request, offset: int = 0, total: int = 0):
+    """One piece of a pack file the player picked, appended to the upload; offset 0 starts it again. total is the
+    file's size, sent with the first piece: a file there is no room for is refused before it is copied. A piece
+    that cannot be written takes the upload with it, so a full device is not left full."""
     path = upload_path()
-    have = path.stat().st_size if path.exists() and offset else 0
+    if not offset:
+        drop_upload()
+        missing = total - free_space(config.DATA_DIR)
+        if missing > 0:
+            return JSONResponse({"error_text": error_text({"code": "no_space", "detail": str(missing)})}, status_code=507)
+    have = path.stat().st_size if path.exists() else 0
     if offset != have:
-        return JSONResponse({"size": path.stat().st_size if path.exists() else 0}, status_code=409)
+        return JSONResponse({"size": have}, status_code=409)
     body = await request.body()
-    with open(path, "ab" if offset else "wb") as file:
-        file.write(body)
+    try:
+        write_piece(path, offset, body)
+    except OSError as exc:
+        drop_upload()
+        return JSONResponse({"error_text": error_text({"code": "failed", "detail": str(exc)})}, status_code=507)
     return JSONResponse({"size": offset + len(body)})
+
+
+@router.post("/textures/upload/discard")
+def upload_discard():
+    """The page's copy of a file failed part-way: what was copied goes."""
+    drop_upload()
+    return JSONResponse({"size": 0})
 
 
 @router.post("/textures/upload/finish")
@@ -162,6 +200,7 @@ def upload_finish():
         return redirect(error=t("pods.textures.no_upload"))
     answer = ask({"op": "add_file", "path": str(path), "delete": True})
     if not answer.get("ok"):
+        drop_upload()  # the server did not take it: it would have to be sent again anyway
         return refused(answer)
     return redirect(message=t("pods.textures.started"))
 
@@ -170,6 +209,15 @@ def upload_finish():
 def cancel():
     ask({"op": "cancel"})
     return redirect(message=t("pods.textures.stopping"))
+
+
+@router.post("/textures/discard")
+def discard():
+    """What an import that stopped kept to carry on from."""
+    answer = ask({"op": "discard"})
+    if not answer.get("ok"):
+        return refused(answer)
+    return redirect(message=t("pods.textures.discarded"))
 
 
 @router.post("/textures/switch")
