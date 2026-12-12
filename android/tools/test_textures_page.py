@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Pod Programs › Texture packs, the page.
+
+Needs fastapi, jinja2 and httpx (the Android Python requirements) and the prepared Tools sources
+(scripts/prepare.py), like test_language_page.py; skipped without them.
+"""
+from pathlib import Path
+import sys, tempfile, unittest
+from urllib.parse import parse_qs, urlparse
+
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "android/app/src/main/python"))
+
+try:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from web import config
+except ImportError:  # fastapi, or the prepared sources (web/)
+    FastAPI = None
+if FastAPI is not None:
+    import android_runtime
+    import android_textures
+    import bunker_text
+else:
+    android_textures = None
+
+GIB = 1 << 30
+
+
+def pack(id="ui-2x", name="UI art 2×", on=False, scale=2, size=1_900_000_000, builds=(("android", "ok"),), version="1", about="Menus at twice the size."):
+    return {"id": id, "name": name, "version": version, "about": about, "scale": scale, "size": size, "on": on,
+            "builds": [{"platform": platform, "state": state} for platform, state in builds]}
+
+
+class Bridge:
+    """Stands for the server's pack requests (android_runtime.PACKS): records them, answers as told."""
+
+    def __init__(self):
+        self.requests = []
+        self.packs = []
+        self.memory = 8 * GIB
+        self.adding = {"running": False, "id": "", "name": "", "done": 0, "total": 0, "finished": False, "error": None}
+        self.answers = {}
+
+    def __call__(self, request):
+        self.requests.append(request)
+        op = request["op"]
+        if op in self.answers:
+            return self.answers[op]
+        if op == "list":
+            return {"ok": True, "packs": self.packs, "memory": self.memory, "import": self.adding}
+        if op == "progress":
+            return {"ok": True, **self.adding}
+        return {"ok": True}
+
+    def sent(self, op):
+        return [r for r in self.requests if r["op"] == op]
+
+
+@unittest.skipIf(android_textures is None, "needs fastapi and the prepared sources")
+class TexturesPageTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        saved = config.DATA_DIR
+        self.addCleanup(lambda: setattr(config, "DATA_DIR", saved))
+        config.DATA_DIR = Path(self.dir.name) / "tools"
+        config.DATA_DIR.mkdir()
+        self.bridge = Bridge()
+        before = android_runtime.PACKS
+        self.addCleanup(lambda: setattr(android_runtime, "PACKS", before))
+        android_runtime.PACKS = self.bridge
+        self.app = FastAPI()
+        self.app.include_router(android_textures.router)
+        self.client = TestClient(self.app, follow_redirects=False)
+
+    def query(self, response):
+        self.assertEqual(response.status_code, 303, response.text)
+        location = urlparse(response.headers["location"])
+        self.assertEqual(location.path, "/textures")
+        return {k: v[0] for k, v in parse_qs(location.query).items()}
+
+    def test_page_lists_packs(self):
+        self.bridge.packs = [pack(on=True), pack("chars-2x", "3D characters 2×", size=3_400_000_000)]
+        page = self.client.get("/textures")
+        self.assertEqual(page.status_code, 200)
+        for text in ("UI art 2×", "3D characters 2×", "Menus at twice the size.", "1,900 MB", "3,400 MB"):
+            self.assertIn(text, page.text)
+        # The pack that is on can be switched off, the other on.
+        self.assertRegex(page.text, r'name="id" value="ui-2x">\s*<input type="hidden" name="on" value="0">')
+        self.assertRegex(page.text, r'name="id" value="chars-2x">\s*<input type="hidden" name="on" value="1">')
+        self.assertEqual(self.bridge.sent("list"), [{"op": "list"}])
+
+    def test_a_large_pack_is_written_in_gb(self):
+        self.bridge.packs = [pack(size=13_400_000_000)]
+        self.assertIn("13 GB", self.client.get("/textures").text)
+
+    def test_page_without_the_bridge_says_unavailable(self):
+        android_runtime.PACKS = None
+        page = self.client.get("/textures")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(bunker_text.t("pods.textures.unavailable"), page.text)
+        self.assertNotIn("<form", page.text)
+
+    def test_state_and_error_are_words(self):
+        self.bridge.packs = [pack(builds=(("android", "wrong_game_files"),))]
+        self.bridge.adding = dict(self.bridge.adding, id="x", name="X", error={"code": "bad_file", "detail": "aaa111"})
+        page = self.client.get("/textures").text
+        self.assertIn(bunker_text.t("pods.textures.state.wrong_game_files"), page)
+        self.assertIn(bunker_text.t("pods.textures.error.bad_file"), page)
+        self.assertNotIn("wrong_game_files", page)
+        self.assertNotIn("bad_file", page)
+
+    def test_a_pack_that_does_not_fit_cannot_be_switched_on(self):
+        self.bridge.packs = [pack(builds=(("android", "wrong_game_files"),))]
+        self.assertNotIn('action="/textures/switch"', self.client.get("/textures").text)
+
+    def test_a_host_shows_each_platform(self):
+        self.app.state.served = True
+        self.bridge.packs = [pack(builds=(("android", "ok"), ("ios", "wrong_platform")))]
+        page = self.client.get("/textures").text
+        self.assertIn(bunker_text.t("pods.textures.platform.android"), page)
+        self.assertIn(bunker_text.t("pods.textures.platform.ios"), page)
+        self.assertIn(bunker_text.t("pods.textures.state.wrong_platform"), page)
+
+    def test_switch_on_sends_enable_and_redirects(self):
+        self.bridge.answers["enable"] = {"ok": True, "changed": True}
+        response = self.client.post("/textures/switch", data={"id": "ui-2x", "on": "1"})
+        self.assertIn("message", self.query(response))
+        self.assertEqual(self.bridge.sent("enable"), [{"op": "enable", "id": "ui-2x", "on": True}])
+        self.assertNotIn("x-bunker-unchanged", response.headers)
+
+    def test_switch_off_sends_enable_false(self):
+        self.bridge.answers["enable"] = {"ok": True, "changed": True}
+        self.client.post("/textures/switch", data={"id": "ui-2x", "on": "0"})
+        self.assertEqual(self.bridge.sent("enable"), [{"op": "enable", "id": "ui-2x", "on": False}])
+
+    def test_switch_that_changes_nothing_leaves_the_game(self):
+        self.bridge.answers["enable"] = {"ok": True, "changed": False}
+        response = self.client.post("/textures/switch", data={"id": "ui-2x", "on": "1"})
+        self.assertEqual(response.headers.get("x-bunker-unchanged"), "1")
+
+    def test_remove_of_an_enabled_pack_returns_to_title(self):
+        self.bridge.answers["remove"] = {"ok": True, "was_on": True}
+        response = self.client.post("/textures/remove", data={"id": "ui-2x"})
+        self.assertIn("message", self.query(response))
+        self.assertEqual(self.bridge.sent("remove"), [{"op": "remove", "id": "ui-2x"}])
+        self.assertNotIn("x-bunker-unchanged", response.headers)
+        self.assertNotIn("x-bunker-keep-playing", response.headers)
+
+    def test_remove_of_an_off_pack_keeps_playing(self):
+        self.bridge.answers["remove"] = {"ok": True, "was_on": False}
+        response = self.client.post("/textures/remove", data={"id": "ui-2x"})
+        self.assertEqual(response.headers.get("x-bunker-keep-playing"), "1")
+        self.assertIn("message", self.query(response))
+
+    def test_which_changes_stop_the_game(self):
+        for path in ("/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/cancel"):
+            self.assertIn(path, android_runtime.LIVE_SAFE)
+        for path in ("/textures/switch", "/textures/remove"):
+            self.assertNotIn(path, android_runtime.LIVE_SAFE)
+
+    def test_add_link_starts_the_import(self):
+        response = self.client.post("/textures/add-link", data={"url": " https://example.org/pack.zip "})
+        self.assertNotIn("error", self.query(response))
+        self.assertEqual(self.bridge.sent("add_link"), [{"op": "add_link", "url": "https://example.org/pack.zip"}])
+
+    def test_upload_appends_in_order(self):
+        upload = config.DATA_DIR / "texture-pack-upload.zip"
+        first = self.client.post("/textures/upload", params={"offset": 0}, content=b"first ")
+        self.assertEqual(first.json(), {"size": 6})
+        second = self.client.post("/textures/upload", params={"offset": 6}, content=b"second")
+        self.assertEqual(second.json(), {"size": 12})
+        self.assertEqual(upload.read_bytes(), b"first second")
+        wrong = self.client.post("/textures/upload", params={"offset": 3}, content=b"x")
+        self.assertEqual(wrong.status_code, 409)
+        self.assertEqual(upload.read_bytes(), b"first second")
+        again = self.client.post("/textures/upload", params={"offset": 0}, content=b"new")
+        self.assertEqual(again.json(), {"size": 3})
+        self.assertEqual(upload.read_bytes(), b"new")
+
+    def test_upload_finish_sends_add_file_with_delete(self):
+        self.client.post("/textures/upload", params={"offset": 0}, content=b"zip bytes")
+        response = self.client.post("/textures/upload/finish")
+        self.assertNotIn("error", self.query(response))
+        self.assertEqual(self.bridge.sent("add_file"),
+                         [{"op": "add_file", "path": str(config.DATA_DIR / "texture-pack-upload.zip"), "delete": True}])
+
+    def test_upload_finish_without_an_upload_is_refused(self):
+        self.assertIn("error", self.query(self.client.post("/textures/upload/finish")))
+        self.assertEqual(self.bridge.sent("add_file"), [])
+
+    def test_cancel(self):
+        self.query(self.client.post("/textures/cancel"))
+        self.assertEqual(self.bridge.sent("cancel"), [{"op": "cancel"}])
+
+    def test_refusal_is_shown_as_error(self):
+        self.bridge.answers["enable"] = {"ok": False, "error": {"code": "does_not_fit", "detail": "ui-2x"}}
+        response = self.client.post("/textures/switch", data={"id": "ui-2x", "on": "1"})
+        self.assertEqual(self.query(response).get("error"), bunker_text.t("pods.textures.error.does_not_fit"))
+        self.bridge.answers["add_link"] = {"ok": False, "error": {"code": "busy", "detail": ""}}
+        response = self.client.post("/textures/add-link", data={"url": "https://example.org/pack.zip"})
+        self.assertEqual(self.query(response).get("error"), bunker_text.t("pods.textures.error.busy"))
+
+    def test_an_unknown_refusal_keeps_its_detail(self):
+        self.bridge.answers["remove"] = {"ok": False, "error": {"code": "new_code", "detail": "the disk said no"}}
+        error = self.query(self.client.post("/textures/remove", data={"id": "ui-2x"}))["error"]
+        self.assertIn("the disk said no", error)
+        self.assertNotIn("new_code", error)
+
+    def test_warning_only_with_small_memory_and_a_2x_pack_on(self):
+        warning = bunker_text.t("pods.textures.memory_warning")
+
+        def shown(memory, scale, on=True, served=False):
+            self.app.state.served = served
+            self.bridge.memory = memory
+            self.bridge.packs = [pack(on=on, scale=scale)]
+            return warning in self.client.get("/textures").text
+
+        self.assertTrue(shown(3 * GIB, 2))
+        self.assertTrue(shown(4 * GIB, 2))
+        self.assertFalse(shown(8 * GIB, 2))
+        self.assertFalse(shown(3 * GIB, 1))
+        self.assertFalse(shown(3 * GIB, 2, on=False))
+        self.assertFalse(shown(0, 2))  # unknown
+        self.assertFalse(shown(3 * GIB, 2, served=True))  # the host's memory says nothing about the devices'
+
+    def test_the_caution_is_always_shown(self):
+        self.assertIn(bunker_text.t("pods.textures.memory_caution"), self.client.get("/textures").text)
+
+    def test_progress_gives_words(self):
+        self.bridge.adding = dict(self.bridge.adding, running=False, id="ui-2x", name="UI art 2×", done=10, total=40,
+                                  error={"code": "no_space", "detail": "1500000000"})
+        progress = self.client.get("/textures/progress").json()
+        self.assertEqual((progress["running"], progress["done"], progress["total"], progress["name"]), (False, 10, 40, "UI art 2×"))
+        self.assertIn("1,500 MB", progress["error_text"])
+        self.assertNotIn("no_space", progress["error_text"])
+
+    def test_progress_while_adding(self):
+        self.bridge.adding = dict(self.bridge.adding, running=True, id="ui-2x", name="UI art 2×", done=5, total=10)
+        progress = self.client.get("/textures/progress").json()
+        self.assertEqual((progress["running"], progress["error_text"]), (True, ""))
+        page = self.client.get("/textures").text
+        self.assertIn('role="progressbar"', page)
+        self.assertIn('action="/textures/cancel"', page)
+
+    def test_a_bridge_that_fails_is_an_error_not_a_crash(self):
+        def broken(request):
+            raise OSError("no bridge")
+        android_runtime.PACKS = broken
+        self.assertEqual(self.client.get("/textures").status_code, 200)
+        self.assertIn("error", self.query(self.client.post("/textures/switch", data={"id": "ui-2x", "on": "1"})))
+
+
+class ProgramsPageTest(unittest.TestCase):
+    def test_textures_is_offered(self):
+        templates = root / "overlays/python/web/templates"
+        self.assertIn('program("/textures"', (templates / "index.html").read_text(encoding="utf-8"))
+        self.assertIn('href="/textures"', (templates / "base.html").read_text(encoding="utf-8"))
+
+    def test_the_app_serves_the_page(self):
+        source = (root / "android/app/src/main/python/android_runtime.py").read_text(encoding="utf-8")
+        self.assertIn("app.include_router(android_textures.router)", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

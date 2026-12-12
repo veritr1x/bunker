@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "_info.html" import info %}
+{% block title %}{{ t("pods.textures.title") }}{% endblock %}
+{% block content %}
+{#- The packs, an import's progress and every refusal come from the server's pack code (android_textures.py);
+    this page puts them in words. #}
+<h1 data-side>{{ t("pods.textures.title") }}{{ info(t("pods.textures.info")) }}</h1>
+{% if not available %}
+<div class="banner error">&gt; {{ t("pods.textures.unavailable") }}</div>
+{% else %}
+{% if warn %}<div class="banner error">&gt; {{ t("pods.textures.memory_warning") }}</div>{% endif %}
+{% if adding.running %}
+<div class="panel" id="adding">
+  <strong id="adding-name">{% if adding.name %}{{ t("pods.textures.adding", name=adding.name) }}{% else %}{{ t("pods.textures.reading") }}{% endif %}</strong>
+  <div class="blocks" id="adding-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">{% for i in range(20) %}<i></i>{% endfor %}</div>
+  <form action="/textures/cancel" method="post"><div class="actions"><button type="submit">{{ t("common.cancel") }}</button></div></form>
+</div>
+{% elif adding.error_text %}
+<div class="banner error">&gt; {{ adding.error_text }}</div>
+{% elif adding.finished and adding.name %}
+<div class="banner success">&gt; {{ t("pods.textures.added", name=adding.name) }}</div>
+{% endif %}
+
+<h2 class="bracket-header" data-toc>{{ t("pods.textures.installed") }}</h2>
+<div class="panel">
+  {% for pack in packs %}
+  <div class="setting pack">
+    <label><strong>{{ pack.name }}</strong> <span class="note">{{ t("pods.textures.is_on") if pack.on else t("pods.textures.is_off") }}{% if pack.details %} · {{ pack.details }}{% endif %}</span>
+      {% if pack.about %}<span class="note">{{ pack.about }}</span>{% endif %}
+      {% for line in pack.lines %}<span class="note">{{ line }}</span>{% endfor %}
+    </label>
+    {% if pack.can_switch %}<form action="/textures/switch" method="post">
+      <input type="hidden" name="id" value="{{ pack.id }}">
+      <input type="hidden" name="on" value="{{ 0 if pack.on else 1 }}">
+      <button type="submit">{{ t("pods.textures.switch_off") if pack.on else t("pods.textures.switch_on") }}</button>
+    </form>{% endif %}
+    <form action="/textures/remove" method="post">
+      <input type="hidden" name="id" value="{{ pack.id }}">
+      <button type="submit">{{ t("common.remove") }}</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="note">{{ t("pods.textures.none") }}</p>
+  {% endfor %}
+</div>
+
+<h2 class="bracket-header" data-toc>{{ t("pods.textures.add_title") }}</h2>
+<div class="panel">
+  <form action="/textures/add-link" method="post" class="setting">
+    <label for="pack-link">{{ t("pods.textures.link_label") }}{{ info(t("pods.textures.link_info")) }}</label>
+    <input type="url" name="url" id="pack-link" required{% if adding.running %} disabled{% endif %}>
+    <button type="submit"{% if adding.running %} disabled{% endif %}>{{ t("pods.textures.add") }}</button>
+  </form>
+  <div class="setting">
+    <label for="pack-file">{{ t("pods.textures.file_label") }}</label>
+    <input type="file" id="pack-file" accept=".zip,application/zip" aria-label="{{ t("pods.textures.file_field") }}"{% if adding.running %} disabled{% endif %}>
+    <button type="button" id="pack-send"{% if adding.running %} disabled{% endif %}>{{ t("pods.textures.add_file") }}</button>
+  </div>
+  <div id="copying" hidden>
+    <strong>{{ t("pods.textures.copying") }}</strong>
+    <div class="blocks" id="copy-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">{% for i in range(20) %}<i></i>{% endfor %}</div>
+  </div>
+  <p class="note" id="copy-failed" hidden>{{ t("pods.textures.copy_failed") }}</p>
+  <form action="/textures/upload/finish" method="post" id="copy-done" hidden></form>
+</div>
+<div class="banner">&gt; {{ t("pods.textures.memory_caution") }}</div>
+<script>
+const MSG = {{ {"adding": t("pods.textures.adding", name="{name}"), "reading": t("pods.textures.reading")}|tojson }};
+function fill(bar, share) {
+  bar.setAttribute("aria-valuenow", Math.round(share * 100));
+  bar.querySelectorAll("i").forEach((b, i) => b.classList.toggle("on", i < Math.round(share * 20)));
+}
+// An import that runs: its progress, then the page again when it ends.
+const addingBar = document.getElementById("adding-bar");
+if (addingBar) (function poll() {
+  fetch("/textures/progress").then(r => r.json()).then(s => {
+    if (!s.running) { location.replace("/textures"); return; }
+    fill(addingBar, s.total ? s.done / s.total : 0);
+    document.getElementById("adding-name").textContent = s.name ? MSG.adding.replace("{name}", s.name) : MSG.reading;
+    setTimeout(poll, 500);
+  }).catch(() => setTimeout(poll, 1000));
+})();
+// A file the player picked: sent in pieces, so no request is long and the copy shows how far it is.
+const send = document.getElementById("pack-send");
+send.addEventListener("click", async () => {
+  const file = document.getElementById("pack-file").files[0];
+  if (!file) return;
+  const copying = document.getElementById("copying"), failed = document.getElementById("copy-failed");
+  const piece = 8 * 1024 * 1024;
+  send.disabled = true; failed.hidden = true; copying.hidden = false;
+  try {
+    let offset = 0;
+    do {
+      const sent = await fetch("/textures/upload?offset=" + offset, {method: "POST", body: file.slice(offset, offset + piece)});
+      if (!sent.ok) throw new Error(String(sent.status));
+      offset += piece;
+      fill(document.getElementById("copy-bar"), file.size ? Math.min(1, offset / file.size) : 1);
+    } while (offset < file.size);
+    document.getElementById("copy-done").submit();
+  } catch (error) {
+    send.disabled = false; copying.hidden = true; failed.hidden = false;
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

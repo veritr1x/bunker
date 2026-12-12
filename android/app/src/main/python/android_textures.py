@@ -1,0 +1,197 @@
+"""Pod Programs › Texture packs: add packs of replacement textures and switch each on or off.
+
+A pack is a zip of finished game files a player brings, from a link or a file (docs/TEXTURE-PACKS.md);
+Bunker ships none. Everything here goes through one request to the server's own code
+(android_runtime.PACKS, mobile.Packs in overlays/server/mobile/packs.go): the page lists what that
+answers, and asks it to add, switch or remove.
+
+The server reads the packs switched on as it starts. Switching and removing go through Pod Programs'
+game guard like any change: the server stops, the change is made, the server starts again and the game
+goes back to its title screen, where it downloads the files that changed. Adding does not touch what
+the game loads (a new pack is off), so it runs beside the game (LIVE_SAFE).
+"""
+from __future__ import annotations
+
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from web import config
+
+router = APIRouter()
+templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
+import bunker_text  # noqa: E402
+from bunker_text import number, t  # noqa: E402
+bunker_text.install(templates)  # Bunker's own text, in the chosen language
+
+UPLOAD_NAME = "texture-pack-upload.zip"
+# A 2× pack needs about four times the memory for each texture it replaces: with this much memory
+# or less in the device, and such a pack on, the page warns. It never refuses.
+SMALL_MEMORY = 4 << 30
+# From this size a pack is written in whole GB, below it in whole MB (Bunker's numbers are whole).
+WHOLE_GB_FROM = 10_000_000_000
+
+
+def upload_path():
+    return config.DATA_DIR / UPLOAD_NAME
+
+
+def ask(request: dict) -> dict:
+    """One request to the server's pack code; a refusal when there is no bridge or it fails."""
+    import android_runtime
+    if android_runtime.PACKS is None:
+        return {"ok": False, "error": {"code": "server", "detail": ""}}
+    try:
+        answer = android_runtime.PACKS(request)
+    except Exception as exc:  # noqa: BLE001 — shown on the page, never a crash
+        return {"ok": False, "error": {"code": "server", "detail": str(exc)}}
+    return answer if isinstance(answer, dict) else {"ok": False, "error": {"code": "server", "detail": ""}}
+
+
+def size_text(size) -> str:
+    """"1,900 MB", "13 GB", in the chosen language."""
+    size = max(0, int(size or 0))
+    if size >= WHOLE_GB_FROM:
+        whole = number(round(size / 1_000_000_000))
+        return t("pods.textures.size_gb", n=whole)
+    whole = number(max(1, round(size / 1_000_000)))
+    return t("pods.textures.size_mb", n=whole)
+
+
+def error_text(fault) -> str:
+    """A refusal's code in words; a code this page does not know keeps what the server said."""
+    if not fault:
+        return ""
+    code, detail = str(fault.get("code") or ""), str(fault.get("detail") or "")
+    if code == "no_space" and detail.isdigit():
+        detail = size_text(int(detail))
+    key = "pods.textures.error." + code  # the codes of mobile/packs.go and packs_import.go
+    return t(key, default=t("pods.textures.error.other", detail=detail), detail=detail)
+
+
+def describe(pack: dict, host: bool) -> dict:
+    """A listed pack with its words: its details line, and a line for each build that is not as it should be."""
+    builds = pack.get("builds") or []
+    lines = []
+    for build in builds:
+        state = str(build.get("state") or "")
+        state_key = "pods.textures.state." + state
+        words = t(state_key, default="")
+        if host:  # a computer that serves both kinds of phone: every build, by platform
+            platform_key = "pods.textures.platform." + str(build.get("platform") or "")
+            platform = t(platform_key, default="")
+            lines.append(t("pods.textures.build_line", platform=platform, state=words))
+        elif state != "ok":
+            lines.append(words)
+    size, scale = size_text(pack.get("size")), number(int(pack.get("scale") or 1))
+    if pack.get("version"):
+        details = t("pods.textures.details", version=pack["version"], size=size, scale=scale)
+    else:
+        details = t("pods.textures.details_no_version", size=size, scale=scale)
+    fits = any(build.get("state") == "ok" for build in builds)
+    return {"id": pack.get("id"), "name": pack.get("name") or pack.get("id"), "about": pack.get("about") or "", "on": bool(pack.get("on")),
+            "details": details if fits or pack.get("size") else "", "lines": lines, "can_switch": bool(pack.get("on")) or fits}
+
+
+def redirect(**kwargs):
+    return RedirectResponse(f"/textures?{urlencode(kwargs)}", status_code=303)
+
+
+def refused(answer: dict):
+    return redirect(error=error_text(answer.get("error") or {"code": "other"}))
+
+
+@router.get("/textures")
+def view(request: Request, message: str = "", error: str = ""):
+    import android_runtime
+    answer = ask({"op": "list"}) if android_runtime.PACKS is not None else {}
+    served = bool(getattr(request.app.state, "served", False))
+    listed = answer.get("packs") or []
+    adding = dict(answer.get("import") or {})
+    adding["error_text"] = error_text(adding.get("error"))
+    memory = int(answer.get("memory") or 0)
+    warn = (not served and 0 < memory <= SMALL_MEMORY
+            and any(pack.get("on") and int(pack.get("scale") or 1) >= 2 for pack in listed))
+    if answer and not answer.get("ok") and not error:
+        error = error_text(answer.get("error"))
+    return templates.TemplateResponse(request, "textures.html", {
+        "active": "textures", "available": android_runtime.PACKS is not None, "packs": [describe(pack, served) for pack in listed],
+        "adding": adding, "warn": warn, "message": message, "error": error})
+
+
+@router.get("/textures/progress")
+def progress():
+    answer = ask({"op": "progress"})
+    return JSONResponse({"running": bool(answer.get("running")), "name": answer.get("name") or "", "done": int(answer.get("done") or 0),
+                         "total": int(answer.get("total") or 0), "finished": bool(answer.get("finished")),
+                         "error_text": error_text(answer.get("error"))})
+
+
+@router.post("/textures/add-link")
+def add_link(url: str = Form("")):
+    answer = ask({"op": "add_link", "url": url.strip()})
+    if not answer.get("ok"):
+        return refused(answer)
+    return redirect(message=t("pods.textures.started"))
+
+
+@router.post("/textures/upload")
+async def upload(request: Request, offset: int = 0):
+    """One piece of a pack file the player picked, appended to the upload; offset 0 starts it again."""
+    path = upload_path()
+    have = path.stat().st_size if path.exists() and offset else 0
+    if offset != have:
+        return JSONResponse({"size": path.stat().st_size if path.exists() else 0}, status_code=409)
+    body = await request.body()
+    with open(path, "ab" if offset else "wb") as file:
+        file.write(body)
+    return JSONResponse({"size": offset + len(body)})
+
+
+@router.post("/textures/upload/finish")
+def upload_finish():
+    path = upload_path()
+    if not path.exists():
+        return redirect(error=t("pods.textures.no_upload"))
+    answer = ask({"op": "add_file", "path": str(path), "delete": True})
+    if not answer.get("ok"):
+        return refused(answer)
+    return redirect(message=t("pods.textures.started"))
+
+
+@router.post("/textures/cancel")
+def cancel():
+    ask({"op": "cancel"})
+    return redirect(message=t("pods.textures.stopping"))
+
+
+@router.post("/textures/switch")
+def switch(id: str = Form(""), on: str = Form("")):
+    turned_on = on == "1"
+    answer = ask({"op": "enable", "id": id, "on": turned_on})
+    if not answer.get("ok"):
+        return refused(answer)
+    if not answer.get("changed"):
+        response = redirect(message=t("pods.textures.unchanged"))
+        response.headers["X-Bunker-Unchanged"] = "1"
+        return response
+    import android_runtime
+    if turned_on:
+        return redirect(message=t("pods.textures.switched_on", next=android_runtime.next_step()))
+    return redirect(message=t("pods.textures.switched_off", next=android_runtime.next_step()))
+
+
+@router.post("/textures/remove")
+def remove(id: str = Form("")):
+    answer = ask({"op": "remove", "id": id})
+    if not answer.get("ok"):
+        return refused(answer)
+    if not answer.get("was_on"):
+        # The server starts again around the removal (the game may still hold the pack's files), the game plays on.
+        response = redirect(message=t("pods.textures.removed_off"))
+        response.headers["X-Bunker-Keep-Playing"] = "1"
+        return response
+    import android_runtime
+    return redirect(message=t("pods.textures.removed", next=android_runtime.next_step()))

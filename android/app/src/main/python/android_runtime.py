@@ -328,7 +328,9 @@ def _prepare_data():
 # display at the next launch, the timeline's filter, a backup copied with
 # SQLite's online backup), so they need nothing closed.
 LIVE_SAFE = frozenset(("/gacha", "/gacha/roulette", "/gacha/preset", "/mods", "/mods/preset", "/display", "/controller", "/patcher/calendar/timeline", "/backups/create",
-                       "/language/load"))  # a loaded pack is only kept; choosing it is the change
+                       "/language/load",  # a loaded pack is only kept; choosing it is the change
+                       # a texture pack is added beside the game and stays off; switching it on is the change
+                       "/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/cancel"))
 # These change what the game reads only as it launches: they move its clock
 # back (the calendar turned off, "Show original dates"), and the game keeps
 # day markers in memory that only a fresh start clears (client-days.reset,
@@ -439,6 +441,7 @@ def create_app(token, origin, served=False, names=()):
     import android_arena
     import android_items
     import android_missions
+    import android_textures
     app = base_app()
     app.state.served = served
     app.include_router(router)
@@ -449,6 +452,7 @@ def create_app(token, origin, served=False, names=()):
     app.include_router(android_gacha.router)
     app.include_router(android_gift.router)
     app.include_router(android_language.router)
+    app.include_router(android_textures.router)
     app.include_router(android_deckbuilder.router)
     app.include_router(android_mods.router)
     app.include_router(android_story.router)
