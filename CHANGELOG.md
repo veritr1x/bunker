@@ -4,14 +4,16 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 1.17.3 (2026-12-12)
 
+This release fixes the end of chapter 7, increases weapon storage and makes file imports easier to resume.
+
+- **Main story.** Finishing the last quest of chapter 7 now plays the scene after the results and starts the next chapter. If your save was already stuck in the loop, you may see one more white screen after the results. Restart the game then to continue.
 - **Weapons.** The default inventory now holds 2,000 weapons, up from 999. Existing saves get the extra space automatically. Custom limits are unchanged.
-- **iOS diagnostics.** Exported logs now include the HTTP status of Pod Programs gift checks, sends and Grant All Missing in the Weapon Editor, plus available room and weapon totals when returned.
 - **Pod Programs, Weapon Editor.** In landscape, Grant All Missing now shows its result beside the button even after you scroll down the weapon list. If the batch would exceed the inventory limit, the message tells you how many slots to free.
 - **Pod Programs, Gift.** Searching for “slabs” or “costumes” finds the items, and Send fits on narrow screens. For costumes with no duplicate exchange, a copy you own or have waiting in the Gift Box can no longer be sent again. The game used to accept those copies and give nothing in return.
-- **Main story:** the end of chapter 7 leads on again. After the last quest's closing movie and its result screen the game showed a white screen, and every later start replayed the movie and ended white again. Finishing that quest now moves the story to its end, so the scene after it plays and the next chapter begins. A save already stuck there shows the white screen once more after the result; start the game again and it continues.
-- **Importing files on Windows and Linux.** If the last step of an import fails, Bunker keeps the extracted files. Choose the same archive again to finish the import. On Windows, Bunker also waits for virus scanners and other programs to release files when importing game data or a save.
+- **iOS diagnostics.** Exported logs now include the HTTP status of Pod Programs gift checks, sends and Grant All Missing in the Weapon Editor, plus available room and weapon totals when returned.
+- **Importing files on Windows and Linux.** If the final move fails, Bunker keeps the extracted files. Choose the same archive again to finish the import. On Windows, Bunker also waits for virus scanners and other programs to release files when importing game data or a save.
 
 ## 1.17.2 (2026-12-11)
 
