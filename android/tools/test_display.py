@@ -48,6 +48,19 @@ class Settings(unittest.TestCase):
         self.display.write_settings("max", "1440", "safe", self.conf)
         self.assertEqual(self.display.read_settings(self.conf), {"fps": "max", "resolution": "1440", "screen": "safe", "textures": "full", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
 
+    def test_scene_controls_are_optional_and_survive_older_forms(self):
+        scene = {"hdr": "on", "hdr_color": "100", "shadow_map": "4096", "shadow_detail": "36", "hdr_hue": "-64"}
+        self.display.write_settings("60", "native", "full", self.conf, scene=scene)
+        self.display.write_settings("30", "default", "safe", self.conf)
+        result = self.display.scene_options(self.conf)["scene"]
+        self.assertEqual({k: result[k] for k in scene}, scene)
+        previous = self.conf.read_bytes()
+        for key, value in (("hdr", "yes"), ("shadow_map", "8092"), ("shadow_strength", "-1"),
+                           ("hdr_midtones", "151"), ("hdr_hue", "181"), ("hdr_color", "1\nfps=120")):
+            with self.assertRaises(ValueError):
+                self.display.write_settings("60", "native", "full", self.conf, scene={key: value})
+            self.assertEqual(previous, self.conf.read_bytes())
+
     def test_keep_shape_is_ios_only_and_saved_when_offered(self):
         # Android offers stretching only; iPhone and iPad add "fit" (ios_runtime).
         with self.assertRaises(ValueError):
@@ -365,8 +378,10 @@ int main(int argc, char **argv) {
     def test_the_upscaler_is_left_out_above_the_screens_resolution(self):
         java = (root / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
         self.assertIn("if (supersample != 0) upscale = 0;", java)
-        self.assertLess(java.index("if (supersample != 0) upscale = 0;"), java.index("result = apply(fps, size, idle, heat, effectsOff, upscale, supersample);"))
-        self.assertIn("if (upscale && !supersample) LTUpscaleStart();", (root / "ios/launcher/LunarDisplay.m").read_text())
+        self.assertLess(java.index("if (supersample != 0) upscale = 0;"), java.index('result = apply(fps, size, idle, heat, effectsOff, upscale, supersample, new File(tools, "display.conf").getPath());'))
+        ios = (root / "ios/launcher/LunarDisplay.m").read_text()
+        self.assertLess(ios.index("if (supersample) upscale = NO;"),
+                        ios.index("if (upscale || LTSceneRequested()) LTUpscaleStart(upscale);"))
 
     def test_the_page_offers_both_sizes_above_the_screen(self):
         from types import SimpleNamespace

@@ -9,7 +9,9 @@ from __future__ import annotations
 import os
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -53,6 +55,70 @@ ANDROID = {"fps": FPS, "resolution": RESOLUTIONS, "screen": SCREENS, "textures":
            **{name: EFFECT for name in EFFECTS}, "upscale": UPSCALE, "window": WINDOW, "defaults": dict(DEFAULTS)}
 
 
+# The same keys are used in the local and remote player profiles, including
+# older desktop profiles which stored scene color under the hdr_ prefix.
+SCENE_LEVELS = {
+    "hdr_peak": (400, 400, 4000), "hdr_paper": (160, 80, 400), "hdr_ui": (140, 80, 400),
+    "hdr_color": (100, 0, 200), "hdr_hue": (0, -180, 180), "hdr_warmth": (0, -100, 100),
+    "hdr_contrast": (100, 50, 150), "hdr_midtones": (100, 50, 150),
+    "shadow_strength": (100, 0, 150), "shadow_detail": (0, 0, 100),
+}
+SCENE_CHOICES = {"hdr": ("off", "on"), "shadow_map": ("0", "2048", "4096")}
+
+
+def scene_form(hdr: str = Form(None), hdr_peak: str = Form(None), hdr_paper: str = Form(None),
+               hdr_ui: str = Form(None), hdr_color: str = Form(None), hdr_hue: str = Form(None),
+               hdr_warmth: str = Form(None), hdr_contrast: str = Form(None), hdr_midtones: str = Form(None),
+               shadow_map: str = Form(None), shadow_strength: str = Form(None), shadow_detail: str = Form(None)):
+    return {key: value for key, value in locals().items() if value is not None}
+
+
+SceneForm = Annotated[dict, Depends(scene_form)]
+
+
+def _valid_scene(key, value):
+    if key in SCENE_CHOICES:
+        return value in SCENE_CHOICES[key]
+    if key in SCENE_LEVELS and isinstance(value, str) and len(value) <= 5:
+        _, low, high = SCENE_LEVELS[key]
+        try:
+            return str(int(value)) == value and low <= int(value) <= high
+        except ValueError:
+            pass
+    return False
+
+
+def _stored_scene(path):
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        lines = ()
+    saved = {}
+    for line in lines:
+        key, _, value = line.partition("=")
+        if _valid_scene(key.strip(), value.strip()):
+            saved[key.strip()] = value.strip()
+    return saved
+
+
+def scene_options(path):
+    choices = {key: options[0] for key, options in SCENE_CHOICES.items()}
+    choices.update({key: str(level[0]) for key, level in SCENE_LEVELS.items()})
+    choices.update(_stored_scene(path))
+    return {"scene": choices, "scene_levels": SCENE_LEVELS, "shadow_options": EFFECT}
+
+
+def scene_lines(path, changes):
+    # Preserve settings when a pre-upgrade form is submitted. Validate the
+    # whole group before writing anything to the temporary file.
+    saved = _stored_scene(path)
+    for key, value in (changes or {}).items():
+        if not _valid_scene(key, value):
+            raise ValueError(bunker_text.t("pods.display.unknown_setting"))
+        saved[key] = value
+    return "".join(f"{key}={saved[key]}\n" for key in (*SCENE_CHOICES, *SCENE_LEVELS) if key in saved)
+
+
 def conf_path():
     return config.DATA_DIR / "display.conf"
 
@@ -79,14 +145,15 @@ def parse_settings(lines):
 
 
 def write_settings(fps, resolution, screen, path=None, textures="full", idle="on", heat="on", shadows="on", reflections="on", bloom="on",
-                   upscale="off", window="stretch"):
+                   upscale="off", window="stretch", scene=None):
     if (fps not in dict(FPS) or resolution not in dict(RESOLUTIONS) or screen not in dict(SCREENS) or textures not in dict(TEXTURES)
             or idle not in dict(IDLE) or heat not in dict(HEAT) or any(v not in dict(EFFECT) for v in (shadows, reflections, bloom)) or upscale not in dict(UPSCALE) or window not in dict(WINDOW)):
         raise ValueError(bunker_text.t("pods.display.unknown_setting"))
     path = path or conf_path()
     pending = path.with_name(path.name + ".tmp")
     pending.write_text(f"fps={fps}\nresolution={resolution}\nscreen={screen}\ntextures={textures}\nidle={idle}\nheat={heat}\n"
-                       f"shadows={shadows}\nreflections={reflections}\nbloom={bloom}\nupscale={upscale}\nwindow={window}\n")
+                       f"shadows={shadows}\nreflections={reflections}\nbloom={bloom}\nupscale={upscale}\nwindow={window}\n"
+                       + scene_lines(path, scene))
     os.replace(pending, path)
 
 
@@ -109,16 +176,16 @@ KNOWN_FAILURES = {"il2cpp-missing": lambda: bunker_text.t("pods.display.il2cpp_m
 @router.get("/display")
 def view(request: Request, message: str = "", error: str = ""):
     # The options' words are catalogue keys: display.html translates them (t(title)).
-    return templates.TemplateResponse(request, "display.html", {"active": "display", "settings": read_settings(), "fps_options": FPS,
+    return templates.TemplateResponse(request, "display.html", {**scene_options(conf_path()), "active": "display", "settings": read_settings(), "fps_options": FPS,
         "resolution_options": RESOLUTIONS, "screen_options": SCREENS, "texture_options": TEXTURES, "idle_options": IDLE, "heat_options": HEAT, "effect_options": EFFECT, "upscale_options": UPSCALE, "window_options": WINDOW, "result": last_result(), "message": message, "error": error})
 
 
 @router.post("/display")
 def save(fps: str = Form(...), resolution: str = Form(...), screen: str = Form("full"), textures: str = Form("full"), idle: str = Form("on"),
          heat: str = Form("on"), shadows: str = Form("on"), reflections: str = Form("on"), bloom: str = Form("on"),
-         upscale: str = Form("off"), window: str = Form("stretch")):
+         upscale: str = Form("off"), window: str = Form("stretch"), scene: SceneForm = None):
     try:
-        write_settings(fps, resolution, screen, textures=textures, idle=idle, heat=heat, shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window)
+        write_settings(fps, resolution, screen, textures=textures, idle=idle, heat=heat, shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window, scene=scene)
         # The status describes the previous choices until the game opens again.
         (config.DATA_DIR / "display.status").unlink(missing_ok=True)
     except Exception as exc:

@@ -16,23 +16,26 @@
 // tables, not code; iOS does not let an app change its code). Only Unity's
 // layer is affected. MetalFX and the textures are checked before anything
 // changes; if they do not fit, Unity's layer is left as it was.
-#import <Metal/Metal.h>
+#import "LunarScene.h"
 #if __has_include(<MetalFX/MetalFX.h>)
 #import <MetalFX/MetalFX.h>
+#endif
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <os/lock.h>
 
+#if __has_include(<MetalFX/MetalFX.h>)
 API_AVAILABLE(ios(16.0))
 static id<MTLFXSpatialScaler> gScaler;
+static NSUInteger gScalerWidth, gScalerHeight;
+#endif
 static id<MTLDevice> gDevice;
 static CAMetalLayer *gLayer;      // Unity's layer, once its view exists
 static CGSize gAsked;             // the size Unity set; the layer itself has gScreen while upscaling
 static CGSize gScreen;            // the layer's size in pixels
 static CGFloat gScale;            // its screen's pixels per point
-static BOOL gUpscaling, gFailed;
-static NSUInteger gScalerWidth, gScalerHeight;
+static BOOL gWantScale, gUpscaling, gFailed, gScene;
 static NSMutableArray<id<MTLTexture>> *gStandIns;  // a few textures of Unity's size, used in turn
 static NSUInteger gNextStandIn;
 static int gUpscaled, gCounts[3];
@@ -107,6 +110,7 @@ static void FindLayer(void) {
             gAsked = asked;
             gLayer = (CAMetalLayer *)layer;
             os_unfair_lock_unlock(&gLock);
+            if (gScene) LTSceneAttach((CAMetalLayer *)layer);
             Note([NSString stringWithFormat:@"Unity's layer: screen %.0fx%.0f, Unity's size %.0fx%.0f", gScreen.width, gScreen.height, gAsked.width, gAsked.height]);
             return;
         }
@@ -116,6 +120,8 @@ static void FindLayer(void) {
 
 // Whether to upscale at Unity's size, checked once per size: MetalFX takes these sizes and formats.
 static BOOL Prepare(CAMetalLayer *layer) API_AVAILABLE(ios(16.0)) {
+#if __has_include(<MetalFX/MetalFX.h>)
+    if (!gWantScale) return NO;
     NSUInteger width = (NSUInteger)gAsked.width, height = (NSUInteger)gAsked.height;
     if (gFailed || width == 0 || width >= gScreen.width || height >= gScreen.height) return NO;
     if (gScaler && gScalerWidth == width && gScalerHeight == height && gScaler.outputWidth == (NSUInteger)gScreen.width
@@ -139,7 +145,17 @@ static BOOL Prepare(CAMetalLayer *layer) API_AVAILABLE(ios(16.0)) {
     td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite | MTLTextureUsagePixelFormatView | scaler.colorTextureUsage;
     td.storageMode = MTLStorageModePrivate;
     NSMutableArray *textures = [NSMutableArray array];
-    for (int i = 0; i < 4; i++) [textures addObject:[gDevice newTextureWithDescriptor:td]];
+    for (int i = 0; i < 4; i++) {
+        id<MTLTexture> texture = [gDevice newTextureWithDescriptor:td];
+        if (!texture) {
+            LTDisplayLog(@"MetalFX texture allocation failed, using the game image");
+            gStandIns = nil;
+            gScaler = nil;
+            gFailed = YES;
+            return NO;
+        }
+        [textures addObject:texture];
+    }
     gStandIns = textures, gNextStandIn = 0;
     gScaler = scaler, gScalerWidth = width, gScalerHeight = height;
     // The developer file only: a drag makes one scaler per size. The server log has the size a
@@ -147,6 +163,9 @@ static BOOL Prepare(CAMetalLayer *layer) API_AVAILABLE(ios(16.0)) {
     Stats([NSString stringWithFormat:@"MetalFX %lux%lu -> %.0fx%.0f fmt %lu", (unsigned long)width, (unsigned long)height, gScreen.width, gScreen.height,
           (unsigned long)layer.pixelFormat]);
     return YES;
+#else
+    return NO;
+#endif
 }
 
 // The layer's own size in pixels, from its bounds now: a window resized under Stage Manager,
@@ -222,8 +241,9 @@ static id HookNext(CAMetalLayer *layer, SEL sel) {
     os_unfair_lock_lock(&gLock);
     // No stand-in when upscaling is off, or the drawable was made before the size changed.
     id<MTLTexture> texture = gUpscaling && gStandIns.count && real.texture.width == (NSUInteger)gScreen.width
-        ? gStandIns[gNextStandIn++ % gStandIns.count] : nil;
+        && real.texture.height == (NSUInteger)gScreen.height ? gStandIns[gNextStandIn++ % gStandIns.count] : nil;
     os_unfair_lock_unlock(&gLock);
+    if (gScene) LTSceneBegin(texture ?: real.texture);
     if (!texture) return real;
     LTStandInDrawable *standIn = [LTStandInDrawable alloc];
     standIn.real = real;
@@ -235,7 +255,10 @@ static id HookNext(CAMetalLayer *layer, SEL sel) {
 static const void *kPending = &kPending, *kDuration = &kDuration, *kForm = &kForm;
 
 static BOOL Hold(id<MTLCommandBuffer> buffer, id drawable, int form, CFTimeInterval duration) {
-    if (object_getClass(drawable) != LTStandInDrawable.class) return NO;
+    if (object_getClass(drawable) != LTStandInDrawable.class) {
+        if (!gScene || !gLayer || ![drawable respondsToSelector:@selector(layer)] ||
+            [(id<CAMetalDrawable>)drawable layer] != gLayer) return NO;
+    }
     gCounts[form]++;
     objc_setAssociatedObject(buffer, kPending, drawable, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(buffer, kDuration, @(duration), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -257,19 +280,70 @@ static void HookPresentAt(id buffer, SEL sel, id<MTLDrawable> drawable, CFTimeIn
     if (!Hold(buffer, drawable, 2, time)) origPresentAt(buffer, sel, drawable, time);
 }
 
+// A command encoder reports its input textures only while it is recording.
+// Observe both Metal binding forms. Always forward the original arguments.
+static _Thread_local const void *observedEncoder;
+static void (*origTexture)(id, SEL, id<MTLTexture>, NSUInteger);
+static void (*origTextures)(id, SEL, const id<MTLTexture> __unsafe_unretained *, NSRange);
+static void HookTexture(id encoder, SEL sel, id<MTLTexture> texture, NSUInteger index) {
+    if (observedEncoder == (__bridge const void *)encoder) LTSceneObserveTexture(texture);
+    origTexture(encoder, sel, texture, index);
+}
+static void HookTextures(id encoder, SEL sel, const id<MTLTexture> __unsafe_unretained *textures, NSRange range) {
+    if (observedEncoder == (__bridge const void *)encoder && textures)
+        for (NSUInteger i = 0; i < range.length; ++i) LTSceneObserveTexture(textures[i]);
+    origTextures(encoder, sel, textures, range);
+}
+
+static void Observe(id encoder) {
+    static Class observed;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        observed = object_getClass(encoder);
+        Method one = class_getInstanceMethod(observed, @selector(setFragmentTexture:atIndex:));
+        Method many = class_getInstanceMethod(observed, @selector(setFragmentTextures:withRange:));
+        if (one && many) {
+            *(IMP *)&origTexture = method_getImplementation(one);
+            *(IMP *)&origTextures = method_getImplementation(many);
+            method_setImplementation(one, (IMP)HookTexture);
+            method_setImplementation(many, (IMP)HookTextures);
+        }
+    });
+    if (object_getClass(encoder) == observed) observedEncoder = (__bridge const void *)encoder;
+}
+
+static id (*origEncoder)(id, SEL, MTLRenderPassDescriptor *);
+static id HookEncoder(id<MTLCommandBuffer> buffer, SEL sel, MTLRenderPassDescriptor *pass) {
+    observedEncoder = NULL;
+    BOOL observe = LTSceneBeforePass(buffer, pass);
+    id encoder = origEncoder(buffer, sel, pass);
+    if (observe && encoder) Observe(encoder);
+    return encoder;
+}
+
+static void Present(id<MTLCommandBuffer> buffer, id<MTLDrawable> target, int form, CFTimeInterval value) {
+    switch (form) {
+        case 1: origPresentAfter(buffer, @selector(presentDrawable:afterMinimumDuration:), target, value); break;
+        case 2: origPresentAt(buffer, @selector(presentDrawable:atTime:), target, value); break;
+        default: origPresent(buffer, @selector(presentDrawable:), target);
+    }
+}
+
 static void (*origCommit)(id, SEL);
 static void HookCommit(id<MTLCommandBuffer> buffer, SEL sel) {
-    LTStandInDrawable *standIn = objc_getAssociatedObject(buffer, kPending);
-    if (standIn) {
-        id<CAMetalDrawable> real = standIn.real;
-        id<MTLTexture> input = standIn.texture;
+    id pending = objc_getAssociatedObject(buffer, kPending);
+    if (pending) {
+        LTStandInDrawable *standIn = object_getClass(pending) == LTStandInDrawable.class ? pending : nil;
+        id<CAMetalDrawable> real = standIn ? standIn.real : pending;
+        id<MTLTexture> input = standIn ? standIn.texture : real.texture;
+#if __has_include(<MetalFX/MetalFX.h>)
         // The scaler matches the stand-in and the real drawable unless a size changed during the frame;
         // then that frame isn't upscaled.
         if (@available(iOS 16.0, *)) {
             // Keep this frame's scaler alive while it is used; a size change may replace gScaler now.
             os_unfair_lock_lock(&gLock);
             id<MTLFXSpatialScaler> scaler = gScaler;
-            BOOL fits = scaler && input.width == gScalerWidth && input.height == gScalerHeight;
+            BOOL fits = standIn && scaler && input.width == gScalerWidth && input.height == gScalerHeight;
             os_unfair_lock_unlock(&gLock);
             if (fits && real.texture.width == scaler.outputWidth && real.texture.height == scaler.outputHeight) {
                 scaler.colorTexture = input;
@@ -279,15 +353,15 @@ static void HookCommit(id<MTLCommandBuffer> buffer, SEL sel) {
                 gUpscaled++;
             }
         }
+#endif
+        id<CAMetalDrawable> hdr = gScene ? LTSceneEncode(buffer, input, real) : nil;
         double now = CACurrentMediaTime();
         if (gLast > 0 && now - gLast > gGapMax) gGapMax = now - gLast;
         gLast = now;
         CFTimeInterval value = [objc_getAssociatedObject(buffer, kDuration) doubleValue];
-        switch ([objc_getAssociatedObject(buffer, kForm) intValue]) {
-            case 1: origPresentAfter(buffer, @selector(presentDrawable:afterMinimumDuration:), real, value); break;
-            case 2: origPresentAt(buffer, @selector(presentDrawable:atTime:), real, value); break;
-            default: origPresent(buffer, @selector(presentDrawable:), real);
-        }
+        int form = [objc_getAssociatedObject(buffer, kForm) intValue];
+        if (hdr) Present(buffer, hdr, form, value);
+        Present(buffer, real, form, value);
         objc_setAssociatedObject(buffer, kPending, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     origCommit(buffer, sel);
@@ -301,22 +375,38 @@ static IMP Swap(Class cls, SEL sel, IMP hook) {
     return original;
 }
 
-void LTUpscaleStart(void) {
+void LTUpscaleStart(BOOL upscale) {
+    gScene = LTSceneRequested();
+#if __has_include(<MetalFX/MetalFX.h>)
+    if (@available(iOS 16.0, *)) gWantScale = upscale;
+#endif
+    if (upscale && !gWantScale) LTDisplayLog(@"MetalFX unavailable, using plain stretching");
+    if (!gWantScale && !gScene) return;
     if (getenv("LUNAR_UPSCALE_LOG")) {
         NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         gLogPath = [documents stringByAppendingPathComponent:@"upscale-log.txt"];
         [NSFileManager.defaultManager removeItemAtPath:gLogPath error:nil];
     }
-    if (@available(iOS 16.0, *)) {} else { Note(@"MetalFX not on this system"); return; }
     gDevice = MTLCreateSystemDefaultDevice();
     Class buffer = object_getClass([[gDevice newCommandQueue] commandBuffer]);
+    // Install as a group: a stand-in must never be returned if the
+    // matching commit or presenter cannot be observed on this device.
+    if (!buffer || !class_getInstanceMethod(buffer, @selector(commit)) ||
+        !class_getInstanceMethod(buffer, @selector(presentDrawable:)) ||
+        !class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable)) ||
+        !class_getInstanceMethod(CAMetalLayer.class, @selector(drawableSize)) ||
+        !class_getInstanceMethod(CAMetalLayer.class, @selector(setDrawableSize:))) {
+        LTDisplayLog(@"Metal presentation unavailable, using the game image");
+        return;
+    }
     origSetSize = Swap(CAMetalLayer.class, @selector(setDrawableSize:), (IMP)HookSetSize);
     origGetSize = Swap(CAMetalLayer.class, @selector(drawableSize), (IMP)HookGetSize);
-    origNext = Swap(CAMetalLayer.class, @selector(nextDrawable), (IMP)HookNext);
     *(IMP *)&origPresent = Swap(buffer, @selector(presentDrawable:), (IMP)HookPresent);
     *(IMP *)&origPresentAfter = Swap(buffer, @selector(presentDrawable:afterMinimumDuration:), (IMP)HookPresentAfter);
     *(IMP *)&origPresentAt = Swap(buffer, @selector(presentDrawable:atTime:), (IMP)HookPresentAt);
     *(IMP *)&origCommit = Swap(buffer, @selector(commit), (IMP)HookCommit);
+    if (gScene) *(IMP *)&origEncoder = Swap(buffer, @selector(renderCommandEncoderWithDescriptor:), (IMP)HookEncoder);
+    origNext = Swap(CAMetalLayer.class, @selector(nextDrawable), (IMP)HookNext);
     if (gLogPath) {
         // Developer log, every 10 s.
         static dispatch_source_t timer;
@@ -340,12 +430,3 @@ CGSize LTUpscaleOutput(void) {
     os_unfair_lock_unlock(&gLock);
     return size;
 }
-
-#else
-// An SDK without MetalFX (the iOS Simulator's): no upscaling, the system stretches Unity's picture, as on a
-// device without MetalFX.
-#import <UIKit/UIKit.h>
-void LTDisplayLog(NSString *line);  // LunarWindow.m
-void LTUpscaleStart(void) { LTDisplayLog(@"Note: MetalFX is not in this build: plain stretching"); }
-CGSize LTUpscaleOutput(void) { return CGSizeZero; }
-#endif

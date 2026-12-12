@@ -13,6 +13,7 @@ on:
       - "overlays/**"
       - "patches/**"
       - "android/app/src/main/python/**"
+      - "android/app/src/main/cpp/scene_*"
       - ".github/workflows/ios-branch.yml"
       - ".github/actions/**"
   workflow_dispatch:
@@ -42,6 +43,8 @@ jobs:
           go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1
           make -C server proto
           uv python install 3.13
+      - name: Check the mobile scene renderer
+        run: python3.11 ios/tools/test_framework_build.py
       - name: Build the launcher framework and Python runtime
         run: |
           ios/tools/build_framework.sh none out

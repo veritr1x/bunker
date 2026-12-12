@@ -62,8 +62,8 @@ def options(platform):
     elif platform in DESKTOP:
         table.update(fps=DESKTOP_FPS, resolution=DESKTOP_RESOLUTIONS, screen=d["screen"][:1], heat=d["heat"][:1],
                      upscale=WINDOWS_UPSCALE, fsr_quality=FSR_QUALITY, fsr_sharpness=FSR_SHARPNESS, window_mode=WINDOW_MODES)
-        if platform == "linux":  # no upscaler, idle rate or effect switches there yet
-            table.update(upscale=d["upscale"][:1], idle=d["idle"][1:], **{name: d[name][:1] for name in android_display.EFFECTS})
+        if platform == "linux":  # cast shadows are available, reflections and bloom follow the game
+            table.update(upscale=d["upscale"][:1], idle=d["idle"][1:], **{name: d[name][:1] for name in ("reflections", "bloom")})
     return table
 
 
@@ -120,7 +120,7 @@ def read_display(platform):
     return settings
 
 
-def write_display(platform, choices):
+def write_display(platform, choices, scene=None):
     allowed, settings = options(platform), read_display(platform)
     for key, value in choices.items():
         if value is None:  # not on the page: kept
@@ -128,7 +128,8 @@ def write_display(platform, choices):
         if key not in allowed or value not in dict(allowed[key]):
             raise ValueError(bunker_text.t("pods.display.unknown_setting"))
         settings[key] = value
-    _write(folder(platform) / "display.conf", "".join(f"{key}={settings[key]}\n" for key in allowed))
+    path = folder(platform) / "display.conf"
+    _write(path, "".join(f"{key}={settings[key]}\n" for key in allowed) + android_display.scene_lines(path, scene))
 
 
 def generation_path():
@@ -160,9 +161,10 @@ def display_view(request: Request, platform: str = "", message: str = "", error:
     platform = chosen(request, platform)
     table = options(platform)
     return android_display.templates.TemplateResponse(request, "display.html", {
+        **android_display.scene_options(folder(platform) / "display.conf"),
         "active": "display", "settings": read_display(platform), "fps_options": table["fps"],
         "resolution_options": table["resolution"], "screen_options": table["screen"], "texture_options": table["textures"],
-        "idle_options": table["idle"], "heat_options": table["heat"], "effect_options": table["shadows"],
+        "idle_options": table["idle"], "heat_options": table["heat"], "effect_options": table["reflections"],
         "upscale_options": table["upscale"], "window_options": table["window"], "result": None,
         "window_mode_options": table.get("window_mode", []), "fsr_quality_options": table.get("fsr_quality", []),
         "platform": platform, "platforms": names().items(), "message": message, "error": error})
@@ -172,13 +174,14 @@ def display_view(request: Request, platform: str = "", message: str = "", error:
 def display_save(platform: str = Form(...), fps: str = Form(...), resolution: str = Form(...), screen: str = Form(None),
                  textures: str = Form(None), idle: str = Form(None), heat: str = Form(None), shadows: str = Form(None),
                  reflections: str = Form(None), bloom: str = Form(None), upscale: str = Form(None), window: str = Form(None),
-                 window_mode: str = Form(None), fsr_quality: str = Form(None), fsr_sharpness: str = Form(None)):
+                 window_mode: str = Form(None), fsr_quality: str = Form(None), fsr_sharpness: str = Form(None),
+                 scene: android_display.SceneForm = None):
     if platform not in PLATFORMS:
         return _redirect("/display", "android", error=bunker_text.t("pods.platform.unknown"))
     try:
         write_display(platform, dict(fps=fps, resolution=resolution, screen=screen, textures=textures, idle=idle, heat=heat,
                                      shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window,
-                                     window_mode=window_mode, fsr_quality=fsr_quality, fsr_sharpness=fsr_sharpness))
+                                     window_mode=window_mode, fsr_quality=fsr_quality, fsr_sharpness=fsr_sharpness), scene)
     except Exception as exc:
         return _redirect("/display", platform, error=str(exc))
     return _redirect("/display", platform, message=_saved(platform))

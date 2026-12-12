@@ -55,11 +55,123 @@
 
   {% if not platform or effect_options|length > 1 %}<h2 class="bracket-header" data-toc>{{ t("pods.display.effects") }}</h2>
   <div class="panel">
-    {% for name, title, about in [("shadows", t("pods.display.shadows"), ""), ("reflections", t("pods.display.reflections"), ""), ("bloom", t("pods.display.bloom"), t("pods.display.bloom_info"))] %}<div class="setting">
+    {% for name, title, about in [("reflections", t("pods.display.reflections"), ""), ("bloom", t("pods.display.bloom"), t("pods.display.bloom_info"))] %}<div class="setting">
       <label for="{{ name }}">{{ title }}{% if about %}{{ info(about) }}{% endif %}</label>
       <select name="{{ name }}" id="{{ name }}">{% for key, label in effect_options %}<option value="{{ key }}"{% if settings[name] == key %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select>
     </div>{% endfor %}
   </div>{% endif %}
+
+
+  {% macro level(key, label) -%}
+    {% set default, low, high = scene_levels[key] %}
+    {% set unit = "°" if key == "hdr_hue" else "" if key == "hdr_warmth" else " " + t("pods.display.nits") if key in ("hdr_peak", "hdr_ui", "hdr_paper") else "%" %}
+    <div class="scene-level">
+      <label for="{{ key }}">{{ label }}</label>
+      <input id="{{ key }}" name="{{ key }}" type="range" min="{{ low }}" max="{{ high }}" step="1"
+             value="{{ scene[key] }}" data-default="{{ default }}" data-unit="{{ unit }}">
+      <output for="{{ key }}">{{ scene[key] }}{{ unit }}</output>
+    </div>
+  {%- endmacro %}
+  <style>
+    .scene-level { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 12px; align-items: center; padding: 6px 0; }
+    .scene-level label { margin: 0; }
+    .scene-level input { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; min-height: 36px; margin: 0; accent-color: var(--accent); }
+    .scene-level output { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+    .scene-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+    .scene-tools button { flex: 1 1 10rem; padding-inline: 8px; }
+    .scene-panel select { max-width: 100%; min-width: 0; }
+    .scene-panel [hidden] { display: none; }
+  </style>
+  <h2 class="bracket-header" data-toc>{{ t("pods.display.hdr") }}</h2>
+  <div class="panel scene-panel">
+    <div class="setting">
+      <label for="hdr">{{ t("pods.display.hdr_output") }}</label>
+      <select id="hdr" name="hdr">
+        {% for key, label in (("off", t("pods.display.option.hdr_off")), ("on", t("pods.display.option.hdr_on"))) %}
+          <option value="{{ key }}"{% if scene.hdr == key %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <p>{{ t("pods.display.hdr_info") }}</p>
+    <div id="hdr-levels"{% if scene.hdr != "on" %} hidden{% endif %}>
+      {{ level("hdr_peak", t("pods.display.hdr_peak")) }}
+      {{ level("hdr_paper", t("pods.display.hdr_paper")) }}
+      {{ level("hdr_ui", t("pods.display.hdr_ui")) }}
+      <p>{{ t("pods.display.hdr_light_info") }}</p>
+    </div>
+  </div>
+  <h2 class="bracket-header" data-toc>{{ t("pods.display.scene_color") }}</h2>
+  <div class="panel scene-panel" id="scene-color">
+    <p>{{ t("pods.display.scene_color_info") }}</p>
+    {{ level("hdr_color", t("pods.display.hdr_color")) }}{{ level("hdr_hue", t("pods.display.hdr_hue")) }}{{ level("hdr_warmth", t("pods.display.hdr_warmth")) }}
+    {{ level("hdr_contrast", t("pods.display.hdr_contrast")) }}{{ level("hdr_midtones", t("pods.display.hdr_midtones")) }}
+    <div class="scene-tools"><button class="secondary" id="reset-color" type="button">{{ t("pods.display.reset_color") }}</button></div>
+  </div>
+  <h2 class="bracket-header" data-toc>{{ t("pods.display.scene_shadows") }}</h2>
+  <div class="panel scene-panel">
+    <div class="setting">
+      <label for="shadows">{{ t("pods.display.shadows") }}</label>
+      <select id="shadows" name="shadows">
+        {% for key, label in shadow_options %}<option value="{{ key }}"{% if settings.shadows == key %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}
+      </select>
+    </div>
+    <div id="cast-shadow"{% if settings.shadows == "off" %} hidden{% endif %}>
+      <div class="setting">
+        <label for="shadow_map">{{ t("pods.display.shadow_map") }}</label>
+        <select id="shadow_map" name="shadow_map">
+          {% for key, label in (("0", t("pods.display.option.shadow_0")), ("2048", t("pods.display.option.shadow_2048")),
+                               ("4096", t("pods.display.option.shadow_4096"))) %}
+            <option value="{{ key }}"{% if scene.shadow_map == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {{ level("shadow_strength", t("pods.display.shadow_strength")) }}
+      <p>{{ t("pods.display.shadow_cost") }}</p>
+    </div>
+    {{ level("shadow_detail", t("pods.display.shadow_detail")) }}
+    <p>{{ t("pods.display.shadow_detail_info") }}</p>
+    <div class="scene-tools">
+      <button type="button" class="secondary" id="improve-shadow">{{ t("pods.display.enhance_shadows") }}</button>
+      <button type="button" class="secondary" id="reset-shadow">{{ t("pods.display.reset_shadows") }}</button>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const byId = key => document.getElementById(key);
+      for (const input of document.querySelectorAll('.scene-level input')) {
+        const sync = () => {
+          const text = input.value + input.dataset.unit;
+          input.nextElementSibling.value = text;
+          input.setAttribute('aria-valuetext', text);
+        };
+        input.addEventListener('input', sync);
+        sync();
+      }
+      const change = (key, value) => {
+        const input = byId(key);
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      };
+      const update = () => {
+        byId('hdr-levels').hidden = byId('hdr').value !== 'on';
+        byId('cast-shadow').hidden = byId('shadows').value !== 'on';
+      };
+      for (const key of ['hdr', 'shadows']) byId(key).addEventListener('change', update);
+      byId('reset-color').onclick = () => {
+        for (const input of byId('scene-color').querySelectorAll('input')) change(input.id, input.dataset.default);
+      };
+      const preset = (map, strength, detail) => {
+        byId('shadows').value = 'on';
+        byId('shadow_map').value = map;
+        change('shadow_strength', strength);
+        change('shadow_detail', detail);
+        update();
+      };
+      byId('improve-shadow').onclick = () => preset(2048, 120, 25);
+      byId('reset-shadow').onclick = () => preset(0, 100, 0);
+      update();
+    })();
+  </script>
 
   {% if not platform or screen_options|length > 1 or window_options|length > 1 %}<h2 class="bracket-header" data-toc>{{ t("pods.display.screen") }}</h2>
   <div class="panel">

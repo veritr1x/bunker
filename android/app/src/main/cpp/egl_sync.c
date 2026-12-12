@@ -16,6 +16,7 @@
 // eglGetProcAddress and dlsym). Each slot is checked to hold that function
 // first; on anything else nothing is changed.
 #include "egl_sync.h"
+#include "unity_start.h"
 #include "render_scale.h"
 
 #include <android/log.h>
@@ -93,6 +94,8 @@ static void *wrap(const char *name, void *function) {
 static void *lookup(const char *name) { return wrap(name, real_lookup(name)); }
 static void *lookup_symbol(void *handle, const char *name) {
     void *function = real_symbol(handle, name);
+    if (name && (!strcmp(name, "il2cpp_init") || !strcmp(name, "il2cpp_init_utf16")))
+        return unity_start_symbol(name, function);
     // Swappy (Unity's frame pacing) reads eglGetProcAddress this way, then the sync functions through it.
     if (function && name && !strcmp(name, "eglGetProcAddress")) return (void *)lookup;
     return wrap(name, function);

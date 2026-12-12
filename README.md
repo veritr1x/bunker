@@ -123,8 +123,25 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     display such as a TV and made full screen there; the picture is stretched to the window,
     or keeps the game's shape with black bars.
 
-  - **Texture packs**: add packs of replacement textures from a link or a file, and switch each
-    on or off. Bunker ships none; see [Texture packs](docs/TEXTURE-PACKS.md).
+    **Scene color** adjusts saturation, hue, warmth, contrast and midtones in 3D scenes.
+    Saturation starts at **100%**. Under **3D shadows**, try **Enhance shadows** for
+    High (2048) resolution, 120% cast strength and 25% dark detail. Ultra (4096) uses
+    more graphics memory. Dark detail helps reveal textures even with cast shadows off.
+    Save and restart the game to apply the changes.
+
+    **Scene HDR** is experimental and starts off. Android 10 and later need an HDR10
+    display and a compatible 10-bit OpenGL ES driver. On iOS and iPadOS 16 and later,
+    the game uses Metal on screens with extended dynamic range. Other setups keep
+    SDR and can still use scene color and shadows. Adjust paper white for ordinary
+    surfaces, peak brightness for small highlights and UI brightness for menus.
+    In 3D scenes the renderer looks for the original floating-point lighting and
+    checks it against the camera image. When those textures are unavailable it
+    brightens small highlights in the final image. That fallback cannot recover
+    detail already clipped to white.
+    A server keeps separate settings for Android, iOS, Windows and Linux clients.
+
+  - **Texture packs** lets you add packs of replacement textures from a link or a file, and switch each
+    on or off. Bunker ships none. See [Texture packs](docs/TEXTURE-PACKS.md).
 
 - **Archive**, read from your game files: the whole story by season and chapter, with the speaker of
   each line, the records, every costume with its art, story and voice lines, 3D models with field

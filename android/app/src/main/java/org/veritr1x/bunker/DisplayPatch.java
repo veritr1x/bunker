@@ -42,6 +42,7 @@ final class DisplayPatch {
         File tools = new File(context.getFilesDir(), "tools");
         File status = new File(tools, "display.status");
         int fps = 0, size = 0;
+        boolean hdr = false;
         boolean full = true;  // the game's own setting leaves a black bar beside the camera
         boolean idle = true, heat = true;  // above 30 fps: draw less while idle or hot (render_pace.c)
         int effectsOff = 0;  // render_effects.c: 1 shadows, 2 reflections, 4 bloom
@@ -61,6 +62,7 @@ final class DisplayPatch {
                 if (pair[0].trim().equals("idle")) idle = !value.equals("off");
                 if (pair[0].trim().equals("heat")) heat = !value.equals("off");
                 if (value.equals("off")) effectsOff |= effectBit(pair[0].trim());
+                if (pair[0].trim().equals("hdr")) hdr = value.equals("on");
                 if (pair[0].trim().equals("upscale")) upscale = upscaler(value);
             }
         } catch (Exception missing) {
@@ -78,14 +80,14 @@ final class DisplayPatch {
             battleLivePaths(new File(context.getFilesDir(), "saves/second.on").getPath(), new File(context.getFilesDir(), "saves/battle.now").getPath());
             // map_live.c: the same marker, and the player's place the second screen's map reads
             mapLivePaths(new File(context.getFilesDir(), "saves/second.on").getPath(), new File(context.getFilesDir(), "saves/map.now").getPath());
-            result = apply(fps, size, idle, heat, effectsOff, upscale, supersample);
+            result = apply(fps, size, idle, heat, effectsOff, upscale, supersample, new File(tools, "display.conf").getPath());
             if (result.isEmpty() && fps > 30 && heat) followHeat(context);
         } catch (Throwable error) {
             result = String.valueOf(error);
         }
         if (!result.isEmpty()) Log.w("Bunker", "Display settings not applied: " + result);
         else if (fps > 0) requestRefreshRate(context, fps);
-        wrapWindows(context, full);
+        wrapWindows(context, full, hdr && result.isEmpty());
         if (fps == 0 && size == 0) {
             status.delete();  // Pod Programs reports on chosen settings only.
             return;
@@ -164,7 +166,7 @@ final class DisplayPatch {
      * through the window's callback with the window's own attributes, so the
      * callback restores short edges before the change reaches the screen.
      */
-    private static void wrapWindows(Application app, boolean full) {
+    private static void wrapWindows(Application app, boolean full, boolean hdr) {
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) {}
             @Override public void onActivityStarted(Activity activity) {
@@ -172,6 +174,7 @@ final class DisplayPatch {
                 if (window.getCallback() instanceof GameWindow) return;
                 window.setCallback(new GameWindow(window.getCallback(), activity, full));
                 if (full) window.setAttributes(window.getAttributes());
+                if (hdr && Build.VERSION.SDK_INT >= 29) SceneOutput.watch(activity);
             }
             @Override public void onActivityResumed(Activity activity) {}
             // Before the pause starts: the game can take seconds to pause, and
@@ -299,7 +302,7 @@ final class DisplayPatch {
         return null;
     }
 
-    private static native String apply(int fps, int size, boolean idle, boolean heat, int effectsOff, int upscale, int supersample);
+    private static native String apply(int fps, int size, boolean idle, boolean heat, int effectsOff, int upscale, int supersample, String displayPath);
 
     /** render_scale.h's upscaler for display.conf's upscale value; 0 is plain stretching. */
     static int upscaler(String value) {

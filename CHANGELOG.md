@@ -6,6 +6,17 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Story.** Entering Chapter 1 through the main quest door in the Cage now continues past the opening movie to *Windblown Sand*.
+
+- **Android startup.** Bunker waits for Unity to finish initializing and coordinates
+  class lookups so display and menu features load reliably on slow starts.
+- **Display.** Android and iOS add scene color, higher resolution cast shadows,
+  cast strength and dark detail for 3D exploration and battles. Saturation starts at 100%.
+  Servers also offer these controls to Windows and Linux clients.
+- **Experimental Scene HDR.** Choose HDR10 on compatible Android screens or extended
+  dynamic range on supported iPhone and iPad screens by enabling Scene HDR.
+  Save and restart to apply. The game keeps SDR when HDR output is unavailable.
+
 - **Free camera.** Set up a shot in the story or 3D Viewer and tap **TURN** to follow
   the character's turns smoothly or **FIXED** to keep the viewing direction. Tap the selected mode
   to detach in place. The controls hide after three seconds and return with a tap.

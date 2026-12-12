@@ -63,6 +63,8 @@
 #include "badge_pace.h"
 #include "render_effects.h"
 #include "render_supersample.h"
+#include "scene_lighting.h"
+#import "LunarScene.h"
 #include "bunker_button.h"
 #include "controller_actions.h"
 #include "title_now.h"
@@ -92,6 +94,7 @@ static struct {
 } il2cpp;
 
 static int gFps, gSize;  // 0: the game's own.
+static int gLighting;
 static int gEffects;  // render_effects.c: 0 none chosen off or done, else applying
 static int gSupersample;  // render_supersample.c: 0 not chosen or done, else applying
 static int gFlyingMom = -1;  // flying_mom_route's result; -1 before flying_mom_init
@@ -430,8 +433,10 @@ static void CaptureGPU(void) {
     // After PatchPresets, so applying the preset again keeps the chosen frame rate and resolution.
     if (gEffects && render_effects_apply()) gEffects = 0;
     if (gSupersample && render_supersample_apply()) gSupersample = 0;
+    if (gLighting) scene_lighting_tick();
+    LTSceneUpdate();
     int startup = bunker_startup_frame();
-    if (!startup && !zones.stay_update && !gFps && gAds && !gEffects && !gSupersample) { [link invalidate]; gLink = nil; return; }  // Nothing more to watch.
+    if (!startup && !zones.stay_update && !gFps && gAds && !gEffects && !gSupersample && !gLighting && !LTSceneRequested()) { [link invalidate]; gLink = nil; return; }  // Nothing more to watch.
     if (!gFps) {  // The game's own 30 fps: only the story-event zones.
         if (zones.stay_update) WatchZones();
         return;
@@ -489,7 +494,7 @@ static BOOL GameIsJapanese(void) {
 void LTOpenBunker(void);  // LunarLauncher.m
 static void GameLog(const char *message) { NSLog(@"[LunarTear] %s", message); }
 
-void LTUpscaleStart(void);  // LunarUpscale.m
+void LTUpscaleStart(BOOL upscale);  // LunarUpscale.m
 void LTDisplayLog(NSString *line);  // LunarWindow.m
 /** Battle mods' lines: the device log and the Lunar Tear log, so an exported log has them. */
 static void BattleModsLog(const char *message) {
@@ -572,8 +577,11 @@ void LTDisplayStart(NSString *toolsRoot) {
         NSLog(@"[LunarTear] Flying Mama: the game's IL2CPP API is missing");
     if (gFps > 30 && badge_pace_init(IL2CPPSymbol, GameLog))
         NSLog(@"[LunarTear] Badge pacing: the game's IL2CPP API is missing");
-    // Below the screen's resolution: MetalFX instead of plain stretching. Not above it: the layer shrinks the picture.
-    if (upscale && !supersample) LTUpscaleStart();
+    NSString *displayPath = [toolsRoot stringByAppendingPathComponent:@"display.conf"];
+    gLighting = scene_lighting_start(displayPath.fileSystemRepresentation, IL2CPPSymbol, GameLog, LTSceneCapture);
+    // Supersampling disables MetalFX. Scene color and HDR still use the capture path.
+    if (supersample) upscale = NO;
+    if (upscale || LTSceneRequested()) LTUpscaleStart(upscale);
     if (effectsOff && !render_effects_init(IL2CPPSymbol, GameLog, effectsOff)) gEffects = 1;
     if (supersample && !render_supersample_init(IL2CPPSymbol, GameLog, supersample)) gSupersample = 1;
     if (gFps && (idle || heat)) {

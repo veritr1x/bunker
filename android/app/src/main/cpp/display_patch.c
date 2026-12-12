@@ -73,7 +73,9 @@
 #include "render_effects.h"
 #include "render_supersample.h"
 #include "render_scale.h"
+#include "scene_lighting.h"
 #include "egl_sync.h"
+#include "unity_start.h"
 #include "flying_mom.h"
 #include "play_services.h"
 #include "remain_days.h"
@@ -390,7 +392,12 @@ static int hook_frame_rate(uint8_t *base) {
 }
 
 static void *game_library;
-static void *game_symbol(const char *name) { return dlsym(game_library, name); }
+static void *game_symbol(const char *name) {
+    void *value = dlsym(game_library, name);
+    if (!strcmp(name, "il2cpp_get_corlib") || !strcmp(name, "il2cpp_class_from_name"))
+        return unity_start_symbol(name, value);
+    return value;
+}
 static void bunker_log(const char *message) { __android_log_print(ANDROID_LOG_INFO, "Bunker", "%s", message); }
 
 // IronSource.showRewardedVideo starts "stp x20, x19, [sp, #-0x20]!; stp x29, x30, [sp, #0x10];
@@ -416,12 +423,14 @@ static void open_bunker(void) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
+static int disable_effects, pending_supersample;
 static void apply_effects(void) {
-    render_effects_apply();
-    render_supersample_apply();
+    if (disable_effects) render_effects_apply();
+    if (pending_supersample && render_supersample_apply()) pending_supersample = 0;
+    scene_lighting_tick();
 }
 
-static const char *apply(int fps, int size, int idle, int heat, int effects_off, int upscale, int supersample, char *message, size_t length) {
+static const char *apply(int fps, int size, int idle, int heat, int effects_off, int upscale, int supersample, const char *display_path, char *message, size_t length) {
     Site list[8];
     int count = sites(fps, size, list);
     void *library = dlopen("libil2cpp.so", RTLD_NOW);
@@ -437,6 +446,8 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         return "Unsupported game library: runtime patches were not applied";
     bunker_game_japanese = init_rva == 0x24F7944;
     game_library = library;
+    unity_start_watch(symbol, dlsym(library, "il2cpp_init_utf16"), dlsym(library, "il2cpp_get_corlib"),
+                      dlsym(library, "il2cpp_class_from_name"), bunker_log);
     // JP does not contain IronSource. Never touch its unrelated global RVA.
     if (!bunker_game_japanese) hook_roulette_ads(base);
     if (battle_mods_path[0]) {
@@ -496,6 +507,7 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Menus: unsupported game binary; the enhancement EXP preview, the Friends list and the Hidden Stories list keep the game's own behaviour");
     if (guerrilla_unlock_button(base, hook))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Guerrilla quests: unsupported game binary; Force Unlock shows before it exists");
+    int lighting = scene_lighting_start(display_path, game_symbol, bunker_log, render_scale_capture);
     const char *scale = render_scale_init(upscale);  // before egl_sync_fix, whose lookups it joins
     if (scale) __android_log_print(ANDROID_LOG_WARN, "Bunker", "%s", scale);
     const char *egl = egl_sync_fix();
@@ -544,14 +556,17 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Supersampling: the game's IL2CPP API is missing; it draws at the screen's own resolution");
         supersample = 0;
     }
-    if ((fps > 30 || effects_off || supersample) && render_pace_init(game_symbol, bunker_log, fps, idle, heat, effects_off || supersample ? apply_effects : NULL))
+    pending_supersample = supersample;
+    disable_effects = effects_off;
+    if ((fps > 30 || effects_off || lighting || supersample) &&
+        render_pace_init(game_symbol, bunker_log, fps, idle, heat, (effects_off || lighting || supersample) ? apply_effects : NULL))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Frame pacing: the game's IL2CPP API is missing; it draws every frame");
     return "";
 }
 
 /** Applies the choices; 0 keeps the game's own value. Returns "" or an error. */
 JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *env, jclass cls, jint fps, jint size, jboolean idle, jboolean heat,
-                                                                  jint effects_off, jint upscale, jint supersample) {
+                                                                  jint effects_off, jint upscale, jint supersample, jstring display_path) {
     (void)cls;
     char message[160];
     if (!java && (*env)->GetJavaVM(env, &java) == JNI_OK) {
@@ -562,7 +577,11 @@ JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *en
     if ((fps && (fps < 30 || fps > 240)) || (size && (size < H540 || size > DeviceMax || size == 5))
         || (supersample && ((supersample != 150 && supersample != 200) || size != DeviceMax)))
         return (*env)->NewStringUTF(env, "Unsupported display setting");
-    return (*env)->NewStringUTF(env, apply(fps, size, idle, heat, effects_off, upscale, supersample, message, sizeof message));
+    const char *path = (*env)->GetStringUTFChars(env, display_path, NULL);
+    if (!path) return NULL;
+    const char *result = apply(fps, size, idle, heat, effects_off, upscale, supersample, path, message, sizeof message);
+    (*env)->ReleaseStringUTFChars(env, display_path, path);
+    return (*env)->NewStringUTF(env, result);
 }
 
 /** Where Lunar Tear marks that the game should go back to its title screen (title_now.c); before apply. */

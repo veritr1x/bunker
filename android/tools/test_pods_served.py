@@ -123,6 +123,24 @@ class PlatformSettings(unittest.TestCase):
         self.assertIn("cursor_speed=fast", (self.settings.folder("android") / "controller.conf").read_text())
         self.assertIn("platform=android", self.c.get("/controller?platform=android&pad=playstation").text)
 
+    def test_scene_profiles_are_per_platform(self):
+        for platform in self.settings.PLATFORMS:
+            page = self.c.get("/display?platform=" + platform).text
+            self.assertIn('for="hdr_color">100%</output>', page)
+            self.assertIn('id="improve-shadow"', page)
+            fields = {"platform": platform, "fps": "60", "resolution": "native",
+                      "hdr": "on", "hdr_color": "100", "hdr_hue": "-47", "hdr_paper": "260",
+                      "shadow_map": "2048", "shadow_strength": "120", "shadow_detail": "25"}
+            response = self.c.post("/display", data=fields, follow_redirects=False)
+            self.assertIn("message=", response.headers["location"])
+            path = self.settings.folder(platform) / "display.conf"
+            saved = path.read_text()
+            for key in ("hdr", "hdr_color", "hdr_hue", "hdr_paper", "shadow_map", "shadow_strength", "shadow_detail"):
+                self.assertIn(f"{key}={fields[key]}\n", saved)
+            response = self.c.post("/display", data={**fields, "hdr_color": "201"}, follow_redirects=False)
+            self.assertIn("error=", response.headers["location"])
+            self.assertEqual(saved, path.read_text())
+
     def test_the_controller_page_is_in_the_menu_and_on_the_home_page(self):
         self.app.state.desktop_pods = True  # as desktop_runtime.start sets it, without --controller
         for path in ("/", "/display"):
@@ -136,7 +154,7 @@ class PlatformSettings(unittest.TestCase):
         self.assertEqual(windows["upscale"], ["off", "fsr31", "fsr4", "dlss"])
         self.assertEqual((windows["screen"], windows["heat"], windows["window"]), (["full"], ["on"], ["stretch"]))
         self.assertEqual(list(windows)[-3:], ["fsr_quality", "fsr_sharpness", "window_mode"])
-        self.assertEqual((linux["upscale"], linux["idle"], linux["shadows"], linux["bloom"]), (["off"], ["off"], ["on"], ["on"]))
+        self.assertEqual((linux["upscale"], linux["idle"], linux["shadows"], linux["bloom"]), (["off"], ["off"], ["on", "off"], ["on"]))
         english = __import__("bunker_text").english()
         for platform in self.settings.PLATFORMS:
             table = values(platform)
@@ -153,7 +171,8 @@ class PlatformSettings(unittest.TestCase):
         page = self.c.get("/display?platform=linux").text
         self.assertIn('name="window_mode"', page)
         self.assertNotIn('name="fsr_quality"', page)  # no upscaler on Linux yet
-        self.assertNotIn('name="shadows"', page)
+        self.assertIn('name="shadows"', page)
+        self.assertNotIn('name="bloom"', page)
         key = __import__("bunker_text").t("pods.controller.column.key")  # a key for each button on Windows and Linux
         self.assertIn(key, self.c.get("/controller?platform=linux").text)
         self.assertNotIn(key, self.c.get("/controller?platform=android").text)

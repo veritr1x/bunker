@@ -17,6 +17,8 @@
 // still the screen's. If anything is missing nothing changes.
 #include "render_scale.h"
 #include "render_scale_shaders.h"
+#include "scene_output.h"
+#include "scene_lighting.h"
 
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
@@ -111,7 +113,19 @@ static EGLBoolean query(EGLDisplay display, EGLSurface surface, EGLint attribute
 
 // --- Unity's GL calls about framebuffer 0 -----------------------------------------------
 
+// LWRP can insert a copy between grading and the final blit. Keep only
+// two program names and query their samplers at the screen boundary.
+static _Thread_local GLuint current_program, previous_program;
+static void (*real_use)(GLuint);
+static void use_program(GLuint program) {
+    previous_program = current_program;
+    current_program = program;
+    real_use(program);
+}
+
 static void bind(GLenum target, GLuint framebuffer) {
+    if (!framebuffer && (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER))
+        scene_output_before_screen(previous_program);
     if (framebuffer == 0 && active()) {
         make_target();
         if (!failed) framebuffer = fbo;
@@ -275,19 +289,34 @@ static void upscale(void) {
     if (discard) glEnable(GL_RASTERIZER_DISCARD);
 }
 
+void render_scale_capture(int event) {
+    (void)event;
+    if (active() && fbo) scene_output_capture(fbo, asked_w, asked_h);
+    else scene_output_capture(0, 0, 0);
+}
+
 static EGLBoolean swap(EGLDisplay display, EGLSurface surface) {
     if (active() && fbo && real_bind) {
         upscale();
         if (++frames == 1) LOG("Upscaling: first upscaled frame");
     }
+    if (scene_output_needed()) scene_output_present(display, surface, active() && fbo ? color : 0);
     return real_swap(display, surface);
 }
 
 void *render_scale_wrap(const char *name, void *function) {
-    if (!mode || !function || !name) return function;
+    if (!function || !name || (!mode && !scene_output_needed())) return function;
     // Unity's frame pacing (Swappy) swaps through a looked-up eglSwapBuffers.
     if (!strcmp(name, "eglSwapBuffers")) { if (!real_swap) real_swap = function; return (void *)swap; }
-    if (!strcmp(name, "glBindFramebuffer")) { real_bind = function; return (void *)bind; }
+    if (scene_lighting_profile()->hdr && !strcmp(name, "glUseProgram")) {
+        real_use = function;
+        return (void *)use_program;
+    }
+    if ((mode || scene_lighting_profile()->hdr) && !strcmp(name, "glBindFramebuffer")) {
+        real_bind = function;
+        return (void *)bind;
+    }
+    if (!mode) return function;
     if (!strcmp(name, "glGetIntegerv")) { real_get_integerv = function; return (void *)get_integerv; }
     if (!strcmp(name, "glInvalidateFramebuffer")) { real_invalidate = function; return (void *)invalidate; }
     if (!strcmp(name, "glReadBuffer")) { real_read_buffer = function; return (void *)read_buffer; }
@@ -307,7 +336,8 @@ static int redirect(uint8_t *base, uintptr_t offset, void **original, void *repl
 }
 
 const char *render_scale_init(int chosen) {
-    if (chosen != RENDER_SCALE_FSR && chosen != RENDER_SCALE_SGSR) return NULL;
+    if (chosen != RENDER_SCALE_FSR && chosen != RENDER_SCALE_SGSR) chosen = 0;
+    if (!chosen && !scene_output_needed()) return NULL;
     void *unity = dlopen("libunity.so", RTLD_NOW), *anchor = unity ? dlsym(unity, "JNI_OnLoad") : NULL;
     Dl_info info;
     if (!anchor || !dladdr(anchor, &info)) return "Upscaling: Unity library not found";
@@ -322,13 +352,14 @@ const char *render_scale_init(int chosen) {
         {kGotHeight, android, "ANativeWindow_getHeight", (void **)&real_height, (void *)height_of},
     };
     for (size_t i = 0; i < sizeof slots / sizeof *slots; i++) {
+        if (!chosen && slots[i].got != kGotSwap) continue;
         void *expected = slots[i].library ? dlsym(slots[i].library, slots[i].name) : NULL;
         void *now = *(void **)(base + slots[i].got);
         if (!expected || (now != expected && now != slots[i].hook)) return "Upscaling: unsupported Unity library; plain stretching";
     }
     for (size_t i = 0; i < sizeof slots / sizeof *slots; i++)
-        if (redirect(base, slots[i].got, slots[i].original, slots[i].hook)) return "Upscaling: could not write Unity's imports";
+        if ((chosen || slots[i].got == kGotSwap) && redirect(base, slots[i].got, slots[i].original, slots[i].hook)) return "Upscaling: could not write Unity's imports";
     mode = chosen;
-    LOG("Upscaling: %s ready", mode == RENDER_SCALE_FSR ? "FSR 1" : "SGSR 1");
+    if (mode) LOG("Upscaling: %s ready", mode == RENDER_SCALE_FSR ? "FSR 1" : "SGSR 1");
     return NULL;
 }

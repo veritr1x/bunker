@@ -24,6 +24,7 @@
 #include <time.h>
 
 #include "map_live.h"
+#include "unity_start.h"
 
 typedef struct { void *pointer; } MethodInfo;
 
@@ -67,7 +68,8 @@ static MethodInfo *find_method(void *domain, const char *assembly_name, const ch
     void *il2cpp = dlopen("libil2cpp.so", RTLD_NOW);
     void *(*assembly_open)(void *, const char *) = dlsym(il2cpp, "il2cpp_domain_assembly_open");
     void *(*assembly_image)(void *) = dlsym(il2cpp, "il2cpp_assembly_get_image");
-    void *(*class_from_name)(void *, const char *, const char *) = dlsym(il2cpp, "il2cpp_class_from_name");
+    void *(*class_from_name)(void *, const char *, const char *) =
+        unity_start_symbol("il2cpp_class_from_name", dlsym(il2cpp, "il2cpp_class_from_name"));
     void *(*method_from_name)(void *, const char *, int) = dlsym(il2cpp, "il2cpp_class_get_method_from_name");
     if (!assembly_open || !assembly_image || !class_from_name || !method_from_name) return NULL;
     void *assembly = assembly_open(domain, assembly_name);
@@ -81,8 +83,8 @@ static const char *install(void) {
     void *il2cpp = dlopen("libil2cpp.so", RTLD_NOW);
     if (!il2cpp) return "game library not found";
     // il2cpp_domain_get creates the domain if there is none yet, which crashes
-    // before Unity has started IL2CPP; its core library being loaded says it has.
-    void *(*get_corlib)(void) = dlsym(il2cpp, "il2cpp_get_corlib");
+    // before initialization has finished, even if the core library exists.
+    void *(*get_corlib)(void) = unity_start_symbol("il2cpp_get_corlib", dlsym(il2cpp, "il2cpp_get_corlib"));
     void *(*domain_get)(void) = dlsym(il2cpp, "il2cpp_domain_get");
     void *(*thread_attach)(void *) = dlsym(il2cpp, "il2cpp_thread_attach");
     void (*thread_detach)(void *) = dlsym(il2cpp, "il2cpp_thread_detach");
