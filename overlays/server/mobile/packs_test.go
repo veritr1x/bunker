@@ -393,3 +393,41 @@ func TestGameListsOnAComputer(t *testing.T) {
 		t.Fatalf("platform trees: %v", got)
 	}
 }
+
+// A pack that is off is removed without sending the game to its title screen. A cached copy the list
+// in force still names (another pack that is on has the same bytes) must stay whole.
+func TestRemoveKeepsACachedCopyAnotherPackStillServes(t *testing.T) {
+	root := newPackRoot(t)
+	going := androidPack("a", map[string]string{"aaa111": "the same bytes"}).install(t, root)
+	staying := androidPack("b", map[string]string{"aaa111": "the same bytes"}).install(t, root)
+	translation.WriteEnabled(filepath.Join(root, translation.TexturePacksDir), []string{"b"})
+	entry := cacheLink(t, root, "aaa111", filepath.Join(going, "bundles", "aaa111.assetbundle")) // cached while "a" was on
+	if answer := ask(t, root, map[string]any{"op": "remove", "id": "a"}); answer["ok"] != true || answer["was_on"] != false {
+		t.Fatalf("got %v", answer)
+	}
+	got, err := os.ReadFile(entry)
+	if err != nil || string(got) != "the same bytes" {
+		t.Fatalf("the cached copy reads %q, %v", got, err)
+	}
+	a, _ := os.Stat(entry)
+	b, _ := os.Stat(filepath.Join(staying, "bundles", "aaa111.assetbundle"))
+	if !os.SameFile(a, b) {
+		t.Fatal("the cached copy is not the staying pack's file")
+	}
+}
+
+// A pack may hold a bundle unchanged: the game's cached copy of it then links to the game's own file.
+func TestRemoveLeavesACachedCopyOfTheOriginal(t *testing.T) {
+	root := newPackRoot(t)
+	androidPack("a", map[string]string{"aaa111": "as the game has it"}).install(t, root)
+	original := filepath.Join(root, "assets", "revisions", "0", "assetbundle", "one.assetbundle")
+	os.MkdirAll(filepath.Dir(original), 0o755)
+	os.WriteFile(original, []byte("as the game has it"), 0o644)
+	entry := cacheLink(t, root, "aaa111", original)
+	if answer := ask(t, root, map[string]any{"op": "remove", "id": "a"}); answer["ok"] != true {
+		t.Fatalf("got %v", answer)
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != "as the game has it" {
+		t.Fatalf("the cached copy of the original reads %q, %v", got, err)
+	}
+}

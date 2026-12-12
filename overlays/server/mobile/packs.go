@@ -276,9 +276,27 @@ func installedBundles(dir string) map[string]string {
 
 // deleteBuild removes an installed build: the game's cached copies of its
 // files first (service.Forget), since the game would otherwise wait forever
-// on a link to a file that is gone, then the folder.
-func deleteBuild(assetRoot, dir string) error {
-	service.Forget(octoRootFor(assetRoot), installedBundles(dir), nil)
+// on a link to a file that is gone, then the folder. A cached copy whose
+// bytes a pack that stays switched on also has is pointed at that pack's
+// file: the list in force may name it, and the game is not always sent to
+// its title screen (a pack that was off, a pack replaced).
+func deleteBuild(assetRoot, root, dir string) error {
+	staying := map[string][2]string{} // object id -> file, md5; a later pack over an earlier one, as the server serves them
+	for _, id := range translation.ReadEnabled(root) {
+		for _, p := range buildsOf(root, id) {
+			if p.Dir == dir || p.Bundles == nil {
+				continue
+			}
+			for object, b := range p.Bundles {
+				staying[object] = [2]string{p.BundlePath(object), b.MD5}
+			}
+		}
+	}
+	keep := func(objectID string) (string, string, bool) {
+		file, ok := staying[objectID]
+		return file[0], file[1], ok
+	}
+	service.Forget(octoRootFor(assetRoot), installedBundles(dir), dir, keep)
 	return os.RemoveAll(dir)
 }
 
@@ -305,7 +323,7 @@ func removePack(assetRoot, root, id string) string {
 		}
 	}
 	for _, p := range builds {
-		if err := deleteBuild(assetRoot, p.Dir); err != nil {
+		if err := deleteBuild(assetRoot, root, p.Dir); err != nil {
 			return packRefusal("failed", err.Error())
 		}
 	}

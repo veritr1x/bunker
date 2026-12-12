@@ -306,7 +306,7 @@ func importPack(assetRoot, root string, source io.ReaderAt, size int64, readFaul
 		return fault("enabled", pack.ID)
 	}
 	if _, err := os.Stat(final); err == nil {
-		if err := deleteBuild(assetRoot, final); err != nil {
+		if err := deleteBuild(assetRoot, root, final); err != nil {
 			return fault("failed", err.Error())
 		}
 	}

@@ -449,14 +449,16 @@ func TestApartTranslatorKeepsItsOwnBuild(t *testing.T) {
 // each build's folder was still there at that moment.
 type forgotten struct {
 	calls   []map[string]string
+	dirs    []string // the folder each call said is going
 	present []bool
 	during  func(bundles map[string]string)
 }
 
 func (f *forgotten) use(tr *Translator, r roots) {
-	tr.UseCache(func(bundles map[string]string) {
+	tr.UseCache(func(bundles map[string]string, dir string) {
 		dirs, _ := os.ReadDir(filepath.Join(r.asset, "translation/build"))
 		f.calls = append(f.calls, bundles)
+		f.dirs = append(f.dirs, dir)
 		f.present = append(f.present, len(dirs) >= 2) // the old build beside the new one
 		if f.during != nil {
 			f.during(bundles)
@@ -488,6 +490,9 @@ func TestCleanupForgetsBuildsItDeletes(t *testing.T) {
 	}
 	if !seen.present[0] {
 		t.Fatal("the build was deleted before the cache was told")
+	}
+	if seen.dirs[0] != filepath.Join(first.buildsDir, first.served.ID) {
+		t.Fatalf("the folder named as going is %q", seen.dirs[0])
 	}
 	if dirs, _ := os.ReadDir(filepath.Join(r.asset, "translation/build")); len(dirs) != 1 {
 		t.Fatalf("%d builds left", len(dirs))
