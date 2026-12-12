@@ -31,9 +31,15 @@ drawn at 5712×2560). No phone, iPhone, iPad or desktop player was used.
     pointing at it, and the game loaded.
   - Pod Programs in Italian shows the page with its shared words translated and its numbers written the
     Italian way; the page's own words are English until translated.
-- Not run: a link import interrupted and resumed (the test packs are too small to stop between files; the
-  host test covers it); the Story characters mod with a pack on; a pack that stops fitting after the game
-  files change (host test only).
+  - With the build that has the review's fixes: both packs removed (one on, one off; no cache entry broken
+    or left pointing at either), the same pack added again and switched on: shown, no wait.
+  - The Story characters mod with a character pack on (Mods › World, the story played as Dimos, Departed
+    Gunman, whose colour textures the pack replaces): the field loaded with him in the protagonist's place;
+    the served list names the language build, the banners, the packs and the motions, the pack's six files
+    and the motions' are the cached ones, none broken.
+- Not run: a link import interrupted and resumed, and an unfinished pack's Discard (the test packs are too
+  small to stop between files; host tests cover both); a file upload refused for lack of room; a pack that
+  stops fitting after the game files change (host test only).
 - Not checked: an iPhone or iPad (its bridge call is unrun); the Windows and Linux players, their converter
   with a pack's bundles and its cache; a computer serving both platforms' files; a real phone's memory with
   large packs; packs of several GB.
