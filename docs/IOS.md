@@ -251,6 +251,18 @@ its own framework, as iOS requires.
 - The original master data is bundled, so content presets work without
   importing it.
 
+## Real-time battles
+
+Open **Pod Programs → Mods → Battle**, check **Real-time battles** and save.
+The switch starts off. Clear it and save to restore turn-based combat.
+The next wave uses the saved mode, so the current wave can finish normally.
+
+In a regular quest, drag on the left to steer and tap or hold **Attack** on
+the right. **Dodge** dashes in the direction you are moving. Release the
+stick first for a backstep. **Target** cycles enemies and **Switch** changes
+party members. A solid diamond marks you and an open diamond marks your
+target. Tutorials, auto-repeat, Arena and Big Hunt keep their original rules.
+
 ## Controller
 
 The buttons are listed in the README and in Pod Programs → Controller. On a PlayStation controller

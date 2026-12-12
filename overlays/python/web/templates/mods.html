@@ -131,6 +131,15 @@
   </div>
   </details>
   {% endfor %}
+  {% if real_time_controls %}
+  <details class="mods-group" data-group="battle" open>
+  <summary class="bracket-header" data-toc="{{ t("pods.mods.group.battle") }}">{{ t("pods.mods.group.battle") }}<span class="fold" aria-hidden="true"></span></summary>
+  <div class="panel">
+    <label class="choice"><input type="checkbox" name="realTimeBattles"{% if real_time %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.real_time") }}</strong>{{ info(t("pods.mods.mod.real_time_info")) }}</span></label>
+    <p class="note">{{ t("pods.mods.mod.real_time_touch") if real_time_controls == "touch" else t("pods.mods.mod.real_time_desktop") }}</p>
+  </div>
+  </details>
+  {% endif %}
   <details class="mods-group" data-group="startup" open>
   <summary class="bracket-header" data-toc="{{ t("pods.mods.group.startup") }}">{{ t("pods.mods.group.startup") }}<span class="fold" aria-hidden="true"></span></summary>
   <div class="panel">

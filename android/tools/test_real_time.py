@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Run the phone battle adapter and touch tests without a simulator or game data."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+SOURCE = HERE.parent / "app/src/main/cpp"
+
+
+@unittest.skipUnless(shutil.which("c++"), "needs a C++17 compiler")
+class RealTime(unittest.TestCase):
+    def test_mobile_controls_and_wave_transitions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / ("battle.exe" if os.name == "nt" else "battle")
+            # Avoid picking up another MinGW runtime from the Windows session.
+            link = ["-static"] if os.name == "nt" else []
+            subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fno-rtti",
+                            "-fno-exceptions", "-I", str(SOURCE), str(HERE / "real_time_test.cpp"),
+                            *link, "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], cwd=tmp, check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

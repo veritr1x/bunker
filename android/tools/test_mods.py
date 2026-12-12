@@ -248,7 +248,7 @@ class Page(unittest.TestCase):
         self.assertNotIn("/mods/story/reset", empty)
         self.assertIn("Start the game once first, so the costume list can load.", empty)
 
-    def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS, startup=()):
+    def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS, startup=(), **extra):
         import android_story_characters as story
         from jinja2 import Environment, FileSystemLoader
         env = Environment(loader=FileSystemLoader(str(root / "overlays/python/web/templates")), autoescape=True)  # as the app
@@ -260,7 +260,7 @@ class Page(unittest.TestCase):
             hard_enemies=android_mods.HARD_ENEMIES, source=android_mods.COMFORT_MOD, message="", error="",
             story_main=main, story_others=others, story_side=story.side() if main else [],
             story_groups=[{"name": name, "items": [{**c, "img": f"/decks/portrait/{c['id']}.png"} for c in looks]} for name, looks in costumes],
-            story_picked=story.picked(settings), story_keep=story.KEEP, startup=startup,
+            story_picked=story.picked(settings), story_keep=story.KEEP, startup=startup, **extra,
             **android_mods.bonus_view(settings, paused))
 
     def test_page_groups_render_and_fold(self):
@@ -372,6 +372,44 @@ class Page(unittest.TestCase):
                 self.assertNotIn('data-group="interface" open data-comfort', html)
                 self.assertIn('data-group="quests" open data-comfort', html)
             self.assertFalse(path.exists())
+
+    def test_real_time_follows_host_support_and_is_not_part_of_a_preset(self):
+        import asyncio
+        from types import SimpleNamespace as N
+        from urllib.parse import parse_qs, urlparse
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.object(android_mods.config, "GAME_DB_PATH", Path(tmp) / "game.db"), \
+                unittest.mock.patch.object(android_mods, "save_settings", return_value=False) as save, \
+                unittest.mock.patch.object(android_mods, "read_settings", lambda: dict(android_mods.OFF)):
+            path = Path(tmp) / "real_time_battles.conf"
+            self.assertFalse(path.exists())
+            self.assertNotIn('name="realTimeBattles"', self.render())
+            for mode in ("touch", "desktop"):
+                state = N(real_time_battles=mode, desktop_pods=mode == "desktop")
+                request = N(app=N(state=state), form=unittest.mock.AsyncMock(return_value={"realTimeBattles": "on"}))
+                controls = android_mods.real_time_controls(request)
+                self.assertEqual(controls, mode)
+                html = self.render(real_time_controls=controls)
+                self.assertIn('name="realTimeBattles">', html)
+                self.assertIn("Drag on the left" if mode == "touch" else "WASD", html)
+                response = asyncio.run(android_mods.save(request))
+                message = parse_qs(urlparse(response.headers["location"]).query)["message"][0]
+                self.assertIn("next wave", message)
+                self.assertNotIn("next launch", message)
+                self.assertEqual(save.call_args.args[0], android_mods.OFF)
+                self.assertEqual(path.read_text(), "enabled=on\n")
+                request.form.return_value = {"name": "original"}
+                asyncio.run(android_mods.preset(request))
+                self.assertTrue(android_mods.read_switch(path))
+                # An older desktop player may run the same Android pages.
+                request.form.return_value = {}
+                state.desktop_pods = mode != "desktop"
+                asyncio.run(android_mods.save(request))
+                self.assertTrue(android_mods.read_switch(path))
+                state.desktop_pods = mode == "desktop"
+                asyncio.run(android_mods.save(request))
+                self.assertFalse(path.exists())
 
     def test_free_camera_is_offered_only_where_the_game_has_it(self):
         from types import SimpleNamespace as N

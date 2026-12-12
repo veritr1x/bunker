@@ -94,7 +94,7 @@ static NSString *gSettingsPath;
     PadSettings _settings;
     PadState _state;
     int _armed[2];
-    BOOL _padUp, _padRight, _parked, _walkHeld, _touching, _confirming;
+    BOOL _padUp, _padRight, _padLeft, _parked, _walkHeld, _touching, _confirming;
     CGPoint _touchpad, _mark;
     BOOL _marked;
     CFTimeInterval _aimedAt, _settingsCheckedAt, _clock;
@@ -142,7 +142,7 @@ static NSString *gSettingsPath;
     if (_move) { [self touch:_move phase:UITouchPhaseCancelled at:_move.point]; _move = nil; }
     if (_press) { [self touch:_press phase:UITouchPhaseCancelled at:_press.point]; _press = nil; }
     _uiPress = nil; [_cursor removeFromSuperview]; _lastFrame = 0;
-    _padUp = _padRight = _parked = _touching = _marked = NO; _armed[0] = _armed[1] = 1;
+    _padUp = _padRight = _padLeft = _parked = _touching = _marked = NO; _armed[0] = _armed[1] = 1;
     [self walk:NO];
     bunker_pad_request(BUNKER_PAD_CLEAR);
 }
@@ -326,13 +326,14 @@ static NSString *gSettingsPath;
     }
     CGPoint stick = Axis(p.dpad, 0);
     if (battle) {
-        // In a battle the D-pad is Auto (up) and double speed (right); only the stick moves.
-        BOOL up = stick.y < -.5, right = stick.x > .5;
+        // Auto (up), speed (right), and the first skill in real-time battles (left).
+        BOOL up = stick.y < -.5, right = stick.x > .5, left = stick.x < -.5;
         if (up && !_padUp) bunker_pad_request(PAD_BTN_DPAD_UP);
         if (right && !_padRight) bunker_pad_request(PAD_BTN_DPAD_RIGHT);
-        _padUp = up; _padRight = right;
+        if (left && !_padLeft) bunker_pad_request(PAD_BTN_DPAD_LEFT);
+        _padUp = up; _padRight = right; _padLeft = left;
         stick = CGPointZero;
-    } else _padUp = _padRight = NO;
+    } else _padUp = _padRight = _padLeft = NO;
     if (!stick.x && !stick.y) stick = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
     if (_move && (!game || (!stick.x && !stick.y))) {
         [self touch:_move phase:game ? UITouchPhaseEnded : UITouchPhaseCancelled at:_move.point]; _move = nil;

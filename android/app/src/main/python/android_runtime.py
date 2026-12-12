@@ -525,6 +525,7 @@ def start(data_root, asset_root, tools_root, reporter):
     app = create_app(_token, _base_url)
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
+    app.state.real_time_battles = "touch"
     _server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
     _thread = threading.Thread(target=lambda: _server.run(sockets=[sock]), name="lunar-tools", daemon=True)
     _thread.start()

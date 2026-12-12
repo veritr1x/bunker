@@ -25,6 +25,24 @@ def compiles(name: str, target: str) -> subprocess.CompletedProcess:
                           capture_output=True, text=True)
 
 
+class RealTimeBattles(unittest.TestCase):
+    def check_player(self, name, target):
+        result = subprocess.run(["xcrun", "--sdk", name, "clang++", "-fsyntax-only", "-isysroot",
+                                 str(sdk(name)), "-target", target, "-std=c++17", "-fno-exceptions",
+                                 "-fno-rtti", "-Wall", "-Wextra", "-Werror",
+                                 str(ROOT / "android/app/src/main/cpp/real_time.cpp")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(sdk("iphonesimulator"), "needs Xcode's simulator SDK")
+    def test_simulator(self):
+        self.check_player("iphonesimulator", "arm64-apple-ios14.0-simulator")
+
+    @unittest.skipUnless(sdk("iphoneos"), "needs Xcode's iPhone SDK")
+    def test_iphone(self):
+        self.check_player("iphoneos", "arm64-apple-ios14.0")
+
+
 class Upscaler(unittest.TestCase):
     @unittest.skipUnless(sdk("iphonesimulator"), "needs Xcode's simulator SDK")
     def test_builds_for_the_simulator(self):

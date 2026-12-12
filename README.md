@@ -38,7 +38,7 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     own Gift Box as "From Bunker, with love." and is claimed there like any other gift, with the
     game still running.
 
-  - **Mods**: optional changes to how the game plays, all off by default, in eight groups.
+  - **Mods**: optional changes to how the game plays, all off by default, in nine groups.
     Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to
     ×10. Items & shops: stamina items and premium tickets that arrive as gold and gems, unlimited
     restocking shop items, Lost Items that give gems. Summons: no duplicate ★4, summon medals
@@ -54,12 +54,23 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     Hiding counts leaves your rewards in Missions and Gift Box for you to claim. Gifts can still expire.
     Startup and interface changes take effect on the next launch.
     "Comfort" turns on the Comfort Mod's set and "Everything" turns on the gameplay mods
-    except challenges. Presets leave Startup, Interface and Camera alone. Most of the Comfort set comes from the
+    except challenges. Presets leave Battle, Startup, Interface and Camera alone. Most of the Comfort set comes from the
     [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
 
   - **Voice language** (in the game, not Pod Programs): a new player chooses English or
     Japanese voices before entering a name, on the game's own Settings > Game screen cut down
     to the voice choice. It applies at once, without a restart, and is asked once per device.
+  - **Real-time battles** is a switch under **Pod Programs › Mods › Battle**. Check it
+    and save to control one party member in ordinary quest battles. Clear it and save
+    to return to turn-based play. The change applies at the next wave, even during
+    a quest. Tutorials, Arena, Big Hunt and auto-repeat keep their usual rules.
+    A solid diamond marks **YOU** and an open one marks your **TARGET**.
+    On touchscreens, drag on the left to move and tap or hold **Attack** on the right.
+    Tap **Dodge** while steering to dash, or let go of the stick to step back.
+    **Target** cycles enemies and **Switch** selects the next available party member.
+    On desktop, use **WASD**, **J**, **K**, **T** and **Q / E** respectively.
+    A controller uses the left stick, **X / Square**, **B / Circle**, right stick
+    click and the shoulder buttons. Party skills keep their usual controls.
   - **Battle mods** (in the game, not Pod Programs): in Arena battles a **MODS** button beside
     fast-forward opens **BATTLE MODS**, the game's own dialog, with No death (your characters
     cannot be defeated), One hit (any hit defeats an opponent) and Zero cooldown (your skills

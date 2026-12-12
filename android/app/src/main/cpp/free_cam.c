@@ -22,6 +22,9 @@
 //   again when the player asks for the camera and about once a second while it is on.
 // If anything is missing the game runs as it was; an exception from the engine switches the free camera off.
 #include "free_cam.h"
+#ifdef BUNKER_REAL_TIME
+#include "real_time.h"
+#endif
 #include "free_cam_ui.h"
 
 #ifdef __ANDROID__
@@ -502,6 +505,9 @@ static void tick(void *brain) {
 static void late_hook(void *self, Method *m) {
     late_original(self, m);
     tick(self);
+#ifdef BUNKER_REAL_TIME
+    real_time_late(self, free_cam_mode() != FREE_CAM_OFF);
+#endif
 }
 
 static void update_hook(void *self, Method *m) {

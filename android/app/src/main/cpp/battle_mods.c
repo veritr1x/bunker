@@ -35,6 +35,9 @@
 // If anything is missing the game runs as it was; an exception from the game
 // stops the mods for that battle. Every finding is one log line.
 #include "battle_mods.h"
+#ifdef BUNKER_REAL_TIME
+#include "real_time.h"
+#endif
 #ifdef __ANDROID__
 #include "battle_live.h"  // the second screen's live values: Android only
 #endif
@@ -461,6 +464,9 @@ int battle_mods_init(void *(*resolve)(const char *name), void (*log)(const char 
     if (!path || strlen(path) >= sizeof settings_path) return -1;
     snprintf(settings_path, sizeof settings_path, "%s", path);
     battle_mods_load(settings_path, &mods);
+#ifdef BUNKER_REAL_TIME
+    real_time_init(resolve, log, path);
+#endif
 #define LOAD(name) if (!(*(void **)&il2cpp.name = resolve("il2cpp_" #name))) return -1;
     LOAD(domain_get) LOAD(domain_get_assemblies) LOAD(assembly_get_image) LOAD(class_from_name) LOAD(class_get_methods)
     LOAD(method_get_name) LOAD(method_get_param_count) LOAD(class_get_method_from_name) LOAD(class_get_field_from_name)

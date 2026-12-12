@@ -33,7 +33,10 @@ metalfx=""
 [ -d "$sdk/System/Library/Frameworks/MetalFX.framework" ] && metalfx="-weak_framework MetalFX"
 rm -rf "$framework"; mkdir -p "$framework"
 # BUNKER_GAME_REGION: the shared C reads bunker_game_japanese (LunarDisplay.m sets it), as on Android.
+"$clang" -isysroot "$sdk" -target "$target" -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -fvisibility=hidden \
+    -c "$root_dir/android/app/src/main/cpp/real_time.cpp" -o "$work/real_time.o"
 "$clang" -isysroot "$sdk" -target "$target" -fobjc-arc -O2 -Wall -Werror=implicit-function-declaration -DBUNKER_GAME_REGION \
+    -DBUNKER_REAL_TIME "$work/real_time.o" -lc++ \
     -dynamiclib -install_name @rpath/LunarTear.framework/LunarTear -I "$work" -I "$root_dir/ios/launcher" -I "$root_dir/android/app/src/main/cpp" \
     "$root_dir/ios/launcher/LunarLauncher.m" "$root_dir/ios/launcher/LunarTools.m" "$root_dir/ios/launcher/LunarDisplay.m" "$root_dir/ios/launcher/LunarUpscale.m" "$root_dir/ios/launcher/LunarWindow.m" "$root_dir/ios/launcher/LunarPad.m" "$root_dir/ios/launcher/LunarRemote.m" "$root_dir/ios/launcher/rebind.c" \
     "$root_dir/ios/launcher/LTText.m" "$root_dir/ios/launcher/LTTexts.m" "$root_dir/ios/launcher/LTPlurals.c" \

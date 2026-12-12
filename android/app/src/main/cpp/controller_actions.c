@@ -1,4 +1,7 @@
 #include "controller_actions.h"
+#ifdef BUNKER_REAL_TIME
+#include "real_time.h"
+#endif
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -114,6 +117,12 @@ JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameState(JNIEnv *env, 
     bunker_pad_state(&s);
     jfloat values[] = {(jfloat)s.screen, (jfloat)s.park, s.park_x, s.park_y, (jfloat)s.walking, (jfloat)s.confirm, (jfloat)s.popover};
     (*env)->SetFloatArrayRegion(env, out, 0, 7, values);
+#ifdef BUNKER_REAL_TIME
+    if ((*env)->GetArrayLength(env, out) >= 8) {
+        jfloat battle = (jfloat)real_time_active();
+        (*env)->SetFloatArrayRegion(env, out, 7, 1, &battle);
+    }
+#endif
 }
 JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameScroll(JNIEnv *env, jclass cls, jfloat x, jfloat y, jfloat right, jfloat down) {
     (void)env; (void)cls;
@@ -612,8 +621,22 @@ static int party(int actors[MAX_ALLIES], unsigned char alive[MAX_ALLIES]) {
     }
     return count;
 }
+// The real-time battle driver and controller both run on the Unity thread.
+// A zero index hands selection back to the standard controller.
+static int battle_presenter;
+#ifdef _WIN32
+__declspec(dllexport)
+#endif
+void DesktopBattleSelection(int presenter) {
+    battle_presenter = presenter;
+    if (presenter) now.selected = presenter;
+}
 // Moves the selection one living character left or right; step 0 keeps it, or takes the next when it has died.
 static void choose(int step) {
+    if (battle_presenter) {
+        now.selected = battle_presenter;
+        return;
+    }
     int actors[MAX_ALLIES], at = -1;
     unsigned char alive[MAX_ALLIES];
     int count = party(actors, alive);
@@ -1034,7 +1057,14 @@ static void frame(void *self, int covered) {
         if (key && typing(self)) continue;  // the key is a letter of what is being written
         PadSettings direct_on = settings;
         direct_on.direct_buttons = 1;
-        int action = pad_action(now.screen, (int)(entry & 0x3F), key ? &direct_on : &settings);
+        int button = (int)(entry & 0x3F);
+#ifdef BUNKER_REAL_TIME
+        if (direct && now.screen == PAD_SCREEN_BATTLE) {
+            button = real_time_pad(button);
+            if (button == PAD_BTN_NONE) continue;
+        }
+#endif
+        int action = pad_action(now.screen, button, key ? &direct_on : &settings);
         // A key has its own meaning in the field, and Skip has a key of its own.
         if (key && action != PAD_ACT_CONFIRM && action != PAD_ACT_MENU && (now.screen == PAD_SCREEN_FIELD || action == PAD_ACT_SKIP)) continue;
         if (action == PAD_ACT_BACK) { go_back(); continue; }  // needs no raycast
@@ -1045,6 +1075,9 @@ static void frame(void *self, int covered) {
 }
 static void update(void *self, Method *method) {
     original_update(self, method);
+#ifdef BUNKER_REAL_TIME
+    real_time_frame();
+#endif
     frame(self, 0);
 }
 void bunker_pad_frame(void *system, int covered) {

@@ -33,18 +33,18 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     private final Rect visibleArea = new Rect();
     // controller_rules.h's buttons; the game side decides what each one does on the screen it shows.
     static final int BTN_X = 1, BTN_Y = 2, BTN_LB = 4, BTN_RB = 5, BTN_LT = 6, BTN_RT = 7, BTN_L3 = 8, BTN_R3 = 9,
-        BTN_MENU = 10, BTN_DPAD_UP = 11, BTN_DPAD_RIGHT = 12, BTN_A = 13, BTN_B = 3;
+        BTN_MENU = 10, BTN_DPAD_UP = 11, BTN_DPAD_RIGHT = 12, BTN_A = 13, BTN_DPAD_LEFT = 14, BTN_B = 3;
     // Added to BTN_B: Back itself goes to the game as the Back key, so the game side only closes what Back does not reach.
     static final int HOST_BACK = 0x40;
     private static final int SCREEN_BATTLE = 1, SCREEN_MENUS = 2;
     // tools/controller.conf (Pod Programs' Controller page), read each time this window takes the controller.
     private float cursorSpeed = 1, deadZone = 1;
     private boolean ringFade = true;
-    private final float[] state = new float[7], limited = new float[2];
+    private final float[] state = new float[8], limited = new float[2];
     private final int[] triggers = {1, 1};
     private long aimedAt, watchUntil;
     private float markX = Float.NaN, markY = Float.NaN;
-    private boolean battle, menus, canConfirm, popover, confirming, walking, walkHeld, padUp, padRight, parked;
+    private boolean battle, menus, canConfirm, popover, confirming, walking, walkHeld, padUp, padRight, padLeft, parked;
     private final java.io.File settingsFile;
     private static native void gameButton(int button);
     private static native void gameWalk(boolean held);
@@ -223,6 +223,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
                 readState();
                 // The pop-up over an item has no Back of its own: B closes it, and only it.
                 if (game && popover && !overGamePage()) command(BTN_B | HOST_BACK);
+                else if (game && battle && state[7] != 0 && !overGamePage()) command(BTN_B); // Dodge
                 else back.run();
             }
             break;
@@ -286,7 +287,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         scheduled = false; lastFrame = 0;
         arrows = 0; lx = ly = rx = ry = hx = hy = 0; device = -1;
         walk(false);
-        padUp = padRight = parked = false; triggers[0] = triggers[1] = 1; markX = markY = Float.NaN;
+        padUp = padRight = padLeft = parked = false; triggers[0] = triggers[1] = 1; markX = markY = Float.NaN;
         hideCursor();
     }
     private void cancelTouches() {
@@ -365,13 +366,14 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         float dy = ((arrows & 2) != 0 ? 1 : 0) - ((arrows & 1) != 0 ? 1 : 0);
         if (dx == 0 && dy == 0) { dx = hx; dy = hy; }
         if (battle && !overGamePage()) {
-            // In a battle the D-pad is Auto (up) and double speed (right); only the stick moves.
-            boolean up = dy < -.5f, right = dx > .5f;
+            // Auto (up), speed (right), and the first skill in real-time battles (left).
+            boolean up = dy < -.5f, right = dx > .5f, left = dx < -.5f;
             if (up && !padUp) command(BTN_DPAD_UP);
             if (right && !padRight) command(BTN_DPAD_RIGHT);
-            padUp = up; padRight = right;
+            if (left && !padLeft && state[7] != 0) command(BTN_DPAD_LEFT);
+            padUp = up; padRight = right; padLeft = left;
             dx = dy = 0;
-        } else padUp = padRight = false;
+        } else padUp = padRight = padLeft = false;
         if (dx == 0 && dy == 0) { dx = lx; dy = ly; }
         float scale = Math.max(1, (float)Math.hypot(dx, dy));
         dx /= scale; dy /= scale;
@@ -400,7 +402,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         }
         walk(walking && contact[0]);
         boolean watching = game && device >= 0 && (battle || (visible && ringFade) || SystemClock.uptimeMillis() < watchUntil);
-        if (rx != 0 || ry != 0 || dx != 0 || dy != 0 || padUp || padRight || watching) schedule();
+        if (rx != 0 || ry != 0 || dx != 0 || dy != 0 || padUp || padRight || padLeft || watching) schedule();
         else lastFrame = 0;
     }
     /** The ring is full for a moment after it was last aimed, then fades away; the next aim shows it again. */

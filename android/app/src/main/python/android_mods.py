@@ -126,6 +126,19 @@ def free_camera_path():
     return config.GAME_DB_PATH.parent / "free_cam.conf"
 
 
+def real_time_path():
+    return config.GAME_DB_PATH.parent / "real_time_battles.conf"
+
+
+def real_time_controls(request):
+    """Only offer controls supported by the native player running these pages."""
+    state = getattr(getattr(request, "app", None), "state", None)
+    controls = getattr(state, "real_time_battles", None)
+    if getattr(state, "desktop_pods", False):
+        return controls if controls == "desktop" else None
+    return controls if controls == "touch" else None
+
+
 def startup_path():
     return config.GAME_DB_PATH.parent / "skip_startup.conf"
 
@@ -267,6 +280,7 @@ def view(request: Request, message: str = "", error: str = ""):
         "active": "mods", "settings": settings, "groups": GROUPS,
         "free_camera_offered": free_camera_offered(request), "free_camera": read_switch(free_camera_path()),
         "startup": read_switches(startup_path()),
+        "real_time_controls": real_time_controls(request), "real_time": read_switch(real_time_path()),
         "presets": PRESETS, "current": preset_of(settings), "max_multiplier": MAX_MULTIPLIER, "hard_enemies": HARD_ENEMIES, "source": COMFORT_MOD,
         "message": message, "error": error})
 
@@ -332,11 +346,19 @@ async def save(request: Request):
         changed = startup != read_switches(startup_path())
         if changed:
             write_switches(startup_path(), startup)
+        battle_changed = False
+        if real_time_controls(request):
+            enabled = form.get("realTimeBattles") == "on"
+            battle_changed = enabled != read_switch(real_time_path())
+            if battle_changed:
+                write_switch(real_time_path(), enabled)
     except Exception as exc:
         return redirect(error=str(exc))
     message = saved_message(bunker_text.t("pods.mods.saved"), reapplied, read_settings(), had_story)
     if changed:
         message = bunker_text.t("pods.mods.saved_startup", saved=message if reapplied else bunker_text.t("pods.mods.saved"))
+    if battle_changed:
+        message = bunker_text.t("pods.mods.saved_battle", saved=message if reapplied or changed else bunker_text.t("pods.mods.saved"))
     return redirect(message=message)
 
 

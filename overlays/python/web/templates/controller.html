@@ -154,6 +154,12 @@
 </form>
 <h2 class="bracket-header" data-toc>{{ t("pods.controller.guide_heading") }}</h2>
 <div class="guide">
+  {% if real_time %}
+  <section class="guide-topic">
+    <h3>{{ t("pods.mods.mod.real_time") }}</h3>
+    <p class="words">{{ t("pods.mods.mod.real_time_guide") }}</p>
+  </section>
+  {% endif %}
   {% for section in guide %}
   <details class="fold">
   <summary><h2 data-toc>{{ t(section.title) }}</h2></summary>

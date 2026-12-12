@@ -203,7 +203,10 @@ def page(pad, settings, touchpad=None, keys=False):
 
 @router.get("/controller")
 def view(request: Request, pad: str = "xbox", message: str = "", error: str = ""):
-    return templates.TemplateResponse(request, "controller.html", {**page(pad, read_settings(), *desktop(request)), "message": message, "error": error})
+    from android_mods import read_switch, real_time_controls, real_time_path
+    real_time = bool(real_time_controls(request)) and read_switch(real_time_path())
+    return templates.TemplateResponse(request, "controller.html", {
+        **page(pad, read_settings(), *desktop(request)), "message": message, "error": error, "real_time": real_time})
 
 
 @router.post("/controller")
