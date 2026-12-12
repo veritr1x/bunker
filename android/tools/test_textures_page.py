@@ -246,6 +246,17 @@ class TexturesPageTest(unittest.TestCase):
         self.assertIn('role="progressbar"', page)
         self.assertIn('action="/textures/cancel"', page)
 
+    def test_the_added_banner_is_for_a_pack_that_is_here_and_off(self):
+        # How the last import ended stays in the server until the next one: the banner follows the pack, not that.
+        added = bunker_text.t("pods.textures.added", name="UI art 2×")
+        self.bridge.adding = dict(self.bridge.adding, finished=True, id="ui-2x", name="UI art 2×")
+        self.bridge.packs = [pack(on=False)]
+        self.assertIn(added, self.client.get("/textures").text)
+        self.bridge.packs = [pack(on=True)]
+        self.assertNotIn(added, self.client.get("/textures").text)
+        self.bridge.packs = []  # removed since
+        self.assertNotIn(added, self.client.get("/textures").text)
+
     def test_a_bridge_that_fails_is_an_error_not_a_crash(self):
         def broken(request):
             raise OSError("no bridge")

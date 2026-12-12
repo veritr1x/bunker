@@ -1003,3 +1003,5 @@ a.cp-card:hover { background: var(--bg-cream-dark); color: var(--fg-dark); }
 .blocks { display: flex; gap: 3px; height: 8px; margin: 14px 0; }
 .blocks i { flex: 1; background: var(--line, rgba(58, 55, 47, 0.25)); }
 .blocks i.on { background: var(--accent); }
+/* A pack's two buttons (Texture packs): side by side, apart. */
+.setting.pack form { display: inline-block; margin: 8px 8px 0 0; }

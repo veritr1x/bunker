@@ -113,6 +113,9 @@ def view(request: Request, message: str = "", error: str = ""):
     listed = answer.get("packs") or []
     adding = dict(answer.get("import") or {})
     adding["error_text"] = error_text(adding.get("error"))
+    # The server remembers how the last import ended until the next one: "added, switch it on" is said only
+    # while that pack is here and off.
+    adding["new"] = bool(adding.get("finished")) and any(pack.get("id") == adding.get("id") and not pack.get("on") for pack in listed)
     memory = int(answer.get("memory") or 0)
     warn = (not served and 0 < memory <= SMALL_MEMORY
             and any(pack.get("on") and int(pack.get("scale") or 1) >= 2 for pack in listed))

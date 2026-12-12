@@ -1,5 +1,43 @@
 # Validation
 
+## Texture packs, and the language pack's deleted builds — 2026-12-12
+
+Host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac; the game
+drawn at 5712×2560). No phone, iPhone, iPad or desktop player was used.
+
+- Host tests: `go test ./...` and `go vet ./...` in `server/` pass, but for
+  `mobile.TestMissingAssetsDoesNotOpenPorts` (port 3000 was held by another program on that computer).
+  android/tools (724), ios/tools (64) and web (23) pass; scripts (260) pass but for
+  `test_serve.test_one_command_starts_both_and_ends_both_when_one_ends`, which fails on `main` too on macOS
+  (`/private/var` against `/var`).
+- Emulator, with test packs of two characters' colour textures at twice the size, served from the computer
+  with byte ranges, the 3D Viewer as the check, and the game's download cache read after each step:
+  - A pack added by link is listed off; switched on, the game shows it. Its six cache entries link to the
+    pack's files.
+  - Switched off while the game runs: the game returns to its title screen and shows the originals.
+  - Removed while off (the game plays on), then the same files added as a pack of another name and switched
+    on while the game runs: no wait at loading, no broken cache entry, none left pointing at the removed
+    pack. This sequence left the game at "Loading… 50%" before.
+  - A pack with a wrong md5 in its index: "A file in the pack is damaged."; nothing installed, the installed
+    pack untouched.
+  - Two packs on that replace the same files: the one switched on later is used (all twelve of its files
+    are the cached ones).
+  - A pack that is on, removed while the game runs: title screen, no wait, the other pack's files shown.
+  - A pack added from a file through the page's file chooser (Android's picker, Downloads): copied in
+    pieces, added, the copy deleted.
+  - The Italian pack on with both texture packs on: the game in Italian, the packs' textures shown.
+  - The language pack's hang: the Italian pack again under another version (a new build of the same 6,308
+    bundles): after the new list was served the old build was deleted, no cache entry was broken or left
+    pointing at it, and the game loaded.
+  - Pod Programs in Italian shows the page with its shared words translated and its numbers written the
+    Italian way; the page's own words are English until translated.
+- Not run: a link import interrupted and resumed (the test packs are too small to stop between files; the
+  host test covers it); the Story characters mod with a pack on; a pack that stops fitting after the game
+  files change (host test only).
+- Not checked: an iPhone or iPad (its bridge call is unrun); the Windows and Linux players, their converter
+  with a pack's bundles and its cache; a computer serving both platforms' files; a real phone's memory with
+  large packs; packs of several GB.
+
 ## One server, every device (docs/REMOTE.md) — 2026-12-10
 
 A contributor's runs, on their own devices. No iPhone or iPad was used.

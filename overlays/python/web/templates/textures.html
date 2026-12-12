@@ -17,7 +17,7 @@
 </div>
 {% elif adding.error_text %}
 <div class="banner error">&gt; {{ adding.error_text }}</div>
-{% elif adding.finished and adding.name %}
+{% elif adding.new and adding.name %}
 <div class="banner success">&gt; {{ t("pods.textures.added", name=adding.name) }}</div>
 {% endif %}
 
