@@ -63,7 +63,8 @@ For each bundle:
 | `crc` | The CRC-32 of the bundle's whole uncompressed block stream (every block, in order), as in the game's own list. It is not the CRC of the file, nor of its first block. |
 | `md5` | The md5 of the pack's file, in lower-case hex. |
 
-Object ids are letters, digits, `_` and `-` (1 to 64 characters). `pack.json` may be up to 64 MB.
+Object ids are letters, digits, `_` and `-` (1 to 64 characters). `pack.json` may be up to 64 MB. A bundle may
+be up to 4 GB and a pack's bundles up to 256 GB in all.
 
 ## One pack, one platform
 

@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -331,6 +332,32 @@ func TestReplacesInstalledPackThatIsOff(t *testing.T) {
 	}
 	if !missing(entry) {
 		t.Fatal("the game's cache still has the replaced pack's file")
+	}
+}
+
+// An index whose sizes add up past what a number holds made the space check pass (2^62 + 2^62 + 2^63
+// is 0) and the import write until the zip ran out.
+func TestSizesThatOverflowAreRefusedBeforeAnythingIsWritten(t *testing.T) {
+	root := newPackRoot(t)
+	old := freeSpace
+	freeSpace = func(string) (int64, error) { return spaceMargin + 10, nil }
+	t.Cleanup(func() { freeSpace = old })
+	wrote := wroteBundles(t)
+	huge := map[string]uint64{"aaa111": 1 << 62, "bbb222": 1 << 62, "ccc333": 1 << 63}
+	index := func(z *zipSpec) {
+		var m map[string]any
+		json.Unmarshal(z.pack.index(), &m)
+		for id, size := range huge {
+			m["bundles"].(map[string]any)[id].(map[string]any)["size"] = size
+		}
+		z.index, _ = json.Marshal(m)
+	}
+	progress := addFile(t, root, makeZip(t, "art", index))
+	if importFault(progress) != "bad_index" {
+		t.Fatalf("progress %v", progress)
+	}
+	if len(*wrote) != 0 || !nothingInstalled(t, root) {
+		t.Fatalf("written before the refusal: %v", *wrote)
 	}
 }
 

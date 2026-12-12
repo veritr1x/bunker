@@ -26,6 +26,14 @@ const TexturePacksDir = "texture-packs"
 // MaxPackIndexBytes is the largest pack.json read.
 const MaxPackIndexBytes = 64 << 20
 
+// The largest bundle a pack may hold, and the most all its bundles may add up
+// to: far above any real pack, and low enough that sizes a stranger writes in
+// an index can be added up and checked against the free space.
+const (
+	MaxPackBundleBytes uint64 = 4 << 30
+	MaxPackTotalBytes  uint64 = 256 << 30
+)
+
 const (
 	enabledName   = "enabled.json"
 	packIndexName = "pack.json"
@@ -125,9 +133,13 @@ func ParseTexturePack(data []byte) (*TexturePack, error) {
 	case len(raw.Bundles) == 0:
 		return nil, badIndex("no bundles")
 	}
+	var total uint64
 	for id, b := range raw.Bundles {
-		if !objectIDPattern.MatchString(id) || b.Path == "" || b.Size == 0 || !md5Pattern.MatchString(b.MD5) {
+		if !objectIDPattern.MatchString(id) || b.Path == "" || b.Size == 0 || b.Size > MaxPackBundleBytes || !md5Pattern.MatchString(b.MD5) {
 			return nil, badIndex("bundle %q", id)
+		}
+		if total += b.Size; total > MaxPackTotalBytes { // each is at most MaxPackBundleBytes: the sum cannot wrap before this
+			return nil, badIndex("the pack is larger than %d GB", MaxPackTotalBytes>>30)
 		}
 	}
 	return &TexturePack{ID: raw.ID, Name: raw.Name, Version: raw.Version, Platform: raw.Platform, ListMD5: raw.ListMD5,

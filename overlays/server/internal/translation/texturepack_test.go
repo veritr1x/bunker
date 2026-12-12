@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,23 @@ func TestParseTexturePackRefuses(t *testing.T) {
 		if _, err := ParseTexturePack(packJSON(t, c.edit)); codeOf(err) != c.code {
 			t.Errorf("%s: got %v, want code %s", name, err, c.code)
 		}
+	}
+	// Sizes a device could never hold: refused, and never summed past what a number holds.
+	if _, err := ParseTexturePack(packJSON(t, func(m map[string]any) { bundleOf(m)["size"] = MaxPackBundleBytes + 1 })); codeOf(err) != "bad_index" {
+		t.Errorf("a bundle over the limit: got %v", err)
+	}
+	if _, err := ParseTexturePack(packJSON(t, func(m map[string]any) { bundleOf(m)["size"] = uint64(1) << 63 })); codeOf(err) != "bad_index" {
+		t.Errorf("a bundle of 2^63 bytes: got %v", err)
+	}
+	many := func(m map[string]any) {
+		bundles := map[string]any{}
+		for i := 0; i < int(MaxPackTotalBytes/MaxPackBundleBytes)+1; i++ {
+			bundles["obj"+strconv.Itoa(i)] = map[string]any{"path": "p", "size": MaxPackBundleBytes, "crc": 1, "md5": strings.Repeat("0", 32)}
+		}
+		m["bundles"] = bundles
+	}
+	if _, err := ParseTexturePack(packJSON(t, many)); codeOf(err) != "bad_index" {
+		t.Errorf("a pack over the limit in all: got %v", err)
 	}
 	if _, err := ParseTexturePack([]byte("{")); codeOf(err) != "bad_index" {
 		t.Errorf("not json: got %v", err)
