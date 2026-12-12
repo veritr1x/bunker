@@ -25,7 +25,8 @@ import (
 // server around a change, as it does around any other.
 //
 // Requests: {"op":"list"}, {"op":"enable","id","on"}, {"op":"remove","id"},
-// and the import's (packs_import.go). Every answer has "ok"; a refusal is
+// and the import's (packs_import.go). "list" also answers "staged": the pack
+// an import that stopped left unfinished ({"id","size"}), or null. Every answer has "ok"; a refusal is
 // {"ok":false,"error":{"code","detail"}}, and the page puts the code in words.
 
 var packsMu sync.Mutex // one request at a time changes the packs' folder
@@ -85,7 +86,7 @@ func Packs(assetRoot, request string) string {
 	case "list":
 		packsMu.Lock()
 		defer packsMu.Unlock()
-		return packAnswer(map[string]any{"packs": listPacks(assetRoot, root), "memory": physicalMemory(), "import": importState()})
+		return packAnswer(map[string]any{"packs": listPacks(assetRoot, root), "memory": physicalMemory(), "import": importState(), "staged": stagedPack(root)})
 	case "enable":
 		packsMu.Lock()
 		defer packsMu.Unlock()

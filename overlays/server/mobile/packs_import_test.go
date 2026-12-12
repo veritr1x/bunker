@@ -398,6 +398,72 @@ func TestCancelLeavesNothingInstalled(t *testing.T) {
 	}
 }
 
+// A file import that is cancelled keeps nothing: its upload is gone, so there is nothing to carry on from.
+func TestCancelOfAFileImportLeavesNoStage(t *testing.T) {
+	plenty(t)
+	root := newPackRoot(t)
+	old := afterPackBundle
+	afterPackBundle = func(string) { ask(t, root, map[string]any{"op": "cancel"}) }
+	t.Cleanup(func() { afterPackBundle = old })
+	if progress := addFile(t, root, makeZip(t, "art")); importFault(progress) != "cancelled" {
+		t.Fatalf("progress %v", progress)
+	}
+	if !nothingInstalled(t, root) {
+		t.Fatal("a cancelled file import left its files staged")
+	}
+	if staged := ask(t, root, map[string]any{"op": "list"})["staged"]; staged != nil {
+		t.Fatalf("staged %v", staged)
+	}
+}
+
+// A link import that stopped keeps its finished files to carry on from. The page can show them and discard them.
+func TestAnUnfinishedLinkImportIsListedAndCanBeDiscarded(t *testing.T) {
+	plenty(t)
+	root := newPackRoot(t)
+	old := afterPackBundle
+	afterPackBundle = func(id string) {
+		if id == "aaa111" {
+			ask(t, root, map[string]any{"op": "cancel"})
+		}
+	}
+	t.Cleanup(func() { afterPackBundle = old })
+	ask(t, root, map[string]any{"op": "add_link", "url": serveFile(t, makeZip(t, "art"))})
+	if progress := waitImport(t, root); importFault(progress) != "cancelled" {
+		t.Fatalf("progress %v", progress)
+	}
+	staged, _ := ask(t, root, map[string]any{"op": "list"})["staged"].(map[string]any)
+	if staged == nil || staged["id"] != "art" || staged["size"] != float64(len("first bundle")) {
+		t.Fatalf("staged %v", staged)
+	}
+	if answer := ask(t, root, map[string]any{"op": "discard"}); answer["ok"] != true {
+		t.Fatalf("discard: %v", answer)
+	}
+	if staged := ask(t, root, map[string]any{"op": "list"})["staged"]; staged != nil || !nothingInstalled(t, root) {
+		t.Fatalf("after discard: staged %v", staged)
+	}
+}
+
+func TestDiscardWhileAnImportRunsIsBusy(t *testing.T) {
+	plenty(t)
+	root := newPackRoot(t)
+	release := make(chan struct{})
+	old := afterPackBundle
+	afterPackBundle = func(string) { <-release }
+	t.Cleanup(func() { afterPackBundle = old })
+	ask(t, root, map[string]any{"op": "add_file", "path": makeZip(t, "art")})
+	for i := 0; i < 500 && ask(t, root, map[string]any{"op": "progress"})["id"] != "art"; i++ {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if code := errorCode(ask(t, root, map[string]any{"op": "discard"})); code != "busy" {
+		t.Fatalf("discard: %s", code)
+	}
+	if staged := ask(t, root, map[string]any{"op": "list"})["staged"]; staged != nil {
+		t.Fatalf("the running import is listed as unfinished: %v", staged)
+	}
+	close(release)
+	waitImport(t, root)
+}
+
 func TestLinkImportResumes(t *testing.T) {
 	plenty(t)
 	root := newPackRoot(t)

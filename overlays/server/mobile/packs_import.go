@@ -26,6 +26,7 @@ import (
 //	{"op":"add_file","path","delete"}  the same from a zip here; delete removes that file when done
 //	{"op":"progress"}                  {"running","id","name","done","total","finished","error"}
 //	{"op":"cancel"}
+//	{"op":"discard"}                   removes what an import that stopped left to carry on from
 //
 // A pack comes from strangers and may be several GB. Its index is read first
 // and the pack is refused there, before its files are fetched, when the index
@@ -61,6 +62,37 @@ func importState() any {
 		"total": packJob.total.Load(), "finished": packJob.finished, "error": packJob.fault}
 }
 
+// stageDir holds the pack being added, in the packs' folder, until it is whole.
+const stageDir = ".import"
+
+// importingAny reports whether an import runs.
+func importingAny() bool {
+	packJob.mu.Lock()
+	defer packJob.mu.Unlock()
+	return packJob.running
+}
+
+// stagedPack is what an import that stopped left to carry on from: the
+// pack's id and the bytes kept, or nil when there is nothing or an import runs.
+func stagedPack(root string) any {
+	if importingAny() {
+		return nil
+	}
+	stages, _ := os.ReadDir(filepath.Join(root, stageDir))
+	for _, stage := range stages {
+		id, _, _ := strings.Cut(stage.Name(), ".")
+		var size int64
+		files, _ := os.ReadDir(filepath.Join(root, stageDir, stage.Name(), "bundles"))
+		for _, f := range files {
+			if info, err := f.Info(); err == nil {
+				size += info.Size()
+			}
+		}
+		return map[string]any{"id": id, "size": size}
+	}
+	return nil
+}
+
 // importingID is the pack being added, or "".
 func importingID() string {
 	packJob.mu.Lock()
@@ -77,6 +109,16 @@ func importRequest(assetRoot, root string, r packRequest) (string, bool) {
 		return packAnswer(importState().(map[string]any)), true
 	case "cancel":
 		packJob.cancelled.Store(true)
+		return packAnswer(map[string]any{}), true
+	case "discard":
+		packsMu.Lock()
+		defer packsMu.Unlock()
+		if importingAny() {
+			return packRefusal("busy", ""), true
+		}
+		if err := os.RemoveAll(filepath.Join(root, stageDir)); err != nil {
+			return packRefusal("failed", err.Error()), true
+		}
 		return packAnswer(map[string]any{}), true
 	case "add_link":
 		if !remotefile.IsLink(r.URL) {
@@ -137,7 +179,12 @@ func importPackFile(assetRoot, root, path string) *packFault {
 	if err != nil {
 		return fault("failed", err.Error())
 	}
-	return importPack(assetRoot, root, f, info.Size(), "failed")
+	fault := importPack(assetRoot, root, f, info.Size(), "failed")
+	if fault != nil && fault.Code == "cancelled" {
+		// Nothing to carry on from: the file was the player's upload, and that goes with the import.
+		os.RemoveAll(filepath.Join(root, stageDir))
+	}
+	return fault
 }
 
 func importPackLink(assetRoot, root, link string) *packFault {
@@ -242,7 +289,7 @@ func importPack(assetRoot, root string, source io.ReaderAt, size int64, readFaul
 		return fault("enabled", pack.ID)
 	}
 	// The stage: this pack's alone, with what an earlier try left complete.
-	stages := filepath.Join(root, ".import")
+	stages := filepath.Join(root, stageDir)
 	stage := filepath.Join(stages, pack.Folder())
 	if others, _ := os.ReadDir(stages); len(others) > 0 {
 		for _, other := range others {
