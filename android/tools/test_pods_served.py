@@ -179,6 +179,60 @@ class PlatformSettings(unittest.TestCase):
         self.assertTrue(self.calendar.client_days_file().exists())  # the computer's own player, as before
 
 
+class PacksBridge(unittest.TestCase):
+    """Pod Programs' texture-pack requests go to the server's control endpoint (bunker-server's POST /packs)."""
+
+    def setUp(self):
+        import desktop_runtime
+        self.runtime = desktop_runtime
+        self.before = (desktop_runtime._control, desktop_runtime._token)
+
+    def tearDown(self):
+        self.runtime._control, self.runtime._token = self.before
+
+    def test_packs_hook_posts_to_the_control_endpoint(self):
+        import http.server, json, threading
+        seen = {}
+
+        class Control(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.update(path=self.path, token=self.headers.get("X-Bunker-Token"),
+                            body=json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                answer = json.dumps({"ok": True, "packs": [], "memory": 0, "import": {"running": False}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Control)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.runtime._control, self.runtime._token = f"http://127.0.0.1:{server.server_port}", "the-token"
+        answer = self.runtime._packs({"op": "list"})
+        self.assertEqual(answer, {"ok": True, "packs": [], "memory": 0, "import": {"running": False}})
+        self.assertEqual(seen, {"path": "/packs", "token": "the-token", "body": {"op": "list"}})
+
+    def test_packs_hook_reports_a_server_that_does_not_answer(self):
+        import socket
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()  # nothing listens there now
+        self.runtime._control, self.runtime._token = f"http://127.0.0.1:{port}", "the-token"
+        answer = self.runtime._packs({"op": "list"})
+        self.assertIs(answer["ok"], False)
+        self.assertEqual(answer["error"]["code"], "server")
+        self.assertTrue(answer["error"]["detail"])
+
+    def test_pages_have_no_packs_bridge_until_a_runtime_sets_one(self):
+        import android_runtime
+        self.assertTrue(hasattr(android_runtime, "PACKS"))
+
+
 class Arguments(unittest.TestCase):
     def test_pod_programs_and_the_archive_follow_the_servers_port_offset(self):
         import desktop_runtime

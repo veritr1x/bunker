@@ -199,6 +199,13 @@ func LunarImportProgress() *C.char { return C.CString(mobile.ImportProgress()) }
 //export LunarCancelImport
 func LunarCancelImport() { mobile.CancelImport() }
 
+// LunarPacks answers one texture-pack request from Pod Programs (mobile.Packs): JSON in, JSON out.
+//
+//export LunarPacks
+func LunarPacks(assets, request *C.char) *C.char {
+	return C.CString(mobile.Packs(C.GoString(assets), C.GoString(request)))
+}
+
 //export LunarEdit
 func LunarEdit(data, assets, request *C.char) *C.char {
 	return C.CString(mobile.Edit(C.GoString(data), C.GoString(assets), C.GoString(request)))

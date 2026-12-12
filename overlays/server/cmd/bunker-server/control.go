@@ -21,6 +21,7 @@ import (
 //	POST /pause             stop the game's services, keep this program running
 //	POST /resume?title=1    start them again; title=1 sends the game to its title screen
 //	GET  /status            the server's status
+//	POST /packs             one texture-pack request (list, add, switch, remove) and its answer
 //	POST /texture           {"bundle","target","size"}: decode one texture to a PNG
 //	POST /audio, /model, /motion, /scenario, /worldmap
 //	                        the Archive's and the second screen's other converters,
@@ -75,6 +76,13 @@ func serveControl(address, token, data, assets string) (string, error) {
 		result(w, "")
 	})
 	handle(http.MethodGet, "/status", func(w http.ResponseWriter, r *http.Request) { answer(w, mobile.Status()) })
+	handle(http.MethodPost, "/packs", func(w http.ResponseWriter, r *http.Request) {
+		body, e := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if e != nil {
+			body = nil // answered as a request that cannot be read
+		}
+		answer(w, mobile.Packs(assets, string(body)))
+	})
 	handle(http.MethodPost, "/texture", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Bundle, Target string

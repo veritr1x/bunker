@@ -162,6 +162,14 @@ JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_importLink(JNIEn
     if (d) (*env)->ReleaseStringUTFChars(env, stage, d);
     return result(env, error);
 }
+JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_packs(JNIEnv *env, jclass type, jstring assets, jstring request) {
+    const char *a = (*env)->GetStringUTFChars(env, assets, NULL);
+    const char *r = (*env)->GetStringUTFChars(env, request, NULL);
+    char *answer = a && r ? LunarPacks((char *)a, (char *)r) : NULL;
+    if (a) (*env)->ReleaseStringUTFChars(env, assets, a);
+    if (r) (*env)->ReleaseStringUTFChars(env, request, r);
+    return result(env, answer);
+}
 JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_setPortOffset(JNIEnv *env, jclass type, jint offset) { return result(env, LunarSetPortOffset((int)offset)); }
 JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_ports(JNIEnv *env, jclass type) { return result(env, LunarPorts()); }
 JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_selfTest(JNIEnv *env, jclass type) { return result(env, LunarSelfTest()); }

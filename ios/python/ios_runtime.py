@@ -53,6 +53,9 @@ for _name, _count in (("LunarTexture", 2), ("LunarAudio", 2), ("LunarModel", 2),
     getattr(_process, _name).argtypes = [ctypes.c_char_p] * _count
     getattr(_process, _name).restype = ctypes.c_void_p
 _process.LunarTexture.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+# Texture packs: one request to the Go library's own code (mobile.Packs), JSON in and out.
+_process.LunarPacks.argtypes = [ctypes.c_char_p] * 2
+_process.LunarPacks.restype = ctypes.c_void_p
 
 # Go and Python each include their own SQLite. Never let both use a save at once.
 _save_lock = threading.Lock()
@@ -139,6 +142,7 @@ def _prepare(data_root, asset_root, tools_root, original_master):
     config = android_runtime.configure(data_root, asset_root, tools_root, _edit, _report)
     config.SHIM_LUNAR_TEAR_REF = "Bundled iOS server (63df7d7)"
     android_runtime.TEXTURE = lambda bundle, target, size: _go(_process.LunarTexture, bundle, target, int(size))
+    android_runtime.PACKS = lambda request: json.loads(_go(_process.LunarPacks, asset_root, json.dumps(request)))
     android_runtime.prepare_data()
 
 

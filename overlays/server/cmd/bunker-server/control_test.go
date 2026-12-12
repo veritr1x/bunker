@@ -39,3 +39,34 @@ func TestControlConverters(t *testing.T) {
 		t.Fatalf("without the token: %d", code)
 	}
 }
+
+// Pod Programs' texture-pack requests reach the server's own code (mobile.Packs).
+func TestControlPacksAnswersTheList(t *testing.T) {
+	url, e := serveControl("127.0.0.1:0", "a-token-of-sixteen", t.TempDir(), t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	post := func(token, body string) (int, map[string]any) {
+		r, _ := http.NewRequest("POST", url+"/packs", strings.NewReader(body))
+		r.Header.Set("X-Bunker-Token", token)
+		resp, e := http.DefaultClient.Do(r)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer resp.Body.Close()
+		var answer map[string]any
+		json.NewDecoder(resp.Body).Decode(&answer)
+		return resp.StatusCode, answer
+	}
+	code, answer := post("a-token-of-sixteen", `{"op":"list"}`)
+	packs, isList := answer["packs"].([]any)
+	if code != 200 || answer["ok"] != true || !isList || len(packs) != 0 {
+		t.Fatalf("list: %d %v", code, answer)
+	}
+	if code, answer := post("a-token-of-sixteen", `{"op":"remove","id":"none"}`); code != 200 || answer["ok"] != false {
+		t.Fatalf("a refusal: %d %v", code, answer)
+	}
+	if code, _ := post("wrong", `{"op":"list"}`); code != http.StatusForbidden {
+		t.Fatalf("without the token: %d", code)
+	}
+}

@@ -94,6 +94,18 @@ def _convert(path, **fields):
     return "" if answer.get("ok") else str(answer.get("error") or "The server refused.")
 
 
+def _packs(request):
+    """One texture-pack request (android_runtime.PACKS), through the server's control endpoint. Not behind _lock:
+    the page asks for an import's progress while a change may be waiting on the server."""
+    call = urllib.request.Request(_control + "/packs", data=json.dumps(request).encode(), method="POST",
+                                  headers={"X-Bunker-Token": _token})
+    try:
+        with urllib.request.urlopen(call, timeout=600) as response:
+            return json.loads(response.read().decode())
+    except (OSError, ValueError) as error:
+        return {"ok": False, "error": {"code": "server", "detail": str(error)}}
+
+
 def converters():
     """The Archive's converters (android_archive.android_converters), through the server's control endpoint."""
     return dict(decode=_texture,
@@ -182,6 +194,7 @@ def start(data_root, asset_root, tools_root, original_master="", port=0, control
     config = android_runtime.configure(data_root, asset_root, tools_root, _edit, lambda message: print(message, file=sys.stderr, flush=True))
     config.SHIM_LUNAR_TEAR_REF = "bunker-server"
     android_runtime.TEXTURE = _texture
+    android_runtime.PACKS = _packs
     # The data tools print what they wrote; standard output is kept for the one line main() prints.
     with contextlib.redirect_stdout(sys.stderr):
         android_runtime.prepare_data()

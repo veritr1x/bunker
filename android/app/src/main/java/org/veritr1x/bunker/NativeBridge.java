@@ -19,6 +19,8 @@ public final class NativeBridge {
     /** Unpacks revision 0 from a link to a .7z or .zip, downloading only what it needs; finished parts stay in stage for resuming. */
     public static native String importLink(String url, String stage);
     public static native String importProgress();
+    /** One texture-pack request from Pod Programs (list, add, switch, remove) and its answer, both JSON (mobile.Packs). */
+    public static native String packs(String assetDirectory, String request);
     /** Applies the build's port offset (see Ports) before start; "" or an error. */
     public static native String setPortOffset(int offset);
     /** {"game":8003,"assets":8080,"accounts":3000}, moved by the offset. */

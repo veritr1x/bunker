@@ -38,6 +38,9 @@ TEXTURE = None
 # The game's world map reader (bundle, target JSON) -> "" or an error, set by the second
 # screen's start (second_runtime.py): a chapter map's placement and a level's points.
 WORLD_MAP = None
+# Texture packs (Pod Programs › Texture packs): one request to the server's own code (mobile.Packs),
+# a dict in and a dict out, set by each platform's start; None where there is no bridge.
+PACKS = None
 _data_root = None
 _asset_root = None
 _report = lambda message: None
@@ -493,7 +496,7 @@ def create_app(token, origin, served=False, names=()):
 
 
 def start(data_root, asset_root, tools_root, reporter):
-    global _server, _thread, _base_url, _token, TEXTURE
+    global _server, _thread, _base_url, _token, TEXTURE, PACKS
     if _thread and _thread.is_alive():
         return json.dumps({"url": _base_url, "token": _token})
     global game_live, close_game, pause_game, resume_game
@@ -506,6 +509,7 @@ def start(data_root, asset_root, tools_root, reporter):
     # only logged: in English (Java's references put in words)
     resume_game = lambda title=True: str(service.inEnglish(service.resumeForTools(bool(title))))
     TEXTURE = lambda bundle, target, size: native.texture(bundle, target, size)
+    PACKS = lambda request: json.loads(str(native.packs(str(asset_root), json.dumps(request))))
     configure(data_root, asset_root, tools_root, native.edit, reporter.report)
     prepare_data()
     import uvicorn
