@@ -93,12 +93,12 @@ func importSaves(dataRoot, source string) error {
 	previous := dataRoot + ".before-import"
 	os.RemoveAll(previous)
 	if _, e := os.Stat(dataRoot); e == nil {
-		if e := os.Rename(dataRoot, previous); e != nil {
+		if e := Rename(dataRoot, previous); e != nil {
 			return e
 		}
 	}
-	if e := os.Rename(stage, dataRoot); e != nil {
-		os.Rename(previous, dataRoot)
+	if e := Rename(stage, dataRoot); e != nil {
+		Rename(previous, dataRoot)
 		return e
 	}
 	installed = true

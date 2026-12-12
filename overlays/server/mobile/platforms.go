@@ -78,7 +78,7 @@ func moveShared(zero, target string) error {
 	}
 	for _, entry := range entries {
 		if name := entry.Name(); name != "android" && name != "ios" {
-			if e = os.Rename(filepath.Join(zero, name), filepath.Join(target, name)); e != nil {
+			if e = Rename(filepath.Join(zero, name), filepath.Join(target, name)); e != nil {
 				return e
 			}
 		}
@@ -126,7 +126,7 @@ func KeepOtherPlatforms(previous, current string, imported []string) error {
 		var e error
 		switch {
 		case hasList(filepath.Join(previous, p)):
-			e = os.Rename(filepath.Join(previous, p), filepath.Join(current, p))
+			e = Rename(filepath.Join(previous, p), filepath.Join(current, p))
 		case hasList(previous) && sharedPlatform(previous) == p:
 			e = moveShared(previous, filepath.Join(current, p))
 		default:
