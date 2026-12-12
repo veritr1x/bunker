@@ -99,6 +99,9 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     display such as a TV and made full screen there; the picture is stretched to the window,
     or keeps the game's shape with black bars.
 
+  - **Texture packs**: add packs of replacement textures from a link or a file, and switch each
+    on or off. Bunker ships none; see [Texture packs](docs/TEXTURE-PACKS.md).
+
 - **Archive**, read from your game files: the whole story by season and chapter, with the speaker of
   each line, the records, every costume with its art, story and voice lines, 3D models with field
   and battle motions, the soundtrack, a gallery, the movies (full screen in landscape on Android,
