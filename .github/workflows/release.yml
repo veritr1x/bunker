@@ -1,7 +1,7 @@
 # Builds a release from a v<VERSION> tag: checks the tag, builds Bunker's
 # bundles, creates the GitHub Release (notes from CHANGELOG.md; bundles and
-# update.json for the launcher's self-update), then has pages.yml publish the
-# web builder from the tag.
+# update.json for the launcher's self-update). The reincomp publisher dispatches
+# pages.yml once the desktop builds for this tag are available too.
 # No game files or master data are built, attached or published.
 name: Release
 
@@ -201,15 +201,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.exe dist/Bunker-*-linux-* dist/bunker-server-*-linux-* dist/bunker-server-*-macos-* dist/update.json --title "Bunker $(cat VERSION)" --notes-file dist/notes.md --verify-tag
-
-  publish:
-    name: Publish the web builder
-    needs: release
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: write
-    steps:
-      # GitHub Pages deploys only from main, so pages.yml runs on main and builds the site from this tag.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main -f ref="$GITHUB_REF_NAME"

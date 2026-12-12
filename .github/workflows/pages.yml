@@ -1,9 +1,6 @@
-# Builds the in-browser builder on every push to main (a check only). The site
-# is published when this runs by hand or from release.yml, which passes the
-# release tag as "ref" (Pages deploys only from main, so the workflow runs on
-# main and checks out the tag).
-# Released mobile bundles and the versioned Windows kit are verified before publishing.
-# The selected Windows release also serves the approved translated runtime. Players supply the APK and master data.
+# Pushes to main check the builds. Only a dispatch from the desktop publisher
+# or a maintainer can deploy, after all four platforms are available.
+# Pages runs on main and uses a released tag plus main's tested desktop pins.
 name: Web builder
 
 on:
@@ -12,13 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Tag or branch to build the site from; empty builds the latest release (release.yml passes the release tag)"
+        description: "Published Bunker release tag (defaults to the latest release)"
         default: ""
 
 permissions:
   contents: read
 
-# Pushes cancel older push builds; a publish (by hand or from release.yml) is never cancelled by a push.
+# Pushes cancel older push builds; a push never cancels a deployment.
 concurrency:
   group: pages-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -60,7 +57,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       ref: ${{ steps.ref.outputs.ref }}
-      mobile_release: ${{ steps.ref.outputs.mobile_release }}
     steps:
       - id: ref
         env:
@@ -70,17 +66,17 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then ref="$GITHUB_REF"
           elif [ -n "$INPUT" ]; then ref="$INPUT"
           else ref="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"; fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && ! "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Select a published Bunker release tag."
+            exit 1
+          fi
           echo "Building $ref"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          if [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && gh release view "$ref" --repo "$GITHUB_REPOSITORY" --json assets |
-            jq -e --arg v "${ref#v}" '[.assets[].name] as $names | ["bunker-android-\($v).zip","bunker-ios-framework-\($v).zip","bunker-ios-python-\($v).zip"] - $names | length == 0' >/dev/null; then
-            echo "mobile_release=$ref" >> "$GITHUB_OUTPUT"
-          fi
 
   android:
     name: Android launcher
     needs: resolve
-    if: needs.resolve.outputs.mobile_release == ''
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -115,7 +111,7 @@ jobs:
   ios:
     name: iOS launcher and Tools runtime
     needs: resolve
-    if: needs.resolve.outputs.mobile_release == ''
+    if: github.event_name == 'push'
     runs-on: macos-26  # Xcode 26 (the iOS 26 SDK); macos-15 defaults to Xcode 16.4
     steps:
       - uses: actions/checkout@v7
@@ -150,10 +146,8 @@ jobs:
 
   site:
     name: Assemble the site
-    if: |
-      !cancelled() && github.event_name == 'workflow_dispatch' && needs.resolve.result == 'success' &&
-      (needs.resolve.outputs.mobile_release != '' || (needs.android.result == 'success' && needs.ios.result == 'success'))
-    needs: [resolve, android, ios]
+    if: github.event_name == 'workflow_dispatch'
+    needs: resolve
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -163,28 +157,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - uses: actions/download-artifact@v8
-        if: needs.resolve.outputs.mobile_release == ''
-        with:
-          name: android-launcher
-          path: bundles/android
-      - uses: actions/download-artifact@v8
-        if: needs.resolve.outputs.mobile_release == ''
-        with:
-          name: ios-bundles
-          path: bundles/ios
       - name: Reuse the verified Android and iOS release bundles
-        if: needs.resolve.outputs.mobile_release != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.resolve.outputs.mobile_release }}
+          TAG: ${{ needs.resolve.outputs.ref }}
         run: |
           v=${TAG#v}
+          test "$v" = "$(cat VERSION)"
           mkdir -p bundles/android bundles/ios/python-bundle
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/mobile-release.json"
+          jq -e '(.draft or .prerelease) | not' "$RUNNER_TEMP/mobile-release.json" >/dev/null
           for name in "bunker-android-$v.zip" "bunker-ios-framework-$v.zip" "bunker-ios-python-$v.zip"; do
             gh release download "$TAG" --pattern "$name" --dir bundles
-            digest=$(jq -er --arg name "$name" '.assets[] | select(.name == $name) | .digest | select(startswith("sha256:"))' "$RUNNER_TEMP/mobile-release.json")
+            digest=$(jq -er --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded" and .size > 0) | .digest | select(startswith("sha256:"))' "$RUNNER_TEMP/mobile-release.json")
             echo "${digest#sha256:}  bundles/$name" | sha256sum --check
           done
           mv "bundles/bunker-android-$v.zip" bundles/android/app-debug.apk
@@ -197,16 +182,29 @@ jobs:
           path: .publisher
           sparse-checkout: web
           persist-credentials: false
-      - name: Select the tested Windows release
+      - name: Require matching Windows and Linux releases
         id: windows
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          lock=.publisher/web/windows-release.json
-          if [[ "$(jq -r .bunkerVersion "$lock")" == "$(cat VERSION)" ]]; then
-            cp .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,linux-worker.js,linux-play.sh} web/
-            echo "revision=$(jq -er .runtimeRevision "$lock")" >> "$GITHUB_OUTPUT"
-          fi
+          version=$(cat VERSION)
+          windows=.publisher/web/windows-release.json
+          linux=.publisher/web/linux-release.json
+          for lock in "$windows" "$linux"; do
+            if ! jq -e --arg v "$version" '.bunkerVersion == $v' "$lock" >/dev/null; then
+              echo "::error::$lock is not ready for Bunker $version."
+              exit 1
+            fi
+          done
+          tag="v$(jq -er .reincompVersion "$linux")"
+          gh api "repos/veritr1x/reincomp/releases/tags/$tag" > "$RUNNER_TEMP/reincomp-release.json"
+          jq -e --slurpfile pin "$linux" '
+            ((.draft or .prerelease) | not) and any(.assets[];
+              .state == "uploaded" and .name == $pin[0].asset and .size == $pin[0].size and
+              .digest == ("sha256:" + $pin[0].sha256))' "$RUNNER_TEMP/reincomp-release.json" >/dev/null
+          cp .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,linux-worker.js,linux-play.sh} web/
+          echo "revision=$(jq -er .runtimeRevision "$windows")" >> "$GITHUB_OUTPUT"
       - name: Fetch the approved translated runtime
-        if: steps.windows.outputs.revision != ''
         uses: actions/checkout@v7
         with:
           repository: veritr1x/reincomp-private-archive
@@ -224,53 +222,32 @@ jobs:
       - name: Build the site
         env:
           GH_TOKEN: ${{ github.token }}
-          WINDOWS_REVISION: ${{ steps.windows.outputs.revision }}
         run: |
           version=$(cat VERSION)
-          asset="bunker-windows-browser-$version.zip"
-          windows=()
-          digest=""
-          if [[ -n "$WINDOWS_REVISION" ]]; then
-            lock=.publisher/web/windows-release.json
-            echo "$(jq -er .runtimeManifestSHA256 "$lock")  .build/windows-runtime/runtime.json" | sha256sum --check
-            asset=$(jq -er .kitAsset "$lock")
-            digest=$(jq -er .kitArchiveSHA256 "$lock")
-            windows+=(--windows-runtime .build/windows-runtime)
-          elif [[ -f web/windows-worker.js ]]; then
-            digest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-              jq -r --arg tag "v$version" --arg name "$asset" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name) | .digest | ltrimstr("sha256:")')
-          fi
-          if [[ -n "$digest" ]]; then
-            gh release download "v$version" --pattern "$asset" --output bundles/windows-kit.zip
-            echo "$digest  bundles/windows-kit.zip" | sha256sum --check
-            mkdir -p .build/windows-kit
-            unzip -qo bundles/windows-kit.zip -d .build/windows-kit
-            windows+=(--windows-kit .build/windows-kit)
-          fi
-          linux=()
-          lock=.publisher/web/linux-release.json
-          if [[ -n "$WINDOWS_REVISION" && -f "$lock" && "$(jq -r .bunkerVersion "$lock")" == "$version" ]]; then
-            tag="v$(jq -er .reincompVersion "$lock")"
-            name=$(jq -er .asset "$lock")
-            # Enable the option only after its companion release asset is available.
-            gh api --paginate --slurp repos/veritr1x/reincomp/releases > "$RUNNER_TEMP/reincomp-releases.json"
-            jq --arg tag "$tag" '[.[][] | select(.tag_name == $tag and (.draft | not)) | .assets[]]' \
-              "$RUNNER_TEMP/reincomp-releases.json" > "$RUNNER_TEMP/reincomp-assets.json"
-            if jq -e --arg n "$name" 'any(.[]; .name == $n)' "$RUNNER_TEMP/reincomp-assets.json" >/dev/null; then
-              jq -e --slurpfile pin "$lock" 'any(.[]; .name == $pin[0].asset and .size == $pin[0].size and
-                .digest == ("sha256:" + $pin[0].sha256))' "$RUNNER_TEMP/reincomp-assets.json" >/dev/null
-              linux+=(--linux-release "$lock")
-            else
-              echo "::notice::The native Linux runtime is awaiting publication."
-            fi
-          fi
+          lock=.publisher/web/windows-release.json
+          echo "$(jq -er .runtimeManifestSHA256 "$lock")  .build/windows-runtime/runtime.json" | sha256sum --check
+          asset=$(jq -er .kitAsset "$lock")
+          digest=$(jq -er .kitArchiveSHA256 "$lock")
+          gh release download "v$version" --pattern "$asset" --output bundles/windows-kit.zip
+          echo "$digest  bundles/windows-kit.zip" | sha256sum --check
+          mkdir -p .build/windows-kit
+          unzip -qo bundles/windows-kit.zip -d .build/windows-kit
           notices=()
           if [ -f notices.lock.json ]; then python3 scripts/notices.py; notices=(--notices inputs/bunker-notices.zip); fi
           python3 web/build_site.py \
             --companion-apk bundles/android/app-debug.apk \
             --framework bundles/ios/LunarTear.framework \
             --python bundles/ios/python-bundle \
-            --output site "${notices[@]}" "${windows[@]}" "${linux[@]}"
+            --windows-runtime .build/windows-runtime \
+            --windows-kit .build/windows-kit \
+            --linux-release .publisher/web/linux-release.json \
+            --output site "${notices[@]}"
+          jq -e --arg v "$version" --slurpfile win "$lock" --slurpfile lin .publisher/web/linux-release.json '
+            .version == $v and .windows and .windowsRuntime == $win[0].runtimeManifestSHA256 and
+            .reincompVersion == $lin[0].reincompVersion and .linuxRelease == $lin[0]' site/version.json >/dev/null
+          for bundle in android ios-framework ios-python; do
+            unzip -tq "site/bundles/$bundle.zip"
+          done
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

@@ -260,4 +260,8 @@ scripts/release.py 1.10.5 --push      # commit "Release 1.10.5", tag v1.10.5, pu
 
 It releases only from main as it is on GitHub, after the tests pass, and only a version after
 VERSION with a CHANGELOG section dated today. The pushed tag starts `release.yml`, which builds
-the bundles, publishes the GitHub release and then the web builder.
+the bundles and publishes the GitHub release. The current web builder stays live while
+reincomp builds and tests Windows and Linux. After it uploads both builds and pushes the matching
+pins to main, the reincomp publisher dispatches `pages.yml`. A manual rerun takes a released
+Bunker tag or defaults to the latest release. Deployment requires verified Android and iOS bundles,
+the matching Windows kit and runtime, and a published Linux archive matching its size and SHA-256.

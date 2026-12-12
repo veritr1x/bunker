@@ -114,7 +114,7 @@ def main(argv=None):
         if args.push:
             git("push", "--quiet", "origin", "main", capture=False)
             git("push", "--quiet", "origin", f"v{args.version}", capture=False)
-            print("Pushed: release.yml builds and publishes it, then the web builder")
+            print("Pushed: release.yml publishes the release. The web builder waits for both desktop builds.")
         else:
             print(f"To publish: git push origin main && git push origin v{args.version}")
         return 0
