@@ -3,7 +3,7 @@
 players) in place of the EventSystem.Update hook. Runs against a game that has no classes: what is
 checked is that presses are taken, dropped or ignored at the right time. Needs a host C compiler (cc)."""
 from pathlib import Path
-import shutil, subprocess, tempfile, unittest
+import shutil, subprocess, sys, tempfile, unittest
 
 CPP = Path(__file__).resolve().parents[2] / "android/app/src/main/cpp"
 
@@ -43,19 +43,26 @@ return 0; }
 # shows what it did.
 WORLD = r'''
 #include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <unistd.h>
 #include "controller_actions.h"
 typedef struct { void *pointer; } Method;
-static struct { const char *name; int count; } looked[256];
+static struct Kind { const char *name; int count; } looked[256];
 static int kinds;
 static int lookups(const char *name) {
     for (int i = 0; i < kinds; i++) if (!strcmp(looked[i].name, name)) return looked[i].count;
     return 0;
 }
 static char zeros[64], box[64], array[64];
+// Startup only: the splash is replaced by the title, then the movie table loads.
+static int opening, title, loaded, hidden, taps, movies;
+static char splash, canvas, table, yes = 1, movie[2];
+static void *screen[] = {&splash}, *rows[] = {movie, movie + 1};
+static uintptr_t length(void *a) { return a == screen ? 1 : a == rows ? 2 : 0; }
 static void *domain_get(void) { return (void *)1; }
 static void *one_assembly[] = {(void *)2};
 static void **domain_get_assemblies(void *d, size_t *n) { (void)d; *n = 1; return one_assembly; }
@@ -76,16 +83,30 @@ static Method *method_from_name(void *k, const char *name, int count) {
 }
 static void *field_from_name(void *k, const char *name) { (void)k; return (void *)name; }
 static void field_get_value(void *obj, void *f, void *out) {
-    (void)obj;
+    if (obj == &table && !strcmp(f, "data")) *(void **)out = rows;
     if (!strcmp((const char *)f, "m_RaycastResultCache")) { void *b = box; memcpy(out, &b, sizeof b); }
 }
 static void *get_type(void *k) { return k; }
 static void *object_get_class(void *obj) { (void)obj; return &looked[0]; }
 static void *object_new(void *k) { (void)k; return box; }
-static void *object_unbox(void *b) { (void)b; return zeros; }
+static void *object_unbox(void *b) { return b == &yes ? &yes : zeros; }
 static void *runtime_invoke(Method *m, void *obj, void **args, void **error) {
-    (void)obj; (void)args; *error = NULL;
-    return !strcmp((const char *)m->pointer, "FindObjectsOfType") ? (void *)array : (void *)box;
+    const char *name = m->pointer;
+    *error = NULL;
+    if (!strcmp(name, "FindObjectsOfType")) {
+        const char *kind = ((struct Kind *)args[0])->name;
+        if ((opening && !strcmp(kind, "SplashScreen")) || (title && !strcmp(kind, "TitleScreen"))) return screen;
+        return array;
+    }
+    if (obj == &splash && !strcmp(name, "get_isActiveAndEnabled")) return &yes;
+    if (obj == &splash && !strcmp(name, "GetComponent")) return &canvas;
+    if (obj == &canvas && !strcmp(name, "set_enabled") && !*(uint8_t *)args[0]) ++hidden;
+    if (obj == &splash && !strcmp(name, "OnTap")) ++taps;
+    if (!strcmp(name, "get_Master") && !loaded) return NULL;
+    if (!strcmp(name, "get_EntityMTitleFlowMovieTable")) return &table;
+    if (!strcmp(name, "get_StartDatetime")) return obj;
+    if (!strcmp(name, "set_EndDatetime") && args[0] == obj) ++movies;
+    return box;
 }
 static uintptr_t zero(void) { return 0; }
 static void *resolve(const char *name) {
@@ -96,7 +117,7 @@ static void *resolve(const char *name) {
         {"il2cpp_field_get_value", (void *)field_get_value}, {"il2cpp_class_get_type", (void *)get_type},
         {"il2cpp_type_get_object", (void *)get_type}, {"il2cpp_object_get_class", (void *)object_get_class},
         {"il2cpp_object_new", (void *)object_new}, {"il2cpp_object_unbox", (void *)object_unbox},
-        {"il2cpp_runtime_invoke", (void *)runtime_invoke}, {"il2cpp_array_length", (void *)zero},
+        {"il2cpp_runtime_invoke", (void *)runtime_invoke}, {"il2cpp_array_length", (void *)length},
         {"il2cpp_array_object_header_size", (void *)zero}};
     for (size_t i = 0; i < sizeof table / sizeof *table; i++) if (!strcmp(name, table[i].name)) return table[i].f;
     return NULL;
@@ -124,6 +145,53 @@ def run(body, harness=HARNESS):
 
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
 class Frame(unittest.TestCase):
+    def test_startup_off_does_no_lookups(self):
+        out = run(r'''
+            bunker_pad_prepare(resolve);
+            bunker_startup_load("missing");
+            bunker_pad_frame(NULL, 0);
+            FILE *f = fopen("skip_startup.conf", "w");
+            fputs("enabled=off\n", f); fclose(f);
+            bunker_startup_load("skip_startup.conf");
+            bunker_pad_frame(NULL, 0);
+            printf("%d", lookups);
+        ''')
+        self.assertEqual(out, ["0"])
+
+    def test_startup_advances_only_the_splash_and_waits_for_the_login_movies(self):
+        out = run(r'''
+            FILE *f = fopen("skip_startup.conf", "w");
+            fputs("enabled=on\r\n", f); fclose(f);
+            bunker_startup_load("skip_startup.conf");
+            bunker_pad_prepare(resolve);
+            opening = 1;
+            bunker_startup_frame();
+            printf("%d %d %d ", hidden, taps, movies);
+            opening = 0; title = 1;
+            usleep(50000);
+            printf("%d ", bunker_startup_frame());
+            loaded = 1;
+            usleep(120000);
+            printf("%d ", bunker_startup_frame());
+            bunker_pad_frame(NULL, 0);
+            printf("%d %d %d", hidden, taps, movies);
+        ''', WORLD)
+        self.assertEqual(out, ["1", "1", "0", "1", "0", "1", "1", "2"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux player's save layout")
+    def test_linux_player_loads_startup_on_its_first_frame_without_a_controller(self):
+        out = run(r'''
+            mkdir("save", 0700);
+            FILE *f = fopen("save/skip_startup.conf", "w");
+            fputs("enabled=on\n", f); fclose(f);
+            setenv("REINCOMP_PLAYER_DATA", ".", 1);
+            bunker_pad_prepare(resolve);
+            opening = loaded = 1;
+            bunker_pad_frame(NULL, 0);
+            printf("%d %d %d", hidden, taps, movies);
+        ''', WORLD)
+        self.assertEqual(out, ["1", "1", "2"])
+
     def test_a_frame_before_prepare_or_with_no_game_api_does_nothing(self):
         out = run('bunker_pad_frame(NULL, 0); bunker_pad_prepare(missing); bunker_pad_frame(NULL, 0);'
                   'bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0); printf("%d %d", lookups, domains);')

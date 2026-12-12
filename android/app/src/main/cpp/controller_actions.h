@@ -30,6 +30,10 @@ unsigned bunker_pad_host_backs(void);
 typedef struct { int screen, park, walking; float park_x, park_y; int confirm, popover; } PadState;
 void bunker_pad_state(PadState *out);
 void bunker_pad_prepare(void *(*resolve)(const char *));
+// Mods > Startup. Read the setting before Unity starts. The iOS display
+// ticker can drive the first frames before EventSystem.Update is installed.
+void bunker_startup_load(const char *path);
+int bunker_startup_frame(void);
 void bunker_pad_install(void);
 // For a host that cannot be hooked (the Windows and Linux players): call once per frame on the game's
 // thread in place of bunker_pad_install. system: the current EventSystem, or NULL to have it looked up.

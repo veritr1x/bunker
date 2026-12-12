@@ -79,6 +79,7 @@
 #include "remain_days.h"
 #include "guerrilla_unlock.h"
 #include "bunker_button.h"
+#include "controller_actions.h"
 #include "title_now.h"
 #include "battle_live.h"
 #include "map_live.h"
@@ -438,6 +439,14 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
     game_library = library;
     // JP does not contain IronSource. Never touch its unrelated global RVA.
     if (!bunker_game_japanese) hook_roulette_ads(base);
+    if (battle_mods_path[0]) {
+        char path[1024];
+        const char *slash = strrchr(battle_mods_path, '/');
+        if (slash) {
+            int n = snprintf(path, sizeof path, "%.*s/skip_startup.conf", (int)(slash - battle_mods_path), battle_mods_path);
+            if (n > 0 && (size_t)n < sizeof path) bunker_startup_load(path);
+        }
+    }
     if (bunker_button_init(game_symbol, bunker_log, open_bunker))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Bunker button: the game's IL2CPP API is missing; no button in the top row");
     if (battle_mods_path[0] && battle_mods_init(game_symbol, bunker_log, battle_mods_path))

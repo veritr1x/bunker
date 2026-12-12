@@ -1,6 +1,8 @@
 #include "controller_actions.h"
 #include <stdatomic.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #ifdef __ANDROID__
@@ -383,6 +385,86 @@ static void keep(Kept *k, void *obj) {
     else k->bare = obj;
 }
 static void *kept(const Kept *k) { return k->handle ? handles.target(k->handle) : k->bare; }
+
+// Mods > Startup uses the controller's IL2CPP helpers on the Unity thread.
+// Never send a general Skip, which could reach a story scene.
+static struct {
+    int splash, movies;
+    uint64_t next_lookup;
+    Kept screen;
+} startup;
+
+void bunker_startup_load(const char *path) {
+    drop(&startup.screen);
+    memset(&startup, 0, sizeof startup);
+    FILE *file = path ? fopen(path, "r") : NULL;
+    char line[32];
+    if (!file) return;
+    if (fgets(line, sizeof line, file)) {
+        line[strcspn(line, "\r\n")] = 0;
+        startup.splash = startup.movies = !strcmp(line, "enabled=on");
+    }
+    fclose(file);
+}
+
+// CalculatorMovie.TryGetPlayTitleFlowMovieId only selects rows whose start
+// is before now and end is after now. Give those rows an empty interval in
+// memory. Do not edit the shared date objects, the master file, or the list
+// of viewed movies. Story movies and the title's movie button use other paths.
+static int skip_login_movies(void) {
+    void *master = NULL;
+    if (!invoke(klass("Dark", "DatabaseDefine"), NULL, "get_Master", 0, NULL, &master) || !master) return 0;
+    void *table = get(master, "get_EntityMTitleFlowMovieTable", 0, NULL);
+    void *rows = field(table, "data");
+    if (!rows) return 0;  // Master data still loading.
+    uintptr_t count = api.array_length(rows);
+    for (uintptr_t i = 0; i < count; i++) {
+        void *row = item(rows, i), *start = get(row, "get_StartDatetime", 0, NULL);
+        if (start) invoke(api.object_get_class(row), row, "set_EndDatetime", 1, (void *[]){start}, NULL);
+    }
+    return 1;
+}
+
+static void skip_splash(void) {
+    void *screen = kept(&startup.screen);
+    if (startup.screen.handle) {
+        if (!active(screen)) {
+            drop(&startup.screen);
+            startup.splash = 0;
+            return;
+        }
+    } else {
+        void *found = instances("Dark.View.Title", "SplashScreen");
+        if (!found || !api.array_length(found)) {
+            void *title = instances("Dark.View.Title", "TitleScreen");
+            if (title && api.array_length(title)) startup.splash = 0;
+            return;
+        }
+        screen = item(found, 0);
+        if (!active(screen)) return;
+        if (handles.weak && handles.target && handles.release) keep(&startup.screen, screen);
+        // Hide only this screen's canvas while the game finishes its transitions.
+        void *type = as_type(klass("UnityEngine", "Canvas"));
+        void *canvas = type ? get(screen, "GetComponent", 1, (void *[]){type}) : NULL;
+        uint8_t off = 0;
+        if (canvas) invoke(api.object_get_class(canvas), canvas, "set_enabled", 1, (void *[]){&off}, NULL);
+    }
+    // Each animation and wait consumes the tap flag, so set it again next frame.
+    float position[2] = {0, 0};
+    invoke(api.object_get_class(screen), screen, "OnTap", 1, (void *[]){position}, NULL);
+}
+
+int bunker_startup_frame(void) {
+    if (!prepared || (!startup.splash && !startup.movies)) return 0;
+    uint64_t time = milliseconds();
+    if (startup.splash && (startup.screen.handle || time >= startup.next_lookup)) skip_splash();
+    if (time >= startup.next_lookup) {
+        if (startup.movies && skip_login_movies()) startup.movies = 0;
+        startup.next_lookup = time + (startup.splash ? 32 : 100);
+    }
+    return startup.splash || startup.movies;
+}
+
 // A character's own-skill presenter (its button marks the selected character), or NULL.
 static void *own_skill(int actor) {
     void *found = instances(HUD, "BattleAllyCostumeSkillPresenter");
@@ -848,6 +930,9 @@ static int typing(void *system) {
     return 0;
 }
 static void frame(void *self, int covered) {
+#ifndef __APPLE__
+    bunker_startup_frame();
+#endif
     event_system = self;
     uint64_t time = milliseconds();
     int direct = (atomic_load(&setting_bits) & 1) != 0, walk_on = (atomic_load(&setting_bits) & 2) != 0;
@@ -942,6 +1027,20 @@ void bunker_pad_prepare(void *(*resolve)(const char *)) {
     *(void **)&handles.weak = resolve("il2cpp_gchandle_new_weakref");
     *(void **)&handles.target = resolve("il2cpp_gchandle_get_target");
     *(void **)&handles.release = resolve("il2cpp_gchandle_free");
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // The desktop players prepare this module on their first Unity frame.
+    // Their save directories match Pod Programs' GAME_DB_PATH on each host.
+    const char *data = getenv("REINCOMP_PLAYER_DATA");
+    if (data && *data) {
+#ifdef _WIN32
+        bunker_startup_load("../data/server/skip_startup.conf");
+#else
+        char path[4096];
+        int n = snprintf(path, sizeof path, "%s/save/skip_startup.conf", data);
+        if (n > 0 && (size_t)n < sizeof path) bunker_startup_load(path);
+#endif
+    }
+#endif
     now.selected = -1;
     prepared = 1;
 }

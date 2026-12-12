@@ -247,7 +247,7 @@ class Page(unittest.TestCase):
         self.assertNotIn("/mods/story/reset", empty)
         self.assertIn("Start the game once first, so the costume list can load.", empty)
 
-    def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS):
+    def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS, skip_startup=False):
         import android_story_characters as story
         from jinja2 import Environment, FileSystemLoader
         env = Environment(loader=FileSystemLoader(str(root / "overlays/python/web/templates")), autoescape=True)  # as the app
@@ -259,7 +259,7 @@ class Page(unittest.TestCase):
             hard_enemies=android_mods.HARD_ENEMIES, source=android_mods.COMFORT_MOD, message="", error="",
             story_main=main, story_others=others, story_side=story.side() if main else [],
             story_groups=[{"name": name, "items": [{**c, "img": f"/decks/portrait/{c['id']}.png"} for c in looks]} for name, looks in costumes],
-            story_picked=story.picked(settings), story_keep=story.KEEP,
+            story_picked=story.picked(settings), story_keep=story.KEEP, skip_startup=skip_startup,
             **android_mods.bonus_view(settings, paused))
 
     def test_page_groups_render_and_fold(self):
@@ -307,13 +307,44 @@ class Page(unittest.TestCase):
         # free_cam.conf beside the saves (free_cam.c reads it): on is "enabled=on", off is no file.
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "free_cam.conf"
-            self.assertFalse(android_mods.read_free_camera(path))
-            android_mods.write_free_camera(True, path)
+            self.assertFalse(android_mods.read_switch(path))
+            android_mods.write_switch(path, True)
             self.assertEqual(path.read_text(), "enabled=on\n")
-            self.assertTrue(android_mods.read_free_camera(path))
+            self.assertTrue(android_mods.read_switch(path))
             path.write_text("enabled = off\n")
-            self.assertFalse(android_mods.read_free_camera(path))
-            android_mods.write_free_camera(False, path)
+            self.assertFalse(android_mods.read_switch(path))
+            android_mods.write_switch(path, False)
+            self.assertFalse(path.exists())
+
+    def test_startup_is_opt_in_and_independent_of_gameplay_and_presets(self):
+        import asyncio
+        from urllib.parse import parse_qs, urlparse
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.object(android_mods.config, "GAME_DB_PATH", Path(tmp) / "game.db"), \
+                unittest.mock.patch.object(android_mods, "save_settings", return_value=False) as save, \
+                unittest.mock.patch.object(android_mods, "read_settings", lambda: dict(android_mods.OFF)):
+            path = Path(tmp) / "skip_startup.conf"
+            self.assertIn('name="skipStartup">', self.render())
+            request = unittest.mock.Mock(spec=["form"])
+            request.form = unittest.mock.AsyncMock(return_value={"skipStartup": "on"})
+            response = asyncio.run(android_mods.save(request))
+            message = parse_qs(urlparse(response.headers["location"]).query)["message"][0]
+            self.assertIn("next launch", message)
+            self.assertEqual(path.read_text(), "enabled=on\n")
+            self.assertEqual(save.call_args.args[0], android_mods.OFF)
+            html = self.render({"hardEnemies": 2}, skip_startup=android_mods.read_switch(path))
+            self.assertIn('name="skipStartup" checked', html)
+            self.assertIn("Earned on every quest clear.", html)
+            request.form.return_value = {"name": "original"}
+            asyncio.run(android_mods.preset(request))
+            self.assertTrue(path.exists())
+            request.form.return_value = {}
+            save.side_effect = OSError("save failed")
+            asyncio.run(android_mods.save(request))
+            self.assertTrue(path.exists())
+            save.side_effect = None
+            asyncio.run(android_mods.save(request))
             self.assertFalse(path.exists())
 
     def test_free_camera_is_offered_only_where_the_game_has_it(self):
@@ -342,7 +373,9 @@ class Page(unittest.TestCase):
             except RuntimeError:
                 ran.append("off it")
             return False
-        with unittest.mock.patch.object(android_mods, "save_settings", save_settings), \
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.object(android_mods.config, "GAME_DB_PATH", Path(tmp) / "game.db"), \
+                unittest.mock.patch.object(android_mods, "save_settings", save_settings), \
                 unittest.mock.patch.object(android_mods, "read_settings", lambda: dict(android_mods.OFF)):
             asyncio.run(android_mods.save(Request({})))
             asyncio.run(android_mods.preset(Request({"name": "original"})))

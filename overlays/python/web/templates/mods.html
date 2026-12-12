@@ -131,6 +131,12 @@
   </div>
   </details>
   {% endfor %}
+  <details class="mods-group" data-group="startup" open>
+  <summary class="bracket-header" data-toc="{{ t("pods.mods.group.startup") }}">{{ t("pods.mods.group.startup") }}<span class="fold" aria-hidden="true"></span></summary>
+  <div class="panel">
+    <label class="choice"><input type="checkbox" name="skipStartup"{% if skip_startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.skip_startup") }}</strong>{{ info(t("pods.mods.mod.skip_startup_info")) }}</span></label>
+  </div>
+  </details>
   {% if free_camera_offered %}
   <details class="mods-group" data-group="camera" open>
   <summary class="bracket-header" data-toc="{{ t("pods.mods.group.camera") }}">{{ t("pods.mods.group.camera") }}<span class="fold" aria-hidden="true"></span></summary>
@@ -273,7 +279,7 @@
   const form = document.getElementById("mods-form");
   const BONUS_OFF = {{ t("pods.mods.bonus_off")|tojson }}, BONUS_PAUSED_COMFORT = {{ t("pods.mods.bonus_paused_comfort")|tojson }},
         BONUS_PAUSED_NEW_DAY = {{ t("pods.mods.bonus_paused_new_day")|tojson }}, BONUS_EARNED = {{ t("pods.mods.bonus_earned")|tojson }};
-  const CHALLENGES = ["hardEnemies", "weaknessOnly", "slowSkills"], WORLD = ["storyFriends"];
+  const CHALLENGES = ["hardEnemies", "weaknessOnly", "slowSkills"], OTHER = ["storyFriends", "freeCamera", "skipStartup"];
   function update() {
     const f = new FormData(form);
     let x = HARD[f.get("hardEnemies")] || 1;
@@ -282,7 +288,7 @@
     x = Math.min(x, 10);
     let comfort = false;
     form.querySelectorAll("input[type=checkbox], select").forEach(el => {
-      if (CHALLENGES.includes(el.name) || WORLD.includes(el.name) || el.name.startsWith("storyCharacter")) return;
+      if (CHALLENGES.includes(el.name) || OTHER.includes(el.name) || el.name.startsWith("storyCharacter")) return;
       if (el.type === "checkbox" ? el.checked : Number(el.value) > 1) comfort = true;
     });
     document.getElementById("bonus-x").textContent = "×" + x;

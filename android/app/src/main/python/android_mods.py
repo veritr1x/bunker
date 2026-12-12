@@ -126,20 +126,22 @@ def free_camera_path():
     return config.GAME_DB_PATH.parent / "free_cam.conf"
 
 
-def read_free_camera(path=None):
-    """Whether the free camera is allowed (free_cam.conf beside the saves, which the game reads: free_cam.c)."""
+def startup_path():
+    return config.GAME_DB_PATH.parent / "skip_startup.conf"
+
+
+def read_switch(path):
+    """Startup and camera options are independent of the gameplay presets."""
     try:
-        lines = (path or free_camera_path()).read_text().splitlines()
-    except OSError:
+        lines = path.read_text().splitlines()
+    except (OSError, UnicodeError):
         return False
     values = dict((part.strip() for part in line.split("=", 1)) for line in lines if "=" in line)
     return values.get("enabled") == "on"
 
 
-def write_free_camera(allowed, path=None):
-    """Saves the choice; the game takes it within a second, with no restart. Off removes the file."""
-    path = path or free_camera_path()
-    if not allowed:
+def write_switch(path, enabled):
+    if not enabled:
         path.unlink(missing_ok=True)
         return
     pending = path.with_name(path.name + ".tmp")
@@ -250,7 +252,8 @@ def view(request: Request, message: str = "", error: str = ""):
     return templates.TemplateResponse(request, "mods.html", {**bonus_view(settings, android_patcher.new_day_today()),
         **story_view(settings),
         "active": "mods", "settings": settings, "groups": GROUPS,
-        "free_camera_offered": free_camera_offered(request), "free_camera": read_free_camera(),
+        "free_camera_offered": free_camera_offered(request), "free_camera": read_switch(free_camera_path()),
+        "skip_startup": read_switch(startup_path()),
         "presets": PRESETS, "current": preset_of(settings), "max_multiplier": MAX_MULTIPLIER, "hard_enemies": HARD_ENEMIES, "source": COMFORT_MOD,
         "message": message, "error": error})
 
@@ -309,12 +312,19 @@ async def save(request: Request):
     had_story = bool(read_settings()["storyCharacters"])
     try:
         if free_camera_offered(request):
-            write_free_camera(form.get("freeCamera") == "on")
+            write_switch(free_camera_path(), form.get("freeCamera") == "on")
         # Off the event loop: a challenge change rewrites the game data for seconds.
         reapplied = await run_in_threadpool(save_settings, {k: form_value(k, form.get(k), form) for k in KEYS})
+        skip = form.get("skipStartup") == "on"
+        changed = skip != read_switch(startup_path())
+        if changed:
+            write_switch(startup_path(), skip)
     except Exception as exc:
         return redirect(error=str(exc))
-    return redirect(message=saved_message(bunker_text.t("pods.mods.saved"), reapplied, read_settings(), had_story))
+    message = saved_message(bunker_text.t("pods.mods.saved"), reapplied, read_settings(), had_story)
+    if changed:
+        message = bunker_text.t("pods.mods.saved_startup", saved=message if reapplied else bunker_text.t("pods.mods.saved"))
+    return redirect(message=message)
 
 
 @router.post("/mods/preset")

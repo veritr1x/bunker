@@ -4,6 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+- Under **Pod Programs → Mods → Startup**, you can skip the opening screens and automatic
+  movies after login. The option is off by default and takes effect on the next launch.
+
 ## 1.17.3 (2026-12-12)
 
 This release fixes the end of chapter 7, increases weapon storage and makes file imports easier to resume.

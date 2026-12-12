@@ -64,6 +64,7 @@
 #include "render_effects.h"
 #include "render_supersample.h"
 #include "bunker_button.h"
+#include "controller_actions.h"
 #include "title_now.h"
 #include "roulette_ads.h"
 #include "battle_mods.h"
@@ -429,7 +430,8 @@ static void CaptureGPU(void) {
     // After PatchPresets, so applying the preset again keeps the chosen frame rate and resolution.
     if (gEffects && render_effects_apply()) gEffects = 0;
     if (gSupersample && render_supersample_apply()) gSupersample = 0;
-    if (!zones.stay_update && !gFps && gAds && !gEffects && !gSupersample) { [link invalidate]; gLink = nil; return; }  // Nothing more to watch.
+    int startup = bunker_startup_frame();
+    if (!startup && !zones.stay_update && !gFps && gAds && !gEffects && !gSupersample) { [link invalidate]; gLink = nil; return; }  // Nothing more to watch.
     if (!gFps) {  // The game's own 30 fps: only the story-event zones.
         if (zones.stay_update) WatchZones();
         return;
@@ -545,6 +547,7 @@ void LTDisplayStart(NSString *toolsRoot) {
     }
     NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     NSString *marker = [documents stringByAppendingPathComponent:@"saves/title.now"];  // gSaves: Lunar Tear writes it
+    bunker_startup_load([documents stringByAppendingPathComponent:@"saves/skip_startup.conf"].fileSystemRepresentation);
     if (title_now_init(IL2CPPSymbol, GameLog, marker.fileSystemRepresentation))
         NSLog(@"[LunarTear] Title now: the game's IL2CPP API is missing; the next call returns to the title screen");
     NSString *battleMods = [documents stringByAppendingPathComponent:@"saves/battle_mods.conf"];

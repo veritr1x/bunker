@@ -38,15 +38,19 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
     own Gift Box as "From Bunker, with love." and is claimed there like any other gift, with the
     game still running.
 
-  - **Mods**: optional changes to how the game plays, all off by default, in six groups.
+  - **Mods**: optional changes to how the game plays, all off by default, in seven groups.
     Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to
     ×10. Items & shops: stamina items and premium tickets that arrive as gold and gems, unlimited
     restocking shop items, Lost Items that give gems. Summons: no duplicate ★4, summon medals
     traded for gems. World: friends from the story, and story characters, which lets you walk
     the main story and the Cage as any costume in place of a protagonist. Challenges: hard
     enemies, weakness only and slow skills, for a reward bonus up to ×10. Camera: the free
-    camera, below. "Comfort" turns on the Comfort Mod's set and
-    "Everything" every mod but the challenges. Most of the Comfort set comes from the
+    camera, below. Under **Startup**, turn on **Skip splash screens and startup videos**
+    and save. From the next launch the game skips the opening notice, logos, sound reminder
+    and automatic movies after login. Tap to Start, story scenes and movies you select
+    yourself stay available. Skipping a movie leaves its watched status unchanged.
+    "Comfort" turns on the Comfort Mod's set and "Everything" turns on the gameplay mods
+    except challenges. Presets leave Startup and Camera alone. Most of the Comfort set comes from the
     [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
 
   - **Voice language** (in the game, not Pod Programs): a new player chooses English or
