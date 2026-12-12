@@ -2214,8 +2214,6 @@
   "pods.textures.reading": "Reading the pack",
   "pods.textures.removed": "Pack removed. {next}",
   "pods.textures.removed_off": "Pack removed.",
-  "pods.textures.size_gb": "{n} GB",
-  "pods.textures.size_mb": "{n} MB",
   "pods.textures.started": "Adding the pack. It stays off until you switch it on.",
   "pods.textures.state.broken": "Some of its files are missing. Remove it and add it again.",
   "pods.textures.state.ok": "Fits these game files.",

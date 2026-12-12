@@ -30,8 +30,6 @@ UPLOAD_NAME = "texture-pack-upload.zip"
 # A 2× pack needs about four times the memory for each texture it replaces: with this much memory
 # or less in the device, and such a pack on, the page warns. It never refuses.
 SMALL_MEMORY = 4 << 30
-# From this size a pack is written in whole GB, below it in whole MB (Bunker's numbers are whole).
-WHOLE_GB_FROM = 10_000_000_000
 
 
 def upload_path():
@@ -51,13 +49,17 @@ def ask(request: dict) -> dict:
 
 
 def size_text(size) -> str:
-    """"1,900 MB", "13 GB", in the chosen language."""
+    """A size as the launcher writes one (BunkerText.size): 1000-based, one decimal under 100 ("1.9 GB", "350 MB")."""
     size = max(0, int(size or 0))
-    if size >= WHOLE_GB_FROM:
-        whole = number(round(size / 1_000_000_000))
-        return t("pods.textures.size_gb", n=whole)
-    whole = number(max(1, round(size / 1_000_000)))
-    return t("pods.textures.size_mb", n=whole)
+    unit = 1_000_000_000 if size >= 1_000_000_000 else 1_000_000 if size >= 1_000_000 else 1_000
+    value = size / unit
+    value = max(1, int(value * 10 + 0.5) / 10 if value < 100 else int(value + 0.5))
+    written = number(int(value) if value == int(value) else value)
+    if unit == 1_000_000_000:
+        return t("launcher.size.gb", n=written)
+    if unit == 1_000_000:
+        return t("launcher.size.mb", n=written)
+    return t("launcher.size.kb", n=written)
 
 
 def error_text(fault) -> str:

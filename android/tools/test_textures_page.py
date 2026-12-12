@@ -84,16 +84,18 @@ class TexturesPageTest(unittest.TestCase):
         self.bridge.packs = [pack(on=True), pack("chars-2x", "3D characters 2×", size=3_400_000_000)]
         page = self.client.get("/textures")
         self.assertEqual(page.status_code, 200)
-        for text in ("UI art 2×", "3D characters 2×", "Menus at twice the size.", "1,900 MB", "3,400 MB"):
+        for text in ("UI art 2×", "3D characters 2×", "Menus at twice the size.", "1.9 GB", "3.4 GB"):
             self.assertIn(text, page.text)
         # The pack that is on can be switched off, the other on.
         self.assertRegex(page.text, r'name="id" value="ui-2x">\s*<input type="hidden" name="on" value="0">')
         self.assertRegex(page.text, r'name="id" value="chars-2x">\s*<input type="hidden" name="on" value="1">')
         self.assertEqual(self.bridge.sent("list"), [{"op": "list"}])
 
-    def test_a_large_pack_is_written_in_gb(self):
-        self.bridge.packs = [pack(size=13_400_000_000)]
-        self.assertIn("13 GB", self.client.get("/textures").text)
+    def test_sizes_are_written_as_the_launcher_writes_them(self):
+        # 1000-based, one decimal under 100, whole from there (BunkerText.size, test_launcher_text.Sizes).
+        for size, text in ((0, "1 KB"), (1_400_000, "1.4 MB"), (99_940_000, "99.9 MB"), (350_000_000, "350 MB"),
+                           (8_200_000_000, "8.2 GB"), (120_000_000_000, "120 GB")):
+            self.assertEqual(android_textures.size_text(size), text)
 
     def test_page_without_the_bridge_says_unavailable(self):
         android_runtime.PACKS = None
@@ -233,7 +235,7 @@ class TexturesPageTest(unittest.TestCase):
                                   error={"code": "no_space", "detail": "1500000000"})
         progress = self.client.get("/textures/progress").json()
         self.assertEqual((progress["running"], progress["done"], progress["total"], progress["name"]), (False, 10, 40, "UI art 2×"))
-        self.assertIn("1,500 MB", progress["error_text"])
+        self.assertIn("1.5 GB", progress["error_text"])
         self.assertNotIn("no_space", progress["error_text"])
 
     def test_progress_while_adding(self):
