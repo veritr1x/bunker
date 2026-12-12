@@ -27,6 +27,7 @@ type Translator struct {
 	packFile                                   func(name string) ([]byte, error) // a file of the notice pack
 	rebuild                                    Rebuilder
 	build                                      buildFunc
+	forget                                     func(bundles map[string]string) // the game's cache, before copies are deleted (UseCache)
 	retryDelays                                []time.Duration // waits before each retry of a failed build
 
 	mu       sync.Mutex
@@ -242,7 +243,15 @@ func (t *Translator) storedFingerprint() string {
 	return build
 }
 
-// cleanup removes builds other than the target and the one last served.
+// UseCache gives the game's download cache a say before the server deletes
+// copies of bundles it may have served (before Start). forget is handed the
+// copies going, object id to md5 (service.Forget): the game's cache links to
+// the server's copies, and a link to a deleted one left the game waiting
+// forever on a bundle whose bytes, and so md5, two builds shared.
+func (t *Translator) UseCache(forget func(bundles map[string]string)) { t.forget = forget }
+
+// cleanup removes builds other than the target and the one last served. The
+// cache is told of each finished build first (UseCache).
 func (t *Translator) cleanup() {
 	t.mu.Lock()
 	keep := map[string]bool{}
@@ -254,9 +263,18 @@ func (t *Translator) cleanup() {
 	t.mu.Unlock()
 	dirs, _ := os.ReadDir(t.buildsDir)
 	for _, d := range dirs {
-		if !keep[d.Name()] {
-			os.RemoveAll(filepath.Join(t.buildsDir, d.Name()))
+		if keep[d.Name()] {
+			continue
 		}
+		dir := filepath.Join(t.buildsDir, d.Name())
+		if m, err := LoadManifest(dir); err == nil && t.forget != nil && len(m.Entries) > 0 {
+			going := make(map[string]string, len(m.Entries))
+			for id, e := range m.Entries {
+				going[id] = e.MD5
+			}
+			t.forget(going)
+		}
+		os.RemoveAll(dir)
 	}
 }
 

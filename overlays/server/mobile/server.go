@@ -135,6 +135,16 @@ func (s *instance) close() {
 	}
 }
 
+// octoRootFor is the game's download cache for a server at assetRoot:
+// files/octo beside files/server on Android, Library/octo beside Documents on
+// iOS. A computer's server has none there.
+func octoRootFor(assetRoot string) string {
+	if goruntime.GOOS == "ios" {
+		return filepath.Join(filepath.Dir(assetRoot), "Library", "octo")
+	}
+	return filepath.Join(filepath.Dir(assetRoot), "octo")
+}
+
 // Start blocks until all three listeners and data stores are ready. All endpoints
 // are loopback-only unless SetListenHost names another address; no router,
 // internet connection, or account is required.
@@ -234,11 +244,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 	if servesOthers() {
 		deviceRoutes(cdnMux, dataRoot, assetRoot) // what each device fetches before Play (devices.go)
 	}
-	// The game's download cache: files/octo beside files/server on Android,
-	// Library/octo beside Documents on iOS.
-	octoRoot, platform := filepath.Join(filepath.Dir(assetRoot), "octo"), "android"
+	octoRoot, platform := octoRootFor(assetRoot), "android"
 	if goruntime.GOOS == "ios" {
-		octoRoot, platform = filepath.Join(filepath.Dir(assetRoot), "Library", "octo"), "ios"
+		platform = "ios"
 	}
 	// The active language pack's text bundles and list. It is served inside
 	// OctoLinks, so a cache entry is still unlinked before its translated copy
@@ -253,6 +261,8 @@ func Start(dataRoot, assetRoot string) (err error) {
 	translator := startTranslators(assetRoot, dataRoot, platform, func(t *translation.Translator) {
 		t.UseNoticePack(notices.PackFile)    // the recreated banners (translation/banners.go)
 		t.UseMotions(service.StoryMotions()) // Mods > World > Story characters
+		// Before a build is deleted, the game's cached copies of its bundles are pointed at the copies that stay, or removed.
+		t.UseCache(func(bundles map[string]string) { service.Forget(octoRoot, bundles, t.File) })
 	})
 	links := service.NewOctoLinks(octoRoot, assetRoot, platform)
 	links.AlsoLink(translator.File)

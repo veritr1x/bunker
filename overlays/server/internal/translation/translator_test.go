@@ -444,3 +444,110 @@ func TestApartTranslatorKeepsItsOwnBuild(t *testing.T) {
 		}
 	}
 }
+
+// forgotten records what cleanup hands to the cache (UseCache) and whether
+// each build's folder was still there at that moment.
+type forgotten struct {
+	calls   []map[string]string
+	present []bool
+	during  func(bundles map[string]string)
+}
+
+func (f *forgotten) use(tr *Translator, r roots) {
+	tr.UseCache(func(bundles map[string]string) {
+		dirs, _ := os.ReadDir(filepath.Join(r.asset, "translation/build"))
+		f.calls = append(f.calls, bundles)
+		f.present = append(f.present, len(dirs) >= 2) // the old build beside the new one
+		if f.during != nil {
+			f.during(bundles)
+		}
+	})
+}
+
+func TestCleanupForgetsBuildsItDeletes(t *testing.T) {
+	r := newRoots(t)
+	r.setPack(t, "um")
+	first := start(t, r, translateUI)
+	first.wait()
+	get(t, first.Wrap(next(r)), listURL)
+
+	r.setPack(t, "dois")
+	var seen forgotten
+	second := New(r.asset, r.data, "android")
+	second.rebuild = translateUI
+	seen.use(second, r)
+	second.Start()
+	second.wait()
+	if len(seen.calls) != 0 {
+		t.Fatalf("forgot %v while the game still holds the first build's list", seen.calls)
+	}
+	get(t, second.Wrap(next(r)), "/v1/list/300116832/1817")
+	want := map[string]string{uiID: md5Hex([]byte("UI:um"))}
+	if len(seen.calls) != 1 || len(seen.calls[0]) != 1 || seen.calls[0][uiID] != want[uiID] {
+		t.Fatalf("forgot %v, want %v", seen.calls, want)
+	}
+	if !seen.present[0] {
+		t.Fatal("the build was deleted before the cache was told")
+	}
+	if dirs, _ := os.ReadDir(filepath.Join(r.asset, "translation/build")); len(dirs) != 1 {
+		t.Fatalf("%d builds left", len(dirs))
+	}
+}
+
+// Two packs whose builds hold a byte-identical bundle: when the first build
+// goes, the copy that stays is the second build's, with the same md5, so the
+// cache can be pointed at it (service.Forget, tested there).
+func TestCleanupNamesTheKeptCopyOfASharedBundle(t *testing.T) {
+	same := func(raw []byte, name string, values map[string]string) ([]byte, uint32, bool, error) {
+		if name != "text)en)ui" {
+			return nil, 0, false, nil
+		}
+		return []byte("UI the same in both"), 9, true, nil
+	}
+	r := newRoots(t)
+	r.setPack(t, "um")
+	first := start(t, r, same)
+	first.wait()
+	get(t, first.Wrap(next(r)), listURL)
+	old, sum, ok := first.File(uiID)
+	if !ok {
+		t.Fatal("the first build's bundle is not named")
+	}
+
+	r.setPack(t, "dois")
+	var seen forgotten
+	second := New(r.asset, r.data, "android")
+	second.rebuild = same
+	seen.use(second, r)
+	var kept, keptSum string
+	var keptThere bool
+	seen.during = func(map[string]string) {
+		kept, keptSum, _ = second.File(uiID)
+		_, err := os.Stat(kept)
+		keptThere = err == nil
+	}
+	second.Start()
+	second.wait()
+	get(t, second.Wrap(next(r)), "/v1/list/300116832/1817")
+	if len(seen.calls) != 1 || seen.calls[0][uiID] != sum {
+		t.Fatalf("forgot %v", seen.calls)
+	}
+	if kept == old || keptSum != sum || !keptThere {
+		t.Fatalf("kept %q (md5 %s, there %v), old %q (md5 %s)", kept, keptSum, keptThere, old, sum)
+	}
+}
+
+func TestCleanupWithoutACacheStillRemovesOldBuilds(t *testing.T) {
+	r := newRoots(t)
+	r.setPack(t, "um")
+	first := start(t, r, translateUI)
+	first.wait()
+	get(t, first.Wrap(next(r)), listURL)
+	r.setPack(t, "dois")
+	second := start(t, r, translateUI)
+	second.wait()
+	get(t, second.Wrap(next(r)), "/v1/list/300116832/1817")
+	if dirs, _ := os.ReadDir(filepath.Join(r.asset, "translation/build")); len(dirs) != 1 {
+		t.Fatalf("%d builds left", len(dirs))
+	}
+}
