@@ -234,13 +234,20 @@
     }
     // A launcher shortcut can open a tab before the native WebView has its
     // final width. Recheck after layout and rotation, leaving swipes alone.
+    function recheckTab() {
+      const left = nav.scrollLeft, top = nav.scrollTop;
+      requestAnimationFrame(() => {
+        // A swipe since layout started takes priority over centering the active tab.
+        if (nav.scrollLeft === left && nav.scrollTop === top) revealTab();
+      });
+    }
     revealTab();
-    addEventListener("pageshow", () => requestAnimationFrame(revealTab));
+    addEventListener("pageshow", recheckTab);
     let stripWidth = nav.clientWidth;
     addEventListener("resize", () => {
       if (nav.clientWidth === stripWidth) return;
       stripWidth = nav.clientWidth;
-      requestAnimationFrame(revealTab);
+      recheckTab();
     });
     const keep = () => { try { sessionStorage.setItem(PLACE, JSON.stringify([nav.scrollLeft, nav.scrollTop])); } catch (e) {} };
     nav.addEventListener("scroll", keep, {passive: true});

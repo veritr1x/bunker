@@ -100,6 +100,22 @@ class TabStrip(unittest.TestCase):
         self.assertTrue(s["shown"])
         self.assertAlmostEqual(s["left"], place, delta=2)
 
+    def test_a_late_layout_check_does_not_undo_a_swipe(self):
+        page = self.page()
+        page.goto("http://bunker.test/gacha")
+        before, after = page.evaluate("""async () => {
+            const nav = document.querySelector("nav.primary");
+            await document.fonts.ready;
+            // Reproduce a swipe between pageshow and the first paint, even on fast runners.
+            dispatchEvent(new PageTransitionEvent("pageshow"));
+            nav.scrollLeft = nav.scrollWidth;
+            const before = nav.scrollLeft;
+            await new Promise(requestAnimationFrame);
+            return [before, nav.scrollLeft];
+        }""")
+        self.assertGreater(before, 0)
+        self.assertEqual(after, before)
+
     def test_the_open_tab_is_in_view(self):
         page = self.page()
         page.goto("http://bunker.test/story")
