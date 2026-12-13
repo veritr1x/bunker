@@ -1,0 +1,49 @@
+{# The seven sections remain plain links without script. Only the selected full image loads. #}
+<section class="ex-stage" aria-label="{{ t('archive.menu.archive') }}">
+  <div class="ex-overlay">
+    <div class="ex-skip">
+      <button type="button" class="ex-prev" aria-label="{{ t('archive.menu.prev') }}" data-icon="back"></button>
+      <span class="ex-index">01 / {{ "%02d"|format(collections|length) }}</span>
+      <button type="button" class="ex-next" aria-label="{{ t('archive.menu.next') }}" data-icon="next"></button>
+    </div>
+    <div class="ex-shortcuts">
+      <a href="/groups" data-icon="archive" aria-label="{{ t('common.visual.all_groups') }}"><span>{{ t("common.visual.all_groups") }}</span></a>
+      <button type="button" aria-label="{{ t('common.visual.find_archive') }}" aria-expanded="false" aria-controls="ex-search" data-icon="search"><span>{{ t("common.visual.find_archive") }}</span></button>
+      {{ info(t("archive.home.records_info")) }}
+    </div>
+  </div>
+  <form id="ex-search" class="search-box" action="/search" method="get" role="search" hidden>
+    <input type="search" name="q" placeholder="{{ t('archive.visual.query') }}" aria-label="{{ t('archive.search.label') }}">
+    <button type="submit" aria-label="{{ t('common.search') }}" data-icon="search"></button>
+    <button type="button" aria-label="{{ t('common.close') }}" data-icon="close"></button>
+  </form>
+  <div class="ex-pages" aria-live="polite" aria-atomic="true">
+  {% for c in collections %}
+    <article class="ex-scene" data-key="{{ c.key }}"{% if not loop.first %} hidden{% endif %}>
+      {% if images and c.cover %}<img class="ex-panorama" {{ 'src' if loop.first else 'data-src' }}="{{ img('view', c.cover) }}" alt="" decoding="async">{% endif %}
+      {% if images and c.pictures.get('portrait') %}<img class="ex-cutout" data-src="{{ img('view', c.pictures.portrait) }}" alt="" decoding="async">{% endif %}
+      <div class="ex-caption">
+        <div class="ex-kicker">{{ t("common.visual.in_collection", number="%02d"|format(loop.index)) }} &nbsp;/&nbsp; {{ c.title }}</div>
+        <h1>{{ c.subtitle }}</h1>
+        <div class="ex-facts">{% for fact in c.facts %}<span>{{ fact }}</span>{% endfor %}</div>
+        <div class="ex-actions">
+          <a href="/collections/{{ c.key }}" class="ex-open" data-icon="next">{{ t("common.visual.browse_section", name=c.title) }}</a>
+          <a href="{{ c.extra }}">{{ c.alt }}</a>
+        </div>
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+<nav class="ex-strip" aria-label="{{ t('common.visual.collections') }}">
+{% for c in collections %}
+  <a href="/collections/{{ c.key }}" class="ex-slide" data-key="{{ c.key }}"{% if loop.first %} aria-current="true"{% endif %}>
+    <span class="ex-preview">
+      {% set cover = c.pictures.get('portrait') or c.cover %}
+      {% if images and cover %}<img src="{{ img('thumb', cover) }}" alt="" decoding="async">{% endif %}
+      <span class="ex-no">{{ "%02d"|format(loop.index) }}</span>
+    </span>
+    <span class="ex-label"><strong>{{ c.title }}</strong><small>{{ c.metric }}</small></span>
+  </a>
+{% endfor %}
+</nav>

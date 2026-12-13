@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{{ t("archive.menu.music") }}</h1>
-{{ tracks|safe }}
+{% if tracks is defined %}{{ tracks|safe }}{% else %}{% include "_music_tracks.html" %}{% endif %}
 {% endblock %}
 {% block footer %}
 <dialog class="panel places-dialog" id="places" aria-labelledby="places-title">
@@ -23,12 +23,20 @@
   const bar = document.getElementById("player"), toggle = document.getElementById("toggle"),
         title = document.getElementById("title"), seek = document.getElementById("seek"), loop = document.getElementById("loop");
   let active = null;
+  function play() {
+    audio.play().catch(e => {
+      if (e.name === "AbortError") return;
+      active?.classList.remove("on");
+      toggle.textContent = "▶"; toggle.setAttribute("aria-label", MSG.play);
+    });
+  }
   document.querySelectorAll("#tracks [data-src]").forEach(b => b.addEventListener("click", () => {
     if (active) active.classList.remove("on");
     active = b; b.classList.add("on");
-    audio.src = b.dataset.src; title.textContent = b.dataset.title; bar.hidden = false; audio.play();
+    seek.value = 0; audio.src = window.archiveAudio(audio, b.dataset.src);
+    title.textContent = b.dataset.title; bar.hidden = false; play();
   }));
-  toggle.addEventListener("click", () => audio.paused ? audio.play() : audio.pause());
+  toggle.addEventListener("click", () => audio.paused ? play() : audio.pause());
   audio.addEventListener("play", () => { toggle.textContent = "❚❚"; toggle.setAttribute("aria-label", MSG.pause); });
   audio.addEventListener("pause", () => { toggle.textContent = "▶"; toggle.setAttribute("aria-label", MSG.play); });
   audio.addEventListener("timeupdate", () => { if (audio.duration) seek.value = Math.round(audio.currentTime / audio.duration * 1000); });

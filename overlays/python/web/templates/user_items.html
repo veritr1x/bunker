@@ -51,6 +51,7 @@
     const forms = {{ plural_forms("pods.player.gifts_waiting")|tojson }};
     const text = forms[new Intl.PluralRules({{ text_language()|tojson }}).select(r.count)] ?? forms.other;
     box.querySelector("a").textContent = "> " + text.replace("{n}", r.count);
+    box.dataset.waiting = r.count;
     box.hidden = false;
   }).catch(() => {});
 </script>
@@ -106,9 +107,9 @@
            placeholder="{{ t("pods.player.filter_placeholder") }}">
     <button type="button" class="grant-chosen-btn" data-tab-target="tab-{{ tab.key }}">{{ t("pods.player.grant_chosen") }}</button>
     {% if tab.key == "consumables" %}
-      <button type="button" class="max-all-btn" data-action="max_consumables">{{ t("pods.items.max_all") }}</button>
+      <button type="button" class="max-all-btn" data-message="{{ t("pods.items.max_consumables_confirm") }}" data-action="max_consumables">{{ t("pods.items.max_all") }}</button>
     {% elif tab.key == "materials" %}
-      <button type="button" class="max-all-btn" data-action="max_materials">{{ t("pods.items.max_all") }}</button>
+      <button type="button" class="max-all-btn" data-message="{{ t("pods.items.max_materials_confirm") }}" data-action="max_materials">{{ t("pods.items.max_all") }}</button>
     {% endif %}
   </div>
   <div class="panel grant-list item-grant-list">
@@ -158,6 +159,7 @@
     const style = document.createElement("style");
     document.head.appendChild(style);
     input.addEventListener("input", () => {
+      if (input.dataset.visualFilter) return;
       const q = input.value.trim().toLowerCase();
       const value = CSS.escape(q);
       style.textContent = q
@@ -170,6 +172,7 @@
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
   function showBanner(text, kind) {
+    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
     if (bannerTimer) clearTimeout(bannerTimer);
@@ -201,6 +204,7 @@
   function refreshOwnedCount(pane) {
     const badge = document.querySelector(`.tab-btn[data-target="${pane.id}"] [data-owned-count]`);
     if (!badge) return;
+    if (!badge) return;  // Gem balances have no owned-item counter.
     const rows = pane.querySelectorAll("form[data-grant]");
     const unowned = pane.querySelectorAll("[data-current] .not-owned, [data-current] .offline");
     badge.textContent = rows.length - unowned.length;
@@ -245,9 +249,9 @@
     if (amtEl && amtEl.dataset.fixedCount) {
       count = parseInt(amtEl.dataset.fixedCount, 10);
     } else {
-      count = parseInt((amtEl && amtEl.value) || "0", 10);
+      count = Number(amtEl?.value || 0);
     }
-    if (!count || count <= 0) {
+    if (!Number.isSafeInteger(count) || count <= 0 || !amtEl.validity.valid) {
       showBanner(MSG.enter_amount, "error");
       return;
     }
@@ -281,7 +285,7 @@
     if (!form || form.dataset.busy === "1") return;
     const amtEl = form.querySelector("[data-amount]");
     const raw = ((amtEl && amtEl.value) || "").trim();
-    if (!/^\d+$/.test(raw)) {
+    if (!/^\d+$/.test(raw) || !amtEl.validity.valid) {
       showBanner(MSG.enter_amount, "error");
       return;
     }
@@ -335,9 +339,9 @@
         if (amt.type === "checkbox") {
           if (amt.checked) count = parseInt(amt.dataset.fixedCount || "1", 10);
         } else {
-          count = parseInt(amt.value || "0", 10);
+          count = Number(amt.value || 0);
         }
-        if (!count || count <= 0) return;
+        if (!Number.isSafeInteger(count) || count <= 0 || !amt.validity.valid) return;
         const ptype = parseInt(form.dataset.ptype, 10);
         const pid = parseInt(form.dataset.id, 10);
         grants.push({possession_type: ptype, possession_id: pid, count: count});
@@ -378,7 +382,7 @@
       if (btn.dataset.busy === "1") return;
       const action = btn.dataset.action;
       const promptText = action === "max_consumables" ? MSG.max_consumables : MSG.max_materials;
-      if (!confirm(promptText)) return;
+      if (!btn.dataset.reviewed && !confirm(promptText)) return;
 
       btn.dataset.busy = "1";
       btn.disabled = true;

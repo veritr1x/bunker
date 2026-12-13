@@ -1,0 +1,191 @@
+/* Shared proportions for the illustrated Archive indexes and detail readers. */
+:root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body>main {padding-top:0}
+:root[data-design] {
+  --au-height:clamp(370px,calc(100svh - var(--head) - 168px - env(safe-area-inset-bottom)),980px);
+  --au-split:39%;
+  --au-text:clamp(14px,1vw + 3px,18px);
+}
+:root[data-design] main .au-toolbar {gap:clamp(9px,1.6vw,28px)}
+.au-toolbar .au-jump {flex:0 1 250px}
+:root[data-design] main .au-jump {width:auto;max-width:100%;margin:0;font:500 14px/1.2 var(--sans);padding:6px 38px 6px 13px;min-height:39px}
+.au-formats {display:flex;align-self:stretch;margin-block:-8px;gap:12px}
+:root[data-design] main .au-formats a {border:0;border-bottom:3px solid transparent;background:none;white-space:nowrap;color:var(--muted)}
+:root[data-design] main .au-formats a[aria-current] {border-bottom-color:var(--ink);color:var(--ink)}
+:root[data-design] main .au-formats a:hover {background:var(--tint);color:var(--ink)}
+:root[data-design] .au-query {margin:0 0 0 auto;max-width:300px;min-width:130px;flex:0 1 23vw}
+:root[data-design] .au-query input[type=search] {min-height:38px;font-size:14px}
+.au-scroll,.au-lead,.au-body {min-width:0;scrollbar-width:thin;overflow:auto;scroll-padding-block:8px}
+.au-scroll {height:var(--au-height);padding:1px 9px 5px 1px}
+.au-tiles {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(9px,1vw,18px)}
+.au-shelves section+section {margin-top:26px}
+:root[data-design] main .au-scroll h2:first-child,:root[data-design] main .au-body>h2.v-label:first-child {margin-top:0}
+:root[data-design] main .au-tile {
+  display:grid;grid-template-columns:clamp(86px,8.4vw,130px) minmax(0,1fr) auto;align-items:center;
+  background:var(--tint);border:1px solid var(--line);min-height:clamp(96px,8.4vw,132px);
+  text-decoration:none;color:var(--ink);padding:0;gap:12px;position:relative
+}
+.au-thumb {position:relative;overflow:hidden;align-self:stretch;background:var(--soft)}
+.au-thumb img,.au-art img {width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform .46s ease}
+.au-thumb.au-portrait {background:linear-gradient(135deg,#e0d7bf,#9b9582)}
+.au-thumb.au-portrait img {object-fit:contain;object-position:bottom center}
+.au-thumb small {position:absolute;top:6px;left:6px;color:#fff9e3;background:#171613da;padding:2px 4px;font:500 11px var(--mono)}
+.au-data {display:flex;flex-direction:column;gap:4px;min-width:0;padding:9px 0;overflow-wrap:anywhere;line-height:1.33}
+.au-data strong {font-size:clamp(14px,1.04vw,18px);font-weight:600}
+.au-data span {font-size:13px;color:var(--muted)}
+.au-data small {font:500 clamp(11px,.88vw,14px)/1.4 var(--mono);color:var(--muted)}
+.au-chevron {padding-right:6px}
+.au-chevron .v-icon {width:15px}
+.au-level {height:6px;flex:none;margin:2px 0 0;--bar:var(--brass)}
+.au-tile:nth-child(3n+1) .au-level,.au-scene .au-level {--bar:var(--cool)}
+:root[data-design] main :is(.au-scene,.au-tile):is(:hover,:focus-visible) {color:var(--ink);border-color:var(--rule);background:var(--soft)}
+:root[data-design] main :is(.au-tile,.au-art):is(:hover,:focus-visible) img {transform:scale(1.045)}
+:root[data-design] main .au-tile:is(:focus-visible,:hover) .au-chevron {color:var(--brass)}
+.au-ghost {display:grid;place-items:center;opacity:.38;width:40px}
+.au-split {display:grid;grid-template-columns:minmax(0,var(--au-split)) minmax(0,1fr);height:var(--au-height);gap:clamp(20px,3vw,60px)}
+.au-lead {padding-right:3px}
+.au-art {display:flex;position:relative;background:var(--tint);align-items:center;justify-content:center;
+  width:100%;height:min(32svh,60%);min-height:130px;overflow:hidden}
+.au-art img {object-fit:contain}
+.au-art span {display:flex;align-items:center;gap:7px;position:absolute;right:8px;bottom:8px;background:#171613d9;
+  color:#fcf4da;border:1px solid #f7f4d57a;padding:6px 9px;font:500 12px var(--sans);z-index:1}
+.au-art span .v-icon {width:16px;height:16px}
+.au-titles {min-width:0}
+:root[data-design] main .au-titles h1 {font:500 clamp(21px,2.05vw,36px)/1.24 var(--serif);color:var(--ink);
+  margin:10px 0 6px;text-transform:none;letter-spacing:0;overflow-wrap:anywhere;border:0;padding:0}
+.au-titles p {font-size:var(--au-text);margin:0 0 6px;color:var(--muted)}
+.au-titles .v-label {margin-bottom:0}
+.au-links {margin-top:14px;flex-wrap:wrap}
+.au-links:empty {display:none}
+.au-body {padding-right:6px}
+.au-legend {display:flex;align-items:center;gap:16px;margin:0 0 12px;min-height:41px}
+.au-legend h2.v-label {margin:0;flex:1}
+:root[data-design] main .au-legend .au-jump {width:100%}
+:root[data-design] main .au-scene,.au-line {display:grid;min-width:0;align-items:center;gap:14px;
+  grid-template-columns:3ch minmax(0,1fr) minmax(70px,18%) 18px;min-height:60px;
+  border-bottom:1px solid var(--line);padding:12px 4px;text-decoration:none;color:var(--ink)}
+.au-scene small,.au-line small {font:500 13px var(--mono);color:var(--muted)}
+.au-scene strong {display:block;font:550 15px/1.42 var(--sans);overflow-wrap:anywhere}
+.au-scene div span {font-size:12px;color:var(--muted)}
+.au-scene i .v-icon {width:15px}
+.au-scene .au-level {height:8px}
+.au-prose,.au-line p {font:400 var(--au-text)/1.78 var(--sans);overflow-wrap:anywhere;white-space:pre-line;margin:3px 0 8px}
+.au-line {grid-template-columns:3ch minmax(0,1fr);align-items:baseline;padding:14px 9px;transition:background-color .18s}
+.au-line strong {color:var(--brass);font-weight:600;font-size:14px}
+.au-line.speaking,.au-line:target,.au-scene:target {background:var(--tint);box-shadow:inset 2px 0 var(--brass)}
+:root[data-design] main .au-dialogue .au-play {font-size:12px;min-height:32px;padding:5px 11px}
+.au-dialogue .v-icon {width:14px;height:14px}
+.au-audio-error {display:inline-block;margin-left:10px;color:var(--danger)}
+:root[data-design] main .au-entry h2 {margin:18px 0 12px;font:500 clamp(18px,1.7vw,30px)/1.35 var(--sans);letter-spacing:0;text-transform:none}
+
+@media(max-width:1080px) {
+  .au-tiles {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .au-formats {gap:5px}
+  :root[data-design] main .au-formats a {padding-inline:9px}
+}
+@media(max-height:535px) and (orientation:landscape) {
+  :root[data-design] {--au-height:calc(100svh - var(--head) - 110px - env(safe-area-inset-bottom));--au-text:13px}
+  :root[data-design] main .au-toolbar {gap:9px}
+  :root[data-design] main .au-toolbar :is(a,select,input[type=search]) {font-size:12px;min-height:36px}
+  :root[data-design] main .au-jump {font-size:12px;min-height:36px;padding-left:9px}
+  .au-formats {margin-block:-2px}
+  :root[data-design] main .au-tile {grid-template-columns:76px minmax(0,1fr) auto;min-height:81px;gap:9px}
+  .au-scroll {padding-right:5px}
+  .au-data {gap:2px;padding-block:6px}
+  .au-data strong {font-size:13px}
+  .au-data span {font-size:12px}
+  .au-data small {font-size:11px}
+  .au-split {gap:18px}
+  .au-art {min-height:88px;height:46%}
+  .au-art span {font-size:11px;padding:4px;bottom:6px}
+  .au-titles .v-label {margin-top:9px}
+  :root[data-design] main .au-titles h1 {font-size:18px;margin:6px 0}
+  .au-links {gap:6px;margin-top:8px}
+  :root[data-design] main .au-links a {min-height:34px;font-size:12px;padding:5px 9px}
+  .au-legend {min-height:36px;margin-bottom:5px}
+  :root[data-design] main .au-scene,.au-line {gap:8px;padding:8px 4px;min-height:48px}
+  .au-scene strong {font-size:13px}
+  .au-line p {margin-block:2px 6px}
+  .au-line strong {font-size:13px}
+  :root[data-design] main .au-entry h2 {margin:8px 0;font-size:16px}
+}
+@media(max-width:740px) and (orientation:landscape) {
+  :root[data-design] {--au-height:calc(100svh - var(--head) - 60px - env(safe-area-inset-bottom))}
+  :root[data-design] main .au-toolbar .af-back {font-size:0;gap:0;min-width:32px;padding-right:4px}
+  .au-formats {gap:2px}
+  :root[data-design] main .au-formats a {padding-inline:5px;font-size:11px}
+  :root[data-design] .au-query {min-width:113px;flex-basis:29vw}
+  .au-formats+.au-query {min-width:105px}
+  :root[data-design] main .au-tile {grid-template-columns:65px minmax(0,1fr);padding-right:8px}
+  .au-chevron {display:none}
+  .au-split {gap:12px}
+  :root[data-design] main .au-scene {grid-template-columns:3ch minmax(0,1fr) 18px}
+  .au-scene .au-level {display:none}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-design] {--au-height:auto;--au-text:15px}
+  .au-scroll,.au-lead,.au-body {overflow:visible;padding:0;height:auto}
+  :root[data-design] main .au-toolbar {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;padding:7px 0 9px}
+  :root[data-design] main .au-toolbar :is(a,select,input[type=search]) {font-size:13px;min-height:40px}
+  .au-formats {margin-block:0}
+  .au-toolbar .au-jump {min-width:0}
+  :root[data-design] main .au-formats a {font-size:12px;padding-inline:5px}
+  :root[data-design] .au-query {min-width:0;width:100%;max-width:none}
+  .au-tiles,.au-split {grid-template-columns:minmax(0,1fr)}
+  .au-tiles {gap:11px}
+  .au-split {gap:18px}
+  .au-art {height:clamp(135px,44vw,270px)}
+  .au-links {margin-top:10px}
+  .au-scene strong {font-size:14px}
+  :root[data-design] main .au-scene,.au-line {gap:7px;padding:10px 0}
+  .au-line {padding-left:5px}
+  .au-legend {gap:6px}
+  .au-scene .au-level {height:6px}
+  .au-legend .v-label {min-width:0}
+}
+@media(max-width:368px) {
+  :root[data-design] main .au-toolbar {grid-template-columns:auto minmax(0,1fr);gap:5px}
+  :root[data-design] main .au-formats a {font-size:11px;padding-inline:3px}
+  :root[data-design] main .au-scene {grid-template-columns:3ch minmax(0,1fr) 16px}
+  .au-scene .au-level {display:none}
+}
+
+:root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body {padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+:root[data-design] main .au-toolbar > .af-back {white-space:nowrap}
+:root[data-design] main .au-toolbar select.au-jump {min-width:0}
+@media(min-width:540px) and (orientation:landscape),(min-width:761px) {
+  :root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body>main {
+    display:flex;flex-direction:column;min-height:0;height:calc(100vh - var(--head) - 10px - env(safe-area-inset-bottom));
+    height:calc(100svh - var(--head) - 10px - env(safe-area-inset-bottom));max-height:1200px
+  }
+  :root[data-design] main :is(.au-scroll,.au-split) {height:auto;min-height:0;flex:1}
+  .au-split {grid-template-rows:minmax(0,1fr)}
+  .au-lead,.au-body {min-height:0}
+  :root[data-design] main .au-body {overscroll-behavior:contain}
+  :root[data-design] main .au-scroll {overscroll-behavior:contain}
+  .au-toolbar,.au-read-bar,.af-sections {flex:none}
+}
+@media(max-height:535px) and (orientation:landscape) {
+  :root[data-design] main .au-toolbar label.au-query {min-height:36px;height:36px;padding-inline:8px}
+  :root[data-design] main .au-toolbar .au-query input[type=search] {min-height:32px;padding:5px 0}
+}
+@media(max-width:740px) and (orientation:landscape) {
+  :root[data-design] main .af-context.au-toolbar a.af-back {font-size:0}
+  :root[data-design] main .au-toolbar .au-formats a {font-size:11px;padding-inline:4px}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-design] main .au-toolbar {grid-template-columns:max-content minmax(0,1fr)}
+  :root[data-design] main .au-toolbar a.af-back {justify-self:start;grid-area:1/1}
+  :root[data-design] main .au-toolbar select.au-jump {grid-area:1/2;justify-self:stretch;width:100%;max-width:65vw}
+  :root[data-design] main .au-toolbar .au-formats {grid-area:2/1;width:max-content}
+  :root[data-design] main .au-toolbar .au-query {grid-area:2/2;max-width:37vw;justify-self:end}
+  :root[data-design] main .au-toolbar .au-query input[type=search] {padding-inline:0}
+  :root[data-design] main .au-toolbar select.au-jump {grid-column:1/-1;justify-self:end}
+}
+
+@media(min-width:540px) and (orientation:landscape),(min-width:761px) {
+  .au-speaker {position:sticky;top:0;background:var(--paper);padding:0 0 5px;z-index:1}
+  .au-body:has(.au-speaker) {scroll-padding-top:60px}
+}
+
+.au-index {display:grid;place-items:center;position:absolute;inset:0}
+.au-index .v-icon {width:36%;height:auto;opacity:.75}

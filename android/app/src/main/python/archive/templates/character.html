@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
+{% if visual|default(false) %}
+{% include "_subject.html" %}
+{% else %}
 <p class="crumb"><a href="/">{{ t("archive.menu.archive") }}</a> › <a href="/characters">{{ t("archive.menu.characters") }}</a></p>
 <h1>{{ character.name }}</h1>
 {% if character.costumes and has_model(character.costumes[0].asset) %}<p><a class="button" href="/viewer/{{ character.costumes[0].asset }}">{{ t("archive.characters.view_3d") }}</a></p>{% endif %}
@@ -14,7 +17,8 @@
   audio.addEventListener("ended", () => active && active.classList.remove("on"));
   document.querySelectorAll(".voices .voice").forEach(b => b.addEventListener("click", () => {
     if (active) active.classList.remove("on");
-    active = b; b.classList.add("on"); audio.src = b.dataset.src; audio.play();
+    active = b; b.classList.add("on"); audio.src = window.archiveAudio(audio, b.dataset.src);
+    audio.play().catch(e => { if (e.name !== "AbortError" && active === b) b.classList.remove("on"); });
   }));
 })();
 </script>
@@ -29,4 +33,5 @@
   </a>
   {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

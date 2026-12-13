@@ -105,9 +105,19 @@
   // A row is [id, name, target, open now, status, progress] (android_missions.view).
   let category = +tabs[0].dataset.category, rows = [], counts = {}, shown = LIMIT, loads = 0, busy = false;
 
+  let overview = {};
+  const visual = document.documentElement.dataset.design === "visual" ? {
+    USER, TXT, tabs, list, search, openOnly, hide, as, stats, draw, load, visible, change,
+    state: () => ({category, counts, overview, rows, busy}),
+    more: () => { shown += LIMIT; draw(); },
+    moreLabel: n => fill(plural(TXT.more, n), {n: num(n)}),
+    changeLabel: (reset, n) => fill(plural(reset ? TXT.confirm_reset : TXT.confirm_complete, n), {n: num(n)})
+  } : null;
+  if (visual) window.missionPanel = visual;
   const banner = $("ajax-banner");
   let bannerTimer = null;
   function say(text, kind) {
+    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
     banner.textContent = "> " + text;
     banner.className = "banner " + (kind === "error" ? "error" : "success");
     clearTimeout(bannerTimer);
@@ -130,6 +140,7 @@
   function draw() {
     const all = visible(), part = all.slice(0, shown);
     stats.textContent = fill(TXT.stats, {done: num(all.filter(r => r[4] >= DONE).length), total: num(all.length)});
+    if (visual?.render) return visual.render(all, part);
     list.textContent = "";
     if (!all.length) {
       const empty = document.createElement("div");
@@ -148,6 +159,8 @@
       text.append(small);
       state.className = "s";
       state.textContent = r[4] === CLAIMED ? TXT.claimed : done ? TXT.ready : `${num(r[5])}/${num(r[2])}`;
+      row.dataset.target = r[2];
+      row.dataset.progress = done ? r[2] : r[5];
       row.append(box, text, state);
       frag.append(row);
     }
@@ -166,7 +179,7 @@
     try {
       const r = await fetch(`/users/${USER}/missions/list?category=${category}`).then(r => r.json());
       if (mine !== loads) return;
-      rows = r.rows; counts = r.counts;
+      rows = r.rows; counts = r.counts; overview = r.overview || {};
     } catch (e) {
       if (mine !== loads) return;
       say(fill(TXT.network, {error: String(e)}), "error");
@@ -196,7 +209,8 @@
   tabs.forEach(b => b.addEventListener("click", () => {
     category = +b.dataset.category; shown = LIMIT; rows = [];
     tabs.forEach(o => o.classList.toggle("active", o === b));
-    b.scrollIntoView({block: "nearest", inline: "center"});
+    if (visual?.switchTab) visual.switchTab(b);
+    else b.scrollIntoView({block: "nearest", inline: "center"});
     load();
   }));
   search.addEventListener("input", () => { shown = LIMIT; draw(); });
@@ -216,13 +230,13 @@
     const reset = b.dataset.bulk === "reset";
     const ids = visible().filter(r => reset ? (r[4] >= DONE || r[5] > 0) : r[4] < DONE).map(r => r[0]);
     if (!ids.length) { say(TXT.nothing, "success"); return; }
-    if (!confirm(fill(plural(reset ? TXT.confirm_reset : TXT.confirm_complete, ids.length), {n: num(ids.length)}))) return;
+    if (!b.dataset.reviewed && !confirm(fill(plural(reset ? TXT.confirm_reset : TXT.confirm_complete, ids.length), {n: num(ids.length)}))) return;
     change({status: reset ? "reset" : as.value, ids});
   }));
 
   document.querySelectorAll("[data-all]").forEach(b => b.addEventListener("click", () => {
     const reset = b.dataset.all === "reset", open = openOnly.checked;
-    if (!confirm(TXT["confirm_all_" + (open ? "open_" : "") + (reset ? "reset" : "complete")])) return;
+    if (!b.dataset.reviewed && !confirm(TXT["confirm_all_" + (open ? "open_" : "") + (reset ? "reset" : "complete")])) return;
     change({status: reset ? "reset" : as.value, all: true, open_only: open});
   }));
 

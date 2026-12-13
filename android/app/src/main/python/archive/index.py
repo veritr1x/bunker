@@ -27,6 +27,7 @@ import bunker_text
 from . import schedule
 from .search_index import build_search_index, upgrade_search_index
 from .words import t
+from .regions import language_root
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
 FORMAT = 20
@@ -641,7 +642,11 @@ def signature(revision: Path, master: Path) -> dict:
                 raise
             return None
         return [info.st_size, int(info.st_mtime)]
-    return {"format": FORMAT, "catalog": stat(revision / "list.bin"), "master": stat(master)}
+    result = {"format": FORMAT, "catalog": stat(revision / "list.bin"), "master": stat(master)}
+    language = language_root(revision / "assetbundle", "text").name
+    if language != "en":  # Keep existing Global indexes current on upgrade.
+        result["text"] = language
+    return result
 
 
 @lru_cache(maxsize=8)
@@ -668,7 +673,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     scenario(event_map_folder, target_json) returns "" or an error, writing what ScenarioToJSON in the
     Go library writes; with it, main-story chapters follow the game's quests and lines get speakers."""
     assetbundle = revision / "assetbundle"
-    text_root = assetbundle / "text" / "en"
+    text_root = language_root(assetbundle, "text")
     if not text_root.is_dir():
         raise FileNotFoundError(bunker_text.t("archive.setup.no_english"))
     if not master.is_file():
@@ -699,8 +704,8 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         CREATE TABLE model(asset TEXT PRIMARY KEY, section INT, family TEXT, family_name TEXT, name TEXT);
         CREATE TABLE music_use(track TEXT, section INT, sort INT, place TEXT);
     """)
-    # Spoken lines: voice/en/…/<line key>.assetbundle, named like the text line they voice.
-    voice_root = assetbundle / "voice" / "en"
+    # Spoken lines are named after their text keys. Use the same language where possible.
+    voice_root = language_root(assetbundle, "voice", text_root.name)
     voices = {f.stem.lower(): f.relative_to(assetbundle).as_posix() for f in voice_root.rglob("*.assetbundle")} if voice_root.is_dir() else {}
     bundles = sorted(text_root.rglob("*.assetbundle"))
     failures = 0
@@ -729,8 +734,14 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     failures += index_local_text(db, assetbundle, progress=lambda done, total: progress(done, total, bunker_text.t("archive.setup.other_languages")))
     progress(len(bundles), len(bundles), bunker_text.t("archive.setup.master_data"))
     tables = load_master(master)
-    if "m_dokan_text" in tables:  # announcement captions: English only (LanguageType 2)
-        tables["m_dokan_text"] = [r for r in tables["m_dokan_text"] if r.get("LanguageType") == 2]
+    if "m_dokan_text" in tables:
+        # JP master data has Japanese announcement captions only. Keep those even
+        # if the user supplied an import containing multiple text languages.
+        captions = tables["m_dokan_text"]
+        preferred = 1 if text_root.name == "ja" else 2
+        available = {row.get("LanguageType") for row in captions}
+        language = next((code for code in (preferred, 2, 1, 3) if code in available), preferred)
+        tables["m_dokan_text"] = [row for row in captions if row.get("LanguageType") == language]
     for table, rows in tables.items():
         if table in MASTER_TABLES:
             db.execute("INSERT INTO meta VALUES (?,?)", ("master:" + table, json.dumps(rows, ensure_ascii=False)))
@@ -791,7 +802,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     assets = sorted(d.name for d in actors.iterdir() if d.name[:2] in MODEL_FAMILIES and re.fullmatch(r"[a-z]{2}\d{6}", d.name)) \
         if actors.is_dir() else []
     db.executemany("INSERT INTO model VALUES (?,?,?,?,?)", model_rows(assets, tables, texts))
-    # A character's own lines (outside the story) sit in voice/en/outgame/<VoiceAssetId>/.
+    # A character's own lines (outside the story) sit in voice/<language>/outgame/<VoiceAssetId>/.
     rows = json.loads(db.execute("SELECT value FROM meta WHERE key='master:m_character_voice_unlock_condition'").fetchone()[0])
     for character, asset in sorted({(r["CharacterId"], r["VoiceAssetId"]) for r in rows}):
         folder = voice_root / "outgame" / f"{asset:05d}"

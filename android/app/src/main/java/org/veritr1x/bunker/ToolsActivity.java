@@ -26,50 +26,52 @@ public final class ToolsActivity extends ControllerActivity {
     /** A computer's Pod Programs (RemoteServer): opened through the forwarder, without starting them here. */
     private boolean remote;
     private String origin="",download="";
+    private String startPath="/";
     /** A phone on its side: no top bar or system bars, and the page runs under the camera hole. */
-    private boolean compact;
+    private boolean compact, pageHasClose;
+    private LinearLayout body, bar;
     /** Where the camera hole is, for the page (BunkerShell.cutout(), base.html): JSON, or null. */
     private volatile String cutout="null";
     private ValueCallback<Uri[]> upload;
     private final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName name,IBinder binder){}
-        public void onServiceDisconnected(ComponentName name){message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.stopped"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);}
+        public void onServiceDisconnected(ComponentName name){message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.stopped"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();}
     };
     private final Runnable poll=new Runnable(){public void run(){
         if(closing&&!ServerService.busy&&!ServerService.tools){returnToLauncher();return;}
         if(!closing&&ServerService.tools&&!ServerService.busy&&!ToolsRuntime.url.isEmpty()&&!loaded){
             loaded=true;origin=ToolsRuntime.url;
-            // WebView takes light or dark from the game's theme, not the phone; tell the page instead.
-            CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict");
-            CookieManager.getInstance().setCookie(origin,"lunar_tools="+ToolsRuntime.token+"; Path=/; HttpOnly; SameSite=Strict",ok->web.loadUrl(origin+"/"));
+            setAppearance();
+            CookieManager.getInstance().setCookie(origin,"lunar_tools="+ToolsRuntime.token+"; Path=/; HttpOnly; SameSite=Strict",ok->web.loadUrl(origin+startPath));
         }
         if(!loaded||closing)message.setText(Texts.said(ToolsActivity.this,ServerService.detail));
-        if(loaded&&!ServerService.tools&&!ServerService.busy&&!closing){loaded=false;web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.closed"));}
+        if(loaded&&!ServerService.tools&&!ServerService.busy&&!closing){loaded=false;web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.closed"));}
         handler.postDelayed(this,300);
     }};
     private Look look;
+    private void setAppearance(){
+        // This WebView profile survives a return to the launcher. Always
+        // replace both values, including when switching back to classic.
+        CookieManager cookies=CookieManager.getInstance();
+        cookies.setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict");
+        cookies.setCookie(origin,"lunar_design="+(MainActivity.newDesign(this)?"new":"classic")+"; Path=/; SameSite=Strict");
+    }
     private int dp(int n){return look.dp(n);}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        startPath=LauncherHome.path(getIntent().getStringExtra(LauncherHome.DESTINATION));
         look=Look.of(this);look.apply(this);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         initWebView();
-        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackground(look.paper());
-        // The same top bar as the Bunker: where you are, and the way back. On a
-        // phone on its side (the pages' own test: automata.css) the page has the
-        // whole screen instead: no top bar, the system bars hidden until a swipe,
-        // and the window under the camera hole, whose place the page is told so
-        // its tabs step around it. The page's tab column carries the title and
-        // Close (/bunker/close) then.
-        android.content.res.Configuration config=getResources().getConfiguration();
-        compact=config.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&config.screenHeightDp<600;
-        if(compact){WindowManager.LayoutParams attrs=getWindow().getAttributes();attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;getWindow().setAttributes(attrs);}
+        body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackground(look.paper());
+        // Keep the browser and any draft open across orientation and window-size changes.
         body.setOnApplyWindowInsetsListener((view,insets)->{
-            if(compact){view.setPadding(0,0,0,0);hole(insets);}
+            if(compact)view.setPadding(0,0,0,0);
             else view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            hole(insets);
             return insets;
         });
-        LinearLayout bar=new LinearLayout(this);bar.setPadding(dp(18),dp(12),dp(18),dp(4));bar.setGravity(Gravity.CENTER_VERTICAL);body.addView(bar);if(compact)bar.setVisibility(View.GONE);
+        bar=new LinearLayout(this);bar.setPadding(dp(18),dp(12),dp(18),dp(4));bar.setGravity(Gravity.CENTER_VERTICAL);body.addView(bar);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
         TextView caption=look.monoText("BUNKER // POD 042",10,look.mid);caption.setLetterSpacing(.2f);titles.addView(caption);
         TextView title=look.text(Texts.upper(this,Texts.t(this,"pods.menu.title")),22,look.ink);title.setTypeface(null,android.graphics.Typeface.BOLD);title.setLetterSpacing(.28f);titles.addView(title);
@@ -84,12 +86,29 @@ public final class ToolsActivity extends ControllerActivity {
                 // A timeline bar: open the Archive on that summon or event (ArchiveLinks); Back returns here.
                 String archive=ArchiveLinks.path(request.getUrl().toString());
                 if(archive!=null){startActivity(new Intent(ToolsActivity.this,ArchiveActivity.class).putExtra(ArchiveActivity.PATH,archive));return true;}
-                // The page's own Close (a phone on its side): the same as the CLOSE button.
+                // The page's Close calls the native action in either orientation.
                 if(local(request.getUrl().toString())&&"/bunker/close".equals(request.getUrl().getPath())){closeTools();return true;}
                 return !local(request.getUrl().toString());
             }
-            @Override public void onPageFinished(WebView view,String url){if(!closing&&local(url)){message.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);}}
-            @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame()){message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.could_not_open"));message.setVisibility(View.VISIBLE);}}
+            @Override public void onPageFinished(WebView view,String url){
+                if(closing||!local(url))return;
+                message.setVisibility(View.GONE);
+                web.setVisibility(View.VISIBLE);
+                view.evaluateJavascript(LauncherHome.HAS_CLOSE, value->{
+                    if(!closing&&!isDestroyed()&&url.equals(view.getUrl())){
+                        pageHasClose="true".equals(value);
+                        updateBar();
+                    }
+                });
+            }
+            @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
+                if(!request.isForMainFrame())return;
+                pageHasClose=false;
+                web.setVisibility(View.GONE);
+                message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.could_not_open"));
+                message.setVisibility(View.VISIBLE);
+                updateBar();
+            }
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
@@ -104,30 +123,49 @@ public final class ToolsActivity extends ControllerActivity {
             intent.putExtra(Intent.EXTRA_TITLE,URLUtil.guessFileName(url,disposition,mime));startActivityForResult(intent,31);
         });
         setContentView(body);
-        if(compact)hideBars();
+        applyCompact(getResources().getConfiguration());
         remote=RemoteServer.active(this);
         if(remote){
             loaded=true;origin=RemoteServer.pages(this);
-            CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict",ok->web.loadUrl(origin+"/"));
+            setAppearance();
+            web.loadUrl(origin+"/");
             return;
         }
         bound=bindService(new Intent(this,ServerService.class),connection,BIND_AUTO_CREATE);
         startForegroundService(new Intent(this,ServerService.class).setAction(ServerService.TOOLS));
         handler.postDelayed(poll,300);
     }
-    /** The system bars stay hidden; a swipe from the edge shows them for a moment. */
-    private void hideBars(){
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        applyCompact(config);
+    }
+    private void applyCompact(android.content.res.Configuration config){
+        compact=config.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&config.screenHeightDp<600&&config.screenWidthDp>=560;
+        WindowManager.LayoutParams attrs=getWindow().getAttributes();
+        attrs.layoutInDisplayCutoutMode=compact?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+        getWindow().setAttributes(attrs);
+        updateBar();
+        systemBars();
+        body.requestApplyInsets();
+    }
+    private void updateBar(){
+        bar.setVisibility((compact||pageHasClose)&&web.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+    }
+    /** The full-height layout uses transient system bars. Restore them on return to portrait. */
+    private void systemBars(){
         if(Build.VERSION.SDK_INT>=30){
-            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setDecorFitsSystemWindows(!compact);
             WindowInsetsController bars=getWindow().getInsetsController();
-            if(bars!=null){bars.hide(WindowInsets.Type.systemBars());bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);}
-        }else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            if(bars==null)return;
+            if(!compact)bars.show(WindowInsets.Type.systemBars());
+            else{bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);bars.hide(WindowInsets.Type.systemBars());}
+        }else getWindow().getDecorView().setSystemUiVisibility(!compact?0:View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
             |View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&compact)hideBars();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&compact)systemBars();}
     /** The camera hole on the left or right edge, in the page's CSS px; the page asks for it (base.html). */
     private void hole(WindowInsets insets){
-        String json=Look.cutout(insets,getResources().getDisplayMetrics().density);
+        String json=compact?Look.cutout(insets,getResources().getDisplayMetrics().density):"null";
         if(json.equals(cutout))return;
         cutout=json;
         // A phone turned from one side to the other keeps the page; tell it.
@@ -135,7 +173,7 @@ public final class ToolsActivity extends ControllerActivity {
     }
     private boolean local(String url){return !origin.isEmpty()&&(url.equals(origin)||url.startsWith(origin+"/"));}
     private void closeTools(){
-        if(closing)return;closing=true;close.setEnabled(false);message.setText("> "+Texts.t(this,"launcher.tools.closing"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);
+        if(closing)return;closing=true;close.setEnabled(false);message.setText("> "+Texts.t(this,"launcher.tools.closing"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();
         if(remote)returnToLauncher();
         else startService(new Intent(this,ServerService.class).setAction(ServerService.CLOSE_TOOLS));
     }

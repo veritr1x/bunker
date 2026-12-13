@@ -6,5 +6,5 @@
   {% for key, label in tabs %}<a href="/schedule?tab={{ key }}"{% if tab == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 {% if not original %}<p class="note">{{ t("archive.schedule.patched_note") }}</p>{% endif %}
-{{ entries|safe }}
+{% if entries is defined %}{{ entries|safe }}{% else %}{% include "_schedule_entries.html" %}{% endif %}
 {% endblock %}

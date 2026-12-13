@@ -54,6 +54,18 @@ func For(lang string) *Texts {
 	return current
 }
 
+// ForLauncher reads the same pack before the server starts, without changing
+// a running game's language or starting any of its services.
+func ForLauncher(path string) *Texts {
+	mu.Lock()
+	shared := active == path
+	mu.Unlock()
+	if shared {
+		return For("")
+	}
+	return load(path)
+}
+
 // load reads a pack; English when it is missing or cannot be read. Only text values are used.
 func load(path string) *Texts {
 	f, err := os.Open(path)

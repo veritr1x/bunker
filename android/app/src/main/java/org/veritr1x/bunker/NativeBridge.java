@@ -12,6 +12,8 @@ public final class NativeBridge {
     /** The running game returns to its title screen on its next call (a change made beside it). */
     public static native void requestTitle();
     public static native String status();
+    /** Shared, read-only launcher for a signed-in local player. Empty during setup. */
+    public static native String launcherHome(String saves, String assets, String tools);
     public static native String checkDatabase(String directory);
     public static native String prepareBackup(String directory);
     /** Unpacks revision 0 from an open .7z or .zip; the descriptor stays owned by the caller. */

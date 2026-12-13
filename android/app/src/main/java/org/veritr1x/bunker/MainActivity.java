@@ -27,6 +27,7 @@ public final class MainActivity extends ControllerActivity {
     // Set while the player turns on All files access for "use in place".
     private boolean awaitingAccess;
     private Look look;
+    private LauncherHome home;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private TextView status,detail,files,save,archiveLine,progressText;
     // The Archive's index, checked once per launcher process (and built then if missing or out of date):
@@ -126,6 +127,37 @@ public final class MainActivity extends ControllerActivity {
         boolean manage=getIntent().getBooleanExtra("manage",false)||!autoDeploy(this);
         autoAttempted=state!=null?state.getBoolean("attempted"):manage;
         launchWhenReady=state!=null?state.getBoolean("launch"):!manage;
+        ScrollView scroll=classicPage();
+        FrameLayout pages=new FrameLayout(this);
+        pages.setBackgroundColor(look.paper);
+        pages.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
+        pages.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(pages);
+        home=new LauncherHome(this,pages,scroll,look,this::openFromHome);
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
+        refresh();
+        if(state==null&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},20);
+        try{FilesStore.recover(this);}catch(Exception e){serverDetail=ServerService.message(e);}
+        new Thread(()->{try{FilesStore.ensureBootstrap(this);}catch(Exception ignored){}runOnUiThread(()->{last="";refresh();});},"bootstrap").start();
+        if(state==null&&Updater.INSTALL_RESULT.equals(getIntent().getAction())){Intent result=getIntent();setIntent(new Intent());String message=Updater.installResult(this,result);if(message!=null)updateFailed(message);}
+    }
+    // Keep the same WebView, scroll position and open System panel on rotation.
+    // Only the native fallback needs a different view hierarchy for its two columns.
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if(home==null)return;
+        home.replaceClassicPage(classicPage());
+        last="";
+        renderUpdate();
+        refresh();
+    }
+    @Override protected void onDestroy() {
+        if(home!=null){home.clear();home=null;}
+        super.onDestroy();
+    }
+    private ScrollView classicPage(){
         // A screen on its side with room for two columns puts the panels side
         // by side; a short one (a phone) also tightens and drops the footer.
         android.content.res.Configuration config=getResources().getConfiguration();
@@ -135,7 +167,6 @@ public final class MainActivity extends ControllerActivity {
         FrameLayout frame=new FrameLayout(this);scroll.addView(frame,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(18),dp(compact?4:18),dp(18),dp(compact?6:0));
         frame.addView(body,new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels,dp(twoColumns?960:520)),-1,Gravity.CENTER_HORIZONTAL));
-        scroll.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         // Top bar: where you are, and the options.
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
@@ -224,13 +255,7 @@ public final class MainActivity extends ControllerActivity {
         }
         body.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.setMargins(0,dp(compact?16:28),0,0);body.addView(look.footer(),fp);
-        setContentView(scroll);
-        refresh();
-        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},20);
-        try{FilesStore.recover(this);}catch(Exception e){serverDetail=ServerService.message(e);}
-        new Thread(()->{try{FilesStore.ensureBootstrap(this);}catch(Exception ignored){}runOnUiThread(()->{last="";refresh();});},"bootstrap").start();
-        if(state==null&&Updater.INSTALL_RESULT.equals(getIntent().getAction())){Intent result=getIntent();setIntent(new Intent());String message=Updater.installResult(this,result);if(message!=null)updateFailed(message);}
+        return scroll;
     }
     /** Long-pressing the app icon offers "Bunker menu": this screen, without starting the game. */
     private void addMenuShortcut(){
@@ -245,7 +270,7 @@ public final class MainActivity extends ControllerActivity {
     @Override public void onResume(){super.onResume();
         // A language chosen in Pod Programs: build the screen again in it (the shortcut too).
         if(Texts.generation(this)!=shownGeneration){recreate();return;}
-        foreground=true;
+        foreground=true;last="";
         Updater.listener=this::renderUpdate;renderUpdate();Updater.check(this,r->renderUpdate());
         if(awaitingAccess){awaitingAccess=false;if(FilesStore.canUseInPlace())chooseFolder(LINK);}bound=bindService(new Intent(this,ServerService.class),connection,BIND_AUTO_CREATE);handler.post(tick);}
     @Override protected void onNewIntent(Intent intent){
@@ -270,7 +295,7 @@ public final class MainActivity extends ControllerActivity {
         if(!remote&&!indexChecked&&!indexing&&!launchWhenReady&&!tools&&FilesStore.ready(this))checkIndex(false);
         String alert=ServerService.alert;
         if(alert!=null&&!isFinishing()){ServerService.alert=null;dialog().setTitle(Texts.t(this,"launcher.files_dialog.link_title")).setMessage(Texts.said(this,alert)).setPositiveButton(Texts.t(this,"common.ok"),null).show();}
-        if(key.equals(last))return;last=key;
+        if(key.equals(last)){refreshHome(ready);return;}last=key;
         boolean importing=busy&&"importing_files".equals(serverState);
         if(importing)look.chip(files,Texts.upper(this,Texts.t(this,"launcher.chip.importing")),look.chip,look.ink);
         else if(hasAssets)look.chip(files,Texts.upper(this,Texts.t(this,"launcher.chip.ready")),look.ok,look.onOk);
@@ -306,7 +331,53 @@ public final class MainActivity extends ControllerActivity {
         else if("stopped".equals(serverState)&&!serverDetail.isEmpty())message=Texts.said(this,serverDetail);
         if(message.isEmpty())message=tools?Texts.t(this,"launcher.main.close_pods_first"):"";
         detail.setText(warning?"> "+message:message);detail.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);detail.setTextColor(warning?look.alert:look.ink);
+        refreshHome(ready);
     }
+    private void refreshHome(boolean ready) {
+        if (home == null) return;
+        boolean show = newDesign(this) && foreground && !remote && !busy && !tools && (!ready || !launchWhenReady)
+            && !"needs_attention".equals(serverState) && updatePanel.getVisibility() != View.VISIBLE;
+        home.refresh(show, ready, running && getIntent().getBooleanExtra("fromGame",false), fromSecond(),
+            assetButton.isEnabled(),play.isEnabled(),pods.isEnabled(),archive.isEnabled(),
+            files.getText(),status.getText(),save.getText(),archiveLine.getText(),detail.getText());
+    }
+
+    private void openFromHome(String action) {
+        if (!foreground || remote || busy || tools || !home.visible()) return;
+        switch (action) {
+            case "deploy":
+                if (play.isEnabled()) {
+                    if (running && getIntent().getBooleanExtra("fromGame",false)) openGame(true);
+                    else play.performClick();
+                }
+                break;
+            case "files": if (assetButton.isEnabled()) assetButton.performClick(); break;
+            case "archive": if (archive.isEnabled()) archive.performClick(); break;
+            case "options": showOptions(play); break;
+            case "theme": chooseDisplay(); break;
+            case "server": chooseServer(); break;
+            case "close": if (fromSecond()) finish(); break;
+            case "programs": if (pods.isEnabled()) pods.performClick(); break;
+            default:
+                if (pods.isEnabled() && !"/".equals(LauncherHome.path(action))) {
+                    autoAttempted=true;
+                    launchWhenReady=false;
+                    startActivity(screen(ToolsActivity.class).putExtra(LauncherHome.DESTINATION,action));
+                }
+        }
+    }
+
+    private void back() {
+        if (home != null && home.visible()) home.back(super::onBackPressed);
+        else super.onBackPressed();
+    }
+    @android.annotation.SuppressLint("GestureBackNavigation") // API 33+ uses the dispatcher registered above.
+    @Override public void onBackPressed() { back(); }
+    @Override protected void onStop() {
+        if (home != null) home.clear();
+        super.onStop();
+    }
+
     private void chooseAssets(){
         dialog().setTitle(Texts.t(this,"launcher.files_dialog.title"))
             .setItems(new String[]{Texts.t(this,"launcher.files_dialog.copy"),Texts.t(this,"launcher.files_dialog.in_place"),Texts.t(this,"launcher.files_dialog.archive"),Texts.t(this,"launcher.files_dialog.link")},(dialog,which)->{
@@ -364,12 +435,29 @@ public final class MainActivity extends ControllerActivity {
                 catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));}
             }).show();
     }
-    /** The ⋮ menu, as a Bunker panel in three sections. */
+    /** Both the original ⋮ and the new launcher's Options open this menu. */
     private void showOptions(View anchor){
         boolean idle=!busy&&!running&&!tools;
         Dialog menu=new Dialog(this);menu.requestWindowFeature(Window.FEATURE_NO_TITLE);
         DisplayPatch.controlDialog(this,menu);
         LinearLayout panel=panel();
+        Switch design=new Switch(this);
+        design.setText(Texts.upper(this,Texts.t(this,"launcher.menu.new_design")));
+        design.setTypeface(Look.mono());design.setLetterSpacing(.12f);design.setTextSize(13);design.setTextColor(look.ink);
+        design.setMinHeight(dp(48));design.setPadding(dp(8),0,dp(8),0);design.setSwitchPadding(dp(12));
+        design.setShowText(false);
+        int[][] states={{android.R.attr.state_checked},{}};
+        design.setTrackTintList(new ColorStateList(states,new int[]{look.ok,look.line}));
+        design.setThumbTintList(new ColorStateList(states,new int[]{look.onOk,look.mid}));
+        design.setChecked(newDesign(this));
+        design.setOnCheckedChangeListener((button,enabled)->{
+            getSharedPreferences("launcher",MODE_PRIVATE).edit().putBoolean("newDesign",enabled).apply();
+            menu.dismiss();
+            refresh();
+        });
+        panel.addView(design,new LinearLayout.LayoutParams(-1,-2));
+        TextView hint=look.monoText(Texts.t(this,"launcher.menu.new_design_info"),11,look.mid);
+        hint.setPadding(dp(8),0,dp(8),dp(4));panel.addView(hint);
         // Pod Programs has its own panel on the Bunker; this section only appears while there is something to stop or check.
         if(running||busy)section(panel,Texts.t(this,"launcher.main.lunar_tear"));
         if(running||busy)option(panel,menu,1,busy?Texts.t(this,"common.cancel"):Texts.t(this,"launcher.menu.stop"),true);
@@ -469,6 +557,7 @@ public final class MainActivity extends ControllerActivity {
     }
     /** Auto deploy (⋮ menu, on by default): opening Bunker starts Lunar Tear and the game; off, it opens on the launcher. */
     static boolean autoDeploy(Context c){return c.getSharedPreferences("launcher",MODE_PRIVATE).getBoolean("autoDeploy",true);}
+    static boolean newDesign(Context c){return c.getSharedPreferences("launcher",MODE_PRIVATE).getBoolean("newDesign",false);}
     private void onOption(int id){
         switch(id){
             case 15: {boolean on=!autoDeploy(this);getSharedPreferences("launcher",MODE_PRIVATE).edit().putBoolean("autoDeploy",on).apply();
@@ -605,6 +694,7 @@ public final class MainActivity extends ControllerActivity {
     private void renderUpdate(){
         Updater.Release r=Updater.current;
         if(!Updater.shown(this,r)){updatePanel.setVisibility(View.GONE);return;}
+        if(home!=null)home.clear();
         updatePanel.setVisibility(View.VISIBLE);
         boolean running=Updater.updating(),canUpdate=r.offer==Updater.Offer.UPDATE;
         String text=Texts.t(this,"launcher.main.update_available","version",r.version);

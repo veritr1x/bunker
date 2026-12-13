@@ -1,6 +1,15 @@
 diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/src/main/python/tools/extract_names.py
 --- a/android/app/src/main/python/tools/extract_names.py
 +++ b/android/app/src/main/python/tools/extract_names.py
+@@ -1030,7 +1030,7 @@
+ 
+ def text_bundle_mask(text_root: Path, file_path: Path) -> str:
+     relative_path = file_path.relative_to(text_root).with_suffix("")
+-    return "text)en)" + ")".join(relative_path.parts)
++    return ")".join(("text", text_root.name, *relative_path.parts))
+ 
+ 
+ def parse_text_asset_lines(text: str) -> dict[str, str]:
 @@ -2963,7 +2963,12 @@
      records: list[dict[str, Any]] = []
      for row in sorted(chapter_rows, key=lambda current: int(current["EventQuestChapterId"])):

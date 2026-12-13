@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"sync"
@@ -159,6 +160,41 @@ func TestAddFileInstallsPack(t *testing.T) {
 	}
 	if staged, _ := os.ReadDir(filepath.Join(packsFolder(root), ".import")); len(staged) != 0 {
 		t.Fatalf("staged files left: %v", staged)
+	}
+}
+
+func TestAddFileWaitsForOpenStagedBundle(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows blocks moving the pack while a bundle is open")
+	}
+	plenty(t)
+	root := newPackRoot(t)
+	archive := makeZip(t, "art")
+	// A resumed import can have a complete bundle still open in an indexer.
+	dir := filepath.Join(packsFolder(root), stageDir, "art.android", "bundles")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "aaa111.assetbundle")
+	if err := os.WriteFile(path, []byte(threeBundles()["aaa111"]), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan struct{})
+	time.AfterFunc(300*time.Millisecond, func() {
+		held.Close()
+		close(released)
+	})
+	t.Cleanup(func() { <-released })
+	progress := addFile(t, root, archive)
+	if progress["finished"] != true || progress["error"] != nil {
+		t.Fatalf("install with an open bundle: %v", progress)
+	}
+	if _, err := translation.LoadTexturePack(filepath.Join(packsFolder(root), "art.android")); err != nil {
+		t.Fatal(err)
 	}
 }
 

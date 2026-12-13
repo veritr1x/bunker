@@ -39,14 +39,14 @@ class Settings(unittest.TestCase):
         self.assertNotIn("The game's IL2CPP API is missing", (root / "ios/launcher/LunarDisplay.m").read_text())
 
     def test_missing_file_keeps_the_game_defaults(self):
-        self.assertEqual(self.display.read_settings(self.conf), {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+        self.assertEqual(self.display.read_settings(self.conf), {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "off", "heat": "off", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
 
     def test_saved_choices_are_read_back(self):
         self.display.write_settings("60", "native", "full", self.conf)
-        self.assertEqual(self.conf.read_text(), "fps=60\nresolution=native\nscreen=full\ntextures=full\nidle=on\nheat=on\nshadows=on\nreflections=on\nbloom=on\nupscale=off\nwindow=stretch\n")
-        self.assertEqual(self.display.read_settings(self.conf), {"fps": "60", "resolution": "native", "screen": "full", "textures": "full", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+        self.assertEqual(self.conf.read_text(), "fps=60\nresolution=native\nscreen=full\ntextures=full\nidle=off\nheat=off\nshadows=on\nreflections=on\nbloom=on\nupscale=off\nwindow=stretch\n")
+        self.assertEqual(self.display.read_settings(self.conf), {"fps": "60", "resolution": "native", "screen": "full", "textures": "full", "idle": "off", "heat": "off", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
         self.display.write_settings("max", "1440", "safe", self.conf)
-        self.assertEqual(self.display.read_settings(self.conf), {"fps": "max", "resolution": "1440", "screen": "safe", "textures": "full", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+        self.assertEqual(self.display.read_settings(self.conf), {"fps": "max", "resolution": "1440", "screen": "safe", "textures": "full", "idle": "off", "heat": "off", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
 
     def test_scene_controls_are_optional_and_survive_older_forms(self):
         scene = {"hdr": "on", "hdr_color": "100", "shadow_map": "4096", "shadow_detail": "36", "hdr_hue": "-64"}
@@ -75,9 +75,9 @@ class Settings(unittest.TestCase):
 
     def test_lower_resolutions_and_texture_sizes_are_saved(self):
         self.display.write_settings("30", "540", "full", self.conf, textures="quarter")
-        self.assertEqual(self.display.read_settings(self.conf), {"fps": "30", "resolution": "540", "screen": "full", "textures": "quarter", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+        self.assertEqual(self.display.read_settings(self.conf), {"fps": "30", "resolution": "540", "screen": "full", "textures": "quarter", "idle": "off", "heat": "off", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
         self.display.write_settings("60", "640", "safe", self.conf, textures="half")
-        self.assertEqual(self.display.read_settings(self.conf), {"fps": "60", "resolution": "640", "screen": "safe", "textures": "half", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+        self.assertEqual(self.display.read_settings(self.conf), {"fps": "60", "resolution": "640", "screen": "safe", "textures": "half", "idle": "off", "heat": "off", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
         with self.assertRaises(ValueError):
             self.display.write_settings("30", "default", "full", self.conf, textures="tiny")
 
@@ -89,7 +89,7 @@ class Settings(unittest.TestCase):
 
     def test_settings_saved_before_the_screen_choice_use_the_full_screen(self):
         self.conf.write_text("fps=60\nresolution=native\n")
-        self.assertEqual(self.display.read_settings(self.conf), {"fps": "60", "resolution": "native", "screen": "full", "textures": "full", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+        self.assertEqual(self.display.read_settings(self.conf), {"fps": "60", "resolution": "native", "screen": "full", "textures": "full", "idle": "off", "heat": "off", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
 
     def test_unknown_values_are_refused_and_ignored(self):
         with self.assertRaises(ValueError):
@@ -97,7 +97,16 @@ class Settings(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.display.write_settings("60", "native", "wide", self.conf)
         self.conf.write_text("fps=240\nresolution=8k\nscreen=wide\nnoise\n")
-        self.assertEqual(self.display.read_settings(self.conf), {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+        self.assertEqual(self.display.read_settings(self.conf), {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "off", "heat": "off", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
+
+    def test_idle_and_heat_are_independent_opt_ins(self):
+        for idle, heat in (("on", "off"), ("off", "on"), ("on", "on")):
+            self.display.write_settings("120", "native", "full", self.conf, idle=idle, heat=heat)
+            settings = self.display.read_settings(self.conf)
+            self.assertEqual((settings["idle"], settings["heat"]), (idle, heat))
+        self.conf.write_text("fps=120\nidle=on\nheat=unknown\n")
+        settings = self.display.read_settings(self.conf)
+        self.assertEqual((settings["idle"], settings["heat"]), ("on", "off"))
 
     def test_idle_and_heat_slow_downs_can_be_turned_off(self):
         self.display.write_settings("120", "native", "full", self.conf, idle="off", heat="off")

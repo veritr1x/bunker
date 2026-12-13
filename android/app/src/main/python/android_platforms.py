@@ -46,6 +46,7 @@ DESKTOP_RESOLUTIONS = [("default", "pods.display.option.res_desktop_default")] +
     (str(edge), f"pods.display.option.res_{edge}") for edge in (540, 640, 720, 900, 1080, 1440, 2160)] + [("native", "pods.display.option.res_native")]
 WINDOWS_UPSCALE = [("off", "pods.display.option.upscale_off"), ("fsr31", "pods.display.option.upscale_fsr31"),
                    ("fsr4", "pods.display.option.upscale_fsr4"), ("dlss", "pods.display.option.upscale_dlss")]
+DESKTOP_SUPERSAMPLE = [(scale, "pods.display.option.supersample_" + scale) for scale in ("off", "150", "200")]
 FSR_QUALITY = [(str(n), f"pods.display.option.fsr_quality_{n}") for n in range(5)]
 FSR_SHARPNESS = [(str(n), "") for n in range(101)]
 WINDOW_MODES = [("windowed", "pods.display.option.window_windowed"), ("borderless", "pods.display.option.window_borderless"),
@@ -61,17 +62,18 @@ def options(platform):
                      window=d["window"][:1] + android_display.WINDOW_IOS)
     elif platform in DESKTOP:
         table.update(fps=DESKTOP_FPS, resolution=DESKTOP_RESOLUTIONS, screen=d["screen"][:1], heat=d["heat"][:1],
-                     upscale=WINDOWS_UPSCALE, fsr_quality=FSR_QUALITY, fsr_sharpness=FSR_SHARPNESS, window_mode=WINDOW_MODES)
+                     upscale=WINDOWS_UPSCALE, supersample=DESKTOP_SUPERSAMPLE)
+        table.update(fsr_quality=FSR_QUALITY, fsr_sharpness=FSR_SHARPNESS, window_mode=WINDOW_MODES)
         if platform == "linux":  # cast shadows are available, reflections and bloom follow the game
-            table.update(upscale=d["upscale"][:1], idle=d["idle"][1:], **{name: d[name][:1] for name in ("reflections", "bloom")})
+            table.update(upscale=d["upscale"][:1], idle=d["idle"][:1], **{name: d[name][:1] for name in ("reflections", "bloom")})
     return table
 
 
 def defaults(platform):
     """What a platform's game does with nothing saved."""
     if platform in DESKTOP:
-        return {**android_display.ANDROID["defaults"], "fps": "144", "idle": "off", "fsr_quality": "1", "fsr_sharpness": "20",
-                "window_mode": "windowed"}
+        return {**android_display.ANDROID["defaults"], "fps": "144", "fsr_quality": "1", "fsr_sharpness": "20",
+                "window_mode": "windowed", "supersample": "off"}
     return dict(android_display.ANDROID["defaults"])
 
 
@@ -129,7 +131,9 @@ def write_display(platform, choices, scene=None):
             raise ValueError(bunker_text.t("pods.display.unknown_setting"))
         settings[key] = value
     path = folder(platform) / "display.conf"
-    _write(path, "".join(f"{key}={settings[key]}\n" for key in allowed) + android_display.scene_lines(path, scene))
+    # Both desktop players omit this optional line when off.
+    lines = (f"{key}={settings[key]}\n" for key in allowed if key != "supersample" or settings[key] != "off")
+    _write(path, "".join(lines) + android_display.scene_lines(path, scene))
 
 
 def generation_path():
@@ -166,6 +170,7 @@ def display_view(request: Request, platform: str = "", message: str = "", error:
         "resolution_options": table["resolution"], "screen_options": table["screen"], "texture_options": table["textures"],
         "idle_options": table["idle"], "heat_options": table["heat"], "effect_options": table["reflections"],
         "upscale_options": table["upscale"], "window_options": table["window"], "result": None,
+        "supersample_options": table.get("supersample", []),
         "window_mode_options": table.get("window_mode", []), "fsr_quality_options": table.get("fsr_quality", []),
         "platform": platform, "platforms": names().items(), "message": message, "error": error})
 
@@ -175,13 +180,14 @@ def display_save(platform: str = Form(...), fps: str = Form(...), resolution: st
                  textures: str = Form(None), idle: str = Form(None), heat: str = Form(None), shadows: str = Form(None),
                  reflections: str = Form(None), bloom: str = Form(None), upscale: str = Form(None), window: str = Form(None),
                  window_mode: str = Form(None), fsr_quality: str = Form(None), fsr_sharpness: str = Form(None),
-                 scene: android_display.SceneForm = None):
+                 supersample: str = Form(None), scene: android_display.SceneForm = None):
     if platform not in PLATFORMS:
         return _redirect("/display", "android", error=bunker_text.t("pods.platform.unknown"))
     try:
         write_display(platform, dict(fps=fps, resolution=resolution, screen=screen, textures=textures, idle=idle, heat=heat,
                                      shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window,
-                                     window_mode=window_mode, fsr_quality=fsr_quality, fsr_sharpness=fsr_sharpness), scene)
+                                     window_mode=window_mode, fsr_quality=fsr_quality, fsr_sharpness=fsr_sharpness,
+                                     supersample=supersample), scene)
     except Exception as exc:
         return _redirect("/display", platform, error=str(exc))
     return _redirect("/display", platform, message=_saved(platform))

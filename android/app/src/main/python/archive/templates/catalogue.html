@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="af-context au-toolbar ax-tools">
+  <a class="af-back" data-icon="back" href="/collections/{{ active }}" aria-label="{{ section.title }}">{{ section.title }}</a>
+  {% if options|length > 1 %}
+  <select class="au-jump ax-choice" aria-label="{{ section.title }}">
+    {% for option in options %}
+    <option value="{{ option.href }}"{% if tab == option.tab %} selected{% endif %}>{{ option.label }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  {% if groups %}
+  <select class="au-jump ax-group" aria-label="{{ group_label }}">
+    <option value="{{ shelf.href }}"{% if not group %} selected{% endif %}>{{ t("pods.visual.common.all") }} · {{ all_count }}</option>
+    {% for g in groups %}
+    <option value="{{ g.href }}"{% if group == g.id %} selected{% endif %}>{{ g.label }} · {{ g.count }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  {% if active == "records" and tab in ("weapons","memoirs","debris") %}
+  <button type="button" class="ax-layout" data-large="{{ t('common.visual.roomy') }}"
+    data-compact="{{ t('common.visual.compact') }}" aria-label="{{ t('common.visual.roomy') }}"></button>
+  {% endif %}
+  <label class="v-search ax-find" data-icon="search">
+    <input type="search" placeholder="{{ t('common.search') }}" aria-label="{{ t('common.search') }}" autocomplete="off" value="{{ query }}">
+  </label>
+</div>
+<div class="ax-reader ax-{{ active }} ax-{{ tab or active }}{% if not groups %} ax-wide{% endif %}">
+  {% if groups and active not in ("gallery","movies") %}
+  <nav class="ax-groups" aria-label="{{ group_label }}">
+    <h2 class="v-label">{{ group_label }}</h2>
+    <div>
+      <a href="{{ shelf.href }}"{% if not group %} aria-current="page"{% endif %}>
+        <span class="ax-dot" data-icon="grid"></span><strong>{{ t("pods.visual.common.all") }}</strong><small>{{ all_count }}</small>
+      </a>
+      {% for g in groups %}
+      <a href="{{ g.href }}"{% if group == g.id %} aria-current="page"{% endif %}>
+        {% if images and g.art %}<img alt="" src="{{ img('thumb',g.art) }}" loading="lazy" decoding="async">{% else %}<span class="ax-dot" data-symbol="{{ active }}"></span>{% endif %}
+        <strong>{{ g.label }}</strong><small>{{ g.count }}</small>
+      </a>
+      {% endfor %}
+    </div>
+  </nav>
+  {% endif %}
+  <section class="ax-results" data-focus="{{ request.query_params.get('focus','') }}">
+    {% if active in ("gallery","movies") and group %}
+      <div class="ag-active">{{ label if active == "gallery" else groups[group|int].label }}</div>
+    {% endif %}
+    <div class="ax-well" tabindex="0">
+      <div class="ax-grid">
+        {% for row in rows %}
+        <a class="ax-row" data-record-key="{{ row.key }}" data-filter="{{ row.filter }}" href="{{ row.href }}"{% if loop.index > 24 %} hidden{% endif %}>
+          <div class="ax-art"{% if active == 'movies' %} data-movie="{{ row.url }}" data-size="{{ row.size }}"{% endif %}>
+            {% if active == "movies" %}<span class="ac-play" data-icon="play"></span>{% endif %}
+            {% if images and row.art %}<img alt="" src="{{ img('thumb',row.art) }}" loading="lazy" decoding="async">
+            {% elif active == "movies" %}<span class="ac-fallback" data-icon="film"></span>
+            {% else %}<span class="ax-lost" data-symbol="{{ active }}">{{ t("archive.visual.no_art") }}<small>{{ row.key }}</small></span>{% endif %}
+          </div>
+          <div class="ax-name"><strong>{{ row.title }}</strong>{% if row.subtitle %}<small>{{ row.subtitle }}</small>{% endif %}</div>
+        </a>
+        {% endfor %}
+      </div>
+      <p class="note" data-ax-empty{% if rows %} hidden{% endif %}>{{ t('common.visual.empty') }}</p>
+    </div>
+    <div class="ax-foot">
+      <output aria-live="polite" data-suffix="{{ t('common.visual.shown') }}">{{ rows|length }} {{ t('common.visual.shown') }}</output>
+      {% if story %}<a class="ax-story" data-icon="story" href="{{ story }}">{{ t("archive.menu.story") }}</a>{% endif %}
+      <nav class="af-step" aria-label="{{ t('common.visual.browse_all') }}" hidden>
+        <button type="button" data-prev data-icon="back" aria-label="{{ t('common.visual.previous') }}"></button>
+        <span></span>
+        <button type="button" data-next data-icon="next" aria-label="{{ t('common.visual.next') }}"></button>
+      </nav>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

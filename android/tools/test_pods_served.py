@@ -145,6 +145,25 @@ class PlatformSettings(unittest.TestCase):
         self.app.state.desktop_pods = True  # as desktop_runtime.start sets it, without --controller
         for path in ("/", "/display"):
             self.assertIn('href="/controller"', self.c.get(path).text, path)
+
+    def test_all_platforms_keep_frame_rate_by_default_and_respect_saved_choices(self):
+        for platform in self.settings.PLATFORMS:
+            with self.subTest(platform=platform):
+                defaults = self.settings.read_display(platform)
+                self.assertEqual((defaults["idle"], defaults["heat"]), ("off", "off"))
+                self.settings.write_display(platform, {"fps": "120"})
+                saved = (self.settings.folder(platform) / "display.conf").read_text()
+                self.assertIn("idle=off\nheat=off\n", saved)
+                if platform == "linux":
+                    continue
+                choices = {"idle": "on"}
+                if platform in ("android", "ios"):
+                    choices["heat"] = "on"
+                self.settings.write_display(platform, choices)
+                self.settings.write_display(platform, {"fps": "60"})
+                current = self.settings.read_display(platform)
+                self.assertEqual((current["idle"], current["heat"]), ("on", choices.get("heat", "off")))
+
     def test_windows_and_linux_are_reincomps_players(self):
         # reincomp's desktop_display.install: its choices, and its file (Android's settings, then the upscaler's and the window's).
         values = lambda platform: {key: [v for v, _ in choices] for key, choices in self.settings.options(platform).items()}
@@ -152,7 +171,7 @@ class PlatformSettings(unittest.TestCase):
         self.assertEqual(windows["fps"], ["30", "60", "90", "120", "144", "165", "max"])
         self.assertEqual(windows["resolution"], ["default", "540", "640", "720", "900", "1080", "1440", "2160", "native"])
         self.assertEqual(windows["upscale"], ["off", "fsr31", "fsr4", "dlss"])
-        self.assertEqual((windows["screen"], windows["heat"], windows["window"]), (["full"], ["on"], ["stretch"]))
+        self.assertEqual((windows["screen"], windows["heat"], windows["window"]), (["full"], ["off"], ["stretch"]))
         self.assertEqual(list(windows)[-3:], ["fsr_quality", "fsr_sharpness", "window_mode"])
         self.assertEqual((linux["upscale"], linux["idle"], linux["shadows"], linux["bloom"]), (["off"], ["off"], ["on", "off"], ["on"]))
         english = __import__("bunker_text").english()
@@ -166,7 +185,7 @@ class PlatformSettings(unittest.TestCase):
                                           "fsr_quality": "3", "window_mode": "borderless"}, follow_redirects=False)
         self.assertIn("message=", r.headers["location"])
         self.assertEqual((self.settings.folder("windows") / "display.conf").read_text(),
-                         "fps=165\nresolution=1440\nscreen=full\ntextures=full\nidle=off\nheat=on\nshadows=on\nreflections=on\n"
+                         "fps=165\nresolution=1440\nscreen=full\ntextures=full\nidle=off\nheat=off\nshadows=on\nreflections=on\n"
                          "bloom=on\nupscale=dlss\nwindow=stretch\nfsr_quality=3\nfsr_sharpness=20\nwindow_mode=borderless\n")
         page = self.c.get("/display?platform=linux").text
         self.assertIn('name="window_mode"', page)
@@ -176,6 +195,40 @@ class PlatformSettings(unittest.TestCase):
         key = __import__("bunker_text").t("pods.controller.column.key")  # a key for each button on Windows and Linux
         self.assertIn(key, self.c.get("/controller?platform=linux").text)
         self.assertNotIn(key, self.c.get("/controller?platform=android").text)
+
+    def test_desktop_supersampling_is_optional_and_mobile_uses_resolution(self):
+        base = {"fps": "60", "resolution": "1080"}
+        for platform in ("windows", "linux"):
+            with self.subTest(platform=platform):
+                path = self.settings.folder(platform) / "display.conf"
+                page = self.c.get("/display?platform=" + platform).text
+                self.assertIn('name="supersample"', page)
+                self.assertLess(page.index('name="fps"'), page.index('name="supersample"'))
+                if platform == "windows":
+                    self.assertLess(page.index('name="upscale"'), page.index('name="supersample"'))
+                self.assertIn("Not recommended", page)
+                fields = {**base, "platform": platform}
+                for scale in ("150", "200"):
+                    self.c.post("/display", data={**fields, "supersample": scale}, follow_redirects=False)
+                    self.assertIn(f"supersample={scale}\n", path.read_text())
+                    self.assertEqual(self.settings.read_display(platform)["supersample"], scale)
+                self.c.post("/display", data=fields, follow_redirects=False)
+                before = path.read_bytes()
+                self.assertIn(b"supersample=200", before)
+                reply = self.c.post("/display", data={**fields, "supersample": "300"}, follow_redirects=False)
+                self.assertIn("error=", reply.headers["location"])
+                self.assertEqual(path.read_bytes(), before)
+                self.c.post("/display", data={**fields, "supersample": "off"}, follow_redirects=False)
+                self.assertNotIn("supersample=", path.read_text())
+        for platform in ("android", "ios"):
+            page = self.c.get("/display?platform=" + platform).text
+            self.assertIn('id="supersample"', page)
+            self.assertNotIn('name="supersample"', page)
+            fields = {**base, "platform": platform}
+            reply = self.c.post("/display", data={**fields, "supersample": "150"}, follow_redirects=False)
+            self.assertIn("error=", reply.headers["location"])
+            self.c.post("/display", data={**fields, "resolution": "native150"}, follow_redirects=False)
+            self.assertEqual(self.settings.read_display(platform)["resolution"], "native150")
 
     def test_the_browser_says_which_platform(self):
         for agent, platform in (

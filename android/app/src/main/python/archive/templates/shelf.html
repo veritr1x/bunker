@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_reading.html" import find, band with context %}
+{% block content %}
+<div class="af-context au-toolbar">
+  <a class="af-back" aria-label="{{ t('archive.menu.story') }}" href="/collections/story{% if written %}?written=1{% endif %}" data-icon="back">{{ t('archive.menu.story') }}</a>
+  <select class="au-jump" aria-label="{{ t('archive.visual.browse_volume') }}">
+    {% if written %}
+      <option value="/story?tab=recollections"{% if not current %} selected{% endif %}>{{ t("archive.visual.all_books") }}</option>
+    {% else %}
+      <option value="/story?tab=main"{% if not current and tab=='main' %} selected{% endif %}>{{ t("archive.visual.all_campaigns") }}</option>
+      <option value="/story?tab=sub"{% if not current and tab=='sub' %} selected{% endif %}>{{ t("archive.visual.all_scripts") }}</option>
+    {% endif %}
+    {% for opt in options %}
+      <option value="{{ opt.href }}"{% if current and current.key==opt.key %} selected{% endif %}>{{ opt.label }}</option>
+    {% endfor %}
+  </select>
+  <nav class="au-formats" aria-label="{{ t('archive.story.type_label') }}">
+    {% if written %}
+      {% if partner %}<a href="{{ partner }}">{{ t("archive.visual.dialogue") }}</a>{% endif %}
+      <a href="{{ request.url.path }}?tab=recollections{% if current %}&amp;group={{ current.key }}{% endif %}" aria-current="page">{{ t("archive.visual.written") }}</a>
+    {% else %}
+      <a href="{{ current.href if current else '/story?tab=' ~ tab|urlencode }}" aria-current="page">{{ t("archive.visual.dialogue") }}</a>
+      {% if partner %}<a href="{{ partner }}">{{ t("archive.visual.written") }}</a>{% endif %}
+    {% endif %}
+  </nav>
+  {{ find(t("archive.visual.search_volume")) }}
+</div>
+<div class="au-scroll au-shelves" tabindex="0">
+  {% for volume in volumes %}
+  <section data-au-group>
+    <h2 class="v-label">{{ volume.label }} · <span data-au-count>{{ volume.rows|length }}</span></h2>
+    <div class="au-tiles">
+      {% for row in volume.rows %}
+      {% set picture = row.icon or row.art %}
+      <a class="au-tile" id="volume-{{ volume.key }}-{{ row.at }}" href="{{ row.href }}" data-au-row data-filter="{{ row.title }} {{ row.note }}" title="{{ row.title }}{% if row.note %} · {{ row.note }}{% endif %}">
+        <div class="au-thumb{% if row.icon %} au-portrait{% endif %}">
+          {% if images and picture %}<img src="{{ img('thumb',picture) }}" loading="lazy" decoding="async" alt="">{% else %}<span class="au-index" data-icon="story"></span>{% endif %}
+          <small>{{ '%02d'|format(row.at) }}</small>
+        </div>
+        <div class="au-data">
+          <strong>{{ row.heading }}</strong>
+          {% if row.subtitle and row.heading != row.subtitle %}<span>{{ row.subtitle }}</span>{% endif %}
+          <small>{% if written %}{{ t_count("common.visual.entry_count",row.total) }}{% else %}{{ t_count("archive.story.scene_count", row.scenes) }} · {{ t_count("archive.story.line_count",row.total) }}{% endif %}</small>
+          {{ band(row.percent) }}
+        </div>
+        <span class="au-chevron" data-icon="forward"></span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <p class="note" data-au-empty{% if total %} hidden{% endif %}>{{ t("common.visual.empty") }}</p>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

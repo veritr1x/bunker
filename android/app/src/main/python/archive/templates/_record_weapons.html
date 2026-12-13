@@ -1,5 +1,5 @@
-  {% for asset, name, count, stories, art, has_model in weapons %}
-  <details class="panel fold" data-name="{{ name|lower }} {{ asset }}">
+  {% for asset, name, count, stories, art, has_model, ident in weapons %}
+  <details class="panel fold" data-name="{{ name|lower }} {{ ident }}" data-section="{{ asset[:5] }}" data-asset="{{ ident }}"{% if images and art %} data-art="{{ img('thumb', art) }}"{% endif %}>
     <summary>{{ name }} · {{ count }}</summary>
     <div class="weapon">
       {% if images and art %}<a class="art weapon-art" href="{{ img("full", art) }}"><img src="{{ img("view", art) }}" alt="{{ name }}" loading="lazy"></a>{% endif %}

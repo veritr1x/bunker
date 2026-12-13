@@ -74,12 +74,13 @@ def _tools_on_path():
 
 
 def _builder(asset_root: str, archive_root: str, scenario=None):
-    """The Archive's index builder for these game files, or None when they have no English text to index."""
+    """The Archive's index builder for these game files, or None when there is no game text to index."""
     _tools_on_path()
     from archive import app as archive_app
     master, _ = original_master(Path(asset_root), Path(archive_root))
     revision = revision_root(Path(asset_root))
-    if not (revision / "assetbundle" / "text" / "en").is_dir() or not master.is_file():
+    from archive.regions import language_root
+    if not language_root(revision / "assetbundle", "text").is_dir() or not master.is_file():
         return None
     return archive_app.shared_builder(revision, master, Path(archive_root) / "archive.db", scenario)
 
@@ -132,6 +133,13 @@ def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, co
     app = archive_app(revision_root(asset_root), master, archive_root, packaged("web") / "static",
                       original=original, language=active_pack(asset_root),
                       **(converters or android_converters()))
+    parent = asset_root if archive_root.name == "LunarArchive" else archive_root.parent
+    if served:
+        # The desktop server has already configured the location of its data directory.
+        from web import config
+        app.state.summon_list = config.GAME_DB_PATH.parent / "summon-list.json"
+    else:
+        app.state.summon_list = parent / "saves" / "summon-list.json"
 
     @app.middleware("http")
     async def private_session(request, call_next):

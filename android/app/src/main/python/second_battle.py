@@ -374,9 +374,10 @@ def _names_ready():
             if path.is_file() and path.stat().st_mtime_ns >= source[1]:
                 continue
             from tools import extract_names
+            from archive.regions import game_text
             config.NAMES_DIR.mkdir(parents=True, exist_ok=True)
             with contextlib.redirect_stdout(None):
-                extract_names.extract_kind(kind, config.MASTERDATA_DIR, extract_names.resolve_text_root(config.REVISIONS_DIR, "0"), config.NAMES_DIR)
+                extract_names.extract_kind(kind, config.MASTERDATA_DIR, game_text(config.REVISIONS_DIR, extract_names), config.NAMES_DIR)
         except (Exception, SystemExit):  # the extractor exits when the game's text is not there: the card shows without names
             pass
 

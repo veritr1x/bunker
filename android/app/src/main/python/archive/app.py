@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -14,10 +15,10 @@ from pod_template_cache import archive_templates
 import bunker_text
 from bunker_text import t
 
-from . import index
-from .media import SIZES, VERSION, Models, Motions, Sounds, Textures
+from . import almanac, catalogue, cinema, discovery, exhibits, index, portfolios, soundtrack, volumes
+from .media import SIZES, VERSION, Models, Motions, Sounds, Textures, Waves
 from .content import KINDS, Archive, kind_name
-from .schedule import TABS as SCHEDULE_TABS
+from .schedule import TABS as SCHEDULE_TABS, with_additional_summons
 from .words import resolve
 
 HERE = Path(__file__).resolve().parent
@@ -98,16 +99,20 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     archive = Archive(db_path, revision)
     textures = Textures(revision / "assetbundle", data_dir / "images", decode)
     sounds = Sounds(revision / "assetbundle", data_dir / "sounds", sound)
+    waves = Waves(revision / "assetbundle", data_dir / "playback", sound)
     models = Models(revision / "assetbundle", data_dir / "models", model)
     motions = Motions(revision / "assetbundle", data_dir / "motions", motion)
     templates = archive_templates(HERE / "templates")
     bunker_text.install(templates)  # Bunker's own text, in the chosen language
     # The WebView keeps static files across app updates; their URLs change with their content instead.
     own = sorted(p for p in (HERE / "static").rglob("*") if p.is_file() and "vendor" not in p.parts)
+    visual_files = [Path(static_dir) / path for path in ("css/visual.css", "js/visual.js")]
+    own.extend(p for p in visual_files if p.is_file())
     static_version = hashlib.sha256(b"".join(p.read_bytes() for p in own)).hexdigest()[:12]
     pod_css = Path(static_dir) / "css" / "automata.css"
     pod_version = hashlib.sha256(pod_css.read_bytes()).hexdigest()[:12] if pod_css.is_file() else "0"
     templates.env.globals.update(kind_name=kind_name, images=decode is not None, sounds=sound is not None,
+                                 visual_version=static_version, debris_type=exhibits.debris_type,
                                  asset=lambda path: f"/archive-static/{path}?v={static_version}",
                                  pod_css=f"/static/css/automata.css?v={pod_version}",
                                  img=lambda size, path: f"/media/image/{size}/{path}?v={VERSION}",
@@ -115,6 +120,14 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                                  mdl=lambda asset: f"/media/model/{asset}.glb?v={VERSION}",
                                  mtn=lambda asset, clip: f"/media/motion/{asset}/{clip}.json?v={VERSION}",
                                  has_model=lambda asset: model is not None and models.has(asset))
+
+    def idle_motion(subject):
+        if motion is None or not motions.ready(subject):
+            return ""
+        return next((m["clip"] for m in archive.motions(subject) if "idle" in m["clip"] and
+                     m["clip"].endswith("_lp")), "")
+
+    templates.env.globals["idle_motion"] = idle_motion
 
     app = FastAPI(title="Archive", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -137,13 +150,78 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
+    @lru_cache(maxsize=1)
+    def image_index(version):
+        return exhibits.images(archive)
+
+    def catalogue_stamp():
+        path = getattr(app.state, "summon_list", None)
+        if path:
+            try:
+                return path.stat().st_mtime_ns
+            except OSError:
+                pass
+        return None
+
+    @lru_cache(maxsize=1)
+    def summons(version, stamp):
+        stored = archive.schedule("summons")
+        return with_additional_summons(archive, stored, app.state.summon_list) if stamp is not None else stored
+
+    @lru_cache(maxsize=7)
+    def collection(version, section, label, stamp):
+        extra = summons(version, stamp) if section == "schedule" else None
+        return exhibits.collection(archive, section, label, image_index(version), viewable_assets, extra)
+
+    @lru_cache(maxsize=1)
+    def cast(version):
+        return portfolios.cast(archive, image_index(version))
+
     def page(request: Request, name: str, active: str, **values):
-        values.update(request=request, active=active, theme=request.cookies.get("lunar_theme", ""), sections=sections())
+        from bunker_ui import enabled
+        visual = enabled(request)
+        menu = sections()
+        view = name.removesuffix(".html")
+        values.update(request=request, active=active, theme=request.cookies.get("lunar_theme", ""),
+                      sections=menu, visual=visual, view=view)
+        if visual and view in ("character", "costume", "characters") and values.get("tab", "playable") == "playable":
+            people = cast(archive.localized_index_version())
+            if view == "characters":
+                values["characters"] = list(people.values())
+            else:
+                who = values.get("character") or values["costume"]["character"]
+                values.update(profile=people[who["id"]], character=who)
+        if visual and view == "viewer":
+            version = archive.localized_index_version()
+            person = cast(version).get(values.get("character_id")) if values.get("character_id") else None
+            values["backgrounds"] = portfolios.backgrounds(models.stages())
+            values["photos"] = portfolios.photographs(image_index(version), person and person["backdrop"]) if decode else []
+            values["idle"] = idle_motion(values["subject"])
+        if visual and view in ("home", "groups", active):
+            version = archive.localized_index_version()
+            if active == "home":
+                values["collections"] = [collection(version, k, title, catalogue_stamp() if k == "schedule" else None) for k, title, _ in menu[1:]]
+            else:
+                label = next(title for k, title, _ in menu if k == active)
+                current = collection(version, active, label, catalogue_stamp() if active == "schedule" else None)
+                current_tab = values.get("tab", "")
+                values["current_collection"] = current
+                values["directory"] = next((b["groups"] for b in current["buckets"] if b["tab"] == current_tab), [])
+
         return templates.TemplateResponse(request, name, values)
+
+    class IndexPending(Exception):
+        """Show progress at the requested Archive URL until the index is ready."""
 
     def need_index(request: Request):
         if not builder.ready():
-            raise HTTPException(status_code=307, headers={"Location": "/setup"})
+            raise IndexPending()
+
+    @app.exception_handler(IndexPending)
+    async def awaiting_index(request: Request, _exc):
+        # A link from Pod Programs can be the very first visit. Keep its path,
+        # filters and fragment in the browser, including across an index retry.
+        return progress_page(request)
 
     @app.get("/")
     def home(request: Request):
@@ -151,13 +229,45 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             return RedirectResponse("/setup")
         return page(request, "home.html", "home")
 
+    @app.get("/groups")
+    def groups(request: Request):
+        from bunker_ui import enabled
+        if not enabled(request):
+            return RedirectResponse("/")
+        need_index(request)
+        return page(request, "groups.html", "home")
+
+    @app.get("/collections/{section}")
+    def section_index(request: Request, section: str, written: bool = False):
+        from bunker_ui import enabled
+        name = next((label for key, label, _ in sections()[1:] if key == section), None)
+        if name is None:
+            raise HTTPException(404)
+        if not enabled(request):
+            return RedirectResponse("/" + section)
+        need_index(request)
+        version = archive.localized_index_version()
+        current = collection(version, section, name, catalogue_stamp() if section == "schedule" else None)
+        people = cast(version) if section == "characters" else None
+        rows = portfolios.plates(archive, current, image_index(version), people, written, available=viewable_assets)
+        return page(request, "collection.html", section, portfolio=current, rows=rows, written=written)
+
     @app.get("/setup")
     def setup(request: Request):
         if builder.ready():
             return RedirectResponse("/")
-        if not builder.state["running"] and not builder.state["error"]:
+        return progress_page(request)
+
+    def progress_page(request: Request):
+        if not builder.state["running"] and not builder.state["error"] and not builder.ready():
             builder.start()
-        return page(request, "setup.html", "home", state=builder.state)
+        # Setup runs before the image index exists. Serve only an installed bundle.
+        backdrop = "ui/photo_gallery/original/photo3021302.assetbundle"
+        if decode is None or not (revision / "assetbundle" / backdrop).is_file():
+            backdrop = ""
+        response = page(request, "setup.html", "home", state=builder.state, backdrop=backdrop)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.post("/setup/retry")
     def retry():
@@ -169,9 +279,46 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     def status():
         return JSONResponse({**builder.state, "ready": builder.ready()})
 
+    @lru_cache(maxsize=1)
+    def story_index(version):
+        current = collection(version, "story", t("archive.menu.story"), None)
+        return volumes.shelves(archive, current["pictures"], image_index(version))
+
+    def script_page(request, href, scenes=None, scene=None):
+        from bunker_ui import enabled
+        if not enabled(request):
+            return None
+        story = story_index(archive.localized_index_version())
+        chapter = story["paths"].get(href)
+        if not chapter:
+            return None
+        if scene:
+            return page(request, "volume.html", "story", chapter=chapter, scene=scene, back=href,
+                        prev=("/scene/" + str(scene["previous"])) if scene["previous"] else "",
+                        next=("/scene/" + str(scene["next"])) if scene["next"] else "",
+                        at=scene["position"], count=scene["count"])
+        return page(request, "volume.html", "story", chapter=chapter,
+                    scenes=volumes.chapter_scenes(story, scenes), back=chapter["back"],
+                    prev=chapter["prev"], next=chapter["next"], at=chapter["at"], count=chapter["count"])
+
+    @app.get("/library/{number}/{volume}/{entry}")
+    def written_story(request: Request, number: int, volume: int, entry: int):
+        from bunker_ui import enabled
+        if not enabled(request):
+            return RedirectResponse("/story?tab=recollections")
+        need_index(request)
+        data = volumes.entry(story_index(archive.localized_index_version()), number, volume, entry)
+        if not data:
+            raise HTTPException(404)
+        return page(request, "volume.html", "story", back=data["chapter"]["back"], **data)
+
     @app.get("/story")
     def story(request: Request, tab: str = "main"):
         need_index(request)
+        from bunker_ui import enabled
+        if enabled(request):
+            listing = volumes.listing(story_index(archive.localized_index_version()), tab, request.query_params.get("group"))
+            return page(request, "shelf.html", "story", tab=tab, **listing)
         values = {"tab": tab}
         if tab == "main":
             values["seasons"] = archive.main_chapters()
@@ -185,18 +332,24 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     @app.get("/story/main/{season}/{chapter}")
     def chapter(request: Request, season: int, chapter: int):
         need_index(request)
+        scenes = archive.scenes(area="main", season=season, chapter=chapter)
+        if result := script_page(request, f"/story/main/{season}/{chapter}", scenes=scenes):
+            return result
         number, title = archive.chapter_label(season, chapter)
         return page(request, "scenes.html", "story", heading=number, title=title, crumb=archive.season_title(season),
-                    scenes=archive.scenes(area="main", season=season, chapter=chapter))
+                    scenes=scenes)
 
     @app.get("/story/{kind}/{grp}")
     def group(request: Request, kind: str, grp: str):
         need_index(request)
         if kind not in KINDS:
             raise HTTPException(404)
+        scenes = archive.scenes(kind=kind, grp=grp)
+        if result := script_page(request, f"/story/{kind}/{grp}", scenes=scenes):
+            return result
         name = archive.group_title(kind, grp)
         return page(request, "scenes.html", "story", heading=name or t("archive.story.kind_code", kind=kind_name(kind), code=grp.upper()),
-                    title=kind_name(kind) if name else "", crumb=kind_name(kind), scenes=archive.scenes(kind=kind, grp=grp))
+                    title=kind_name(kind) if name else "", crumb=kind_name(kind), scenes=scenes)
 
     @app.get("/scene/{scene_id}")
     def scene(request: Request, scene_id: int):
@@ -210,20 +363,55 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         else:
             back = f"/story/{found['kind']}/{found['grp']}"
             place = archive.group_title(found["kind"], found["grp"]) or kind_name(found["kind"])
+        if result := script_page(request, back, scene=found):
+            return result
         return page(request, "reader.html", "story", scene=found, back=back, place=place)
 
     @lru_cache(maxsize=1)
     def weapon_listing(template, model_label, weapons):
         return template.render(weapons=weapons, model_label=model_label)
 
+    @lru_cache(maxsize=1)
+    def exchanges(version, stamp):
+        return catalogue.exchanges(archive, summons(version, stamp))
+
     @app.get("/records")
     def records(request: Request, tab: str = "weapons", q: str = ""):
         need_index(request)
+        from bunker_ui import enabled
+        visual = enabled(request)
+        if visual and tab not in ("weapons", "archives", "reports", "memoirs", "debris"):
+            raise HTTPException(404)
         values = {"tab": tab, "q": q}
+        rows = []
         if tab == "weapons":
+            if visual:
+                q = request.query_params.get("entry") or q
             # Recheck live assets, then reuse the listing while its displayed values match.
             rows = archive.weapons(available_models=viewable_assets, formatted=True)
-            weapons = tuple((w["asset"], w["name"], w["story_count"], tuple(w["stories"]), w["art"], w["has_model"])
+            # Some Global entries have a name, model and illustration but no
+            # story. Show their real media on direct links without adding a
+            # fictitious story to the catalogue or its total.
+            if re.fullmatch(r"wp[0-9]{6}", q) and not any(w["asset"] == q for w in rows):
+                name = archive.weapon_name(q)
+                art = archive.weapon_art(q)
+                viewable = model is not None and models.has(q)
+                if name and (art or viewable):
+                    rows = [*rows, dict(id=q, asset=q, name=name, story_count=t("archive.records.no_story"),
+                                       stories=[], art=art, has_model=viewable)]
+        if visual:
+            version = archive.localized_index_version()
+            section = collection(version, "records", t("archive.menu.records"), None)
+            entries = catalogue.records(archive, tab, image_index(version), rows)
+            data = catalogue.record_view(section, tab, entries, request.query_params)
+            if "item" in data:
+                if tab == "weapons":
+                    refs = exchanges(version, catalogue_stamp()).get(data["item"]["key"], [])
+                    data["references"] = [(href, resolve(label)) for href, label in refs]
+                return page(request, "record.html", "records", tab=tab, **data)
+            return page(request, "catalogue.html", "records", tab=tab, **data)
+        if tab == "weapons":
+            weapons = tuple((w["asset"], w["name"], w["story_count"], tuple(w["stories"]), w["art"], w["has_model"], w["id"])
                             for w in rows)
             values.update(weapon_count=len(rows), entries=weapon_listing(
                 templates.get_template("_record_weapons.html"), t("archive.characters.view_3d"), weapons))
@@ -242,6 +430,11 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         need_index(request)
         groups = archive.movies()
         current = next((m for g in groups for m in g["items"] if m["file"] == play), None)
+        from bunker_ui import enabled
+        if enabled(request):
+            section = collection(archive.localized_index_version(), "movies", t("archive.menu.movies"), None)
+            data = cinema.reels(archive, section, groups, current, request.query_params)
+            return page(request, "cinema.html" if current else "catalogue.html", "movies", tab="", **data)
         return page(request, "movies.html", "movies", groups=groups, current=current)
 
     @app.get("/media/movie/{name}")
@@ -265,7 +458,8 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         if tab == "playable":
             values["characters"] = archive.characters()
         elif tab == "companions":
-            values["companions"] = archive.companions(cards_only=True)
+            from bunker_ui import enabled
+            values["companions"] = archive.companions(cards_only=not enabled(request))
         elif tab in Archive.MODEL_TABS:
             # The models the viewer can show, by section; the families nobody names last.
             families = archive.model_families(tab, available=viewable_assets)
@@ -274,6 +468,23 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         else:
             raise HTTPException(404)
         return page(request, "characters.html", "characters", **values)
+
+    @app.get("/models/{tab}/{family}")
+    def model_family(request: Request, tab: str, family: str):
+        from bunker_ui import enabled
+        if tab not in Archive.MODEL_TABS:
+            raise HTTPException(404)
+        if not enabled(request):
+            return RedirectResponse("/characters?tab=" + tab)
+        need_index(request)
+        groups = [f for f in archive.model_families(tab, available=viewable_assets) if f["models"]]
+        for i, entry in enumerate(groups):
+            if entry["family"] == family:
+                return page(request, "family.html", "characters", tab=tab, family=entry, position=i+1,
+                            count=len(groups), section=Archive.model_section(entry["section"]),
+                            label=dict(character_tabs())[tab], previous=groups[i-1]["family"] if i else None,
+                            following=groups[i+1]["family"] if i+1 < len(groups) else None)
+        raise HTTPException(404)
 
     @app.get("/companion/{asset}")
     def companion(request: Request, asset: str):
@@ -286,7 +497,8 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     @app.get("/characters/{character_id}")
     def character(request: Request, character_id: int):
         need_index(request)
-        found = archive.character(character_id, full_art=False)
+        from bunker_ui import enabled
+        found = archive.character(character_id, full_art=enabled(request))
         if not found:
             raise HTTPException(404)
         return page(request, "character.html", "characters", character=found)
@@ -294,7 +506,8 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     @app.get("/costume/{asset}")
     def costume(request: Request, asset: str):
         need_index(request)
-        found = archive.costume(asset, sibling_art=False)
+        from bunker_ui import enabled
+        found = archive.costume(asset, sibling_art=enabled(request))
         if not found:
             raise HTTPException(404)
         return page(request, "costume.html", "characters", costume=found)
@@ -305,11 +518,15 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         if model is None or not models.has(asset):
             raise HTTPException(404)
         if asset.startswith("wp"):
-            name = archive.weapon_name(asset)
+            from bunker_ui import enabled
+            key = asset
+            if enabled(request) and request.query_params.get("entry") == "replace." + asset:
+                key = "replace." + asset
+            name = archive.weapon_name(key)
             if not name:
                 raise HTTPException(404)
             return page(request, "viewer.html", "records", subject=asset, heading=name, siblings=[],
-                        crumbs=[("/records?tab=weapons", t("archive.records.weapons")), (f"/records?tab=weapons&q={asset}", name)], motions=[])
+                        crumbs=[("/records?tab=weapons", t("archive.records.weapons")), (f"/records?tab=weapons&q={key}", name)], motions=[])
         def own_motions():
             return archive.motions(asset) if motion is not None and motions.ready(asset) else []
 
@@ -325,9 +542,12 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             if not found:
                 raise HTTPException(404)
             family, tab = found["family"], found["tab"]
+            from bunker_ui import enabled
+            parent = (f"/models/{tab}/{family['family']}" if enabled(request)
+                      else f"/characters?tab={tab}#{family['family']}")
             return page(request, "viewer.html", "characters", subject=asset, heading=found["model"]["label"],
                         crumbs=[(f"/characters?tab={tab}", t("archive.characters.enemies") if tab == "enemies" else t("archive.characters.cast")),
-                                (f"/characters?tab={tab}#{family['family']}", family["name"])],
+                                (parent, family["name"])],
                         siblings=[(m["asset"], m["label"]) for m in family["models"]], motions=own_motions(),
                         sibling_title=t("archive.characters.look"))
         found = archive.costume(asset, sibling_art=False)
@@ -336,14 +556,22 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         character = found["character"]
         available = viewable_assets(c["asset"] for c in character["costumes"])
         return page(request, "viewer.html", "characters", subject=asset, heading=found["name"],
+                    character_id=character["id"],
                     crumbs=[("/characters", t("archive.menu.characters")), (f"/characters/{character['id']}", character["name"])],
                     siblings=[(c["asset"], c["name"]) for c in character["costumes"] if c["asset"] in available],
                     motions=archive.motions(asset) if motion is not None else [])
 
     @app.get("/media/model/{asset}.glb")
     def model_file(asset: str):
+        return geometry(models.glb, asset)
+
+    @app.get("/media/environment/{asset}.glb")
+    def environment_file(asset: str):
+        return geometry(models.environment, asset)
+
+    def geometry(convert, asset):
         try:
-            glb = models.glb(asset)
+            glb = convert(asset)
         except FileNotFoundError:
             raise HTTPException(404)
         except ValueError as exc:
@@ -360,11 +588,28 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             raise HTTPException(422, str(exc))
         return FileResponse(data, media_type="application/json", headers=CACHED)
 
+    @lru_cache(maxsize=1)
+    def image_subjects(version):
+        return catalogue.subjects(archive, story_index(version))
+
+    def gallery_page(request, tab, group="", entries=None):
+        version = archive.localized_index_version()
+        section = collection(version, "gallery", t("archive.menu.gallery"), None)
+        shelf = next(s for s in section["buckets"] if s["tab"] == tab)
+        label = archive.group_label(tab, group) if group else shelf["label"]
+        data = catalogue.album(section, tab, entries or shelf["groups"], label, group, request.query_params)
+        if data["story"] and data["story"] not in story_index(version)["paths"]:
+            data["story"] = ""
+        return page(request, "catalogue.html", "gallery", tab=tab, **data)
+
     @app.get("/gallery")
     def gallery(request: Request, tab: str = "stills"):
         need_index(request)
         if tab not in Archive.GALLERY_TABS:
             raise HTTPException(404)
+        from bunker_ui import enabled
+        if enabled(request):
+            return gallery_page(request, tab)
         return page(request, "gallery.html", "gallery", tab=tab, tabs=archive.gallery_tabs(), groups=archive.gallery(tab))
 
     @app.get("/gallery/{category}/{grp}")
@@ -373,6 +618,9 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         found = archive.gallery_images(category, grp)
         if not found:
             raise HTTPException(404)
+        from bunker_ui import enabled
+        if enabled(request) and category in Archive.GALLERY_TABS:
+            return gallery_page(request, category, grp, found)
         return page(request, "gallery_group.html", "gallery", category=category, tabs=archive.gallery_tabs(),
                     label=archive.group_label(category, grp), groups=found)
 
@@ -382,6 +630,11 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         found = archive.image(path)
         if not found:
             raise HTTPException(404)
+        from bunker_ui import enabled
+        if enabled(request):
+            version = archive.localized_index_version()
+            data = catalogue.picture(found, story_index(version), image_subjects(version))
+            return page(request, "photo.html", "gallery", **data)
         return page(request, "image.html", "gallery", image=found, tabs=archive.gallery_tabs())
 
     @app.get("/media/image/{size}/{path:path}")
@@ -401,24 +654,65 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         # Track buttons and locations depend only on the current index and language.
         return templates.get_template("_music_tracks.html").render(groups=archive.music())
 
+    @lru_cache(maxsize=1)
+    def soundtrack_index(version):
+        return soundtrack.tracks(archive, story_index(version), image_index(version))
+
+    @lru_cache(maxsize=192)
+    def peak_data(version, path):
+        return soundtrack.waveform(waves.wav(path))
+
+    @app.get("/media/waveform/{track}/{part}")
+    def waveform(track: str, part: str):
+        if not builder.ready():
+            raise HTTPException(404)
+        version = archive.localized_index_version()
+        path = soundtrack_index(version)[1].get((track, part))
+        if sound is None or not path:
+            raise HTTPException(404)
+        try:
+            return JSONResponse(peak_data(version, path), headers=CACHED)
+        except (ValueError, OSError, EOFError, soundtrack.wave.Error):
+            raise HTTPException(422)
+
     @app.get("/music")
     def music(request: Request):
         need_index(request)
+        from bunker_ui import enabled
+        if enabled(request):
+            groups, _ = soundtrack_index(archive.localized_index_version())
+            return page(request, "soundtrack.html", "music", **soundtrack.listing(groups, request.query_params))
         return page(request, "music.html", "music", tracks=music_tracks(archive.localized_index_version()))
 
     @app.get("/media/audio/{path:path}")
-    def audio_file(path: str):
+    def audio_file(path: str, pcm: bool = False):
         try:
-            ogg = sounds.ogg(path)
+            audio = waves.wav(path) if pcm else sounds.ogg(path)
         except FileNotFoundError:
             raise HTTPException(404)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
-        return FileResponse(ogg, media_type="audio/ogg", headers=CACHED)
+        return FileResponse(audio, media_type="audio/wav" if pcm else "audio/ogg", headers=CACHED)
+
+    @lru_cache(maxsize=1)
+    def stock(version):
+        return almanac.Stock(archive)
 
     @lru_cache(maxsize=len(SCHEDULE_TABS))
-    def schedule_entries(tab, version):
-        groups = archive.schedule(tab).listing(tab)
+    def programme(tab, version, stamp):
+        source = summons(version, stamp) if tab == "summons" else archive.schedule(tab)
+        groups = source.listing(tab)
+        if tab == "timeline":
+            tabs = {name: programme(name, version, stamp)["rows"]
+                    for name in ("summons", "events", "shops", "other")}
+            cards = almanac.timeline(groups, tabs)
+        else:
+            cards = almanac.cards(groups, tab, stock(version))
+        return almanac.shelf(tab, cards, groups)
+
+    @lru_cache(maxsize=len(SCHEDULE_TABS))
+    def schedule_entries(tab, version, stamp):
+        groups = (summons(version, stamp) if tab == "summons" else archive.schedule(tab)).listing(tab)
         return templates.get_template("_schedule_entries.html").render(tab=tab, groups=groups)
 
     @app.get("/schedule")
@@ -426,8 +720,13 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         need_index(request)
         if tab not in dict(SCHEDULE_TABS):
             raise HTTPException(404)
+        from bunker_ui import enabled
+        version = archive.localized_index_version()
+        if enabled(request):
+            return page(request, "programme.html", "schedule", tabs=resolve(SCHEDULE_TABS),
+                        original=original, **programme(tab, version, catalogue_stamp()))
         return page(request, "schedule.html", "schedule", tab=tab, tabs=resolve(SCHEDULE_TABS),
-                    entries=schedule_entries(tab, archive.localized_index_version()), original=original)
+                    entries=schedule_entries(tab, version, None), original=original)
 
     @app.get("/schedule/{kind}/{ident}")
     def schedule_entry(request: Request, kind: str, ident: int):
@@ -436,15 +735,62 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
         if kind not in tabs:
             raise HTTPException(404)
         tab = tabs[kind]
-        found = archive.schedule(tab).find(tab, ident)
+        stored = summons(archive.localized_index_version(), catalogue_stamp()) if tab == "summons" else archive.schedule(tab)
+        found = stored.find(tab, ident)
         if not found:
             # Pod Programs' timeline links by id; one the Archive doesn't list opens its tab.
             return RedirectResponse(f"/schedule?tab={tabs[kind]}")
+        from bunker_ui import enabled
+        if enabled(request):
+            version = archive.localized_index_version()
+            stamp = catalogue_stamp()
+            rows = programme(tab, version, stamp)["rows"]
+            if request.query_params.get("art") == "1":
+                if tab == "shops" and request.query_params.get("offer"):
+                    offers = [sale for sale in stock(version).lineup(found)["items"] if sale.get("promo")]
+                    at = next((i for i in range(len(offers)) if str(i+1) == request.query_params["offer"]), None)
+                    if at is None:
+                        raise HTTPException(404)
+                    link = f"/schedule/shop/{ident}"
+                    image = dict(path=offers[at]["promo"], label=found["name"], heading=offers[at]["name"],
+                                 position=at+1, count=len(offers), nearby=[])
+                    return page(request, "photo.html", "schedule", tab=tab, image=image, back=link, related="",
+                                prev=f"{link}?art=1&offer={at}" if at else "",
+                                next=f"{link}?art=1&offer={at+2}" if at+1 < len(offers) else "")
+                gallery = [row for row in rows if row["art"]]
+                key = f"{kind}-{ident}"
+                index_in_gallery = next((i for i, row in enumerate(gallery) if row["key"] == key), None)
+                if index_in_gallery is not None:
+                    i = index_in_gallery
+                    selected = gallery[i]
+                    image = dict(path=found.get("hero") or selected["art"], label=dict(resolve(SCHEDULE_TABS))[tab],
+                                 heading=selected["title"], position=i+1, count=len(gallery), nearby=[])
+                    return page(request, "photo.html", "schedule", tab=tab, image=image, back=selected["href"],
+                                prev=gallery[i-1]["href"] + "?art=1" if i else "",
+                                next=gallery[i+1]["href"] + "?art=1" if i+1 < len(gallery) else "", related="")
+            detail = almanac.entry(stock(version), archive, found, rows, tab,
+                                    story_index(version) if tab == "events" else None, summons(version, stamp))
+            return page(request, "occasion.html", "schedule", tabs=dict(resolve(SCHEDULE_TABS)), **detail)
         return page(request, f"schedule_{kind}.html", "schedule", item=found, tabs=dict(resolve(SCHEDULE_TABS)), tab=tabs[kind])
+
+    @lru_cache(maxsize=1)
+    def search_catalog(version, stamp):
+        groups = {k: collection(version, k, label, stamp if k == "schedule" else None)
+                  for k, label, _ in sections()[1:]}
+        return discovery.index(archive, groups, image_index(version), story_index(version),
+                               soundtrack_index(version)[0], lambda tab: programme(tab, version, stamp)["rows"])
 
     @app.get("/search")
     def search(request: Request, q: str = ""):
         need_index(request)
+        from bunker_ui import enabled
+        if enabled(request):
+            q = q.strip()
+            version = archive.localized_index_version()
+            catalog = search_catalog(version, catalogue_stamp()) if q else ([], {})
+            results = discovery.search(archive, q, story_index(version) if q else {}, catalog,
+                                       sections()[1:], request.query_params)
+            return page(request, "search.html", "home", q=q, **results)
         return page(request, "search.html", "home", q=q, results=archive.search(q))
 
     return app

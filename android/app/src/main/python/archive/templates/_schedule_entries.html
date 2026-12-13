@@ -19,7 +19,11 @@
         <span class="art promo">{% if images and s.art %}<img src="{{ img("thumb", s.art) }}" alt="" loading="lazy">{% endif %}</span>
         {% if tab == "summons" %}
         <strong>{{ s.title }}</strong>
+        {% if s.get("additional") %}
+        <span class="note">{{ s.opening or t("archive.schedule.no_date") }}{% if s.paid %} · {{ t("archive.schedule.paid_gems") }}{% endif %}</span>
+        {% else %}
         <span class="note">{% for r in s.runs if r.ran or not s.ran %}{{ r.label }}{% if not loop.last %} · {% endif %}{% endfor %}{% if s.exchange %} · {{ t("archive.schedule.exchange_dates") }}{% endif %}{% if (not s.runs or not s.runs[0].ran) and not s.english %} · {{ t("archive.schedule.no_english_art") }}{% endif %}</span>
+        {% endif %}
         {% else %}
         <strong>{{ s.kind }}{% if s.name %}: {{ s.name }}{% endif %}</strong>
         <span class="note">{{ s.when.label }}{% if not s.name %} · {{ s.target }}{% endif %}{% if s.also %} · {{ t("archive.schedule.dated_elsewhere") }}{% elif not s.when.ran and not s.art %} · {{ t("archive.schedule.no_english_art") }}{% endif %}</span>

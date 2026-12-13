@@ -1415,16 +1415,17 @@ def _build_entries(table, names):
     shop_names = names("shops")
     for row in table("Shop"):
         if row["ShopGroupType"] == 4:
-            found.append(Entry("shop", shop_names.get(row["ShopId"]), row["StartDatetime"], row["EndDatetime"]))
+            found.append(Entry("shop", shop_names.get(row["ShopId"]), row["StartDatetime"], row["EndDatetime"],
+                               f"/schedule/shop/{row['ShopId']}"))
     for row in table("PvpSeason"):
         if not row.get("IsInvalid"):
-            found.append(Entry("arena", t("pods.calendar.arena_season", n=f"{row['PvpSeasonId'] % 1000:03d}"), row["SeasonStartDatetime"], row["SeasonEndDatetime"]))
+            found.append(Entry("arena", t("pods.calendar.arena_season", n=f"{row['PvpSeasonId'] % 1000:03d}"), row["SeasonStartDatetime"], row["SeasonEndDatetime"], "/schedule?tab=other&group=arena"))
     for index, row in enumerate(sorted(table("MissionPass"), key=lambda r: r["StartDatetime"]), 1):
-        found.append(Entry("pass", t("pods.calendar.mission_pass", n=index), row["StartDatetime"], row["EndDatetime"]))
+        found.append(Entry("pass", t("pods.calendar.mission_pass", n=index), row["StartDatetime"], row["EndDatetime"], "/schedule?tab=other&group=pass"))
     for row in table("BigHuntSchedule"):
-        found.append(Entry("hunt", t("pods.calendar.subjugation", n=row["BigHuntScheduleId"]), row["ChallengeStartDatetime"], row["ChallengeEndDatetime"]))
+        found.append(Entry("hunt", t("pods.calendar.subjugation", n=row["BigHuntScheduleId"]), row["ChallengeStartDatetime"], row["ChallengeEndDatetime"], "/schedule?tab=other&group=hunt"))
     for row in table("EnhanceCampaign") + table("QuestCampaign"):
-        found.append(Entry("campaign", "", row["StartDatetime"], row["EndDatetime"]))
+        found.append(Entry("campaign", "", row["StartDatetime"], row["EndDatetime"], "/schedule?tab=other&group=campaigns"))
     for row in table("ConsumableItemTerm"):
         found.append(Entry("expiry", "", row["StartDatetime"], row["EndDatetime"]))
     # Content that never ends after release is part of the game, not the calendar.
@@ -1511,7 +1512,7 @@ def kind_names():
 TIMELINE_BEFORE, TIMELINE_AFTER, ENDING_SOON = 7 * DAY, 92 * DAY, 7 * DAY
 
 
-def timeline(state, items, now):
+def timeline(state, items, now, available=None):
     """Rows of the summons, events, shops and Arena seasons in the window, and those ending soon."""
     from urllib.parse import quote
     start, end = now - TIMELINE_BEFORE, min(now + TIMELINE_AFTER, loop_end(state))
@@ -1522,7 +1523,7 @@ def timeline(state, items, now):
         # Ends after the loop are the game data's placeholders for content that stays: no end.
         return {"kind": e.kind, "name": e.name or labels[e.kind][1], "start": e.start - shift,
                 "end": e.end - shift if e.end <= loop_end(state) else None, "ref": e.ref,
-                "art": "/patcher/calendar/art?path=" + quote(e.art, safe="/") if e.art else ""}
+                "art": "/patcher/calendar/art?path=" + quote(e.art, safe="/") if e.art and (available is None or available(e.art)) else ""}
     shown = sorted((e for e in items if e.kind in labels and e.start < end and e.end > start), key=lambda e: (e.start, e.end))
     soon = sorted((e for e in shown if e.start <= now < e.end <= now + ENDING_SOON), key=lambda e: e.end)
     return {"now": now - shift, "from": start - shift, "to": end - shift, "soon": [item(e) for e in soon],
@@ -1620,6 +1621,28 @@ def redirect(path="/patcher", **kwargs):
     return RedirectResponse(path + ("?" + urlencode(kwargs) if kwargs else ""), status_code=303)
 
 
+def available_banners():
+    """Do not request art for historical runs whose images are absent from this edition."""
+    from android_archive import revision_root
+    from archive.regions import art_variants
+    root = revision_root(config.ASSETS_DIR.parent) / "assetbundle"
+
+    @lru_cache(maxsize=256)
+    def available(path):
+        return any((root / name).is_file() for name in art_variants(*banner_paths(path)))
+    return available
+
+
+def banner_paths(path):
+    import re
+    event = re.fullmatch(r"ui/quest/en/banner/event_banner_(\d{1,8})\.assetbundle", path)
+    if event:
+        return path, f"ui/quest/en/list_banner/event_list_banner_{int(event[1])}.assetbundle"
+    if path.startswith("ui/gacha/en/") and path.endswith("/mom_banner.assetbundle"):
+        return path, path.removesuffix("mom_banner.assetbundle") + "banner.assetbundle"
+    return (path,)
+
+
 def context(state):
     now = game_now(state)
     items = entries()
@@ -1627,7 +1650,7 @@ def context(state):
     return {"state": state, "loop": state["loop"], "week": week_of(state, now), "weeks": LOOP_WEEKS,
             "progress": round(100 * (now - state["loopStart"]) / (LOOP_WEEKS * WEEK), 1),
             "today": day_label(shown), "originalDates": bool(state.get("originalDates")), "original": day_label(original(state, now)), "ends": day_label(loop_end(state)),
-            "speed": str(state.get("speed", 1)), "speeds": SPEEDS, "now": now, "timeline": dict(timeline(state, items, now), hidden=timeline_hidden())}
+            "speed": str(state.get("speed", 1)), "speeds": SPEEDS, "now": now, "timeline": dict(timeline(state, items, now, available_banners()), hidden=timeline_hidden())}
 
 
 @router.post("/patcher/calendar/on")
@@ -1674,10 +1697,15 @@ def art_file(path):
     if key not in _art:
         _art.clear()
         _art[key] = Textures(revision_root(config.ASSETS_DIR.parent) / "assetbundle", config.DATA_DIR / "art", runtime.TEXTURE)
-    try:
-        return _art[key].png(path, "thumb")
-    except ValueError as exc:
-        raise FileNotFoundError(path) from exc
+    from archive.regions import art_variants
+    for candidate in art_variants(*banner_paths(path)):
+        try:
+            return _art[key].png(candidate, "thumb")
+        except FileNotFoundError:
+            continue
+        except ValueError as exc:
+            raise FileNotFoundError(path) from exc
+    raise FileNotFoundError(path)
 
 
 @router.get("/patcher/calendar/art")
@@ -1765,8 +1793,9 @@ def calendar_next(request: Request, by: str = "update"):
         return {"names": [e[1] for e in found if e[1]], "more": sum(1 for e in found if not e[1])}
     opens = listed((e, e[2]) for e in items)
     closes = listed((e, e[3]) for e in items)
+    from bunker_content import preview_page
     return templates.TemplateResponse(request, "calendar_next.html", {"active": "patcher", "title": title, "target": target,
-        "view": view, "opens": opens, "closes": closes})
+        "view": view, "opens": opens, "closes": closes, **preview_page(request, state, items, now, view)})
 
 
 @lru_cache(maxsize=1024)
@@ -1789,6 +1818,7 @@ def calendar_jump_view(request: Request, at: int = 0):
     revision = bunker_text.revision()
     choices = Markup("").join(_choice_html(template, item, index >= 5, item.at == target, revision)
                               for index, item in enumerate(upcoming))
+    from bunker_content import preview_page
     return templates.TemplateResponse(request, "calendar_jump.html", {"active": "patcher", "now": now, "week": week,
         "today": day_label(now), "weeks": LOOP_WEEKS, "updates": upcoming, "choices": choices, "target": target, "view": view,
-        "loopStart": state["loopStart"], "weekMillis": WEEK})
+        "loopStart": state["loopStart"], "weekMillis": WEEK, **preview_page(request, state, items, now, view)})

@@ -154,7 +154,8 @@ def view(request: Request, message: str = "", error: str = ""):
     s = read_settings()
     return templates.TemplateResponse(request, "gacha.html", {"active": "gacha", "settings": s, "presets": PRESETS,
         "two_star": round(100 - s["fourStarPercent"] - s["threeStarPercent"], 3), "message": message, "error": error,
-        "roulette": list(zip(ROULETTE_GEMS, read_roulette()))})
+        "roulette": list(zip(ROULETTE_GEMS, read_roulette())), "roulette_defaults": ROULETTE_DEFAULTS,
+        "preset_values": {key: {**DEFAULTS, **values} for key, _, values in PRESETS}})
 
 
 @router.post("/gacha/roulette")

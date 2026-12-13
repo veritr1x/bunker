@@ -2,13 +2,35 @@
 {% block content %}
 <h1>{{ t("archive.menu.characters") }}</h1>
 <nav class="seg" aria-label="{{ t("archive.characters.type_label") }}">
-  {% for key, label in tabs %}<a href="/characters?tab={{ key }}"{% if tab == key %} class="on"{% endif %}>{{ label }}</a>{% endfor %}
+  {% for key, label in tabs %}<a href="/characters?tab={{ key }}"{% if tab == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
-{% if tab == "playable" %}
+{% if visual|default(false) and ((tab == "playable" and not characters) or
+    (tab == "companions" and not companions) or
+    (tab in ("cast", "enemies") and not groups|selectattr("families")|list)) %}
+  {% set models = tab in ("cast", "enemies") %}
+  <section class="af-empty">
+    <span data-icon="{{ 'cube' if models else 'user' }}"></span>
+    <h2>{{ dict(tabs)[tab] }}</h2>
+    <p>{{ t("archive.visual.no_models") if models else t("archive.menu.nothing_here") }}</p>
+    <a class="af-up" data-icon="back" href="/collections/characters">{{ t("archive.visual.menu") }}</a>
+  </section>
+{% elif tab == "playable" %}
 <div class="cards">
   {% for c in characters %}
-  <a class="card" href="/characters/{{ c.id }}">
+  <a class="card" href="/characters/{{ c.id }}"{% if visual|default(false) %} data-section="{{ current_collection.tags.get(c.id|string, '') }}"{% endif %}>
+    {% if visual|default(false) %}
+    <span class="art af-thumb">
+      {% if images %}
+      {% if c.backdrop %}<img class="af-scene" src="{{ img('thumb', c.backdrop) }}" loading="lazy" alt="">{% endif %}
+      {% if c.full %}<img class="af-person" src="{{ img('thumb', c.full) }}"
+        {% if c.icon and c.full != c.icon %}data-alternate="{{ img('thumb', c.icon) }}"{% endif %} alt="" loading="lazy">{% endif %}
+      {% endif %}
+      <span class="af-unavailable" data-icon="photo" role="img" aria-label="{{ t('archive.visual.no_art') }}"{% if images and c.full %} hidden{% endif %}></span>
+      <small>{{ "%02d"|format(c.position) }}</small>
+    </span>
+    {% else %}
     <span class="art portrait">{% if images %}<img src="{{ img("thumb", c.icon) }}" alt="" loading="lazy">{% endif %}</span>
+    {% endif %}
     <strong>{{ c.name }}</strong>
     <span class="note">{{ t_count("archive.characters.costume_count", c.costumes) }}</span>
   </a>
@@ -17,12 +39,43 @@
 {% elif tab == "companions" %}
 <div class="cards">
   {% for c in companions %}
-  <a class="card" href="/companion/{{ c.asset }}">
-    <span class="art square">{% if images and c.card %}<img src="{{ img("thumb", c.card) }}" alt="" loading="lazy">{% endif %}</span>
+  <a class="card" href="/companion/{{ c.asset }}"{% if visual|default(false) %} data-section="{{ c.asset[:5] }}"{% endif %}>
+    <span class="art square">
+      {% if visual|default(false) %}
+        {% set art = c.card or c.full %}
+        {% if images and art %}<img src="{{ img('thumb', art) }}" alt="" loading="lazy"
+          {% if c.full and art != c.full %}data-alternate="{{ img('thumb', c.full) }}"{% endif %}>{% endif %}
+        <span class="af-unavailable" data-icon="photo" role="img" aria-label="{{ t('archive.visual.no_art') }}"{% if images and art %} hidden{% endif %}></span>
+      {% elif images and c.card %}<img src="{{ img('thumb', c.card) }}" alt="" loading="lazy">{% endif %}
+    </span>
     <strong>{{ c.name }}</strong>
   </a>
   {% endfor %}
 </div>
+{% elif visual|default(false) %}
+  <div class="af-columns af-families">
+    <section class="af-portrait">
+      <div class="af-orbit" aria-hidden="true"></div>
+      <span class="af-mini" aria-hidden="true"></span>
+      <div class="af-caption"><small></small><h2></h2></div>
+    </section>
+    <div class="af-list">
+    {% for g in groups if g.families %}
+      <h2 class="bracket-header">{{ g.name }}</h2>
+      <div class="af-models">
+      {% for f in g.families %}
+        <a href="/models/{{ tab }}/{{ f.family }}" id="{{ f.family }}" data-section="{{ f.family }}"
+           data-group="{{ g.name }}" data-name="{{ f.name }}" {% set idle = idle_motion(f.models[0].asset) %}data-model="{{ mdl(f.models[0].asset) }}"{% if idle %} data-pose="{{ mtn(f.models[0].asset,idle) }}"{% endif %}>
+           <span>{{ f.name }}<small>{{ t_count("archive.characters.look_count", f.models|length) }}</small></span>
+           <span class="af-amount" data-count="{{ f.models|length }}"></span>
+           <span data-icon="next"></span>
+        </a>
+      {% endfor %}
+      </div>
+    {% endfor %}
+    </div>
+  </div>
+  {% include "_models.html" %}
 {% else %}
   {% for g in groups if g.families %}
   <h2 class="bracket-header">{{ g.name }}</h2>

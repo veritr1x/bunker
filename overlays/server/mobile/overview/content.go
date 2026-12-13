@@ -1,0 +1,170 @@
+package overview
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// The four lists the Content editor counts. Configuration entries are explicit
+// IDs or inclusive ranges. Omit the counter for an unknown configuration.
+func contentSets(tools string) ([]map[int]int, bool) {
+	f, err := os.Open(filepath.Join(tools, "patcher", "config.json"))
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	var config map[string]json.RawMessage
+	if json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&config) != nil {
+		return nil, false
+	}
+	var groups []map[int]int
+	for _, family := range []struct {
+		name string
+		sets int
+	}{
+		{"GACHA_PREM", 5}, {"EVENTS_REC", 5}, {"EVENTS_VAR", 4}, {"EVENTS_BONUS", 4},
+	} {
+		group := map[int]int{}
+		for i := 1; i <= family.sets; i++ {
+			var ids string
+			if json.Unmarshal(config[family.name+"_"+strconv.Itoa(i)], &ids) != nil {
+				return nil, false
+			}
+			if ids == "" {
+				continue
+			}
+			for _, item := range strings.Split(ids, ",") {
+				start, end, interval := strings.Cut(item, "-")
+				first, err := strconv.Atoi(strings.TrimSpace(start))
+				if err != nil || first < 1 || first >= 100000000 {
+					return nil, false
+				}
+				last := first
+				if interval {
+					last, err = strconv.Atoi(strings.TrimSpace(end))
+					if err != nil || last < first || last-first > 10000 || last >= 100000000 {
+						return nil, false
+					}
+				}
+				for id := first; id <= last; id++ {
+					if len(group) > 100000 || group[id] != 0 {
+						return nil, false
+					}
+					group[id] = i
+				}
+			}
+		}
+		groups = append(groups, group)
+	}
+	return groups, true
+}
+
+// Use the same supplementary summon IDs and rerun exclusions as
+// android_content.home_summons and extra_summons. Do not count an event
+// banner twice or treat every home banner as a selectable summon.
+func (c *catalog) supplement(data string, home map[int]int) map[int]string {
+	const extraKey = 100000000
+	var listed struct {
+		Homes   []int
+		Summons []struct {
+			ID, Follows int
+			Asset       string
+		}
+	}
+	f, err := os.Open(filepath.Join(data, "summon-list.json"))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if json.NewDecoder(io.LimitReader(f, 8<<20)).Decode(&listed) != nil || listed.Summons == nil {
+		return nil
+	}
+	available, base, arts := map[int]bool{}, map[int]bool{}, map[string]bool{}
+	for _, id := range listed.Homes {
+		available[id] = true
+	}
+	for _, s := range listed.Summons {
+		available[s.ID] = true
+	}
+	for _, b := range c.banners {
+		id, link := int(b.MomBannerId), int(b.DestinationDomainId)
+		if home[id] == 0 {
+			continue
+		}
+		if listed.Homes != nil && !available[link] {
+			delete(home, id)
+		}
+		base[link] = true
+		if b.BannerAssetName != "" {
+			arts[b.BannerAssetName] = true
+		}
+	}
+	extra := map[int]string{}
+	for _, s := range listed.Summons {
+		if s.ID < 1 || s.ID >= extraKey || base[s.ID] || arts[s.Asset] || s.Follows != 0 && !base[s.Follows] {
+			continue
+		}
+		key := extraKey + s.ID
+		home[key] = -1
+		extra[key] = s.Asset
+	}
+	return extra
+}
+
+func (p patch) selection() []choice {
+	if p.Label == "custom" && p.Choices != nil {
+		c := p.Choices
+		return []choice{c.Summons, c.Record, c.Variation, c.Bonus}
+	}
+	if p.mode() == "all" {
+		return make([]choice, 4)
+	}
+	// Legacy presets always opened the home summons unless a specific split
+	// was selected. Each event preset opens only its own family.
+	selected := []choice{{}, {Mode: "none"}, {Mode: "none"}, {Mode: "none"}}
+	prefix, part, _ := strings.Cut(strings.ReplaceAll(p.Label, " ", "_"), "_")
+	family, ok := map[string]int{"Rec": 1, "Record": 1, "Gacha": 0, "Var": 2, "Variation": 2, "Bonus": 3}[prefix]
+	if ok {
+		selected[family] = choice{}
+		if set, err := strconv.Atoi(part); err == nil {
+			selected[family] = choice{Mode: "split", IDs: []int{set}}
+		}
+	}
+	return selected
+}
+
+func (c *catalog) contentCount(data, tools string, p patch) (count, map[int]bool, string) {
+	groups, ok := contentSets(tools)
+	if !ok {
+		return count{}, nil, ""
+	}
+	extra := c.supplement(data, groups[0])
+	var result count
+	homes := map[int]bool{}
+	first := ""
+	var firstID int
+	for i, selected := range p.selection() {
+		chosen := map[int]bool{}
+		for _, id := range selected.IDs {
+			chosen[id] = true
+		}
+		for id, set := range groups[i] {
+			result.Total++
+			if selected.Mode == "none" || selected.Mode == "choose" && !chosen[id] || selected.Mode == "split" && !chosen[set] {
+				continue
+			}
+			result.Done++
+			if i == 0 {
+				homes[id] = true
+				if asset := extra[id]; bundleName.MatchString(asset) && (firstID == 0 || id < firstID) {
+					firstID, first = id, asset
+				}
+			}
+		}
+	}
+	return result, homes, first
+}

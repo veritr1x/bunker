@@ -19,6 +19,17 @@ static jstring result(JNIEnv *env, char *s) {
     free(s);
     return value;
 }
+JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_launcherHome(JNIEnv *env, jclass type, jstring data, jstring assets, jstring tools) {
+    const char *d = (*env)->GetStringUTFChars(env, data, NULL);
+    if (!d) return NULL;
+    const char *a = (*env)->GetStringUTFChars(env, assets, NULL);
+    const char *t = a ? (*env)->GetStringUTFChars(env, tools, NULL) : NULL;
+    char *page = t ? LunarLauncherHome((char *)d, (char *)a, (char *)t) : NULL;
+    (*env)->ReleaseStringUTFChars(env, data, d);
+    if (a) (*env)->ReleaseStringUTFChars(env, assets, a);
+    if (t) (*env)->ReleaseStringUTFChars(env, tools, t);
+    return page ? result(env, page) : NULL;
+}
 JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_NativeBridge_texture(JNIEnv *env, jclass type, jstring bundle, jstring target, jint maxSide) {
     const char *b = (*env)->GetStringUTFChars(env, bundle, NULL);
     const char *t = (*env)->GetStringUTFChars(env, target, NULL);

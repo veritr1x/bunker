@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .memo import memo
+from .regions import art_variants
 from .words import number, resolve, t, t_count
 
 LAUNCH = int(datetime(2021, 7, 28, 2, tzinfo=timezone.utc).timestamp() * 1000)  # global launch
@@ -165,6 +166,57 @@ class Stored:
         return cls({tab: getattr(schedule, tab)() for tab, _ in TABS})
 
 
+
+def with_additional_summons(archive, stored: Stored, path: Path) -> Stored:
+    """Surface the server's bannerless summons without changing the historical index.
+
+    The optional catalogue beside the save lists paid twins and multi-steps. It gives their
+    opening time only. A shared exchange is used only when the medal item actually matches.
+    """
+    try:
+        catalogue = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return stored
+    if not isinstance(catalogue, dict) or not isinstance(catalogue.get("summons"), list):
+        return stored
+    official = stored.tabs["summons"]
+    indexed = {s["id"]: s for group in official for s in group["items"]}
+    paid = catalogue.get("paid")
+    paid = {i for i in paid if type(i) is int} if isinstance(paid, list) else set()
+    medals = {m["ConsumableItemId"]: m["ShopTransitionGachaId"] for m in archive.master("m_gacha_medal")}
+    names = Schedule(archive.master, lambda p: archive.texts(p) if p == "gacha.title." else {},
+                     lambda p: (archive.revision / "assetbundle" / p).is_file())
+    added = {}
+    for row in catalogue["summons"]:
+        if not isinstance(row, dict):
+            continue
+        ident, asset, start = row.get("id"), row.get("asset"), row.get("start")
+        if type(ident) is not int or not 0 < ident < 10_000_000 or ident in indexed or ident in added:
+            continue
+        if not isinstance(asset, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", asset):
+            continue
+        folder = f"ui/gacha/en/{asset}"
+        art = names.art(folder + "/mom_banner.assetbundle", folder + "/banner.assetbundle")
+        hero = names.art(folder + "/banner.assetbundle") or art
+        title = names.summon_title(ident, asset) or t("archive.schedule.numbered", kind=SUMMON_WORD, n=ident)
+        exchange = indexed.get(medals.get(row["medal"])) if type(row.get("medal")) is int else None
+        follows = indexed.get(row["follows"]) if type(row.get("follows")) is int else None
+        related = follows or exchange
+        dated = type(start) is int and EARLIEST < start < FOREVER
+        added[ident] = {
+            "id": ident, "title": title, "asset": asset, "art": art, "hero": hero, "additional": True,
+            "paid": ident in paid, "related": {"id": related["id"], "title": related["title"]} if related else None,
+            "opening": day(start) if dated else "", "first": start if dated else FOREVER,
+            "runs": [], "exchange": False, "ran": dated, "english": bool(art),
+            "shops": exchange["shops"] if exchange else [], "medal": exchange["medal"] if exchange else None,
+        }
+    if not added:
+        return stored
+    extra = {"key": "additional", "label": t("common.visual.extra_summons"),
+             "items": sorted(added.values(), key=lambda s: (s["first"], s["id"]))}
+    return Stored({**stored.tabs, "summons": [*official, extra]})
+
+
 class Schedule:
     """master(table) -> rows, text(prefix) -> {key: value}, has(path) -> whether assetbundle/<path> exists;
     costumes and companions are the assets the Archive has pages for."""
@@ -185,7 +237,7 @@ class Schedule:
         return value if value and value != "-" else default
 
     def art(self, *paths) -> str:
-        return next((p for p in paths if p and self.has(p)), "")
+        return next((p for p in art_variants(*paths) if self.has(p)), "")
 
     # ---- Items ------------------------------------------------------------------
     def item(self, kind: int, ident: int, count: int = 1) -> dict:

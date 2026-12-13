@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+{% set parent = "/characters?tab=" ~ tab %}
+<div class="af-context">
+  <a class="af-back" href="{{ parent }}" data-icon="back">{{ label }}</a>
+  <div class="af-step">
+    <a rel="prev" href="{{ '/models/' ~ tab ~ '/' ~ previous if previous else parent }}" data-icon="back" aria-label="{{ t('archive.menu.prev') }}"></a>
+    <span>{{ position }} / {{ count }}</span>
+    <a rel="next" href="{{ '/models/' ~ tab ~ '/' ~ following if following else parent }}" data-icon="next" aria-label="{{ t('archive.menu.next') }}"></a>
+  </div>
+</div>
+<div class="af-columns af-profile af-families">
+  <section class="af-portrait">
+    <div class="af-orbit" aria-hidden="true"></div>
+    <span class="af-mini" aria-hidden="true"></span>
+    <div class="af-caption"><small>{{ section }}</small><h1>{{ family.name }}</h1></div>
+  </section>
+  <div class="af-dossier">
+    <h2>{{ t("archive.visual.variants") }} <small>{{ family.models|length }}</small></h2>
+    <div class="af-models">
+      {% for variant in family.models %}
+      <a href="/viewer/{{ variant.asset }}" {% set idle = idle_motion(variant.asset) %}data-model="{{ mdl(variant.asset) }}"{% if idle %} data-pose="{{ mtn(variant.asset,idle) }}"{% endif %}>
+        <span>{{ variant.label }}<small>{{ variant.asset }}</small></span>
+        <span>{{ t("archive.characters.view_3d") }}</span>
+        <span data-icon="next"></span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% include "_models.html" %}
+{% endblock %}
+{% block footer %}{% endblock %}

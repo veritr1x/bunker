@@ -2,6 +2,12 @@
 {% from "_info.html" import info %}
 {% block title %}{{ t("pods.calendar.jump_to") }}{% endblock %}
 {% block content %}
+{% if chart is defined %}
+<script type="application/json" id="calendar-preview">{{ {"chart": chart, "now": t("pods.calendar.now"),
+  "opens": t("pods.calendar.opens"), "closes": t("pods.calendar.closes"), "paid": t("pods.calendar.still_get"),
+  "missed": t("pods.calendar.you_miss"), "there": t("pods.calendar.open_there"), "skips": t("pods.calendar.skips"),
+  "note": t("pods.calendar.skip_warning")}|tojson }}</script>
+{% endif %}
 <h1>{{ t("pods.patcher.title") }}</h1>
 <h2 class="bracket-header">{{ t("pods.calendar.jump_to") }}{{ info(t("pods.calendar.jump_to_info")) }}</h2>
 <style>#pick .choice[hidden] { display: none; }</style>

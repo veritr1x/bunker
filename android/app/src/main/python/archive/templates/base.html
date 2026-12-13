@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ text_language() }}"{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
+<html lang="{{ text_language() }}"{% if visual|default(false) %} data-design="visual" data-service="archive" data-page="{{ active }}" data-view="{{ view }}" data-tab="{{ tab|default('') }}"{% endif %}{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,12 +7,57 @@
   <title>{% block title %}{{ t("archive.menu.archive") }}{% endblock %}</title>
   <link rel="stylesheet" href="{{ pod_css }}">
   <link rel="stylesheet" href="{{ asset('archive.css') }}">
+  {% if visual|default(false) %}
+  <link rel="stylesheet" href="/static/css/visual.css?v={{ visual_version }}">
+  <script defer src="/static/js/visual.js?v={{ visual_version }}"></script>
+  <link rel="stylesheet" href="{{ asset('exhibits.css') }}">
+  <script defer src="{{ asset('exhibits.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('folio.css') }}">
+  <script defer src="{{ asset('folio.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('reading.css') }}">
+  <script defer src="{{ asset('reading.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('catalogue.css') }}">
+  <script defer src="{{ asset('catalogue.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('gallery.css') }}">
+  <script defer src="{{ asset('gallery.js') }}"></script>
+  {% if view in ("search","groups","setup") %}
+  <link rel="stylesheet" href="{{ asset('discovery.css') }}">
+  <script defer src="{{ asset('discovery.js') }}"></script>
+  {% endif %}
+  {% if active == "schedule" %}
+  <link rel="stylesheet" href="{{ asset('programme.css') }}">
+  <script defer src="{{ asset('programme.js') }}"></script>
+  {% endif %}
+  {% if active == "music" %}
+  <link rel="stylesheet" href="{{ asset('soundtrack.css') }}">
+  <script defer src="{{ asset('soundtrack.js') }}"></script>
+  {% endif %}
+  {% if active == 'movies' %}
+  <link rel="stylesheet" href="{{ asset('cinema.css') }}">
+  <script defer src="{{ asset('cinema.js') }}"></script>
+  {% endif %}
+  {% endif %}
 </head>
 <body>
+  {% if visual|default(false) %}
+  <script type="application/json" id="visual-words">{{ {
+    "back": t("common.back"), "close": t("common.close"), "bunker": t("pods.second.tab.bunker"),
+    "archive": t("archive.menu.archive"), "programs": t("pods.menu.programs"),
+    "open": t("common.visual.open_archive"), "motion": t("common.visual.motion"), "theme": t("common.visual.appearance"),
+    "search": t("common.search"), "clear": t("pods.decks.clear"), "all": t("pods.decks.allow_all"),
+    "empty": t("common.visual.empty"), "details": t("common.visual.view_details"), "go": t("common.visual.go_to"),
+    "shown": t("common.visual.shown"), "sections": t("common.visual.subsections"), "previous": t("common.visual.previous"),
+    "next": t("common.visual.next"), "tools": t("common.visual.tools"), "viewAll": t("common.visual.view_all"),
+    "groups": t("common.visual.all_groups"), "groupLabel": t("common.visual.choose_group"), "browse": t("common.visual.browse_all"),
+    "year": t("common.visual.by_year"), "years": t("common.visual.all_years"), "directory": t("common.visual.directory"),
+    "service": t("archive.menu.archive"), "find": t("common.visual.search_sections")
+  }|tojson }}</script>
+  {% endif %}
   <nav class="primary">
+    {% if visual|default(false) %}<a href="/groups" class="ex-groups-link{% if view == 'groups' %} active{% endif %}">{{ t("common.visual.all_groups") }}</a>{% endif %}
     {#- WebView2 uses this Close at every size. Android uses it when its native bar is hidden. #}
     <div class="shell-head"><b>{{ t("archive.menu.archive") }}</b><a href="/bunker/close">{{ t("common.close") }}</a></div>
-    {% for key, label, href in sections %}<a href="{{ href }}"{% if active == key %} class="active"{% endif %}>{{ label }}</a>{% endfor %}
+    {% for key, label, href in sections %}<a href="{{ '/collections/' ~ key if visual|default(false) and key != 'home' else href }}"{% if active == key and not (visual|default(false) and view == 'groups') %} class="active"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
   <script>
   // Pod Programs' base.html does the same. The Android app (ArchiveActivity)
@@ -47,8 +92,22 @@
     mark();
   })();
   </script>
+  {% if sounds and view|default("") in ("character", "music", "reader", "volume", "soundtrack") %}
+  <script>
+  // Some WebKit versions cannot play Ogg. Ask the same local converter for PCM.
+  window.archiveAudio = (player, url) => player.canPlayType('audio/ogg; codecs="vorbis"') ? url : url + "&pcm=1";
+  </script>
+  {% endif %}
   <main>
+    {% if visual|default(false) and current_collection is defined %}{% include "_collection.html" %}{% endif %}
     {% block content %}{% endblock %}
+    {% if visual|default(false) and view not in ("home","setup") %}
+    <nav class="af-sections" aria-label="{{ t('common.visual.collections') }}">
+      {% for key, label, href in sections if key != "home" %}
+      <a href="/collections/{{ key }}" data-symbol="{{ key }}"{% if active == key %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
   </main>
   {% block footer %}<footer><span class="sign-line">Operator link // Standing by</span></footer>{% endblock %}
 </body>

@@ -1,0 +1,327 @@
+/* Adobe Source Code Pro, SIL Open Font License 1.1. Kept local for offline use. */
+@font-face {
+  font-family:"Source Code Pro"; font-weight:400; font-display:swap;
+  src:url("../fonts/SourceCodePro-Regular.ttf.woff2") format("woff2");
+}
+@font-face {
+  font-family:"Source Code Pro"; font-weight:500; font-display:swap;
+  src:url("../fonts/SourceCodePro-Medium.ttf.woff2") format("woff2");
+}
+@font-face {
+  font-family:"Source Code Pro"; font-weight:600; font-display:swap;
+  src:url("../fonts/SourceCodePro-Semibold.ttf.woff2") format("woff2");
+}
+/* Paper and graphite, shared by the optional Pod Programs and Archive views. */
+:root[data-design="visual"] {
+  --paper:#d7d1bc; --ink:#34342c; --muted:#565447; --brass:#694a20; --surface:#e0dac4; --grid:#3938310a;
+  --tint:rgba(65,58,38,.058); --line:rgba(61,57,42,.32); --soft:rgba(61,57,42,.14);
+  --sheet:#eeeada; --rule:rgba(61,57,42,.66); --highlight:#fff8e0; --good:#365837;
+  --danger:#852e2b; --danger-hover:#68130f; --cool:#31566b; --hp:#547449; --atk:#946337; --def:#43718a;
+  --bg-cream:var(--paper); --bg-cream-dark:var(--surface); --fg-dark:var(--ink); --fg-mid:var(--muted);
+  --accent:var(--ink); --panel:var(--surface); --panel-inverse-bg:var(--ink); --panel-inverse-fg:var(--paper);
+  --success:var(--good); --border-thin:1px solid var(--line); --border-thick:1px solid var(--rule);
+  --gutter:clamp(16px,3.85vw,70px); --edge-l:max(var(--gutter),env(safe-area-inset-left),var(--hole-left,0px));
+  --edge-r:max(var(--gutter),env(safe-area-inset-right),var(--hole-right,0px)); --width:1600px;
+  --weave:linear-gradient(90deg,var(--grid) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px);
+  --head:62px; --gap:clamp(14px,1.65vw,28px); --thumb:48px;
+  --sans:"Source Code Pro","Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans CJK JP","Noto Sans JP","Noto Sans",monospace;
+  --mono:var(--sans); --serif:var(--sans);
+  --fs-small:13px; --fs-body:15px; --fs-label:12px; --fs-lead:17px; --fs-display:22px;
+  --fs-input:16px; background:var(--paper); color:var(--ink); color-scheme:light;
+  scrollbar-color:var(--rule) transparent; scroll-padding-top:calc(var(--head) + 12px);
+}
+:root[data-design="visual"][data-theme="dark"] {
+  --paper:#22231f; --ink:#e3dec5; --muted:#c5bea6; --brass:#e1c679; --surface:#2f302a; --grid:#ddd9ba09;
+  --tint:rgba(235,225,196,.064); --line:rgba(226,219,191,.28); --soft:rgba(226,219,191,.135);
+  --sheet:#2b2c27; --rule:rgba(226,219,191,.68); --highlight:#fff8e0; --good:#b1cc99;
+  --danger:#f4a294; --danger-hover:#f0c1b9; --cool:#99cce0; --hp:#97b97d; --atk:#dc9e64; --def:#81b4d5;
+  color-scheme:dark;
+}
+:root[data-design] body {
+  color:var(--ink); background:var(--paper); margin:0; padding:0 0 calc(28px + env(safe-area-inset-bottom));
+  display:block; min-height:100vh; min-height:100dvh; font:var(--fs-body)/1.45 var(--sans);
+  letter-spacing:.008em; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+:root[data-design] body::before {
+  z-index:0; opacity:1; background-size:4px 4px; pointer-events:none;
+  background-image:var(--weave);
+}
+:root[data-design] body::after {display:none}
+/* The launcher's compass stays upright. Only the dial turns, behind all input. */
+.v-ambient {position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;color:var(--muted)}
+.v-ambient::before {content:"";position:absolute;inset:-16%;animation:v-light 26s ease-in-out infinite alternate;
+  background:radial-gradient(ellipse at 25% 40%,#b8955935,transparent 40%),radial-gradient(ellipse at 72% 60%,#81999926,transparent 48%)}
+.v-ambient > svg {display:block;position:absolute;width:min(78vw,102vh);height:auto;aspect-ratio:1;
+  left:67%;top:67%;transform:translate(-50%,-50%);opacity:.115}
+.v-ambient .v-dial-ring {transform-origin:200px 200px;animation:v-orbit 136s linear infinite}
+.v-ambient .v-compass {transform-origin:200px 200px;animation:v-breathe 12s ease-in-out infinite alternate}
+@media (orientation:portrait) {
+  .v-ambient > svg {width:107vw;left:66%;top:62%}
+}
+:root[data-motion=off] .v-ambient::before,:root[data-motion=off] .v-ambient g {animation:none!important}
+@keyframes v-light {from {transform:translate(-3%,-2%)} to {transform:translate(6%,4%)}}
+@keyframes v-breathe {from {transform:scale(.99);opacity:.86} to {transform:scale(1.015);opacity:1}}
+@keyframes v-orbit {to {transform:rotate(1turn)}}
+@keyframes v-rise {from {opacity:.25;translate:0 5px} to {opacity:1;translate:0 0}}
+@keyframes v-drift {from {transform:scale(1.035) translate(-.5%,.4%)} to {transform:scale(1.08) translate(1%,-.7%)}}
+@keyframes v-focus {from{opacity:.12}to{opacity:1}}
+:root[data-design] body>main, .v-head-inner, :root[data-design] body>footer {
+  width:100%; max-width:var(--width); margin:0 auto; padding-left:var(--edge-l); padding-right:var(--edge-r); box-sizing:border-box;
+}
+:root[data-design] body>main { position:relative; padding-block:var(--gap) 0; display:block; min-width:0; animation:v-rise .27s ease-out; }
+:root[data-design] body>footer { position:relative; top:auto; left:auto; bottom:auto; border:0; margin:26px auto 0;
+  font:11px var(--mono); color:var(--muted); opacity:.74; background:none; text-align:right; display:block; }
+:root[data-design] .sign-line {display:block; border-top:1px solid var(--line); padding-top:12px}
+:root[data-design] body :focus-visible {outline:2px solid var(--brass); outline-offset:3px}
+:root[data-design] button, :root[data-design] input, :root[data-design] select, :root[data-design] textarea {font-family:var(--sans);max-width:100%}
+:root[data-design] button,:root[data-design] a {touch-action:manipulation;transition:background-color .16s,color .16s,border-color .16s,box-shadow .16s,opacity .16s}
+:root[data-design] button {letter-spacing:.025em; text-transform:none; font-weight:600; line-height:1.3; white-space:normal}
+:root[data-design] input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=submit],[type=file]),
+:root[data-design] select,:root[data-design] textarea {
+  color:var(--ink);background-color:var(--tint);border:1px solid var(--line);box-shadow:none; border-radius:0; line-height:1.3;
+}
+:root[data-design] select option {color:var(--ink);background:var(--sheet)}
+:root[data-design] input { accent-color:var(--ink); }
+:root[data-design] .panel {border:1px solid var(--line); background:var(--tint); box-shadow:none; border-radius:0; min-width:0}
+:root[data-design] .banner {box-shadow:none; padding:10px 14px; border:1px solid var(--line); background:var(--tint); overflow-wrap:anywhere}
+:root[data-design] .banner.error {color:var(--danger);border-color:var(--danger)}
+:root[data-design] .banner.success {color:var(--good);border-color:var(--good)}
+/* Live play belongs to the sticky title, outside the editor's layout. */
+.v-head-topic {display:flex;align-items:center;gap:clamp(16px,2vw,38px);min-width:0;flex:1 1 auto}
+:root[data-design] #bunker-live:not([hidden]) {
+  position:static; width:auto; min-width:0; margin:0; padding:0 12px 0 0; gap:9px;
+  background:none;border:0;color:var(--muted);font:12px/1.28 var(--sans);letter-spacing:0;
+  cursor:pointer;text-transform:none;overflow-wrap:anywhere;
+}
+:root[data-design] #bunker-live::before {content:"";display:block;width:6px;height:6px;flex:none;border-radius:50%;background:var(--atk)}
+:root[data-design] #bunker-live .live-state {font-weight:600;color:var(--ink)}
+:root[data-design] #bunker-live .live-state::after {content:"";display:inline-block;height:1em;width:1px;vertical-align:-2px;background:var(--line);margin-left:10px}
+:root[data-design] #bunker-live .live-compact {display:none}
+:root[data-design] #bunker-live details.info {margin:0 0 0 2px;font-size:13px;cursor:auto}
+@media (max-width:1250px) {
+  :root[data-design] #bunker-live .live-state {display:none}
+  .v-head-topic {gap:14px}
+}
+@media (min-width:701px) {
+  .v-head-topic .v-heading {flex:none;max-width:64%}
+}
+@media (min-width:701px) and (max-width:1060px) {
+  .v-head-topic {align-items:flex-start;flex-direction:column;gap:1px;justify-content:center}
+  .v-head-topic .v-heading {max-width:100%}
+  .v-head-topic .v-heading::before {display:none}
+  :root[data-design] #bunker-live:not([hidden]) {font-size:11px;gap:6px}
+  /* Keep the short status in the launcher bar. The info control retains the full warning. */
+  :root[data-design] #bunker-live .live-effect {display:none}
+  :root[data-design] #bunker-live .live-compact {display:inline}
+}
+@media (min-width:701px) and (max-width:820px) {
+  .v-head-topic {flex-direction:row;align-items:center;justify-content:flex-start;gap:12px}
+  .v-head-topic .v-heading {max-width:48%}
+}
+@media (max-width:700px) {
+  .v-head-topic {flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
+  .v-head-topic .v-heading::before {display:none}
+  :root[data-design] #bunker-live:not([hidden]) {font-size:11px;gap:6px;line-height:1.15}
+  :root[data-design] #bunker-live .live-effect {display:none}
+  :root[data-design] #bunker-live .live-compact {display:inline}
+  :root[data-design] #bunker-live::before {width:5px;height:5px}
+}
+@media (max-width:374px) {
+  :root[data-design] #bunker-live:not([hidden]) {font-size:10.5px;gap:4px}
+  :root[data-design] #bunker-live::before {display:none}
+}
+/* Only the result of an action floats. Page guidance and actionable
+   warnings (e.g. missing save data) stay with the controls they explain. */
+:root[data-design] main>[data-notice], .v-notice {
+  position:fixed;inset:auto;top:calc(env(safe-area-inset-top) + var(--head) + 12px);
+  right:max(var(--edge-r), calc(50vw - var(--width)/2 + var(--edge-r)));z-index:135;
+  width:min(426px, calc(100vw - var(--edge-r) - var(--edge-l)));max-height:min(35vh,225px);
+  max-height:min(35dvh,225px);margin:0;box-sizing:border-box;
+}
+:root[data-design] body .v-notice {
+  --signal:var(--good);display:flex;align-items:flex-start;gap:11px;padding:0 2px 0 14px;
+  background:var(--sheet);color:var(--ink);border:1px solid var(--line);border-left:3px solid var(--signal);
+  box-shadow:0 8px 28px #0003,0 2px 5px #0001;animation:v-rise .17s ease-out;transition:opacity .18s ease;
+}
+:root[data-design] body .v-notice[data-kind=error] {--signal:var(--danger)}
+:root[data-design] body .v-notice[data-kind=busy] {--signal:var(--brass)}
+.v-notice.v-fade {opacity:0;pointer-events:none}
+.v-notice.v-note-bottom {top:auto;bottom:max(16px,calc(env(safe-area-inset-bottom) + 10px))}
+.v-note-symbol {color:var(--signal);display:grid;place-items:center;height:46px}
+.v-note-symbol .v-icon {width:18px;height:18px;stroke-width:1.9}
+.v-note-text {min-width:0;flex:1;align-self:center;overflow:auto;max-height:inherit;overscroll-behavior:contain;
+  padding:13px 0;overflow-wrap:anywhere;white-space:pre-line;font:600 14px/1.42 var(--sans);user-select:text;-webkit-user-select:text}
+.v-note-text code {display:block;margin-top:4px;background:none;padding:0;font:12px/1.45 var(--mono);color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+:root[data-design] .v-notice .v-action {min-width:44px;min-height:46px;color:var(--muted)}
+.v-notice .v-action svg {width:16px;height:16px}
+@media (max-width:620px) {
+  :root[data-design] body .v-notice {gap:8px;padding-left:10px}
+  .v-note-text {font-size:13px}
+}
+:root[data-design] main>h1, :root[data-design] main .bracket-header, .v-label {
+  display:flex; gap:10px; align-items:center; flex-wrap:nowrap; min-width:0; font:600 12px/1.4 var(--mono);
+  text-transform:uppercase; letter-spacing:.17em; margin:18px 0 12px; color:var(--ink); border:0; padding:0; text-shadow:none;
+}
+:root[data-design] main>h1:first-of-type {margin-top:4px}
+:root[data-design] main>h1::before, :root[data-design] main .bracket-header::before,.v-label::before {
+  content:""; display:block; width:8px; height:8px; background:currentColor; transform:rotate(45deg);flex:none; margin:0 2px;
+}
+:root[data-design] main>h1::after,:root[data-design] main .bracket-header::after,.v-label::after {
+  content:""; flex:1 1 14px; display:block; height:1px; margin:0; border:0; background:var(--line);
+}
+:root[data-design] main>p[data-side]:first-of-type {font-size:13px; margin:0 0 10px; overflow-wrap:anywhere}
+:root[data-design] main details.info {letter-spacing:normal; font-size:13px; z-index:auto}
+:root[data-design] main details.info>div {color:var(--ink); background:var(--sheet); border:1px solid var(--rule); text-shadow:none; z-index:95}
+:root[data-design] main details.info>summary {font-size:12px}
+:root[data-design] [hidden] {display:none!important}
+.v-icon {flex:none; display:block; width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round;stroke-linejoin:round}
+.v-img {display:block; max-width:100%; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none}
+/* At the top, let the same moving light and dial run through the header.
+   After scrolling, the matching weave keeps underlying text out of the controls. */
+.v-head {position:sticky;top:0;z-index:22;background:none;color:var(--ink);padding-top:env(safe-area-inset-top)}
+.v-head.is-scrolled {background-color:var(--paper);background-image:var(--weave);background-size:4px 4px}
+.v-head-inner {position:relative;display:flex;align-items:center;gap:16px;height:var(--head)}
+.v-head-inner::before,.v-head-inner::after {content:"";position:absolute;bottom:0;left:var(--edge-l);right:var(--edge-r);height:1px;background:var(--rule)}
+.v-head-inner::after {height:5px; bottom:-2px; background:linear-gradient(to right,currentColor 5px,transparent 5px,transparent calc(100% - 5px),currentColor calc(100% - 5px))}
+.v-tools {display:flex; align-items:center; margin-left:auto; gap:4px; flex:none}
+:root[data-design] .v-action, :root[data-design] .v-subtle {
+  appearance:none; display:inline-flex; justify-content:center; align-items:center; gap:9px; margin:0; padding:7px 10px;
+  min-height:40px; min-width:40px; border:1px solid transparent; background:none; color:var(--ink); box-shadow:none;
+  font:500 14px/1.3 var(--sans); text-decoration:none; letter-spacing:.02em; text-transform:none; cursor:pointer; width:auto;
+}
+:root[data-design] .v-subtle {border-color:var(--line);font-size:13px;min-height:36px;gap:7px}
+:root[data-design] .v-subtle:hover,:root[data-design] .v-action:hover {background:var(--tint);color:var(--ink);border-color:var(--line)}
+:root[data-design] .v-subtle[aria-pressed=true],:root[data-design] .v-action[aria-expanded=true] {background:var(--ink);color:var(--paper)}
+:root[data-design] .v-icon-only {padding:6px;min-width:40px}
+.v-icon-only>span {display:none}
+:root[data-design] .v-return {margin-left:-8px;white-space:nowrap}
+.v-heading {display:flex;align-items:center;min-width:0;font:600 16px/1.2 var(--sans);letter-spacing:.09em;text-transform:uppercase;overflow-wrap:anywhere}
+.v-heading::before {content:"";width:1px;height:1.2em;background:var(--line);margin-right:20px;transform:skewX(-22deg);flex:none}
+.v-menu::after {content:"";width:1px;height:20px;background:var(--line);margin:0 -10px 0 8px}
+.v-shield {position:fixed;inset:var(--head) 0 0;z-index:21;background:rgba(13,13,10,.38)}
+:root.v-ready body nav.primary {
+  display:none; position:fixed; top:calc(var(--head) + env(safe-area-inset-top) + 4px); right:max(var(--edge-r), calc(50vw - var(--width)/2 + var(--edge-r)));
+  bottom:auto; left:auto; width:min(600px, calc(100vw - var(--edge-l) - var(--edge-r))); z-index:24;
+  max-height:calc(100vh - var(--head) - 16px);max-height:calc(100dvh - var(--head) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14px);
+  overflow-y:auto; overflow-x:hidden; padding:16px; margin:0; background:var(--sheet); border:1px solid var(--rule);
+  box-shadow:0 14px 48px #0003; grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px; align-content:start;
+}
+:root.v-ready body nav.primary.v-open {display:grid; animation:v-rise .16s ease-out}
+:root.v-ready body nav.primary .shell-head {display:none}
+:root.v-ready body nav.primary>a {display:flex;align-items:center;white-space:normal;padding:10px;min-height:44px;
+  color:var(--ink);font:500 14px/1.3 var(--sans); letter-spacing:.02em;text-transform:none;border:0;border-bottom:1px solid var(--line);
+  margin:0; text-decoration:none; overflow-wrap:anywhere}
+:root.v-ready body nav.primary>a.active,:root.v-ready body nav.primary>a:hover {background:var(--ink);color:var(--paper)}
+.v-meter {display:block; height:7px; min-width:0; background:var(--soft); position:relative;flex:1 1 54px; overflow:hidden}
+.v-meter>i {display:block;height:100%;width:var(--fill);background:var(--bar,var(--good));transition:width .35s ease-out}
+.v-meter::after {content:"";position:absolute;inset:0;background:repeating-linear-gradient(to right,transparent 0 7px,var(--paper) 7px 8px);opacity:.8}
+:root[data-design] .v-search {display:flex;gap:10px;align-items:center;padding:0 11px; min-height:42px; position:relative; border:1px solid var(--rule);
+  min-width:0; font:14px var(--sans);margin:0; text-transform:none; color:var(--muted);background:var(--tint)}
+:root[data-design] .v-search input[type=search] {background:none; border:0;box-shadow:none;margin:0;width:100%;min-width:0;
+  outline:0; padding:8px 0; font:inherit; color:var(--ink)}
+.v-search input::placeholder {color:var(--muted);opacity:1}
+.v-search kbd {padding:2px 5px;border:1px solid var(--line);font:11px var(--mono)}
+:root[data-design] .v-search:focus-within {border-color:var(--brass);outline:1px solid var(--brass)}
+:root[data-design] .seg,:root[data-design] .tab-bar {display:flex; flex-wrap:wrap; align-items:stretch;gap:0; border:0;
+  border-bottom:1px solid var(--line); background:none; min-width:0}
+:root[data-design] :is(.seg,.tab-bar)>:is(button,a,.tab-btn) {display:flex; align-items:center;justify-content:center;
+  margin:0; border:none; border-right:1px solid var(--line); border-bottom:3px solid transparent; padding:10px 14px;
+  font:500 14px/1.35 var(--sans); letter-spacing:.02em; color:var(--ink); background:none; box-shadow:none; text-decoration:none;
+  min-height:42px; white-space:normal; text-align:center; text-transform:none}
+:root[data-design] :is(.seg,.tab-bar)>:last-child {border-right:0}
+:root[data-design] :is(.seg,.tab-bar)>:is(.on,.active,[aria-selected=true]) {background:var(--tint);border-bottom-color:var(--ink);font-weight:650}
+:root[data-design] :is(.seg,.tab-bar)>:is(button,a,.tab-btn):hover {background:var(--soft);color:var(--ink)}
+@media (max-width:1000px) {
+  :root[data-design] {--head:54px;--fs-body:14px;--fs-display:20px}
+  :root[data-design] .v-action {font-size:13px;gap:6px;padding:7px}
+  .v-tools {gap:0} .v-head-inner {gap:10px} .v-heading {font-size:14px;letter-spacing:.11em}
+}
+@media (max-width:820px) {
+  .v-tools .v-action span,.v-menu::after {display:none}
+  .v-heading::before {margin-right:12px}
+  :root[data-design] .v-head-inner {gap:5px}
+  :root[data-design] .v-action {min-width:39px; min-height:40px}
+  :root[data-design] :is(.seg,.tab-bar)>:is(button,a,.tab-btn) {padding:8px 11px;font-size:13px}
+}
+@media (max-width:620px) {
+  :root[data-design] {--head:56px;--gutter:clamp(14px,4.6vw,23px);--gap:16px;--fs-small:13px}
+  :root[data-design] .v-action {min-height:44px; min-width:38px}
+  :root[data-design] .v-return>span,.v-heading::before,:root[data-design] .v-display {display:none}
+  .v-heading {font-size:12px;letter-spacing:.08em;line-height:1.26}
+  .v-tools {margin-right:-7px}
+  :root.v-ready body nav.primary {grid-template-columns:1fr 1fr;gap:0 8px;padding:12px}
+  .v-search kbd {display:none}
+  :root[data-design] .v-search input[type=search] {font-size:16px}
+  :root[data-design] .v-search {min-height:46px}
+  :root[data-design] body>footer {display:none}
+  :root[data-design] main>h1, :root[data-design] main .bracket-header,.v-label {letter-spacing:.12em;gap:8px}
+}
+@media (max-width:374px) {
+  :root[data-design] .v-tools .v-action {min-width:33px;padding:5px}
+  .v-icon {width:17px;height:17px}
+  :root[data-design] .v-heading {font-size:11px;letter-spacing:.04em}
+}
+@media (orientation:landscape) and (max-height:599px) and (min-width:560px) {
+  :root[data-design] {--head:45px;--gap:10px;--gutter:clamp(19px,3.6vw,36px);--fs-body:14px}
+  :root[data-design] body {padding-left:0;padding-right:0}
+  :root[data-design] body>footer {display:none}
+  :root[data-design] main>h1, :root[data-design] main .bracket-header,.v-label {margin:10px 0 8px;font-size:11px}
+  :root[data-design] .panel {margin:8px 0}
+  :root[data-design] main details.info>div {left:var(--edge-l);right:var(--edge-r);width:auto}
+}
+:root[data-motion="off"] body *, :root[data-motion="off"] body *::before, :root[data-motion="off"] body *::after {
+  animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important
+}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-design] body *, :root[data-design] body *::before, :root[data-design] body *::after {animation:none!important;transition:none!important}
+}
+
+/* The chevron has a dedicated lane, normally 42px. Keep the native select and popup,
+   including the system picker on touch devices. */
+:root[data-design] body select:not([multiple]):not([size]), :root[data-design] body select[size="1"] {
+  -webkit-appearance:none!important; appearance:none!important;
+  padding-inline-start:var(--select-start,12px); padding-inline-end:var(--select-end,42px)!important; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;
+  background-image:linear-gradient(45deg,transparent 44%,currentColor 45% 60%,transparent 61%),
+    linear-gradient(135deg,transparent 44%,currentColor 45% 60%,transparent 61%)!important;
+  background-size:7px 7px,7px 7px!important; background-position:right 20px center,right 14px center!important;
+  background-repeat:no-repeat!important;cursor:pointer;
+}
+:root[data-design]:dir(rtl) body select:not([multiple]):not([size]) {background-position:left 14px center,left 20px center!important}
+@media(forced-colors:active){
+  :root[data-design] body select:not([multiple]):not([size]) {appearance:auto!important; background-image:none!important}
+}
+/* A single, pixel-aligned mark for help across dark and light surfaces.
+   The 16px circle has a 14px interior. The inset adds 15px per side for a 44px target. */
+:root[data-design] body details.info {position:relative;display:inline-flex; flex:0 0 auto; vertical-align:middle; margin:0 5px; padding:0; min-width:0}
+:root[data-design] body details.info>summary, :root[data-design] body button.pc-i {
+  box-sizing:border-box; display:inline-flex;align-items:center;justify-content:center; border-radius:50%;
+  width:16px; height:16px; min-height:16px; min-width:16px; padding:0; margin:0; color:var(--brass); font-size:0!important;
+  line-height:0; border:1px solid currentColor; background-color:var(--sheet);cursor:pointer; list-style:none;
+  background-image:radial-gradient(circle at 50% 25%,currentColor 1px,transparent 1.3px),linear-gradient(currentColor,currentColor);
+  background-position:center,center calc(50% + 1.5px);background-size:100% 100%,2px 5px;background-repeat:no-repeat;
+  box-shadow:none; transition:box-shadow .2s,background-color .18s,color .18s;
+}
+:root[data-design] body details.info>summary::before,:root[data-design] body button.pc-i::before {
+  content:""; position:absolute;inset:-15px; border:0; background:none; margin:0; width:auto; height:auto
+}
+:root[data-design] body details.info>summary::after {display:none}
+:root[data-design] body details.info[open]>summary,:root[data-design] body button.pc-i[aria-expanded="true"] {
+  color:var(--sheet);background-color:var(--ink);border-color:var(--ink);box-shadow:0 0 0 2px var(--tint);
+}
+@media(hover:hover) {
+  :root[data-design] body details.info>summary:hover,:root[data-design] body button.pc-i:hover {
+    box-shadow:0 0 0 2px var(--soft)
+  }
+}
+:root[data-design] body details.info:not([open])>div {display:none!important}
+:root[data-design] body details.info>div {
+  position:fixed;z-index:105;inset:0 auto auto 0;box-sizing:border-box;max-width:calc(100vw - var(--edge-l) - var(--edge-r));width:360px;
+  padding:15px 18px; margin:0; border:1px solid var(--rule);border-inline-start:3px solid var(--brass);
+  color:var(--ink); background:var(--sheet); box-shadow:0 10px 42px #0003;
+  font:400 15px/1.55 var(--sans);letter-spacing:normal;text-transform:none;text-align:start;overflow:auto;
+  overscroll-behavior:contain;white-space:normal;overflow-wrap:anywhere;max-height:48vh; max-height:48dvh;
+}
+:root[data-design] body details.info[open]>div {animation:v-focus .15s ease-out}
+:root[data-design] body details.info>div p:first-child {margin-top:0}
+:root[data-design] body details.info>div p:last-child {margin-bottom:0}
+:root[data-design] body button.pc-i {right:9px;top:9px}

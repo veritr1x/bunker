@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block footer %}{% endblock %}
+{% block content %}
+<h1>{{ t("common.visual.directory") }} <small>{{ t_count("common.visual.group_count", collections|sum(attribute="count")) }}</small></h1>
+<div class="ex-directory-tools">
+  <label class="v-search"><span data-icon="search"></span><input type="search" id="ex-query" aria-label="{{ t('common.visual.search_groups') }}" placeholder="{{ t('common.visual.search_groups') }}"></label>
+  <select id="ex-section" aria-label="{{ t('common.visual.subsections') }}">
+    <option value="">{{ t("common.visual.all_groups") }}</option>
+    {% for c in collections %}<option value="{{ c.key }}">{{ c.title }} · {{ c.count }}</option>{% endfor %}
+  </select>
+  <output id="ex-shown" aria-live="polite"></output>
+</div>
+<div class="ex-atlas">
+  {% for c in collections %}
+  <section data-ex-section="{{ c.key }}">
+    <div class="ex-band">
+      {% if images and c.cover %}<img loading="lazy" src="{{ img('thumb', c.cover) }}" alt="">{% endif %}
+      <h2><a href="/collections/{{ c.key }}" data-icon="next">{{ c.title }}</a></h2>
+      <span>{{ c.metric }}</span>
+    </div>
+    {% for b in c.buckets %}
+    <details class="ex-block"{% if loop.first or b.groups|length < 15 %} open{% endif %}>
+      <summary>{{ b.label }} <small>{{ b.groups|length }}</small></summary>
+      <div class="ex-tiles">
+      {% for g in b.groups %}
+        <a class="ex-tile" href="{{ g.href }}">
+          {% if images and g.art %}<img src="{{ img('thumb', g.art) }}" loading="lazy" alt="">
+          {% else %}<span class="ex-mark" data-symbol="{{ c.key }}"></span>{% endif %}
+          <span>{{ g.label }}{% if g.detail %}<small>{{ g.detail }}</small>{% endif %}</span>
+          <b>{{ number(g.count) }}</b>
+        </a>
+      {% else %}
+        <a href="{{ b.href }}" class="ex-tile">{{ b.label }}</a>
+      {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

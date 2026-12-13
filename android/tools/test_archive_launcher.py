@@ -2,6 +2,7 @@
 """The launcher builds the Archive's index before it starts the game, when the
 index is missing or out of date; the Archive's page shows that same build.
 Needs fastapi and jinja2."""
+from contextlib import closing
 from pathlib import Path
 import json, sqlite3, sys, tempfile, threading, time, unittest
 from unittest import mock
@@ -27,7 +28,7 @@ def fake_build(release: threading.Event, calls: list):
         progress(1, 2, "Story text")
         release.wait(5)
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(db_path) as db:
+        with closing(sqlite3.connect(db_path)) as db, db:
             db.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
             db.execute("INSERT INTO meta VALUES ('signature', ?)", (json.dumps(index.signature(revision, master)),))
         return {}
@@ -80,6 +81,31 @@ class LauncherIndex(unittest.TestCase):
             with mock.patch.object(index, "build", fake_build(release, calls)):
                 self.assertTrue(json.loads(android_archive.build_index(str(assets), str(archive), scenario=None))["ready"])
             self.assertEqual(len(calls), 1)
+
+    def test_a_link_while_indexing_keeps_its_destination(self):
+        from fastapi.testclient import TestClient
+
+        with tempfile.TemporaryDirectory() as folder:
+            assets, archive = game_files(Path(folder))
+            revision = assets / "assets/revisions/0"
+            master = assets / "assets/release/20240404193219.bin.e"
+            api = app.create_app(revision, master, archive, root / "overlays/python/web/static")
+            builder = next(iter(app._builders.values()))
+            builder.state["running"] = True
+            with TestClient(api, follow_redirects=False) as client:
+                for design in ("new", "classic"):
+                    client.cookies.set("lunar_design", design)
+                    for path in ("/schedule?tab=summons", "/costume/ch008001", "/records?tab=weapons&q=wp005533"):
+                        response = client.get(path)
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.headers["Cache-Control"], "no-store")
+                        self.assertIn('id="blocks"', response.text)
+                        self.assertIn("location.reload()", response.text)
+                        self.assertNotIn('location.replace("/")', response.text)
+                builder.state.update(running=False, error="test failure")
+                failed = client.get("/schedule?tab=summons")
+                self.assertIn('id="retry-index"', failed.text)
+                self.assertIn("location.reload()", failed.text)
 
     def test_a_failed_build_reports_its_error(self):
         with tempfile.TemporaryDirectory() as folder:

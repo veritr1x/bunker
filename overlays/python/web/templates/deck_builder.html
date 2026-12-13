@@ -392,6 +392,7 @@ let dirty = false;
 function sheet(open) {
   $("filters-panel").hidden = $("sheet-dim").hidden = !open;
   if (open) fetchCostumes();
+  $("cards").deckUI?.filtering?.(open);
   if (open) { $("filters-panel").scrollTop = 0; $("filters-panel").querySelector("button").focus({preventScroll: true}); return; }
   document.querySelector(".open-filters").focus({preventScroll: true});
   if (dirty) { dirty = false; load(true); }
@@ -420,6 +421,7 @@ function drawCostumes() {
       + '<p class="help" hidden></p>';
     grid.lastElementChild.textContent = TXT.noCostume;
     renderedCostumes = list;
+    window.BunkerView?.renderDeckFilters?.(grid);
     markCostumes();
   }
   const q = $("f-find").value.trim().toLowerCase();
@@ -495,13 +497,17 @@ function cardHtml(c) {
   cards[c.key] = c;
   const tiles = c.tiles.map(t => `<div class="tile"><div class="por e-${esc(t.element)}${t.new ? " new" : ""}">${pic(t.id)}<span class="slot">${t.slot}</span></div><span class="nm">${esc(t.name)}</span></div>`).join("");
   return `<button type="button" class="rc" data-key="${esc(c.key)}"><div class="rc-head"><span class="rc-no">${String(c.rank).padStart(2, "0")}</span>
-    <div class="rc-name"><b>${esc(c.title)}</b><small>${esc(c.strategy)}</small></div><div class="rc-win"><b>${pct(c.win_pct)}</b><small>${esc(TXT.winRateShort)}</small></div></div>
+    <div class="rc-name"><b>${esc(c.title)}</b><small>${esc(c.strategy)}</small></div><div class="rc-win" style="--score:${Math.max(0, Math.min(100, Number(c.win_pct)))}%"><b>${pct(c.win_pct)}</b><small>${esc(TXT.winRateShort)}</small></div></div>
     <div class="trio">${tiles}</div>
     <div class="rc-foot"><span>${esc(TXT.force)} <b>${num(c.force)}</b></span></div></button>`;
 }
 async function load(reset) {
   if (busy) { if (reset) pending = true; return; }   // a change while loading: load again when this one ends
-  if (reset) { offset = 0; done = false; $("cards").innerHTML = ""; }
+  if (reset) {
+    offset = 0; done = false; $("cards").innerHTML = "";
+    for (const key in cards) delete cards[key];
+    $("cards").deckUI?.reset?.();
+  }
   if (done) return;
   busy = true; $("more").textContent = SUBJ() ? TXT.simulatingBoss : TXT.simulatingDecks;
   if (SUBJ() && reset) $("count").textContent = TXT.simulating;
@@ -512,12 +518,18 @@ async function load(reset) {
     if (res.status === 409 && r.prepare) {          // the stage must be built first (an opponent outside it)
       busy = false; if (await prepare(r.against, r.costumes)) load(true); return;   // a refusal is shown once, not asked again
     }
+    if (!res.ok) throw Error(r.error || res.statusText);
+    if (pending && $("cards").deckUI) {busy = false; pending = false; return load(true)}
     $("count").innerHTML = SUBJ() ? (r.total ? fill(esc(plural(TXT.loadouts, r.total)), {n: `<strong>${r.total}</strong>`, boss: esc($("boss").selectedOptions[0]?.dataset.name || TXT.boss)}) : esc(TXT.noLoadouts))
       : r.total ? fill(esc(plural(TXT.decksShowing, r.total)), {n: `<strong>${num(r.total)}</strong>`, last: offset + r.items.length}) : esc(TXT.noDecks);
     $("cards").insertAdjacentHTML("beforeend", r.items.map(cardHtml).join(""));
     offset += r.items.length; done = r.exhausted || !r.items.length;
     $("more").textContent = r.total === 0 ? (r.relax ? fill(TXT.tryWithout, {filter: r.relax.replace("_", " ")}) : "") : done ? "" : TXT.scrollMore;
-  } catch (e) { $("more").textContent = fill(TXT.decksFailed, {error: e}); }
+    $("cards").deckUI?.loaded?.(r,done);
+  } catch (e) {
+    $("more").textContent = fill(TXT.decksFailed, {error: e});
+    $("cards").deckUI?.error?.($("more").textContent);
+  }
   busy = false;
   if (pending) { pending = false; load(true); }
   else if (!done) requestAnimationFrame(() => { if (moreInView()) load(false); });
@@ -526,16 +538,19 @@ async function load(reset) {
 // a TV) the marker came into view during the first load, which ignored it, and never left:
 // with nothing to scroll no more decks came. After each load, one still in view loads more.
 function moreInView() {
+  if ($("cards").deckUI?.loaded) return false;
   const r = $("more").getBoundingClientRect();
   return r.height > 0 && r.top < innerHeight && r.bottom > 0;
 }
-new IntersectionObserver(es => { if (es[0].isIntersecting && offset) load(false); }).observe($("more"));
+new IntersectionObserver(es => { if (es[0].isIntersecting && offset && !$("cards").deckUI?.loaded) load(false); }).observe($("more"));
 $("cards").addEventListener("click", e => { const b = e.target.closest(".rc"); if (b) openDetail(b.dataset.key, b); });
 
 // The deck view opens over the list; Back (the phone's too), ✕ and Escape return to the list where it was.
 async function openDetail(key, el) {
   document.querySelectorAll(".rc").forEach(x => x.classList.toggle("on", x === el));
   chosen = key;
+  detailData = null;
+  $("cards").deckUI?.opening?.();
   const c = cards[key];
   const subj = c.kind === "subjugation";
   closePick();
@@ -561,6 +576,7 @@ async function openDetail(key, el) {
     <div><b>${esc(ch.name)}</b><div class="role">${esc(ch.slot)} · ${esc(elementName(ch.element))} · ${esc(fill(TXT.forceN, {n: num(ch.force)}))}</div></div></summary>
     <p class="line">${esc(ch.line)}</p>${pieceRows(ch.pieces)}</details>`).join("");
   $("d-over").innerHTML = d.overrides.map(o => `<div class="override"><strong>${esc(TXT.override)}</strong> ${esc(o)}</div>`).join("");
+  window.BunkerView?.renderDeck?.(d, c);
   raiseBoxes(d);
   rescore();
 }
@@ -599,6 +615,7 @@ async function openLoadout(key, c) {
     + k.characters.map(ch => `<details class="ch"><summary><div class="por e-${esc(ch.element)}">${pic(ch.costume_id)}</div>
     <div><b>${esc(ch.name)}</b><div class="role">${esc(ch.slot)} · ${esc(elementName(ch.element))} · ${esc(fill(TXT.forceN, {n: num(ch.force)}))}</div></div></summary>
     ${pieceRows(ch.pieces)}</details>`).join("")).join("");
+  window.BunkerView?.renderDeck?.(d, c);
   raiseBoxes(d);
   rescore();
 }
@@ -623,6 +640,7 @@ function closeDetail() {
 }
 function hideDetail() {
   $("detail").hidden = true; chosen = null;
+  $("cards").deckUI?.closed?.();
   document.querySelector(`.rc[data-key="${CSS.escape(String(document.querySelector(".rc.on")?.dataset.key || ""))}"]`)?.focus({preventScroll: true});
 }
 addEventListener("popstate", () => { if (!$("detail").hidden) hideDetail(); });
@@ -636,16 +654,33 @@ async function prepare(against, costumes) {
   if (!j.ok) { say("error", j.error || TXT.prepareFailed); $("count").textContent = TXT.prepareFailed; $("more").textContent = ""; }
   return !!j.ok;
 }
-function say(kind, text) {
-  const msg = $("db-msg");
+function say(kind, text, msg = $("db-msg")) {
+  const message = kind === "error" ? fill(TXT.error, {text}) : text;
+  if (window.BunkerView?.notify) return window.BunkerView.notify(message, kind);
   msg.hidden = false; msg.className = "banner" + (kind === "error" ? " error" : " success");
-  msg.textContent = "> " + (kind === "error" ? fill(TXT.error, {text}) : text);
-  msg.scrollIntoView({behavior: "smooth"});
+  msg.textContent = "> " + message;
+  if (msg.id === "db-msg") msg.scrollIntoView({behavior: "smooth"});
 }
 const ticked = sel => [...document.querySelectorAll(sel + " input:checked")].map(x => x.value);
+let scoreRequest = 0;
 async function rescore() {
+  const request = ++scoreRequest, key = chosen;
   const raise = ticked("#w-raise");
-  const s = await (await fetch(`/decks/rescore?user=${USER}&key=${encodeURIComponent(chosen)}&raise=${raise.join(",")}`)).json();
+  $("cards").deckUI?.scoring?.();
+  let s;
+  try {
+    const response = await fetch(`/decks/rescore?user=${USER}&key=${encodeURIComponent(chosen)}&raise=${raise.join(",")}`);
+    s = await response.json();
+    if (!response.ok) throw Error(s.error || TXT.deckGone);
+  } catch (e) {
+    if (request === scoreRequest && key === chosen) {
+      say("error", e.message, $("d-msg"));
+      $("cards").deckUI?.scoreFailed?.();
+    }
+    return;
+  }
+  if (request !== scoreRequest || key !== chosen || !detailData) return;
+  $("cards").deckUI?.scored?.(s, detailData);
   if (detailData.kind === "subjugation") {
     $("w-sum").innerHTML = `<strong>${esc(fill(plural(TXT.adds, detailData.added), {n: detailData.added}))}</strong> `
       + fill(esc(TXT.sumLoadout), {force: `<b>${num(s.force)}</b>`, damage: `<b>${big(s.damage)}</b>`})
@@ -691,22 +726,22 @@ async function writeDeck() {
   const slots = subj ? [] : ticked("#w-slots");
   const msg = $("d-msg");
   closePick();
-  if (!subj && !slots.length) { msg.hidden = false; msg.className = "banner error"; msg.textContent = "> " + fill(TXT.error, {text: TXT.chooseSlot + "."}); return; }
+  if (!subj && !slots.length) { say("error", TXT.chooseSlot + ".", msg); return; }
   $("w-go").disabled = true;
   try {
     const r = await fetch("/decks/write", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({user: USER, key: chosen, raise: ticked("#w-raise").map(Number),
         slots: slots.map(v => { const [t, n] = v.split(":").map(Number); return {deck_type: t, number: n}; })})});
     const j = await r.json();
-    msg.hidden = false;
     if (j.ok) {
-      msg.className = "banner success";
-      msg.textContent = "> " + (subj ? TXT.writtenSubj : fill(plural(TXT.writtenSlots, slots.length), {n: slots.length}))
-        + " " + fill(plural(TXT.added, j.added), {n: j.added});
+      say("success", (subj ? TXT.writtenSubj : fill(plural(TXT.writtenSlots, slots.length), {n: slots.length}))
+        + " " + fill(plural(TXT.added, j.added), {n: j.added}), msg);
+      $("cards").deckUI?.written?.();
       load(true);   // the save changed: the list is read again
     }
-    else { msg.className = "banner error"; msg.textContent = "> " + fill(TXT.error, {text: j.error}); }
-  } finally { $("w-go").disabled = false; }
+    else say("error", j.error, msg);
+  } catch (error) { say("error", error.message, msg); }
+  finally { $("w-go").disabled = false; $("cards").deckUI?.writeEnd?.(); }
 }
 // Shows the pieces once ready, unless the player has left meanwhile: a tab
 // tapped while they were prepared waits on the server, and a reload now would
@@ -714,6 +749,14 @@ async function writeDeck() {
 let leaving = false;
 addEventListener("beforeunload", () => { leaving = true; });
 document.addEventListener("click", e => { if (e.target.closest("a[href]:not([href^='#'])")) leaving = true; }, true);
+if (document.documentElement.dataset.design === "visual" && !PREPARING) {
+  $("cards").deckUI = {state,query,cards,clearFilters,load,sheet,openDetail,closeDetail,closePick,rescore,
+    user: USER,txt: TXT,big,elementName,
+    players: {{ players|tojson }},opponents: {{ opponents|tojson }},bosses: {{ bosses|tojson }},
+    get offset(){return offset},
+    get done(){return done},get busy(){return busy},get chosen(){return chosen}
+  };
+}
 if (PREPARING) prepare(null).then(ok => { if (ok && !leaving) location.reload(); });
 else load(true);
 </script>

@@ -220,25 +220,35 @@ func (t Texture) Shrink(maxSide int) Texture {
 	return Texture{Name: t.Name, Width: w, Height: h, RGBA: out}
 }
 
-// TextureToPNG writes the bundle's largest texture to target as a PNG, through a temporary
-// file; maxSide > 0 trims transparent margins and shrinks it to fit.
-func TextureToPNG(bundlePath, target string, maxSide int) error {
+// LargestTexture decodes the bundle's largest texture, ready for display
+// or export by the launcher and Archive.
+func LargestTexture(bundlePath string) (Texture, error) {
 	b, err := OpenBundle(bundlePath)
 	if err != nil {
-		return err
+		return Texture{}, err
 	}
 	textures, err := b.Textures()
 	if err != nil {
-		return err
+		return Texture{}, err
 	}
 	if len(textures) == 0 {
-		return errors.New("no texture in this bundle")
+		return Texture{}, errors.New("no texture in this bundle")
 	}
 	best := textures[0]
 	for _, t := range textures[1:] {
 		if t.Width*t.Height > best.Width*best.Height {
 			best = t
 		}
+	}
+	return best, nil
+}
+
+// TextureToPNG writes the bundle's largest texture to target as a PNG, through a temporary
+// file; maxSide > 0 trims transparent margins and shrinks it to fit.
+func TextureToPNG(bundlePath, target string, maxSide int) error {
+	best, err := LargestTexture(bundlePath)
+	if err != nil {
+		return err
 	}
 	if maxSide > 0 {
 		best = best.Trim().Shrink(maxSide)

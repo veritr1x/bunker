@@ -8,7 +8,7 @@
 {% endif %}
 {# The editors need a save; without one they are shown, but off. #}
 {% macro program(href, name, about, needs_save=True) -%}
-{% if needs_save and not game_db_exists %}<span class="off" aria-disabled="true">{{ name }} <span>{{ about }} · {{ t("pods.home.needs_save") }}</span></span>
+{% if needs_save and not game_db_exists %}<span class="off" data-program="{{ href }}" aria-disabled="true">{{ name }} <span>{{ about }} · {{ t("pods.home.needs_save") }}</span></span>
 {% else %}<a href="{{ href }}">{{ name }} <span>{{ about }}</span></a>{% endif %}
 {%- endmacro %}
 <div class="tool-grid">

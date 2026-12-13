@@ -81,6 +81,27 @@ class TexturesPageTest(unittest.TestCase):
         self.assertEqual(location.path, "/textures")
         return {k: v[0] for k, v in parse_qs(location.query).items()}
 
+    def test_visual_pack_list_uses_server_sizes_and_matches_the_original_forms(self):
+        @self.app.middleware("http")
+        async def design(request, call_next):
+            request.state.visual = request.cookies.get("lunar_design") == "new"
+            return await call_next(request)
+
+        self.bridge.packs = [pack(on=True), pack("entry", "Decorations", size=100_000_000),
+                             pack("other", "Unusable", size=0, builds=(("ios", "wrong_game_files"),))]
+        original = self.client.get("/textures").text
+        self.client.cookies.set("lunar_design", "new")
+        page = self.client.get("/textures").text
+        self.assertIn('data-active="1"', page)
+        self.assertIn('data-bytes="1900000000"', page)
+        self.assertIn('data-on="0" data-fits="0"', page)
+        self.assertNotIn('data-active="1"', original)
+        forms = lambda source: re.findall(r'<form action="/textures/.*?</form>', source, re.S)
+        self.assertGreaterEqual(len(forms(original)), 7)
+        self.assertEqual(forms(page), forms(original))
+        self.assertIn("/static/js/textures.js", page)
+        self.assertNotIn("/static/js/textures.js", original)
+
     def test_page_lists_packs(self):
         self.bridge.packs = [pack(on=True), pack("chars-2x", "3D characters 2×", size=3_400_000_000)]
         page = self.client.get("/textures")

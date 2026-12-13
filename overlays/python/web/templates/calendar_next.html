@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
+{% if chart is defined %}
+<script type="application/json" id="calendar-preview">{{ {"chart": chart, "now": t("pods.calendar.now"),
+  "opens": t("pods.calendar.opens"), "closes": t("pods.calendar.closes"), "paid": t("pods.calendar.still_get"),
+  "missed": t("pods.calendar.you_miss"), "there": t("pods.calendar.open_there"), "skips": t("pods.calendar.skips"),
+  "note": t("pods.calendar.skip_warning")}|tojson }}</script>
+{% endif %}
 <h1>{{ t("pods.patcher.title") }}</h1>
 <h2 class="bracket-header">{{ title }}</h2>
 <form action="/patcher/calendar/jump" method="post" class="panel">

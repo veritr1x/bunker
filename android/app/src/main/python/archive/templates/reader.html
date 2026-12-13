@@ -30,7 +30,7 @@
     if (line) { line.classList.add("speaking"); line.scrollIntoView({block: "nearest", behavior: "smooth"}); }
   }
   // A newer play() interrupts the last one with an AbortError; only a real failure moves on.
-  function play(line) { mark(line); audio.src = line.dataset.voice; audio.play().catch(e => e.name !== "AbortError" && next()); }
+  function play(line) { mark(line); audio.src = window.archiveAudio(audio, line.dataset.voice); audio.play().catch(e => e.name !== "AbortError" && next()); }
   function next() { queue.length ? play(queue.shift()) : stop(); }
   function stop() { audio.pause(); queue = []; whole = false; mark(null); all.textContent = MSG.play; }
   audio.addEventListener("ended", next);

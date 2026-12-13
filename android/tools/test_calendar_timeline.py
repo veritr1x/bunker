@@ -30,7 +30,7 @@ class Entries(unittest.TestCase):
         self.patches = [mock.patch.object(cal, "table", lambda name: TABLES.get(name, [])),
                         mock.patch.object(cal, "names", lambda kind: {}),
                         mock.patch.object(cal, "history", lambda: {}),
-                        mock.patch.object(cal, "shop_opens_by_price", lambda: {})]
+                        mock.patch.object(cal, "shop_opens_by_price", lambda table: {})]
         for p in self.patches:
             p.start()
         self.addCleanup(lambda: [p.stop() for p in self.patches])
@@ -51,10 +51,11 @@ class Entries(unittest.TestCase):
         [event] = [e for e in self.of("event") if e.ref == "/schedule/event/130"]
         self.assertEqual(event.art, "")
 
-    def test_shops_and_arena_have_no_link_or_art(self):
-        others = self.of("shop") + self.of("arena")
-        self.assertEqual(len(others), 2)
-        self.assertTrue(all((e.ref, e.art) == ("", "") for e in others))
+    def test_shops_and_arena_link_to_their_archive_pages_without_inventing_art(self):
+        shop, = self.of("shop")
+        arena, = self.of("arena")
+        self.assertEqual((shop.ref, shop.art), ("/schedule/shop/7", ""))
+        self.assertEqual((arena.ref, arena.art), ("/schedule?tab=other&group=arena", ""))
 
     def test_event_dates_come_from_the_loop_data_not_the_history(self):
         # The loop's game data already holds every restored run (moved into the loop);
@@ -200,12 +201,15 @@ class Art(unittest.TestCase):
 class Page(unittest.TestCase):
     TEMPLATES = Path(__file__).resolve().parents[2] / "overlays/python/web/templates"
 
-    def render(self, calendar):
+    def render(self, calendar, new_design=False):
         import jinja2
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(self.TEMPLATES), autoescape=True)
         import bunker_text
         bunker_text.install(env)
-        return env.get_template("patcher.html").render(request=None, active="patcher", current="x", presets=[], splits=[],
+        import android_content as content
+        return env.get_template("patcher.html").render(request=None, active="patcher", current="x", presets=[], splits=[], new_design=new_design,
+                                                       choices=content.everything(), choices_known=True, loop_weeks=cal.LOOP_WEEKS,
+                                                       catalogue={k: [] for k, _, _ in content.FAMILIES},
                                                        configuration="", history=[], calendar=calendar,
                                                        start={"day": "d", "original": "o", "ends": "e"})
 
@@ -214,8 +218,14 @@ class Page(unittest.TestCase):
         state = {"loop": 1, "loopStart": cal.LAUNCH + 200 * WEEK}
         now = state["loopStart"] + 20 * WEEK
         data = cal.timeline(state, Timeline.items(type("T", (), {"now": now})()), now)
-        html = self.render({"loop": 1, "week": 21, "weeks": 144, "today": "t", "original": "o", "ends": "e", "progress": 10,
-                            "speed": "1", "originalDates": False, "timeline": data})
+        calendar = {"loop": 1, "week": 21, "weeks": 144, "today": "t", "original": "o", "ends": "e", "progress": 10,
+                    "speed": "1", "originalDates": False, "timeline": data}
+        html = self.render(calendar)
+        visual = self.render(calendar, new_design=True)
+        attrs = f' data-week="{calendar["week"]}" data-weeks="{calendar["weeks"]}" data-loop="{calendar["loop"]}"'
+        self.assertIn(attrs, visual)
+        self.assertEqual(visual.replace(attrs, "", 1), html)
+        self.assertNotIn('action="/patcher/new-day"', html)
         found = re.search(r'<script type="application/json" id="timeline-data">(.*?)</script>', html, re.S)
         self.assertIsNotNone(found)
         self.assertEqual(json.loads(found.group(1)), data)
@@ -225,17 +235,49 @@ class Page(unittest.TestCase):
         self.assertNotIn("timeline-data", self.render(None))
 
     def test_choosing_the_calendar_hides_the_presets(self):
-        # Presets are off while the calendar is on: choosing "Original
-        # calendar" shows its start panel in place of the Content section.
         import re
         html = self.render(None)
-        self.assertRegex(html, r'<section id="presets">\s*<h2 class="bracket-header"[^>]*>Content</h2>')
+        self.assertNotIn('id="content-modes"', html)
+        self.assertNotIn('id="custom-content"', html)
+        self.assertLess(html.index('action="/patcher/new-day"'), html.index('name="schedule"'))
         radios = re.findall(r'<input type="radio" name="schedule"[^>]*>', html)
         self.assertEqual(len(radios), 2)
         self.assertIn('onchange="schedule(false)"', radios[0])
         self.assertIn('onchange="schedule(true)"', radios[1])
         self.assertIn("document.getElementById('presets').hidden = calendar", html)
         self.assertIn("document.getElementById('turn-on').hidden = !calendar", html)
+
+    def test_new_design_only_when_chosen(self):
+        from types import SimpleNamespace
+        from starlette.requests import Request
+        from android_patcher import new_design
+        state = SimpleNamespace()
+        def visit(cookie):
+            return new_design(Request({"type": "http", "app": SimpleNamespace(state=state),
+                                       "headers": [(b"cookie", cookie)]}))
+        self.assertFalse(visit(b""))
+        self.assertFalse(visit(b"lunar_design=classic"))
+        self.assertFalse(visit(b"lunar_design=unknown"))
+        self.assertTrue(visit(b"lunar_design=new"))
+        # Desktop sessions can span a change in the launcher. The current
+        # host preference wins over any cookies left by another view.
+        state.new_design = lambda: True
+        self.assertTrue(visit(b""))
+        state.new_design = lambda: False
+        self.assertFalse(visit(b"lunar_design=new"))
+
+    def test_new_design_starts_with_three_content_modes(self):
+        import re
+        html = self.render(None, new_design=True)
+        self.assertLess(html.index('id="content-modes"'), html.index('id="presets"'))
+        self.assertLess(html.index('id="content-modes"'), html.index('action="/patcher/new-day"'))
+        modes = re.findall(r'<input type="radio" name="schedule" value="(\w+)"', html)
+        self.assertEqual(modes, ["all", "custom", "calendar"])
+        self.assertIn('document.getElementById("presets").hidden = calendar', html)
+        self.assertIn('document.getElementById("turn-on").hidden = !calendar', html)
+        self.assertIn('action="/patcher/calendar/on"', html)
+        self.assertIn('action="/patcher/apply"', html)
+        self.assertEqual(html.count("<i></i>"), cal.LOOP_WEEKS)
 
 
 class Filters(unittest.TestCase):

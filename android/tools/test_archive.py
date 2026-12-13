@@ -191,6 +191,32 @@ class Parsing(unittest.TestCase):
                                ("Events", "Record: Den of Madness", "", "E"), ("Character Quests", "Rion", "", "C"),
                                ("Recollections of Dusk", "Fio", "", "L"), ("Dark Memories", "a01040", "", "D")})
 
+    def test_3d_sets_only_convert_installed_allowlisted_folders(self):
+        from archive.media import Models
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            called = []
+
+            def convert(folder, target):
+                called.append(Path(folder))
+                Path(target).write_bytes(b"glTF")
+
+            models = Models(root, root / "cache", convert)
+            rooms = root / "3d/background/unique"
+            for key in ("bg007001", "fd900002", "bg000000"):
+                (rooms / key).mkdir(parents=True)
+                (rooms / key / f"{key}.assetbundle").touch()
+            self.assertEqual(set(models.stages()), {"bg007001", "fd900002"})
+            self.assertEqual(Models(root, root / "cache", None).stages(), [])
+            self.assertFalse(models.has("bg007001"))
+            for key in ("fd002003", "bg000000", "ch008001", "../bg007001"):
+                with self.assertRaises(FileNotFoundError):
+                    models.environment(key)
+            first = models.environment("bg007001")
+            self.assertEqual(first.read_bytes(), b"glTF")
+            self.assertEqual(models.environment("bg007001"), first)
+            self.assertEqual(called, [rooms / "bg007001"])
+
     def test_models_cover_costumes_weapons_and_more(self):
         from archive.media import Models
         with tempfile.TemporaryDirectory() as folder:

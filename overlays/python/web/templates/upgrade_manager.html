@@ -7,7 +7,7 @@
   <a href="/users/{{ user_id }}">&larr; {{ t("pods.player.back", id=user_id) }}{% if user_name %} ({{ user_name }}){% endif %}</a>
 </p>
 
-<h1 class="bracket-header" data-side>{{ t("pods.upgrades.heading") }}{{ info(t("pods.upgrades.heading_info")) }}</h1>
+<h1 class="bracket-header" data-side data-player="{{ user_id }}">{{ t("pods.upgrades.heading") }}{{ info(t("pods.upgrades.heading_info")) }}</h1>
 
 
 <div id="ajax-banner" class="banner ajax-hidden" role="status" aria-live="polite"></div>
@@ -115,6 +115,7 @@
   const MSG = {{ {
     "confirm": t("pods.upgrades.run_confirm", label="{label}"), "working": t("pods.player.working"),
     "failed": t("pods.player.failed"), "done": t("pods.upgrades.run_done", label="{label}", n="{n}"),
+    "updated": t("pods.visual.upgrades.updated", label="{label}", n="{n}"),
     "network_error": t("pods.player.network_error", error="{error}"),
   }|tojson }};
   const fmt = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => k in values ? values[k] : m);
@@ -122,6 +123,7 @@
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
   function showBanner(text, kind) {
+    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
     if (bannerTimer) clearTimeout(bannerTimer);
@@ -145,7 +147,7 @@
       if (btn.dataset.busy === "1") return;
       const action = btn.dataset.upgrade;
       const label = btn.closest(".grant-form").querySelector(".grant-name").textContent;
-      if (!confirm(fmt(MSG.confirm, {label}))) return;
+      if (!btn.dataset.reviewed && !confirm(fmt(MSG.confirm, {label}))) return;
 
       btn.dataset.busy = "1";
       btn.disabled = true;
@@ -164,7 +166,8 @@
           showBanner(json.error || MSG.failed, "error");
           return;
         }
-        showBanner(fmt(MSG.done, {label, n: json.applied}), "success");
+        showBanner(fmt(btn.classList.contains("p-main") ? MSG.updated : MSG.done, {label, n: json.applied}), "success");
+        document.dispatchEvent(new Event("bunker:upgraded"));
       } catch (err) {
         showBanner(fmt(MSG.network_error, {error: err.message}), "error");
       } finally {

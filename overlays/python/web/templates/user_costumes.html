@@ -40,7 +40,7 @@
 
 {% block content %}
 <p style="margin-top:0" data-side>
-  <a href="/users/{{ user_id }}">&larr; {{ t("pods.player.back", id=user_id) }}{% if user_name %} ({{ user_name }}){% endif %}</a>
+  <a href="/users/{{ user_id }}"{% if visual %} data-player="{{ user_name or ('#' ~ user_id) }}"{% endif %}>&larr; {{ t("pods.player.back", id=user_id) }}{% if user_name %} ({{ user_name }}){% endif %}</a>
 </p>
 
 <h1 class="bracket-header" data-side>{{ t("pods.costumes.heading") }}{{ info(t("pods.costumes.heading_info")) }}</h1>
@@ -52,6 +52,7 @@
     const forms = {{ plural_forms("pods.player.gifts_waiting")|tojson }};
     const text = forms[new Intl.PluralRules({{ text_language()|tojson }}).select(r.count)] ?? forms.other;
     box.querySelector("a").textContent = "> " + text.replace("{n}", r.count);
+    box.dataset.waiting = r.count;
     box.hidden = false;
   }).catch(() => {});
 </script>
@@ -191,6 +192,7 @@
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
   function showBanner(text, kind) {
+    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
     if (bannerTimer) clearTimeout(bannerTimer);
@@ -294,7 +296,7 @@
       showBanner(MSG.no_karma, "error");
       return;
     }
-    if (!confirm(fmt(plural(MSG.karma_confirm, costumes.length), {n: costumes.length}))) return;
+    if (!btn.dataset.reviewed && !confirm(fmt(plural(MSG.karma_confirm, costumes.length), {n: costumes.length}))) return;
 
     btn.dataset.busy = "1";
     btn.disabled = true;
@@ -329,7 +331,7 @@
   document.getElementById("grant-missing-btn").addEventListener("click", async () => {
     const btn = document.getElementById("grant-missing-btn");
     if (btn.dataset.busy === "1") return;
-    if (!confirm(MSG.missing_confirm)) return;
+    if (!btn.dataset.reviewed && !confirm(MSG.missing_confirm)) return;
 
     btn.dataset.busy = "1";
     btn.disabled = true;

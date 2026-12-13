@@ -1,0 +1,476 @@
+.pc-growth,.pc-columns {display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.25fr);gap:var(--p-gap);align-items:start}
+.pc-growth>* ,.pc-columns>* {min-width:0}
+.pc-growth-art {position:relative;aspect-ratio:1;isolation:isolate;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;max-height:58dvh;background:radial-gradient(circle at 40% 40%,#ded9bc66,transparent 61%),var(--tint)}
+.pc-growth-art:before {content:"";position:absolute;width:68%;aspect-ratio:1;border-radius:50%;border:1px solid var(--line);outline:1px dashed var(--soft);outline-offset:9px;animation:v-orbit 92s linear infinite}
+.pc-growth-art:after {content:"";position:absolute;width:47%;aspect-ratio:1;border:1px solid var(--line);transform:rotate(45deg);z-index:-1}
+.pc-growth-art>.pc-object {width:100%;height:100%;position:absolute;object-fit:contain;filter:drop-shadow(0 5px 12px #09090640);transition:transform .55s ease}
+.pc-growth-art .v-archive {position:absolute;top:12px;right:12px;background:var(--sheet)}
+.pc-art-title {position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#151510ed);color:#f1ecd3;padding:45px 18px 18px}
+:root[data-design] .pc-art-title h3,:root[data-design] .pc-heading h3 {margin:2px 0 7px;font:normal clamp(20px,2vw,31px)/1.05 var(--serif);text-transform:none;letter-spacing:0;color:inherit;overflow-wrap:anywhere}
+.pc-limits,.pc-cap,.pc-scrub,.pc-toolbar,.pc-section-title,.pc-heading {display:flex;gap:var(--p-pad);align-items:center;justify-content:space-between}
+.pc-limits{flex-wrap:wrap}.pc-limits .p-title{margin:0}.pc-cap{font-size:13px;min-width:0}
+.pc-cap .p-select {width:auto;min-width:0}
+.pc-scrub {margin:var(--p-pad) 0}
+.pc-scrub input {width:100%;min-width:0;min-height:38px;margin:0;flex:1;cursor:pointer}
+.pc-scrub output {font:600 15px var(--mono);white-space:nowrap}
+.pc-line {border-top:1px solid var(--line);display:grid;align-items:center;grid-template-columns:minmax(50px,auto) minmax(0,1fr) minmax(50px,auto);gap:12px;padding:10px 0;color:var(--series)}
+.pc-line-name {display:grid;gap:2px;font:13px var(--mono)}
+.pc-line-name b {font:500 clamp(17px,1.6vw,25px) var(--serif);color:var(--ink)}
+.pc-line>span {font:13px var(--mono);text-align:right;color:var(--muted)}
+.pc-line svg {display:block;width:100%;height:clamp(52px,10dvh,104px);color:inherit;overflow:visible;background:repeating-linear-gradient(to right,var(--soft) 0 1px,transparent 1px 20%);cursor:ew-resize;touch-action:pan-y}
+.pc-line .pc-trace,.pc-cross {stroke:currentColor;stroke-width:1.8;vector-effect:non-scaling-stroke;fill:none}
+.pc-line .pc-fill {fill:currentColor;opacity:.15}
+.pc-line circle {fill:var(--ink);stroke:currentColor;stroke-width:2}
+.pc-line .pc-cross {stroke-width:1;stroke-dasharray:3 3;stroke:var(--ink)}
+.pc-lines.p-enter .pc-trace {transform-origin:left;animation:p-expand .36s ease-out}
+.pc-actions {display:flex;gap:8px;padding-block:3px;justify-content:center}
+:root[data-design] .pc-actions .v-subtle {border:none;min-height:33px;font-size:13px;color:var(--muted);padding:5px 9px}
+.pc-slot {margin-right:6px;font:12px var(--mono)}
+.pc-browser {min-height:min(400px,60dvh)}
+.pc-columns {grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:var(--gap)}
+.pc-toolbar {padding-bottom:var(--p-pad);border-bottom:1px solid var(--line);margin-bottom:var(--p-pad)}
+.pc-toolbar .p-tabs {margin:0;border:0}
+.pc-toolbar .v-search {max-width:32%;width:310px}
+.pc-section-title {min-height:44px;font-size:14px}
+.pc-incomplete {display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.pc-shelves.p-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));max-height:clamp(140px,49dvh,610px);align-content:start;gap:0 13px}
+:root[data-design] button.pc-shelf-row.p-row {display:grid;grid-template-columns:43px minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 6px;min-height:75px}
+.pc-counts {display:grid;gap:5px}
+.pc-counts .p-title {margin-top:9px}
+:root[data-design] .pc-counts .pc-affinity {display:grid;gap:10px;grid-template-columns:78px 1fr 90px;min-height:35px;padding:4px 6px}
+.pc-affinity>span:last-child {text-align:right;font:13px var(--mono)}
+.pc-affinity .v-meter i {background:var(--bar)}
+.pc-shelf-text {display:grid;min-width:0;gap:3px}
+.pc-shelf-text small,.pc-member small {font-weight:400;color:var(--muted);display:block}
+.pc-shelf-row>span {font:12px var(--mono)}
+.pc-shelf-row .pc-object,.pc-member .pc-object,.pc-review-row .pc-object {width:42px;height:42px;object-fit:contain}
+.pc-shelf-row[aria-pressed=true] .v-meter {background:var(--line)}
+.pc-shelf-row[aria-pressed=true] .v-meter i {background-color:var(--paper)}
+.pc-heading .p-ring {width:74px}
+.pc-heading .p-ring>b {font:600 14px var(--mono)}
+.pc-heading>div:first-child span {font-size:14px;color:var(--muted)}
+.pc-stack {display:flex;height:clamp(84px,16dvh,173px);margin:10px 0;isolation:isolate;background:var(--tint);overflow:hidden;justify-content:center}
+.pc-stack img {flex:1;min-width:0;max-width:100%;object-fit:cover;object-position:50% 24%;transition:transform .36s ease}
+.pc-scope {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.pc-scope .p-title,.pc-chapters {grid-column:1/-1;margin:6px 0}
+.pc-chapters {display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;font-size:13px}
+.pc-chapters a {display:flex;align-items:center;gap:5px}
+.pc-chapters a svg {width:16px}
+.pc-effect {display:grid;gap:5px;font:13px var(--mono)}
+.pc-members {max-height:clamp(112px,24dvh,360px);overflow:auto;scrollbar-width:thin}
+.pc-member-wrap {display:flex;gap:6px;align-items:center}
+:root[data-design] button.pc-member {display:grid;grid-template-columns:43px minmax(0,1fr) auto;flex:1;min-width:0;padding:5px 6px;gap:8px}
+.pc-member>span {font-size:12px}
+.pc-review-row {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:7px 0}
+.pc-review-row small {margin-left:auto;display:block;color:var(--muted)}
+.pc-review-list {max-height:39svh;overflow:auto}
+.pc-warn {color:var(--danger)}
+@media(hover:hover) and (pointer:fine){.pc-stack img:hover,.pc-growth-art:hover>.pc-object{transform:scale(1.07)}}
+@media(max-width:870px){.pc-toolbar {display:grid;grid-template-columns:minmax(0,1fr)}.pc-toolbar .v-search{max-width:none;width:100%}.pc-columns{grid-template-columns:1fr 1.15fr}}
+@media(max-width:666px){
+ .pc-growth,.pc-columns{grid-template-columns:minmax(0,1fr);gap:12px}.pc-shelves.p-list{max-height:27dvh}
+ .pc-growth-art{width:100%;height:165px;aspect-ratio:auto}
+ .pc-growth-art .pc-object {object-position:70% 30%}
+ .pc-stack {height:108px}.pc-art-title{padding:35px 10px 9px}.pc-scope .p-title{font-size:11px}
+ .pc-counts .pc-affinity{font-size:13px}
+}
+@media(max-height:510px) and (orientation:landscape) {
+ .pc-shelves.p-list{max-height:47dvh}.pc-stack{height:73px}.pc-heading .p-ring{width:55px}
+ .pc-heading .p-ring>b{font-size:11px}.pc-growth-art{max-height:60dvh}.pc-line svg{height:40px}
+}
+
+@media(min-width:871px) and (min-height:580px){
+ .pc-members{max-height:clamp(100px,19dvh,335px)}
+ .pc-inspect .p-foot{margin-top:10px;padding-bottom:0}
+ .pc-stack{height:clamp(78px,13dvh,150px)}
+ .pc-growth-art{width:100%;height:auto}
+}
+
+/* Pale, matte mounting for transparent art. Keep the scene as a faint etching. */
+:root[data-page=weapons] :is(.v-gear-hero,.pc-growth-art,.v-tile-portrait,.v-related-item,.pc-member-art) {
+  background-color:#d4ceb6;
+  background-image:radial-gradient(ellipse at 60% 42%,#f5f0dd 0%,#d8d1ba 66%,#b7ae95);
+}
+:root.v-gear .v-gear-hero.weapon {color:#2f3028;border:1px solid #a49b7e}
+.v-gear-hero.weapon .v-backdrop {opacity:.1;filter:grayscale(1);mix-blend-mode:multiply}
+.v-gear-hero.weapon::before {
+  z-index:-3;
+  background:linear-gradient(90deg,#ece7d4ec,transparent 75%),
+    repeating-linear-gradient(90deg,transparent 0 10px,#5952310a 10px 11px),
+    repeating-linear-gradient(0deg,transparent 0 10px,#5952310a 10px 11px);
+}
+.v-gear-hero.weapon::after {border-color:#665e4296}
+.v-gear-hero.weapon .v-figure {width:59%;height:93%;top:1%;right:-2%;object-position:center;filter:drop-shadow(1px 2px 2px #3b32277a) drop-shadow(0 8px 10px #54462f38)}
+.v-gear-hero.weapon .v-gear-caption {text-shadow:0 1px 3px #f5efda;max-width:53%}
+.v-gear-hero.weapon .v-gear-caption .v-stars {color:#88601a}
+.v-gear-hero.weapon .v-gear-status {color:#383626;text-shadow:0 0 3px #fffcee;background:#e0dac5cb;padding:2px 5px}
+:root.v-gear .v-gear-hero.weapon .v-gear-caption .v-archive {color:#313127;background:#f6f1ddaa;border-color:#665d48af;text-shadow:none}
+:root.v-gear .v-gear-hero.weapon .v-gear-caption .v-archive:hover {color:#f7f3de;background:#32322a}
+[data-page=weapons] .v-tile-portrait::after {background:linear-gradient(transparent 55%,#2622158c)}
+[data-page=weapons] .v-tile-portrait small {line-height:1.23;left:0;bottom:0;padding:2px 4px;background:#25261ed6}
+[data-page=weapons] .v-gear-thumb {filter:drop-shadow(1px 2px 2px #30291e6e)}
+[data-page=weapons] .pc-growth-art {--line:#79705366;--soft:#79705355}
+:root.v-gear .p-inventory-bar {margin:0;gap:6px 14px}
+:root.v-gear .p-inventory-bar .v-ownership {border:0;flex:1;min-width:0;margin:0}
+:root.v-gear .p-inventory-bar .v-ownership button {text-transform:none;letter-spacing:0;padding:6px 12px;font-size:14px}
+:root.v-gear .p-inventory-bar .p-player-back {max-width:31%;padding-right:14px}
+@media(max-width:1220px) and (min-width:681px), (orientation:landscape) and (max-width:1220px) {
+ :root.v-gear .p-inventory-bar {gap:6px}
+ :root.v-gear .p-inventory-bar .v-ownership button {gap:6px;padding-inline:8px;font-size:13px}
+ :root.v-gear .p-inbox span {display:none}
+ :root.v-gear .p-inventory-bar .p-player-back .v-icon {display:block}
+ :root.v-gear .p-inventory-bar .p-player-back span {display:none}
+ :root.v-gear .p-inventory-bar .p-player-back {min-width:33px;padding-right:10px}
+}
+@media(max-width:860px), (max-height:540px) {
+ :root.v-gear .p-inventory-bar .v-ownership button {padding-inline:5px;gap:4px}
+}
+@media(max-width:770px) and (orientation:landscape){
+ :root.v-gear .v-ownership button {flex-direction:column;gap:1px;line-height:1.05}
+ :root.v-gear .p-inventory-bar .v-ownership button {padding-block:3px;height:auto;min-height:39px}
+}
+@media(max-width:680px) and (orientation:portrait), (max-width:545px){
+ :root.v-gear .p-inventory-bar {gap:1px}
+ :root.v-gear .p-inventory-bar .p-player-back {max-width:none}
+ :root.v-gear .p-inventory-bar .v-ownership {grid-column:1/-1;grid-row:2}
+}
+
+/* Separate selection tools from actions which open a review. */
+:root.v-gear .v-gear-bulk {gap:10px 12px;align-items:center;border-color:var(--line);background:transparent}
+:root.v-gear .v-gear-bulk .v-selected {min-width:8ch;font:500 14px var(--mono);color:var(--muted)}
+:root.v-gear .v-gear-bulk button {text-transform:none;letter-spacing:0;min-height:43px;padding:8px 14px;font-size:14px}
+:root.v-gear .v-gear-bulk .v-subtle {border-color:transparent;background:none;position:relative;color:var(--brass)}
+:root.v-gear .v-gear-bulk .v-subtle::before {content:"";position:absolute;height:18px;left:0;border-left:1px solid var(--line)}
+:root.v-gear .v-gear-bulk .v-subtle:enabled:hover {color:var(--ink);text-decoration:underline}
+:root.v-gear .v-gear-bulk :is(#update-karma-btn,#grant-missing-btn,#grant-chosen-btn) {
+  width:clamp(145px,14vw,210px);border:1px solid var(--line);background:transparent;color:var(--ink);white-space:normal;overflow-wrap:anywhere;
+}
+:root.v-gear .v-gear-bulk #grant-chosen-btn:enabled {color:var(--paper);background:var(--ink);border-color:var(--ink)}
+:root.v-gear .v-gear-bulk #grant-chosen-btn:disabled {opacity:.57;background:var(--soft)}
+:root.v-gear .v-gear-bulk #grant-missing-btn:enabled:hover,
+:root.v-gear .v-gear-bulk #update-karma-btn:enabled:hover {background:var(--soft);color:var(--ink);border-color:var(--rule)}
+:root.v-gear .v-gear-bulk #grant-chosen-btn:enabled:hover {box-shadow:inset 0 0 0 2px var(--paper)}
+:root.v-gear .v-gear-bulk {background:var(--paper)}
+:root.v-gear .pc-include {display:flex;align-items:center;gap:12px;padding:12px;color:var(--ink);background:var(--tint);border:1px solid var(--line);cursor:pointer;font:600 14px/1.4 var(--sans);letter-spacing:0;text-transform:none;margin:0 0 9px}
+.pc-include b {margin-left:auto;font-family:var(--mono);color:var(--brass)}
+:root.v-gear .pc-include input {width:18px;height:18px;accent-color:var(--brass);margin:0}
+:root.v-gear .pc-include:has(input:checked) {border-color:var(--brass)}
+:root.v-gear .pc-include:hover {background:var(--soft)}
+:root.v-gear .pc-plan .pc-review-list {max-height:min(44dvh,510px)}
+@media(min-width:736px) and (min-height:600px) {
+ :root.v-gear main {--g-height:clamp(298px,calc(100dvh - var(--head) - 2 * var(--gap) - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),1140px)}
+}
+@media(max-width:960px),(max-height:560px){
+ :root.v-gear .v-gear-bulk {gap:7px;padding-block:8px max(8px,env(safe-area-inset-bottom))}
+ :root.v-gear .v-gear-bulk button {font-size:13px;min-height:39px;padding:6px 8px}
+ :root.v-gear .v-gear-bulk .v-selected {font-size:12px}
+ :root.v-gear .v-gear-bulk :is(#update-karma-btn,#grant-missing-btn,#grant-chosen-btn) {width:clamp(115px,18vw,154px)}
+}
+@media(max-width:735px) and (min-height:600px),(max-width:619px) {
+ :root.v-gear .v-gear-bulk {grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+ :root.v-gear .v-gear-bulk :is(#update-karma-btn,#grant-missing-btn,#grant-chosen-btn) {width:100%;min-height:41px}
+ :root.v-gear .v-gear-bulk .v-subtle {padding:3px 0 3px 8px;min-height:33px;text-decoration:none}
+ :root.v-gear .v-gear-bulk .v-subtle::before {display:none}
+}
+@media(min-width:620px) and (max-height:599px) and (orientation:landscape){
+ :root.v-gear main {--g-height:clamp(141px,calc(100dvh - var(--head) - 135px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),440px)}
+ :root.v-gear .v-gear-bulk {margin-top:8px}
+}
+
+/* The catalog and details scroll inside the area between the header and
+   the action row. Its content shares the same safe-area gutters as the top. */
+@media(min-width:736px), (orientation:landscape) and (min-width:550px) and (max-height:599px) {
+ :root.v-gear body {padding-bottom:0}
+ :root.v-gear body>footer {display:none}
+ :root.v-gear body>main {
+   display:flex;flex-direction:column;
+   height:calc(100vh - var(--head) - env(safe-area-inset-top));
+   height:calc(100dvh - var(--head) - env(safe-area-inset-top));
+ }
+ .v-gear-tools,.v-gear-bulk {flex:none}
+ .v-gear-layout {flex:1 0 145px;align-items:stretch;min-height:0}
+ .v-gear-index,.v-gear-inspector {max-height:none;min-width:0;min-height:0;position:relative;top:auto}
+ .v-gear-grid {min-height:0;overflow:auto;overscroll-behavior:contain}
+ :root.v-gear .v-gear-bulk {
+   position:relative;bottom:auto;display:flex;
+   margin:clamp(9px,1.9vh,18px) calc(-1 * var(--edge-r)) 0 calc(-1 * var(--edge-l));
+   padding:12px var(--edge-r) calc(12px + env(safe-area-inset-bottom)) var(--edge-l);
+   background:var(--paper);
+ }
+ :root.v-gear .v-gear-bulk .v-selected {padding-left:0}
+}
+@media(min-width:550px) and (max-height:599px) and (orientation:landscape){
+ :root.v-gear body>main {padding-top:7px}
+ :root.v-gear .v-gear-bulk {padding-block:10px calc(10px + env(safe-area-inset-bottom));margin-top:9px}
+ :root.v-gear .v-gear-bulk button {min-height:40px}
+ :root.v-gear .v-gear-bulk .v-subtle {margin-right:auto;padding-inline:12px}
+ :root.v-gear .v-gear-bulk .v-selected {font-size:13px}
+ :root.v-gear .v-gear-tools {margin-bottom:8px}
+}
+@media(min-width:550px) and (max-width:619px) and (max-height:599px) and (orientation:landscape){
+ :root.v-gear main {--g-width:44%}
+ :root.v-gear .v-gear-tools,.v-gear-layout {display:grid;grid-template-columns:minmax(0,1fr) var(--g-width);gap:8px}
+ .v-gear-inspector {order:1;overflow:auto;gap:6px}
+ .v-gear-index {order:0}
+ :root.v-gear .v-gear-tools select,:root.v-gear .v-gear-tools .v-gear-search {min-height:38px;height:38px;font-size:12px}
+ :root.v-gear .v-gear-tools .v-gear-search input {font-size:13px;padding:0}
+ .v-gear-hero {min-height:128px;padding:11px}
+ :root.v-gear .v-gear-caption h2 {font-size:17px}
+ .v-gear-grid {grid-template-columns:repeat(auto-fill,minmax(61px,1fr));gap:6px}
+ :root.v-gear .v-gear-bulk :is(#update-karma-btn,#grant-missing-btn,#grant-chosen-btn) {width:19%;font-size:12px;padding:3px 5px}
+ :root.v-gear .v-gear-bulk .v-subtle {font-size:12px;padding:4px 5px}
+ :root.v-gear .p-inventory-bar .v-ownership button {font-size:11px;gap:0;padding:3px}
+ :root.v-gear .v-list-tools {gap:4px}
+ :root.v-gear .v-list-tools .v-subtle {font-size:11px;padding-inline:3px}
+ .v-gear-grid .v-tile-name {font-size:11px}
+}
+
+@media(max-width:619px) and (orientation:landscape){
+ .v-gear-hero .v-archive span {display:none}
+ :root.v-gear .v-gear-hero .v-archive {margin:0;padding:5px;width:36px;justify-content:center}
+ .v-gear-caption {gap:2px}
+ .v-gear-caption small {font-size:10px}
+ .v-gear-hero.weapon .v-gear-caption {max-width:60%}
+ .v-gear-inspector .v-gear-hero {padding-block:9px}
+ .v-list-tools>small {display:none}
+}
+@media(max-width:366px) and (orientation:portrait){
+ :root.v-gear .v-gear-bulk {position:sticky}
+}
+
+/* One control line for both inventories. Draw the selected underline inside the
+   tab so it cannot lift the label off the inputs' centre line. */
+:root.v-gear .v-gear-tools {
+ --pc-height:44px; --pc-text:14px; --pc-icon:19px;
+ align-items:center;
+}
+:root.v-gear .v-gear-tools .p-inventory-bar {
+ border-bottom:0; box-shadow:inset 0 -1px var(--line); align-items:center;
+}
+:root.v-gear .p-inventory-bar .v-ownership {
+ display:flex; align-items:stretch; min-height:var(--pc-height);
+}
+:root.v-gear .v-gear-tools .p-inventory-bar .v-ownership button {
+ font-size:var(--pc-text); line-height:1.18; min-height:var(--pc-height); height:auto;
+ text-transform:uppercase; border-bottom:0; padding-block:4px;
+}
+:root.v-gear .p-inventory-bar .v-ownership button.on {box-shadow:inset 0 -3px var(--ink)}
+:root.v-gear .p-inventory-bar .v-ownership small {
+ font-size:var(--pc-text); font-weight:400; line-height:1.18; letter-spacing:0;
+}
+:root.v-gear .v-gear-tools :is(.p-inbox a,.p-player-back) {min-height:var(--pc-height);align-items:center}
+:root.v-gear .p-inventory-bar .p-inbox b {font-size:var(--pc-text);line-height:1.18}
+:root.v-gear .v-gear-tools .v-icon {height:var(--pc-icon); width:var(--pc-icon);flex:none}
+:root.v-gear .v-gear-filters {align-content:center;align-items:center; grid-template-columns:minmax(0,1.02fr) minmax(0,1fr) var(--pc-height)}
+:root.v-gear .v-gear-filters :is(select,.v-gear-search,button.v-filter-more) {
+ box-sizing:border-box; min-height:var(--pc-height); height:var(--pc-height);
+ min-width:0; margin:0; font-size:var(--pc-text); line-height:1.18;
+}
+:root.v-gear .v-gear-tools .v-gear-search input[type=search] {
+ min-height:0;height:100%;font-size:var(--pc-text);line-height:1.18;padding-block:0;
+}
+:root.v-gear .v-gear-tools .v-gear-search {container-type:inline-size}
+@container (max-width:116px) {
+ :root.v-gear .v-gear-tools .v-gear-search .v-icon {display:none}
+}
+:root.v-gear .v-gear-filters select {padding-block:0}
+:root.v-gear .v-gear-grid:not(.compact){grid-template-columns:repeat(auto-fill,minmax(99px,1fr))}
+:root.v-gear .v-tile-name {letter-spacing:-.02em;word-break:normal}
+@media(max-width:1120px) {
+ :root.v-gear .v-gear-tools {--pc-text:13px;--pc-icon:18px}
+ :root.v-gear .v-gear-filters select {--select-start:9px;--select-end:35px}
+}
+@media(max-width:939px) {
+ :root.v-gear[data-page=costumes] .v-gear-grid:not(.compact){grid-template-columns:repeat(auto-fill,minmax(94px,1fr))}
+ :root.v-gear .v-gear-grid:not(.compact){grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}
+}
+@media(orientation:landscape) and (max-height:599px) {
+ :root.v-gear .v-gear-tools {--pc-height:40px;--pc-text:13px;--pc-icon:18px}
+ :root.v-gear .v-gear-filters {gap:7px}
+ :root.v-gear .v-gear-filters select {--select-start:8px;--select-end:35px}
+ :root.v-gear .v-gear-tools .v-gear-search {gap:5px;padding-inline:7px}
+ :root.v-gear .v-gear-tools .p-inventory-bar .v-ownership button {padding-inline:3px}
+}
+@media(min-width:681px) and (max-width:819px), (orientation:landscape) and (max-width:819px) {
+ :root.v-gear .v-gear-tools {--pc-text:12px}
+ :root.v-gear .v-gear-filters {gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) var(--pc-height)}
+ :root.v-gear .p-inventory-bar .v-ownership button {flex-direction:column;gap:0}
+ :root.v-gear .p-inventory-bar .v-ownership small {font-size:11px}
+}
+@media(orientation:landscape) and (max-width:659px) {
+ :root.v-gear .v-gear-tools .p-inventory-bar .v-ownership button {font-size:11px;padding-inline:1px}
+ :root.v-gear .v-gear-filters select {--select-start:7px;--select-end:34px}
+}
+@media(orientation:portrait) and (max-width:680px), (max-width:545px) {
+ :root.v-gear .v-gear-filters :is(select,.v-gear-search),:root.v-gear .v-gear-tools .v-gear-search input[type=search] {font-size:16px}
+ :root.v-gear .v-gear-tools .p-inventory-bar .v-ownership button {padding-inline:3px;gap:5px}
+}
+@media(max-width:445px) {
+ :root.v-gear .v-gear-filters {grid-template-columns:minmax(0,1fr) var(--pc-height)}
+ :root.v-gear .v-gear-filters select {grid-column:1/-1}
+}
+
+/* The Report sits behind the portrait. The left fade protects the caption
+   without tinting the selected character's face or the costume colours. */
+:root.v-gear .v-gear-hero.costume {
+ background:radial-gradient(ellipse at 77% 25%,#e2dbc3,#aba994 56%,#676753);
+ border:1px solid var(--line);
+}
+.v-gear-hero.costume .v-backdrop {
+ opacity:.59; object-position:50% 42%; filter:grayscale(.76) sepia(.12) contrast(.83) brightness(1.15);
+}
+.v-gear-hero.costume::before {
+ z-index:-2;
+ background:linear-gradient(95deg,#191a17ee 0%,#1a1b19c7 30%,#282a254d 61%,transparent 77%),
+   linear-gradient(0deg,#191a1766,transparent 42%);
+}
+.v-gear-hero.costume .v-figure {
+ z-index:-1;filter:drop-shadow(-2px 3px 5px #29271c66);object-position:right top;
+}
+.v-gear-hero.costume .v-gear-caption {
+ text-shadow:0 1px 3px #111,0 0 6px #1e1b15b3;
+}
+.v-gear-hero.costume .v-gear-status {
+ padding:3px 6px;color:#fff6e1;background:#1b1e19d6;
+}
+
+/* On a phone the catalogue and the item editor trade places. No modal
+   owns the grant forms, so filters, selection and unsaved edits survive. */
+.pc-step,.pc-refine,.pc-capacity,.pc-filters-applied,:root.v-gear .v-gear-bulk .pc-clear {display:none}
+.pc-filter-form {display:grid;gap:17px}
+:root[data-design] .pc-filter-form label {display:grid;gap:6px;font:500 14px var(--sans);color:var(--muted);
+  text-transform:none;letter-spacing:0;min-width:0}
+:root[data-design] .pc-filter-form select {min-width:0;width:100%;max-width:100%;margin:0;min-height:46px;font-size:16px}
+.pc-filter-form .p-outline {justify-self:start}
+@media (orientation:portrait) and (max-width:900px), (max-width:549px) {
+  :root.v-gear body {padding-bottom:0}
+  :root.v-gear body>footer {display:none}
+  :root.v-gear body>main {
+    display:flex;flex-direction:column;padding-top:4px;min-width:0;
+    height:calc(100vh - var(--head) - env(safe-area-inset-top));
+    height:calc(100dvh - var(--head) - env(safe-area-inset-top));
+  }
+  :root.v-gear .v-gear-tools {width:100%;display:grid;grid-template-columns:minmax(0,1fr);
+    --pc-height:43px;--pc-icon:18px;gap:10px;margin:0;flex:none}
+  :root.v-gear .v-gear-tools .p-inventory-bar {
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;margin:0;
+    grid-template-areas:"user collection meta" "tabs tabs tabs";padding:0
+  }
+  :root.v-gear .p-inventory-bar .p-player-back {grid-area:user;max-width:100%;justify-self:stretch}
+  :root.v-gear .p-inventory-bar .v-browse {display:flex;grid-area:collection;align-items:center;color:var(--ink);
+    min-height:40px;padding:4px 7px;font-size:13px;border:0;background:none}
+  :root.v-gear .p-inventory-bar .p-context-meta {grid-area:meta;gap:7px;flex-wrap:nowrap}
+  :root.v-gear .p-inventory-bar .p-context-meta .info:last-child {margin:0 15px 0 5px}
+  :root.v-gear .p-inventory-bar .p-inbox a {gap:4px;padding-inline:5px}
+  :root.v-gear .p-inventory-bar .p-inbox a span {display:none}
+  :root.v-gear .p-inventory-bar .v-ownership {grid-area:tabs;border-top:1px solid var(--line);margin:0;width:100%}
+  :root.v-gear .v-gear-tools .p-inventory-bar .v-ownership button {justify-content:center;
+    align-items:center;flex:1;flex-direction:row;gap:6px;letter-spacing:0;text-transform:none;
+    min-height:43px;line-height:1.1;font-size:14px}
+  :root.v-gear .v-gear-tools .v-ownership button small {font-size:12px}
+  :root.v-gear .v-gear-filters {grid-template-columns:minmax(0,1fr) var(--pc-height) var(--pc-height);gap:8px}
+  :root.v-gear .v-gear-filters>select,:root.v-gear .v-filter-drawer {display:none}
+  :root.v-gear .v-gear-tools .v-gear-search {width:100%;min-width:0;max-width:none}
+  :root.v-gear .v-gear-tools .v-gear-search input[type=search] {font-size:16px}
+  :root.v-gear .v-gear-filters button {min-height:var(--pc-height);height:var(--pc-height);width:100%;padding:6px}
+  :root.v-gear .v-gear-filters .v-filter-more {position:relative}
+  .v-filter-more .pc-filters-applied:not(:empty) {display:grid;place-items:center;position:absolute;top:-5px;right:-5px;
+    height:19px;min-width:19px;background:var(--brass);color:var(--paper);font:600 12px var(--mono)}
+  .pc-refine {display:flex;gap:6px;overflow:auto;flex:none;padding-block:1px 8px;scrollbar-width:thin}
+  :root.v-gear main .pc-refine button {display:flex;align-items:center;gap:5px;font-size:12px;min-height:36px;
+    white-space:nowrap;padding-inline:8px;flex:none}
+  :root.v-gear .pc-refine .v-icon {width:15px;height:15px}
+  :root.v-gear .v-gear-layout {display:flex;flex:1;flex-direction:column;min-height:0;gap:0;align-items:stretch}
+  :root.v-gear .v-gear-index {flex:1;max-height:none;min-height:0}
+  :root.v-gear .v-list-tools {margin:0;gap:9px;min-height:46px;display:flex}
+  :root.v-gear .v-list-tools .v-shown {display:block;flex:none;font-size:12px}
+  :root.v-gear .v-list-progress {gap:9px;min-width:0;flex-wrap:nowrap;max-width:calc(100% - 90px)}
+  :root.v-gear .v-list-progress .v-meter {display:flex;flex:1;max-width:140px;height:6px}
+  :root.v-gear .v-list-progress .tab-stats {flex:none;font:500 12px var(--mono);text-transform:none;letter-spacing:0}
+  :root.v-gear[data-page=weapons] .v-list-progress .tab-stats {display:none}
+  :root.v-gear .v-list-progress .pc-capacity {display:block;font-size:12px}
+  :root.v-gear[data-page] .v-gear-grid:not(.compact) {grid-template-columns:repeat(auto-fill,minmax(99px,1fr))}
+  :root.v-gear .v-gear-grid {min-height:0;overflow:auto;overscroll-behavior:contain;gap:12px 10px;scrollbar-width:thin;padding:3px 4px 10px}
+  :root.v-gear .v-gear-grid.compact {grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:9px 7px}
+  :root.v-gear .v-tile-portrait {aspect-ratio:1.05}
+  :root.v-gear .v-tile-open[aria-pressed=true] {outline:none;background:var(--tint);color:var(--ink)}
+  :root.v-gear .v-tile-open:is(:hover,:focus-visible) {background:var(--soft);border-color:var(--rule)}
+  :root.v-gear .v-gear-grid .v-tile-name {font:500 13px/1.24 var(--sans);padding:6px 4px;min-height:3.3em}
+  :root.v-gear .v-gear-grid.compact .v-tile-name {font-size:11px;padding:4px 2px}
+  :root.v-gear .v-tile-select {width:42px;height:42px}
+  :root.v-gear .v-tile-select>.v-icon {height:22px;width:22px}
+  :root.v-gear .v-gear-grid.compact .v-tile-select {width:35px;height:35px}
+  :root.v-gear .v-gear-grid.compact .v-tile-select>.v-icon {width:19px;height:19px}
+  :root.v-gear .v-picked .v-tile-open {box-shadow:inset 0 0 0 1px var(--brass);color:var(--brass)}
+  :root.v-gear .v-picked .v-tile-portrait {outline:1px solid var(--brass);outline-offset:-1px}
+  :root.v-gear .v-gear-inspector {display:none}
+  :root.v-gear.pc-focus :is(.v-gear-tools,.v-gear-index) {display:none}
+  :root.v-gear.pc-focus .v-gear-inspector {display:flex;position:relative;top:auto;flex:1;max-height:none;
+    overflow-x:hidden;overflow-y:auto;min-height:0;padding:0 4px calc(14px + env(safe-area-inset-bottom));
+    margin:0 -4px;gap:12px;scroll-padding-top:60px}
+  .pc-step,.pc-arrows {display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .pc-step {border-bottom:1px solid var(--line);padding-bottom:6px}
+  :root.v-gear main .pc-step .pc-to-grid {padding-left:0;min-height:42px;background:none;border:0;
+    font-size:14px;gap:7px;white-space:nowrap}
+  .pc-arrows output {font:500 13px var(--mono);white-space:nowrap}
+  :root.v-gear .pc-arrows button {min-height:40px;min-width:40px;padding:6px}
+  :root.v-gear .v-gear-hero {aspect-ratio:auto;min-height:clamp(182px,54vw,290px);padding:17px}
+  :root.v-gear .v-gear-hero .v-gear-caption h2 {font-size:clamp(19px,5.5vw,30px)}
+  :root.v-gear .v-stat-box {padding-block:5px;gap:10px}
+  :root.v-gear .v-level-table {display:table;width:100%}
+  :root.v-gear .v-gear-actions button {padding:6px;min-height:44px;font-size:13px}
+  :root.v-gear .pc-actions {margin:0}
+  :root.v-gear.pc-focus[data-page=weapons] .v-detail-body:not([hidden]) {display:contents}
+  :root.v-gear.pc-focus[data-page=weapons] .v-gear-actions {display:grid;grid-template-columns:1fr 1fr;order:2}
+  :root.v-gear.pc-focus[data-page=weapons] .v-gear-actions button:first-child {display:none}
+  :root.v-gear.pc-focus[data-page=weapons] .pc-actions {display:grid;grid-template-columns:1fr 1fr;gap:0;order:3}
+  :root.v-gear.pc-focus[data-page=weapons] .pc-actions button {border-bottom:1px solid var(--line);min-height:42px}
+  :root.v-gear.pc-focus[data-page=weapons] .pc-actions button[aria-pressed=true] {background:var(--tint);color:var(--ink);box-shadow:inset 0 -2px var(--ink)}
+  :root.v-gear.pc-focus[data-page=weapons] .v-form-bank {order:1;flex:none}
+  :root.v-gear.pc-focus[data-page=weapons] :is(.v-stat-help,.v-related) {order:4;flex:none}
+  :root.v-gear.pc-focus[data-page=weapons] .v-level-table :is(th,td) {padding:9px 7px}
+  :root.v-gear.pc-focus[data-page=weapons] .v-stat-help .v-subtle {min-height:42px}
+  :root.v-gear .v-form-bank .karma-row select {min-height:43px}
+  :root.v-gear .v-gear-bulk {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;
+    position:relative;bottom:auto;gap:8px;align-items:center;
+    margin:3px calc(-1 * var(--edge-r)) 0 calc(-1 * var(--edge-l));
+    padding:10px var(--edge-r) calc(10px + env(safe-area-inset-bottom)) var(--edge-l)}
+  :root.v-gear main .v-gear-bulk :is(#update-karma-btn,#grant-missing-btn,#grant-chosen-btn),
+  :root.v-gear main .v-gear-bulk button,
+  :root.v-gear main .v-gear-bulk .v-subtle {min-height:43px;padding:6px 9px;margin:0;width:100%;
+    text-align:center;justify-content:center;justify-self:stretch;font-size:13px}
+  :root.v-gear main .v-gear-bulk :is(.v-selected,.pc-clear),
+  :root.v-gear main .v-gear-bulk :is(#grant-chosen-btn,#update-karma-btn) {display:none}
+  :root.v-gear main .v-gear-bulk .v-subtle::before {display:none}
+  :root.v-gear main .v-gear-bulk>.v-subtle:not(.pc-clear) {grid-column:1;grid-row:1;justify-content:flex-start;
+    padding:4px 0;font-size:14px}
+  :root.v-gear main .v-gear-bulk #grant-missing-btn {grid-column:2;grid-row:1}
+  :root.v-gear main .v-gear-bulk.pc-picked #grant-chosen-btn {display:flex;grid-column:2;grid-row:2;align-items:center}
+  :root.v-gear main .v-gear-bulk.pc-picked .pc-clear {display:inline-flex;grid-column:1;grid-row:2;
+    border:1px solid var(--line);gap:5px;color:var(--ink);z-index:1}
+  :root.v-gear main .v-gear-bulk.pc-picked .pc-clear span {display:none}
+  :root.v-gear main .v-gear-bulk.pc-picked .pc-clear .v-icon {width:17px;margin-right:auto}
+  :root.v-gear main .v-gear-bulk.pc-picked .v-selected {display:block;grid-column:1;grid-row:2;z-index:2;
+    pointer-events:none;text-align:center;padding-left:19px;font-size:13px}
+  :root.v-gear main .v-gear-bulk.pc-dirty #update-karma-btn {display:flex;grid-column:1/-1;align-items:center}
+  .pc-dirty #update-karma-btn::after {content:" · " attr(data-changes);white-space:pre;color:var(--brass)}
+  :root.v-gear.pc-focus main .v-gear-bulk:not(.pc-picked):not(.pc-dirty),
+  :root.v-gear.pc-focus main .v-gear-bulk :is(#grant-missing-btn,.v-subtle:not(.pc-clear)) {display:none}
+  :root.v-gear.pc-focus main .v-gear-bulk.pc-picked :is(.pc-clear,.v-selected,#grant-chosen-btn) {grid-row:1}
+}
+@media(max-width:370px) {
+  :root.v-gear[data-page] .v-gear-grid:not(.compact) {grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 7px}
+  :root.v-gear .v-gear-grid .v-tile-name {font-size:12px}
+  :root.v-gear .v-gear-grid.compact {grid-template-columns:repeat(4,minmax(0,1fr))}
+  :root.v-gear .v-gear-tools .p-inventory-bar .v-ownership button {font-size:12px;gap:4px}
+  :root.v-gear .v-gear-tools .p-inventory-bar {column-gap:7px}
+  :root.v-gear .v-gear-tools .p-inventory-bar .v-browse {font-size:12px;padding-inline:2px}
+  :root.v-gear .v-list-progress .v-meter {display:none}
+  :root.v-gear main .pc-step .pc-to-grid {font-size:13px;padding-right:0}
+  :root.v-gear .pc-arrows {gap:5px}
+  :root.v-gear .pc-arrows button {min-width:36px}
+  .pc-arrows output {font-size:11px}
+  :root.v-gear main .v-gear-bulk button,
+  :root.v-gear main .v-gear-bulk :is(#update-karma-btn,#grant-missing-btn,#grant-chosen-btn) {font-size:12px;padding-inline:4px}
+  :root.v-gear .v-stat-box {gap:6px}
+}

@@ -1,0 +1,191 @@
+/* Archive record shelves and full-resolution reading plates. */
+:root[data-design] main .ax-tools {gap:clamp(8px,1vw,20px)}
+:root[data-design] main .ax-tools .au-jump {min-width:0;width:100%;flex:0 1 280px}
+:root[data-design] main .ax-tools .ax-choice {flex-basis:183px}
+:root[data-design] main .ax-tools .ax-find {margin:0 0 0 auto;flex:0 1 320px;min-width:136px;min-height:40px}
+:root[data-design] main .ax-find input[type=search] {padding-left:0;min-height:36px}
+.ax-reader {display:grid;grid-template-columns:minmax(186px,21%) minmax(0,1fr);gap:var(--af-room);
+  flex:1;min-height:0;grid-template-rows:minmax(0,1fr);--cols:4}
+.ax-reader.ax-wide {grid-template-columns:minmax(0,1fr)}
+.ax-groups,.ax-results {display:flex;flex-direction:column;min-height:0;min-width:0}
+:root[data-design] main .ax-groups .v-label {margin:0 0 12px}
+.ax-groups>div,.ax-well {overflow:auto;scrollbar-width:thin;padding:1px 7px 4px 1px;overscroll-behavior:contain}
+.ax-groups>div {position:relative}
+:root[data-design] main :is(.ax-groups,.ax-others) a {
+  display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 9px;
+  color:var(--ink);text-decoration:none;border:0;border-bottom:1px solid var(--line);transition:background .18s
+}
+:root[data-design] main :is(.ax-groups,.ax-others) a:is(:hover,:focus-visible) {background:var(--soft)}
+:root[data-design] main :is(.ax-groups,.ax-others) a[aria-current] {background:var(--ink);color:var(--paper)}
+.ax-groups img,.ax-dot,.ax-others img {width:40px;height:40px;flex:none;object-fit:cover}
+.ax-dot {display:grid;place-items:center}
+.ax-groups small {font-size:12px}
+:is(.ax-groups,.ax-others) strong {flex:1;min-width:0;font-size:clamp(13px,1vw,18px);line-height:1.32;font-weight:500;overflow-wrap:anywhere}
+.ax-well {flex:1;min-height:0}
+.ax-grid {display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:clamp(10px,1.1vw,25px) clamp(12px,1.5vw,26px)}
+.ax-reports,.ax-archives {--cols:3}
+:root[data-design] main .ax-row {display:flex;flex-direction:column;position:relative;
+  color:var(--ink);border-bottom:1px solid var(--line);text-decoration:none;min-width:0}
+.ax-art {position:relative;overflow:hidden;aspect-ratio:1.22;display:grid;place-items:center;
+  background:radial-gradient(ellipse,#f4eede,#bfb59c);color:#343023}
+:is(.ax-reports,.ax-archives) .ax-art {aspect-ratio:1.86;background:var(--tint);color:var(--ink)}
+.ax-art img {width:100%;height:100%;object-fit:contain;position:absolute;inset:0;transition:transform .36s ease,filter .2s}
+:is(.ax-reports,.ax-archives) .ax-art img {object-fit:cover}
+:is(.ax-weapons,.ax-debris) .ax-art img {padding:6px;filter:drop-shadow(0 3px 6px #36251c44)}
+:is(.ax-weapons,.ax-debris) .ax-groups img {object-fit:contain;background:#dad2be}
+.ax-name {display:grid;gap:3px;padding:9px 3px 12px;overflow-wrap:anywhere}
+.ax-name strong {font:600 clamp(14px,1.08vw,19px)/1.3 var(--sans)}
+.ax-name small {font:400 clamp(12px,.92vw,16px)/1.32 var(--sans);color:var(--muted)}
+:root[data-design] main .ax-row:is(:hover,:focus-visible) {color:var(--brass);border-color:currentColor}
+:root[data-design] main .ax-row:is(:hover,:focus-visible) img {transform:scale(1.055)}
+.ax-lost,.ax-placeholder {display:grid;place-items:center;gap:9px;align-content:center;text-align:center;padding:6px;font-size:12px}
+.ax-lost .v-icon {width:29px;height:29px}
+.ax-foot {display:flex;align-items:center;border-top:1px solid var(--line);margin-top:10px;padding-top:9px;
+  min-height:48px;gap:8px}
+.ax-foot output {color:var(--muted);font:500 13px var(--mono)}
+:root[data-design] main .ax-foot button {display:grid;place-items:center;background:var(--tint);color:var(--ink);
+  border:1px solid var(--line);height:40px;min-height:40px;width:40px;padding:0}
+:root[data-design] main .ax-foot button:enabled:is(:hover,:focus-visible) {background:var(--soft);border-color:var(--ink)}
+:root[data-design] main .ax-foot button:disabled {opacity:.42}
+.ax-detail {--au-split:40%}
+.ax-plate {height:100%;max-height:min(100%,45vw);border:1px solid var(--line)}
+.ax-plate img {object-fit:contain}
+.ax-placeholder {background:var(--tint);color:var(--muted)}
+.ax-placeholder .v-icon {width:56px;height:56px}
+.ax-placeholder p {margin:0}
+.ax-detail:is(.ax-reports,.ax-archives) .ax-plate {height:min(100%,28vw);background:var(--tint)}
+:is(.ax-weapons,.ax-debris,.ax-memoirs) .ax-plate:not(.ax-placeholder) {
+  background:radial-gradient(ellipse at 57% 36%,#fff7e2 0%,#cec6ad 66%,#b3ac95)
+}
+:is(.ax-weapons,.ax-debris) .ax-plate img {padding:5%;filter:drop-shadow(0 8px 12px #38291655)}
+.ax-detail .au-titles .v-label {margin-top:0}
+.ax-detail .au-titles {margin-bottom:18px}
+.ax-detail .au-prose {font-size:clamp(16px,1.25vw,23px);line-height:1.75}
+:root[data-design] main .ax-person {display:inline-flex;align-items:center;gap:8px;color:var(--brass);
+  border-bottom:1px solid var(--line);text-decoration:none;min-height:36px}
+:root[data-design] main .ax-person:hover {border-color:currentColor}
+.ax-pages {display:flex;gap:3px;border-bottom:1px solid var(--line);margin:0 0 14px;overflow:auto}
+:root[data-design] main .ax-pages button {flex:0 0 auto;letter-spacing:0;color:var(--muted);background:transparent;
+  border:none;border-bottom:3px solid transparent;padding:7px 14px;font-weight:500;min-height:40px}
+:root[data-design] main .ax-pages button[aria-selected="true"] {color:var(--ink);border-color:var(--brass)}
+:root[data-design] main .ax-pages button:is(:focus-visible,:hover) {background:var(--tint);color:var(--ink)}
+.ax-ref {margin-top:20px}
+.ax-ref summary {display:inline-flex;align-items:center;gap:16px;cursor:pointer;border:1px solid var(--line);
+  min-height:40px;padding:7px 13px;list-style:none;font-weight:500}
+.ax-ref summary::-webkit-details-marker {display:none}
+.ax-ref summary::after {content:"";border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);width:7px;height:7px}
+.ax-ref[open] summary::after {transform:rotate(225deg)}
+.ax-ref summary:hover {background:var(--soft)}
+.ax-others .v-icon {width:16px;height:16px}
+@media(min-width:1590px) {
+  .ax-reader:is(.ax-weapons,.ax-debris,.ax-memoirs) {--cols:5}
+  .ax-reader:is(.ax-reports,.ax-archives) {--cols:4}
+}
+@media(max-width:1040px) {
+  .ax-reader {grid-template-columns:minmax(166px,23%) minmax(0,1fr)}
+  :root[data-design] main .ax-groups a {gap:6px;padding-inline:6px}
+  .ax-groups img,.ax-dot {width:30px;height:30px}
+}
+@media(max-width:915px) {
+  .ax-reader {grid-template-columns:minmax(0,1fr)}
+  .ax-groups {display:none}
+}
+@media(max-height:535px) and (orientation:landscape) {
+  .ax-reader {grid-template-columns:minmax(0,1fr);--cols:5}
+  .ax-reader:is(.ax-reports,.ax-archives) {--cols:4}
+  .ax-groups {display:none}
+  .ax-name {padding:5px 0 7px;gap:1px}
+  .ax-name strong {font-size:13px}
+  .ax-name small {font-size:11px}
+  .ax-grid {gap:7px 12px}
+  .ax-art {aspect-ratio:1.48}
+  .ax-foot {padding-top:4px;margin-top:4px;min-height:37px;border-top:0}
+  :root[data-design] main .ax-foot button {width:40px;min-height:35px;height:35px}
+  :root[data-design] main .ax-tools .ax-find {min-height:36px;height:36px;min-width:104px;padding-inline:8px}
+  :root[data-design] main .ax-find input[type=search] {min-height:30px;padding:4px 0}
+  .ax-detail .au-titles {margin-bottom:9px}
+  .ax-detail .au-prose {font-size:14px;line-height:1.57}
+  .ax-pages {margin-bottom:8px}
+  :root[data-design] main .ax-pages button {min-height:34px;padding:4px 9px;font-size:12px}
+  .ax-plate {max-height:100%}
+  :root[data-design] main .ax-tools .ax-choice {flex-basis:180px}
+  :root[data-design] main .ax-person {min-height:30px}
+}
+@media(max-width:740px) and (orientation:landscape) {
+  .ax-reader {--cols:4}
+  .ax-reader:is(.ax-reports,.ax-archives) {--cols:3}
+  .ax-tools select {font-size:12px}
+  .ax-art {aspect-ratio:1.58}
+  :root[data-design] main .ax-tools .ax-choice {flex:0 0 127px}
+  :root[data-design] main .ax-tools .ax-find {flex-basis:185px}
+  :root[data-design] main .ax-pages button {padding-inline:7px}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-design] main .af-context.ax-tools {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px}
+  :root[data-design] main .af-context.ax-tools>a.af-back {grid-area:1/1}
+  :root[data-design] main .af-context.ax-tools .ax-choice {grid-area:1/2}
+  :root[data-design] main .af-context.ax-tools .ax-group {grid-area:2/1}
+  :root[data-design] main .af-context.ax-tools .ax-find {grid-area:2/2;width:100%;min-width:0}
+  .ax-reader,.ax-reader:is(.ax-reports,.ax-archives) {--cols:2}
+  .ax-grid {gap:14px 12px}
+  .ax-groups,.ax-results,.ax-well {overflow:visible;padding:0}
+  .ax-foot {padding-bottom:8px}
+  .ax-detail .ax-plate,.ax-detail:is(.ax-reports,.ax-archives) .ax-plate {height:clamp(170px,60vw,365px);max-height:none}
+  .ax-detail .au-titles {margin-bottom:12px}
+  .ax-detail .au-prose {font-size:15px}
+  :root[data-design] main .ax-pages button {padding-inline:10px;font-size:13px}
+  .ax-name {padding:7px 1px}
+  .ax-lost {font-size:11px}
+}
+
+.ax-model small {display:none}
+:root[data-design] main .au-read-bar .af-back {white-space:nowrap;flex-shrink:0}
+@media(max-width:480px) {
+  :root[data-design] main .af-context .ax-model {padding:6px 10px;flex-shrink:0}
+  .ax-model span {display:none}
+  .ax-model small {display:inline;font-size:13px}
+}
+@media(max-width:355px) {
+  :root[data-design] main .au-read-bar .af-back {font-size:11px;gap:3px}
+  :root[data-design] main .af-context .ax-model {padding-inline:5px;gap:3px}
+  .ax-model small {font-size:11px}
+}
+
+/* Keep search and paging reachable while browsing a long record collection. */
+:root[data-design] main .ax-tools button.ax-layout {display:none}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-page=records][data-view=catalogue] body>main {
+    display:flex;flex-direction:column;
+    height:calc(100vh - var(--head) - 9px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height:calc(100dvh - var(--head) - 9px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+  }
+  :root[data-design] main .af-context.ax-tools:has(.ax-layout) {grid-template-columns:minmax(92px,.85fr) minmax(0,1fr) 42px}
+  :root[data-design] main .af-context.ax-tools:has(.ax-layout) .ax-find {grid-area:2/2/3/4}
+  :root[data-design] main .ax-tools button.ax-layout {display:grid;place-items:center;grid-area:1/3;width:42px;
+    min-height:42px;padding:6px;margin:0;color:var(--ink);background:var(--tint);border:1px solid var(--line)}
+  :root[data-design] main .ax-tools button.ax-layout:hover {background:var(--soft);border-color:var(--rule)}
+  :root[data-page=records] main .ax-tools .ax-find input {font-size:16px}
+  .ax-records .ax-well {overflow:auto;overscroll-behavior:contain;padding:2px}
+  .ax-records .ax-foot {margin-top:7px;min-height:49px;padding:7px 0 0}
+  .ax-records:is(.ax-weapons,.ax-memoirs,.ax-debris):not(.ax-large) {--cols:3}
+  .ax-records:not(.ax-large) .ax-grid {gap:11px 9px}
+  .ax-records:is(.ax-weapons,.ax-memoirs,.ax-debris):not(.ax-large) .ax-art {aspect-ratio:1.08}
+  .ax-records:not(.ax-large) .ax-name {gap:3px;padding:6px 1px}
+  .ax-records:not(.ax-large) .ax-name strong {font-size:13px}
+  .ax-records:not(.ax-large) .ax-name small {font-size:11px}
+  .ax-records .ax-lost {padding:4px;overflow-wrap:anywhere}
+}
+@media(min-width:530px) and (max-width:760px) and (orientation:portrait) {
+  .ax-records:is(.ax-weapons,.ax-memoirs,.ax-debris):not(.ax-large) {--cols:4}
+  .ax-records.ax-large {--cols:3}
+}
+@media(max-width:356px) {
+  :root[data-design] main .af-context.ax-tools:has(.ax-layout) {column-gap:6px}
+  .ax-records .ax-foot output {font-size:12px}
+  .ax-records:not(.ax-large) .ax-name strong {font-size:12px}
+}
+
+@media(max-width:370px) {
+  :root[data-design] main .af-context.ax-tools:has(.ax-layout) {grid-template-columns:minmax(0,1fr) minmax(0,1fr) 42px}
+  :root[data-design] main .af-context.ax-tools select.au-jump {font-size:12px;--select-start:8px;--select-end:34px}
+}

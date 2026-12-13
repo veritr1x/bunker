@@ -6,6 +6,18 @@
 <h1>{{ item.title }}</h1>
 {{ s.banner(item.hero, item.title) }}
 <div class="panel">
+  {% if item.get("additional") %}
+  <article class="record">
+    <h3>{{ t("common.visual.summon_start") }}</h3>
+    <p>{{ item.opening or t("archive.schedule.no_date") }}{% if item.paid %} · {{ t("archive.schedule.paid_gems") }}{% endif %}</p>
+  </article>
+  {% if item.related %}
+  <article class="record">
+    <h3>{{ t("common.visual.related_summon") }}</h3>
+    <a class="sched-row" href="/schedule/summon/{{ item.related.id }}"><strong>{{ item.related.title }}</strong></a>
+  </article>
+  {% endif %}
+  {% else %}
   {% set undated = not item.runs or not item.runs[0].ran %}
   <article class="record">
     {% if item.exchange %}<h3 class="has-info">{{ t("archive.schedule.dates") }} {{ info(t("archive.schedule.exchange_info")) }}</h3>
@@ -13,6 +25,7 @@
     {% else %}<h3>{{ t("archive.schedule.dates") }}</h3>{% endif %}
     <p>{% for r in item.runs %}{{ r.label }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% if not item.runs %}{{ t("archive.schedule.no_date") }}{% endif %}</p>
   </article>
+  {% endif %}
   {% if item.medal %}
   <article class="record"><h3>{{ t("archive.schedule.shards") }}</h3>
     <p>{{ item.medal.shard }} · {{ t_count("archive.schedule.pity", item.medal.ceiling) }}{% if item.medal.converts %} · {{ t("archive.schedule.converts", date=item.medal.converts) }}{% endif %}</p>

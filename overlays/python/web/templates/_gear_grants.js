@@ -12,6 +12,7 @@
     text: Array.from(list.querySelectorAll("form[data-grant]"), row => row.dataset.name + "\n" + row.dataset.id).join("\n")
   }));
   searchInput.addEventListener("input", () => {
+    if (searchInput.dataset.visualFilter) return;
     const query = searchInput.value.trim().toLowerCase();
     if (!query) {
       searchStyle.textContent = "";
@@ -78,8 +79,8 @@
     });
     const button = document.getElementById("grant-missing-btn");
     if (button.dataset.busy !== "1") {
-      button.disabled = missing === 0;
-      button.textContent = fmt(missingLabel, {n: formatCount.format(missing)});
+      button.disabled = button.dataset.reviewLabel ? totalOwned === grantRows.size : missing === 0;
+      button.textContent = button.dataset.reviewLabel || fmt(missingLabel, {n: formatCount.format(missing)});
     }
   }
 

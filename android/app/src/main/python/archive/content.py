@@ -134,7 +134,9 @@ def plain(text: str, limit: int | None = None) -> str:
 class Archive:
     def __init__(self, db_path: Path, revision: Path):
         self.db_path, self.revision = Path(db_path), Path(revision)
+        from .regions import language_root
         self.art_root = os.fspath(self.revision / "assetbundle")
+        self.game_language = language_root(self.revision / "assetbundle", "text").name
         self.wal_path = self.db_path.with_name(self.db_path.name + "-wal")
 
     def _index_version(self):
@@ -291,7 +293,7 @@ class Archive:
                 labels[section] = self.library_section(section)
             name, unit = labels[section]
             if not sections or sections[-1]["name"] != name:
-                sections.append({"name": name, "unit": unit, "headings": []})
+                sections.append({"section": section, "name": name, "unit": unit, "headings": []})
             heading = said(heading)
             headings = sections[-1]["headings"]
             if not headings or headings[-1]["name"] != heading:
@@ -414,7 +416,7 @@ class Archive:
             key = row["MainQuestSeasonId"], row["CharacterId"]
             if key not in groups:
                 groups[key] = {"season": key[0], "character": self.character_name(key[1], names), "items": []}
-            groups[key]["items"].append({"title": texts.get(f"report.title.{asset}") or t("archive.records.report_number", n=f"{row['ReportNumber']:02d}"), "text": body})
+            groups[key]["items"].append({"key": row.get("ReportId", asset), "title": texts.get(f"report.title.{asset}") or t("archive.records.report_number", n=f"{row['ReportNumber']:02d}"), "text": body})
         return list(groups.values())
 
     def lost_archives(self) -> list[dict]:
@@ -424,7 +426,8 @@ class Archive:
             asset = row["CageMemoryAssetId"]
             body = texts.get(f"cage.memory.description.{asset}")
             if body:
-                out.append({"season": row["MainQuestSeasonId"], "title": texts.get(f"cage.memory.title.{asset}", str(asset)), "text": body})
+                out.append({"key": row.get("CageMemoryId", asset), "season": row["MainQuestSeasonId"],
+                        "title": texts.get(f"cage.memory.title.{asset}", str(asset)), "text": body})
         return out
 
     @memo(version=_index_version)
@@ -440,7 +443,7 @@ class Archive:
             key, name = pair
             number = key.rsplit(".", 1)[-1]
             art = f"ui/thought/thought{number}/thought{number}_standard.assetbundle"
-            return {"title": name, "text": descriptions.get(f"thought.description.{number}", ""),
+            return {"key": number, "title": name, "text": descriptions.get(f"thought.description.{number}", ""),
                     "art": self._available_art(art, root=root)}
 
         return _media_rows(entry, sorted(self._record_texts("thought.name.").items()))
@@ -462,7 +465,7 @@ class Archive:
             directory = f"ui/memory/{asset}/{asset}"
             art = (self._available_art(f"{directory}_full.assetbundle", root=root)
                    or self._available_art(f"{directory}_standard.assetbundle", root=root))
-            return {"title": name, "text": text, "art": art}
+            return {"key": row["PartsGroupId"], "title": name, "text": text, "art": art}
 
         rows = sorted(self.master("m_parts_group"), key=lambda r: (r["PartsSeriesId"], r["SortOrder"], r["PartsGroupId"]))
         for row, item in zip(rows, _media_rows(entry, rows)):
@@ -483,8 +486,13 @@ class Archive:
     MOVIE_CUTS = ("_envoice_entext", "_en", "", "_javoice_entext", "_ja", "_envoice_kotext", "_javoice_kotext", "_ko")
 
     def pick_movie(self, base: str, files: dict) -> dict | None:
-        """The English cut when there is one, else the default, else whatever language there is."""
-        for cut in self.MOVIE_CUTS:
+        """Prefer the installed game language and fall back to the available cuts."""
+        cuts = self.MOVIE_CUTS
+        if self.game_language == "ja":
+            cuts = ("_ja", "", "_javoice_entext", "_javoice_kotext") + cuts
+        elif self.game_language == "ko":
+            cuts = ("_ko", "_envoice_kotext", "_javoice_kotext") + cuts
+        for cut in cuts:
             if base + cut in files:
                 return files[base + cut]
         return None
@@ -646,6 +654,13 @@ class Archive:
                     c["name"] = name
             roster[character_id] = {"id": character_id, "name": name, "costumes": outfits}
         return roster, owners
+
+    def costume_index(self):
+        """Iterate costume metadata without opening the full art or voice lists."""
+        roster, _ = self._playable_catalog()
+        for person in roster.values():
+            for costume in person["costumes"]:
+                yield person["name"], costume
 
     def characters(self) -> list[dict]:
         roster, _ = self._playable_catalog()
@@ -909,7 +924,9 @@ class Archive:
         at = names.index(path)
         row = {**dict(row), "title": said(row["title"]), "section": said(row["section"])}
         heading = " · ".join(p for p in (row["section"], row["title"]) if p) or row["name"]
+        first = max(0, min(at - 3, len(names)-7))
         return {**row, "heading": heading, "label": self.group_label(row["category"], row["grp"]), "position": at + 1, "count": len(names),
+                "nearby": list(enumerate(names[first:first+7], first+1)),
                 "previous": names[at - 1] if at > 0 else None, "next": names[at + 1] if at + 1 < len(names) else None}
 
     # ---- Schedule -----------------------------------------------------------------

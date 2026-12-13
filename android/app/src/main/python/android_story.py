@@ -220,7 +220,12 @@ def _summary(data):
     span = "" if not seen else str(seen[0]) if len(seen) == 1 else f"{seen[0]}–{seen[-1]}"
     grants = [{"kind": bunker_text.t(KINDS.get(g["possession_type"], "pods.story.kind.item")), "name": _name(g["possession_type"], g["possession_id"]), "count": g["count"]}
               for g in data.get("grants", [])]
-    return {"cleared_count": len(data.get("cleared", [])), "chapters": span, "grants": grants, "gems": data.get("gems", 0)}
+    # Keep the translated summary and the matching possession IDs in the same
+    # order. Only these exact IDs can identify a grant in the Archive.
+    refs = [[{7: 1, 8: 2, 9: 3, 10: 4}.get(g["possession_type"], g["possession_type"]), g["possession_id"]]
+            for g in data.get("grants", [])]
+    return {"cleared_count": len(data.get("cleared", [])), "chapters": span, "grants": grants,
+            "refs": refs, "gems": data.get("gems", 0)}
 
 
 def preview(user_id: int, quest_id: int, season2_route: int) -> dict:

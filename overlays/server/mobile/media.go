@@ -1,6 +1,10 @@
 package mobile
 
-import "lunar-tear/server/mobile/unityasset"
+import (
+	"path/filepath"
+
+	"lunar-tear/server/mobile/unityasset"
+)
 
 // Texture writes the largest texture in an asset bundle to target as a PNG,
 // for the Archive; maxSide > 0 shrinks it to fit. It returns "" or an error.
@@ -12,21 +16,24 @@ func Texture(bundle, target string, maxSide int) string {
 	return ""
 }
 
-// Audio writes the first audio clip in an asset bundle to target as Ogg Vorbis,
-// for the Archive. It returns "" or an error.
+// Audio writes the first clip as Ogg Vorbis, or PCM for clients requesting .wav.
 func Audio(bundle, target string) string {
 	defer releaseMemorySoon()
-	if err := unityasset.AudioToOgg(bundle, target); err != nil {
+	if err := unityasset.AudioToFile(bundle, target, filepath.Ext(target) == ".wav"); err != nil {
 		return err.Error()
 	}
 	return ""
 }
 
-// Model writes the costume in actorFolder (…/3d/actor/ch008001) to target as a
-// .glb, with textures no larger than 1024 pixels. It returns "" or an error.
-func Model(actorFolder, target string) string {
+// Model shares the existing native bridge for both figures and installed 3D stages.
+func Model(folder, target string) string {
 	defer releaseMemorySoon()
-	if err := unityasset.CostumeToGLB(actorFolder, target, unityasset.ModelOptions{MaxTexture: 1024}); err != nil {
+	convert, limit := unityasset.CostumeToGLB, 1024
+	parent := filepath.Dir(folder)
+	if filepath.Base(parent) == "unique" && filepath.Base(filepath.Dir(parent)) == "background" {
+		convert, limit = unityasset.EnvironmentToGLB, 512
+	}
+	if err := convert(folder, target, unityasset.ModelOptions{MaxTexture: limit}); err != nil {
 		return err.Error()
 	}
 	return ""

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src __STYLE_HASH__; script-src __SCRIPT_HASH__; base-uri 'none'; form-action 'none'">
+<title>Bunker</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+  <symbol id="emblem" viewBox="28 23 44 44">
+    <path fill="currentColor" stroke="none" d="M50 25 54.5 38h-9ZM50 57l4 4-4 4-4-4Z"/>
+    <path fill="none" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round" d="M46.5 49 33 60m20.5-11L67 60M50 38.5l7 7-7 7-7-7Z"/>
+  </symbol>
+  <symbol id="display" viewBox="0 0 24 24"><path d="M2 4h20v13H2zM12 17v4m-5 0h10"/></symbol>
+  <symbol id="options" viewBox="0 0 24 24"><path d="M2 7h4m5 0h11M2 17h11m5 0h4M6 5h5v4H6zm7 10h5v4h-5z"/></symbol>
+  <symbol id="light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
+  <symbol id="dark" viewBox="0 0 24 24"><path d="M9 3a10 10 0 0 0 12 12A10 10 0 1 1 9 3Z"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M2 3h20v4H2zm2 4v14h16V7M9 11h6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2zM2 10h20"/></symbol>
+  <symbol id="server" viewBox="0 0 24 24"><path d="M3 4h18v6H3zM3 14h18v6H3zM6 7h2m-2 10h2"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M3 3h14l4 4v14H3zM8 3v6h8V3M7 21v-8h10v8"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z"/></symbol>
+  <symbol id="orbit" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="1">
+    <circle cx="200" cy="200" r="191" stroke-dasharray="3 6"/>
+    <circle cx="200" cy="200" r="183" stroke-dasharray="204 8 75 1"/>
+    <circle cx="200" cy="200" r="162" stroke-dasharray="33 3 46 9" stroke-width="3"/>
+    <g stroke-width="2"><path d="m200 7 8 8-8 8-8-8zM200 377l8 8-8 8-8-8zM7 200l8-8 8 8-8 8zM377 200l8-8 8 8-8 8z"/></g>
+  </symbol>
+  <symbol id="compass" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="1">
+    <path d="M0 200h400M200 0v400M200 25l175 175-175 175L25 200ZM200 56l144 144-144 144L56 200ZM200 75l125 125-125 125L75 200Z"/>
+    <circle cx="200" cy="200" r="172" stroke-dasharray="1 3"/>
+    <use href="#emblem" x="152" y="152" width="96" height="96"/>
+  </symbol>
+</svg>
+<div class="ambient" aria-hidden="true"><svg viewBox="0 0 400 400"><use class="dial" href="#orbit"/><use href="#compass"/></svg></div>
+<div class="shell">
+  <header>
+    <div class="brand"><i><svg aria-hidden="true"><use href="#emblem"/></svg></i>BUNKER</div>
+    <span class="edition" hidden>re[in]comp</span>
+    <button id="system" aria-expanded="false" aria-controls="panel" aria-haspopup="dialog"><i class="dot"></i><span data-t="system"></span><i class="arrow"></i></button>
+    <button class="utility" data-go="display"><svg aria-hidden="true"><use href="#display"/></svg><span data-t="display"></span></button>
+    <button class="utility" data-go="options"><svg aria-hidden="true"><use href="#options"/></svg><span data-t="options"></span></button>
+    <button class="utility" data-go="theme" data-label="theme"><svg aria-hidden="true"><use id="sun" href="#light"/></svg></button>
+    <button class="utility" data-go="close" data-label="close" hidden><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </header>
+  <p id="notice" role="status" hidden></p>
+  <main>
+    <aside>
+      <div class="install-title">
+        <small><i class="dot"></i><span data-t="server"></span></small>
+        <h1>BUNKER</h1>
+        <p id="intro-files"></p>
+      </div>
+      <button class="hero framed" data-go="users">
+        <img data-art="Backdrop" hidden alt="">
+        <svg class="sigil" aria-hidden="true" viewBox="0 0 400 400"><use class="dial" href="#orbit"/><use href="#compass"/></svg>
+        <img data-art="Hero" hidden alt="">
+        <span class="identity"><small data-t="player"></small><b id="name" dir="auto"></b><strong data-t="level"></strong></span>
+      </button>
+      <button class="balances" data-go="items">
+        <span id="gem-balance"><img data-art="Gem" hidden alt=""><span><small data-t="gems"></small><b id="gems"></b></span></span>
+        <span><img data-art="Gold" hidden alt=""><span><small data-t="gold"></small><b id="gold"></b></span></span>
+        <span class="stamina"><span><small data-t="stamina"></small><b id="stamina"></b><i hidden aria-hidden="true"><i></i></i></span></span>
+      </button>
+      <button data-go="deploy"><i aria-hidden="true"></i><span data-t="deploy"></span><kbd>Enter</kbd></button>
+      <nav>
+        <button data-go="programs"><svg aria-hidden="true"><use href="#grid"/></svg><span data-t="programs"></span></button>
+        <button data-go="archive"><svg aria-hidden="true"><use href="#box"/></svg><span data-t="archive"></span></button>
+      </nav>
+    </aside>
+    <div class="install-visual" aria-hidden="true">
+      <svg viewBox="0 0 400 400">
+        <use class="dial" href="#orbit"/>
+        <use class="dial inner-dial" href="#orbit" x="54" y="54" width="292" height="292"/>
+        <path d="M200 3V397 M3 200H397 M200 24L376 200 200 376 24 200Z" opacity=".38"/>
+        <g class="install-emblem">
+          <path d="M200 84L316 200 200 316 84 200Z" fill="currentColor" stroke="none"/>
+          <use href="#emblem" x="121" y="121" width="158" height="158"/>
+        </g>
+      </svg>
+    </div>
+    <section class="story">
+      <h2 data-t="story"></h2>
+      <button data-go="story" class="framed" aria-labelledby="story-label story-title story-count">
+        <img data-art="Story" alt="" hidden>
+        <small id="story-label"></small>
+        <span class="story-foot"><strong dir="auto" id="story-title"></strong><span id="story-count"></span><span class="segments" id="quest-bar"></span></span>
+      </button>
+    </section>
+    <section class="content">
+      <h2 data-t="content"></h2>
+      <button data-go="patcher">
+        <span class="promo">
+          <img class="promo-scene" data-art="Banner" alt="" hidden>
+          <img class="promo-graphic" data-art="Banner" alt="" hidden>
+          <svg aria-hidden="true" viewBox="0 0 400 400"><use class="dial" href="#orbit"/><use href="#compass"/></svg>
+        </span>
+        <span class="summary"><strong id="mode"></strong><small dir="auto" id="event"></small><span class="segments" id="weeks"></span></span>
+      </button>
+    </section>
+    <section class="progress">
+      <h2 data-t="progress"></h2>
+      <button data-go="missions">
+        <span class="ring"><svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle id="daily" cx="24" cy="24" r="21" pathLength="100"/></svg><b id="number"></b></span>
+        <span><strong data-t="daily"></strong><small data-t="remaining"></small></span>
+      </button>
+      <button data-go="decks">
+        <img class="deck-art" data-art="Deck" alt="" hidden><span class="team" hidden></span><span><strong id="formation"></strong><small data-t="power"></small></span>
+      </button>
+    </section>
+    <section class="collection">
+      <h2 data-t="collection"></h2>
+      <button data-go="costumes">
+        <img data-art="Costume" hidden alt=""><span><span data-t="costumes"></span><span class="track"></span></span><small></small>
+      </button>
+      <button data-go="weapons">
+        <img data-art="Weapon" hidden alt=""><span><span data-t="weapons"></span><span class="track"></span></span><small></small>
+      </button>
+    </section>
+  </main>
+  <footer><span id="platform"></span><span class="motto">Glory to mankind</span></footer>
+</div>
+<div id="shade" aria-hidden="true" hidden></div>
+<dialog id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+  <div class="panel">
+    <div class="panel-heading"><h2 id="panel-title" data-t="system"></h2><button id="dismiss" data-label="close"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+    <div class="host"><svg aria-hidden="true"><use href="#server"/></svg><span data-t="device"></span><small id="device"></small></div>
+    <div class="line">
+      <button data-go="files"><svg aria-hidden="true"><use href="#folder"/></svg><span><strong data-t="files"></strong><small id="files-state"></small></span><b data-t="change"></b></button>
+      <button class="info" data-info="filesHelp" aria-expanded="false" aria-controls="files-help">i</button>
+    </div>
+    <p id="files-help" data-t="filesHelp" hidden></p>
+    <div class="line"><button data-go="server"><svg aria-hidden="true"><use href="#server"/></svg><span><strong data-t="server"></strong><small id="server-state"></small></span><b data-t="modify"></b></button></div>
+    <div class="line">
+      <button data-go="backups"><svg aria-hidden="true"><use href="#save"/></svg><span><strong data-t="save"></strong><small id="save-state"></small></span><b data-t="backups"></b></button>
+      <button class="info" data-info="saveHelp" aria-expanded="false" aria-controls="save-help">i</button>
+    </div>
+    <p id="save-help" data-t="saveHelp" hidden></p>
+    <div class="line"><button data-go="archive"><svg aria-hidden="true"><use href="#box"/></svg><span><strong data-t="archive"></strong><small id="index-state"></small></span><b data-t="open"></b></button></div>
+    <button id="motion"><svg aria-hidden="true"><use href="#pause"/></svg><span data-t="motion"></span></button>
+  </div>
+</dialog>
+<script type="application/json" id="model">__MODEL__</script>
+<script>__SCRIPT__</script>
+</body>
+</html>

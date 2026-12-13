@@ -44,7 +44,7 @@ final class DisplayPatch {
         int fps = 0, size = 0;
         boolean hdr = false;
         boolean full = true;  // the game's own setting leaves a black bar beside the camera
-        boolean idle = true, heat = true;  // above 30 fps: draw less while idle or hot (render_pace.c)
+        boolean idle = false, heat = false;  // Idle and heat pacing are opt-in (render_pace.c).
         int effectsOff = 0;  // render_effects.c: 1 shadows, 2 reflections, 4 bloom
         int upscale = 0;  // render_scale.c: 1 FSR 1, 2 SGSR
         int supersample = 0;  // render_supersample.c: percent of the screen's own resolution (150 or 200)
@@ -59,8 +59,8 @@ final class DisplayPatch {
                     supersample = supersample(value);
                 }
                 if (pair[0].trim().equals("screen")) full = !value.equals("safe");
-                if (pair[0].trim().equals("idle")) idle = !value.equals("off");
-                if (pair[0].trim().equals("heat")) heat = !value.equals("off");
+                if (pair[0].trim().equals("idle")) idle = value.equals("on");
+                if (pair[0].trim().equals("heat")) heat = value.equals("on");
                 if (value.equals("off")) effectsOff |= effectBit(pair[0].trim());
                 if (pair[0].trim().equals("hdr")) hdr = value.equals("on");
                 if (pair[0].trim().equals("upscale")) upscale = upscaler(value);

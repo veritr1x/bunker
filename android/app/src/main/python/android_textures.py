@@ -126,7 +126,8 @@ def describe(pack: dict, host: bool) -> dict:
         details = t("pods.textures.details_no_version", size=size, scale=scale)
     fits = any(build.get("state") == "ok" for build in builds)
     return {"id": pack.get("id"), "name": pack.get("name") or pack.get("id"), "about": pack.get("about") or "", "on": bool(pack.get("on")),
-            "details": details if fits or pack.get("size") else "", "lines": lines, "can_switch": bool(pack.get("on")) or fits}
+            "details": details if fits or pack.get("size") else "", "lines": lines, "can_switch": bool(pack.get("on")) or fits,
+            "fits": fits, "scale": scale, "bytes": max(0, int(pack.get("size") or 0))}
 
 
 def redirect(**kwargs):
@@ -162,10 +163,12 @@ def view(request: Request, message: str = "", error: str = ""):
     # The packs that are on are listed in the order they apply (the later of two that replace a file is used):
     # each can go one place earlier or later, but for the first and the last.
     on = [pack for pack in packs if pack["on"]]
+    total = sum(pack["bytes"] for pack in packs)
     for place, pack in enumerate(on):
         pack["move_up"], pack["move_down"] = place > 0, place < len(on) - 1
     return templates.TemplateResponse(request, "textures.html", {
         "active": "textures", "available": android_runtime.PACKS is not None, "packs": packs, "ordered": len(on) > 1,
+        "active_count": len(on), "total_size": size_text(total) if total else "",
         "adding": adding, "staged": staged, "warn": warn, "message": message, "error": error})
 
 

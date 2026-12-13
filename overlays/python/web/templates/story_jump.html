@@ -28,6 +28,14 @@
 <p><a href="/users/{{ user_id }}">&larr; {{ t("common.user_n", id=user_id) }}</a></p>
 <h1 class="bracket-header" data-side>{{ t("pods.story.title") }}{{ info(t("pods.story.title_info")) }}</h1>
 
+{% if request and request.state and request.state.visual %}
+<script type="application/json" id="story-data">{{ {
+  "view": view, "user": user_id, "here": t("pods.story.here"), "route": t("pods.story.route"),
+  "ahead": t("pods.story.state.ahead"), "other": t("pods.story.other_route"),
+  "passed": t("pods.story.state.passed"), "cleared": t("pods.story.state.cleared"),
+  "forward": t("pods.story.title_info"), "start": t("pods.story.jump_to_start")
+}|tojson }}</script>
+{% endif %}
 {% for season in view.seasons %}
 <h2 class="bracket-header costume-group-header">{{ season.title }}</h2>
 <div class="panel">
@@ -43,12 +51,12 @@
   {% if cleared | length > 1 %}
   <details class="sj-ch">
     <summary class="sj-row"><span class="t">{{ t("pods.story.ch_range", first=cleared[0].id, last=cleared[-1].id) }}</span><span class="sj-state">{{ t("pods.story.state.cleared") }}</span></summary>
-    {% for c in cleared %}<div class="sj-row sj-quests"><span class="t">{{ t("pods.story.ch_n", n=c.id) }} · {{ c.title }}</span><span class="sj-state">{{ t("pods.story.state.cleared") }}</span></div>{% endfor %}
+    {% for c in cleared %}<div class="sj-row sj-quests" data-chapter="{{ c.id }}"><span class="t">{{ t("pods.story.ch_n", n=c.id) }} · {{ c.title }}</span><span class="sj-state">{{ t("pods.story.state.cleared") }}</span></div>{% endfor %}
   </details>
   {% endif %}
   {% for c in season.chapters %}
   {% if not (c.state == "cleared" and cleared | length > 1) %}
-  <details class="sj-ch"{% if c.state == "here" %} open{% endif %}>
+  <details class="sj-ch" data-chapter="{{ c.id }}"{% if c.state == "here" %} open{% endif %}>
     <summary class="sj-row">
       <span class="t">{{ t("pods.story.ch_n", n=c.id) }} · {{ c.title }}</span>
       {% if c.start %}<button type="button" data-quest="{{ c.start }}" data-label="{{ t("pods.story.label_start", n=c.id) }}">{{ t("pods.story.jump_to_start") }}</button>
@@ -107,6 +115,9 @@
     const head = fill(esc(plural(forms, r.cleared_count)), {n: r.cleared_count, chapters: esc(r.chapters)});
     return `<div class="sj-note">${head}</div>`
       + `<ul>${items}${r.gems ? `<li>${esc(fill(plural(TXT.gems, r.gems), {n: num(r.gems)}))}</li>` : ""}<li>${esc(TXT.expGold)}</li></ul>`;
+  }
+  if(document.documentElement.dataset.design === "visual") {
+    window.storyPanel={post,summary,TXT,fill};
   }
   targets.forEach(b => b.addEventListener("click", async e => {
     e.preventDefault();

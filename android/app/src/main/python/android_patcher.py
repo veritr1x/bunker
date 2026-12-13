@@ -236,6 +236,12 @@ def activate(candidate, label, choices=None):
         shutil.copyfile(source, backup)
         with backup.open("rb") as handle:
             os.fsync(handle.fileno())
+        # This metadata is optional. A snapshot must remain usable without it.
+        try:
+            import bunker_content
+            bunker_content.remember_snapshot(backup, runtime.read_json(folder() / "active.json"), runtime.fingerprint(source))
+        except (OSError, TypeError, ValueError):
+            pass
     with candidate.open("rb") as handle:
         os.fsync(handle.fileno())
     os.replace(candidate, master)
@@ -264,6 +270,7 @@ def activate(candidate, label, choices=None):
     runtime.write_json(folder() / "active.json", active)
     for old in master_history()[10:]:
         old.unlink()
+        old.with_suffix(".preview.json").unlink(missing_ok=True)
     challenges.after_activate()
 
 
@@ -312,6 +319,16 @@ def new_day():
     return redirect(message=t("pods.patcher.new_day_started", next=t("pods.runtime.deploy")))
 
 
+def new_design(request: Request) -> bool:
+    """Use the launcher's local preference, independent of content and saves."""
+    # A desktop player can keep its editor running while the menu changes.
+    # The phone WebViews set their preference alongside lunar_theme on open.
+    preference = getattr(request.app.state, "new_design", None)
+    if preference is not None:
+        return preference() is True
+    return request.cookies.get("lunar_design") == "new"
+
+
 @router.get("/patcher")
 def view(request: Request, message: str = "", error: str = ""):
     import android_calendar as calendar
@@ -348,11 +365,21 @@ def view(request: Request, message: str = "", error: str = ""):
         catalogue = content.catalogue(cfg)
     except Exception:  # names or tables still being prepared: the families still work by All and None
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
-    return templates.TemplateResponse(request, "patcher.html", {"active": "patcher", "current": current,
+    visual = new_design(request)
+    extras = {}
+    if visual:
+        import bunker_content
+        extras["file_data"] = bunker_content.files()
+        if schedule:
+            extras["chart"] = bunker_content.calendar_data(state, calendar.entries(), schedule["now"])
+        else:
+            extras["launch"] = bunker_content.launch_banners(catalogue)
+    return templates.TemplateResponse(request, "patcher.html", {"active": "patcher", "current": current, **extras,
+        "summons_pending": not schedule and not content.has_summon_list(),
         "choices": choices, "choices_known": known, "catalogue": catalogue, "families": [f for f, _, _ in content.FAMILIES],
         "presets": [(key, preset_label(key)) for key, _ in PRESETS], "splits": [(key, preset_label(key)) for key, _ in SPLITS],
         "configuration": json.dumps(get_config(), indent=2), "history": [p.name for p in master_history()], "message": message, "error": error,
-        "calendar": schedule, "start": start})
+        "calendar": schedule, "start": start, "loop_weeks": calendar.LOOP_WEEKS, "new_design": visual})
 
 
 def current_choices(cfg):
@@ -468,6 +495,12 @@ def apply(preset: str = Form(""), choices: str = Form(""), configuration: str = 
         return redirect(message=t("pods.patcher.applied", next=runtime.next_step()))
     except Exception as exc:
         return redirect(error=str(exc))
+
+
+@router.get("/patcher/content/search")
+def content_search():
+    import bunker_content
+    return bunker_content.search_index(get_config())
 
 
 @router.get("/patcher/content/item")

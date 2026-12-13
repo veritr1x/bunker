@@ -4,7 +4,7 @@
 
 {% block content %}
 <p style="margin-top:0" data-side>
-  <a href="/users/{{ user_id }}">&larr; {{ t("pods.player.back", id=user_id) }}{% if user_name %} ({{ user_name }}){% endif %}</a>
+  <a href="/users/{{ user_id }}"{% if visual %} data-player="{{ user_name or ('#' ~ user_id) }}"{% endif %}>&larr; {{ t("pods.player.back", id=user_id) }}{% if user_name %} ({{ user_name }}){% endif %}</a>
 </p>
 
 <h1 class="bracket-header" data-side>{{ t("pods.memoirs.heading") }}{{ info(t("pods.memoirs.heading_info")) }}</h1>
@@ -125,6 +125,10 @@
   // ----- Game-legal only ------------------------------------------------
   const legalBox = document.getElementById("legal-only");
   try { legalBox.checked = localStorage.getItem("memoir-legal-only") === "1"; } catch (e) {}
+  const preferences = document.documentElement.dataset.design;
+  if (preferences === "visual") {
+    try { if (localStorage.getItem("memoir-legal-only") == null) legalBox.checked = true; } catch (_) {}
+  }
   function legalOnly() { return legalBox.checked; }
   function subOptions() { return legalOnly() ? SUB_OPTIONS.filter(o => LEGAL.keys.includes(o.key)) : SUB_OPTIONS; }
   function subOrder() { return legalOnly() ? LEGAL.order : DEFAULT_SUB_ORDER; }
@@ -139,6 +143,7 @@
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
   function showBanner(text, kind) {
+    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
     if (bannerTimer) clearTimeout(bannerTimer);
@@ -289,6 +294,7 @@
       document.getElementById("memoir-upgrade-count").textContent = inventory.upgrade;
       const upgrade = document.getElementById("upgrade-all-btn");
       if (upgrade.dataset.busy !== "1") upgrade.disabled = empty;
+      document.dispatchEvent(new Event("bunker:memoirs"));
     } catch (err) {
       if (request === inventoryRequest) {
         showBanner(message + " · " + fmt(MSG.network_error, {error: err.message}), "error");
@@ -302,7 +308,7 @@
     if (btn.dataset.busy === "1") return;
     const setId = parseInt(document.getElementById("set-picker").value, 10);
     const setName = SET_BY_ID[setId] ? SET_BY_ID[setId].name : "?";
-    if (!confirm(fmt(MSG.grant_confirm, {name: setName}))) return;
+    if (!btn.dataset.reviewed && !confirm(fmt(MSG.grant_confirm, {name: setName}))) return;
     btn.dataset.busy = "1";
     btn.disabled = true;
     const orig = btn.textContent;
@@ -329,7 +335,7 @@
   if (upgradeBtn) {
     upgradeBtn.addEventListener("click", async () => {
       if (upgradeBtn.dataset.busy === "1") return;
-      if (!confirm(MSG.upgrade_confirm)) return;
+      if (!upgradeBtn.dataset.reviewed && !confirm(MSG.upgrade_confirm)) return;
       upgradeBtn.dataset.busy = "1";
       upgradeBtn.disabled = true;
       const orig = upgradeBtn.textContent;
@@ -403,7 +409,7 @@
         if (Number.isNaN(v)) continue;
         subs.push({slot: slot, sub_key: subSel.value, value: v});
       }
-      if (!confirm(MSG.rewrite_confirm)) return;
+      if (!fixBtn.dataset.reviewed && !confirm(MSG.rewrite_confirm)) return;
       fixBtn.dataset.busy = "1";
       fixBtn.disabled = true;
       const orig = fixBtn.textContent;
@@ -417,12 +423,18 @@
         const json = await res.json();
         if (!json.ok) { showBanner(json.error || MSG.failed, "error"); return; }
         showBanner(MSG.rewritten, "success");
+        document.dispatchEvent(new Event("bunker:memoirs"));
       } catch (err) {
         showBanner(fmt(MSG.network_error, {error: err.message}), "error");
       } finally {
         fixBtn.dataset.busy = "0"; fixBtn.disabled = false; fixBtn.textContent = orig;
       }
     });
+  }
+  if (document.documentElement.hasAttribute("data-design")) {
+    document.getElementById("set-editor").memoirs = {
+      sets: SETS, userId, stats: SUB_OPTIONS, primary: PRIMARY_OPTIONS, renderSet, renderFixSlots
+    };
   }
 })();
 </script>

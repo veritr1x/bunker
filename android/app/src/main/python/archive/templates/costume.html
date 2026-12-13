@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
+{% if visual|default(false) %}
+{% include "_subject.html" %}
+{% else %}
 <p class="crumb"><a href="/">{{ t("archive.menu.archive") }}</a> › <a href="/characters">{{ t("archive.menu.characters") }}</a> › <a href="/characters/{{ costume.character.id }}">{{ costume.character.name }}</a></p>
 <h1>{{ costume.name }}</h1>
 {% if images and costume.full %}
@@ -9,11 +12,14 @@
 {% if costume.story %}
 <div class="panel"><article class="record"><h3>{{ t("archive.characters.costume_story") }}</h3><p>{{ costume.story|prose|safe }}</p></article></div>
 {% endif %}
+{% endif %}
 {% endblock %}
 {% block footer %}
+{% if not visual|default(false) %}
 <footer class="pager">
   {% if costume.previous %}<a class="button ghost" href="/costume/{{ costume.previous }}">‹ {{ t("archive.menu.prev") }}</a>{% else %}<a class="button ghost" href="/characters/{{ costume.character.id }}">‹ {{ t("common.back") }}</a>{% endif %}
   <span>{{ costume.position }} / {{ costume.count }}</span>
   {% if costume.next %}<a class="button" href="/costume/{{ costume.next }}">{{ t("archive.menu.next") }} ›</a>{% else %}<a class="button" href="/characters/{{ costume.character.id }}">{{ t("common.done") }}</a>{% endif %}
 </footer>
+{% endif %}
 {% endblock %}

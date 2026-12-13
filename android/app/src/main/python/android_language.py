@@ -11,10 +11,10 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from bunker_language import MAX_PACK_BYTES, SHIPPED_DIR, Languages, PackError, for_config
+from bunker_language import ENGLISH_TEXTS, MAX_PACK_BYTES, SHIPPED_DIR, Languages, PackError, for_config, read_pack
 from web import config
 
 router = APIRouter()
@@ -83,6 +83,7 @@ def view(request: Request, message: str = "", error: str = ""):
     status = langs.status()
     current = langs.active(packs)
     return templates.TemplateResponse(request, "language.html", {
+        "english_texts": ENGLISH_TEXTS, "max_pack_bytes": MAX_PACK_BYTES,
         "active": "language", "packs": packs, "current": current, "status": status,
         "status_line": status_line(status, current, packs),
         "status_state": status.get("state") if describes(status, current, packs) else "waiting", "supported": supported(), "texts": texts,
@@ -141,6 +142,19 @@ def choose(choice: str = Form("")):
     if choice == "en":
         return redirect(message=t("pods.language.chose_english", next=android_runtime.next_step()))
     return redirect(message=t("pods.language.pack_set", next=android_runtime.next_step()))
+
+
+@router.post("/language/preview")
+def preview_pack(pack: UploadFile = File(...)):
+    """Describe a proposed file using the real loader's checks without installing it."""
+    try:
+        info = read_pack(pack.file.read(MAX_PACK_BYTES + 1))
+    except PackError as exc:
+        return unchanged(JSONResponse({"error": str(exc)}))
+    return unchanged(JSONResponse({
+        "language": info.language, "name": info.name, "version": info.version,
+        "texts": info.texts, "percent": info.percent,
+    }))
 
 
 @router.post("/language/load")

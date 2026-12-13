@@ -1,0 +1,9 @@
+<div class="ex-band ex-intro">
+  {% if images and current_collection.cover %}<img src="{{ img('view', current_collection.cover) }}" alt="">{% endif %}
+  <div class="ex-intro-text">
+    <a class="af-up" href="/collections/{{ active }}" data-icon="back">{{ t("archive.visual.menu") }}</a>
+    <div class="ex-facts">{% for fact in current_collection.facts %}<span>{{ fact }}</span>{% endfor %}</div>
+  </div>
+  <a class="ex-more" href="/groups?section={{ active }}" data-icon="grid" aria-label="{{ t('common.visual.section_groups', name=current_collection.title) }}"><span>{{ t("common.visual.all_groups") }}</span></a>
+</div>
+<script type="application/json" id="ex-options">{{ directory|tojson }}</script>

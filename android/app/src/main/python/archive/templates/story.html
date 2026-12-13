@@ -10,9 +10,10 @@
 {% if tab == "main" %}
   {% for season in seasons %}
   <h2 class="bracket-header">{{ t("archive.story.season_named", n=season.season, title=season.title) }}</h2>
-  <div class="tool-grid">
+  <div class="tool-grid"{% if visual|default(false) %} data-section="{{ season.season }}"{% endif %}>
     {% for c in season.chapters %}
-    <a href="/story/main/{{ season.season }}/{{ c.chapter }}">{{ c.number }}
+    <a href="/story/main/{{ season.season }}/{{ c.chapter }}">
+      {%- if visual and images %}{% set art = current_collection.pictures.get("/story/main/" ~ season.season ~ "/" ~ c.chapter) %}{% if art %}<img class="ex-cover" src="{{ img("thumb", art) }}" loading="lazy" alt="">{% endif %}{% endif %}{{ c.number }}
       <span>{% if c.title and c.title != c.number %}{{ c.title }} · {% endif %}{{ t_count("archive.story.scene_count", c.scenes) }} · {{ t_count("archive.story.line_count", c.lines) }}{% if c.preview and not c.title %} · {{ c.preview|quoted }}{% endif %}</span></a>
     {% endfor %}
   </div>
@@ -38,9 +39,10 @@
 {% else %}
   {% for g in groups %}{% if g["items"] %}
   <h2 class="bracket-header">{{ g.name }}</h2>
-  <div class="tool-grid">
+  <div class="tool-grid"{% if visual|default(false) %} data-section="{{ g.kind }}"{% endif %}>
     {% for item in g["items"] %}
-    <a href="/story/{{ g.kind }}/{{ item.grp }}">{{ item.title or item.grp|upper }}
+    <a href="/story/{{ g.kind }}/{{ item.grp }}">
+      {%- if visual and images %}{% set art = current_collection.pictures.get("/story/" ~ g.kind ~ "/" ~ item.grp) %}{% if art %}<img class="ex-cover" src="{{ img("thumb", art) }}" loading="lazy" alt="">{% endif %}{% endif %}{{ item.title or item.grp|upper }}
       <span>{% if item.season %}{{ t("archive.story.season", n=item.season) }} · {% endif %}{{ t_count("archive.story.scene_count", item.scenes) }}{% if item.preview %} · {{ item.preview|quoted }}{% endif %}</span></a>
     {% endfor %}
   </div>

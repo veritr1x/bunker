@@ -74,6 +74,8 @@ def prepare():
         shutil.copy2(base / "LICENSE", grant / "LICENSE")
         shutil.copytree(ROOT / "overlays/server", output / "server", dirs_exist_ok=True)
         shutil.copytree(ROOT / "overlays/python", python, dirs_exist_ok=True)
+        # The offline launcher embeds exactly the same font files used by Pod Programs and Archive.
+        shutil.copytree(python / "web/static/fonts", output / "server/mobile/overview/fonts", dirs_exist_ok=True)
         # The language packs Bunker ships, from the reviewed translations (Pod Programs › Language).
         from language_packs import write_shipped
         write_shipped(ROOT / "translations", python / "shipped_languages")

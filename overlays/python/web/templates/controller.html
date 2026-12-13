@@ -51,8 +51,8 @@
 {#- The controller, with the topic's buttons lit: each maker's own, so the picture matches what is in the hand.
     The centre button that opens the Bunker is the left one on an Xbox pad (View) and the right one on a
     PlayStation pad (Options); the game's menu button is the other (Menu, Create). #}
-{% macro on(name, lit) -%}{{ "lit" if name in lit else "idle" }}{%- endmacro %}
-{% macro mark(name, lit) -%}{{ "mark-on" if name in lit else "mark" }}{%- endmacro %}
+{% macro on(name, lit) -%}{{ "lit" if name in lit else "idle" }}{{ " key-" ~ name if not lit else "" }}{%- endmacro %}
+{% macro mark(name, lit) -%}{{ "mark-on" if name in lit else "mark" }}{{ " key-" ~ name if not lit else "" }}{%- endmacro %}
 {% macro stick(cx, cy, name, press, lit) -%}
   <circle cx="{{ cx }}" cy="{{ cy }}" r="15" class="{{ on(name, lit) }}"/><circle cx="{{ cx }}" cy="{{ cy }}" r="8" class="{{ mark(name, lit) }}"/>
   {% if press in lit %}<circle cx="{{ cx }}" cy="{{ cy }}" r="15" class="glow"/><circle cx="{{ cx }}" cy="{{ cy }}" r="8" class="lit"/>{% endif %}
@@ -68,8 +68,8 @@
   <rect x="112" y="46" width="76" height="44" rx="8" class="surface idle"/>
   <rect x="100" y="50" width="6" height="12" rx="3" data-centre="left" class="{{ on("menu", lit) }}"/>
   <rect x="194" y="50" width="6" height="12" rx="3" data-centre="right" class="{{ on("launcher", lit) }}"/>
-  <path class="{{ "lit" if "dpad" in lit or "dpad_up" in lit else "idle" }}" d="M72 66 h12 v10 l-6 6 l-6 -6 z"/>
-  <path class="{{ "lit" if "dpad" in lit or "dpad_right" in lit else "idle" }}" d="M96 78 v12 h-10 l-6 -6 l6 -6 z"/>
+  <path class="{{ "lit" if "dpad" in lit or "dpad_up" in lit else "idle" }}{% if not lit %} key-dpad key-dpad_up{% endif %}" d="M72 66 h12 v10 l-6 6 l-6 -6 z"/>
+  <path class="{{ "lit" if "dpad" in lit or "dpad_right" in lit else "idle" }}{% if not lit %} key-dpad key-dpad_right{% endif %}" d="M96 78 v12 h-10 l-6 -6 l6 -6 z"/>
   <path class="{{ on("dpad", lit) }}" d="M72 102 h12 v-10 l-6 -6 l-6 6 z"/>
   <path class="{{ on("dpad", lit) }}" d="M60 78 v12 h10 l6 -6 l-6 -6 z"/>
   <circle cx="222" cy="69" r="8.5" class="{{ on("y", lit) }}"/><path class="{{ mark("y", lit) }}" d="M222 64.2 l4.6 7.8 h-9.2 z"/>
@@ -90,17 +90,30 @@
   <circle cx="150" cy="60" r="8" class="idle"/><path class="mark" d="M146 56 l8 8 M154 56 l-8 8"/>
   {{ stick(84, 84, "stick", "l3", lit) }}
   <path class="{{ on("dpad", lit) }}" d="M102.5 119.5 h9 v-9 h9 v9 h9 v9 h-9 v9 h-9 v-9 h-9 z"/>
+  {% if not lit %}<path class="key-dpad_up arrow-key" d="M111.5 119.5 h9 v-10 h-9z"/><path class="key-dpad_right arrow-key" d="M120.5 119.5 h10 v9 h-10z"/>{% endif %}
   {% if "dpad_up" in lit %}<rect x="111.5" y="110.5" width="9" height="9" class="lit"/>{% endif %}
   {% if "dpad_right" in lit %}<rect x="120.5" y="119.5" width="9" height="9" class="lit"/>{% endif %}
   {{ stick(184, 124, "aim", "r3", lit) }}
   {% for name, letter, x, y in (("y", t("pods.controller.button.y.xbox"), 226, 69), ("x", t("pods.controller.button.x.xbox"), 211, 84), ("b", t("pods.controller.button.b.xbox"), 241, 84), ("a", t("pods.controller.button.a.xbox"), 226, 99)) %}
-  <circle cx="{{ x }}" cy="{{ y }}" r="8.5" class="{{ on(name, lit) }}"/><text x="{{ x }}" y="{{ y + 3.4 }}" class="glyph{{ " on" if name in lit }}">{{ letter }}</text>
+  <circle cx="{{ x }}" cy="{{ y }}" r="8.5" class="{{ on(name, lit) }}"/><text x="{{ x }}" y="{{ y + 3.4 }}" class="glyph{{ " on" if name in lit }}{% if not lit %} key-{{ name }}{% endif %}">{{ letter }}</text>
   {% endfor %}
   <circle cx="136" cy="84" r="5" data-centre="left" class="{{ on("launcher", lit) }}"/>
   <circle cx="164" cy="84" r="5" data-centre="right" class="{{ on("menu", lit) }}"/>
 </svg>
 {% endif %}
 {%- endmacro %}
+{% if visual and controls %}
+<script id="control-data" type="application/json">{{ {
+  "names": controls, "pad": pad, "desktop": keys,
+  "platform": platform or request.app.state.desktop_controller or "",
+  "realTime": real_time or false,
+  "labels": [t(pads[0][1]), t(pads[1][1])]
+}|tojson }}</script>
+{# Reuse the two authentic diagrams. A single drawing is mounted at a time. #}
+{% for brand in ["xbox", "playstation"] %}
+<template id="control-{{ brand }}">{{ pad_picture([], brand) }}</template>
+{% endfor %}
+{% endif %}
 {#- Where the buttons act: a sketch of the screen, with no art of the game's. #}
 {% macro person(x, y) -%}<circle cx="{{ x }}" cy="{{ y }}" r="9" class="idle"/><path class="idle" d="M{{ x - 12 }} {{ y + 44 }} l4 -30 h16 l4 30"/>{%- endmacro %}
 {% macro arrow(x1, y1, x2, y2) -%}{% set dx = 1 if x2 > x1 else (-1 if x2 < x1 else 0) %}{% set dy = 1 if y2 > y1 else (-1 if y2 < y1 else 0) %}<path class="glow" d="M{{ x1 }} {{ y1 }} L{{ x2 }} {{ y2 }} M{{ x2 - 9 * dx - 7 * dy }} {{ y2 - 9 * dy - 7 * dx }} L{{ x2 }} {{ y2 }} L{{ x2 - 9 * dx + 7 * dy }} {{ y2 - 9 * dy + 7 * dx }}"/>{%- endmacro %}

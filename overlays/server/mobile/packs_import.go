@@ -357,7 +357,7 @@ func importPack(assetRoot, root string, source io.ReaderAt, size int64, readFaul
 			return fault("failed", err.Error())
 		}
 	}
-	if err := os.Rename(stage, final); err != nil {
+	if err := Rename(stage, final); err != nil {
 		return fault("failed", err.Error())
 	}
 	removeIfEmpty(stages)
@@ -445,7 +445,7 @@ func writeZipEntry(f *zip.File, target string, size int64) (string, error) {
 	if err := out.Close(); err != nil {
 		return fail(err)
 	}
-	if err := os.Rename(part, target); err != nil {
+	if err := Rename(part, target); err != nil {
 		return fail(err)
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil

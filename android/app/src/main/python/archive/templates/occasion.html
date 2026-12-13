@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "_reading.html" import pager with context %}
+{% from "_info.html" import info with context %}
+
+{% macro product(x, feature=false) %}
+  {% if x.link %}<a class="ad-prize" href="{{ x.link }}">{% else %}<span class="ad-prize">{% endif %}
+    {% if images and x.art %}<img loading="lazy" decoding="async" alt="" src="{{ img('thumb',x.art) }}">
+    {% else %}<i data-icon="diamond"></i>{% endif %}
+    <span>{{ x.name }}{% if not feature and x.count > 1 %} ×{{ number(x.count) }}{% endif %}
+      {% if not feature and x.enhanced %}<small>{{ t("archive.schedule.enhanced") }}</small>{% endif %}</span>
+    {% if x.link %}<i data-icon="forward"></i></a>{% else %}</span>{% endif %}
+{% endmacro %}
+{% macro lineup(shop) %}
+  {% set preview = namespace(n=0) %}
+  {% for sale in shop["items"] %}
+  <article class="ad-sale">
+    <div class="ad-price">
+      {% if images and sale.promo %}
+      {% set preview.n = preview.n + 1 %}
+      <a class="ad-offer-art" aria-label="{{ t('archive.visual.view_art') }} · {{ sale.name }}"
+         href="/schedule/shop/{{ shop.id }}?art=1&amp;offer={{ preview.n }}"><img loading="lazy" src="{{ img('thumb',sale.promo) }}" alt=""></a>
+      {% endif %}
+      <strong>{{ sale.name }}
+        {% if sale.limit %}<small>{{ t("archive.schedule.limit", n=sale.limit) }}</small>{% endif %}
+        {% if sale.step > 1 %}<small>{{ t("archive.schedule.step", n=sale.step) }}</small>{% endif %}
+      </strong>
+      <span>{{ sale.price }}</span>
+    </div>
+    {% if sale.term %}<small>{{ sale.term }}</small>{% endif %}
+    {% if sale.gets %}
+    <div class="ad-goods">{% for x in sale.gets %}{{ product(x) }}{% endfor %}</div>
+    {% endif %}
+  </article>
+  {% else %}<p class="note">{{ t("archive.schedule.nothing_for_sale") }}</p>{% endfor %}
+{% endmacro %}
+
+{% block content %}
+<div class="af-context au-read-bar ad-top">
+  <a class="af-back" href="{{ back }}" data-icon="back">{{ tabs[tab] }}</a>
+  <span class="af-context-note">{{ lead.tag }}</span>
+  {{ pager(before, after, position, total) }}
+</div>
+<div class="au-split ad-detail ad-{{ tab }}">
+  <section class="au-lead ad-summary">
+    {% if art and images %}
+    <a href="{{ lead.href }}?art=1" class="au-art ad-hero" aria-label="{{ t('archive.visual.view_art') }} · {{ lead.title }}">
+      <img src="{{ img('view',art) }}" alt="{{ lead.title }}">
+      <span data-icon="fit"></span>
+    </a>
+    {% else %}<div class="ad-identity" data-icon="{{ 'case' if tab == 'shops' else ('story' if tab == 'events' else 'diamond') }}"></div>{% endif %}
+    <div class="au-titles">
+      <small>{{ lead.tag }} · #{{ item.id }}</small>
+      <h1>{{ lead.title }}</h1>
+    </div>
+    <div class="ad-dates">
+      {% if tab == "summons" and item.get("additional") %}
+        <small>{{ t("common.visual.summon_start") }}</small>
+        <span>{{ item.opening or t("archive.schedule.no_date") }}{% if item.paid %} · {{ t("archive.schedule.paid_gems") }}{% endif %}</span>
+      {% elif tab == "summons" %}
+        <div class="has-info">{{ t("archive.schedule.dates") }}
+          {% if item.exchange %}{{ info(t("archive.schedule.exchange_info")) }}
+          {% elif not item.runs or not item.runs[0].ran %}{{ info(t("archive.schedule.undated_english_info") if item.english else t("archive.schedule.undated_info")) }}{% endif %}
+        </div>
+        {% for run in item.runs %}<span>{{ run.label }}</span>{% else %}<span>{{ t("archive.schedule.no_date") }}</span>{% endfor %}
+      {% else %}<span>{{ item.when.label }}</span>{% endif %}
+      {% if lead.spans %}
+      <div class="ad-span" aria-hidden="true">{% for begin,end in lead.spans %}<i style="--start:{{ begin }}%;--duration:{{ end-begin }}%"></i>{% endfor %}</div>
+      <div class="ad-axis">{% for tick in axis %}<small>{{ tick }}</small>{% endfor %}</div>
+      {% endif %}
+    </div>
+    {% if links %}
+    <nav class="ad-ref" aria-label="{{ t('archive.visual.related_promos') }}">
+      {% for label,href in links %}
+        <a href="{{ href }}" data-icon="{{ 'story' if href.startswith(('/story','/library')) else ('case' if '/shop/' in href else 'next') }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </section>
+  <section class="au-body ad-content">
+    {% if features %}
+      <h2 class="v-label">{{ t("archive.visual.featured") }} · {{ features|length }}</h2>
+      <div class="ad-features">{% for x in features %}{{ product(x,true) }}{% endfor %}</div>
+    {% endif %}
+    {% if tab == 'summons' and item.medal %}
+      <h2 class="v-label">{{ t("archive.schedule.shards") }}</h2>
+      <div class="ad-shards">
+        {% if images and shops and shops[0].art %}<img src="{{ img('thumb',shops[0].art) }}" alt="">{% endif %}
+        <div><strong>{{ item.medal.shard }}</strong>
+          <span>{{ t_count("archive.schedule.pity",item.medal.ceiling) }}</span>
+          {% if item.medal.converts %}<small>{{ t("archive.schedule.converts",date=item.medal.converts) }}</small>{% endif %}
+        </div>
+      </div>
+    {% elif tab == "events" %}
+      {% if item.seasons %}
+      <h2 class="v-label">{{ t("archive.schedule.seasons") }}</h2>
+      {% for season in item.seasons %}<p>{{ t("archive.schedule.season_dates",n=season.number,dates=season.label) }}</p>{% endfor %}
+      {% endif %}
+      {% if item.levels %}
+      <h2 class="v-label">{{ t("archive.visual.quest_list") }}</h2>
+      {% for level in item.levels %}
+      <details class="ad-fold">
+        <summary><span>{{ level.name }}</span><small>{{ t_count("archive.schedule.quest_count", level.quests|length) }}</small></summary>
+        <ol>{% for quest in level.quests %}<li>{{ quest }}</li>{% endfor %}</ol>
+      </details>
+      {% endfor %}
+      {% endif %}
+    {% endif %}
+    {% if shops %}
+    <div class="ad-stock">
+      <div class="ad-head">
+        <h2 class="v-label">{{ t("archive.visual.shop_lines") if tab=="shops" else t("archive.visual.exchange") }}</h2>
+        {% if shops|length > 1 or shops[0]["items"]|length > 6 %}
+        <label class="v-search ad-filter" data-icon="search"><input type="search" placeholder="{{ t('archive.visual.match_items') }}" aria-label="{{ t('archive.visual.match_items') }}"></label>
+        {% endif %}
+      </div>
+      {% for shop in shops %}
+        {% if tab == "shops" %}{{ lineup(shop) }}
+        {% else %}
+          <details class="ad-fold ad-offers"{% if loop.first %} open{% endif %}>
+            <summary><span>{{ shop.name }}</span><small>{{ shop.when.label }}</small></summary>
+            {{ lineup(shop) }}
+          </details>
+        {% endif %}
+      {% endfor %}
+      <p class="note" data-blank hidden>{{ t("common.visual.empty") }}</p>
+    </div>
+    {% endif %}
+    {% if not shops and not item.levels and not item.seasons and not item.medal %}
+      <p class="note">{{ t("archive.visual.only_dates") }}</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

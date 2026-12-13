@@ -1,0 +1,53 @@
+<form class="as-form" action="/search" method="get" role="search">
+  <label class="v-search as-box"><span data-icon="search"></span>
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('archive.visual.query') }}"
+           aria-label="{{ t('archive.search.label') }}" enterkeyhint="search" autocomplete="off"{% if not q %} autofocus{% endif %}>
+  </label>
+  <select name="section" aria-label="{{ t('archive.visual.search_in') }}">
+  {% for option in options %}
+    <option value="{{ option.key }}"{% if option.key == scope %} selected{% endif %} data-url="{{ option.href }}">
+      {{ option.label }}{% if q %} · {{ number(option.count) }}{% endif %}
+    </option>
+  {% endfor %}
+  </select>
+  <button type="submit" data-icon="search" aria-label="{{ t('common.search') }}"><span>{{ t("common.search") }}</span></button>
+</form>
+<nav class="as-tabs" aria-label="{{ t('archive.visual.search_in') }}">
+  {% for opt in options %}
+  <a href="{{ opt.href }}"{% if opt.key == scope %} aria-current="page"{% endif %}>
+    {{ opt.label }}{% if q %}<small>{{ number(opt.count) }}</small>{% endif %}
+  </a>
+  {% endfor %}
+</nav>
+{% if hits %}
+<div class="as-results">
+  {% for hit in hits %}
+  <a href="{{ hit.href }}" class="as-match" data-source="{{ hit.section }}">
+    {% if images and hit.art %}<img loading="lazy" decoding="async" src="{{ img('thumb', hit.art) }}" alt="">
+    {% else %}<span class="as-symbol" data-symbol="{{ hit.section }}"></span>{% endif %}
+    <span class="as-title"><strong>{{ hit.title|plain(148) }}</strong>
+      <small>{{ labels[hit.section] }}{% if hit.detail %} · {{ hit.detail|plain(100) }}{% endif %}</small>
+    </span>
+    <span class="as-arrow" data-icon="next"></span>
+  </a>
+  {% endfor %}
+</div>
+<div class="as-pager">
+  <span>{{ t_count('archive.visual.search_hits', matched) }}</span>
+  {% if truncated %}<small>{{ t("archive.visual.search_limit") }}</small>{% endif %}
+  {% if pages > 1 %}
+  <div>
+    {% if previous %}<a href="{{ previous }}" data-icon="back" aria-label="{{ t('common.visual.previous') }}"></a>{% endif %}
+    <span>{{ number(at) }} / {{ number(pages) }}</span>
+    {% if following %}<a href="{{ following }}" data-icon="next" aria-label="{{ t('common.visual.next') }}"></a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<div class="as-empty">
+  <span data-icon="search"></span>
+  <strong>{{ t("common.visual.empty") if q else (labels[scope] if scope else t("archive.visual.search_prompt")) }}</strong>
+  <p>{{ t("archive.visual.search_issue") if q else t("archive.visual.search_advice") }}</p>
+  {% if q and scope %}<a href="{{ options[0].href }}" data-icon="archive">{{ t("common.visual.all_collections") }}</a>{% endif %}
+</div>
+{% endif %}

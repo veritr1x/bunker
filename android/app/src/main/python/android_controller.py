@@ -198,7 +198,12 @@ def page(pad, settings, touchpad=None, keys=False):
     rows = [{"button": row.get(name, row[pad]), "key": KEYS[row["id"]], "field": row["field"], "battle": row["battle"], "menus": row["menus"]} for row in LAYOUT]
     options = [(key, *LABELS[key], values) for key, values in OPTIONS.items() if key != "touchpad" or shown]
     columns = [("field", "pods.controller.column.field"), ("battle", "pods.controller.column.battle"), ("menus", "pods.controller.column.menus")]
-    return {"keys": keys, "columns": columns, "guide": guide(pad, name, keys), "logos": LOGOS, "active": "controller", "pad": pad, "pads": list(PADS.items()), "rows": rows, "settings": settings, "options": options}
+    # The visual guide can switch pad and keyboard without discarding an
+    # unsaved change in the settings form. Keep the existing button catalogue.
+    controls = {brand: {row["id"]: bunker_text.t(row[brand]) for row in LAYOUT} for brand in PADS}
+    for brand in PADS:
+        controls[brand]["dpad"] = bunker_text.t(DPAD[brand])
+    return {"controls": controls, "keys": keys, "columns": columns, "guide": guide(pad, name, keys), "logos": LOGOS, "active": "controller", "pad": pad, "pads": list(PADS.items()), "rows": rows, "settings": settings, "options": options}
 
 
 @router.get("/controller")

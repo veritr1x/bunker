@@ -68,7 +68,7 @@
 <h2 class="bracket-header" data-side>{{ t("pods.gift.waiting") }}</h2>
 <div class="panel" data-side>
 {% if waiting %}
-  <table class="gift-waiting">{% for g in waiting %}<tr><td>{{ g.name }} ×{{ number(g.count) }}</td></tr>{% endfor %}</table>
+  <table class="gift-waiting">{% for g in waiting %}<tr data-t="{{ g.possession_type }}" data-i="{{ g.possession_id }}"><td>{{ g.name }} ×{{ number(g.count) }}</td></tr>{% endfor %}</table>
 {% else %}<p style="margin:0" class="note">{{ t("pods.gift.nothing_waiting") }}</p>{% endif %}
 </div>
 
@@ -85,7 +85,10 @@
                sent: {{ t("pods.gift.sent", item="{item}", count="{count}")|tojson }}, notSent: {{ t("pods.gift.not_sent")|tojson }}};
   // A catalogue text with its {placeholders} filled in.
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => k in values ? values[k] : m);
-  const $ = id => document.getElementById(id);
+  // The visual inspector detaches these fields while showing a pending gift.
+  // Hold the original elements even if a room response arrives in that state.
+  const fields = new Map(["count","hint","what","send"].map(id => [id,document.getElementById(id)]));
+  const $ = id => fields.get(id) || document.getElementById(id);
   let card = CARDS[0], group = card.groups[0], chosen = null;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   // The item names say "Slab Fragment" and the costume list is labelled "Characters".
@@ -146,7 +149,15 @@
     list.scrollTop = 0;
   }
 
+  let requestNumber = 0;
+  function clearSelection() {
+    ++requestNumber;
+    chosen = null;
+    $("count").disabled = $("send").disabled = true;
+    $("hint").textContent = "";
+  }
   async function pick(e) {
+    const ticket = ++requestNumber;
     chosen = e;
     for (const row of rows.querySelectorAll(".sel")) {
       row.classList.remove("sel");
@@ -159,7 +170,7 @@
     $("what").textContent = e.name; $("send").disabled = true; $("count").disabled = true; $("count").value = 1;
     $("hint").textContent = TXT.checking;
     const r = await fetch(`/gift/room?user=${USER}&type=${e.possession_type}&id=${e.possession_id}`).then(r => r.json()).catch(() => ({}));
-    if (chosen !== e) return;
+    if (chosen !== e || ticket !== requestNumber) return;
     const room = r.room || 0;
     if (!room) { $("hint").textContent = r.error || TXT.noRoom; return; }
     if (e.one_per_gift) { $("hint").textContent = e.no_exchange ? ONE : EXCHANGE; $("count").max = 1; }
@@ -193,6 +204,14 @@
                       : `error=${encodeURIComponent(r.error || TXT.notSent)}`;
     location.href = `/gift?user=${USER}&${done}`;
   });
+  {% if request and request.state and request.state.visual %}
+  window.giftPanel = {
+    catalogRows, cards: CARDS, user: USER, players: {{ players|tojson }}, pending: {{ waiting|tojson }},
+    pick, clearSelection, empty: TXT.nothing, waiting: {{ t("pods.gift.waiting")|tojson }},
+    none: {{ t("pods.gift.nothing_waiting")|tojson }}, more: {{ t("pods.gift.show_more")|tojson }},
+    caution: {% if not ready %}{{ t("pods.gift.first_gift")|tojson }}{% else %}""{% endif %}
+  };
+  {% endif %}
   draw();
 })();
 </script>

@@ -231,7 +231,7 @@ NSString *LTToolsStop(void) {
 // "bunker-archive:/schedule/summon/46"; the link opens the Archive at that page.
 // Only those pages open. Android uses the same rule (ArchiveLinks.java,
 // android/tools/test_archive_links.py).
-static NSString *const kArchiveLink = @"^bunker-archive:(/schedule/(?:summon|event)/[0-9]+|/costume/[a-z0-9_]+|/records\\?tab=weapons&q=[A-Za-z0-9%._~-]+)$";
+static NSString *const kArchiveLink = @"^bunker-archive:(/schedule/(?:summon|event|shop)/[0-9]+|/(?:costume|companion)/[a-z0-9_]+|/characters/[0-9]+|/characters\\?tab=companions|/story/main/[0-9]+/[0-9]+|/story/(?:eid|lid|cid|vid|sid)/[a-zA-Z0-9_]+|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)&q=[A-Za-z0-9%._~-]+|/search\\?q=[A-Za-z0-9%._~-]+|/schedule\\?tab=(?:summons|events(?:&group=(?:Record|Variation|Special))?|shops|other&group=(?:arena|pass|hunt|campaigns|login|fortune|comeback))|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)|/(?:characters|story|schedule|records|music|gallery|movies)|/)$";
 
 static NSString *ArchivePath(NSString *link) {
     if (!link) return nil;
@@ -256,8 +256,8 @@ static NSString *ArchivePath(NSString *link) {
 @property(nonatomic, strong) NSLayoutConstraint *closeHeight, *barTop;
 // Pod Programs on a phone on its side (applyCompact): the page has the whole screen.
 @property(nonatomic, strong) UIStackView *bar;
-@property(nonatomic, strong) NSLayoutConstraint *webBelowBar, *webAtTop;
-@property(nonatomic) BOOL sideways;
+@property(nonatomic, strong) NSLayoutConstraint *webBelowBar, *webAtTop, *webAtSafeTop;
+@property(nonatomic) BOOL sideways, pageHasClose;
 @property(nonatomic, copy) NSString *cutout;
 // The bar's words, written again when a language is chosen in the page (relabel).
 @property(nonatomic, strong) UIColor *ink;
@@ -332,6 +332,7 @@ static NSString *ArchivePath(NSString *link) {
     self.barTop = [bar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12];
     self.webBelowBar = [self.web.topAnchor constraintEqualToAnchor:bar.bottomAnchor constant:4];
     self.webAtTop = [self.web.topAnchor constraintEqualToAnchor:self.view.topAnchor];
+    self.webAtSafeTop = [self.web.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor];
     [NSLayoutConstraint activateConstraints:@[
         [self.web.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.web.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -346,15 +347,21 @@ static NSString *ArchivePath(NSString *link) {
     NSHTTPCookie *cookie = [NSHTTPCookie cookieWithProperties:@{
         NSHTTPCookieName: self.cookie, NSHTTPCookieValue: self.token, NSHTTPCookieDomain: origin.host,
         NSHTTPCookiePath: @"/", @"HttpOnly": @YES, NSHTTPCookieSameSitePolicy: NSHTTPCookieSameSiteStrict}];
-    // The Archive's pages take light or dark from this cookie; Pod Programs follows the system itself.
+    // Send the current appearance before the first request, even when
+    // opening Content directly or returning from the new design to classic.
     NSHTTPCookie *theme = [NSHTTPCookie cookieWithProperties:@{
         NSHTTPCookieName: @"lunar_theme", NSHTTPCookieValue: self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @"dark" : @"light",
         NSHTTPCookieDomain: origin.host, NSHTTPCookiePath: @"/", NSHTTPCookieSameSitePolicy: NSHTTPCookieSameSiteStrict}];
+    NSHTTPCookie *design = [NSHTTPCookie cookieWithProperties:@{
+        NSHTTPCookieName: @"lunar_design", NSHTTPCookieValue: LTNewDesignEnabled() ? @"new" : @"classic",
+        NSHTTPCookieDomain: origin.host, NSHTTPCookiePath: @"/", NSHTTPCookieSameSitePolicy: NSHTTPCookieSameSiteStrict}];
     __weak typeof(self) weakSelf = self;
-    WKHTTPCookieStore *cookies = configuration.websiteDataStore.httpCookieStore;
+    __weak WKHTTPCookieStore *cookies = configuration.websiteDataStore.httpCookieStore;
     [cookies setCookie:theme completionHandler:^{
-        [cookies setCookie:cookie completionHandler:^{
-            [weakSelf.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:weakSelf.startPath ?: @"/" relativeToURL:origin]]];
+        [cookies setCookie:design completionHandler:^{
+            [cookies setCookie:cookie completionHandler:^{
+                [weakSelf.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:weakSelf.startPath ?: @"/" relativeToURL:origin]]];
+            }];
         }];
     }];
 }
@@ -373,6 +380,19 @@ static NSString *ArchivePath(NSString *link) {
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     LTTextsRecheck();  // a language chosen on the page just left
     if (TGeneration() != self.generation) [self relabel];
+    // Only replace the native navigation once the loaded document can close itself.
+    NSURL *page = webView.URL;
+    // bunker-text: code
+    NSString *probe = @"!!document.querySelector('a.v-action[href=\"/bunker/close\"]')";
+    // bunker-text: end
+    [webView evaluateJavaScript:probe completionHandler:^(id value, NSError *error) {
+        if (webView != self.web || ![page isEqual:webView.URL]) return;
+        BOOL hasClose = !error && [value isKindOfClass:NSNumber.class] && [value boolValue];
+        if (self.pageHasClose != hasClose) {
+            self.pageHasClose = hasClose;
+            [self applyCompact];
+        }
+    }];
 }
 // Layer colours do not follow light and dark by themselves.
 - (void)updateBorder {
@@ -384,21 +404,23 @@ static NSString *ArchivePath(NSString *link) {
     [self updateBorder];
     [self applyCompact];
 }
-// On a phone on its side (compact height) Pod Programs' page has the whole
-// screen: no top bar, the status bar and home indicator hidden, and the page
-// under the notch, whose place it is told so its tabs step around it; the
-// page's tab column carries the title and Close (/bunker/close, automata.css).
-// The Archive keeps its bar, shrunk to one short line. iPads keep the full bar.
+// The visual header includes Close in both orientations. Classic Pod Programs
+// has its own Close on a phone on its side. Keep the native bar during loading
+// and on pages that depend on it, including the classic Archive.
 - (void)applyCompact {
+    if (!self.webAtSafeTop) return;
     BOOL compact = self.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
-    self.sideways = compact && !self.archive;
+    self.sideways = compact && (!self.archive || self.pageHasClose);
     self.captionLabel.hidden = compact;
     self.titleLabel.font = [UIFont boldSystemFontOfSize:compact ? 15 : 22];
     self.closeHeight.constant = compact ? 40 : 44;
     self.barTop.constant = compact ? 4 : 12;
-    self.bar.hidden = self.sideways;
-    self.webBelowBar.active = !self.sideways;
-    self.webAtTop.active = self.sideways;
+    self.bar.hidden = self.sideways || self.pageHasClose;
+    NSLayoutConstraint *top = self.sideways ? self.webAtTop : self.pageHasClose ? self.webAtSafeTop : self.webBelowBar;
+    if (!top.active) {
+        [NSLayoutConstraint deactivateConstraints:@[self.webBelowBar, self.webAtTop, self.webAtSafeTop]];
+        top.active = YES;
+    }
     self.web.scrollView.contentInsetAdjustmentBehavior = self.sideways ? UIScrollViewContentInsetAdjustmentNever : UIScrollViewContentInsetAdjustmentAutomatic;
     [self setNeedsStatusBarAppearanceUpdate];
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
@@ -490,8 +512,8 @@ static NSString *ArchivePath(NSString *link) {
         self.openArchive(archive);
         return;
     }
-    // The page's own Close (Pod Programs on a phone on its side): the same as the CLOSE button.
-    if (!self.archive && [self local:action.request.URL] && [action.request.URL.path isEqual:@"/bunker/close"]) {
+    // The page's Close calls the native action for Pod Programs and Archive.
+    if (action.targetFrame.isMainFrame && [self local:action.request.URL] && [action.request.URL.path isEqual:@"/bunker/close"]) {
         handler(WKNavigationActionPolicyCancel);
         [self close];
         return;
@@ -576,10 +598,11 @@ BOOL LTToolsControllerBack(UIViewController *controller) {
     return YES;
 }
 
-UIViewController *LTToolsBrowser(NSString *url, NSString *token, void (^close)(void), void (^archive)(NSString *path)) {
+UIViewController *LTToolsBrowser(NSString *url, NSString *token, NSString *startPath, void (^close)(void), void (^archive)(NSString *path)) {
     LTToolsViewController *tools = [LTToolsViewController new];
     tools.origin = url;
     tools.token = token;
+    tools.startPath = startPath;
     tools.onClose = close;
     tools.openArchive = archive;
     UINavigationController *navigation = [[LTTurningNavigation alloc] initWithRootViewController:tools];

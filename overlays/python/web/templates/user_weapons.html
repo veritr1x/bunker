@@ -26,7 +26,7 @@
 
 {% block content %}
 <p style="margin-top:0" data-side>
-  <a href="/users/{{ user_id }}">&larr; {{ t("pods.player.back", id=user_id) }}{% if user_name %} ({{ user_name }}){% endif %}</a>
+  <a href="/users/{{ user_id }}"{% if visual %} data-player="{{ user_name or ('#' ~ user_id) }}"{% endif %}>&larr; {{ t("pods.player.back", id=user_id) }}{% if user_name %} ({{ user_name }}){% endif %}</a>
 </p>
 
 <h1 class="bracket-header" data-side>{{ t("pods.weapons.heading") }}{{ info(t("pods.weapons.heading_info")) }}</h1>
@@ -38,6 +38,7 @@
     const forms = {{ plural_forms("pods.player.gifts_waiting")|tojson }};
     const text = forms[new Intl.PluralRules({{ text_language()|tojson }}).select(r.count)] ?? forms.other;
     box.querySelector("a").textContent = "> " + text.replace("{n}", r.count);
+    box.dataset.waiting = r.count;
     box.hidden = false;
   }).catch(() => {});
 </script>
@@ -51,7 +52,7 @@
   <input type="text" id="search-weapons" class="costume-search"
          placeholder="{{ t("pods.player.filter_placeholder") }}">
   <span class="tab-stats">
-    {{ t("pods.weapons.inventory") }} <span id="inventory-count">{{ inventory_count }}</span> / {{ inventory_cap }}
+    {{ t("pods.weapons.inventory") }} <span id="inventory-count" data-cap="{{ inventory_cap }}">{{ inventory_count }}</span> / {{ inventory_cap }}
     &middot; <span data-catalog-count>{{ t("pods.player.owned_count", owned=number(total_owned), total=number(total_count)) }}</span>
   </span>
   <button type="button" class="grant-chosen-btn" id="grant-chosen-btn">{{ t("pods.player.grant_chosen") }}</button>
@@ -100,6 +101,7 @@
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
   function showBanner(text, kind) {
+    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
     // A short side column can scroll independently. Keep its result visible
@@ -194,7 +196,7 @@
   document.getElementById("grant-missing-btn").addEventListener("click", async () => {
     const btn = document.getElementById("grant-missing-btn");
     if (btn.dataset.busy === "1") return;
-    if (!confirm(MSG.missing_confirm)) return;
+    if (!btn.dataset.reviewed && !confirm(MSG.missing_confirm)) return;
 
     btn.dataset.busy = "1";
     btn.disabled = true;

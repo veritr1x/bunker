@@ -506,7 +506,7 @@ void LTDisplayStart(NSString *toolsRoot) {
     gStatusPath = [toolsRoot stringByAppendingPathComponent:@"display.status"];
     NSString *conf = [NSString stringWithContentsOfFile:[toolsRoot stringByAppendingPathComponent:@"display.conf"] encoding:NSUTF8StringEncoding error:nil];
     NSInteger screen = UIScreen.mainScreen.maximumFramesPerSecond;
-    BOOL idle = YES, heat = YES, upscale = NO;
+    BOOL idle = NO, heat = NO, upscale = NO;
     int effectsOff = 0, supersample = 0;
     for (NSString *line in [conf componentsSeparatedByString:@"\n"]) {
         NSArray *pair = [line componentsSeparatedByString:@"="];
@@ -521,8 +521,8 @@ void LTDisplayStart(NSString *toolsRoot) {
             gSize = RenderTargetSize(value);
             supersample = Supersample(value);
         }
-        if ([key isEqual:@"idle"]) idle = ![value isEqual:@"off"];
-        if ([key isEqual:@"heat"]) heat = ![value isEqual:@"off"];
+        if ([key isEqual:@"idle"]) idle = [value isEqual:@"on"];
+        if ([key isEqual:@"heat"]) heat = [value isEqual:@"on"];
         if ([key isEqual:@"upscale"]) upscale = [value isEqual:@"metalfx"];
         if ([key isEqual:@"window"]) gKeepShape = [value isEqual:@"fit"];
         if ([value isEqual:@"off"] && [key isEqual:@"shadows"]) effectsOff |= RENDER_EFFECTS_SHADOWS;

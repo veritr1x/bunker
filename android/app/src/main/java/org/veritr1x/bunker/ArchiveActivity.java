@@ -23,7 +23,7 @@ public final class ArchiveActivity extends ControllerActivity {
     private FrameLayout stage;
     private LinearLayout body,bar;
     /** A phone on its side (as Pod Programs, ToolsActivity): no top bar or system bars, and the page runs under the camera hole. */
-    private boolean compact, pageFailed;
+    private boolean compact, pageFailed, pageHasClose;
     /** Where the camera hole is, for the page (BunkerShell.cutout(), base.html): JSON, or null. */
     private volatile String cutout="null";
     private View fullscreen;
@@ -65,13 +65,21 @@ public final class ArchiveActivity extends ControllerActivity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
-                // The page's own Close (a phone on its side): the same as the CLOSE button.
+                // The page's Close calls the native action in either orientation.
                 if(local(request.getUrl().toString())&&"/bunker/close".equals(request.getUrl().getPath())){finish();return true;}
                 return !local(request.getUrl().toString());
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){pageFailed=false;}
             @Override public void onPageFinished(WebView view,String url){
-                if(local(url)&&!pageFailed){message.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);updateBar();}
+                if(!local(url)||pageFailed)return;
+                message.setVisibility(View.GONE);
+                web.setVisibility(View.VISIBLE);
+                view.evaluateJavascript(LauncherHome.HAS_CLOSE, value->{
+                    if(!isDestroyed()&&!pageFailed&&url.equals(view.getUrl())){
+                        pageHasClose="true".equals(value);
+                        updateBar();
+                    }
+                });
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame())show("> "+Texts.t(ArchiveActivity.this,"launcher.archive.could_not_open"));}
         });
@@ -107,6 +115,7 @@ public final class ArchiveActivity extends ControllerActivity {
         // A computer's Archive (RemoteServer): opened through the forwarder, without starting one here.
         if(RemoteServer.active(this)){
             origin=RemoteServer.archive(this);
+            CookieManager.getInstance().setCookie(origin,"lunar_design="+(MainActivity.newDesign(this)?"new":"classic")+"; Path=/; SameSite=Strict");
             CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict",ok->web.loadUrl(origin+start()));
             return;
         }
@@ -120,6 +129,7 @@ public final class ArchiveActivity extends ControllerActivity {
                     if(isFinishing())return;
                     origin=url;
                     // WebView takes light or dark from the app's theme, not the launcher's choice; tell the page.
+                    CookieManager.getInstance().setCookie(origin,"lunar_design="+(MainActivity.newDesign(this)?"new":"classic")+"; Path=/; SameSite=Strict");
                     CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict");
                     CookieManager.getInstance().setCookie(origin,"lunar_archive="+token+"; Path=/; HttpOnly; SameSite=Strict",ok->web.loadUrl(origin+start()));
                 });
@@ -149,7 +159,11 @@ public final class ArchiveActivity extends ControllerActivity {
         cutout=json;
         if(web!=null)web.evaluateJavascript("window.bunkerHoleChanged&&bunkerHoleChanged()",null);
     }
-    private void updateBar(){bar.setVisibility(compact&&web.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}
+    private void updateBar(){
+        boolean fullPage=compact&&web.getVisibility()==View.VISIBLE;
+        boolean ownBar=pageHasClose&&web.getVisibility()==View.VISIBLE;
+        bar.setVisibility(fullPage||ownBar?View.GONE:View.VISIBLE);
+    }
     private void show(String text){pageFailed=true;message.setText(text);message.setVisibility(View.VISIBLE);web.setVisibility(View.GONE);updateBar();}
     private boolean local(String url){return !origin.isEmpty()&&(url.equals(origin)||url.startsWith(origin+"/"));}
     private void leaveFullscreen(){

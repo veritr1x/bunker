@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_reading.html" import pager with context %}
+{% block content %}
+<div class="af-context au-read-bar ag-bar">
+  <a class="af-back" href="{{ back }}" data-icon="back" title="{{ image.label }}"><span>{{ image.label }}</span></a>
+  {% if related %}
+    <a class="ag-story" href="{{ related }}" aria-label="{{ link_label }}" data-icon="story"><span>{{ link_label }}</span></a>
+  {% endif %}
+  {{ pager(prev,next,image.position,image.count,back) }}
+</div>
+<div class="ag-window">
+  {% if images %}
+  <div class="ag-stage" tabindex="0" aria-label="{{ image.heading }}">
+    <img draggable="false" alt="{{ image.heading }}" src="{{ img('full',image.path) }}">
+  </div>
+  {% endif %}
+  <div class="ag-meta">
+    <h1>{{ image.heading }}</h1>
+    {% if images %}
+    <div class="ag-controls">
+      <button type="button" data-shrink data-icon="minus" aria-label="{{ t('archive.visual.zoom_out') }}"></button>
+      <button type="button" data-reset aria-label="{{ t('archive.visual.zoom_reset') }}" title="{{ t('archive.visual.zoom_reset') }}">100%</button>
+      <button type="button" data-grow data-icon="plus" aria-label="{{ t('archive.visual.zoom_in') }}"></button>
+      <a class="ag-full" href="{{ img('full',image.path) }}" data-icon="fit" aria-label="{{ t('archive.visual.full') }}" title="{{ t('archive.visual.full') }}"></a>
+      <a href="{{ img('full',image.path) }}" id="save" download="{{ (image.label ~ ' ' ~ image.heading)|replace('/', '-') }}.png" data-icon="download" data-error="{{ t('archive.visual.save_error') }}">{{ t("archive.gallery.save_png") }}</a>
+    </div>
+    {% endif %}
+  </div>
+  {% if images and image.nearby|length > 1 %}
+  <nav class="ag-near" aria-label="{{ image.label }}">
+    {% for position,path in image.nearby %}
+    <a href="/image?path={{ path|urlencode }}" aria-label="{{ t('archive.gallery.picture',n=position) }}"{% if image.position == position %} aria-current="page"{% endif %}><img alt="" src="{{ img('thumb',path) }}" loading="lazy"></a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

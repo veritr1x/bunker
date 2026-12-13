@@ -185,7 +185,8 @@ class Session:
             if c.memoirs:
                 pieces.append({"kind": "MEM", "label": bunker_text.t("pods.decks.memoirs_n", n=len(c.memoirs)),
                                "name": self.tables.memoir_set_name(c.memoirs[0].id) or bunker_text.t("pods.decks.memoirs"),
-                               "icon": icon("memoir", c.memoirs[0].id), "new": any(m.source == "stage" for m in spec.memoirs),
+                               "ids": [m.id for m in c.memoirs], "icon": icon("memoir", c.memoirs[0].id),
+                               "new": any(m.source == "stage" for m in spec.memoirs),
                                "why": shown(reasons.get((c.costume.id, "memoirs"), ""))})
             if c.debris:
                 pieces.append({"kind": "DEB", "label": bunker_text.t("pods.decks.debris"), "name": self.tables.name("thoughts", c.debris.id).removeprefix("Debris: "),
@@ -600,7 +601,8 @@ def card(s, r) -> dict:
     # Kept results hold their words as deckbuilder.text.Later: made here, in the language chosen now.
     from deckbuilder import generate
     from deckbuilder.text import shown
-    return {"key": result_key(r), "rank": r.rank, "title": r.name, "win_pct": round(100 * r.win_rate), "tiles": s.tiles(r),
+    return {"key": result_key(r), "rank": r.rank, "title": r.name, "win_pct": round(100 * r.win_rate),
+            "win_exact": round(100 * r.win_rate, 2), "tiles": s.tiles(r),
             "strategy": shown(generate.STRATEGY_NAME.get(r.strategy, "")), "expert": bool(r.expert),
             "tags": [shown(x) for x in r.tags[:3]], "why": shown(r.why), "force": r.force, "to_add": r.to_add, "variants": len(r.variants),
             "data_pick": {"beats": r.data_pick.beats, "by_pct": round(100 * r.data_pick.by)} if r.data_pick else None}
@@ -760,8 +762,13 @@ def results(request: Request, user: int = 0, offset: int = 0, limit: int = 6):
         if q.get("deck_for") == "subjugation":
             items = s.subjugation(int(q.get("boss") or 1), int(q.get("difficulty") or 5), criteria_from(None, q)) if offset <= 0 else []
             return {"total": len(items), "items": [loadout_card(s, lo) for lo in items], "exhausted": True, "relax": None}
-        p = s.page(criteria_from(s, q), max(0, offset), max(1, min(limit, 24)))
-        return {"total": p.total, "items": [card(s, r) for r in p.items], "exhausted": p.exhausted, "relax": p.relax}
+        criteria = criteria_from(s, q)
+        p = s.page(criteria, max(0, offset), max(1, min(limit, 24)))
+        # Seek directly only on indexed rankings. Other modes can require
+        # simulating every intervening lineup to build the requested page.
+        indexed = getattr(getattr(s, "gen", None), "baked_applies", lambda _: False)(criteria)
+        return {"total": p.total, "items": [card(s, r) for r in p.items], "exhausted": p.exhausted,
+                "relax": p.relax, "indexed": indexed}
     try:
         return _retrying(_user(user), run)
     except StageNotReady as exc:

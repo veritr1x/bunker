@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% from "_info.html" import info %}
 {% block content %}
+{% if visual|default(false) %}
+{% include "_exhibit_home.html" %}
+{% else %}
 <form class="search-box" action="/search" method="get" role="search">
   <input type="text" name="q" placeholder="{{ t("archive.search.placeholder") }}" aria-label="{{ t("archive.search.label") }}">
 </form>
@@ -14,4 +17,5 @@
   <a href="/music">{{ t("archive.menu.music") }}</a>
   <a href="/schedule">{{ t("archive.menu.schedule") }}</a>
 </div>
+{% endif %}
 {% endblock %}

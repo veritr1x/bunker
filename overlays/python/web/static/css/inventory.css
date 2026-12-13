@@ -1,0 +1,241 @@
+/* Shared navigation and batch review. The gift indicator shares the tab row. */
+:root[data-page=items] .item-tabs .p-tab {letter-spacing:normal;text-transform:none;white-space:nowrap}
+:root[data-page=items] .item-tabs .tab-count {margin:0;font-size:12px;color:var(--muted)}
+:root[data-page=items] .tab-pane.active {--item-gap:clamp(12px,1.8vw,26px)}
+:root[data-page=items] .tab-pane * {min-width:0}
+:root[data-page=items] .item-actions {padding-block:14px;gap:12px}
+:root[data-page=items] .item-actions small {font:13px var(--mono);margin-right:0}
+:root[data-page=items] .item-actions button {font:600 14px/1.25 var(--sans);text-transform:none;letter-spacing:0;margin:0;padding:9px 17px;width:auto;min-height:44px}
+:root[data-page=items] .item-actions .item-clear {background:none;color:var(--brass);border:0;border-left:1px solid var(--line);margin-right:auto;padding:4px 13px;min-height:24px}
+:root[data-page=items] .item-actions .item-clear:enabled:hover {text-decoration:underline}
+:root[data-page=items] .item-actions button:disabled {opacity:.52}
+.item-review-line {display:grid;grid-template-columns:44px 1fr auto;gap:15px;align-items:center;border-bottom:1px solid var(--line);padding-block:9px}
+.item-review-line small {display:block;color:var(--muted)}
+.item-review-line strong {font:15px var(--mono);color:var(--good)}
+
+/* Two currencies, two editable lines. The split ring uses the saved balances. */
+:root[data-page=items] {--paid:var(--brass);--free:var(--def)}
+.gem-area {display:grid;grid-template-columns:23% minmax(0,1fr);gap:var(--p-gap);align-items:center;margin:clamp(30px,7dvh,84px) auto;max-width:1160px}
+.gem-dial {display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;justify-self:center;width:min(100%,232px);aspect-ratio:1;text-align:center;isolation:isolate;gap:6px;font-variant-numeric:tabular-nums}
+.gem-dial:before,.gem-dial:after {position:absolute;inset:0;content:"";border-radius:50%;z-index:-1}
+.gem-dial:before {background:conic-gradient(var(--paid) var(--share),var(--free) var(--share));-webkit-mask:radial-gradient(closest-side,transparent 95%,#000 96%);mask:radial-gradient(closest-side,transparent 95%,#000 96%)}
+.gem-dial.gem-empty:before {background:var(--line)}
+.gem-dial:after {inset:5%;border:1px dashed var(--line);animation:v-orbit 120s linear infinite;background:radial-gradient(circle,var(--tint),transparent)}
+.gem-dial>span,.gem-dial>small {color:var(--muted);font:500 13px/1.2 var(--sans);max-width:81%;overflow-wrap:anywhere}
+.gem-dial>b {font:500 clamp(19px,2.4vw,32px)/1 var(--serif);max-width:87%;overflow-wrap:anywhere}
+.gem-dial>small {border-top:1px solid var(--line);padding:10px 10px 0;margin-top:6px}
+.gem-dial>strong {font:600 16px/1.3 var(--mono);color:var(--good)}
+:root[data-page=items] main .item-native {max-height:none;overflow:visible;margin:0;padding:0;border:0;background:none}
+:root[data-page=items] main .item-native form.grant-form {display:grid;align-items:center;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));background:none;padding:0;max-width:100%;border:0}
+:root[data-page=items] main .item-native form.grant-form>:is(.grant-name,.grant-id,.grant-current){display:none}
+:root[data-page=items] main .item-native form.grant-form input[type=number],:root[data-page=items] main .item-native form.grant-form .row-checkbox {display:flex;align-items:center;gap:8px;grid-area:1/1/2/-1;width:100%;max-width:none;min-height:45px;text-align:left;margin:0;padding:8px 12px;font:500 16px/1.2 var(--mono)}
+:root[data-page=items] main .item-native form.grant-form button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;grid-area:auto;min-height:50px;margin:0;width:100%;padding:6px 9px;letter-spacing:0;text-transform:none;font:600 14px/1.2 var(--sans);overflow-wrap:anywhere;transition:background .16s,color .16s,box-shadow .16s,transform .16s}
+:root[data-page=items] main .item-native form.important button {grid-column:1/-1}
+:root[data-page=items] .item-native button:disabled {background:var(--tint);border:1px solid var(--line);color:var(--muted);opacity:.72}
+:root[data-page=items] .item-native button[data-set]:enabled:hover {background:var(--soft);border-color:var(--rule)}
+:root[data-page=items] .item-native button[type=submit]:enabled:hover {box-shadow:inset 0 0 0 2px var(--paper);color:var(--paper);background:var(--ink)}
+:root[data-page=items] .item-native [aria-invalid=true] {outline:1px solid var(--danger)}
+.item-after {font:500 13px/1.15 var(--mono);font-variant-numeric:tabular-nums}
+:root[data-page=items] main .gem-lines form.grant-form {grid-template-columns:minmax(0,1.85fr) minmax(100px,1.16fr) repeat(2,minmax(0,1fr));gap:14px;padding:20px 0;border-bottom:1px solid var(--line);--symbol:var(--paid)}
+:root[data-page=items] main .gem-lines form.grant-form:nth-child(2) {--symbol:var(--free)}
+:root[data-page=items] main .gem-lines form.grant-form input[type=number] {grid-area:auto;min-height:50px}
+.gem-name {display:flex;align-items:center;gap:13px}
+.gem-mark {height:36px;width:3px;background:var(--symbol);flex:none}
+.gem-name .v-img {display:block;object-fit:contain;width:clamp(54px,6vw,78px);height:auto;aspect-ratio:1;filter:drop-shadow(0 0 8px #d5cded50);transition:transform .22s ease}
+.grant-form:focus-within .gem-name .v-img {transform:scale(1.08)}
+:root[data-page=items] .gem-name .grant-name {display:block;color:var(--muted);font:500 14px/1.3 var(--sans);margin:0 0 4px}
+:root[data-page=items] .gem-name .grant-current {display:block;text-align:left;font:500 22px/1.1 var(--mono);overflow-wrap:anywhere}
+:root[data-page=items] .gem-tip,.item-projection {font:400 14px/1.45 var(--sans);color:var(--muted);margin:14px 0 0}
+:root[data-page=items] .item-bad {color:var(--danger)}
+/* A small item grid with horizontal artwork and a single shared inspector. */
+.item-browser {display:grid;grid-template-columns:minmax(0,1fr) clamp(275px,30%,435px);gap:var(--p-gap);align-items:start}
+.item-library {display:flex;flex-direction:column;gap:12px}
+.item-toolbar,.item-pages,.item-display,.item-nums {display:flex;gap:10px;align-items:center}
+.item-toolbar .v-search {flex:1;margin:0}
+:root[data-design] .item-toolbar .p-select {width:auto;max-width:42%;margin:0;height:44px}
+.item-totals {display:grid;gap:6px;padding-left:8px;color:var(--muted);font:13px/1.2 var(--mono)}
+.item-totals .v-meter {width:100%;height:5px}
+.item-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:6px 9px;align-content:start}
+:root[data-design] button.item-tile {position:relative;padding:6px 8px;gap:10px;min-height:64px;display:flex;align-items:center;justify-content:flex-start;border:1px solid var(--soft);background:var(--tint);text-align:left;color:var(--ink);font:500 14px/1.22 var(--sans);letter-spacing:0;text-transform:none;overflow-wrap:anywhere;transition:background .17s,border-color .17s}
+:root[data-design] .item-tile[aria-pressed=true] {background:color-mix(in srgb,var(--brass)12%,transparent);color:var(--ink);border-color:var(--brass);box-shadow:inset 3px 0 var(--brass)}
+:root[data-design] .item-tile .v-item-thumb {width:46px;height:46px;object-fit:contain;transition:transform .24s ease}
+.item-copy {display:grid;gap:4px}
+.item-label {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.item-nums {flex-wrap:wrap;gap:2px 9px;font:500 13px/1.25 var(--mono);color:var(--muted)}
+.item-nums b {font-weight:500}
+.item-added {color:var(--good);font-size:inherit}
+.item-pages {justify-content:flex-end;gap:6px}
+.item-pages small {margin-right:auto;font:13px/1.25 var(--mono);color:var(--muted)}
+:root[data-page=items] .item-pages .p-select {margin:0;width:auto;min-height:40px;max-width:45%;font-size:13px}
+:root[data-page=items] .item-pages .p-outline {min-height:40px;min-width:40px;padding:5px}
+.item-pages .p-outline span {display:none}
+.item-side {position:sticky;top:calc(var(--head) + 12px + env(safe-area-inset-top));scroll-margin-top:calc(var(--head) + 12px);border-left:1px solid var(--line);margin-left:calc(-.5*var(--p-gap));padding-left:calc(.5*var(--p-gap))}
+.item-display {padding-bottom:var(--item-gap);margin-bottom:var(--item-gap);border-bottom:1px solid var(--line)}
+.item-figure {width:min(35%,125px);aspect-ratio:1;flex:none;isolation:isolate;position:relative;display:grid;place-items:center;background:radial-gradient(circle,#c8c2a64a,transparent 71%)}
+.item-figure:before,.item-figure:after {content:"";border:1px solid var(--line);width:93%;aspect-ratio:1;border-radius:100%;position:absolute;z-index:-1}
+.item-figure:after {border-radius:0;width:66%;transform:rotate(45deg)}
+:root[data-design] .item-figure .v-offer-art {padding:0;width:76%;height:76%;object-fit:contain}
+.item-title {flex:1;overflow-wrap:anywhere}
+:root[data-design] .item-title h3 {font:normal clamp(18px,1.65vw,27px)/1.15 var(--serif);color:var(--ink);text-transform:none;letter-spacing:0;margin:4px 0 7px}
+.item-title>small,.item-title>b {font:13px var(--mono);color:var(--muted)}
+.item-jump:empty {display:none}
+.item-jump {align-self:flex-start;flex:none}
+.item-empty .item-library {grid-column:1/-1}
+.item-empty .item-grid>p {grid-column:1/-1;text-align:center;color:var(--muted)}
+@media(hover:hover) and (pointer:fine) {
+ :root[data-design] .item-tile:hover {border-color:var(--rule);background:var(--soft)}
+ .item-tile:hover .v-item-thumb {transform:scale(1.09) translateY(-1px)}
+}
+@media(min-width:1420px) {.item-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1079px) {
+ .item-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ :root[data-page=items] .item-tabs .tab-count {display:none}
+ :root[data-page=items] main .gem-lines form.grant-form {gap:9px;padding:14px 0}
+ .gem-area {grid-template-columns:21% minmax(0,1fr);gap:22px}
+ .gem-name {gap:7px}.gem-name .v-img {width:48px}
+ .gem-dial {gap:4px}.gem-dial>small {padding-top:5px;margin-top:2px}
+ .gem-dial>strong {font-size:14px}
+ :root[data-page=items] .gem-name .grant-current {font-size:17px}
+ .item-totals {padding:0}.item-totals .v-meter {display:none}
+}
+@media(max-width:910px) {
+ .item-totals {display:none}
+ :root[data-design] button.item-tile {padding:5px 7px;font-size:13px;gap:7px}
+ :root[data-design] .item-tile .v-item-thumb {width:39px;height:39px}
+}
+@media(max-width:680px) and (orientation:portrait),(max-width:549px){
+ :root[data-page=items] body>main {padding-top:7px}
+ :root[data-page=items] .item-tabs {gap:clamp(7px,2.75vw,14px)}
+ :root[data-page=items] .item-tabs button.p-tab {font-size:13px;padding-inline:0}
+ .gem-area {display:block;margin:0}
+ .gem-dial {width:100%;aspect-ratio:auto;display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;text-align:left;padding:4px 0 18px}
+ .gem-dial:after {display:none}
+ .gem-dial:before {inset:auto 0 0;height:4px;-webkit-mask:none;mask:none;border-radius:0;background:linear-gradient(to right,var(--paid) var(--share),var(--free) var(--share))}
+ .gem-dial>small {grid-area:1/2;margin:0;padding:0;border:0}
+ .gem-dial>b,.gem-dial>strong {font:600 20px var(--mono);max-width:100%;overflow-wrap:anywhere}
+ :root[data-page=items] main .gem-lines form.grant-form {grid-template-columns:repeat(2,minmax(0,1fr));padding:15px 0;gap:8px 10px}
+ :root[data-page=items] .gem-name .grant-current {font-size:18px}
+ .item-browser {grid-template-columns:minmax(0,1fr);gap:14px}
+ .item-grid {gap:6px}
+ .item-side {position:static;margin:0;padding:10px 0 0;border:0;border-top:1px solid var(--line)}
+ .item-figure {width:72px}.item-display {padding:0;border:0;gap:12px}
+ .item-library {gap:9px}
+ :root[data-page=items] .item-tile {min-height:60px;gap:4px;padding:4px}
+ :root[data-page=items] .item-tile .v-item-thumb {width:35px;height:35px}
+ .item-pages {gap:4px}
+ .item-pages small {font:12px var(--sans)}
+ :root[data-page=items] .item-actions {margin-top:12px;gap:8px}
+ :root[data-page=items] .item-actions small {flex-basis:auto}
+ :root[data-page=items] .item-actions button {flex:1 0 auto;padding-inline:8px}
+ :root[data-page=items] .item-actions .item-clear {margin:0 0 0 auto;flex:0 1 auto;border:0}
+ :root[data-page=items] .item-actions .item-clear+.p-main {flex-basis:100%}
+ :root[data-page=items] .item-actions .max-all-btn {flex:1 0 34%}
+ :root[data-page=items] .item-actions .max-all-btn+.p-main {flex:1 0 55%}
+ :root[data-page=items] .item-native button {min-height:46px}
+ :root[data-page=items] .item-projection,.gem-tip {font-size:13px;margin-top:10px}
+}
+@media(max-width:550px) {
+ :root[data-page=items] .item-tabs .p-tab {font-size:12px}
+ :root[data-page=items] .item-tabs {justify-content:space-between}
+}
+@media(max-height:560px) and (orientation:landscape) and (min-width:550px) {
+ :root[data-page=items] body {padding-bottom:0}
+ :root[data-page=items] body>main {padding-top:3px;display:flex;flex-direction:column;height:calc(100dvh - var(--head) - env(safe-area-inset-top))}
+ :root[data-page=items] body>footer {display:none}
+ :root[data-page=items] .p-inventory-bar {flex:none}
+ :root[data-page=items] .tab-pane.active {display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
+ :root[data-page=items] .item-tabs {justify-content:space-evenly;gap:8px}
+ :root[data-page=items] .item-tabs button.p-tab {font-size:13px}
+ :root[data-page=items] .item-actions {flex:none;gap:8px;margin:8px calc(-1 * var(--edge-r)) 0 calc(-1 * var(--edge-l));padding:9px var(--edge-r) calc(9px + env(safe-area-inset-bottom)) var(--edge-l);background:var(--paper)}
+ :root[data-page=items] .item-actions small {font-size:12px}
+ :root[data-page=items] .item-actions button {min-height:40px;font-size:13px;padding:6px 12px}
+ .gem-area {width:100%;margin:auto;flex:1 0 auto;gap:16px}
+ .gem-dial {max-width:175px}
+ .gem-dial>span,.gem-dial>small {font-size:12px}
+ :root[data-page=items] main .gem-lines form.grant-form {grid-template-columns:minmax(0,1.65fr) minmax(85px,1.1fr) repeat(2,minmax(0,1fr));padding:clamp(6px,2.9dvh,15px) 0;gap:7px}
+ :root[data-page=items] main .gem-lines form.grant-form input[type=number] {min-height:46px;padding:7px}
+ :root[data-page=items] main .item-native form.grant-form button {min-height:46px;font-size:13px;padding:5px}
+ .item-after {font-size:12px}
+ :root[data-page=items] .gem-tip,.item-projection {font-size:12px;margin-top:8px;line-height:1.3}
+ .item-browser {align-items:stretch;flex:1 0 143px;min-height:0;grid-template-columns:minmax(0,1fr) 36%;gap:18px}
+ .item-library {gap:7px;min-height:0}
+ .item-grid {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;gap:4px 6px;flex:1}
+ :root[data-page=items] .item-toolbar {gap:8px}
+ :root[data-page=items] .item-toolbar .v-search,:root[data-page=items] .item-toolbar .p-select,:root[data-page=items] .item-pages .p-select,:root[data-page=items] .item-pages button {height:36px;min-height:36px;font-size:13px}
+ :root[data-page=items] .item-toolbar .v-search input {font-size:14px;padding-block:3px}
+ :root[data-page=items] button.item-tile {min-height:43px;padding:4px 6px;font-size:12px;gap:6px}
+ :root[data-page=items] .item-tile .v-item-thumb {width:33px;height:33px}
+ .item-copy {gap:1px}
+ .item-label {-webkit-line-clamp:1}
+ .item-nums {font-size:12px;flex-wrap:nowrap}
+ .item-pages small {font-size:12px}
+ .item-display {margin:0 0 8px;padding:0 0 8px;gap:8px}
+ .item-figure {width:min(28%,78px)}
+ :root[data-page=items] .item-title h3 {font-size:17px;margin:2px 0}
+ .item-title>small,.item-title>b {font-size:12px}
+ .item-side {position:static;overflow:auto;min-height:0;scrollbar-width:thin;padding-left:10px;margin-left:-9px}
+ :root[data-page=items] main .item-native form.grant-form {gap:7px}
+ :root[data-page=items] main .item-side .item-native form.grant-form input[type=number] {min-height:39px;height:39px}
+}
+@media(max-height:560px) and (orientation:landscape) and (min-width:550px) and (max-width:738px){
+ .gem-area {grid-template-columns:100%;gap:3px;align-content:center}
+ .gem-dial {display:flex;align-items:center;flex-direction:row;justify-content:flex-start;gap:12px;aspect-ratio:auto;width:100%;max-width:none}
+ .gem-dial:before,.gem-dial:after {display:none}
+ .gem-dial>b,.gem-dial>strong {font:500 16px var(--mono)}
+ .gem-dial>small {padding:0;margin:0 0 0 auto;border:none}
+ :root[data-page=items] .gem-name .grant-name,:root[data-page=items] .item-tabs button.p-tab {font-size:12px}
+ :root[data-page=items] .gem-name .grant-current {font-size:15px}
+ .gem-name .v-img {width:40px}
+ :root[data-page=items] main .gem-lines form.grant-form {padding-block:6px}
+ :root[data-page=items] .gem-tip {margin-top:4px}
+ .item-pages small {font:12px var(--sans)}
+ .item-pages {gap:3px}
+ .item-display {gap:5px}
+ :root[data-page=items] .item-title h3 {font-size:14px}
+ .item-side .v-unavailable small {display:none}
+ .item-projection {font-size:12px}
+ :root[data-page=items] .item-actions {padding-block:6px calc(6px + env(safe-area-inset-bottom));gap:6px}
+ :root[data-page=items] .item-actions button {font-size:12px;padding:6px 9px}
+}
+
+:root[data-page=items] .item-tabs .tab-count {font:12px var(--mono)}
+:root[data-page=items] .item-side .item-native form {margin:0}
+:root[data-page=items] main .item-side .item-native .grant-form.settable {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;padding:0;grid-auto-flow:row}
+:root[data-page=items] main .item-side .item-native .grant-form.settable button {width:100%;grid-area:auto}
+@media(orientation:portrait) and (max-width:680px) {
+ :root[data-page=items] .item-actions {display:grid;grid-template-columns:1fr 1fr;align-items:center;padding-block:9px}
+ :root[data-page=items] .item-actions .item-clear {justify-self:end;padding-right:0}
+ :root[data-page=items] .item-actions .item-clear+.p-main {grid-column:1/-1}
+ :root[data-page=items] .item-actions .p-main {padding-inline:6px}
+}
+@media(orientation:landscape) and (max-height:560px) and (min-width:550px) {
+ .item-grid {align-content:start}
+ .item-display .item-title {display:grid;gap:1px}
+ :root[data-page=items] .item-title h3 {font-size:16px}
+ :root[data-page=items] .item-title>b {display:block}
+ :root[data-page=items] .item-figure {max-width:68px}
+}
+@media(orientation:landscape) and (max-height:380px) and (min-width:550px) {
+ :root[data-page=items] .tab-pane.active .item-figure {width:43px}
+ :root[data-page=items] .item-display {gap:6px;padding-block:0 4px;margin-bottom:4px}
+ :root[data-page=items] .item-display .item-title h3 {font-size:14px;line-height:1.08;margin:0}
+ :root[data-page=items] .item-title>b,:root[data-page=items] .item-title>small {font-size:11px}
+ .item-browser {grid-template-columns:minmax(0,1fr) 40%;gap:14px}
+ .item-library {gap:4px}
+ .item-grid {gap:3px}
+ :root[data-page=items] button.item-tile {min-height:38px;padding:2px 4px;gap:4px}
+ .item-pages small {font:12px var(--sans)}
+ :root[data-page=items] .item-side .item-native form.grant-form {gap:5px}
+ :root[data-page=items] main .item-side .item-native form.grant-form button {min-height:42px;padding-block:3px}
+ .item-projection {margin-top:5px}
+}
+
+:root[data-page=items] main .item-native button[data-set] {border:1px solid var(--line);background:none;color:var(--ink)}
+:root[data-page=items] main .item-native button[data-set]:enabled:hover {background:var(--soft);border-color:var(--rule)}
+:root[data-page=items] main .item-native .important label.row-checkbox {font:500 14px/1.3 var(--sans);letter-spacing:0;text-transform:none;justify-content:center;border:1px solid var(--line);cursor:pointer}
+:root[data-page=items] main .item-native .important input {width:19px;height:19px;margin:0;flex:none}
+:root[data-page=items] main .item-native .row-checkbox:has(input:checked) {border-color:var(--brass);color:var(--brass)}
+:root[data-page=items] main .item-native .row-checkbox:has(input:disabled) {opacity:.58;cursor:default}
+@media(orientation:landscape) and (max-height:360px) and (min-width:550px) {
+ .item-projection:not(.item-bad) {display:none}
+}

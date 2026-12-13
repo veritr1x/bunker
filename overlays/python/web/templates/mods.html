@@ -221,6 +221,7 @@
   }
   const tile = (look, name, note, on, act) => {
     const b = document.createElement("button"), por = document.createElement("span"), nm = document.createElement("span");
+    b.dataset.look = look.id;
     b.type = "button"; b.className = "sc-tile" + (on ? " on" : "");
     por.className = "por"; por.append(picture(look, true));
     nm.className = "nm"; nm.textContent = name;
@@ -269,6 +270,9 @@
     document.documentElement.style.overflow = "hidden";
     history.pushState({storyChooser: true}, "");
   }
+  {% if request and request.state and request.state.visual %}
+  window.storyLooks = {groups: GROUPS, looks, keep: KEEP, same: SAME, original: ORIGINAL, show, input, named};
+  {% endif %}
   // Closing is always a step back, so the device's back button closes the chooser too.
   addEventListener("popstate", () => { chooser.hidden = true; document.documentElement.style.overflow = ""; });
   document.querySelectorAll(".story-pick").forEach(field => { show(field); field.addEventListener("click", () => open(field)); });
@@ -280,11 +284,17 @@
 {% endif %}
 <script>
 (() => {
+  {% if request and request.state and request.state.visual %}
+  window.modsPanel = {
+    presets: {{ presets|tojson }}, controls: {{ real_time_controls|tojson }},
+    current: {{ current|tojson }}
+  };
+  {% endif %}
   // Folded groups are remembered on this device only.
   const KEY = "bunker.mods.folded";
   let folded = [];
   try { folded = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) {}
-  document.querySelectorAll(".mods-group").forEach(d => {
+  if (!window.modsPanel) document.querySelectorAll(".mods-group").forEach(d => {
     if (folded.includes(d.dataset.group)) d.open = false;
     d.addEventListener("toggle", () => {
       const now = [...document.querySelectorAll(".mods-group")].filter(x => !x.open).map(x => x.dataset.group);

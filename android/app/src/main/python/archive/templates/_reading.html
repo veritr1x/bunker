@@ -1,0 +1,26 @@
+{% macro pager(prev, next, at, count, end="") -%}
+<nav class="af-step" aria-label="{{ t('common.visual.browse_all') }}">
+  {% if prev %}<a href="{{ prev }}" rel="prev" aria-label="{{ t('common.visual.previous') }}" data-icon="back"></a>{% else %}<span class="au-ghost" aria-hidden="true" data-icon="back"></span>{% endif %}
+  <span>{{ '%02d'|format(at) }} / {{ '%02d'|format(count) }}</span>
+  {% if next %}<a href="{{ next }}" rel="next" aria-label="{{ t('common.visual.next') }}" data-icon="next"></a>{% elif end %}<a href="{{ end }}" rel="next" aria-label="{{ t('common.done') }}" title="{{ t('common.done') }}" data-icon="check"></a>{% else %}<span class="au-ghost" aria-hidden="true" data-icon="next"></span>{% endif %}
+</nav>
+{%- endmacro %}
+
+{% macro cover(path, name, cls="") -%}
+{% if images and path %}
+  <a class="au-art {{ cls }}" href="/image?path={{ path|urlencode }}" aria-label="{{ t('archive.visual.view_art') }} · {{ name }}">
+    <img alt="" src="{{ img('view',path) }}">
+    <span data-icon="photo">{{ t("archive.visual.view_art") }}</span>
+  </a>
+{% endif %}
+{%- endmacro %}
+
+{% macro find(hint) -%}
+<label class="v-search au-query" data-icon="search">
+  <input type="search" placeholder="{{ hint }}" aria-label="{{ hint }}" value="{{ request.query_params.get('q','') }}" autocomplete="off">
+</label>
+{%- endmacro %}
+
+{% macro band(fraction) -%}
+<span class="v-meter au-level" aria-hidden="true"><i data-percent="{{ fraction }}"></i></span>
+{%- endmacro %}

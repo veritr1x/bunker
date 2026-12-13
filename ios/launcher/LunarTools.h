@@ -4,6 +4,8 @@
 
 // True when this build includes the Python runtime.
 BOOL LTToolsAvailable(void);
+// One local choice for the launcher and the Pod Programs Content page.
+BOOL LTNewDesignEnabled(void);
 // Starts Python on first use, then the editors. Blocks; call off the main
 // thread with the game server stopped. Returns "" and sets url and token, or
 // an error. progress receives status text on the calling thread.
@@ -13,7 +15,7 @@ NSString *LTToolsStart(NSString *saves, NSString *serverRoot, NSString *toolsRoo
 NSString *LTToolsStop(void);
 // A full-screen browser for the editors. close runs when the player taps Close.
 // archive opens the Archive at a timeline link's page (Pod Programs › Schedule).
-UIViewController *LTToolsBrowser(NSString *url, NSString *token, void (^close)(void), void (^archive)(NSString *path));
+UIViewController *LTToolsBrowser(NSString *url, NSString *token, NSString *startPath, void (^close)(void), void (^archive)(NSString *path));
 // The Archive: story, records, characters, pictures, movies and music read
 // from the game files. Read only, so Lunar Tear and the game keep running.
 // Blocks; call off the main thread. Returns "" and sets url and token, or an error.

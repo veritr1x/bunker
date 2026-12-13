@@ -50,6 +50,22 @@ class LanguagePageTest(unittest.TestCase):
     def load(self, data=None):
         return self.client.post("/language/load", files={"pack": ("pack.json", data or pack(), "application/json")})
 
+    def test_pack_preview_is_read_only(self):
+        import android_runtime
+        self.assertIn("/language/preview", android_runtime.LIVE_SAFE)
+        self.load()
+        before = (self.translation / "packs" / "pt-BR.json").read_bytes()
+        for body in [pack(name="Replacement"), b"not json"]:
+            response = self.client.post("/language/preview", files={"pack": ("test.json", body, "application/json")})
+            self.assertEqual(response.headers.get("x-bunker-unchanged"), "1")
+            if body.startswith(b"{"):
+                self.assertEqual(response.json()["texts"], 1)
+                self.assertEqual(response.json()["name"], "Replacement")
+            else:
+                self.assertIn("error", response.json())
+        self.assertEqual((self.translation / "packs" / "pt-BR.json").read_bytes(), before)
+        self.assertFalse((self.translation / "active.json").exists())
+
     def test_choice_reloads_texts(self):
         import bunker_text
         self.addCleanup(bunker_text.use, None)

@@ -1,0 +1,214 @@
+/* The calendar and its drill-downs use the same header and margins as Records. */
+:root[data-design] main .ad-tools {gap:clamp(9px,1vw,18px);flex:none}
+:root[data-design] main .ad-tools select {max-width:24%;width:auto;min-height:41px;margin:0;
+  min-width:0;letter-spacing:0;text-transform:none;font:500 14px var(--sans)}
+:root[data-design] main .ad-tools .ad-group {flex:0 1 252px}
+:root[data-design] main .ad-tools .ad-mode {width:174px}
+:root[data-design] main .ad-tools .ad-year {width:165px}
+:root[data-design] main .ad-tools .ad-search {margin:0 0 0 auto;min-width:120px;flex:0 1 315px}
+:root[data-design] main :is(.ad-tools,.ad-filter) input[type=search] {padding-inline:0;margin:0;min-height:38px}
+.ad-tools .af-back {flex:none}
+.ad-notice {color:var(--brass);font-size:13px;margin:0 0 8px}
+.ad-help {display:grid;place-items:center;width:34px;height:40px;flex-shrink:0}
+:root[data-design] main .ad-help details.info {margin:0}
+.ad-browser {flex:1;min-height:0;display:grid;gap:var(--af-room);grid-template-columns:minmax(165px,20%) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.ad-side,.ad-results {display:flex;flex-direction:column;min-height:0;min-width:0}
+.ad-sidebar,.ad-list {overflow:auto;scrollbar-width:thin;min-height:0;position:relative;overscroll-behavior:contain;padding-right:6px}
+.ad-list {flex:1}
+:root[data-design] main .ad-side h2 {margin:0 0 10px}
+:root[data-design] main .ad-sidebar button {display:flex;align-items:center;gap:8px;justify-content:space-between;
+  width:100%;min-height:47px;padding:8px 12px;background:none;margin:0;border:0;border-bottom:1px solid var(--line);
+  color:var(--ink);font:500 14px var(--sans);letter-spacing:0;text-transform:none;text-align:left}
+:root[data-design] main .ad-sidebar button:hover {background:var(--tint)}
+:root[data-design] main .ad-sidebar button[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+.ad-sidebar small {font:500 13px var(--mono)}
+.ad-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(16px,2vw,38px);align-content:start}
+:root[data-design] main .ad-ticket {display:flex;gap:clamp(8px,1.1vw,21px);align-items:center;min-width:0;
+  min-height:98px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;
+  padding:12px 5px;transition:background .24s,color .24s;animation:ad-in .25s ease-out both}
+.ad-ticket:nth-child(n+3) {animation-delay:.04s}
+@keyframes ad-in {from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:none}}
+:root[data-design][data-motion=off] main .ad-ticket {animation:none}
+:root[data-design] main a.ad-ticket:is(:hover,:focus-visible) {background:var(--soft)}
+:root[data-design] main .ad-grid .ad-target {background:var(--soft);box-shadow:inset 0 -2px var(--brass)}
+.ad-ticket>.v-icon {color:var(--muted);width:15px;flex:none}
+.ad-thumb {flex:none;width:clamp(55px,5.5vw,108px);aspect-ratio:1;overflow:hidden;background:var(--tint);display:grid;place-items:center}
+.ad-ticket:is(.ad-summon,.ad-banner) .ad-thumb {width:29%;aspect-ratio:1.94}
+.ad-ticket.ad-event .ad-thumb {width:20%;aspect-ratio:1.15}
+.ad-thumb img {width:100%;height:100%;object-fit:contain;min-height:0;transition:transform .37s ease-out}
+a.ad-ticket:hover img {transform:scale(1.05)}
+.ad-thumb.ad-emblem {color:var(--muted);background:linear-gradient(145deg,var(--tint),transparent);border:1px solid var(--line)}
+.ad-emblem .v-icon {width:36%;height:48%}
+.ad-meta {flex:1;min-width:0;display:grid;gap:5px;overflow-wrap:anywhere}
+.ad-meta strong {font:500 clamp(14px,1.1vw,20px)/1.3 var(--sans)}
+.ad-kind,.ad-date,.ad-badges {font:500 12px/1.32 var(--sans);color:var(--muted)}
+.ad-kind {font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--brass)}
+.ad-span {position:relative;overflow:hidden;height:5px;background:repeating-linear-gradient(90deg,var(--soft) 0 6px,transparent 6px 8px)}
+.ad-span i {position:absolute;inset-block:0;left:var(--start);width:max(3px,var(--duration));background:var(--hp)}
+.ad-span i:first-child {transform-origin:left}
+.ad-date:empty,.ad-kind:empty {display:none}
+.ad-detail {--au-split:39%}
+.ad-summary .ad-hero {border:1px solid var(--line);height:clamp(133px,38%,330px)}
+.ad-summary .ad-hero img {object-fit:contain}
+.ad-identity {display:grid;place-items:center;background:var(--tint);height:clamp(116px,30%,215px);border:1px solid var(--line)}
+.ad-identity .v-icon {height:42%;width:auto;opacity:.67}
+.ad-shops .ad-hero img {padding:7%}
+.ad-events .ad-hero {height:clamp(147px,43%,350px)}
+.ad-summary .au-titles {margin-top:18px}
+.ad-summary .au-titles small {color:var(--brass);font:500 13px/1.35 var(--mono)}
+.ad-summary .ad-dates {display:grid;gap:7px;font:500 14px/1.45 var(--sans);color:var(--muted)}
+.ad-dates .ad-span {height:7px;margin-top:7px}
+.ad-axis {display:flex;justify-content:space-between;font:13px var(--mono)}
+.ad-ref {display:flex;flex-wrap:wrap;gap:8px;margin:19px 0 4px}
+:root[data-design] main .ad-ref a {display:flex;align-items:center;gap:8px;color:var(--ink);font-size:13px;min-height:40px;
+  padding:8px 12px;text-decoration:none;border:1px solid var(--line);transition:background .2s}
+:root[data-design] main .ad-ref a:first-child {color:var(--paper);background:var(--ink)}
+:root[data-design] main .ad-ref a:hover {background:var(--brass);color:var(--paper)}
+.ad-ref .v-icon {flex:none}
+:root[data-design] main .ad-content h2.v-label {margin:21px 0 11px}
+:root[data-design] main .ad-content>h2.v-label:first-child {margin-top:2px}
+.ad-features,.ad-goods {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 15px}
+:root[data-design] main .ad-prize,.ad-shards {display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:var(--ink);
+  font:500 14px/1.33 var(--sans);padding:7px 0;transition:background .23s}
+:root[data-design] main .ad-features .ad-prize {border-bottom:1px solid var(--line)}
+:root[data-design] main a.ad-prize:hover {background:var(--soft)}
+.ad-prize img,.ad-shards img,.ad-prize>i:first-child {display:grid;place-items:center;width:54px;height:54px;object-fit:contain;flex:none;background:var(--tint)}
+.ad-prize img[src*="/weapon/"] {background:radial-gradient(ellipse,#f5efdb,#c4bba3)}
+.ad-prize span {flex:1;overflow-wrap:anywhere}
+.ad-prize i:last-child .v-icon {width:15px;color:var(--muted)}
+.ad-shards div {display:grid;gap:4px}
+.ad-shards :is(span,small),.ad-sale small {color:var(--muted)}
+.ad-fold {border-bottom:1px solid var(--line);padding:2px 0}
+.ad-fold summary {cursor:pointer;display:flex;align-items:center;gap:14px;font-size:14px;min-height:48px;padding:8px 4px;list-style:none}
+.ad-fold summary::-webkit-details-marker {display:none}
+.ad-fold summary:hover {background:var(--tint)}
+.ad-fold summary:after {content:"";height:8px;width:8px;flex:none;margin-inline:1px 11px;border:solid currentColor;border-width:0 1px 1px 0;
+  transform:rotate(45deg);transition:transform .22s}
+.ad-fold[open] summary:after {transform:rotate(-135deg)}
+.ad-fold summary span {flex:1}
+.ad-fold summary small {color:var(--muted);text-align:right;max-width:50%;font-size:13px}
+.ad-fold ol {margin:3px 0 10px;padding-left:40px}
+.ad-fold li {padding:6px 0;font-size:14px}
+.ad-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 0 11px}
+.ad-stock:first-child .ad-head {margin-top:1px}
+:root[data-design] main .ad-content .ad-head h2 {margin:0;flex:1}
+:root[data-design] main .ad-filter {width:42%;max-width:302px;min-width:124px;margin:0}
+.ad-sale {padding:13px 0;border-bottom:1px solid var(--line)}
+.ad-price {display:flex;align-items:start;gap:12px;justify-content:space-between;font-size:14px;line-height:1.42}
+.ad-price strong {flex:1;min-width:0;overflow-wrap:anywhere}
+.ad-price span {color:var(--brass);text-align:right;max-width:47%;overflow-wrap:anywhere}
+.ad-price small {font-size:12px;display:block;margin-top:3px;font-weight:400}
+.ad-sale>.ad-goods {margin-top:6px}
+.ad-goods .ad-prize img {width:38px;height:38px}
+@media(min-width:1680px) {
+  .ad-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ad-kind,.ad-date,.ad-badges,.ad-sidebar small {font-size:14px}
+  :root[data-design] main .ad-ticket {min-height:112px}
+}
+@media(max-width:1050px) {
+  .ad-browser {grid-template-columns:minmax(0,1fr)}
+  .ad-side {display:none}
+  :root[data-design] main .ad-tools select {font-size:13px;--select-start:9px;--select-end:36px}
+  :root[data-design] main .ad-tools .ad-mode {width:136px}
+  :root[data-design] main .ad-tools .ad-year {width:139px}
+  :root[data-design] main .ad-tools .ad-search {flex-basis:182px}
+  .ad-tools .af-back {font-size:12px}
+  .ad-features,.ad-goods {gap:0 10px}
+  .ad-prize img,.ad-shards img {width:44px;height:44px}
+}
+@media(max-height:535px) and (orientation:landscape) {
+  .ad-browser {grid-template-columns:minmax(0,1fr)}
+  .ad-side {display:none}
+  :root[data-design] main .ad-tools {gap:7px;margin-bottom:5px;min-height:42px;flex-wrap:nowrap;padding-block:2px}
+  :root[data-design] main .ad-tools .af-back {padding-right:2px;font-size:12px;gap:5px}
+  :root[data-design] main .ad-tools select {min-height:36px;height:36px;font-size:12px;--select-end:33px;--select-start:8px}
+  :root[data-design] main .ad-tools .ad-search,:root[data-design] main .ad-filter {min-height:36px;height:36px;padding-inline:8px}
+  :root[data-design] main :is(.ad-tools,.ad-filter) input[type=search] {font-size:12px;min-height:30px;padding:3px 0}
+  .ad-help {height:36px}
+  :root[data-design] main .ad-tools .ad-search {min-width:100px}
+  .ad-grid {column-gap:13px}
+  :root[data-design] main .ad-ticket {padding:7px 3px;min-height:77px}
+  .ad-meta {gap:3px}
+  .ad-kind {font-size:10px}
+  .ad-meta strong {font-size:13px}
+  .ad-date,.ad-badges {font-size:11px}
+  .ad-summary .ad-hero,.ad-identity {height:43%;min-height:85px}
+  .ad-summary .au-titles {margin-top:9px}
+  .ad-detail .ad-dates,.ad-price,.ad-fold summary,:root[data-design] main .ad-prize {font-size:13px}
+  .ad-goods .ad-prize img,.ad-prize img {width:38px;height:38px}
+  .ad-ticket>.v-icon,.ad-prize i:last-child .v-icon {width:12px}
+  :root[data-design] main .ad-tools .ad-group {flex-basis:190px}
+  .ad-price small {font-size:11px}
+  .ad-sale {padding:8px 0}
+  .ad-shards img {height:37px;width:37px}
+  .ad-head {margin-block:11px 8px}
+  .ad-fold summary {min-height:38px;gap:8px}
+  :root[data-design] main .ad-content h2.v-label {margin:14px 0 6px}
+  .ad-ref {margin-top:10px}
+  .ad-list {padding-right:4px}
+}
+@media(max-width:740px) and (orientation:landscape) {
+  :root[data-design] main .ad-tools .af-back {font-size:0;gap:0;min-width:30px}
+  :root[data-design] main .ad-tools .ad-search {flex-basis:143px}
+  :root[data-design] main .ad-tools .ad-group {flex-basis:155px}
+  :root[data-design] main .ad-tools .ad-search .v-icon {display:none}
+  .ad-features,.ad-goods {grid-template-columns:minmax(0,1fr)}
+  .ad-ticket>.v-icon {display:none}
+  .ad-thumb {width:43px}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-design][data-view=programme] body>main {height:calc(100vh - var(--head) - 10px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height:calc(100dvh - var(--head) - 10px - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:flex;flex-direction:column}
+  :root[data-design] main .ad-tools {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 37px;
+    grid-template-areas:"back mode info" "year group group" "find find find";gap:7px;padding:7px 0 10px;margin-bottom:5px}
+  :root[data-design] main .ad-tools .af-back {grid-area:back;justify-self:start;gap:6px}
+  :root[data-design] main .ad-tools select {max-width:none;min-height:41px;font-size:14px}
+  :root[data-design] main .ad-tools .ad-mode {grid-area:mode;width:100%}
+  .ad-help {grid-area:info;margin-left:-3px}
+  :root[data-design] main .ad-tools .ad-group {grid-area:group;width:100%}
+  :root[data-design] main .ad-tools .ad-year {grid-area:year;width:100%}
+  :root[data-design] main .ad-tools .ad-search {grid-area:find;width:100%;min-height:42px}
+  :root[data-design] main :is(.ad-tools,.ad-filter) input[type=search] {font-size:16px}
+  :root[data-design] main .ad-ticket {min-height:89px;padding:9px 2px;gap:10px}
+  .ad-browser .ax-foot {min-height:50px;margin-top:7px;padding:7px 0 0}
+  .ad-grid {grid-template-columns:minmax(0,1fr)}
+  .ad-list {padding:0}
+  .ad-meta {gap:3px}
+  .ad-summary .ad-hero {height:clamp(140px,48vw,265px)}
+  .ad-identity {height:110px}
+  .ad-summary .au-titles {margin-top:12px}
+  .ad-ref {margin-top:12px}
+  .ad-features,.ad-goods {gap:0 11px}
+  :root[data-design] main .ad-prize {gap:7px;font-size:13px}
+  .ad-features .ad-prize i:last-child,.ad-goods .ad-prize i:last-child {display:none}
+  .ad-head {flex-wrap:wrap}
+  .ad-price {font-size:13px}
+  .ad-price small,.ad-fold summary small {font-size:12px}
+  .ad-fold summary {font-size:13px}
+  :root[data-design] main .ad-filter {width:100%;max-width:none}
+}
+@media(max-width:370px) {
+  :root[data-design] main .ad-tools select {font-size:12px;--select-end:31px;--select-start:7px}
+  :root[data-design] main .ad-tools .af-back {font-size:12px}
+  .ad-fold summary {gap:7px}
+  .ad-ticket>.v-icon {width:13px}
+  .ad-features,.ad-goods {grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce) {
+  :root[data-design] main .ad-ticket {animation:none}
+}
+
+.ad-thumb img[src*="mom_banner"] {object-fit:cover}
+.ad-hero span {top:7px;bottom:auto;padding:6px;opacity:.83}
+.ad-hero:hover span {opacity:1}
+.ad-hero span .v-icon {width:17px}
+.ad-axis {gap:8px;flex-wrap:wrap}
+.ad-offer-art {display:block;flex:0 0 clamp(56px,15%,112px);background:var(--tint)}
+.ad-offer-art img {width:100%;height:auto;max-height:88px;object-fit:contain;display:block}
+.ad-shops .ad-hero img[src*="shop_item"] {padding:1%}
+.ad-price:has(.ad-offer-art) {align-items:center}
+@media(max-width:520px) {
+  .ad-price:has(.ad-offer-art) {display:grid;grid-template-columns:68px minmax(0,1fr);gap:4px 12px}
+  .ad-price .ad-offer-art {grid-row:1 / span 2}
+  .ad-price:has(.ad-offer-art) span {grid-column:2;max-width:none;text-align:left}
+}

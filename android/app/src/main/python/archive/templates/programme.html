@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_info.html" import info with context %}
+{% set by_date = tab in ("timeline","summons","shops","banners") %}
+{% set directory_name = t("archive.visual.by_month") if by_date else (t("archive.visual.event_type") if tab == "events" else t("archive.visual.program_groups")) %}
+{% set all_name = t("archive.visual.all_months") if by_date else (t("archive.visual.all_events") if tab == "events" else t("common.visual.all_groups")) %}
+{% block content %}
+<div class="af-context ad-tools">
+  <a class="af-back" href="/collections/schedule" data-icon="back">{{ t("archive.menu.schedule") }}</a>
+  <select class="au-jump ad-mode" aria-label="{{ t('archive.schedule.view_label') }}">
+  {% for key,label in tabs %}<option value="/schedule?tab={{ key }}"{% if key == tab %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <span class="ad-help has-info">{{ info(t("archive.schedule.original_info") if original else t("archive.schedule.patched_info")) }}</span>
+  {% if years|length > 1 %}
+  <select class="ad-year" aria-label="{{ t('archive.visual.filter_date') }}">
+    <option value="">{{ t("archive.visual.filter_date") }}</option>
+    {% for year in years %}<option value="{{ year }}">{{ year }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <select class="ad-group" aria-label="{{ directory_name }}">
+    <option value="">{{ all_name }}</option>
+    {% for g in groups %}<option value="{{ g.key }}">{{ g.label }} · {{ g.count }}</option>{% endfor %}
+  </select>
+  <label class="v-search ad-search" data-icon="search"><input type="search" aria-label="{{ t('archive.visual.filter_calendar') }}" placeholder="{{ t('archive.visual.filter_calendar') }}" autocomplete="off"></label>
+</div>
+{% if not original %}<p class="ad-notice">{{ t("archive.schedule.patched_note") }}</p>{% endif %}
+<div class="ad-browser ad-{{ mode }}" data-art="{% if images %}{{ img('thumb','__asset__') }}{% endif %}">
+  <nav class="ad-side" aria-label="{{ directory_name }}">
+    <h2 class="v-label">{{ directory_name }}</h2>
+    <div class="ad-sidebar">
+      <button type="button" data-key=""><span>{{ t("pods.visual.common.all") }}</span><small>{{ rows|length }}</small></button>
+      {% for g in groups %}
+      <button type="button" data-key="{{ g.key }}"><span>{{ g.label }}</span><small>{{ g.count }}</small></button>
+      {% endfor %}
+    </div>
+  </nav>
+  <section class="ad-results">
+    <div class="ad-list">
+      <div class="ad-grid"></div>
+      <p class="note" data-notes></p>
+      <p class="note" data-blank hidden>{{ t("common.visual.empty") }}</p>
+    </div>
+    <div class="ax-foot">
+      <output aria-live="polite" data-unit="{{ t('common.visual.shown') }}">{{ rows|length }} {{ t('common.visual.shown') }}</output>
+      <nav class="af-step" aria-label="{{ t('common.visual.browse_all') }}">
+        <button type="button" data-prev data-icon="back" aria-label="{{ t('common.visual.previous') }}"></button>
+        <span></span>
+        <button type="button" data-next data-icon="next" aria-label="{{ t('common.visual.next') }}"></button>
+      </nav>
+    </div>
+  </section>
+</div>
+<script type="application/json" id="ad-schedule">{{ {"rows":rows,"groups":groups}|tojson }}</script>
+{% endblock %}
+{% block footer %}{% endblock %}

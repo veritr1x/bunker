@@ -64,6 +64,11 @@ def _server_list():
     return listed if isinstance(listed, dict) and isinstance(listed.get("summons"), list) else None
 
 
+def has_summon_list():
+    """Deployment writes the server's additional summons beside this save."""
+    return _server_list() is not None
+
+
 def home_summons(cfg):
     """The configuration's summons (members()) the server can show: with the calendar off two never open (their
     only home banner rows start in 2099), and Content leaves them out once the server has said so."""
@@ -309,7 +314,8 @@ def _game_titles():
         return {k: v for k, v in kept.items() if isinstance(k, str) and isinstance(v, str)}
     try:
         from tools import extract_names
-        return extract_names.load_bundle_entries(extract_names.resolve_text_root(config.REVISIONS_DIR, "0"), "gacha_title", [""])
+        from archive.regions import game_text
+        return extract_names.load_bundle_entries(game_text(config.REVISIONS_DIR, extract_names), "gacha_title", [""])
     except (Exception, SystemExit):  # resolve_text_root exits when there is no text
         return {}
 
@@ -374,7 +380,8 @@ def catalogue(cfg):
         asset, gacha = row.get("BannerAssetName") or "", row.get("DestinationDomainId")
         name = summon_name(gacha or item, asset, banner_names.get(item), medals.get(gacha, {}).get("ConsumableItemId"))
         runs[item] = (gacha or item, row.get("StartDatetime"))
-        out["summons"].append({"id": item, "name": _plain(name), "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
+        out["summons"].append({"id": item, "name": _plain(name), "ref": f"/schedule/summon/{gacha}" if gacha else "",
+                               "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
     # The server's other summons. Some have a home banner row of their own the configuration leaves out (the
     # server added them on its summon id): the game text names them by it.
     by_gacha = {}
@@ -385,7 +392,8 @@ def catalogue(cfg):
         asset, gacha = extra["asset"], extra["id"]
         name = summon_name(gacha, asset, banner_names.get(by_gacha.get(gacha)), extra["medal"])
         runs[extra["key"]] = (gacha, extra.get("start"))
-        out["summons"].append({"id": extra["key"], "name": _plain(name), "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
+        out["summons"].append({"id": extra["key"], "name": _plain(name), "ref": f"/schedule/summon/{gacha}" if gacha else "",
+                               "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
     listed = _server_list() or {}
     _told_apart(out["summons"], runs, {i for i in listed.get("paid") or [] if isinstance(i, int)})
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
@@ -394,14 +402,15 @@ def catalogue(cfg):
         out[family] = []
         for item, _, _ in members(cfg, family):
             banner = chapters.get(item, {}).get("BannerAssetId")
-            out[family].append({"id": item, "name": _plain(event_names.get(item)) or t("pods.patcher.kind.event") + f" #{item}",
+            out[family].append({"id": item, "ref": f"/schedule/event/{item}",
+                                "name": _plain(event_names.get(item)) or t("pods.patcher.kind.event") + f" #{item}",
                                 "art": f"ui/quest/en/banner/event_banner_{banner:03d}.assetbundle" if banner else ""})
     return out
 
 
 def _cards(possessions):
     """Costume and weapon cards for (type, id) pairs: portrait or icon, name, stars and the Archive page."""
-    from urllib.parse import quote
+    from bunker_ui import entry
     costumes, weapons = _records("costumes"), _records("weapons")
     costume_rows = {r["CostumeId"]: r for r in _table("Costume")}
     weapon_rows = {r["WeaponId"]: r for r in _table("Weapon")}
@@ -413,12 +422,12 @@ def _cards(possessions):
         seen.add((kind, pid))
         if kind == COSTUME and pid in costumes:
             asset, row = costumes[pid].get("costume_actor_asset_id"), costume_rows.get(pid, {})
-            cards.append({"kind": "costume", "name": costumes[pid]["name"], "sub": characters.get(row.get("CharacterId"), ""),
+            cards.append({"kind": "costume", "id": pid, "name": costumes[pid]["name"], "sub": characters.get(row.get("CharacterId"), ""),
                           "art": f"/decks/portrait/{pid}.png", "link": f"/costume/{asset}" if asset else "", "stars": (row.get("RarityType") or 0) // 10})
         elif kind == WEAPON and pid in weapons:
             row = weapon_rows.get(pid, {})
-            cards.append({"kind": "weapon", "name": weapons[pid]["name"], "sub": t("pods.patcher.kind.weapon"),
-                          "art": f"/decks/icon/weapon/{pid}.png", "link": "/records?tab=weapons&q=" + quote(weapons[pid]["name"], safe=""),
+            cards.append({"kind": "weapon", "id": pid, "name": weapons[pid]["name"], "sub": t("pods.patcher.kind.weapon"),
+                          "art": f"/decks/icon/weapon/{pid}.png", "link": entry("weapon", weapons[pid]),
                           "stars": (row.get("RarityType") or 0) // 10})
     return cards
 
@@ -482,17 +491,18 @@ def _level(difficulty):
 
 def _reward_kind(kind):
     """A first-clear reward's kind in words (PossessionType), or None for kinds the popup leaves out."""
-    return {3: t("pods.patcher.reward.companion"), 5: t("pods.patcher.reward.memoir"), 6: t("pods.patcher.reward.item"),
-            7: t("pods.patcher.reward.material"), 8: t("pods.patcher.reward.key_item")}.get(kind)
+    return {3: t("pods.patcher.reward.companion"), 4: t("pods.patcher.reward.memoir"), 6: t("pods.patcher.reward.item"),
+            5: t("pods.patcher.reward.material"), 13: t("pods.patcher.reward.key_item")}.get(kind)
 
 
 def _gems(kind):
-    return {12: t("pods.patcher.reward.gems"), 13: t("pods.patcher.reward.paid_gems")}.get(kind)
+    return {12: t("pods.patcher.reward.gems"), 11: t("pods.patcher.reward.paid_gems")}.get(kind)
 
 
-REWARD_NAMES = {3: "companions", 5: "parts", 6: "consumables", 7: "materials", 8: "important_items"}
-GEM_KINDS = (12, 13)
-REWARD_ORDER = {8: 0, 12: 1, 13: 2, 3: 3, 5: 4, 6: 5, 7: 6}
+# Match the game's model.PossessionType in server/internal/model/possession.go.
+REWARD_NAMES = {3: "companions", 4: "parts", 6: "consumables", 5: "materials", 13: "important_items"}
+GEM_KINDS = (12, 11)
+REWARD_ORDER = {13: 0, 12: 1, 11: 2, 3: 3, 4: 4, 6: 5, 5: 6}
 
 
 def details(cfg, family, item):
@@ -518,12 +528,14 @@ def details(cfg, family, item):
     first = {}
     for r in _table("QuestFirstClearRewardGroup"):
         first.setdefault(r["QuestFirstClearRewardGroupId"], []).append(r)
+    out["levels"], out["prizes"] = [], []
     levels, total, rewards = [], 0, {}
     for group in sorted(groups, key=lambda g: g["DifficultyType"]):
         found = sequences.get(group["EventQuestSequenceId"], [])
         total += len(found)
         level = _level(group["DifficultyType"])
         levels.append(t("pods.patcher.level_count", level=level, n=len(found)))
+        out["levels"].append({"title": level, "n": len(found)})
         for quest in found:
             for reward in first.get(quests.get(quest, {}).get("QuestFirstClearRewardGroupId"), []):
                 key = (reward["PossessionType"], reward["PossessionId"])
@@ -531,9 +543,13 @@ def details(cfg, family, item):
     if total:
         out["summary"] = t("pods.patcher.quests_summary", n=total, levels=", ".join(levels))
     possessions = [k for k in rewards if k[0] in (COSTUME, WEAPON)]
+    if any(kind == 7 for kind, _ in rewards):
+        enhanced = {r["CostumeEnhancedId"]: r["CostumeId"] for r in _table("CostumeEnhanced")}
+        possessions += [(COSTUME, enhanced[i]) for k, i in rewards if k == 7 and i in enhanced]
     if family == "record":
         possessions = [p for p in _shop_possessions(paired_shops(cfg, "record", "SHOPS_EVENT", [item])) if p[0] in (COSTUME, WEAPON)] + possessions
     out["cards"] = _cards(possessions)
+    from bunker_ui import entry as archive_entry, names as archive_names
     names = {kind: _names(source) for kind, source in REWARD_NAMES.items()}
     for (kind, pid), count in sorted(rewards.items(), key=lambda kv: (REWARD_ORDER.get(kv[0][0], 9), -kv[1])):
         if kind in GEM_KINDS:
@@ -543,5 +559,10 @@ def details(cfg, family, item):
         else:
             continue
         out["rewards"].append(t("pods.patcher.reward.count", reward=text, n=count) if count > 1 else text)
+        family_name = {3: "companion", 4: "memoir", 6: "consumable", 5: "material", 13: "important"}.get(kind, "symbol")
+        row = archive_names(family_name).get(pid, {}) if family_name != "symbol" else {}
+        out["prizes"].append({"name": text if kind in GEM_KINDS else _plain(names[kind][pid]),
+                              "family": family_name, "id": "gem" if kind in GEM_KINDS else pid,
+                              "link": archive_entry(family_name, row) if row else "", "n": count})
     out["rewards"] = out["rewards"][:6]
     return out

@@ -1,0 +1,144 @@
+# Bunker launcher, Pod Programs and Archive
+
+## Switching designs
+
+The original design is the default on a fresh install and on upgrade. In the
+original launcher's **⋮** menu, enable **Use new design**. In the new header
+open **Options** (the sliders on a phone) and clear **Use new design** to go
+back. The setting applies to the launcher and both web views. It is local
+to this installation. It leaves the player, save, theme, Auto deploy and
+calendar untouched.
+
+The overview works before sign-in. With no files installed, the primary
+action opens the native game file picker. Once resources are ready, a guest
+can reach Deploy, Pod Programs and Archive. Missing player values use
+dashes. Game art can illustrate a shortcut without marking anything owned.
+Signing in replaces these placeholders with the current player's data.
+The host still presents its native controls for import progress, updates,
+connection errors, remote play and unavailable views. Auto deploy can
+skip the launcher. On desktop use `-launcher` on Windows or
+`./Play.sh --launcher` on Linux to bring it up explicitly.
+
+In portrait, scroll below the player, Deploy, Pod Programs and Archive.
+In landscape and on desktop, these actions stay together on the left.
+Use **System** for game files, Lunar Tear, backups, Archive and the motion
+control. Reduced motion and hidden views pause animation. **Options** keeps
+the host's import, export, connection and other commands.
+
+## What opens where
+
+- The portrait opens Players. The balances open Items. Story Jump, Content,
+  Missions, Deck Builder, Costumes and Weapons go straight to their programs.
+- The searchable program list groups all 18 programs under System, Progress
+  and Inventory. The grid icon opens the program list from an editor.
+  The editors still use the same forms and game-state checks.
+- **Texture packs** accepts a link or a ZIP. New packs start disabled. Use
+  the arrows to set priority. The lower enabled pack wins if two replace
+  the same file. A warning identifies changes that return a running game
+  to the title screen. The list shows compatibility, size and import progress.
+- **Display** uses the settings the selected player supports. In the new
+  Windows view, move the Quality slider right for higher render resolution.
+  The stops run from Ultra Performance to Native AA. Fine-tune sharpening
+  in 1% steps. Supersampling appears at the bottom of Screen where available.
+  It is off by default and can reduce performance. Windows and Linux
+  offer 1.5× and 2× on the GPU. Software rendering disables supersampling.
+  On Windows an active upscaler takes priority. Android and iOS store
+  the higher scale as the resolution, which takes priority over upscaling.
+  Fresh settings on all platforms keep the selected frame rate while
+  idle or hot. Where offered, **When idle** and **When hot** let you
+  reduce the rate. Saved choices stay in effect. The operating system
+  can still limit performance.
+- **Content** starts with Everything open, Custom banners and Follow the
+  calendar. Switching previews preserves unsaved picks. Apply saves a
+  manual selection. Start calendar activates the schedule. An active
+  calendar keeps the timeline and controls to advance, adjust or stop it.
+  On a fresh installation the server catalogues additional summons on the
+  first Deploy. Reopen Content for the complete region-specific choices.
+- **Deck Builder** covers Attack, Defense and Subjugation. Choose owned or
+  maxed equipment, set filters and inspect the ranked decks. Archive links
+  stay separate from selection and grant controls.
+- **Costumes** reads all collection bonus groups from the installed master.
+  A collection, actor or ownership filter narrows the same catalogue.
+  The book button opens a matching Archive entry where one exists.
+- **Archive** groups Story, Characters, Records, Movies, Gallery, Music and
+  Schedule. Use All groups, section tabs and filters to navigate. Counts
+  come from the installed index and local summon list. A first visit to a
+  deep link waits for indexing and returns to the original path and query.
+- The Global and Japanese releases use their own master data. Installed
+  English, Japanese and Korean text and art folders are resolved separately
+  from the Bunker interface language. Original portraits and banners are
+  used where available. An absent thumbnail leaves its text accessible.
+
+## Using the same page on another host
+
+Edit [the overview sources](../overlays/server/mobile/overview/) and run
+`python3 scripts/prepare.py` as part of the usual build. Generated copies
+under `server/` and the generated `web/` files in the Python tree can be
+replaced by the build. Change Pod templates and styles in `overlays/python/web/`.
+Archive views and `bunker_ui.py` live in `android/app/src/main/python/`.
+Both desktop hosts and iOS also package that tree.
+The launcher HTML, CSS and JavaScript are embedded in the Go module. No separate
+frontend build or hosted web service is needed.
+
+1. Store a local boolean that defaults to false. Offer it in the original
+   options menu and reopen that menu on the overview's `options` action.
+   When disabled, discard pending loads, remove the overview and skip
+   rendering. For both Pod Programs and Archive, phone WebViews set `lunar_design` to
+   `new` or `classic` before navigation. Desktop can instead supply
+   `app.state.new_design`, a function reading the current boolean
+   (`newDesign` in re[in]comp’s `data/launcher.json`).
+2. When enabled, call `mobile.LauncherHome(data, assets, tools)` off the UI thread for a local
+   installation, including the initial empty state. Supply the directory containing `game.db`,
+   the server root containing `assets/`, and the Pod Programs data directory.
+   Keep the native controls if the returned string is empty.
+3. Load the returned HTML in an isolated view. On phones the shared bridge
+   exports `LunarLauncherHome`. On desktop the Archive helper has a
+   `launcher-home` command and the host uses a sandboxed frame.
+4. Send the current availability, translated status lines, appearance and
+   motion preference to `window.bunkerStatus`. A desktop frame posts
+   `bunker-home` with the `ready` action and receives `bunker-status` from
+   its parent. Show the page once it has started. Update status without
+   reloading the document or moving keyboard focus.
+5. Dispatch only known actions. Phones intercept `bunker-home://tap/<action>`
+   in the main frame. Desktop verifies the sender is the active frame.
+   The host checks the corresponding native control before opening a page
+   or issuing a command. Hardware Back can call `window.bunkerBack()` to
+   dismiss System first.
+
+The renderer reads the active device session in a short read-only SQLite
+transaction. It releases the server lifecycle lock before decoding artwork.
+It reads the installed master independently of the running server and
+uses the player's game bundles for images and titles. No editor cache is
+required. A missing texture or table leaves the associated shortcut usable.
+
+The rendered HTML contains player information and game artwork. Keep it
+local. Share the source changes without saves, game files or rendered pages.
+
+
+## Verification
+
+Prepare the checkout, generate the server protobuf files and install the
+project's Python test dependencies. From the project root run
+
+```sh
+(cd server && go test ./mobile/overview ./internal/masterdata/memorydb ./mobile/unityasset ./internal/bunkertext ./mobile)
+python3 -m unittest discover -s android/tools -p 'test_visual_bunker.py'
+python3 -m unittest discover -s android/tools -p 'test_archive_launcher.py'
+python3 -m unittest discover -s android/tools -p 'test_content_choices.py'
+```
+
+For a device check, use a disposable profile. Start with Auto deploy off.
+
+1. Enable the design before importing assets. Confirm that the file picker
+   opens, then cancel and return. Check the guest state with resources.
+2. Open System, use both help buttons and dismiss it. Check the theme,
+   motion, Options and the platform back or close action.
+3. Check a signed-in player's balances, party and collection counts against
+   the editors. Open a record from a collection and return to the editor.
+4. Change Custom banners without applying, rotate both ways, preview the
+   calendar and switch back. Check that the pending picks remain. Use a
+   Schedule shortcut before the Archive has built its index.
+5. Repeat with a live game. Confirm the status notice stays above the
+   editor and that the host still explains any required restart.
+6. Disable the switch and restart. Check the original launcher and both
+   sets of original tabs. Check remote mode without local player details.

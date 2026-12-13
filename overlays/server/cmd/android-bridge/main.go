@@ -68,6 +68,11 @@ func LunarRevive() *C.char { return C.CString(mobile.Revive()) }
 //export LunarRequestTitle
 func LunarRequestTitle() { mobile.RequestTitle() }
 
+//export LunarLauncherHome
+func LunarLauncherHome(data, assets, tools *C.char) *C.char {
+	return C.CString(mobile.LauncherHome(C.GoString(data), C.GoString(assets), C.GoString(tools)))
+}
+
 //export LunarStatus
 func LunarStatus() *C.char { return C.CString(mobile.Status()) }
 

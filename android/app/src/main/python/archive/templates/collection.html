@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="af-context af-intro">
+  <h1>{{ portfolio.title }}</h1>
+  <span class="af-stat">{{ portfolio.facts|join(' · ') }}</span>
+  {% if active == "story" %}
+  <nav class="af-tabs" aria-label="{{ portfolio.title }}">
+    <a href="/collections/story"{% if not written %} aria-current="page"{% endif %}>{{ t("archive.visual.dialogue") }}</a>
+    <a href="/collections/story?written=1"{% if written %} aria-current="page"{% endif %}>{{ t("archive.visual.written") }}</a>
+  </nav>
+  {% endif %}
+  <a class="af-all" href="{{ portfolio.href }}{% if written and active == 'story' %}?tab=recollections{% endif %}" data-icon="grid">{{ t("common.visual.view_all") }}</a>
+</div>
+<div class="af-index" data-rows="{{ rows|length }}">
+{% for row in rows %}
+  <section class="af-block" data-length="{{ row.tiles|length }}">
+    <h2>{{ row.label }}</h2>
+    <div class="af-grid">
+      {% for tile in row.tiles %}
+      <a href="{{ tile.href }}" class="af-tile{% if tile.background is not none %} af-object{% endif %}{% if tile.months %} af-months{% endif %}">
+        {% if tile.background is not none %}
+          {% if images and tile.background %}<img class="af-scene" src="{{ img('thumb',tile.background) }}" alt="">{% endif %}
+          <div class="af-orbit" aria-hidden="true"></div>
+        {% endif %}
+        {% if tile.model %}<span class="af-mini" {% set idle = idle_motion(tile.model) %}data-model="{{ mdl(tile.model) }}"{% if idle %} data-pose="{{ mtn(tile.model,idle) }}"{% endif %} aria-hidden="true"></span>
+        {% elif images and tile.art %}<img class="af-visual" src="{{ img('view' if tile.background is not none else 'thumb',tile.art) }}" alt="" decoding="async">{% endif %}
+        {% if tile.months %}
+          <span class="af-spark" aria-label="{{ t('archive.visual.by_month') }}">
+            {% for month in tile.months %}<i title="{{ loop.index }} · {{ month.value }}" data-height="{{ month.height }}"></i>{% endfor %}
+          </span>
+        {% endif %}
+        <span class="af-text"><strong>{{ tile.name }}</strong><small>{{ tile.detail }}</small></span>
+        <span class="af-chevron" data-icon="next"></span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+{% endfor %}
+</div>
+{% if active == "characters" %}{% include "_models.html" %}{% endif %}
+{% endblock %}
+{% block footer %}{% endblock %}

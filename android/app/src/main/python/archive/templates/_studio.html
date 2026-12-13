@@ -1,0 +1,103 @@
+<div class="af-context af-view-context">
+  {% for href, label in crumbs %}
+    {% if loop.last %}<a class="af-back" href="{{ href }}" data-icon="back">{{ label }}</a>{% endif %}
+  {% endfor %}
+  <h1>{{ heading }}</h1>
+</div>
+<div class="af-studio">
+  <section class="af-model-stage">
+    <div class="stage" id="stage" data-model="{{ mdl(subject) }}" data-name="{{ subject }}"
+      data-texts="{{ {"preparingModel": t("archive.characters.preparing_model"), "preparingMotion": t("archive.characters.preparing_motion"), "modelFailed": t("archive.characters.model_failed"), "motionFailed": t("archive.characters.motion_failed"), "turning": t("archive.visual.spin"), "still": t("archive.visual.spin"), "unavailable":t("archive.visual.scene_failed"), "preparingStage":t("archive.visual.preparing_stage")}|tojson|forceescape }}">
+      <p class="stage-status mono" id="stage-status">{{ t("archive.characters.preparing_model") }}</p>
+      <p class="af-studio-error" hidden role="status"></p>
+    </div>
+    <div class="af-model-tools">
+      <small>{{ t("archive.visual.drag") }}</small>
+      <button type="button" id="spin" aria-pressed="true">{{ t("archive.visual.spin") }}</button>
+      <button type="button" id="reset" title="{{ t('archive.characters.reset_camera') }}">{{ t("archive.visual.reframe") }}</button>
+      <button type="button" id="snapshot" data-icon="photo" title="{{ t('archive.characters.save_picture') }}">{{ t("archive.visual.save") }}</button>
+    </div>
+  </section>
+  <section class="af-controls">
+    <nav class="af-tabs" aria-label="{{ t('archive.visual.adjust') }}">
+      <button type="button" aria-controls="af-backgrounds" aria-pressed="true">{{ t("archive.visual.background") }}</button>
+      {% if motions %}<button type="button" aria-controls="af-poses" aria-pressed="false">{{ t("archive.characters.motion") }}</button>{% endif %}
+      {% if siblings|length > 1 %}<button type="button" aria-controls="af-siblings" aria-pressed="false">{{ sibling_title or t("archive.characters.costume") }}</button>{% endif %}
+    </nav>
+    <div id="af-backgrounds">
+      {% if photos %}
+      <div class="af-sources">
+        <button type="button" data-source="sets" aria-pressed="true" data-icon="cube">{{ t("archive.visual.sets") }}</button>
+        <button type="button" data-source="photos" aria-pressed="false" data-icon="photo">{{ t("archive.visual.photos") }}</button>
+      </div>
+      {% endif %}
+      <div class="af-adjustments">
+      <label class="af-brightness">
+        <span>{{ t("archive.visual.light") }}</span>
+        <input type="range" min="45" max="155" value="100" id="af-light" step="5">
+        <output for="af-light">100%</output>
+      </label>
+      <label class="af-brightness af-angle">
+        <span>{{ t("archive.visual.angle") }}</span>
+        <input type="range" min="-180" max="180" value="0" id="af-angle" step="5">
+        <output for="af-angle">0°</output>
+      </label>
+      {% if photos %}
+      <label class="af-brightness af-zoom" hidden>
+        <span>{{ t("archive.visual.zoom") }}</span>
+        <input type="range" min="100" max="180" value="100" id="af-zoom" step="5">
+        <output for="af-zoom">100%</output>
+      </label>
+      {% endif %}
+      </div>
+      <div class="af-scenes" id="af-sets">
+        {% for key, label, installed in backgrounds %}
+        <button type="button" data-setting="{{ key }}" aria-pressed="false"{% if installed %} data-environment="/media/environment/{{ key }}.glb?v={{ visual_version }}"{% endif %}>
+          <i aria-hidden="true"></i>
+          <span>{{ label }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      {% if photos %}
+      <div class="af-scenes" id="af-photos" hidden>
+        {% for key, label, picture in photos %}
+        <button type="button" data-setting="{{ key }}" aria-pressed="false" data-picture="{{ img('view',picture) }}">
+          <img src="{{ img('thumb',picture) }}" loading="lazy" decoding="async" alt="">
+          <span>{{ label }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% if motions %}
+    <div id="af-poses" hidden>
+      <div class="af-scrub" hidden>
+        <button type="button" id="af-pause" class="v-subtle"
+                data-pause="{{ t('archive.visual.motion_pause') }}"
+                data-play="{{ t('archive.visual.motion_play') }}">{{ t("archive.visual.motion_pause") }}</button>
+        <input id="af-time" type="range" min="0" max="1" step=".01" value="0"
+               aria-label="{{ t('archive.visual.frame') }}">
+        <output for="af-time" aria-live="off"></output>
+      </div>
+      <div class="chips">
+        <button type="button" class="chip" data-motion="">{{ t("archive.characters.rest_pose") }}</button>
+        {% for m in motions if m.group == "field" %}<button type="button" class="chip{% if m.clip == idle %} on{% endif %}" data-motion="{{ mtn(subject, m.clip) }}">{{ m.label }}</button>{% endfor %}
+      </div>
+      {% set battle = motions|selectattr("group", "equalto", "battle")|list %}
+      {% if battle %}
+      <details class="panel fold"><summary>{{ t("archive.characters.battle_motions", n=battle|length) }}</summary>
+        <div class="chips">{% for m in battle %}<button type="button" class="chip{% if m.clip == idle %} on{% endif %}" data-motion="{{ mtn(subject, m.clip) }}">{{ m.label }}</button>{% endfor %}</div>
+      </details>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if siblings|length > 1 %}
+    <div id="af-siblings" hidden>
+      <div class="chips">
+        {% for other, name in siblings %}<a class="chip{% if other == subject %} on{% endif %}" href="/viewer/{{ other }}"{% if other == subject %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+</div>
+<script src="{{ asset('scenery.js') }}"></script>

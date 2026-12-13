@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_reading.html" import pager with context %}
+{% block content %}
+<div class="af-context au-read-bar">
+  <a class="af-back" data-icon="back" href="{{ back }}">{{ label }}</a>
+  {% if item.model %}
+  <a class="af-model ax-model" data-icon="cube" aria-label="{{ t('archive.characters.view_3d') }}" href="/viewer/{{ item.asset }}{% if item.asset != item.key %}?entry={{ item.key }}{% endif %}"><span>{{ t("archive.characters.view_3d") }}</span><small aria-hidden="true">3D</small></a>
+  {% endif %}
+  {{ pager(prev,next,at,count) }}
+</div>
+<div class="au-split ax-detail ax-{{ tab }}">
+  <section class="au-lead">
+  {% if images and item.art %}
+    <a class="au-art ax-plate" href="{% if item.gallery %}/image?path={{ item.art|urlencode }}{% else %}{{ img('full',item.art) }}{% endif %}">
+      <img src="{{ img('view',item.art) }}" alt="{{ item.title }}">
+      <span data-icon="photo">{{ t("archive.visual.in_gallery") if item.gallery else t("archive.visual.art_open") }}</span>
+    </a>
+  {% else %}
+    <div class="ax-plate ax-placeholder"><span data-icon="records"></span><strong>{{ item.key }}</strong><p>{{ t("archive.visual.no_art") }}</p></div>
+  {% endif %}
+  </section>
+  <article class="au-body" tabindex="0">
+    <div class="au-titles">
+      <div class="v-label">{{ label }}</div>
+      <h1>{{ item.title }}</h1>
+      {% if item.character %}
+      <a class="ax-person" href="/characters/{{ item.character }}" data-icon="user">{{ item.category }}</a>
+      {% elif item.category %}<p>{{ item.category }}</p>{% endif %}
+    </div>
+    {% if item.stories %}
+      <div class="au-formats ax-pages" aria-label="{{ t('archive.visual.record_pages') }}" role="tablist">
+        {% for name,text in item.stories %}
+        <button type="button" id="label-{{ loop.index }}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="page-{{ loop.index }}" tabindex="{{ 0 if loop.first else -1 }}">{{ t("archive.visual.page_of",n=loop.index) }}</button>
+        {% endfor %}
+      </div>
+      {% for name,text in item.stories %}
+      <section class="au-prose" id="page-{{ loop.index }}" role="tabpanel" aria-labelledby="label-{{ loop.index }}" tabindex="0"{% if not loop.first %} hidden{% endif %}>{{ text|safe }}</section>
+      {% endfor %}
+    {% elif item.text %}
+      <div class="au-prose">{{ item.text|safe }}</div>
+    {% else %}
+      <p class="note">{{ t('archive.records.no_story') }}</p>
+    {% endif %}
+    {% if others or twins %}
+    <h2 class="v-label">{{ item.category if others else t('archive.visual.record_same') }}</h2>
+    <div class="ax-others">
+      {% for row in others or twins %}
+      <a href="{{ row.href }}"{% if item.key == row.key %} aria-current="page"{% endif %}>
+        {% if images and row.art %}<img alt="" loading="lazy" src="{{ img('thumb',row.art) }}">{% endif %}
+        <strong>{{ row.title }}</strong><span data-icon="forward"></span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if references %}
+    <details class="ax-ref">
+      <summary>{{ t("archive.visual.record_places") }} · {{ references|length }}</summary>
+      <div class="ax-others">
+        {% for href,name in references %}
+          <a href="{{ href }}"><span data-icon="time"></span><strong>{{ name }}</strong><span data-icon="forward"></span></a>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </article>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

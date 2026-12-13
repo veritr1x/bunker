@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_reading.html" import pager, cover, band with context %}
+{% block content %}
+{% set written = item is defined %}
+{% set reading = scene is defined %}
+{% set voices = scene.lines|selectattr("voice")|list if reading else [] %}
+{% set picture = item.art if written and item.art else chapter.art %}
+<div class="af-context au-read-bar">
+  <a class="af-back" data-icon="back" href="{{ back }}">{% if reading %}{{ t('archive.story.back_to_scenes') }}{% elif written %}{{ t('archive.story.tab_library') }}{% else %}{{ t('archive.menu.story') }}{% endif %}</a>
+  <span class="af-context-note">
+    {% if written %}{{ t_count("common.visual.entry_count", chapter.total) }}
+    {% elif reading %}{{ t_count("archive.story.line_count", scene.lines|length) }}
+    {% else %}{{ t_count("archive.story.line_count", chapter.total) }}{% endif %}
+  </span>
+  {{ pager(prev, next, at, count, back if reading or written else '') }}
+</div>
+<div class="au-split">
+  <section class="au-lead">
+    {{ cover(picture, chapter.title) }}
+    <div class="au-titles">
+      <div class="v-label">{{ chapter.section }}</div>
+      <h1>{{ chapter.heading }}</h1>
+      {% if chapter.subtitle and chapter.subtitle != chapter.heading %}<p>{{ chapter.subtitle }}</p>{% endif %}
+      <div class="af-links au-links">
+        {% if chapter.partner %}<a href="{{ chapter.partner }}" data-icon="archive">{{ t("archive.visual.read_dialogue") if written else t("archive.visual.written_entry") }}</a>{% endif %}
+        {% if chapter.related %}<a href="{{ chapter.related }}" data-icon="{{ 'time' if chapter.key == 'vid' else 'user' }}">{{ t("archive.visual.event_link") if chapter.key == "vid" else t("archive.visual.character_link") }}</a>{% endif %}
+      </div>
+    </div>
+  </section>
+  <section class="au-body" tabindex="0">
+    {% if written %}
+      <div class="au-legend">
+        <select class="au-jump" aria-label="{{ t('archive.visual.all_entries') }}">
+          {% for entry in chapter.entries %}<option value="{{ chapter.prefix }}/{{ loop.index0 }}"{% if loop.index == at %} selected{% endif %}>{{ '%02d'|format(loop.index) }} · {{ entry.title or t('archive.visual.written_entry') }}</option>{% endfor %}
+        </select>
+      </div>
+      <article class="au-entry"><h2>{{ item.title or t('archive.visual.written_entry') }}</h2>
+        <div class="au-prose">{{ item.text|prose|safe }}</div>
+      </article>
+    {% elif reading %}
+      <div class="au-legend au-speaker">
+        <h2 class="v-label">{{ t("archive.story.scene", n='%02d'|format(scene.position)) }}</h2>
+        {% if sounds and voices %}
+        <button type="button" class="v-subtle" id="play-scene" data-icon="play" data-play="{{ t('archive.story.play_scene') }}" data-stop="{{ t('archive.story.stop') }}" aria-pressed="false"><span>{{ t("archive.story.play_scene") }}</span></button>
+        {% endif %}
+      </div>
+      <div id="reader" class="au-dialogue" data-error="{{ t('archive.visual.sound_error') }}">
+        {% for line in scene.lines %}
+        <article id="line-{{ loop.index }}" class="au-line{% if line.text.startswith('<i>') or line.text.startswith('(') %} au-narration{% endif %}"{% if sounds and line.voice %} data-voice="{{ snd(line.voice) }}"{% endif %}>
+          <small>{{ '%02d'|format(loop.index) }}</small>
+          <div>
+            {% if line.speaker %}<strong>{{ line.speaker }}</strong>{% endif %}
+            <p>{{ line.text|rich|safe }}</p>
+            {% if sounds and line.voice %}<button type="button" class="v-subtle au-play" data-icon="play" aria-pressed="false" aria-label="{{ t('archive.story.play_line') }} · {{ loop.index }}">{{ t('archive.visual.play') }}</button>{% endif %}
+          </div>
+        </article>
+        {% else %}<p class="note">{{ t("archive.story.no_text") }}</p>{% endfor %}
+      </div>
+    {% else %}
+      <h2 class="v-label">{{ t_count("archive.story.scene_count", scenes|length) }}</h2>
+      <div class="au-chapters">
+        {% for row in scenes %}
+        <a class="au-scene" id="scene-{{ row.id }}" href="/scene/{{ row.id }}">
+          <small>{{ '%02d'|format(loop.index) }}</small>
+          <div><strong>{{ row.preview or t("archive.story.scene", n=loop.index) }}</strong>
+          <span>{{ t_count("archive.story.line_count", row.lines) }}{% if row.voices %} · {{ t("archive.visual.voiced", n=row.voices) }}{% endif %}</span></div>
+          {{ band(row.percent) }}
+          <i data-icon="forward"></i>
+        </a>
+        {% else %}<p class="note">{{ t("archive.story.no_scenes") }}</p>{% endfor %}
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

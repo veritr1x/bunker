@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -83,6 +84,36 @@ class Sounds(Converted):
         return self.file(path)
 
 
+class Waves(Converted):
+    """Small, separate playback cache for WebViews without an Ogg Vorbis decoder."""
+
+    suffix = ".wav"
+
+    def wav(self, path: str) -> Path:
+        # A long track is much larger as PCM. Serialise the fallback decoder,
+        # and give recent files time to serve the player's range requests.
+        with self.playback:
+            target = self.file(path)
+            try:
+                target.touch(exist_ok=True)
+                if not self.last_trim or time.monotonic() - self.last_trim > 30:
+                    self.last_trim = time.monotonic()
+                    files = sorted(((f.stat().st_mtime, f) for f in self.cache.rglob("*.wav")), reverse=True)
+                    used = 0
+                    for stamp, f in files:
+                        used += f.stat().st_size
+                        if used > 96 * 1024 * 1024 and f != target and time.time() - stamp > 120:
+                            f.unlink(missing_ok=True)
+            except OSError:
+                pass  # A player can still have the file open.
+            return target
+
+    def __init__(self, assetbundle, cache, convert):
+        super().__init__(assetbundle, cache, convert)
+        self.playback = threading.Lock()
+        self.last_trim = 0.0
+
+
 def catalog_root(path):
     """Resolve resource junctions once per listing so bulk probes use the current target."""
     return os.path.realpath(path) if os.name == "nt" else os.fspath(path)
@@ -99,12 +130,38 @@ class Models:
 
     def __init__(self, assetbundle: Path, cache: Path, convert):
         self.actors = Path(assetbundle) / "3d" / "actor"
+        self.environments = self.actors.parent / "background" / "unique"
+        self.scenery_lock = threading.Lock()
         self.files = Converted(assetbundle, cache, convert)  # versioned folder and per-file locks
 
     def glb(self, asset: str) -> Path:
         if not self.files.convert or not self.has(asset):
             raise FileNotFoundError(asset)
-        target = self.files.cache / f"{asset}.glb"
+        return self._convert(self.actors / asset, self.files.cache / f"{asset}.glb")
+
+    # Only these self-contained sets have validated meshes, floor placement and lighting.
+    STAGES = (
+        "bg007001", "fd002003", "bg002001", "fd007004",
+        "bg007004", "fd004002", "fd005003", "fd900002",
+        "bg007002", "fd007007", "bg005001", "bg007003",
+        "fd026001", "bg007005",
+    )
+
+    def stages(self):
+        if not self.files.convert:
+            return []
+        return [key for key in self.STAGES if (self.environments / key / f"{key}.assetbundle").is_file()]
+
+    def environment(self, asset: str) -> Path:
+        if asset not in self.stages():
+            raise FileNotFoundError(asset)
+        folder = self.environments / asset
+        target = self.files.cache / "stages" / f"{asset}.glb"
+        # A phone should only have to decode one full set of textures at a time.
+        with self.scenery_lock:
+            return self._convert(folder, target)
+
+    def _convert(self, folder: Path, target: Path) -> Path:
         if target.is_file():
             return target
         with self.files.guard:
@@ -112,7 +169,7 @@ class Models:
         with lock:
             if not target.is_file():
                 target.parent.mkdir(parents=True, exist_ok=True)
-                error = str(self.files.convert(str(self.actors / asset), str(target)) or "")
+                error = str(self.files.convert(str(folder), str(target)) or "")
                 if error:
                     raise ValueError(error)
         return target

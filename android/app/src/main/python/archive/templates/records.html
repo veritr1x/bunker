@@ -8,6 +8,12 @@
   <a href="/records?tab=memoirs"{% if tab == "memoirs" %} class="on"{% endif %}>{{ t("archive.records.memoirs") }}</a>
   <a href="/records?tab=debris"{% if tab == "debris" %} class="on"{% endif %}>{{ t("archive.records.debris") }}</a>
 </nav>
+{% if visual|default(false) and tab != "weapons" %}
+  <div class="search-row v-record-search">
+    <input type="search" id="record-filter" value="{{ q }}" placeholder="{{ t("common.search") }}" aria-label="{{ t("common.search") }}">
+    <output id="record-count"></output>
+  </div>
+{% endif %}
 {% if tab == "weapons" %}
   <div class="search-row"><input type="text" id="filter" placeholder="{{ t("archive.records.filter") }}" aria-label="{{ t("archive.records.filter") }}" value="{{ q }}"><span class="tab-stats">{{ t_count("archive.records.weapon_count", weapon_count) }}</span></div>
   <div id="weapons">
@@ -27,7 +33,7 @@
   {% for g in groups %}
   <details class="panel fold">
     <summary>{{ g.character }} · {{ t("archive.story.season", n=g.season) }} · {{ g["items"]|length }}</summary>
-    {% for item in g["items"] %}<article class="record"><h3>{{ item.title }}</h3><p>{{ item.text|safe }}</p></article>{% endfor %}
+    {% for item in g["items"] %}<article data-record-key="{{ item.key }}" class="record"><h3>{{ item.title }}</h3><p>{{ item.text|safe }}</p></article>{% endfor %}
   </details>
   {% endfor %}
 {% elif tab == "memoirs" %}
@@ -35,7 +41,7 @@
   <details class="panel fold">
     <summary>{{ g.name }} · {{ g["items"]|length }}</summary>
     {% for item in g["items"] %}
-    <article class="record with-art">
+    <article data-record-key="{{ item.key }}" class="record with-art">
       {% if images and item.art %}<a class="art thumb" href="{{ img("full", item.art) }}"><img src="{{ img("thumb", item.art) }}" alt="" loading="lazy"></a>{% endif %}
       <div><h3>{{ item.title }}</h3><p>{{ item.text|prose|safe }}</p></div>
     </article>
@@ -45,7 +51,7 @@
 {% else %}
   <div class="panel">
   {% for item in items %}
-    <article class="record{% if images and item.art %} with-art{% endif %}">
+    <article data-record-key="{{ item.key }}"{% if visual|default(false) %} data-section="{{ item.season if tab == 'archives' else debris_type(item.key) }}"{% endif %} class="record{% if images and item.art %} with-art{% endif %}">
       {% if images and item.art %}<a class="art thumb" href="{{ img("full", item.art) }}"><img src="{{ img("thumb", item.art) }}" alt="" loading="lazy"></a>{% endif %}
       <div><h3>{{ item.title }}</h3><p>{{ item.text|prose|safe }}</p></div>
     </article>

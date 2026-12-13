@@ -30,15 +30,52 @@ scene.add(grid);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.autoRotate = true;
+const studio = window.archiveStudio?.(THREE,scene,grid,stage,renderer,TEXT,camera,key,GLTFLoader);
+controls.autoRotate = !studio || document.documentElement.dataset.motion !== "off";
 controls.autoRotateSpeed = 1.2;
 let home = { position: new THREE.Vector3(0, 1, 4), target: new THREE.Vector3(0, 0.9, 0) };
 
+// WebKit can stop compositing a live WebGL canvas after its drawing buffer
+// changes size, even though readPixels still returns the frame. Keep one
+// surface there. CSS fits it to the pane and the camera follows its aspect.
+const stableSurface = studio && navigator.vendor === "Apple Computer, Inc.";
+let surfaceReady = false;
 function resize() {
-  const { width, height } = stage.getBoundingClientRect();
-  renderer.setSize(width, height, false);
-  camera.aspect = width / Math.max(height, 1);
+  const width = stage.clientWidth, height = stage.clientHeight;
+  if (width < 1 || height < 1) return;
+  if (!stableSurface || !surfaceReady) {
+    const side = Math.min(800,Math.max(innerWidth,innerHeight));
+    const w = stableSurface ? Math.max(width,.68*side) : width;
+    const h = stableSurface ? Math.max(height,.47*side) : height;
+    renderer.setSize(Math.round(w),Math.round(h),false);
+    surfaceReady = true;
+  }
+  const before = fitAngle();
+  camera.aspect = width / height;
+  if (studio && current) {
+    const factor = Math.sin(before) / Math.sin(fitAngle());
+    camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
+    home.position.sub(home.target).multiplyScalar(factor).add(home.target);
+    controls.minDistance *= factor;
+    controls.maxDistance *= factor;
+  }
   camera.updateProjectionMatrix();
+}
+function fitAngle() {
+  const vertical = THREE.MathUtils.degToRad(camera.fov/2);
+  return Math.min(vertical,Math.atan(Math.tan(vertical)*camera.aspect));
+}
+
+function capture() {
+  renderer.render(scene,camera);
+  const source = renderer.domElement;
+  if (!stableSurface) return source.toDataURL("image/png");
+  // Export at the displayed aspect, including after a portrait rotation.
+  const dest = document.createElement("canvas");
+  dest.width = Math.round(stage.clientWidth*renderer.getPixelRatio());
+  dest.height = Math.round(stage.clientHeight*renderer.getPixelRatio());
+  dest.getContext("2d").drawImage(source,0,0,dest.width,dest.height);
+  return dest.toDataURL("image/png");
 }
 new ResizeObserver(resize).observe(stage);
 
@@ -65,8 +102,7 @@ function followPose(object) {
   const box = poseBox(object);
   if (box.isEmpty() || !home) return;
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
-  const angle = Math.min(vertical, Math.atan(Math.tan(vertical) * camera.aspect));  // as frameBox: the narrower one
+  const angle = fitAngle();
   const reach = home.position.distanceTo(home.target) * Math.sin(angle);
   if (sphere.center.distanceTo(home.target) + sphere.radius > reach * 1.05) frameBox(box);
 }
@@ -76,10 +112,8 @@ function frameBox(box) {
   const center = box.getCenter(new THREE.Vector3());
   // Fit the whole bounding sphere into the narrower view angle (a phone's width), so the model
   // stays in frame as it turns, with a margin; then allow zooming well in and well out.
-  const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
-  const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
-  const distance = (size.length() / 2) / Math.sin(Math.min(vertical, horizontal)) * 1.15;
-  home = { position: new THREE.Vector3(center.x, center.y, center.z + distance), target: center };
+  const distance = (size.length() / 2) / Math.sin(fitAngle()) * 1.15;
+  home = { position: new THREE.Vector3(center.x, center.y + (studio ? distance*.093 : 0), center.z + distance), target: center };
   // Models come in very different units (mt043001 is 85 tall, a costume about 2): clip planes and
   // floor follow the model's size.
   camera.near = distance / 1000;
@@ -89,6 +123,7 @@ function frameBox(box) {
   resetCamera();
   controls.minDistance = distance * 0.1;
   controls.maxDistance = distance * 4;
+  studio?.frame(box, distance);
 }
 
 // Weapons are modelled lying along their length; stand anything much longer than it is tall
@@ -126,9 +161,38 @@ const motionCache = new Map();
 let following = null; // a motion just started, to be framed once it has faded in
 let wanted = null; // the latest choice: a slower, earlier fetch must not replace it
 
+// The shared header also has a motion preference on <html>. Only the
+// viewer buttons represent playable clips or the rest pose.
+const motionButtons = Array.from(document.querySelectorAll("button[data-motion]"));
+// Pause on a frame for the photo without stopping camera controls.
+const scrub = document.querySelector(".af-scrub");
+const pause = document.getElementById("af-pause");
+const timeBar = document.getElementById("af-time");
+const timeLabel = scrub?.querySelector("output");
+function showTime() {
+  if (!scrub || !action || scrub.hidden || scrub.parentElement.hidden) return;
+  timeBar.value = action.time;
+  const stamp = action.time.toFixed(2);
+  if (timeLabel.value !== stamp) timeLabel.value = stamp;
+}
+function paused(value) {
+  if (!action || !pause) return;
+  action.paused = value;
+  pause.textContent = value ? pause.dataset.play : pause.dataset.pause;
+  showTime();
+}
+pause?.addEventListener("click", () => paused(!action?.paused));
+timeBar?.addEventListener("input", () => {
+  if (!action) return;
+  // A loop ends at the duration. Keep its last individual frame selectable.
+  action.time = Math.min(action.getClip().duration - .00001, +timeBar.value);
+  paused(true);
+  mixer.update(0);
+});
+
 async function playMotion(button) {
   wanted = button;
-  document.querySelectorAll("[data-motion]").forEach((b) => b.classList.toggle("on", b === button));
+  motionButtons.forEach((b) => b.classList.toggle("on", b === button));
   if (!current) return;
   try {
     let clip = null;
@@ -147,15 +211,25 @@ async function playMotion(button) {
     if (wanted !== button) return;
     status.hidden = true;
     if (action) { action.fadeOut(0.25); action = null; }
-    if (!clip) { mixer.stopAllAction(); restPose(); return; }
+    if (scrub) scrub.hidden = !clip || !clip.duration;
+    if (!clip) {
+      mixer.stopAllAction(); restPose();
+      following = null;
+      if (studio) frameModel(current);
+      return;
+    }
     action = mixer.clipAction(clip);
     action.reset().fadeIn(0.25).play();
     following = action;
+    if (scrub && clip.duration) {
+      timeBar.max = Math.max(.01,clip.duration);
+      paused(false);
+    }
   } catch (error) {
     if (wanted === button) { status.textContent = TEXT.motionFailed; status.hidden = false; }
   }
 }
-document.querySelectorAll("[data-motion]").forEach((b) => b.addEventListener("click", () => playMotion(b)));
+motionButtons.forEach((b) => b.addEventListener("click", () => playMotion(b)));
 
 // The pose the model was saved in. Not skeleton.pose(): the skins share bones, and Unity keeps stale bind
 // matrices for bones a mesh does not use, so posing each skin from its own would scatter the others.
@@ -171,7 +245,10 @@ function load(url) {
   loader.load(url, (gltf) => {
     if (current) scene.remove(current);
     current = gltf.scene;
-    current.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
+    current.traverse((o) => {
+      if (o.isSkinnedMesh) o.frustumCulled = false;
+      if (studio && o.isMesh) o.castShadow = true;
+    });
     rest = [];
     current.traverse((o) => { if (o.isBone) rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
     scene.add(current);
@@ -180,22 +257,32 @@ function load(url) {
     mixer = new THREE.AnimationMixer(current);
     status.hidden = true;
     // The first field motion; a family with only battle motions starts with its first of those.
-    const first = document.querySelector("[data-motion].on") || document.querySelector("[data-motion]:not([data-motion=''])")
-      || document.querySelector("[data-motion]");
+    const first = motionButtons.find(b => b.classList.contains("on")) ||
+      motionButtons.find(b => b.dataset.motion) || motionButtons[0];
     if (first) playMotion(first);
   }, undefined, () => { status.textContent = TEXT.modelFailed; });
 }
 
 document.getElementById("reset").addEventListener("click", resetCamera);
 const spin = document.getElementById("spin");
-spin.addEventListener("click", () => {
-  controls.autoRotate = !controls.autoRotate;
+function spinState() {
   spin.textContent = controls.autoRotate ? TEXT.turning : TEXT.still;
   spin.classList.toggle("on", controls.autoRotate);
   spin.setAttribute("aria-pressed", controls.autoRotate);
+}
+spin.addEventListener("click", () => {
+  controls.autoRotate = !controls.autoRotate;
+  spinState();
 });
+if (studio) {
+  spinState();
+  new MutationObserver(() => {
+    controls.autoRotate = document.documentElement.dataset.motion !== "off";
+    spinState();
+  }).observe(document.documentElement,{attributes:true,attributeFilter:["data-motion"]});
+}
 document.getElementById("snapshot").addEventListener("click", () => {
-  const picture = renderer.domElement.toDataURL("image/png");
+  const picture = capture();
   const name = (stage.dataset.name || "costume") + ".png";
   // In the app, WebView ignores download links; the Bunker saves the picture where the user picks.
   if (window.bunkerFiles) { window.bunkerFiles.savePng(name, picture); return; }
@@ -206,16 +293,21 @@ document.getElementById("snapshot").addEventListener("click", () => {
 });
 
 // For checking the viewer from a debugger: the model, its mixer and the playing action.
-window.archiveViewer = { get model() { return current; }, get mixer() { return mixer; }, get action() { return action; } };
+window.archiveViewer = { get environment() { return studio?.environment; }, get model() { return current; }, get mixer() { return mixer; }, get action() { return action; } };
 
 renderer.setAnimationLoop(() => {
   if (mixer) mixer.update(clock.getDelta());
+  showTime();
   // Once a new motion is fully faded in (later on a slow phone), see whether it left the view.
   if (following && following === action && action.getEffectiveWeight() >= 1 && current) {
     following = null;
-    followPose(current);
+    if (studio) {
+      const bounds = poseBox(current);
+      if (!bounds.isEmpty()) frameBox(bounds);
+    } else followPose(current);
   }
   controls.update();
+  studio?.();
   renderer.render(scene, camera);
 });
 resize();

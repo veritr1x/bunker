@@ -444,6 +444,11 @@ type vorbisSetup struct {
 
 // AudioToOgg writes the bundle's first AudioClip to target as Ogg Vorbis, through a temporary file.
 func AudioToOgg(bundlePath, target string) error {
+	return AudioToFile(bundlePath, target, false)
+}
+
+// AudioToFile converts the first clip, optionally decoding Vorbis for older WebViews.
+func AudioToFile(bundlePath, target string, wave bool) error {
 	b, err := OpenBundle(bundlePath)
 	if err != nil {
 		return err
@@ -483,7 +488,12 @@ func AudioToOgg(bundlePath, target string) error {
 				return err
 			}
 			pending := target + ".tmp"
-			if err := os.WriteFile(pending, ogg, 0o644); err != nil {
+			if wave {
+				err = waveFile(pending, ogg)
+			} else {
+				err = os.WriteFile(pending, ogg, 0o644)
+			}
+			if err != nil {
 				return err
 			}
 			return os.Rename(pending, target)

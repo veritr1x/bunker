@@ -1,5 +1,9 @@
 {% extends "base.html" %}
+{% block footer %}{% if not visual|default(false) %}{{ super() }}{% endif %}{% endblock %}
 {% block content %}
+{% if visual|default(false) %}
+{% include "_discovery.html" %}
+{% else %}
 <form class="search-box" action="/search" method="get" role="search">
   <input type="text" name="q" value="{{ q }}" placeholder="{{ t("archive.search.placeholder") }}" aria-label="{{ t("archive.search.label") }}" autofocus>
 </form>
@@ -18,5 +22,6 @@
   {% else %}<span class="off">{{ t("archive.search.no_records") }}</span>{% endfor %}
 </div>
 {% if results.lines|length >= 60 %}<p class="note">{{ t_count("archive.search.first_matches", 60) }}</p>{% endif %}
+{% endif %}
 {% endif %}
 {% endblock %}

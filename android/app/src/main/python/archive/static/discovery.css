@@ -1,0 +1,136 @@
+/* Shared search, group directory and first-run Archive. */
+:root[data-design]:is([data-view=search],[data-view=groups],[data-view=setup]) body {padding-bottom:calc(var(--af-bottom) + env(safe-area-inset-bottom))}
+:root[data-design]:is([data-view=search],[data-view=groups],[data-view=setup]) body>main {
+  display:flex; flex-direction:column; padding-block:var(--af-room) 0;
+  height:calc(100vh - var(--head) - var(--af-bottom) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height:calc(100dvh - var(--head) - var(--af-bottom) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+:root[data-design]:is([data-view=search],[data-view=groups]) main .af-sections {flex:none; margin-top:10px; padding-top:8px}
+:root[data-design] main .as-form {display:flex;gap:10px;align-items:stretch;margin:0;flex:none}
+:root[data-design] main .as-box {flex:1 1 650px;max-width:650px;min-width:0;margin:0}
+:root[data-design] main .as-box input[type=search] {margin:0;min-height:40px;padding-inline:0}
+:root[data-design] main .as-form button {min-height:42px;display:flex;gap:10px;align-items:center;justify-content:center;
+  margin:0;border:1px solid var(--ink);padding:7px 18px;letter-spacing:0;text-transform:none;font:600 15px var(--sans)}
+:root[data-design] main .as-form select {display:none}
+.as-tabs {display:flex;gap:10px;flex:none;border-bottom:1px solid var(--rule);margin:8px 0 0}
+:root[data-design] main .as-tabs a {display:inline-flex;gap:7px;padding:10px 12px 8px;align-items:center;
+  font:500 15px/1.3 var(--sans);min-height:46px;color:var(--ink);border-bottom:3px solid transparent}
+.as-tabs small {font:500 12px var(--mono);color:var(--muted)}
+:root[data-design] main .as-tabs a:hover {background:var(--tint)}
+:root[data-design] main .as-tabs a[aria-current] {border-color:var(--ink);background:var(--soft)}
+.as-results {min-height:0;flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(15px,2.5vw,52px);
+  grid-auto-rows:max-content;align-content:start;overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable;padding:5px 4px 5px 0;overscroll-behavior:contain}
+:root[data-design] main .as-match {display:flex;gap:14px;align-items:center;min-height:82px;padding:10px 8px;
+  border-bottom:1px solid var(--line);color:var(--ink);transition:background .18s}
+:root[data-design] main .as-match:is(:hover,:focus-visible) {background:var(--soft)}
+.as-match :is(img,.as-symbol) {flex:none;width:90px;height:58px;object-fit:cover;background:var(--soft);display:grid;place-items:center}
+.as-match[data-source=characters] img,.as-match[data-source=records] img {object-fit:contain;background:color-mix(in srgb,#eadfc1 54%,var(--tint))}
+.as-arrow {flex:none;margin-left:auto;color:var(--muted);transition:transform .2s}
+.as-match:hover .as-arrow {transform:translateX(3px)}
+.as-match[data-source=characters] img[src*="/costume/"] {object-fit:cover;object-position:50% 4%}
+.as-title {min-width:0;overflow-wrap:anywhere}
+.as-title strong {font:600 16px/1.3 var(--sans)}
+.as-title small {font:500 12px/1.4 var(--mono);display:block;margin-top:5px;color:var(--muted)}
+.as-title mark {background:var(--soft);color:var(--brass)}
+.as-pager,.as-pager div {display:flex;align-items:center;gap:14px}
+.as-pager {flex:none;border-top:1px solid var(--rule);min-height:44px;padding-top:7px;font:500 13px var(--mono)}
+.as-pager div {margin-left:auto}
+.as-pager small {color:var(--muted);font-size:12px}
+:root[data-design] main .as-pager a {width:40px;height:38px;display:grid;place-items:center;border:1px solid var(--line);color:var(--ink)}
+:root[data-design] main .as-pager a:hover {background:var(--soft)}
+.as-empty {flex:1;display:flex;align-items:flex-start;justify-content:center;flex-direction:column;gap:14px;padding-block:15px}
+.as-empty>span .v-icon {width:38px;height:38px;color:var(--muted)}
+.as-empty strong {font:500 clamp(24px,3vw,48px)/1.1 var(--serif);letter-spacing:-.03em}
+:root[data-design] main .as-empty p {margin:0;font-size:15px;line-height:1.45;color:var(--muted)}
+:root[data-design] main .as-empty a {display:flex;align-items:center;gap:10px;background:var(--soft);
+  padding:10px 14px;border:1px solid var(--line);color:var(--ink)}
+:root[data-design] main .as-empty a:hover {border-color:var(--ink)}
+:root[data-design][data-view=groups] main>h1 {margin:0 0 8px}
+:root[data-design] main .ex-atlas {overflow:auto;min-height:0;flex:1;padding-right:7px;scrollbar-width:thin}
+:root[data-design] main .ex-directory-tools {flex:none;margin:0 0 8px;padding:0 0 9px;position:relative;top:auto;background:none}
+:root[data-design] main .ex-directory-tools #ex-shown {min-width:4.5em;text-align:right}
+:root[data-design] main .ex-directory-tools #ex-shown[hidden] {display:none}
+:root[data-design] main .ex-atlas .ex-band {margin-top:9px}
+.ex-tiles {grid-auto-rows:max-content}
+:root[data-design] main .ex-tiles .ex-tile {display:grid;grid-template-columns:64px minmax(0,1fr) auto}
+:root[data-design] main .ex-tile b {white-space:nowrap}
+:root[data-design] main .ex-tiles .ex-tile:is(:hover,:focus-visible) {border-color:var(--rule);background:var(--soft)}
+.ex-tile>span:not(.ex-mark) {overflow-wrap:anywhere}
+.ex-tile:hover img {transform:scale(1.04)}
+/* The work starts before the index is ready. The image is an optional local photo. */
+.as-index {position:relative;isolation:isolate;display:flex;align-items:center;flex:1;overflow:hidden;
+  margin-bottom:var(--af-room);border:1px solid var(--rule);color:#f2ecd9;background:#282821}
+.as-index-art,.as-index::before {position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover}
+.as-index-art {object-position:68% center;animation:as-drift 28s ease-in-out infinite alternate}
+@keyframes as-drift {from {transform:scale(1.02)} to {transform:scale(1.08) translateX(-.9%)}}
+.as-index::before {content:"";z-index:-1;background:linear-gradient(90deg,rgba(11,11,10,.91),rgba(11,11,10,.57) 42%,transparent 80%),
+  linear-gradient(0deg,rgba(11,11,10,.48),transparent 60%)}
+.as-index-label {width:min(670px,65%);margin:5.5%;overflow-wrap:anywhere}
+:root[data-design] main .as-index .v-label {color:inherit;margin-bottom:18px}
+.as-index strong {font:500 clamp(36px,5.3vw,88px)/1.04 var(--serif);letter-spacing:-.05em}
+.as-state {display:flex;justify-content:space-between;gap:12px;margin:30px 0 12px;font:600 15px/1.4 var(--mono)}
+.as-state #count {white-space:nowrap}
+.as-index #blocks {display:grid;grid-template-columns:repeat(40,1fr);gap:3px}
+.as-index #blocks i {display:block;height:10px;background:#fff3;transition:background-color .3s}
+.as-index #blocks i.on {background:#f3dfaa;box-shadow:0 0 12px #f1d79b50}
+:root[data-design] main .as-index p {color:inherit;margin:20px 0;max-height:27vh;overflow:auto}
+:root[data-design] main .as-index button {background:#eee6cc;color:#24231e;min-height:44px;display:flex;
+  align-items:center;gap:12px;border:1px solid #eee6cc}
+:root[data-design] main .as-index button:hover {background:#fff7dd}
+@media(max-width:1140px) {
+  .as-tabs {gap:3px}
+  :root[data-design] main .as-tabs a {font-size:14px;padding-inline:8px;gap:5px}
+}
+@media(max-width:980px),(max-height:530px) {
+  :root[data-design] main .as-tabs {display:none}
+  :root[data-design] main .as-form {padding-bottom:9px;border-bottom:1px solid var(--line)}
+  :root[data-design] main .as-form select {display:block;margin:0;max-width:225px;flex:0 1 30%;
+    min-width:0;font:500 14px/1.2 var(--sans);min-height:40px}
+  :root[data-design] main .as-match {gap:10px;min-height:68px;padding:8px 5px}
+  .as-match :is(img,.as-symbol) {width:70px;height:48px}
+  .as-title strong {font-size:14px}
+  .as-title small {font-size:12px}
+  .as-pager {gap:8px}
+}
+@media(max-width:715px) {
+  .as-results {grid-template-columns:minmax(0,1fr);padding-right:0}
+  .as-match :is(img,.as-symbol) {width:74px}
+  :root[data-design] main .as-form {display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,38%) 44px;gap:7px}
+  :root[data-design] main .as-form select {width:100%;font-size:13px;padding-left:8px;padding-right:29px}
+  :root[data-design] main .as-form button {padding:5px}
+  .as-form button span,.as-box>span {display:none}
+  :root[data-design] main .as-box input[type=search] {font-size:16px;min-width:0}
+  .as-pager {flex-wrap:wrap}
+  .as-pager small {order:3;width:100%;font-size:11px}
+  .as-index {align-items:flex-end}
+  .as-index-label {width:100%;margin:8%}
+  .as-index strong {font-size:clamp(38px,11vw,64px)}
+  .as-index::before {background:linear-gradient(0deg,rgba(11,11,10,.95),rgba(11,11,10,.57) 43%,transparent 80%)}
+  .as-state {font-size:13px}
+  .as-index #blocks {gap:1.5px}
+}
+@media(max-width:490px) and (orientation:portrait) {
+  :root[data-design] main .as-form {grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  :root[data-design] main .as-box {grid-column:1/-1;max-width:none}
+  .as-box>span,.as-form button span {display:inline-flex}
+  :root[data-design] main .as-form button {padding-inline:14px}
+  :root[data-design] main .as-form select {max-width:none;font-size:14px}
+  :root[data-design] main .as-match {padding:12px 2px;min-height:80px}
+  .as-title strong {font-size:15px}
+}
+@media(max-height:530px) {
+  :root[data-design]:is([data-view=groups],[data-view=search],[data-view=setup]) body>main {padding-top:6px}
+  :root[data-design] main .as-form {padding-bottom:5px}
+  :root[data-design] main .as-form :is(button,select) {min-height:36px}
+  :root[data-design] main .as-box input[type=search] {min-height:34px}
+  :root[data-design]:is([data-view=search],[data-view=groups]) main .af-sections,
+  :root[data-design][data-view=groups] main>h1 {display:none}
+  .as-results {padding-top:0}
+  .as-pager {padding-top:4px;min-height:39px}
+  :root[data-design] main .as-pager a {height:35px}
+  .as-index-label {margin:4%;width:min(67%,630px)}
+  .as-index strong {font-size:clamp(25px,5vw,44px)}
+  .as-index .as-state {margin:14px 0 8px}
+  :root[data-design] main .as-index .v-label {margin-bottom:10px}
+}
+@media(prefers-reduced-motion:reduce) {.as-index-art {animation:none}}

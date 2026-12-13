@@ -27,7 +27,7 @@ if (window.bunkerFiles && window.bunkerFiles.playMovie) {
   <summary>{{ g.name }}&nbsp;<span class="note">· {{ t_count("archive.movies.movie_count", g["items"]|length) }}</span></summary>
   <div class="tool-grid">
     {% for m in g["items"] %}
-    <a href="/movies?play={{ m.file|urlencode }}"{% if current and current.file == m.file %} aria-current="true"{% endif %}>{{ m.title }}<span>{% if m.when %}{{ m.when }} · {% endif %}{{ t("archive.movies.size", mb=(m.size / 1048576)|round(1)) }}</span></a>
+    <a href="/movies?play={{ m.file|urlencode }}"{% if current and current.file == m.file %} aria-current="true"{% endif %}>{% if visual|default(false) and images and current_collection.pictures.get(m.file) %}<img class="ex-cover" loading="lazy" alt="" src="{{ img("thumb", current_collection.pictures[m.file]) }}">{% endif %}{{ m.title }}<span>{% if m.when %}{{ m.when }} · {% endif %}{{ t("archive.movies.size", mb=(m.size / 1048576)|round(1)) }}</span></a>
     {% endfor %}
   </div>
 </details>

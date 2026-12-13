@@ -46,6 +46,17 @@ class Tables(unittest.TestCase):
 
 
 class Choices(Tables):
+    def test_first_deploy_hint_tracks_the_saved_catalogue(self):
+        path = self.save / content.LIST_FILE
+        self.assertFalse(content.has_summon_list())
+        for invalid in ("{", "null", "{}", '{"summons": "pending"}'):
+            path.write_text(invalid)
+            self.assertFalse(content.has_summon_list())
+        path.write_text('{"summons": []}')
+        self.assertTrue(content.has_summon_list())
+        path.unlink()
+        self.assertFalse(content.has_summon_list())
+
     def test_every_older_preset_builds_the_same_lists(self):
         # A player's saved preset is shown as choices; applying them unchanged must not change the game data.
         for preset, _ in ap.PRESETS + ap.SPLITS:

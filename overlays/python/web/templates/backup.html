@@ -2,18 +2,18 @@
 {% from "_info.html" import info %}
 {% block title %}{{ t("pods.backup.title") }}{% endblock %}
 {% block content %}
-<h1 data-side>{{ t("pods.backup.title") }}{{ info(t_count("pods.backup.info", retention)) }}</h1>
+<h1 data-side data-retention="{{ retention }}">{{ t("pods.backup.title") }}{{ info(t_count("pods.backup.info", retention)) }}</h1>
 <form method="post" action="/backups/create" data-side>
   <button type="submit" {% if not game_db_exists %}disabled{% endif %}>{{ t("pods.backup.create") }}</button>
 </form>
 {% if not game_db_exists %}<p data-side>{{ t("pods.runtime.no_save") }}</p>{% endif %}
-{% if lunar_tear_running %}<p class="banner error">{{ lunar_tear_running }}</p>{% endif %}
+{% if lunar_tear_running %}<p class="banner error" data-restore-locked>{{ lunar_tear_running }}</p>{% endif %}
 {#- Month names are catalogue keys (common.month_short.*). #}
 {%- set months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"] %}
 <div data-grid2>
 {% for b in backups %}
 {%- set month = "common.month_short." ~ months[b.created_at.month - 1] %}
-<details class="panel">
+<details class="panel" data-created="{{ b.created_at.isoformat() }}" data-reason="{{ b.reason_display }}" data-bytes="{{ b.size_bytes }}" data-size="{{ b.size_human }}">
   <summary><strong>{{ t("pods.backup.when", day=b.created_at.strftime("%d"), month=t(month), year=b.created_at.year, time=b.created_at.strftime("%H:%M:%S")) }}</strong><br>{{ b.reason_display }} · {{ b.size_human }}</summary>
   <form method="post" action="/backups/restore">
     <input type="hidden" name="filename" value="{{ b.filename }}">

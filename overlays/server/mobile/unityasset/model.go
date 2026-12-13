@@ -114,6 +114,8 @@ type meshData struct {
 	joints             [][4]uint16
 	weights            [][4]float32
 	triangles          []uint32
+	lightUV            [][2]float32
+	firstIndex         []int // static batch offsets, including the end of the last submesh
 	bindPoses          [][16]float64
 }
 
@@ -148,6 +150,11 @@ func readComponent(b []byte, format int) float32 {
 }
 
 func decodeMesh(fields map[string]any) (*meshData, error) {
+	return readMesh(fields, false)
+}
+
+// Combined scenery has a second UV set in lightmap space and no bone weights.
+func readMesh(fields map[string]any, scenery bool) (*meshData, error) {
 	if num(fields["m_MeshCompression"]) != 0 {
 		return nil, errors.New("compressed meshes are not supported")
 	}
@@ -161,6 +168,9 @@ func decodeMesh(fields map[string]any) (*meshData, error) {
 		cm, _ := c.(map[string]any)
 		channels[i] = channel{num(cm["stream"]), num(cm["offset"]), num(cm["format"]), num(cm["dimension"]) & 0xf}
 		if channels[i].dimension > 0 {
+			if channels[i].format >= len(vertexFormatSize) {
+				return nil, errors.New("unsupported vertex format")
+			}
 			streams = max(streams, channels[i].stream+1)
 		}
 	}
@@ -188,6 +198,9 @@ func decodeMesh(fields map[string]any) (*meshData, error) {
 		}
 		return readComponent(data[at:], c.format), true
 	}
+	if count < 1 || streams == 0 || count > len(data) {
+		return nil, errors.New("invalid mesh vertex count")
+	}
 	m := &meshData{}
 	for v := 0; v < count; v++ {
 		var p, n [3]float32
@@ -203,6 +216,12 @@ func decodeMesh(fields map[string]any) (*meshData, error) {
 		m.positions = append(m.positions, p)
 		m.normals = append(m.normals, n)
 		m.uvs = append(m.uvs, uv)
+		if scenery {
+			u, _ := get(5, v, 0)
+			v2, _ := get(5, v, 1)
+			m.lightUV = append(m.lightUV, [2]float32{u, 1 - v2})
+			continue
+		}
 		var j [4]uint16
 		var w [4]float32
 		dimW := 0
@@ -252,6 +271,9 @@ func decodeMesh(fields map[string]any) (*meshData, error) {
 	}
 	subMeshes, _ := fields["m_SubMeshes"].([]any)
 	for _, s := range subMeshes {
+		if scenery {
+			m.firstIndex = append(m.firstIndex, len(m.triangles))
+		}
 		sm, _ := s.(map[string]any)
 		if num(sm["topology"]) != 0 {
 			continue
@@ -267,6 +289,10 @@ func decodeMesh(fields map[string]any) (*meshData, error) {
 			}
 			m.triangles = append(m.triangles, a, c, b)
 		}
+	}
+	if scenery {
+		m.firstIndex = append(m.firstIndex, len(m.triangles))
+		return m, nil
 	}
 	poses, _ := fields["m_BindPose"].([]any)
 	for _, p := range poses {

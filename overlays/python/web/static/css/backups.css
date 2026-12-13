@@ -1,0 +1,124 @@
+.bk-top,.bk-id,.bk-timeline,.bk-scope,.bk-search,.bk-bytes,.bk-nothing {display:flex;gap:14px;align-items:center}
+.bk-id {flex:1;gap:var(--gap)}
+.bk-top .p-context-meta {flex:none}
+.bk-area .bk-top {padding-bottom:14px}
+.bk-area .bk-top form {margin:0}
+.bk-mark {width:64px;aspect-ratio:1;border:2px solid var(--hp);border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,var(--soft),transparent);outline:1px solid var(--line);outline-offset:3px;flex:none}
+.bk-mark .v-icon {width:30px;height:30px}
+:root[data-page=backups] .bk-label .p-title {margin-bottom:4px}
+.bk-label strong {font:500 clamp(21px,2vw,32px)/1.16 var(--serif)}
+.bk-note {display:block;font:13px/1.3 var(--sans);color:var(--muted);overflow-wrap:anywhere}
+.bk-retention {min-width:min(17vw,210px);border-left:1px solid var(--line);padding-left:var(--gap)}
+.bk-retention .v-meter {margin-top:7px;height:6px}
+.bk-scope {margin-block:15px 10px;flex-wrap:wrap;gap:8px}
+:root[data-page=backups] .bk-scope .p-title {margin:0 auto 0 0}
+:root[data-page=backups] .bk-scope .p-outline {min-height:32px;padding:4px 10px;font-size:13px}
+.bk-timeline {gap:9px}
+.bk-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));flex:1;min-width:0;gap:9px}
+:root[data-page=backups] .bk-arrow {padding:6px;min-width:36px;min-height:52px}
+.bk-arrow span {display:none}
+:root[data-page=backups] button.bk-day {border:1px solid transparent;background:var(--tint);color:var(--ink);position:relative;display:flex;gap:7px;align-items:center;justify-content:space-between;padding:13px 10px 10px;margin:0;min-height:52px;letter-spacing:0;text-transform:none;font:500 14px var(--sans);min-width:0;flex-wrap:wrap;transition:background .18s ease,color .18s ease}
+.bk-day:before {content:"";position:absolute;inset:0 auto auto 0;width:var(--level);height:3px;background:var(--hp);transition:width .3s;animation:p-expand .3s ease;transform-origin:left}
+.bk-day strong {display:flex;align-items:center;gap:7px;font:600 14px var(--mono)}
+.bk-day:enabled strong:before {content:"";width:6px;height:6px;transform:rotate(45deg);background:var(--hp)}
+:root[data-page=backups] .bk-day:enabled:hover {background:var(--soft);border-color:var(--line)}
+:root[data-page=backups] .bk-day[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+:root[data-page=backups] .bk-day[aria-pressed=true]:hover {background:var(--ink)}
+.bk-search {margin:var(--gap) 0 8px;gap:10px}
+.bk-search>.bk-note {margin-right:auto;font:13px var(--mono)}
+:root[data-page=backups] .bk-search .p-select {margin:0;width:auto;min-width:0;max-width:24%;font-size:14px;height:42px}
+:root[data-page=backups] .bk-search .v-search {margin:0;max-width:350px;min-width:0;flex:1}
+:root[data-page=backups] .bk-row {gap:var(--gap);min-height:55px}
+.bk-when {display:grid;align-items:center;grid-template-columns:minmax(205px,1fr) 1fr;gap:2px 30px;text-align:left;flex:1}
+.bk-when strong {font-variant-numeric:tabular-nums}
+.bk-bytes {gap:20px;justify-content:flex-end}
+.bk-new {color:var(--good);font-size:13px}
+.bk-bytes .bk-note {font:13px var(--mono);text-align:right;min-width:76px}
+.bk-diamond {height:8px;width:8px;background:var(--muted);transform:rotate(45deg);flex:none}
+.bk-row.bk-current .bk-diamond {background:var(--hp)}
+.bk-nothing {padding:24px 0;justify-content:center}
+.bk-list {max-height:clamp(120px,calc(100dvh - var(--head) - 335px),900px);min-height:0}
+.bk-restore .p-metric strong {max-width:75%;font:500 14px/1.35 var(--mono)}
+.bk-restore .bk-caution {color:var(--danger)}
+:root[data-page=backups] .bk-restore :is(p,label) {font:400 14px/1.4 var(--sans);letter-spacing:0;text-transform:none;display:block;margin:12px 0}
+:root[data-page=backups] .bk-restore input[type=text] {margin:7px 0 0;max-width:none;width:100%;font:500 16px var(--mono)}
+:root[data-page=backups] .bk-restore .p-foot {padding-bottom:0;margin-top:12px}
+:root[data-page=backups] .bk-restore .p-foot button {flex:0 1 155px}
+@media(max-width:870px) {
+ .bk-calendar,.bk-timeline {gap:5px}
+ :root[data-page=backups] .bk-calendar .bk-day {flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:8px 0 6px;font-size:13px}
+ .bk-when {grid-template-columns:1fr}
+ .bk-search {gap:7px}
+ .bk-retention {display:none}
+}
+@media(max-width:680px) and (orientation:portrait),(max-width:549px){
+ .bk-area .bk-top {display:flex;align-items:center;gap:7px;padding-bottom:12px}
+ .bk-area .bk-id {gap:10px}
+ .bk-mark {width:37px}.bk-mark .v-icon {width:20px;height:20px}
+ :root[data-page=backups] .bk-label .p-title {font-size:11px;letter-spacing:.02em}
+ :root[data-page=backups] .bk-label .p-title:before {display:none}
+ .bk-label strong {font-size:18px}
+ .bk-top .p-context-meta {gap:6px}
+ :root[data-page=backups] .bk-top .p-main {font-size:13px;padding:8px}
+ .bk-scope {align-items:center;gap:6px}
+ .bk-scope>.bk-note {font-size:12px}
+ .bk-timeline {position:relative}
+ .bk-calendar {gap:3px}
+ :root[data-page=backups] .bk-calendar .bk-day {font-size:12px;gap:6px;text-align:center;word-spacing:3em;min-height:65px}
+ :root[data-page=backups] .bk-day strong {font-size:12px}
+ .bk-day:enabled strong:before {display:none}
+ :root[data-page=backups] .bk-arrow {padding:0;min-width:27px;min-height:56px}
+ .bk-search {display:grid;grid-template-columns:1fr 1fr}
+ .bk-search>.bk-note {display:none}
+ :root[data-page=backups] .bk-search .v-search {grid-column:1/-1;max-width:none}
+ :root[data-page=backups] .bk-search select.p-select {width:100%;max-width:none}
+ .bk-bytes {display:grid;gap:2px;text-align:right}
+ .bk-bytes .bk-note {min-width:0;font-size:12px}
+ :root[data-page=backups] button.bk-row {gap:10px;padding-inline:4px}
+ .bk-when strong {font-size:13px}
+ .bk-list {max-height:none}
+}
+@media(max-width:364px){.bk-mark {display:none}}
+@media(orientation:landscape) and (max-height:560px) and (min-width:550px){
+ :root[data-page=backups] main {padding-top:6px}
+ .bk-id {gap:13px}.bk-mark {width:37px}.bk-mark .v-icon {width:20px;height:20px}
+ .bk-area .bk-top {margin-bottom:7px;padding-bottom:6px}
+ .bk-label {display:flex;align-items:center;gap:11px}
+ :root[data-page=backups] .bk-label .p-title {margin:0}
+ .bk-label strong {font-size:18px}
+ .bk-scope {margin:5px 0}
+ .bk-scope .bk-note {font-size:12px}
+ :root[data-page=backups] .bk-scope .p-outline {min-height:24px;padding:2px 6px}
+ :root[data-page=backups] .bk-calendar .bk-day {padding:6px 2px 3px;min-height:39px;font-size:12px;flex-direction:row;gap:6px;justify-content:center}
+ :root[data-page=backups] .bk-calendar .bk-day strong {font-size:12px}
+ :root[data-page=backups] .bk-arrow {min-height:39px}
+ .bk-search {margin-block:7px 0}
+ :root[data-page=backups] .bk-search .p-select,:root[data-page=backups] .bk-search .v-search {height:37px;min-height:37px;font-size:13px}
+ .bk-search .v-search input {font-size:13px}
+ .bk-list {max-height:clamp(126px,calc(100dvh - var(--head) - 194px),540px)}
+ :root[data-page=backups] .bk-row {min-height:42px;padding:6px}
+ .bk-when {grid-template-columns:minmax(180px,1fr) 1fr;gap:10px}
+ .bk-bytes {gap:9px}
+ .bk-day:enabled strong:before {display:none}
+}
+
+@media(max-width:870px) {
+ .bk-day strong {color:var(--hp)}
+ .bk-day[aria-pressed=true] strong {color:inherit}
+ :root[data-page=backups] .bk-day strong:before {display:inline-block;width:5px;height:5px}
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:550px){
+ .bk-restore {display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:start}
+ .bk-file,.bk-restore form {min-width:0}
+ .bk-restore .p-metric {min-height:26px;padding:4px 0}
+ .bk-restore .p-metric strong,.bk-restore .p-metric {font-size:12px}
+ :root[data-page=backups] .bk-restore :is(p,label) {margin:4px 0 8px;font-size:13px}
+ :root[data-page=backups] .bk-restore input[type=text] {margin-top:4px}
+ :root[data-page=backups] .bk-restore .p-foot {margin-top:7px;flex-wrap:nowrap}
+ :root[data-page=backups] .bk-restore .p-foot button {padding-inline:6px}
+ :root[data-page=backups] .p-dialog:has(.bk-restore) {width:min(810px,calc(100% - 32px));max-width:none;max-height:94dvh}
+}
+@media(max-width:870px) and (orientation:landscape){
+ :root[data-page=backups] .bk-day strong:before {display:none}
+ :root[data-page=backups] .bk-day strong {border-left:1px solid var(--line);padding-left:6px}
+}

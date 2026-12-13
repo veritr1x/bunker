@@ -6,9 +6,9 @@
     this page puts them in words. #}
 <h1 data-side>{{ t("pods.textures.title") }}{{ info(t("pods.textures.info")) }}</h1>
 {% if not available %}
-<div class="banner error">&gt; {{ t("pods.textures.unavailable") }}</div>
+<div class="banner error" id="tx-unavailable">&gt; {{ t("pods.textures.unavailable") }}</div>
 {% else %}
-{% if warn %}<div class="banner error">&gt; {{ t("pods.textures.memory_warning") }}</div>{% endif %}
+{% if warn %}<div class="banner error" id="tx-warn">&gt; {{ t("pods.textures.memory_warning") }}</div>{% endif %}
 {% if adding.running %}
 <div class="panel" id="adding">
   <strong id="adding-name">{% if adding.name %}{{ t("pods.textures.adding", name=adding.name) }}{% else %}{{ t("pods.textures.reading") }}{% endif %}</strong>
@@ -16,9 +16,9 @@
   <form action="/textures/cancel" method="post"><div class="actions"><button type="submit">{{ t("common.cancel") }}</button></div></form>
 </div>
 {% elif adding.error_text %}
-<div class="banner error">&gt; {{ adding.error_text }}</div>
+<div class="banner error" data-notice="error">&gt; {{ adding.error_text }}</div>
 {% elif adding.new and adding.name %}
-<div class="banner success">&gt; {{ t("pods.textures.added", name=adding.name) }}</div>
+<div class="banner success" data-notice="success">&gt; {{ t("pods.textures.added", name=adding.name) }}</div>
 {% endif %}
 {% if staged and not adding.running %}
 <form action="/textures/discard" method="post" class="banner">&gt; {{ t("pods.textures.unfinished", id=staged.id, size=staged.size) }}
@@ -27,13 +27,13 @@
 {% endif %}
 
 <h2 class="bracket-header" data-toc>{{ t("pods.textures.installed") }}</h2>
-<div class="panel">
+<div class="panel" id="tx-library"{% if visual %} data-active="{{ active_count }}" data-size="{{ total_size }}"{% endif %}>
   {% if ordered %}<p class="note">{{ t("pods.textures.order_note") }}</p>{% endif %}
   {% for pack in packs %}
-  <div class="setting pack">
-    <label><strong>{{ pack.name }}</strong> <span class="note">{{ t("pods.textures.is_on") if pack.on else t("pods.textures.is_off") }}{% if pack.details %} · {{ pack.details }}{% endif %}</span>
+  <div class="setting pack"{% if visual %} data-on="{{ 1 if pack.on else 0 }}" data-fits="{{ 1 if pack.fits else 0 }}" data-scale="{{ pack.scale }}" data-bytes="{{ pack.bytes }}"{% endif %}>
+    <label><strong>{{ pack.name }}</strong> <span class="note">{% if visual %}{{ pack.details }}{% else %}{{ t("pods.textures.is_on") if pack.on else t("pods.textures.is_off") }}{% if pack.details %} · {{ pack.details }}{% endif %}{% endif %}</span>
       {% if pack.about %}<span class="note">{{ pack.about }}</span>{% endif %}
-      {% for line in pack.lines %}<span class="note">{{ line }}</span>{% endfor %}
+      {% for line in pack.lines %}<span class="note tx-build">{{ line }}</span>{% endfor %}
     </label>
     {% if pack.can_switch %}<form action="/textures/switch" method="post">
       <input type="hidden" name="id" value="{{ pack.id }}">
@@ -61,7 +61,7 @@
 </div>
 
 <h2 class="bracket-header" data-toc>{{ t("pods.textures.add_title") }}</h2>
-<div class="panel">
+<div class="panel" id="tx-import">
   <form action="/textures/add-link" method="post" class="setting">
     <label for="pack-link">{{ t("pods.textures.link_label") }}{{ info(t("pods.textures.link_info")) }}</label>
     <input type="url" name="url" id="pack-link" required{% if adding.running %} disabled{% endif %}>
@@ -79,11 +79,16 @@
   <p class="note" id="copy-failed" hidden>{{ t("pods.textures.copy_failed") }}</p>
   <form action="/textures/upload/finish" method="post" id="copy-done" hidden></form>
 </div>
-<div class="banner">&gt; {{ t("pods.textures.memory_caution") }}</div>
+<div class="banner" id="tx-caution">&gt; {{ t("pods.textures.memory_caution") }}</div>
 <script>
 const MSG = {{ {"adding": t("pods.textures.adding", name="{name}"), "reading": t("pods.textures.reading")}|tojson }};
-function fill(bar, share) {
-  bar.setAttribute("aria-valuenow", Math.round(share * 100));
+function fill(bar, done, total) {
+  const share = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0;
+  if (total > 0) bar.setAttribute("aria-valuenow", Math.round(share * 100));
+  else bar.removeAttribute("aria-valuenow");
+  bar.dataset.done = String(done);
+  bar.dataset.total = String(total);
+  bar.dispatchEvent(new Event("packprogress"));
   bar.querySelectorAll("i").forEach((b, i) => b.classList.toggle("on", i < Math.round(share * 20)));
 }
 // An import that runs: its progress, then the page again when it ends.
@@ -91,7 +96,7 @@ const addingBar = document.getElementById("adding-bar");
 if (addingBar) (function poll() {
   fetch("/textures/progress").then(r => r.json()).then(s => {
     if (!s.running) { location.replace("/textures"); return; }
-    fill(addingBar, s.total ? s.done / s.total : 0);
+    fill(addingBar, s.done, s.total);
     document.getElementById("adding-name").textContent = s.name ? MSG.adding.replace("{name}", s.name) : MSG.reading;
     setTimeout(poll, 500);
   }).catch(() => setTimeout(poll, 1000));
@@ -104,6 +109,7 @@ send.addEventListener("click", async () => {
   const copying = document.getElementById("copying"), failed = document.getElementById("copy-failed");
   const piece = 8 * 1024 * 1024;
   send.disabled = true; failed.hidden = true; copying.hidden = false;
+  fill(document.getElementById("copy-bar"), 0, file.size);
   try {
     let offset = 0;
     do {
@@ -113,8 +119,8 @@ send.addEventListener("click", async () => {
         if (answer.error_text) failed.textContent = answer.error_text;
         throw new Error(String(sent.status));
       }
-      offset += piece;
-      fill(document.getElementById("copy-bar"), file.size ? Math.min(1, offset / file.size) : 1);
+      offset = Math.min(file.size, offset + piece);
+      fill(document.getElementById("copy-bar"), offset, file.size);
     } while (offset < file.size);
     document.getElementById("copy-done").submit();
   } catch (error) {

@@ -268,6 +268,7 @@ def _prepare_data():
     from web import config
     import tools
     from tools import dump_masterdata, extract_names
+    from archive.regions import game_text
     master = config.find_master_data_bin()
     if not master.is_file():
         raise FileNotFoundError(t("pods.runtime.import_master_first"))
@@ -276,6 +277,9 @@ def _prepare_data():
     if not revision.exists():
         revision = config.REVISIONS_DIR / "0" / "list.bin"
     signature = {"master": fingerprint(master), "catalog": fingerprint(revision) if revision.exists() else None, "format": 5}
+    text_root = game_text(config.REVISIONS_DIR, extract_names)
+    if text_root.name != "en":
+        signature["text"] = text_root.name
     if read_json(marker) == signature:
         return
     _report(t("pods.runtime.reading_data"))
@@ -307,7 +311,6 @@ def _prepare_data():
     stage.rename(config.MASTERDATA_DIR)
     _report(t("pods.runtime.preparing_names"))
     config.NAMES_DIR.mkdir(exist_ok=True)
-    text_root = extract_names.resolve_text_root(config.REVISIONS_DIR, "0")
     kinds = ("consumables", "materials", "important_items", "costumes", "characters", "weapons", "companions", "thoughts", "parts", "parts_groups", "event_quests", "main_quests", "gacha_banners", "shops")
     for kind in kinds:
         if kind in extract_names.KIND_CONFIG:
@@ -328,7 +331,7 @@ def _prepare_data():
 # display at the next launch, the timeline's filter, a backup copied with
 # SQLite's online backup), so they need nothing closed.
 LIVE_SAFE = frozenset(("/gacha", "/gacha/roulette", "/gacha/preset", "/mods", "/mods/preset", "/display", "/controller", "/patcher/calendar/timeline", "/backups/create",
-                       "/language/load",  # a loaded pack is only kept; choosing it is the change
+                       "/language/preview", "/language/load",  # a loaded pack is only kept; choosing it is the change
                        # a texture pack is added beside the game and stays off; switching it on is the change
                        "/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/upload/discard", "/textures/cancel",
                        "/textures/discard"))
@@ -461,6 +464,8 @@ def create_app(token, origin, served=False, names=()):
     app.include_router(android_items.router)
     app.include_router(android_missions.router)
     android_players.install(app)
+    import bunker_ui
+    bunker_ui.install(app)
     # Inside the session check below: middleware added later runs first.
     install_game_guard(app, lambda: game_live(), lambda: close_game())
 
@@ -473,6 +478,9 @@ def create_app(token, origin, served=False, names=()):
             log.warning("Bunker's text stays as it was: %s", exc)
         return await call_next(request)
     serial = asyncio.Lock()
+    # Only independent, read-only picture and static-file loads can overlap
+    # Deck Builder's simulator. All player operations stay on the serial lock.
+    pictures = asyncio.Semaphore(3)
     @app.middleware("http")
     async def private_session(request, call_next):
         # The non-exported Android activity receives this random cookie over
@@ -488,12 +496,15 @@ def create_app(token, origin, served=False, names=()):
             here = origin
         if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, here):
             return JSONResponse({"ok": False, "error": t("common.invalid_origin")}, status_code=403)
-        async with serial:
+        media = request.method in ("GET", "HEAD") and request.url.path.startswith(("/program-art/", "/static/"))
+        request.state.visual = not media and bunker_ui.enabled(request)
+        async with pictures if media else serial:
             try:
                 response = await call_next(request)
             except Exception as exc:
                 return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
-        response.headers["Cache-Control"] = "no-store"
+        if not request.url.path.startswith("/program-art/") or response.status_code != 200:
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
         return response

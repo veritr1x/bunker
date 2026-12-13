@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_reading.html" import pager with context %}
+{% block content %}
+<div class="af-context au-read-bar">
+  <a class="af-back" href="{{ back }}" data-icon="back">{{ t("archive.menu.movies") }}</a>
+  <span class="af-context-note">{{ label }}</span>
+  {{ pager(prev,next,at,count,back) }}
+</div>
+<div class="ac-window">
+  <section class="ac-theatre">
+    <div class="ac-film">
+      <video src="{{ current.url }}" controls autoplay playsinline preload="metadata"
+             aria-label="{{ current.title }}"{% if images and current.art %} poster="{{ img('view',current.art) }}"{% endif %}></video>
+    </div>
+    <div class="ac-foot">
+      <div class="au-titles">
+        <h1>{{ current.title }}</h1>
+        <p>{{ current.subtitle }}</p>
+      </div>
+      <button type="button" data-native-player data-icon="fit" hidden>{{ t("archive.movies.full_screen") }}</button>
+    </div>
+    <p class="ac-error" hidden role="alert">{{ t("archive.visual.movie_error") }} <a href="{{ current.url }}">{{ t("archive.visual.movie_file") }}</a></p>
+  </section>
+  <nav class="ac-list" aria-label="{{ t('archive.visual.movie_in') }}">
+    <h2 class="v-label">{{ t("archive.visual.movie_in") }}</h2>
+    <div>
+    {% for row in rows %}
+      <a class="ac-item" href="{{ row.href }}"{% if current.file == row.file %} aria-current="page"{% endif %}>
+        <div class="ax-art" data-movie="{{ row.url }}" data-size="{{ row.size }}">
+          {% if images and row.art %}<img alt="" src="{{ img('thumb',row.art) }}" loading="lazy">
+          {% else %}<span class="ac-fallback" data-icon="film"></span>{% endif %}
+        </div>
+        <div><strong>{{ row.title }}</strong><small>{{ row.subtitle }}</small></div>
+        <span data-icon="{{ 'play' if current.file == row.file else 'forward' }}"></span>
+      </a>
+    {% endfor %}
+    </div>
+  </nav>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 {%- from "_info.html" import info -%}
 {%- set theme = request.cookies.get("lunar_theme", "") if request else "" -%}
-<html lang="{{ text_language() }}"{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
+{%- set visual = request and request.state and request.state.visual -%}
+<html lang="{{ text_language() }}"{% if visual %} data-design="visual" data-service="pods" data-page="{{ active }}"{% endif %}{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -37,8 +38,55 @@
     details.info > div { left: calc(148px + 12px); right: max(16px, var(--hole-right, 0px)); }
   }
   </style>
+  {% if visual %}
+  <link rel="stylesheet" href="/static/css/visual.css">
+  <script defer src="/static/js/visual.js"></script>
+  <link rel="stylesheet" href="/static/css/programs.css">
+  <link rel="stylesheet" href="/static/css/panels.css">
+  <script defer src="/static/js/panels.js"></script>
+  {% include "_panels.html" %}
+  <script defer src="/static/js/programs.js"></script>
+  {% endif %}
 </head>
 <body>
+  {% if visual %}
+  {% include "_panel_words.html" %}
+  <script type="application/json" id="visual-words">{{ {
+    "back": t("common.back"), "close": t("common.close"), "bunker": t("pods.second.tab.bunker"),
+    "archive": t("archive.menu.archive"), "programs": t("pods.menu.programs"),
+    "open": t("common.visual.open_archive"), "motion": t("common.visual.motion"), "theme": t("common.visual.appearance"),
+    "search": t("common.search"), "clear": t("pods.decks.clear"), "all": t("pods.decks.allow_all"),
+    "empty": t("common.visual.empty"), "details": t("common.visual.view_details"), "go": t("common.visual.go_to"),
+    "shown": t("common.visual.shown"), "sections": t("common.visual.subsections"), "previous": t("common.visual.previous"),
+    "next": t("common.visual.next"), "tools": t("common.visual.tools"), "viewAll": t("common.visual.view_all")
+    , "force": t("pods.decks.force"), "activity": t("common.visual.activity"), "today": t("pods.patcher.tl_today")
+    , "service": t("pods.menu.title"), "display": t("pods.menu.display"),
+    "archiveRoot": "/bunker/archive" if (request.app.state.desktop_pods or request.app.state.served) else "bunker-archive:",
+    "groups": [t("common.visual.system"), t("common.visual.progress"), t("common.visual.inventory")],
+    "find": t("common.visual.find_program"), "allGroups": t("common.visual.all_groups"),
+    "bonus": t("common.visual.collection_bonus"), "collections": t("common.visual.collections"),
+    "collectionInfo": t("common.visual.collections_info"), "allCollections": t("common.visual.all_collections"),
+    "characters": t("common.visual.all_characters"), "rarities": t("common.visual.all_rarities"),
+    "owned": t("pods.player.owned"), "missing": t("pods.player.missing"),
+    "chosen": t("common.visual.chosen"), "selectMissing": t("common.visual.select_missing"),
+    "clearSelection": t("common.visual.clear_selection"), "reset": t("common.visual.reset_filters"),
+    "compact": t("common.visual.compact"), "roomy": t("common.visual.roomy"), "baseStats": t("common.visual.base_stats"),
+    "series": t("common.visual.series"), "compare": t("common.visual.compare"), "chooseDeck": t("common.visual.choose_deck"),
+    "odds": t("common.visual.summon_odds"), "route": t("common.visual.story_route"), "art": t("common.visual.artwork"),
+    "active": t("common.visual.active"), "recent": t("common.visual.recent"), "roulette": t("common.visual.roulette"), "rarity": t("common.visual.rarity"),
+    "packs": t("common.visual.packs"), "settings": t("common.visual.settings"), "adjust": t("common.visual.image_adjust"),
+    "oddsTotal": t("common.visual.odds_total"), "collectionHero": t("common.visual.collection_hero"),
+    "found": t("common.visual.found"), "chapter": t("common.visual.chapter"), "bookmarks": t("common.visual.bookmarks"), "other": t("common.visual.other"),
+    "preview": t("common.visual.preview"), "stage": t("common.visual.stage"), "more": t("common.visual.more"), "less": t("common.visual.less"),
+    "costume": t("pods.home.costumes"), "weapon": t("pods.home.weapons"), "reward": t("common.visual.reward"),
+    "level": t("common.visual.level"), "karma": t("common.visual.karma"), "equipment": t("common.visual.gear"), "ownership": t("common.visual.ownership"),
+    "itemActions": t("common.visual.item_actions"), "cap": t("common.visual.at_cap"), "current": t("common.visual.current_form"),
+    "selectItem": t("common.visual.select_item"), "byCharacter": t("common.visual.by_character"), "total": t("common.visual.total"),
+    "battle": [[t("common.visual.arena_offense"), t("common.visual.attack_hint")], [t("common.visual.arena_defense"), t("common.visual.defense_hint")],
+               [t("common.visual.three_phases"), t("common.visual.subjugation_hint")]],
+    "stats": [t("pods.decks.stat_label.hp"), t("pods.decks.stat_label.atk"), t("pods.decks.stat_label.def")]
+  }|tojson }}</script>
+  {% endif %}
   <nav class="primary">
     {#- The desktop host has no native Close button. Phones use their own bar outside compact landscape. #}
     <div class="shell-head"{% if request and request.app and request.app.state.desktop_pods %} data-desktop{% endif %}><b>{{ t("pods.menu.title") }}</b><a href="/bunker/close">{{ t("common.close") }}</a></div>
@@ -63,13 +111,24 @@
     <a href="/missions" {% if active == "missions" %}class="active"{% endif %}>{{ t("pods.menu.mission_editor") }}</a>
   </nav>
   <main>
+    {% if visual %}
+    <div id="bunker-live" hidden>
+      <span class="live-state">{{ t("pods.menu.live_short") }}</span>
+      <span class="live-effect">{{ t("pods.mods.live_effect") if active == "mods" else t("pods.visual.textures.live") if active == "textures" else t("pods.menu.live_effect") }}</span>
+      <span class="live-compact">{{ t("pods.mods.live_compact") if active == "mods" else t("pods.visual.textures.live_short") if active == "textures" else t("pods.menu.live_compact") }}</span>
+      {% call info() %}<p><b>{{ t("pods.menu.live_short") }}</b></p>
+      {% if active == "mods" %}<p>{{ t("pods.mods.live") }}</p>{% endif %}
+      <p>{{ t("pods.mods.live_info") if active == "mods" else t("pods.visual.textures.live_info") if active == "textures" else t("pods.menu.live_info") }}</p>{% endcall %}
+    </div>
+    {% else %}
     <div id="bunker-live" class="banner" hidden>
       <span class="live-long">&gt; {{ t("pods.mods.live") if active == "mods" else t("pods.menu.live") }}</span>
       <span class="live-short"><b>●</b> {{ t("pods.menu.live_short") }}</span>
       {{ info(t("pods.mods.live_info") if active == "mods" else t("pods.menu.live_info")) }}
     </div>
-    {% if message %}<div class="banner success">&gt; {{ message }}</div>{% endif %}
-    {% if error %}<div class="banner error">&gt; {{ t("pods.menu.error", error=error) }}</div>{% endif %}
+    {% endif %}
+    {% if message %}<div class="banner success" data-notice="success">&gt; {{ message }}</div>{% endif %}
+    {% if error %}<div class="banner error" data-notice="error">&gt; {{ t("pods.menu.error", error=error) }}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
   <script>
@@ -92,6 +151,7 @@
       if (e.key === "Escape") document.querySelectorAll("details.info[open]").forEach(d => (d.open = false));
     });
     function apply() {
+      if (document.documentElement.dataset.design === "visual") return;
       if (query.matches && !split && main.querySelector(":scope > [data-side]")) {
         const wrap = document.createElement("div"), side = document.createElement("aside"), body = document.createElement("div");
         wrap.className = "page-split"; side.className = "page-side"; body.className = "page-main";
@@ -158,11 +218,22 @@
       if (at) { nav.scrollLeft = at[0]; nav.scrollTop = at[1]; }
     } catch (e) {}
     const open = nav.querySelector(":scope > a.active");
-    if (open) {
+    function revealTab() {
+      if (!open || !nav.clientWidth) return;
       const n = nav.getBoundingClientRect(), a = open.getBoundingClientRect();
       if (a.left < n.left || a.right > n.right) nav.scrollLeft += a.left - n.left - (n.width - a.width) / 2;
       if (a.top < n.top || a.bottom > n.bottom) nav.scrollTop += a.top - n.top - (n.height - a.height) / 2;
     }
+    // A launcher shortcut can open a tab before the native WebView has its
+    // final width. Recheck after layout and rotation, leaving swipes alone.
+    revealTab();
+    addEventListener("pageshow", () => requestAnimationFrame(revealTab));
+    let stripWidth = nav.clientWidth;
+    addEventListener("resize", () => {
+      if (nav.clientWidth === stripWidth) return;
+      stripWidth = nav.clientWidth;
+      requestAnimationFrame(revealTab);
+    });
     const keep = () => { try { sessionStorage.setItem(PLACE, JSON.stringify([nav.scrollLeft, nav.scrollTop])); } catch (e) {} };
     nav.addEventListener("scroll", keep, {passive: true});
     addEventListener("pagehide", keep);

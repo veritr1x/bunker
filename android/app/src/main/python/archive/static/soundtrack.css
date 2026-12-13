@@ -1,0 +1,87 @@
+/* Music shares the voice controls and the illustrated two-column reader. */
+:root[data-design] main .am-bar .am-filter {flex:0 1 326px;margin:0 0 0 auto;min-height:40px}
+:root[data-design] main .am-filter input[type=search] {padding-left:0;min-height:36px}
+:root[data-design] main .am-bar select.au-jump {flex-basis:335px}
+.am-player {--au-split:40%}
+.am-deck {position:relative}
+.am-cover {position:relative;height:clamp(142px,43%,360px);display:flex;align-items:flex-end;isolation:isolate;
+  color:#fff8e2;background:#211f19;overflow:hidden;padding:clamp(14px,1.8vw,36px)}
+.am-cover>div {width:100%;min-width:0}
+.am-cover img,.am-cover::after {position:absolute;inset:0;object-fit:cover;width:100%;height:100%;z-index:-2}
+.am-cover::after {content:"";background:linear-gradient(105deg,#100f0ec4,transparent),linear-gradient(transparent,#1a1815ef);z-index:-1}
+.am-cover:hover img {transform:scale(1.035)}
+.am-cover img {transition:transform .46s}
+:root[data-design] main .am-cover .v-label {color:inherit;margin:0}
+:root[data-design] main .am-cover h1 {margin:9px 0;border:0;padding:0;font:500 clamp(22px,2.5vw,42px)/1.2 var(--serif);
+  color:inherit;text-transform:none;letter-spacing:0}
+.am-cover [data-summary] {font:500 13px var(--mono)}
+.am-parts,.am-caption,.am-select {display:flex;align-items:center;gap:12px}
+.am-parts {margin-top:12px;border-bottom:1px solid var(--line);gap:4px}
+:root[data-design] main .am-parts button {
+  min-height:41px;background:transparent;letter-spacing:0;padding:8px 19px;color:var(--muted);border:0;
+  border-bottom:3px solid transparent;font:500 14px var(--sans)
+}
+:root[data-design] main .am-parts button[aria-pressed=true] {color:var(--ink);border-color:var(--brass)}
+:root[data-design] main .am-parts button:is(:focus-visible,:hover) {background:var(--soft);color:var(--ink)}
+.am-caption {justify-content:space-between;gap:8px;flex-wrap:wrap}
+:root[data-design] main .am-open,:root[data-design] main .am-select button {
+  display:inline-flex;justify-content:center;gap:7px;align-items:center;
+  padding:7px 11px;min-width:38px;min-height:39px;background:var(--tint);
+  color:var(--ink);border:1px solid var(--line);font:500 13px/1.28 var(--sans);letter-spacing:0
+}
+:root[data-design] main .am-open:hover,:root[data-design] main .am-select button:enabled:hover {
+  background:var(--soft);border-color:var(--rule)
+}
+.am-error {font:500 13px/1.4 var(--sans);color:var(--danger)}
+.am-error:not([hidden])+.am-open {margin-left:auto}
+.am-panel {display:flex;flex-direction:column;gap:var(--af-room);padding:0;overflow:visible}
+.am-select .v-label {flex:1;min-width:0}
+:root[data-design] main .am-select h2 {margin:0}
+.am-queue {position:relative;min-height:0;overflow:auto;scrollbar-width:thin;padding-right:6px;overscroll-behavior:contain}
+:root[data-design] main .am-track,:root[data-design] main .am-location {display:grid;align-items:center;gap:14px;
+  grid-template-columns:3ch minmax(0,1fr) 24% 3ch 18px;width:100%;padding:12px 16px;
+  border:0;border-bottom:1px solid var(--line);background:transparent;min-height:60px;
+  color:var(--ink);text-align:left;text-decoration:none;font:500 15px/1.33 var(--sans);letter-spacing:0}
+:root[data-design] main .am-location {grid-template-columns:minmax(0,1fr) 18px}
+:root[data-design] main :is(.am-track,.am-location) small {display:block;color:var(--muted);margin-top:3px}
+:root[data-design] main .am-track>small {margin:0}
+:root[data-design] main :is(.am-track,a.am-location):is(:focus-visible,:hover) {background:var(--soft)}
+:root[data-design] main .am-track[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+:root[data-design] main .am-track[aria-pressed=true] small {color:inherit}
+.am-track .au-level {--bar:var(--cool);height:8px}
+.am-track[aria-pressed=true] .au-level {background:#83785c68}
+.am-track .v-icon,.am-location .v-icon {width:16px}
+@media(max-width:1020px) {
+  :root[data-design] main .am-track {gap:9px;padding:10px;grid-template-columns:3ch minmax(0,1fr) 20% 3ch 15px}
+  .am-player {--au-split:41%}
+}
+@media(max-height:535px) and (orientation:landscape) {
+  :root[data-design] main .am-bar .am-filter {min-height:36px;height:36px}
+  :root[data-design] main .am-filter input[type=search] {min-height:32px}
+  .am-cover {height:calc(100% - 132px);min-height:65px;padding:8px 14px}
+  :root[data-design] main .am-cover .v-label {font-size:10px}
+  :root[data-design] main .am-cover h1 {font-size:20px;margin:4px 0}
+  .am-cover [data-summary] {font-size:11px}
+  .am-parts {margin-top:3px}
+  :root[data-design] main .am-parts button {font-size:12px;min-height:36px;padding:4px 12px}
+  .am-player .af-sound {padding:4px 0;height:50px}
+  .am-player .af-wave {height:39px}
+  :root[data-design] main .am-open,:root[data-design] main .am-select button {min-height:35px;padding:5px 8px;font-size:12px}
+  :root[data-design] main .am-track,:root[data-design] main .am-location {min-height:47px;font-size:13px;padding:6px 9px}
+}
+@media(max-width:720px) {
+  :root[data-design] main .am-track {grid-template-columns:2ch minmax(0,1fr) 3ch 15px;gap:6px}
+  .am-track .au-level {display:none}
+  .am-player .af-step {gap:6px;font-size:11px}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-design] main .am-bar .am-filter {grid-row:2;grid-column:1/-1;width:100%}
+  .am-cover {height:clamp(135px,39vw,250px)}
+  .am-parts {margin-top:5px}
+  .am-panel {gap:9px}
+  .am-queue {overflow:visible;padding-right:0}
+  :root[data-design] main .am-track {grid-template-columns:3ch minmax(0,1fr) 20% 3ch 15px}
+  .am-track .au-level {display:block}
+  .am-player .af-sound {padding:6px 0}
+  :root[data-design] main .am-parts button {padding-inline:13px}
+}

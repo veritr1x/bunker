@@ -264,13 +264,14 @@ def calls():
     yield from go_calls()
 
 
-# The text the Go server puts into the game (summon details, notices, panel pages): internal/bunkertext.
+# The game pages and the shared launcher use the same internal/bunkertext catalogue.
 GO_SOURCES = sorted(p for p in (ROOT / "overlays/server/internal/service").glob("*.go") if not p.name.endswith("_test.go"))
-GO_KEY = re.compile(r"(\b(?:T|TOr|Count)\(\s*|\bsay\(\s*(?:words,\s*)?)?\"(ingame\.[a-z0-9_.]+)\"")
+GO_SOURCES.append(ROOT / "overlays/server/mobile/overview/page.go")
+GO_KEY = re.compile(r"(\b(?:T|TOr|Count)\(\s*|\bsay\(\s*(?:words,\s*)?)?\"((?:ingame|launcher|pods|common)\.[a-z0-9_.]+)\"")
 
 
 def go_calls():
-    """Every ingame.* key the server's Go code names. A key passed straight to T/Count/say has the names of
+    """Every catalogue key the server and launcher name in Go. A key passed straight to T/Count/say has the names of
     the map after it (to the end of the statement, or the next key); a key held in a variable or a table
     first is trusted to get its placeholders."""
     for path in GO_SOURCES:

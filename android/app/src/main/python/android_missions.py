@@ -76,10 +76,11 @@ def _names():
     try:
         if not path.is_file() or path.stat().st_mtime_ns < source.stat().st_mtime_ns:
             from tools import extract_names
+            from archive.regions import game_text
             config.NAMES_DIR.mkdir(parents=True, exist_ok=True)
             with contextlib.redirect_stdout(None):
                 extract_names.extract_kind("missions", config.MASTERDATA_DIR,
-                                           extract_names.resolve_text_root(config.REVISIONS_DIR, "0"), config.NAMES_DIR)
+                                           game_text(config.REVISIONS_DIR, extract_names), config.NAMES_DIR)
     except (Exception, SystemExit):  # the extractor exits when the game's text is not there: the names kept are used
         pass
     try:
@@ -143,6 +144,9 @@ def view(user_id: int, category: int = 0) -> dict:
     [id, name, target, open now, status, progress] rows."""
     now, saved, names = _now(), progress(user_id), _names()
     counts = {c: {"total": 0, "done": 0, "open": 0, "open_done": 0} for c, _ in CATEGORIES}
+    # Keep the original per-tab counts intact. Reset also affects incomplete
+    # rows with progress, so the review needs more than the completion count.
+    overview = {c: {"reset": 0, "open_reset": 0, "ready": 0, "claimed": 0, "examples": []} for c, _ in CATEGORIES}
     rows = []
     for m in catalog():
         status, value = saved.get(m["id"], (0, 0))
@@ -152,10 +156,18 @@ def view(user_id: int, category: int = 0) -> dict:
         n["done"] += done
         n["open"] += is_open
         n["open_done"] += done and is_open
+        extra = overview[m["category"]]
+        if done or value > 0:
+            extra["reset"] += 1
+            extra["open_reset"] += int(is_open)
+        extra["ready"] += int(status == CLEAR)
+        extra["claimed"] += int(status == RECEIVED)
+        if len(extra["examples"]) < 5:
+            extra["examples"].append([m["id"], names.get(m["id"]) or bunker_text.t("pods.missions.unnamed", id=m["id"])])
         if m["category"] == category:
             rows.append([m["id"], names.get(m["id"]) or bunker_text.t("pods.missions.unnamed", id=m["id"]),
                          m["target"], is_open, status, min(value, m["target"])])
-    return {"counts": counts, "rows": rows}
+    return {"counts": counts, "rows": rows, "overview": overview}
 
 
 # --- Changes ------------------------------------------------------------------------

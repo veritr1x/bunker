@@ -5,6 +5,7 @@
 // executable, starts the loopback server before Unity's first request, and
 // shows a setup screen when game files are missing or the server fails.
 #import <UIKit/UIKit.h>
+#import <WebKit/WebKit.h>
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
@@ -1132,7 +1133,10 @@ static void SetChip(LTChip *chip, NSString *text, UIColor *fill, UIColor *color)
 }
 
 static void SetShortcut(void);
-@interface LTLauncherViewController : UIViewController <UIDocumentPickerDelegate>
+@interface LTLauncherViewController : UIViewController <UIDocumentPickerDelegate, WKNavigationDelegate>
+@property(nonatomic, strong) WKWebView *homeWeb;
+@property(nonatomic) NSInteger homeGeneration;
+@property(nonatomic) BOOL homeRequested, homeLoaded;
 /** The words this screen was built with (TGeneration): another language builds a new screen. */
 @property(nonatomic) NSInteger builtGeneration;
 @property(nonatomic, strong) UILabel *save, *archiveLine, *detail, *sign;
@@ -1181,6 +1185,10 @@ static BOOL UpdatesEnabled(void) {
 static BOOL AutoDeploy(void) {
     NSNumber *on = [NSUserDefaults.standardUserDefaults objectForKey:@"BunkerAutoDeploy"];
     return on ? on.boolValue : YES;
+}
+static NSString *const kNewDesign = @"BunkerNewDesign";
+BOOL LTNewDesignEnabled(void) {
+    return [NSUserDefaults.standardUserDefaults boolForKey:kNewDesign];
 }
 static NSString *SkippedVersion(void) { return [NSUserDefaults.standardUserDefaults stringForKey:@"BunkerSkippedVersion"] ?: @""; }
 static void SetSkippedVersion(NSString *version) { [NSUserDefaults.standardUserDefaults setObject:version forKey:@"BunkerSkippedVersion"]; }
@@ -1442,6 +1450,7 @@ static const CGFloat kInfoSize = 18;
     for (UIButton *b in self.outlined) b.layer.borderColor = [Ink() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
     for (UIView *m in self.infoMarks) m.layer.borderColor = [Ink() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
     [self updateSign];
+    [self syncOverview];
 }
 // NieR flavour: the caption and sign-off stay in English in every language.
 - (void)updateSign {
@@ -1643,6 +1652,7 @@ static const CGFloat kInfoSize = 18;
     // A language chosen in Pod Programs: this screen builds itself again in it, with the quick action and the
     // keyboard menu, once nothing runs (work in flight keeps this controller and its views until it ends).
     if (self.builtGeneration != TGeneration() && !self.spinner.isAnimating && !self.updating && !self.presentedViewController && !gImporting) {
+        [self clearOverview];
         for (UIView *view in self.view.subviews.copy) [view removeFromSuperview];
         [self build];  // ends with -refresh
         [self.view setNeedsLayout];
@@ -1708,6 +1718,127 @@ static const CGFloat kInfoSize = 18;
     self.importLine.attributedText = Tracked(gImporting ? text : @"", Mono(12), Ink(), .7);
     self.detail.hidden = gImporting;
     self.detail.attributedText = Tracked(gImporting ? @"" : text, Mono(12), Ink(), .7);
+    [self refreshOverview:LTNewDesignEnabled() && !unavailable && !self.updating && !self.spinner.isAnimating &&
+        self.updatePanel.hidden && ![state isEqual:@"error"] && ![state isEqual:@"starting"]];
+}
+// The shared page also shows navigation with no save. Imports, updates and all
+// privileged actions still go through the native launcher.
+- (void)clearOverview {
+    self.homeGeneration++;
+    self.homeRequested = self.homeLoaded = NO;
+    self.homeWeb.navigationDelegate = nil;
+    [self.homeWeb removeFromSuperview];
+    self.homeWeb = nil;
+    self.stack.superview.accessibilityElementsHidden = NO;
+}
+- (void)syncOverview {
+    WKWebView *web = self.homeWeb;
+    if (!web || !self.homeLoaded) return;
+    BOOL running = !self.back.hidden;
+    // Objective-C comparisons produce integers. Box BOOLs so JavaScript sees
+    // true and false when choosing the setup action and appearance.
+    BOOL dark = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+    BOOL ready = HasCatalog() && FileSize(MasterPath()) > 0;
+    BOOL canPlay = running ? self.back.enabled : self.check.enabled;
+    NSDictionary *status = @{
+        @"platform": @"iOS", @"dark": @(dark),
+        @"reducedMotion": @(UIAccessibilityIsReduceMotionEnabled()), @"inGame": @(running),
+        @"ready": @(ready), @"canPlay": @(canPlay), @"canEdit": @(self.pods.enabled),
+        @"canArchive": @(self.archive.enabled), @"canChoose": @(self.choose.enabled),
+        @"files": self.files.text ?: @"", @"server": self.server.text ?: @"",
+        @"save": self.save.text ?: @"", @"index": self.archiveLine.text ?: @"", @"notice": self.detail.text ?: @""
+    };
+    NSData *json = [NSJSONSerialization dataWithJSONObject:status options:0 error:nil];
+    if (!json) return;
+    NSString *text = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+    [web evaluateJavaScript:[NSString stringWithFormat:@"window.bunkerStatus(%@)", text] completionHandler:^(id result, NSError *error) {
+        if (self.homeWeb != web || error || ![result boolValue]) return;
+        self.stack.superview.accessibilityElementsHidden = YES;
+        web.hidden = NO;
+    }];
+}
+- (void)refreshOverview:(BOOL)available {
+    if (!available) {
+        if (self.homeRequested) [self clearOverview];
+        return;
+    }
+    if (self.homeRequested) { [self syncOverview]; return; }
+    self.homeRequested = YES;
+    NSInteger generation = ++self.homeGeneration;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(gQueue, ^{
+        NSString *html = TakeString(LunarLauncherHome((char *)gSaves.fileSystemRepresentation,
+            (char *)gServerRoot.fileSystemRepresentation, (char *)ToolsRoot().fileSystemRepresentation));
+        if (!html.length) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) owner = weakSelf;
+            if (!owner || owner.homeGeneration != generation) return;
+            WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+            config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+            WKWebView *web = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
+            owner.homeWeb = web;
+            web.navigationDelegate = owner;
+            web.hidden = YES;
+            web.opaque = NO;
+            web.backgroundColor = Paper();
+            web.translatesAutoresizingMaskIntoConstraints = NO;
+            web.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+            [owner.view addSubview:web];
+            UILayoutGuide *safe = owner.view.safeAreaLayoutGuide;
+            [NSLayoutConstraint activateConstraints:@[
+                [web.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor], [web.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+                [web.topAnchor constraintEqualToAnchor:safe.topAnchor], [web.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor]
+            ]];
+            [web loadHTMLString:html baseURL:nil];
+        });
+    });
+}
+- (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
+    if (web != self.homeWeb) return;
+    self.homeLoaded = YES;
+    [self syncOverview];
+}
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)web {
+    if (web == self.homeWeb) [self clearOverview];
+}
+- (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)action
+    decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
+    NSURL *url = action.request.URL;
+    if (web == self.homeWeb && !self.homeLoaded && [url.absoluteString isEqual:@"about:blank"]) {
+        decide(WKNavigationActionPolicyAllow);
+        return;
+    }
+    decide(WKNavigationActionPolicyCancel);
+    if (web != self.homeWeb || web.hidden || !action.targetFrame.mainFrame || self.presentedViewController ||
+        gToolsOpen || gRestartNeeded || gImporting || self.spinner.isAnimating || LTServerHost() ||
+        ![url.scheme isEqual:@"bunker-home"] || ![url.host isEqual:@"tap"] || url.pathComponents.count != 2) return;
+    NSString *name = url.lastPathComponent;
+    if ([name isEqual:@"deploy"]) {
+        if (!self.back.hidden && self.back.enabled) [self close];
+        else if (!self.check.hidden && self.check.enabled) [self retry];
+    } else if ([name isEqual:@"theme"]) {
+        NSString *mode = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @"light" : @"dark";
+        [NSUserDefaults.standardUserDefaults setObject:mode forKey:@"LunarDisplay"];
+        gWindow.overrideUserInterfaceStyle = DisplayStyle();
+        [self refresh];
+    } else if ([name isEqual:@"options"]) {
+        if (@available(iOS 17.4,*)) [self.more performPrimaryAction];
+        else if (![self.more accessibilityActivate]) [self clearOverview];
+    } else if ([name isEqual:@"files"] && self.choose.enabled) [self chooseOrCancel];
+    else if ([name isEqual:@"server"]) [self chooseServer];
+    else if ([name isEqual:@"archive"] && self.archive.enabled) [self openArchive];
+    else if (self.pods.enabled) {
+        if ([name isEqual:@"programs"]) [self confirmTools];
+        else if ([@[@"users", @"items", @"story", @"patcher", @"missions", @"decks", @"costumes", @"weapons", @"display", @"backups"] containsObject:name])
+            [self confirmToolsAt:[@"/" stringByAppendingString:name]];
+    }
+}
+- (void)chooseServer {
+    __weak typeof(self) weakSelf = self;
+    // Another server serves the game from its next start, as an imported save.
+    LTAskServer(weakSelf, ^{
+        [weakSelf busy:Said(@"launcher.ios.busy.stopping") work:^NSString *{ LunarStop(); return @""; } done:^(NSString *error) { gRestartNeeded = YES; [weakSelf refresh]; }];
+    });
 }
 - (UIMenu *)optionsMenu:(BOOL)running {
     BOOL idle = !gImporting && !gToolsOpen;
@@ -1717,16 +1848,19 @@ static const CGFloat kInfoSize = 18;
         if (!enabled) action.attributes = UIMenuElementAttributesDisabled;
         return action;
     };
+    UIAction *design = item(T(@"launcher.menu.new_design"), @"rectangle.grid.2x2", YES, ^{
+        [NSUserDefaults.standardUserDefaults setBool:!LTNewDesignEnabled() forKey:kNewDesign];
+        [weakSelf refresh];
+    });
+    design.state = LTNewDesignEnabled() ? UIMenuElementStateOn : UIMenuElementStateOff;
+    if (@available(iOS 15.0, *)) design.subtitle = T(@"launcher.menu.new_design_info");
     UIAction *server = gRestartNeeded ? item(T(@"launcher.ios.menu.start"), @"play.circle", NO, ^{}) : running
         ? item(T(@"launcher.menu.stop"), @"stop.circle", idle, ^{ [weakSelf stopServer]; })
         : item(T(@"launcher.ios.menu.start"), @"play.circle", idle && (HasCatalog() || LTServerHost()), ^{ [weakSelf retry]; });
     // The server: this device, or a computer's (LunarRemote.m), which keeps the master data and the save.
     NSString *host = LTServerHost();
     UIAction *where = item(T(@"launcher.menu.server", @"server", host ?: T(@"launcher.server.this_device")), @"desktopcomputer", idle, ^{
-        // Another server serves the game from its next start, as an imported save: nothing serves it from here meanwhile.
-        LTAskServer(weakSelf, ^{
-            [weakSelf busy:Said(@"launcher.ios.busy.stopping") work:^NSString *{ LunarStop(); return @""; } done:^(NSString *error) { gRestartNeeded = YES; [weakSelf refresh]; }];
-        });
+        [weakSelf chooseServer];
     });
     UIAction *master = item(T(@"launcher.menu.import_master"), @"square.and.arrow.down", idle && !gRestartNeeded && !host, ^{ [weakSelf pick:1]; });
     UIAction *restore = item(T(@"launcher.menu.import_save"), @"tray.and.arrow.down", idle && !host, ^{ [weakSelf confirmSaveImport]; });
@@ -1766,6 +1900,7 @@ static const CGFloat kInfoSize = 18;
     UIAction *help = item(T(@"launcher.menu.help"), @"questionmark.circle", YES, ^{ [weakSelf help]; });
     UIAction *about = item(T(@"launcher.menu.about"), @"info.circle", YES, ^{ [weakSelf about]; });
     return [UIMenu menuWithTitle:@"" children:@[
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[design]],
         [UIMenu menuWithTitle:TUpper(T(@"launcher.main.lunar_tear")) image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[server, check, autoDeploy, where]],
         [UIMenu menuWithTitle:TUpper(T(@"launcher.menu.data")) image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[master, backup, restore]],
         [UIMenu menuWithTitle:TUpper(T(@"launcher.menu.support")) image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[log, exportLog, display, updates, checkNow, settings, help, about]],
@@ -1798,6 +1933,7 @@ static const CGFloat kInfoSize = 18;
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    [self refresh];
     if (!gUpdateChecked) { gUpdateChecked = YES; [self removeOldUpdates]; [self checkForUpdate]; }
 }
 /** IPAs built for an update that is now installed (or older) are deleted. */
@@ -1822,10 +1958,11 @@ static const CGFloat kInfoSize = 18;
     SetSkippedVersion(@"");
     [self fetchRelease];
 }
-- (void)updateLaterTapped { gUpdateLater = YES; self.updatePanel.hidden = YES; }
+- (void)updateLaterTapped { gUpdateLater = YES; self.updatePanel.hidden = YES; [self refresh]; }
 - (void)updateSkipTapped {
     if (self.available) SetSkippedVersion(self.available[@"version"]);
     self.updatePanel.hidden = YES;
+    [self refresh];
 }
 - (void)fetchRelease {
     __weak typeof(self) weakSelf = self;
@@ -1877,6 +2014,7 @@ static const CGFloat kInfoSize = 18;
 - (void)showRelease:(NSDictionary *)release {
     self.available = release;
     self.updatePanel.hidden = !self.updating && (gUpdateLater || [release[@"version"] isEqual:SkippedVersion()]);
+    if (!self.updatePanel.hidden) [self clearOverview];
     self.updateLater.hidden = self.updateSkip.hidden = self.updating;
     self.updateWeb.hidden = self.updating || [release[@"offer"] isEqual:@"update"];
     NSString *text = T(@"launcher.main.update_available", @"version", release[@"version"] ?: @"");
@@ -2017,21 +2155,22 @@ static const CGFloat kInfoSize = 18;
         });
     });
 }
-- (void)confirmTools {
+- (void)confirmTools { [self confirmToolsAt:@"/"]; }
+- (void)confirmToolsAt:(NSString *)destination {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:T(@"launcher.ios.tools.confirm_title")
         message:T(@"launcher.ios.tools.confirm_message")
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:T(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:T(@"launcher.main.open_pods_hint") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self openTools]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:T(@"launcher.main.open_pods_hint") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self openToolsAt:destination]; }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
-- (void)openTools {
+- (void)openToolsAt:(NSString *)destination {
     if (LTServerHost()) {
         // The computer's Pod Programs, through the forwarder: nothing here stops, and no Python starts. Its pages
         // take no cookie (desktop_runtime.py --listen), so any token will do.
         __weak typeof(self) weakSelf = self;
         __block __weak UIViewController *tools = nil;
-        UIViewController *browser = LTToolsBrowser(LTServerPage(8090), @"-", ^{ [weakSelf dismissViewControllerAnimated:YES completion:nil]; }, ^(NSString *path) {
+        UIViewController *browser = LTToolsBrowser(LTServerPage(8090), @"-", nil, ^{ [weakSelf dismissViewControllerAnimated:YES completion:nil]; }, ^(NSString *path) {
             if (tools) [weakSelf openArchiveAt:path from:tools];
         });
         tools = browser;
@@ -2070,7 +2209,7 @@ static const CGFloat kInfoSize = 18;
         [self refresh];
         __weak typeof(self) weakSelf = self;
         __block __weak UIViewController *tools = nil;
-        UIViewController *browser = LTToolsBrowser(url, token, ^{ [weakSelf closeTools]; }, ^(NSString *path) {
+        UIViewController *browser = LTToolsBrowser(url, token, destination, ^{ [weakSelf closeTools]; }, ^(NSString *path) {
             // A timeline bar: the Archive opens over Pod Programs, and closing it returns there.
             if (tools) [weakSelf openArchiveAt:path from:tools];
         });
@@ -2528,6 +2667,15 @@ void LTPadBack(void) {
     UIViewController *presented = PadPresented();
     if (presented) {
         if (!LTToolsControllerBack(presented)) [presented accessibilityPerformEscape];
+        return;
+    }
+    LTLauncherViewController *launcher = (LTLauncherViewController *)gWindow.rootViewController;
+    WKWebView *web = launcher.homeWeb;
+    if (web && !web.hidden) {
+        [web evaluateJavaScript:@"window.bunkerBack()" completionHandler:^(id handled, NSError *error) {
+            if (![handled boolValue] && gWindow.rootViewController == launcher && launcher.homeWeb == web &&
+                gGameWindow && !gToolsOpen && !gRestartNeeded && !PadPresented() && Running()) HideLauncher();
+        }];
     } else if (gWindow && gGameWindow && !gToolsOpen && !gRestartNeeded && Running()) HideLauncher();
 }
 void LTPadToggle(void) {

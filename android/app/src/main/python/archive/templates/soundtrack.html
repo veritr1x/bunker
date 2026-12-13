@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_reading.html" import band with context %}
+{% block content %}
+<div class="af-context au-toolbar am-bar">
+  <a class="af-back" data-icon="back" href="/collections/music" aria-label="{{ t('archive.menu.music') }}">{{ t('archive.menu.music') }}</a>
+  <select class="au-jump" aria-label="{{ t('archive.menu.music') }}">
+    <option value="/music"{% if not group %} selected{% endif %}>{{ t("archive.visual.all_tracks") }}</option>
+    {% for g in groups %}
+      <option value="/music?group={{ g.key }}"{% if g.key == group %} selected{% endif %}>{{ g.name }} · {{ g["items"]|length }}</option>
+    {% endfor %}
+  </select>
+  <label class="v-search am-filter" data-icon="search">
+    <input type="search" autocomplete="off" placeholder="{{ t('archive.visual.track_search') }}" aria-label="{{ t('archive.visual.track_search') }}" value="{{ request.query_params.get('q','') }}">
+  </label>
+</div>
+{% if rows %}
+<div class="au-split am-player" data-at="{{ at }}">
+  <section class="au-lead am-deck">
+    <div class="am-cover">
+      {% if images %}<img alt="" data-cover>{% endif %}
+      <div>
+        <div class="v-label" data-section></div>
+        <h1 id="am-title"></h1>
+        <span data-summary></span>
+      </div>
+    </div>
+    {% if sounds %}
+      <div class="am-parts" role="group" aria-label="{{ t('archive.menu.music') }}"></div>
+      <div class="af-sound">
+        <button class="af-transport" type="button" data-icon="play" aria-label="{{ t('archive.music.play') }}"
+            data-play="{{ t('archive.music.play') }}" data-pause="{{ t('archive.music.pause') }}"></button>
+        <label class="af-wave">
+          <canvas width="900" height="96" aria-hidden="true"></canvas>
+          <input type="range" class="af-seek" min="0" max="1" step=".01" value="0" disabled aria-label="{{ t('archive.music.position') }}">
+        </label>
+        <button type="button" class="af-loop" aria-pressed="true">{{ t("archive.music.loop") }}</button>
+        <audio loop preload="metadata"></audio>
+      </div>
+    {% endif %}
+    <div class="am-caption">
+      <output class="af-time"></output>
+      <span class="am-error" role="status" hidden>{{ t("archive.visual.sound_error") }}</span>
+      <button type="button" class="am-open" data-icon="pin" aria-controls="am-uses" aria-expanded="false">{{ t("archive.visual.track_locations") }}</button>
+    </div>
+  </section>
+  <div class="au-body am-panel">
+    <div class="am-select">
+      <h2 class="v-label" id="am-label" data-tracks="{{ t('archive.visual.music_list') }}" data-places="{{ t('archive.visual.music_in') }}"></h2>
+      <nav class="af-step" aria-label="{{ t('archive.visual.music_list') }}">
+        <button type="button" data-step="-1" data-icon="back" aria-label="{{ t('archive.visual.track_prev') }}"></button>
+        <span></span>
+        <button type="button" data-step="1" data-icon="next" aria-label="{{ t('archive.visual.track_next') }}"></button>
+      </nav>
+    </div>
+    <div class="am-queue" id="am-tracks" aria-labelledby="am-label">
+      {% for row in rows %}
+      <button type="button" class="am-track" data-key="{{ row.key }}" data-section="{{ row.section }}"
+        data-title="{{ row.title }}" data-count="{{ row.place_label }}" data-parts="{{ row.part_label }}"
+        {% if images and row.art %} data-cover="{{ img('view',row.art) }}"{% endif %}
+        data-sources='[{% for p in row.parts %}{{ {"key":p.part, "label":p.label,"url":snd(p.path)}|tojson|forceescape }}{{ "," if not loop.last else "" }}{% endfor %}]'
+        data-places="{{ row.places|tojson|forceescape }}">
+        <small>{{ '%02d'|format(loop.index) }}</small>
+        <span><strong>{{ row.title }}</strong><small>{{ row.part_label }}</small></span>
+        {{ band(row.percent) }}
+        <small>{{ row.count }}</small>
+        <i data-icon="forward"></i>
+      </button>
+      {% endfor %}
+    </div>
+    <div class="am-queue" id="am-uses" aria-labelledby="am-label" hidden></div>
+    <p class="note" data-no-results hidden>{{ t("common.visual.empty") }}</p>
+  </div>
+</div>
+{% else %}<p class="note">{{ t("archive.menu.nothing_here") }}</p>{% endif %}
+{% endblock %}
+{% block footer %}{% endblock %}

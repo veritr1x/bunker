@@ -32,10 +32,9 @@ SCREENS = [("full", "pods.display.option.screen_full"), ("safe", "pods.display.o
 # Unity's texture-mipmap-skip-level, on the game's command line (DisplayPatch.unityArguments): each
 # step halves the width and height of every texture with mipmaps; menus have none.
 TEXTURES = [("full", "pods.display.option.textures_full"), ("half", "pods.display.option.textures_half"), ("quarter", "pods.display.option.textures_quarter")]
-# Above 30 fps (render_pace.c): draw 30 a second after 2 s without a touch outside battles,
-# and slow down when the device reports it is hot.
-IDLE = [("on", "pods.display.option.idle_on"), ("off", "pods.display.option.keep_rate")]
-HEAT = [("on", "pods.display.option.heat_on"), ("off", "pods.display.option.keep_rate")]
+# Keep the chosen rate unless the player opts into idle or heat pacing (render_pace.c).
+IDLE = [("off", "pods.display.option.keep_rate"), ("on", "pods.display.option.idle_on")]
+HEAT = [("off", "pods.display.option.keep_rate"), ("on", "pods.display.option.heat_on")]
 # The game's effects (render_effects.c): each costs GPU time every frame, more at high resolutions.
 EFFECT = [("on", "pods.display.option.effect_on"), ("off", "pods.display.option.effect_off")]
 EFFECTS = ("shadows", "reflections", "bloom")
@@ -48,7 +47,7 @@ UPSCALE_IOS = [("metalfx", "pods.display.option.upscale_metalfx")]
 # (LunarWindow.m, LunarUpscale.m), which ios_runtime offers.
 WINDOW = [("stretch", "pods.display.option.window_stretch")]
 WINDOW_IOS = [("fit", "pods.display.option.window_fit")]
-DEFAULTS = {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "on", "heat": "on",
+DEFAULTS = {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "off", "heat": "off",
             "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"}
 # As defined here, before ios_runtime or a Windows or Linux player changes them: android_platforms.py's tables.
 ANDROID = {"fps": FPS, "resolution": RESOLUTIONS, "screen": SCREENS, "textures": TEXTURES, "idle": IDLE, "heat": HEAT,
@@ -144,7 +143,7 @@ def parse_settings(lines):
     return settings
 
 
-def write_settings(fps, resolution, screen, path=None, textures="full", idle="on", heat="on", shadows="on", reflections="on", bloom="on",
+def write_settings(fps, resolution, screen, path=None, textures="full", idle="off", heat="off", shadows="on", reflections="on", bloom="on",
                    upscale="off", window="stretch", scene=None):
     if (fps not in dict(FPS) or resolution not in dict(RESOLUTIONS) or screen not in dict(SCREENS) or textures not in dict(TEXTURES)
             or idle not in dict(IDLE) or heat not in dict(HEAT) or any(v not in dict(EFFECT) for v in (shadows, reflections, bloom)) or upscale not in dict(UPSCALE) or window not in dict(WINDOW)):
@@ -181,8 +180,8 @@ def view(request: Request, message: str = "", error: str = ""):
 
 
 @router.post("/display")
-def save(fps: str = Form(...), resolution: str = Form(...), screen: str = Form("full"), textures: str = Form("full"), idle: str = Form("on"),
-         heat: str = Form("on"), shadows: str = Form("on"), reflections: str = Form("on"), bloom: str = Form("on"),
+def save(fps: str = Form(...), resolution: str = Form(...), screen: str = Form("full"), textures: str = Form("full"), idle: str = Form("off"),
+         heat: str = Form("off"), shadows: str = Form("on"), reflections: str = Form("on"), bloom: str = Form("on"),
          upscale: str = Form("off"), window: str = Form("stretch"), scene: SceneForm = None):
     try:
         write_settings(fps, resolution, screen, textures=textures, idle=idle, heat=heat, shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window, scene=scene)
