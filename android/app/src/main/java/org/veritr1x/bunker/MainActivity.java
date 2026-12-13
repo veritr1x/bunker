@@ -26,6 +26,7 @@ public final class MainActivity extends ControllerActivity {
     private static final int ASSETS=10, MASTER=11, BACKUP=12, SAVE=13, ARCHIVE=14, LINK=15, LOGS=16;
     // Set while the player turns on All files access for "use in place".
     private boolean awaitingAccess;
+    private boolean pickingFile;
     private Look look;
     private LauncherHome home;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -129,11 +130,11 @@ public final class MainActivity extends ControllerActivity {
         launchWhenReady=state!=null?state.getBoolean("launch"):!manage;
         ScrollView scroll=classicPage();
         FrameLayout pages=new FrameLayout(this);
-        pages.setBackgroundColor(look.paper);
+        pages.setBackground(look.paper());
         pages.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         pages.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
-        setContentView(pages);
         home=new LauncherHome(this,pages,scroll,look,this::openFromHome);
+        setContentView(pages);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         refresh();
@@ -272,7 +273,10 @@ public final class MainActivity extends ControllerActivity {
         if(Texts.generation(this)!=shownGeneration){recreate();return;}
         foreground=true;last="";
         Updater.listener=this::renderUpdate;renderUpdate();Updater.check(this,r->renderUpdate());
-        if(awaitingAccess){awaitingAccess=false;if(FilesStore.canUseInPlace())chooseFolder(LINK);}bound=bindService(new Intent(this,ServerService.class),connection,BIND_AUTO_CREATE);handler.post(tick);}
+        if(awaitingAccess){awaitingAccess=false;if(FilesStore.canUseInPlace())chooseFolder(LINK);}
+        bound=bindService(new Intent(this,ServerService.class),connection,BIND_AUTO_CREATE);
+        tick.run(); // Choose the page before the first frame, including on return.
+    }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
         if(Updater.INSTALL_RESULT.equals(intent.getAction())){
@@ -334,16 +338,20 @@ public final class MainActivity extends ControllerActivity {
         refreshHome(ready);
     }
     private void refreshHome(boolean ready) {
-        if (home == null) return;
-        boolean show = newDesign(this) && foreground && !remote && !busy && !tools && (!ready || !launchWhenReady)
+        if (home == null || !foreground) return;
+        // Exporting a backup leaves the current snapshot valid. Show its progress
+        // in place, without starting a new database read during the export.
+        boolean exporting = "exporting_saves".equals(serverState) && home.visible();
+        boolean show = newDesign(this) && !remote && (!busy || exporting) && !tools && (!ready || !launchWhenReady)
             && !"needs_attention".equals(serverState) && updatePanel.getVisibility() != View.VISIBLE;
-        home.refresh(show, ready, running && getIntent().getBooleanExtra("fromGame",false), fromSecond(),
+        home.refresh(show, ready, busy, running && getIntent().getBooleanExtra("fromGame",false), fromSecond(),
             assetButton.isEnabled(),play.isEnabled(),pods.isEnabled(),archive.isEnabled(),
             files.getText(),status.getText(),save.getText(),archiveLine.getText(),detail.getText());
     }
 
     private void openFromHome(String action) {
-        if (!foreground || remote || busy || tools || !home.visible()) return;
+        if (!foreground || remote || tools || !home.visible()) return;
+        if (busy && !"options".equals(action)) return; // Options still offers Cancel.
         switch (action) {
             case "deploy":
                 if (play.isEnabled()) {
@@ -374,8 +382,14 @@ public final class MainActivity extends ControllerActivity {
     @android.annotation.SuppressLint("GestureBackNavigation") // API 33+ uses the dispatcher registered above.
     @Override public void onBackPressed() { back(); }
     @Override protected void onStop() {
-        if (home != null) home.clear();
+        if (home != null && !pickingFile) home.clear();
         super.onStop();
+    }
+
+    // Cancelling the system picker should return to the same page and scroll position.
+    private void openPicker(Intent intent, int code) {
+        pickingFile = true;
+        startActivityForResult(intent, code);
     }
 
     private void chooseAssets(){
@@ -385,7 +399,7 @@ public final class MainActivity extends ControllerActivity {
                 else if(which==1)useInPlace();
                 else if(which==3)chooseLink();
                 // The resource dump's .7z can be chosen directly; only revision 0 is unpacked.
-                else{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,ARCHIVE);}
+                else{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);openPicker(i,ARCHIVE);}
             }).show();
     }
     /** Downloads the game files from a pasted link. The last link is offered again, so a stopped download continues. */
@@ -420,7 +434,7 @@ public final class MainActivity extends ControllerActivity {
             }).show();
     }
     private void chooseFolder(int code){
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,code);
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);openPicker(i,code);
     }
     /** Uses an extracted folder where it is, saving 21 GB. Needs All files access, which only Settings can grant. */
     private void useInPlace(){
@@ -568,15 +582,15 @@ public final class MainActivity extends ControllerActivity {
             case 13: Updater.enabled(this,!Updater.enabled(this));if(Updater.enabled(this))Updater.recheck(this,r->renderUpdate());break;
             case 14: Updater.recheck(this,r->renderUpdate());Toast.makeText(this,Texts.t(this,"launcher.menu.checking_updates"),Toast.LENGTH_SHORT).show();break;
             case 1: autoAttempted=true;launchWhenReady=false;run(ServerService.STOP,null);break;
-            case 2: {Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,MASTER);break;}
-            case 3: {Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"lunar-tear-saves-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip");startActivityForResult(i,BACKUP);break;}
+            case 2: {Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);openPicker(i,MASTER);break;}
+            case 3: {Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"lunar-tear-saves-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip");openPicker(i,BACKUP);break;}
             case 4: showLog();break;
             case 5: startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;
             case 6: help();break;
             case 7: about();break;
             case 9: confirmSaveImport();break;
             case 10: query(3);break;
-            case 11: {Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"lunar-tear-log-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip");startActivityForResult(i,LOGS);break;}
+            case 11: {Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"lunar-tear-log-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip");openPicker(i,LOGS);break;}
             case 17: chooseServer();break;
             case 8: autoAttempted=true;launchWhenReady=false;startActivity(screen(ToolsActivity.class));break;
         }
@@ -592,7 +606,7 @@ public final class MainActivity extends ControllerActivity {
         dialog().setTitle(Texts.t(this,"launcher.save_import.title"))
             .setMessage(Texts.t(this,"launcher.save_import.message"))
             .setNegativeButton(Texts.t(this,"common.cancel"),null)
-            .setPositiveButton(Texts.t(this,"launcher.save_import.choose"),(dialog,which)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,SAVE);})
+            .setPositiveButton(Texts.t(this,"launcher.save_import.choose"),(dialog,which)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);openPicker(i,SAVE);})
             .show();
     }
     private void run(String action,Uri uri){
@@ -694,7 +708,7 @@ public final class MainActivity extends ControllerActivity {
     private void renderUpdate(){
         Updater.Release r=Updater.current;
         if(!Updater.shown(this,r)){updatePanel.setVisibility(View.GONE);return;}
-        if(home!=null)home.clear();
+        if(home!=null)home.showClassic();
         updatePanel.setVisibility(View.VISIBLE);
         boolean running=Updater.updating(),canUpdate=r.offer==Updater.Offer.UPDATE;
         String text=Texts.t(this,"launcher.main.update_available","version",r.version);
@@ -773,9 +787,12 @@ public final class MainActivity extends ControllerActivity {
         },"export-logs").start();
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
+        pickingFile=false;
         super.onActivityResult(code,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
         if(code==LOGS){exportLogs(uri);return;}
+        // Imports can replace the save or the artwork behind the overview.
+        if(code!=BACKUP&&home!=null)home.clear();
         if(code==ASSETS||code==MASTER||code==LINK){try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}}
         if(code==ASSETS)run(ServerService.ASSETS,uri);else if(code==MASTER)run(ServerService.MASTER,uri);else if(code==BACKUP)run(ServerService.BACKUP,uri);else if(code==SAVE)run(ServerService.SAVE,uri);else if(code==ARCHIVE)run(ServerService.ARCHIVE,uri);else if(code==LINK)run(ServerService.LINK,uri);
     }

@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.net.Uri;
 import android.view.View;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -41,11 +42,13 @@ final class LauncherHome {
     private String status, sent;
     private long revision;
     private static final String BASE = "https://bunker.invalid/";
+    private final Runnable loadTimeout = this::fallback;
 
     LauncherHome(MainActivity activity, FrameLayout frame, View nativePage, Look look, Consumer<String> dispatch) {
         this.host = activity;
         this.frame = frame;
         this.nativePage = nativePage;
+        nativePage.setVisibility(View.GONE);
         this.dispatch = dispatch;
         this.look = look;
     }
@@ -69,11 +72,12 @@ final class LauncherHome {
         });
     }
 
+    // Discarding a snapshot on stop or reload must not reveal the classic page.
     void clear() {
+        frame.removeCallbacks(loadTimeout);
         generation++;
         requested = pending = loaded = eligible = false;
         sent = status = null;
-        nativePage.setVisibility(View.VISIBLE);
         WebView old = web;
         web = null;
         if (old != null) {
@@ -82,11 +86,21 @@ final class LauncherHome {
         }
     }
 
-    void refresh(boolean show, boolean ready, boolean inGame, boolean second, boolean choose,
+    void showClassic() {
+        if (eligible || requested) clear();
+        nativePage.setVisibility(View.VISIBLE);
+    }
+
+    private void fallback() {
+        showClassic();
+        requested = true; // Wait for a new save or a fresh visit before retrying.
+    }
+
+    void refresh(boolean show, boolean ready, boolean busy, boolean inGame, boolean second, boolean choose,
                  boolean canPlay, boolean canEdit, boolean canArchive,
                  CharSequence files, CharSequence server, CharSequence save, CharSequence index, CharSequence notice) {
         if (!show) {
-            if (eligible) clear();
+            showClassic();
             return;
         }
         File dir = FilesStore.data(host);
@@ -94,12 +108,12 @@ final class LauncherHome {
         eligible = true;
         try {
             status = new JSONObject().put("platform",Texts.t(host,"pods.platform.android")).put("dark",look.dark)
-                .put("ready",ready).put("canClose",second).put("inGame",inGame)
+                .put("ready",ready).put("busy",busy).put("canClose",second).put("inGame",inGame)
                 .put("canChoose",choose).put("canPlay",canPlay).put("canEdit",canEdit).put("canArchive",canArchive)
                 .put("files",files.toString()).put("server",server.toString()).put("save",save.toString())
                 .put("index",index.toString()).put("notice",notice.toString())
                 .put("reducedMotion",!ValueAnimator.areAnimatorsEnabled()).toString();
-        } catch (JSONException invalid) { clear(); return; }
+        } catch (JSONException invalid) { showClassic(); return; }
         if (loaded && lastReady == ready) { sync(); return; }
         if (loaded) { String next = status; clear(); status = next; eligible = true; }
         lastReady = ready;
@@ -111,6 +125,9 @@ final class LauncherHome {
         requested = pending = true;
         revision = stamp;
         int request = ++generation;
+        nativePage.setVisibility(View.GONE);
+        // Bound the wait for both the local snapshot and the WebView's first status.
+        frame.postDelayed(loadTimeout, 10_000);
         final String data = dir.getAbsolutePath();
         final String assets = FilesStore.root(host).getAbsolutePath();
         final String tools = ToolsRuntime.directory(host).getAbsolutePath();
@@ -120,10 +137,12 @@ final class LauncherHome {
                 host.runOnUiThread(() -> {
                     if (request != generation) return;
                     pending = false;
-                    if (html != null && !html.isEmpty() && eligible && !host.isFinishing() && !host.isDestroyed()) mount(html);
+                    if (!eligible || host.isFinishing() || host.isDestroyed()) return;
+                    if (html == null || html.isEmpty()) fallback();
+                    else mount(html);
                 });
             } catch (RuntimeException | LinkageError unavailable) {
-                host.runOnUiThread(() -> { if (request == generation) pending = false; });
+                host.runOnUiThread(() -> { if (request == generation) fallback(); });
                 android.util.Log.w("LunarTear","Launcher overview unavailable", unavailable);
             }
         }, "bunker-home").start();
@@ -134,9 +153,17 @@ final class LauncherHome {
         WebView current = web;
         sent = status;
         web.evaluateJavascript("window.bunkerStatus("+status+")", applied -> {
-            if (web != current || !eligible || !"true".equals(applied)) return;
-            nativePage.setVisibility(View.GONE);
-            current.setVisibility(View.VISIBLE);
+            if (web != current || !eligible) return;
+            if (!"true".equals(applied)) { fallback(); return; }
+            if (visible()) return;
+            // JavaScript can finish before the first frame with the selected theme is drawn.
+            current.postVisualStateCallback(generation, new WebView.VisualStateCallback() {
+                @Override public void onComplete(long request) {
+                    if (web != current || request != generation) return;
+                    frame.removeCallbacks(loadTimeout);
+                    current.setVisibility(View.VISIBLE);
+                }
+            });
         });
     }
 
@@ -167,16 +194,18 @@ final class LauncherHome {
                 @Override public void onPageFinished(WebView view, String url) {
                     if (view == web && BASE.equals(url)) { loaded = true; sync(); }
                 }
+                @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (view == web && request.isForMainFrame()) fallback();
+                }
                 @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                    if (view == web) { clear(); requested = true; }
+                    if (view == web) fallback();
                     return true;
                 }
             });
             frame.addView(web,new FrameLayout.LayoutParams(-1,-1));
             web.loadDataWithBaseURL(BASE,html,"text/html","UTF-8",null);
         } catch (RuntimeException | LinkageError unavailable) {
-            clear();
-            requested = true;
+            fallback();
             android.util.Log.w("LunarTear","Keeping native launcher",unavailable);
         }
     }
