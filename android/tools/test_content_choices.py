@@ -46,6 +46,46 @@ class Tables(unittest.TestCase):
 
 
 class Choices(Tables):
+    def test_jp_stock_uses_the_summon_home_and_keeps_exchanges_aligned(self):
+        rows = [
+            (32, 23, 134, "main_quest_vh_mom_banner_916"),
+            (27, 1, 34, "limited_34"), (35, 1, 36, "limited_36"),
+            (38, 1, 38, "limited_38"), (56, 1, 44, "limited_44"),
+            (59, 1, 47, "limited_47"), (62, 1, 40, "limited_40"),
+            (20, 1, 31, "limited_31"), (152, 1, 91, "limited_91"),
+            (428, 1, 530001, "step_up_530001"), (52, 1, 45, "limited_45"), (6, 1, 8, "limited_08"),
+        ]
+        table = [dict(MomBannerId=i, DestinationDomainType=domain, DestinationDomainId=gacha,
+                      BannerAssetName=asset) for i, domain, gacha, asset in rows]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(table[:2]))
+        self.assertEqual(ap._regional_banners(CONFIG), CONFIG)
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(table))
+        with mock.patch.object(ap, "folder", return_value=self.dir):
+            (self.dir / "config.json").write_text(json.dumps(CONFIG))
+            cfg = ap.get_config()
+            self.assertEqual(cfg, ap.get_config())
+            self.assertEqual(cfg, json.loads((self.dir / "config.json").read_text()))
+            custom = dict(CONFIG, GACHA_PREM_1="27, 38")
+            (self.dir / "config.json").write_text(json.dumps(custom))
+            self.assertEqual(ap.get_config(), custom)
+        keys = [i for i, _, _ in content.members(cfg, "summons")]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertTrue({i for i, domain, _, _ in rows if domain == 1} <= set(keys))
+        self.assertFalse({32, 91042, 477} & set(keys))
+        self.assertEqual(content.paired_shops(cfg, "summons", "SHOPS_GACHA", [428]), [8070])
+        chosen = content.normal({"summons": {"mode": "choose", "ids": [27, 428]}}, cfg)
+        self.assertTrue({27, 428} <= lists(content.arguments(chosen, cfg))["--banners"])
+        self.assertEqual(content.server_choice(chosen, cfg)["summons"]["open"], [34, 530001])
+        extra = {"id": 414, "asset": "limited_414", "medal": 8092}
+        (self.save / content.LIST_FILE).write_text(json.dumps({"homes": [34, 530001], "summons": [extra]}))
+        self.assertIn(content.SUMMON_KEY + 414, content.keys(cfg, "summons"))
+
+    def test_stock_is_unchanged_before_the_tables_are_ready_and_on_global(self):
+        self.assertEqual(ap._regional_banners(CONFIG), CONFIG)
+        global_home = dict(MomBannerId=32, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps([global_home]))
+        self.assertEqual(ap._regional_banners(CONFIG), CONFIG)
+
     def test_first_deploy_hint_tracks_the_saved_catalogue(self):
         path = self.save / content.LIST_FILE
         self.assertFalse(content.has_summon_list())

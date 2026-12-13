@@ -192,9 +192,17 @@ class PlatformSettings(unittest.TestCase):
         self.assertNotIn('name="fsr_quality"', page)  # no upscaler on Linux yet
         self.assertIn('name="shadows"', page)
         self.assertNotIn('name="bloom"', page)
-        key = __import__("bunker_text").t("pods.controller.column.key")  # a key for each button on Windows and Linux
-        self.assertIn(key, self.c.get("/controller?platform=linux").text)
-        self.assertNotIn(key, self.c.get("/controller?platform=android").text)
+        # The separate keyboard guide can include the word "Key" anywhere.
+        # Only desktop players get a keyboard column in the controller table.
+        key = __import__("bunker_text").t("pods.controller.column.key")
+        for design in ("new", "classic"):
+            self.c.cookies.set("lunar_design", design)
+            for platform in ("windows", "linux", "android", "ios"):
+                with self.subTest(design=design, platform=platform):
+                    html = self.c.get("/controller?platform=" + platform).text
+                    desktop = platform in ("windows", "linux")
+                    self.assertEqual(f"<th>{key}</th>" in html, desktop)
+                    self.assertEqual(f'data-label="{key}"' in html, desktop)
 
     def test_desktop_supersampling_is_optional_and_mobile_uses_resolution(self):
         base = {"fps": "60", "resolution": "1080"}

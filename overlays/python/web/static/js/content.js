@@ -67,12 +67,21 @@
     }
     const poster=(item,cls="")=>{
       const wrap=box("co-art "+cls);
+      // Some restored summons have artwork in only one regional dump.
+      // Keep the date and Archive ID legible without borrowing another banner.
+      const reference=()=>{
+        const id=item?.ref?.match(/\/(?:summon|event)\/(\d+)/)?.[1];
+        const stamp=box("co-reference",icon("diamond"));
+        if(item?.start)stamp.append(make("b","",date(item.start)));
+        if(id)stamp.append(make("small","","#"+id));
+        wrap.append(stamp);
+      };
       if (item?.art){
         const img=image(banner(item.art),"",cls.includes("co-feature"));
         if(cls==="tile")img.fetchPriority="low";
+        img.addEventListener("error",()=>{img.remove();reference()},{once:true});
         wrap.append(img);
-      }
-      else wrap.append(icon("diamond"));
+      }else reference();
       return wrap;
     };
     const month=(ms)=>date(ms-(C.original?C.start-C.launch:0),false);
@@ -189,10 +198,12 @@
     const yearOf=r=>r.start?String(new Date(r.start).getUTCFullYear()):"?";
     const release=r=>r.start?new Date(r.start).toLocaleDateString(undefined,{month:"short",year:"numeric",timeZone:"UTC"}):"";
     const seriesOf=r=>{
-      // Use recurring title prefixes as written in the catalogue. A paid
-      // edition and its ordinary counterpart belong to the same series.
-      const title=r.name.replace(/^Paid(?:-| )Only:?\s+/i,"").replace(/\s+·\s+.*$/,"");
-      const prefix=title.match(/^(?:New Year(?:'s)?|NieR:\s*[\w]+|[\p{L}\p{N}\[\]'’-]+)/u)?.[0];
+      // Keep paid variants with the regular run. Japanese titles often
+      // join the series and character with の instead of a space.
+      const title=r.name.normalize("NFKC").trim().replace(/\s+·\s+.*$/,"")
+        .replace(/^ガチャの欠片\s*\(/,"").replace(/^(?:Paid[- ]Only:?\s+|有償限定[:\s]*)/i,"")
+        .replace(/(?:ステップアップ|ピックアップ)?ガチャ.*$/,"");
+      const prefix=title.match(/^(?:New Year|NieR:\s*\w+|\p{Script=Han}{2,}(?=[のノ])|[\p{L}\p{N}\[\]'’-]+)/u)?.[0];
       return prefix&&!/^(?:the|a|japanese|summons?|vol|paid|\d+)$/i.test(prefix)?prefix:"";
     };
     function ordered(order,hasItem){

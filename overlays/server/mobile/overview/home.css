@@ -47,7 +47,9 @@ button:focus-visible {outline:2px solid var(--gold); outline-offset:-2px}
 @media (hover:hover) {
   button:enabled:hover {background-color:var(--wash)}
   button:enabled:hover:after {translate:.18em 0}
-  button:enabled:hover img {transform:scale(1.035)}
+  button:not([data-go=decks]):enabled:hover img {transform:scale(1.035)}
+  /* The deck artwork fills the last row. Keep it within the scrollport while highlighting it. */
+  button[data-go=decks]:enabled:hover img {filter:brightness(1.1)}
   button[data-go=deploy]:enabled:hover {background-color:var(--deploy-hover)}
 }
 button:after {transition:translate .16s}
@@ -196,6 +198,7 @@ nav button:after,.progress button:after,.collection button:after {margin-left:au
 .ring svg {position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); stroke-width:3.6; stroke:var(--line)}
 #daily {stroke:var(--green)}
 .ring:after {content:""; position:absolute; inset:-4%; border:1px dashed var(--line); border-radius:50%}
+button[data-go=decks] img {transition:filter .18s ease-out}
 .deck-art {width:clamp(54px,7vw,114px); height:100%; object-fit:contain; object-position:center; flex:none}
 .guest .hero .identity b {font-size:clamp(14px,2.1vw,32px);line-height:1.16;white-space:normal;overflow-wrap:anywhere}
 .guest .balances b {opacity:.62}

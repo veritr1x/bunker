@@ -14,6 +14,7 @@
   <title>{% block title %}{{ t("archive.menu.archive") }}{% endblock %}</title>
   <link rel="stylesheet" href="{{ pod_css }}">
   <link rel="stylesheet" href="{{ asset('archive.css') }}">
+  <script defer src="/static/js/navigation.js?v={{ visual_version|default('') }}"></script>
   {% if visual|default(false) %}
   <link rel="stylesheet" href="/static/css/visual.css?v={{ visual_version }}">
   <script defer blocking="render" src="/static/js/visual.js?v={{ visual_version }}"></script>
@@ -25,8 +26,7 @@
   <script defer blocking="render" src="{{ asset('reading.js') }}"></script>
   <link rel="stylesheet" href="{{ asset('catalogue.css') }}">
   <script defer blocking="render" src="{{ asset('catalogue.js') }}"></script>
-  <link rel="stylesheet" href="{{ asset('gallery.css') }}">
-  <script defer blocking="render" src="{{ asset('gallery.js') }}"></script>
+
   {% if view in ("search","groups","setup") %}
   <link rel="stylesheet" href="{{ asset('discovery.css') }}">
   <script defer blocking="render" src="{{ asset('discovery.js') }}"></script>
@@ -43,6 +43,11 @@
   <link rel="stylesheet" href="{{ asset('cinema.css') }}">
   <script defer blocking="render" src="{{ asset('cinema.js') }}"></script>
   {% endif %}
+  {% endif %}
+  {% set preview_art = images|default(false) and view|default("") in ("character","costume","companion","record","records","image") %}
+  {% if preview_art or view|default("") == "photo" %}
+  <link rel="stylesheet" href="{{ asset('gallery.css') }}">
+  <script defer blocking="render" src="{{ asset('gallery.js') }}"></script>
   {% endif %}
 </head>
 <body>
@@ -116,6 +121,26 @@
     </nav>
     {% endif %}
   </main>
+  {% if preview_art %}
+  <dialog id="art-preview" aria-labelledby="art-name" aria-modal="true">
+    <div class="ag-toolbar">
+      <strong id="art-name">{{ t("archive.visual.full") }}</strong>
+      <div class="ag-controls">
+        <button type="button" data-shrink aria-label="{{ t('archive.visual.zoom_out') }}">−</button>
+        <button type="button" data-reset aria-label="{{ t('archive.visual.zoom_reset') }}">100%</button>
+        <button type="button" data-grow aria-label="{{ t('archive.visual.zoom_in') }}">+</button>
+        <button type="button" data-dismiss title="{{ t('common.close') }}" aria-label="{{ t('common.close') }}" autofocus>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>{{ t("common.close") }}</span>
+        </button>
+      </div>
+    </div>
+    <div class="ag-stage" tabindex="0">
+      <img alt="" draggable="false">
+      <span role="status" data-error="{{ t('archive.visual.no_art') }}">{{ t("common.loading") }}</span>
+    </div>
+  </dialog>
+  {% endif %}
   {% block footer %}<footer><span class="sign-line">Operator link // Standing by</span></footer>{% endblock %}
 </body>
 </html>

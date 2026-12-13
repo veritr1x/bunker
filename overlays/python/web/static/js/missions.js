@@ -144,7 +144,7 @@
     function showCatalog(){
       const groups=ids.map(scope).sort((a,b)=>b.total-a.total),total=sum(groups.map(s=>s.total));
       const rows=box("ms-groups"),detail=box("ms-detail");
-      const back=button("p-icon",w.mission,hideCatalog,"back");
+      const back=button("p-icon ms-back",w.mission,hideCatalog,"back");
       const chart=ring(total,total,w.catalog);
       let last=0,active=state().category;
       const slices=groups.map((s,i)=>{

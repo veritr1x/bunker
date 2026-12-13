@@ -1,4 +1,4 @@
-.md-work {font:400 14px/1.46 var(--sans)}
+.md-work {font:400 var(--fs-ui)/1.46 var(--sans)}
 .md-work *,.md-chooser * {min-width:0}
 .md-work .p-context {gap:14px}
 .md-work .p-context .p-tabs {gap:clamp(14px,1.7vw,31px)}
@@ -7,7 +7,7 @@
 .md-work #mods-form,.md-work .md-presets,.md-fields {margin:0;padding:0}
 .md-panels {grid-template-columns:minmax(0,1.57fr) minmax(320px,1fr)}
 .md-aside {padding-left:calc(var(--p-gap)/2);margin-left:calc(-.5*var(--p-gap));border-left:1px solid var(--line)}
-.md-note {display:block;font:400 13px/1.42 var(--sans);color:var(--muted);overflow-wrap:anywhere}
+.md-note {display:block;font:400 var(--fs-small)/1.42 var(--sans);color:var(--muted);overflow-wrap:anywhere}
 .md-enabled,.md-preset,.md-field,.md-fields .choice,.md-key,.md-character,.md-portrait,.md-plain,.md-review {display:flex;align-items:center;gap:12px}
 .md-enabled {gap:18px;min-height:89px;padding:8px 12px}
 .md-stat {display:grid;gap:10px;flex:1}
@@ -27,13 +27,13 @@
 .md-fields .choice .v-img {width:33px;height:33px;object-fit:contain;flex:none}
 .md-fields .choice .v-icon {width:23px;height:23px;color:var(--brass);margin-inline:5px}
 .md-preview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(92px,100%),1fr));gap:7px;margin:18px 0 12px}
-:root[data-design] .md-preview button.md-stage {display:flex;flex-direction:column;gap:7px;align-items:center;justify-content:center;background:var(--soft);border:1px solid var(--line);min-height:113px;color:var(--ink);padding:13px 4px;position:relative;text-transform:none;font:600 13px/1.25 var(--sans);letter-spacing:0;white-space:normal;transition:background .2s,border-color .2s}
+:root[data-design] .md-preview button.md-stage {display:flex;flex-direction:column;gap:7px;align-items:center;justify-content:center;background:var(--soft);border:1px solid var(--line);min-height:113px;color:var(--ink);padding:13px 4px;position:relative;text-transform:none;font:600 var(--fs-small)/1.25 var(--sans);letter-spacing:0;white-space:normal;transition:background .2s,border-color .2s}
 .md-preview button.md-stage .v-icon {width:30px;height:30px;color:var(--brass);transition:opacity .2s,transform .2s}
-.md-preview button.md-stage .md-note {color:var(--good);font:500 12px var(--mono)}
+.md-preview button.md-stage .md-note {color:var(--good);font:500 var(--fs-label) var(--mono)}
 .md-preview button.md-stage.is-skipped .md-note {color:var(--danger)}
 .md-preview button.md-stage.is-skipped .v-icon {opacity:.45;transform:scale(.9)}
 :root[data-design] .md-preview button.md-stage:disabled {opacity:1}
-.md-count {position:absolute;top:7px;left:calc(50% + 9px);min-width:21px;text-align:center;color:var(--sheet);background:var(--brass);border:1px solid var(--ink);font:600 12px var(--mono);padding:2px 5px}
+.md-count {position:absolute;top:7px;left:calc(50% + 9px);min-width:21px;text-align:center;color:var(--sheet);background:var(--brass);border:1px solid var(--ink);font:600 var(--fs-label) var(--mono);padding:2px 5px}
 .md-work .bonus {background:var(--soft);line-height:1.5;border:0;align-items:center;padding:var(--p-pad)}
 .md-work .bonus b {font:600 27px var(--serif);color:var(--brass)}
 .md-scale {margin-bottom:12px}
@@ -44,9 +44,12 @@
 .md-review .md-diff .p-metric {gap:22px}
 .md-diff .p-metric>* {max-width:63%}
 .md-key {padding:13px 6px;justify-content:flex-end;border-bottom:1px solid var(--line)}
-.md-key>.md-note {margin-right:auto;font-size:14px}
+.md-key>.md-note {margin-right:auto;font-size:var(--fs-ui)}
 .md-fields .md-keys {margin-bottom:14px}
-.md-fields .md-key kbd {min-width:49px;padding:5px 8px;border:1px solid var(--rule);font:600 13px var(--mono);text-align:center}
+.md-fields .md-key kbd {min-width:49px;padding:5px 8px;border:1px solid var(--rule);font:600 var(--fs-small) var(--mono);text-align:center}
+.md-camera-keys .md-key {display:grid;grid-template-columns:6ch minmax(0,1fr) 8ch 5ch;gap:clamp(6px,1vw,16px);font:600 var(--fs-ui) var(--mono)}
+.md-camera-keys .md-key strong {color:var(--brass);letter-spacing:.04em}
+.md-fields .md-camera-keys kbd {min-width:0;padding-inline:2px;white-space:nowrap}
 .md-fields .md-control {margin-top:10px;white-space:normal}
 .md-portrait {background:linear-gradient(115deg,var(--soft),transparent);padding:10px 14px;border:1px solid var(--line);min-height:107px;margin:12px 0}
 .md-profile {flex:1;display:grid;gap:6px}
@@ -55,9 +58,9 @@
 .md-portrait .md-figure {width:30%;height:135px;flex:none;object-fit:contain;transition:transform .28s}
 .md-cast .md-role .md-note {margin-inline-start:auto;text-align:right}
 .md-work .story-reset {display:flex;flex-wrap:wrap;margin:16px 0 0;gap:6px 10px;align-items:center}
-:root[data-design] .md-work .story-reset button {white-space:normal;min-height:44px;margin:0;font-size:14px}
+:root[data-design] .md-work .story-reset button {white-space:normal;min-height:44px;margin:0;font-size:var(--fs-ui)}
 :root[data-design] .md-work .story-reset button[formaction] {background:transparent;border:1px solid var(--line);color:var(--ink);text-transform:none;letter-spacing:0;padding:9px 12px}
-.md-work .md-fields button.story-pick {white-space:normal;flex:none;color:var(--ink);border:1px solid var(--rule);padding:7px 32px 7px 10px;display:flex;align-items:center;gap:8px;text-transform:none;font:500 14px/1.4 var(--sans);min-height:45px}
+.md-work .md-fields button.story-pick {white-space:normal;flex:none;color:var(--ink);border:1px solid var(--rule);padding:7px 32px 7px 10px;display:flex;align-items:center;gap:8px;text-transform:none;font:500 var(--fs-ui)/1.4 var(--sans);min-height:45px}
 .md-work .story-pick::after {right:14px;font-size:19px}
 .md-looks {margin-top:12px;display:grid;grid-template-columns:minmax(210px,.9fr) minmax(0,2fr);gap:var(--p-gap)}
 .md-selection,.md-targets {display:flex;flex-direction:column;gap:11px}

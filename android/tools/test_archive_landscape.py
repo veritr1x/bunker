@@ -4,6 +4,11 @@ around the hole. The layout itself is checked on a device."""
 import unittest
 from pathlib import Path
 
+if __package__:
+    from .web_test_browser import isolated_page
+else:
+    from web_test_browser import isolated_page
+
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = ROOT / "android/app/src/main/python/archive"
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker"
@@ -32,7 +37,6 @@ class Page(unittest.TestCase):
     def test_close_across_window_sizes(self):
         try:
             from jinja2 import Environment, FileSystemLoader
-            from playwright.sync_api import Error, sync_playwright
         except ImportError:
             self.skipTest("needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
         template = Environment(loader=FileSystemLoader(ARCHIVE / "templates")).get_template("base.html")
@@ -40,40 +44,32 @@ class Page(unittest.TestCase):
                                pod_css="/automata.css", sections=[("home", "Home", "/")])
         styles = {"/archive.css": (ARCHIVE / "static/archive.css").read_text(encoding="utf-8"),
                   "/automata.css": (ROOT / "overlays/python/web/static/css/automata.css").read_text(encoding="utf-8")}
-        with sync_playwright() as playwright:
-            try:
-                browser = playwright.chromium.launch()
-            except Error:
-                try:
-                    browser = playwright.chromium.launch(channel="chrome")
-                except Error:
-                    self.skipTest("no Chromium installation")
-            for host, bridge in (("desktop", "window.chrome = {webview: {}}"),
-                                 ("android", "window.BunkerShell = {cutout: () => 'null'}"), ("ios", "")):
-                page = browser.new_page()
-                page.add_init_script(bridge)
-                def respond(route):
-                    path = route.request.url.removeprefix("http://archive.test")
-                    if path in styles:
-                        route.fulfill(content_type="text/css", body=styles[path])
-                    else:
-                        route.fulfill(content_type="text/html", body=html)
-                page.route("http://archive.test/**", respond)
-                page.goto("http://archive.test/")
-                close = page.locator('nav a[href="/bunker/close"]')
-                for width, height in ((440, 700), (559, 320), (560, 320), (820, 599), (820, 600), (1440, 850)):
-                    with self.subTest(host=host, viewport=(width, height)):
-                        page.set_viewport_size({"width": width, "height": height})
-                        sidebar = width >= 560 and width > height and height <= 599
-                        expected = host == "desktop" or (host == "android" and sidebar)
-                        self.assertEqual(close.is_visible(), expected)
-                        if expected:
-                            close.click(trial=True)
-                if host == "desktop":
-                    close.click()
-                    page.wait_for_url("**/bunker/close")
-                page.close()
-            browser.close()
+        for host, bridge in (("desktop", "window.chrome = {webview: {}}"),
+                             ("android", "window.BunkerShell = {cutout: () => 'null'}"), ("ios", "")):
+            page = isolated_page(self)
+            page.add_init_script(bridge)
+            def respond(route):
+                path = route.request.url.removeprefix("http://archive.test")
+                if path.startswith("/static/js/navigation.js"):
+                    route.fulfill(path=str(ROOT / "overlays/python/web/static/js/navigation.js"))
+                elif path in styles:
+                    route.fulfill(content_type="text/css", body=styles[path])
+                else:
+                    route.fulfill(content_type="text/html", body=html)
+            page.route("http://archive.test/**", respond)
+            page.goto("http://archive.test/")
+            close = page.locator('nav a[href="/bunker/close"]')
+            for width, height in ((440, 700), (559, 320), (560, 320), (820, 599), (820, 600), (1440, 850)):
+                with self.subTest(host=host, viewport=(width, height)):
+                    page.set_viewport_size({"width": width, "height": height})
+                    sidebar = width >= 560 and width > height and height <= 599
+                    expected = host == "desktop" or (host == "android" and sidebar)
+                    self.assertEqual(close.is_visible(), expected)
+                    if expected:
+                        close.click(trial=True)
+            if host == "desktop":
+                close.click()
+                page.wait_for_url("**/bunker/close")
 
     def test_bottom_bars_start_beside_the_tab_column(self):
         # The music player and the pager are fixed to the bottom; from the left edge, the 148px tab column

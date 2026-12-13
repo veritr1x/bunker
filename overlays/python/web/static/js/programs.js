@@ -105,6 +105,7 @@
       const title = clean(b), text = make("span","v-deck-copy");
       text.append(make("small","",t.battle[i][0]),make("strong","",title),make("span","",t.battle[i][1]));
       b.replaceChildren(make("i","v-dial"),image(art("costume",artIds[i],"view"),"v-deck-art",true),text);
+      window.BunkerView.scene?.(b,"costume",artIds[i]);
       b.setAttribute("aria-pressed",String(b.classList.contains("on")));
     });
     modes.addEventListener("click",()=>buttons.forEach(b=>b.setAttribute("aria-pressed",String(b.classList.contains("on")))));
@@ -113,8 +114,13 @@
     if (against) against.parentElement.previousElementSibling.classList.add("v-label","arena-only");
     // The detail renderer passes the same scored team that it shows. Each
     // portrait and piece links to its own entry, including every boss phase.
-    window.BunkerView.renderDeckFilters=grid=>{
-      const choices=$$(".fc",grid).map(button=>{
+    window.BunkerView.renderDeckFilters=(grid,costumes)=>{
+      const choices=$$(".fc",grid).map((button,i)=>{
+        const portrait=$(".por",button),element=costumes?.[i]?.element;
+        if(portrait){
+          window.BunkerView.scene?.(portrait,"costume",button.dataset.id,"thumb");
+          if(element)portrait.append(make("small","rk-color",$("#cards").deckUI?.elementName(element)||element));
+        }
         const item=make("div","v-filter-costume");
         item.setAttribute("role","listitem");button.removeAttribute("role");
         button.replaceWith(item);item.append(button);
@@ -206,7 +212,8 @@
         const r = {id:form.dataset.id, form, group:group.dataset.group, groupName:name,
           name:clean($(".grant-name",form)), actor:costume?clean($(".grant-id",form)):"",
           rarity:clean($(".rarity-badge",form)), check:$("input[data-amount]",form),
-          search:(form.dataset.name+" "+form.dataset.id).toLocaleLowerCase()};
+          series:form.dataset.series||"",
+          search:[form.dataset.name,form.dataset.id,form.dataset.series].filter(Boolean).join(" ").toLocaleLowerCase()};
         rows.push(r);byID.set(r.id,r);
       }
     }
@@ -222,6 +229,22 @@
     }
     tabs.setAttribute("role","group");tabs.setAttribute("aria-label",t.ownership);
     const groupCtrl = select(filters,t.allGroups);
+    if(costume){
+      // Grant groups and series overlap. Match series exactly, including names
+      // such as Guardian and False Guardian, without touching batch rules.
+      const series=new Map();
+      for(const row of rows)if(row.series)series.set(row.series,(series.get(row.series)||0)+1);
+      if(series.size){
+        const general=make("optgroup"),families=make("optgroup");
+        general.label=window.BunkerView.w.groupTitle;
+        families.label=t.series+" · "+count(series.size);
+        general.append(...Array.from(groupCtrl.options).slice(1));
+        for(const [name,n] of [...series].sort(([a],[b])=>a.localeCompare(b))){
+          families.append(new Option(name+" · "+count(n),"series:"+name));
+        }
+        groupCtrl.append(general,families);
+      }
+    }
     const actorNames = [...new Set(rows.map(r=>r.actor).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     const actorCtrl = select([["",t.characters],...actorNames.map(n=>[n,n])],t.characters);
     const rarityCtrl = select([["",t.rarities],...[...new Set(rows.map(r=>r.rarity))].sort((a,b)=>b.length-a.length).map(n=>[n,n])],t.rarities);
@@ -300,7 +323,7 @@
     // Preserve descriptive labels and input values when a phone rotates.
     const fullPrompt = input.placeholder, allGroups = groupCtrl.options[0].text;
     const compactPrompts = () => {
-      const label = groupCtrl.clientWidth < 130 ? t.all : allGroups;
+      const label = groupCtrl.clientWidth && groupCtrl.clientWidth < 130 ? t.all : allGroups;
       if (groupCtrl.options[0].text !== label) groupCtrl.options[0].text = label;
       input.placeholder = input.clientWidth < 95 ? t.search : fullPrompt;
       input.title = fullPrompt;
@@ -362,7 +385,9 @@
     }
     function filter() {
       const q=input.value.trim().toLocaleLowerCase();
-      const matches=rows.filter(r=>(!collection||collection.rows.includes(r))&&(!groupCtrl.value||r.group===groupCtrl.value)
+      const group=groupCtrl.value, series=group.startsWith("series:") ? group.slice(7) : "";
+      groupCtrl.title=group ? groupCtrl.selectedOptions[0].text : allGroups;
+      const matches=rows.filter(r=>(!collection||collection.rows.includes(r))&&(!group||(series?r.series===series:r.group===group))
         &&(!actorCtrl.value||r.actor===actorCtrl.value)&&(!rarityCtrl.value||r.rarity===rarityCtrl.value)&&(!q||r.search.includes(q)));
       const n=matches.filter(owned).length;
       for(const k of ["all","owned","missing"]) {

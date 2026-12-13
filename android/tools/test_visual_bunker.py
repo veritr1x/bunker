@@ -10,13 +10,15 @@ import unittest
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 import bunker_ui  # noqa: E402
-from archive.regions import art_variants, language_root  # noqa: E402
+from archive.regions import art_variants, event_bundles, language_root  # noqa: E402
 from archive.schedule import LAUNCH, Stored, with_additional_summons  # noqa: E402
 
 
 class VisualDesign(unittest.TestCase):
-    def test_classic_by_default_and_explicit_desktop_preference_wins(self):
+    def test_visual_by_default_and_explicit_desktop_preference_wins(self):
         request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()), cookies={})
+        self.assertTrue(bunker_ui.enabled(request))
+        request.cookies["lunar_design"] = "classic"
         self.assertFalse(bunker_ui.enabled(request))
         request.cookies["lunar_design"] = "new"
         self.assertTrue(bunker_ui.enabled(request))
@@ -36,9 +38,27 @@ class VisualDesign(unittest.TestCase):
         self.assertEqual(bunker_ui.entry("important", dict(CageMemoryId=17)), "/records?tab=archives&q=17")
         self.assertEqual(bunker_ui.entry("debris", dict(ThoughtAssetId=123)), "/records?tab=debris&q=123")
 
+    def test_costume_series_are_unique_and_use_stable_ids(self):
+        groups = bunker_ui._SERIES
+        ids = [ident for members in groups.values() for ident in members]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len(ids), len(bunker_ui._SERIES_BY_ID))
+        self.assertEqual(bunker_ui._SERIES_BY_ID[31019], "Abyssal")
+        self.assertEqual(bunker_ui._SERIES_BY_ID[21000], "Dissenting")
+        for label in ("Guardian", "False Guardian"):
+            for ident in groups[label]:
+                self.assertEqual(bunker_ui._SERIES_BY_ID[ident], label)
+
     def test_gem_path_is_the_currency_icon(self):
         self.assertEqual(list(bunker_ui.pictures("symbol", "gem", False, ("ja",))), ["gem/gem/gem_standard"])
         self.assertEqual(list(bunker_ui.pictures("symbol", "../gem", True, ("en",))), [])
+
+    def test_record_uses_its_original_poster_if_the_rerun_art_is_missing(self):
+        for rerun, original in ((518, 503), (525, 507), (529, 508), (533, 513)):
+            choices = list(art_variants(*event_bundles(rerun)))
+            base = "ui/quest/ja/banner/event_banner_{}.assetbundle"
+            self.assertLess(choices.index(base.format(rerun)), choices.index(base.format(original)))
+        self.assertEqual(len(event_bundles(575)), 2)
 
     def test_language_selected_from_the_installed_resources(self):
         with TemporaryDirectory() as d:

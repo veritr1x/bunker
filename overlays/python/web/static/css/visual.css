@@ -21,13 +21,13 @@
   --accent:var(--ink); --panel:var(--surface); --panel-inverse-bg:var(--ink); --panel-inverse-fg:var(--paper);
   --success:var(--good); --border-thin:1px solid var(--line); --border-thick:1px solid var(--rule);
   --gutter:clamp(16px,3.85vw,70px); --edge-l:max(var(--gutter),env(safe-area-inset-left),var(--hole-left,0px));
-  --edge-r:max(var(--gutter),env(safe-area-inset-right),var(--hole-right,0px)); --width:1600px;
+  --edge-r:max(var(--gutter),env(safe-area-inset-right),var(--hole-right,0px)); --width:2250px;
   --weave:linear-gradient(90deg,var(--grid) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px);
   --head:62px; --gap:clamp(14px,1.65vw,28px); --thumb:48px;
   --sans:"Source Code Pro","Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans CJK JP","Noto Sans JP","Noto Sans",monospace;
   --mono:var(--sans); --serif:var(--sans);
   --fs-small:13px; --fs-body:15px; --fs-label:12px; --fs-lead:17px; --fs-display:22px;
-  --fs-input:16px; background:var(--paper); color:var(--ink); color-scheme:light;
+  --fs-input:16px; --fs-fine:11px; --fs-ui:14px; background:var(--paper); color:var(--ink); color-scheme:light;
   scrollbar-color:var(--rule) transparent; scroll-padding-top:calc(var(--head) + 12px);
 }
 :root[data-design="visual"][data-theme="dark"] {
@@ -237,6 +237,61 @@
 :root[data-design] :is(.seg,.tab-bar)>:last-child {border-right:0}
 :root[data-design] :is(.seg,.tab-bar)>:is(.on,.active,[aria-selected=true]) {background:var(--tint);border-bottom-color:var(--ink);font-weight:650}
 :root[data-design] :is(.seg,.tab-bar)>:is(button,a,.tab-btn):hover {background:var(--soft);color:var(--ink)}
+/* Match the desktop launcher’s 2250px frame, header and type scale.
+   Short windows retain the smaller controls for touch and landscape. */
+@media (min-width:1051px) and (min-height:561px) {
+  :root[data-design="visual"] {
+    --gutter:clamp(16px,5vw,110px);--head:clamp(58px,10.5vh,115px);
+    --fs-body:clamp(15px,min(1.25vw,2.45vh),24px);
+    --fs-fine:clamp(11px,calc(var(--fs-body)*.69),16px);
+    --fs-small:clamp(13px,calc(var(--fs-body)*.84),20px);
+    --fs-ui:clamp(14px,calc(var(--fs-body)*.9),21px);
+    --fs-label:clamp(12px,calc(var(--fs-body)*.78),18px);
+    --fs-input:max(16px,var(--fs-small));--fs-lead:calc(var(--fs-body)*1.14);
+    --fs-display:calc(var(--fs-body)*1.36);
+    --gap:clamp(13px,3vh,40px);
+    --control:clamp(44px,calc(var(--fs-body)*2.64),64px);
+  }
+  /* Use remaining height only on the two landing pages. Editors and
+     short landscape pages stay in normal document flow. */
+  :root[data-design][data-page="home"] body {
+    display:flex;flex-direction:column;
+    padding-bottom:calc(clamp(12px,1.5vh,24px) + env(safe-area-inset-bottom))
+  }
+  :root[data-design][data-page="home"] body>main {flex:1 0 auto;display:flex;flex-direction:column;padding-block-start:var(--gap)}
+  :root[data-design][data-page="home"] body>footer {margin-top:clamp(10px,1.6vh,22px)}
+  .v-head-inner {gap:1.15em}
+  .v-tools {gap:.44em}
+  :root[data-design] .v-head .v-action {
+    min-width:var(--control);min-height:var(--control);font:600 .98em/1.3 var(--sans);
+    padding-inline:.43em;gap:.65em;letter-spacing:0
+  }
+  :root[data-design] .v-head .v-return {margin-left:-.45em}
+  .v-head .v-icon {width:1.28em;height:1.28em}
+  .v-head .v-heading {font-size:1.11em}
+  .v-head .v-heading::before {margin-right:1.1em}
+  .v-head .v-menu::after {height:1.33em;margin-inline:.25em -.6em}
+  .v-head-inner::after {height:.32em;bottom:-.16em;background:linear-gradient(to right,currentColor .32em,transparent .32em,transparent calc(100% - .32em),currentColor calc(100% - .32em))}
+  :root[data-design] #bunker-live:not([hidden]) {font-size:var(--fs-label)}
+  :root[data-design] #bunker-live .live-state {white-space:nowrap}
+  :root[data-design] .v-head nav.primary {width:clamp(310px,24vw,468px)}
+  :root.v-ready body nav.primary>a {font-size:var(--fs-small);min-height:var(--control);padding:.6em .8em}
+  :root[data-design] main>h1,:root[data-design] main .bracket-header,.v-label {font-size:var(--fs-label);gap:.78em}
+  :root[data-design] main>h1::before,:root[data-design] main .bracket-header::before,.v-label::before {width:.58em;height:.58em}
+  :root[data-design] main>p[data-side]:first-of-type {font-size:var(--fs-small)}
+  :root[data-design] body>footer {font-size:clamp(11px,calc(var(--fs-body)*.73),16px);margin-top:var(--gap)}
+}
+/* Account for the actual space between the page name and window controls. */
+@media (min-width:1061px) {
+  :root[data-design] #bunker-live:not([hidden]) {flex:1;container:live / inline-size}
+  @container live (max-width:39em) {
+    :root[data-design] #bunker-live .live-state {display:none}
+  }
+  @container live (max-width:29em) {
+    :root[data-design] #bunker-live .live-effect {display:none}
+    :root[data-design] #bunker-live .live-compact {display:inline}
+  }
+}
 @media (max-width:1000px) {
   :root[data-design] {--head:54px;--fs-body:14px;--fs-display:20px}
   :root[data-design] .v-action {font-size:13px;gap:6px;padding:7px}

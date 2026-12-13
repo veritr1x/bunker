@@ -26,14 +26,18 @@ TABS = {"/": "home", "/patcher": "patcher", "/users": "users", "/backups": "back
         "/costumes": "costumes", "/weapons": "weapons", "/upgrades": "upgrades", "/memoirs": "memoirs", "/story": "story",
         "/missions": "missions"}
 
+if __package__:
+    from .web_test_browser import isolated_page
+else:
+    from web_test_browser import isolated_page
+
 try:
     from jinja2 import DictLoader, Environment, FileSystemLoader, ChoiceLoader
-    from playwright.sync_api import Error as PlaywrightError, sync_playwright
 except ImportError:  # pragma: no cover - the browser tests are optional
-    sync_playwright = None
+    Environment = None
 
 
-@unittest.skipIf(sync_playwright is None, "needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
+@unittest.skipIf(Environment is None, "needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
 class TabStrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -44,28 +48,11 @@ class TabStrip(unittest.TestCase):
             DictLoader({"plain.html": '{% extends "base.html" %}{% block content %}<h1 id="page">{{ active }}</h1>{% endblock %}'}),
             FileSystemLoader(str(TEMPLATES))]))
         bunker_text.install(cls.env)
-        cls.playwright = sync_playwright().start()
-        cls.browser = None
-        for options in ({}, {"channel": "chrome"}):
-            try:
-                cls.browser = cls.playwright.chromium.launch(headless=True, **options)
-                break
-            except PlaywrightError:
-                continue
-        if cls.browser is None:
-            cls.playwright.stop()
-            raise unittest.SkipTest("no browser: python -m playwright install chromium")
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close()
-        cls.playwright.stop()
 
     def page(self, width=390, height=844, held=()):
         """A phone-sized page; requests for paths in held wait in self.held until the test answers them."""
         self.held = {}
-        page = self.browser.new_page(viewport={"width": width, "height": height})
-        self.addCleanup(page.close)
+        page = isolated_page(self, viewport={"width": width, "height": height})
 
         def answer(route):
             path = urlparse(route.request.url).path

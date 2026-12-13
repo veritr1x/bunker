@@ -20,6 +20,18 @@
   min-height:clamp(360px,calc(100svh - var(--head) - clamp(215px,17vw,285px)),760px);
   padding:calc(var(--controls) + 60px) var(--inset) calc(var(--controls) + 52px); animation:v-focus .32s ease-out;
 }
+@media(min-width:1051px) and (min-height:561px) {
+  :root[data-view="home"] .ex-stage {flex:1 0 auto;display:grid}
+  :root[data-view="home"] .ex-pages {display:grid}
+  :root[data-view="home"] .ex-scene {min-height:clamp(315px,28vw,460px)}
+  :root[data-view="home"] .ex-strip {margin-top:clamp(12px,1.9vh,26px)}
+  :root[data-view="home"] .ex-stage :is(.ex-shortcuts,.ex-skip) :is(a,button) {
+    font-size:var(--fs-small);min-height:var(--control);min-width:var(--control)
+  }
+  :root[data-view="home"] .ex-shortcuts details.info {padding:0;display:grid;place-items:center;width:var(--control);height:var(--control)}
+  :root[data-view="home"] .ex-stage .search-box {top:calc(var(--controls) + var(--control) + 10px)}
+  :root[data-view="home"] :is(.ex-skip span,.ex-no,.ex-label small) {font-size:var(--fs-label)}
+}
 .ex-scene::before,.ex-band::before {content:"";position:absolute;inset:0;z-index:-1;
   background:linear-gradient(90deg,rgba(13,19,21,.86),rgba(12,19,23,.57) 38%,rgba(9,10,11,.03) 83%),
     linear-gradient(0deg,rgba(10,16,19,.46),transparent 43%); pointer-events:none}

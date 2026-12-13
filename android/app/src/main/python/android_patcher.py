@@ -101,15 +101,59 @@ def folder():
     return path
 
 
+def _regional_banners(stock):
+    """The bundled presets use Global home IDs. The same ID can open a JP quest."""
+    import android_content as content
+
+    if not getattr(config, "MASTERDATA_DIR", None):
+        return stock
+    summons = {r["BannerAssetName"]: r["MomBannerId"] for r in content._table("MomBanner")
+               if r.get("DestinationDomainType") == content.GACHA_DOMAIN and r.get("BannerAssetName")
+               and isinstance(r.get("MomBannerId"), int)}
+    # Abstract Captain is home 27 in JP and home 32 in Global. Use the game's
+    # actual home records, independent of the launcher's display language.
+    if summons.get("limited_34") != 27:
+        return stock
+    # Global slots whose home IDs differ in the JP 3.7.1 master. Resolve by
+    # asset, never by the text on the banner or its position in the list.
+    assets = {
+        4: "limited_45", 12: "limited_44", 32: "limited_34", 35: "limited_38",
+        39: "limited_08", 49: "limited_40", 56: "limited_36", 57: "limited_31",
+        427: "step_up_530001", 477: "limited_414", 91005: "limited_47",
+        91028: "limited_91", 91042: "limited_9024",
+    }
+    # Two Global homes have no JP equivalent. A partial table must not
+    # permanently reduce the stored presets while extraction is in progress.
+    if any(name not in summons for home, name in assets.items() if home not in (477, 91042)):
+        return stock
+    cfg = stock.copy()
+    for n in range(1, 6):
+        key, shops = f"GACHA_PREM_{n}", f"SHOPS_GACHA_{n}"
+        homes, paired = content.ids(stock, key), content.ids(stock, shops)
+        if len(homes) != len(paired):
+            return stock
+        # Without a JP home, the server can still supply the summon (e.g.
+        # limited_414). Keep each remaining exchange paired with its banner.
+        slots = [(summons[assets[h]] if h in assets else h, shop)
+                 for h, shop in zip(homes, paired) if h not in assets or assets[h] in summons]
+        cfg[key] = ", ".join(str(home) for home, _ in slots)
+        cfg[shops] = ", ".join(str(shop) for _, shop in slots)
+    return cfg
+
+
 def get_config():
+    import patcher
     path = folder() / "config.json"
     cfg = runtime.read_json(path)
-    if not isinstance(cfg, dict):
-        # Missing or damaged: start again from the bundled configuration.
-        import patcher
-        cfg = json.loads((Path(patcher.__file__).parent / "config.json").read_text())
-        runtime.write_json(path, cfg, indent=2)
-    return cfg
+    stock = json.loads((Path(patcher.__file__).parent / "config.json").read_text())
+    # Keep hand-edited configurations intact. Upgrade the untouched default
+    # once so the launcher, both pickers and the patcher read the same IDs.
+    if isinstance(cfg, dict) and cfg != stock:
+        return cfg
+    regional = _regional_banners(stock)
+    if regional != cfg:
+        runtime.write_json(path, regional, indent=2)
+    return regional
 
 
 def expand(cfg, key, seen=()):
@@ -321,12 +365,8 @@ def new_day():
 
 def new_design(request: Request) -> bool:
     """Use the launcher's local preference, independent of content and saves."""
-    # A desktop player can keep its editor running while the menu changes.
-    # The phone WebViews set their preference alongside lunar_theme on open.
-    preference = getattr(request.app.state, "new_design", None)
-    if preference is not None:
-        return preference() is True
-    return request.cookies.get("lunar_design") == "new"
+    from bunker_ui import enabled
+    return enabled(request)
 
 
 @router.get("/patcher")
@@ -378,7 +418,7 @@ def view(request: Request, message: str = "", error: str = ""):
         "summons_pending": not schedule and not content.has_summon_list(),
         "choices": choices, "choices_known": known, "catalogue": catalogue, "families": [f for f, _, _ in content.FAMILIES],
         "presets": [(key, preset_label(key)) for key, _ in PRESETS], "splits": [(key, preset_label(key)) for key, _ in SPLITS],
-        "configuration": json.dumps(get_config(), indent=2), "history": [p.name for p in master_history()], "message": message, "error": error,
+        "configuration": json.dumps(cfg, indent=2), "history": [p.name for p in master_history()], "message": message, "error": error,
         "calendar": schedule, "start": start, "loop_weeks": calendar.LOOP_WEEKS, "new_design": visual})
 
 

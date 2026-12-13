@@ -80,7 +80,7 @@
     });
     document.addEventListener("keydown", e => {
       if (e.altKey || e.ctrlKey || e.metaKey || $(".v-open")) return;
-      if (e.key === "Escape" && !searchPanel.hidden) { find(false); return; }
+      if (e.key === "Escape" && !searchPanel.hidden) { e.preventDefault(); find(false); return; }
       if (e.target.closest("input,textarea,select,details")) return;
       if (e.key === "/") { e.preventDefault(); find(true); }
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {

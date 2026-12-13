@@ -1,9 +1,11 @@
 /* The original PNG remains local. Zoom uses the actual fitted image bounds. */
 (() => {
   "use strict";
-  const frame = document.querySelector(".ag-stage");
+  const inline = document.querySelector("main .ag-stage");
+  const preview = !inline && document.getElementById("art-preview");
+  const get = s => (preview || document).querySelector(s);
+  const frame = inline || get(".ag-stage");
   if (!frame) return;
-  const get = s => document.querySelector(s);
   const picture = frame.querySelector("img"), controls = get(".ag-controls");
   const reset=get("[data-reset]"), minus=get("[data-shrink]"), plus=get("[data-grow]");
   const save = get("#save"), full=get(".ag-full"), pointers = new Map();
@@ -81,24 +83,78 @@
   plus.addEventListener("click",()=>zoom(scale*1.5));
   reset.addEventListener("click",()=>zoom(1));
   picture.addEventListener("load",draw);
-  new ResizeObserver(draw).observe(frame);
+  if (window.ResizeObserver) new ResizeObserver(draw).observe(frame);
+  else window.addEventListener("resize",draw);
   draw();
-  const holder=frame.parentNode, modal=document.createElement("dialog");
-  modal.className="ag-modal";
-  document.body.append(modal);
-  full.setAttribute("role","button");full.setAttribute("aria-expanded","false");
-  full.addEventListener("click",e=>{
-    if (!modal.showModal || e.ctrlKey || e.metaKey) return;
-    e.preventDefault();
-    if (modal.open) {modal.close();return;}
-    modal.append(frame,controls);modal.showModal();
-    full.setAttribute("aria-expanded","true");frame.focus();
-  });
-  modal.addEventListener("close",()=>{
-    holder.prepend(frame);holder.querySelector(".ag-meta").append(controls);
-    full.setAttribute("aria-expanded","false");full.focus({preventScroll:true});
-  });
+  // Plain PNG links used to replace the entire WebView, including its Back button.
+  // Share the gallery's pan, pinch, wheel and key handling without leaving the entry.
+  if (preview) {
+    const name=get("#art-name"), fallback=name.textContent, status=get("[role=status]"), loading=status.textContent;
+    let source;
+    function close() {
+      if (preview.close) preview.close();
+      else { preview.removeAttribute("open"); closed(); }
+    }
+    function closed() {
+      if (preview.hasAttribute("open")) return;
+      picture.removeAttribute("src");
+      pointers.clear(); gesture=swipe=tap=null;
+      if (source?.isConnected) source.focus({preventScroll:true});
+      source=null;
+      if (history.state?.artPreview) history.back();
+    }
+    get("[data-dismiss]").onclick=close;
+    preview.addEventListener("close",closed);
+    preview.addEventListener("click",e=>{if(e.target===preview)close()});
+    addEventListener("popstate",()=>{
+      if (preview.hasAttribute("open") && !history.state?.artPreview) close();
+    });
+    picture.addEventListener("load",()=>{status.hidden=true;picture.hidden=false});
+    picture.addEventListener("error",()=>{
+      if (!preview.hasAttribute("open")) return;
+      status.textContent=status.dataset.error;status.hidden=false;
+    });
+    document.addEventListener("click",e=>{
+      const link=e.target.closest("a[href]:not([download])");
+      if (!link || e.defaultPrevented || e.button!==0 || link.origin!==location.origin ||
+          !link.pathname.startsWith("/media/image/full/")) return;
+      e.preventDefault();
+      if (preview.hasAttribute("open")) return;
+      source=link;
+      const label=link.querySelector("img")?.alt || link.getAttribute("aria-label") || link.title || fallback;
+      name.textContent=picture.alt=label;
+      status.textContent=loading;status.hidden=false;picture.hidden=false;
+      x=y=0;scale=1;
+      picture.src=link.href;
+      if (preview.showModal) preview.showModal();
+      else preview.setAttribute("open","");
+      get("[data-dismiss]").focus({preventScroll:true});
+      draw();
+      // Native Back on phones should dismiss the picture first, just like Escape.
+      try { history.pushState({...history.state,artPreview:true},""); } catch (_) {}
+    });
+  } else {
+    expandGallery();
+  }
+  function expandGallery() {
+    const holder=frame.parentNode, modal=document.createElement("dialog");
+    modal.className="ag-modal";
+    document.body.append(modal);
+    full.setAttribute("role","button");full.setAttribute("aria-expanded","false");
+    full.addEventListener("click",e=>{
+      e.preventDefault();
+      if (!modal.showModal) { zoom(scale===1?2:1); return; }
+      if (modal.open) {modal.close();return;}
+      modal.append(frame,controls);modal.showModal();
+      full.setAttribute("aria-expanded","true");frame.focus();
+    });
+    modal.addEventListener("close",()=>{
+      holder.prepend(frame);holder.querySelector(".ag-meta").append(controls);
+      full.setAttribute("aria-expanded","false");full.focus({preventScroll:true});
+    });
+  }
   document.addEventListener("keydown",e=>{
+    if (preview && !preview.hasAttribute("open")) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || document.querySelector(".v-open")) return;
     if (e.key==="+" || e.key==="=") zoom(scale*1.5);
     else if (e.key==="-") zoom(scale/1.5);
@@ -111,7 +167,7 @@
     } else return;
     e.preventDefault();
   });
-  save.addEventListener("click",async e=>{
+  save?.addEventListener("click",async e=>{
     if (!window.bunkerFiles) return;
     e.preventDefault();
     if (save.getAttribute("aria-busy")==="true") return;

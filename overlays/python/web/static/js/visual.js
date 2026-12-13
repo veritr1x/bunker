@@ -22,6 +22,7 @@
     prev: "m15 5-7 7 7 7",
     forward: "m9 5 7 7-7 7",
     close: "M5 5l14 14M5 19 19 5",
+    split: "M3 4h18v16H3zM11 4v16M3 9h8M3 15h8",
     grid: "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z",
     small: "M3 3h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 17h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z",
     archive: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",

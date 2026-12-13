@@ -2,11 +2,11 @@
 
 ## Switching designs
 
-The original design is the default on a fresh install and on upgrade. In the
-original launcher's **⋮** menu, enable **Use new design**. In the new header
-open **Options** (the sliders on a phone) and clear **Use new design** to go
-back. The setting applies to the launcher and both web views. It is local
-to this installation. It leaves the player, save, theme, Auto deploy and
+Bunker 2.0 opens the new overview by default, including before sign-in.
+Open **Options** (the sliders on a phone) and clear **Use new design** for
+the original layout. To switch back, use **⋮ → Use new design** in the
+original launcher. An explicit selection survives updates. The setting
+applies to the launcher and both web views on this installation. It leaves the player, save, theme, Auto deploy and
 calendar untouched.
 
 The overview works before sign-in. With no files installed, the primary
@@ -24,6 +24,12 @@ In landscape and on desktop, these actions stay together on the left.
 Use **System** for game files, Lunar Tear, backups, Archive and the motion
 control. Reduced motion and hidden views pause animation. **Options** keeps
 the host's import, export, connection and other commands.
+
+Use **Esc** to dismiss the current menu, dialog or artwork, then step back
+through a program or the Archive. At the in-game overview, **Esc** resumes
+play. On the startup screen it leaves the launcher open. Full artwork has
+its own Close button. Use the zoom controls, pinch or scroll to zoom and
+drag to pan. The 100% button fits the whole image again.
 
 ## What opens where
 
@@ -55,10 +61,12 @@ the host's import, export, connection and other commands.
   On a fresh installation the server catalogues additional summons on the
   first Deploy. Reopen Content for the complete region-specific choices.
 - **Deck Builder** covers Attack, Defense and Subjugation. Choose owned or
-  maxed equipment, set filters and inspect the ranked decks. Archive links
-  stay separate from selection and grant controls.
+  maxed equipment and adjust filters. Cards show positions, costumes,
+  strategy, force and the estimated result. Pin a team and compare another
+  team against it. Archive links stay separate from grant controls.
 - **Costumes** reads all collection bonus groups from the installed master.
-  A collection, actor or ownership filter narrows the same catalogue.
+  Select a series in **All groups** and combine it with a character,
+  ownership, rarity or search filter to narrow the catalogue.
   The book button opens a matching Archive entry where one exists.
 - **Archive** groups Story, Characters, Records, Movies, Gallery, Music and
   Schedule. Use All groups, section tabs and filters to navigate. Counts
@@ -80,7 +88,7 @@ Both desktop hosts and iOS also package that tree.
 The launcher HTML, CSS and JavaScript are embedded in the Go module. No separate
 frontend build or hosted web service is needed.
 
-1. Store a local boolean that defaults to false. Offer it in the original
+1. Store a local boolean that defaults to true. Offer it in the original
    options menu and reopen that menu on the overview's `options` action.
    When disabled, discard pending loads, remove the overview and skip
    rendering. For both Pod Programs and Archive, phone WebViews set `lunar_design` to
@@ -129,7 +137,7 @@ python3 -m unittest discover -s android/tools -p 'test_content_choices.py'
 
 For a device check, use a disposable profile. Start with Auto deploy off.
 
-1. Enable the design before importing assets. Confirm that the file picker
+1. Start with no design preference before importing assets. Confirm that the file picker
    opens, then cancel and return. Check the guest state with resources.
 2. Open System, use both help buttons and dismiss it. Check the theme,
    motion, Options and the platform back or close action.

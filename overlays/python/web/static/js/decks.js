@@ -16,7 +16,13 @@
     const fmt=n=>n==null?"–":count(Math.round(n*100)/100)+"%";
     const win=c=>c.win_exact??c.win_pct;
     const face=(id,large=false)=>image(large?art("costume",id,"view"):"/decks/portrait/"+id+".png","rk-face",large);
-    const portraits=ids=>box("rk-minis",...ids.map(id=>id?face(id):make("i")));
+    // The same character Report as the large inspector, at thumbnail size.
+    function portrait(id){
+      const frame=box("rk-picture",face(id));
+      V.scene(frame,"costume",id,"thumb");
+      return frame;
+    }
+    const portraits=ids=>box("rk-minis",...ids.map(id=>id?portrait(id):make("i")));
     const lineup=c=>c?.tiles||c?.decks?.flatMap(d=>d.tiles)||[];
     const source=()=>clean($(".seg[data-name=mode] .on"));
     const asText=id=>$(id).selectedOptions[0]?.textContent.trim()||"";
@@ -101,13 +107,21 @@
       if(entry)model.append(linkName(entry,asText("#boss")));
     }
     const tabbar=tabs(names,i=>{if(i!==kind())$$("button",modes)[i].click()});
+    let split=false,gridY=0;
     const top=box("rk-top",button("p-outline",w.build,()=>backTo("build"),"back"),tabbar,
       button("p-outline rk-refine",w.filter,()=>api.sheet(true),"filter"));
     const right=box("rk-right"),toolbar=$(".resbar"),legend=toolbar.previousElementSibling;
     const foot=box("p-foot rk-foot"),limit=$("#more"),more=button("p-outline rk-more",w.more,()=>{more.disabled=true;api.load(false)});
-    const left=box("rk-left",toolbar,box("p-list rk-scroll",cards,more,limit));
+    const list=box("p-list rk-scroll",cards,more,limit),left=box("rk-left",list);
+    const layoutButton=button("p-outline rk-layout-toggle",w.inspect,()=>{
+      if(split)backTo("rank");else if(active)chooseRank(active);
+    },"split");
+    const chartButton=button("p-outline rk-browse-chart",w.charts,()=>showChart());
+    const pinRow=box("rk-hold");pinRow.hidden=true;
+    toolbar.append(layoutButton);
+    $("#count",toolbar).after(pinRow,chartButton);
     toolbar.prepend($("details.info",legend));legend.hidden=true;
-    rank.append(top,box("p-columns rk-layout",left,right),foot);
+    rank.append(top,toolbar,box("p-columns rk-layout",left,right),foot);
     const extra=box("rk-focus-body"),back=button("p-outline",w.rankings,()=>backTo("rank"),"back");
     const label=make("small",""),extras=box("rk-tools"),focusFoot=box("p-foot rk-foot");
     focus.append(box("rk-top",back,label,extras),extra,focusFoot);
@@ -116,11 +130,13 @@
     const setUp=()=>[source(),boss()?asText("#boss"):w.scoreNote].join(" · ");
     const showChart=(dir=state.deck_for)=>{graphDir=dir==="defense"?dir:"attack";navigate("chart")};
     let selectedBucket=10,graphDir="attack",second=null;
-    function navigate(name,save=true){
+    function navigate(name,save=true,detail=false){
       const leaving=screen;
-      if(save&&name!==leaving){
-        const data={rk:name,mode:rankMode()};
-        if((name==="rank"&&leaving==="build")||(name!=="build"&&name!=="rank"&&leaving==="rank"))history.pushState(data,"");
+      const opening=name==="rank"&&detail&&!split&&leaving==="rank";
+      if(leaving==="rank"&&!split&&(name!=="rank"||opening))gridY=window.scrollY;
+      if(save&&(name!==leaving||opening)){
+        const data={rk:name,mode:rankMode(),detail};
+        if(opening||(name==="rank"&&leaving==="build")||(name!=="build"&&name!=="rank"&&leaving==="rank"))history.pushState(data,"");
         else history.replaceState(data,"");
       }
       screen=name;view++;
@@ -128,28 +144,47 @@
       if(name==="rank"||name==="build")visitingPair=false;
       build.hidden=name!=="build";rank.hidden=name!=="rank";focus.hidden=!rank.hidden||!build.hidden;
       if(name==="build")refreshSetup();
-      else if(name==="rank"){tabbar.choose(kind(),false);showRank();if(active)scrollActive(active.node,$(".rk-scroll"))}
+      else if(name==="rank"){
+        tabbar.choose(kind(),false);
+        if(split!==detail||!rank.dataset.layout)layoutResults(detail);
+        showRank();
+        if(active&&split)scrollActive(active.node,list);
+      }
       else drawFocus();
       main.dataset.deckStep=name;
       animate(name==="build"?build:name==="rank"?rank:focus);
-      if(name!==leaving){window.scrollTo(0,0);if(name!=="build")(name==="rank"?$(".rk-top button",rank):back)?.focus({preventScroll:true})}
+      if(opening||name!==leaving){
+        if(name!=="rank"||split||leaving==="build")window.scrollTo(0,0);
+        if(name!=="build")(name==="rank"?active?.node||$(".rk-top button",rank):back)?.focus({preventScroll:true});
+      }
+      if(name==="rank"&&!split&&active&&leaving!=="build"){
+        active.node.focus({preventScroll:true});
+        // Preserve the whole toolbar and the former row on Back. Only
+        // move to a different row if the user picked a deck off screen.
+        requestAnimationFrame(()=>{
+          if(screen!=="rank"||split||!active)return;
+          window.scrollTo(0,gridY);
+          const rect=active.node.getBoundingClientRect();
+          const top=$(".v-head")?.getBoundingClientRect().bottom||0;
+          if(rect.bottom<top+40||rect.top>innerHeight-40)active.node.scrollIntoView({block:"center"});
+        });
+      }
     }
     function backTo(name){
-      if(history.state?.rk===screen&&!history.state.deck)history.back();
+      if(name==="build"&&screen==="rank"&&history.state?.detail)history.go(-2);
+      else if(history.state?.rk===screen&&!history.state.deck)history.back();
       else navigate(name,false);
     }
     addEventListener("popstate",e=>{
       if(!details.hidden||e.state?.deck)return;
       const to=e.state?.rk||"build";
-      navigate(!active&&!["build","rank","chart"].includes(to)?"rank":to,false);
+      navigate(!active&&!["build","rank","chart"].includes(to)?"rank":to,false,!!e.state?.detail);
     });
     document.addEventListener("keydown",e=>{
       if(e.key!=="Escape"||screen==="build"||!details.hidden||!$("#filters-panel").hidden||$("dialog[open]")||e.defaultPrevented)return;
-      e.preventDefault();backTo(screen==="rank"?"build":"rank");
+      e.preventDefault();backTo(screen==="rank"&&!split?"build":"rank");
     },true);
     let pinned=null,first=null,indexed=false,visitingPair=false;
-    const pinRow=box("rk-hold");pinRow.hidden=true;
-    left.prepend(pinRow);
     const quickIcon=(cls,label,tap,glyph)=>{
       const b=button(cls,label,tap,glyph);
       b.classList.add("rk-icon");return b;
@@ -167,10 +202,72 @@
         selected(b,pinned===c);
         b.title=(pinned===c?w.unpin:w.pin)+" · #"+count(c.rank);
         b.setAttribute("aria-label",b.title);
+        c.compare.disabled=ranks.length<2;
+        const other=pinned&&pinned!==c?" · "+w.compareWith+" #"+count(pinned.rank):"";
+        c.compare.title=w.compare+" #"+count(c.rank)+other;
+        c.compare.setAttribute("aria-label",c.compare.title);
       }
     }
     function pin(c){
       pinned=c===pinned?null:c;syncPin();showRank();
+    }
+    function rankPortrait(tile,compact=false){
+      const meta=roster[tile.id]||{};
+      const name=meta.character||tile.name, costume=meta.character?meta.name:"";
+      const el=elementName(tile.element);
+      const frame=portrait(tile.id);
+      frame.title=[tile.slot,el,tile.name,tile.new&&w.newPiece].filter(Boolean).join(" · ");
+      if(tile.new)frame.append(make("small","rk-add","+"));
+      if(compact)return frame;
+      frame.append(make("span","rk-place",tile.slot),make("small","rk-color",el));
+      return box("rk-person",frame,make("b","",name),costume&&make("small","",costume));
+    }
+    const minis=tiles=>box("rk-strip",...tiles.map(t=>rankPortrait(t,true)));
+    function rowTitle(c){
+      const d=c.decks?c.decks[phase]:c;
+      return d.title||d.tiles.map(t=>roster[t.id]?.character||t.name).join(" · ");
+    }
+    function phaseLead(c){
+      if(!c.damage)return w.phases;
+      const peak=Math.max(...c.decks.map(d=>d.damage));
+      const leaders=c.decks.filter(d=>d.damage===peak);
+      const label=leaders.length===1?w.phaseLead.replace("{n}",count(leaders[0].phase)):w.phaseTie;
+      return label.replace("{share}",count(Math.round(100*peak/c.damage)));
+    }
+    function drawResult(c){
+      const {node}=c;
+      const wave=c.decks?.[phase], entry=wave||c;
+      const label=c.decks?txt.damageLabel:txt.winRateShort;
+      const value=c.decks?big(c.damage):fmt(win(c));
+      const number=make("b","rk-no","#"+count(c.rank));
+      const score=box("rk-row-value",make("b","",value),make("small","",label));
+      const fewest=split&&!wave&&state.sort==="fewest";
+      const force=box("rk-power",make("span","",fewest?txt.toAdd:txt.force),make("b","",count(fewest?c.to_add:c.force)));
+      const strategy=make("b","rk-strategy",c.decks?phaseLead(c):entry.strategy||rowTitle(c));
+      const about=entry.tiles.map(t=>[t.slot,elementName(t.element),t.name,t.new?w.newPiece:""].filter(Boolean).join(" ")).join(" · ");
+      node.setAttribute("aria-label",[w.rank,c.rank,strategy.textContent,about,label,value,txt.force,count(c.force),...(wave?[]:[txt.toAdd,count(c.to_add)])].join(" · "));
+      if(split){
+        const info=box("rk-brief",make("b","",rowTitle(c)),make("small","",wave?w.phase+" "+wave.phase+" · "+big(wave.damage):entry.strategy));
+        node.replaceChildren(number,minis(entry.tiles),info,score,force);
+      }else{
+        const head=box("rk-card-head",number,strategy,score);
+        const body=c.decks?box("rk-waves",...c.decks.map(d=>box("rk-wave-row",
+          make("b","",d.phase),minis(d.tiles),
+          box("rk-wave-label",make("b","",d.title),make("small","",d.strategy)),make("strong","",big(d.damage)))))
+          :box("rk-team",...c.tiles.map(t=>rankPortrait(t)));
+        const other=c.decks?box("rk-need",make("span","",w.knock),make("b","",count(c.decks.reduce((n,d)=>n+(d.knockdowns||0),0))))
+          :box("rk-need",make("span","",txt.toAdd),make("b","",count(c.to_add)));
+        node.replaceChildren(head,body,box("rk-card-base",force,other));
+      }
+      node.title=c.why||rowTitle(c);
+    }
+    function layoutResults(detail){
+      split=detail;
+      rank.dataset.layout=split?"details":"cards";
+      const text=split?w.toGrid:w.inspect;
+      layoutButton.replaceChildren(icon(split?"grid":"split"),make("span","",text));
+      layoutButton.title=text;layoutButton.setAttribute("aria-label",text);
+      for(const c of ranks)drawResult(c);
     }
     function register(c,node=null){
       const existing=ranks.find(old=>old.key===c.key);
@@ -182,12 +279,12 @@
       }
       const wrap=box("rk-rank-row");
       const hold=quickIcon("rk-pin",w.pin,()=>pin(c),"pin");
-      node.before(wrap);wrap.append(node,hold);
-      node.dataset.row="true";c.node=node;c.hold=hold;
-      const line=make("span","rk-row-value",c.decks?big(c.damage):state.sort==="force"?count(c.force):state.sort==="fewest"?count(c.to_add):fmt(win(c)));
-      node.replaceChildren(make("b","rk-no","#"+count(c.rank)),portraits(tileIds(c)),line);
-      node.setAttribute("aria-label",[w.rank,c.rank,c.title||w.boss,line.textContent].join(" · "));
-      node.title=c.why||w.phases;
+      const compare=quickIcon("rk-vs",w.compare,()=>{
+        chooseRank(c,false);compareActive();
+      },"swap");
+      node.before(wrap);wrap.append(node,hold,compare);
+      node.dataset.row="true";c.node=node;c.hold=hold;c.compare=compare;
+      drawResult(c);
       selected(node,active===c);ranks.push(c);
       return c;
     }
@@ -208,17 +305,30 @@
       sortRows();
       if(!active&&ranks.length){active=ranks[0];selected(active.node,true)}
     }
-    function chooseRank(c){
+    function chooseRank(c,open=true){
       if(!c)return;
       if(active?.node)selected(active.node,false);
       active=c;member=0;equipment=0;
-      if(c.node){selected(c.node,true);scrollActive(c.node,$(".rk-scroll"))}
-      if(screen==="rank")showRank();else navigate("rank",false);
+      selected(c.node,true);
+      if(!open)return;
+      if(!split)navigate("rank",true,true);
+      else{scrollActive(c.node,list);showRank()}
     }
     cards.addEventListener("click",e=>{
       const row=e.target.closest(".rc");if(!row)return;
       e.stopImmediatePropagation();chooseRank(api.cards[row.dataset.key]);
     },true);
+    // Grid arrows move focus without opening a team. In the inspector
+    // Up/Down still updates the selected deck immediately.
+    cards.addEventListener("keydown",e=>{
+      if(split||!e.target.matches(".rc"))return;
+      const items=visiblePairs(),i=items.findIndex(c=>c.node===e.target);
+      const cols=getComputedStyle(cards).gridTemplateColumns.split(" ").length;
+      const positions={ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-cols,ArrowDown:i+cols,Home:0,End:items.length-1};
+      if(!Object.prototype.hasOwnProperty.call(positions,e.key))return;
+      e.preventDefault();e.stopImmediatePropagation();
+      items[positions[e.key]]?.node.focus();
+    });
     keyRows(cards,".rc",el=>el.click());
     function arrangements(c,score={}){
       if(c.decks)return box("rk-phase-bars",...c.decks.map((d,i)=>{
@@ -239,7 +349,14 @@
     const whyButton=()=>button("p-outline rk-why",w.why,()=>navigate("why"));
     function showRank(){
       const version=++view,c=active;
-      right.replaceChildren();foot.replaceChildren(make("small","",setUp()));
+      rank.classList.toggle("rk-empty",!c);
+      right.hidden=!!c&&!split;
+      layoutButton.disabled=!c;
+      chartButton.hidden=split||boss()||!c;
+      foot.hidden=!!c&&!split;
+      right.replaceChildren();foot.replaceChildren();
+      if(c&&!split)return;
+      foot.append(make("small","",setUp()));
       $(".rk-refine").firstElementChild?.setAttribute("aria-hidden","true");
       if(!c){
         right.append(title(loadingText()));
@@ -249,7 +366,10 @@
         return;
       }
       if(c.decks){
-        for(const item of ranks)if(item.decks)$(".rk-minis",item.node).replaceWith(portraits(tileIds(item)));
+        if(list.dataset.phase!==String(phase)){
+          for(const item of ranks)if(item.decks)drawResult(item);
+          list.dataset.phase=phase;
+        }
         syncPin();
       }
       const entry=c.decks?c.decks[phase]:c;
@@ -269,6 +389,9 @@
       foot.append(compare,detailsButton(),writeButton());animate(right);
     }
     function finish(r,done){
+      // The first request may finish before this enhancement takes over.
+      // Adopt those native buttons, then render subsequent pages directly.
+      if(r?.items)for(const c of r.items)register(c);
       drawRows();
       more.hidden=done;more.disabled=false;
       limit.hidden=!!ranks.length;
@@ -276,8 +399,9 @@
       refreshSetup();if(screen==="rank")showRank();else if(screen==="compare")drawFocus();
     }
     api.reset=()=>{
-      active=null;pinned=first=second=null;indexed=false;visitingPair=false;syncPin();inspections.clear();ranks=[];total=0;lastError="";phase=0;member=0;equipment=0;more.hidden=true;
-      $("#count").textContent=w.simulate;limit.hidden=false;
+      active=null;pinned=first=second=null;indexed=false;visitingPair=false;syncPin();inspections.clear();ranks=[];total=0;lastError="";phase=0;member=0;equipment=0;gridY=0;more.hidden=true;
+      $("#count").textContent=w.simulate;limit.hidden=false;list.scrollTop=0;
+      rank.classList.add("rk-empty");right.hidden=false;layoutButton.disabled=true;chartButton.hidden=true;
       if(screen==="rank"){right.replaceChildren(title(w.simulate));foot.replaceChildren()}
       refreshSetup();
     };
@@ -507,7 +631,7 @@
           const captions=box("rk-choice-head",make("strong","","#"+count(c.rank)),make("small","",position),make("b","",metric));
           const powers=box("rk-choice-stats",make("span","",txt.force+" "+count(c.force)),
             c.decks?make("span","",w.phase+" "+(phase+1)):make("span","",w.newPiece+" "+count(c.to_add)));
-          const faces=portraits(tileIds(c));faces.querySelectorAll("img").forEach(im=>im.loading="lazy");
+          const faces=minis((c.decks?c.decks[phase]:c).tiles);
           b.replaceChildren(captions,faces,make("b","",name),powers);selected(b,c===chosen);b.disabled=c===other;
           cardsView.append(b);
         }
@@ -885,6 +1009,7 @@
         const [meta,p]=await Promise.all([catalog("costume"),get("visual/profile?user="+user)]);
         if(id!==loadId)return;
         roster=meta.rows;profile=p;
+        for(const c of ranks)drawResult(c);
         for(const el of $$(".v-deck-art",modes)){
           const id=el.src.match(/costume\/(\d+)\//)?.[1],entry=roster[id];
           if(el.closest(".rk-banner"))continue;

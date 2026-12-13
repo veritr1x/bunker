@@ -19,6 +19,7 @@
     "mission editor",
     "not needed"
   ],
+  "_desktop": "The four Exit strings are used by reincomp's desktop resource-setup.html outside this repository.",
   "dynamic": [
     "common.month_short.",
     "common.weekday_short.",
@@ -43,6 +44,10 @@
     "launcher.state.",
     "launcher.chip.",
     "launcher.size.",
+    "launcher.exit.game",
+    "launcher.exit.services",
+    "launcher.exit.title",
+    "launcher.menu.exit",
     "pods.gift.sender_in_game",
     "pods.controller.action.",
     "pods.controller.button.",

@@ -35,7 +35,7 @@ FOLDERS = {"memoir": "memory", "debris": "thought", "consumable": "consumable_it
 def enabled(request):
     """Desktop reads the running launcher. Phone hosts send the preference on open."""
     preference = getattr(request.app.state, "new_design", None)
-    return preference() is True if preference is not None else request.cookies.get("lunar_design") == "new"
+    return preference() is True if preference is not None else request.cookies.get("lunar_design", "new") == "new"
 
 
 @lru_cache(maxsize=20)
@@ -203,10 +203,9 @@ def pictures(family, key, large, languages):
                     yield f"gacha/{language}/{asset}/{kind}"
         return
     if family == "event" and row.get("BannerAssetId"):
-        banner = int(row["BannerAssetId"])
+        from archive.regions import event_art
         for language in languages:
-            yield f"quest/{language}/banner/event_banner_{banner:03d}"
-            yield f"quest/{language}/list_banner/event_list_banner_{banner}"
+            yield from event_art(int(row["BannerAssetId"]), language)
         return
     if family == "chapter":
         season, number = chapter(row)
@@ -665,6 +664,9 @@ def memoirs(user_id: int):
 def install(app):
     import bunker_decks
     bunker_decks.install(app)
+    # Render the same series as Collections on the inventory rows so the
+    # filter can be restored immediately, before artwork or stats arrive.
+    app.state.costume_series = _SERIES_BY_ID
     app.add_api_route("/program-memoirs/{user_id}", memoirs, methods=["GET"])
     app.add_api_route("/program-upgrades/{user_id}", upgrades, methods=["GET"])
     app.add_api_route("/program-rewards", rewards, methods=["GET"])

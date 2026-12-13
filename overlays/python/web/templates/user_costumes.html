@@ -4,6 +4,7 @@
 
 {% macro costume_row(item) %}
 <form data-grant data-id="{{ item.id }}"
+      {% if request and request.state.visual and request.app.state.costume_series %}data-series="{{ request.app.state.costume_series.get(item.id|int, '') }}"{% endif %}
       data-name="{{ item.name|lower }} {{ item.character_name|lower }}"
       class="grant-form costume {% if item.owned %}owned{% endif %}">
   <span class="rarity-badge rarity-{{ item.rarity }}">

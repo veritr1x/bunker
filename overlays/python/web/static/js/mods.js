@@ -148,7 +148,14 @@
     const camera=pane("camera"),battle=pane("battle");
     const keys=rows=>box("md-keys",...rows.map(([text,...codes])=>box("md-key",note(text),...codes.map(code=>make("kbd","",code)))));
     if(camera){
-      const ref=keys([[w.cameraKey,"CAM","F6"],[w.attached,"X","F7"],[w.direction,"Y","F8"],[w.controller,w.both]]);
+      // These labels match the three in-scene buttons. Only the master switch is saved.
+      const rows=[["CAM",w.cameraKey,"L3 + R3","F6"],["TURN",w.attached,"X","F7"],["FIXED",w.direction,"Y","F8"]];
+      const ref=box("md-keys md-camera-keys",...rows.map(([mode,label,pad,key])=>{
+        const controller=make("kbd","",pad);
+        controller.title=w.controller+" · "+(mode==="CAM"?w.both:pad);
+        controller.setAttribute("aria-label",controller.title);
+        return box("md-key",bold(mode),note(label),controller,make("kbd","",key));
+      }));
       const line=$("details.info>div",camera);
       $(".md-fields",camera).append(ref,note(line?.textContent||w.cameraNotes),link("/controller#camera","v-subtle md-control",w.guide,"pad"));
     }

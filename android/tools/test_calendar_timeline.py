@@ -224,7 +224,13 @@ class Page(unittest.TestCase):
         visual = self.render(calendar, new_design=True)
         attrs = f' data-week="{calendar["week"]}" data-weeks="{calendar["weeks"]}" data-loop="{calendar["loop"]}"'
         self.assertIn(attrs, visual)
-        self.assertEqual(visual.replace(attrs, "", 1), html)
+        # The visual picker keeps its catalogue available while the calendar
+        # runs. Both layouts must still receive the very same timeline.
+        meta = re.search(r'<script type="application/json" id="content-meta">(.*?)</script>\n', visual, re.S)
+        self.assertIsNotNone(meta)
+        self.assertEqual(json.loads(meta.group(1))["weeks"], cal.LOOP_WEEKS)
+        shared = visual.replace(attrs, "", 1).replace(meta.group(0), "", 1)
+        self.assertEqual(re.sub(r"\n+", "\n", shared), re.sub(r"\n+", "\n", html))
         self.assertNotIn('action="/patcher/new-day"', html)
         found = re.search(r'<script type="application/json" id="timeline-data">(.*?)</script>', html, re.S)
         self.assertIsNotNone(found)
@@ -247,7 +253,7 @@ class Page(unittest.TestCase):
         self.assertIn("document.getElementById('presets').hidden = calendar", html)
         self.assertIn("document.getElementById('turn-on').hidden = !calendar", html)
 
-    def test_new_design_only_when_chosen(self):
+    def test_new_design_by_default_with_classic_opt_out(self):
         from types import SimpleNamespace
         from starlette.requests import Request
         from android_patcher import new_design
@@ -255,7 +261,7 @@ class Page(unittest.TestCase):
         def visit(cookie):
             return new_design(Request({"type": "http", "app": SimpleNamespace(state=state),
                                        "headers": [(b"cookie", cookie)]}))
-        self.assertFalse(visit(b""))
+        self.assertTrue(visit(b""))
         self.assertFalse(visit(b"lunar_design=classic"))
         self.assertFalse(visit(b"lunar_design=unknown"))
         self.assertTrue(visit(b"lunar_design=new"))

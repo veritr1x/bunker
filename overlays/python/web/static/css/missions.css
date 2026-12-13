@@ -1,18 +1,18 @@
 /* Mission progress uses the full catalogue; the list can be filtered independently. */
-.ms-work,.ms-catalog {font-size:14px;line-height:1.4}
+.ms-work,.ms-catalog {font-size:var(--fs-ui);line-height:1.4}
 .ms-work *,.ms-catalog *,.ms-review *,.ms-inspect * {min-width:0}
 .ms-work {display:flex;flex-direction:column;min-height:0}
 .ms-work .p-context {flex-wrap:nowrap;gap:var(--gap);margin-bottom:var(--gap)}
 .ms-work .p-context .ms-tools {flex:1}
 .ms-tools,.ms-trace,.ms-example,.ms-count,.ms-all,.ms-loot,.ms-meter {display:flex;align-items:center;gap:10px}
 .ms-tools .v-search {flex:1;max-width:550px}
-.ms-tools .me-stats {font-size:12px;margin-left:auto}
+.ms-tools .me-stats {font-size:var(--fs-label);margin-left:auto}
 .ms-work .p-context-meta {flex:none}
 .ms-layout {display:grid;grid-template-columns:minmax(185px,.69fr) minmax(0,2fr) minmax(262px,1fr);gap:var(--p-gap);align-items:start}
 .ms-rail,.ms-settings,.ms-detail,.ms-tally,.ms-review,.ms-inspect {display:flex;flex-direction:column;gap:var(--p-pad)}
 .ms-rail {overflow:auto;scrollbar-width:thin;gap:3px}
-:root[data-design] .ms-rail .ms-cat {padding:9px;gap:8px;font-size:14px;font-weight:600;min-height:45px}
-.ms-cat .ms-qty {font:12px var(--mono);margin-left:auto}
+:root[data-design] .ms-rail .ms-cat {padding:9px;gap:8px;font-size:var(--fs-ui);font-weight:600;min-height:45px}
+.ms-cat .ms-qty {font:var(--fs-label) var(--mono);margin-left:auto}
 .ms-dial {display:block;flex:0 0 24px;height:24px;background:conic-gradient(var(--hp) var(--share),var(--soft) 0);border-radius:50%;
   -webkit-mask:radial-gradient(transparent 52%,#000 56%);mask:radial-gradient(transparent 52%,#000 56%)}
 .ms-cat[aria-pressed=true] .ms-dial {background:conic-gradient(var(--paper) var(--share),currentColor 0)}
@@ -21,9 +21,9 @@
 .ms-mark {display:grid;place-items:center;cursor:pointer;flex:none;width:34px;align-self:stretch;margin:0}
 :root[data-design] .ms-line input[type=checkbox] {width:19px;height:19px;margin:0;accent-color:var(--hp)}
 :root[data-design] button.ms-task {display:flex;flex:1;align-items:stretch;flex-direction:column;gap:7px;padding:6px 4px;background:transparent;
- text-align:left;font:600 14px/1.32 var(--sans);letter-spacing:0;white-space:normal;overflow-wrap:anywhere;border:0;color:var(--ink);box-shadow:none}
-.ms-note {font:400 13px/1.38 var(--sans);color:var(--muted);display:block;overflow-wrap:anywhere}
-.ms-task .ms-note,.ms-loot {font:500 12px/1.32 var(--mono)}
+ text-align:left;font:600 var(--fs-ui)/1.32 var(--sans);letter-spacing:0;white-space:normal;overflow-wrap:anywhere;border:0;color:var(--ink);box-shadow:none}
+.ms-note {font:400 var(--fs-small)/1.38 var(--sans);color:var(--muted);display:block;overflow-wrap:anywhere}
+.ms-task .ms-note,.ms-loot {font:500 var(--fs-label)/1.32 var(--mono)}
 .ms-meter .v-meter {flex:1;height:6px}
 .ms-meter .v-meter>i {animation:p-expand .22s ease-out;transform-origin:left}
 .ms-line[data-state="9"] {--bar:var(--hp)}
@@ -32,12 +32,12 @@
 .ms-loot {gap:5px;width:106px;flex:none;justify-content:flex-end;--thumb:35px}
 .ms-loot strong {overflow-wrap:anywhere}
 .ms-loot .v-img {flex:none;transition:transform .22s ease}
-.ms-loot.wide {width:100%;--thumb:56px;justify-content:flex-start;gap:10px;font:500 14px/1.35 var(--sans)}
+.ms-loot.wide {width:100%;--thumb:56px;justify-content:flex-start;gap:10px;font:500 var(--fs-ui)/1.35 var(--sans)}
 .ms-loot.wide>strong:first-of-type {flex:1}
 :root[data-design] .ms-loot .v-icon-only {border:0;min-width:33px;flex:none}
 .ms-category {display:flex;gap:14px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:var(--p-pad)}
 .ms-category>.p-ring {width:98px}
-.ms-category>.p-ring b {font:600 12px var(--mono)}
+.ms-category>.p-ring b {font:600 var(--fs-label) var(--mono)}
 .ms-category strong {font:600 18px/1.4 var(--serif)}
 :root[data-design] .ms-settings .me-options {display:grid;gap:10px;margin:0;padding:0}
 .ms-settings .me-as {justify-content:space-between}
@@ -59,7 +59,7 @@
 .ms-catalog .p-ring:before {background:conic-gradient(var(--slices))}
 .ms-tally {flex:1;gap:0}
 .ms-trace {gap:var(--gap)}
-.ms-example,.ms-count {justify-content:space-between;border-bottom:1px solid var(--soft);padding:6px 0;overflow-wrap:anywhere;font-size:14px}
+.ms-example,.ms-count {justify-content:space-between;border-bottom:1px solid var(--soft);padding:6px 0;overflow-wrap:anywhere;font-size:var(--fs-ui)}
 .ms-inspect>strong {font:600 20px/1.3 var(--serif)}
 .ms-count .v-meter {flex:1}
 .ms-count span:first-child {flex:1}
@@ -131,7 +131,7 @@
 }
 
 .ms-work .p-context .ms-tools {grid-column:1/-1}
-.ms-id {color:var(--muted);font:400 11px/1.4 var(--mono);margin-left:6px;display:inline-block}
+.ms-id {color:var(--muted);font:400 var(--fs-fine)/1.4 var(--mono);margin-left:6px;display:inline-block}
 .ms-category .p-ring>b {font:500 20px var(--serif)}
 .ms-category .p-ring>small {display:none}
 .ms-work .ms-rail .ms-cat[aria-pressed=true] .ms-dial {background:conic-gradient(var(--paper) var(--share),#92876877 0)}

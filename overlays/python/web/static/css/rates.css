@@ -1,5 +1,5 @@
 /* Live base-rate and roulette previews, with the original form controls. */
-.gr-screen,.gr-chart {font-size:14px;line-height:1.4}
+.gr-screen,.gr-chart {font-size:var(--fs-ui);line-height:1.4}
 .gr-screen *,.gr-chart * {min-width:0}
 :root[data-design] .gr-screen form.gr-form {padding:0;border:0;background:none;margin:0;box-shadow:none}
 .gr-split {grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--p-gap)}
@@ -13,14 +13,14 @@
 @keyframes gr-turn {from {transform:rotate(-24deg);opacity:.35}}
 .gr-gauge .p-ring b {font:600 clamp(18px,1.6vw,26px) var(--serif)}
 .gr-key {flex:1}
-.gr-legend {gap:11px;border-bottom:1px solid var(--soft);min-height:42px;padding-block:6px;font-size:14px}
+.gr-legend {gap:11px;border-bottom:1px solid var(--soft);min-height:42px;padding-block:6px;font-size:var(--fs-ui)}
 .gr-legend>span:first-child {flex:0 0 27%}
 .gr-legend>span:first-child:before {content:"";display:inline-block;width:7px;height:7px;background:var(--bar);transform:rotate(45deg);margin:0 10px 1px 3px}
-.gr-legend>strong,.gr-values strong,.gr-range output,.gr-status {font:600 14px/1.4 var(--mono);font-variant-numeric:tabular-nums}
+.gr-legend>strong,.gr-values strong,.gr-range output,.gr-status {font:600 var(--fs-ui)/1.4 var(--mono);font-variant-numeric:tabular-nums}
 .gr-legend>strong {width:58px;text-align:right}
 .gr-legend .v-meter {flex:1}
 .gr-status,.gr-note {color:var(--muted)}
-.gr-note {font:400 14px/1.46 var(--sans)}
+.gr-note {font:400 var(--fs-ui)/1.46 var(--sans)}
 :root[data-design] .gr-bad {color:var(--danger)}
 :root[data-design] .gr-form .gr-row,.gr-form label.check {margin:0;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:53px;padding-block:5px 9px;border-bottom:1px solid var(--line);font:500 15px/1.38 var(--sans);letter-spacing:0;text-transform:none}
 .gr-row>span {display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}
@@ -37,12 +37,12 @@
 :root[data-theme=dark] .gr-screen button.p-main {color:var(--brass);border-color:#bca768;background:#423e30}
 .gr-values {display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .gr-values>div {border-left:1px solid var(--line);padding-left:9px;display:grid;gap:6px}
-.gr-values .gr-note {font:500 12px/1.35 var(--mono)}
+.gr-values .gr-note {font:500 var(--fs-label)/1.35 var(--mono)}
 .gr-screen .p-foot .gr-note {flex:1;min-width:min(180px,100%)}
 .gr-screen button:disabled {opacity:.42;cursor:default}
 .gr-chart>.gr-label {justify-content:space-between;padding-bottom:var(--p-pad);border-bottom:1px solid var(--line);margin-bottom:var(--gap)}
 .gr-chart svg:not(.v-icon) {display:block;width:100%;color:var(--ink);cursor:crosshair;touch-action:pan-y;max-height:34dvh;min-height:146px}
-.gr-chart svg text {font:500 14px var(--mono);fill:currentColor}
+.gr-chart svg text {font:500 var(--fs-ui) var(--mono);fill:currentColor}
 .gr-grid {stroke:var(--line);stroke-dasharray:3 4}
 .gr-area {fill:var(--def);opacity:.18}
 .gr-line {fill:none;stroke:var(--def);stroke-width:3;stroke-linecap:round}

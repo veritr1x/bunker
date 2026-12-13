@@ -415,7 +415,7 @@
     const shade = el("div", "cp-pop"); const box = el("div", "panel cp-pop-box"); shade.append(box);
     const last = document.activeElement;
     const shut = () => { shade.remove(); document.removeEventListener("keydown", esc); last?.focus({preventScroll:true}); };
-    const esc = e => { if (e.key === "Escape") shut(); };
+    const esc = e => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); shut(); } };
     shade.onclick = e => { if (e.target === shade) shut(); };
     document.addEventListener("keydown", esc);
     const head = el("div", "cp-pop-head");

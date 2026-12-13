@@ -2,14 +2,14 @@
 .lg-library,.lg-inspector,.lg-heading>div,.lg-work .p-tabs,.lg-file-line,.lg-work .lg-load {min-width:0}
 .lg-inspector {border-left:1px solid var(--line);margin-left:calc(-.5 * var(--p-gap));padding-left:calc(.5 * var(--p-gap))}
 .lg-state {display:flex;align-items:center;gap:9px;white-space:nowrap}
-.lg-state strong {font:600 14px var(--mono);color:var(--brass)}
-.lg-sub,.lg-file-note {font:400 13px/1.45 var(--sans);display:block;color:var(--muted);overflow-wrap:anywhere}
+.lg-state strong {font:600 var(--fs-ui) var(--mono);color:var(--brass)}
+.lg-sub,.lg-file-note {font:400 var(--fs-small)/1.45 var(--sans);display:block;color:var(--muted);overflow-wrap:anywhere}
 .lg-work .lg-list {min-height:0;max-height:clamp(170px,56dvh,780px)}
 :root[data-design] .lg-list .lg-row {gap:clamp(10px,1.3vw,20px);min-height:68px;padding:11px var(--p-pad)}
 .lg-row>.lg-letter {font:500 22px var(--serif);text-align:center;min-width:44px;color:var(--brass)}
 .lg-row .lg-name {flex:1;display:grid;gap:3px}
-.lg-score {display:flex;gap:13px;align-items:center;font:500 13px/1.2 var(--mono)}
-.lg-score .lg-sub {font-size:12px}
+.lg-score {display:flex;gap:13px;align-items:center;font:500 var(--fs-small)/1.2 var(--mono)}
+.lg-score .lg-sub {font-size:var(--fs-label)}
 :root[data-design] .lg-row[aria-pressed=true] .lg-letter {color:inherit}
 .lg-heading {display:flex;align-items:center;gap:16px;overflow-wrap:anywhere;border:1px solid var(--line);padding:clamp(14px,2vw,28px);margin:0 0 14px;position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(95deg,var(--soft),var(--tint))}
 .lg-heading:before,.lg-heading:after {content:"";position:absolute;width:126px;height:126px;right:-16px;top:calc(50% - 63px);border-radius:50%;border:1px dashed var(--line);z-index:-1;animation:v-orbit 102s linear infinite}
@@ -18,7 +18,7 @@
 :root[data-design] .lg-heading h3 {text-transform:none;letter-spacing:normal;margin:4px 0 0;font:500 clamp(20px,2vw,31px)/1.12 var(--serif);color:var(--ink)}
 .lg-coverage {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;margin:0 0 10px}
 .lg-caption {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;grid-column:1/-1}
-.lg-caption strong,.lg-coverage>strong {font:500 13px var(--mono)}
+.lg-caption strong,.lg-coverage>strong {font:500 var(--fs-small) var(--mono)}
 .lg-coverage>strong {color:var(--good)}
 .lg-facts .p-metric>strong {max-width:67%;overflow-wrap:anywhere}
 .lg-coverage .v-meter {height:8px}
@@ -27,12 +27,12 @@
 .lg-empty {display:grid;justify-items:center;gap:12px;text-align:center;border:1px dashed var(--line);padding:clamp(18px,5vh,60px) 18px}
 .lg-empty .v-icon {width:42px;height:42px;color:var(--brass)}
 .lg-file-line {display:flex;align-items:center;gap:15px}
-:root[data-page=language] .lg-file-line input[type=file] {color:var(--ink);font-size:14px;min-width:0;flex:1;cursor:pointer;border:1px dashed var(--rule);background:var(--tint);margin:0;padding:12px}
-.lg-file-line input[type=file]::file-selector-button {font:600 14px/1.4 var(--sans);cursor:pointer;margin-right:12px;padding:9px 12px;border:1px solid var(--line);background:var(--ink);color:var(--paper)}
+:root[data-page=language] .lg-file-line input[type=file] {color:var(--ink);font-size:var(--fs-ui);min-width:0;flex:1;cursor:pointer;border:1px dashed var(--rule);background:var(--tint);margin:0;padding:12px}
+.lg-file-line input[type=file]::file-selector-button {font:600 var(--fs-ui)/1.4 var(--sans);cursor:pointer;margin-right:12px;padding:9px 12px;border:1px solid var(--line);background:var(--ink);color:var(--paper)}
 .lg-file-line input[type=file]:hover::file-selector-button {box-shadow:inset 0 0 0 2px var(--paper)}
 .lg-file-note {margin:10px 0}
 :root[data-design] .lg-foot {margin-top:clamp(16px,4vh,55px)}
-:root[data-design] .lg-foot button {font-size:14px;text-transform:none;letter-spacing:normal;min-height:43px;overflow-wrap:anywhere;padding:8px 18px}
+:root[data-design] .lg-foot button {font-size:var(--fs-ui);text-transform:none;letter-spacing:normal;min-height:43px;overflow-wrap:anywhere;padding:8px 18px}
 :root[data-design] .lg-foot .setting {border:0;display:block;background:none;margin:0;padding:0}
 .lg-remove label {display:none}
 :root[data-design] .lg-remove button,.lg-danger {color:var(--danger)}

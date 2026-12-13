@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .memo import memo
-from .regions import art_variants
+from .regions import art_variants, event_bundles
 from .words import number, resolve, t, t_count
 
 LAUNCH = int(datetime(2021, 7, 28, 2, tzinfo=timezone.utc).timestamp() * 1000)  # global launch
@@ -454,8 +454,7 @@ class Schedule:
             title = self.text("quest.event.chapter_title.", ident) or (levels[0]["quests"][0] if levels and levels[0]["quests"] else t("archive.schedule.numbered", kind=kind, n=ident))
             banner = c["BannerAssetId"]
             kinds[kind].append({"id": ident, "title": title, "kind": kind, "when": when(c["StartDatetime"], c["EndDatetime"]),
-                                "art": self.art(f"ui/quest/en/banner/event_banner_{banner:03d}.assetbundle",
-                                                f"ui/quest/en/list_banner/event_list_banner_{banner}.assetbundle") if banner else "",
+                                "art": self.art(*event_bundles(banner)) if banner else "",
                                 "levels": levels, "seasons": seasons.get(ident, [])})
         order = list(dict.fromkeys(EVENT_TYPES.values()))
         return [{"key": k, "label": k, "items": v} for k, v in sorted(kinds.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)]

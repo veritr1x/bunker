@@ -557,7 +557,7 @@ public final class MainActivity extends ControllerActivity {
     }
     /** Auto deploy (⋮ menu, on by default): opening Bunker starts Lunar Tear and the game; off, it opens on the launcher. */
     static boolean autoDeploy(Context c){return c.getSharedPreferences("launcher",MODE_PRIVATE).getBoolean("autoDeploy",true);}
-    static boolean newDesign(Context c){return c.getSharedPreferences("launcher",MODE_PRIVATE).getBoolean("newDesign",false);}
+    static boolean newDesign(Context c){return c.getSharedPreferences("launcher",MODE_PRIVATE).getBoolean("newDesign",true);}
     private void onOption(int id){
         switch(id){
             case 15: {boolean on=!autoDeploy(this);getSharedPreferences("launcher",MODE_PRIVATE).edit().putBoolean("autoDeploy",on).apply();

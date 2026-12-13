@@ -397,7 +397,7 @@ function sheet(open) {
   document.querySelector(".open-filters").focus({preventScroll: true});
   if (dirty) { dirty = false; load(true); }
 }
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("filters-panel").hidden) sheet(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !e.defaultPrevented && !$("filters-panel").hidden) { e.preventDefault(); sheet(false); } });
 // The character picker: the costumes Deck Builder combines in this mode. Tap: require (✓) → leave out (✕) → clear.
 const costumeLists = {};
 async function fetchCostumes() {
@@ -421,7 +421,7 @@ function drawCostumes() {
       + '<p class="help" hidden></p>';
     grid.lastElementChild.textContent = TXT.noCostume;
     renderedCostumes = list;
-    window.BunkerView?.renderDeckFilters?.(grid);
+    window.BunkerView?.renderDeckFilters?.(grid,list);
     markCostumes();
   }
   const q = $("f-find").value.trim().toLowerCase();
@@ -512,7 +512,7 @@ async function load(reset) {
   busy = true; $("more").textContent = SUBJ() ? TXT.simulatingBoss : TXT.simulatingDecks;
   if (SUBJ() && reset) $("count").textContent = TXT.simulating;
   try {
-    const q = query(); q.set("offset", offset); q.set("limit", 6);
+    const q = query(); q.set("offset", offset); q.set("limit", $("cards").deckUI ? 12 : 6);
     const res = await fetch("/decks/results?" + q);
     const r = await res.json();
     if (res.status === 409 && r.prepare) {          // the stage must be built first (an opponent outside it)
@@ -522,7 +522,7 @@ async function load(reset) {
     if (pending && $("cards").deckUI) {busy = false; pending = false; return load(true)}
     $("count").innerHTML = SUBJ() ? (r.total ? fill(esc(plural(TXT.loadouts, r.total)), {n: `<strong>${r.total}</strong>`, boss: esc($("boss").selectedOptions[0]?.dataset.name || TXT.boss)}) : esc(TXT.noLoadouts))
       : r.total ? fill(esc(plural(TXT.decksShowing, r.total)), {n: `<strong>${num(r.total)}</strong>`, last: offset + r.items.length}) : esc(TXT.noDecks);
-    $("cards").insertAdjacentHTML("beforeend", r.items.map(cardHtml).join(""));
+    if (!$("cards").deckUI?.loaded) $("cards").insertAdjacentHTML("beforeend", r.items.map(cardHtml).join(""));
     offset += r.items.length; done = r.exhausted || !r.items.length;
     $("more").textContent = r.total === 0 ? (r.relax ? fill(TXT.tryWithout, {filter: r.relax.replace("_", " ")}) : "") : done ? "" : TXT.scrollMore;
     $("cards").deckUI?.loaded?.(r,done);
@@ -644,7 +644,7 @@ function hideDetail() {
   document.querySelector(`.rc[data-key="${CSS.escape(String(document.querySelector(".rc.on")?.dataset.key || ""))}"]`)?.focus({preventScroll: true});
 }
 addEventListener("popstate", () => { if (!$("detail").hidden) hideDetail(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("detail").hidden) closeDetail(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !e.defaultPrevented && !$("detail").hidden) { e.preventDefault(); closeDetail(); } });
 async function prepare(against, costumes) {
   $("count").textContent = TXT.preparing;
   $("more").textContent = TXT.serverPauses;

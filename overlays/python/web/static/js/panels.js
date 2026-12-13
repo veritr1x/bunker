@@ -14,12 +14,12 @@
   }
   // Use a dedicated layer so selecting another entry immediately discards
   // the old image, even while the first request is still decoding.
-  function scene(target, family, id) {
+  function scene(target, family, id, size = "view") {
     $(":scope > .p-scene",target)?.remove();
     if (!["costume","character"].includes(family) || !/^[1-9][0-9]*$/.test(String(id))) return;
     const layer = make("div","p-scene");
     layer.setAttribute("aria-hidden","true");
-    const img = view.image("/program-art/"+family+"-scene/"+id+"/view.png","p-scene-art");
+    const img = view.image("/program-art/"+family+"-scene/"+id+"/"+size+".png","p-scene-art");
     img.addEventListener("error",()=>layer.remove(),{once:true});
     layer.append(img);
     target.prepend(layer);

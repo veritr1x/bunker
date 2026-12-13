@@ -218,6 +218,13 @@
   document.addEventListener('keydown',e=>{
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
     if (isOpen()) {
+      const info = panel.querySelector('[data-info][aria-expanded="true"]');
+      if (e.key==='Escape' && info && !e.isComposing) {
+        e.preventDefault();
+        info.click();
+        info.focus({preventScroll:true});
+        return;
+      }
       if (nativeDialog) return;
       if (e.key==='Escape') { e.preventDefault(); dismiss(); }
       if (e.key==='Tab') {
@@ -228,6 +235,13 @@
           (e.shiftKey ? last : first).focus();
         }
       }
+      return;
+    }
+    // Back from an in-game overlay resumes play. From a cold start there
+    // is no previous screen, so Escape must never deploy or quit.
+    if (e.key==='Escape' && state?.inGame && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      action('deploy').click();
       return;
     }
     if (e.key==='Enter' && e.target===document.body) {

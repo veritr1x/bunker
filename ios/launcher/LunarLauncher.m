@@ -1188,7 +1188,8 @@ static BOOL AutoDeploy(void) {
 }
 static NSString *const kNewDesign = @"BunkerNewDesign";
 BOOL LTNewDesignEnabled(void) {
-    return [NSUserDefaults.standardUserDefaults boolForKey:kNewDesign];
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    return [prefs objectForKey:kNewDesign] == nil || [prefs boolForKey:kNewDesign];
 }
 static NSString *SkippedVersion(void) { return [NSUserDefaults.standardUserDefaults stringForKey:@"BunkerSkippedVersion"] ?: @""; }
 static void SetSkippedVersion(NSString *version) { [NSUserDefaults.standardUserDefaults setObject:version forKey:@"BunkerSkippedVersion"]; }

@@ -1637,7 +1637,8 @@ def banner_paths(path):
     import re
     event = re.fullmatch(r"ui/quest/en/banner/event_banner_(\d{1,8})\.assetbundle", path)
     if event:
-        return path, f"ui/quest/en/list_banner/event_list_banner_{int(event[1])}.assetbundle"
+        from archive.regions import event_bundles
+        return event_bundles(int(event[1]))
     if path.startswith("ui/gacha/en/") and path.endswith("/mom_banner.assetbundle"):
         return path, path.removesuffix("mom_banner.assetbundle") + "banner.assetbundle"
     return (path,)

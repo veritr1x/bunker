@@ -17,11 +17,15 @@ DECKS = 30
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
                     "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
 
+if __package__:
+    from .web_test_browser import isolated_page
+else:
+    from web_test_browser import isolated_page
+
 try:
     from jinja2 import Environment, FileSystemLoader
-    from playwright.sync_api import Error as PlaywrightError, sync_playwright
 except ImportError:  # pragma: no cover - the browser tests are optional
-    sync_playwright = None
+    Environment = None
 
 
 def deck(i):
@@ -33,7 +37,7 @@ def deck(i):
 COSTUMES = [{"id": 100 + i, "name": f"Name{i} Costume", "character": f"Name{i}", "element": "fire"} for i in range(12)]
 
 
-@unittest.skipIf(sync_playwright is None, "needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
+@unittest.skipIf(Environment is None, "needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
 class DeckBuilderPage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -45,31 +49,16 @@ class DeckBuilderPage(unittest.TestCase):
         bunker_text.install(env)
         cls.html = env.get_template("deck_builder.html").render(
             players=[(1, "P")], user=1, preparing=False, bosses=[], opponents=[], slots=[], request=None)
-        cls.playwright = sync_playwright().start()
-        cls.browser = None
-        for options in ({}, {"channel": "chrome"}):
-            try:
-                cls.browser = cls.playwright.chromium.launch(headless=True, **options)
-                break
-            except PlaywrightError:
-                continue
-        if cls.browser is None:
-            cls.playwright.stop()
-            raise unittest.SkipTest("no browser: python -m playwright install chromium")
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close()
-        cls.playwright.stop()
 
     def page(self, width, height):
         self.portraits = []
-        page = self.browser.new_page(viewport={"width": width, "height": height})
-        self.addCleanup(page.close)
+        page = isolated_page(self, viewport={"width": width, "height": height})
 
         def answer(route):
             url = urlparse(route.request.url)
-            if url.path == "/decks/results":
+            if url.path == "/static/js/navigation.js":
+                route.fulfill(path=str(root / "overlays/python/web/static/js/navigation.js"))
+            elif url.path == "/decks/results":
                 q = parse_qs(url.query)
                 offset, limit = int(q["offset"][0]), int(q["limit"][0])
                 route.fulfill(json={"total": DECKS, "items": [deck(i) for i in range(offset, min(offset + limit, DECKS))],
