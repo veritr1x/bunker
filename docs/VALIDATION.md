@@ -2,8 +2,9 @@
 
 ## Display: one and a half and two times the screen's resolution — 2026-12-13
 
-Host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac, its
-screen 2856×1280). No phone, iPhone, iPad or desktop player was used.
+Host tests, one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac, its
+screen 2856×1280) and one iPhone 18 Pro Max (iOS 27.2, screen 2868×1320). No Android phone, iPad or
+desktop player was used.
 
 - Host tests: `android/tools/test_display.py` (52, 3 skipped without the game library) and ios/tools (100)
   pass; `scripts/check_translations.py` passes. `LunarDisplay.m` and `render_supersample.c` compile for
@@ -16,10 +17,16 @@ screen 2856×1280). No phone, iPhone, iPad or desktop player was used.
   character's equipment opened from taps at their on-screen places.
 - Emulator, `resolution=native150`: "4284x1920 drawn for a 2856x1280 screen"; edges are smoother than at
   the screen's own resolution, less than at two times.
+- iPhone 18 Pro Max, a build of this change signed for the device, `resolution=native` then
+  `resolution=native200` (display.conf written into the app's container, the app started again each
+  time): `display.status` reads `ok`; at the same spot in the first chapter's field the walls, the
+  railing, Mama's outline and the dress show stair steps at the screen's own resolution and are smooth
+  at two times. Screenshots stay 2868×1320. The title's tap and the field's menu button answered at
+  their on-screen places. Frame rate, heat and memory were not measured, and `native150` was not run.
 - Tried first and dropped: the render pipeline's own scale (LWRP `m_RenderScale` 1.5 and 2). The game's
   pipeline does not shrink the larger picture: the screen showed a part of it, enlarged.
-- Not checked: a phone (frame rate, heat, memory, how its compositor shrinks the picture), iOS (the
-  code is shared and compiles; no device ran it), battles, story scenes, a Japanese build, a screen
+- Not checked: an Android phone (frame rate, heat, memory, how its compositor shrinks the picture), an
+  iPad, battles, story scenes, a Japanese build, a screen
   whose larger size passes 8192 pixels, and the option together with FSR 1 or SGSR (the upscaler is
   left out above the screen's resolution; only the code path was read).
 
