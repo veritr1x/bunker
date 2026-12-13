@@ -179,14 +179,39 @@
         section(title(M.after),results(all)),true),
         foot(note(C?w.stopFirst:M.always),plain(w.customize,()=>custom(family)),goManual(all,true)));
     }
-    const drafts=families.map(()=>({text:"",id:null,only:false,offset:0}));
+    // Browse state is local to this tab. None of these fields are ever sent
+    // with the choices, including when starting a draft from the calendar.
+    const defaults=()=>({order:"",pick:"",year:"",series:"",paid:"",cast:"",exchange:"",level:"",quests:""});
+    const drafts=families.map(()=>({text:"",id:null,filters:defaults(),offset:0}));
+    const collator=new Intl.Collator(document.documentElement.lang||undefined,{numeric:true,sensitivity:"base"});
+    const fold=value=>String(value).normalize("NFKC").toLocaleLowerCase().trim();
+    const itemNumber=r=>Number(r.ref?.split("/").pop())||r.id;
+    const yearOf=r=>r.start?String(new Date(r.start).getUTCFullYear()):"?";
+    const release=r=>r.start?new Date(r.start).toLocaleDateString(undefined,{month:"short",year:"numeric",timeZone:"UTC"}):"";
+    const seriesOf=r=>{
+      // Use recurring title prefixes as written in the catalogue. A paid
+      // edition and its ordinary counterpart belong to the same series.
+      const title=r.name.replace(/^Paid(?:-| )Only:?\s+/i,"").replace(/\s+·\s+.*$/,"");
+      const prefix=title.match(/^(?:New Year(?:'s)?|NieR:\s*[\w]+|[\p{L}\p{N}\[\]'’-]+)/u)?.[0];
+      return prefix&&!/^(?:the|a|japanese|summons?|vol|paid|\d+)$/i.test(prefix)?prefix:"";
+    };
+    function ordered(order,hasItem){
+      const name=(a,b)=>collator.compare(a.name,b.name)||itemNumber(a)-itemNumber(b);
+      const byDate=dir=>(a,b)=>(!a.start-!b.start)||dir*((a.start||0)-(b.start||0))||name(a,b);
+      return {
+        name,reverse:(a,b)=>name(b,a),latest:byDate(-1),oldest:byDate(1),
+        low:(a,b)=>itemNumber(a)-itemNumber(b),high:(a,b)=>itemNumber(b)-itemNumber(a),
+        picked:(a,b)=>hasItem(b)-hasItem(a),unpicked:(a,b)=>hasItem(a)-hasItem(b),
+        most:(a,b)=>(b.quests||0)-(a.quests||0),fewest:(a,b)=>(a.quests||0)-(b.quests||0)
+      }[order];
+    }
     const cache=new Map();
     let keywords=null, indexing=null;
     function inspect(f,r,panel) {
       const detail=section(title(M[f]),note(w.loading));
       const peek=button("co-peek",w.inspect+" · "+r.name,()=>dialog(r.name,poster(r,"co-feature")));
       peek.replaceChildren(poster(r,f==="summons"?"summon":f));
-      panel.replaceChildren(bar(peek,label(r.name),group(note("#"+r.id),book(r.ref,r.name))),detail);
+      panel.replaceChildren(bar(peek,label(r.name),group(note([release(r),"#"+itemNumber(r)].filter(Boolean).join(" · ")),book(r.ref,r.name))),detail);
       const key=f+"/"+r.id;
       if(!cache.has(key))cache.set(key,fetch("/patcher/content/item?family="+f+"&id="+r.id,{priority:"high"})
         .then(resp=>{if(!resp.ok)throw Error();return resp.json()}));
@@ -235,7 +260,9 @@
       const chosen=()=>draft[f], hasItem=r=>includes(draft,f,r.id);
       const list=box("p-list co-picker "+(summon?"is-summons":"is-event"));
       const panel=box("co-detail p-list"), query=search(summon?w.searchSummons:w.searchEvents), input=$("input",query);
-      input.placeholder=summon?w.bannerSearch:w.searchEvents;
+      input.placeholder=w.find;
+      const roomy=matchMedia("(min-width:976px)");
+      if(roomy.matches)input.placeholder=summon?w.bannerSearch:w.searchEvents;
       query.title=input.getAttribute("aria-label");
       input.value=st.text;
       const counter=note(""), mark=plain(w.include,()=>toggle(current,!hasItem(current)));
@@ -243,11 +270,118 @@
       const strip=tabs(families.map(k=>M[k]),i=>{if(i!==family)custom(i)},family);
       strip.options.forEach((b,i)=>{b.firstElementChild.textContent=[M.summons,w.record,w.variation,w.bonus][i];b.append(make("small"));b.style.setProperty("--kind",colors[i])});
       const modesRow=tabs([w.modeAll,w.modeNone,w.modeChoose],i=>{
-        setMode(modes[i]);st.only=false;draw();
+        setMode(modes[i]);draw();
       },modes.indexOf(chosen().mode),t.sections,"p-segments");
-      const only=plain(w.showSelected,()=>{st.only=!st.only;draw()});
-      modesRow.options[2].disabled=only.disabled=!items.length;
+      const orderOptions=[["",w.defaultOrder],["name",w.nameUp],["reverse",w.nameDown],["latest",w.newest],["oldest",w.oldest],
+        ["picked",w.selectedFirst],["unpicked",w.unselectedFirst],["low",w.idUp],["high",w.idDown]];
+      if(!summon)orderOptions.push(["most",w.mostQuests],["fewest",w.fewestQuests]);
+      const unique=a=>[...new Set(a)].sort(collator.compare);
+      const titles=new Map(), prefixes=new Map();
+      if(summon)for(const r of items){
+        const key=seriesOf(r);
+        titles.set(r,key);
+        if(key)prefixes.set(key,(prefixes.get(key)||0)+1);
+      }
+      const series=unique([...prefixes.keys()].filter(k=>prefixes.get(k)>=3));
+      const groups=new Map(items.map(r=>[r,series.includes(titles.get(r))?titles.get(r):"?"]));
+      const names=new Map(items.map(r=>[r,fold([r.name,r.id,itemNumber(r),release(r)].join(" "))]));
+      const years=unique(items.map(yearOf)).reverse().map(y=>[y,y==="?"?w.undated:y]);
+      const levels=unique(items.flatMap(r=>r.levels||[]));
+      const lengths=unique(items.map(r=>r.quests).filter(Boolean).map(String));
+      const flexible=()=>st.filters.pick||st.filters.order==="picked"||st.filters.order==="unpicked";
+      function matching(filters,text){
+        const terms=fold(text).split(/\s+/).filter(Boolean);
+        const {pick,year,series,paid,cast,exchange,level,quests}=filters;
+        return items.filter(r=>{
+          if(pick&&(pick==="yes")!==hasItem(r))return false;
+          if(year&&year!==yearOf(r))return false;
+          if(series&&groups.get(r)!==series)return false;
+          if(paid&&r.paid!==(paid==="yes"))return false;
+          if(level&&!r.levels?.includes(level))return false;
+          if(quests&&String(r.quests)!==quests)return false;
+          const extra=summon?keywords?.[r.id]:null;
+          if(cast&&!extra?.cast?.includes(cast))return false;
+          if(exchange&&!!extra?.equipment!==(exchange==="yes"))return false;
+          return terms.every(term=>names.get(r).includes(term)||fold(extra?.text||"").includes(term));
+        });
+      }
+      function describe(b,text){
+        $("span",b).textContent=text;b.title=text;b.setAttribute("aria-label",text);
+      }
+      const only=plain(w.showSelected,()=>{st.filters.pick=st.filters.pick==="yes"?"":"yes";restart()});
+      const sort=optionList(w.sortBy,orderOptions,value=>{st.filters.order=value;restart()});
+      sort.classList.add("co-order");
+      const refine=button("p-outline co-refine",w.sortFilter,openFilters,"filter");
+      refine.setAttribute("aria-haspopup","dialog");
+      $("span",refine).textContent=w.filters;
+      const badge=make("small");refine.append(badge);
+      const clear=button("p-outline co-clear v-icon-only",w.clearFilters,()=>{st.filters=defaults();st.text=input.value="";restart()},"close");
+      const tools=box("co-find",query,sort,refine,clear);
+      const addShown=plain(w.addShown,()=>setShown(true)),removeShown=plain(w.removeShown,()=>setShown(false));
+      const bulk=box("co-bulk",addShown,removeShown);
+      shown.setAttribute("role","status");
+      modesRow.options[2].disabled=only.disabled=refine.disabled=sort.disabled=!items.length;
+      const entriesById=new Map();
+      const ticketInfo=button("co-ticket-help",M.noneNote,()=>dialog(M.summons,note(M.noneNote)));
+      ticketInfo.replaceChildren(make("span","","i"));
+      const filterNames={
+        pick:{yes:w.showSelected,no:w.unselected},exchange:{yes:w.withExchange,no:w.noExchange},
+        paid:{yes:w.paidOnly,no:w.notPaidOnly},year:{"?":w.undated},series:{"?":w.otherSeries}
+      };
       let current=null, rows=[];
+      function openFilters(){
+        const next={...st.filters}, fields=box("co-facets"), controls=[];
+        let dlg;
+        function updateCount(){
+          const n=matching(next,st.text).length;
+          describe(dlg.confirm,w.showMatches+" ("+count(n)+")");
+        }
+        function field(key,label,pairs){
+          const control=optionList(label,pairs,v=>{next[key]=v;updateCount()});
+          control.name=key;control.value=next[key];
+          const wrap=make("label","co-facet");
+          wrap.append(make("span","",label),control);fields.append(wrap);controls.push(control);
+          return control;
+        }
+        const any=["",w.allChoices];
+        field("order",w.sortBy,orderOptions);
+        field("pick",w.selection,[any,["yes",w.showSelected],["no",w.unselected]]);
+        if(years.length)field("year",w.year,[any,...years]);
+        if(summon){
+          if(items.some(r=>typeof r.paid==="boolean"))field("paid",w.payment,[any,["yes",w.paidOnly],["no",w.notPaidOnly]]);
+          if(series.length)field("series",w.series,[any,...series.map(v=>[v,v]),["?",w.otherSeries]]);
+          function exchangeFields(){
+            if(!keywords||!fields.isConnected)return;
+            const cast=unique(items.flatMap(r=>keywords[r.id]?.cast||[]));
+            if(cast.length)field("cast",w.castFilter,[any,...cast.map(v=>[v,v])]);
+            if(items.some(r=>keywords[r.id]?.equipment))field("exchange",w.exchangeFilter,[any,["yes",w.withExchange],["no",w.noExchange]]);
+            updateCount();
+          }
+          if(indexing)indexing.then(exchangeFields);
+        }else{
+          if(lengths.length>1)field("quests",w.questCount,[any,...lengths.map(n=>[n,n])]);
+          if(levels.some(l=>items.some(r=>!r.levels?.includes(l))))field("level",w.difficulty,[any,...levels.map(v=>[v,v])]);
+        }
+        dlg=dialog(w.sortFilter,fields,{accept:w.showMatches,onAccept:()=>{st.filters=next;restart()}});
+        dlg.classList.add("co-filter-dialog");
+        const reset=plain(w.resetView,()=>{
+          Object.assign(next,defaults());for(const el of controls)el.value=next[el.name];updateCount();
+        });
+        $(".p-foot",dlg).prepend(reset);
+        updateCount();
+      }
+      function restart(){
+        list.scrollTop=st.offset=0;draw();
+      }
+      function setShown(on){
+        if(!rows.length)return;
+        setMode("choose");
+        const ids=new Set(chosen().ids);
+        for(const {r} of rows)if(on)ids.add(r.id);else ids.delete(r.id);
+        chosen().ids=[...ids];
+        modesRow.choose(2,false);
+        if(flexible())draw();else refresh();
+      }
       function setMode(mode) {
         const ids=mode==="choose"?(chosen().mode==="choose"?chosen().ids:items.filter(hasItem).map(r=>r.id)):[];
         draft[f]={mode,ids};
@@ -258,7 +392,7 @@
         const set=new Set(chosen().ids);if(on)set.add(r.id);else set.delete(r.id);
         chosen().ids=[...set];
         modesRow.choose(2,false);
-        if(!on&&st.only)draw();else refresh();
+        if(flexible())draw();else refresh();
       }
       function refresh(){
         for(const [i,k] of families.entries()){
@@ -270,17 +404,20 @@
           cb.checked=hasItem(r);cell.classList.toggle("is-picked",cb.checked);selected(b,current===r);
         }
         counter.textContent=total(draft)+" / "+total(preset("all"))+" "+w.openCount;
-        selected(only,st.only);
-        warning.hidden=!summon||!!size(draft,f);
+        selected(only,st.filters.pick==="yes");
+        addShown.disabled=!rows.some(o=>!hasItem(o.r));
+        removeShown.disabled=!rows.some(o=>hasItem(o.r));
+        ticketInfo.hidden=warning.hidden=!summon||!!size(draft,f);
         empty.hidden=!!items.length;
         mark.hidden=!current;
         const change=current&&hasItem(current)?w.remove:w.include;
         mark.firstElementChild.textContent=mark.title=change;mark.setAttribute("aria-label",change);
       }
       function select(r,show=false){
+        const changed=current!==r;
         current=r;st.id=r?.id||null;
         if(r){
-          inspect(f,r,panel);
+          if(changed)inspect(f,r,panel);
           if(show&&matchMedia("(max-width:699px)").matches){
             const modal=box("co-detail");
             const dlg=dialog(M[f],modal,{accept:hasItem(r)?w.remove:w.include,onAccept:()=>toggle(r,!hasItem(r))});
@@ -290,10 +427,23 @@
         refresh();
       }
       function draw(){
-        const filter=st.text.toLocaleLowerCase().trim();
-        const matches=items.filter(r=>(!st.only||hasItem(r))&&(!filter||
-          [r.name,r.id,r.ref?.split("/").pop(),summon&&keywords?.[r.id]].filter(Boolean).join(" ").toLocaleLowerCase().includes(filter)));
+        const matches=matching(st.filters,st.text);
+        if(st.filters.order)matches.sort(ordered(st.filters.order,hasItem));
+        const labels=Object.entries(st.filters).filter(([k,v])=>v&&k!=="order")
+          .map(([k,v])=>filterNames[k]?.[v]||v);
+        const n=labels.length;
+        const active=!!n||!!st.text.trim();
+        modesRow.hidden=active;bulk.hidden=!active;
+        sort.value=st.filters.order;
+        clear.hidden=!active&&!st.filters.order;
+        badge.hidden=!n;badge.textContent=n;
+        refine.classList.toggle("is-set",!!n||!!st.filters.order);
+        $("span",refine).textContent=labels[0]||w.filters;
+        refine.title=[w.sortFilter,orderOptions.find(o=>o[0]===st.filters.order)[1],...labels].join(" · ");
+        refine.setAttribute("aria-label",refine.title);
+        // Keep the decoded art and controls when only the sort or filter changes.
         rows=matches.map(r=>{
+          if(entriesById.has(r.id))return entriesById.get(r.id);
           const b=button("co-inspect",r.name,()=>select(r,true));
           const cb=make("input");cb.type="checkbox";cb.setAttribute("aria-label",w.include+" · "+r.name);
           cb.onchange=()=>toggle(r,cb.checked);
@@ -302,20 +452,25 @@
           if(!summon)copy.append(note("#"+r.id));
           b.prepend(poster(r,"tile"));
           const cell=box("co-entry",b,tick,book(r.ref,r.name));
-          return {r,cb,cell,b};
+          const row={r,cb,cell,b};
+          entriesById.set(r.id,row);
+          return row;
         });
-        shown.textContent=count(matches.length)+" "+t.shown;
+        shown.textContent=count(matches.length)+"/"+count(items.length);
+        shown.title=w.matches+" · "+shown.textContent;
         list.replaceChildren(...(rows.length?rows.map(o=>o.cell):[note(summon&&indexing&&!keywords?w.loading:w.noMatches)]));
         select(matches.find(r=>r.id===st.id)||matches[0]);
       }
-      input.oninput=()=>{st.text=input.value;list.scrollTop=0;draw()};
-      const back=heading(w.content,showHome,strip,query);back.classList.add("co-browse-head");
-      paint("custom",back,split(section(group(modesRow,only,shown),warning,empty,list),panel),
+      input.oninput=()=>{st.text=input.value;restart()};
+      const back=heading(w.content,showHome,strip,tools);back.classList.add("co-browse-head");
+      warning.classList.add("co-ticket-note");
+      const actions=group(modesRow,bulk,only,ticketInfo,shown);actions.classList.add("co-choices");
+      paint("custom",back,split(section(actions,warning,empty,list),panel),
         foot(counter,plain(M.story,stories),mark,action(w.reviewDraft,showReview)));
       draw();list.scrollTop=st.offset;list.onscroll=()=>st.offset=list.scrollTop;
       keyRows(list,".co-inspect",b=>select(rows.find(o=>o.b===b).r));
       if(summon&&!keywords){
-        if(!indexing)indexing=fetch("/patcher/content/search").then(r=>{if(!r.ok)throw Error();return r.json()})
+        if(!indexing)indexing=fetch("/patcher/content/search?facets=true").then(r=>{if(!r.ok)throw Error();return r.json()})
           .then(d=>keywords=d).catch(()=>{indexing=null;keywords={};V.notify(w.failed,"error")});
         indexing.then(()=>{if(input.isConnected&&st.text)draw()});
       }

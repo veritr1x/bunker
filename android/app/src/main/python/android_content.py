@@ -354,7 +354,7 @@ def _told_apart(tiles, runs, paid):
             tile["name"] += " · " + (by_month or by_day or t("pods.patcher.summon_numbered", n=runs[tile["id"]][0]))
 
 
-def catalogue(cfg):
+def catalogue(cfg, *, browse=False):
     """{family: [{"id", "name", "art"}]} in the configuration's order; art is a bundle path for the timeline's art route."""
     titles = _summon_titles()
     FIXED_TITLES, ART_TITLES = titles.get("fixed", {}), titles.get("art", {})
@@ -395,7 +395,8 @@ def catalogue(cfg):
         out["summons"].append({"id": extra["key"], "name": _plain(name), "ref": f"/schedule/summon/{gacha}" if gacha else "",
                                "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
     listed = _server_list() or {}
-    _told_apart(out["summons"], runs, {i for i in listed.get("paid") or [] if isinstance(i, int)})
+    paid = {i for i in listed.get("paid") or [] if isinstance(i, int)}
+    _told_apart(out["summons"], runs, paid)
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
     event_names = _names("event_quests")
     for family in EVENTS:
@@ -405,6 +406,9 @@ def catalogue(cfg):
             out[family].append({"id": item, "ref": f"/schedule/event/{item}",
                                 "name": _plain(event_names.get(item)) or t("pods.patcher.kind.event") + f" #{item}",
                                 "art": f"ui/quest/en/banner/event_banner_{banner:03d}.assetbundle" if banner else ""})
+    if browse:
+        import bunker_content
+        bunker_content.browse_info(out, runs, paid if isinstance(listed.get("paid"), list) else None, chapters)
     return out
 
 

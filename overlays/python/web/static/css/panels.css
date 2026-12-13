@@ -2,7 +2,7 @@
    the launcher. Leave native focus and scrolling available on short screens. */
 :root[data-design] {--p-pad:clamp(10px,1vw,18px);--p-gap:clamp(18px,3vw,58px);--p-row:clamp(46px,6.7vh,62px)}
 .p-enter {animation:p-move .23s ease-out both}
-@keyframes p-move {from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes p-move {from{transform:translateY(4px)}to{transform:none}}
 @keyframes p-expand {from{transform:scaleX(.035)}to{transform:scaleX(1)}}
 @keyframes p-veil {from{opacity:0}to{opacity:1}}
 :root[data-design] .p-title,.p-caption {font:600 12px/1.45 var(--mono);letter-spacing:.105em;text-transform:uppercase;color:var(--muted);margin:0 0 9px}

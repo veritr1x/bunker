@@ -106,7 +106,7 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     bunker_text.install(templates)  # Bunker's own text, in the chosen language
     # The WebView keeps static files across app updates; their URLs change with their content instead.
     own = sorted(p for p in (HERE / "static").rglob("*") if p.is_file() and "vendor" not in p.parts)
-    visual_files = [Path(static_dir) / path for path in ("css/visual.css", "js/visual.js")]
+    visual_files = [Path(static_dir) / path for path in ("css/visual.css", "js/appearance.js", "js/visual.js")]
     own.extend(p for p in visual_files if p.is_file())
     static_version = hashlib.sha256(b"".join(p.read_bytes() for p in own)).hexdigest()[:12]
     pod_css = Path(static_dir) / "css" / "automata.css"

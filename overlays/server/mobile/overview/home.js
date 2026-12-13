@@ -29,7 +29,7 @@
   function send(name) {
     // Only fixed button names leave the document. The hosts check each name
     // and the current native control state before carrying out an action.
-    if (frame) parent.postMessage({type:'bunker-home', action:name}, '*');
+    if (frame) parent.postMessage({type:'bunker-home', action:name, waitForStatus:name==='ready'}, '*');
     else location.href = 'bunker-home://tap/' + name;
   }
 
@@ -260,6 +260,7 @@
     label('deploy').textContent=setup ? t.chooseFiles : next.inGame ? t.return : t.deploy;
     label('change').textContent=setup ? t.choose : t.change;
     action('deploy').dataset.choose=String(setup);
+    action('deploy').classList.toggle('return',!!next.inGame&&!setup);
     if (player.Guest) message('name',setup ? t.files : t.guest);
     system.classList.toggle('working',!!next.busy);
     for (const b of all('[data-go]')) {
@@ -284,7 +285,10 @@
   };
   if (frame) {
     addEventListener('message',e=>{
-      if (e.source===parent && e.data?.type==='bunker-status') window.bunkerStatus(e.data.status);
+      if (e.source!==parent || e.data?.type!=='bunker-status') return;
+      const first = !state;
+      window.bunkerStatus(e.data.status);
+      if (first) send('painted');
     });
     send('ready');
   }

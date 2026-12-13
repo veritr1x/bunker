@@ -1,7 +1,7 @@
 /* Shared across WebView, WKWebView, WebView2 and WebKitGTK. */
 :root {
   color-scheme:dark;
-  --bg:#22231f; --surface:#252620; --ink:#e3dec5; --hint:#c5bea6;
+  --bg:#22231f; --surface:#252620; --ink:#e3dec5; --hint:#c5bea6; --deploy-hover:#f6f0d6;
   --line:#ddd9ba66; --rule:#ddd9ba37; --grid:#ddd9ba09; --wash:#dfdcbe0d;
   --gold:#e1c679; --green:#b7c88b; --blue:#98c2d0; --inset:#161812;
   --sans:"Source Code Pro","Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans CJK JP","Noto Sans JP","Noto Sans",monospace;
@@ -13,7 +13,7 @@
 }
 :root[data-theme=light] {
   color-scheme:light;
-  --bg:#d7d1bc; --surface:#e0dac4; --ink:#34342c; --hint:#565447;
+  --bg:#d7d1bc; --surface:#e0dac4; --ink:#34342c; --hint:#565447; --deploy-hover:#20211b;
   --line:#3b3a3099; --rule:#48463455; --grid:#3938310a; --wash:#413b270d;
   --gold:#806129; --green:#566435; --blue:#246373; --inset:#f3ecd5;
 }
@@ -48,7 +48,7 @@ button:focus-visible {outline:2px solid var(--gold); outline-offset:-2px}
   button:enabled:hover {background-color:var(--wash)}
   button:enabled:hover:after {translate:.18em 0}
   button:enabled:hover img {transform:scale(1.035)}
-  button[data-go=deploy]:enabled:hover {filter:brightness(1.12)}
+  button[data-go=deploy]:enabled:hover {background-color:var(--deploy-hover)}
 }
 button:after {transition:translate .16s}
 img {display:block; max-width:100%; transition:transform .45s; object-fit:contain}
@@ -149,8 +149,11 @@ h2:after {content:""; flex:1; border-top:1px solid var(--line)}
   padding:.5em 1em .5em 1.4em; font-size:1.12em; font-weight:600; letter-spacing:.15em; text-transform:uppercase;
   margin:.48em 0; gap:.9em; overflow-wrap:anywhere;
 }
+[data-go=deploy]:focus-visible {outline-color:currentColor; outline-offset:-4px}
 [data-go=deploy] i {width:0; border-block:.5em solid transparent; border-left:.8em solid currentColor}
-kbd {margin-left:auto; font:.66em var(--mono); text-transform:none; letter-spacing:0; border:1px solid; border-radius:2px; padding:.2em .45em}
+[data-go=deploy].return {gap:.6em;padding-inline:.85em;font-size:1em;letter-spacing:.055em}
+@media(max-width:1100px){[data-go=deploy].return kbd {display:none}}
+kbd {flex:none;white-space:nowrap;margin-left:auto; font:.66em var(--mono); text-transform:none; letter-spacing:0; border:1px solid; border-radius:2px; padding:.2em .45em}
 nav {flex:none; display:grid}
 nav button,.progress button,.collection button {border-bottom:1px solid var(--rule)}
 nav button {min-height:clamp(42px,6.15vh,78px); padding:0 .72em; font-size:1.02em}

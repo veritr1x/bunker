@@ -361,11 +361,11 @@ def view(request: Request, message: str = "", error: str = ""):
     import android_content as content
     cfg = get_config()
     choices, known = current_choices(cfg)
+    visual = new_design(request)
     try:
-        catalogue = content.catalogue(cfg)
+        catalogue = content.catalogue(cfg, browse=visual)
     except Exception:  # names or tables still being prepared: the families still work by All and None
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
-    visual = new_design(request)
     extras = {}
     if visual:
         import bunker_content
@@ -498,9 +498,9 @@ def apply(preset: str = Form(""), choices: str = Form(""), configuration: str = 
 
 
 @router.get("/patcher/content/search")
-def content_search():
+def content_search(facets: bool = False):
     import bunker_content
-    return bunker_content.search_index(get_config())
+    return bunker_content.search_index(get_config(), facets=facets)
 
 
 @router.get("/patcher/content/item")

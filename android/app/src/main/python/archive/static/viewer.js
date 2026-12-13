@@ -30,7 +30,16 @@ scene.add(grid);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-const studio = window.archiveStudio?.(THREE,scene,grid,stage,renderer,TEXT,camera,key,GLTFLoader);
+// A bounded set must still fit the entire model after rotating a phone.
+let fitDistance = 4, roomLimit = Infinity;
+function zoomRange(distance, limit = roomLimit) {
+  fitDistance = distance;
+  roomLimit = limit;
+  controls.minDistance = distance * .1;
+  controls.maxDistance = Math.max(distance * 1.01, Math.min(distance * 4, limit));
+}
+const studio = window.archiveStudio?.(THREE,scene,grid,stage,renderer,TEXT,camera,key,GLTFLoader,
+  limit => zoomRange(fitDistance, limit));
 controls.autoRotate = !studio || document.documentElement.dataset.motion !== "off";
 controls.autoRotateSpeed = 1.2;
 let home = { position: new THREE.Vector3(0, 1, 4), target: new THREE.Vector3(0, 0.9, 0) };
@@ -56,8 +65,7 @@ function resize() {
     const factor = Math.sin(before) / Math.sin(fitAngle());
     camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
     home.position.sub(home.target).multiplyScalar(factor).add(home.target);
-    controls.minDistance *= factor;
-    controls.maxDistance *= factor;
+    zoomRange(fitDistance * factor);
   }
   camera.updateProjectionMatrix();
 }
@@ -120,10 +128,9 @@ function frameBox(box) {
   camera.far = distance * 20;
   camera.updateProjectionMatrix();
   grid.scale.setScalar(Math.max(1, Math.max(size.x, size.y, size.z) / 2));
-  resetCamera();
-  controls.minDistance = distance * 0.1;
-  controls.maxDistance = distance * 4;
+  zoomRange(distance);
   studio?.frame(box, distance);
+  resetCamera();
 }
 
 // Weapons are modelled lying along their length; stand anything much longer than it is tall

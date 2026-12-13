@@ -255,6 +255,39 @@ class SummonTiles(Tables):
     def tiles(self):
         return {tile["id"]: tile["name"] for tile in content.catalogue(CONFIG)["summons"]}
 
+    def test_visual_picker_preserves_choices_and_excludes_placeholder_dates(self):
+        classic = content.catalogue(CONFIG)
+        visual = content.catalogue(CONFIG, browse=True)
+        for family in classic:
+            self.assertEqual([r["id"] for r in classic[family]], [r["id"] for r in visual[family]])
+            self.assertFalse(any("start" in r or "paid" in r for r in classic[family]))
+        rows = {r["id"]: r for r in visual["summons"]}
+        self.assertIs(rows[self.ruler]["paid"], False)
+        self.assertIs(rows[content.SUMMON_KEY + 417]["paid"], True)
+        self.assertEqual(rows[content.SUMMON_KEY + 417]["start"], self.at(2022, 9, 30))
+        self.assertNotIn("start", rows[content.SUMMON_KEY + 9001])
+        (self.save / content.LIST_FILE).unlink()
+        self.assertFalse(any("paid" in r for r in content.catalogue(CONFIG, browse=True)["summons"]))
+
+    def test_visual_filter_data_joins_sequences_once(self):
+        import bunker_content
+        catalogue = {f: [] for f, _, _ in content.FAMILIES}
+        catalogue["record"] = [{"id": 8}]
+        catalogue["summons"] = [{"id": 7, "ref": "/schedule/summon/77"}]
+        chapters = {8: {"EventQuestSequenceGroupId": 9, "StartDatetime": self.at(2023, 1, 10)}}
+        tables = {
+            "EventQuestSequenceGroup": [
+                {"EventQuestSequenceGroupId": 9, "DifficultyType": d, "EventQuestSequenceId": d}
+                for d in [2, 1]],
+            "EventQuestSequence": [{"EventQuestSequenceId": i} for i in (1, 1, 2, 3)],
+        }
+        with mock.patch.object(content, "_table", side_effect=tables.get) as load:
+            bunker_content.browse_info(catalogue, {7: (77, self.at(2099, 1, 1))}, None, chapters)
+        self.assertEqual(load.call_count, 2)
+        self.assertEqual(catalogue["record"][0]["quests"], 3)
+        self.assertEqual(catalogue["record"][0]["levels"], [content._level(1), content._level(2)])
+        self.assertEqual(catalogue["summons"], [{"id": 7, "ref": "/schedule/summon/77"}])
+
     def test_abstract_rulers_two_tiles_have_their_own_names(self):
         tiles = self.tiles()
         self.assertEqual(tiles[self.ruler], "Abstract Ruler Summons")  # the regular one (summon 416)

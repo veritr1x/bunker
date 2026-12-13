@@ -3,12 +3,44 @@
 Keep the choices, calendar clock and interval arithmetic in the same modules
 that apply them. This layer only adds presentation metadata and links.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from bunker_text import t
 
 
-def search_index(cfg):
+def browse_info(catalogue, runs, paid, chapters):
+    """Attach original dates and quest counts only to the visual picker, never to saved choices."""
+    import android_content as c
+    from archive.schedule import EARLIEST
+
+    def date(row, start):
+        # Several unused rows carry a year-2099 sentinel. Leave them undated.
+        if isinstance(start, int) and EARLIEST < start < c.FAR_FUTURE:
+            row["start"] = start
+
+    for row in catalogue["summons"]:
+        gacha, start = runs[row["id"]]
+        date(row, start)
+        if paid is not None and row["ref"]:
+            row["paid"] = gacha in paid
+
+    # Count each sequence once. Opening the details of every event would
+    # read all of the first-clear rewards over a hundred times.
+    counts = Counter(r["EventQuestSequenceId"] for r in c._table("EventQuestSequence") if "EventQuestSequenceId" in r)
+    groups = defaultdict(list)
+    for group in c._table("EventQuestSequenceGroup"):
+        groups[group.get("EventQuestSequenceGroupId")].append(group)
+    for family in c.EVENTS:
+        for row in catalogue[family]:
+            chapter = chapters.get(row["id"], {})
+            date(row, chapter.get("StartDatetime"))
+            levels = groups.get(chapter.get("EventQuestSequenceGroupId"), ())
+            if levels:
+                row["levels"] = [c._level(n) for n in sorted({g["DifficultyType"] for g in levels if g.get("DifficultyType")})]
+                row["quests"] = sum(counts[g.get("EventQuestSequenceId")] for g in levels)
+
+
+def search_index(cfg, *, facets=False):
     """Join all shard and paired shops once, rather than loading a popup per banner."""
     import android_content as c
 
@@ -52,13 +84,15 @@ def search_index(cfg):
     names = {c.COSTUME: c._names("costumes"), c.WEAPON: c._names("weapons")}
     result = {}
     for item, found in keys.items():
-        words = set()
+        words, cast = set(), set()
         for shop in found:
             for kind, ident in offers.get(shop, ()):
                 words.add(names[kind].get(ident, ""))
                 if kind == c.COSTUME:
-                    words.add(actors.get(ident, ""))
-        result[item] = " ".join(sorted(w for w in words if w))
+                    cast.add(actors.get(ident, ""))
+        names_found = " ".join(sorted((words | cast) - {""}))
+        result[item] = ({"text": names_found, "cast": sorted(cast - {""}), "equipment": bool(words)}
+                        if facets else names_found)
     return result
 
 

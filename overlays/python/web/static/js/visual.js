@@ -79,12 +79,7 @@
     if (act) b.addEventListener("click", act);
     return b;
   }
-  function store(key, val) {
-    try {
-      if (val !== undefined) sessionStorage.setItem("visual." + key, val);
-      return sessionStorage.getItem("visual." + key);
-    } catch (_) { return null; }
-  }
+  const {store, scheme, preference, systemTheme, hostKey, motion:media} = window.BunkerAppearance;
   function search(label) {
     const wrap = make("label", "v-search"), input = make("input");
     input.type = "search"; input.placeholder = label; input.setAttribute("aria-label", label);
@@ -121,7 +116,6 @@
     return temp.textContent.trim().replace(/\s+/g, " ");
   }
   const count = n => Number(n).toLocaleString(root.lang || undefined);
-  const media = matchMedia("(prefers-reduced-motion: reduce)");
   const head = make("header", "v-head");
   const headInner = make("div", "v-head-inner");
   const updateHeader = () => head.classList.toggle("is-scrolled", window.scrollY > 0);
@@ -164,17 +158,6 @@
   const motion = button("v-action v-icon-only v-motion", words.motion, () => {
     store("motion", root.dataset.motion === "off" ? "on" : "off"); setIcons();
   });
-  const scheme = matchMedia("(prefers-color-scheme: dark)");
-  const preference = root.dataset.theme || "system";
-  const systemTheme = () => preference === "system" ? (scheme.matches ? "dark" : "light") : preference;
-  // Keep a manual choice while moving between editor tabs. A new launch
-  // or a different host appearance always takes priority over old tabs.
-  const hostKey = () => preference + "/" + systemTheme();
-  if (!document.referrer.startsWith(location.origin + "/") || store("host-theme") !== hostKey()) {
-    store("theme", "");
-    store("host-theme", hostKey());
-  }
-  root.dataset.theme = store("theme") || systemTheme();
   function dark() { return root.dataset.theme === "dark"; }
   function followSystem() {
     if (preference !== "system" || store("host-theme") === hostKey()) return;

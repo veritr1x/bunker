@@ -7,6 +7,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  {% if visual|default(false) %}
+  <script src="/static/js/appearance.js"></script>
+  <style>
+    html[data-design] {background:#d7d1bc;color-scheme:light}
+    html[data-design][data-theme=dark] {background:#22231f;color-scheme:dark}
+  </style>
+  {% endif %}
   <title>{% block title %}{{ t("pods.menu.title") }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/css/automata.css">
   <style>
@@ -40,12 +47,12 @@
   </style>
   {% if visual %}
   <link rel="stylesheet" href="/static/css/visual.css">
-  <script defer src="/static/js/visual.js"></script>
+  <script defer blocking="render" src="/static/js/visual.js"></script>
   <link rel="stylesheet" href="/static/css/programs.css">
   <link rel="stylesheet" href="/static/css/panels.css">
-  <script defer src="/static/js/panels.js"></script>
+  <script defer blocking="render" src="/static/js/panels.js"></script>
   {% include "_panels.html" %}
-  <script defer src="/static/js/programs.js"></script>
+  <script defer blocking="render" src="/static/js/programs.js"></script>
   {% endif %}
 </head>
 <body>

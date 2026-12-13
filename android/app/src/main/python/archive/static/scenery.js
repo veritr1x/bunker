@@ -1,6 +1,6 @@
 /* A single Three.js scene for the figure, the room and the saved PNG.
    Only the selected room is decoded. Classic retains its original grid. */
-window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyLight, GLTFLoader) => {
+window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyLight, GLTFLoader, limitZoom) => {
   "use strict";
   const {root,store,$,$$} = window.BunkerView;
   const presets = $$(".af-scenes button"), light = $("#af-light"), meter = $(".af-brightness output");
@@ -116,7 +116,12 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
           // Keep the full orbit, including low angles and close-ups. Cut
           // away only scenery between the camera and the subject.
           vec3 eye = (cameraPosition - feet) / unit;
-          if (dot(p - vec3(0.,1.,0.),eye - vec3(0.,1.,0.)) > 1.35 * length(eye - vec3(0.,1.,0.))) discard;
+          // The floor and rugs can fill the entire foreground at wide zoom.
+          // Only cut through them when orbiting below the subject.
+          vec3 n = normalize(direction);
+          bool ground = eye.y >= 0. && p.y <= .12 && abs(n.y) > .6;
+          vec3 view = eye - vec3(0.,1.,0.);
+          if (!ground && dot(p - vec3(0.,1.,0.),view) > 1.35 * length(view)) discard;
           if (eye.y < 0. && p.y < .1 && length(p.xz) < 3.) discard;
           vec4 colour = vec4(.56, .52, .46, 1.);
           #if HAS_COLOUR == 1
@@ -126,7 +131,6 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
           #if SKY_SURFACE == 1
             gl_FragColor = vec4(colour.rgb * exposure,1.);
           #else
-          vec3 n = normalize(direction);
           float sun = max(dot(n, normalize(vec3(.6, .8, .3))), 0.);
           float sky = n.y * .5 + .5;
           vec3 fill = vec3(.66);
@@ -282,6 +286,10 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     shadowCam.updateProjectionMatrix();
     scale.value = height / 2;
     room.scale.setScalar(scale.value);
+    // The living room walls sit just under 10 units from the centre.
+    // Leave room for the lower edge of the frustum before the floor ends.
+    const reach = current?.id === "fd005003" ? 11.5 : current?.id === "studio" ? 14 : Infinity;
+    limitZoom(reach * scale.value);
     camera.far = Math.max(distance*20, scale.value * (current?.id === 'fd900002' ? 2100 : 300));
     camera.updateProjectionMatrix();
   }

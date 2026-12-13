@@ -62,13 +62,19 @@
 @keyframes v-light {from {transform:translate(-3%,-2%)} to {transform:translate(6%,4%)}}
 @keyframes v-breathe {from {transform:scale(.99);opacity:.86} to {transform:scale(1.015);opacity:1}}
 @keyframes v-orbit {to {transform:rotate(1turn)}}
-@keyframes v-rise {from {opacity:.25;translate:0 5px} to {opacity:1;translate:0 0}}
+/* Retain the previous frame until the new document is painted. An opaque
+   swap avoids the white midpoint of a crossfade in embedded browsers. */
+@view-transition {navigation:auto}
+::view-transition-group(root),::view-transition-old(root),::view-transition-new(root) {animation:none;mix-blend-mode:normal}
+:root.v-starting:not(.v-ready) body>:is(nav.primary,main,footer) {visibility:hidden}
+.v-ambient::before,.v-ambient .v-compass,.v-ambient .v-dial-ring {animation-delay:var(--ambient-delay,0s)}
+@keyframes v-rise {from {translate:0 4px} to {translate:0 0}}
 @keyframes v-drift {from {transform:scale(1.035) translate(-.5%,.4%)} to {transform:scale(1.08) translate(1%,-.7%)}}
 @keyframes v-focus {from{opacity:.12}to{opacity:1}}
 :root[data-design] body>main, .v-head-inner, :root[data-design] body>footer {
   width:100%; max-width:var(--width); margin:0 auto; padding-left:var(--edge-l); padding-right:var(--edge-r); box-sizing:border-box;
 }
-:root[data-design] body>main { position:relative; padding-block:var(--gap) 0; display:block; min-width:0; animation:v-rise .27s ease-out; }
+:root[data-design] body>main { position:relative; padding-block:var(--gap) 0; display:block; min-width:0; }
 :root[data-design] body>footer { position:relative; top:auto; left:auto; bottom:auto; border:0; margin:26px auto 0;
   font:11px var(--mono); color:var(--muted); opacity:.74; background:none; text-align:right; display:block; }
 :root[data-design] .sign-line {display:block; border-top:1px solid var(--line); padding-top:12px}
