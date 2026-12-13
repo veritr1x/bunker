@@ -32,7 +32,7 @@
   {% if not is_pet and not is_person %}<span class="af-context-note">{{ focus.name }}</span>{% endif %}
   <div class="af-actions">
     {% if focus.asset and has_model(focus.asset) %}
-      <a href="/viewer/{{ focus.asset }}" class="af-model af-show" data-icon="cube" aria-label="{{ t('archive.characters.view_3d') }}"><span>{{ t("archive.characters.view_3d") }}</span><small aria-hidden="true">3D</small></a>
+      <a href="/viewer/{{ focus.asset }}" class="af-model af-show" data-icon="cube" aria-label="{{ t('archive.characters.view_3d') }}"><span>{{ t("archive.characters.view_3d") }}</span><small aria-hidden="true">{{ t("archive.characters.three_d") }}</small></a>
     {% endif %}
   <div class="af-step" role="group" aria-label="{{ t('archive.menu.characters') }}">
     <a href="{% if position.previous %}{{ path }}{{ position.previous }}{% else %}{{ parent }}{% endif %}" data-icon="back" rel="prev"

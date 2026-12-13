@@ -4,7 +4,7 @@
 <div class="af-context au-read-bar">
   <a class="af-back" data-icon="back" href="{{ back }}">{{ label }}</a>
   {% if item.model %}
-  <a class="af-model ax-model" data-icon="cube" aria-label="{{ t('archive.characters.view_3d') }}" href="/viewer/{{ item.asset }}{% if item.asset != item.key %}?entry={{ item.key }}{% endif %}"><span>{{ t("archive.characters.view_3d") }}</span><small aria-hidden="true">3D</small></a>
+  <a class="af-model ax-model" data-icon="cube" aria-label="{{ t('archive.characters.view_3d') }}" href="/viewer/{{ item.asset }}{% if item.asset != item.key %}?entry={{ item.key }}{% endif %}"><span>{{ t("archive.characters.view_3d") }}</span><small aria-hidden="true">{{ t("archive.characters.three_d") }}</small></a>
   {% endif %}
   {{ pager(prev,next,at,count) }}
 </div>

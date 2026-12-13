@@ -3051,7 +3051,6 @@
   "pods.visual.display.sharp_less": "Reduce sharpening by 1%",
   "pods.visual.display.sharp_more": "Increase sharpening by 1%",
   "pods.visual.display.simulate": "Approximate SDR preview. HDR output and 3D lighting can only be checked in the game.",
-  "pods.visual.display.size_label": "Resolution",
   "pods.visual.display.slider": "Color comparison",
   "pods.visual.display.ui": "Interface",
   "pods.visual.display.upscale": "Upscaling",
