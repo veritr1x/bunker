@@ -194,6 +194,59 @@ static int hook(uint32_t *at, const uint32_t original[4], void (*target)(void)) 
     return 0;
 }
 
+// On the Global 3.7.1 emulator, starting Resources.LoadAsync for organization_top
+// took over 1.5 seconds on the main thread, even with the prefab resident.
+// The loader then called ResourceRequest.asset twice (two Resources.Load
+// calls). Do one typed lookup for the two Loadout screens and rejoin the
+// original success path. The game still creates and disposes each view.
+__attribute__((used)) static resource_load_fn loadout_load;
+__attribute__((used)) static uintptr_t loadout_loaded, loadout_async, loadout_request;
+
+__attribute__((naked)) static void loadout_hook(void) {
+    // x19 = iterator, x20 = MethodInfo, x21 = path, x1 = System.Type.
+    // MoveNext already saved the link register in its own prologue.
+    __asm__ volatile(
+        "str x1, [sp, #-16]!\n"
+        "mov x0, x21\n"
+        "adrp x2, loadout_load\n"
+        "ldr x2, [x2, :lo12:loadout_load]\n"
+        "bl loadout_try_prefab\n"
+        "ldr x1, [sp], #16\n"
+        "cbz x0, 1f\n"
+        "adrp x16, loadout_loaded\n"
+        "ldr x16, [x16, :lo12:loadout_loaded]\n"
+        "br x16\n"
+        // A different path or a failed lookup: replay the original four instructions.
+        "1: mov x0, x21\n"
+        "mov x2, xzr\n"
+        "adrp x16, loadout_async\n"
+        "ldr x16, [x16, :lo12:loadout_async]\n"
+        "blr x16\n"
+        "mov x21, x19\n"
+        "adrp x16, loadout_request\n"
+        "ldr x16, [x16, :lo12:loadout_request]\n"
+        "br x16\n");
+}
+
+static int hook_loadout(uint8_t *base) {
+    if (bunker_game_japanese) return 0;
+    enum { kRequest = 0x48311D0, kLoaded = 0x48312A0, kLoad = 0x4D75FB0, kLoadAsync = 0x4D76174 };
+    static const uint32_t request[4] = {0xaa1503e0u, 0xaa1f03e2u, 0x941513e7u, 0xaa1303f5u};
+    static const uint32_t loaded[] = {0xf9401275u, 0xaa1f03e1u, 0x94151332u, 0xf0015968u, 0xf9400e89u};
+    static const uint32_t load[] = {0xf81d0ff5u, 0xa9014ff4u, 0xa9027bfdu, 0x910083fdu, 0xf0016155u, 0xf94372a2u};
+    if (*(uint32_t *)(base + 0x4831144) != 0xa9037bfdu ||  // saved x29, x30
+        *(uint32_t *)(base + 0x483119C) != 0xf9401275u ||  // path in x21
+        *(uint32_t *)(base + kRequest - 4) != 0xaa0003e1u ||
+        *(uint32_t *)(base + kRequest + sizeof request) != 0xf8038ea0u ||
+        memcmp(base + kLoaded - 12, loaded, sizeof loaded) ||
+        memcmp(base + kLoad, load, sizeof load)) return -1;
+    loadout_load = (resource_load_fn)(base + kLoad);
+    loadout_async = (uintptr_t)(base + kLoadAsync);
+    loadout_request = (uintptr_t)(base + kRequest + sizeof request);
+    loadout_loaded = (uintptr_t)(base + kLoaded);
+    return hook((uint32_t *)(base + kRequest), request, loadout_hook);
+}
+
 // BattleUpdate.OnStateUpdate ends with "fmov d0, #1.0; mov w1, wzr; mov x2, xzr;
 // ldp x20, x19, [sp], #0x20; b KernelBattle.Process": the hook makes that call only
 // when battle_step() is 1, and otherwise returns.
@@ -505,6 +558,8 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Story rooms: unsupported game binary; on very wide screens the camera stops short of the room's edge");
     if (menu_fixes_apply(base, write_word))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Menus: unsupported game binary; the enhancement EXP preview, the Friends list and the Hidden Stories list keep the game's own behaviour");
+    if (hook_loadout(base))
+        __android_log_print(ANDROID_LOG_WARN, "Bunker", "Loadout: unsupported game binary; keeping the original resource loader");
     if (guerrilla_unlock_button(base, hook))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Guerrilla quests: unsupported game binary; Force Unlock shows before it exists");
     int lighting = scene_lighting_start(display_path, game_symbol, bunker_log, render_scale_capture);

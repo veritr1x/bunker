@@ -21,6 +21,8 @@
 #include "menu_fixes.h"
 #include "game_region.h"
 
+#include <string.h>
+
 static const struct { uint32_t rva, original, patched; } kSites[] = {
     {0x2E2F06C, 0xb94013b8u, 0x0b1402b8u},  // UpdateExp: ldr w24, [x29, #0x10] -> add w24, w21, w20 (current plus selected EXP)
     {0x2E2F078, 0x4b190359u, 0x1a98c338u},  // sub w25, w26, w25 -> csel w24, w25, w24, gt (the projected level's start below the cap)
@@ -43,4 +45,17 @@ int menu_fixes_apply(uint8_t *base, int (*write_word)(uint32_t *address, uint32_
         if (*address != kSites[i].patched && write_word(address, kSites[i].patched)) return -1;
     }
     return 0;
+}
+
+// Only the built-in deck and character screens. Compare the complete IL2CPP
+// string (object header, signed length, UTF-16 data), without needing a terminator.
+void *loadout_try_prefab(uint8_t *path, void *type, resource_load_fn load) {
+    static const uint16_t top[] = u"2D/Prefab/HeadUpDisplay/outgame/organization/screen/organization_top";
+    static const uint16_t detail[] = u"2D/Prefab/HeadUpDisplay/outgame/organization/screen/organization_detail";
+    if (!path || !type) return NULL;
+    int32_t length = *(int32_t *)(path + 16);
+    if ((length == sizeof top / sizeof *top - 1 && !memcmp(path + 20, top, sizeof top - 2)) ||
+        (length == sizeof detail / sizeof *detail - 1 && !memcmp(path + 20, detail, sizeof detail - 2)))
+        return load(path, type, NULL);
+    return NULL;
 }
