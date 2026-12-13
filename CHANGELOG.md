@@ -4,6 +4,20 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.0.2 (2026-12-14)
+
+### Android
+
+- **Launcher startup.** The old launcher could briefly appear while the new
+  overview loaded. Bunker now waits for the first frame in your chosen theme.
+  If the overview cannot load, the original controls return. [d091ae92]
+- **File pickers.** Cancelling a file selection or exporting a backup keeps
+  the current page and scroll position. Imports still refresh the overview
+  so you see the new save or artwork. [d091ae92]
+
+See [Bunker 2.0](https://github.com/veritr1x/bunker/releases/tag/v2.0.0)
+for the redesigned launcher, Pod Programs and Archive.
+
 ## 2.0.1 (2026-12-14)
 
 ### Android
