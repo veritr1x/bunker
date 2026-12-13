@@ -5,7 +5,7 @@ Needs fastapi, jinja2 and httpx (the Android Python requirements) and the prepar
 (scripts/prepare.py), like test_language_page.py; skipped without them.
 """
 from pathlib import Path
-import sys, tempfile, unittest
+import re, sys, tempfile, unittest
 from urllib.parse import parse_qs, urlparse
 
 root = Path(__file__).resolve().parents[2]
@@ -156,6 +156,47 @@ class TexturesPageTest(unittest.TestCase):
         response = self.client.post("/textures/remove", data={"id": "ui-2x"})
         self.assertEqual(response.headers.get("x-bunker-keep-playing"), "1")
         self.assertIn("message", self.query(response))
+
+    def test_remove_of_an_off_pack_the_game_still_holds_says_when_its_files_go(self):
+        self.bridge.answers["remove"] = {"ok": True, "was_on": False, "kept": True}
+        response = self.client.post("/textures/remove", data={"id": "ui-2x"})
+        self.assertEqual(response.headers.get("x-bunker-keep-playing"), "1")
+        self.assertEqual(self.query(response)["message"], "Pack removed. Its files are deleted when the game next starts.")
+        self.bridge.answers["remove"] = {"ok": True, "was_on": False}
+        response = self.client.post("/textures/remove", data={"id": "ui-2x"})
+        self.assertEqual(self.query(response)["message"], "Pack removed.")
+
+    def test_packs_that_are_on_can_be_moved_in_their_order(self):
+        self.bridge.packs = [pack("a", "Pack A", on=True), pack("b", "Pack B", on=True), pack("c", "Pack C", on=True), pack("d", "Pack D")]
+        page = self.client.get("/textures").text
+        self.assertIn("Where two packs change the same file, the one lower in this list is used.", page)
+        moves = re.findall(r'action="/textures/move" method="post">\s*<input type="hidden" name="id" value="(\w+)">\s*<input type="hidden" name="by" value="(-?1)">', page)
+        # The first cannot go earlier, the last cannot go later, a pack that is off has no place in the order.
+        self.assertEqual(moves, [("a", "1"), ("b", "-1"), ("b", "1"), ("c", "-1")])
+
+    def test_one_pack_on_has_no_order_to_change(self):
+        self.bridge.packs = [pack("a", "Pack A", on=True), pack("d", "Pack D")]
+        page = self.client.get("/textures").text
+        self.assertNotIn("/textures/move", page)
+        self.assertNotIn("the one lower in this list is used", page)
+
+    def test_a_move_returns_the_game_to_its_title(self):
+        self.bridge.answers["move"] = {"ok": True, "changed": True}
+        response = self.client.post("/textures/move", data={"id": "b", "by": "-1"})
+        self.assertEqual(self.bridge.sent("move"), [{"op": "move", "id": "b", "by": -1}])
+        self.assertIn("message", self.query(response))
+        self.assertNotIn("x-bunker-unchanged", response.headers)
+        self.assertNotIn("/textures/move", android_runtime.LIVE_SAFE)
+
+    def test_a_move_that_changes_nothing_leaves_the_game(self):
+        self.bridge.answers["move"] = {"ok": True, "changed": False}
+        response = self.client.post("/textures/move", data={"id": "b", "by": "1"})
+        self.assertEqual(response.headers.get("x-bunker-unchanged"), "1")
+
+    def test_a_move_by_anything_but_one_place_is_not_sent(self):
+        response = self.client.post("/textures/move", data={"id": "b", "by": "5"})
+        self.assertIn("error", self.query(response))
+        self.assertEqual(self.bridge.sent("move"), [])
 
     def test_which_changes_stop_the_game(self):
         for path in ("/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/upload/discard",

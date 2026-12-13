@@ -19,6 +19,7 @@ type Textures struct {
 	ID      string            // of the files served: a list with other files gets a new revision
 	Entries map[string]Entry  // by object id
 	Files   map[string]string // object id -> the pack's file
+	Packs   []string          // the packs they are from, in the order they apply
 }
 
 // buildTextures reads the packs switched on for this platform that fit the
@@ -26,8 +27,42 @@ type Textures struct {
 // none. A pack that is missing, broken or made for other game files is left
 // out whole.
 func buildTextures(root, platform, listPath string) (*Textures, error) {
-	enabled := ReadEnabled(root)
-	if len(enabled) == 0 {
+	var enabled []string
+	for _, id := range ReadEnabled(root) {
+		if !packRemoved(filepath.Join(root, id+"."+platform)) {
+			enabled = append(enabled, id)
+		}
+	}
+	t, err := texturesOf(root, platform, listPath, enabled)
+	if t != nil {
+		log.Printf("[Textures] %d files from the packs switched on", len(t.Entries))
+	}
+	return t, err
+}
+
+// heldTextures is the files of the packs the game's list names (HeldPacks),
+// for a game that was last given a list before the packs switched on changed:
+// it asks for what its start needs (the title's picture) before it asks for
+// the list, and takes only that list's bytes. nil when a pack of them is gone
+// or changed, so that they are no longer the files wanted (their id).
+func heldTextures(root, platform, listPath, wanted string) *Textures {
+	held := HeldPacks(root, platform)
+	if len(held) == 0 || wanted == "" {
+		return nil
+	}
+	t, err := texturesOf(root, platform, listPath, held)
+	if err != nil || t == nil || t.ID != wanted {
+		log.Printf("[Textures] the packs of the list the game holds (%v) are not all here: the originals are served until it takes the list", held)
+		return nil
+	}
+	log.Printf("[Textures] %d files of the list the game holds (%v), until it takes the list", len(t.Entries), held)
+	return t
+}
+
+// texturesOf is the named packs' files for this platform, a later pack's over
+// an earlier one's; nil when they replace nothing.
+func texturesOf(root, platform, listPath string, ids []string) (*Textures, error) {
+	if len(ids) == 0 {
 		return nil, nil
 	}
 	list, err := ReadGameList(listPath, platform)
@@ -35,7 +70,7 @@ func buildTextures(root, platform, listPath string) (*Textures, error) {
 		return nil, err
 	}
 	t := &Textures{Entries: map[string]Entry{}, Files: map[string]string{}}
-	for _, id := range enabled {
+	for _, id := range ids {
 		p, err := LoadTexturePack(filepath.Join(root, id+"."+platform))
 		if err == nil {
 			err = p.Fits(list)
@@ -48,6 +83,7 @@ func buildTextures(root, platform, listPath string) (*Textures, error) {
 			t.Entries[object] = Entry{ObjectID: object, Path: b.Path, Size: b.Size, CRC: b.CRC, MD5: b.MD5}
 			t.Files[object] = p.BundlePath(object)
 		}
+		t.Packs = append(t.Packs, id)
 	}
 	if len(t.Entries) == 0 {
 		return nil, nil
@@ -62,6 +98,5 @@ func buildTextures(root, platform, listPath string) (*Textures, error) {
 		sum.Write([]byte(object + ":" + t.Entries[object].MD5 + ";"))
 	}
 	t.ID = hex.EncodeToString(sum.Sum(nil))[:16]
-	log.Printf("[Textures] %d files from the packs switched on", len(t.Entries))
 	return t, nil
 }

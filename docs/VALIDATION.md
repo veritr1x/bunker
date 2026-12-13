@@ -1,5 +1,37 @@
 # Validation
 
+## Texture packs: the game stuck at its start after the packs changed while it was closed — 2026-12-13
+
+Host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac).
+No phone, iPhone, iPad or desktop player was used.
+
+- The fault, on the build before this change: with a 23 GB pack on, a second pack was added (and
+  later the first set changed again) while the game was closed. At its next start the game showed
+  "Failed to connect. Retrying." before its title screen, at every start, with the packs on or off
+  and after the emulator was restarted. A capture of the requests showed it asking for one title
+  picture again and again (`ui/still/season1/...`): the server sent the original file (198,818
+  bytes) to a game whose list named the pack's (1,160,137 bytes). The server log shows nothing,
+  since bundle requests are not logged.
+- Host tests: `go test ./...` in `server/` passes but for `mobile.TestMissingAssetsDoesNotOpenPorts`
+  (port 3000 was held by another program on that computer). The four new tests in
+  `internal/translation` fail without the change ("served ORIGINAL to a game that holds the pack's
+  list") and pass with it; `android/tools/test_textures_page.py` (35) passes.
+- Emulator, with the change: the game took a list with two packs on (`held.android.json` then names
+  both); the second was switched off in `enabled.json` with the game closed; at the next start the
+  log reads "49393 files of the list the game holds ([hd-2k bake-span]), until it takes the list", the
+  title screen came up, the game took the new list (`held.android.json` then names one pack) and the
+  field loaded.
+- The order of the packs switched on (Move up, Move down): `go test ./mobile/` and
+  `android/tools/test_textures_page.py` (40) pass. On the emulator, with two packs on, the page shows
+  the note and one button on each; Move up on the second wrote `["bake-v4-6x6","hd-2k"]` to
+  `enabled.json`, the page said the order changed and listed them so, and Move down put it back.
+  The game was not started between the two.
+- Not checked on a device: a pack removed while the game holds its list (host tests only: its files
+  stay, it is not listed, and they go after the next list), iOS, a computer serving several devices
+  (the packs remembered are those of the last list given to any of them), and a pack replaced by
+  another build under the same id while the game holds the first (its files are replaced at once, so
+  the game could ask for bytes that are gone).
+
 ## Display: one and a half and two times the screen's resolution — 2026-12-13
 
 Host tests, one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac, its

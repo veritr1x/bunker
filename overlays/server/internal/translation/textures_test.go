@@ -294,3 +294,109 @@ func TestEachPlatformServesItsOwnBuild(t *testing.T) {
 		}
 	}
 }
+
+// The game downloads what its start needs (the title's picture) before it asks
+// for the list. After the packs switched on changed while it was closed, it
+// still holds the list it was last given and expects that list's bytes.
+func TestAGameHoldingAPacksListIsServedItAfterThePackIsSwitchedOff(t *testing.T) {
+	r := newRoots(t)
+	sum := installPack(t, r, "art", []byte("LARGER GIFT"))
+	enable(t, r, "art")
+	get(t, startPlain(t, r).Wrap(next(r)), listURL)
+	enable(t, r) // switched off while the game is closed
+	tr := startPlain(t, r)
+	h := tr.Wrap(next(r))
+	if body := get(t, h, giftURL); string(body) != "LARGER GIFT" {
+		t.Fatalf("served %q to a game that holds the pack's list", body)
+	}
+	if _, got, ok := tr.File(giftID); !ok || got != sum {
+		t.Fatalf("File names %q %v", got, ok)
+	}
+	get(t, h, "/v1/list/300116832/1817") // the game takes the list without the pack
+	if body := get(t, h, giftURL); string(body) != "ORIGINAL" {
+		t.Fatalf("served %q after the list without the pack", body)
+	}
+	if _, _, ok := tr.File(giftID); ok {
+		t.Fatal("File still names the pack")
+	}
+	// And after another restart: the game holds the original list now.
+	if body := get(t, startPlain(t, r).Wrap(next(r)), giftURL); string(body) != "ORIGINAL" {
+		t.Fatalf("served %q after a restart", body)
+	}
+}
+
+func TestAGameHoldingOnePackIsServedItUntilItTakesTheListWithASecondPack(t *testing.T) {
+	r := newRoots(t)
+	installPack(t, r, "art", []byte("LARGER GIFT"))
+	enable(t, r, "art")
+	get(t, startPlain(t, r).Wrap(next(r)), listURL)
+	installPack(t, r, "more", []byte("ANOTHER GIFT"))
+	enable(t, r, "art", "more")
+	h := startPlain(t, r).Wrap(next(r))
+	if body := get(t, h, giftURL); string(body) != "LARGER GIFT" {
+		t.Fatalf("served %q before the game took the new list", body)
+	}
+	get(t, h, "/v1/list/300116832/1817")
+	if body := get(t, h, giftURL); string(body) != "ANOTHER GIFT" {
+		t.Fatalf("served %q after the new list", body)
+	}
+}
+
+// A pack removed while the game still holds its list keeps its files until
+// the game takes another list; it is not listed meanwhile.
+func TestARemovedPackTheGameHoldsIsServedUntilTheNextListThenDeleted(t *testing.T) {
+	r := newRoots(t)
+	installPack(t, r, "art", []byte("LARGER GIFT"))
+	enable(t, r, "art")
+	get(t, startPlain(t, r).Wrap(next(r)), listURL)
+	root := filepath.Join(r.asset, TexturePacksDir)
+	dir := filepath.Join(root, "art.android")
+	if held := HeldPacks(root, "android"); len(held) != 1 || held[0] != "art" {
+		t.Fatalf("held %v", held)
+	}
+	enable(t, r)
+	if err := MarkPackRemoved(dir); err != nil {
+		t.Fatal(err)
+	}
+	if packs := InstalledPacks(root); len(packs) != 0 {
+		t.Fatalf("a removed pack is listed: %v", packs[0].Folder())
+	}
+	tr := New(r.asset, r.data, "android")
+	tr.rebuild = translateUI
+	var forgotten map[string]string
+	var from string
+	tr.UseCache(func(bundles map[string]string, dir string) { forgotten, from = bundles, dir })
+	tr.Start()
+	tr.wait()
+	h := tr.Wrap(next(r))
+	if body := get(t, h, giftURL); string(body) != "LARGER GIFT" {
+		t.Fatalf("served %q to a game that holds the removed pack's list", body)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("the pack's files went before the game took another list: %v", err)
+	}
+	get(t, h, "/v1/list/300116832/1817")
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the removed pack is still there after the next list: %v", err)
+	}
+	if from != dir || forgotten[giftID] != md5Hex([]byte("LARGER GIFT")) {
+		t.Fatalf("the game's cache was told %v from %q", forgotten, from)
+	}
+	if held := HeldPacks(root, "android"); len(held) != 0 {
+		t.Fatalf("held %v", held)
+	}
+}
+
+// A removed pack the game no longer holds goes when the server starts.
+func TestARemovedPackNoListNamesIsDeletedAtStart(t *testing.T) {
+	r := newRoots(t)
+	installPack(t, r, "art", []byte("LARGER GIFT"))
+	dir := filepath.Join(r.asset, TexturePacksDir, "art.android")
+	if err := MarkPackRemoved(dir); err != nil {
+		t.Fatal(err)
+	}
+	startPlain(t, r)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("still there: %v", err)
+	}
+}

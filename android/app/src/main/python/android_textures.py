@@ -142,8 +142,14 @@ def view(request: Request, message: str = "", error: str = ""):
             and any(pack.get("on") and int(pack.get("scale") or 1) >= 2 for pack in listed))
     if answer and not answer.get("ok") and not error:
         error = error_text(answer.get("error"))
+    packs = [describe(pack, served) for pack in listed]
+    # The packs that are on are listed in the order they apply (the later of two that replace a file is used):
+    # each can go one place earlier or later, but for the first and the last.
+    on = [pack for pack in packs if pack["on"]]
+    for place, pack in enumerate(on):
+        pack["move_up"], pack["move_down"] = place > 0, place < len(on) - 1
     return templates.TemplateResponse(request, "textures.html", {
-        "active": "textures", "available": android_runtime.PACKS is not None, "packs": [describe(pack, served) for pack in listed],
+        "active": "textures", "available": android_runtime.PACKS is not None, "packs": packs, "ordered": len(on) > 1,
         "adding": adding, "staged": staged, "warn": warn, "message": message, "error": error})
 
 
@@ -236,6 +242,22 @@ def switch(id: str = Form(""), on: str = Form("")):
     return redirect(message=t("pods.textures.switched_off", next=android_runtime.next_step()))
 
 
+@router.post("/textures/move")
+def move(id: str = Form(""), by: str = Form("")):
+    """One place earlier (-1) or later (1) among the packs that are on."""
+    if by not in ("-1", "1"):
+        return refused({"error": {"code": "bad_request"}})
+    answer = ask({"op": "move", "id": id, "by": int(by)})
+    if not answer.get("ok"):
+        return refused(answer)
+    if not answer.get("changed"):
+        response = redirect(message=t("pods.textures.unchanged"))
+        response.headers["X-Bunker-Unchanged"] = "1"
+        return response
+    import android_runtime
+    return redirect(message=t("pods.textures.moved", next=android_runtime.next_step()))
+
+
 @router.post("/textures/remove")
 def remove(id: str = Form("")):
     answer = ask({"op": "remove", "id": id})
@@ -243,7 +265,8 @@ def remove(id: str = Form("")):
         return refused(answer)
     if not answer.get("was_on"):
         # The server starts again around the removal (the game may still hold the pack's files), the game plays on.
-        response = redirect(message=t("pods.textures.removed_off"))
+        # A pack the game's list still names keeps its files until the game takes another list (packs.go).
+        response = redirect(message=t("pods.textures.removed_off_kept" if answer.get("kept") else "pods.textures.removed_off"))
         response.headers["X-Bunker-Keep-Playing"] = "1"
         return response
     import android_runtime

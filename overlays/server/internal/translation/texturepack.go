@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -37,6 +38,7 @@ const (
 const (
 	enabledName   = "enabled.json"
 	packIndexName = "pack.json"
+	removedName   = "removed" // in a pack's folder: removed by the player, kept for a game that holds its list
 	maxPackName   = 80
 	maxPackVer    = 40
 	maxPackAbout  = 400
@@ -282,9 +284,101 @@ func WriteEnabled(root string, ids []string) error {
 	return writeFileAtomic(filepath.Join(root, enabledName), data, 0644)
 }
 
+// The game asks for what its start needs (the title's picture) before it asks
+// for the list, and takes only the bytes of the list it was last given. So the
+// packs that list was made from are remembered, in <root>/held.<platform>.json,
+// and their files served until the game takes another list (textures.go). A
+// pack of them that the player removes meanwhile keeps its files, marked
+// removed and no longer listed, until then.
+
+type heldFile struct {
+	Format int      `json:"format"`
+	Packs  []string `json:"packs"`
+}
+
+func heldPath(root, platform string) string { return filepath.Join(root, "held."+platform+".json") }
+
+// HeldPacks is the ids of the packs the list last given to this platform's
+// game was made from, in the order they apply; none when it named no pack.
+func HeldPacks(root, platform string) []string {
+	data, err := os.ReadFile(heldPath(root, platform))
+	if err != nil {
+		return nil
+	}
+	var f heldFile
+	if json.Unmarshal(data, &f) != nil || f.Format != 1 {
+		return nil
+	}
+	var ids []string
+	for _, id := range f.Packs {
+		if packIDPattern.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// writeHeld saves the packs the list just given was made from.
+func writeHeld(root, platform string, ids []string) error {
+	if len(ids) == 0 {
+		if err := os.Remove(heldPath(root, platform)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	data, err := json.Marshal(heldFile{Format: 1, Packs: ids})
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(heldPath(root, platform), data, 0644)
+}
+
+// MarkPackRemoved keeps a removed pack's folder for a game that still holds a
+// list naming its files: it is no longer listed or switched on, and goes when
+// the game takes another list (Translator.dropRemovedPacks).
+func MarkPackRemoved(dir string) error {
+	return writeFileAtomic(filepath.Join(dir, removedName), nil, 0644)
+}
+
+func packRemoved(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, removedName))
+	return err == nil
+}
+
+// PackFiles is the files of an installed pack, object id to md5, for the
+// game's cache to forget: from its index, or, when that cannot be read, from
+// the files themselves.
+func PackFiles(dir string) map[string]string {
+	bundles := map[string]string{}
+	if data, err := os.ReadFile(filepath.Join(dir, packIndexName)); err == nil {
+		if p, err := ParseTexturePack(data); err == nil {
+			for id, b := range p.Bundles {
+				bundles[id] = b.MD5
+			}
+			return bundles
+		}
+	}
+	files, _ := os.ReadDir(filepath.Join(dir, "bundles"))
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".assetbundle")
+		if !ok {
+			continue
+		}
+		if file, err := os.Open(filepath.Join(dir, "bundles", f.Name())); err == nil {
+			h := md5.New()
+			if _, err := io.Copy(h, file); err == nil {
+				bundles[id] = hex.EncodeToString(h.Sum(nil))
+			}
+			file.Close()
+		}
+	}
+	return bundles
+}
+
 // InstalledPacks is every <id>.<platform> folder in root, by folder name. A
 // folder whose pack cannot be read is returned with its ID, Platform and Dir
-// only (Bundles nil), so it can still be listed and removed.
+// only (Bundles nil), so it can still be listed and removed. A pack the player
+// removed (MarkPackRemoved) is not one of them.
 func InstalledPacks(root string) []*TexturePack {
 	dirs, _ := os.ReadDir(root)
 	var packs []*TexturePack
@@ -299,6 +393,9 @@ func InstalledPacks(root string) []*TexturePack {
 			continue
 		}
 		dir := filepath.Join(root, name)
+		if packRemoved(dir) {
+			continue
+		}
 		p, err := LoadTexturePack(dir)
 		if err != nil {
 			p = &TexturePack{ID: id, Platform: platform, Dir: dir}

@@ -1,16 +1,13 @@
 package mobile
 
 import (
-	"crypto/md5"
-	"encoding/hex"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
-	"strings"
 	"sync"
 
 	"lunar-tear/server/internal/service"
@@ -24,8 +21,10 @@ import (
 // server as it starts (internal/translation/textures.go); the page stops the
 // server around a change, as it does around any other.
 //
-// Requests: {"op":"list"}, {"op":"enable","id","on"}, {"op":"remove","id"},
-// and the import's (packs_import.go). "list" also answers "staged": the pack
+// Requests: {"op":"list"}, {"op":"enable","id","on"}, {"op":"move","id","by"}
+// (by -1: one place earlier among the packs switched on, 1: one later; the
+// later of two packs that replace the same file is the one used),
+// {"op":"remove","id"}, and the import's (packs_import.go). "list" also answers "staged": the pack
 // an import that stopped left unfinished ({"id","size"}), or null. Every answer has "ok"; a refusal is
 // {"ok":false,"error":{"code","detail"}}, and the page puts the code in words.
 
@@ -42,6 +41,7 @@ type packRequest struct {
 	Op     string `json:"op"`
 	ID     string `json:"id"`
 	On     bool   `json:"on"`
+	By     int    `json:"by"`
 	URL    string `json:"url"`
 	Path   string `json:"path"`
 	Delete bool   `json:"delete"`
@@ -91,6 +91,10 @@ func Packs(assetRoot, request string) string {
 		packsMu.Lock()
 		defer packsMu.Unlock()
 		return enablePack(assetRoot, root, r.ID, r.On)
+	case "move":
+		packsMu.Lock()
+		defer packsMu.Unlock()
+		return movePack(root, r.ID, r.By)
 	case "remove":
 		packsMu.Lock()
 		defer packsMu.Unlock()
@@ -245,34 +249,30 @@ func enablePack(assetRoot, root, id string, on bool) string {
 	return packAnswer(map[string]any{"changed": true})
 }
 
-// installedBundles is the files of an installed build, object id to md5, for
-// the game's cache to forget: from its index, or, when that cannot be read,
-// from the files themselves.
-func installedBundles(dir string) map[string]string {
-	bundles := map[string]string{}
-	if data, err := os.ReadFile(filepath.Join(dir, "pack.json")); err == nil {
-		if p, err := translation.ParseTexturePack(data); err == nil {
-			for id, b := range p.Bundles {
-				bundles[id] = b.MD5
-			}
-			return bundles
-		}
+// movePack moves a pack switched on one place earlier (by -1) or later (by 1)
+// in the order the packs apply: where two replace the same file, the later
+// one's is used. At either end nothing changes.
+func movePack(root, id string, by int) string {
+	if by != -1 && by != 1 {
+		return packRefusal("bad_request", "move")
 	}
-	files, _ := os.ReadDir(filepath.Join(dir, "bundles"))
-	for _, f := range files {
-		id, ok := strings.CutSuffix(f.Name(), ".assetbundle")
-		if !ok {
-			continue
-		}
-		if file, err := os.Open(filepath.Join(dir, "bundles", f.Name())); err == nil {
-			h := md5.New()
-			if _, err := io.Copy(h, file); err == nil {
-				bundles[id] = hex.EncodeToString(h.Sum(nil))
-			}
-			file.Close()
-		}
+	if len(buildsOf(root, id)) == 0 {
+		return packRefusal("unknown_pack", id)
 	}
-	return bundles
+	enabled := translation.ReadEnabled(root)
+	at := slices.Index(enabled, id)
+	if at < 0 {
+		return packRefusal("not_on", id)
+	}
+	to := at + by
+	if to < 0 || to >= len(enabled) {
+		return packAnswer(map[string]any{"changed": false})
+	}
+	enabled[at], enabled[to] = enabled[to], enabled[at]
+	if err := translation.WriteEnabled(root, enabled); err != nil {
+		return packRefusal("failed", err.Error())
+	}
+	return packAnswer(map[string]any{"changed": true})
 }
 
 // deleteBuild removes an installed build: the game's cached copies of its
@@ -297,7 +297,7 @@ func deleteBuild(assetRoot, root, dir string) error {
 		file, ok := staying[objectID]
 		return file[0], file[1], ok
 	}
-	service.Forget(octoRootFor(assetRoot), installedBundles(dir), dir, keep)
+	service.Forget(octoRootFor(assetRoot), translation.PackFiles(dir), dir, keep)
 	return os.RemoveAll(dir)
 }
 
@@ -323,10 +323,25 @@ func removePack(assetRoot, root, id string) string {
 			return packRefusal("failed", err.Error())
 		}
 	}
+	// A game last given a list naming this pack's files asks for them as it
+	// starts, before it asks for the list: that platform's build keeps its
+	// files, no longer listed, until the game takes another list (the
+	// translator deletes it then).
+	kept := false
 	for _, p := range builds {
-		if err := deleteBuild(assetRoot, root, p.Dir); err != nil {
+		var err error
+		if slices.Contains(translation.HeldPacks(root, p.Platform), id) {
+			kept, err = true, translation.MarkPackRemoved(p.Dir)
+		} else {
+			err = deleteBuild(assetRoot, root, p.Dir)
+		}
+		if err != nil {
 			return packRefusal("failed", err.Error())
 		}
 	}
-	return packAnswer(map[string]any{"was_on": wasOn})
+	answer := map[string]any{"was_on": wasOn}
+	if kept {
+		answer["kept"] = true
+	}
+	return packAnswer(answer)
 }

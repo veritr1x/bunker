@@ -48,7 +48,8 @@ type Translator struct {
 	platform       string
 	texturesDir    string
 	textures       *Textures
-	texturesServed bool // the list the game holds names their files
+	texturesServed bool      // the list the game holds names their files
+	heldTextures   *Textures // the files of the list the game holds, when other packs are switched on now; until it takes the list
 }
 
 // New reads the active pack from <assetRoot>/translation/active.json, keeps
@@ -135,6 +136,10 @@ func (t *Translator) Start() {
 		t.textures = x
 		t.texturesServed = strings.Contains(t.storedState(), textureMark+x.ID)
 	}
+	if !t.texturesServed {
+		t.heldTextures = heldTextures(t.texturesDir, t.platform, t.listPath, t.storedTextures())
+	}
+	t.dropRemovedPacks()
 	if id := t.storedFingerprint(); id != "" {
 		if m, err := LoadManifest(filepath.Join(t.buildsDir, id)); err == nil && m.ListMD5 == t.listMD5 {
 			t.served = m
@@ -234,6 +239,49 @@ func (t *Translator) storedState() string {
 	return s.Fingerprint
 }
 
+// storedTextures is the id of the texture packs' files in the list the game
+// holds; "" when it names none.
+func (t *Translator) storedTextures() string {
+	_, rest, found := strings.Cut(t.storedState(), textureMark)
+	if !found {
+		return ""
+	}
+	id, _, _ := strings.Cut(rest, "+") // motionMark may follow
+	return id
+}
+
+// servedTextures is the packs' files a game asking for a bundle is given:
+// those of the list it holds. The caller holds t.mu.
+func (t *Translator) servedTextures() *Textures {
+	if t.texturesServed {
+		return t.textures
+	}
+	return t.heldTextures
+}
+
+// dropRemovedPacks deletes the packs the player removed whose files no list
+// the game holds names any more, the game's cached copies first (UseCache).
+func (t *Translator) dropRemovedPacks() {
+	held := map[string]bool{}
+	for _, id := range HeldPacks(t.texturesDir, t.platform) {
+		held[id] = true
+	}
+	dirs, _ := os.ReadDir(t.texturesDir)
+	for _, d := range dirs {
+		id, ok := strings.CutSuffix(d.Name(), "."+t.platform)
+		dir := filepath.Join(t.texturesDir, d.Name())
+		if !ok || !d.IsDir() || held[id] || !packRemoved(dir) {
+			continue
+		}
+		if t.forget != nil {
+			t.forget(PackFiles(dir), dir)
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			log.Printf("[Textures] a removed pack could not be deleted: %v", err)
+		}
+	}
+}
+
 func (t *Translator) storedFingerprint() string {
 	s := t.storedState()
 	if strings.HasPrefix(s, "none:") {
@@ -321,6 +369,7 @@ func (t *Translator) Wrap(next http.Handler) http.Handler {
 			if t.serveList(w, r, next) {
 				t.cleanup() // the build the game held before is not needed any more
 			}
+			t.dropRemovedPacks() // nor a removed pack the list just given does not name
 			return
 		}
 		if id, ok := assetObject(r.URL.Path); ok && t.serveAsset(w, r, id) {
@@ -406,6 +455,14 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 				t.served = m
 				t.motionsServed = t.motions != nil
 				t.texturesServed = t.textures != nil
+				t.heldTextures = nil // the game holds this list now
+				var packs []string
+				if t.textures != nil {
+					packs = t.textures.Packs
+				}
+				if err := writeHeld(t.texturesDir, t.platform, packs); err != nil {
+					log.Printf("[Textures] the packs of the list given could not be saved: %v", err)
+				}
 				log.Printf("[Translation] list revision %d, %d translated bundles", revision, len(changes))
 			}
 		}
@@ -443,7 +500,7 @@ func (t *Translator) File(objectID string) (path, md5 string, ok bool) {
 		}
 	}
 	// Last, as in the list: the language pack's and the motions' entries are laid over the packs'.
-	if x := t.textures; x != nil && t.texturesServed {
+	if x := t.servedTextures(); x != nil {
 		if e, found := x.Entries[objectID]; found {
 			return x.Files[objectID], e.MD5, true
 		}
@@ -476,7 +533,7 @@ func (t *Translator) serveAsset(w http.ResponseWriter, r *http.Request, id strin
 		}
 	}
 	// A texture pack's file, where the list names none of the above for the object.
-	if x := t.textures; dir == "" && x != nil && t.texturesServed {
+	if x := t.servedTextures(); dir == "" && x != nil {
 		file = x.Files[id]
 	}
 	t.mu.Unlock()

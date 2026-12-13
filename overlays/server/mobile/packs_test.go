@@ -431,3 +431,114 @@ func TestRemoveLeavesACachedCopyOfTheOriginal(t *testing.T) {
 		t.Fatalf("the cached copy of the original reads %q, %v", got, err)
 	}
 }
+
+// A game that was last given a list naming a pack's files asks for them as it
+// starts, before it asks for the list: the files stay until it takes another
+// list (the translator deletes them then), and the pack is no longer listed.
+func TestRemoveAPackTheGameHoldsKeepsItsFilesUntilTheNextList(t *testing.T) {
+	root := newPackRoot(t)
+	dir := androidPack("a", map[string]string{"aaa111": "larger"}).install(t, root)
+	packs := filepath.Join(root, translation.TexturePacksDir)
+	translation.WriteEnabled(packs, []string{"a"})
+	if err := os.WriteFile(filepath.Join(packs, "held.android.json"), []byte(`{"format":1,"packs":["a"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	entry := cacheLink(t, root, "aaa111", filepath.Join(dir, "bundles", "aaa111.assetbundle"))
+	answer := ask(t, root, map[string]any{"op": "remove", "id": "a"})
+	if answer["ok"] != true || answer["was_on"] != true || answer["kept"] != true {
+		t.Fatalf("got %v", answer)
+	}
+	if got := enabledIDs(root); len(got) != 0 {
+		t.Fatalf("enabled %v", got)
+	}
+	if missing(filepath.Join(dir, "bundles", "aaa111.assetbundle")) || missing(entry) {
+		t.Fatal("the files the game's list names are gone")
+	}
+	if packs := listed(t, root); len(packs) != 0 {
+		t.Fatalf("still listed: %v", packs)
+	}
+	// It is gone for the player: switching it on or removing it again finds no such pack.
+	if again := ask(t, root, map[string]any{"op": "remove", "id": "a"}); again["ok"] == true {
+		t.Fatalf("removed twice: %v", again)
+	}
+}
+
+func TestRemoveAPackAnotherPlatformsGameHoldsDeletesThisPlatformsBuild(t *testing.T) {
+	root := newPackRoot(t)
+	dir := androidPack("a", map[string]string{"aaa111": "larger"}).install(t, root)
+	packs := filepath.Join(root, translation.TexturePacksDir)
+	if err := os.WriteFile(filepath.Join(packs, "held.ios.json"), []byte(`{"format":1,"packs":["a"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	answer := ask(t, root, map[string]any{"op": "remove", "id": "a"})
+	if answer["ok"] != true || answer["kept"] == true || !missing(dir) {
+		t.Fatalf("got %v; folder gone %v", answer, missing(dir))
+	}
+}
+
+// Several packs can be on; where two replace the same file the later one in
+// the order is used, and "move" changes that order.
+func TestMoveChangesTheOrderOfThePacksSwitchedOn(t *testing.T) {
+	root := newPackRoot(t)
+	for _, id := range []string{"a", "b", "c"} {
+		androidPack(id, map[string]string{"aaa111": "from " + id}).install(t, root)
+	}
+	translation.WriteEnabled(filepath.Join(root, translation.TexturePacksDir), []string{"a", "b", "c"})
+	if answer := ask(t, root, map[string]any{"op": "move", "id": "c", "by": -1}); answer["ok"] != true || answer["changed"] != true {
+		t.Fatalf("got %v", answer)
+	}
+	if got := enabledIDs(root); !reflect.DeepEqual(got, []string{"a", "c", "b"}) {
+		t.Fatalf("enabled %v", got)
+	}
+	if answer := ask(t, root, map[string]any{"op": "move", "id": "a", "by": 1}); answer["changed"] != true {
+		t.Fatalf("got %v", answer)
+	}
+	if got := enabledIDs(root); !reflect.DeepEqual(got, []string{"c", "a", "b"}) {
+		t.Fatalf("enabled %v", got)
+	}
+	// The list is in that order, the packs that are off after them.
+	var ids []string
+	for _, p := range listed(t, root) {
+		ids = append(ids, p["id"].(string))
+	}
+	if !reflect.DeepEqual(ids, []string{"c", "a", "b"}) {
+		t.Fatalf("listed %v", ids)
+	}
+}
+
+func TestMovePastTheEndChangesNothing(t *testing.T) {
+	root := newPackRoot(t)
+	for _, id := range []string{"a", "b"} {
+		androidPack(id, map[string]string{"aaa111": "from " + id}).install(t, root)
+	}
+	translation.WriteEnabled(filepath.Join(root, translation.TexturePacksDir), []string{"a", "b"})
+	for _, move := range []map[string]any{{"op": "move", "id": "a", "by": -1}, {"op": "move", "id": "b", "by": 1}} {
+		if answer := ask(t, root, move); answer["ok"] != true || answer["changed"] != false {
+			t.Fatalf("%v: got %v", move, answer)
+		}
+	}
+	if got := enabledIDs(root); !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Fatalf("enabled %v", got)
+	}
+}
+
+func TestMoveIsRefusedForAPackThatIsOffOrUnknownOrAStepThatIsNotOne(t *testing.T) {
+	root := newPackRoot(t)
+	androidPack("a", map[string]string{"aaa111": "x"}).install(t, root)
+	androidPack("b", map[string]string{"aaa111": "y"}).install(t, root)
+	translation.WriteEnabled(filepath.Join(root, translation.TexturePacksDir), []string{"a"})
+	for request, code := range map[string]string{
+		`{"op":"move","id":"b","by":1}`:  "not_on",
+		`{"op":"move","id":"zz","by":1}`: "unknown_pack",
+		`{"op":"move","id":"a","by":0}`:  "bad_request",
+		`{"op":"move","id":"a","by":2}`:  "bad_request",
+	} {
+		var answer struct {
+			OK    bool `json:"ok"`
+			Error struct{ Code string }
+		}
+		if err := json.Unmarshal([]byte(Packs(root, request)), &answer); err != nil || answer.OK || answer.Error.Code != code {
+			t.Fatalf("%s: got %+v %v, want %s", request, answer, err, code)
+		}
+	}
+}

@@ -28,6 +28,7 @@
 
 <h2 class="bracket-header" data-toc>{{ t("pods.textures.installed") }}</h2>
 <div class="panel">
+  {% if ordered %}<p class="note">{{ t("pods.textures.order_note") }}</p>{% endif %}
   {% for pack in packs %}
   <div class="setting pack">
     <label><strong>{{ pack.name }}</strong> <span class="note">{{ t("pods.textures.is_on") if pack.on else t("pods.textures.is_off") }}{% if pack.details %} · {{ pack.details }}{% endif %}</span>
@@ -38,6 +39,16 @@
       <input type="hidden" name="id" value="{{ pack.id }}">
       <input type="hidden" name="on" value="{{ 0 if pack.on else 1 }}">
       <button type="submit">{{ t("pods.textures.switch_off") if pack.on else t("pods.textures.switch_on") }}</button>
+    </form>{% endif %}
+    {% if pack.move_up %}<form action="/textures/move" method="post">
+      <input type="hidden" name="id" value="{{ pack.id }}">
+      <input type="hidden" name="by" value="-1">
+      <button type="submit">{{ t("pods.textures.move_up") }}</button>
+    </form>{% endif %}
+    {% if pack.move_down %}<form action="/textures/move" method="post">
+      <input type="hidden" name="id" value="{{ pack.id }}">
+      <input type="hidden" name="by" value="1">
+      <button type="submit">{{ t("pods.textures.move_down") }}</button>
     </form>{% endif %}
     <form action="/textures/remove" method="post">
       <input type="hidden" name="id" value="{{ pack.id }}">

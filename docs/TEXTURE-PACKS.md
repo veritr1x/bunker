@@ -96,7 +96,9 @@ Pod Programs brings the original files back.
 ## Order
 
 Several packs can be on at once. When two replace the same file, the one switched on later is
-used. A file the language pack rebuilt is the language pack's, whatever the texture packs hold.
+used: the whole file, so two packs cannot each change a part of one file. The page lists the packs
+that are on in that order, the later ones lower, and Move up and Move down change it. A file the
+language pack rebuilt is the language pack's, whatever the texture packs hold.
 
 ## Memory
 
@@ -112,3 +114,11 @@ In Pod Programs › Texture packs: a link to the zip, or a file on the device. A
 host that serves byte ranges (the same hosts a link to the game files can use). A new pack is off
 until it is switched on; switching sends the game to its title screen, where it downloads the
 changed files.
+
+## Changes while the game is closed
+
+The game asks for the files its start needs (the picture on its title screen) before it asks which
+files changed, and takes only the files it was last told of. So Bunker remembers which packs the game
+was last told of and goes on sending their files until the game asks again, at its title screen. A
+pack removed meanwhile is gone from the page at once; its files are deleted when the game next starts.
+A pack added again under the same id replaces the files at once.
