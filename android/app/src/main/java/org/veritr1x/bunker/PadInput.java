@@ -272,12 +272,14 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             cancelTouches();
             hideCursor();
-            parked = false; markX = markY = Float.NaN;  // the marker returns when the finger lifts
+            parked = false; markX = markY = Float.NaN;
             walk(false);
             finger = true;
         } else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
             finger = false;
-            schedule();
+            // Resume an active pad only. A touch-only frame can park the ring on a
+            // battle portrait with no controller polling to clear it on scene change.
+            if (device >= 0) schedule();
         }
     }
     private void reset() {
