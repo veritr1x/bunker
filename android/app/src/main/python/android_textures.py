@@ -266,7 +266,7 @@ def remove(id: str = Form("")):
     if not answer.get("was_on"):
         # The server starts again around the removal (the game may still hold the pack's files), the game plays on.
         # A pack the game's list still names keeps its files until the game takes another list (packs.go).
-        response = redirect(message=t("pods.textures.removed_off_kept" if answer.get("kept") else "pods.textures.removed_off"))
+        response = redirect(message=t("pods.textures.removed_off_kept") if answer.get("kept") else t("pods.textures.removed_off"))
         response.headers["X-Bunker-Keep-Playing"] = "1"
         return response
     import android_runtime
