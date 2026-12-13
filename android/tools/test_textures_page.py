@@ -343,9 +343,22 @@ class TexturesPageTest(unittest.TestCase):
         self.assertFalse((config.DATA_DIR / "texture-pack-upload.zip").exists())
 
     def test_an_abandoned_upload_goes_when_the_page_is_opened(self):
+        now = [1000.0]
+        self.patch(android_textures, "clock", lambda: now[0])
         self.client.post("/textures/upload", params={"offset": 0}, content=b"half a zip")
+        now[0] += android_textures.UPLOAD_IDLE + 1  # no piece since: the page that sent it is gone
         self.client.get("/textures")
         self.assertFalse((config.DATA_DIR / "texture-pack-upload.zip").exists())
+
+    def test_an_upload_still_being_sent_is_left_alone_when_the_page_is_opened_elsewhere(self):
+        # The in-game Bunker beside Pod Programs, or a second tab: its view of the page is not the one sending.
+        now = [1000.0]
+        self.patch(android_textures, "clock", lambda: now[0])
+        self.client.post("/textures/upload", params={"offset": 0}, content=b"first ")
+        now[0] += 5
+        self.client.get("/textures")
+        self.assertEqual(self.client.post("/textures/upload", params={"offset": 6}, content=b"second").json(), {"size": 12})
+        self.assertEqual((config.DATA_DIR / "texture-pack-upload.zip").read_bytes(), b"first second")
 
     def test_the_upload_of_a_running_import_is_left_alone(self):
         self.client.post("/textures/upload", params={"offset": 0}, content=b"being read")

@@ -1,5 +1,32 @@
 # Validation
 
+## Texture packs on the Windows and Linux players, and an upload another view of the page deleted — 2026-12-13
+
+Host tests, one Windows computer (Windows 11, GeForce RTX 4090) and its Linux side (WSL 2, Ubuntu 24.04,
+the same GPU through Mesa's d3d12 driver, the game in a 1280×720 Xvfb window). The players were reincomp
+0.7.3's with the server and Pod Programs built from this commit's parent; no release was made. No phone,
+iPhone or iPad was used, and no Linux computer without WSL.
+
+- A 21.5 GB pack (43,155 files, ASTC 6×6, textures up to 4096) was sent to each player through the
+  Texture packs page's own requests (`/textures/upload` in 32 MB pieces, `/textures/upload/finish`,
+  `/textures/progress`, `/textures/switch`), not through a browser.
+- Linux: upload 191 s, import 83 s, the page then lists the pack; switched on, the server log reads
+  "43155 files from the packs switched on", the game showed its return to the title, asked for 69 MB
+  and then 226.83 MB, and the field loaded with the floor near the camera visibly finer than before
+  (same spot, same camera). No conversion failure in the player's logs.
+- Windows: the first attempt failed at 7.7 GB with `409 {"size":0}`: the Texture packs page had been
+  opened in the game's own Bunker while the file was being sent, and a view of the page removed an
+  upload whenever no import was running. With this change (an upload that took a piece within the last
+  60 seconds is left alone) the same pack went through: upload 276 s, import 214 s, switched on, the
+  game returned to its title, downloaded and loaded the field with the finer floor. No `.error` file
+  among the converted bundles.
+- Host tests: `android/tools/test_textures_page.py` (41): the new test fails without the change
+  (`{'size': 0} != {'size': 12}`) and passes with it; the android/tools (739), ios/tools (64) and web
+  (23) lists of `scripts/unit_tests.sh` pass.
+- Not checked: a pack added from a link on these players, a battle or a menu with the pack on, the
+  pack's menu art on screen, removing or reordering packs there, a computer with less memory or
+  graphics memory than this one, and the page in a real browser view on either player.
+
 ## Texture packs: the game stuck at its start after the packs changed while it was closed — 2026-12-13
 
 Host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac).

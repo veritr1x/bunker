@@ -13,6 +13,7 @@ the game loads (a new pack is off), so it runs beside the game (LIVE_SAFE).
 from __future__ import annotations
 
 import shutil
+import time
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
@@ -33,6 +34,14 @@ UPLOAD_NAME = "texture-pack-upload.zip"
 SMALL_MEMORY = 4 << 30
 
 
+# An upload is sent in pieces by one view of the page. Another view opened meanwhile (the in-game Bunker beside
+# Pod Programs, a second tab) must not take it for an abandoned one: it counts as abandoned once no piece has
+# come for this long.
+UPLOAD_IDLE = 60
+clock = time.monotonic
+_last_piece = None  # when the upload's last piece was written, by clock
+
+
 def upload_path():
     return config.DATA_DIR / UPLOAD_NAME
 
@@ -49,7 +58,14 @@ def write_piece(path, offset: int, body: bytes) -> None:
 
 def drop_upload() -> None:
     """The upload is the player's copy of a pack file, kept only until the import has read it."""
+    global _last_piece
+    _last_piece = None
     upload_path().unlink(missing_ok=True)
+
+
+def upload_being_sent() -> bool:
+    """Whether a piece of the upload came a moment ago: some view of the page is still sending it."""
+    return _last_piece is not None and clock() - _last_piece < UPLOAD_IDLE
 
 
 def ask(request: dict) -> dict:
@@ -128,7 +144,7 @@ def view(request: Request, message: str = "", error: str = ""):
     served = bool(getattr(request.app.state, "served", False))
     listed = answer.get("packs") or []
     adding = dict(answer.get("import") or {})
-    if not adding.get("running"):
+    if not adding.get("running") and not upload_being_sent():
         drop_upload()  # an upload that was abandoned (the page closed, the copy failed): nothing reads it now
     staged = answer.get("staged") or None
     if staged:
@@ -174,6 +190,7 @@ async def upload(request: Request, offset: int = 0, total: int = 0):
     """One piece of a pack file the player picked, appended to the upload; offset 0 starts it again. total is the
     file's size, sent with the first piece: a file there is no room for is refused before it is copied. A piece
     that cannot be written takes the upload with it, so a full device is not left full."""
+    global _last_piece
     path = upload_path()
     if not offset:
         drop_upload()
@@ -189,6 +206,7 @@ async def upload(request: Request, offset: int = 0, total: int = 0):
     except OSError as exc:
         drop_upload()
         return JSONResponse({"error_text": error_text({"code": "failed", "detail": str(exc)})}, status_code=507)
+    _last_piece = clock()
     return JSONResponse({"size": offset + len(body)})
 
 
