@@ -4,8 +4,45 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.0.0 (2026-12-14)
 
+Bunker now opens on a visual overview of your game. Pick up a chapter, check
+your team or change which banners are open. The overview also works before
+sign-in. To keep the original layout, turn off **Options → Use new design**.
+You can switch back from the original launcher’s **⋮** menu. Bunker remembers
+your choice on this device.
+
+### Launcher, Pod Programs and Archive
+
+- **Overview.** Check gems, gold, stamina, missions and collections alongside
+  your current chapter. Open a shortcut to go straight to its program.
+  Portrait and landscape layouts adapt to the available space.
+- **Navigation.** Esc closes the current image, dialog or menu, then steps
+  back through the launcher. Full artwork has its own Close and zoom controls.
+  Brief notifications appear over the page and leave your place intact.
+- **Content.** Choose **Everything open**, **Custom banners** or **Follow the
+  calendar**. Search, filter and sort summons and events, check the featured
+  rewards and review your selections before applying them. Global and JP use
+  their own catalogues.
+- **Deck Builder.** Browse lineups with costume art, strategy, force and
+  estimated results. Pin a team to compare it with another, or inspect each
+  phase of a Subjugation team.
+- **Inventory.** Filter costumes by series, character, rarity and ownership.
+  Preview balance changes in the item editor. Book buttons open matching
+  Archive entries from Pod Programs.
+- **Archive.** Browse grouped collections and open 2D art or the 3D viewer.
+  Select a scene or an image as your background when the assets are installed.
+
+### Play and display
+
+- **Texture packs.** Add packs from a file or link, choose their priority
+  and manage unfinished imports in **Pod Programs → Texture packs**.
+- **Real-time battles (experimental).** An optional Mod lets you control one
+  character in regular quests. The change takes effect on the next wave.
+- **Display.** Bunker keeps the selected frame rate when idle or hot unless
+  you choose a lower rate. Devices can still limit performance. Supersampling
+  at 1.5× or 2× is optional and can substantially increase GPU load.
+- **Android Global.** Reduced stalls when opening Loadout.
 - **Story.** Entering Chapter 1 through the main quest door in the Cage now continues past the opening movie to *Windblown Sand*.
 
 - **Android startup.** Bunker waits for Unity to finish initializing and coordinates

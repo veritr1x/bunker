@@ -9,6 +9,17 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
 - **Android:** one APK with the launcher, server, content patcher and save editors.
 - **iPhone and iPad:** one IPA with the server and launcher inside the game. See [iOS](docs/IOS.md).
 
+## The new launcher
+
+The [visual overview, Pod Programs and Archive](docs/LAUNCHER.md) are on by
+default in Bunker 2.0. **Options** (the sliders on a phone) opens the menu
+called **⋮** in the original launcher. Turn off **Use new design** there if
+you prefer the original layout. Your choice stays on this device.
+
+**Esc** goes back one view at a time. In the Archive, press **Esc** or use
+**Close** to return from full artwork. In the in-game overview, **Esc**
+returns to play.
+
 ## Features
 
 - **Offline play.** The game and its Lunar Tear server run on the same device. After setup, it
