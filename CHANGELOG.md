@@ -4,6 +4,17 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.0.1 (2026-12-14)
+
+### Android
+
+- **Touch controls.** Tapping a battle portrait could leave the controller
+  ring on screen during loading. Lifting or cancelling a touch now resumes
+  controller input only when a controller is active. [89c317ed]
+
+For the new overview, Pod Programs and Archive, see the
+[2.0.0 release notes](https://github.com/veritr1x/bunker/releases/tag/v2.0.0).
+
 ## 2.0.0 (2026-12-14)
 
 Bunker now opens on a visual overview of your game. Pick up a chapter, check
