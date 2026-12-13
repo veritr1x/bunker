@@ -23,7 +23,9 @@ bunker_text.install(templates)  # Bunker's own text, in the chosen language
 FPS = [("30", "pods.display.option.fps_30"), ("60", "pods.display.option.fps_60"), ("90", "pods.display.option.fps_90"),
        ("120", "pods.display.option.fps_120"), ("max", "pods.display.option.fps_max")]
 RESOLUTIONS = [("540", "pods.display.option.res_540"), ("640", "pods.display.option.res_640"), ("default", "pods.display.option.res_default"),
-               ("1080", "pods.display.option.res_1080"), ("1440", "pods.display.option.res_1440"), ("native", "pods.display.option.res_native")]
+               ("1080", "pods.display.option.res_1080"), ("1440", "pods.display.option.res_1440"), ("native", "pods.display.option.res_native"),
+               # Above the screen's own (render_supersample.c): drawn larger and shrunk to the screen, for smoother edges.
+               ("native150", "pods.display.option.res_native150"), ("native200", "pods.display.option.res_native200")]
 SCREENS = [("full", "pods.display.option.screen_full"), ("safe", "pods.display.option.screen_safe")]
 # Unity's texture-mipmap-skip-level, on the game's command line (DisplayPatch.unityArguments): each
 # step halves the width and height of every texture with mipmaps; menus have none.

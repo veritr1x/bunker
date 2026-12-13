@@ -92,7 +92,9 @@ Run Nier Reincarnation and its Lunar Tear server on the same phone or tablet, on
   - **Start a new day** (Content): everything daily starts over at once.
 
   - **Display**: frame rate up to the screen's maximum refresh rate, and resolution up to the
-    screen's own. Walking, battles and the Flying Mama minigame keep their normal speed.
+    screen's own, or one and a half or two times it: the game draws larger and the picture is
+    shrunk to the screen, which smooths the stair-stepped edges of its 3D at the cost of that
+    many more pixels every frame. Walking, battles and the Flying Mama minigame keep their normal speed.
     Experimental: it uses more battery.
     At 120 fps, 1080p is easier on the GPU than the screen's own resolution.
     On an iPad with Stage Manager the game's window can be resized, or moved to an external

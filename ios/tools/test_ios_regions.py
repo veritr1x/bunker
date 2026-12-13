@@ -267,7 +267,7 @@ class RealGames(unittest.TestCase):
         names = {region: set(re.findall(rb"[A-Za-z_<>.`0-9$|]+", self.metadata[region])) for region in self.metadata}
         cpp = ROOT / "android/app/src/main/cpp"
         sources = [ROOT / "ios/launcher/LunarDisplay.m", ROOT / "ios/launcher/LunarLauncher.m"] + [
-            cpp / f"{n}.c" for n in ("flying_mom", "render_pace", "badge_pace", "render_effects", "bunker_button",
+            cpp / f"{n}.c" for n in ("flying_mom", "render_pace", "badge_pace", "render_effects", "render_supersample", "bunker_button",
                                      "controller_actions", "title_now", "big_hunt_season", "arena_season", "battle_mods",
                                      "battle_mods_ui", "voice_language", "free_cam", "free_cam_ui")]
         for source in sources:

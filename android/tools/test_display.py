@@ -68,6 +68,12 @@ class Settings(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.display.write_settings("30", "default", "full", self.conf, textures="tiny")
 
+    def test_resolutions_above_the_screen_are_saved(self):
+        for value in ("native150", "native200"):
+            self.display.write_settings("60", value, "full", self.conf)
+            self.assertEqual(self.display.read_settings(self.conf)["resolution"], value)
+        self.assertEqual([value for value, _ in self.display.RESOLUTIONS][-3:], ["native", "native150", "native200"])
+
     def test_settings_saved_before_the_screen_choice_use_the_full_screen(self):
         self.conf.write_text("fps=60\nresolution=native\n")
         self.assertEqual(self.display.read_settings(self.conf), {"fps": "60", "resolution": "native", "screen": "full", "textures": "full", "idle": "on", "heat": "on", "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"})
@@ -291,6 +297,90 @@ class Upscalers(unittest.TestCase):
         self.assertIn("BSD-3-Clause", shaders)
         for name in ("fidelityfx-fsr1.txt", "snapdragon-gsr.txt"):
             self.assertTrue((root / "android/licenses" / name).is_file())
+
+
+class Supersampling(unittest.TestCase):
+    """render_supersample.c's size above the screen's own, built for this computer."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        harness = Path(cls.dir.name) / "harness.c"
+        harness.write_text(r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include "render_supersample.h"
+int main(int argc, char **argv) {
+    if (argc != 4) return 2;
+    int32_t width = atoi(argv[1]), height = atoi(argv[2]);
+    render_supersample_size(&width, &height, atoi(argv[3]));
+    printf("%d %d\n", width, height);
+    return 0;
+}
+""")
+        cls.binary = Path(cls.dir.name) / "harness"
+        cpp = root / "android/app/src/main/cpp"
+        subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary), str(harness),
+                        str(cpp / "render_supersample.c")], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def size(self, width, height, percent):
+        out = subprocess.run([str(self.binary), str(width), str(height), str(percent)], check=True, capture_output=True, text=True).stdout
+        return tuple(int(n) for n in out.split())
+
+    def test_twice_and_one_and_a_half_times_the_screen(self):
+        self.assertEqual(self.size(2856, 1280, 200), (5712, 2560))
+        self.assertEqual(self.size(2856, 1280, 150), (4284, 1920))
+        self.assertEqual(self.size(1280, 2856, 200), (2560, 5712))  # held upright
+
+    def test_sides_stay_even(self):
+        self.assertEqual(self.size(2341, 1085, 150), (3510, 1626))
+
+    def test_the_longer_side_stops_at_8192_and_keeps_the_shape(self):
+        self.assertEqual(self.size(5120, 2880, 200), (8192, 4608))
+        self.assertEqual(self.size(2880, 5120, 200), (4608, 8192))
+        self.assertEqual(self.size(3840, 2160, 200), (7680, 4320))
+
+    def test_a_scale_that_is_not_above_the_screen_changes_nothing(self):
+        for percent in (0, 100, 99, -150, 201, 1000):
+            self.assertEqual(self.size(2856, 1280, percent), (2856, 1280))
+
+    def test_a_screen_with_no_size_is_left_alone(self):
+        self.assertEqual(self.size(0, 0, 200), (0, 0))
+        self.assertEqual(self.size(-1, 1280, 200), (-1, 1280))
+
+    def test_display_conf_names_reach_the_game_on_android_and_ios(self):
+        java = (root / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
+        self.assertIn('case "native150": return 150;', java)
+        self.assertIn('case "native200": return 200;', java)
+        ios = (root / "ios/launcher/LunarDisplay.m").read_text()
+        self.assertIn('@"native150": @150', ios)
+        self.assertIn('@"native200": @200', ios)
+        for name in ("android/tools/build_native.sh", "ios/tools/build_framework.sh"):
+            self.assertIn("render_supersample.c", (root / name).read_text())
+
+    def test_the_upscaler_is_left_out_above_the_screens_resolution(self):
+        java = (root / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
+        self.assertIn("if (supersample != 0) upscale = 0;", java)
+        self.assertLess(java.index("if (supersample != 0) upscale = 0;"), java.index("result = apply(fps, size, idle, heat, effectsOff, upscale, supersample);"))
+        self.assertIn("if (upscale && !supersample) LTUpscaleStart();", (root / "ios/launcher/LunarDisplay.m").read_text())
+
+    def test_the_page_offers_both_sizes_above_the_screen(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        import android_display
+        app = FastAPI()
+        app.include_router(android_display.router)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(android_display, "config", SimpleNamespace(DATA_DIR=Path(folder))):
+            (Path(folder) / "display.conf").write_text("fps=60\nresolution=native200\n")
+            page = TestClient(app).get("/display").text
+        self.assertIn('<option value="native150">1.5× the screen\'s resolution</option>', page.replace("&#39;", "'"))
+        self.assertIn('<option value="native200" selected>2× the screen\'s resolution</option>', page.replace("&#39;", "'"))
 
 
 class RenderEffects(unittest.TestCase):

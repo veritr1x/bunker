@@ -11,7 +11,9 @@
 // - Resolution: the presets with effects on (the start preset, Highest and
 //   High) and the first resolution the game sets use the chosen RenderTargetSize.
 //   RenderManager never goes above the screen's own resolution. 540p and 640p go
-//   below the game's own 720p (HD) to use less memory.
+//   below the game's own 720p (HD) to use less memory. One and a half or two
+//   times the screen's own makes the resolution RenderManager kept larger, and
+//   the compositor shrinks each frame to the screen (render_supersample.c).
 // - Battles: BattleUpdate advances the battle by one 30 Hz step per frame. It
 //   now advances it by one whole step each time 1/30 s of frame time has
 //   built up, and skips the frames in between. Fractional steps crashed the
@@ -69,6 +71,7 @@
 #include "render_pace.h"
 #include "badge_pace.h"
 #include "render_effects.h"
+#include "render_supersample.h"
 #include "render_scale.h"
 #include "egl_sync.h"
 #include "flying_mom.h"
@@ -412,9 +415,12 @@ static void open_bunker(void) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
-static void apply_effects(void) { render_effects_apply(); }
+static void apply_effects(void) {
+    render_effects_apply();
+    render_supersample_apply();
+}
 
-static const char *apply(int fps, int size, int idle, int heat, int effects_off, int upscale, char *message, size_t length) {
+static const char *apply(int fps, int size, int idle, int heat, int effects_off, int upscale, int supersample, char *message, size_t length) {
     Site list[8];
     int count = sites(fps, size, list);
     void *library = dlopen("libil2cpp.so", RTLD_NOW);
@@ -525,14 +531,18 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
     if (fps > 30 && badge_pace_init(game_symbol, bunker_log))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Badge pacing: the game's IL2CPP API is missing; badges update every frame");
     if (effects_off && render_effects_init(game_symbol, bunker_log, effects_off)) effects_off = 0;
-    if ((fps > 30 || effects_off) && render_pace_init(game_symbol, bunker_log, fps, idle, heat, effects_off ? apply_effects : NULL))
+    if (supersample && render_supersample_init(game_symbol, bunker_log, supersample)) {
+        __android_log_print(ANDROID_LOG_WARN, "Bunker", "Supersampling: the game's IL2CPP API is missing; it draws at the screen's own resolution");
+        supersample = 0;
+    }
+    if ((fps > 30 || effects_off || supersample) && render_pace_init(game_symbol, bunker_log, fps, idle, heat, effects_off || supersample ? apply_effects : NULL))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Frame pacing: the game's IL2CPP API is missing; it draws every frame");
     return "";
 }
 
 /** Applies the choices; 0 keeps the game's own value. Returns "" or an error. */
 JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *env, jclass cls, jint fps, jint size, jboolean idle, jboolean heat,
-                                                                  jint effects_off, jint upscale) {
+                                                                  jint effects_off, jint upscale, jint supersample) {
     (void)cls;
     char message[160];
     if (!java && (*env)->GetJavaVM(env, &java) == JNI_OK) {
@@ -540,9 +550,10 @@ JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *en
         if (found) game_process = (*env)->NewGlobalRef(env, found);
         else (*env)->ExceptionClear(env);
     }
-    if ((fps && (fps < 30 || fps > 240)) || (size && (size < H540 || size > DeviceMax || size == 5)))
+    if ((fps && (fps < 30 || fps > 240)) || (size && (size < H540 || size > DeviceMax || size == 5))
+        || (supersample && ((supersample != 150 && supersample != 200) || size != DeviceMax)))
         return (*env)->NewStringUTF(env, "Unsupported display setting");
-    return (*env)->NewStringUTF(env, apply(fps, size, idle, heat, effects_off, upscale, message, sizeof message));
+    return (*env)->NewStringUTF(env, apply(fps, size, idle, heat, effects_off, upscale, supersample, message, sizeof message));
 }
 
 /** Where Lunar Tear marks that the game should go back to its title screen (title_now.c); before apply. */

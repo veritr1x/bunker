@@ -24,6 +24,9 @@
 //   instead of plain stretching (LunarUpscale.m).
 // - Effects: shadows, reflections and bloom chosen off are cleared in every
 //   performance preset and the one in use is applied again (render_effects.c).
+// - Above the screen's own resolution (native150, native200): the game draws
+//   one and a half or two times larger and the layer shrinks each frame to the
+//   screen, for smoother edges (render_supersample.c, shared with Android).
 // - Drawing: above 30 fps it draws 30 a second after 2 s without a touch
 //   outside battles, and 60 or 30 while the device is hot (render_pace.c,
 //   shared with Android; it fixes up stale presets itself).
@@ -59,6 +62,7 @@
 #include "render_pace.h"
 #include "badge_pace.h"
 #include "render_effects.h"
+#include "render_supersample.h"
 #include "bunker_button.h"
 #include "title_now.h"
 #include "roulette_ads.h"
@@ -88,6 +92,7 @@ static struct {
 
 static int gFps, gSize;  // 0: the game's own.
 static int gEffects;  // render_effects.c: 0 none chosen off or done, else applying
+static int gSupersample;  // render_supersample.c: 0 not chosen or done, else applying
 static int gFlyingMom = -1;  // flying_mom_route's result; -1 before flying_mom_init
 static int gAds;  // roulette_ads_route_agent: 0 until the agent exists, then 1 (or -1).
 static NSString *gStatusPath;
@@ -423,7 +428,8 @@ static void CaptureGPU(void) {
         NSLog(@"[LunarTear] Special Gift Roulette: %@", gAds > 0 ? @"video ad skipped" : [NSString stringWithFormat:@"not available (%d)", gAds]);
     // After PatchPresets, so applying the preset again keeps the chosen frame rate and resolution.
     if (gEffects && render_effects_apply()) gEffects = 0;
-    if (!zones.stay_update && !gFps && gAds && !gEffects) { [link invalidate]; gLink = nil; return; }  // Nothing more to watch.
+    if (gSupersample && render_supersample_apply()) gSupersample = 0;
+    if (!zones.stay_update && !gFps && gAds && !gEffects && !gSupersample) { [link invalidate]; gLink = nil; return; }  // Nothing more to watch.
     if (!gFps) {  // The game's own 30 fps: only the story-event zones.
         if (zones.stay_update) WatchZones();
         return;
@@ -457,8 +463,13 @@ static int RenderTargetSize(NSString *name) {
     if ([name isEqual:@"640"]) return 4;
     if ([name isEqual:@"1080"]) return 6;
     if ([name isEqual:@"1440"]) return 7;
-    if ([name isEqual:@"native"]) return 8;
+    if ([name isEqual:@"native"] || [name isEqual:@"native150"] || [name isEqual:@"native200"]) return 8;
     return 0;
+}
+
+// Above the screen's own resolution (render_supersample.c): the percent of it to draw at, or 0.
+static int Supersample(NSString *name) {
+    return [@{@"native150": @150, @"native200": @200}[name] intValue];
 }
 
 static void *IL2CPPSymbol(const char *name) { return dlsym(RTLD_DEFAULT, name); }
@@ -489,7 +500,7 @@ void LTDisplayStart(NSString *toolsRoot) {
     NSString *conf = [NSString stringWithContentsOfFile:[toolsRoot stringByAppendingPathComponent:@"display.conf"] encoding:NSUTF8StringEncoding error:nil];
     NSInteger screen = UIScreen.mainScreen.maximumFramesPerSecond;
     BOOL idle = YES, heat = YES, upscale = NO;
-    int effectsOff = 0;
+    int effectsOff = 0, supersample = 0;
     for (NSString *line in [conf componentsSeparatedByString:@"\n"]) {
         NSArray *pair = [line componentsSeparatedByString:@"="];
         if (pair.count != 2) continue;
@@ -499,7 +510,10 @@ void LTDisplayStart(NSString *toolsRoot) {
             NSInteger rate = [value isEqual:@"max"] ? screen : MIN(value.integerValue, screen);
             gFps = rate > 30 ? (int)MIN(rate, 240) : 0;
         }
-        if ([key isEqual:@"resolution"]) gSize = RenderTargetSize(value);
+        if ([key isEqual:@"resolution"]) {
+            gSize = RenderTargetSize(value);
+            supersample = Supersample(value);
+        }
         if ([key isEqual:@"idle"]) idle = ![value isEqual:@"off"];
         if ([key isEqual:@"heat"]) heat = ![value isEqual:@"off"];
         if ([key isEqual:@"upscale"]) upscale = [value isEqual:@"metalfx"];
@@ -555,8 +569,10 @@ void LTDisplayStart(NSString *toolsRoot) {
         NSLog(@"[LunarTear] Flying Mama: the game's IL2CPP API is missing");
     if (gFps > 30 && badge_pace_init(IL2CPPSymbol, GameLog))
         NSLog(@"[LunarTear] Badge pacing: the game's IL2CPP API is missing");
-    if (upscale) LTUpscaleStart();  // below the screen's resolution: MetalFX instead of plain stretching
+    // Below the screen's resolution: MetalFX instead of plain stretching. Not above it: the layer shrinks the picture.
+    if (upscale && !supersample) LTUpscaleStart();
     if (effectsOff && !render_effects_init(IL2CPPSymbol, GameLog, effectsOff)) gEffects = 1;
+    if (supersample && !render_supersample_init(IL2CPPSymbol, GameLog, supersample)) gSupersample = 1;
     if (gFps && (idle || heat)) {
         if (render_pace_init(IL2CPPSymbol, GameLog, gFps, idle, heat, NULL))
             NSLog(@"[LunarTear] Frame pacing: the game's IL2CPP API is missing");

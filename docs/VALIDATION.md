@@ -1,5 +1,28 @@
 # Validation
 
+## Display: one and a half and two times the screen's resolution — 2026-12-13
+
+Host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac, its
+screen 2856×1280). No phone, iPhone, iPad or desktop player was used.
+
+- Host tests: `android/tools/test_display.py` (52, 3 skipped without the game library) and ios/tools (100)
+  pass; `scripts/check_translations.py` passes. `LunarDisplay.m` and `render_supersample.c` compile for
+  an iPhone (`clang -fsyntax-only`, iPhoneOS SDK). The whole of android/tools has 21 failures in
+  `test_type_scale`, `test_calendar_timeline`, `test_archive` and `test_story_jump`; they fail the same
+  way without this change.
+- Emulator, `resolution=native200`: the log reads "Supersampling: 5712x2560 drawn for a 2856x1280
+  screen"; screenshots stay 2856×1280. In the field the hat brim, hair, bandages and leaf edges are
+  smooth where the screen's own resolution shows stair steps. The field's menu button, Loadout and a
+  character's equipment opened from taps at their on-screen places.
+- Emulator, `resolution=native150`: "4284x1920 drawn for a 2856x1280 screen"; edges are smoother than at
+  the screen's own resolution, less than at two times.
+- Tried first and dropped: the render pipeline's own scale (LWRP `m_RenderScale` 1.5 and 2). The game's
+  pipeline does not shrink the larger picture: the screen showed a part of it, enlarged.
+- Not checked: a phone (frame rate, heat, memory, how its compositor shrinks the picture), iOS (the
+  code is shared and compiles; no device ran it), battles, story scenes, a Japanese build, a screen
+  whose larger size passes 8192 pixels, and the option together with FSR 1 or SGSR (the upscaler is
+  left out above the screen's resolution; only the code path was read).
+
 ## Texture packs, and the language pack's deleted builds — 2026-12-12
 
 Host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac; the game
