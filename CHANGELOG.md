@@ -4,6 +4,29 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.0.5 (2026-12-14)
+
+### Missions
+
+- **Chapter completion.** Finish the last quest on the required difficulty
+  to clear a chapter mission. Missions for a specific quest still count
+  that quest, including Quest 4 of Chapter 12. [3cd5c687]
+- **Main quest totals.** The opening scene and other story checkpoints
+  no longer count as wins. If you clear three quests, quit the fourth
+  and then finish it, the counter shows four. A successful replay still
+  counts. [3cd5c687]
+- **Existing saves.** Bunker checks unclaimed progress against your quest
+  history on Global and Japanese saves. It corrects excess credit where
+  the history confirms it. Rewards you already claimed are yours to
+  keep. [3cd5c687]
+
+### Windows
+
+- The standalone server now lets the launcher replace master data,
+  notice packs and asset indexes while existing readers finish. Imports
+  use the computer's memory to choose how many files to unpack at once.
+  [aae48ce4]
+
 ## 2.0.4 (2026-12-14)
 
 ### Pod Programs · Content
