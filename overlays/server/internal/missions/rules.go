@@ -121,6 +121,44 @@ func (s *ruleSet) change(id int32, actual Rule) string {
 	return ruleRevision(actual)
 }
 
+// Before v5 a checkpoint could count as a win and any quest could finish
+// its chapter. Only lower unpaid progress that the old rule can account for
+// and the new one cannot. Lifetime clears give an upper bound, even for a
+// timed mission. Use the pre-request history so Track can add today's win once.
+func (cat *Catalog) reconcileStoryQuests(before, u *store.UserState, now int64) {
+	if v := u.Ext.MissionsVersion; v == 0 || v >= 5 {
+		return
+	}
+	for id, rec := range u.Missions {
+		m := cat.ById[id]
+		if m == nil || m.Rule.Kind != "quest" || rec.ProgressValue <= 0 || rec.MissionProgressStatusType == StatusRewardReceived {
+			continue
+		}
+		progress := int64(rec.ProgressValue)
+		var valid, extra int64
+		for qid, q := range before.Quests {
+			if q.ClearCount <= 0 {
+				continue
+			}
+			if cat.QuestMatches(m.Rule.Quest, qid) {
+				valid += int64(q.ClearCount)
+				if valid >= progress {
+					break
+				}
+			} else if cat.questMatches(m.Rule.Quest, qid, true) {
+				extra += int64(q.ClearCount)
+			}
+		}
+		if valid < progress && progress <= valid+extra {
+			rec.ProgressValue = int32(valid)
+			rec.MissionProgressStatusType = StatusInProgress
+			rec.ClearDatetime = 0
+			rec.LatestVersion = now
+			u.Missions[id] = rec
+		}
+	}
+}
+
 // Reconcile before tracking AND before paying: the reward handler runs before
 // the tracking interceptor, so an old false completion must not be claimable
 // on the first request after updating. Already paid rewards stay received.

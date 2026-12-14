@@ -30,6 +30,7 @@ func (cat *Catalog) grant(u *store.UserState, g *store.PossessionGranter, r Rewa
 func (cat *Catalog) ReceiveMissions(u *store.UserState, g *store.PossessionGranter, ids []int32, now int64) []Reward {
 	u.Ext.EnsureMaps()
 	cat.reconcileRules(u, now)
+	cat.reconcileStoryQuests(u, u, now)
 	var out []Reward
 	for _, id := range ids {
 		m, ok := cat.ById[id]

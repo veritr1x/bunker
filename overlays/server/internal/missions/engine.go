@@ -15,7 +15,9 @@ import (
 
 // trackVersion is stored in ExtState.MissionsVersion once a save's missions
 // have been backfilled from what the player already did.
-const trackVersion = 4
+// Version 5 only removes excess story credit. It must not backfill every
+// quest mission again, including limited-time ones, from lifetime history.
+const trackVersion = 5
 
 // kindVersion is the trackVersion that last changed a kind's rules: a save
 // tracked by an older version backfills that kind's missions once from the
@@ -617,6 +619,7 @@ func set(u *store.UserState, m *Mission, value int64, now int64) {
 func (cat *Catalog) Track(before, after *store.UserState, method string, req any, now int64) {
 	after.Ext.EnsureMaps()
 	cat.reconcileRules(after, now)
+	cat.reconcileStoryQuests(before, after, now)
 	tracked := after.Ext.MissionsVersion
 	today := startOfDay(now)
 	recordLogin(after, now, today)
