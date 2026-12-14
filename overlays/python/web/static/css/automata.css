@@ -16,13 +16,16 @@
   --border-thin: 1px solid var(--accent);
   /* One type scale for every page: labels and meta (mono, often uppercase), small text, body, a lead line, a display
      figure; form controls at 16 px (smaller makes iOS zoom the page in when one is focused). Two weights. */
-  --fs-label: 12px;
   --fs-small: 13px;
   --fs-body: 15px;
   --fs-lead: 17px;
   --fs-display: 20px;
   --fs-input: 16px;
 }
+
+/* The pad's viewBox already scales its letters with the drawing. Keep
+   the base label size there when the desktop page enlarges its type. */
+:root, .guide svg[data-pad] { --fs-label: 12px; }
 
 * { box-sizing: border-box; }
 
@@ -977,16 +980,23 @@ input[type="text"], input[type="number"], input[type="search"], select, textarea
 .cp .tile-art.tl-plain { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .2em; text-transform: uppercase; color: var(--fg-mid); }
 .cp .tile-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 6px 6px 8px; text-align: left; }
 .cp .tile-foot .row-checkbox, .cp .tile-foot details.info { margin: 0; }
-.cp .tile-name { display: block; margin: 0; font-size: 13px; line-height: 1.3; font-weight: normal; text-align: left; cursor: pointer; }
+.cp .tile-name { display: block; margin: 0; font-size: var(--fs-small); line-height: 1.3; font-weight: normal; text-align: left; cursor: pointer; }
 .cp .tile-name span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .cp-pop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
 .cp-pop-box { width: min(760px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; margin: 0; }
+/* This panel scrolls. The outer corner brackets would extend its scroll area. */
+.cp-pop-box::before, .cp-pop-box::after { content: none; }
 .cp-pop-head { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
 .cp-banner { display: block; flex: none; overflow: hidden; }
 .cp-banner.wide { width: 180px; }
 .cp-banner.tall { width: 84px; }
-.cp-pop-head > div { flex: 1; }
-.cp-pop-head strong { font-size: 18px; }
+.cp-pop-head > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cp-pop-head strong { font-size: var(--fs-lead); }
+@media (max-width: 520px) {
+  .cp-pop-head { flex-wrap: wrap; gap: 10px; }
+  .cp-pop-head .cp-banner.wide { width: 38%; }
+  .cp-pop-head .cp-banner ~ button { flex: 1 0 100%; }
+}
 .cp-pop .label { margin-top: 12px; }
 .cp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 6px; }
 .cp-card { display: flex; gap: 10px; align-items: center; border: 1px solid rgba(127,127,127,.35); padding: 6px; text-decoration: none; color: inherit; }
@@ -1044,11 +1054,11 @@ a.cp-card:hover { background: var(--bg-cream-dark); color: var(--fg-dark); }
 .cp-sample .cp-frame {opacity:.52; filter:grayscale(1)}
 .cp-sample .cp-frame.on {opacity:1; filter:none}
 .cp-sample .cp-frame::after {
-  content:""; position:absolute; width:12px; height:12px; top:5px; left:6px; border:1px solid #fbefc8aa;
+  content:""; position:absolute; width:var(--fs-label); height:var(--fs-label); top:5px; left:6px; border:1px solid #fbefc8aa;
   background:#181914aa;
 }
 .cp-sample .cp-frame.on::after {
-  background:#edd086; border-color:#ffe9b3; color:#24261e; content:"✓"; font:700 11px/12px var(--mono); text-align:center;
+  background:#edd086; border-color:#ffe9b3; color:#24261e; content:"✓"; font:700 var(--fs-label)/1 var(--mono); text-align:center;
 }
 .cp-weeks {place-items:center; background-color:#313d38}
 .cp-weeks > span {
@@ -1059,7 +1069,7 @@ a.cp-card:hover { background: var(--bg-cream-dark); color: var(--fg-dark); }
 .cp-weeks i:nth-child(3n+1) {background:#c1cc9e}
 .cp-weeks i:first-child {background:#ffda76; outline:1px solid #fff1bf; outline-offset:1px}
 .cp-metric {
-  display:flex; gap:.4em; align-items:center; margin-top:auto; font:500 var(--fs-label)/1.34 var(--mono);
+  display:flex; gap:.4em; align-items:center; margin-top:auto; font:var(--fs-label)/1.34 var(--mono);
   padding:10px 8px; min-height:38px; border-top:1px solid rgba(127,127,127,.4);
 }
 .cp-metric::before {content:""; flex:none; width:.52em; height:.52em; border:1px solid; transform:rotate(45deg); margin:0 .4em 0 .1em}

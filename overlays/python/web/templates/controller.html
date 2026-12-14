@@ -26,7 +26,7 @@
   /* The marks on a controller's buttons: the letters, the four shapes, the cap of a stick. */
   .guide svg .mark, .guide svg .mark-on { fill: none; stroke: var(--fg-mid); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .guide svg .mark-on { stroke: var(--bg-cream); }
-  .guide svg .glyph { fill: var(--fg-mid); font: 700 9.5px var(--mono); text-anchor: middle; }
+  .guide svg .glyph { fill: var(--fg-mid); font: 700 var(--fs-label) var(--mono); text-anchor: middle; }
   .guide svg .glyph.on { fill: var(--bg-cream); }
   .guide svg .surface { stroke-dasharray: 3 3; }
   /* The guide folds away, a section at a time, so the settings are not under a wall of it. */
@@ -95,7 +95,7 @@
   {% if "dpad_right" in lit %}<rect x="120.5" y="119.5" width="9" height="9" class="lit"/>{% endif %}
   {{ stick(184, 124, "aim", "r3", lit) }}
   {% for name, letter, x, y in (("y", t("pods.controller.button.y.xbox"), 226, 69), ("x", t("pods.controller.button.x.xbox"), 211, 84), ("b", t("pods.controller.button.b.xbox"), 241, 84), ("a", t("pods.controller.button.a.xbox"), 226, 99)) %}
-  <circle cx="{{ x }}" cy="{{ y }}" r="8.5" class="{{ on(name, lit) }}"/><text x="{{ x }}" y="{{ y + 3.4 }}" class="glyph{{ " on" if name in lit }}{% if not lit %} key-{{ name }}{% endif %}">{{ letter }}</text>
+  <circle cx="{{ x }}" cy="{{ y }}" r="8.5" class="{{ on(name, lit) }}"/><text x="{{ x }}" y="{{ y }}" dy=".34em" class="glyph{{ " on" if name in lit }}{% if not lit %} key-{{ name }}{% endif %}">{{ letter }}</text>
   {% endfor %}
   <circle cx="136" cy="84" r="5" data-centre="left" class="{{ on("launcher", lit) }}"/>
   <circle cx="164" cy="84" r="5" data-centre="right" class="{{ on("menu", lit) }}"/>

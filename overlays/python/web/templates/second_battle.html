@@ -10,19 +10,19 @@
   .battle [hidden] { display: none !important; }
   #battle-none { margin: 40px 8px; text-align: center; font: var(--fs-small)/1.6 var(--mono); color: var(--fg-mid); }
   .battle-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .battle-head h1 { margin: 0; font: 600 20px/1.2 var(--sans); min-width: 0; overflow-wrap: anywhere; }
+  .battle-head h1 { margin: 0; font: 700 var(--fs-display)/1.2 var(--sans); min-width: 0; overflow-wrap: anywhere; }
   .battle-head .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip { padding: 5px 9px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; border: var(--border-thin);
+  .chip { padding: 5px 9px; font: 700 var(--fs-label)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; border: var(--border-thin);
     color: var(--fg-dark); white-space: nowrap; }
   .chip.strong { background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
-  .battle h2 { margin: 0 0 8px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-mid); }
+  .battle h2 { margin: 0 0 8px; font: 700 var(--fs-label)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-mid); }
   #battle-live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 14px; background: var(--panel); border: var(--border-thick); }
   @media (max-width: 560px) { #battle-live { grid-template-columns: minmax(0, 1fr); } }
   .fighter { margin: 0 0 12px; }
   .fighter:last-child { margin-bottom: 0; }
   .fighter.down { opacity: .45; }
   .fighter .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-  .fighter .name { font: 600 var(--fs-body)/1.2 var(--sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fighter .name { font: 700 var(--fs-body)/1.2 var(--sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fighter .numbers { flex: none; font: var(--fs-small)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--fg-mid); }
   .bar { height: 12px; border: var(--border-thin); background: var(--bg-cream-dark); }
   .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s linear; }
@@ -40,21 +40,21 @@
   .missions li.done::before { content: "\25C6"; color: var(--fg-dark); }
   .missions li.done { color: var(--fg-mid); }
   .waves .wave { display: flex; align-items: flex-start; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-  .waves .wave > b { flex: none; width: 64px; font: 600 var(--fs-label)/1.6 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-mid); }
+  .waves .wave > b { flex: none; width: 64px; font: 700 var(--fs-label)/1.6 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-mid); }
   .waves .wave ul { flex: 1 1 auto; min-width: 0; }
   .waves .wave li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 2px 0; font: var(--fs-body)/1.3 var(--sans); }
   .waves .wave li span:first-child { min-width: 0; overflow-wrap: anywhere; }
   .waves .wave li small { flex: none; font: var(--fs-small)/1.2 var(--mono); color: var(--fg-mid); white-space: nowrap; }
-  .waves .boss { margin-inline-start: 8px; padding: 2px 6px; font: 600 var(--fs-label)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  .waves .boss { margin-inline-start: 8px; padding: 2px 6px; font: 700 var(--fs-label)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
     background: var(--panel-inverse-bg); color: var(--panel-inverse-fg); }
   .drops { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-  .drops h3 { margin: 0 0 4px; font: 600 var(--fs-small)/1.2 var(--sans); }
+  .drops h3 { margin: 0 0 4px; font: 700 var(--fs-small)/1.2 var(--sans); }
   .drops li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font: var(--fs-small)/1.3 var(--sans); }
   .drops li span:last-child { flex: none; font-family: var(--mono); color: var(--fg-mid); }
   .deck { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .deck figure { margin: 0; padding: 8px; background: var(--panel); border: var(--border-thin); }
   .deck .portrait { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; object-position: top; display: block; background: var(--bg-cream-dark); }
-  .deck figcaption { margin: 6px 0; font: 600 var(--fs-small)/1.2 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .deck figcaption { margin: 6px 0; font: 700 var(--fs-small)/1.2 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .deck .pieces { display: flex; flex-wrap: wrap; gap: 4px; }
   .deck .pieces img { width: 34px; height: 34px; object-fit: contain; background: var(--bg-cream-dark); border: 1px solid var(--line); }
 </style>
