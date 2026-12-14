@@ -6,10 +6,19 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.*;
 import android.graphics.drawable.*;
+import android.util.AtomicFile;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import android.widget.*;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.function.Supplier;
 
 /**
  * The launcher's look, set in code: the Bunker terminal from NieR:Automata.
@@ -37,9 +46,56 @@ final class Look {
     }
     static Look of(Context c){return new Look(c);}
 
-    /** The player's display choice: "system" (the default), "light" or "dark". */
-    static String display(Context c){return c.getSharedPreferences("lunar_look",Context.MODE_PRIVATE).getString("display","system");}
-    static void display(Context c,String mode){c.getSharedPreferences("lunar_look",Context.MODE_PRIVATE).edit().putString("display",mode).apply();}
+    /** Archive has its own process. SharedPreferences caches values per process,
+     * so publish the choice atomically before a WebView can close or be killed. */
+    private static AtomicFile displayFile(Context c){
+        return new AtomicFile(new File(c.getFilesDir(),"lunar-display"));
+    }
+    static synchronized String display(Context c){
+        try{
+            return new String(displayFile(c).readFully(),StandardCharsets.UTF_8);
+        }catch(IOException absent){
+            // Preserve the existing choice on upgrade until the next change.
+            return c.getSharedPreferences("lunar_look",Context.MODE_PRIVATE).getString("display","system");
+        }
+    }
+    static synchronized void display(Context c,String mode){
+        if(!"light".equals(mode)&&!"dark".equals(mode)&&!"system".equals(mode))return;
+        AtomicFile file=displayFile(c);
+        FileOutputStream stream=null;
+        try{
+            stream=file.startWrite();
+            stream.write(mode.getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(stream);
+        }catch(IOException error){
+            if(stream!=null)file.failWrite(stream);
+            android.util.Log.w("LunarTear","Could not save display choice",error);
+        }
+    }
+
+    /** One narrow interface for both Pod Programs and Archive. */
+    static void bindShell(WebView web,Supplier<String> hole,Runnable refresh){
+        web.addJavascriptInterface(new Object(){
+            @JavascriptInterface public String cutout(){return hole.get();}
+            @JavascriptInterface public void setTheme(String mode){
+                if(!"light".equals(mode)&&!"dark".equals(mode))return;
+                display(web.getContext(),mode);
+                web.post(refresh);
+            }
+        },"BunkerShell");
+    }
+
+    void refreshWeb(Activity activity,View body,WebView web,TextView message,String origin){
+        apply(activity);
+        body.setBackground(paper());
+        message.setTextColor(ink);
+        web.setBackgroundColor(paper);
+        if(!origin.isEmpty()){
+            String value=dark?"dark":"light";
+            android.webkit.CookieManager.getInstance().setCookie(origin,"lunar_theme="+value+"; Path=/; SameSite=Strict");
+            web.evaluateJavascript("window.BunkerAppearance&&BunkerAppearance.apply('"+value+"')",null);
+        }
+    }
 
     int dp(float n){return (int)(n*density+.5f);}
 

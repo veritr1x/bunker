@@ -60,7 +60,7 @@ public final class ArchiveActivity extends ControllerActivity {
         Button close=look.outlined(Texts.upper(this,Texts.t(this,"common.close")));close.setPadding(dp(16),0,dp(16),0);close.setOnClickListener(v->finish());bar.addView(close,new LinearLayout.LayoutParams(-2,dp(44)));
         message=look.monoText("> "+Texts.t(this,"launcher.archive.opening"),13,look.ink);message.setGravity(Gravity.CENTER);message.setPadding(dp(24),dp(24),dp(24),dp(24));body.addView(message,new LinearLayout.LayoutParams(-1,0,1));
         web=new WebView(this);web.setBackgroundColor(look.paper);web.setVisibility(View.GONE);body.addView(web,new LinearLayout.LayoutParams(-1,0,1));
-        web.addJavascriptInterface(new Object(){@JavascriptInterface public String cutout(){return cutout;}},"BunkerShell");
+        Look.bindShell(web,()->cutout,this::syncTheme);
         WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new WebViewClient(){
@@ -200,7 +200,15 @@ public final class ArchiveActivity extends ControllerActivity {
         }catch(Exception e){Toast.makeText(this,Texts.t(this,"launcher.archive.picture_not_saved"),Toast.LENGTH_LONG).show();}
     }
     @Override protected void onPause(){super.onPause();web.onPause();}
-    @Override protected void onResume(){super.onResume();web.onResume();}
+    private void syncTheme(){
+        if(isFinishing()||isDestroyed())return;
+        Look next=Look.of(this);
+        if(look.dark==next.dark)return;
+        look=next;
+        look.refreshWeb(this,body,web,message,origin);
+        applyCompact(getResources().getConfiguration());
+    }
+    @Override protected void onResume(){super.onResume();web.onResume();syncTheme();}
     @Override protected void onDestroy(){
         web.destroy();
         super.onDestroy();

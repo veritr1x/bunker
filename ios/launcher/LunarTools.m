@@ -305,6 +305,7 @@ static NSString *ArchivePath(NSString *link) {
     WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
     // Nothing persists between sessions; each session has a new token.
     configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+    [configuration.userContentController addScriptMessageHandler:self name:@"bunkerTheme"];
     if (self.archive) {
         // Voice lines play one after another, and movies play in the page. Full screen
         // opens the system video player; WebKit's element full screen stays inside this view.
@@ -350,7 +351,7 @@ static NSString *ArchivePath(NSString *link) {
     // Send the current appearance before the first request, even when
     // opening Content directly or returning from the new design to classic.
     NSHTTPCookie *theme = [NSHTTPCookie cookieWithProperties:@{
-        NSHTTPCookieName: @"lunar_theme", NSHTTPCookieValue: self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @"dark" : @"light",
+        NSHTTPCookieName: @"lunar_theme", NSHTTPCookieValue: LTDisplayTheme(),
         NSHTTPCookieDomain: origin.host, NSHTTPCookiePath: @"/", NSHTTPCookieSameSitePolicy: NSHTTPCookieSameSiteStrict}];
     NSHTTPCookie *design = [NSHTTPCookie cookieWithProperties:@{
         NSHTTPCookieName: @"lunar_design", NSHTTPCookieValue: LTNewDesignEnabled() ? @"new" : @"classic",
@@ -399,8 +400,22 @@ static NSString *ArchivePath(NSString *link) {
     BOOL dark = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
     self.closeButton.layer.borderColor = (dark ? [UIColor colorWithRed:0.85 green:0.83 blue:0.73 alpha:1] : [UIColor colorWithRed:0.23 green:0.22 blue:0.18 alpha:1]).CGColor;
 }
+// A nested Archive uses a different WKWebsiteDataStore. Update the editor
+// in place when it becomes visible again, preserving its navigation and edits.
+- (void)syncTheme {
+    if (![self local:self.web.URL]) return;
+    // bunker-text: code
+    NSString *script = [NSString stringWithFormat:@"window.BunkerAppearance && BunkerAppearance.apply('%@')", LTDisplayTheme()];
+    // bunker-text: end
+    [self.web evaluateJavaScript:script completionHandler:nil];
+}
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self syncTheme];
+}
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
+    if (previous && previous.userInterfaceStyle != self.traitCollection.userInterfaceStyle) [self syncTheme];
     [self updateBorder];
     [self applyCompact];
 }
@@ -460,10 +475,15 @@ static NSString *ArchivePath(NSString *link) {
     NSURL *origin = [NSURL URLWithString:self.origin];
     return [url.scheme isEqual:@"http"] && [url.host isEqual:origin.host] && [url.port isEqual:origin.port];
 }
-// A picture from the Archive: check it is a PNG, then let the player choose where it goes.
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    if ([message.name isEqual:@"bunkerTheme"]) {
+        if (message.frameInfo.isMainFrame && [self local:message.frameInfo.request.URL] &&
+            ([message.body isEqual:@"light"] || [message.body isEqual:@"dark"])) LTSetDisplayMode(message.body);
+        return;
+    }
     NSDictionary *body = [message.body isKindOfClass:NSDictionary.class] ? message.body : nil;
     if ([message.name isEqual:@"playMovie"]) { [self playMovie:body]; return; }
+    // A picture from the Archive: check it is a PNG, then let the player choose where it goes.
     NSString *url = body[@"data"];
     NSRange comma = [url rangeOfString:@","];
     NSData *png = comma.location == NSNotFound ? nil : [[NSData alloc] initWithBase64EncodedString:[url substringFromIndex:comma.location + 1] options:NSDataBase64DecodingIgnoreUnknownCharacters];
@@ -500,6 +520,7 @@ static NSString *ArchivePath(NSString *link) {
 - (void)close {
     self.closeButton.enabled = NO;
     // The message handler keeps this controller alive until it is removed.
+    [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"bunkerTheme"];
     [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"savePng"];
     [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"playMovie"];
     [self.web stopLoading];

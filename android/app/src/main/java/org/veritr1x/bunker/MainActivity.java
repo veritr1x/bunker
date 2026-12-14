@@ -271,6 +271,8 @@ public final class MainActivity extends ControllerActivity {
     @Override public void onResume(){super.onResume();
         // A language chosen in Pod Programs: build the screen again in it (the shortcut too).
         if(Texts.generation(this)!=shownGeneration){recreate();return;}
+        // Pod Programs or Archive may have changed the theme in another process.
+        if(Look.of(this).dark!=look.dark){recreate();return;}
         foreground=true;last="";
         Updater.listener=this::renderUpdate;renderUpdate();Updater.check(this,r->renderUpdate());
         if(awaitingAccess){awaitingAccess=false;if(FilesStore.canUseInPlace())chooseFolder(LINK);}

@@ -90,11 +90,14 @@ class Android(unittest.TestCase):
     def test_archive_hides_its_bar_and_gives_the_hole(self):
         java = (JAVA / "ArchiveActivity.java").read_text()
         for part in ("/bunker/close", "LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES", "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE",
-                     '"BunkerShell"', "Look.cutout(insets", "bunkerHoleChanged", "screenHeightDp<600&&config.screenWidthDp>=560", "compact&&web.getVisibility()==View.VISIBLE", "onConfigurationChanged"):
+                     "Look.bindShell(web,()->cutout,", "Look.cutout(insets", "bunkerHoleChanged", "screenHeightDp<600&&config.screenWidthDp>=560", "compact&&web.getVisibility()==View.VISIBLE", "onConfigurationChanged"):
             self.assertIn(part, java)
 
     def test_both_apps_share_the_hole_json(self):
         look = (JAVA / "Look.java").read_text()
+        # Both activities expose their current cutout through the same JavaScript bridge.
+        self.assertIn('"BunkerShell"', look)
+        self.assertIn("@JavascriptInterface public String cutout(){return hole.get();}", look)
         self.assertIn("static String cutout(android.view.WindowInsets insets,float density)", look)
         self.assertIn("getBoundingRects", look)
         self.assertIn("Look.cutout(insets", (JAVA / "ToolsActivity.java").read_text())

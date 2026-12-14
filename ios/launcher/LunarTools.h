@@ -6,6 +6,9 @@
 BOOL LTToolsAvailable(void);
 // One local choice for the launcher and the Pod Programs Content page.
 BOOL LTNewDesignEnabled(void);
+// The launcher, Pod Programs and Archive use the same display preference.
+void LTSetDisplayMode(NSString *mode);
+NSString *LTDisplayTheme(void);
 // Starts Python on first use, then the editors. Blocks; call off the main
 // thread with the game server stopped. Returns "" and sets url and token, or
 // an error. progress receives status text on the calling thread.

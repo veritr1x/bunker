@@ -79,3 +79,63 @@ class Navigation(unittest.TestCase):
         page.keyboard.press("Escape")
         self.assertFalse(page.locator("details.info").evaluate("el => el.open"))
         self.assertEqual(page.url, "http://archive.test/costume/test")
+
+
+class Appearance(unittest.TestCase):
+    pods = "http://127.0.0.1:8090/"
+    archive = "http://127.0.0.1:8091/"
+
+    def setUp(self):
+        self.page = isolated_page(self, color_scheme="dark")
+        self.page.set_default_timeout(4000)
+
+        def serve(route):
+            service = "archive" if route.request.url == self.archive else "pods"
+            route.fulfill(content_type="text/html", body=f"""
+                <html data-design="visual" data-service="{service}" data-page="home">
+                <head><meta name="color-scheme" content="light dark">
+                <script>{(SCRIPTS / "appearance.js").read_text(encoding="utf-8")}</script></head>
+                <body><nav class="primary"></nav><main><input></main>
+                <script id="visual-words" type="application/json">
+                {{"archiveRoot":"bunker-archive:", "theme":"Theme"}}</script>
+                <script>{(SCRIPTS / "visual.js").read_text(encoding="utf-8")}</script></body></html>
+            """)
+
+        self.page.route(self.pods, serve)
+        self.page.route(self.archive, serve)
+        self.toggle = self.page.get_by_role("button", name="Theme", exact=True)
+
+    def palette(self, expected):
+        self.page.wait_for_function("v => document.documentElement.dataset.theme === v", arg=expected)
+        self.assertEqual(self.page.locator('meta[name="color-scheme"]').get_attribute("content"), expected)
+
+    def test_explicit_pick_survives_back_and_reopening_both_services(self):
+        self.page.goto(self.pods)
+        self.palette("dark")
+        self.toggle.click()
+        self.palette("light")
+        self.page.goto(self.archive)
+        self.palette("light")
+        self.toggle.click()
+        self.page.go_back()
+        self.palette("dark")
+        self.page.emulate_media(color_scheme="light")
+        self.page.goto(self.archive)
+        self.palette("dark")
+        self.page.goto(self.pods)
+        self.palette("dark")
+
+    def test_system_and_native_restore_do_not_write_a_choice(self):
+        self.page.add_init_script("window.events=[]; window.BunkerShell={setTheme: value=>events.push(value)}")
+        self.page.goto(self.pods)
+        self.palette("dark")
+        self.page.emulate_media(color_scheme="light")
+        self.palette("light")
+        self.page.locator("input").fill("unsaved")
+        self.page.evaluate("BunkerAppearance.apply('dark')")
+        self.palette("dark")
+        self.assertEqual(self.page.locator("input").input_value(), "unsaved")
+        self.assertEqual(self.page.evaluate("events"), [])
+        self.toggle.click()
+        self.assertEqual(self.page.evaluate("events"), ["light"])
+        self.assertNotIn("lunar_theme_pick", self.page.evaluate("document.cookie"))

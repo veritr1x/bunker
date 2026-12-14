@@ -79,7 +79,7 @@ public final class ToolsActivity extends ControllerActivity {
         close=look.outlined(Texts.upper(this,Texts.t(this,"common.close")));close.setPadding(dp(16),0,dp(16),0);close.setOnClickListener(v->closeTools());bar.addView(close,new LinearLayout.LayoutParams(-2,dp(44)));
         message=look.monoText("> "+Texts.t(this,"launcher.detail.opening_tools"),13,look.ink);message.setGravity(Gravity.CENTER);message.setPadding(dp(24),dp(24),dp(24),dp(24));body.addView(message,new LinearLayout.LayoutParams(-1,0,1));
         web=new WebView(this);web.setBackgroundColor(look.paper);web.setVisibility(View.GONE);body.addView(web,new LinearLayout.LayoutParams(-1,0,1));
-        web.addJavascriptInterface(new Object(){@JavascriptInterface public String cutout(){return cutout;}},"BunkerShell");
+        Look.bindShell(web,()->cutout,this::syncTheme);
         WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
@@ -135,6 +135,15 @@ public final class ToolsActivity extends ControllerActivity {
         startForegroundService(new Intent(this,ServerService.class).setAction(ServerService.TOOLS));
         handler.postDelayed(poll,300);
     }
+    private void syncTheme(){
+        if(isFinishing()||isDestroyed())return;
+        Look next=Look.of(this);
+        if(look.dark==next.dark)return;
+        look=next;
+        look.refreshWeb(this,body,web,message,origin);
+        applyCompact(getResources().getConfiguration());
+    }
+    @Override protected void onResume(){super.onResume();syncTheme();}
     @Override public void onConfigurationChanged(android.content.res.Configuration config){
         super.onConfigurationChanged(config);
         applyCompact(config);

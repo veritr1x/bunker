@@ -1819,9 +1819,7 @@ static const CGFloat kInfoSize = 18;
         else if (!self.check.hidden && self.check.enabled) [self retry];
     } else if ([name isEqual:@"theme"]) {
         NSString *mode = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @"light" : @"dark";
-        [NSUserDefaults.standardUserDefaults setObject:mode forKey:@"LunarDisplay"];
-        gWindow.overrideUserInterfaceStyle = DisplayStyle();
-        [self refresh];
+        LTSetDisplayMode(mode);
     } else if ([name isEqual:@"options"]) {
         if (@available(iOS 17.4,*)) [self.more performPrimaryAction];
         else if (![self.more accessibilityActivate]) [self clearOverview];
@@ -1879,9 +1877,7 @@ static const CGFloat kInfoSize = 18;
     for (NSArray *m in @[@[@"system", T(@"launcher.display.system"), @"circle.lefthalf.filled"], @[@"light", T(@"launcher.display.light"), @"sun.max"], @[@"dark", T(@"launcher.display.dark"), @"moon"]]) {
         NSString *mode = m[0];
         UIAction *choice = item(m[1], m[2], YES, ^{
-            [NSUserDefaults.standardUserDefaults setObject:mode forKey:@"LunarDisplay"];
-            gWindow.overrideUserInterfaceStyle = DisplayStyle();
-            [weakSelf refresh];
+            LTSetDisplayMode(mode);
         });
         if ([DisplayMode() isEqual:mode]) choice.state = UIMenuElementStateOn;
         [modes addObject:choice];
@@ -2617,6 +2613,20 @@ static void RecheckOrientation(void) {
         [UIViewController attemptRotationToDeviceOrientation];
     }
 }
+// A presented controller can still report the OS palette in viewDidLoad.
+// Seed its first request from the preference and the launcher's window.
+NSString *LTDisplayTheme(void) {
+    UIUserInterfaceStyle style = DisplayStyle();
+    if (style == UIUserInterfaceStyleUnspecified) style = gWindow.traitCollection.userInterfaceStyle;
+    return style == UIUserInterfaceStyleDark ? @"dark" : @"light";
+}
+
+void LTSetDisplayMode(NSString *mode) {
+    [NSUserDefaults.standardUserDefaults setObject:mode forKey:@"LunarDisplay"];
+    gWindow.overrideUserInterfaceStyle = DisplayStyle();
+    [(LTLauncherViewController *)gWindow.rootViewController refresh];
+}
+
 static __weak UIWindow *gGameWindow;  // key before the menu opened
 static UIWindow *KeyWindow(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {

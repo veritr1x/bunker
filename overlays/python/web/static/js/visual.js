@@ -80,7 +80,7 @@
     if (act) b.addEventListener("click", act);
     return b;
   }
-  const {store, scheme, preference, systemTheme, hostKey, motion:media} = window.BunkerAppearance;
+  const {store, toggleTheme, motion:media} = window.BunkerAppearance;
   function search(label) {
     const wrap = make("label", "v-search"), input = make("input");
     input.type = "search"; input.placeholder = label; input.setAttribute("aria-label", label);
@@ -151,24 +151,12 @@
     tools.append(link(archiveURL, "v-action v-lookup", words.archive, "archive"));
     if (page !== "display") tools.append(link("/display", "v-action v-display", words.display, "display"));
   }
-  const theme = button("v-action v-icon-only", words.theme, () => {
-    root.dataset.theme = dark() ? "light" : "dark";
-    store("theme", root.dataset.theme);
-    setIcons();
-  });
+  const theme = button("v-action v-icon-only", words.theme, toggleTheme);
   const motion = button("v-action v-icon-only v-motion", words.motion, () => {
     store("motion", root.dataset.motion === "off" ? "on" : "off"); setIcons();
   });
   function dark() { return root.dataset.theme === "dark"; }
-  function followSystem() {
-    if (preference !== "system" || store("host-theme") === hostKey()) return;
-    store("host-theme", hostKey());
-    store("theme", "");
-    root.dataset.theme = systemTheme();
-    setIcons();
-  }
-  scheme.addEventListener?.("change", followSystem);
-  addEventListener("pageshow", followSystem);
+  addEventListener("bunkerthemechange", setIcons);
   function setIcons() {
     root.dataset.motion = media.matches || store("motion") === "off" ? "off" : "on";
     theme.replaceChildren(icon(dark() ? "dark" : "light"));
