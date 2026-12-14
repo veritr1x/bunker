@@ -51,7 +51,13 @@ func TestMissionsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(data, "game.db"), s, 0600)
+	if err := os.WriteFile(filepath.Join(data, "game.db"), s, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The save is copied without its version file, so startup snapshots it.
+	previous := currentBackupDir()
+	SetBackupDir(t.TempDir())
+	t.Cleanup(func() { SetBackupDir(previous) })
 	useTestPorts(t)
 	if err := Start(data, root); err != nil {
 		t.Fatal(err)
@@ -198,7 +204,7 @@ func TestMissionsEndToEnd(t *testing.T) {
 	}
 	page, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
-	for _, want := range []string{"COST", "3000 gems", "1 guaranteed ★3 or higher", "EXCHANGE", "FEATURED", "ALL ITEMS"} {
+	for _, want := range []string{"<h2>Cost</h2>", "3,000 gems", "1 guaranteed ★3 or higher", "<h2>Exchange</h2>", "<h2>Featured</h2>", "<h2>All items</h2>"} {
 		if !strings.Contains(string(page), want) {
 			t.Fatalf("details page has no %q: %.600s", want, page)
 		}

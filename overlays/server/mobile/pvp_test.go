@@ -9,6 +9,7 @@ import (
 	"time"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/model"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -16,11 +17,12 @@ import (
 )
 
 // The Arena against computer players through the real server and
-// interceptors. Needs LUNAR_TEST_MASTER and LUNAR_TEST_SAVE like TestMissionsEndToEnd.
+// interceptors. Use a fresh player so a previously saved defense deck,
+// streak or attack log cannot change what the first visit returns.
 func TestArenaEndToEnd(t *testing.T) {
-	master, save := os.Getenv("LUNAR_TEST_MASTER"), os.Getenv("LUNAR_TEST_SAVE")
-	if master == "" || save == "" {
-		t.Skip("set LUNAR_TEST_MASTER and LUNAR_TEST_SAVE")
+	master := os.Getenv("LUNAR_TEST_MASTER")
+	if master == "" {
+		t.Skip("set LUNAR_TEST_MASTER")
 	}
 	root, data := t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(root, "assets/release"), 0700)
@@ -31,11 +33,6 @@ func TestArenaEndToEnd(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(root, "assets/release", MasterName), b, 0600)
 	os.WriteFile(filepath.Join(root, "assets/revisions/0/android/list.bin"), []byte{0x08, 0x01}, 0600)
-	s, err := os.ReadFile(save)
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(filepath.Join(data, "game.db"), s, 0600)
 	useTestPorts(t)
 	if err := Start(data, root); err != nil {
 		t.Fatal(err)
@@ -48,6 +45,23 @@ func TestArenaEndToEnd(t *testing.T) {
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	// Earn the starter equipment and let the menu tutorial build quest
+	// deck 1. The first Arena visit should copy it to the defense deck.
+	if _, err := pb.NewUserServiceClient(conn).RegisterUser(ctx, &pb.RegisterUserRequest{Uuid: "arena-test"}); err != nil {
+		t.Fatal(err)
+	}
+	quest := pb.NewQuestServiceClient(conn)
+	if _, err := quest.StartMainQuest(ctx, &pb.StartMainQuestRequest{QuestId: 2, IsMainFlow: true, UserDeckNumber: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := quest.FinishMainQuest(ctx, &pb.FinishMainQuestRequest{QuestId: 2, IsMainFlow: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pb.NewTutorialServiceClient(conn).SetTutorialProgress(ctx, &pb.SetTutorialProgressRequest{
+		TutorialType: int32(model.TutorialTypeMenuFirst), ProgressPhase: 20,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	arena := pb.NewPvpServiceClient(conn)
 
 	top, err := arena.GetTopData(ctx, &emptypb.Empty{})
