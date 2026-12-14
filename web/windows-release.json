@@ -1,7 +1,7 @@
 {
-  "bunkerVersion": "2.0.3",
-  "kitAsset": "bunker-windows-browser-2.0.3-reincomp-1.0.2.zip",
-  "runtimeRevision": "14ee1afc92ccdca50c5cb1a59e08346dddb4c657",
-  "runtimeManifestSHA256": "dcfcaf96419e92a7e772ef5ee749e4d0d551834d64f9980a03c1cb4efc0f78d8",
-  "kitArchiveSHA256": "6090b1b914dbf5025caf4dd0f599b42159a16773ead3d2280c14b5f5354b801e"
+  "bunkerVersion": "2.0.4",
+  "kitAsset": "bunker-windows-browser-2.0.4-reincomp-1.0.3.zip",
+  "runtimeRevision": "98a523faa4ce58b65d04c4041ff7546dd0a66b40",
+  "runtimeManifestSHA256": "e5489407db7db35b1a09a3f65ac0ce4a59d0b57f755987dc73f2ecd7f37702c0",
+  "kitArchiveSHA256": "3b6f0ab98c3a7499fd23df328c5990f973d35ce063047f2f7b4f6a82883a826c"
 }
