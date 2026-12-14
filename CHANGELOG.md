@@ -4,6 +4,28 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.0.3 (2026-12-14)
+
+### Launcher, Pod Programs and Archive
+
+- **Theme.** Choose Light or Dark in Pod Programs or Archive and the
+  launcher remembers it too. Going back or reopening a page keeps your
+  choice. You can still choose System in the launcher. [2cf2bafd]
+- **Content.** On narrow screens, long banner names now wrap and the
+  Close button stays within reach. [f64dd4db]
+- **Controller guide.** The labels on the controller diagram stay inside
+  the buttons on large displays. [f64dd4db]
+
+### Second screen
+
+- **Map.** Location markers are easier to tap. The map controls wrap on
+  narrow screens so you can still reach Follow. [f64dd4db]
+- **Readability.** The overview, map and battle panels use Bunker's
+  shared text sizes and weights. [f64dd4db]
+
+On Windows and Linux, use re[in]comp 1.0.2 for the matching launcher
+and in-game mouse wheel fixes.
+
 ## 2.0.2 (2026-12-14)
 
 ### Android
