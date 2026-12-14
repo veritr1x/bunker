@@ -1,12 +1,9 @@
 package masterdata
 
 import (
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
-	"lunar-tear/server/internal/masterdata/memorydb"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -52,21 +49,7 @@ func TestListedDropCatalogFromTables(t *testing.T) {
 }
 
 func TestListedDropsOnTheGameData(t *testing.T) {
-	master := os.Getenv("BUNKER_TEST_MASTER")
-	if master == "" {
-		t.Skip("BUNKER_TEST_MASTER not set")
-	}
-	path := filepath.Join(t.TempDir(), "master.bin.e")
-	data, err := os.ReadFile(master)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := memorydb.Init(path); err != nil {
-		t.Fatal(err)
-	}
+	loadTestMaster(t)
 	if japaneseMaster(t) {
 		t.Skip("Global's quest drops; the Japanese master lists its own")
 	}
@@ -164,16 +147,7 @@ func TestListedDropCatalogDungeonQuests(t *testing.T) {
 // memory dungeon shows its set at a lower rarity, or a shop, mission or quest
 // reward (first clear, replay, quest mission) gives it.
 func TestEveryCatalogueMemoirIsReachableOnTheGameData(t *testing.T) {
-	master := os.Getenv("BUNKER_TEST_MASTER")
-	if master == "" {
-		t.Skip("BUNKER_TEST_MASTER not set")
-	}
-	path := filepath.Join(t.TempDir(), "master.bin.e")
-	data, _ := os.ReadFile(master)
-	os.WriteFile(path, data, 0o600)
-	if err := memorydb.Init(path); err != nil {
-		t.Fatal(err)
-	}
+	loadTestMaster(t)
 	c := ListedDrops()
 	quests, _ := utils.ReadTable[EntityMQuest]("m_quest")
 	pickups, _ := utils.ReadTable[EntityMQuestPickupRewardGroup]("m_quest_pickup_reward_group")

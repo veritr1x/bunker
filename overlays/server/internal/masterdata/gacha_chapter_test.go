@@ -13,6 +13,8 @@ import (
 )
 
 // Runs against real game data: BUNKER_TEST_MASTER is a master data file.
+// Init only reads the fixture. It keeps the file open for lazy reads, so a
+// per-test copy would prevent TempDir cleanup on Windows.
 func loadTestMaster(t *testing.T) {
 	t.Helper()
 	master := os.Getenv("BUNKER_TEST_MASTER")

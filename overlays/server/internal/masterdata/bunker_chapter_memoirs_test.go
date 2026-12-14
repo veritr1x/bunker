@@ -1,12 +1,8 @@
 package masterdata
 
 import (
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
-
-	"lunar-tear/server/internal/masterdata/memorydb"
 )
 
 func TestChapterMemoirsAreTheAdvertisedOnesNoQuestDrops(t *testing.T) {
@@ -29,21 +25,7 @@ func TestChapterMemoirsAreTheAdvertisedOnesNoQuestDrops(t *testing.T) {
 }
 
 func TestChapterMemoirsOnTheGameData(t *testing.T) {
-	master := os.Getenv("BUNKER_TEST_MASTER")
-	if master == "" {
-		t.Skip("BUNKER_TEST_MASTER not set")
-	}
-	path := filepath.Join(t.TempDir(), "master.bin.e")
-	data, err := os.ReadFile(master)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := memorydb.Init(path); err != nil {
-		t.Fatal(err)
-	}
+	loadTestMaster(t)
 	all := ChapterMemoirs()
 	// Chapter 300's quests drop memoir series 401 at rarity 10 and 20; the
 	// chapter shows 401 at 40, 402 at 30 and 403 at 20.

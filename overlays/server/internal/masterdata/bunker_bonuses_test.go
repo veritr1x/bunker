@@ -1,35 +1,11 @@
 package masterdata
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
-
-	"lunar-tear/server/internal/masterdata/memorydb"
 )
 
-// loadBonusTestMaster opens the game data named by BUNKER_TEST_MASTER.
-func loadBonusTestMaster(t *testing.T) {
-	t.Helper()
-	master := os.Getenv("BUNKER_TEST_MASTER")
-	if master == "" {
-		t.Skip("BUNKER_TEST_MASTER not set")
-	}
-	path := filepath.Join(t.TempDir(), "master.bin.e")
-	data, err := os.ReadFile(master)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := memorydb.Init(path); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestImportantItemDropRatesOnTheGameData(t *testing.T) {
-	loadBonusTestMaster(t)
+	loadTestMaster(t)
 	c, err := LoadImportantItemEffectCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +30,7 @@ func TestImportantItemDropRatesOnTheGameData(t *testing.T) {
 }
 
 func TestQuestBonusExpOnTheGameData(t *testing.T) {
-	loadBonusTestMaster(t)
+	loadTestMaster(t)
 	c, err := LoadQuestBonusCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +64,7 @@ func TestCollectionBonusesFromTables(t *testing.T) {
 }
 
 func TestCollectionBonusesOnTheGameData(t *testing.T) {
-	loadBonusTestMaster(t)
+	loadTestMaster(t)
 	if japaneseMaster(t) {
 		t.Skip("Global's Collection Bonus; the Japanese master has none")
 	}
@@ -126,7 +102,7 @@ func TestMainQuestChaptersFromTables(t *testing.T) {
 }
 
 func TestMainQuestChaptersOnTheGameData(t *testing.T) {
-	loadBonusTestMaster(t)
+	loadTestMaster(t)
 	m := MainQuestChapters()
 	if m[2] != 2 || m[10001] != 2 || m[30001] != 2 {
 		t.Fatalf("quest 2 (Normal) %d, 10001 (Hard) %d, 30001 (replay of 2) %d; want chapter 2", m[2], m[10001], m[30001])

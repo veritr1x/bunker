@@ -65,7 +65,7 @@ class BunkerTextJava(unittest.TestCase):
             subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp, str(JAVA), str(Path(tmp) / "Main.java")],
                            check=True, capture_output=True)
             out = subprocess.run(["java", "-Dstdout.encoding=UTF-8", "-cp", tmp, "org.veritr1x.bunker.Main"],
-                                 check=True, capture_output=True).stdout.decode("utf-8").split("\n")[:-1]
+                                 check=True, capture_output=True, encoding="utf-8").stdout.split("\n")[:-1]
         for case, got in zip(CASES["cases"], out, strict=True):
             self.assertEqual(got, expected(case), case["name"])
 

@@ -1,13 +1,9 @@
 package masterdata
 
 import (
-	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"lunar-tear/server/internal/masterdata/memorydb"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
@@ -15,22 +11,7 @@ import (
 // testGachaCatalog builds the summon catalog from the original master data (BUNKER_TEST_MASTER).
 func testGachaCatalog(t *testing.T) []store.GachaCatalogEntry {
 	t.Helper()
-	master := os.Getenv("BUNKER_TEST_MASTER")
-	if master == "" {
-		t.Skip("BUNKER_TEST_MASTER not set")
-	}
-	path := filepath.Join(t.TempDir(), "master.bin.e")
-	in, err := os.Open(master)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, _ := os.Create(path)
-	io.Copy(out, in)
-	in.Close()
-	out.Close()
-	if err := memorydb.Init(path); err != nil {
-		t.Fatal(err)
-	}
+	loadTestMaster(t)
 	entries, _, err := LoadGachaCatalog()
 	if err != nil {
 		t.Fatal(err)

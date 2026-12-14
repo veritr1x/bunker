@@ -2,7 +2,6 @@ package masterdata
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -107,15 +106,7 @@ func TestStoryPathRealData(t *testing.T) {
 		}
 		ran = true
 		t.Run(env, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "master.bin.e")
-			data, err := os.ReadFile(master)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, data, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := memorydb.Init(path); err != nil {
+			if err := memorydb.Init(master); err != nil {
 				t.Fatal(err)
 			}
 			p, err := LoadStoryPath()

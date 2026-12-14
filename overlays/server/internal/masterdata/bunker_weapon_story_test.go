@@ -1,12 +1,9 @@
 package masterdata
 
 import (
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
-	"lunar-tear/server/internal/masterdata/memorydb"
 	"lunar-tear/server/internal/model"
 )
 
@@ -49,21 +46,7 @@ func TestWeaponStoryEveryQuestGroupIsLeftOut(t *testing.T) {
 
 // Ebony (Marie's ★2 weapon, group 17) unlocks story 2 on quest 344 or 444.
 func TestEbonyStoriesUnlockOnEitherQuest(t *testing.T) {
-	master := os.Getenv("BUNKER_TEST_MASTER")
-	if master == "" {
-		t.Skip("BUNKER_TEST_MASTER not set")
-	}
-	path := filepath.Join(t.TempDir(), "master.bin.e")
-	data, err := os.ReadFile(master)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := memorydb.Init(path); err != nil {
-		t.Fatal(err)
-	}
+	loadTestMaster(t)
 	parts, err := LoadPartsCatalog()
 	if err != nil {
 		t.Fatal(err)
