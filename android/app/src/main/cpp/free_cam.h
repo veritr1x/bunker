@@ -29,8 +29,19 @@ void free_cam_set(int on);
 void free_cam_request_toggle(void);
 #define FREE_CAM_HAS_FOLLOW 1
 /** Attach the current shot, change how it follows, or detach by choosing the active mode again.
- * Takes FREE_CAM_RELATIVE or FREE_CAM_FIXED, from any thread. Ignored when the camera is off. */
+ * Takes FREE_CAM_RELATIVE, FREE_CAM_FIXED or FREE_CAM_AUTOMATA, from any thread. Ignored when the camera is off. */
 void free_cam_request_follow(FreeCamMode mode);
+#define FREE_CAM_HAS_AUTOMATA 1
+/** Switches the camera on straight into FREE_CAM_AUTOMATA, or off from it, from any thread (where the setting
+ * allows the free camera). */
+void free_cam_request_automata(int on);
+/** The controller while FREE_CAM_AUTOMATA is on, from any thread, each frame: the left stick (the character's move,
+ * which turns the camera behind a run as Automata's does) and the right stick (turns the camera), both -1..1, to the
+ * right and upward positive, before any dead zone (the camera has Automata's own). recenter: R3 went down this
+ * frame; the camera swings behind the character, and a second press while it waits cancels it. */
+void free_cam_automata_pad(const float left[2], const float right[2], int recenter);
+/** Degrees to turn the FREE_CAM_AUTOMATA camera this frame (a mouse, a trackpad or keys), to the right and upward. */
+void free_cam_automata_look(float right, float up);
 FreeCamMode free_cam_mode(void);
 /** 1 while the player flies the camera: the game's own movement and camera gestures are not for it then. */
 int free_cam_active(void);

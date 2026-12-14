@@ -94,7 +94,7 @@ static NSString *gSettingsPath;
     PadSettings _settings;
     PadState _state;
     int _armed[2];
-    BOOL _padUp, _padRight, _padLeft, _parked, _walkHeld, _touching, _confirming;
+    BOOL _padUp, _padRight, _padLeft, _parked, _walkHeld, _touching, _confirming, _recenter;
     CGPoint _touchpad, _mark;
     BOOL _marked;
     CFTimeInterval _aimedAt, _settingsCheckedAt, _clock;
@@ -218,8 +218,11 @@ static NSString *gSettingsPath;
     if (free_cam_active() && !(pressed & 2)) {
         if (pressed & 16) free_cam_request_follow(FREE_CAM_RELATIVE);  // X
         else if (pressed & 4) free_cam_request_follow(FREE_CAM_FIXED);  // Y
+        else if (pressed & 64) free_cam_request_follow(FREE_CAM_AUTOMATA);  // RB
         return;
     }
+    // AUTOMATA: R3 recenters the camera behind the character (-frame hands it over) instead of reaching the game.
+    if (free_cam_mode() == FREE_CAM_AUTOMATA && (pressed & 256)) { _recenter = YES; pressed &= ~(NSUInteger)256; }
     UIView *root = window.rootViewController.view;
     UIView *hit = [window hitTest:_point withEvent:nil];
     BOOL game = [root.layer isKindOfClass:CAMetalLayer.class] && (hit == root || [hit isDescendantOfView:root]) &&
@@ -274,6 +277,15 @@ static NSString *gSettingsPath;
     [self settings:now];
     bunker_pad_state(&_state);
     GCExtendedGamepad *p = _controller.extendedGamepad;
+    // AUTOMATA follows the character, who still walks by the left stick; the right stick turns the camera in the
+    // field (the ring is then moved by the touchpad), and both sticks go raw: the camera has Automata's dead zone.
+    BOOL automata = free_cam_mode() == FREE_CAM_AUTOMATA, turns = automata && _state.screen == PAD_SCREEN_FIELD && !_state.popover;
+    if (automata) {
+        const float left[2] = {p.leftThumbstick.xAxis.value, p.leftThumbstick.yAxis.value};
+        const float right[2] = {turns ? p.rightThumbstick.xAxis.value : 0, turns ? p.rightThumbstick.yAxis.value : 0};
+        free_cam_automata_pad(left, right, _recenter);
+    }
+    _recenter = NO;
     if (free_cam_active()) {
         // The left stick moves, the right stick looks, the triggers sink and rise, A is fast. Axis counts downward.
         CGPoint move = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
@@ -285,7 +297,7 @@ static NSString *gSettingsPath;
     UIView *root = window.rootViewController.view, *hit = [window hitTest:_point withEvent:nil];
     BOOL game = [root.layer isKindOfClass:CAMetalLayer.class] && !window.rootViewController.presentedViewController && !Ancestor(hit, WKWebView.class);
     BOOL battle = game && _state.screen == PAD_SCREEN_BATTLE;
-    CGPoint aim = Axis(p.rightThumbstick, MIN(.9, .265 * _settings.dead_zone));
+    CGPoint aim = turns ? CGPointZero : Axis(p.rightThumbstick, MIN(.9, .265 * _settings.dead_zone));
     aim.x *= _settings.cursor_speed * dt; aim.y *= _settings.cursor_speed * dt;
     // A finger on the DualSense touchpad moves the ring as far as it travels: the pad's height is the screen's.
     CGPoint finger = CGPointZero;
