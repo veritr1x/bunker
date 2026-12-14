@@ -22,6 +22,7 @@ import (
 
 func TestMissingAssetsDoesNotOpenPorts(t *testing.T) {
 	Stop()
+	useTestPorts(t)
 	if e := Start(t.TempDir(), t.TempDir()); e == nil {
 		t.Fatal("start accepted missing assets")
 	}
@@ -64,6 +65,7 @@ func TestSQLiteMigrationsAndKeyPersistence(t *testing.T) {
 // Uses the user's master data only when explicitly supplied. The placeholder
 // index exercises startup and protocols; it does NOT prove asset completeness.
 func TestLocalServicesWithRealMasterData(t *testing.T) {
+	useTestPorts(t)
 	source := os.Getenv("LUNAR_TEST_MASTER")
 	if source == "" {
 		t.Skip("set LUNAR_TEST_MASTER for real master-data integration test")
@@ -164,11 +166,10 @@ func TestLocalServicesWithRealMasterData(t *testing.T) {
 // Another program on one of the ports must not pass for this server.
 func TestSelfTestRejectsAnotherProgram(t *testing.T) {
 	Stop()
-	defer portOffsetSet.Store(false)
+	useTestPorts(t)
 	if e := SetPortOffset(-1); e == "" {
 		t.Fatal("accepted a negative offset")
 	}
-	SetPortOffset(offset() + 1000)
 	var ports map[string]int
 	json.Unmarshal([]byte(Ports()), &ports)
 	if ports["game"] != 8003+offset() || ports["assets"] != 8080+offset() || ports["accounts"] != 3000+offset() {
@@ -208,8 +209,7 @@ func TestReviveRestartsAServerWhosePortsWentDead(t *testing.T) {
 	if source == "" {
 		t.Skip("set LUNAR_TEST_MASTER for real master-data integration test")
 	}
-	SetPortOffset(21000) // the desktop may use 3000 or 8080 already
-	defer SetPortOffset(0)
+	useTestPorts(t)
 	root, data := t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(root, "assets/release"), 0700)
 	os.MkdirAll(filepath.Join(root, "assets/revisions/0/android"), 0700)

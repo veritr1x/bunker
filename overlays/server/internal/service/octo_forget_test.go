@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"lunar-tear/server/internal/testlinks"
 )
 
 // forgetFixture is a game cache (octo/) and two server folders, old and new,
@@ -13,6 +15,7 @@ import (
 type forgetFixture struct {
 	octo, old, new, entry, sum string
 	data                       []byte
+	symbolic                   bool
 }
 
 func newForgetFixture(t *testing.T) forgetFixture {
@@ -21,7 +24,7 @@ func newForgetFixture(t *testing.T) forgetFixture {
 	data := []byte("a bundle the game cached")
 	sum := md5.Sum(data)
 	f := forgetFixture{octo: filepath.Join(root, "octo"), old: filepath.Join(root, "server", "old"), new: filepath.Join(root, "server", "new"),
-		sum: hex.EncodeToString(sum[:]), data: data}
+		sum: hex.EncodeToString(sum[:]), data: data, symbolic: testlinks.Symbolic(t)}
 	f.entry = filepath.Join(f.octo, "v1", "301", "7", "413032567A3130", f.sum) // hex of "A02Vz10"
 	for _, dir := range []string{f.old, f.new, filepath.Dir(f.entry)} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -43,7 +46,11 @@ func (f forgetFixture) copyIn(t *testing.T, dir string, data []byte) string {
 
 func (f forgetFixture) linkTo(t *testing.T, target string) {
 	t.Helper()
-	if err := symlinkRelative(target, f.entry); err != nil {
+	link := symlinkRelative
+	if !f.symbolic {
+		link = os.Link
+	}
+	if err := link(target, f.entry); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -64,8 +71,19 @@ func TestForgetRemovesEntryWithNoKeptCopy(t *testing.T) {
 
 func TestForgetRemovesABrokenLink(t *testing.T) {
 	f := newForgetFixture(t)
-	f.linkTo(t, filepath.Join(f.old, "02Vz10.assetbundle")) // never written: the link leads nowhere
-	if _, removed := Forget(f.octo, map[string]string{"02Vz10": f.sum}, f.old, nil); removed != 1 || !gone(f.entry) {
+	server := f.copyIn(t, f.old, f.data)
+	f.linkTo(t, server)
+	if err := os.Remove(server); err != nil {
+		t.Fatal(err)
+	}
+	// Only a symlink breaks when its target is unlinked. A hard link
+	// still holds the original bytes and must remain readable.
+	_, removed := Forget(f.octo, map[string]string{"02Vz10": f.sum}, f.old, nil)
+	if !f.symbolic {
+		if b, err := os.ReadFile(f.entry); removed != 0 || err != nil || string(b) != string(f.data) {
+			t.Fatalf("lost a healthy hard link: removed %d, data %q, %v", removed, b, err)
+		}
+	} else if removed != 1 || !gone(f.entry) {
 		t.Fatalf("removed %d, entry gone %v", removed, gone(f.entry))
 	}
 }
@@ -87,10 +105,14 @@ func TestForgetRemovesRegularEntryWithNoKeptCopy(t *testing.T) {
 func TestForgetRepointsToKeptCopy(t *testing.T) {
 	f := newForgetFixture(t)
 	f.linkTo(t, f.copyIn(t, f.old, f.data))
+	original, err := os.Stat(f.entry)
+	if err != nil {
+		t.Fatal(err)
+	}
 	kept := f.copyIn(t, f.new, f.data)
 	keep := func(objectID string) (string, string, bool) { return kept, f.sum, objectID == "02Vz10" }
 	repointed, removed := Forget(f.octo, map[string]string{"02Vz10": f.sum}, f.old, keep)
-	if repointed != 1 || removed != 0 {
+	if removed != 0 || (f.symbolic && repointed != 1) || (!f.symbolic && repointed != 0) {
 		t.Fatalf("repointed %d removed %d", repointed, removed)
 	}
 	if err := os.RemoveAll(f.old); err != nil {
@@ -98,6 +120,12 @@ func TestForgetRepointsToKeptCopy(t *testing.T) {
 	}
 	if got, err := os.ReadFile(f.entry); err != nil || string(got) != string(f.data) {
 		t.Fatalf("the entry reads %q, %v", got, err)
+	}
+	if !f.symbolic {
+		if got, err := os.Stat(f.entry); err != nil || !os.SameFile(got, original) {
+			t.Fatal("a kept hard link was replaced")
+		}
+		return
 	}
 	if target, err := os.Readlink(f.entry); err != nil || filepath.IsAbs(target) {
 		t.Fatalf("link target %q, %v", target, err)

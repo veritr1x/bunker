@@ -16,6 +16,7 @@ import (
 // game watches, but not one made before the device came, and not after Stop.
 func TestAReturnOnTheComputerReachesTheDevice(t *testing.T) {
 	Stop()
+	useTestPorts(t)
 	var requested atomic.Int64
 	requested.Store(1700000000000) // a change before this device came
 	oldPoll, oldPlatform := titlePoll, syncPlatform

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"lunar-tear/server/internal/testlinks"
 	"lunar-tear/server/internal/translation"
 )
 
@@ -154,7 +155,7 @@ func enabledIDs(assetRoot string) []string {
 	return translation.ReadEnabled(filepath.Join(assetRoot, translation.TexturePacksDir))
 }
 
-// cacheLink puts a symbolic link to a pack's bundle in the game's cache, as OctoLinks leaves one.
+// cacheLink puts a link to a pack's bundle in the game's cache, as OctoLinks leaves one.
 func cacheLink(t *testing.T, assetRoot, objectID, target string) string {
 	t.Helper()
 	data, err := os.ReadFile(target)
@@ -166,7 +167,11 @@ func cacheLink(t *testing.T, assetRoot, objectID, target string) string {
 		t.Fatal(err)
 	}
 	entry := filepath.Join(dir, sumHex(data))
-	if err := os.Symlink(target, entry); err != nil {
+	link := os.Symlink
+	if !testlinks.Symbolic(t) {
+		link = os.Link
+	}
+	if err := link(target, entry); err != nil {
 		t.Fatal(err)
 	}
 	return entry
@@ -402,6 +407,14 @@ func TestRemoveKeepsACachedCopyAnotherPackStillServes(t *testing.T) {
 	staying := androidPack("b", map[string]string{"aaa111": "the same bytes"}).install(t, root)
 	translation.WriteEnabled(filepath.Join(root, translation.TexturePacksDir), []string{"b"})
 	entry := cacheLink(t, root, "aaa111", filepath.Join(going, "bundles", "aaa111.assetbundle")) // cached while "a" was on
+	original, err := os.Stat(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if answer := ask(t, root, map[string]any{"op": "remove", "id": "a"}); answer["ok"] != true || answer["was_on"] != false {
 		t.Fatalf("got %v", answer)
 	}
@@ -409,10 +422,16 @@ func TestRemoveKeepsACachedCopyAnotherPackStillServes(t *testing.T) {
 	if err != nil || string(got) != "the same bytes" {
 		t.Fatalf("the cached copy reads %q, %v", got, err)
 	}
-	a, _ := os.Stat(entry)
-	b, _ := os.Stat(filepath.Join(staying, "bundles", "aaa111.assetbundle"))
-	if !os.SameFile(a, b) {
-		t.Fatal("the cached copy is not the staying pack's file")
+	// A hard link is self-contained. Only a symbolic link needs repointing.
+	want := original
+	if info.Mode()&os.ModeSymlink != 0 {
+		want, err = os.Stat(filepath.Join(staying, "bundles", "aaa111.assetbundle"))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.Stat(entry); err != nil || !os.SameFile(got, want) {
+		t.Fatal("the cached copy no longer references the expected bundle")
 	}
 }
 

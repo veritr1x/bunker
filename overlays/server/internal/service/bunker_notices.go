@@ -37,7 +37,7 @@ type Notices struct {
 
 	mu     sync.Mutex
 	loaded bool
-	zip    *zip.ReadCloser
+	zip    *noticeArchive
 	files  map[string]*zip.File
 	list   []*notice
 	byID   map[int32]*notice
@@ -124,11 +124,12 @@ func NoticePackPath(assetRoot string) string {
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "source.txt")); err == nil {
 		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-		if lines[0] != "" {
+		archive := strings.TrimSuffix(lines[0], "\r")
+		if archive != "" {
 			if len(lines) > 1 && strings.TrimSpace(lines[1]) != "" {
-				return lines[0] + "!" + strings.TrimSpace(lines[1])
+				return archive + "!" + strings.TrimSpace(lines[1])
 			}
-			return lines[0]
+			return archive
 		}
 	}
 	return copied
@@ -140,6 +141,29 @@ func NewNotices(path string, now func() int64) *Notices {
 	return &Notices{path: path, now: now}
 }
 
+type noticeArchive struct {
+	*zip.Reader
+	io.Closer
+}
+
+func openNoticeArchive(name string) (*noticeArchive, error) {
+	f, err := openAssetFile(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	reader, err := zip.NewReader(f, info.Size())
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return &noticeArchive{reader, f}, nil
+}
+
 // load opens the pack on first use. A missing or broken pack is retried on
 // the next request, so a pack copied in later is picked up.
 func (s *Notices) load() bool {
@@ -148,8 +172,19 @@ func (s *Notices) load() bool {
 	if s.loaded {
 		return true
 	}
-	zipPath, prefix, _ := strings.Cut(s.path, "!")
-	z, err := zip.OpenReader(zipPath)
+	// A standalone pack or its parent directory may itself contain '!'.
+	// Try the literal filename first, then each possible archive boundary.
+	archive := s.path
+	prefix := ""
+	z, err := openNoticeArchive(archive)
+	for err != nil {
+		i := strings.LastIndexByte(archive, '!')
+		if i < 0 {
+			break
+		}
+		archive, prefix = s.path[:i], s.path[i+1:]
+		z, err = openNoticeArchive(archive)
+	}
 	if err != nil {
 		return false
 	}

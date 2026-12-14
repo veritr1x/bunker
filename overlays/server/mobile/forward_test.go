@@ -22,6 +22,7 @@ import (
 // accounts ports, and a page where Pod Programs would be.
 func computer(t *testing.T) {
 	t.Helper()
+	useTestPorts(t)
 	at := func(port int) net.Listener {
 		l, e := net.Listen("tcp", fmt.Sprintf("127.0.0.2:%d", port+offset()))
 		if e != nil {

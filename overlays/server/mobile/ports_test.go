@@ -1,14 +1,47 @@
 package mobile
 
 import (
+	"math/rand/v2"
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 )
 
+// The launcher may be running on this machine. Probe the whole port group
+// and give each test a fresh offset so recently closed sockets don't collide.
+func useTestPorts(t *testing.T) {
+	t.Helper()
+	old, wasSet := portOffset.Load(), portOffsetSet.Load()
+	t.Cleanup(func() {
+		portOffset.Store(old)
+		portOffsetSet.Store(wasSet)
+	})
+	for range 32 {
+		delta := 10000 + rand.IntN(30000)
+		free := true
+		for _, port := range []int{3000, 8003, 8080, 8090, 8091} {
+			l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port+delta))
+			if err != nil {
+				free = false
+				break
+			}
+			l.Close()
+		}
+		if free {
+			if msg := SetPortOffset(delta); msg != "" {
+				t.Fatal(msg)
+			}
+			return
+		}
+	}
+	t.Fatal("no free port group for the test server")
+}
+
 // -listen opens the ports on another address; the game is still told
 // 127.0.0.1, where another device's forwarder answers.
 func TestListenHostOpensPortsElsewhere(t *testing.T) {
+	useTestPorts(t)
 	t.Cleanup(func() { SetListenHost("") })
 	if bound(8003) != local(8003) || reach(8003) != local(8003) {
 		t.Fatalf("without -listen: bound %s reach %s", bound(8003), reach(8003))

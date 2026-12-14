@@ -326,15 +326,15 @@ func TestImportLinkReportsRealError(t *testing.T) {
 	interruptAfterFirstStream(t)
 	ImportLink(link, stage, -1)
 	afterStream = nil
-	filepath.Walk(filepath.Join(stage, "revisions"), func(p string, info os.FileInfo, err error) error {
-		if err == nil && info.IsDir() {
-			os.Chmod(p, 0500)
-		}
-		return nil
-	})
-	t.Cleanup(func() {
-		filepath.Walk(stage, func(p string, info os.FileInfo, err error) error { os.Chmod(p, 0700); return nil })
-	})
+	// Block the next stream with a real file where a directory is needed.
+	// Chmod on a directory cannot reliably deny writes on Windows or as root.
+	revisions := filepath.Join(stage, "revisions")
+	if err := os.Rename(revisions, revisions+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(revisions, []byte("blocked"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	e := ImportLink(link, stage, -1)
 	if e == "" || strings.Contains(e, "Download stopped") {
 		t.Fatalf("got %q, want the write error", e)

@@ -16,12 +16,12 @@ diff --git a/server/internal/masterdata/memorydb/memorydb.go b/server/internal/m
 -var tables map[string][]byte
 +// tables reads master data tables from the file as they are wanted. The server
 +// decodes about 200 of the 607 tables, and keeping the whole file decrypted cost
-+// 7.7 MB for as long as it ran. The file stays open, so replacing it (always by
-+// renaming another over it) changes nothing until the next Init.
++// 7.7 MB for as long as it ran. The source remains a snapshot even when
++// the launcher replaces the file by renaming another over it.
 +var tables *tableFile
  
 +type tableFile struct {
-+	file *os.File
++	file io.ReaderAt
 +	base int               // where the tables start in the decrypted file
 +	toc  map[string][2]int // name → offset from base, length
 +}
@@ -99,8 +99,8 @@ diff --git a/server/internal/masterdata/memorydb/memorydb.go b/server/internal/m
 -		tables[name] = dataBlob[off : off+length]
  	}
  
-+	// A previous file stays open until collected: ReadTable may still be reading it.
-+	tables = &tableFile{file: f, base: len(decrypted) - len(dataBlob), toc: toc}
++	// Readers of an earlier snapshot can finish using it after a reload.
++	tables = &tableFile{file: masterSource(f, encrypted), base: len(decrypted) - len(dataBlob), toc: toc}
  	return nil
  }
  
@@ -366,7 +366,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  
  	filePath := filepath.Join(baseDir, "assets", "revisions", revision, platform, "list.bin")
 -	data, err := os.ReadFile(filePath)
-+	f, err := os.Open(filePath)
++	f, err := openAssetFile(filePath)
 +	if err == nil {
 +		if idx, err = indexListBin(f); err != nil {
 +			f.Close()

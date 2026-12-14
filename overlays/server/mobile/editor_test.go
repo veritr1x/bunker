@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,7 +39,11 @@ func TestEditWhileTheServerRuns(t *testing.T) {
 func TestEditDeckBuilderStage(t *testing.T) {
 	dir := t.TempDir()
 	elsewhere := filepath.Join(t.TempDir(), "elsewhere.db")
-	got := Edit(dir, dir, `{"target":"deckbuilder_stage","action":"stage_new","user_id":1,"db_path":"`+elsewhere+`"}`)
+	request, err := json.Marshal(map[string]any{"target": "deckbuilder_stage", "action": "stage_new", "user_id": 1, "db_path": elsewhere})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Edit(dir, dir, string(request))
 	if !strings.Contains(got, `"ok":true`) {
 		t.Fatalf("stage_new: %s", got)
 	}

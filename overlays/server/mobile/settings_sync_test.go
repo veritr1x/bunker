@@ -14,6 +14,7 @@ import (
 // where its game and launcher read them.
 func TestSyncTakesTheComputersSettings(t *testing.T) {
 	Stop()
+	useTestPorts(t)
 	if e := Sync(t.TempDir(), t.TempDir(), t.TempDir()); e == "" {
 		t.Fatal("synced without a computer")
 	}

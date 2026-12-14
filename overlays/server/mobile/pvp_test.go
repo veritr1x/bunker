@@ -36,8 +36,7 @@ func TestArenaEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(data, "game.db"), s, 0600)
-	SetPortOffset(20000)
-	defer SetPortOffset(0)
+	useTestPorts(t)
 	if err := Start(data, root); err != nil {
 		t.Fatal(err)
 	}

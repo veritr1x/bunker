@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"lunar-tear/server/internal/testlinks"
 )
 
 // newLinkFixture makes a server copy of one asset bundle and an OctoLinks
@@ -167,14 +169,26 @@ func TestOctoLinksIgnoresOtherRequests(t *testing.T) {
 func TestOctoLinksSymbolicWhenHardLinksRefused(t *testing.T) {
 	data := bytes.Repeat([]byte("asset bundle bytes "), 400)
 	links, server, cached := newLinkFixture(t, data)
+	symbolic := testlinks.Symbolic(t)
 	links.symbolic = true // as on Android, where SELinux refuses hard links
 	writeCached(t, cached, data)
 
 	links.Sweep()
 
 	info, err := os.Lstat(cached)
-	if err != nil || info.Mode()&os.ModeSymlink == 0 || !sameFile(t, cached, server) {
-		t.Fatal("cached copy was not replaced with a symbolic link to the server's file")
+	if symbolic {
+		if err != nil || info.Mode()&os.ModeSymlink == 0 || !sameFile(t, cached, server) {
+			t.Fatal("cached copy was not replaced with a symbolic link to the server's file")
+		}
+	} else {
+		// Neither link type is available. Keep the download and stop
+		// trying, without ever letting an overwrite reach the server.
+		if err != nil || !info.Mode().IsRegular() || !links.disabled() || sameFile(t, cached, server) {
+			t.Fatal("did not disable linking and retain an independent download")
+		}
+		if got, err := os.ReadFile(cached); err != nil || !bytes.Equal(got, data) {
+			t.Fatalf("lost cached bytes: %v", err)
+		}
 	}
 	links.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(data) })).
 		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/resource-bundle-server/unso-300116832-assetbundle/02Vz10", nil))
@@ -213,14 +227,22 @@ func TestOctoLinksLeavesSmallFilesWhenSymbolic(t *testing.T) {
 func TestOctoLinksSymbolicLinksAreRelative(t *testing.T) {
 	data := bytes.Repeat([]byte("asset bundle bytes "), 400)
 	links, server, cached := newLinkFixture(t, data)
-	links.symbolic = true
+	name, err := linkTarget(server, cached)
+	if err != nil || filepath.IsAbs(name) || filepath.Join(filepath.Dir(cached), name) != server {
+		t.Fatalf("invalid relative target %q: %v", name, err)
+	}
+	links.symbolic = testlinks.Symbolic(t)
 	writeCached(t, cached, data)
 
 	links.Sweep()
 
-	target, err := os.Readlink(cached)
-	if err != nil || filepath.IsAbs(target) || !sameFile(t, cached, server) {
-		t.Fatalf("link %q %v", target, err)
+	if !sameFile(t, cached, server) {
+		t.Fatal("cache entry points to the wrong file")
+	}
+	if links.symbolic {
+		if target, err := os.Readlink(cached); err != nil || target != name {
+			t.Fatalf("link %q %v", target, err)
+		}
 	}
 }
 
@@ -231,25 +253,47 @@ func TestOctoLinksRepairsLinksIntoAMovedFolder(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(cached), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/var/mobile/Containers/Data/Application/OLD/server/a.assetbundle", cached); err != nil {
-		t.Fatal(err)
+	symbolic := testlinks.Symbolic(t)
+	if symbolic {
+		if err := os.Symlink(filepath.Join(t.TempDir(), "OLD", "server", "a.assetbundle"), cached); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		// A hard link moves with the folder without needing a repair.
+		old := server + ".old"
+		writeCached(t, old, data)
+		if err := os.Link(old, cached); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(old, server); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	links.Sweep()
 
-	if target, err := os.Readlink(cached); err != nil || filepath.IsAbs(target) || !sameFile(t, cached, server) {
-		t.Fatalf("broken link not repaired: %q %v", target, err)
+	if !sameFile(t, cached, server) {
+		t.Fatal("moved cache entry does not lead to the server copy")
+	}
+	if symbolic {
+		if target, err := os.Readlink(cached); err != nil || filepath.IsAbs(target) {
+			t.Fatalf("broken link not repaired: %q %v", target, err)
+		}
 	}
 }
 
 func TestOctoLinksUnlinksBrokenLinkBeforeServing(t *testing.T) {
 	data := []byte("asset bundle bytes")
-	links, _, cached := newLinkFixture(t, data)
-	links.find = func(string, string) []assetCandidate { return nil } // no server copy to repair with
+	links, server, cached := newLinkFixture(t, data)
 	if err := os.MkdirAll(filepath.Dir(cached), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/nowhere/a.assetbundle", cached); err != nil {
+	if testlinks.Symbolic(t) {
+		links.find = func(string, string) []assetCandidate { return nil } // no server copy to repair with
+		if err := os.Symlink(filepath.Join(t.TempDir(), "nowhere", "a.assetbundle"), cached); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := os.Link(server, cached); err != nil {
 		t.Fatal(err)
 	}
 	links.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -329,18 +373,26 @@ func TestOctoLinksFirstRefusalOnAMovieKeepsItReal(t *testing.T) {
 func TestOctoLinksRemovesLinkedMoviesOnIOS(t *testing.T) {
 	data := bytes.Repeat([]byte("movie bytes "), 800)
 	links, server, cached := newMovieFixture(t, "ios", data)
-	links.symbolic = true
+	links.symbolic = testlinks.Symbolic(t)
 	if err := os.MkdirAll(filepath.Dir(cached), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := symlinkRelative(server, cached); err != nil {
+	link := os.Link
+	if links.symbolic {
+		link = symlinkRelative
+	}
+	if err := link(server, cached); err != nil {
 		t.Fatal(err)
 	}
 
 	links.Sweep()
 
-	if _, err := os.Lstat(cached); !os.IsNotExist(err) {
-		t.Fatal("the linked movie was kept")
+	if links.symbolic {
+		if _, err := os.Lstat(cached); !os.IsNotExist(err) {
+			t.Fatal("the symbolically linked movie was kept")
+		}
+	} else if !sameFile(t, cached, server) {
+		t.Fatal("a hard-linked movie should stay playable")
 	}
 	if got, _ := os.ReadFile(server); !bytes.Equal(got, data) {
 		t.Fatal("the server's copy changed")
@@ -351,12 +403,12 @@ func TestOctoLinksRemovesLinkedMoviesOnIOS(t *testing.T) {
 func TestOctoLinksStillLinksMoviesOnAndroid(t *testing.T) {
 	data := bytes.Repeat([]byte("movie bytes "), 800)
 	links, server, cached := newMovieFixture(t, "android", data)
-	links.symbolic = true
+	links.symbolic = testlinks.Symbolic(t)
 	writeCached(t, cached, data)
 
 	links.Sweep()
 
-	if info, err := os.Lstat(cached); err != nil || info.Mode()&os.ModeSymlink == 0 || !sameFile(t, cached, server) {
+	if info, err := os.Lstat(cached); err != nil || (info.Mode()&os.ModeSymlink != 0) != links.symbolic || !sameFile(t, cached, server) {
 		t.Fatal("an Android movie was not linked")
 	}
 }

@@ -52,8 +52,7 @@ func TestMissionsEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(data, "game.db"), s, 0600)
-	SetPortOffset(20000) // the desktop may use 3000 or 8080 already
-	defer SetPortOffset(0)
+	useTestPorts(t)
 	if err := Start(data, root); err != nil {
 		t.Fatal(err)
 	}

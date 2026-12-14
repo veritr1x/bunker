@@ -351,18 +351,26 @@ func (l *OctoLinks) makeLink(server, temp, assetType string) error {
 // symlinkRelative makes a symbolic link at link to target by a path relative to
 // the link's folder (absolute only if there is none).
 func symlinkRelative(target, link string) error {
-	absolute, err := filepath.Abs(target)
+	name, err := linkTarget(target, link)
 	if err != nil {
 		return err
+	}
+	return os.Symlink(name, link)
+}
+
+func linkTarget(target, link string) (string, error) {
+	absolute, err := filepath.Abs(target)
+	if err != nil {
+		return "", err
 	}
 	dir, err := filepath.Abs(filepath.Dir(link))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if relative, err := filepath.Rel(dir, absolute); err == nil {
-		return os.Symlink(relative, link)
+		return relative, nil
 	}
-	return os.Symlink(absolute, link)
+	return absolute, nil
 }
 
 // unsoObject reads the object id and type from an asset URL

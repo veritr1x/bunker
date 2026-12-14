@@ -108,7 +108,11 @@ func TestRankCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	applied, err := run([]byte(`{"action":"rank_characters","db_path":"` + path + `","user_id":1,"ranks":[{"character_id":1021,"level":10},{"character_id":1024,"level":10},{"character_id":1004,"level":10},{"character_id":1022,"level":0}]}`))
+	dbPath, err := json.Marshal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err := run([]byte(`{"action":"rank_characters","db_path":` + string(dbPath) + `,"user_id":1,"ranks":[{"character_id":1021,"level":10},{"character_id":1024,"level":10},{"character_id":1004,"level":10},{"character_id":1022,"level":0}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
