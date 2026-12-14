@@ -4,6 +4,36 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.0.4 (2026-12-14)
+
+### Pod Programs · Content
+
+- **Choose banners.** Tap the artwork to inspect a banner. Use the
+  checkbox to keep it open. All, Open and Closed only filter the list.
+  Bulk edit shows how many matches will change. Undo, redo or revert
+  individual changes before you apply them. [ab0c261f]
+- **Summons.** See the lineup, what each draw costs, step rewards,
+  guarantees and limits. The Exchange tab shows what the shards buy
+  and which other banners share them. [ab0c261f]
+- **Events.** Record, Variation and Bonus cards show the full cover.
+  On short screens the title sits beside the art. Check quest counts,
+  recommended Force, stamina and first-clear rewards by event. [ab0c261f]
+
+### Fixes
+
+- **Global and Japanese summons.** Fixed missing banners and labels
+  shared by paid and regular summons. You can close the paid Abyssal
+  Weapon and Abyssal Prisoner banners separately and leave their
+  regular banner open. Changing a selection keeps unrelated banners
+  open, including on first setup. [ab0c261f]
+- **Archive.** Schedule refreshes its cached names and event
+  difficulties without rebuilding the entire search index. [ab0c261f]
+
+If banners disappeared after an earlier edit, use **Closed** to review
+them and reopen the ones you want. Your saved choices are kept.
+
+On Windows and Linux, use re[in]comp 1.0.3 for the matching desktop update.
+
 ## 2.0.3 (2026-12-14)
 
 ### Launcher, Pod Programs and Archive
