@@ -188,19 +188,21 @@ class ServerSummons(Tables):
         homes = content.members(CONFIG, "summons")
         self.home, self.other_home = homes[0][0], homes[1][0]
         # Home banner rows: two configured summons (gacha 34 and 38), the event summon (891: gacha 200003), and
-        # a banner the configuration leaves out (gacha 77, always closed by the patcher).
+        # a live home the old presets omitted (77), its rerun and a parked placeholder.
         rows = [{"MomBannerId": self.home, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"},
                 {"MomBannerId": self.other_home, "DestinationDomainType": 1, "DestinationDomainId": 38, "BannerAssetName": "limited_38"},
                 {"MomBannerId": 891, "DestinationDomainType": 1, "DestinationDomainId": 200003, "BannerAssetName": "common_200003"},
-                {"MomBannerId": 99999, "DestinationDomainType": 1, "DestinationDomainId": 77, "BannerAssetName": "limited_77"}]
+                {"MomBannerId": 99997, "DestinationDomainType": 1, "DestinationDomainId": 77, "BannerAssetName": "limited_77", "StartDatetime": 4090788000000},
+                {"MomBannerId": 99998, "DestinationDomainType": 1, "DestinationDomainId": 80, "BannerAssetName": "limited_77", "StartDatetime": 1668132000000},
+                {"MomBannerId": 99999, "DestinationDomainType": 1, "DestinationDomainId": 77, "BannerAssetName": "limited_77", "StartDatetime": 1662688800000}]
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
         listed = [{"id": 10001, "asset": "limited_10001", "medal": 8036},  # a weekly summon
                   {"id": 35, "asset": "limited_35", "follows": 34},       # the paid-only twin of a home banner's summon
-                  {"id": 78, "asset": "limited_78", "follows": 77},       # the twin of a summon the patcher keeps closed
+                  {"id": 78, "asset": "limited_78", "follows": 77},
                   {"id": 9034, "asset": "limited_34"},                    # a rerun on a home banner's art
                   {"id": 123, "asset": "limited_123"}]                    # a summon recovered from its notice
         # The home banners' summons the server can show: 38 starts in 2099 (as 159 and 414 do).
-        (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": [34, 77]}))
+        (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": [34, 77, 80]}))
         self.weekly, self.twin, self.notice = (content.SUMMON_KEY + i for i in (10001, 35, 123))
 
     def told(self, choices):
@@ -211,11 +213,12 @@ class ServerSummons(Tables):
     def test_the_server_summons_are_listed_and_counted(self):
         keys = content.keys(CONFIG, "summons")
         homes = [i for i, _, _ in content.members(CONFIG, "summons") if i != self.other_home]  # one the server never shows
-        self.assertEqual(keys, homes + [self.weekly, self.twin, self.notice])
+        homes.append(99999)
+        self.assertEqual(keys, homes + [self.weekly, self.twin, content.SUMMON_KEY + 78, self.notice])
         choices = content.everything()
-        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (len(homes) + 3, len(homes) + 3))
+        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (len(homes) + 4, len(homes) + 4))
         choices["summons"] = {"mode": "choose", "ids": [self.home, self.notice]}
-        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (2, len(homes) + 3))
+        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (2, len(homes) + 4))
         # Every home banner chosen is not every summon any more.
         choices["summons"] = {"mode": "choose", "ids": homes}
         self.assertEqual(content.normal(choices, CONFIG)["summons"]["mode"], "choose")
@@ -236,6 +239,21 @@ class ServerSummons(Tables):
 
     def test_all_leaves_the_server_summons_open(self):
         self.assertEqual(self.told(content.everything())["mode"], "all")
+        for before_start in (False, True):
+            if before_start:
+                (self.save / content.LIST_FILE).unlink()
+            for args in (self.build(content.everything()), lists(ap.arguments("Full", CONFIG))):
+                self.assertEqual(args["--banners"] & {99997, 99998, 99999}, {99999})
+
+    def test_hiding_one_paid_banner_keeps_unrelated_homes_and_their_twins(self):
+        choices = content.everything()
+        choices["summons"] = {"mode": "choose", "ids": [k for k in content.keys(CONFIG, "summons") if k != self.twin]}
+        self.assertEqual(self.told(choices), {"mode": "choose", "open": [34, 77, 78, 123, 10001, 200003]})
+        self.assertIn(99999, self.build(choices)["--banners"])
+        # Restoring before the server has regenerated the list must not silently reopen 35.
+        (self.save / content.LIST_FILE).unlink()
+        self.assertEqual(self.told(choices), {"mode": "choose", "open": [34, 77, 78, 123, 10001, 200003]})
+        self.assertIn(99999, self.build(choices)["--banners"])
 
     def test_a_summon_the_server_has_not_listed_yet_stays_chosen(self):
         # After an update the launcher rebuilds the game data before the server starts.
@@ -309,6 +327,15 @@ class SummonTiles(Tables):
         (self.save / content.LIST_FILE).unlink()
         self.assertFalse(any("paid" in r for r in content.catalogue(CONFIG, browse=True)["summons"]))
 
+    def test_event_titles_match_the_cover_and_keep_the_game_name_for_search(self):
+        item = content.members(CONFIG, "variation")[0][0]
+        chapter = {"id": item, "name": "Variation: A. Dynast", "name_found": True}
+        (config.NAMES_DIR / "event_quests.json").write_text(json.dumps({"records": [chapter]}))
+        row = content.catalogue(CONFIG, browse=True)["variation"][0]
+        self.assertEqual(row["name"], "Variation: Aurora Dynast")
+        self.assertEqual(row["alias"], chapter["name"])
+        self.assertEqual(content._level(4), "EX Hard")
+
     def test_visual_filter_data_joins_sequences_once(self):
         import bunker_content
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
@@ -328,10 +355,72 @@ class SummonTiles(Tables):
         self.assertEqual(catalogue["record"][0]["levels"], [content._level(1), content._level(2)])
         self.assertEqual(catalogue["summons"], [{"id": 7, "ref": "/schedule/summon/77"}])
 
+    def test_prices_and_character_filters_follow_the_banner_not_its_shared_shard(self):
+        import bunker_content as bc
+
+        data = {"416": {"asset": "limited_416", "medal": 8109, "costumes": [10], "only": True, "draws": [
+                    {"currency": 3, "n": 10, "price": 3000, "stars": 3, "fixed": 1, "limit": 5},
+                    {"currency": 3, "n": 10}, None]},
+                "99": {"asset": "limited_99", "medal": 8109, "costumes": [11], "draws": [
+                    {"currency": 2, "n": 10, "price": 0, "step": 1}]},
+                "417": {"asset": "wrong_region", "medal": 8109, "costumes": [10], "draws": [
+                    {"currency": 2, "n": 10, "price": 0}]}}
+        (self.save / "summon-details.json").write_text(json.dumps(data))
+        (self.dir / "EntityMCostumeTable.json").write_text(json.dumps([
+            {"CostumeId": 10, "CharacterId": 3}, {"CostumeId": 11, "CharacterId": 4}]))
+        rows = content.catalogue(CONFIG)["summons"]
+        by_id = {r["id"]: r for r in rows}
+        with mock.patch.object(content, "_cards", side_effect=lambda ids: ids), mock.patch("bunker_ui.names", return_value={}):
+            info = bc.summon_info(by_id[self.ruler], rows)
+            self.assertEqual(info["featured"], [(content.COSTUME, 10)])
+            self.assertEqual(info["draws"], [{**data["416"]["draws"][0], "bonuses": [], "ticket": ""}])
+            self.assertEqual([r["id"] for r in info["shared"]], [self.witch])
+            self.assertEqual(bc.summon_info(by_id[content.SUMMON_KEY + 417], rows), {})
+        with mock.patch.object(content, "_names", side_effect=lambda name: {3: "A", 4: "B"} if name == "characters" else {}):
+            index = bc.search_index(CONFIG, facets=True)
+        self.assertEqual(index[self.ruler]["featured"], ["A"])
+        self.assertFalse(index[self.ruler]["free"])
+        self.assertEqual(index[self.witch]["featured"], ["B"])
+        self.assertTrue(index[self.witch]["free"] and index[self.witch]["steps"])
+        self.assertNotIn("featured", index[content.SUMMON_KEY + 417])
+        (self.save / "summon-details.json").unlink()
+        self.assertEqual(bc.summon_info(by_id[self.ruler], rows), {})
+
+    def test_quest_detail_uses_peak_force_and_stamina_for_one_clear_of_each_quest(self):
+        tables = {
+            "EventQuestChapter": [{"EventQuestChapterId": 8, "EventQuestSequenceGroupId": 9}],
+            "EventQuestSequenceGroup": [
+                {"EventQuestSequenceGroupId": 9, "EventQuestSequenceId": i, "DifficultyType": i} for i in (1, 2)],
+            "EventQuestSequence": [{"EventQuestSequenceId": 1, "QuestId": 3}, {"EventQuestSequenceId": 1, "QuestId": 4},
+                                   {"EventQuestSequenceId": 2, "QuestId": 5}],
+            "Quest": [{"QuestId": 3, "Stamina": 8, "RecommendedDeckPower": 10000},
+                      {"QuestId": 4, "Stamina": 10, "RecommendedDeckPower": 15000}, {"QuestId": 5}],
+        }
+        with mock.patch.object(content, "catalogue", return_value={"variation": [{"id": 8}]}), \
+                mock.patch.object(content, "_table", side_effect=lambda name: tables.get(name, [])):
+            levels = content.details(CONFIG, "variation", 8)["levels"]
+        self.assertEqual(levels, [{"title": content._level(1), "n": 2, "low": 10000, "high": 15000, "stamina": 18},
+                                  {"title": content._level(2), "n": 1}])
+
     def test_abstract_rulers_two_tiles_have_their_own_names(self):
         tiles = self.tiles()
         self.assertEqual(tiles[self.ruler], "Abstract Ruler Summons")  # the regular one (summon 416)
         self.assertEqual(tiles[content.SUMMON_KEY + 417], "Paid Only: Abstract Ruler Summons")
+
+    def test_paid_abyssal_twins_are_named_by_art_not_their_shared_shard(self):
+        path = self.save / content.LIST_FILE
+        listed = json.loads(path.read_text())
+        listed["summons"].extend({"id": i, "asset": f"limited_{i}", "medal": 8109} for i in (423, 424, 425))
+        listed["paid"].extend([424, 425])
+        path.write_text(json.dumps(listed))
+        shared = "Abyssal Weapon/Prisoner Summons"
+        with mock.patch.object(content, "_game_titles", return_value={f"gacha.title.limited_{i}": shared for i in (423, 424, 425)}):
+            tiles = {r["id"] - content.SUMMON_KEY: r for r in content.catalogue(CONFIG, browse=True)["summons"]}
+        for i, title in [(423, shared), (424, "Paid Only: Abyssal Weapon Summons"), (425, "Paid Only: Abyssal Prisoner Summons")]:
+            self.assertEqual(tiles[i]["name"], title)
+            self.assertEqual(tiles[i]["ref"], f"/schedule/summon/{i}")
+            self.assertIn(f"/limited_{i}/", tiles[i]["art"])
+            self.assertEqual(tiles[i]["paid"], i != 423)
 
     def test_summons_of_one_name_are_told_apart(self):
         tiles, key = self.tiles(), content.SUMMON_KEY

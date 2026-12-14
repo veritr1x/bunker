@@ -25,12 +25,12 @@ from pod_file_cache import version
 import bunker_text
 
 from . import schedule
-from .search_index import build_search_index, upgrade_search_index
+from .search_index import build_search_index
 from .words import t
 from .regions import language_root
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
-FORMAT = 20
+FORMAT = 21  # Updated banner titles and event difficulties in the cached Schedule.
 SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose names the server's pages can show (the
 # Anecdotes' panel sheets in the game's language). Story lines stay English.
@@ -667,6 +667,38 @@ def is_current(db_path: Path, revision: Path, master: Path) -> bool:
     return stored is not None and stored == signature(revision, master)
 
 
+def _schedule_rows(path: Path, revision: Path):
+    from .content import Archive
+    plan = Archive(path, revision).compute_schedule()
+    return [("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":")))
+            for tab, groups in plan.tabs.items()]
+
+
+def _upgrade_index(path: Path, revision: Path, expected: dict):
+    """Refresh the Schedule without extracting thousands of unchanged text bundles."""
+    if not path.is_file():
+        return None
+    try:
+        with contextlib.closing(sqlite3.connect(database_uri(path, "mode=rw"), uri=True)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('signature', 'summary')"))
+            old = json.loads(meta["signature"])
+            if old not in ({**expected, "format": 19}, {**expected, "format": 20}):
+                return None
+            summary = json.loads(meta["summary"])
+            # Read through Archive before writing, while its other connections can still read.
+            rows = _schedule_rows(path, revision)
+            if old["format"] == 19:
+                build_search_index(db)
+            db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
+            db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
+            db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
+            return summary
+    except (sqlite3.DatabaseError, KeyError, ValueError, TypeError):
+        # A partial or incompatible cache uses the normal rebuild and atomic replacement.
+        return None
+
+
 def build(revision: Path, master: Path, db_path: Path, progress=lambda done, total, step: None, scenario=None) -> dict:
     """Write the index next to db_path, then swap it in. Returns a summary.
 
@@ -678,7 +710,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         raise FileNotFoundError(bunker_text.t("archive.setup.no_english"))
     if not master.is_file():
         raise FileNotFoundError(bunker_text.t("archive.setup.no_master"))
-    previous = upgrade_search_index(db_path, signature(revision, master))
+    previous = _upgrade_index(db_path, revision, signature(revision, master))
     if previous is not None:
         return previous
     started = time.time()
@@ -837,11 +869,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     db.commit()
     # The Schedule reads most of the index; worked out here once, it opens at once.
     progress(len(bundles), len(bundles), bunker_text.t("archive.setup.schedule"))
-    from .content import Archive
-    plan = Archive(pending, revision).schedule()
-    db.executemany("INSERT INTO meta VALUES (?, ?)",
-                   (("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":")))
-                    for tab, groups in plan.tabs.items()))
+    db.executemany("INSERT INTO meta VALUES (?, ?)", _schedule_rows(pending, revision))
     db.commit()
     db.close()
     os.replace(pending, db_path)

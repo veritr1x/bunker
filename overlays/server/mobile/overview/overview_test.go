@@ -298,6 +298,22 @@ func TestProfileFraming(t *testing.T) {
 	}
 }
 
+func TestContentSupplementIncludesUnlistedHomesAndTwins(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "summon-list.json"), `{"homes":[21,77,80],"summons":[{"id":78,"asset":"twin","follows":77}]}`)
+	c := catalog{banners: []md.EntityMMomBanner{
+		{MomBannerId: 1, DestinationDomainType: 1, DestinationDomainId: 21, BannerAssetName: "one"},
+		{MomBannerId: 2, DestinationDomainType: 1, DestinationDomainId: 77, BannerAssetName: "two", StartDatetime: 4090788000000},
+		{MomBannerId: 3, DestinationDomainType: 1, DestinationDomainId: 80, BannerAssetName: "two", StartDatetime: 1668132000000},
+		{MomBannerId: 4, DestinationDomainType: 1, DestinationDomainId: 77, BannerAssetName: "two", StartDatetime: 1662688800000},
+	}}
+	home := map[int]int{1: 1}
+	extra := c.supplement(dir, home)
+	if len(home) != 3 || home[1] != 1 || home[4] != -1 || extra[100000078] != "twin" {
+		t.Fatalf("homes %v extra %v", home, extra)
+	}
+}
+
 func TestContentTotals(t *testing.T) {
 	dir := t.TempDir()
 	config := map[string]string{}

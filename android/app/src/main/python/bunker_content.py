@@ -4,8 +4,94 @@ Keep the choices, calendar clock and interval arithmetic in the same modules
 that apply them. This layer only adds presentation metadata and links.
 """
 from collections import Counter, defaultdict
+from functools import lru_cache
 
 from bunker_text import t
+
+
+@lru_cache(maxsize=1)
+def _draws(path, changed):
+    import android_runtime
+    data = android_runtime.read_json(path)
+    if not isinstance(data, dict):
+        return {}
+
+    def valid(draw):
+        return (isinstance(draw, dict) and draw.get("currency") in (1, 2, 3)
+                and isinstance(draw.get("n"), int) and draw["n"] > 0
+                and isinstance(draw.get("price"), int) and draw["price"] >= 0
+                and all(isinstance(draw.get(k, 0), int) for k in ("item", "step", "stars", "fixed", "limit"))
+                and isinstance(draw.get("guarantee", ""), str)
+                and isinstance(draw.get("bonuses", []), list))
+
+    # This file is optional. A damaged entry must not break browsing every other banner.
+    result = {}
+    for key, row in data.items():
+        if (not isinstance(row, dict) or not isinstance(row.get("asset"), str) or not row["asset"]
+                or not isinstance(row.get("medal", 0), int)):
+            continue
+        info = {"asset": row["asset"], "medal": row.get("medal"), "only": row.get("only") is True}
+        for field in ("costumes", "weapons"):
+            ids = row.get(field)
+            info[field] = [i for i in ids if isinstance(i, int)] if isinstance(ids, list) else []
+        phases = row.get("draws")
+        info["draws"] = [p for p in phases if valid(p)] if isinstance(phases, list) else []
+        result[key] = info
+    return result
+
+
+def draw_catalogue():
+    """The optional server snapshot. Older servers still have exchange and event data."""
+    import android_content as c
+    path = c._save_dir() / "summon-details.json"
+    try:
+        return _draws(path, path.stat().st_mtime_ns)
+    except OSError:
+        return {}
+
+
+def summon_info(entry, rows):
+    """Read the actual summon, separately from the shard shop shared by multiple banners."""
+    import android_content as c
+    from bunker_ui import entry as archive_entry, names
+    data = draw_catalogue()
+
+    def lookup(row):
+        detail = data.get(row.get("ref", "").rsplit("/", 1)[-1])
+        # On region or data changes, never display the previous banner's prices.
+        if isinstance(detail, dict) and detail.get("asset") and detail["asset"] in row.get("art", "").split("/"):
+            return detail
+        return {}
+
+    info = lookup(entry)
+    if not info:
+        return {}
+
+    def reward(kind, pid, count):
+        if not all(isinstance(v, int) and v > 0 for v in (kind, pid, count)):
+            return None
+        family = {5: "material", 6: "consumable"}.get(kind)
+        row = names(family).get(pid) if family else None
+        if row and row.get("name_found"):
+            return {"name": c._plain(row["name"]), "family": family, "id": pid,
+                    "link": archive_entry(family, row), "n": count}
+        return None
+
+    featured = c._cards([(c.COSTUME, i) for i in info.get("costumes", [])]
+                        + [(c.WEAPON, i) for i in info.get("weapons", [])])
+    medal = info.get("medal")
+    related = [{"id": r["id"], "name": r["name"], "ref": r["ref"]} for r in rows
+               if medal and r["id"] != entry["id"] and lookup(r).get("medal") == medal]
+    shard = names("consumable").get(medal, {})
+    draws = []
+    for draw in info.get("draws", []):
+        bonuses = [reward(b.get("PossessionType"), b.get("PossessionId"), b.get("Count"))
+                   for b in draw.get("bonuses", []) if isinstance(b, dict)]
+        ticket = names("consumable").get(draw.get("item"), {}) if draw["currency"] == 1 else {}
+        draws.append({**draw, "bonuses": [item for item in bonuses if item],
+                      "ticket": c._plain(ticket.get("name") or "")})
+    return {"draws": draws, "featured": featured, "only": bool(info.get("only")),
+            "shared": related, "shard": c._plain(shard.get("name")) if shard.get("name_found") else ""}
 
 
 def browse_info(catalogue, runs, paid, chapters):
@@ -44,8 +130,8 @@ def search_index(cfg, *, facets=False):
     """Join all shard and paired shops once, rather than loading a popup per banner."""
     import android_content as c
 
-    banner = {r["MomBannerId"]: r.get("DestinationDomainId") for r in c._table("MomBanner")}
-    medals = {r.get("ShopTransitionGachaId"): r["ConsumableItemId"] for r in c._table("GachaMedal")}
+    banner = {r["MomBannerId"]: r for r in c._table("MomBanner")}
+    medals = c.summon_medals()
     prices = defaultdict(set)
     for r in c._table("ShopItem"):
         if r.get("PriceType") == 1:
@@ -69,19 +155,24 @@ def search_index(cfg, *, facets=False):
     def shops(medal):
         return {shop for i in prices.get(medal, ()) for shop in exchanges[i]} if medal else set()
 
-    keys = {}
+    keys, sources = {}, {}
     pairs = {}
-    for item, n, place in c.members(cfg, "summons"):
+    for item, n, place in c.home_summons(cfg):
         if n not in pairs:
             pairs[n] = c.ids(cfg, "SHOPS_GACHA_" + str(n))
-        keys[item] = shops(medals.get(banner.get(item)))
+        home = banner.get(item, {})
+        gacha = home.get("DestinationDomainId")
+        sources[item] = (gacha, home.get("BannerAssetName"))
+        keys[item] = shops(medals.get(gacha))
         if place < len(pairs[n]):
             keys[item].add(pairs[n][place])
     for r in c.extra_summons(cfg) or ():
+        sources[r["key"]] = (r["id"], r["asset"])
         keys[r["key"]] = shops(r["medal"])
     characters = c._names("characters")
     actors = {r["CostumeId"]: characters.get(r.get("CharacterId"), "") for r in c._table("Costume")}
     names = {c.COSTUME: c._names("costumes"), c.WEAPON: c._names("weapons")}
+    draws = draw_catalogue()
     result = {}
     for item, found in keys.items():
         words, cast = set(), set()
@@ -90,9 +181,21 @@ def search_index(cfg, *, facets=False):
                 words.add(names[kind].get(ident, ""))
                 if kind == c.COSTUME:
                     cast.add(actors.get(ident, ""))
-        names_found = " ".join(sorted((words | cast) - {""}))
+        gacha, asset = sources[item]
+        info = draws.get(str(gacha)) or {}
+        if not asset or info.get("asset") != asset:
+            info = {}
+        featured = {actors.get(i, "") for i in info.get("costumes", [])}
+        lineup = {names[c.COSTUME].get(i, "") for i in info.get("costumes", [])}
+        lineup.update(names[c.WEAPON].get(i, "") for i in info.get("weapons", []))
+        names_found = " ".join(sorted((words | cast | featured | lineup) - {""}))
         result[item] = ({"text": names_found, "cast": sorted(cast - {""}), "equipment": bool(words)}
                         if facets else names_found)
+        if facets and info:
+            phases = info.get("draws", [])
+            result[item].update(featured=sorted(featured - {""}), steps=any(p.get("step") for p in phases),
+                                ticket=any(p.get("currency") == 1 for p in phases),
+                                free=any(p.get("price") == 0 for p in phases))
     return result
 
 

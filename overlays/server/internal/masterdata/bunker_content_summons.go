@@ -23,13 +23,15 @@ import (
 // which are open from 1999 to 2099 with the calendar off. Those followed no
 // choice: with Summons on None the Summons screen still listed about 250.
 //
-// So the server and Pod Programs share two files beside the save:
+// So the server and Pod Programs share files beside the save:
 //
 //   - summon-list.json, written here as the catalog is built with the calendar
 //     off: the summons beyond the home banners, one per banner art (the summon
 //     list shows one per art), for Content to list beside the home banners,
 //     which home banners' summons the server can show ("homes") and which
 //     summons take paid gems only ("paid").
+//   - summon-details.json, the read-only draw options and lineups after
+//     building the pools. Kept out of the frequently read picker list.
 //   - content.json, written by Content as its choices make the game data:
 //     {"summons": {"mode": "all" | "none" | "choose", "open": [summon ids]}}.
 //     With None or Choose, a summon beyond the home banners is open only when
@@ -47,10 +49,11 @@ import (
 // patcherExpiry is when the patcher ends what it closes (EXPIRED_END_MS, 2020-01-01).
 const patcherExpiry int64 = 1577836800000
 
-// The two files' names, beside the save.
+// Files beside the save.
 const (
-	contentFileName    = "content.json"
-	summonListFileName = "summon-list.json"
+	contentFileName       = "content.json"
+	summonListFileName    = "summon-list.json"
+	summonDetailsFileName = "summon-details.json"
 )
 
 var contentDir struct {
@@ -118,17 +121,20 @@ func beyondHomeBanners(entries []store.GachaCatalogEntry, dataIds, bannered map[
 	return out
 }
 
-// paidOnly is the premium summons every draw of which takes paid gems: Content
-// tells a paid-only twin from its regular summon by it where the game text
-// gives both the same title.
+// paidOnly lists banners whose gem draws require paid gems. A zero-cost
+// bonus step or an alternative ticket cannot be bought with free gems.
 func paidOnly(entries []store.GachaCatalogEntry) []int32 {
 	out := []int32{}
 	for _, e := range entries {
-		paid := e.GachaLabelType == model.GachaLabelPremium && len(e.PricePhases) > 0
-		for _, p := range e.PricePhases {
-			paid = paid && p.PriceType == model.PriceTypePaidGem
+		if e.GachaLabelType != model.GachaLabelPremium {
+			continue
 		}
-		if paid {
+		paid, regular := false, false
+		for _, p := range e.PricePhases {
+			paid = paid || p.PriceType == model.PriceTypePaidGem && p.Price > 0
+			regular = regular || p.PriceType == model.PriceTypeGem && p.Price > 0
+		}
+		if paid && !regular {
 			out = append(out, e.GachaId)
 		}
 	}
@@ -287,7 +293,11 @@ func readContentChoice(path string) (contentChoice, bool) {
 }
 
 func writeSummonList(path string, items []summonListItem, homes, paid []int32) error {
-	raw, err := json.Marshal(map[string]any{"summons": items, "homes": homes, "paid": paid})
+	return writeContentJSON(path, map[string]any{"summons": items, "homes": homes, "paid": paid})
+}
+
+func writeContentJSON(path string, value any) error {
+	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
@@ -296,6 +306,84 @@ func writeSummonList(path string, items []summonListItem, homes, paid []int32) e
 		return err
 	}
 	return os.Rename(pending, path)
+}
+
+type summonDetail struct {
+	Asset    string       `json:"asset"`
+	Medal    int32        `json:"medal,omitempty"`
+	Costumes []int32      `json:"costumes,omitempty"`
+	Weapons  []int32      `json:"weapons,omitempty"`
+	Only     bool         `json:"only,omitempty"`
+	Draws    []summonDraw `json:"draws,omitempty"`
+}
+
+type summonDraw struct {
+	Step      int32                   `json:"step,omitempty"`
+	Draws     int32                   `json:"n"`
+	Price     int32                   `json:"price"`
+	Currency  int32                   `json:"currency"`
+	Limit     int32                   `json:"limit,omitempty"`
+	Daily     bool                    `json:"daily,omitempty"`
+	Item      int32                   `json:"item,omitempty"`
+	Stars     int32                   `json:"stars,omitempty"`
+	Fixed     int32                   `json:"fixed,omitempty"`
+	Guarantee string                  `json:"guarantee,omitempty"`
+	Bonuses   []store.GachaBonusEntry `json:"bonuses,omitempty"`
+}
+
+// Use each summon's own lineup, never its promotion illustrations or its
+// exchange shop. Two paid banners can share a shop but have different pools.
+func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[int32]summonDetail {
+	out := map[int32]summonDetail{}
+	for _, e := range entries {
+		if e.GachaLabelType != model.GachaLabelPremium || ticketOnly(e) {
+			continue
+		}
+		d := summonDetail{Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId}
+		fs := pool.FeaturedByGacha[e.GachaId]
+		if bp := pool.BannerPools[e.GachaId]; bp != nil && onlyLineups[e.GachaId] {
+			// applyOnlyLineups leaves the standard pool alone if no
+			// featured costume reaches four stars.
+			for _, it := range fs.Costumes {
+				if it.RarityType >= model.RaritySSRare {
+					d.Only = true
+					fs.Costumes = bp.CostumesByRarity[model.RaritySSRare]
+					break
+				}
+			}
+		}
+		for _, it := range fs.Costumes {
+			d.Costumes = append(d.Costumes, it.PossessionId)
+		}
+		for _, it := range fs.Weapons {
+			d.Weapons = append(d.Weapons, it.PossessionId)
+		}
+		for _, p := range e.PricePhases {
+			s := summonDraw{Step: p.StepNumber, Draws: p.DrawCount, Price: p.Price, Currency: p.PriceType,
+				Stars: p.FixedRarityMin / 10, Fixed: p.FixedCount, Bonuses: p.Bonuses}
+			if p.PriceType == model.PriceTypeConsumableItem {
+				s.Item = p.PriceId
+			}
+			if p.LimitExecCount > 0 && e.GachaModeType != model.GachaModeStepup {
+				s.Limit = p.LimitExecCount
+				s.Daily = e.GachaAutoResetType == model.GachaAutoResetDaily
+			}
+			if rule, ok := PhaseRuleFor(p.PhaseId); ok && p.FixedCount > 0 {
+				s.Guarantee = rule.Guar
+			}
+			d.Draws = append(d.Draws, s)
+		}
+		out[e.GachaId] = d
+	}
+	return out
+}
+
+func writeSummonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) {
+	if dir := contentFolder(); dir != "" {
+		if err := writeContentJSON(filepath.Join(dir, summonDetailsFileName), summonDetails(entries, pool)); err != nil {
+			log.Printf("content: summon details: %v", err)
+		}
+	}
 }
 
 // applyContent lists the summons beyond the home banners for Content and

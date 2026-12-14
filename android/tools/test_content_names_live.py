@@ -49,11 +49,18 @@ with tempfile.TemporaryDirectory(prefix='content-names-') as work:
     config.REVISIONS_DIR = work / 'no-assets'
     extract_names._BUNDLE_ENTRY_CACHE.clear()
     import android_content as content
-    cfg = json.loads((root / 'android/app/src/main/python/patcher/config.json').read_text())
+    import android_patcher as patcher
+    cfg = patcher._regional_banners(json.loads((root / 'android/app/src/main/python/patcher/config.json').read_text()))
     tiles = content.catalogue(cfg)['summons']
     unnamed = [(t['id'], t['name']) for t in tiles if t['name'].startswith('Summons #')]
     names = [t['name'] for t in tiles]
     shared = sorted({n for n in names if names.count(n) > 1})
     print(f'{len(tiles)} summon tiles; unnamed {unnamed}; shared names {shared}')
     assert tiles and not unnamed and not shared
+    assert len({t["art"] for t in tiles}) == len(tiles)
+    by_gacha = {int(t["ref"].rsplit("/", 1)[-1]): t for t in tiles}
+    for ident, expected in ((424, "Abyssal Weapon"), (425, "Abyssal Prisoner")):
+        if any(row["id"] == ident for row in content._server_list()["summons"]):
+            assert expected + " Summons" in by_gacha[ident]["name"], by_gacha[ident]
+            assert f"/limited_{ident}/" in by_gacha[ident]["art"]
     print('ok')

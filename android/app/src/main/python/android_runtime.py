@@ -187,7 +187,7 @@ def adapt_services():
                         raise ValueError(t("pods.runtime.save_in_use"))
             for suffix in ("-wal", "-shm"):
                 Path(str(target) + suffix).unlink(missing_ok=True)
-            with stage.open("rb") as handle:
+            with stage.open("r+b") as handle:
                 os.fsync(handle.fileno())
             os.replace(stage, target)
         finally:

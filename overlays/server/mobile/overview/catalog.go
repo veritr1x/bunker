@@ -406,6 +406,9 @@ func (c *catalog) schedule(data, assets, tools string, now int64, texts *bunkert
 		c.loadTitles("gacha_title")
 		out.Banner = c.title(texts, "gacha.title."+out.bannerAsset)
 	}
+	if fixed := md.SummonTitle(out.bannerAsset); fixed != "" {
+		out.Banner = fixed
+	}
 	return out, now
 }
 

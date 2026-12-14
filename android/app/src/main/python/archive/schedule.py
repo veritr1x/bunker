@@ -68,6 +68,15 @@ QUEST_CAMPAIGNS = {1: t("archive.schedule.increased_drop_rate"), 2: t("archive.s
                    3: t("archive.schedule.half_stamina"), 4: t("archive.schedule.gold_up"), 5: t("archive.schedule.drop_bonus")}
 
 
+def event_title(name: str) -> str:
+    """Show the full English banner title when the in-game chapter list abbreviates it."""
+    prefix = re.match(r"^Variation: ([ABCGT])\. ", name)
+    if not prefix:
+        return name
+    words = {"A": "Aurora", "B": "Blazing", "C": "Cascading", "G": "Gloomy", "T": "Tempestuous"}
+    return f"Variation: {words[prefix[1]]} {name[prefix.end():]}"
+
+
 def _month_name(number: int, short: bool) -> str:
     if short:
         return (t("common.month_short.jan"), t("common.month_short.feb"), t("common.month_short.mar"), t("common.month_short.apr"),
@@ -439,7 +448,8 @@ class Schedule:
         seasons = defaultdict(list)
         for r in self.m("m_event_quest_labyrinth_season"):
             seasons[r["EventQuestChapterId"]].append(when(r["StartDatetime"], r["EndDatetime"]) | {"number": r["SeasonNumber"]})
-        difficulty = {1: t("archive.schedule.normal"), 2: t("archive.schedule.hard"), 3: t("archive.schedule.very_hard")}
+        difficulty = {1: t("archive.schedule.normal"), 2: t("archive.schedule.hard"),
+                      3: t("archive.schedule.very_hard"), 4: t("archive.schedule.ex_hard")}
         kinds = defaultdict(list)
         for c in sorted(self.m("m_event_quest_chapter"), key=lambda r: (r["StartDatetime"], r["DisplaySortOrder"], r["EventQuestChapterId"])):
             ident = c["EventQuestChapterId"]
@@ -451,7 +461,9 @@ class Schedule:
                     quests.append(self.text("quest.name.", q.get("NameQuestTextId", 0)) or t("archive.schedule.numbered", kind=QUEST, n=s["QuestId"]))
                 levels.append({"name": difficulty.get(g["DifficultyType"]) or t("archive.schedule.numbered", kind=DIFFICULTY, n=g["DifficultyType"]), "quests": quests})
             kind = EVENT_TYPES.get(c["EventQuestType"]) or t("archive.schedule.numbered", kind=TYPE, n=c["EventQuestType"])
-            title = self.text("quest.event.chapter_title.", ident) or (levels[0]["quests"][0] if levels and levels[0]["quests"] else t("archive.schedule.numbered", kind=kind, n=ident))
+            title = event_title(self.text("quest.event.chapter_title.", ident) or "")
+            if not title:
+                title = levels[0]["quests"][0] if levels and levels[0]["quests"] else t("archive.schedule.numbered", kind=kind, n=ident)
             banner = c["BannerAssetId"]
             kinds[kind].append({"id": ident, "title": title, "kind": kind, "when": when(c["StartDatetime"], c["EndDatetime"]),
                                 "art": self.art(*event_bundles(banner)) if banner else "",

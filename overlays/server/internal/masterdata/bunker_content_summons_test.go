@@ -44,6 +44,68 @@ func contentCatalog(t *testing.T) ([]store.GachaCatalogEntry, summonRulesFile, m
 
 func itoa(id int32) string { b, _ := json.Marshal(id); return string(b) }
 
+func TestContentDetailsKeepLineupsSeparateFromSharedShops(t *testing.T) {
+	old := onlyLineups
+	onlyLineups = map[int32]bool{424: true, 425: true}
+	t.Cleanup(func() { onlyLineups = old })
+	paid := store.GachaPricePhaseEntry{PriceType: model.PriceTypePaidGem, Price: 3000, DrawCount: 10,
+		LimitExecCount: 2, FixedRarityMin: 30, FixedCount: 1,
+		Bonuses: []store.GachaBonusEntry{{PossessionType: 5, PossessionId: 501001, Count: 2}}}
+	free := store.GachaPricePhaseEntry{StepNumber: 1, PriceType: model.PriceTypeGem, DrawCount: 10, LimitExecCount: 1}
+	ticket := store.GachaPricePhaseEntry{PriceType: model.PriceTypeConsumableItem, Price: 1, PriceId: 12, DrawCount: 1}
+	entries := []store.GachaCatalogEntry{
+		{GachaId: 424, BannerAssetName: "limited_424", MedalConsumableItemId: 8109, GachaLabelType: model.GachaLabelPremium,
+			GachaAutoResetType: model.GachaAutoResetDaily, PricePhases: []store.GachaPricePhaseEntry{paid, ticket}},
+		{GachaId: 425, BannerAssetName: "limited_425", MedalConsumableItemId: 8109, GachaLabelType: model.GachaLabelPremium,
+			GachaModeType: model.GachaModeStepup, PricePhases: []store.GachaPricePhaseEntry{free}},
+		{GachaId: 426, GachaLabelType: model.GachaLabelPremium, PricePhases: []store.GachaPricePhaseEntry{ticket}},
+		{GachaId: 427, PricePhases: []store.GachaPricePhaseEntry{paid}},
+	}
+	a := GachaPoolItem{PossessionId: 32020, RarityType: model.RaritySSRare}
+	b := GachaPoolItem{PossessionId: 32019}
+	banner := func() *BannerPool {
+		return &BannerPool{CostumesByRarity: map[int32][]GachaPoolItem{model.RaritySSRare: {a, b}}}
+	}
+	pool := &GachaCatalog{
+		FeaturedByGacha: map[int32]FeaturedSet{
+			424: {Costumes: []GachaPoolItem{a, b}, Weapons: []GachaPoolItem{{PossessionId: 320401}}},
+			425: {Costumes: []GachaPoolItem{b}},
+		},
+		BannerPools: map[int32]*BannerPool{424: banner(), 425: banner()},
+	}
+	pool.applyOnlyLineups()
+	details := summonDetails(entries, pool)
+	left, right := details[424], details[425]
+	if len(details) != 2 || left.Medal != 8109 || right.Medal != left.Medal || left.Asset != "limited_424" ||
+		!left.Only || right.Only || fmt.Sprint(left.Costumes, left.Weapons, right.Costumes) != "[32020] [320401] [32019]" {
+		t.Fatalf("wrong lineup or included a ticket-only/non-premium summon: %+v", details)
+	}
+	if len(left.Draws) != 2 || len(right.Draws) != 1 {
+		t.Fatalf("wrong number of options: %+v", details)
+	}
+	draw, step := left.Draws[0], right.Draws[0]
+	if draw.Price != 3000 || draw.Currency != model.PriceTypePaidGem || draw.Draws != 10 || draw.Stars != 3 ||
+		draw.Fixed != 1 || draw.Limit != 2 || !draw.Daily || len(draw.Bonuses) != 1 || draw.Bonuses[0].Count != 2 ||
+		left.Draws[1].Item != 12 || step.Step != 1 || step.Price != 0 || step.Limit != 0 {
+		t.Fatalf("wrong draw options: %+v", details)
+	}
+}
+
+func TestContentPaidFilterUsesTheCostOfGemDraws(t *testing.T) {
+	paid := store.GachaPricePhaseEntry{PriceType: model.PriceTypePaidGem, Price: 3000}
+	bonus := store.GachaPricePhaseEntry{PriceType: model.PriceTypeGem}
+	regular := store.GachaPricePhaseEntry{PriceType: model.PriceTypeGem, Price: 1500}
+	ticket := store.GachaPricePhaseEntry{PriceType: model.PriceTypeConsumableItem, Price: 1}
+	banner := func(id int32, phases ...store.GachaPricePhaseEntry) store.GachaCatalogEntry {
+		return store.GachaCatalogEntry{GachaId: id, GachaLabelType: model.GachaLabelPremium, PricePhases: phases}
+	}
+	entries := []store.GachaCatalogEntry{banner(1, paid), banner(2, paid, bonus), banner(3, ticket, paid),
+		banner(4, paid, regular), banner(5, ticket), banner(6, bonus), banner(7)}
+	if result := fmt.Sprint(paidOnly(entries)); result != "[1 2 3]" {
+		t.Errorf("wrong paid gem filter %s", result)
+	}
+}
+
 // ticketSummons are the summons every draw of which takes a ticket
 // (summon_rules.json: the guaranteed-summon ticket summons).
 var ticketSummons = []int32{970001, 970002, 970003, 970004, 970005, 970006, 970007, 970008, 970009}

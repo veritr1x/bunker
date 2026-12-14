@@ -61,6 +61,7 @@
     };
     const heading=(name,fn,...extra)=>bar(button("p-icon co-back",name,fn,"back"),...extra);
     function paint(state,...parts) {
+      compactPicker.onchange=null;
       work.dataset.view=state;
       work.replaceChildren(...parts.filter(Boolean));animate(work);
       window.scrollTo(0,0);
@@ -79,6 +80,9 @@
       if (item?.art){
         const img=image(banner(item.art),"",cls.includes("co-feature"));
         if(cls==="tile")img.fetchPriority="low";
+        if(cls==="tile"||cls==="summons"||cls.includes("co-feature"))img.addEventListener("load",()=>{
+          wrap.classList.toggle("is-square",img.naturalWidth===img.naturalHeight);
+        },{once:true});
         img.addEventListener("error",()=>{img.remove();reference()},{once:true});
         wrap.append(img);
       }else reference();
@@ -106,21 +110,104 @@
     const manual=form("apply"), start=form("calendar/on"), stop=form("calendar/off");
     const shopKeys=["summons","record"];
     const cat=data?.catalogue||Object.fromEntries(families.map(f=>[f,[]]));
+    const compactPicker=matchMedia("(max-height:510px) and (orientation:landscape) and (min-width:541px)");
     let draft=clone(data?.choices||{}), family=0;
     const preset=mode=>({...Object.fromEntries(families.map(k=>[k,{mode,ids:[]}])),shops:{summons:true,record:true}});
-    const stories=()=>{draft=preset("none");showReview()};
-    const size=(d,k)=>d[k].mode==="all"?cat[k].length:d[k].mode==="none"?0:d[k].ids.length;
+    // A filter changes the view. Only explicit edits enter this history, including
+    // edits to the advanced JSON. A single undo restores an entire batch.
+    const undo=[], redo=[], rawConfig=manual&&$("textarea",manual);
+    const originalConfig=rawConfig?.value;
+    const snapshot=()=>({draft:clone(draft),config:rawConfig?.value});
+    function edit(change){
+      const before=snapshot();
+      change();
+      if(before.config===rawConfig?.value&&JSON.stringify(before.draft)===JSON.stringify(draft))return;
+      undo.push(before);
+      if(undo.length>64)undo.shift();
+      redo.length=0;
+    }
+    function step(reverse=false){
+      const from=reverse?redo:undo,to=reverse?undo:redo;
+      if(!from.length)return;
+      to.push(snapshot());
+      const prior=from.pop();
+      draft=prior.draft;
+      if(rawConfig)rawConfig.value=prior.config;
+      if(work.dataset.view==="review")showReview();
+      else custom(family);
+    }
+    const historyButtons=()=>{
+      const a=button("p-outline co-undo",w.undo,()=>step(),"undo");
+      const b=button("p-outline co-redo v-icon-only",w.redo,()=>step(true),"redo");
+      a.disabled=!undo.length;b.hidden=!redo.length;
+      return group(a,b);
+    };
+    document.addEventListener("keydown",e=>{
+      if(!["custom","review"].includes(work.dataset.view)||e.defaultPrevented||e.isComposing||
+          $("dialog[open]")||e.target.matches("input,select,textarea,[contenteditable]"))return;
+      if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==="z"){
+        e.preventDefault();step(e.shiftKey);
+      }
+    });
+    function setOpen(k,items,on){
+      const all=cat[k],c=draft[k];
+      const ids=new Set(c.mode==="all"?all.map(r=>r.id):c.mode==="choose"?c.ids:[]);
+      for(const r of items)if(on)ids.add(r.id);else ids.delete(r.id);
+      // Before the first Deploy the list is partial. Restoring every visible
+      // checkbox must also restore an original "all", including unseen summons.
+      const canOpenAll=k!=="summons"||!M.pending||data.choices[k].mode==="all";
+      const complete=canOpenAll&&ids.size===all.length&&all.every(r=>ids.has(r.id));
+      const mode=!ids.size?"none":complete?"all":"choose";
+      draft[k]={mode,ids:mode==="choose"?[...ids]:[]};
+    }
+    function changes(){
+      const initial=data.choices;
+      const list=[];
+      for(const k of families){
+        for(const r of cat[k]){
+          const before=includes(initial,k,r.id),on=includes(draft,k,r.id);
+          if(before!==on)list.push({k,r,on,revert:()=>setOpen(k,[r],before)});
+        }
+      }
+      for(const k of shopKeys)if(initial.shops[k]!==draft.shops[k]){
+        list.push({k,name:M[k+"Shop"],on:draft.shops[k],revert:()=>{draft.shops[k]=initial.shops[k]}});
+      }
+      if(rawConfig&&rawConfig.value!==originalConfig)list.push({name:w.cfg,revert:()=>{rawConfig.value=originalConfig}});
+      return list;
+    }
+    function editShops(){
+      const inReview=work.dataset.view==="review";
+      const next={...draft.shops};
+      dialog(w.shops,section(...shopKeys.map(k=>choice(M[k+"Shop"],next[k],on=>{next[k]=on}))),{
+        accept:w.done,onAccept:()=>{edit(()=>{draft.shops=next});inReview?showReview():custom(family)}
+      });
+    }
+    function storyOnly(){
+      dialog(M.story,section(note(w.storyConfirm),note(M.noneNote)),{
+        accept:w.reviewDraft,onAccept:()=>{
+          edit(()=>{draft=preset("none")});showReview();
+        }
+      });
+    }
+    const size=(d,k)=>{
+      if(d[k].mode==="all")return cat[k].length;
+      if(d[k].mode==="none")return 0;
+      // Keep previously chosen IDs in the draft during a rebuild, but count
+      // only entries the player can actually see in the partial catalogue.
+      if(k==="summons"&&M.pending)return cat[k].filter(r=>includes(d,k,r.id)).length;
+      return d[k].ids.length;
+    };
     const total=d=>sum(families.map(k=>size(d,k)));
     const includes=(d,k,id)=>d[k].mode==="all" || d[k].mode==="choose"&&d[k].ids.includes(id);
     const story=d=>families.every(f=>d[f].mode==="none");
     const every=d=>families.every(f=>d[f].mode==="all")&&shopKeys.every(k=>d.shops[k]);
     const modeName=d=>every(d)?M.all:story(d)?M.story:M.custom;
-    const results=(d,shop=false)=>{
+    const results=d=>{
       const links=["/schedule?tab=summons","/schedule?tab=events&group=Record","/schedule?tab=events&group=Variation","/schedule?tab=events&group=Special"];
       const stats=distribution(families.map((k,i)=>[M[k],size(d,k),cat[k].length,book(links[i],M[k])]),w.open);
-      const controls=shopKeys.map(k=>shop?
-        choice(M[k+"Shop"],d.shops[k],v=>{d.shops[k]=v}):metric(M[k+"Shop"],d.shops[k]&&size(d,k)?w.open:w.closed));
-      return section(stats,...controls,d.summons.mode==="none"&&note(M.noneNote),M.pending&&note(M.notYet));
+      const controls=shopKeys.map(k=>metric(M[k+"Shop"],d.shops[k]&&size(d,k)?w.open:w.closed));
+      return section(stats,...controls,d.summons.mode==="none"&&note(M.noneNote),
+        M.pending&&note(d.summons.mode==="choose"?w.partialSummons:M.notYet));
     };
     function confirmUse(d,all=false) {
       if (C) { stopPreview();return }
@@ -186,15 +273,22 @@
       paint("everything",heading(w.content,showHome,label(M.all)),split(
         section(title(w.allFamilies),box("co-film",...photos.map(r=>poster(r))),note(M.allInfo)),
         section(title(M.after),results(all)),true),
-        foot(note(C?w.stopFirst:M.always),plain(w.customize,()=>custom(family)),goManual(all,true)));
+        foot(note(C?w.stopFirst:M.always),goManual(all,true)));
     }
     // Browse state is local to this tab. None of these fields are ever sent
     // with the choices, including when starting a draft from the calendar.
-    const defaults=()=>({order:"",pick:"",year:"",series:"",paid:"",cast:"",exchange:"",level:"",quests:""});
+    const defaults=()=>({order:"",pick:"",featured:"",kind:"",year:"",series:"",paid:"",cast:"",exchange:"",level:"",quests:""});
     const drafts=families.map(()=>({text:"",id:null,filters:defaults(),offset:0}));
     const collator=new Intl.Collator(document.documentElement.lang||undefined,{numeric:true,sensitivity:"base"});
     const fold=value=>String(value).normalize("NFKC").toLocaleLowerCase().trim();
     const itemNumber=r=>Number(r.ref?.split("/").pop())||r.id;
+    const shortTitle=(r,f,tile=false)=>{
+      if(f==="summons"){
+        const name=r.name.replace(/^Paid[- ]Only:?\s*/i,"");
+        return (tile?name.replace(/\s+Summons$/i,""):name)||r.name;
+      }
+      return r.name.replace(/^(Record|Variation|Bonus):\s*/i,"")||r.name;
+    };
     const yearOf=r=>r.start?String(new Date(r.start).getUTCFullYear()):"?";
     const release=r=>r.start?new Date(r.start).toLocaleDateString(undefined,{month:"short",year:"numeric",timeZone:"UTC"}):"";
     const seriesOf=r=>{
@@ -218,57 +312,130 @@
     }
     const cache=new Map();
     let keywords=null, indexing=null;
-    function inspect(f,r,panel) {
-      const detail=section(title(M[f]),note(w.loading));
-      const peek=button("co-peek",w.inspect+" · "+r.name,()=>dialog(r.name,poster(r,"co-feature")));
-      peek.replaceChildren(poster(r,f==="summons"?"summon":f));
-      panel.replaceChildren(bar(peek,label(r.name),group(note([release(r),"#"+itemNumber(r)].filter(Boolean).join(" · ")),book(r.ref,r.name))),detail);
+    // One request per visited entry. A late response can only populate its
+    // own (possibly detached) pane, never a newer selection.
+    function inspect(f,r,panel,showRelated){
+      const summon=f==="summons",detail=section(note(w.loading));
+      const pic=poster(r,"co-feature "+(summon?"summon":"event"));
+      const hero=button("co-enlarge",w.inspect+" · "+r.name,()=>dialog(r.name,
+        poster(r,"co-feature co-large "+(summon?"summon":"event"))));
+      hero.replaceChildren(pic);
+      const hint=note([release(r),"#"+itemNumber(r)].filter(Boolean).join(" · "));
+      const badge=make("small","co-state");
+      const stamps=bar(badge,hint,book(r.ref,r.name));stamps.classList.add("co-stamps");
+      panel.updateState=()=>{
+        const on=includes(draft,f,r.id);
+        badge.textContent=on?w.open:w.closed;badge.classList.toggle("is-open",on);
+      };
+      panel.updateState();
+      const name=label(shortTitle(r,f)),caption=box("co-caption",name);
+      if(!summon&&r.quests)caption.append(note(count(r.quests)+" "+(r.quests===1?w.oneQuest:w.quests)));
+      const summary=box("co-preview-head",stamps,box("co-hero "+(summon?"":"is-cover"),hero,caption));
+      panel.replaceChildren(summary,detail);
+      panel.scrollTop=0;
       const key=f+"/"+r.id;
       if(!cache.has(key))cache.set(key,fetch("/patcher/content/item?family="+f+"&id="+r.id,{priority:"high"})
         .then(resp=>{if(!resp.ok)throw Error();return resp.json()}));
-      function prize(data,card){
+      function prize(data){
         const link=book(data.link,data.name);
-        const desc=card?data.sub+" "+"★".repeat(data.stars||0):null;
         const family=data.kind||data.family;
-        const id=data.id||data.art?.split("/").pop().split(".")[0];
-        const path=art(family,id);
         const img=image(null,"co-reward-image",true);
         img.fetchPriority="high";
-        img.alt=data.name;
         const frame=box("co-reward-art "+family,img);
-        // Ask for the actual inventory icon first. Old bundles can still use
-        // the original deck-editor portrait if the icon isn't installed.
         img.onerror=()=>{
-          if(card&&data.art&&img.getAttribute("src")!==data.art) {
-            img.hidden=false;frame.classList.remove("v-image-missing");
-            img.src=data.art;
-          } else frame.classList.add("is-unavailable");
+          if(data.art&&img.getAttribute("src")!==data.art){
+            img.hidden=false;frame.classList.remove("v-image-missing");img.src=data.art;
+          }else frame.classList.add("is-unavailable");
         };
         img.onload=()=>{img.hidden=false;frame.classList.add("is-loaded")};
-        img.src=path;
-        const unit=box("co-prize",frame,box("",label(data.name),desc&&note(desc)),!card&&label("×"+count(data.n)),link);
-        return unit;
+        img.src=art(family,data.id);
+        const desc=data.sub?note(data.sub+" "+"★".repeat(data.stars||0)):null;
+        return box("co-prize",frame,box("",label(data.name),desc),data.n!=null&&label("×"+count(data.n)),link);
+      }
+      function items(list,name){
+        if(!list?.length)return null;
+        const el=section(title(name+" · "+count(list.length)),...list.slice(0,4).map(prize));
+        if(list.length>4){
+          const more=make("details","co-more");
+          more.append(make("summary","",w.moreItems+" ("+count(list.length-4)+")"));
+          more.ontoggle=()=>{if(more.open&&more.childElementCount===1)more.append(...list.slice(4).map(prize))};
+          el.append(more);
+        }
+        return el;
+      }
+      const drawCount=n=>count(n)+" "+(n===1?w.drawOne:w.drawMany);
+      function drawOption(d){
+        const currency=d.currency===3?w.paidGems:w.gems;
+        const cost=!d.price?w.free:d.currency===1?(d.price>1?count(d.price)+" × ":"")+(d.ticket||w.ticket):count(d.price)+" "+currency;
+        const price=label(cost);
+        if(!d.price)price.classList.add("co-free");
+        const line=label((d.step?w.stepLabel+" "+d.step+" · ":"")+drawCount(d.n));
+        const type={r4w:w.guaranteedWeapon,r4c:w.guaranteedCharacter,r4c_feat:w.guaranteedFeatured}[d.guarantee?.split(":")[0]];
+        const fixed=d.fixed&&d.stars?note([d.fixed+" × "+d.stars+"★"+(d.stars<4?"+":""),type,w.guarantee].filter(Boolean).join(" ")):null;
+        const bonuses=(d.bonuses||[]).map(b=>box("co-perk",note(w.bonusItems),prize(b)));
+        const limit=d.limit?note((d.daily?w.dailyLimit:w.limit)+" · "+count(d.limit)):null;
+        return box("co-offer",bar(line,price),fixed,limit,...bonuses);
+      }
+      function lineup(d){
+        const featured=d.featured||[],draws=d.draws||[];
+        const steps=draws.length&&draws.every(p=>p.step);
+        const label=steps?w.stepSequence+" · "+drawCount(sum(draws.map(p=>p.n))):w.drawOptions;
+        const totals=steps?[3,2].flatMap(currency=>{
+          const cost=sum(draws.filter(p=>p.currency===currency).map(p=>p.price));
+          return cost?[count(cost)+" "+(currency===3?w.paidGems:w.gems)]:[];
+        }):[];
+        return section(items(featured.filter(v=>v.kind==="costume"),d.only?w.characterPool:w.featuredCharacters),
+          draws.length?section(title(label),totals.length?note(w.cycleCost+" · "+totals.join(" + ")):null,...draws.map(drawOption)):null,
+          items(featured.filter(v=>v.kind==="weapon"),w.featuredWeapons));
+      }
+      function exchange(d){
+        const links=d.shared?.map(o=>{
+          const next=button("p-row co-shared",o.name,()=>showRelated(o));
+          next.prepend(note("#"+itemNumber(o)));next.append(icon("forward"));return next;
+        });
+        return section(d.shard&&box("co-shard",icon("case"),label(d.shard)),!draft.shops.summons&&note(w.shopOff),
+          links?.length?section(title(w.shardPeers),...links):null,items(d.cards,w.shopLineup));
+      }
+      function quests(d){
+        const levels=d.levels||[], metrics=levels.some(l=>l.high||l.stamina!=null);
+        const table=make("table","co-levels");
+        function add(tag,values){
+          const row=make("tr");row.append(...values.map(str=>make(tag,"",str)));table.append(row);
+        }
+        add("th",metrics?[w.difficulty,w.quests,w.peak,w.stamina]:[w.difficulty,w.quests]);
+        for(const l of levels){
+          const cells=[l.title,count(l.n)];
+          if(metrics)cells.push(l.high?count(l.high):"–",l.stamina!=null?count(l.stamina):"–");
+          add("td",cells);
+        }
+        return section(levels.length?table:null,metrics&&note(w.levelNote),
+          items(d.prizes,w.firstClear),items(d.cards,w.contains));
       }
       cache.get(key).then(d=>{
         if(!detail.isConnected)return;
-        const n=sum((d.levels||[]).map(l=>l.n));
-        const hero=f==="summons"?poster(r,"co-feature"):
-          box("co-quest",poster(r),n?ring(n,n,w.quests):null,section(note(d.summary),
-            meter(n,n,w.quests)));
-        detail.replaceChildren(hero);
-        if(d.prizes?.length)detail.append(title(w.firstClear+" · "+d.prizes.length),...d.prizes.map(p=>prize(p,false)));
-        if(d.cards.length)detail.append(title(w.contains+" · "+d.cards.length),box("co-prizes",...d.cards.map(p=>prize(p,true))));
-        if(!d.prizes?.length&&!d.cards.length)detail.append(note(w.emptyOffers));
-        panel.scrollTop=0;animate(detail);
+        const hasShop=d.cards?.length||d.shared?.length||d.shard;
+        const hasDraws=d.featured?.length||d.draws?.length;
+        if(summon&&hasShop&&hasDraws){
+          const body=section(lineup(d));
+          const views=tabs([w.drawsTab,w.exchangeTab],i=>{
+            body.replaceChildren(i?exchange(d):lineup(d));
+            const area=panel.closest(".p-dialog-body")||panel;
+            if(nav.getBoundingClientRect().top<=area.getBoundingClientRect().top+1)nav.scrollIntoView({block:"nearest"});
+          },0,r.name,"p-tabs co-dtabs");
+          const nav=box("co-nav",views);detail.replaceChildren(nav,body);
+        }else if(summon){
+          detail.replaceChildren(hasDraws?lineup(d):hasShop?exchange(d):note(w.emptyOffers));
+        }else detail.replaceChildren(quests(d));
+        animate(detail);
       }).catch(()=>{
         cache.delete(key);
-        detail.replaceChildren(poster(r,"co-feature"),note(w.failed),plain(w.retry,()=>inspect(f,r,panel)));
+        detail.replaceChildren(note(w.failed),plain(w.retry,()=>inspect(f,r,panel,showRelated)));
       });
     }
     function custom(index=0){
       family=index;
       const f=families[family],summon=f==="summons", st=drafts[family], items=cat[f];
-      const chosen=()=>draft[f], hasItem=r=>includes(draft,f,r.id);
+      const hasItem=r=>includes(draft,f,r.id);
       const list=box("p-list co-picker "+(summon?"is-summons":"is-event"));
       const panel=box("co-detail p-list"), query=search(summon?w.searchSummons:w.searchEvents), input=$("input",query);
       input.placeholder=w.find;
@@ -276,13 +443,15 @@
       if(roomy.matches)input.placeholder=summon?w.bannerSearch:w.searchEvents;
       query.title=input.getAttribute("aria-label");
       input.value=st.text;
-      const counter=note(""), mark=plain(w.include,()=>toggle(current,!hasItem(current)));
-      const shown=note(""), warning=note(M.noneNote), empty=note(w.waitingList);
-      const strip=tabs(families.map(k=>M[k]),i=>{if(i!==family)custom(i)},family);
+      const counter=note(""), tally=label(""), shown=note(""), empty=note(w.waitingList);
+      const strip=tabs(families.map(k=>M[k]),i=>{
+        if(i===family)return;
+        custom(i);$(".co-browse-head .p-tab[aria-pressed=true]",work)?.focus({preventScroll:true});
+      },family);
       strip.options.forEach((b,i)=>{b.firstElementChild.textContent=[M.summons,w.record,w.variation,w.bonus][i];b.append(make("small"));b.style.setProperty("--kind",colors[i])});
-      const modesRow=tabs([w.modeAll,w.modeNone,w.modeChoose],i=>{
-        setMode(modes[i]);draw();
-      },modes.indexOf(chosen().mode),t.sections,"p-segments");
+      const picks=["","yes","no"];
+      const status=tabs([w.modeAll,w.open,w.closed],i=>{st.filters.pick=picks[i];restart()},
+        picks.indexOf(st.filters.pick),w.selection,"p-segments co-status-tabs");
       const orderOptions=[["",w.defaultOrder],["name",w.nameUp],["reverse",w.nameDown],["latest",w.newest],["oldest",w.oldest],
         ["picked",w.selectedFirst],["unpicked",w.unselectedFirst],["low",w.idUp],["high",w.idDown]];
       if(!summon)orderOptions.push(["most",w.mostQuests],["fewest",w.fewestQuests]);
@@ -295,14 +464,16 @@
       }
       const series=unique([...prefixes.keys()].filter(k=>prefixes.get(k)>=3));
       const groups=new Map(items.map(r=>[r,series.includes(titles.get(r))?titles.get(r):"?"]));
-      const names=new Map(items.map(r=>[r,fold([r.name,r.id,itemNumber(r),release(r)].join(" "))]));
+      const names=new Map(items.map(r=>[r,fold([r.name,r.alias,r.id,itemNumber(r),release(r)].join(" "))]));
+      const normalizedTitles=new Map(items.map(r=>[r,fold(r.name)]));
       const years=unique(items.map(yearOf)).reverse().map(y=>[y,y==="?"?w.undated:y]);
       const levels=unique(items.flatMap(r=>r.levels||[]));
       const lengths=unique(items.map(r=>r.quests).filter(Boolean).map(String));
       const flexible=()=>st.filters.pick||st.filters.order==="picked"||st.filters.order==="unpicked";
       function matching(filters,text){
         const terms=fold(text).split(/\s+/).filter(Boolean);
-        const {pick,year,series,paid,cast,exchange,level,quests}=filters;
+        const {pick,year,series,paid,cast,featured,kind,exchange,level,quests}=filters;
+        const exact=terms.length&&terms.every(t=>/^#\d+$/.test(t))?new Set(terms.map(t=>Number(t.slice(1)))):null;
         return items.filter(r=>{
           if(pick&&(pick==="yes")!==hasItem(r))return false;
           if(year&&year!==yearOf(r))return false;
@@ -311,33 +482,44 @@
           if(level&&!r.levels?.includes(level))return false;
           if(quests&&String(r.quests)!==quests)return false;
           const extra=summon?keywords?.[r.id]:null;
+          if(featured&&!extra?.featured?.includes(featured))return false;
+          if(kind&&!extra?.[kind])return false;
           if(cast&&!extra?.cast?.includes(cast))return false;
           if(exchange&&!!extra?.equipment!==(exchange==="yes"))return false;
-          return terms.every(term=>names.get(r).includes(term)||fold(extra?.text||"").includes(term));
+          if(exact)return exact.has(itemNumber(r));
+          return terms.every(term=>/^#\d+$/.test(term)?String(itemNumber(r))===term.slice(1):
+            names.get(r).includes(term)||fold(extra?.text||"").includes(term));
         });
       }
       function describe(b,text){
         $("span",b).textContent=text;b.title=text;b.setAttribute("aria-label",text);
       }
-      const only=plain(w.showSelected,()=>{st.filters.pick=st.filters.pick==="yes"?"":"yes";restart()});
-      const sort=optionList(w.sortBy,orderOptions,value=>{st.filters.order=value;restart()});
-      sort.classList.add("co-order");
-      const refine=button("p-outline co-refine",w.sortFilter,openFilters,"filter");
-      refine.setAttribute("aria-haspopup","dialog");
-      $("span",refine).textContent=w.filters;
+      const sort=button("p-outline co-order",w.sort,()=>{
+        const options=box("co-sort-options");
+        for(const [value,name] of orderOptions){
+          const option=button("p-row",name,()=>{st.filters.order=value;dlg.close();restart()});
+          if(st.filters.order===value)option.prepend(icon("check"));
+          options.append(selected(option,st.filters.order===value));
+        }
+        const dlg=dialog(w.sortBy,options);
+      },"sort");
+      const refine=button("p-outline co-refine",w.filters,openFilters,"filter");
       const badge=make("small");refine.append(badge);
-      const clear=button("p-outline co-clear v-icon-only",w.clearFilters,()=>{st.filters=defaults();st.text=input.value="";restart()},"close");
-      const tools=box("co-find",query,sort,refine,clear);
-      const addShown=plain(w.addShown,()=>setShown(true)),removeShown=plain(w.removeShown,()=>setShown(false));
-      const bulk=box("co-bulk",addShown,removeShown);
+      const clear=button("co-clear",w.clearFilters,()=>{
+        st.filters=defaults();st.text=input.value="";status.choose(0,false);restart();
+      },"close");
+      const bulk=button("p-outline co-batch",w.bulk,bulkMenu,"edit");
+      const shops=button("p-outline co-shops",w.shops,editShops,"case");
+      for(const b of [sort,refine,bulk,shops])b.setAttribute("aria-haspopup","dialog");
+      const tools=box("co-controls",query,status,refine,sort,bulk);
       shown.setAttribute("role","status");
-      modesRow.options[2].disabled=only.disabled=refine.disabled=sort.disabled=!items.length;
+      refine.disabled=sort.disabled=!items.length;
       const entriesById=new Map();
       const ticketInfo=button("co-ticket-help",M.noneNote,()=>dialog(M.summons,note(M.noneNote)));
       ticketInfo.replaceChildren(make("span","","i"));
       const filterNames={
-        pick:{yes:w.showSelected,no:w.unselected},exchange:{yes:w.withExchange,no:w.noExchange},
-        paid:{yes:w.paidOnly,no:w.notPaidOnly},year:{"?":w.undated},series:{"?":w.otherSeries}
+        exchange:{yes:w.withExchange,no:w.noExchange},paid:{yes:w.paidOnly,no:w.notPaidOnly},
+        kind:{steps:w.stepSequence,ticket:w.takesTicket,free:w.hasFree},year:{"?":w.undated},series:{"?":w.otherSeries}
       };
       let current=null, rows=[];
       function openFilters(){
@@ -355,14 +537,16 @@
           return control;
         }
         const any=["",w.allChoices];
-        field("order",w.sortBy,orderOptions);
-        field("pick",w.selection,[any,["yes",w.showSelected],["no",w.unselected]]);
         if(years.length)field("year",w.year,[any,...years]);
         if(summon){
           if(items.some(r=>typeof r.paid==="boolean"))field("paid",w.payment,[any,["yes",w.paidOnly],["no",w.notPaidOnly]]);
           if(series.length)field("series",w.series,[any,...series.map(v=>[v,v]),["?",w.otherSeries]]);
           function exchangeFields(){
             if(!keywords||!fields.isConnected)return;
+            const featured=unique(items.flatMap(r=>keywords[r.id]?.featured||[]));
+            if(featured.length)field("featured",w.lineupCharacter,[any,...featured.map(v=>[v,v])]);
+            const kinds=[["steps",w.stepSequence],["ticket",w.takesTicket],["free",w.hasFree]].filter(([k])=>items.some(r=>keywords[r.id]?.[k]));
+            if(kinds.length)field("kind",w.drawOptions,[any,...kinds]);
             const cast=unique(items.flatMap(r=>keywords[r.id]?.cast||[]));
             if(cast.length)field("cast",w.castFilter,[any,...cast.map(v=>[v,v])]);
             if(items.some(r=>keywords[r.id]?.equipment))field("exchange",w.exchangeFilter,[any,["yes",w.withExchange],["no",w.noExchange]]);
@@ -373,10 +557,10 @@
           if(lengths.length>1)field("quests",w.questCount,[any,...lengths.map(n=>[n,n])]);
           if(levels.some(l=>items.some(r=>!r.levels?.includes(l))))field("level",w.difficulty,[any,...levels.map(v=>[v,v])]);
         }
-        dlg=dialog(w.sortFilter,fields,{accept:w.showMatches,onAccept:()=>{st.filters=next;restart()}});
+        dlg=dialog(w.filters,fields,{accept:w.showMatches,onAccept:()=>{st.filters=next;restart()}});
         dlg.classList.add("co-filter-dialog");
         const reset=plain(w.resetView,()=>{
-          Object.assign(next,defaults());for(const el of controls)el.value=next[el.name];updateCount();
+          for(const el of controls)next[el.name]=el.value="";updateCount();
         });
         $(".p-foot",dlg).prepend(reset);
         updateCount();
@@ -384,27 +568,25 @@
       function restart(){
         list.scrollTop=st.offset=0;draw();
       }
-      function setShown(on){
-        if(!rows.length)return;
-        setMode("choose");
-        const ids=new Set(chosen().ids);
-        for(const {r} of rows)if(on)ids.add(r.id);else ids.delete(r.id);
-        chosen().ids=[...ids];
-        modesRow.choose(2,false);
-        if(flexible())draw();else refresh();
-      }
-      function setMode(mode) {
-        const ids=mode==="choose"?(chosen().mode==="choose"?chosen().ids:items.filter(hasItem).map(r=>r.id)):[];
-        draft[f]={mode,ids};
+      function bulkMenu(){
+        // Freeze the previewed list. A late search response must never add
+        // entries to an operation already being reviewed.
+        const matched=rows.map(o=>o.r), open=matched.filter(hasItem), closed=matched.filter(r=>!hasItem(r));
+        const apply=(group,on)=>{
+          dlg.close();edit(()=>setOpen(f,group,on));draw();
+        };
+        const add=plain(w.bulkOpen+" ("+count(closed.length)+")",()=>apply(closed,true),"plus");
+        const remove=plain(w.bulkClose+" ("+count(open.length)+")",()=>apply(open,false),"minus");
+        add.disabled=!closed.length;remove.disabled=!open.length;
+        const dlg=dialog(w.bulk,section(title(M[f]+" · "+matched.length+" / "+items.length),
+          note(w.bulkNote),add,remove));
+        dlg.classList.add("co-batch-dialog");
       }
       function toggle(r,on){
-        if(!r)return;
-        setMode("choose");
-        const set=new Set(chosen().ids);if(on)set.add(r.id);else set.delete(r.id);
-        chosen().ids=[...set];
-        modesRow.choose(2,false);
+        edit(()=>setOpen(f,[r],on));
         if(flexible())draw();else refresh();
       }
+      const history=box("co-history");
       function refresh(){
         for(const [i,k] of families.entries()){
           const b=strip.options[i], n=size(draft,k);
@@ -415,95 +597,153 @@
           cb.checked=hasItem(r);cell.classList.toggle("is-picked",cb.checked);selected(b,current===r);
         }
         counter.textContent=total(draft)+" / "+total(preset("all"))+" "+w.openCount;
-        selected(only,st.filters.pick==="yes");
-        addShown.disabled=!rows.some(o=>!hasItem(o.r));
-        removeShown.disabled=!rows.some(o=>hasItem(o.r));
-        ticketInfo.hidden=warning.hidden=!summon||!!size(draft,f);
+        const n=changes().length;
+        tally.textContent=n?w.changes+" · "+count(n):w.emptyDraft;
+        history.replaceChildren(historyButtons());
+        bulk.disabled=!rows.length;
+        ticketInfo.hidden=!summon;
         empty.hidden=!!items.length;
-        mark.hidden=!current;
-        const change=current&&hasItem(current)?w.remove:w.include;
-        mark.firstElementChild.textContent=mark.title=change;mark.setAttribute("aria-label",change);
+        panel.updateState?.();
+      }
+      let popup=null;
+      function showRelated(o){
+        // An exchange can lead outside the current filter. Preview it in
+        // place without changing either the result set or the draft.
+        const related=items.find(v=>v.id===o.id);
+        if(!related)return;
+        if(popup?.open){popup.close();showModal(related)}
+        else if(rows.some(v=>v.r===related)){
+          select(related);
+          entriesById.get(o.id).cell.scrollIntoView({block:"nearest"});
+        }else showModal(related);
+      }
+      function showModal(r){
+        const modal=box("co-detail");
+        const text=hasItem(r)?w.removeDraft:w.addDraft;
+        popup=dialog(M[f],modal,{accept:text,onAccept:()=>toggle(r,!hasItem(r))});
+        popup.classList.add("co-inspector");
+        inspect(f,r,modal,showRelated);
       }
       function select(r,show=false){
         const changed=current!==r;
         current=r;st.id=r?.id||null;
         if(r){
-          if(changed)inspect(f,r,panel);
-          if(show&&matchMedia("(max-width:699px)").matches){
-            const modal=box("co-detail");
-            const dlg=dialog(M[f],modal,{accept:hasItem(r)?w.remove:w.include,onAccept:()=>toggle(r,!hasItem(r))});
-            inspect(f,r,modal);
-          }
-        } else panel.replaceChildren(note(w.noMatches));
+          if(changed)inspect(f,r,panel,showRelated);
+          if(show&&matchMedia("(max-width:760px)").matches)showModal(r);
+        }else{
+          panel.updateState=null;
+          panel.replaceChildren();
+        }
         refresh();
       }
       function draw(){
         const matches=matching(st.filters,st.text);
         if(st.filters.order)matches.sort(ordered(st.filters.order,hasItem));
-        const labels=Object.entries(st.filters).filter(([k,v])=>v&&k!=="order")
+        else if(st.text.trim()){
+          // A shared exchange can put the same reward on dozens of unrelated
+          // banners. Show the matching banner itself before reward-only hits.
+          const query=fold(st.text), terms=query.split(/\s+/);
+          const rank=r=>String(itemNumber(r))===query||normalizedTitles.get(r)===query?0:
+            normalizedTitles.get(r).includes(query)?1:terms.every(s=>normalizedTitles.get(r).includes(s))?2:3;
+          matches.sort((a,b)=>rank(a)-rank(b));
+        }
+        const labels=Object.entries(st.filters).filter(([k,v])=>v&&k!=="order"&&k!=="pick")
           .map(([k,v])=>filterNames[k]?.[v]||v);
         const n=labels.length;
-        const active=!!n||!!st.text.trim();
-        modesRow.hidden=active;bulk.hidden=!active;
-        sort.value=st.filters.order;
-        clear.hidden=!active&&!st.filters.order;
+        const active=!!n||!!st.text.trim()||!!st.filters.pick||!!st.filters.order;
+        clear.hidden=!active;
         badge.hidden=!n;badge.textContent=n;
-        refine.classList.toggle("is-set",!!n||!!st.filters.order);
-        $("span",refine).textContent=labels[0]||w.filters;
-        refine.title=[w.sortFilter,orderOptions.find(o=>o[0]===st.filters.order)[1],...labels].join(" · ");
+        refine.classList.toggle("is-set",!!n);
+        refine.title=[w.filters,...labels].join(" · ");
         refine.setAttribute("aria-label",refine.title);
+        sort.classList.toggle("is-set",!!st.filters.order);
+        sort.title=w.sortBy+" · "+orderOptions.find(o=>o[0]===st.filters.order)[1];
+        sort.setAttribute("aria-label",sort.title);
         // Keep the decoded art and controls when only the sort or filter changes.
-        rows=matches.map(r=>{
+        rows=matches.map((r,index)=>{
           if(entriesById.has(r.id))return entriesById.get(r.id);
           const b=button("co-inspect",r.name,()=>select(r,true));
           const cb=make("input");cb.type="checkbox";cb.setAttribute("aria-label",w.include+" · "+r.name);
           cb.onchange=()=>toggle(r,cb.checked);
           const tick=make("label","co-tick");tick.append(cb);
           const copy=b.firstElementChild;
-          if(!summon)copy.append(note("#"+r.id));
-          b.prepend(poster(r,"tile"));
+          copy.textContent=shortTitle(r,f,true);
+          if(summon&&r.paid)copy.append(note(w.paidOnly));
+          const cover=poster(r,"tile");
+          const img=$("img",cover);
+          if(img&&index<8){img.fetchPriority="auto";img.loading="eager"}
+          b.prepend(cover);
           const cell=box("co-entry",b,tick,book(r.ref,r.name));
+          cell.dataset.entry=itemNumber(r);
           const row={r,cb,cell,b};
           entriesById.set(r.id,row);
           return row;
         });
-        shown.textContent=count(matches.length)+"/"+count(items.length);
-        shown.title=w.matches+" · "+shown.textContent;
-        list.replaceChildren(...(rows.length?rows.map(o=>o.cell):[note(summon&&indexing&&!keywords?w.loading:w.noMatches)]));
+        shown.textContent=w.matches+" "+count(matches.length)+" / "+count(items.length);
+        const waiting=summon&&indexing&&!keywords;
+        list.replaceChildren(...(rows.length?rows.map(o=>o.cell):[
+          box("co-no-results",icon("search"),label(waiting?w.loading:w.noMatches),
+            !waiting&&active&&plain(w.clearFilters,()=>clear.click()))]));
         select(matches.find(r=>r.id===st.id)||matches[0]);
       }
       input.oninput=()=>{st.text=input.value;restart()};
-      const back=heading(w.content,showHome,strip,tools);back.classList.add("co-browse-head");
-      warning.classList.add("co-ticket-note");
-      const actions=group(modesRow,bulk,only,ticketInfo,shown);actions.classList.add("co-choices");
-      paint("custom",back,split(section(actions,warning,empty,list),panel),
-        foot(counter,plain(M.story,stories),mark,action(w.reviewDraft,showReview)));
+      const back=heading(w.content,showHome,strip,group(shops,ticketInfo));back.classList.add("co-browse-head");
+      const hint=note(w.browseHint);hint.classList.add("co-hint");
+      const line=box("co-matches",shown,clear,hint);
+      // Small landscape windows have room for one complete row of covers.
+      // Put the count and reset in the footer rather than shifting that row.
+      const stats=box("co-open-count",tally,counter);
+      const footer=foot(stats,history,action(w.review,showReview));
+      function placeMatches(){
+        if(compactPicker.matches)footer.insertBefore(line,history);
+        else list.parentElement.prepend(line);
+      }
+      paint("custom",back,tools,split(section(line,empty,list),panel),footer);
+      compactPicker.onchange=placeMatches;placeMatches();
       draw();list.scrollTop=st.offset;list.onscroll=()=>st.offset=list.scrollTop;
       keyRows(list,".co-inspect",b=>select(rows.find(o=>o.b===b).r));
       if(summon&&!keywords){
         if(!indexing)indexing=fetch("/patcher/content/search?facets=true").then(r=>{if(!r.ok)throw Error();return r.json()})
           .then(d=>keywords=d).catch(()=>{indexing=null;keywords={};V.notify(w.failed,"error")});
-        indexing.then(()=>{if(input.isConnected&&st.text)draw()});
+        indexing.then(()=>{if(input.isConnected&&(st.text||!rows.length))draw()});
       }
     }
     function showReview(){
-      const choices=families.map((k,i)=>{
-        const chosen=cat[k].filter(r=>includes(draft,k,r.id)&&r.art).slice(0,3);
-        const row=button("p-row co-family",M[k],()=>custom(i));
-        row.firstElementChild.append(note(size(draft,k)+" / "+cat[k].length));
-        row.append(box("co-strip",...chosen.map(r=>poster(r,k))),icon("forward"));return row;
-      });
-      paint("review",heading(w.content,showHome,label(modeName(draft)),group(
-        plain(M.all,()=>{draft=preset("all");showReview()}),plain(M.story,stories),manual&&plain(w.advanced,advanced))),
-        split(section(title(M.custom),...choices),section(title(M.after),results(draft,true)),true),
-        foot(note(C?w.stopFirst:M.always),plain(w.editChoice,()=>custom(family)),goManual(draft,false)));
+      const delta=changes();
+      const list=box("p-list co-diff");
+      for(const {k,r,on,revert,name} of delta){
+        const state=on==null?w.changed:on?w.open:w.closed;
+        const restore=button("p-outline co-revert",w.revert+" · "+(name||r.name),()=>{
+          const y=list.scrollTop;
+          edit(revert);showReview();
+          $(".co-diff",work).scrollTop=y;
+        },"undo");
+        $("span",restore).textContent=w.revert;
+        const meta=note([k&&M[k],r&&"#"+itemNumber(r),state].filter(Boolean).join(" · "));
+        list.append(box("co-diff-row",r&&poster(r,k),box("co-description",label(name||r.name),meta),restore));
+      }
+      if(!delta.length)list.append(note(w.emptyDraft));
+      const reset=plain(w.resetDraft,()=>dialog(w.resetDraft,note(w.resetPrompt),{
+        accept:w.resetDraft,onAccept:()=>{
+          edit(()=>{draft=clone(data.choices);if(rawConfig)rawConfig.value=originalConfig});
+          showReview();
+        }
+      }));
+      reset.disabled=!delta.length;
+      const jump=group(...families.map((k,i)=>plain([M.summons,w.record,w.variation,w.bonus][i],()=>custom(i))));
+      jump.classList.add("co-jump");
+      const entry=heading(w.editChoice,()=>custom(family),label(modeName(draft)),group(
+        plain(M.story,storyOnly),manual&&plain(w.advanced,advanced)));
+      const summary=section(title(M.after),results(draft),plain(w.shops,editShops));
+      paint("review",entry,split(section(bar(title(w.reviewTitle+" · "+count(delta.length)),reset),list,jump),summary,true),
+        foot(note(C?w.stopFirst:M.always),historyButtons(),goManual(draft,false)));
     }
 
     function advanced(){
       const raw=$("textarea",manual), errors=box("co-status"), pending=section(), editor=make("textarea"), config=make("textarea");
       const tabsRow=tabs([w.choiceData,w.cfg],i=>{editor.hidden=!!i;config.hidden=!i;check()});
       const update=action(w.saveDraft,()=>{
-        const d=check();if(d){draft=d;raw.value=config.value;showReview()}
+        const d=check();if(d){edit(()=>{draft=d;raw.value=config.value});showReview()}
       });
       for(const [field,name] of [[editor,w.choiceData],[config,w.cfg]]){
         field.setAttribute("aria-label",name);field.spellcheck=false;field.oninput=check;

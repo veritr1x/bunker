@@ -1,10 +1,12 @@
 package overview
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -83,9 +85,10 @@ func (c *catalog) supplement(data string, home map[int]int) map[int]string {
 	if json.NewDecoder(io.LimitReader(f, 8<<20)).Decode(&listed) != nil || listed.Summons == nil {
 		return nil
 	}
-	available, base, arts := map[int]bool{}, map[int]bool{}, map[string]bool{}
+	available, offered, base, arts := map[int]bool{}, map[int]bool{}, map[int]bool{}, map[string]bool{}
 	for _, id := range listed.Homes {
 		available[id] = true
+		offered[id] = true
 	}
 	for _, s := range listed.Summons {
 		available[s.ID] = true
@@ -97,10 +100,35 @@ func (c *catalog) supplement(data string, home map[int]int) map[int]string {
 		}
 		if listed.Homes != nil && !available[link] {
 			delete(home, id)
+			continue
 		}
 		base[link] = true
 		if b.BannerAssetName != "" {
 			arts[b.BannerAssetName] = true
+		}
+	}
+	// A live home may be absent from all five legacy presets. Keep one
+	// per banner, preferring a configured slot, then the earliest run.
+	var candidates []int
+	for i, b := range c.banners {
+		if b.DestinationDomainType == 1 && offered[int(b.DestinationDomainId)] &&
+			b.MomBannerId > 0 && b.MomBannerId < extraKey && b.BannerAssetName != "" && b.StartDatetime < 4000000000000 {
+			candidates = append(candidates, i)
+		}
+	}
+	slices.SortFunc(candidates, func(i, j int) int {
+		a, b := c.banners[i], c.banners[j]
+		if a.StartDatetime == b.StartDatetime {
+			return cmp.Compare(a.MomBannerId, b.MomBannerId)
+		}
+		return cmp.Compare(a.StartDatetime, b.StartDatetime)
+	})
+	for _, i := range candidates {
+		b := c.banners[i]
+		link := int(b.DestinationDomainId)
+		if !base[link] && !arts[b.BannerAssetName] {
+			home[int(b.MomBannerId)] = -1
+			base[link], arts[b.BannerAssetName] = true, true
 		}
 	}
 	extra := map[int]string{}

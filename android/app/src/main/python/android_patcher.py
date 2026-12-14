@@ -196,12 +196,14 @@ def medal_exchanges():
 
 
 def arguments(preset, cfg):
+    from android_content import all_home_ids
+
     if preset not in dict(PRESETS + SPLITS):
         raise ValueError(t("common.unknown_preset"))
     get = lambda key: expand(cfg, key)
     join = lambda *keys: ", ".join(get(k) for k in keys)
     events = get("EVENTS_MAIN")
-    banners = join("GACHA_PREM_ALL", "GACHA_EVENT")
+    banners = all_home_ids(cfg) + ", " + get("GACHA_EVENT")
     shops = join("SHOPS_MAIN", "SHOPS_EXTRA")
     if preset == "Full":
         events = join("EVENTS_MAIN", "EVENTS_REC_ALL", "EVENTS_VAR_ALL", "EVENTS_BONUS_ALL")
@@ -278,7 +280,8 @@ def activate(candidate, label, choices=None):
     else:
         backup = folder() / ("master_" + datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f") + ".bin.e")
         shutil.copyfile(source, backup)
-        with backup.open("rb") as handle:
+        # Windows needs a writable descriptor to flush newly copied game data.
+        with backup.open("r+b") as handle:
             os.fsync(handle.fileno())
         # This metadata is optional. A snapshot must remain usable without it.
         try:
@@ -286,7 +289,7 @@ def activate(candidate, label, choices=None):
             bunker_content.remember_snapshot(backup, runtime.read_json(folder() / "active.json"), runtime.fingerprint(source))
         except (OSError, TypeError, ValueError):
             pass
-    with candidate.open("rb") as handle:
+    with candidate.open("r+b") as handle:
         os.fsync(handle.fileno())
     os.replace(candidate, master)
     try:

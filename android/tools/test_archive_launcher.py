@@ -39,6 +39,29 @@ class LauncherIndex(unittest.TestCase):
     def setUp(self):
         app._builders.clear()
 
+    def test_existing_index_refreshes_schedule_and_keeps_search(self):
+        for previous in (19, 20):
+            with self.subTest(previous=previous), tempfile.TemporaryDirectory() as d:
+                assets, archive = game_files(Path(d))
+                revision = assets / "assets/revisions/0"
+                master = assets / "assets/release/20240404193219.bin.e"
+                archive.mkdir()
+                path = archive / "archive.db"
+                old = {**index.signature(revision, master), "format": previous}
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+                    db.executemany("INSERT INTO meta VALUES (?, ?)", [
+                        ("signature", json.dumps(old)), ("summary", '{"scenes": 123}'),
+                        ("schedule", "{}"), ("schedule:summons", "old")])
+                tabs = [("schedule:summons", "new"), ("schedule:events", "events")]
+                with mock.patch.object(index, "_schedule_rows", return_value=tabs), \
+                        mock.patch.object(index, "build_search_index") as search:
+                    self.assertEqual(index.build(revision, master, path), {"scenes": 123})
+                self.assertEqual(search.call_count, int(previous == 19))
+                self.assertTrue(index.is_current(path, revision, master))
+                with closing(sqlite3.connect(path)) as db:
+                    self.assertEqual(dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")), dict(tabs))
+
     def test_the_real_build_makes_the_archive_folder(self):
         # A fresh install: the launcher builds the index before the Archive
         # page has ever opened, so files/archive does not exist yet.

@@ -953,6 +953,11 @@ class Archive:
             legacy = db.execute("SELECT value FROM meta WHERE key='schedule'").fetchone()
             if legacy:
                 return Stored(json.loads(legacy[0]))
+        return self.compute_schedule()
+
+    def compute_schedule(self) -> Stored:
+        """Resolve titles and difficulties from the index, ignoring cached Schedule tabs."""
+        with self.db() as db:
             costumes = [r[0] for r in db.execute("SELECT asset FROM costume")]
         return Stored.worked_out(Schedule(self.master, self.texts, lambda path: (self.revision / "assetbundle" / path).is_file(),
                                           self.weapon_names(), costumes, [c["asset"] for c in self.companions()]))

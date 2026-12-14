@@ -3,11 +3,7 @@
 The index needs SQLite's FTS5 module. Android's Python is built without it: there the index is left out and
 searches scan the text as they did before."""
 
-import json
 import sqlite3
-from contextlib import closing
-
-from pod_database import database_uri
 
 _RECORD_KEYS = ("(key LIKE 'weapon.story.%' OR key LIKE 'report.description.%' "
                 "OR key LIKE 'cage.memory.description.%')")
@@ -38,25 +34,6 @@ def build_search_index(db):
         db.executemany(f"INSERT INTO {name}(rowid, bigrams) VALUES (?, ?)",
                        ((rowid, "all " + _bigrams((value or "").encode("utf-8").lower())) for rowid, value in rows))
         db.execute(f"INSERT INTO {name}({name}) VALUES ('optimize')")
-
-
-def upgrade_search_index(path, signature):
-    """Reuse a format-19 index when the original catalog and master still match."""
-    if not path.is_file():
-        return None
-    try:
-        with closing(sqlite3.connect(database_uri(path, "mode=rw"), uri=True)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('signature', 'summary')"))
-            if json.loads(meta["signature"]) != {**signature, "format": 19}:
-                return None
-            summary = json.loads(meta["summary"])
-            build_search_index(db)
-            db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(signature),))
-            return summary
-    except (sqlite3.DatabaseError, KeyError, ValueError):
-        # A partial or incompatible cache uses the normal rebuild and atomic replacement.
-        return None
 
 
 def find_rows(db, query, limit):
