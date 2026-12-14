@@ -114,7 +114,7 @@ class Sizes(unittest.TestCase):
             subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp, str(JAVA / "BunkerText.java"), str(Path(tmp, "Main.java"))],
                            check=True, capture_output=True)
             out = subprocess.run(["java", "-cp", tmp, "org.veritr1x.bunker.Main"], check=True,
-                                 capture_output=True).stdout.decode().split("\n")[:-1]
+                                 capture_output=True).stdout.decode().splitlines()
         self.assertEqual(out, ["1 KB", "1 KB", "1.4 KB", "999 KB", "1.4 MB", "99.9 MB", "350 MB", "8.2 GB", "120 GB"])
 
     def test_one_size_helper(self):
@@ -200,7 +200,7 @@ class SaidLater(unittest.TestCase):
             subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp, str(JAVA / "BunkerText.java"), str(JAVA / "Said.java"),
                             str(Path(tmp, "Main.java"))], check=True, capture_output=True)
             out = subprocess.run(["java", "-Dstdout.encoding=UTF-8", "-cp", tmp, "org.veritr1x.bunker.Main"], check=True,
-                                 capture_output=True).stdout.decode().split("\n")[:-1]
+                                 capture_output=True).stdout.decode().splitlines()
         self.assertEqual(out, ["Ready to play", "Bereit", "3 files left in Köln", "Port 7777 refused", "||broken"])
 
     @unittest.skipUnless(__import__("shutil").which("javac"), "needs a JDK")
@@ -229,7 +229,7 @@ public class Main { public static void main(String[] a) {
             subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp, str(JAVA / "BunkerText.java"), str(JAVA / "Said.java"),
                             str(Path(tmp, "Main.java"))], check=True, capture_output=True)
             out = subprocess.run(["java", "-cp", tmp, "org.veritr1x.bunker.Main"], check=True,
-                                 capture_output=True).stdout.decode().split("\n")[:-1]
+                                 capture_output=True).stdout.decode().splitlines()
         self.assertEqual(out, ["java.lang.IllegalStateException: Lunar Tear isn't running: port 7777", "true", "true", "true"])
 
     def test_logs_stay_english(self):
