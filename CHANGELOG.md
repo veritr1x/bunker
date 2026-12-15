@@ -4,6 +4,28 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.0.6 (2026-12-15)
+
+### Saves
+
+- **Import save backup** now keeps the receiving device's content calendar,
+  speed and custom banner choices. This works with both a save ZIP and a
+  single `game.db`. If a previous import already reset your calendar,
+  choose it again in **Pod Programs → Content**. [f0ccf25f]
+
+### Summons on Android
+
+- Fixed a drag that could keep scrolling after you stopped moving your
+  finger, leaving the banner list blank or unresponsive. The list stops at
+  the first and last banners, including with Everything open. [ccdd9f70]
+
+### Windows and Linux builder
+
+- **Japanese 3.7.1 support** with re[in]comp 1.0.5. Choose the original
+  Japanese ARM64 APK with `20240405123139.bin.e`, or the Global ARM64 APK
+  with `20240404193219.bin.e`. The builder checks both files on your device,
+  shows the edition and tells you if the pair doesn't match. [3fe60ffc]
+
 ## 2.0.5 (2026-12-14)
 
 ### Missions
