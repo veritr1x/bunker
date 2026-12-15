@@ -275,13 +275,18 @@ backup="$work/save-backup/lunar-tear-saves-test"; rm -rf "$work/save-backup"; mk
 sqlite3 "$saves/game.db" ".backup '$backup/game.db'"
 sqlite3 "$backup/game.db" "UPDATE users SET uuid = 'other-device', player_id = 77;"
 cp "$saves/auth.db" "$saves/auth.key" "$backup/"
+printf '{"version":1,"loop":1,"loopStart":%s000,"speed":1}\n' "$(date +%s)" > "$saves/calendar.json"
+printf '{"version":1,"loop":2,"loopStart":1}\n' > "$backup/calendar.json"
 rm -f "$documents/save.zip"; (cd "$work/save-backup" && zip -qr "$documents/save.zip" lunar-tear-saves-test)
 SIMCTL_CHILD_LUNAR_IMPORT_SAVE="save.zip" xcrun simctl launch "$device" "$bundle" >/dev/null
 wait_for health 30 || { echo "FAIL: server did not start after the save import" >&2
     xcrun simctl spawn "$device" log show --last 2m --style compact --predicate 'eventMessage CONTAINS "[LunarTear]"' >&2; exit 1; }
 test "$(sqlite3 "$saves/game.db" "SELECT uuid || '/' || player_id FROM users")" = "this-device/77" || { echo "FAIL: imported player did not take this device's ID" >&2; exit 1; }
 test "$(sqlite3 "$documents/saves.before-import/game.db" "SELECT player_id FROM users")" = "1" || { echo "FAIL: previous save was not kept" >&2; exit 1; }
-echo "PASS: save backup import replaces the save, adopts this device's player ID, keeps the old save"
+cmp "$saves/calendar.json" "$documents/saves.before-import/calendar.json" || { echo "FAIL: import lost this device's calendar" >&2; exit 1; }
+echo "PASS: save backup import replaces the save, adopts this device's player ID, keeps the old save and local calendar"
+xcrun simctl terminate "$device" "$bundle" >/dev/null 2>&1 || true
+rm -f "$saves/calendar.json"
 # Master data import: only a .bin.e file the server can load replaces it.
 master_now="$documents/assets/release/20240404193219.bin.e"
 master_sum="$(shasum "$master_now" | cut -d' ' -f1)"

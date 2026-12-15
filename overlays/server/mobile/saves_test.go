@@ -123,6 +123,82 @@ func TestImportBareGameKeepsSignIn(t *testing.T) {
 	}
 }
 
+func TestImportKeepsLocalContentAndSettings(t *testing.T) {
+	for _, format := range []string{"game.db", "backup.zip"} {
+		t.Run(format, func(t *testing.T) {
+			Stop()
+			root := t.TempDir()
+			saves, backup := filepath.Join(root, "saves"), filepath.Join(root, "backup")
+			newSaves(t, saves, "here", 1)
+			newSaves(t, backup, "there", 2)
+			files := map[string]string{
+				"calendar.json":  `{"loop":1,"loopStart":1796781600000,"jumpMillis":604800000,"speed":3.5,"speedSince":1796803200000,"originalDates":true,"next":"calendar-next.bin","nextLoop":2}`,
+				"day-start.json": `{"pressedRealMillis":1797238301783}`, "client-days.reset": "",
+				"mods.json": "{}", "voice_language.asked": "yes",
+				"platforms/ios/controller.conf": "ios", "platforms/windows/display.conf": "windows",
+			}
+			if format == "backup.zip" {
+				delete(files, "calendar.json")
+				files["content.json"] = `{"summons":{"mode":"choose","open":[12,45]}}`
+				files["summon-list.json"] = `{"summons":[],"homes":[12,45],"paid":[]}`
+			}
+			for name, value := range files {
+				p := filepath.Join(saves, name)
+				if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(value), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			source := filepath.Join(backup, format)
+			if format == "backup.zip" {
+				for _, name := range []string{"calendar.json", "content.json", "mods.json"} {
+					if err := os.WriteFile(filepath.Join(backup, name), []byte("foreign"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				zipSaves(t, backup, source, "game.db", "auth.db", "auth.key", "calendar.json", "content.json", "mods.json")
+			}
+			if problem := ImportSaves(saves, source); problem != "" {
+				t.Fatal(problem)
+			}
+			if got := player(t, saves); got != "here/2" {
+				t.Fatalf("wrong player %q", got)
+			}
+			for name, want := range files {
+				for _, dir := range []string{saves, saves + ".before-import"} {
+					if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != want {
+						t.Errorf("%s/%s = %q, %v, want local settings", dir, name, got, err)
+					}
+				}
+			}
+			if format == "backup.zip" {
+				if _, err := os.Stat(filepath.Join(saves, "calendar.json")); !os.IsNotExist(err) {
+					t.Error("import enabled the backup's calendar")
+				}
+			}
+		})
+	}
+}
+
+func TestImportStopsIfLocalCalendarCannotBePreserved(t *testing.T) {
+	Stop()
+	root := t.TempDir()
+	saves, backup := filepath.Join(root, "saves"), filepath.Join(root, "backup")
+	newSaves(t, saves, "here", 1)
+	newSaves(t, backup, "there", 2)
+	if err := os.Mkdir(filepath.Join(saves, "calendar.json"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if problem := ImportSaves(saves, filepath.Join(backup, "game.db")); !strings.Contains(problem, "calendar.json") {
+		t.Fatalf("expected a calendar error, got %q", problem)
+	}
+	if got := player(t, saves); got != "here/1" {
+		t.Fatalf("failed import replaced the local save with %s", got)
+	}
+}
+
 func TestImportSavesRejectsBadBackups(t *testing.T) {
 	Stop()
 	root := t.TempDir()

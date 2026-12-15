@@ -23,8 +23,9 @@ var saveLimits = map[string]int64{"game.db": 2 << 30, "auth.db": 256 << 20, "aut
 // ImportSaves replaces the saves in dataRoot with a backup from Export save
 // backup (a ZIP of game.db, auth.db and auth.key, from Android or iOS) or with
 // a bare game.db. Everything is checked in a staging folder first, and the
-// current saves are kept in <dataRoot>.before-import. The server must be
-// stopped. Returns "" or an error for the player.
+// current saves are kept in <dataRoot>.before-import. The calendar and other
+// local settings stay with this installation. The server must be stopped.
+// Returns "" or an error for the player.
 //
 // The game finds its player by an ID it creates on each device and install.
 // The imported player takes over this device's ID, so the game loads it.
@@ -90,6 +91,9 @@ func importSaves(dataRoot, source string) error {
 			return errors.New("auth.key is not a valid sign-in key")
 		}
 	}
+	if e := keepLocalSettings(dataRoot, stage); e != nil {
+		return fmt.Errorf("Cannot keep local settings: %w", e)
+	}
 	previous := dataRoot + ".before-import"
 	os.RemoveAll(previous)
 	if _, e := os.Stat(dataRoot); e == nil {
@@ -102,6 +106,54 @@ func importSaves(dataRoot, source string) error {
 		return e
 	}
 	installed = true
+	return nil
+}
+
+// The calendar clock and summon choices describe this installation's patched
+// master data, which lives outside the save folder. Stage them with the other
+// device settings before swapping folders. Never take settings from a ZIP or
+// carry over database journals, migration markers or a previous sign-in.
+func keepLocalSettings(dataRoot, stage string) error {
+	local, err := os.OpenRoot(dataRoot)
+	if err != nil {
+		return err
+	}
+	defer local.Close()
+	names := []string{
+		"calendar.json", "content.json", "summon-list.json", "summon-details.json",
+		"day-start.json", "client-days.reset", "client-days.generation", "server.id",
+		"gacha_rates.json", "roulette_rates.json", "mods.json", "battle_mods.conf",
+		"free_cam.conf", "real_time_battles.conf", "skip_startup.conf", "voice_language.asked",
+		"translation-state.json", "translation-state-android.json", "translation-state-ios.json",
+	}
+	for _, platform := range []string{"android", "ios", "windows", "linux"} {
+		for _, file := range []string{"display.conf", "controller.conf"} {
+			names = append(names, filepath.Join("platforms", platform, file))
+		}
+	}
+	for _, name := range names {
+		info, err := local.Lstat(name)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", name)
+		}
+		data, err := local.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(stage, name)
+		if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, data, 0600); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
