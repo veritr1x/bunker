@@ -275,7 +275,9 @@ backup="$work/save-backup/lunar-tear-saves-test"; rm -rf "$work/save-backup"; mk
 sqlite3 "$saves/game.db" ".backup '$backup/game.db'"
 sqlite3 "$backup/game.db" "UPDATE users SET uuid = 'other-device', player_id = 77;"
 cp "$saves/auth.db" "$saves/auth.key" "$backup/"
-printf '{"version":1,"loop":1,"loopStart":%s000,"speed":1}\n' "$(date +%s)" > "$saves/calendar.json"
+# Start a day into Week 1. At hour zero the server advances the clock
+# to the first summons on boot, rewriting the calendar before the comparison.
+printf '{"version":1,"loop":1,"loopStart":%s000,"speed":2}\n' "$(($(date +%s) - 86400))" > "$saves/calendar.json"
 printf '{"version":1,"loop":2,"loopStart":1}\n' > "$backup/calendar.json"
 rm -f "$documents/save.zip"; (cd "$work/save-backup" && zip -qr "$documents/save.zip" lunar-tear-saves-test)
 SIMCTL_CHILD_LUNAR_IMPORT_SAVE="save.zip" xcrun simctl launch "$device" "$bundle" >/dev/null
