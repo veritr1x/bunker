@@ -4240,7 +4240,7 @@
   "ui.Outgame.Gacha.Toggle.Execute5": "5次",
   "ui.Outgame.Gacha.Warning.FreeGemConsume": "※将优先消耗免费宝石。宝石将立即扣除，消耗后无法取消。",
   "ui.Outgame.Gacha.Warning.MaterialWeapon": "※作为素材消耗的武器将会消失，无法恢复。",
-  "ui.Outgame.Gacha.Warning.PaidGemConsume": "※宝石将立即扣除，消耗后无法取消。",
+  "ui.Outgame.Gacha.Warning.PaidGemConsume": "※付费宝石将立即扣除，消耗后无法取消。",
   "ui.Outgame.Gacha.Warning.PossessionLimit": "<color=#D29797>※超出持有上限的道具将发送至礼物箱。</color>",
   "ui.Outgame.Gacha.Warning.PremiumGachaTicketExecute10": "※所有抽取均适用【“10次”召唤第1～9次及“1次”召唤】的概率。",
   "ui.Outgame.Gacha.Warning.PurchaseInfo": "※购买的商品将在购买后立即计入持有数，超出持有上限时将发送至礼物箱。\\n※销售截止至{0}。",
