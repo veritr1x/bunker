@@ -3,9 +3,14 @@ const log = (value) => self.postMessage({ type: "log", value });
 
 self.onmessage = async ({ data }) => {
   try {
-    log("Checking the original Global game and master data…");
-    await verifyDesktopInputs(data.game, data.master);
-    const { compileWindows } = await import("./windows/compiler.mjs");
+    log("Checking the original APK and master data…");
+    const {region, label, kit: folder} = await verifyDesktopInputs(data.game, data.master, data.separateSite);
+    const response = await fetch(new URL(`./${folder}/kit.json`, import.meta.url));
+    if (!response.ok) throw new Error("This builder does not include the " + label + " Windows kit.");
+    const kit = await response.json();
+    if ((kit.region ?? "global") !== region) throw new Error("The Windows kit does not match this APK.");
+    log("Building " + label + " 3.7.1 for Windows…");
+    const { compileWindows } = await import(`./${folder}/compiler.mjs`);
     const blob = await compileWindows({ apk: data.game, master: data.master, log, preparedRuntime: data.windowsRuntime });
     if (!(blob instanceof Blob) || blob.size < 512) throw new Error("The compiler returned an incomplete Windows executable.");
     const header = new DataView(await blob.slice(0, 64).arrayBuffer());
@@ -17,19 +22,19 @@ self.onmessage = async ({ data }) => {
     }
     // The build is the launcher followed by the player package, which ends in a footer giving its lengths.
     // split is where the launcher ends: the page offers the two halves as two files, and the launcher reads
-    // the package from "NierReincarnation.pak" beside it.
+    // the package from the matching .pak beside it.
     const footer = new DataView(await blob.slice(blob.size - 28).arrayBuffer());
     const magic = new TextDecoder().decode(new Uint8Array(footer.buffer, 0, 16));
     const split = blob.size - 28 - footer.getUint32(16, true) - Number(footer.getBigUint64(20, true));
     if (magic !== "BUNKER.WINDOWS.1" || !Number.isSafeInteger(split) || split < 512) throw new Error("The compiler returned no player package.");
     // Launchers before reincomp 0.7.0 only read the package from inside the EXE, so their build stays one file.
-    const kit = await (await fetch(new URL("./windows/kit.json", import.meta.url))).json();
+    const stem = region === "jp" ? "NierReincarnationJP" : "NierReincarnation";
     const [major, minor] = String(kit.reincompVersion || "0.0.0").split(".").map(Number);
     if (!(major > 0 || minor >= 7)) {
-      self.postMessage({ type: "done", value: { name: "Nier Reincarnation.exe", blob } });
+      self.postMessage({ type: "done", value: { name: region === "jp" ? stem + ".exe" : "Nier Reincarnation.exe", blob } });
       return;
     }
-    self.postMessage({ type: "done", value: { name: "NierReincarnation.exe", blob, split, dataName: "NierReincarnation.pak" } });
+    self.postMessage({ type: "done", value: { name: stem + ".exe", blob, split, dataName: stem + ".pak" } });
   } catch (error) {
     self.postMessage({ type: "error", value: error.message || String(error) });
   }

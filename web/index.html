@@ -64,16 +64,19 @@
   .tabs .windows:has(+ label[hidden]) { grid-column: 1 / -1; }
   .tabs label { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 2px solid var(--ink); cursor: pointer; min-height: 48px; }
   .tabs label:has(input:checked) { background: var(--command); color: var(--on-command); border-color: var(--command); }
-  .tabs input { accent-color: currentColor; width: 18px; height: 18px; margin: 0; }
+  .tabs input { accent-color: currentColor; flex: none; width: 18px; height: 18px; margin: 0; }
   .tabs b { letter-spacing: .2em; display: block; }
-  .tabs small { font: 11px var(--mono); opacity: .8; }
+  .tabs small { display: block; margin-top: 3px; font: 11px/1.5 var(--mono); opacity: .85; }
+  .tabs .regions { white-space: nowrap; }
+  .tabs .regions:not(:empty)::before { content: " · "; }
 
   .file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-  .file:last-child { border-bottom: 0; padding-bottom: 0; }
+  .file:last-of-type { border-bottom: 0; padding-bottom: 0; }
   .file .label { font: 11px var(--mono); letter-spacing: .12em; color: var(--mid); width: 110px; }
   .file .what { flex: 1 1 220px; font-size: 14px; }
   .file .chip { font: 11px var(--mono); letter-spacing: .08em; padding: 3px 8px; background: var(--chip); max-width: 100%; overflow-wrap: anywhere; }
   .file .chip.ok { background: var(--ok); color: var(--on-ok); }
+  .file .what code { white-space: nowrap; }
   .pick { position: relative; font: 12px var(--mono); letter-spacing: .16em; border: 2px solid var(--ink); padding: 0 14px; min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; }
   .pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
   .pick:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
@@ -117,8 +120,25 @@
   .sign-line { display: block; }
   .sign-line + .sign-line { margin-top: 6px; }
 
+  @media (min-width: 721px) {
+    .file { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto auto; }
+    .file .chip { max-width: min(25vw, 244px); }
+  }
   @media (max-width: 720px) {
     .tabs { grid-template-columns: 1fr; }
+    .tabs label { gap: 10px; padding: 12px; }
+    .file .label, .file .what { flex-basis: 100%; }
+    .file .chip { flex: 1; min-width: 0; }
+    .file .pick { margin-left: auto; }
+  }
+  @media (max-width: 409px) {
+    .tabs b { font-size: 14px; letter-spacing: .12em; }
+    .tabs small { letter-spacing: -.02em; }
+    .frame { padding: 14px; }
+  }
+  @media (max-width: 359px) {
+    .tabs .regions { display: block; }
+    .tabs .regions::before { display: none; }
   }
 </style>
 </head>
@@ -147,10 +167,10 @@
       <h2 class="head"><span>[</span><span>01 Platform</span><span class="rule"></span><span>]</span></h2>
       <div class="frame">
         <div class="tabs">
-          <label><input type="radio" name="platform" value="android" checked><span><b>ANDROID</b><small>APK · arm64</small></span></label>
-          <label><input type="radio" name="platform" value="ios"><span><b>IPHONE / IPAD / MAC</b><small>IPA · Apple silicon on Mac</small></span></label>
-          <label class="windows"><input type="radio" name="platform" value="windows"><span><b>WINDOWS</b><small>EXE · x86-64</small></span></label>
-          <label id="linux-option" hidden><input type="radio" name="platform" value="linux"><span><b>LINUX</b><small>Native · x86-64</small></span></label>
+          <label><input type="radio" name="platform" value="android" checked><span><b>ANDROID</b><small>APK · arm64<span class="regions">Global / JP</span></small></span></label>
+          <label><input type="radio" name="platform" value="ios"><span><b>IPHONE / IPAD / MAC</b><small>IPA · Apple silicon on Mac<span class="regions">Global / JP</span></small></span></label>
+          <label class="windows"><input type="radio" name="platform" value="windows"><span><b>WINDOWS</b><small>EXE · x86-64<span id="windows-regions" class="regions"></span></small></span></label>
+          <label id="linux-option" hidden><input type="radio" name="platform" value="linux"><span><b>LINUX</b><small>Native · x86-64<span id="linux-regions" class="regions"></span></small></span></label>
         </div>
       </div>
     </section>
@@ -160,16 +180,17 @@
       <div class="frame">
         <div class="file">
           <span class="label">GAME</span>
-          <span class="what" id="game-help">Original 3.7.1 ARM64 APK: Global (English/Korean) or Japanese (experimental).</span>
+          <span class="what" id="game-help">Original 3.7.1 ARM64 APK. Global (English/Korean) or Japanese (experimental).</span>
           <span class="chip" id="game-name">NOT CHOSEN</span>
-          <label class="pick">CHOOSE<input type="file" id="game" accept=".apk,.ipa" aria-label="Game file"></label>
+          <label class="pick">CHOOSE<input type="file" id="game" accept=".apk,.ipa" aria-label="Game file" aria-describedby="game-help file-status"></label>
         </div>
         <div class="file">
           <span class="label">MASTER DATA</span>
-          <span class="what" id="master-help">The original master data: <code>20240404193219.bin.e</code> for the Global APK, <code>20240405123139.bin.e</code> for the Japanese APK.</span>
+          <span class="what" id="master-help">Use <code>20240404193219.bin.e</code> for Global or <code>20240405123139.bin.e</code> for Japanese.</span>
           <span class="chip" id="master-name">NOT CHOSEN</span>
-          <label class="pick">CHOOSE<input type="file" id="master" aria-label="Master data file"></label>
+          <label class="pick">CHOOSE<input type="file" id="master" aria-label="Master data file" aria-describedby="master-help file-status"></label>
         </div>
+        <small class="field-error" id="file-status" aria-live="polite"></small>
       </div>
     </section>
 
@@ -261,6 +282,6 @@
   <span>Source: <a href="https://github.com/veritr1x/bunker">github.com/veritr1x/bunker</a>.</span>
 </footer>
 <script src="app_identity.js"></script>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

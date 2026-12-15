@@ -202,6 +202,17 @@ jobs:
             ((.draft or .prerelease) | not) and any(.assets[];
               .state == "uploaded" and .name == $pin[0].asset and .size == $pin[0].size and
               .digest == ("sha256:" + $pin[0].sha256))' "$RUNNER_TEMP/reincomp-release.json" >/dev/null
+          if jq -e '.jp' "$windows" >/dev/null; then
+            jp="$RUNNER_TEMP/desktop-jp.json"
+            curl --fail --silent --show-error --retry 3 "https://veritr1x.github.io/reincomp/desktop-jp.json?$tag" -o "$jp"
+            jq -e --slurpfile pin "$windows" '. == $pin[0].jp' "$jp" >/dev/null
+            jq -e --slurpfile pin "$jp" '
+              $pin[0].linuxRelease as $linux | any(.assets[];
+                .state == "uploaded" and .name == $linux.asset and .size == $linux.size and
+                .digest == ("sha256:" + $linux.sha256))' "$RUNNER_TEMP/reincomp-release.json" >/dev/null
+            curl --fail --silent --show-error --retry 3 "https://veritr1x.github.io/reincomp/windows-jp/runtime/runtime.json?$tag" -o "$RUNNER_TEMP/jp-runtime.json"
+            echo "$(jq -er .windowsRuntime "$jp")  $RUNNER_TEMP/jp-runtime.json" | sha256sum --check
+          fi
           cp .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,linux-worker.js,linux-play.sh} web/
           echo "revision=$(jq -er .runtimeRevision "$windows")" >> "$GITHUB_OUTPUT"
       - name: Fetch the approved translated runtime
@@ -234,6 +245,8 @@ jobs:
           unzip -qo bundles/windows-kit.zip -d .build/windows-kit
           notices=()
           if [ -f notices.lock.json ]; then python3 scripts/notices.py; notices=(--notices inputs/bunker-notices.zip); fi
+          jp=()
+          if jq -e '.jp' "$lock" >/dev/null; then jp=(--jp-companion "$RUNNER_TEMP/desktop-jp.json"); fi
           python3 web/build_site.py \
             --companion-apk bundles/android/app-debug.apk \
             --framework bundles/ios/LunarTear.framework \
@@ -241,10 +254,11 @@ jobs:
             --windows-runtime .build/windows-runtime \
             --windows-kit .build/windows-kit \
             --linux-release .publisher/web/linux-release.json \
-            --output site "${notices[@]}"
+            --output site "${notices[@]}" "${jp[@]}"
           jq -e --arg v "$version" --slurpfile win "$lock" --slurpfile lin .publisher/web/linux-release.json '
             .version == $v and .windows and .windowsRuntime == $win[0].runtimeManifestSHA256 and
-            .reincompVersion == $lin[0].reincompVersion and .linuxRelease == $lin[0]' site/version.json >/dev/null
+            .reincompVersion == $lin[0].reincompVersion and .linuxRelease == $lin[0] and
+            .jp == $win[0].jp' site/version.json >/dev/null
           for bundle in android ios-framework ios-python; do
             unzip -tq "site/bundles/$bundle.zip"
           done

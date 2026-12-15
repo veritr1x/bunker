@@ -23,6 +23,20 @@ def added_paths(source):
 
 
 class SiteFilesTest(unittest.TestCase):
+    def test_published_companion_cannot_substitute_a_different_release(self):
+        linux = dict(reincompVersion="1.2.3", bunkerVersion="2.0.6", size=123, sha256="b" * 64,
+                     asset="reincomp-linux-jp-x86_64-1.2.3.tar.gz")
+        metadata = dict(version="2.0.6", reincompVersion="1.2.3", windows=True,
+                        windowsRuntime="a" * 64, linuxRelease={"reincompVersion": "1.2.3"})
+        info = dict(windows=True, windowsRuntime="c" * 64, separateSite=True,
+                    reincompVersion="1.2.3", linuxRelease=linux)
+        self.assertEqual(build_site.published_jp({**info, "url": "invalid"}, metadata), info)
+        for change in ({"windowsRuntime": "a" * 64}, {"windows": False}, {"separateSite": False},
+                       {"reincompVersion": "0.0.1"}, {"linuxRelease": {**linux, "bunkerVersion": "2.0.4"}},
+                       {"linuxRelease": {**linux, "asset": "reincomp-linux-x86_64-1.2.3.tar.gz"}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                build_site.published_jp({**info, **change}, metadata)
+
     def test_linux_release_matches_the_browser_kit(self):
         pin = {"reincompVersion": "0.3.1", "bunkerVersion": "1.12.23",
                "asset": "reincomp-linux-x86_64-0.3.1.tar.gz", "size": 123, "sha256": "a" * 64}
@@ -46,7 +60,8 @@ class SiteFilesTest(unittest.TestCase):
             for name in build_site.WINDOWS_FILES:
                 path = kit / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                data = name.encode()
+                data = {"game-plan.json": json.dumps({"apkSHA256": build_site.DESKTOP_APKS["global"]}).encode(),
+                        "link/runtime-link.json": b"{}"}.get(name, name.encode())
                 path.write_bytes(data)
                 files[name] = hashlib.sha256(data).hexdigest()
             manifest = kit / "kit.json"
@@ -69,6 +84,63 @@ class SiteFilesTest(unittest.TestCase):
             (kit / "coff.wasm").write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "does not match"):
                 build_site.windows_bundle(kit, target, "1.2.3")
+
+    def test_japanese_release_keeps_its_own_kit_and_linux_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kit, out = Path(tmp) / "jp", Path(tmp) / "site"
+            files = {}
+            for name in build_site.WINDOWS_FILES:
+                path = kit / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(name.encode())
+                files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+            def write_kit(guest, master="jp"):
+                filename, digest = build_site.DESKTOP_MASTERS[master]
+                for name, data in (("game-plan.json", {"region": "jp", "apkSHA256": build_site.DESKTOP_APKS[guest],
+                                                       "masterName": filename, "masterSHA256": digest}),
+                                   ("link/runtime-link.json", {"region": "jp"})):
+                    (kit / name).write_text(json.dumps(data))
+                    files[name] = hashlib.sha256((kit / name).read_bytes()).hexdigest()
+                (kit / "kit.json").write_text(json.dumps({"format": 1, "region": "jp", "files": files,
+                                                         "bunkerVersion": "2.0.5", "reincompVersion": "1.0.4"}))
+            write_kit("global")
+            with self.assertRaisesRegex(ValueError, "Game plan"):
+                build_site.desktop_release(out, "2.0.5", kit, region="jp")
+            write_kit("jp", "global")
+            with self.assertRaisesRegex(ValueError, "Wrong master"):
+                build_site.desktop_release(out, "2.0.5", kit, region="jp")
+            write_kit("jp")
+            with self.assertRaisesRegex(ValueError, "global desktop kit"):
+                build_site.desktop_release(out, "2.0.5", kit)
+            linux = Path(tmp) / "linux-jp-release.json"
+            pin = {"reincompVersion": "1.0.4", "bunkerVersion": "2.0.5", "size": 123, "sha256": "a"*64,
+                   "asset": "reincomp-linux-jp-x86_64-1.0.4.tar.gz"}
+            linux.write_text(json.dumps(pin))
+            result = build_site.desktop_release(out, "2.0.5", kit, linux=linux, region="jp")
+            self.assertEqual(result, {"windows": True, "reincompVersion": "1.0.4", "linuxRelease": pin})
+            self.assertEqual((out / "windows-jp/kit.json").read_bytes(), (kit / "kit.json").read_bytes())
+            self.assertFalse((out / "windows").exists())
+            pin["asset"] = "reincomp-linux-x86_64-1.0.4.tar.gz"
+            linux.write_text(json.dumps(pin))
+            with self.assertRaisesRegex(ValueError, "must match"):
+                build_site.desktop_release(out, "2.0.5", kit, linux=linux, region="jp")
+            for name in ("runtime/fake", "kit.json", "game.db", "original.pak"):
+                with self.subTest(name=name):
+                    files[name] = "a" * 64
+                    write_kit("jp")
+                    with self.assertRaisesRegex(ValueError, "Unexpected file"):
+                        build_site.desktop_release(out, "2.0.5", kit, region="jp")
+                    del files[name]
+
+    def test_check_output_scans_both_site_layouts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("bunker", "reincomp"):
+                root = Path(tmp) / name
+                root.mkdir()
+                with zipfile.ZipFile(root / "pack.zip", "w") as entry:
+                    entry.writestr("release/20240405123139.bin.e", b"private")
+                with self.assertRaisesRegex(SystemExit, "master data"):
+                    build_site.check_output(root)
 
     def test_prepared_runtime_requires_matching_kit_and_intact_parts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -325,7 +397,7 @@ class AppIdentityTest(unittest.TestCase):
     def test_app_identity_js_is_published(self):
         self.assertIn('"app_identity.js"', (HERE / "build_site.py").read_text())
         page = (HERE / "index.html").read_text()
-        self.assertLess(page.index('<script src="app_identity.js"></script>'), page.index('<script src="app.js"></script>'))
+        self.assertLess(page.index('<script src="app_identity.js"></script>'), page.index('<script type="module" src="app.js"></script>'))
 
     def test_linux_play_script_starts_the_launcher(self):
         script = (HERE / "linux-play.sh").read_text()
@@ -335,13 +407,16 @@ class AppIdentityTest(unittest.TestCase):
         self.assertTrue(script.startswith("#!/usr/bin/env bash\n"))
         self.assertTrue(script.rstrip().endswith('exec "$runtime/launcher" "$@"'))
         self.assertNotIn("web_launch.py", script)
-        if shutil.which("bash"):
-            subprocess.run(["bash", "-n", HERE / "linux-play.sh"], check=True)
+        if bash := shutil.which("bash"):
+            subprocess.run([bash, "-n"], input=script.encode(), check=True)
 
     def test_linux_download_keeps_the_original_master(self):
         worker = (HERE / "linux-worker.js").read_text()
         self.assertIn('["original-master.bin.e", data.master, 0o644]', worker)
-        self.assertIn('["20240404193219.bin.e", master, 0o644]', worker)
+        self.assertIn('[masterName, master, 0o644]', worker)
+        profiles = (HERE / "desktop-inputs.js").read_text()
+        for name in ("20240404193219.bin.e", "20240405123139.bin.e"):
+            self.assertIn(f'masterName: "{name}"', profiles)
 
 
 if __name__ == "__main__":

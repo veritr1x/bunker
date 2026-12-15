@@ -8,12 +8,14 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
     echo 'This build requires x86-64 Linux.' >&2
     exit 1
 fi
-mkdir -p .reincomp
-exec 9>.reincomp/play.lock
+state=.reincomp
+if [[ "$asset" == reincomp-linux-jp-x86_64-* ]]; then state=.reincomp-jp; fi
+mkdir -p "$state"
+exec 9>"$state/play.lock"
 flock -n 9 || { echo 'This installation is already running.' >&2; exit 1; }
-runtime="$PWD/.reincomp/$digest"
+runtime="$PWD/$state/$digest"
 if [[ ! -d "$runtime" ]]; then
-    temp=$(mktemp -d "$PWD/.reincomp/install.XXXXXXXX")
+    temp=$(mktemp -d "$PWD/$state/install.XXXXXXXX")
     trap 'rm -rf -- "$temp"' EXIT
     if [[ -f "$asset" ]]; then
         archive="$PWD/$asset"

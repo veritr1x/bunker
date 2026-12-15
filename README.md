@@ -385,6 +385,13 @@ the same data.
 
 ## Play on Windows
 
+For the native x86-64 player, choose **Windows** in the web builder. Use
+the original Global 3.7.1 ARM64 APK with `20240404193219.bin.e` or, on a
+JP-enabled build, the Japanese APK with `20240405123139.bin.e`. The builder
+checks both files and selects the runtime. Keep the EXE and PAK together
+in a writable folder, start the EXE and select your Android resource dump.
+Japanese and Global players keep separate saves.
+
 Experimental. Each release includes `Bunker.exe`, which runs the Android build in Google's
 Android Emulator. The first time, it downloads the emulator and an Android 16 image from Google
 (about 2.3 GB, after you accept Google's license). Then it creates a phone next to itself,
@@ -395,7 +402,7 @@ with Windows Hypervisor Platform turned on. See [Windows](docs/WINDOWS.md).
 ## Play on Linux
 
 For the native x86-64 player, choose **Linux** in the web builder once its
-matching runtime is published. Supply the Global ARM64 APK and master data,
+matching runtime is published. Supply one of the same APK and master pairs as on Windows,
 extract the TAR, place the resource dump beside `Play.sh`, then run
 `./Play.sh`. The first launch fetches the verified reincomp runtime.
 
@@ -573,6 +580,9 @@ git submodule update --init --recursive
 Then build again with the same command. On Android, every build is signed with the same public
 Bunker key, so it installs over the last. On iOS, sign with the same bundle ID. Either way, export a save backup from
 **⋮** first. **⋮ → Import save backup** restores it, also on another device.
+Importing a save keeps the receiving device's content calendar and custom
+selection. On a new installation, choose the schedule under **Pod Programs →
+Content**. A save backup by itself does not set the calendar.
 
 ### Troubleshooting
 

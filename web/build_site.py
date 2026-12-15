@@ -71,19 +71,47 @@ WINDOWS_FILES = {
 }
 
 
-def linux_release(path, metadata):
-    pin = json.loads(path.read_bytes())
+DESKTOP_APKS = {
+    "global": "9ded0797ee607b6892b531ba3a02f4c4510774f5fe098ccada78ccff881c9209",
+    "jp": "25b6326c610290dd1f581fc3b41e60efb1126172aae45804d5345caa0b653609",
+}
+DESKTOP_MASTERS = {
+    "global": ("20240404193219.bin.e", "60555788242de9a0580b0d86f6d109d67bd9cabd16d7bcda9b9a99745f270778"),
+    "jp": ("20240405123139.bin.e", "13730fb40bafaeace7a4eedb3dc9029200bac3ccdc334035bb6d2aebc2209b69"),
+}
+
+
+def linux_release(path, metadata, region="global"):
+    return check_linux_release(json.loads(path.read_bytes()), metadata, region)
+
+
+def check_linux_release(pin, metadata, region):
     version = pin.get("reincompVersion")
+    suffix = "-jp" if region == "jp" else ""
     if (not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version)
             or version != metadata.get("reincompVersion") or pin.get("bunkerVersion") != metadata["version"]
-            or pin.get("asset") != f"reincomp-linux-x86_64-{version}.tar.gz"
+            or pin.get("asset") != f"reincomp-linux{suffix}-x86_64-{version}.tar.gz"
             or not isinstance(pin.get("sha256"), str) or not re.fullmatch("[a-f0-9]{64}", pin["sha256"])
             or type(pin.get("size")) is not int or pin["size"] <= 0):
         raise ValueError("The Linux release must match the desktop browser kit and Bunker version")
     return pin
 
 
-def windows_bundle(source, target, bunker_version):
+def published_jp(info, metadata):
+    """Advertise the verified sibling site without copying a second kit."""
+    if (not isinstance(info, dict) or info.get("separateSite") is not True or info.get("windows") is not True
+            or not metadata.get("windows") or not metadata.get("linuxRelease")
+            or info.get("reincompVersion") != metadata.get("reincompVersion")
+            or not isinstance(info.get("windowsRuntime"), str)
+            or not re.fullmatch("[a-f0-9]{64}", info["windowsRuntime"])
+            or info["windowsRuntime"] == metadata.get("windowsRuntime")
+            or not isinstance(info.get("linuxRelease"), dict)):
+        raise ValueError("The published Japanese desktop site must match this release")
+    check_linux_release(info["linuxRelease"], metadata, "jp")
+    return {k: info[k] for k in ("separateSite", "windows", "reincompVersion", "windowsRuntime", "linuxRelease")}
+
+
+def windows_bundle(source, target, bunker_version, region="global"):
     source = source.resolve(strict=True)
     manifest = json.loads((source / "kit.json").read_text(encoding="utf-8"))
     files = manifest.get("files")
@@ -91,13 +119,17 @@ def windows_bundle(source, target, bunker_version):
         raise ValueError("Incomplete Windows browser compiler manifest")
     if manifest.get("bunkerVersion") != bunker_version:
         raise ValueError(f"Expected a Windows compiler kit for Bunker {bunker_version}")
+    if region not in DESKTOP_APKS or manifest.get("region", "global") != region:
+        raise ValueError(f"Expected a {region} desktop kit")
     reincomp = manifest.get("reincompVersion")
     if reincomp is not None and (not isinstance(reincomp, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", reincomp)):
         raise ValueError("Invalid reincomp release version")
     for name, expected in files.items():
         path = Path(name)
         if (not name or "\\" in name or ":" in name or path.is_absolute() or ".." in path.parts
-                or path.as_posix() != name or is_master(name) or path.suffix.lower() in {".apk", ".ipa", ".so", ".bin", ".e"}):
+                or name.lower() == "kit.json" or name.lower().startswith("runtime/")
+                or path.as_posix() != name or is_master(name)
+                or path.suffix.lower() in {".apk", ".ipa", ".so", ".bin", ".e", ".db", ".exe", ".pak"}):
             raise ValueError(f"Unexpected file in public Windows compiler kit: {name}")
         member = (source / path).resolve(strict=True)
         if not member.is_relative_to(source) or member.stat().st_size > PAGES_LIMIT:
@@ -108,7 +140,30 @@ def windows_bundle(source, target, bunker_version):
         dest = target / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(member, dest)
+    plan = json.loads((target / "game-plan.json").read_bytes())
+    recipe = json.loads((target / "link/runtime-link.json").read_bytes())
+    if (plan.get("region", "global") != region or plan.get("apkSHA256") != DESKTOP_APKS[region]
+            or recipe.get("region", "global") != region):
+        raise ValueError(f"Game plan or linker does not match the {region} desktop kit")
+    # Global kits predating region support did not carry a master fingerprint.
+    if region == "jp" or "masterName" in plan or "masterSHA256" in plan:
+        if (plan.get("masterName"), plan.get("masterSHA256")) != DESKTOP_MASTERS[region]:
+            raise ValueError(f"Wrong master data in the {region} desktop kit")
+    shutil.copyfile(source / "kit.json", target / "kit.json")
     return reincomp
+
+
+def desktop_release(out, version, kit, runtime=None, linux=None, region="global"):
+    target = out / ("windows-jp" if region == "jp" else "windows")
+    release = {"windows": True}
+    reincomp = windows_bundle(kit, target, version, region)
+    if reincomp:
+        release["reincompVersion"] = reincomp
+    if runtime:
+        release["windowsRuntime"] = prepared_windows_runtime(runtime, kit, target)
+    if linux:
+        release["linuxRelease"] = linux_release(linux, {**release, "version": version}, region)
+    return release
 
 
 def prepared_windows_runtime(source, kit, target):
@@ -187,6 +242,22 @@ def notice_bundle(source, folder, part_size=NOTICE_PART_SIZE):
     (folder / "notices.json").write_text(json.dumps({"parts": parts, "size": size, "sha256": digest.hexdigest()}))
 
 
+def check_output(out):
+    total = 0
+    for path in out.rglob("*"):
+        if not path.is_file():
+            continue
+        size = path.stat().st_size
+        if size > PAGES_LIMIT:
+            raise SystemExit(f"{path.name} is over GitHub Pages' 100 MB limit")
+        if path.suffix.lower() == ".zip":
+            with zipfile.ZipFile(path) as bundle:
+                if any(is_master(n) for n in bundle.namelist()):
+                    raise SystemExit(f"{path.name} contains master data")
+        total += size
+    return total
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--companion-apk", type=Path, required=True, help="android/app build output")
@@ -196,6 +267,11 @@ def main():
     p.add_argument("--windows-kit", type=Path, help="Public Windows browser compiler bundle from re[in]comp")
     p.add_argument("--windows-runtime", type=Path, help="Include a matching precompiled game runtime in the output site")
     p.add_argument("--linux-release", type=Path, help="Enable the Linux build using a verified native release pin")
+    p.add_argument("--windows-jp-kit", type=Path, help="Japanese 3.7.1 desktop kit from re[in]comp")
+    p.add_argument("--windows-jp-runtime", type=Path, help="Prepared Windows runtime for the Japanese kit")
+    p.add_argument("--linux-jp-release", type=Path, help="Native Japanese Linux release pin")
+    p.add_argument("--jp-output", type=Path, help="Stage JP separately for the same-origin /reincomp/ project site")
+    p.add_argument("--jp-companion", type=Path, help="Verified desktop-jp.json of the published /reincomp/ site")
     p.add_argument("--notices", type=Path, default=ROOT / "inputs/bunker-notices.zip", help="Pinned notice pack (scripts/notices.py)")
     args = p.parse_args()
     local_kit = ROOT / ".build/windows-kit"
@@ -203,11 +279,26 @@ def main():
         args.windows_kit = local_kit
     if not args.notices.is_file():
         p.error("The notice pack is missing. Run python scripts/notices.py before building the site.")
-    if args.windows_runtime and not args.windows_kit:
-        p.error("--windows-runtime requires a Windows compiler kit")
-    default_output = ROOT / (".build/private-site" if args.windows_runtime else ".build/site")
+    if (args.windows_runtime or args.linux_release) and not args.windows_kit:
+        p.error("--windows-runtime and --linux-release require --windows-kit")
+    if (args.windows_jp_runtime or args.linux_jp_release) and not args.windows_jp_kit:
+        p.error("--windows-jp-runtime and --linux-jp-release require --windows-jp-kit")
+    if args.jp_companion and args.windows_jp_kit:
+        p.error("Choose either a published JP site or a local JP kit")
+    prepared = args.windows_runtime or args.windows_jp_runtime
+    default_output = ROOT / (".build/private-site" if prepared else ".build/site")
     out = (args.output or default_output).resolve()
-    if args.windows_runtime and (args.windows_runtime.resolve().is_relative_to(out) or args.windows_kit.resolve().is_relative_to(out)):
+    jp_out = out
+    if args.jp_output:
+        jp_out = args.jp_output.resolve()
+        if not args.windows_jp_kit or jp_out.is_relative_to(out) or out.is_relative_to(jp_out):
+            p.error("--jp-output needs a JP kit and a separate destination for the /reincomp/ project")
+        if jp_out.exists() and any(jp_out.iterdir()):
+            p.error("Choose an empty --jp-output directory")
+    inputs = (args.windows_kit, args.windows_runtime, args.windows_jp_kit, args.windows_jp_runtime,
+              args.linux_release, args.linux_jp_release, args.jp_companion, args.companion_apk, args.framework, args.python, args.notices)
+    if any(src and (src.resolve().is_relative_to(dest) or dest.is_relative_to(src.resolve()))
+           for src in inputs for dest in {out, jp_out}):
         p.error("Choose a site output outside the source kit and runtime directories")
     shutil.rmtree(out, ignore_errors=True)
     (out / "bundles").mkdir(parents=True)
@@ -224,36 +315,31 @@ def main():
     with zipfile.ZipFile(args.companion_apk) as companion:
         version = companion.read("assets/lunar/bunker-version.txt").decode().strip()
     metadata = {"version": version, "windows": bool(args.windows_kit)}
-    if args.windows_kit:
-        try:
-            reincomp = windows_bundle(args.windows_kit, out / "windows", version)
-            if reincomp:
-                metadata["reincompVersion"] = reincomp
-        except (OSError, ValueError) as error:
-            p.error(str(error))
-    if args.windows_runtime:
-        try:
-            metadata["windowsRuntime"] = prepared_windows_runtime(args.windows_runtime, args.windows_kit, out / "windows")
-        except (KeyError, OSError, ValueError) as error:
-            p.error(str(error))
-    if args.linux_release:
-        try:
-            metadata["linuxRelease"] = linux_release(args.linux_release, metadata)
-        except (OSError, ValueError) as error:
-            p.error(str(error))
+    try:
+        if args.windows_kit:
+            metadata.update(desktop_release(out, version, args.windows_kit, args.windows_runtime, args.linux_release))
+        if args.jp_companion:
+            metadata["jp"] = published_jp(json.loads(args.jp_companion.read_bytes()), metadata)
+        if args.windows_jp_kit:
+            metadata["jp"] = desktop_release(jp_out, version, args.windows_jp_kit, args.windows_jp_runtime,
+                                             args.linux_jp_release, "jp")
+            if args.windows_kit and metadata.get("reincompVersion") != metadata["jp"].get("reincompVersion"):
+                raise ValueError("Global and Japanese kits must match the same re[in]comp release")
+            if args.jp_output:
+                metadata["jp"]["separateSite"] = True
+                notice_bundle(args.notices, jp_out / "bundles")
+    except (KeyError, OSError, ValueError) as error:
+        p.error(str(error))
     (out / "version.json").write_text(json.dumps(metadata))
     folder_bundle(args.framework, out / "bundles/ios-framework.zip", "LunarTear.framework/")
     folder_bundle(args.python, out / "bundles/ios-python.zip")
     notice_bundle(args.notices, out / "bundles")
-    for path in out.rglob("*"):
-        if path.is_file() and path.stat().st_size > PAGES_LIMIT:
-            raise SystemExit(f"{path.name} is over GitHub Pages' 100 MB limit")
-        if path.suffix == ".zip":
-            with zipfile.ZipFile(path) as bundle:
-                if any(is_master(n) for n in bundle.namelist()):
-                    raise SystemExit(f"{path.name} contains master data")
-    total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
-    print(f"Site ready: {out} ({total / 1048576:.0f} MB). Test with: python3 -m http.server -d {out}")
+    total = check_output(out)
+    if args.jp_output:
+        jp_size = check_output(jp_out)
+        print(f"Japanese desktop files ready: {jp_out} ({jp_size / 1048576:.0f} MB)")
+    base = out.parent if args.jp_output or args.jp_companion else out
+    print(f"Site ready: {out} ({total / 1048576:.0f} MB). Test with: python3 -m http.server -d {base}")
 
 
 if __name__ == "__main__":

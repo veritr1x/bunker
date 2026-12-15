@@ -1,51 +1,109 @@
 // Page logic: collect the files, run the build in a worker, offer the result.
+import {desktopProfiles, identifyInput, pairError} from "./desktop-inputs.js";
+
 const $ = (id) => document.getElementById(id);
 let worker;
 let url = null;
 let parts = [];  // A Windows build's two files: {name, blob, url, started}.
 let building = false;  // One build at a time, however fast the button is pressed.
-let windowsAvailable = false;
-let windowsRuntime;
-let linuxRelease;
-let bunkerVersion, reincompVersion;
+let site;
+const fileChecks = new WeakMap();
 
 // The Bunker version this site builds (version.json, written by build_site.py).
 fetch("version.json").then((r) => r.ok ? r.json() : null).then((v) => {
-  bunkerVersion = v?.version;
-  reincompVersion = v?.reincompVersion;
-  windowsAvailable = v?.windows === true;
-  windowsRuntime = v?.windowsRuntime;
-  linuxRelease = v?.linuxRelease;
-  $("linux-option").hidden = !linuxRelease;
+  site = v;
+  for (const target of ["windows", "linux"]) {
+    $(target + "-regions").textContent = availableRegions(target)
+      .map(region => region === "jp" ? "JP" : "Global").join(" / ");
+  }
+  $("linux-option").hidden = !availableRegions("linux").length;
   update();
 }).catch(() => {});
 
 const platform = () => document.querySelector("input[name=platform]:checked").value;
+
+// The two desktop releases are optional. A Global-only kit must not offer JP
+// inputs just because the mobile builder or the other desktop supports them.
+function availableRegions(target) {
+  if (target !== "windows" && target !== "linux") return ["global", "jp"];
+  return ["global", "jp"].filter(region => {
+    const release = region === "jp" ? site?.jp : site;
+    return target === "linux" ? !!release?.linuxRelease : release?.windows === true;
+  });
+}
+
+// File objects are immutable snapshots. Cache the checks for tab changes and
+// always render from the current selection when an older check finishes.
+function fileCheck(id) {
+  const file = $(id).files[0];
+  if (!file) return {};
+  if (!fileChecks.has(file)) {
+    const state = {checking: true};
+    fileChecks.set(file, state);
+    identifyInput(file, id === "game" ? "apk" : "master")
+      .then(region => { state.region = region; }, error => { state.error = error.message; })
+      .finally(() => { state.checking = false; update(); });
+  }
+  return fileChecks.get(file);
+}
+
+function desktopSelection() {
+  const game = fileCheck("game"), master = fileCheck("master");
+  const region = game.region || master.region;
+  const profile = desktopProfiles[region];
+  const regions = availableRegions(platform());
+  const release = (region || regions[0]) === "jp" ? site?.jp : site;
+  const unavailable = profile && site && !regions.includes(region)
+    ? `This builder does not include the ${profile.label} ${platform() === "linux" ? "Linux" : "Windows"} release.` : "";
+  const error = game.error || master.error || pairError(game.region, master.region) || unavailable;
+  const pending = game.checking || master.checking;
+  const ready = !!(game.region && master.region && !error && regions.includes(region));
+  return {game, master, profile, release, ready, error, pending};
+}
 
 function update() {
   const ios = platform() === "ios";
   const windows = platform() === "windows";
   const linux = platform() === "linux";
   const desktop = windows || linux;
+  const selection = desktop ? desktopSelection() : {};
+  const {profile, error, pending} = selection;
+  const {windows: windowsAvailable, windowsRuntime, linuxRelease, reincompVersion} = selection.release || {};
+  const bunkerVersion = site?.version;
   if (bunkerVersion) $("bunker-version").textContent = desktop && reincompVersion
     ? "BUILDS REINCOMP " + reincompVersion + " · BUNKER " + bunkerVersion : "BUILDS BUNKER " + bunkerVersion;
   $("ports").hidden = desktop;
   $("custom-name").hidden = desktop;
-  $("game-help").textContent = ios ? "Your decrypted 3.7.1 game IPA: Global (English/Korean) or Japanese (experimental)." : desktop ? "Original Global 3.7.1 ARM64 game APK." : "Original 3.7.1 ARM64 APK: Global (English/Korean) or Japanese (experimental).";
+  const regions = availableRegions(platform());
+  const editions = regions.map(region => region === "jp" ? "Japanese (experimental)" : "Global (English/Korean)");
+  const input = ios ? "Decrypted 3.7.1 game IPA" : "Original 3.7.1 ARM64 APK";
+  $("game-help").textContent = desktop && selection.game.region ? `${profile.label} 3.7.1 ARM64 APK verified.`
+    : editions.length ? `${input}. ${editions.join(" or ")}.` : input + ".";
   $("game").accept = ios ? ".ipa" : ".apk";
-  $("master-help").innerHTML = desktop ? "The original master data, <code>20240404193219.bin.e</code>."
-    : `The original master data: <code>20240404193219.bin.e</code> for the Global ${ios ? "IPA" : "APK"}, <code>20240405123139.bin.e</code> for the Japanese ${ios ? "IPA" : "APK"}.`;
+  $("master-help").innerHTML = desktop && selection.master.region && !error ? `${profile.label} master data verified.`
+    : desktop && profile ? `Choose <code>${profile.masterName}</code>.`
+    : regions.length ? "Use " + regions.map(region => {
+      const {masterName, label} = desktopProfiles[region];
+      return `<code>${masterName}</code> for ${label}`;
+    }).join(" or ") + "." : "Choose the matching original master data.";
   const identity = checkIdentity();
   $("build-help").textContent = linux
     ? `Builds a Linux TAR from your two files. The first start downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Choose your resource dump when you play.`
     : windows
     ? (windowsRuntime ? "Builds the Windows game in your browser. The first build downloads about 630 MB. Choose your game resources in the launcher." : windowsAvailable ? "The first Windows build can take hours. Keep this tab open. To resume, choose the same files in this browser. Choose your game resources in the launcher." : "The Windows compiler is not included in this build of the site.")
     : "Takes a few minutes and needs about 2 GB of free memory. A desktop browser works best.";
-  $("build").disabled = building || (windows && !windowsAvailable) || (linux && !linuxRelease) || !($("game").files[0] && $("master").files[0]) || !identity.ok;
+  const status = $("file-status");
+  const message = error || (pending ? "Checking your files on this device…" : "");
+  if (status.textContent !== message) status.textContent = message;
+  status.classList.toggle("warning", !error);
+  $("build").disabled = building || (desktop && !selection.ready) || !($("game").files[0] && $("master").files[0]) || !identity.ok;
   for (const id of ["game", "master"]) {
     const file = $(id).files[0], chip = $(id + "-name");
+    const invalid = !!selection[id]?.error || (id === "master" && !!pairError(selection.game?.region, selection.master?.region));
+    $(id).setAttribute("aria-invalid", String(invalid));
+    $(id).disabled = building;
     chip.textContent = file ? `${file.name} · ${Math.max(1, Math.round(file.size / 1048576))} MB` : "NOT CHOSEN";
-    chip.classList.toggle("ok", !!file);
+    chip.classList.toggle("ok", !!file && !invalid && (!desktop || !!selection[id].region));
   }
 }
 
@@ -76,25 +134,30 @@ document.querySelectorAll("input[name=platform]").forEach((r) => r.addEventListe
   $("result").style.display = "none";
   update();
 }));
-$("game").addEventListener("change", update);
-$("master").addEventListener("change", update);
+for (const id of ["game", "master"]) $(id).addEventListener("change", () => {
+  $("result").style.display = "none";
+  update();
+});
 for (const id of ["app-id", "app-name", "port-offset"]) $(id).addEventListener("input", update);
 
 $("build").addEventListener("click", () => {
   if (building) return;
   const game = $("game").files[0], master = $("master").files[0];
   if (!game || !master) { log("Choose the game file and the master data first."); return; }
-  const expected = platform() === "ios" ? ".ipa" : ".apk";
-  if (!game.name.toLowerCase().endsWith(expected)) { log(`Choose the game ${expected} file.`); return; }
-  if (game.name === master.name) { log("Choose two different files."); return; }
   const desktop = ["windows", "linux"].includes(platform());
+  const selection = desktop ? desktopSelection() : {};
+  if (desktop && !selection.ready) return;
+  const {windowsRuntime, linuxRelease} = selection.release || {};
+  const expected = platform() === "ios" ? ".ipa" : ".apk";
+  if (!desktop && !game.name.toLowerCase().endsWith(expected)) { log(`Choose the game ${expected} file.`); return; }
+  if (!desktop && game.name === master.name) { log("Choose two different files."); return; }
   const portOffset = desktop ? 0 : Number($("port-offset").value || 0);
   if (!Number.isInteger(portOffset) || portOffset < 0 || portOffset > 57455) { log("The port offset must be a whole number from 0 to 57455."); return; }
   const identity = checkIdentity();
   if (!identity.ok) { log("Correct the second-copy settings first."); return; }
   building = true;
   document.querySelectorAll("input[name=platform]").forEach(r => { r.disabled = true; });
-  $("build").disabled = true;
+  update();
   $("result").style.display = "none";
   $("log").textContent = "";
   if (url) URL.revokeObjectURL(url);
@@ -106,7 +169,8 @@ $("build").addEventListener("click", () => {
   });
   worker.onerror = (event) => endBuild("Build failed: " + event.message);
   worker.onmessage = handleMessage;
-  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, linuxRelease, appId: identity.appId, appName: identity.appName });
+  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, linuxRelease,
+    separateSite: selection.release?.separateSite === true, appId: identity.appId, appName: identity.appName });
 });
 
 function endBuild(message) {
