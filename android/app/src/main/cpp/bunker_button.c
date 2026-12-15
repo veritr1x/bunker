@@ -31,6 +31,9 @@
 #include "bunker_button_layout.h"
 #include "bunker_icon.h"
 #include "title_now.h"
+#ifdef __ANDROID__
+#include "summon_scroll.h"
+#endif
 #if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)  // Android, iOS
 #include "game_region.h"
 #endif
@@ -420,6 +423,93 @@ static int look_up(void) {
     return 0;
 }
 
+#ifdef __ANDROID__
+// The Summons page identifies its own banner list in Update. Correct just
+// that list in LateUpdate, after input dispatch. No scene searches.
+typedef struct { float x, y; } BannerPoint;
+static struct {
+    void (*page_update)(void *, Method *);
+    void (*list_update)(void *, Method *);
+    int (*frame)(Method *);
+    int (*touches)(Method *);
+    uint8_t (*mouse)(int, Method *);
+    float (*delta)(Method *);
+    BannerPoint (*position)(void *, Method *);
+    size_t list, content, dragging, finger, velocity, spacing, count;
+    uintptr_t list_id;
+    unsigned frame_id;
+    SummonDrag drag;
+} banners;
+
+static void summons_update(void *self, Method *method) {
+    banners.page_update(self, method);
+    uintptr_t list = (uintptr_t)FIELD(self, banners.list, void *);
+    unsigned frame = banners.frame(NULL);
+    // Leaving a page mid-gesture can skip LateUpdate altogether. A reopened
+    // page must not inherit that gesture, even if it reuses the same objects.
+    if (list != banners.list_id || frame != banners.frame_id + 1)
+        banners.drag = (SummonDrag){0};
+    banners.list_id = list;
+    banners.frame_id = frame;
+}
+
+static void banner_late_update(void *self, Method *method) {
+    if ((uintptr_t)self != banners.list_id || (unsigned)banners.frame(NULL) != banners.frame_id) {
+        banners.list_update(self, method);
+        return;
+    }
+    uint8_t *dragging = &FIELD(self, banners.dragging, uint8_t);
+    void *content = FIELD(self, banners.content, void *);
+    if (*dragging && summon_drag_ended(&banners.drag, banners.touches(NULL) || banners.mouse(0, NULL)))
+        *dragging = 0;
+    if (!*dragging || !content) {
+        banners.drag = (SummonDrag){0};
+        banners.list_update(self, method);
+        return;
+    }
+    float *speed = &FIELD(self, banners.velocity, BannerPoint).y;
+    float saved = *speed;
+    *speed = summon_drag_speed(&banners.drag, FIELD(self, banners.finger, BannerPoint).y, saved,
+                               banners.delta(NULL), banners.position(content, NULL).y,
+                               FIELD(self, banners.spacing, float), FIELD(self, banners.count, int));
+    banners.list_update(self, method);
+    // Only limit this frame's motion. Preserve IsScrolling's protection
+    // against confirming a draw while a drag is in progress.
+    if (*dragging && isfinite(saved)) *speed = saved;
+}
+
+static int install_summon_scroll(void) {
+    void *page = find_class("Dark.View.UserInterface", "GachaTopScreenPresenter");
+    void *list = find_class("Dark.View.UserInterface.ScrollView", "DarkScrollRect");
+    void *input = find_class("UnityEngine", "Input");
+    void *time = find_class("UnityEngine", "Time");
+    Method *update = find_method(page, "Update", 0, NULL);
+    Method *late = find_method(list, "LateUpdate", 0, NULL);
+    Method *touches = find_method(input, "get_touchCount", 0, NULL);
+    Method *mouse = find_method(input, "GetMouseButton", 1, NULL);
+    Method *frame = find_method(time, "get_frameCount", 0, NULL);
+    Method *delta = find_method(time, "get_unscaledDeltaTime", 0, NULL);
+    Method *position = find_method(find_class("UnityEngine", "RectTransform"), "get_anchoredPosition", 0, NULL);
+    if (!update || !update->pointer || !late || !late->pointer || !touches || !touches->pointer ||
+        !mouse || !mouse->pointer || !frame || !frame->pointer || !delta || !delta->pointer || !position || !position->pointer ||
+        find_offset(page, "_gachaButtonScrollRect", &banners.list) ||
+        find_offset(list, "_content", &banners.content) || find_offset(list, "_isDragging", &banners.dragging) ||
+        find_offset(list, "_prevScrollPosition", &banners.finger) || find_offset(list, "_velocity", &banners.velocity) ||
+        find_offset(list, "_snapMargin", &banners.spacing) || find_offset(list, "_snapListCount", &banners.count))
+        return -1;
+    banners.page_update = update->pointer;
+    banners.list_update = late->pointer;
+    banners.frame = frame->pointer;
+    banners.touches = touches->pointer;
+    banners.mouse = mouse->pointer;
+    banners.delta = delta->pointer;
+    banners.position = position->pointer;
+    late->pointer = banner_late_update;
+    update->pointer = summons_update;
+    return 0;
+}
+#endif
+
 // IL2CPP starts on Unity's thread while this library is already loaded; its
 // classes are looked up only once it has finished (its assembly list has not
 // changed for 2 s): touching them earlier crashes the game. Until its core
@@ -443,6 +533,9 @@ static void *install(void *unused) {
     }
     il2cpp.thread_attach(il2cpp.domain_get());
     bunker_pad_install();
+#ifdef __ANDROID__
+    if (install_summon_scroll()) say("Summons: unsupported banner list, keeping the original scrolling");
+#endif
     if (look_up()) { say("Bunker button: unsupported game; no button"); return NULL; }
     start_original = (void (*)(void *, Method *))m_start->pointer;
     update_original = (void (*)(void *, Method *))m_update->pointer;
