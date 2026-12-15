@@ -2,15 +2,21 @@ package service
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"html"
 	"io"
-	"lunar-tear/server/internal/bunkertext"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
+	"lunar-tear/server/internal/bunkertext"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
@@ -710,6 +716,366 @@ func TestSummonTitleEscapesHTMLAndFallsBackOnEmptyPack(t *testing.T) {
 			t.Fatalf("unknown gacha with empty pack:\n%s", plain)
 		}
 	})
+}
+
+func extractHTMLTag(page, openTag, closeTag string) string {
+	start := strings.Index(page, openTag)
+	if start < 0 {
+		return ""
+	}
+	start += len(openTag)
+	end := strings.Index(page[start:], closeTag)
+	if end < 0 {
+		return ""
+	}
+	return page[start : start+end]
+}
+
+func htmlBody(t *testing.T, url, page string) string {
+	t.Helper()
+	idx := strings.Index(page, "<body>")
+	if idx < 0 {
+		t.Fatalf("%s missing <body>:\n%.600s", url, page)
+	}
+	return page[idx:]
+}
+
+func packSectionStrings(section map[string]json.RawMessage) map[string]string {
+	out := make(map[string]string, len(section))
+	for k, v := range section {
+		var s string
+		if json.Unmarshal(v, &s) == nil && s != "" {
+			out[k] = s
+		}
+	}
+	return out
+}
+
+// Optional end-to-end integration test against a built full language pack JSON
+// (e.g. from scripts/language_packs.py) and real master data. Follows the
+// BUNKER_TEST_MASTER convention: skips cleanly when BUNKER_TEST_PACK is unset.
+func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
+	packPath := os.Getenv("BUNKER_TEST_PACK")
+	if packPath == "" {
+		t.Skip("set BUNKER_TEST_PACK to a built language pack JSON")
+	}
+	holder, _ := harness(t)
+	bunkerHolder = holder
+	t.Cleanup(func() { bunkerHolder = nil })
+	SetWebUsers(nil)
+	t.Cleanup(func() { SetWebUsers(nil) })
+	SetNotices(nil)
+	t.Cleanup(func() { SetNotices(nil) })
+
+	rawBytes, err := os.ReadFile(packPath)
+	if err != nil {
+		t.Fatalf("read BUNKER_TEST_PACK %q: %v", packPath, err)
+	}
+	var raw struct {
+		Format   int                        `json:"format"`
+		Language string                     `json:"language"`
+		Name     string                     `json:"name"`
+		Version  string                     `json:"version"`
+		Bunker   map[string]json.RawMessage `json:"bunker"`
+		Game     map[string]json.RawMessage `json:"game"`
+		Master   map[string]json.RawMessage `json:"master"`
+	}
+	if err := json.Unmarshal(rawBytes, &raw); err != nil {
+		t.Fatalf("unmarshal BUNKER_TEST_PACK %q: %v", packPath, err)
+	}
+	if raw.Format != 1 || raw.Language == "" {
+		t.Fatalf("invalid language pack metadata: format=%d language=%q", raw.Format, raw.Language)
+	}
+	packBunker := packSectionStrings(raw.Bunker)
+	packGame := packSectionStrings(raw.Game)
+	packMaster := packSectionStrings(raw.Master)
+
+	bunkertext.SetActive(packPath)
+	t.Cleanup(func() { bunkertext.SetActive("") })
+
+	words := bunkertext.For("en")
+	if len(packBunker) > 0 && words.Language() != raw.Language {
+		t.Fatalf("bunkertext.For(en).Language() = %q, want %q", words.Language(), raw.Language)
+	}
+	wantHTMLLang := `<html lang="` + escText.Replace(words.Language()) + `">`
+
+	// 1. Verify every summon_rules.json catalog banner: translated titles come
+	// from the active pack, untranslated ones fall back to summon_rules.json,
+	// and no banner renders an empty <h1>.
+	type localizedBanner struct {
+		gachaID    int32
+		asset      string
+		ruleTitle  string
+		packTitle  string
+		hasCostSec bool
+	}
+	seenAssets := map[string]bool{}
+	seenRuleBanners := 0
+	localizedRuleBanners := 0
+	fallbackRuleBanners := 0
+	var isolatedBanners []localizedBanner
+
+	for _, e := range holder.Get().GachaEntries {
+		ruleTitle := masterdata.SummonTitle(e.BannerAssetName)
+		if ruleTitle == "" || seenAssets[e.BannerAssetName] {
+			continue
+		}
+		seenAssets[e.BannerAssetName] = true
+		seenRuleBanners++
+
+		page := boxPage(t, fmt.Sprintf("/web/en/gacha-details?gachaId=%d", e.GachaId))
+		if !strings.Contains(page, wantHTMLLang) {
+			t.Errorf("gachaId=%d (%s): missing %s", e.GachaId, e.BannerAssetName, wantHTMLLang)
+		}
+		gotH1 := extractHTMLTag(page, "<h1>", "</h1>")
+		if strings.TrimSpace(gotH1) == "" {
+			t.Errorf("gachaId=%d (%s): empty <h1>", e.GachaId, e.BannerAssetName)
+			continue
+		}
+		if packTitle := packGame["gacha.title."+e.BannerAssetName]; packTitle != "" {
+			wantH1 := html.EscapeString(packTitle)
+			if gotH1 != wantH1 {
+				t.Errorf("gachaId=%d (%s): <h1>=%q, want pack %q", e.GachaId, e.BannerAssetName, gotH1, wantH1)
+			}
+			localizedRuleBanners++
+			if packTitle != ruleTitle {
+				isolatedBanners = append(isolatedBanners, localizedBanner{
+					gachaID:    e.GachaId,
+					asset:      e.BannerAssetName,
+					ruleTitle:  ruleTitle,
+					packTitle:  packTitle,
+					hasCostSec: len(e.PricePhases) > 0,
+				})
+			}
+		} else {
+			wantH1 := html.EscapeString(ruleTitle)
+			if gotH1 != wantH1 {
+				t.Errorf("gachaId=%d (%s): <h1>=%q, want summon_rules fallback %q", e.GachaId, e.BannerAssetName, gotH1, wantH1)
+			}
+			fallbackRuleBanners++
+		}
+	}
+	if seenRuleBanners == 0 {
+		t.Fatal("no summon_rules.json banners found in master data catalog")
+	}
+	if localizedRuleBanners == 0 {
+		t.Errorf("external pack %q localized 0 of %d summon_rules.json banner titles", packPath, seenRuleBanners)
+	}
+	t.Logf("External pack metadata: language=%s version=%s game=%d master=%d bunker=%d",
+		raw.Language, raw.Version, len(packGame), len(packMaster), len(packBunker))
+	t.Logf("Summon rules banners verified in catalog: total=%d, pack-localized=%d, summon_rules-fallback=%d",
+		seenRuleBanners, localizedRuleBanners, fallbackRuleBanners)
+
+	// 2. Verify all prize boxes end-to-end: every prize entry renders with the
+	// external pack's localized name (or clean fallback when a key is omitted),
+	// with no blank names, no fallback anomalies, and no raw placeholder leaks.
+	var prizeBoxIDs []int32
+	seenBox := map[int32]bool{}
+	for _, e := range holder.Get().GachaEntries {
+		if _, ok := masterdata.PrizeBoxFor(e.GachaId); ok && !seenBox[e.GachaId] {
+			seenBox[e.GachaId] = true
+			prizeBoxIDs = append(prizeBoxIDs, e.GachaId)
+		}
+	}
+	sort.Slice(prizeBoxIDs, func(i, j int) bool { return prizeBoxIDs[i] < prizeBoxIDs[j] })
+	if len(prizeBoxIDs) == 0 {
+		t.Fatal("no prize box summons found in master data catalog")
+	}
+
+	gt := openGameText()
+	t.Cleanup(gt.close)
+
+	wantPrizesHeading := "<h2>" + escText.Replace(words.T("ingame.summons.prizes", nil)) + "</h2>"
+	rawPlaceholders := []string{"{id}", "{n}", "{left}", "{rate}", "{start}", "{end}"}
+	consumableKeys := consumableTextKeys()
+
+	totalEntries := 0
+	localizedEntries := 0
+	fallbackEntries := 0
+	uniqueLocalized := map[string]string{}
+
+	for _, gachaID := range prizeBoxIDs {
+		prizes, ok := masterdata.PrizeBoxFor(gachaID)
+		if !ok || len(prizes) == 0 {
+			t.Fatalf("PrizeBoxFor(%d) returned empty/missing", gachaID)
+		}
+		url := fmt.Sprintf("/web/en/gacha-details?gachaId=%d", gachaID)
+		page := boxPage(t, url)
+		if !strings.Contains(page, wantHTMLLang) || !strings.Contains(page, wantPrizesHeading) {
+			t.Fatalf("prize box %d missing %s or %s", gachaID, wantHTMLLang, wantPrizesHeading)
+		}
+		if strings.TrimSpace(extractHTMLTag(page, "<h1>", "</h1>")) == "" {
+			t.Errorf("prize box %d rendered an empty <h1>", gachaID)
+		}
+		body := htmlBody(t, url, page)
+		if strings.Contains(body, "<td> ×") {
+			t.Errorf("prize box %d rendered a blank prize name", gachaID)
+		}
+		for _, ph := range rawPlaceholders {
+			if strings.Contains(body, ph) {
+				t.Errorf("prize box %d leaked raw template placeholder %q", gachaID, ph)
+			}
+		}
+
+		for _, p := range prizes {
+			totalEntries++
+			idStr := strconv.Itoa(int(p.Id))
+			localPlaceholder := words.T("ingame.panels.item", map[string]string{"id": idStr})
+			enPlaceholder := "Item " + idStr
+
+			var wantFromPack string
+			switch model.PossessionType(p.Type) {
+			case model.PossessionTypeFreeGem, model.PossessionTypePaidGem:
+				if v := packGame["gem.name"]; v != "" {
+					wantFromPack = v
+				} else if v := packBunker["ingame.panels.gems"]; v != "" {
+					wantFromPack = v
+				}
+			case model.PossessionTypeMaterial:
+				wantFromPack = packGame["material.name."+idStr]
+			case model.PossessionTypeConsumableItem:
+				key := consumableKeys[p.Id]
+				if key == "" {
+					t.Errorf("prize box %d consumable id=%d has no m_consumable_item text key", gachaID, p.Id)
+				} else {
+					wantFromPack = packGame[key]
+				}
+			}
+
+			resolved := prizeName(gt, p)
+			if strings.TrimSpace(resolved) == "" {
+				t.Errorf("prize box %d item (type=%d id=%d name=%q) resolved to blank", gachaID, p.Type, p.Id, p.Name)
+				continue
+			}
+			if resolved == localPlaceholder || resolved == enPlaceholder {
+				t.Errorf("prize box %d item (type=%d id=%d name=%q) leaked item placeholder %q", gachaID, p.Type, p.Id, p.Name, resolved)
+				continue
+			}
+			if strings.Contains(body, html.EscapeString(localPlaceholder)) || strings.Contains(body, enPlaceholder) {
+				t.Errorf("prize box %d HTML leaked item placeholder %q", gachaID, localPlaceholder)
+			}
+
+			if wantFromPack != "" {
+				if resolved != wantFromPack {
+					t.Errorf("prize box %d item (type=%d id=%d name=%q): got %q, want pack %q", gachaID, p.Type, p.Id, p.Name, resolved, wantFromPack)
+				}
+				localizedEntries++
+				uniqueLocalized[fmt.Sprintf("%d:%d:%s", p.Type, p.Id, p.Name)] = resolved
+			} else {
+				if resolved != p.Name {
+					t.Errorf("prize box %d untranslated item (type=%d id=%d): got %q, want fallback %q", gachaID, p.Type, p.Id, resolved, p.Name)
+				}
+				fallbackEntries++
+			}
+
+			wantCell := fmt.Sprintf("<td>%s ×%s</td>", html.EscapeString(resolved), html.EscapeString(words.Number(int64(p.Qty))))
+			if !strings.Contains(body, wantCell) {
+				t.Errorf("prize box %d HTML missing cell %q", gachaID, wantCell)
+			}
+		}
+	}
+	if localizedEntries == 0 {
+		t.Errorf("external pack %q localized 0 of %d prize box entries", packPath, totalEntries)
+	}
+	t.Logf("Prize boxes verified end-to-end: boxes=%d, entries=%d, pack-localized=%d, fallback=%d, unique_localized=%d",
+		len(prizeBoxIDs), totalEntries, localizedEntries, fallbackEntries, len(uniqueLocalized))
+
+	// 3. Verify /web/ja and /web/ko isolation while the full external pack is active:
+	// neither localized banner titles, localized prize names, nor pack bunker labels
+	// may leak onto Japanese or Korean client pages.
+	sort.Slice(isolatedBanners, func(i, j int) bool {
+		return isolatedBanners[i].gachaID < isolatedBanners[j].gachaID
+	})
+
+	plainWords := bunkertext.For("ja")
+	plainCostHeading := "<h2>" + escText.Replace(plainWords.T("ingame.summons.cost", nil)) + "</h2>"
+	packCostHeading := "<h2>" + escText.Replace(words.T("ingame.summons.cost", nil)) + "</h2>"
+	plainPrizesHeading := "<h2>" + escText.Replace(plainWords.T("ingame.summons.prizes", nil)) + "</h2>"
+	plainUnlimited := ">" + escText.Replace(plainWords.T("ingame.summons.unlimited", nil)) + "</td>"
+	packUnlimited := ">" + escText.Replace(words.T("ingame.summons.unlimited", nil)) + "</td>"
+
+	isolatedPages := 0
+	for _, lang := range []string{"ja", "ko"} {
+		for _, sample := range isolatedBanners {
+			url := fmt.Sprintf("/web/%s/gacha-details?gachaId=%d", lang, sample.gachaID)
+			page := boxPage(t, url)
+			isolatedPages++
+			if !strings.Contains(page, `<html lang="en">`) {
+				t.Errorf("%s missing <html lang=\"en\">", url)
+			}
+			if raw.Language != "en" && strings.Contains(page, wantHTMLLang) {
+				t.Errorf("%s leaked active pack language %s", url, wantHTMLLang)
+			}
+			gotH1 := extractHTMLTag(page, "<h1>", "</h1>")
+			wantH1 := html.EscapeString(sample.ruleTitle)
+			if gotH1 != wantH1 {
+				t.Errorf("%s <h1>=%q, want English %q", url, gotH1, wantH1)
+			}
+			body := htmlBody(t, url, page)
+			if !strings.Contains(sample.ruleTitle, sample.packTitle) && strings.Contains(body, html.EscapeString(sample.packTitle)) {
+				t.Errorf("%s leaked pack banner title %q", url, sample.packTitle)
+			}
+			if sample.hasCostSec {
+				if !strings.Contains(body, plainCostHeading) {
+					t.Errorf("%s missing %s", url, plainCostHeading)
+				}
+				if packCostHeading != plainCostHeading && strings.Contains(body, packCostHeading) {
+					t.Errorf("%s leaked pack heading %s", url, packCostHeading)
+				}
+			}
+		}
+
+		for _, gachaID := range prizeBoxIDs {
+			prizes, _ := masterdata.PrizeBoxFor(gachaID)
+			urls := []string{
+				fmt.Sprintf("/web/%s/gacha-details?gachaId=%d", lang, gachaID),
+				fmt.Sprintf("/web/%s/gacha/box?gachaId=%d&nowPlayingId=%d", lang, gachaID, gachaID),
+			}
+			for _, url := range urls {
+				page := boxPage(t, url)
+				isolatedPages++
+				if !strings.Contains(page, `<html lang="en">`) {
+					t.Errorf("%s missing <html lang=\"en\">", url)
+				}
+				if raw.Language != "en" && strings.Contains(page, wantHTMLLang) {
+					t.Errorf("%s leaked active pack language %s", url, wantHTMLLang)
+				}
+				body := htmlBody(t, url, page)
+				if !strings.Contains(body, plainPrizesHeading) {
+					t.Errorf("%s missing %s", url, plainPrizesHeading)
+				}
+				if wantPrizesHeading != plainPrizesHeading && strings.Contains(body, wantPrizesHeading) {
+					t.Errorf("%s leaked pack heading %s", url, wantPrizesHeading)
+				}
+				hasUnlimited := false
+				for _, p := range prizes {
+					if p.Stock <= 0 {
+						hasUnlimited = true
+					}
+					wantEnCell := fmt.Sprintf("<td>%s ×%s</td>", html.EscapeString(p.Name), html.EscapeString(plainWords.Number(int64(p.Qty))))
+					if !strings.Contains(body, wantEnCell) {
+						t.Errorf("%s missing English prize cell %q", url, wantEnCell)
+					}
+					if locName, ok := uniqueLocalized[fmt.Sprintf("%d:%d:%s", p.Type, p.Id, p.Name)]; ok && locName != p.Name {
+						badCellPrefix := fmt.Sprintf("<td>%s ×", html.EscapeString(locName))
+						if strings.Contains(body, badCellPrefix) {
+							t.Errorf("%s leaked localized prize cell %q", url, badCellPrefix)
+						}
+					}
+				}
+				if hasUnlimited {
+					if !strings.Contains(body, plainUnlimited) {
+						t.Errorf("%s missing %s", url, plainUnlimited)
+					}
+					if packUnlimited != plainUnlimited && strings.Contains(body, packUnlimited) {
+						t.Errorf("%s leaked pack unlimited label %s", url, packUnlimited)
+					}
+				}
+			}
+		}
+	}
+	t.Logf("Japanese/Korean isolation verified across %d pages (%d banners + %d prize boxes x 2 routes, x 2 locales) with full %s pack active",
+		isolatedPages, len(isolatedBanners), len(prizeBoxIDs), raw.Language)
 }
 
 // The box page's redirect keeps a language only when the path has one, and a
