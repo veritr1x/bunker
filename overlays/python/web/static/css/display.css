@@ -41,10 +41,17 @@
 .dp-image>.dp-note {position:absolute;top:12px;padding:5px 9px;background:#12120edc;border:1px solid #efe4bc88;color:#f5ebd4;font-size:var(--fs-label);pointer-events:none}
 .dp-image .dp-note:last-of-type {right:12px}
 .dp-image .dp-note:first-of-type {left:12px}
-.dp-divider {width:2px;height:100%;display:block;position:absolute;top:0;left:var(--dp-split);background:#f1ebce;box-shadow:0 0 4px #000a;pointer-events:none}
-.dp-divider::after {content:"‹ ›";position:absolute;top:50%;left:50%;display:grid;place-items:center;transform:translate(-50%,-50%);width:39px;height:39px;border:1px solid #e6dec0;color:#eee4c7;background:#201e1bd9;border-radius:50%;font:600 21px var(--sans);letter-spacing:.05em;white-space:pre;line-height:1;box-shadow:0 2px 9px #0006}
-:root[data-design] .dp-image input.dp-split {position:absolute;inset:0;opacity:0;height:100%;width:100%;min-width:0;max-width:none;margin:0;cursor:ew-resize;touch-action:pan-y}
+.dp-divider {position:absolute;inset:0;pointer-events:none}
+.dp-divider::before {content:"";position:absolute;top:0;left:var(--dp-split);transform:translateX(-50%);width:2px;height:100%;background:#f1ebce;box-shadow:0 0 4px #000a}
+/* Keep the handle visible at either end without moving the image boundary. */
+.dp-grip {position:absolute;top:50%;left:clamp(20px,var(--dp-split),100% - 20px);transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:40px;height:40px;border:1px solid #e6dec0;color:#eee4c7;background:#201e1b;border-radius:50%;box-shadow:0 2px 9px #0006}
+.dp-grip .v-icon {width:16px;height:16px;stroke-width:2.5}
+:root[data-design] .dp-image input.dp-split {position:absolute;inset:0;opacity:0;height:100%;width:100%;min-width:0;max-width:none;margin:0;padding:0;border:0;cursor:ew-resize;touch-action:pan-y;direction:ltr;-webkit-appearance:none;appearance:none}
+/* The split spans the full photo. A native thumb shortens the usable track at both ends. */
+.dp-split::-webkit-slider-thumb {-webkit-appearance:none;width:0;height:1px}
+.dp-split::-moz-range-thumb {width:0;height:1px;border:0}
 .dp-image:focus-within {outline:2px solid var(--brass);outline-offset:3px}
+.dp-image:has(.dp-split:focus:not(:focus-visible)) {outline:none}
 .dp-photo .v-archive {position:absolute;top:10px;right:10px}
 .dp-shadow-bars {margin-top:10px}
 .dp-shadow-bars .v-meter {margin:4px 0 8px}

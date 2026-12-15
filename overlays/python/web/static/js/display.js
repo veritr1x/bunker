@@ -218,9 +218,9 @@
     const samples=[["3024202",w.light],["3026202",w.shade],["3021303",w.warm]];
     const before=image("","dp-source",true),after=image("","dp-edited",true);
     const compareHandle=make("input","dp-split");
-    compareHandle.type="range";compareHandle.min="0";compareHandle.max="100";compareHandle.value="50";
+    compareHandle.type="range";compareHandle.min="0";compareHandle.max="100";compareHandle.step="any";compareHandle.value="50";
     compareHandle.setAttribute("aria-label",w.reveal);
-    const compareLine=make("i","dp-divider");
+    const compareLine=box("dp-divider",box("dp-grip",V.icon("prev"),V.icon("forward")));
     const screenPreview=box("dp-image",before,after,compareLine,compareHandle,note(w.beforePreview),note(w.afterPreview));
     const rail=box("dp-palette",...Array.from({length:12},(_,n)=>{
       const swatch=make("i");swatch.style.backgroundColor="hsl("+n*30+" 62% 65%)";return swatch;
