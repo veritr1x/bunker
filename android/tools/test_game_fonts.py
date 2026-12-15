@@ -123,6 +123,44 @@ class MergeFont(unittest.TestCase):
         merged = game_fonts.merge_font(cff_font({"A": 600, "Ϣ": 555}), self.sans)
         self.assertEqual(advance(merged, "Ϣ"), 555)
 
+    def test_default_replaces_punctuation_for_western_builds(self):
+        # Default global builds keep proportional Latin Noto punctuation so Western text
+        # (e.g. English "isn’t", Italian "l’") never gets 1000-em Japanese full-width quotes.
+        game = cff_font({"A": 600, "Ж": 1000, "—": 1000, "‘": 1000, "’": 1000, "“": 1000, "”": 1000, "…": 1000})
+        merged = game_fonts.merge_font(game, self.sans, self.han)
+        for ch in "—‘’“”…":
+            self.assertEqual(advance(merged, ch), advance(self.sans, ch), ch)
+        self.assertEqual(advance(merged, "Ж"), advance(self.sans, "Ж"))
+
+    def test_keep_cjk_punct_opt_in_preserves_fullwidth_punctuation(self):
+        # Opt-in --keep-cjk-punct preserves native full-width — ‘ ’ “ ” … in CJK fonts while still
+        # replacing Cyrillic/Greek/Latin Extended, stays idempotent, and is not overwritten by default.
+        game = cff_font({"A": 600, "Ж": 1000, "—": 1000, "‘": 1000, "’": 1000, "“": 1000, "”": 1000, "…": 1000})
+        merged = game_fonts.merge_font(game, self.sans, self.han, keep_cjk_punct=True)
+        for ch in "—‘’“”…":
+            self.assertEqual(advance(merged, ch), 1000, ch)
+        self.assertEqual(advance(merged, "Ж"), advance(self.sans, "Ж"))
+        self.assertTrue(has_mark(merged))
+        self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(merged)), game_fonts.MARK_CJK_PUNCT))
+        # Idempotent under --keep-cjk-punct and protected against accidental default re-patching.
+        self.assertEqual(game_fonts.merge_font(merged, self.sans, self.han, keep_cjk_punct=True), merged)
+        self.assertEqual(game_fonts.merge_font(merged, self.sans, self.han), merged)
+
+    def test_keep_cjk_punct_rejects_default_patched_font(self):
+        # Default patching already stripped native CJK punctuation; --keep-cjk-punct cannot restore it.
+        game = cff_font({"A": 600, "Ж": 1000, "’": 1000, "…": 1000})
+        default_patched = game_fonts.merge_font(game, self.sans, self.han)
+        with self.assertRaises(RuntimeError) as caught:
+            game_fonts.merge_font(default_patched, self.sans, self.han, keep_cjk_punct=True)
+        self.assertIn("original unpatched", str(caught.exception))
+
+    def test_cjk_punct_font_plans_keep_default_unchanged(self):
+        self.assertTrue(all(not g.keep_cjk_punct for g in game_fonts.GAME_FONTS))
+        by_name = {g.name: g for g in game_fonts.cjk_punct_fonts()}
+        self.assertTrue(by_name["FOT-RodinPro-DB"].keep_cjk_punct)
+        self.assertTrue(by_name["A-OTF-TalkingStd-Regular"].keep_cjk_punct)
+        self.assertFalse(by_name["MPFBCalifornianText-Roman"].keep_cjk_punct)
+
 
 def _align(data: bytearray, n: int):
     data += b"\0" * ((-len(data)) % n)
@@ -258,6 +296,21 @@ class UnityFiles(unittest.TestCase):
         self.assertIn("Fonts: added letters to FOT-RodinPro-DB", lines)
         once = self.src.read_bytes()
         game_fonts.patch_game_fonts([self.src], log=lambda m: None)
+        self.assertEqual(self.src.read_bytes(), once)
+
+    def test_patch_game_fonts_keep_cjk_punct_in_place(self):
+        fonts = [(i + 2, 128, font_object(
+            g.name, cff_font({"A": 600, "Ж": 1000, "“": 1000, "…": 1000}, name=f"F{i}")
+        )) for i, g in enumerate(game_fonts.GAME_FONTS)]
+        self.src.write_bytes(unity_file([(1, 114, self.other)] + fonts))
+        game_fonts.patch_game_fonts([self.src], log=lambda m: None, keep_cjk_punct=True)
+        found = game_fonts.read_fonts(self.src)
+        self.assertEqual(advance(found["FOT-RodinPro-DB"], "“"), 1000)
+        self.assertEqual(advance(found["A-OTF-TalkingStd-Regular"], "…"), 1000)
+        serif = game_fonts.noto("NotoSerif-400.ttf")
+        self.assertEqual(advance(found["MPFBCalifornianText-Roman"], "“"), advance(serif, "“"))
+        once = self.src.read_bytes()
+        game_fonts.patch_game_fonts([self.src], log=lambda m: None, keep_cjk_punct=True)
         self.assertEqual(self.src.read_bytes(), once)
 
 
