@@ -58,3 +58,6 @@ ios/devtools/LunarDevice.xcodeproj/
 # Design notes and plans stay out of the repo
 /docs/superpowers/
 /.bunker_catalogue.lock
+
+# Optional locally generated unified CJK font subsets (scripts/make_noto_subsets.py --cjk-unified); not committed
+fonts/noto-cjk-unified/
