@@ -419,7 +419,10 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		writeHTML(w, b.String())
 		return
 	}
-	title := masterdata.SummonTitle(entry.BannerAssetName)
+	title := t.local("gacha.title." + entry.BannerAssetName)
+	if title == "" {
+		title = masterdata.SummonTitle(entry.BannerAssetName)
+	}
 	if entry.JapaneseCampaign {
 		title, _, _ = masterdata.JapaneseTerms(*entry)
 	}
@@ -482,7 +485,7 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 
 	// Box summons draw only from their boxes: no premium pool rates.
 	if prizes, ok := masterdata.PrizeBoxFor(entry.GachaId); ok {
-		b.WriteString(prizeSectionHTML(r, words, entry.GachaId, prizes))
+		b.WriteString(prizeSectionHTML(r, t, entry.GachaId, prizes))
 		b.WriteString("</body></html>")
 		writeHTML(w, b.String())
 		return

@@ -25,7 +25,7 @@ func TestPrizeSectionShowsWhatIsLeft(t *testing.T) {
 	SetWebUsers(users)
 	defer SetWebUsers(nil)
 	r := httptest.NewRequest("GET", "/web/en/gacha-details?gachaId=200001&userId=1&sessionKey=x", nil)
-	page := prizeSectionHTML(r, bunkertext.For("en"), 200001, dreamPrizes())
+	page := prizeSectionHTML(r, &gameText{lang: "en", words: bunkertext.For("en")}, 200001, dreamPrizes())
 	for _, want := range []string{"<h2>Prizes</h2>", "Gems ×300,000", "1 of 1 left", "Gems ×100", "750 of 1,000 left", "Karma Stone ×10", "unlimited"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("missing %q in:\n%s", want, page)
@@ -36,10 +36,29 @@ func TestPrizeSectionShowsWhatIsLeft(t *testing.T) {
 func TestPrizeSectionWithoutThePlayer(t *testing.T) {
 	SetWebUsers(nil)
 	r := httptest.NewRequest("GET", "/web/en/gacha-details?gachaId=200001", nil)
-	page := prizeSectionHTML(r, bunkertext.For("en"), 200001, dreamPrizes())
+	page := prizeSectionHTML(r, &gameText{lang: "en", words: bunkertext.For("en")}, 200001, dreamPrizes())
 	// The stock as the notice gave it, without what's left.
 	if !strings.Contains(page, "Gems ×300,000") || !strings.Contains(page, "stock 1") || strings.Contains(page, "of 1 left") {
 		t.Fatalf("page without a player:\n%s", page)
+	}
+}
+
+func TestPrizeSectionUsesLocalizedPossessionNames(t *testing.T) {
+	SetWebUsers(nil)
+	activePack(t, map[string]any{
+		"format":   1,
+		"language": "zh-Hans",
+		"name":     "简体中文",
+		"bunker":   map[string]any{"ingame.panels.gems": "宝石"},
+		"game":     map[string]any{"material.name.315001": "业报石"},
+	})
+	prizes := append(dreamPrizes(), masterdata.Prize{Name: "Fallback Prize", Type: 5, Id: 999999, Qty: 1})
+	r := httptest.NewRequest("GET", "/web/en/gacha-details?gachaId=200001", nil)
+	page := prizeSectionHTML(r, &gameText{lang: "en", words: bunkertext.For("en")}, 200001, prizes)
+	for _, want := range []string{"宝石 ×", "业报石 ×10", "Fallback Prize ×1"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("missing %q in:\n%s", want, page)
+		}
 	}
 }
 

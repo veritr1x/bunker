@@ -451,6 +451,26 @@ func TestSummonTitlesFixed(t *testing.T) {
 	}
 }
 
+// When an active language pack translates gacha.title.<asset>, Summons Details
+// prefers that localized title over summon_rules.json's English title.
+func TestSummonTitlePrefersActivePackOverSummonRules(t *testing.T) {
+	holder, _ := harness(t)
+	bunkerHolder = holder
+	defer func() { bunkerHolder = nil }()
+	activePack(t, map[string]any{
+		"format":   1,
+		"language": "zh-Hans",
+		"name":     "简体中文",
+		"game":     map[string]any{"gacha.title.limited_416": "抽象统治者召唤"},
+	})
+	if page := boxPage(t, "/web/en/gacha-details?gachaId=416"); !strings.Contains(page, "<h1>抽象统治者召唤</h1>") {
+		t.Errorf("416 with active pack: %.400s", page[strings.Index(page, "<body>"):])
+	}
+	if page := boxPage(t, "/web/en/gacha-details?gachaId=428"); !strings.Contains(page, "<h1>Subjugation Conquest Summons</h1>") {
+		t.Errorf("428 fallback: %.400s", page[strings.Index(page, "<body>"):])
+	}
+}
+
 // The box page's redirect keeps a language only when the path has one, and a
 // notice title's "On Now" or "Updated" is dropped from a summon's title.
 func TestBoxRedirectLanguageAndNoticeTitleSuffixes(t *testing.T) {
