@@ -471,6 +471,247 @@ func TestSummonTitlePrefersActivePackOverSummonRules(t *testing.T) {
 	}
 }
 
+// Active language pack translations for summon titles and prize box items apply
+// to English clients only and must never leak onto /web/ja or /web/ko pages.
+func TestSummonTitleAndPrizeSectionIsolateJapaneseAndKoreanPages(t *testing.T) {
+	holder, _ := harness(t)
+	bunkerHolder = holder
+	defer func() { bunkerHolder = nil }()
+	SetWebUsers(nil)
+	archiveText(t, map[string]string{
+		"gacha.title.limited_416":     "Paid Only: Abstract Ruler Summons",
+		"gem.name":                    "Gems",
+		"material.name.312003":        "Black Pearl",
+		"material.name.315001":        "Karma Stone",
+		"consumable_item.name.201003": "Skip Ticket",
+	})
+	activePack(t, map[string]any{
+		"format":   1,
+		"language": "zh-Hans",
+		"name":     "简体中文",
+		"bunker": map[string]any{
+			"ingame.summons.prizes":    "奖品",
+			"ingame.summons.cost":      "消耗",
+			"ingame.summons.unlimited": "不限",
+			"ingame.panels.gems":       "宝石",
+			"ingame.panels.item":       "道具 {id}",
+		},
+		"game": map[string]any{
+			"gacha.title.limited_416":     "付费限定 形而上之统治者召唤",
+			"gacha.title.limited_469":     "虚光想忆攻略支援 结界武器必得召唤 Vol.2",
+			"gem.name":                    "宝石",
+			"material.name.312003":        "黑珍珠",
+			"material.name.315001":        "天命石",
+			"consumable_item.name.201003": "跳过券",
+		},
+	})
+
+	// Sanity check: English client pages DO receive the active zh-Hans pack.
+	enBanner := boxPage(t, "/web/en/gacha-details?gachaId=469")
+	for _, want := range []string{`<html lang="zh-Hans">`, "<h1>虚光想忆攻略支援 结界武器必得召唤 Vol.2</h1>", "<h2>消耗</h2>"} {
+		if !strings.Contains(enBanner, want) {
+			t.Fatalf("/web/en 469 missing %q:\n%.600s", want, enBanner)
+		}
+	}
+	enPrize := boxPage(t, "/web/en/gacha-details?gachaId=200001")
+	for _, want := range []string{`<html lang="zh-Hans">`, "<h2>奖品</h2>", "宝石 ×", "黑珍珠 ×", "天命石 ×", "跳过券 ×", "不限"} {
+		if !strings.Contains(enPrize, want) {
+			t.Fatalf("/web/en 200001 missing %q:\n%.1200s", want, enPrize)
+		}
+	}
+
+	leaks := []string{"付费限定", "形而上", "虚光想忆", "奖品", "消耗", "不限", "宝石", "黑珍珠", "天命石", "跳过券"}
+	for _, lang := range []string{"ja", "ko"} {
+		for _, tc := range []struct {
+			url  string
+			want []string
+		}{
+			{
+				url:  "/web/" + lang + "/gacha-details?gachaId=416",
+				want: []string{`<html lang="en">`, "<h1>Abstract Ruler Summons</h1>", "<h2>Cost</h2>"},
+			},
+			{
+				url:  "/web/" + lang + "/gacha-details?gachaId=469",
+				want: []string{`<html lang="en">`, "<h1>Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2</h1>", "<h2>Cost</h2>"},
+			},
+			{
+				url:  "/web/" + lang + "/gacha-details?gachaId=200001",
+				want: []string{`<html lang="en">`, "<h2>Prizes</h2>", "Gems ×", "Black Pearl ×", "Karma Stone ×", "Skip Ticket ×", "unlimited"},
+			},
+			{
+				url:  "/web/" + lang + "/gacha/box?gachaId=200001&nowPlayingId=200001",
+				want: []string{`<html lang="en">`, "<h2>Prizes</h2>", "Gems ×", "Skip Ticket ×"},
+			},
+		} {
+			page := boxPage(t, tc.url)
+			for _, want := range tc.want {
+				if !strings.Contains(page, want) {
+					t.Errorf("%s missing %q:\n%.1000s", tc.url, want, page)
+				}
+			}
+			for _, bad := range leaks {
+				if strings.Contains(page, bad) {
+					t.Errorf("%s leaked zh-Hans pack text %q:\n%.1000s", tc.url, bad, page)
+				}
+			}
+		}
+	}
+}
+
+// End-to-end verification using a self-contained representative subset of the
+// real zh-Hans language pack format (banner titles + all 19 prize box items).
+func TestSummonTitleAndPrizeSectionWithRealZhHansPackSubset(t *testing.T) {
+	holder, _ := harness(t)
+	bunkerHolder = holder
+	defer func() { bunkerHolder = nil }()
+	SetWebUsers(nil)
+	activePack(t, map[string]any{
+		"format":   1,
+		"language": "zh-Hans",
+		"name":     "简体中文",
+		"version":  "test-subset",
+		"bunker": map[string]any{
+			"ingame.panels.gems":         "宝石",
+			"ingame.panels.item":         "道具 {id}",
+			"ingame.summons.cost":        "消耗",
+			"ingame.summons.prizes":      "奖品",
+			"ingame.summons.prizes_info": "每次召唤获得 1 件奖品；限量奖品按剩余数量加权抽取。",
+			"ingame.summons.stock":       "库存 {n}",
+			"ingame.summons.unlimited":   "不限",
+		},
+		"game": map[string]any{
+			"gacha.title.limited_469":     "虚光想忆攻略支援 结界武器必得召唤 Vol.2",
+			"gacha.title.limited_546":     "舞台剧《寄叶》联动纪念 10次免费召唤",
+			"gem.name":                    "宝石",
+			"consumable_item.name.201003": "跳过券",
+			"material.name.300023":        "熟练之印",
+			"material.name.300024":        "至高之印",
+			"material.name.302113":        "至高憧憬",
+			"material.name.311003":        "某种技术书：上级",
+			"material.name.312003":        "黑珍珠",
+			"material.name.312101":        "思念多结晶",
+			"material.name.313203":        "真暗觉醒石",
+			"material.name.314001":        "真实诗片",
+			"material.name.315001":        "天命石",
+			"material.name.315002":        "真暗天命石",
+			"material.name.321007":        "红宝石",
+			"material.name.321008":        "海蓝宝石",
+			"material.name.321009":        "祖母绿",
+			"material.name.321010":        "黄玉",
+			"material.name.321011":        "坦桑石",
+			"material.name.322002":        "天顶光华",
+			"material.name.325001":        "精金",
+		},
+		"master": map[string]any{},
+	})
+
+	for id, want := range map[string]string{
+		"469":    "<h1>虚光想忆攻略支援 结界武器必得召唤 Vol.2</h1>",
+		"546":    "<h1>舞台剧《寄叶》联动纪念 10次免费召唤</h1>",
+		"586001": "<h1>Paid Only: Oathbound Exile Multi-Step Summons</h1>",
+	} {
+		page := boxPage(t, "/web/en/gacha-details?gachaId="+id)
+		if !strings.Contains(page, want) {
+			t.Errorf("gachaId=%s missing %q:\n%.600s", id, want, page)
+		}
+	}
+
+	// All three real prize boxes (68 entries, 19 unique items) must localize cleanly.
+	for _, tc := range []struct {
+		gachaId string
+		want    []string
+	}{
+		{"200001", []string{"<h2>奖品</h2>", "宝石 ×", "跳过券 ×", "黑珍珠 ×", "天命石 ×", "天顶光华 ×", "某种技术书：上级 ×", "精金 ×", "不限"}},
+		{"200002", []string{"<h2>奖品</h2>", "宝石 ×", "跳过券 ×", "真暗天命石 ×", "真暗觉醒石 ×", "真实诗片 ×", "红宝石 ×", "坦桑石 ×"}},
+		{"200003", []string{"<h2>奖品</h2>", "宝石 ×", "跳过券 ×", "熟练之印 ×", "至高之印 ×", "至高憧憬 ×", "思念多结晶 ×", "真暗天命石 ×"}},
+	} {
+		page := boxPage(t, "/web/en/gacha-details?gachaId="+tc.gachaId)
+		for _, want := range tc.want {
+			if !strings.Contains(page, want) {
+				t.Errorf("prize box %s missing %q:\n%s", tc.gachaId, want, page)
+			}
+		}
+		for _, englishLeak := range []string{"Gems ×", "Skip Ticket ×", "Black Pearl ×", "Karma Stone ×", "Dark Karma Stone ×", "Zenith&#39;s Brilliance ×", "道具 "} {
+			if strings.Contains(page, englishLeak) {
+				t.Errorf("prize box %s leaked %q:\n%s", tc.gachaId, englishLeak, page)
+			}
+		}
+	}
+}
+
+// Localized summon titles must be HTML-escaped, and empty packs, blank values,
+// or unknown summon IDs must fall back gracefully without blank headings.
+func TestSummonTitleEscapesHTMLAndFallsBackOnEmptyPack(t *testing.T) {
+	holder, _ := harness(t)
+	bunkerHolder = holder
+	defer func() { bunkerHolder = nil }()
+
+	t.Run("html_escaping", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"game": map[string]any{
+				"gacha.title.limited_416": `<script>alert("x")</script> & <Ruler>`,
+			},
+		})
+		page := boxPage(t, "/web/en/gacha-details?gachaId=416")
+		if strings.Contains(page, "<script>alert") {
+			t.Fatalf("unescaped script tag in summon title:\n%.800s", page)
+		}
+		want := "<h1>&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt; &amp; &lt;Ruler&gt;</h1>"
+		if !strings.Contains(page, want) {
+			t.Fatalf("missing escaped title %q:\n%.800s", want, page)
+		}
+	})
+
+	t.Run("empty_pack_and_blank_title", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"bunker":   map[string]any{},
+			"game":     map[string]any{"gacha.title.limited_416": ""},
+			"master":   map[string]any{},
+		})
+		for id, want := range map[string]string{
+			"416": "<h1>Abstract Ruler Summons</h1>",
+			"428": "<h1>Subjugation Conquest Summons</h1>",
+		} {
+			page := boxPage(t, "/web/en/gacha-details?gachaId="+id)
+			if strings.Contains(page, "<h1></h1>") || !strings.Contains(page, want) {
+				t.Errorf("empty pack gachaId=%s want %q:\n%.600s", id, want, page)
+			}
+		}
+	})
+
+	t.Run("unknown_gacha_id", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"bunker": map[string]any{
+				"ingame.summons.title":   "召唤详情",
+				"ingame.summons.missing": "本地服务器未收录该召唤。",
+			},
+		})
+		page := boxPage(t, "/web/en/gacha-details?gachaId=99999999")
+		if !strings.Contains(page, "<h1 class=caps>召唤详情</h1><p>本地服务器未收录该召唤。</p>") {
+			t.Fatalf("unknown gacha with pack:\n%s", page)
+		}
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"bunker":   map[string]any{},
+		})
+		plain := boxPage(t, "/web/en/gacha-details?gachaId=99999999")
+		if strings.Contains(plain, "<h1 class=caps></h1>") || !strings.Contains(plain, "<h1 class=caps>Summons details</h1><p>") {
+			t.Fatalf("unknown gacha with empty pack:\n%s", plain)
+		}
+	})
+}
+
 // The box page's redirect keeps a language only when the path has one, and a
 // notice title's "On Now" or "Updated" is dropped from a summon's title.
 func TestBoxRedirectLanguageAndNoticeTitleSuffixes(t *testing.T) {
