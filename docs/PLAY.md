@@ -1,0 +1,247 @@
+# Playing with Bunker
+
+[Setup](SETUP.md) · [Launcher and Archive](LAUNCHER.md) · [Battles](#battles-and-camera) · [Display](#display) · [Controllers](#controllers)
+
+Use **Options** in the new launcher or **⋮** in the original one. **Esc** closes the current view. Press it again from the in-game overview to resume play.
+
+## Progress and inventory
+
+Open **Pod Programs** from the launcher. Editors back up your save before making changes.
+
+- **Content patcher** lets you open everything, choose banners or follow the calendar.
+  In **Custom banners**, tap the artwork to inspect a banner and use its checkbox to change availability.
+  **All**, **Open** and **Closed** filter the list. Review changes before applying them.
+- **Save data** contains your snapshots and backups. [Importing a save](SETUP.md#updating) keeps your local schedule.
+
+- **Players**: choose which player the game signs in as, or start a new one, and set a
+  player's Arena points (0 to 999,999; 52,000 is rank 1). The points count for the week's
+  and season's rewards like any others.
+
+- **Editors**: items, costumes, weapons, companions, upgrades, memoirs and more.
+
+- **Summon rates**: the odds of the next summons.
+
+- **Gift**: send yourself anything the game can hold, from gems and summon tickets to
+  characters, weapons, memoirs and debris, sorted by what each is for. It arrives in the game's
+  own Gift Box as "From Bunker, with love." and is claimed there like any other gift, with the
+  game still running.
+
+- **Deck Builder**: decks for the Arena and for Subjugation, from what you own or with
+  everything maxed. Each deck shows its characters and gear, why each piece was picked, the
+  game's exact Force and its win rate; filter by element, strategy, effects and characters,
+  sort by best match, Force or fewest pieces to add, and write it to the Arena or Loadout deck
+  you pick, with a snapshot taken first. All maxed is ranked from all 3.2 million decks of the
+  playable costumes, fought ahead of time in their best gear and karma.
+
+- **Story Jump**: bring a save forward to the start of a main-story chapter, or a quest in
+  one, without playing what comes before. Every quest before it counts as cleared and gives
+  its first-clear rewards (the characters, weapons, companions and gems the story gives), the
+  story tutorials before it are done, and the game picks up there. Season 2 asks which route;
+  a preview lists what a jump gives, and a snapshot is taken first. Forward only.
+
+- **Mission Editor**: every mission by category, with what the save has done of each. Tick one
+  to complete it, ready to claim in the game or as already claimed; untick it to reset it.
+  Whole categories, or every mission, can be completed or reset at once. A snapshot is taken
+  first.
+
+- **Start a new day** (Content): everything daily starts over at once.
+
+## Mods
+
+- **Mods**: optional changes to how the game plays, all off by default, in nine groups.
+  Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to
+  ×10. Items & shops: stamina items and premium tickets that arrive as gold and gems, unlimited
+  restocking shop items, Lost Items that give gems. Summons: no duplicate ★4, summon medals
+  traded for gems. World: friends from the story, and story characters, which lets you walk
+  the main story and the Cage as any costume in place of a protagonist. Challenges: hard
+  enemies, weakness only and slow skills, for a reward bonus up to ×10. Camera: the [free camera](#battles-and-camera). Under **Startup**, turn on **Skip splash screens and startup videos**
+  and save. From the next launch the game skips the opening notice, logos, sound reminder
+  and automatic movies after login. Tap to Start, story scenes and movies you select
+  yourself stay available. Skipping a movie leaves its watched status unchanged.
+  **Skip Mama’s daily news** is a separate choice and keeps feature introductions and login bonuses.
+  Under **Interface**, hide the mission and gift counts or hide Mama’s roulette button.
+  Hiding counts leaves your rewards in Missions and Gift Box for you to claim. Gifts can still expire.
+  Startup and interface changes take effect on the next launch.
+  "Comfort" turns on the Comfort Mod's set and "Everything" turns on the gameplay mods
+  except challenges. Presets leave Battle, Startup, Interface and Camera alone. Most of the Comfort set comes from the
+  [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
+
+## Battles and camera
+
+- **Real-time battles** is a switch under **Pod Programs › Mods › Battle**. Check it
+  and save to control one party member in ordinary quest battles. Clear it and save
+  to return to turn-based play. The change applies at the next wave, even during
+  a quest. Tutorials, Arena, Big Hunt and auto-repeat keep their usual rules.
+  A solid diamond marks **YOU** and an open one marks your **TARGET**.
+  On touchscreens, drag on the left to move and tap or hold **Attack** on the right.
+  Tap **Dodge** while steering to dash, or let go of the stick to step back.
+  **Target** cycles enemies and **Switch** selects the next available party member.
+  On desktop, use **WASD**, **J**, **K**, **T** and **Q / E** respectively.
+  A controller uses the left stick, **X / Square**, **B / Circle**, right stick
+  click and the shoulder buttons. Party skills keep their usual controls.
+- **Battle mods** (in the game, not Pod Programs): in Arena battles a **MODS** button beside
+  fast-forward opens **BATTLE MODS**, the game's own dialog, with No death (your characters
+  cannot be defeated), One hit (any hit defeats an opponent) and Zero cooldown (your skills
+  are always ready). Each takes effect at once, mid-battle too; the battle pauses while the
+  dialog is open. The choices are kept for later battles and after a restart. Other battles
+  are left as they are unless you turn on the dialog's fourth row, **Story Battles**: the
+  button and the three mods then work in quests and story battles too, until you turn it
+  off. It is off at first; without an Arena battle to open the dialog in, add the line
+  `story=on` to `battle_mods.conf` beside the saves. A fight the story means you to lose
+  may not play out as written with the mods on.
+- **Free camera** works in the story's 3D scenes and the 3D Viewer. Enable it under
+  **Mods › Camera**, then tap **CAM**, press both sticks or press **F6** on desktop.
+  Drag on the left to move and on the right to look. On a controller, the left stick
+  moves, the right stick looks, the triggers lower and raise the camera and A speeds it up.
+  Once you have the shot, choose **TURN** (X or F7) to follow the character's turns
+  smoothly. Start behind them to keep a back view, or beside them to keep a profile.
+  Movement uses the game's normal camera direction while the shot swings around.
+  **FIXED** (Y or F8) follows their movement while facing the same world direction.
+  Both keep your framing and zoom and give movement back to the character.
+  Tap the selected mode or **CAM** to detach in place. Tap **CAM** again to restore
+  the game camera. The controls hide after three seconds. Tap the scene to show them again.
+
+## Display
+
+- **Display**: frame rate up to the screen's maximum refresh rate, and resolution up to the
+  screen's own, or one and a half or two times it: the game draws larger and the picture is
+  shrunk to the screen, which smooths the stair-stepped edges of its 3D at the cost of that
+  many more pixels every frame. Walking, battles and the Flying Mama minigame keep their normal speed.
+  Experimental: it uses more battery.
+  At 120 fps, 1080p is easier on the GPU than the screen's own resolution.
+  On an iPad with Stage Manager the game's window can be resized, or moved to an external
+  display such as a TV and made full screen there; the picture is stretched to the window,
+  or keeps the game's shape with black bars.
+
+  **Scene color** adjusts saturation, hue, warmth, contrast and midtones in 3D scenes.
+  Saturation starts at **100%**. Under **3D shadows**, try **Enhance shadows** for
+  High (2048) resolution, 120% cast strength and 25% dark detail. Ultra (4096) uses
+  more graphics memory. Dark detail helps reveal textures even with cast shadows off.
+  Save and restart the game to apply the changes.
+
+  **Scene HDR** is experimental and starts off. Android 10 and later need an HDR10
+  display and a compatible 10-bit OpenGL ES driver. On iOS and iPadOS 16 and later,
+  the game uses Metal on screens with extended dynamic range. Other setups keep
+  SDR and can still use scene color and shadows. Adjust paper white for ordinary
+  surfaces, peak brightness for small highlights and UI brightness for menus.
+  In 3D scenes the renderer looks for the original floating-point lighting and
+  checks it against the camera image. When those textures are unavailable it
+  brightens small highlights in the final image. That fallback cannot recover
+  detail already clipped to white.
+  A server keeps separate settings for Android, iOS, Windows and Linux clients.
+
+- **Texture packs** let you add replacement textures from a link or a file, and switch each
+  on or off. Bunker ships none. See [Texture packs](TEXTURE-PACKS.md).
+
+## Archive and game systems
+
+- **Archive**, read from your game files: the whole story by season and chapter, with the speaker of
+  each line, the records, every costume with its art, story and voice lines, 3D models with field
+  and battle motions, the soundtrack, a gallery, the movies (full screen in landscape on Android,
+  in the system player on iOS), and search. The game keeps running while it is open.
+
+- **Missions**: daily, challenge, special and mission pass missions progress
+  and pay their rewards (Lunar Tear left them at 0). The first time, progress already in your
+  save is counted. Missions also cover the daily quest set reward, skipping
+  several quests at once, and story choices.
+
+- **Second screen** (Android, two-screen handhelds such as the AYN Thor): the lower display
+  shows a Map of the chapter you are in (where you are, followed as you walk; start points,
+  scarecrows and pickups, with a list of what is left to find; drag and zoom), a
+  Battle tab with the fight's HP, skill cooldowns and wave, the quest's missions, enemies and
+  drops, and a Bunker tab that opens the launcher, Pod Programs and the Archive below while the
+  game plays on above. The game's Bunker button opens that tab. ⋮ › Second screen sets Auto, On
+  or Off. Tested on an emulator only; see [validation](VALIDATION.md).
+
+- **Server mode** lets you run Bunker on one computer and play from Android, iPhone,
+  iPad and reincomp's Windows and Linux players. Each launcher has a Server setting for the
+  computer's name or IP address. A device that names a server needs no game files of its own:
+  the save, Pod Programs, the Archive, and the Display and Controller settings come from the
+  server. For one player, with no password and no encryption, on a network you trust.
+  See [one server](REMOTE.md).
+
+- **Arena**: battles against computer players on a ladder of 5,000, with decks
+  raised to match yours. Points, grades, rank, win rewards, battle points,
+  history, defense battles while you are away, weekly rewards and season
+  rewards. Each season lasts four weeks, then the next starts from 0 points
+  with a new ladder; your final rank pays the season's rank reward. Once
+  Deck Builder has been opened, computer players field its decks, matched to
+  how strong yours are. Opens after quest 61, as in the original.
+
+- **Summon rates** (Pod Programs, experimental): the ★4 and ★3 rates, the
+  costume and featured shares, the 10-draw guarantee and the multi-step boost;
+  the game's Rates page shows them.
+
+- **Summon details**: each banner's Details page lists its dates, cost,
+  medal exchange, featured items and every item with its rate (names come
+  from the Archive once it has been built).
+
+- **Server fixes**: friend actions and other calls that Lunar Tear did not
+  answer no longer fail. Shop purchases add their items to the inventory.
+  If the game was closed during a download, reward icons that stayed blank are
+  downloaded again.
+
+- **Game Mode**: the app tells the system it is a game, so iOS Game Mode and Android's Game Mode and
+  Game Dashboard work with it.
+
+- **Light and dark**: follows the device, or choose one in ⋮ → Display.
+
+## Languages
+
+- **Voice language** (in the game, not Pod Programs): a new player chooses English or
+  Japanese voices before entering a name, on the game's own Settings > Game screen cut down
+  to the voice choice. It applies at once, without a restart, and is asked once per device.
+
+### Translations
+
+The game and Bunker can be played in languages the game never had: its menus, items, missions and story, Mama's lines, and Bunker's own screens. Translations are plain text files in [`translations/`](../translations/), sent as pull requests and checked automatically. No coding needed: see [Contributing a translation](../CONTRIBUTING.md). Players load a language in Pod Programs › Language. Italiano ships with Bunker, by TedMosly.
+
+## Controllers
+
+### Android and iOS
+
+Pair an Xbox or PlayStation controller in the device’s Bluetooth settings, or connect it over USB.
+Buttons act directly on the screen the game shows. Pod Programs → Controller shows this table on the
+device and holds the settings: cursor speed, stick dead zone, the battle and menu buttons, walking,
+the DualSense touchpad and the cursor ring’s fade. With the free camera turned on (Mods › Camera),
+press both sticks together to fly the camera. The sticks move and look, the triggers lower and raise
+the camera, A speeds it up and B is still Back. X / Square follows the character's turns and
+Y / Triangle keeps a fixed angle. Press both sticks to detach, then again to switch it off.
+
+| Button (Xbox / PlayStation) | Field | Battle | Menus |
+| --- | --- | --- | --- |
+| Left stick | Move | Move | Scroll the list under the cursor |
+| D-pad | Move | Up: Auto. Right: double speed | Scroll the list under the cursor |
+| Right stick | Move the cursor | Move the cursor | Move the cursor |
+| A / Cross | Tap at the cursor, or hold and drag. With the cursor at rest: OK on a dialog, Yes on a question, or examine, enter or talk | Tap. With the cursor at rest: OK on a dialog | Same as in a battle |
+| B / Circle | Go back; closes a dialog or an item’s pop-up | Same | Same |
+| X / Square | Auto-run on or off | Weapon skill 1 of the selected character | — |
+| Y / Triangle | Skip | Weapon skill 2, or Skip when a Skip button shows | Skip |
+| LB, RB / L1, R1 | — | Previous, next character | Previous, next tab of the menu bar |
+| RT / R2 | — | Character skill of the selected character | — |
+| LT / L2 | — | Open or close the companion skills | — |
+| Left stick press / L3 | Walk on or off | — | — |
+| Right stick press / R3 | — | Next target | — |
+| Menu / Create | Open or close the game’s menu | Battle menu | Menu |
+| View / Options | Open Bunker or return to the game | Same | Same |
+
+In a battle the cursor ring rests on the selected character’s portrait. While the companion skills are
+open, X, Y and RT (Square, Triangle and R2) use companion skill 1, 2 and 3 instead. A button presses the game’s
+own button, so a skill that is cooling down, a locked Auto button or anything behind a dialog does
+nothing. The ring fades a second after the cursor last moved; from then on A confirms: it presses a
+dialog’s OK (or its Close when that is its only button), answers Yes where the field asks, or uses the
+field’s mark over something to examine, enter or talk to. Move the cursor and A taps again. On iPhone and iPad, a finger on the
+DualSense touchpad moves the cursor and pressing it taps; the Create button is the game’s while the
+game is in front, so it takes no screenshots there.
+
+## Original launcher screenshots
+
+These Android screenshots show the original layout. To use it, turn off **Options → Use new design**.
+
+| The Bunker (launcher) | Options menu | Pod Programs |
+| :---: | :---: | :---: |
+| <img src="screenshots/bunker.webp" width="220" alt="The Bunker: game files ready, Lunar Tear standing by, Deploy and Open Pod Programs"> | <img src="screenshots/options.webp" width="220" alt="The options menu: data import and export, logs, display, settings, help and about"> | <img src="screenshots/pod-programs.webp" width="220" alt="Pod Programs: content patcher, save data, players, items, costumes, weapons, upgrades and memoirs"> |
+| **Players** | **The Bunker, dark** | **Pod Programs, dark** |
+| <img src="screenshots/players.webp" width="220" alt="Players: the one in use is marked, with New player to start another"> | <img src="screenshots/bunker-dark.webp" width="220" alt="The Bunker in dark mode"> | <img src="screenshots/pod-programs-dark.webp" width="220" alt="Pod Programs in dark mode"> |
+| **Archive: characters** | **Archive: movies** | **Display: frame rate** |
+| <img src="screenshots/archive-characters.webp" width="220" alt="Archive characters: the playable cast with their costume counts"> | <img src="screenshots/archive-movies.webp" width="220" alt="Archive movies: a movie playing above the list for Season 1"> | <img src="screenshots/display-frame-rate.webp" width="220" alt="Display: frame rate choices from 30 fps to the screen maximum"> |

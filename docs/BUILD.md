@@ -2,8 +2,9 @@
 
 ## 1. Get your files
 
-You need your own **original Android ARM64 game APK, version 3.7.1**, the original
-`20240404193219.bin.e` master-data file, and an extracted Android resource dump.
+You need your own **original Android ARM64 game APK, version 3.7.1**, the
+matching master data and the Android resource dump. Use `20240404193219.bin.e`
+for Global or `20240405123139.bin.e` for Japanese. The steps below use Global.
 The guarded binary patch recognizes the tested Global (English/Korean) and
 Japanese 3.7.1 ARM64 APKs. Japanese support is experimental: packaging and opening
 gameplay are checked on an emulator. See [Android regions](ANDROID-REGIONS.md)
@@ -146,8 +147,9 @@ return to the Bunker (the launcher). **Open Pod Programs** opens:
   **New player** starts a fresh one; the previous player is always kept, and
   the save is backed up first.
 
-Pod Programs stops the game while you edit. The first time it opens, it prepares
-names from your imported resources. Close Pod Programs and tap Deploy to resume with the changed data.
+Pod Programs opens alongside the running game. The first time it opens, it prepares
+names from your imported resources. Changes that require a reload return you to
+the title screen.
 
 Use **⋮ → Display** to choose light, dark or the phone's setting (the default) for
 the Bunker and Pod Programs.

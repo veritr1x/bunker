@@ -55,8 +55,11 @@ drag to pan. The 100% button fits the whole image again.
   reduce the rate. Saved choices stay in effect. The operating system
   can still limit performance.
 - **Content** starts with Everything open, Custom banners and Follow the
-  calendar. Switching previews preserves unsaved picks. Apply saves a
-  manual selection. Start calendar activates the schedule. An active
+  calendar. Inspect a banner by selecting the artwork. Use the checkbox
+  to change availability. All, Open and Closed only filter the list.
+  Review the changes before applying them. Importing a save keeps the
+  receiving device's calendar, speed and custom choices.
+  Start calendar activates the schedule. An active
   calendar keeps the timeline and controls to advance, adjust or stop it.
   On a fresh installation the server catalogues additional summons on the
   first Deploy. Reopen Content for the complete region-specific choices.
