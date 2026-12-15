@@ -16,8 +16,10 @@ from fontTools.ttLib import TTFont
 import game_fonts
 
 
-def cff_font(chars: dict[str, int], upem: int = 1000, name: str = "Test") -> bytes:
+def cff_font(chars: dict[str, int], upem: int = 1000, name: str = "Test",
+             y_range: tuple[int, int] | None = None) -> bytes:
     """A CFF (OTTO) font: one square per character, with the given advance widths."""
+    y0, y1 = y_range if y_range is not None else (0, upem // 2)
     order = [".notdef"] + [f"uni{ord(c):04X}" for c in chars]
     builder = FontBuilder(upem, isTTF=False)
     builder.setupGlyphOrder(order)
@@ -25,11 +27,39 @@ def cff_font(chars: dict[str, int], upem: int = 1000, name: str = "Test") -> byt
     strings, metrics = {}, {}
     for glyph, width in [(".notdef", upem // 2)] + [(f"uni{ord(c):04X}", w) for c, w in chars.items()]:
         pen = T2CharStringPen(width, None)
-        pen.moveTo((10, 0)); pen.lineTo((10, upem // 2)); pen.lineTo((width - 10, upem // 2)); pen.lineTo((width - 10, 0))
+        pen.moveTo((10, y0)); pen.lineTo((10, y1)); pen.lineTo((width - 10, y1)); pen.lineTo((width - 10, y0))
         pen.closePath()
         strings[glyph] = pen.getCharString()
         metrics[glyph] = (width, 10)
     builder.setupCFF(name, {"FullName": name}, strings, {})
+    builder.setupHorizontalMetrics(metrics)
+    builder.setupHorizontalHeader(ascent=upem * 4 // 5, descent=-upem // 5)
+    builder.setupNameTable({"familyName": name, "styleName": "Regular"})
+    builder.setupOS2()
+    builder.setupPost()
+    out = io.BytesIO()
+    builder.save(out)
+    return out.getvalue()
+
+
+def ttf_font(chars: dict[str, int], upem: int = 1000, name: str = "TestTTF",
+             y_range: tuple[int, int] | None = None) -> bytes:
+    """A TrueType (glyf) font: one rectangle per character with the given advance widths and y_range."""
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+    y0, y1 = y_range if y_range is not None else (0, upem // 2)
+    order = [".notdef"] + [f"uni{ord(c):04X}" for c in chars]
+    builder = FontBuilder(upem, isTTF=True)
+    builder.setupGlyphOrder(order)
+    builder.setupCharacterMap({ord(c): f"uni{ord(c):04X}" for c in chars})
+    glyphs, metrics = {}, {}
+    for glyph, width in [(".notdef", upem // 2)] + [(f"uni{ord(c):04X}", w) for c, w in chars.items()]:
+        pen = TTGlyphPen(None)
+        pen.moveTo((10, y0)); pen.lineTo((10, y1)); pen.lineTo((width - 10, y1)); pen.lineTo((width - 10, y0))
+        pen.closePath()
+        glyphs[glyph] = pen.glyph()
+        metrics[glyph] = (width, 10)
+    builder.setupGlyf(glyphs)
     builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=upem * 4 // 5, descent=-upem // 5)
     builder.setupNameTable({"familyName": name, "styleName": "Regular"})
@@ -156,10 +186,83 @@ class MergeFont(unittest.TestCase):
 
     def test_cjk_punct_font_plans_keep_default_unchanged(self):
         self.assertTrue(all(not g.keep_cjk_punct for g in game_fonts.GAME_FONTS))
+        self.assertTrue(all(g.replace_cjk is None for g in game_fonts.GAME_FONTS))
         by_name = {g.name: g for g in game_fonts.cjk_punct_fonts()}
         self.assertTrue(by_name["FOT-RodinPro-DB"].keep_cjk_punct)
         self.assertTrue(by_name["A-OTF-TalkingStd-Regular"].keep_cjk_punct)
         self.assertFalse(by_name["MPFBCalifornianText-Roman"].keep_cjk_punct)
+
+    def test_match_cjk_metrics_aligns_vertical_center(self):
+        # Synthetic CJK font centered at y=300 (0..600) shifted to match game center y=450 (+150).
+        cjk = TTFont(io.BytesIO(ttf_font({"国": 1000, "永": 1000, "…": 1000}, y_range=(0, 600))))
+        dy = game_fonts._match_cjk_metrics(cjk, 450.0)
+        self.assertEqual(dy, 150.0)
+        for ch in "国永…":
+            bounds = game_fonts._bounds(cjk, ch)
+            self.assertEqual((bounds[1], bounds[3]), (150, 750), ch)
+            self.assertEqual(advance(cjk, ch), 1000, ch)
+
+    def test_cjk_unified_replaces_existing_hanzi_and_aligns_baseline(self):
+        game = cff_font({"A": 600, "Ж": 1000, "国": 980, "永": 980, "…": 980}, y_range=(100, 900))  # center=500
+        cjk_unified = ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000}, y_range=(0, 600))  # center=300
+        merged = game_fonts.merge_font(game, self.sans, None, keep_cjk_punct=True, replace_cjk=cjk_unified)
+        self.assertTrue(has_mark(merged))
+        self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(merged)), game_fonts.MARK_CJK_UNIFIED))
+        # Idempotent in unified mode and protected against accidental default / cjk-punct re-patching.
+        self.assertEqual(
+            game_fonts.merge_font(merged, self.sans, None, keep_cjk_punct=True, replace_cjk=cjk_unified),
+            merged,
+        )
+        self.assertEqual(game_fonts.merge_font(merged, self.sans, self.han), merged)
+        self.assertEqual(game_fonts.merge_font(merged, self.sans, self.han, keep_cjk_punct=True), merged)
+        for ch in "国永简…":
+            self.assertEqual(advance(merged, ch), 1000, ch)
+            bounds = game_fonts._bounds(TTFont(io.BytesIO(merged)), ch)
+            self.assertEqual((bounds[1], bounds[3]), (200, 800), ch)  # shifted +200 -> center 500
+        self.assertEqual(advance(merged, "A"), 600)
+        self.assertEqual(advance(merged, "Ж"), advance(self.sans, "Ж"))
+
+    def test_cjk_unified_upgrades_default_patched_font_and_stays_idempotent(self):
+        # A font patched in default mode (MARK) must NOT be silently skipped when upgrading to replace_cjk.
+        game = cff_font({"A": 600, "Ж": 1000, "国": 980, "永": 980, "…": 980, "“": 980}, y_range=(100, 900))
+        default_patched = game_fonts.merge_font(game, self.sans, self.han)
+        self.assertEqual(advance(default_patched, "…"), advance(self.sans, "…"))
+        self.assertEqual(advance(default_patched, "国"), 980)
+
+        cjk_unified = ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000, "“": 1000}, y_range=(0, 600))
+        upgraded = game_fonts.merge_font(
+            default_patched, self.sans, None, keep_cjk_punct=True, replace_cjk=cjk_unified,
+        )
+        self.assertNotEqual(upgraded, default_patched)
+        tt = TTFont(io.BytesIO(upgraded))
+        self.assertTrue(game_fonts._marked(tt, game_fonts.MARK_CJK_UNIFIED))
+        version = tt["name"].getDebugName(5) or ""
+        self.assertEqual(version.count(game_fonts.MARK), 1, version)
+        for ch in "国永简…“":
+            self.assertEqual(advance(upgraded, ch), 1000, ch)
+            bounds = game_fonts._bounds(tt, ch)
+            self.assertEqual((bounds[1], bounds[3]), (200, 800), ch)
+        # Second unified pass is idempotent.
+        self.assertEqual(
+            game_fonts.merge_font(upgraded, self.sans, None, keep_cjk_punct=True, replace_cjk=cjk_unified),
+            upgraded,
+        )
+
+    def test_cjk_unified_font_plans_and_missing_dir_error(self):
+        unified_serif = {g.name: g for g in game_fonts.cjk_unified_fonts(story_serif=True)}
+        self.assertEqual(unified_serif["FOT-RodinPro-DB"].replace_cjk, "NotoSansSC-Unified-600.ttf")
+        self.assertEqual(unified_serif["A-OTF-TalkingStd-Regular"].replace_cjk, "NotoSerifSC-Unified-450.ttf")
+        self.assertEqual(unified_serif["MPFBCalifornianText-Roman"].replace_cjk, "NotoSerifSC-Unified-400.ttf")
+        self.assertTrue(unified_serif["FOT-RodinPro-DB"].keep_cjk_punct)
+        self.assertTrue(unified_serif["A-OTF-TalkingStd-Regular"].keep_cjk_punct)
+        self.assertFalse(unified_serif["MPFBCalifornianText-Roman"].keep_cjk_punct)
+
+        unified_sans = {g.name: g for g in game_fonts.cjk_unified_fonts(story_serif=False)}
+        self.assertEqual(unified_sans["A-OTF-TalkingStd-Regular"].replace_cjk, "NotoSansSC-Unified-400.ttf")
+
+        with tempfile.TemporaryDirectory() as empty, self.assertRaises(FileNotFoundError) as caught:
+            game_fonts.noto_cjk_unified("NotoSansSC-Unified-600.ttf", directory=Path(empty))
+        self.assertIn("make_noto_subsets.py --cjk-unified", str(caught.exception))
 
 
 def _align(data: bytearray, n: int):
@@ -311,6 +414,31 @@ class UnityFiles(unittest.TestCase):
         self.assertEqual(advance(found["MPFBCalifornianText-Roman"], "“"), advance(serif, "“"))
         once = self.src.read_bytes()
         game_fonts.patch_game_fonts([self.src], log=lambda m: None, keep_cjk_punct=True)
+        self.assertEqual(self.src.read_bytes(), once)
+
+    def test_patch_game_fonts_default_then_upgrade_to_cjk_unified(self):
+        fonts = [(i + 2, 128, font_object(
+            g.name, cff_font({"A": 600, "Ж": 1000, "国": 980, "永": 980, "…": 980}, name=f"F{i}", y_range=(100, 900))
+        )) for i, g in enumerate(game_fonts.GAME_FONTS)]
+        self.src.write_bytes(unity_file([(1, 114, self.other)] + fonts))
+        game_fonts.patch_game_fonts([self.src], log=lambda m: None)
+
+        cjk_dir = self.dir / "unified"
+        cjk_dir.mkdir()
+        synth = ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000}, y_range=(0, 600))
+        for fname in ("NotoSansSC-Unified-600.ttf", "NotoSerifSC-Unified-450.ttf", "NotoSerifSC-Unified-400.ttf"):
+            (cjk_dir / fname).write_bytes(synth)
+
+        lines = []
+        game_fonts.patch_game_fonts([self.src], log=lines.append, cjk_unified=True, cjk_dir=cjk_dir)
+        self.assertIn("Fonts: added letters to FOT-RodinPro-DB", lines)
+        found = game_fonts.read_fonts(self.src)
+        for g in game_fonts.GAME_FONTS:
+            self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(found[g.name])), game_fonts.MARK_CJK_UNIFIED), g.name)
+        self.assertEqual(advance(found["FOT-RodinPro-DB"], "国"), 1000)
+        self.assertEqual(advance(found["FOT-RodinPro-DB"], "…"), 1000)
+        once = self.src.read_bytes()
+        game_fonts.patch_game_fonts([self.src], log=lambda m: None, cjk_unified=True, cjk_dir=cjk_dir)
         self.assertEqual(self.src.read_bytes(), once)
 
 
