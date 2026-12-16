@@ -251,18 +251,81 @@ class MergeFont(unittest.TestCase):
     def test_cjk_unified_font_plans_and_missing_dir_error(self):
         unified_serif = {g.name: g for g in game_fonts.cjk_unified_fonts(story_serif=True)}
         self.assertEqual(unified_serif["FOT-RodinPro-DB"].replace_cjk, "NotoSansSC-Unified-600.ttf")
+        self.assertEqual(unified_serif["FOT-RodinPro-DB"].cjk_face, "sans")
         self.assertEqual(unified_serif["A-OTF-TalkingStd-Regular"].replace_cjk, "NotoSerifSC-Unified-450.ttf")
+        self.assertEqual(unified_serif["A-OTF-TalkingStd-Regular"].cjk_face, "serif")
         self.assertEqual(unified_serif["MPFBCalifornianText-Roman"].replace_cjk, "NotoSerifSC-Unified-400.ttf")
+        self.assertEqual(unified_serif["MPFBCalifornianText-Roman"].cjk_face, "serif")
         self.assertTrue(unified_serif["FOT-RodinPro-DB"].keep_cjk_punct)
         self.assertTrue(unified_serif["A-OTF-TalkingStd-Regular"].keep_cjk_punct)
         self.assertFalse(unified_serif["MPFBCalifornianText-Roman"].keep_cjk_punct)
 
         unified_sans = {g.name: g for g in game_fonts.cjk_unified_fonts(story_serif=False)}
         self.assertEqual(unified_sans["A-OTF-TalkingStd-Regular"].replace_cjk, "NotoSansSC-Unified-400.ttf")
+        self.assertEqual(unified_sans["A-OTF-TalkingStd-Regular"].cjk_face, "sans")
 
         with tempfile.TemporaryDirectory() as empty, self.assertRaises(FileNotFoundError) as caught:
             game_fonts.noto_cjk_unified("NotoSansSC-Unified-600.ttf", directory=Path(empty))
         self.assertIn("make_noto_subsets.py --cjk-unified", str(caught.exception))
+
+    def test_cjk_unified_face_switch_rejected_and_same_face_idempotent(self):
+        game = cff_font({"A": 600, "Ж": 1000, "国": 980, "永": 980, "…": 980}, y_range=(100, 900))
+        serif_cjk = ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000}, y_range=(0, 600))
+        sans_cjk = ttf_font({"国": 920, "永": 920, "简": 920, "…": 920}, y_range=(0, 600))
+
+        serif_merged = game_fonts.merge_font(
+            game, self.sans, None, keep_cjk_punct=True, replace_cjk=serif_cjk, cjk_face="serif",
+        )
+        self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(serif_merged)), game_fonts.MARK_CJK_UNIFIED_SERIF))
+        self.assertEqual(advance(serif_merged, "国"), 1000)
+        self.assertEqual(
+            game_fonts.merge_font(
+                serif_merged, self.sans, None, keep_cjk_punct=True, replace_cjk=serif_cjk, cjk_face="serif",
+            ),
+            serif_merged,
+        )
+        self.assertEqual(game_fonts.merge_font(serif_merged, self.sans, self.han), serif_merged)
+        self.assertEqual(game_fonts.merge_font(serif_merged, self.sans, self.han, keep_cjk_punct=True), serif_merged)
+        with self.assertRaises(RuntimeError) as caught:
+            game_fonts.merge_font(
+                serif_merged, self.sans, None, keep_cjk_punct=True, replace_cjk=sans_cjk, cjk_face="sans",
+            )
+        self.assertIn("original unpatched", str(caught.exception))
+
+        sans_merged = game_fonts.merge_font(
+            game, self.sans, None, keep_cjk_punct=True, replace_cjk=sans_cjk, cjk_face="sans",
+        )
+        self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(sans_merged)), game_fonts.MARK_CJK_UNIFIED_SANS))
+        self.assertEqual(advance(sans_merged, "国"), 920)
+        self.assertEqual(
+            game_fonts.merge_font(
+                sans_merged, self.sans, None, keep_cjk_punct=True, replace_cjk=sans_cjk, cjk_face="sans",
+            ),
+            sans_merged,
+        )
+        self.assertEqual(game_fonts.merge_font(sans_merged, self.sans, self.han), sans_merged)
+        self.assertEqual(game_fonts.merge_font(sans_merged, self.sans, self.han, keep_cjk_punct=True), sans_merged)
+        with self.assertRaises(RuntimeError) as caught:
+            game_fonts.merge_font(
+                sans_merged, self.sans, None, keep_cjk_punct=True, replace_cjk=serif_cjk, cjk_face="serif",
+            )
+        self.assertIn("original unpatched", str(caught.exception))
+
+        untagged_merged = game_fonts.merge_font(
+            game, self.sans, None, keep_cjk_punct=True, replace_cjk=serif_cjk,
+        )
+        for target_face, target_cjk in (("serif", serif_cjk), ("sans", sans_cjk)):
+            with self.assertRaises(RuntimeError) as caught:
+                game_fonts.merge_font(
+                    untagged_merged, self.sans, None, keep_cjk_punct=True,
+                    replace_cjk=target_cjk, cjk_face=target_face,
+                )
+            self.assertIn("original unpatched", str(caught.exception))
+
+        with self.assertRaises(ValueError):
+            game_fonts.merge_font(game, self.sans, None, replace_cjk=serif_cjk, cjk_face="mono")
+        with self.assertRaises(ValueError):
+            game_fonts.merge_font(game, self.sans, None, cjk_face="serif")
 
 
 def _align(data: bytearray, n: int):
@@ -433,13 +496,124 @@ class UnityFiles(unittest.TestCase):
         game_fonts.patch_game_fonts([self.src], log=lines.append, cjk_unified=True, cjk_dir=cjk_dir)
         self.assertIn("Fonts: added letters to FOT-RodinPro-DB", lines)
         found = game_fonts.read_fonts(self.src)
-        for g in game_fonts.GAME_FONTS:
-            self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(found[g.name])), game_fonts.MARK_CJK_UNIFIED), g.name)
+        expected_marks = {
+            "FOT-RodinPro-DB": game_fonts.MARK_CJK_UNIFIED_SANS,
+            "A-OTF-TalkingStd-Regular": game_fonts.MARK_CJK_UNIFIED_SERIF,
+            "MPFBCalifornianText-Roman": game_fonts.MARK_CJK_UNIFIED_SERIF,
+        }
+        for name, expected_mark in expected_marks.items():
+            self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(found[name])), expected_mark), name)
         self.assertEqual(advance(found["FOT-RodinPro-DB"], "国"), 1000)
         self.assertEqual(advance(found["FOT-RodinPro-DB"], "…"), 1000)
         once = self.src.read_bytes()
         game_fonts.patch_game_fonts([self.src], log=lambda m: None, cjk_unified=True, cjk_dir=cjk_dir)
         self.assertEqual(self.src.read_bytes(), once)
+
+    def _three_unity_files(self, subdir: str) -> list[Path]:
+        folder = self.dir / subdir
+        folder.mkdir()
+        paths = []
+        for i, g in enumerate(game_fonts.GAME_FONTS):
+            path = folder / f"font_{i}"
+            font = cff_font({"A": 600, "Ж": 1000, "国": 980, "永": 980, "…": 980}, name=f"F{i}", y_range=(100, 900))
+            path.write_bytes(unity_file([(1, 114, self.other), (i + 2, 128, font_object(g.name, font))]))
+            paths.append(path)
+        return paths
+
+    def test_patch_game_fonts_story_face_switch_rejected_leaves_all_files_intact(self):
+        cjk_dir = self.dir / "unified_faces"
+        cjk_dir.mkdir()
+        (cjk_dir / "NotoSansSC-Unified-600.ttf").write_bytes(
+            ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000}, y_range=(0, 600))
+        )
+        (cjk_dir / "NotoSerifSC-Unified-450.ttf").write_bytes(
+            ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000}, y_range=(0, 600))
+        )
+        (cjk_dir / "NotoSansSC-Unified-400.ttf").write_bytes(
+            ttf_font({"国": 920, "永": 920, "简": 920, "…": 920}, y_range=(0, 600))
+        )
+        (cjk_dir / "NotoSerifSC-Unified-400.ttf").write_bytes(
+            ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000}, y_range=(0, 600))
+        )
+
+        # Serif build -> same-mode rerun idempotent -> switching to sans raises and leaves every byte intact.
+        serif_files = self._three_unity_files("serif_build")
+        game_fonts.patch_game_fonts(serif_files, log=lambda m: None, cjk_unified=True, story_serif=True, cjk_dir=cjk_dir)
+        talking = game_fonts.read_fonts(serif_files[1])["A-OTF-TalkingStd-Regular"]
+        self.assertEqual(advance(talking, "国"), 1000)
+        self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(talking)), game_fonts.MARK_CJK_UNIFIED_SERIF))
+        serif_snapshot = [p.read_bytes() for p in serif_files]
+
+        game_fonts.patch_game_fonts(serif_files, log=lambda m: None, cjk_unified=True, story_serif=True, cjk_dir=cjk_dir)
+        self.assertEqual([p.read_bytes() for p in serif_files], serif_snapshot)
+
+        with self.assertRaises(RuntimeError) as caught:
+            game_fonts.patch_game_fonts(serif_files, log=lambda m: None, cjk_unified=True, story_serif=False, cjk_dir=cjk_dir)
+        self.assertIn("original unpatched", str(caught.exception))
+        self.assertEqual([p.read_bytes() for p in serif_files], serif_snapshot)
+        self.assertEqual(sorted(p.name for p in serif_files[0].parent.iterdir()), sorted(p.name for p in serif_files))
+
+        # Fresh sans build -> same-mode rerun idempotent -> switching to serif raises and leaves every byte intact.
+        sans_files = self._three_unity_files("sans_build")
+        game_fonts.patch_game_fonts(sans_files, log=lambda m: None, cjk_unified=True, story_serif=False, cjk_dir=cjk_dir)
+        talking_sans = game_fonts.read_fonts(sans_files[1])["A-OTF-TalkingStd-Regular"]
+        self.assertEqual(advance(talking_sans, "国"), 920)
+        self.assertTrue(game_fonts._marked(TTFont(io.BytesIO(talking_sans)), game_fonts.MARK_CJK_UNIFIED_SANS))
+        sans_snapshot = [p.read_bytes() for p in sans_files]
+
+        game_fonts.patch_game_fonts(sans_files, log=lambda m: None, cjk_unified=True, story_serif=False, cjk_dir=cjk_dir)
+        self.assertEqual([p.read_bytes() for p in sans_files], sans_snapshot)
+
+        with self.assertRaises(RuntimeError) as caught:
+            game_fonts.patch_game_fonts(sans_files, log=lambda m: None, cjk_unified=True, story_serif=True, cjk_dir=cjk_dir)
+        self.assertIn("original unpatched", str(caught.exception))
+        self.assertEqual([p.read_bytes() for p in sans_files], sans_snapshot)
+        self.assertEqual(sorted(p.name for p in sans_files[0].parent.iterdir()), sorted(p.name for p in sans_files))
+
+    def test_patch_game_fonts_missing_story_subset_leaves_all_files_intact(self):
+        files = self._three_unity_files("missing_subset")
+        before = [p.read_bytes() for p in files]
+        partial_dir = self.dir / "partial_unified"
+        partial_dir.mkdir()
+        (partial_dir / "NotoSansSC-Unified-600.ttf").write_bytes(
+            ttf_font({"国": 1000, "永": 1000, "简": 1000, "…": 1000}, y_range=(0, 600))
+        )
+
+        for story_serif, missing_name in (
+            (True, "NotoSerifSC-Unified-450.ttf"),
+            (False, "NotoSansSC-Unified-400.ttf"),
+        ):
+            logs = []
+            with self.assertRaises(FileNotFoundError) as caught:
+                game_fonts.patch_game_fonts(
+                    files, log=logs.append, cjk_unified=True, story_serif=story_serif, cjk_dir=partial_dir,
+                )
+            self.assertIn(missing_name, str(caught.exception))
+            self.assertEqual(logs, [])
+            self.assertEqual([p.read_bytes() for p in files], before)
+            self.assertEqual(sorted(p.name for p in files[0].parent.iterdir()), sorted(p.name for p in files))
+
+    def test_patch_game_fonts_staging_failure_cleans_up_and_leaves_all_files_intact(self):
+        files = self._three_unity_files("staging_failure")
+        before = [p.read_bytes() for p in files]
+        real_replace = game_fonts.replace_fonts
+        calls = 0
+
+        def fail_on_second(src, dst, fonts):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("simulated staging write failure")
+            return real_replace(src, dst, fonts)
+
+        logs = []
+        with mock.patch.object(game_fonts, "replace_fonts", side_effect=fail_on_second):
+            with self.assertRaises(OSError) as caught:
+                game_fonts.patch_game_fonts(files, log=logs.append)
+        self.assertIn("simulated staging write failure", str(caught.exception))
+        self.assertEqual(logs, [])
+        self.assertEqual([p.read_bytes() for p in files], before)
+        self.assertEqual(sorted(p.name for p in files[0].parent.iterdir()), sorted(p.name for p in files))
 
 
 def game_font_files() -> dict[str, bytes]:

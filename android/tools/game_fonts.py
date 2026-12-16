@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import struct
+import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -24,6 +25,10 @@ NOTO_CJK_UNIFIED = ROOT / "fonts/noto-cjk-unified"
 MARK = "Bunker letters 1"
 MARK_CJK_PUNCT = f"{MARK} (cjk-punct)"
 MARK_CJK_UNIFIED = f"{MARK} (cjk-unified)"
+MARK_CJK_UNIFIED_SERIF = f"{MARK} (cjk-unified-serif)"
+MARK_CJK_UNIFIED_SANS = f"{MARK} (cjk-unified-sans)"
+_UNIFIED_MARKS = frozenset((MARK_CJK_UNIFIED, MARK_CJK_UNIFIED_SERIF, MARK_CJK_UNIFIED_SANS))
+_MARK_RE = re.compile(rf"{re.escape(MARK)}(?: \([^)]*\))?")
 # Tables the game's text system does not use; layout tables cannot be merged across these fonts.
 DROP = ("GSUB", "GPOS", "GDEF", "BASE", "vhea", "vmtx", "VORG", "kern", "JSTF", "MATH", "DSIG", "STAT",
         "HVAR", "MVAR", "meta")
@@ -41,6 +46,7 @@ class GameFont(NamedTuple):
     add: str | None  # Noto file that only fills characters the game lacks
     keep_cjk_punct: bool = False  # keep native full-width — ‘ ’ “ ” … instead of Latin Noto glyphs
     replace_cjk: str | None = None  # optional unified Noto CJK file replacing game CJK glyphs
+    cjk_face: str | None = None  # face tag for replace_cjk ("serif" or "sans")
 
 
 GAME_FONTS = (
@@ -62,13 +68,14 @@ def cjk_unified_fonts(*, story_serif: bool = True) -> tuple[GameFont, ...]:
     menu hanzi with Noto Serif SC (or Noto Sans SC for story when story_serif=False).
     """
     story_cjk = "NotoSerifSC-Unified-450.ttf" if story_serif else "NotoSansSC-Unified-400.ttf"
+    story_face = "serif" if story_serif else "sans"
     return (
         GameFont("FOT-RodinPro-DB", "NotoSans-600.ttf", None, keep_cjk_punct=True,
-                 replace_cjk="NotoSansSC-Unified-600.ttf"),
+                 replace_cjk="NotoSansSC-Unified-600.ttf", cjk_face="sans"),
         GameFont("A-OTF-TalkingStd-Regular", "NotoSans-400.ttf", None, keep_cjk_punct=True,
-                 replace_cjk=story_cjk),
+                 replace_cjk=story_cjk, cjk_face=story_face),
         GameFont("MPFBCalifornianText-Roman", "NotoSerif-400.ttf", None, keep_cjk_punct=False,
-                 replace_cjk="NotoSerifSC-Unified-400.ttf"),
+                 replace_cjk="NotoSerifSC-Unified-400.ttf", cjk_face="serif"),
     )
 
 
@@ -106,6 +113,15 @@ def _bytes(font) -> bytes:
 
 def _marked(font, mark: str = MARK) -> bool:
     return "name" in font and any(mark in str(record) for record in font["name"].names)
+
+
+def _font_marks(font) -> set[str]:
+    if "name" not in font:
+        return set()
+    marks = set()
+    for record in font["name"].names:
+        marks.update(_MARK_RE.findall(str(record)))
+    return marks
 
 
 def _to_glyf(font):
@@ -269,30 +285,53 @@ def _cut(data: bytes, codepoints: set[int], units_per_em: int, heights: tuple[fl
 
 
 def merge_font(game: bytes, replace: bytes, add: bytes | None = None, *,
-               keep_cjk_punct: bool = False, replace_cjk: bytes | None = None) -> bytes:
+               keep_cjk_punct: bool = False, replace_cjk: bytes | None = None,
+               cjk_face: str | None = None) -> bytes:
     """game with replace's letters in the replaced ranges and add's letters it lacks, as TrueType.
 
     When keep_cjk_punct is True, U+2014/2018/2019/201C/201D/2026 stay out of Latin replacement.
     When replace_cjk is given, its CJK glyphs and punctuation replace the game font's own
     (aligned to the game font's CJK vertical center via _match_cjk_metrics). A font carrying the
     target mode's marker is returned unchanged; default-marked fonts can still upgrade to
-    replace_cjk, though patching from original unpatched game fonts is recommended."""
+    replace_cjk, while switching between unified faces (e.g. serif <-> sans) is rejected so callers
+    rebuild from original unpatched game fonts."""
     from fontTools.merge import Merger
 
     font = _open(game)
-    target_mark = (
-        MARK_CJK_UNIFIED if replace_cjk is not None
-        else (MARK_CJK_PUNCT if keep_cjk_punct else MARK)
-    )
-    if _marked(font, target_mark):
+    if replace_cjk is not None:
+        if cjk_face is None:
+            target_mark = MARK_CJK_UNIFIED
+        elif cjk_face == "serif":
+            target_mark = MARK_CJK_UNIFIED_SERIF
+        elif cjk_face == "sans":
+            target_mark = MARK_CJK_UNIFIED_SANS
+        else:
+            raise ValueError(f"Unsupported cjk_face {cjk_face!r}; expected 'serif' or 'sans'")
+    else:
+        if cjk_face is not None:
+            raise ValueError("cjk_face requires replace_cjk")
+        target_mark = MARK_CJK_PUNCT if keep_cjk_punct else MARK
+
+    existing = _font_marks(font)
+    if target_mark in existing:
         return game
-    if target_mark == MARK_CJK_PUNCT and _marked(font, MARK_CJK_UNIFIED):
+    if target_mark == MARK and existing:
         return game
-    if target_mark == MARK_CJK_PUNCT and _marked(font, MARK):
-        raise RuntimeError(
-            "Font already carries default Bunker letters (native CJK punctuation was replaced); "
-            "run --keep-cjk-punct on the original unpatched game font"
-        )
+    if target_mark == MARK_CJK_PUNCT:
+        if existing & _UNIFIED_MARKS:
+            return game
+        if MARK in existing:
+            raise RuntimeError(
+                "Font already carries default Bunker letters (native CJK punctuation was replaced); "
+                "run --keep-cjk-punct on the original unpatched game font"
+            )
+    if target_mark in _UNIFIED_MARKS:
+        existing_unified = sorted(existing & _UNIFIED_MARKS)
+        if existing_unified:
+            raise RuntimeError(
+                f"Font already carries {existing_unified[0]}; cannot switch to {target_mark} in place — "
+                "run on the original unpatched game font"
+            )
     for tag in DROP:
         if tag in font:
             del font[tag]
@@ -508,53 +547,81 @@ def _font_plan(*, keep_cjk_punct: bool = False, cjk_unified: bool = False,
     return GAME_FONTS
 
 
+def _load_subsets(font_specs: tuple[GameFont, ...], *,
+                  cjk_dir: Path | None = None) -> dict[str, tuple[bytes, bytes | None, bytes | None]]:
+    """Preflight and load every Noto subset required by font_specs before modifying any files."""
+    loaded = {}
+    for g in font_specs:
+        replace_data = noto(g.replace)
+        add_data = noto(g.add) if g.add else None
+        cjk_data = noto_cjk_unified(g.replace_cjk, directory=cjk_dir) if g.replace_cjk else None
+        loaded[g.name] = (replace_data, add_data, cjk_data)
+    return loaded
+
+
 def patch_game_fonts(paths: list[Path], log=print, *, keep_cjk_punct: bool = False,
                      cjk_unified: bool = False, story_serif: bool = True,
                      cjk_dir: Path | None = None) -> None:
     """Adds the letters to the GAME_FONTS found in these Unity files, in place."""
     font_specs = _font_plan(keep_cjk_punct=keep_cjk_punct, cjk_unified=cjk_unified, story_serif=story_serif)
-    for path in paths:
-        if not Path(path).is_file():
-            raise RuntimeError(f"The game's font file {Path(path).name} is missing; this game version is not supported")
+    resolved_paths = [Path(path) for path in paths]
+    for path in resolved_paths:
+        if not path.is_file():
+            raise RuntimeError(f"The game's font file {path.name} is missing; this game version is not supported")
     plans = []
-    for path in paths:
+    for path in resolved_paths:
         fonts = read_fonts(path)
         plans.append((path, {g: fonts[g.name] for g in font_specs if g.name in fonts}))
     found = {g.name for _, wanted in plans for g in wanted}
     for g in font_specs:
         if g.name not in found:
             raise RuntimeError(f"The game's font {g.name} was not found; this game version is not supported")
+    subsets = _load_subsets(font_specs, cjk_dir=cjk_dir)
+    updates: list[tuple[Path, dict[str, bytes]]] = []
+    pending_logs: list[str] = []
     for path, wanted in plans:
         changed = {}
         for g, data in wanted.items():
+            replace_data, add_data, cjk_data = subsets[g.name]
             merged = merge_font(
                 data,
-                noto(g.replace),
-                noto(g.add) if g.add else None,
+                replace_data,
+                add_data,
                 keep_cjk_punct=g.keep_cjk_punct,
-                replace_cjk=noto_cjk_unified(g.replace_cjk, directory=cjk_dir) if g.replace_cjk else None,
+                replace_cjk=cjk_data,
+                cjk_face=g.cjk_face,
             )
             if merged != data:
                 changed[g.name] = merged
-                log(f"Fonts: added letters to {g.name}")
+                pending_logs.append(f"Fonts: added letters to {g.name}")
             else:
-                log(f"Fonts: {g.name} already has the letters")
+                pending_logs.append(f"Fonts: {g.name} already has the letters")
         if changed:
-            temporary = Path(str(path) + ".fonts")
-            try:
-                replace_fonts(path, temporary, changed)
-                os.replace(temporary, path)
-            finally:
-                temporary.unlink(missing_ok=True)
+            updates.append((path, changed))
+    staged: list[tuple[Path, Path]] = []
+    try:
+        for path, changed in updates:
+            fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".fonts")
+            os.close(fd)
+            temporary = Path(tmp_name)
+            staged.append((temporary, path))
+            replace_fonts(path, temporary, changed)
+        for temporary, path in staged:
+            os.replace(temporary, path)
+    finally:
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
+    for message in pending_logs:
+        log(message)
 
 
 def coverage(apk: Path, *, keep_cjk_punct: bool = False, cjk_unified: bool = False,
              story_serif: bool = True, cjk_dir: Path | None = None) -> dict:
     """The characters the game can show once the letters are added: every game font's characters together."""
-    import tempfile
     import zipfile
 
     font_specs = _font_plan(keep_cjk_punct=keep_cjk_punct, cjk_unified=cjk_unified, story_serif=story_serif)
+    subsets = _load_subsets(font_specs, cjk_dir=cjk_dir)
     plans = {g.name: g for g in font_specs}
     shown, names = set(), []
     with zipfile.ZipFile(apk) as game, tempfile.TemporaryDirectory() as work:
@@ -571,12 +638,14 @@ def coverage(apk: Path, *, keep_cjk_punct: bool = False, cjk_unified: bool = Fal
             for font_name, data in fonts.items():
                 g = plans.get(font_name)
                 if g:
+                    replace_data, add_data, cjk_data = subsets[g.name]
                     data = merge_font(
                         data,
-                        noto(g.replace),
-                        noto(g.add) if g.add else None,
+                        replace_data,
+                        add_data,
                         keep_cjk_punct=g.keep_cjk_punct,
-                        replace_cjk=noto_cjk_unified(g.replace_cjk, directory=cjk_dir) if g.replace_cjk else None,
+                        replace_cjk=cjk_data,
+                        cjk_face=g.cjk_face,
                     )
                 shown |= set(_open(data).getBestCmap())
                 names.append(font_name)
