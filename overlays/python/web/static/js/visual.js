@@ -27,7 +27,7 @@
     small: "M3 3h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 17h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z",
     archive: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
     search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6",
-    light: "M15 3A9 9 0 1 0 21 15 9 9 0 0 1 15 3Z",
+    light: "M10.25 3A9.25 9.25 0 1 0 21 13.75 8 8 0 0 1 10.25 3Z",
     dark: "M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
     display: "M2 3h20v14H2zM12 17v4m-5 0h10",
     options: "M3 6h3m4 0h11M3 12h12m4 0h2M3 18h5m4 0h9M6 4h4v4H6zm9 6h4v4h-4zm-7 6h4v4H8z",
@@ -69,6 +69,12 @@
     const path = document.createElementNS(svg.namespaceURI, "path");
     path.setAttribute("d", svgPaths[name] || svgPaths.diamond);
     svg.append(path);
+    if (name === "light") {
+      const star = document.createElementNS(svg.namespaceURI, "path");
+      star.setAttribute("d","M17.5 2.5 18.6 5.4 21.5 6.5 18.6 7.6 17.5 10.5 16.4 7.6 13.5 6.5 16.4 5.4Z");
+      star.setAttribute("fill","currentColor");star.setAttribute("stroke","none");
+      svg.append(star);
+    }
     return svg;
   }
   function link(href, cls, label, glyph) {
@@ -142,13 +148,66 @@
   shield.addEventListener("click", () => toggle(false));
   const home = page === "home" && location.pathname === "/";
   const active = $("a.active", nav);
-  const back = link(home ? "/bunker/close" : "/", "v-action v-return", home ? (archive ? words.close : words.bunker) : (archive ? words.archive : words.programs), "back");
+  // The two services use different ports. Carry only the editor name across
+  // the redirect, never a return URL, player ID, filter or draft.
+  if (!archive) document.addEventListener("click", e => {
+    const a = e.target.closest('a[href^="/bunker/archive"],a[href^="bunker-archive:"]');
+    if (!a || e.defaultPrevented || e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || a.target || a.hash) return;
+    const editor = page === "patcher" && $('.co-work[data-view="custom"]') ? "custom" :
+      /^[a-z]{1,24}$/.test(page) ? page : "home";
+    // Preserve the root-relative href for other capture listeners. Assigning
+    // a.hash here would expand it to an absolute URL before they can save.
+    a.setAttribute("href", a.getAttribute("href") + (a.protocol === "bunker-archive:" ? "#tools=" : "#pod=") + editor);
+  }, true);
+  function editorSource() {
+    if (!archive) return null;
+    const route = /^#(tools|pod)=([a-z]{1,24})$/;
+    const direct = route.exec(location.hash);
+    if (direct && (direct[1] === "tools" || (history.length > 1 && document.referrer &&
+        new URL(document.referrer).hostname === location.hostname))) {
+      const source = {page:direct[2], native:direct[1] === "tools"};
+      if (window.navigation?.currentEntry && window.navigation.updateCurrentEntry) {
+        const nav = window.navigation;
+        nav.updateCurrentEntry({state:{...nav.currentEntry.getState(),editorSource:source}});
+      }
+      return {...source,depth:1};
+    }
+    // The Navigation API exposes the contiguous same-origin Archive entries.
+    // Only follow a validated entry. Never guess a return URL or editor.
+    const nav = window.navigation;
+    if (!nav?.currentEntry) return null;
+    for (const entry of nav.entries().slice(0,nav.currentEntry.index + 1).reverse()) {
+      const source = entry.getState()?.editorSource;
+      if (source) return {...source,depth:nav.currentEntry.index-entry.index+1};
+    }
+    return null;
+  }
+  const source = editorSource();
+  function returnControl() {
+    const cls = "v-action v-return";
+    if (source && Object.prototype.hasOwnProperty.call(words.editors || {}, source.page)) {
+      const label = words.editors[source.page];
+      const control = source.native ? link("/bunker/close", cls + " v-pod-return", label, "back") :
+        button(cls + " v-pod-return", label, () => history.go(-source.depth), "back");
+      control.title = words.back + " · " + label;
+      control.setAttribute("aria-label", control.title);
+      return control;
+    }
+    return link(home ? "/bunker/close" : "/", cls, home ? (archive ? words.close : words.bunker) : (archive ? words.archive : words.programs), "back");
+  }
+  const back = returnControl();
   const heading = make("div", "v-heading", home ? words.service : clean(active) || document.title);
   if (archive && root.dataset.view === "search") heading.textContent = words.search;
   if (archive && root.dataset.view === "setup") heading.textContent = words.archive;
   heading.title = heading.textContent;
   const tools = make("div", "v-tools");
   if (archive) {
+    // A native editor is still underneath Archive. Its return control
+    // preserves the draft. Standalone mobile Archives can open Programs.
+    const mobileShell=window.BunkerShell||window.webkit?.messageHandlers?.bunkerTheme;
+    const programs=words.programsURL||(mobileShell&&!source?.native?"/bunker/programs":"");
+    if (programs && source?.page !== "home")
+      tools.append(link(programs, "v-action v-programs", words.programs, "layers"));
     if (!home && root.dataset.view !== "setup" && location.pathname !== "/search") tools.append(link("/search", "v-action v-lookup", words.search, "search"));
   } else {
     const archiveURL = words.archiveRoot + (words.archiveRoot.endsWith(":") ? "/" : "");
@@ -161,8 +220,42 @@
   });
   function dark() { return root.dataset.theme === "dark"; }
   addEventListener("bunkerthemechange", setIcons);
+  // Only the expensive scenery settles after the entrance. The independent
+  // clock face keeps turning for as long as the page is visible.
+  let restTimer;
+  function rest() {
+    clearTimeout(restTimer);
+    root.classList.toggle("v-rest", true);
+  }
+  let hostCovered = false;
+  function previewMotion() {
+    if (hostCovered || document.hidden || root.dataset.motion === "off") return rest();
+    root.classList.toggle("v-rest", false);
+    clearTimeout(restTimer);
+    restTimer = setTimeout(rest, 1500);
+  }
+  function visibility() {
+    const suspended = hostCovered || document.hidden;
+    root.classList.toggle("v-suspended", suspended);
+    if (!suspended) return;
+    rest();
+    // A hidden WebView may never paint the next frame that commits a CSS
+    // pause. Hold the current time now so the dial doesn't skip on return.
+    const dial = document.querySelector(".v-dial-ring")?.getAnimations?.()[0];
+    if (dial?.pending && dial.playState === "paused") dial.currentTime = dial.currentTime ?? 0;
+  }
+  window.chrome?.webview?.addEventListener?.("message", ({data}) => {
+    if (data?.type !== "bunker-visibility" || typeof data.visible !== "boolean") return;
+    hostCovered = !data.visible;
+    visibility();
+  });
+  addEventListener("blur", rest);
+  document.addEventListener("visibilitychange", visibility);
+  visibility();
   function setIcons() {
-    root.dataset.motion = media.matches || store("motion") === "off" ? "off" : "on";
+    const mode = media.matches || store("motion") === "off" ? "off" : "on";
+    if (root.dataset.motion !== mode) root.dataset.motion = mode;
+    previewMotion();
     theme.replaceChildren(icon(dark() ? "dark" : "light"));
     motion.replaceChildren(icon(root.dataset.motion === "on" ? "pause" : "play"));
     motion.setAttribute("aria-pressed", String(root.dataset.motion === "on")); motion.disabled = media.matches;
@@ -170,7 +263,7 @@
   setIcons();
   media.addEventListener?.("change", setIcons);
   tools.append(menu, theme, motion);
-  if (!home) tools.append(link("/bunker/close","v-action v-icon-only v-close",words.close,"close"));
+  if (!home || back.tagName === "BUTTON") tools.append(link("/bunker/close","v-action v-icon-only v-close",words.close,"close"));
   const live = $("#bunker-live");
   if (live) {
     const group = make("div", "v-head-topic");
@@ -188,13 +281,13 @@
   ambient.setAttribute("aria-hidden", "true");
   // Local vector geometry shared with mobile/overview/home.html. Keep the
   // paths inline so the background also works offline and inside WKWebView.
-  ambient.innerHTML = `<svg viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="1" focusable="false">
-    <g class="v-dial-ring">
+  ambient.innerHTML = `<svg class="v-dial-ring" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="1" focusable="false">
       <circle cx="200" cy="200" r="191" stroke-dasharray="3 6"/>
       <circle cx="200" cy="200" r="183" stroke-dasharray="204 8 75 1"/>
       <circle cx="200" cy="200" r="162" stroke-dasharray="33 3 46 9" stroke-width="3"/>
       <g stroke-width="2"><path d="m200 7 8 8-8 8-8-8zM200 377l8 8-8 8-8-8zM7 200l8-8 8 8-8 8zM377 200l8-8 8 8-8 8z"/></g>
-    </g>
+  </svg>
+  <svg viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="1" focusable="false">
     <g class="v-compass">
       <path d="M0 200h400M200 0v400M200 25l175 175-175 175L25 200ZM200 56l144 144-144 144L56 200ZM200 75l125 125-125 125L75 200Z"/>
       <circle cx="200" cy="200" r="172" stroke-dasharray="1 3"/>
@@ -279,7 +372,7 @@
   const dismiss = button("v-action v-icon-only", words.close, closeNotice, "close");
   notice.hidden = true;
   notice.append(noteIcon, noteText, dismiss);
-  if (!archive) document.body.append(notice);
+  document.body.append(notice);
   let timer, closing, previous, noteWidth;
   function stopClock() { clearTimeout(timer); clearTimeout(closing); notice.classList.remove("v-fade"); }
   function closeNotice() {
@@ -298,7 +391,7 @@
       closing = setTimeout(closeNotice, root.dataset.motion === "off" ? 0 : 190);
     }, noteText.querySelector("code") ? 9000 : 6000);
   }
-  function notify(message, kind = "success") {
+  function notify(message, kind = "success", action = null) {
     const text = String(message || "").trim();
     if (!text) return closeNotice();
     stopClock();
@@ -312,6 +405,7 @@
     const file = text.match(/\s+((?:[^.!?。:：\n]{1,32}[:：]\s*)?backup_[^\s/\\]+\.db[.。]?)$/i);
     noteText.replaceChildren(make("span", "", file ? text.slice(0, file.index) : text));
     if (file) noteText.append(make("code", "", file[1]));
+    if (action?.tagName === "A" && action.origin === location.origin) noteText.append(" ", action.cloneNode(true));
     noteWidth = innerWidth;
     notice.hidden = false;
     // Keep the most recently used control free for another tap.
@@ -346,5 +440,6 @@
     notify(item.textContent.replace(/^>\s*/, ""), item.dataset.notice);
     item.remove();
   });
-  window.BunkerView = {root, $, $$, page, main, words, make, link, button, icon, image, search, meter, clean, store, count, notify};
+  window.BunkerView = {root, $, $$, page, main, words, make, link, button, icon, image, search, meter, clean, store, count, notify, previewMotion};
+  window.BunkerNotice = notify;
 })();

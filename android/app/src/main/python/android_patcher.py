@@ -415,8 +415,6 @@ def view(request: Request, message: str = "", error: str = ""):
         extras["file_data"] = bunker_content.files()
         if schedule:
             extras["chart"] = bunker_content.calendar_data(state, calendar.entries(), schedule["now"])
-        else:
-            extras["launch"] = bunker_content.launch_banners(catalogue)
     return templates.TemplateResponse(request, "patcher.html", {"active": "patcher", "current": current, **extras,
         "summons_pending": not schedule and not content.has_summon_list(),
         "choices": choices, "choices_known": known, "catalogue": catalogue, "families": [f for f, _, _ in content.FAMILIES],

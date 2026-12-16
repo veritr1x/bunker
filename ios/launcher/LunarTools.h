@@ -47,4 +47,4 @@ NSString *LTBuildUpdate(NSString *app, NSString *frameworkZip, NSString *pythonZ
                         NSString *noticesZip, NSString *shaNotices, NSString *output, void (^progress)(NSString *text));
 // A full-screen browser for the Archive. close runs when the player taps Close.
 // path: the page to open on (a timeline link's), or nil for the home page.
-UIViewController *LTArchiveBrowser(NSString *url, NSString *token, NSString *path, void (^close)(void));
+UIViewController *LTArchiveBrowser(NSString *url, NSString *token, NSString *path, void (^close)(BOOL programs));

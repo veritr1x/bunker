@@ -1,11 +1,11 @@
 /* The selected row and the pinned inspector follow the same colour scheme as
    the launcher. Leave native focus and scrolling available on short screens. */
 :root[data-design] {--p-pad:clamp(10px,1vw,18px);--p-gap:clamp(18px,3vw,58px);--p-row:clamp(46px,6.7vh,62px)}
-.p-enter {animation:p-move .23s ease-out both}
-@keyframes p-move {from{transform:translateY(4px)}to{transform:none}}
 @keyframes p-expand {from{transform:scaleX(.035)}to{transform:scaleX(1)}}
 @keyframes p-veil {from{opacity:0}to{opacity:1}}
-:root[data-design] .p-title,.p-caption {font:600 var(--fs-label)/1.45 var(--mono);letter-spacing:.105em;text-transform:uppercase;color:var(--muted);margin:0 0 9px}
+:root[data-design] .p-title,.p-caption {font:600 var(--fs-label)/1.45 var(--mono);letter-spacing:.105em;text-transform:uppercase;color:var(--muted)}
+/* Inline headings get their spacing from the containing row. */
+:where(:root[data-design]) .p-title,.p-caption {margin:0 0 9px}
 :root[data-design] .p-title::before {content:"";display:inline-block;width:7px;height:7px;background:currentColor;transform:rotate(45deg);margin:0 10px 1px 2px}
 :root[data-design] .p-title:after {display:none}
 .p-columns {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);gap:var(--p-gap);align-items:start}
@@ -19,11 +19,11 @@
 :root[data-design] button:is(.p-tab,.p-row,.p-outline,.p-icon,.p-main) {color:var(--ink);background:transparent;box-shadow:none;border:1px solid transparent;margin:0;padding:9px 13px;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:43px;cursor:pointer;position:relative;line-height:1.3;font:500 var(--fs-ui)/1.3 var(--sans);letter-spacing:.01em;overflow-wrap:anywhere;transition:background-color .17s ease,color .17s ease,box-shadow .17s,transform .17s,border-color .17s}
 :root[data-design] .p-tabs .p-tab {padding:8px 3px 11px;font-size:var(--fs-ui);flex:none;color:var(--muted);font-weight:600;scroll-margin-top:var(--head)}
 :root[data-design] .p-tabs .p-tab[aria-pressed=true] {color:var(--ink)}
-.p-tabs .p-tab:after {content:"";position:absolute;bottom:0;left:1px;right:1px;height:2px;transform:scaleX(0);background:currentColor;transform-origin:left;transition:transform .23s ease}
+.p-tabs .p-tab:after {content:"";position:absolute;bottom:0;left:1px;right:1px;height:2px;transform:scaleX(0);background:currentColor;transform-origin:left}
 .p-tabs .p-tab[aria-pressed=true]:after{transform:scaleX(1)}
 :root[data-design] .p-segments .p-tab {flex:1 0 auto;border-color:var(--line);padding:9px 12px}
 :root[data-design] button.p-row {width:100%;text-align:left;justify-content:flex-start;min-height:var(--p-row);gap:var(--p-pad);border-bottom:1px solid var(--line);padding:8px var(--p-pad)}
-:root[data-design] button.p-outline {border-color:var(--line)}
+:root[data-design] button.p-outline {border-color:var(--rule)}
 :root[data-design] button.p-main,:root[data-design] .p-segments .p-tab[aria-pressed=true],:root[data-design] button.p-row[aria-pressed=true] {background:var(--ink);color:var(--paper);border-color:var(--ink)}
 :root[data-design] button.p-main {padding-inline:clamp(18px,2.5vw,45px);font-weight:600}
 :root[data-design] button.p-main.danger {background:var(--danger);border-color:var(--danger)}
@@ -50,12 +50,14 @@
 .p-dialog-body>p:first-child {margin-top:0}
 .p-dialog-body>p:last-child {margin-bottom:0}
 :root[data-design] body:has(.p-dialog[open]) {overflow:hidden}
-:root[data-design] button:is(.p-row,.p-main,.p-tab,.p-outline,.p-icon):active:not(:disabled) {transform:translateY(1px) scale(.992)}
+/* Keep pressed controls inside scrollable rows, including at fractional zoom. */
+:root[data-design] button:is(.p-row,.p-main,.p-outline,.p-icon):active:not(:disabled) {transform:scale(.992)}
+/* The label and its background invert together, including on a held press. */
+:root[data-design] button.p-tab,:root[data-design] button.p-row[aria-pressed] {transform:none;transition:none}
 :root[data-design] button:is(.p-row,.p-main,.p-tab,.p-outline,.p-icon):disabled {opacity:.48;cursor:default}
 @media(hover:hover) and (pointer:fine) {
  :root[data-design] button:is(.p-row,.p-outline,.p-icon,.p-tab):not(:disabled):not([aria-pressed=true]):hover {background:var(--soft);color:var(--ink)}
  :root[data-design] button.p-main:not(:disabled):hover {box-shadow:inset 0 0 0 2px var(--paper),0 0 0 1px var(--ink);transform:translateY(-1px)}
- .p-tabs .p-tab:hover:after {transform:scaleX(.46)}
 }
 @media(min-width:1400px) and (min-height:740px) {
  :root[data-design] {--p-row:clamp(56px,6.7vh,90px);--p-gap:clamp(32px,2.7vw,68px)}
@@ -131,7 +133,7 @@
 .p-inventory-bar .p-player-back .v-icon {display:none}
 .p-inventory-bar .p-context-meta {flex:none;gap:10px}
 .p-inbox a {display:flex;align-items:center;gap:7px;min-height:40px;font-size:var(--fs-small);color:var(--brass);white-space:nowrap}
-.p-inbox a:hover {color:var(--ink);text-decoration:underline}
+.p-inbox a:is(:hover,:active,:focus-visible) {color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .p-inbox b {font:600 var(--fs-small)/1.3 var(--mono)}
 :root[data-design] .p-inventory-bar details.info {margin:0 12px 0 8px}
 :root[data-design] .p-inventory-bar .p-player-back {margin:0}
@@ -167,7 +169,7 @@
 .p-scene .p-scene-art {
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;
   filter:grayscale(.85) sepia(.13) contrast(.83) brightness(1.12);opacity:.44;
-  animation:v-drift 26s ease-in-out infinite alternate;
+  animation:v-drift 26s ease-in-out infinite alternate var(--ambient-play,running);
 }
 .pl-hero .p-scene,.md-portrait .p-scene {
   -webkit-mask-image:linear-gradient(90deg,#000 10%,#000e 22%,#0001 47%,transparent 89%);

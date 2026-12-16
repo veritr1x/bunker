@@ -117,7 +117,7 @@
  .tx-zip:hover {background:var(--tint);border-color:var(--brass)}
 }
 @media (prefers-reduced-motion:no-preference) {
- :root:not([data-motion=off]) .tx-empty .tx-layers i:last-child {animation:tx-float 5s ease-in-out infinite alternate}
+ :root:not([data-motion=off]) .tx-empty .tx-layers i:last-child {animation:tx-float 5s ease-in-out infinite alternate var(--ambient-play,running)}
  :root:not([data-motion=off]) .blocks.tx-pending {animation:tx-pulse 1.1s ease-in-out infinite alternate}
 }
 @keyframes tx-float {to {transform:translateY(-.26em) scaleY(.55) rotate(45deg)}}

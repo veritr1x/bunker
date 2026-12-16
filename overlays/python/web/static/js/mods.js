@@ -5,7 +5,7 @@
   const V=window.BunkerView;
   if(!V?.programs)return;
   const {main,$,$$,button,make,title,tabs,box,link,metric,review,animate,icon,dialog,search,
-    selected,context,count,keyRows,scrollActive,image,ring,meter,clean,w,store}=V;
+    selected,context,keyRows,scrollActive,image,meter,clean,w,store}=V;
   const note=text=>make("small","md-note",text);
   const bold=text=>make("strong","",text);
   const labelOf=node=>clean(node?.closest(".choice")?.querySelector("strong")||node?.closest(".setting")?.querySelector("label")||node);
@@ -25,32 +25,36 @@
     const settings=$$("input[name],select[name]",form);
     const value=input=>input.type==="checkbox"?input.checked:input.value;
     const initial=new Map(settings.map(n=>[n,value(n)]));
-    const check=key=>form.elements.namedItem(key)?.checked;
-    const active=n=>n.type==="checkbox"?n.checked:n.tagName==="SELECT"?Number(n.value)>1:!!n.value;
     const nameOf=n=>labelOf(n)||n.name;
     const lineValue=(n,raw)=>{
       if(n.type==="checkbox")return raw?w.on:w.off;
       if(n.tagName==="SELECT")return [...n.options].find(o=>o.value===raw)?.textContent||raw;
       const pick=$(".story-pick",n.parentElement);
+      if(pick?.dataset.kind==="main"&&!raw)return w.useDefault;
       return looks?.named(raw,pick?.dataset.kind)||raw||w.original;
     };
     const dirty=()=>settings.filter(n=>initial.get(n)!==value(n));
     const changedLines=(items=dirty())=>box("md-diff",...items.map(n=>metric(nameOf(n),lineValue(n,initial.get(n))+" → "+lineValue(n,value(n)))));
-    const enabled=box("md-enabled");
-    const sideTitle=title(w.preset);
-    const device=note(w.scope);
-    const side=box("md-aside",sideTitle,enabled,preset,device);
-    const panels=box("p-columns md-panels",form,side);
-    const work=box("md-work",bar,panels);
+    const work=box("md-work",bar,form);
     const presetChoices=$$("input[type=radio]",preset);
     const apply=$("button[type=submit]",preset);
     const changed=button("p-outline md-diff-btn",w.changedMods,()=>dialog(w.changedMods,changedLines()));
-    const foot=box("p-foot md-foot",note(w.allPlayers),changed,save);
+    const choosePreset=button("p-outline md-presets-open",w.preset,()=>{
+      const profile=currentPreset();
+      for(const n of presetChoices)n.checked=n===profile;
+      presetState();
+      dialog(w.preset,preset,{
+        close:()=>original?.append(preset)
+      });
+    },"layers");
+    choosePreset.setAttribute("aria-haspopup","dialog");
+    const scope=note(w.allPlayers);
+    const foot=box("p-foot md-foot",choosePreset,scope,changed,save);
     // Preserve form ownership without making the preset a nested form.
     save.setAttribute("form",form.id);save.textContent=w.save;save.className="p-main md-save";
     apply.className="p-outline md-apply";
     preset.className="md-presets";
-    const original=$('details.mods-group[data-group="Preset"]',main);
+    const original=preset.parentElement;
     if(original)original.hidden=true;
     main.append(work);work.append(foot);vanilla.hidden=true;
     const credit=$(":scope>.credit",preset);if(credit)credit.hidden=true;
@@ -113,38 +117,23 @@
       }
       return {name:w.reviewPreset+" · "+presetLabel(target),body:box("md-review",note(w.replace),list,note(w.device))};
     });
-    review(save,()=>({name:w.reviewMods,body:box("md-review",note(w.allPlayers),
-      dirty().length?changedLines():note(w.noChange),bonus&&metric($("span",bonus).firstChild.textContent.trim(),bonus.classList.contains("paused")?"×1":$("#bonus-x").textContent),
-      bonus&&note($("#bonus-why").textContent)),accept:w.confirmSave}));
+    review(save,()=>{
+      const edits=dirty(),showBonus=bonus&&edits.some(n=>!n.name.startsWith("storyCharacter"));
+      return {name:w.reviewMods,body:box("md-review",note(w.allPlayers),
+        edits.length?changedLines(edits):note(w.noChange),
+        showBonus&&metric($("span",bonus).firstChild.textContent.trim(),bonus.classList.contains("paused")?"×1":$("#bonus-x").textContent),
+        showBonus&&note($("#bonus-why").textContent)),accept:w.confirmSave};
+    });
     function visit(group){
       current=group;
       for(const g of groups)g.hidden=g!==current;
       store("modsGroup",group.dataset.group);
-      device.hidden=!["camera","battle","startup","interface"].includes(group.dataset.group);
+      scope.textContent=["camera","battle","startup","interface"].includes(group.dataset.group)?w.scope:w.allPlayers;
       animate(current);
     }
-    // Show what gets hidden on the next launch with counts from this save.
-    const startup=box("md-preview md-startup"),badges=box("md-preview md-interface");
-    const startupEl=pane("startup"),interfaceEl=pane("interface");
-    if(startupEl)$(".md-fields",startupEl).append(startup,note(w.launch+" · "+w.allPlayers));
-    if(interfaceEl)$(".md-fields",interfaceEl).append(badges,note(w.shortcutNote));
-    let counts={};
-    function step(label,glyph,show,toggle,amount){
-      const field=button("md-stage",label,()=>{if(toggle)form.elements.namedItem(toggle)?.click()},glyph);
-      field.append(note(toggle==="hideRewardCounts"||toggle==="hideRoulette"?show?w.showBadge:w.hideBadge:show?w.showBadge:w.skip));
-      field.classList.toggle("is-skipped",!show);
-      if(!toggle)field.disabled=true;
-      if(show&&amount>0)field.append(make("b","md-count",count(amount)));
-      field.setAttribute("aria-label",label+" · "+(show?w.showBadge:w.hideBadge));return field;
-    }
-    function preview(){
-      const opening=!check("skipStartup");
-      startup.replaceChildren(...[[w.notice,"archive"],[w.logos,"grid"],[w.sound,"note"],[w.movies,"film"]].map(
-        ([label,glyph])=>step(label,glyph,opening,"skipStartup")),step(w.tap,"play",true),step(w.news,"time",!check("skipMamaNews"),"skipMamaNews"));
-      const show=!check("hideRewardCounts");
-      badges.replaceChildren(step(w.mission,"check",show,"hideRewardCounts",counts.missions),step(w.giftBox,"case",show,"hideRewardCounts",counts.gift),step(w.roulette,"time",!check("hideRoulette"),"hideRoulette"));
-    }
-    if(interfaceEl)fetch("/program-badges").then(r=>r.json()).then(data=>{counts=data;preview()}).catch(()=>{});
+    const startup=pane("startup"),ui=pane("interface");
+    if(startup)$(".md-fields",startup).append(note(w.launch+" · "+w.allPlayers));
+    if(ui)$(".md-fields",ui).append(note(w.shortcutNote));
     const camera=pane("camera"),battle=pane("battle");
     const keys=rows=>box("md-keys",...rows.map(([text,...codes])=>box("md-key",note(text),...codes.map(code=>make("kbd","",code)))));
     if(camera){
@@ -156,177 +145,226 @@
         controller.setAttribute("aria-label",controller.title);
         return box("md-key",bold(mode),note(label),controller,make("kbd","",key));
       }));
-      const line=$("details.info>div",camera);
-      $(".md-fields",camera).append(ref,note(line?.textContent||w.cameraNotes),link("/controller#camera","v-subtle md-control",w.guide,"pad"));
+      $(".md-fields",camera).append(ref,note(w.cameraNotes),link("/controller#camera","v-subtle md-control",w.guide,"pad"));
     }
     if(battle){
       const desktop=config.controls==="desktop";
       const guides=desktop?[[w.move,"W A S D"],[w.attack,"J"],[w.dodge,"K"],[w.ally,"Q / E"],[w.target,"T"]]:[];
       if(desktop)$(".md-fields",battle).append(keys(guides),link("/controller#realtime","v-subtle md-control",w.guide,"pad"));
     }
-    // The picker updates the same hidden field the original chooser uses.
-    // Keep a snapshot for Cancel and leave the actual save to the main form.
-    let costumes={};
-    function book(value,small=true){
-      const rec=costumes[value];
-      if(!rec?.link)return null;
-      const a=archive(rec.link,small);
+    // Keep the original named controls and save path. The roster is the only
+    // place a role is chosen. The dialog edits just that role, in memory.
+    const roster=storyFields.filter(f=>f!==storyDefault);
+    const castScope=w.mainScope.replace("{n}",roster.filter(f=>f.dataset.kind==="main").length);
+    let costumes={},picker=null,roleSearch,roleScope,roles,castButton;
+    const mainChoice=()=>looks.input(storyDefault).value;
+    const own=f=>looks.looks[f.dataset.self];
+    const follows=(f,id)=>f.dataset.kind==="main"&&!id;
+    const resolved=(f,id)=>looks.looks[follows(f,id)?mainChoice():id];
+    const roleName=f=>f===storyDefault?w.mainCast:labelOf(f)||f.dataset.who;
+    const normalized=text=>String(text).normalize("NFKC").toLocaleLowerCase().trim();
+    function book(id){
+      const rec=costumes[id],a=rec?.link&&archive(rec.link,true);
       if(a){a.title+=" · "+rec.name;a.setAttribute("aria-label",a.title)}
-      return a;
+      return a||null;
     }
-    if(storyDefault&&looks){
-      const roles=button("p-outline md-roles",clean($("summary",storyEach))||w.chooseRoles,()=>outfits(storyFields[1]||storyDefault),"user");
-      const reset=$(".story-reset button",form);
-      if(reset)review(reset,()=>({name:clean(reset),danger:true,body:box("md-review",note(w.resetNote))}));
-      storyEach.hidden=true;
-      const resetBar=$(".story-reset",form);
-      resetBar.before(world);resetBar.prepend(roles);
-      for(const f of storyFields){
-        f.addEventListener("click",e=>{e.stopImmediatePropagation();e.preventDefault();outfits(f)},true);
+    function face(model){
+      const portrait=box("md-face",icon(model?"user":"layers"));
+      if(model){
+        const img=image(model.img,"md-small");
+        img.classList.toggle("is-icon",!!model.icon);
+        img.addEventListener("error",()=>img.remove(),{once:true});
+        portrait.append(img);
       }
-      catalog("costume").then(data=>{costumes=data.rows||{};showWorld()});
+      return portrait;
+    }
+    const identity=(name,description)=>box("md-identity",bold(name),description&&note(description));
+    function storyIdentity(f){
+      const model=own(f);
+      if(f===storyDefault)return box("md-person",face(null),identity(w.mainCast,castScope));
+      return box("md-person",face(model),identity(f.dataset.who,
+        model&&model.name!==f.dataset.who?model.name:""));
+    }
+    function appearance(f,id){
+      const model=resolved(f,id);
+      if(model&&String(model.id)!==f.dataset.self){
+        const detail=identity(model.who,model.who!==model.name?model.name:"");
+        if(follows(f,id))detail.append(note(w.fromDefault));
+        return box("md-person md-swapped",face(model),detail);
+      }
+      return box("md-person md-unchanged",identity(w.original,id===String(looks.keep)?w.alwaysOriginal:""));
+    }
+    function roleRow(f){
+      const row=button("p-row md-role",roleName(f),()=>outfits(f));
+      row.dataset.role=f.id;row.setAttribute("aria-haspopup","dialog");
+      return row;
+    }
+    function refreshRole(b,f){
+      const id=looks.input(f).value;
+      const appearanceKey=id+'|'+(follows(f,id)?mainChoice():'');
+      if(b.dataset.appearance===appearanceKey)return;
+      b.dataset.appearance=appearanceKey;
+      const to=appearance(f,id);
+      b.replaceChildren(storyIdentity(f),icon("next"),to,icon("edit"));
+      b.classList.toggle("md-override",!!id);
+      b.title=roleName(f)+" → "+Array.from(to.querySelectorAll("strong,small"),clean).join(" · ");
+      b.setAttribute("aria-label",b.title);
     }
     function showWorld(){
-      if(!looks||!storyDefault)return;
-      const id=looks.input(storyDefault).value;
-      const look=looks.looks[id];
-      const aliases=storyFields.slice(1).filter(f=>looks.input(f).value);
-      const preview=box("md-portrait",look?image(+id>0?art("costume",id,"view"):look.img,"md-figure",true):icon("user"),
-        box("md-profile",note(look?.who||storyDefault.dataset.who),bold(look?.name||looks.original),note(w.storyChanges+" · "+aliases.length)),book(id));
-      if(look)V.scene(preview,"costume",id);
-      const picks=box("md-cast");
-      for(const f of aliases.slice(0,5)){
-        const key=looks.input(f).value;
-        const b=button("p-row md-role",f.dataset.who,()=>outfits(f));
-        const model=looks.looks[key];
-        b.append(note(looks.named(key,f.dataset.kind)));
-        b.prepend(model?image(model.img,"md-small"):icon("user"));
-        picks.append(box("md-character",b,book(key)));
+      if(!roles)return;
+      refreshRole(castButton,storyDefault);
+      const q=normalized($("input",roleSearch).value),filter=roleScope.value;
+      let visible=0;
+      for(const [i,f] of roster.entries()){
+        const b=roles.children[i],id=looks.input(f).value;
+        refreshRole(b,f);
+        b.hidden=!!((filter==="changed"?!id:filter&&filter!==f.dataset.kind)||q&&!normalized(b.title).includes(q));
+        if(!b.hidden)visible++;
       }
-      world.replaceChildren(preview,picks);
+      roles.lastElementChild.hidden=!!visible;
     }
-    function outfits(start){
-      let target=start,scope="",loaded=0,visible=[];
-      const before=storyFields.map(f=>looks.input(f).value);
-      const left=box("p-list md-roster");
-      const finder=search(w.outfit),input=$("input",finder);
-      const roleFilter=V.optionList(w.role,[[w.roles,w.roles],...["all","main","others","side"].map(kind=>{
-        const fields=storyFields.filter(f=>f.dataset.kind===kind);
-        const section=fields[0]?.closest(".setting");
-        const heading=section?.previousElementSibling;
-        return fields.length?[kind,kind==="all"?fields[0].dataset.who:heading?.matches(".story-others")?clean(heading):w.role+" · "+fields.length]:null;
-      }).filter(Boolean)],value=>{
-        scope=value===w.roles?"":value;renderRoles();
-        if(scope&&target.dataset.kind!==scope)changeTarget(storyFields.find(f=>f.dataset.kind===scope));
-      });
-      const outfitList=box("p-list md-options");
-      const options=box("md-costumes");
-      const buttonMore=button("p-outline md-more",w.next,()=>{append();options.children[Math.max(0,loaded-24)]?.querySelector("button")?.focus()});
-      const label=title("");
-      const special=box("md-plain");
-      outfitList.append(options,buttonMore);
-      const side=box("md-targets",roleFilter,left);
-      const compact=V.optionList(w.role,storyFields.map(f=>[f.id,labelOf(f)||f.dataset.who]),id=>{
-        scope="";roleFilter.value=w.roles;
-        changeTarget(storyFields.find(f=>f.id===id));renderRoles();
-      });
-      compact.classList.add("md-compact");
-      const section=box("md-selection",compact,finder,label,special,outfitList);
-      const info=note($(":scope>p.note",storyEach)?.textContent||w.storyNote);
-      info.classList.add("md-instructions");
-      const chooser=box("md-chooser",info,box("md-looks",side,section));
-      const dlg=dialog(w.lookTitle,chooser,{wide:true,accept:w.keep,close:result=>{
-        if(result!=="accepted"){
-          storyFields.forEach((f,i)=>{looks.input(f).value=before[i];looks.show(f)});
+    if(storyDefault&&looks&&storyEach){
+      const reset=$(".story-reset button",form);
+      if(reset)review(reset,()=>({name:clean(reset),danger:true,body:box("md-review",note(w.resetNote))}));
+      const resetBar=$(".story-reset",form),defaultSetting=storyDefault.closest(".setting");
+      const info=$("details.info",defaultSetting);
+      storyEach.hidden=true;defaultSetting.hidden=true;
+      castButton=roleRow(storyDefault);
+      roleSearch=search(w.searchRole);
+      const roleTypes=[["",w.roles],["changed",w.individual],["main",w.mainCast],["others",w.otherRoles],["side",w.companions]];
+      roleScope=V.optionList(w.role,roleTypes.filter(([key])=>!key||key==="changed"||roster.some(f=>f.dataset.kind===key)),showWorld);
+      roles=box("md-cast",...roster.map(roleRow),note(w.noMatches));
+      world.append(box("md-story-title",title(w.lookTitle),info),castButton,
+        box("md-find-role",roleSearch,roleScope),box("md-roster-labels",note(w.storyRole),note(w.appearsAs)),roles);
+      resetBar.before(world);
+      keyRows(roles,".md-role");
+      const query=$("input",roleSearch);
+      query.addEventListener("input",showWorld);
+      query.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$(".md-role:not([hidden])",roles)?.focus()}});
+      const back=V.archiveTrail(()=>({
+        group:current.dataset.group,scroll:window.scrollY,query:query.value,filter:roleScope.value,
+        changes:dirty().map(n=>[n.name,value(n)]),picker:picker?.snapshot()
+      }));
+      if(back){
+        for(const [key,val] of back.changes||[]){
+          const n=settings.find(el=>el.name===key);
+          if(!n||n.disabled)continue;
+          if(n.type==="checkbox")n.checked=!!val;
+          else if(n.tagName==="SELECT"){if(Array.from(n.options).some(o=>o.value===val))n.value=val}
+          else if(!val||val===String(looks.keep)||looks.looks[val])n.value=val;
         }
-        update();
+        for(const f of storyFields)looks.show(f);
+        query.value=back.query||"";roleScope.value=back.filter||"";
+        current=pane(back.group)||current;
+        const target=storyFields.find(f=>f.id===back.picker?.role);
+        requestAnimationFrame(()=>{
+          window.scrollTo(0,back.scroll||0);
+          if(target)outfits(target,back.picker);
+        });
+      }
+    }
+    function outfits(target,restore){
+      const field=looks.input(target),before=field.value;
+      let choice=restore?.choice??before,group=null;
+      const main=target.dataset.kind==="main";
+      const useDefault=main&&!!(mainChoice()||before===String(looks.keep));
+      const originalValue=useDefault?String(looks.keep):"";
+      const groups=looks.groups.map(g=>({
+        name:g.name,items:g.items.filter(i=>String(i.id)!==target.dataset.self).map(i=>looks.looks[i.id])
+      })).filter(g=>g.items.length);
+      const finder=search(w.findLook),input=$("input",finder);
+      const listing=box("md-options");
+      const originalBtn=button("p-outline",w.original,()=>pick(originalValue));
+      const defaultBtn=useDefault&&button("p-outline",w.useDefault,()=>pick(""));
+      const actions=box("md-basics",originalBtn,defaultBtn);
+      const result=box("md-replacement");result.setAttribute("aria-live","polite");
+      const comparison=box("md-compare",storyIdentity(target),icon("next"),result);
+      const back=button("p-icon md-back",w.allCharacters,()=>browse(null),"back");
+      const selection=box("md-choice-bar",back,finder);
+      const chooser=box("md-chooser",comparison,selection,listing);
+      const dlg=dialog(w.changeAppearance,chooser,{wide:true,accept:w.useSelection,onAccept:()=>{
+        if(choice===before)return false;
+        field.value=choice;looks.show(target);
+        field.dispatchEvent(new Event("change",{bubbles:true}));
+      },close:()=>{
+        picker=null;
+        removeEventListener("popstate",pop);
         if(history.state?.mdChooser)history.back();
-        removeEventListener("popstate",back);
       }});
-      const back=()=>{if(dlg.open)dlg.close()};
       dlg.classList.add("md-choose");
-      history.pushState({mdChooser:true},"");addEventListener("popstate",back);
+      $(".p-foot",dlg).prepend(actions);
+      listing.setAttribute("role","group");
+      const pop=()=>{if(dlg.open)dlg.close()};
+      if(!history.state?.mdChooser)history.pushState({...history.state,mdChooser:true},"");
+      addEventListener("popstate",pop);
+      picker={snapshot:()=>({role:target.id,choice,group:group?.name,query:input.value,scroll:listing.scrollTop})};
+      function preview(){
+        const model=resolved(target,choice);
+        result.replaceChildren(appearance(target,choice));
+        const a=book(model?.id||target.dataset.self);
+        if(a)result.append(a);
+        selected(originalBtn,originalValue===choice);
+        if(defaultBtn)selected(defaultBtn,!choice);
+        dlg.confirm.disabled=choice===before;
+        for(const b of $$("[data-choice]",listing))selected(b,b.dataset.choice===choice);
+      }
+      if(!Object.keys(costumes).length)catalog("costume").then(data=>{
+        costumes=data.rows||{};
+        if(dlg.open)preview();
+      });
       function pick(value){
-        const n=looks.input(target);n.value=value;looks.show(target);n.dispatchEvent(new Event("change",{bubbles:true}));
-        for(const b of $$("[data-choice]",section))selected(b,b.dataset.choice===String(value));
-        renderRoles();
-        animate(label);label.textContent=target.dataset.who+" · "+looks.named(value,target.dataset.kind);
+        choice=value;preview();
       }
-      function renderRoles(){
-        left.replaceChildren();
-        let active;
-        for(const f of storyFields.filter(f=>!scope||f.dataset.kind===scope)){
-          const id=looks.input(f).value;
-          const look=looks.looks[id];
-          const b=button("p-row md-role",labelOf(f)||f.dataset.who,()=>changeTarget(f));
-          b.dataset.role=f.id;
-          b.firstElementChild.append(note(looks.named(id,f.dataset.kind)));
-          const original=looks.looks[f.dataset.self];
-          b.prepend(look||original?image((look||original).img,"md-small"):icon("user"));
-          selected(b,f===target);
-          left.append(box("md-character",b,book(id||f.dataset.self)));
-          if(f===target)active=b;
+      function browse(g){
+        const prior=group;
+        group=g;input.value="";draw();
+        const focus=!group&&prior?$$(".md-person-option",listing).find(b=>b.dataset.actor===prior.name):null;
+        (focus||$("[aria-pressed=true]",listing)||$("button",listing))?.focus({preventScroll:true});
+        if(focus)scrollActive(focus,listing);
+      }
+      function draw(){
+        const q=normalized(input.value);
+        back.hidden=!group;
+        const prompt=group?w.findOutfit.replace("{name}",group.name):w.findLook;
+        input.placeholder=prompt;input.setAttribute("aria-label",prompt);
+        listing.setAttribute("aria-label",group?.name||w.allCharacters);
+        const entries=[];
+        for(const g of group?[group]:groups){
+          if(!group&&!q&&g.items.length>1){
+            const b=button("p-row md-person-option",g.name,()=>browse(g));
+            const current=g.items.find(m=>String(m.id)===choice);
+            b.dataset.actor=g.name;
+            b.classList.toggle("has-selection",!!current);
+            const count=w.outfitCount.replace("{n}",g.items.length);
+            b.replaceChildren(face(current||g.items[0]),identity(g.name,count),icon("forward"));
+            b.setAttribute("aria-label",g.name+" · "+count);
+            entries.push(b);
+          }else for(const model of g.items){
+            const id=String(model.id);
+            if(q&&!normalized([model.who,model.name,id].join(" ")).includes(q))continue;
+            const name=model.name,who=model.who===name?"":model.who;
+            const b=button("p-row md-look",name,()=>pick(id));
+            b.dataset.choice=id;
+            b.setAttribute("aria-label",[who,name].filter(Boolean).join(" · "));
+            const detail=group?identity(name):!q&&who?identity(who,name):identity(name,who);
+            b.replaceChildren(face(model),detail,icon("check"));
+            entries.push(selected(b,choice===id));
+          }
         }
-        if(active)scrollActive(active.parentElement,left);
+        listing.replaceChildren(...(entries.length?entries:[note(w.noMatches)]));
+        listing.scrollTop=0;
+        const current=$("[aria-pressed=true],.has-selection",listing);
+        if(current&&!q)scrollActive(current,listing);
       }
-      function changeTarget(f){
-        target=f;
-        for(const b of $$(".md-role",left))selected(b,b.dataset.role===target.id);
-        input.value="";renderLooks();
-      }
-      function append(){
-        const end=Math.min(loaded+24,visible.length);
-        for(;loaded<end;loaded++){
-          const model=visible[loaded],id=String(model.id);
-          const b=button("p-row md-look",model.name,()=>pick(id));
-          b.dataset.choice=id;
-          b.firstElementChild.append(note(model.who));
-          b.prepend(image(model.img,"md-small"));
-          selected(b,looks.input(target).value===id);
-          options.append(box("md-character",b,book(id)));
-        }
-        buttonMore.hidden=loaded>=visible.length;
-      }
-      function renderLooks(){
-        const id=looks.input(target).value;
-        compact.value=target.id;
-        const q=input.value.trim().toLocaleLowerCase();
-        label.textContent=target.dataset.who+" · "+looks.named(id,target.dataset.kind);
-        special.replaceChildren();
-        const basic=target.dataset.kind==="main"?[["",looks.same],[String(looks.keep),looks.original]]:[["",looks.original]];
-        for(const [value,name] of basic){
-          const b=button("p-outline",name,()=>pick(value));b.dataset.choice=value;
-          special.append(selected(b,value===id));
-        }
-        visible=looks.groups.flatMap(g=>g.items.map(look=>looks.looks[look.id])).filter(look=>
-          String(look.id)!==target.dataset.self&&(!q||(look.who+" "+look.name+" "+look.id).toLocaleLowerCase().includes(q)));
-        visible.sort((a,b)=>(String(b.id)===id)-(String(a.id)===id));
-        loaded=0;options.replaceChildren();outfitList.scrollTop=0;
-        if(!visible.length)options.append(note(w.noMatches));
-        append();animate(options);
-      }
-      outfitList.addEventListener("scroll",()=>{
-        if(!buttonMore.hidden&&outfitList.scrollTop>0&&outfitList.scrollHeight-outfitList.clientHeight-outfitList.scrollTop<72)append();
-      },{passive:true});
-      keyRows(left,".md-role",b=>changeTarget(storyFields.find(f=>f.id===b.dataset.role)));
-      keyRows(options,".md-look");
-      input.addEventListener("input",renderLooks);
-      renderRoles();renderLooks();
+      keyRows(listing,"button");
+      input.addEventListener("input",draw);
+      input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("button",listing)?.focus()}});
+      group=groups.find(g=>g.name===restore?.group)||null;
+      input.value=restore?.query||"";
+      preview();draw();
+      if(restore)listing.scrollTop=restore.scroll;
     }
     function update(){
-      let n=0,total=0;
-      for(const field of settings){
-        if(field.name.startsWith("storyCharacters."))continue;
-        total++;if(active(field))n++;
-      }
-      if(storyFields.length>1){
-        total++;if(storyFields.slice(1).some(f=>looks.input(f).value))n++;
-      }
-      const profile=currentPreset();
-      for(const n of presetChoices)n.checked=n===profile;
-      presetState();
-      sideTitle.textContent=w.preset+" · "+(profile?presetLabel(profile):w.custom);
-      enabled.replaceChildren(ring(n,total,w.enabled),box("md-stat",bold(w.enabled+" · "+n+" / "+total),meter(n,total,w.enabled)));
       const edits=dirty();
       changed.hidden=!edits.length;
       $("span",changed).textContent=w.changes+" · "+edits.length;
@@ -338,7 +376,7 @@
         const score=Number($("#bonus-x").textContent.replace(/[^0-9.]/g,""));
         bonusScale.replaceChildren(meter(score,10,$("#bonus-why").textContent));
       }
-      showWorld();preview();
+      showWorld();
     }
     form.addEventListener("change",update);
     visit(current);nav.choose(groups.indexOf(current),false);update();

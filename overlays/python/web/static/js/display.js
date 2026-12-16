@@ -6,7 +6,6 @@
   if(!V?.programs)return;
   const {main,$,$$,make,box,button,clean,context,title,tabs,metric,animate,meter,dialog,review,image,w}=V;
   const note=text=>make("small","dp-note",text);
-  const bold=text=>make("strong","",text);
   // Use native ranges for dragging and keyboard control. The served Windows
   // form also has a select and number box, so keep them as the value readouts.
   function setupUpscaling(field){
@@ -153,14 +152,11 @@
     if(glow){
       output.append(scale,glow);glow.removeAttribute("style");
     }
-    const elapsed=box("dp-time",note(w.frameTime),bold(""));
-    const frameBar=box("dp-timing",elapsed);
     const fpsLimit=Math.max(...[...field("fps").options].map(o=>Number(o.value)||0));
     const rate=meter(0,1,w.frameLimit);
     frame.append(rate);
     const resolutionBar=meter(0,1,w.resolution);
     field("resolution").closest(".setting")?.append(resolutionBar);
-    right.append(frameBar);
     // Keep the high-cost option last, including on players where it is a
     // different encoding of resolution rather than a separate setting.
     const sampling=$("#supersample",form),advanced=sampling?.closest(".dp-sampling");
@@ -264,12 +260,6 @@
         state?make("p","dp-load-warning",w.sampling+" · "+w.samplingWarning+". "+state.message):null,
         note(summary.textContent));
     }
-    const timing=box("dp-pulse");
-    const ticks=Array.from({length:32},(_,i)=>{
-      const m=make("i");m.style.setProperty("--dp-index",i);timing.append(m);return m;
-    });
-    frameBar.append(timing);
-    function format(x){return x.toLocaleString(document.documentElement.lang||undefined,{maximumFractionDigits:2,minimumFractionDigits:2})}
     const fill=(bar,value)=>{
       const ratio=Math.max(0,Math.min(1,value));
       bar.style.setProperty("--fill",ratio*100+"%");
@@ -319,10 +309,7 @@
       $("span",changed).textContent=compact.matches?String(dirty.length):edits;
       changed.title=edits;changed.setAttribute("aria-label",edits);
       const fps=Number(get("fps",0));
-      const ratio=fps?fps/fpsLimit:1;
-      fill(rate,ratio);
-      $("strong",elapsed).textContent=fps?format(1000/fps)+" "+w.frameUnit:caption(field("fps"));
-      ticks.forEach((m,i)=>m.classList.toggle("dp-on",i<Math.round(32*ratio)));
+      fill(rate,fps?fps/fpsLimit:1);
       const pixels=get("resolution");
       const base=field("window_mode")&&!field("platform")?900:720;
       const max=Math.max(1,...[...field("resolution").options].map(o=>Number(o.value)||0));
@@ -369,6 +356,25 @@
         }
       }
     }
-    update();visit(screenId);
+    // History traversal may rebuild the form. Reapply only the draft, after
+    // capturing the actual settings so Reset and Review keep their baseline.
+    const saved=V.archiveTrail(()=>({
+      tab:nav.index,photo:scene.index,split:compareHandle.value,scroll:scrollY,
+      edits:[...fields].filter(([,n])=>initial.has(n)&&n.value!==initial.get(n)).map(([key,n])=>[key,n.value])
+    }));
+    if(saved){
+      for(const [key,value] of saved.edits){
+        const n=field(key);
+        if(!initial.has(n) || (n.options&&![...n.options].some(o=>o.value===value)))continue;
+        n.value=value;
+        n.dispatchEvent(new Event("input"));
+        n.dispatchEvent(new Event("change"));
+      }
+      compareHandle.value=saved.split;setSplit();
+      if(saved.photo || saved.tab===1)scene.choose(saved.photo);
+      nav.choose(saved.tab,false);
+      if(saved.scroll)requestAnimationFrame(()=>scrollTo(0,saved.scroll));
+    }
+    update();visit(nav.index);
   };
 })();

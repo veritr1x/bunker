@@ -67,12 +67,12 @@
     const contexts=["field","menus","battle"];
     const segment=tabs(contexts.map(c=>w[c]),i=>{context=contexts[i];renderRows()},0,w.context,"p-segments");
     const table=box("control-table",tools,grid,hint);
-    const sections=["basics","field","menus","battle","all","settings"];
-    const tabList=tabs([w.basics,w.field,w.menus,w.battle,w.allButtons,settingsName],i=>{
+    const sections=["basics","field","menus","battle","camera","realtime","all","settings"];
+    const labels={...w,all:w.allButtons,settings:settingsName};
+    const tabList=tabs(sections.map(name=>labels[name]),i=>{
       group=sections[i];active="";input.value=filter="";build();
     },0,t.sections);
-    const extra=box("control-additional");
-    deck.append(tabList,extra,table,form);
+    deck.append(tabList,table,form);
     $("h2",form).hidden=true;
     const keys = [
       ["Esc","F6","F7","F8","F11","PgUp","PgDn"],
@@ -167,21 +167,13 @@
     function build(){
       const keyboardMode=pad==="keyboard";
       const advanced=keyboardMode||config.desktop;
-      if(!advanced&&["realtime","camera"].includes(group)){group="basics";tabList.choose(0,false)}
-      const namesList=[...sections];
-      extra.replaceChildren();
-      if(advanced){
-        const moreTabs=[["camera",w.camera],["realtime",w.realtime]];
-        for(const [name,label] of moreTabs){
-          const choice=button("p-outline",label,()=>{
-            group=name;active="";input.value=filter="";build()
-          });
-          selected(choice,name===group);extra.append(choice)
-        }
+      for(const name of ["camera","realtime"]){
+        const tab=tabList.options[sections.indexOf(name)];
+        tab.disabled=tab.hidden=!advanced;
+        if(!advanced&&group===name)group="basics";
       }
-      extra.hidden=!advanced;
-      const idx=namesList.indexOf(group);
-      if(idx>=0)tabList.choose(idx,false);else tabList.options.forEach(b=>selected(b,false));
+      tabList.classList.toggle("control-expanded",!!advanced);
+      tabList.choose(sections.indexOf(group),false);
       refs.hidden=!keyboardMode||config.desktop;refNote.hidden=config.desktop||!keyboardMode;
       if(!model.childElementCount || model.dataset.pad!==pad){
         model.dataset.pad=pad;
@@ -201,10 +193,7 @@
     const hash=location.hash.slice(1);
     if(hash==="keyboard"){pad="keyboard";padTabs.choose(2,false)}
     if(sections.includes(hash))group=hash;
-    if(hash==="camera"||hash==="realtime"){
-      group=hash;
-      if(!config.desktop){pad="keyboard";padTabs.choose(2,false)}
-    }
+    if(!config.desktop&&(hash==="camera"||hash==="realtime")){pad="keyboard";padTabs.choose(2,false)}
     if(new URLSearchParams(location.search).has("message")||new URLSearchParams(location.search).has("error"))group="settings";
     build();
   }

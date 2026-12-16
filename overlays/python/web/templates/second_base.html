@@ -2,13 +2,14 @@
 {#- The second screen (SecondScreenActivity): the lower display of a two-screen handheld, beside the running game.
     Its own shell, not Pod Programs' base.html: no Pod menu, no live-game notice, nothing that changes the save. -#}
 {%- set theme = request.cookies.get("lunar_theme", "") if request else "" -%}
+{%- set static_prefix = request.state.static_prefix|default("") if request and request.state else "" -%}
 <html lang="{{ text_language() }}"{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>{{ t("pods.second.title") }}</title>
-  <link rel="stylesheet" href="/static/css/automata.css">
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/automata.css">
   <style>
   html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
   body { display: flex; flex-direction: column; background: var(--bg-cream); color: var(--fg-dark); font-family: var(--sans); font-size: var(--fs-body);

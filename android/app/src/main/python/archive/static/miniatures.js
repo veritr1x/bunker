@@ -1,6 +1,6 @@
 // Display real local models in the directory with one shared, short-lived renderer.
 import * as THREE from "three";
-import { GLTFLoader } from "/archive-static/vendor/three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 
 let gpu, queue = Promise.resolve(), available = true;
 async function preview(tile, url) {

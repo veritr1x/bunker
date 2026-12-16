@@ -55,10 +55,34 @@
     } catch (_) { return null; }
   }
   root.dataset.motion = motion.matches || store("motion") === "off" ? "off" : "on";
-  // The light, ring and compass move continuously across document changes.
-  // 5304 seconds is a whole number of cycles of each animation.
-  root.style.setProperty("--ambient-delay", -(Date.now() % 5304000) + "ms");
-  window.BunkerAppearance = {apply, toggleTheme, motion, store};
+  // The dial and the slower scenery stop at different times. Carry their
+  // actual positions between pages, including when paused or hidden.
+  function keepPhase(key, property, target, period) {
+    const saved = store(key);
+    const phase = (saved == null ? Date.now() : Number(saved) || 0) % period;
+    root.style.setProperty(property, -phase + "ms");
+    addEventListener("pagehide", () => {
+      const animation = document.querySelector(target)?.getAnimations?.()[0];
+      if (animation?.currentTime != null) store(key, (phase + animation.currentTime) % period);
+    });
+  }
+  keepPhase("ambientPhase", "--ambient-delay", ".v-dial-ring", 136000);
+  keepPhase("sceneryPhase", "--scenery-delay", ".v-compass", 312000);
+  // The launcher keeps Overview visible while its next WebView is hidden.
+  // A hidden view might not run requestAnimationFrame. Load the typefaces
+  // directly, and never hold up navigation on a slow or broken resource.
+  function beforeShow() {
+    const fonts = [400, 500, 600].map(weight =>
+      document.fonts?.load(weight + ' 1em "Source Code Pro"'));
+    return new Promise(resolve => {
+      const timeout = setTimeout(resolve, 400);
+      Promise.allSettled([...fonts, window.BunkerAppearance.liveStatus]).then(() => {
+        clearTimeout(timeout);
+        resolve();
+      });
+    });
+  }
+  window.BunkerAppearance = {apply, toggleTheme, motion, store, beforeShow};
   root.classList.add("v-starting");
   const ready = () => root.classList.remove("v-starting");
   document.addEventListener("DOMContentLoaded", ready, {once:true});

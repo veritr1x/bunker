@@ -77,9 +77,17 @@
     });
     const empty = make("p","v-empty",t.empty);
     original.after(empty);
+    const sign = $("footer .sign-line"), credit = $(".credit", main);
+    if(sign && credit) {
+      sign.classList.add("v-directory-sign");
+      sign.prepend(credit);
+    }
     function filter() {
-      const q = input.value.toLocaleLowerCase().trim();
-      entries.forEach(el=>{el.hidden = !el.textContent.toLocaleLowerCase().includes(q) && !el.dataset.key.includes(q);});
+      const terms = input.value.toLocaleLowerCase().trim().split(/\s+/);
+      entries.forEach(el=>{
+        const text=el.textContent.toLocaleLowerCase()+" "+el.dataset.key;
+        el.hidden=!terms.every(term=>text.includes(term));
+      });
       for (const group of original.children) {
         const total = $$(".v-program:not([hidden])",group).length;
         group.hidden = !total; $("small",group).textContent=String(total).padStart(2,"0");
@@ -91,7 +99,10 @@
       if (e.key === "Enter") $("a:not([hidden])",original)?.click();
       if (e.key === "Escape") { input.value=""; filter(); }
     });
+    const prior = window.BunkerView.archiveTrail?.(()=>({query:input.value,offset:scrollY}));
+    if(prior)input.value=prior.query;
     filter();
+    if(prior)window.scrollTo(0,prior.offset);
   }
   function deckBuilder() {
     const modes = $(".seg[data-name=deck_for]"), box = $(".db-controls");
@@ -201,6 +212,8 @@
   }
   function gear() {
     const costume = page === "costumes", family = costume ? "costume" : "weapon";
+    const {w,tabs:makeTabs}=window.BunkerView;
+    const affinities={1:w.dark,2:w.fire,3:w.light,5:w.water,6:w.wind};
     const groups = $$(".grant-list[data-group]"), bar = $(".search-row"), input = $(".costume-search");
     if (!groups.length || !bar || !input) return;
     const rows=[], byID=new Map(), filters=[["",t.allGroups]];
@@ -212,8 +225,9 @@
         const r = {id:form.dataset.id, form, group:group.dataset.group, groupName:name,
           name:clean($(".grant-name",form)), actor:costume?clean($(".grant-id",form)):"",
           rarity:clean($(".rarity-badge",form)), check:$("input[data-amount]",form),
-          series:form.dataset.series||"",
-          search:[form.dataset.name,form.dataset.id,form.dataset.series].filter(Boolean).join(" ").toLocaleLowerCase()};
+          series:form.dataset.series||"",type:form.dataset.weaponType||"",affinity:form.dataset.affinity||"",
+          search:[form.dataset.name,form.dataset.id,form.dataset.series,
+            w.weaponTypeNames?.[form.dataset.weaponType],affinities[form.dataset.affinity]].filter(Boolean).join(" ").toLocaleLowerCase()};
         rows.push(r);byID.set(r.id,r);
       }
     }
@@ -221,32 +235,31 @@
     let focus=null, ownership="all", showing=rows, collection=null, detailKey=0, cap=true, phone;
     const owned = r=>r.form.classList.contains("owned");
     const picked = r=>r.check.checked && !owned(r);
-    const tools = make("div","v-gear-tools"), tabs = make("div","seg v-ownership");
-    const counts = {};
-    for(const key of ["all","owned","missing"]) {
-      const b=button("",t[key],()=>{ownership=key;filter();});
-      b.dataset.state=key;counts[key]=make("small");b.append(counts[key]);tabs.append(b);
-    }
-    tabs.setAttribute("role","group");tabs.setAttribute("aria-label",t.ownership);
+    const tools = make("div","v-gear-tools"), states=["all","owned","missing"], counts={};
+    const tabs=makeTabs(states.map(key=>w[key]),i=>{ownership=states[i];filter()},0,t.ownership,"p-tabs v-ownership");
+    tabs.options.forEach((b,i)=>{
+      const key=states[i];
+      b.dataset.state=key;counts[key]=make("small");b.append(counts[key]);
+    });
     const groupCtrl = select(filters,t.allGroups);
-    if(costume){
-      // Grant groups and series overlap. Match series exactly, including names
-      // such as Guardian and False Guardian, without touching batch rules.
-      const series=new Map();
-      for(const row of rows)if(row.series)series.set(row.series,(series.get(row.series)||0)+1);
-      if(series.size){
-        const general=make("optgroup"),families=make("optgroup");
-        general.label=window.BunkerView.w.groupTitle;
-        families.label=t.series+" · "+count(series.size);
-        general.append(...Array.from(groupCtrl.options).slice(1));
-        for(const [name,n] of [...series].sort(([a],[b])=>a.localeCompare(b))){
-          families.append(new Option(name+" · "+count(n),"series:"+name));
-        }
-        groupCtrl.append(general,families);
+    // Filter on the exact catalogue key. The original grant groups and
+    // server-side batch rules remain independent of series and weapon types.
+    const category=costume?"series":"type", categories=new Map();
+    const categoryName=k=>costume?k:w.weaponTypeNames?.[k];
+    for(const r of rows)if(categoryName(r[category]))categories.set(r[category],(categories.get(r[category])||0)+1);
+    if(categories.size){
+      const general=make("optgroup"),families=make("optgroup");
+      general.label=w.groupTitle;families.label=(costume?t.series:w.weaponTypes)+" · "+count(categories.size);
+      general.append(...Array.from(groupCtrl.options).slice(1));
+      for(const [key,n] of [...categories].sort(([a],[b])=>categoryName(a).localeCompare(categoryName(b)))){
+        families.append(new Option(categoryName(key)+" · "+count(n),category+":"+key));
       }
+      groupCtrl.append(general,families);
     }
-    const actorNames = [...new Set(rows.map(r=>r.actor).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-    const actorCtrl = select([["",t.characters],...actorNames.map(n=>[n,n])],t.characters);
+    const facet=costume?"actor":"affinity", allFacets=costume?t.characters:w.allAffinities;
+    const choices=[...new Set(rows.map(r=>r[facet]).filter(Boolean))]
+      .map(k=>[k,costume?k:affinities[k]]).filter(([,label])=>label).sort((a,b)=>a[1].localeCompare(b[1]));
+    const facetCtrl=select([["",allFacets],...choices],allFacets);
     const rarityCtrl = select([["",t.rarities],...[...new Set(rows.map(r=>r.rarity))].sort((a,b)=>b.length-a.length).map(n=>[n,n])],t.rarities);
     const searchPanel = make("div","v-gear-filters");
     const moreFilters=make("div","v-filter-drawer");
@@ -257,7 +270,7 @@
     },"filter");
     moreFilters.hidden=true;
     searchPanel.append(groupCtrl,bar,more);
-    if(costume) moreFilters.append(actorCtrl);
+    if(choices.length)moreFilters.append(facetCtrl);
     moreFilters.append(rarityCtrl,reset);
     tools.append(window.BunkerView.inventoryContext(tabs),searchPanel,moreFilters);
     const index = make("div","v-gear-index"), grid=make("div","v-gear-grid");
@@ -367,7 +380,7 @@
       for(const item of collectionsData) {
         const ownedCount=item.rows.filter(owned).length;
         const b=button("v-collection",item.name,()=>{
-          ownership="all"; groupCtrl.value=""; actorCtrl.value=""; rarityCtrl.value=""; input.value="";
+          ownership="all"; groupCtrl.value=""; facetCtrl.value=""; rarityCtrl.value=""; input.value="";
           collection=item; trigger.click();filter();
         });
         b.setAttribute("aria-pressed",String(collection===item));
@@ -380,19 +393,19 @@
       collections.append(options);
     }
     function resetAll(){
-      ownership="all";groupCtrl.value=actorCtrl.value=rarityCtrl.value=input.value="";
+      ownership="all";groupCtrl.value=facetCtrl.value=rarityCtrl.value=input.value="";
       collection=null;filter();
     }
     function filter() {
       const q=input.value.trim().toLocaleLowerCase();
-      const group=groupCtrl.value, series=group.startsWith("series:") ? group.slice(7) : "";
+      const group=groupCtrl.value, key=group.startsWith(category+":") ? group.slice(category.length+1) : "";
       groupCtrl.title=group ? groupCtrl.selectedOptions[0].text : allGroups;
-      const matches=rows.filter(r=>(!collection||collection.rows.includes(r))&&(!group||(series?r.series===series:r.group===group))
-        &&(!actorCtrl.value||r.actor===actorCtrl.value)&&(!rarityCtrl.value||r.rarity===rarityCtrl.value)&&(!q||r.search.includes(q)));
+      const matches=rows.filter(r=>(!collection||collection.rows.includes(r))&&(!group||(key?r[category]===key:r.group===group))
+        &&(!facetCtrl.value||r[facet]===facetCtrl.value)&&(!rarityCtrl.value||r.rarity===rarityCtrl.value)&&(!q||r.search.includes(q)));
       const n=matches.filter(owned).length;
-      for(const k of ["all","owned","missing"]) {
+      if(tabs.index!==states.indexOf(ownership))tabs.choose(states.indexOf(ownership),false);
+      for(const k of states) {
         counts[k].textContent=count(k==="all"?matches.length:k==="owned"?n:matches.length-n);
-        const b=counts[k].parentElement;b.classList.toggle("on",k===ownership);b.setAttribute("aria-pressed",String(k===ownership));
       }
       showing=matches.filter(r=>ownership==="all"||owned(r)===(ownership==="owned"));
       const visible=new Set(showing);
@@ -400,7 +413,7 @@
       shown.textContent=count(showing.length)+" "+t.shown.toLocaleLowerCase();
       tag.hidden=!collection;
       if(collection)$("span",tag).textContent=collection.name;
-      more.classList.toggle("active",!!(actorCtrl.value||rarityCtrl.value));
+      more.classList.toggle("active",!!(facetCtrl.value||rarityCtrl.value));
       empty.hidden=!!showing.length;aside.hidden=!showing.length;
       if(!showing.length) {if(focus)focus.form.hidden=true;focus=null;}
       else if(!visible.has(focus)) inspect(showing[0]);
@@ -462,9 +475,16 @@
         statBox.append(item);
       });
       const summary=make("table","v-level-table");
-      const head=make("tr");head.append(make("th","",t.level),...t.stats.map(n=>make("th","",n)));summary.append(head);
+      summary.setAttribute("aria-label",t.baseStats);
+      const head=summary.createTHead().insertRow(), body=summary.createTBody();
+      for(const name of [t.level,...t.stats]){
+        const cell=make("th","",name);cell.scope="col";head.append(cell);
+      }
       for(const l of levels){
-        const tr=make("tr",values===l?"current":"");tr.append(make("th","",l.level),...l.values.map(n=>make("td","",count(n))));summary.append(tr);
+        const tr=body.insertRow(), level=make("th","",l.level);
+        level.scope="row";
+        if(values===l){tr.className="current";tr.setAttribute("aria-current","true")}
+        tr.append(level,...l.values.map(n=>make("td","",count(n))));
       }
       $(".v-level-table",help)?.remove();
       help.prepend(summary);
@@ -538,7 +558,7 @@
       }
       details();
     });
-    groupCtrl.addEventListener("change",filter);actorCtrl.addEventListener("change",filter);rarityCtrl.addEventListener("change",filter);
+    groupCtrl.addEventListener("change",filter);facetCtrl.addEventListener("change",filter);rarityCtrl.addEventListener("change",filter);
     input.addEventListener("input",filter);
     const observer=new MutationObserver(changes=>{
       if(changes.some(c=>c.target.matches("form[data-grant]")&&c.target.classList.contains("owned")!==c.oldValue?.split(" ").includes("owned"))){
@@ -550,20 +570,20 @@
     phone=window.BunkerView.gearPanels?.({
       art, archive, catalog, costume, family, rows, filters, owned, picked, trigger, statBtn, seriesBtn, editBtn,
       hero, detailTabs, listTools, bank, openPanel, active:()=>focus, data:()=>records,
-      aside, tools, grid, input, summary, sizeBtn, more, groupCtrl, actorCtrl, rarityCtrl, filter, refresh, inspect,
+      aside, tools, grid, input, summary, sizeBtn, more, groupCtrl, facetCtrl, rarityCtrl, filter, refresh, inspect,
       visible:()=>showing,
-      scope:()=>({ownership,group:groupCtrl.value,actor:actorCtrl.value,rarity:rarityCtrl.value,
+      scope:()=>({ownership,group:groupCtrl.value,[facet]:facetCtrl.value,rarity:rarityCtrl.value,
         query:input.value,name:collection?.name,ids:collection?.rows.map(r=>r.id)}),
       restoreScope(state){
         ownership=state.ownership;
-        groupCtrl.value=state.group;actorCtrl.value=state.actor;
+        groupCtrl.value=state.group;facetCtrl.value=state[facet]||"";
         rarityCtrl.value=state.rarity;input.value=state.query;
         const matched=state.ids?.map(id=>byID.get(id)).filter(Boolean);
         collection=matched?.length?{name:state.name,rows:matched}:null;
         filter();
       },
       reveal(item, state, row) {
-        ownership=state;groupCtrl.value=actorCtrl.value=rarityCtrl.value=input.value="";
+        ownership=state;groupCtrl.value=facetCtrl.value=rarityCtrl.value=input.value="";
         collection=item;filter();
         if(row && showing.includes(row)){
           inspect(row,true);

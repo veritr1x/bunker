@@ -1042,6 +1042,18 @@ def _read(toc, blob, changed, schemas, table, *names):
     return out
 
 
+def shift_dates(toc, blob, changed, schemas, offset, tables=ROTATING):
+    """Also normalize open-ended dates when the preview uses the original clock."""
+    from patcher import patch_masterdata as pm
+    moved = 0
+    for table in tables:
+        if table not in ROTATING or table not in toc or table not in schemas:
+            continue
+        columns = {i for i, kind, name in schemas[table][1] if kind == "long" and "Datetime" in name}
+        moved += pm.apply_to_table(toc, blob, changed, table, lambda b: shift_table(b, columns, offset)) or 0
+    return moved
+
+
 def build_master(origin, output, offset, view=False, open_chapters=None):
     """Writes origin's game data with rotating content moved forward by offset;
     view: the copy for "Show original dates" (VIEW_FROM_LAUNCH); open_chapters:
@@ -1058,12 +1070,7 @@ def build_master(origin, output, offset, view=False, open_chapters=None):
     apply_event_runs(toc, blob, changed, schemas)
     apply_event_banners(toc, blob, changed, schemas)
     open_exchanges(toc, blob, changed, schemas)
-    moved = 0
-    for table in ROTATING:
-        if table not in toc or table not in schemas:
-            continue
-        columns = {index for index, kind, name in schemas[table][1] if kind == "long" and "Datetime" in name}
-        moved += pm.apply_to_table(toc, blob, changed, table, lambda b: shift_table(b, columns, offset)) or 0
+    moved = shift_dates(toc, blob, changed, schemas, offset)
     if open_chapters is not None and "m_main_quest_chapter" in toc:
         names = [name for _, _, name in schemas["m_main_quest_chapter"][1]]
         pm.apply_to_table(toc, blob, changed, "m_main_quest_chapter", lambda b: gate_chapters(
@@ -1365,7 +1372,7 @@ def _schedule_entries(table_paths, name_paths, versions, text_revision):
     return tuple(_build_entries(tables.__getitem__, labels.__getitem__))
 
 
-def _build_entries(table, names):
+def _banner_entries(table, names):
     found = []
     event_names = names("event_quests")
     # The loop's game data already holds every run the history restored, each
@@ -1412,6 +1419,11 @@ def _build_entries(table, names):
         if label and "summons" not in label.lower():
             label = t("pods.calendar.shard_summons", name=label)
         found.append(Entry("summon", label or None, start, end, f"/schedule/summon/{gacha}"))
+    return found
+
+
+def _build_entries(table, names):
+    found = _banner_entries(table, names)
     shop_names = names("shops")
     for row in table("Shop"):
         if row["ShopGroupType"] == 4:
@@ -1430,6 +1442,42 @@ def _build_entries(table, names):
         found.append(Entry("expiry", "", row["StartDatetime"], row["EndDatetime"]))
     # Content that never ends after release is part of the game, not the calendar.
     return [e for e in found if e[2] < NEVER and e[3] < NEVER and e[2] < e[3]]
+
+
+@lru_cache(maxsize=1)
+def _original_banners(origin, versions, text_revision):
+    """Read the dated runs before a loop starts. The installed tables may
+    have been changed by a preset or by a player's individual choices.
+    Restore only the banner inputs, without creating a loop or writing files.
+    """
+    from patcher import patch_masterdata as pm
+    from tools import dump_masterdata
+    toc, blob = read_master(origin)
+    schemas = dump_masterdata.load_schemas()
+    tables = {"EventQuestChapter": "m_event_quest_chapter", "GachaMedal": "m_gacha_medal",
+              "MomBanner": "m_mom_banner", "Shop": "m_shop", "ShopItem": "m_shop_item",
+              "ShopItemCell": "m_shop_item_cell", "ShopItemCellGroup": "m_shop_item_cell_group"}
+    changed = {}
+    for name, spec in history().items():
+        if name in tables.values() and name in toc:
+            spec = history_spec(name, spec)
+            copies = {} if name in COPIED else None
+            pm.apply_to_table(toc, blob, changed, name,
+                              lambda b: restore_runs(b, spec, copies, table_name=name))
+    apply_event_banners(toc, blob, changed, schemas)
+    shift_dates(toc, blob, changed, schemas, 0, tables.values())
+
+    def rows(key):
+        table_name = tables[key]
+        return table_rows(toc, blob, changed, schemas, table_name) if table_name in toc else []
+
+    return tuple(e for e in _banner_entries(rows, names) if e.start < e.end < NEVER)
+
+
+def original_banners():
+    origin = origin_file()
+    files = [origin, HISTORY, EVENT_BANNERS, *(config.NAMES_DIR / f"{name}.json" for name in _SCHEDULE_NAMES)]
+    return _original_banners(origin, tuple(map(pod_file_cache.version, files)), bunker_text.revision())
 
 
 def shop_opens_by_price(table=table):
@@ -1688,11 +1736,25 @@ def calendar_speed(speed: str = Form(...)):
 _art = {}
 
 
+def campaign_thumb(path):
+    """Optional picker thumbnails for regional banners missing from the installed assets."""
+    import re
+    match = re.fullmatch(r"ui/gacha/en/((?:limited|step_up)_[0-9]{1,8})/mom_banner[.]assetbundle", path)
+    if match:
+        file = Path(__file__).with_name("campaign_art") / (match[1] + ".png")
+        if file.is_file():
+            return file
+    return None
+
+
 def art_file(path):
     """The banner art PNG for a bundle path; FileNotFoundError when there is none."""
     from archive.media import Textures
     from android_archive import revision_root
     if not runtime.TEXTURE:
+        thumb = campaign_thumb(path)
+        if thumb:
+            return thumb
         raise FileNotFoundError(path)
     key = (str(config.ASSETS_DIR), str(config.DATA_DIR), runtime.TEXTURE)
     if key not in _art:
@@ -1706,7 +1768,21 @@ def art_file(path):
             continue
         except ValueError as exc:
             raise FileNotFoundError(path) from exc
+    thumb = campaign_thumb(path)
+    if thumb:
+        return thumb
     raise FileNotFoundError(path)
+
+
+@router.get("/patcher/calendar/launch")
+def launch_week():
+    """Preview the original launch week without touching the current game."""
+    import bunker_content
+    try:
+        origin_file()
+    except ValueError as exc:
+        return {"error": str(exc)}
+    return bunker_content.launch_banners(original_banners())
 
 
 @router.get("/patcher/calendar/art")

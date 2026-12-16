@@ -1,7 +1,6 @@
 """The Archive's pages. Read-only: it never opens the save or stops the game."""
 from __future__ import annotations
 
-import hashlib
 import re
 import threading
 from functools import lru_cache
@@ -13,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pod_template_cache import archive_templates
 
 import bunker_text
+import pod_static
 from bunker_text import t
 
 from . import almanac, catalogue, cinema, discovery, exhibits, index, portfolios, soundtrack, volumes
@@ -104,17 +104,12 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     motions = Motions(revision / "assetbundle", data_dir / "motions", motion)
     templates = archive_templates(HERE / "templates")
     bunker_text.install(templates)  # Bunker's own text, in the chosen language
-    # The WebView keeps static files across app updates; their URLs change with their content instead.
-    own = sorted(p for p in (HERE / "static").rglob("*") if p.is_file() and "vendor" not in p.parts)
-    visual_files = [Path(static_dir) / path for path in ("css/visual.css", "js/appearance.js", "js/visual.js", "js/navigation.js")]
-    own.extend(p for p in visual_files if p.is_file())
-    static_version = hashlib.sha256(b"".join(p.read_bytes() for p in own)).hexdigest()[:12]
-    pod_css = Path(static_dir) / "css" / "automata.css"
-    pod_version = hashlib.sha256(pod_css.read_bytes()).hexdigest()[:12] if pod_css.is_file() else "0"
+    app = FastAPI(title="Archive", docs_url=None, redoc_url=None, openapi_url=None)
+    prefix = pod_static.mount(app, static_dir, HERE / "static")
     templates.env.globals.update(kind_name=kind_name, images=decode is not None, sounds=sound is not None,
-                                 visual_version=static_version, debris_type=exhibits.debris_type,
-                                 asset=lambda path: f"/archive-static/{path}?v={static_version}",
-                                 pod_css=f"/static/css/automata.css?v={pod_version}",
+                                 static_prefix=prefix, visual_version=prefix.rsplit("/", 1)[-1], debris_type=exhibits.debris_type,
+                                 asset=lambda path: f"{prefix}/archive-static/{path}",
+                                 pod_css=f"{prefix}/static/css/automata.css",
                                  img=lambda size, path: f"/media/image/{size}/{path}?v={VERSION}",
                                  snd=lambda path: f"/media/audio/{path}?v={VERSION}",
                                  mdl=lambda asset: f"/media/model/{asset}.glb?v={VERSION}",
@@ -129,12 +124,10 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
 
     templates.env.globals["idle_motion"] = idle_motion
 
-    app = FastAPI(title="Archive", docs_url=None, redoc_url=None, openapi_url=None)
-
     @app.middleware("http")
     async def chosen_language(request, call_next):
         # The pack the server applies may change while the Archive is open: cheap when it has not.
-        if language is not None:
+        if language is not None and not pod_static.is_static(request):
             try:
                 bunker_text.reload(language)
             except Exception:  # never a reason not to show a page: English it is

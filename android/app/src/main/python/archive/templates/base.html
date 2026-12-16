@@ -1,23 +1,30 @@
 <!DOCTYPE html>
+{% set static_prefix = static_prefix|default("") %}
 <html lang="{{ text_language() }}"{% if visual|default(false) %} data-design="visual" data-service="archive" data-page="{{ active }}" data-view="{{ view }}" data-tab="{{ tab|default('') }}"{% endif %}{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   {% if visual|default(false) %}
-  <script src="/static/js/appearance.js?v={{ visual_version }}"></script>
   <style>
     html[data-design] {background:#d7d1bc;color-scheme:light}
     html[data-design][data-theme=dark] {background:#22231f;color-scheme:dark}
+    @media (prefers-color-scheme:dark) {
+      html[data-design]:not([data-theme]) {background:#22231f;color-scheme:dark}
+    }
   </style>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ static_prefix }}/static/fonts/SourceCodePro-Regular.ttf.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ static_prefix }}/static/fonts/SourceCodePro-Medium.ttf.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ static_prefix }}/static/fonts/SourceCodePro-Semibold.ttf.woff2">
+  <script src="{{ static_prefix }}/static/js/appearance.js"></script>
   {% endif %}
   <title>{% block title %}{{ t("archive.menu.archive") }}{% endblock %}</title>
   <link rel="stylesheet" href="{{ pod_css }}">
   <link rel="stylesheet" href="{{ asset('archive.css') }}">
-  <script defer src="/static/js/navigation.js?v={{ visual_version|default('') }}"></script>
+  <script defer src="{{ static_prefix }}/static/js/navigation.js"></script>
   {% if visual|default(false) %}
-  <link rel="stylesheet" href="/static/css/visual.css?v={{ visual_version }}">
-  <script defer blocking="render" src="/static/js/visual.js?v={{ visual_version }}"></script>
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/visual.css">
+  <script defer blocking="render" src="{{ static_prefix }}/static/js/visual.js"></script>
   <link rel="stylesheet" href="{{ asset('exhibits.css') }}">
   <script defer blocking="render" src="{{ asset('exhibits.js') }}"></script>
   <link rel="stylesheet" href="{{ asset('folio.css') }}">
@@ -55,6 +62,17 @@
   <script type="application/json" id="visual-words">{{ {
     "back": t("common.back"), "close": t("common.close"), "bunker": t("pods.second.tab.bunker"),
     "archive": t("archive.menu.archive"), "programs": t("pods.menu.programs"),
+    "programsURL": request.app.state.programs_url|default("") if request and request.app else "",
+    "editors": {
+      "home": t("pods.menu.programs"), "display": t("pods.menu.display"), "patcher": t("pods.menu.content"),
+      "custom": t("launcher.overview.custom"),
+      "users": t("pods.menu.players"), "backups": t("pods.menu.save_data"), "controller": t("pods.menu.controller"),
+      "language": t("pods.menu.language"), "textures": t("pods.menu.textures"), "gacha": t("pods.menu.summon_rates"),
+      "mods": t("pods.menu.mods"), "gift": t("pods.menu.gift"), "decks": t("pods.menu.deck_builder"),
+      "items": t("pods.menu.item_editor"), "costumes": t("pods.menu.costume_editor"), "weapons": t("pods.menu.weapon_editor"),
+      "upgrades": t("pods.menu.upgrade_manager"), "memoirs": t("pods.menu.memoir_editor"),
+      "story": t("pods.menu.story_jump"), "missions": t("pods.menu.mission_editor")
+    },
     "open": t("common.visual.open_archive"), "motion": t("common.visual.motion"), "theme": t("common.visual.appearance"),
     "search": t("common.search"), "clear": t("pods.decks.clear"), "all": t("pods.decks.allow_all"),
     "empty": t("common.visual.empty"), "details": t("common.visual.view_details"), "go": t("common.visual.go_to"),

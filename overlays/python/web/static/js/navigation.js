@@ -7,6 +7,39 @@
     .find(el => !el.disabled && el.getClientRects().length);
   const plainEscape = e => e.key === "Escape" && !e.altKey && !e.metaKey && !e.ctrlKey &&
     !e.shiftKey && !e.isComposing && !e.defaultPrevented;
+  // Classic pages don't load visual.js. Use one out-of-flow region for both
+  // server-rendered results and actions that update the page in place.
+  const closeLabel=document.currentScript?.dataset.close;
+  if(closeLabel&&!document.documentElement.dataset.design){
+    const box=document.createElement("div"),text=document.createElement("div"),close=document.createElement("button");
+    box.id="classic-notice";box.hidden=true;
+    close.type="button";close.textContent="×";close.title=closeLabel;close.setAttribute("aria-label",closeLabel);
+    box.append(text,close);document.body.append(box);
+    let timeout,previous;
+    function hide(){
+      clearTimeout(timeout);box.hidden=true;text.textContent="";
+      if(previous?.isConnected&&document.activeElement===document.body)previous.focus({preventScroll:true});
+    }
+    function expire(){
+      clearTimeout(timeout);
+      if(!box.hidden&&box.classList.contains("success")&&!box.contains(document.activeElement)&&!box.matches(":hover"))
+        timeout=setTimeout(hide,6000);
+    }
+    close.onclick=hide;
+    box.onpointerenter=box.onfocusin=()=>clearTimeout(timeout);
+    box.onpointerleave=box.onfocusout=()=>queueMicrotask(expire);
+    window.BunkerNotice=(message,kind="success")=>{
+      if(!message)return hide();
+      if(!box.contains(document.activeElement))previous=document.activeElement;
+      box.className="banner "+kind;
+      text.setAttribute("role",kind==="error"?"alert":"status");
+      text.textContent=String(message).replace(/^>\s*/,"");
+      box.hidden=false;expire();
+    };
+    for(const item of document.querySelectorAll("main>[data-notice]")){
+      window.BunkerNotice(item.textContent,item.dataset.notice);item.remove();
+    }
+  }
   addEventListener("keydown", e => {
     if (!plainEscape(e)) return;
     if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
@@ -34,6 +67,8 @@
       e.preventDefault(); e.stopImmediatePropagation();
       drawer.click(); return;
     }
+    const notice = shown("#classic-notice button");
+    if(notice){e.preventDefault();e.stopImmediatePropagation();notice.click();return}
     if (e.target.matches?.('input[type="search"]') && e.target.value) {
       e.preventDefault(); e.stopImmediatePropagation();
       e.target.value = "";
@@ -48,6 +83,8 @@
     e.preventDefault();
     const local = shown(".co-back, .ms-back, #sc-back, .v-filter-more[aria-pressed=true]");
     if (local) { local.click(); return; }
+    const editor = shown(".v-pod-return");
+    if (editor) { editor.click(); return; }
     if (location.pathname === "/") { location.assign("/bunker/close"); return; }
     const index = window.navigation?.currentEntry?.index;
     const previous = index === undefined ? document.referrer : window.navigation.entries()[index - 1]?.url;

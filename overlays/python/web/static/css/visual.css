@@ -13,8 +13,8 @@
 }
 /* Paper and graphite, shared by the optional Pod Programs and Archive views. */
 :root[data-design="visual"] {
-  --paper:#d7d1bc; --ink:#34342c; --muted:#565447; --brass:#694a20; --surface:#e0dac4; --grid:#3938310a;
-  --tint:rgba(65,58,38,.058); --line:rgba(61,57,42,.32); --soft:rgba(61,57,42,.14);
+  --paper:#d7d1bc; --ink:#34342c; --muted:#49473c; --brass:#694a20; --surface:#e0dac4; --grid:#39383106;
+  --tint:rgba(65,58,38,.058); --line:rgba(61,57,42,.46); --soft:rgba(61,57,42,.22);
   --sheet:#eeeada; --rule:rgba(61,57,42,.66); --highlight:#fff8e0; --good:#365837;
   --danger:#852e2b; --danger-hover:#68130f; --cool:#31566b; --hp:#547449; --atk:#946337; --def:#43718a;
   --bg-cream:var(--paper); --bg-cream-dark:var(--surface); --fg-dark:var(--ink); --fg-mid:var(--muted);
@@ -31,8 +31,8 @@
   scrollbar-color:var(--rule) transparent; scroll-padding-top:calc(var(--head) + 12px);
 }
 :root[data-design="visual"][data-theme="dark"] {
-  --paper:#22231f; --ink:#e3dec5; --muted:#c5bea6; --brass:#e1c679; --surface:#2f302a; --grid:#ddd9ba09;
-  --tint:rgba(235,225,196,.064); --line:rgba(226,219,191,.28); --soft:rgba(226,219,191,.135);
+  --paper:#22231f; --ink:#e3dec5; --muted:#d0c9b1; --brass:#e1c679; --surface:#2f302a; --grid:#ddd9ba06;
+  --tint:rgba(235,225,196,.064); --line:rgba(226,219,191,.41); --soft:rgba(226,219,191,.2);
   --sheet:#2b2c27; --rule:rgba(226,219,191,.68); --highlight:#fff8e0; --good:#b1cc99;
   --danger:#f4a294; --danger-hover:#f0c1b9; --cool:#99cce0; --hp:#97b97d; --atk:#dc9e64; --def:#81b4d5;
   color-scheme:dark;
@@ -48,13 +48,20 @@
 }
 :root[data-design] body::after {display:none}
 /* The launcher's compass stays upright. Only the dial turns, behind all input. */
+:root.v-rest {--ambient-play:paused}
 .v-ambient {position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;color:var(--muted)}
-.v-ambient::before {content:"";position:absolute;inset:-16%;animation:v-light 26s ease-in-out infinite alternate;
+.v-ambient::before {content:"";position:absolute;inset:-16%;animation:v-light 26s ease-in-out infinite alternate var(--ambient-play,running);
   background:radial-gradient(ellipse at 25% 40%,#b8955935,transparent 40%),radial-gradient(ellipse at 72% 60%,#81999926,transparent 48%)}
 .v-ambient > svg {display:block;position:absolute;width:min(78vw,102vh);height:auto;aspect-ratio:1;
-  left:67%;top:67%;transform:translate(-50%,-50%);opacity:.115}
-.v-ambient .v-dial-ring {transform-origin:200px 200px;animation:v-orbit 136s linear infinite}
-.v-ambient .v-compass {transform-origin:200px 200px;animation:v-breathe 12s ease-in-out infinite alternate}
+  left:67%;top:67%;transform:translate(-50%,-50%);opacity:.065}
+/* 15 small steps per second, on a separate layer from the compass and grid. */
+.v-ambient .v-dial-ring {transform-origin:center;animation:v-dial-turn 136s steps(2040) infinite;animation-delay:var(--ambient-delay,0s)}
+:root:is(.v-suspended,[data-motion=off]) .v-dial-ring {animation-play-state:paused}
+@keyframes v-dial-turn {
+  from {transform:translate(-50%,-50%) rotate(0turn)}
+  to {transform:translate(-50%,-50%) rotate(1turn)}
+}
+.v-ambient .v-compass {transform-origin:200px 200px;animation:v-breathe 12s ease-in-out infinite alternate var(--ambient-play,running)}
 @media (orientation:portrait) {
   .v-ambient > svg {width:107vw;left:66%;top:62%}
 }
@@ -67,7 +74,7 @@
 @view-transition {navigation:auto}
 ::view-transition-group(root),::view-transition-old(root),::view-transition-new(root) {animation:none;mix-blend-mode:normal}
 :root.v-starting:not(.v-ready) body>:is(nav.primary,main,footer) {visibility:hidden}
-.v-ambient::before,.v-ambient .v-compass,.v-ambient .v-dial-ring {animation-delay:var(--ambient-delay,0s)}
+.v-ambient::before,.v-ambient .v-compass {animation-delay:var(--scenery-delay,0s)}
 @keyframes v-rise {from {translate:0 4px} to {translate:0 0}}
 @keyframes v-drift {from {transform:scale(1.035) translate(-.5%,.4%)} to {transform:scale(1.08) translate(1%,-.7%)}}
 @keyframes v-focus {from{opacity:.12}to{opacity:1}}
@@ -100,6 +107,7 @@
   cursor:pointer;text-transform:none;overflow-wrap:anywhere;
 }
 :root[data-design] #bunker-live::before {content:"";display:block;width:6px;height:6px;flex:none;border-radius:50%;background:var(--atk)}
+:root[data-design] #bunker-live.live-only {cursor:default;padding:0}
 :root[data-design] #bunker-live .live-state {font-weight:600;color:var(--ink)}
 :root[data-design] #bunker-live .live-state::after {content:"";display:inline-block;height:1em;width:1px;vertical-align:-2px;background:var(--line);margin-left:10px}
 :root[data-design] #bunker-live .live-compact {display:none}
@@ -197,10 +205,13 @@
 }
 :root[data-design] .v-subtle {border-color:var(--line);font-size:13px;min-height:36px;gap:7px}
 :root[data-design] .v-subtle:hover,:root[data-design] .v-action:hover {background:var(--tint);color:var(--ink);border-color:var(--line)}
+:root[data-design] .v-subtle[aria-pressed],:root[data-design] .v-action[aria-expanded] {transition:none}
 :root[data-design] .v-subtle[aria-pressed=true],:root[data-design] .v-action[aria-expanded=true] {background:var(--ink);color:var(--paper)}
 :root[data-design] .v-icon-only {padding:6px;min-width:40px}
 .v-icon-only>span {display:none}
 :root[data-design] .v-return {margin-left:-8px;white-space:nowrap}
+:root[data-design] .v-head :is(.v-return,.v-programs,.v-lookup,.v-menu):not([aria-expanded=true]) {border-color:transparent;background:none;font-weight:600}
+:root[data-design] .v-head :is(.v-return,.v-programs,.v-lookup,.v-menu):is(:hover,:focus-visible) span {text-decoration:underline;text-underline-offset:4px}
 .v-heading {display:flex;align-items:center;min-width:0;font:600 16px/1.2 var(--sans);letter-spacing:.09em;text-transform:uppercase;overflow-wrap:anywhere}
 .v-heading::before {content:"";width:1px;height:1.2em;background:var(--line);margin-right:20px;transform:skewX(-22deg);flex:none}
 .v-menu::after {content:"";width:1px;height:20px;background:var(--line);margin:0 -10px 0 8px}
@@ -232,10 +243,11 @@
   border-bottom:1px solid var(--line); background:none; min-width:0}
 :root[data-design] :is(.seg,.tab-bar)>:is(button,a,.tab-btn) {display:flex; align-items:center;justify-content:center;
   margin:0; border:none; border-right:1px solid var(--line); border-bottom:3px solid transparent; padding:10px 14px;
-  font:500 14px/1.35 var(--sans); letter-spacing:.02em; color:var(--ink); background:none; box-shadow:none; text-decoration:none;
+  font:600 14px/1.35 var(--sans); letter-spacing:.02em; color:var(--ink); background:none; box-shadow:none; text-decoration:none;
+  transform:none;transition:none;
   min-height:42px; white-space:normal; text-align:center; text-transform:none}
 :root[data-design] :is(.seg,.tab-bar)>:last-child {border-right:0}
-:root[data-design] :is(.seg,.tab-bar)>:is(.on,.active,[aria-selected=true]) {background:var(--tint);border-bottom-color:var(--ink);font-weight:650}
+:root[data-design] :is(.seg,.tab-bar)>:is(.on,.active,[aria-selected=true]) {background:var(--tint);border-bottom-color:var(--ink)}
 :root[data-design] :is(.seg,.tab-bar)>:is(button,a,.tab-btn):hover {background:var(--soft);color:var(--ink)}
 /* Match the desktop launcher’s 2250px frame, header and type scale.
    Short windows retain the smaller controls for touch and landscape. */
@@ -330,11 +342,12 @@
   :root[data-design] .panel {margin:8px 0}
   :root[data-design] main details.info>div {left:var(--edge-l);right:var(--edge-r);width:auto}
 }
-:root[data-motion="off"] body *, :root[data-motion="off"] body *::before, :root[data-motion="off"] body *::after {
+:root[data-motion="off"] body :not(.v-dial-ring), :root[data-motion="off"] body *::before, :root[data-motion="off"] body *::after {
   animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important
 }
 @media (prefers-reduced-motion:reduce) {
-  :root[data-design] body *, :root[data-design] body *::before, :root[data-design] body *::after {animation:none!important;transition:none!important}
+  :root[data-design] .v-dial-ring {animation-play-state:paused}
+  :root[data-design] body :not(.v-dial-ring), :root[data-design] body *::before, :root[data-design] body *::after {animation:none!important;transition:none!important}
 }
 
 /* The chevron has a dedicated lane, normally 42px. Keep the native select and popup,

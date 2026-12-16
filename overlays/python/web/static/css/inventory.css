@@ -20,7 +20,7 @@
 .gem-dial:before,.gem-dial:after {position:absolute;inset:0;content:"";border-radius:50%;z-index:-1}
 .gem-dial:before {background:conic-gradient(var(--paid) var(--share),var(--free) var(--share));-webkit-mask:radial-gradient(closest-side,transparent 95%,#000 96%);mask:radial-gradient(closest-side,transparent 95%,#000 96%)}
 .gem-dial.gem-empty:before {background:var(--line)}
-.gem-dial:after {inset:5%;border:1px dashed var(--line);animation:v-orbit 120s linear infinite;background:radial-gradient(circle,var(--tint),transparent)}
+.gem-dial:after {inset:5%;border:1px dashed var(--line);animation:v-orbit 120s linear infinite var(--ambient-play,running);background:radial-gradient(circle,var(--tint),transparent)}
 .gem-dial>span,.gem-dial>small {color:var(--muted);font:500 var(--fs-small)/1.2 var(--sans);max-width:81%;overflow-wrap:anywhere}
 .gem-dial>b {font:500 clamp(19px,2.4vw,32px)/1 var(--serif);max-width:87%;overflow-wrap:anywhere}
 .gem-dial>small {border-top:1px solid var(--line);padding:10px 10px 0;margin-top:6px}

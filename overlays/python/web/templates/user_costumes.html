@@ -193,7 +193,7 @@
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
   function showBanner(text, kind) {
-    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
+    if (window.BunkerNotice) return window.BunkerNotice(text, kind);
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
     if (bannerTimer) clearTimeout(bannerTimer);

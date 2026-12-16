@@ -120,7 +120,7 @@
       };
       const alphabetical=(a,b)=>a.name.localeCompare(b.name,root.lang,{numeric:true});
       const byGrant=groups(r=>r.group,k=>filters.find(e=>e[0]===k)?.[1]);
-      const affinity=costume?[]:groups((r,o)=>o.attribute,k=>attributes[k]);
+      const affinity=costume?[]:groups((r,o)=>r.affinity||o.attribute,k=>attributes[k]);
       const scopeNames={2:w.costumeExp,3:w.dropRate,4:w.gold};
       const bonuses=Object.entries(res.collections||{}).map(([k,ids])=>({
         name:(scopeNames[meta[k]?.type]||t.bonus)+" · "+k,id:k,effect:meta[k],
@@ -131,6 +131,8 @@
         [t.characters,groups(r=>r.actor).sort(alphabetical)],
         [w.bonuses,bonuses],[w.groupTitle,byGrant]
       ]:[[w.groupTitle,byGrant],[w.affinities,affinity]];
+      if(!costume&&rows.some(r=>r.type))
+        panes.splice(1,0,[w.weaponTypes,groups(r=>r.type,k=>w.weaponTypeNames[k]).sort(alphabetical)]);
       const catalogSearch=search(w.groupQuery),query=$("input",catalogSearch);
       query.value=term;
       const nav=tabs(panes.map(x=>x[0]),i=>{lens=i;lastGroup="";query.value=term="";draw()},lens,w.collection);
@@ -316,11 +318,12 @@
   // A phone shows one pane at a time. Both panes still own exactly the same
   // form elements as the desktop view, including pending grants and Karma.
   function portraitShelf(api) {
-    const {rows,trigger,aside,tools,grid,summary,listTools,sizeBtn,more,groupCtrl,actorCtrl,rarityCtrl,
+    const {rows,trigger,aside,tools,grid,summary,listTools,sizeBtn,more,groupCtrl,facetCtrl,rarityCtrl,
       costume,bank,active,visible,inspect,openPanel,filter,refresh,picked,owned}=api;
     const context=$(".p-inventory-bar",tools),queries=$(".v-gear-filters",tools);
     const chosen=$("#grant-chosen-btn",summary),karma=$("#update-karma-btn",summary);
     const mobile=V.inventoryPhone;
+    const compactFilters=matchMedia("(orientation:portrait) and (max-width:900px), (max-width:679px)");
     let current=false, returnY=0, lastMove=false;
     const back=button("v-subtle pc-to-grid",w.toGrid,close,"back"),page=make("output");
     const prev=button("v-subtle v-icon-only",w.previousItem,()=>step(-1),"back");
@@ -337,7 +340,7 @@
     if($("#inventory-count"))progress.append(quantity);
     const tally=make("small","pc-filters-applied");
     more.append(tally);
-    const fields=costume?[groupCtrl,actorCtrl,rarityCtrl]:[groupCtrl,rarityCtrl];
+    const fields=[groupCtrl,facetCtrl,rarityCtrl].filter(f=>f.parentElement);
     const status=make("div","pc-refine");
     listTools.after(status);
     function updateFilters(){
@@ -354,14 +357,15 @@
       status.hidden=!items.length;
     }
     more.addEventListener("click",e=>{
-      if(!mobile.matches)return;
+      if(!compactFilters.matches)return;
       e.preventDefault();e.stopImmediatePropagation();
       const form=box("pc-filter-form");
       const selects=fields.map(control=>{
         const choice=control.cloneNode(true);
         choice.value=control.value;
         const label=make("label");
-        label.append(make("span","",control===groupCtrl?w.group:control.title),choice);
+        const name=control===groupCtrl?w.group:control===rarityCtrl?t.rarity:costume?w.characterFilter:w.attribute;
+        label.append(make("span","",name),choice);
         form.append(label);return choice;
       });
       form.append(button("p-outline",w.resetAll,()=>selects.forEach(s=>s.value="")));
@@ -455,6 +459,7 @@
       }
     });
     function sync(n){
+      if(compactFilters.matches)updateFilters();
       if(!mobile.matches)return;
       summary.classList.toggle("pc-picked",!!n);
       chosen.dataset.selection=String(n);
@@ -467,24 +472,30 @@
         // labelled with the number of occupied inventory slots instead.
         $(".v-meter",progress)?.replaceWith(meter(used,cap,w.capacity));
       }
-      updateFilters();
       if(current && !visible().length)close(false);
       else if(current)countStep();
     }
+    function filterLayout(){
+      if(compactFilters.matches){
+        more.setAttribute("aria-label",w.filterView);
+        more.setAttribute("aria-haspopup","dialog");
+        more.setAttribute("aria-pressed","false");$(".v-filter-drawer",tools).hidden=true;
+        updateFilters();
+      }else{
+        more.setAttribute("aria-label",t.tools);more.removeAttribute("aria-haspopup");
+        more.classList.toggle("active",!!(facetCtrl.value||rarityCtrl.value));
+      }
+    }
+    compactFilters.addEventListener("change",filterLayout);filterLayout();
     function reflow(){
       const phone=mobile.matches;
       if(phone){
         context.insertBefore(trigger,$(".p-context-meta",context));
         queries.append(sizeBtn);
-        more.setAttribute("aria-label",w.filterView);
-        more.setAttribute("aria-haspopup","dialog");
-        more.setAttribute("aria-pressed","false");$(".v-filter-drawer",tools).hidden=true;
         sync(rows.filter(picked).length);
       }else{
         listTools.prepend(trigger);listTools.append(sizeBtn);
         if(!costume)$(".v-meter",progress)?.replaceWith(meter(rows.filter(owned).length,rows.length,t.owned));
-        more.setAttribute("aria-label",t.tools);more.removeAttribute("aria-haspopup");
-        more.classList.toggle("active",!!(actorCtrl.value||rarityCtrl.value));
       }
       root.classList.toggle("pc-focus",phone && current);
       if(current && !costume)openPanel(phone?"stats":"edit");
@@ -493,7 +504,7 @@
       });
     }
     mobile.addEventListener("change",reflow);reflow();
-    const saved=V.inventoryTrail(()=>({
+    const saved=V.archiveTrail(()=>({
       scope:api.scope(),selected:rows.filter(picked).map(row=>row.id),
       active:active()?.id,detail:current,grid:current?returnY:grid.scrollTop,scroll:aside.scrollTop,
       edits:karma?$$("select[data-karma-select]",bank)

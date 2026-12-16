@@ -2221,7 +2221,12 @@ static const CGFloat kInfoSize = 18;
 - (void)openArchiveAt:(NSString *)path from:(UIViewController *)presenter {
     if (LTServerHost()) {  // the computer's Archive, as Pod Programs
         __weak UIViewController *from = presenter;
-        [presenter presentViewController:LTArchiveBrowser(LTServerPage(8091), @"-", path, ^{ [from dismissViewControllerAnimated:YES completion:nil]; }) animated:YES completion:nil];
+        __weak typeof(self) weakSelf = self;
+        [presenter presentViewController:LTArchiveBrowser(LTServerPage(8091), @"-", path, ^(BOOL programs) {
+            [from dismissViewControllerAnimated:YES completion:^{
+                if (programs && from == weakSelf && weakSelf.pods.enabled) [weakSelf confirmTools];
+            }];
+        }) animated:YES completion:nil];
         return;
     }
     __block NSString *url = nil, *token = nil;
@@ -2241,9 +2246,13 @@ static const CGFloat kInfoSize = 18;
         // Closing stops the Archive's server: it shares the game's memory, and the index makes reopening quick.
         __weak typeof(self) weakSelf = self;
         __weak UIViewController *from = presenter;
-        [presenter presentViewController:LTArchiveBrowser(url, token, path, ^{
-            [from dismissViewControllerAnimated:YES completion:nil];
-            [weakSelf busy:Said(@"launcher.ios.busy.closing_archive") work:^NSString *{ return LTArchiveStop(); } done:^(NSString *error) { [weakSelf refresh]; }];
+        [presenter presentViewController:LTArchiveBrowser(url, token, path, ^(BOOL programs) {
+            [from dismissViewControllerAnimated:YES completion:^{
+                [weakSelf busy:Said(@"launcher.ios.busy.closing_archive") work:^NSString *{ return LTArchiveStop(); } done:^(NSString *error) {
+                    [weakSelf refresh];
+                    if (programs && from == weakSelf && !error.length && weakSelf.pods.enabled) [weakSelf confirmTools];
+                }];
+            }];
         }) animated:YES completion:nil];
     }];
 }

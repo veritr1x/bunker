@@ -69,6 +69,39 @@ def has_summon_list():
     return _server_list() is not None
 
 
+def japanese_campaigns():
+    """Picker key -> destination, validated against this master and server.
+
+    Global and JP reuse the same three home IDs. A cached server response
+    must not make a native summon on the JP master optional after a region switch.
+    Keep existing choices across an update while the server list is missing.
+    """
+    rows = {r.get("MomBannerId"): r for r in _table("MomBanner")}
+
+    def matches(home, destination, asset):
+        row = rows.get(home, {})
+        return (row.get("DestinationDomainType") == GACHA_DOMAIN and
+                row.get("DestinationDomainId") == destination and row.get("BannerAssetName") == asset)
+
+    if not matches(32, 34, "limited_34"):
+        return {}
+    rules = runtime.read_json(Path(__file__).with_name("japanese_campaigns.json"))
+    if not rules:
+        return {}
+    listed = _server_list()
+    offers = (listed or {}).get("japanese")
+    result = {}
+    for offer in rules:
+        home, dest, asset = offer.get("home"), offer["id"], offer["asset"]
+        if listed is not None and not any(isinstance(r, dict) and
+                (r.get("home"), r.get("id"), r.get("asset")) == (home, dest, asset)
+                for r in (offers if isinstance(offers, list) else [])):
+            continue
+        if not home or matches(home, dest, asset):
+            result[home or SUMMON_KEY + dest] = dest
+    return result
+
+
 def home_summons(cfg, *, opening_all=False):
     """One selectable home per live banner. Preserve the original preset slots for paired shops.
 
@@ -91,6 +124,7 @@ def home_summons(cfg, *, opening_all=False):
         # real gacha home then. Only the server decides which are selectable.
         offered = {r["DestinationDomainId"] for r in banners.values()
                    if isinstance(r.get("DestinationDomainId"), int) and r["DestinationDomainId"] > 0}
+    japanese = japanese_campaigns()
     permanent = set(ids(cfg, "GACHA_EVENT"))
     known = [banners[item] for item, _, _ in found if item in banners]
     links = {r.get("DestinationDomainId") for r in known}
@@ -99,7 +133,8 @@ def home_summons(cfg, *, opening_all=False):
         item, link, art = row.get("MomBannerId"), row.get("DestinationDomainId"), row.get("BannerAssetName")
         if (row.get("DestinationDomainType") != GACHA_DOMAIN or link not in offered or link in links or item in permanent
                 or not art or art in arts or not isinstance(item, int) or not 0 < item < SUMMON_KEY
-                or (row.get("StartDatetime") or 0) >= FAR_FUTURE):
+                or (item in japanese and opening_all)
+                or ((row.get("StartDatetime") or 0) >= FAR_FUTURE and item not in japanese)):
             continue
         found.append((item, 0, 0))
         links.add(link)
@@ -123,6 +158,8 @@ def extra_summons(cfg):
     if listed is None:
         return None
     items = listed["summons"]
+    optional = japanese_campaigns()
+    reserved = {r.get("id") for r in listed.get("japanese") or [] if isinstance(r, dict) and not r.get("home")}
     banners = {r.get("MomBannerId"): r for r in _table("MomBanner")}
     homes = [banners[item] for item, _, _ in home_summons(cfg) if item in banners]
     gachas = {r.get("DestinationDomainId") for r in homes}
@@ -131,6 +168,8 @@ def extra_summons(cfg):
     for item in items:
         gacha = item.get("id") if isinstance(item, dict) else None
         if not isinstance(gacha, int) or not 0 < gacha < SUMMON_KEY or gacha in seen:
+            continue
+        if gacha in reserved and SUMMON_KEY + gacha not in optional:
             continue
         seen.add(gacha)
         asset = item.get("asset") if isinstance(item.get("asset"), str) else ""
@@ -163,7 +202,12 @@ def server_choice(choices, cfg):
     gachas = {r.get("DestinationDomainId") for r in _table("MomBanner")
               if r.get("MomBannerId") in homes and r.get("DestinationDomainType") == GACHA_DOMAIN}
     gachas |= {i - SUMMON_KEY for i in chosen if i >= SUMMON_KEY}
-    return {"summons": {"mode": mode, "open": sorted(g for g in gachas if isinstance(g, int))}}
+    selection = {"mode": mode, "open": sorted(g for g in gachas if isinstance(g, int))}
+    optional = japanese_campaigns()
+    requested = sorted({optional[i] for i in chosen if i in optional})
+    if requested:
+        selection["japanese"] = requested
+    return {"summons": selection}
 
 
 def publish(choices, cfg):
@@ -198,6 +242,7 @@ def normal(choices, cfg):
         known = set(listed) if listed is not None else {item for item, _, _ in members(cfg, family)}
         if listed is None and family == "summons":
             # On update the patcher may run before the server has rebuilt summon-list.json.
+            known.update(japanese_campaigns())
             known.update(r.get("MomBannerId") for r in _table("MomBanner")
                          if r.get("DestinationDomainType") == GACHA_DOMAIN and r.get("BannerAssetName")
                          and (r.get("StartDatetime") or 0) < FAR_FUTURE)
@@ -206,7 +251,11 @@ def normal(choices, cfg):
                          and (int(i) in known or unlisted(int(i)))})
         if mode == "choose" and not chosen:
             mode = "none"
-        if mode == "choose" and known <= set(chosen) and (listed is not None or not any(map(unlisted, chosen))):
+        # "Everything" never opts into a JP only summon. Selecting all
+        # ordinary entries can still be stored as All, even after this upgrade.
+        optional = set(japanese_campaigns()) if family == "summons" else set()
+        if (mode == "choose" and not optional.intersection(chosen) and known - optional <= set(chosen)
+                and (listed is not None or not any(map(unlisted, chosen)))):
             mode, chosen = "all", []
         out[family] = {"mode": mode, "ids": chosen if mode == "choose" else []}
     shops = choices.get("shops") if isinstance(choices.get("shops"), dict) else {}
@@ -251,7 +300,10 @@ def counts(choices, cfg):
         listed = keys(cfg, family)
         total = len(listed if listed is not None else members(cfg, family))
         mode = choices[family]["mode"]
-        out[family] = (total if mode == "all" else 0 if mode == "none" else len(choices[family]["ids"]), total)
+        default = total
+        if family == "summons" and listed is not None:
+            default -= len(set(listed).intersection(japanese_campaigns()))
+        out[family] = (default if mode == "all" else 0 if mode == "none" else len(choices[family]["ids"]), total)
     return out
 
 
@@ -270,18 +322,28 @@ def arguments(choices, cfg):
             events = join(events, listed(choices[family]["ids"]))
     summons = choices["summons"]["mode"]
     homes = [i for i in choices["summons"]["ids"] if i < SUMMON_KEY]  # the others are the server's (publish)
-    banners = join(all_home_ids(cfg) if summons == "all" else listed(homes) if summons == "choose" else "",
-                   get("GACHA_EVENT"))
+    # Adding a JP only summon to Everything must also keep the extra
+    # medal exchanges and the original preset order, including reruns.
+    full = summons == "all"
+    if summons == "choose":
+        selected = set(choices["summons"]["ids"])
+        optional = set(japanese_campaigns())
+        known = keys(cfg, "summons") if selected & optional else None
+        if known is not None and set(known) - optional <= selected:
+            full = True
+            homes = [i for i in homes if i in optional]
+    banners = join(all_home_ids(cfg) if full else listed(homes) if summons == "choose" else "",
+                   get("GACHA_EVENT"), listed(homes) if full and summons == "choose" else "")
     shops = join(get("SHOPS_MAIN"), get("SHOPS_EXTRA"))
     if choices["shops"]["summons"] and summons != "none":
-        if summons == "all":
+        if full:
             shops = join(shops, get("SHOPS_GACHA_ALL"))
         else:
             # Only the chosen summons' exchanges, and the event summon's: each one's paired shop and the
             # shops selling for its medal or shard (a rerun or a multi-step gives the same one).
             shops = join(shops, listed(paired_shops(cfg, "summons", "SHOPS_GACHA", choices["summons"]["ids"])),
                          listed(summon_exchanges(cfg, choices["summons"]["ids"])))
-        if summons == "all":
+        if full:
             # Lunar Tear opens more summons than the configuration lists (weekly ones, multi-steps): a summon
             # gives its shard only while its exchange is open (android_patcher.medal_exchanges).
             shops = join(shops, listed(medal_exchanges()))
@@ -437,6 +499,28 @@ def catalogue(cfg, *, browse=False):
     listed = _server_list() or {}
     paid = {i for i in listed.get("paid") or [] if isinstance(i, int)}
     _told_apart(out["summons"], runs, paid)
+    optional = japanese_campaigns()
+    if optional:
+        if browse:
+            from android_calendar import available_banners, campaign_thumb
+            available = available_banners()
+        rules = runtime.read_json(Path(__file__).with_name("japanese_campaigns.json"))
+        terms = {r["id"]: r for r in rules}
+        for row in out["summons"]:
+            if row["id"] in optional:
+                dest = optional[row["id"]]
+                row["destination"] = dest
+                if "record" in terms[dest]:
+                    row["record"] = terms[dest]["record"]
+                row["campaign"] = int(terms[dest]["asset"].rsplit("_", 1)[-1])
+                row["paid"] = dest in paid
+                row["japanese"] = terms[dest]["note"]
+                row["name"] = t("pods.patcher.jp_only") + " · " + terms[dest]["title"]
+                row["ref"] = ""  # no historical Global schedule entry
+                if browse and row["art"] and not available(row["art"]) and not campaign_thumb(row["art"]):
+                    # Keep the asset name for matching draw details even without a thumbnail.
+                    row["artMissing"] = True
+                runs[row["id"]] = (dest, None)
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
     event_names = _names("event_quests")
     for family in EVENTS:

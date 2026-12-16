@@ -53,6 +53,15 @@ final class Updater {
     static volatile boolean statusFailed;
     static volatile Runnable listener;
     private static boolean inProgress,checked;
+    // Auto deploy has a short offline budget. The background check may
+    // finish later and still present an offer when the launcher is visible.
+    private static volatile long autoCheckUntil;
+    static boolean checkingForLaunch() {
+        return android.os.SystemClock.elapsedRealtime()<autoCheckUntil;
+    }
+    static boolean waitForAutoDeploy(Context c) {
+        return checkingForLaunch()||shown(c,current);
+    }
     enum Stage { DOWNLOADING, BUILDING, INSTALLING }
     private static Stage stage=Stage.DOWNLOADING;
     static synchronized boolean begin() { if(inProgress)return false;inProgress=true;stage=Stage.DOWNLOADING;return true; }
@@ -168,6 +177,7 @@ final class Updater {
             if(!inProgress)FilesStore.delete(new File(c.getCacheDir(),"update"));
         }
         if(!enabled(c)&&!manual)return;
+        if(!manual)autoCheckUntil=android.os.SystemClock.elapsedRealtime()+5000;
         new Thread(()->{
             try {
                 JSONObject release=new JSONObject(get(latestUrl(c)));
@@ -191,6 +201,8 @@ final class Updater {
                 if(r.offer!=Offer.NONE){current=r;new Handler(Looper.getMainLooper()).post(()->found.found(r));}
             } catch(Exception ignored) {
                 // Offline, rate-limited or an unexpected reply: say nothing until the next time the launcher opens.
+            } finally {
+                if(!manual)autoCheckUntil=0;
             }
         },"update-check").start();
     }

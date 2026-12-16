@@ -50,6 +50,16 @@ class Pages(unittest.TestCase):
     def test_pages_never_cache(self):
         self.assertEqual(client().get("/second/bunker").headers["cache-control"], "no-store")
 
+    def test_only_the_versioned_stylesheet_can_be_reused_without_a_request(self):
+        with client() as c:
+            path = c.app.state.static_prefix + "/static/css/automata.css"
+            self.assertIn(f'href="{path}"', c.get("/second/bunker").text)
+            self.assertEqual(c.get(path).headers["cache-control"], "private, max-age=31536000, immutable")
+            self.assertEqual(c.get("/static/css/automata.css").headers["cache-control"], "private, no-cache")
+            self.assertEqual(c.get("/second/state").headers["cache-control"], "no-store")
+            c.cookies.clear()
+            self.assertEqual(c.get(path).status_code, 403)
+
 
 class ReadOnly(unittest.TestCase):
     def test_nothing_accepts_a_change(self):

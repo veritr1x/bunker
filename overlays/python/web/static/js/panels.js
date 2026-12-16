@@ -36,8 +36,7 @@
   }
   function animate(node) {
     if (!node || root.dataset.motion==="off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    node.classList.remove("p-enter");
-    void node.offsetWidth;
+    // Let child graphics opt in without moving the page or forcing a reflow.
     node.classList.add("p-enter");
   }
   // Roving focus and automatic scroll keep the active tab accessible on short
@@ -205,22 +204,31 @@
   // A native WebView may rebuild the page when the user returns from the
   // Archive. Keep the draft on this history entry only, never in the save
   // or in a shared preference that could follow the next player.
-  function inventoryTrail(read) {
-    const saved=history.state?.inventoryView;
+  function archiveTrail(read) {
+    const saved=history.state?.archiveView;
     if(saved){
-      const state={...history.state};delete state.inventoryView;
+      const state={...history.state};delete state.archiveView;
       try{history.replaceState(state,"",location.href)}catch(_){}
     }
-    function remember(){
+    function remember(link){
       try{
-        const inventoryView={path:location.pathname,value:read()};
-        history.replaceState({...history.state,inventoryView},"",location.href);
+        const focus=link.getAttribute("href").split("#")[0];
+        const archiveView={path:location.pathname,focus,value:read()};
+        history.replaceState({...history.state,archiveView},"",location.href);
       }catch(_){}
     }
     document.addEventListener("click",event=>{
-      if(event.target.closest('a[href^="/bunker/archive"]'))remember();
+      const link=event.target.closest("a[href]:not([target])");
+      if(!event.defaultPrevented && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+          link?.origin===location.origin && link.pathname.startsWith("/bunker/archive"))remember(link);
     },true);
-    return saved?.path===location.pathname?saved.value:null;
+    if(saved?.path!==location.pathname)return null;
+    if(saved.focus)requestAnimationFrame(()=>{
+      if(document.activeElement!==document.body)return;
+      const match=$$("a[href]").find(a=>a.getAttribute("href").split("#")[0]===saved.focus&&a.getClientRects().length);
+      match?.focus({preventScroll:true});
+    });
+    return saved.value;
   }
-  Object.assign(view,{programs:{},w,box,scene,context,inventoryContext,inventoryPhone,playerCaption,inventoryTrail,title,metric,ring,tabs,dialog,review,animate,showPanel,selected,keyRows,scrollActive,optionList});
+  Object.assign(view,{programs:{},w,box,scene,context,inventoryContext,inventoryPhone,playerCaption,archiveTrail,title,metric,ring,tabs,dialog,review,animate,showPanel,selected,keyRows,scrollActive,optionList});
 })();

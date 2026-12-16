@@ -664,9 +664,10 @@ def memoirs(user_id: int):
 def install(app):
     import bunker_decks
     bunker_decks.install(app)
-    # Render the same series as Collections on the inventory rows so the
-    # filter can be restored immediately, before artwork or stats arrive.
+    # Render filter fields on inventory rows so an Archive return can
+    # restore the selection before artwork and stats arrive.
     app.state.costume_series = _SERIES_BY_ID
+    app.state.weapon_catalogue = lambda: names("weapon")
     app.add_api_route("/program-memoirs/{user_id}", memoirs, methods=["GET"])
     app.add_api_route("/program-upgrades/{user_id}", upgrades, methods=["GET"])
     app.add_api_route("/program-rewards", rewards, methods=["GET"])

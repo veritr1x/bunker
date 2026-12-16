@@ -61,6 +61,10 @@ public final class MainActivity extends ControllerActivity {
         refresh();
         if(message.what==2) displayLog(b.getString("native","{}"));
         if(message.what==3) showServerCheck(b.getString("selftest",""));
+        // A running server can answer before the release check. Hold both
+        // automatic paths until there is no offer or the player dismisses it.
+        // DEPLOY explicitly sets autoAttempted and remains available.
+        if(foreground&&!autoAttempted&&Updater.waitForAutoDeploy(this))return true;
         if(foreground&&running&&!tools&&launchWhenReady){launchWhenReady=false;launchAfterIndex();}
         else if(foreground&&!busy&&!running&&!tools&&!autoAttempted&&(remote||FilesStore.ready(this))){autoAttempted=true;run(ServerService.START,null);}
         return true;
@@ -295,7 +299,8 @@ public final class MainActivity extends ControllerActivity {
     @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("attempted",autoAttempted);out.putBoolean("launch",launchWhenReady);super.onSaveInstanceState(out);}
     private void refresh(){
         boolean hasAssets=FilesStore.list(this).length()>0,hasMaster=FilesStore.master(this).length()>0,ready=remote||hasAssets&&hasMaster;
-        String key=serverState+serverDetail+busy+running+tools+hasAssets+hasMaster+permille+Texts.language(this);
+        boolean checking=ready&&!autoAttempted&&Updater.checkingForLaunch();
+        String key=serverState+serverDetail+busy+running+tools+hasAssets+hasMaster+permille+checking+Texts.language(this);
         if(archiveLine!=null&&!indexShown().contentEquals(archiveLine.getText()))archiveLine.setText(indexShown());
         // Opened from the game: no launch step checks the index, so check it now (built in the background if needed).
         if(!remote&&!indexChecked&&!indexing&&!launchWhenReady&&!tools&&FilesStore.ready(this))checkIndex(false);
@@ -336,6 +341,7 @@ public final class MainActivity extends ControllerActivity {
         else if(!remote&&!hasAssets&&FilesStore.linkedFolder(this)!=null){warning=true;message=FilesStore.canUseInPlace()?Texts.t(this,"launcher.main.folder_missing","folder",FilesStore.linkedFolder(this)):Texts.t(this,"launcher.main.folder_access");}
         else if("stopped".equals(serverState)&&!serverDetail.isEmpty())message=Texts.said(this,serverDetail);
         if(message.isEmpty())message=tools?Texts.t(this,"launcher.main.close_pods_first"):"";
+        if(message.isEmpty()&&checking)message=Texts.t(this,"launcher.menu.checking_updates");
         detail.setText(warning?"> "+message:message);detail.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);detail.setTextColor(warning?look.alert:look.ink);
         refreshHome(ready);
     }

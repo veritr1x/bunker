@@ -92,6 +92,165 @@ class ContentPicker(unittest.TestCase):
         self.assertFalse(getattr(self, "posts", []))
         self.assertFalse(getattr(self, "errors", []))
 
+    def test_only_the_dial_keeps_moving_and_honours_pause(self):
+        page = self.page()
+        dial = page.locator(".v-ambient > .v-dial-ring")
+        motion = page.locator(".v-motion")
+        page.locator(".co-back").first.click()
+        page.locator(".co-mini").wait_for()
+        page.wait_for_function("document.documentElement.classList.contains('v-rest')")
+        self.assertEqual(page.locator("html").get_attribute("data-motion"), "on")
+        self.assertEqual(page.evaluate("""document.getAnimations().filter(a =>
+            a.playState === "running" && a.effect.getTiming().iterations === Infinity)
+            .map(a => a.effect.target.classList.contains('v-dial-ring'))"""), [True])
+        angle = dial.evaluate("el => getComputedStyle(el).transform")
+        page.wait_for_function("m => getComputedStyle(document.querySelector('.v-dial-ring')).transform !== m", arg=angle)
+        page.locator("[data-mode=custom]").click()
+        page.locator(".co-status-tabs button").nth(1).click()
+        self.assertEqual(dial.evaluate("el => getComputedStyle(el).animationPlayState"), "running")
+        motion.click()
+        page.wait_for_function("document.querySelector('.v-dial-ring').getAnimations()[0].playState === 'paused'")
+        phase = dial.evaluate("""async el => {
+            const ring = el.getAnimations()[0];
+            await ring.ready;
+            return (ring.currentTime - ring.effect.getTiming().delay) % 136000;
+        }""")
+        # Pause keeps the angle across a fresh document, including the first frame.
+        page.reload()
+        page.locator(".co-mini").wait_for()
+        self.assertEqual(page.locator("html").get_attribute("data-motion"), "off")
+        self.assertEqual(dial.evaluate("el => getComputedStyle(el).animationPlayState"), "paused")
+        offset = page.evaluate("() => -parseFloat(document.documentElement.style.getPropertyValue('--ambient-delay'))")
+        self.assertAlmostEqual(offset, phase, delta=1)
+        motion.click()
+        self.assertEqual(dial.evaluate("el => getComputedStyle(el).animationPlayState"), "running")
+        page.emulate_media(reduced_motion="reduce")
+        page.wait_for_function("document.querySelector('.v-motion').disabled")
+        self.assertEqual(dial.evaluate("el => getComputedStyle(el).animationPlayState"), "paused")
+        page.emulate_media(reduced_motion="no-preference")
+        page.wait_for_function("!document.querySelector('.v-motion').disabled")
+        self.assertEqual(dial.evaluate("el => getComputedStyle(el).animationPlayState"), "running")
+
+    def test_covering_a_webview_pauses_the_dial_independently_of_user_settings(self):
+        page = self.page()
+        page.add_init_script("""window.chrome ??= {};
+            window.chrome.webview = new EventTarget();
+            window.showWebView = visible => chrome.webview.dispatchEvent(new MessageEvent(
+                'message', {data:{type:'bunker-visibility', visible}}));""")
+        page.reload()
+        ring = page.locator(".v-dial-ring")
+        play_state = "el => getComputedStyle(el).animationPlayState"
+        self.assertFalse(ring.evaluate("el => {showWebView(false);return el.getAnimations()[0].pending}"))
+        self.assertEqual(ring.evaluate(play_state), "paused")
+        self.assertEqual(page.locator("html").get_attribute("data-motion"), "on")
+        page.evaluate("showWebView(true)")
+        self.assertEqual(ring.evaluate(play_state), "running")
+        page.locator(".v-motion").click()
+        page.evaluate("showWebView(false);showWebView(true)")
+        self.assertEqual(ring.evaluate(play_state), "paused")
+
+    def test_switching_tabs_keeps_controls_still_and_reuses_art(self):
+        page = self.page()
+        page.evaluate("document.documentElement.dataset.theme='light'")
+        page.evaluate("document.fonts.ready")
+        selector = ".co-browse-head .p-tab"
+        tabs = page.locator(selector)
+        first = page.locator(".co-entry img").first.element_handle()
+        bar = page.locator(".co-browse-head").element_handle()
+        for i in (1, 2, 3, 0):
+            result = tabs.nth(i).evaluate("""async button => {
+              const rect = b => {
+                const {x,y,width,height} = b.getBoundingClientRect();
+                return [x,y,width,height];
+              };
+              const before = rect(button);
+              button.click();
+              await new Promise(requestAnimationFrame);
+              const selected = document.querySelector('.co-browse-head .p-tab[aria-pressed=true]');
+              const progress = getComputedStyle(selected, '::before');
+              const line = getComputedStyle(selected, '::after');
+              return [before,rect(selected),button===selected,
+                parseFloat(progress.bottom)>=parseFloat(line.bottom)+parseFloat(line.height)];
+            }""")
+            self.assertEqual(result[0], result[1])
+            self.assertTrue(result[2] and result[3])
+        self.assertTrue(first.evaluate("e => e.isConnected"))
+        self.assertTrue(bar.evaluate("e => e.isConnected"))
+        tabs.first.press("ArrowRight")
+        self.assertTrue(tabs.nth(1).evaluate("b => b === document.activeElement"))
+        tabs.nth(1).press("Home")
+        self.assertEqual(tabs.first.get_attribute("aria-pressed"), "true")
+
+    def test_card_art_opens_details_with_one_archive_link(self):
+        for width, height in ((1280, 720), (845, 395), (390, 844)):
+            with self.subTest(width=width):
+                page = self.page(width, height)
+                loc = page.locator
+                for tab, entry in ((0, "11"), (0, "10"), (1, "20"), (2, "21"), (3, "22")):
+                    loc(".co-browse-head .p-tab").nth(tab).click()
+                    self.assertEqual(loc(".co-entry .v-archive").count(), 0)
+                    tile = loc(f'.co-entry[data-entry="{entry}"]')
+                    tick = tile.locator("input")
+                    initial = tick.is_checked()
+                    tile.locator(".co-inspect").click()
+                    link = loc(".co-stamps a.v-archive:visible")
+                    link.first.wait_for()
+                    self.assertEqual(link.count(), 1)
+                    kind = "event" if tab else "summon"
+                    self.assertIn(f"/schedule/{kind}/{entry}", link.get_attribute("href"))
+                    self.assertEqual(initial, tick.is_checked())
+                    if width == 390:
+                        page.keyboard.press("Escape")
+                        loc(".co-inspector[open]").wait_for(state="hidden")
+
+    def test_event_table_fits_beside_a_windows_scrollbar(self):
+        page = self.page(854, 480)
+        # Headless Chromium normally gives scrollbars no layout width.
+        page.add_style_tag(content=".co-work .co-detail {padding-right:16px}")
+        page.locator(".co-browse-head .p-tab").nth(1).click()
+        table = page.locator(".co-work .co-levels")
+        table.wait_for()
+        page.evaluate("document.fonts.ready")
+        self.assertTrue(table.evaluate("""el => {
+            const row = el.rows[1];
+            row.cells[0].textContent = "Very hard";
+            row.cells[2].textContent = "250,000";
+            return el.offsetWidth <= el.parentElement.clientWidth + 1;
+        }"""))
+
+    def test_landscape_status_tabs_stay_put_when_action_labels_change(self):
+        page = self.page(845, 395)
+        page.evaluate("document.fonts.ready")
+        tabs = page.locator(".co-status-tabs .p-tab")
+        before = tabs.evaluate_all("buttons => buttons.map(b => b.getBoundingClientRect().x)")
+        for i in (1, 2, 0):
+            tabs.nth(i).click()
+            self.assertEqual(before, tabs.evaluate_all("buttons => buttons.map(b => b.getBoundingClientRect().x)"))
+            self.assertTrue(tabs.nth(i).evaluate("""b => {
+              const s = getComputedStyle(b), p = b.parentElement;
+              return s.color !== s.backgroundColor && s.transform === 'none' &&
+                p.scrollWidth === p.clientWidth && p.scrollHeight === p.clientHeight;
+            }"""))
+
+    def test_filtered_actions_share_history_and_shop_choices_across_tabs(self):
+        page = self.page()
+        loc = page.locator
+        tabs = loc(".co-browse-head .p-tab")
+        shops = loc(".co-inline-shops input")
+        shops.first.uncheck()
+        loc(".co-status-tabs .p-tab").nth(2).click()
+        loc(".co-direct button").first.click()
+        self.assertEqual(loc(".co-entry").count(), 0)
+        tabs.nth(1).click()
+        self.assertFalse(shops.first.is_checked())
+        loc(".co-undo").click()
+        tabs.first.click()
+        self.assertEqual(loc(".co-entry").get_attribute("data-entry"), "11")
+        self.assertFalse(shops.first.is_checked())
+        loc(".co-undo").click()
+        tabs.nth(1).click()
+        self.assertTrue(shops.first.is_checked())
+
     def test_filtering_inspecting_and_reviewing_never_apply_changes(self):
         page = self.page()
         loc = page.locator

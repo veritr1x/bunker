@@ -74,7 +74,6 @@
 .au-line.speaking,.au-line:target,.au-scene:target {background:var(--tint);box-shadow:inset 2px 0 var(--brass)}
 :root[data-design] main .au-dialogue .au-play {font-size:12px;min-height:32px;padding:5px 11px}
 .au-dialogue .v-icon {width:14px;height:14px}
-.au-audio-error {display:inline-block;margin-left:10px;color:var(--danger)}
 :root[data-design] main .au-entry h2 {margin:18px 0 12px;font:500 clamp(18px,1.7vw,30px)/1.35 var(--sans);letter-spacing:0;text-transform:none}
 
 @media(max-width:1080px) {

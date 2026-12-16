@@ -1,22 +1,29 @@
 <!DOCTYPE html>
 {%- from "_info.html" import info -%}
 {%- set theme = request.cookies.get("lunar_theme", "") if request else "" -%}
+{%- set static_prefix = request.state.static_prefix|default("") if request and request.state else "" -%}
 {%- set visual = request and request.state and request.state.visual -%}
 <html lang="{{ text_language() }}"{% if visual %} data-design="visual" data-service="pods" data-page="{{ active }}"{% endif %}{% if theme in ("light", "dark") %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <script defer src="/static/js/navigation.js"></script>
+  <script defer src="{{ static_prefix }}/static/js/navigation.js" data-close="{{ t('common.close') }}"></script>
   {% if visual|default(false) %}
-  <script src="/static/js/appearance.js"></script>
   <style>
     html[data-design] {background:#d7d1bc;color-scheme:light}
     html[data-design][data-theme=dark] {background:#22231f;color-scheme:dark}
+    @media (prefers-color-scheme:dark) {
+      html[data-design]:not([data-theme]) {background:#22231f;color-scheme:dark}
+    }
   </style>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ static_prefix }}/static/fonts/SourceCodePro-Regular.ttf.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ static_prefix }}/static/fonts/SourceCodePro-Medium.ttf.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ static_prefix }}/static/fonts/SourceCodePro-Semibold.ttf.woff2">
+  <script src="{{ static_prefix }}/static/js/appearance.js"></script>
   {% endif %}
   <title>{% block title %}{{ t("pods.menu.title") }}{% endblock %}</title>
-  <link rel="stylesheet" href="/static/css/automata.css">
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/automata.css">
   <style>
   /* _info.html: an explanation behind a small round "i" beside what it explains. */
   details.info { display: inline-block; position: relative; vertical-align: middle; margin-left: 8px; flex: none;
@@ -47,13 +54,13 @@
   }
   </style>
   {% if visual %}
-  <link rel="stylesheet" href="/static/css/visual.css">
-  <script defer blocking="render" src="/static/js/visual.js"></script>
-  <link rel="stylesheet" href="/static/css/programs.css">
-  <link rel="stylesheet" href="/static/css/panels.css">
-  <script defer blocking="render" src="/static/js/panels.js"></script>
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/visual.css">
+  <script defer blocking="render" src="{{ static_prefix }}/static/js/visual.js"></script>
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/programs.css">
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/panels.css">
+  <script defer blocking="render" src="{{ static_prefix }}/static/js/panels.js"></script>
   {% include "_panels.html" %}
-  <script defer blocking="render" src="/static/js/programs.js"></script>
+  <script defer blocking="render" src="{{ static_prefix }}/static/js/programs.js"></script>
   {% endif %}
 </head>
 <body>
@@ -107,7 +114,7 @@
     <a href="/language" {% if active == "language" %}class="active"{% endif %}>{{ t("pods.menu.language") }}</a>
     <a href="/textures" {% if active == "textures" %}class="active"{% endif %}>{{ t("pods.menu.textures") }}</a>
     <a href="/gacha" {% if active == "gacha" %}class="active"{% endif %}>{{ t("pods.menu.summon_rates") }}</a>
-    <a href="/mods" {% if active == "mods" %}class="active"{% endif %}>{{ t("pods.menu.mods") }}</a>
+    <a href="/mods" {% if active in ("mods", "external-mods") %}class="active"{% endif %}>{{ t("pods.menu.mods") }}</a>
     <a href="/gift" {% if active == "gift" %}class="active"{% endif %}>{{ t("pods.menu.gift") }}</a>
     <a href="/decks" {% if active == "decks" %}class="active"{% endif %}>{{ t("pods.menu.deck_builder") }}</a>
     <a href="/items" {% if active == "items" %}class="active"{% endif %}>{{ t("pods.menu.item_editor") }}</a>
@@ -119,7 +126,10 @@
     <a href="/missions" {% if active == "missions" %}class="active"{% endif %}>{{ t("pods.menu.mission_editor") }}</a>
   </nav>
   <main>
-    {% if visual %}
+    {% if active in ("controller", "display", "gacha") %}
+    {# These settings can be saved during play without returning to the title. #}
+    <div id="bunker-live" class="live-only" hidden><span>{{ t("pods.menu.live_short") }}</span></div>
+    {% elif visual %}
     <div id="bunker-live" hidden>
       <span class="live-state">{{ t("pods.menu.live_short") }}</span>
       <span class="live-effect">{{ t("pods.mods.live_effect") if active == "mods" else t("pods.visual.textures.live") if active == "textures" else t("pods.menu.live_effect") }}</span>
@@ -266,7 +276,10 @@
   // Pod Programs opens while the game keeps running: a change sends the game
   // back to its title screen to load it (android_runtime), or, for one it
   // reads only as it launches, closes the game first.
-  fetch("/bunker/state").then(r => r.json()).then(s => { document.getElementById("bunker-live").hidden = !s.live; }).catch(() => {});
+  const liveStatus = fetch("/bunker/state").then(r => r.json()).then(s => {
+    document.getElementById("bunker-live").hidden = !s.live;
+  }).catch(() => {});
+  if (window.BunkerAppearance) window.BunkerAppearance.liveStatus = liveStatus;
   </script>
 </body>
 </html>

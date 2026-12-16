@@ -19,7 +19,7 @@
   {{ program("/language", t("pods.home.language"), t("pods.home.language_about"), False) }}
   {{ program("/textures", t("pods.home.textures"), t("pods.home.textures_about"), False) }}
   {{ program("/gacha", t("pods.home.gacha"), t("pods.home.gacha_about"), False) }}
-  {{ program("/mods", t("pods.home.mods"), t("pods.home.mods_about"), False) }}
+  {{ program("/mods", t("pods.home.mods"), t("pods.home.mods_packs_about") if request and request.app and request.app.state.external_mods else t("pods.home.mods_about"), False) }}
   {{ program("/gift", t("pods.home.gift"), t("pods.home.gift_about")) }}
   {{ program("/decks", t("pods.home.decks"), t("pods.home.decks_about")) }}
   {{ program("/users", t("pods.home.users"), t("pods.home.users_about")) }}

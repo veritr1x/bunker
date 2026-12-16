@@ -173,6 +173,7 @@
     if (save.getAttribute("aria-busy")==="true") return;
     save.setAttribute("aria-busy","true");
     const fail=()=>{
+      if(inline&&window.BunkerView?.notify)return window.BunkerView.notify(save.dataset.error,"error");
       const error=document.createElement("span");
       error.setAttribute("role","alert");error.className="ag-error";
       error.textContent=save.dataset.error;

@@ -18,12 +18,27 @@ CASES = {
     "bunker-archive:/schedule/summon/46?x=1": None,
     "bunker-archive:/schedule/shop/7": "/schedule/shop/7",
     "bunker-archive:/": "/",
+    "bunker-archive:/#tools=home": "/#tools=home",
+    "bunker-archive:/image?path=ui%2Fphoto_gallery%2Foriginal%2Fphoto3026202.assetbundle#tools=display":
+        "/image?path=ui%2Fphoto_gallery%2Foriginal%2Fphoto3026202.assetbundle#tools=display",
+    "bunker-archive:/records?tab=weapons#tools=weapons": "/records?tab=weapons#tools=weapons",
+    "bunker-archive:/setup#tools=display": None,
+    "bunker-archive:/records#tools=//other": None,
+    "bunker-archive:/records#tools=weapons&extra=1": None,
     "bunker-archive:/characters?tab=companions": "/characters?tab=companions",
     "bunker-archive:/records?tab=reports&q=1": "/records?tab=reports&q=1",
     "bunker-archive:/records?tab=archives&q=600001": "/records?tab=archives&q=600001",
     "bunker-archive:/characters/1008": "/characters/1008",
     "bunker-archive:/story/main/1/101": "/story/main/1/101",
     "bunker-archive:/companion/cm001001": "/companion/cm001001",
+    # Display's scene and shadow previews link only to original gallery photos.
+    "bunker-archive:/image?path=ui%2Fphoto_gallery%2Foriginal%2Fphoto3026202.assetbundle":
+        "/image?path=ui%2Fphoto_gallery%2Foriginal%2Fphoto3026202.assetbundle",
+    "bunker-archive:/image?path=ui/photo_gallery/original/photo3021303.assetbundle":
+        "/image?path=ui/photo_gallery/original/photo3021303.assetbundle",
+    "bunker-archive:/image?path=ui%2Fphoto_gallery%2Foriginal%2F..%2Fsetup": None,
+    "bunker-archive:/image?path=ui/photo_gallery/original/photo3024202.assetbundle&path=setup": None,
+    "bunker-archive:/image?path=ui/photo_gallery/original/photo3024202Xassetbundle": None,
     "bunker-archive:/records?tab=debris&q=%E5%85%89": "/records?tab=debris&q=%E5%85%89",
     "bunker-archive:/records?tab=memoirs&q=Solemnity": "/records?tab=memoirs&q=Solemnity",
     "bunker-archive:/story/../../setup": None,

@@ -234,6 +234,13 @@ input[type="text"] {
 }
 .banner.error { border-left-color: var(--danger); color: var(--danger); }
 .banner.success { border-left-color: var(--success); color: var(--success); }
+:root:not([data-design]) main>[data-notice], #classic-notice {
+  position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:100;
+  box-sizing:border-box;margin:0;padding:10px 12px;width:min(520px,calc(100vw - 24px));max-height:40vh;overflow:auto;
+  background:var(--panel);box-shadow:0 3px 12px #0003;line-height:1.45;overflow-wrap:anywhere;
+}
+#classic-notice:not([hidden]) {display:flex;align-items:center;gap:12px;justify-content:space-between}
+#classic-notice button {padding:0;width:38px;min-height:38px;margin:0;flex:none;background:none;border:0;color:inherit;font-size:22px}
 
 /* Tables */
 table {
@@ -287,7 +294,10 @@ a {
   text-decoration: none;
   border-bottom: 1px dotted var(--accent);
 }
-a:hover { background: var(--accent); color: var(--bg-cream); border-bottom-color: var(--accent); }
+/* Only the classic theme inverts links. In the visual theme the accent
+   is also the text colour of many links, including inventory shortcuts. */
+:where(html:not([data-design])) a:hover { background: var(--accent); color: var(--bg-cream); border-bottom-color: var(--accent); }
+:where(html[data-design]) a:hover { color: var(--brass); border-bottom-color: currentColor; }
 
 /* Currency editor: tabs */
 .tab-bar {
@@ -1082,7 +1092,7 @@ a.cp-card:hover { background: var(--bg-cream-dark); color: var(--fg-dark); }
   .cp-option:hover .cp-stack .cp-frame:first-of-type {transform:translateY(-4%) rotate(-3deg)}
   .cp-option:hover .cp-stack .cp-frame + .cp-frame {transform:translateY(3%) rotate(9deg)}
   .cp-option:hover .cp-sample .cp-frame.on {transform:scale(1.045)}
-  .cp-option:hover .cp-weeks i:first-child {animation:cp-week 1.8s infinite alternate ease-in-out}
+  .cp-option:hover .cp-weeks i:first-child {animation:cp-week .7s 2 alternate ease-in-out}
   @keyframes cp-week { to { box-shadow:0 0 10px 3px #f3cb6a99; transform:scale(1.08) } }
 }
 @media (max-width:690px), (orientation:landscape) and (min-width:560px) and (max-width:915px) and (max-height:599px) {

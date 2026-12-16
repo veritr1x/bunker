@@ -77,8 +77,9 @@ func contentFolder() string {
 
 type contentChoice struct {
 	Summons struct {
-		Mode string  `json:"mode"`
-		Open []int32 `json:"open"`
+		Mode     string  `json:"mode"`
+		Open     []int32 `json:"open"`
+		Japanese []int32 `json:"japanese"`
 	} `json:"summons"`
 }
 
@@ -164,12 +165,12 @@ func twinsOfHomeBanners(file summonRulesFile, dataIds, bannered map[int32]bool) 
 }
 
 // offeredHomes is the home banners' summons the server can show with the
-// calendar off, whatever the patcher did with their ends: all but those that
-// start later (159 and 414, whose only banner rows are parked in 2099).
+// calendar off. The patcher leaves the parked start on a closed rerun.
 func offeredHomes(entries []store.GachaCatalogEntry, dataIds, bannered map[int32]bool, now int64) []int32 {
 	out := []int32{}
 	for _, e := range entries {
-		if e.GachaLabelType == model.GachaLabelPremium && dataIds[e.GachaId] && bannered[e.GachaId] && e.StartDatetime <= now {
+		_, rerun := parkedReruns[e.GachaId]
+		if e.GachaLabelType == model.GachaLabelPremium && dataIds[e.GachaId] && bannered[e.GachaId] && (e.StartDatetime <= now || (rerun && e.EndDatetime == patcherExpiry)) {
 			out = append(out, e.GachaId)
 		}
 	}
@@ -292,8 +293,12 @@ func readContentChoice(path string) (contentChoice, bool) {
 	return c, true
 }
 
-func writeSummonList(path string, items []summonListItem, homes, paid []int32) error {
-	return writeContentJSON(path, map[string]any{"summons": items, "homes": homes, "paid": paid})
+func writeSummonList(path string, items []summonListItem, homes, paid []int32, offers []japaneseOffer) error {
+	data := map[string]any{"summons": items, "homes": homes, "paid": paid}
+	if len(offers) != 0 {
+		data["japanese"] = offers
+	}
+	return writeContentJSON(path, data)
 }
 
 func writeContentJSON(path string, value any) error {
@@ -309,12 +314,13 @@ func writeContentJSON(path string, value any) error {
 }
 
 type summonDetail struct {
-	Asset    string       `json:"asset"`
-	Medal    int32        `json:"medal,omitempty"`
-	Costumes []int32      `json:"costumes,omitempty"`
-	Weapons  []int32      `json:"weapons,omitempty"`
-	Only     bool         `json:"only,omitempty"`
-	Draws    []summonDraw `json:"draws,omitempty"`
+	Asset    string          `json:"asset"`
+	Medal    int32           `json:"medal,omitempty"`
+	Costumes []int32         `json:"costumes,omitempty"`
+	Weapons  []int32         `json:"weapons,omitempty"`
+	Only     bool            `json:"only,omitempty"`
+	Draws    []summonDraw    `json:"draws,omitempty"`
+	Pairs    map[int32]int32 `json:"pairs,omitempty"`
 }
 
 type summonDraw struct {
@@ -341,6 +347,10 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 		}
 		d := summonDetail{Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId}
 		fs := pool.FeaturedByGacha[e.GachaId]
+		if e.JapaneseCampaign && pool.BannerPools[e.GachaId] != nil && len(japaneseById[e.GachaId].Selection) != 0 {
+			d.Only = true
+			fs.Costumes = pool.BannerPools[e.GachaId].CostumesByRarity[model.RaritySSRare]
+		}
 		if bp := pool.BannerPools[e.GachaId]; bp != nil && onlyLineups[e.GachaId] {
 			// applyOnlyLineups leaves the standard pool alone if no
 			// featured costume reaches four stars.
@@ -354,6 +364,16 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 		}
 		for _, it := range fs.Costumes {
 			d.Costumes = append(d.Costumes, it.PossessionId)
+		}
+		// Include the actual draw pairings for notice artwork. A featured
+		// weapon on the same banner need not belong to its featured costume.
+		if e.JapaneseCampaign && len(d.Costumes) != 0 {
+			d.Pairs = make(map[int32]int32, len(d.Costumes))
+			for _, id := range d.Costumes {
+				if weapon := pool.CostumeWeaponMap[id]; weapon != 0 {
+					d.Pairs[id] = weapon
+				}
+			}
 		}
 		for _, it := range fs.Weapons {
 			d.Weapons = append(d.Weapons, it.PossessionId)
@@ -372,6 +392,17 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 				s.Guarantee = rule.Guar
 			}
 			d.Draws = append(d.Draws, s)
+		}
+		if e.JapanesePreview {
+			// Project the optional lineup into Content only. Do not change
+			// native dates, the draw pool or phase rules on an original master.
+			r := japaneseById[e.GachaId]
+			d.Costumes, d.Weapons = nil, pool.japaneseWeapons(r.Pickup)
+			for i, draw := range d.Draws {
+				if r.Guarantee != "" && draw.Fixed == 1 && draw.Stars == 4 {
+					d.Draws[i].Guarantee = r.Guarantee
+				}
+			}
 		}
 		out[e.GachaId] = d
 	}
@@ -399,17 +430,31 @@ func applyContent(entries []store.GachaCatalogEntry, file summonRulesFile, dataI
 	if !calendarOn {
 		// Content is chosen with the calendar off; its list is what that shows.
 		list := summonList(entries, governed, twinsOfHomeBanners(file, dataIds, bannered), firstRuns(entries, file))
-		if err := writeSummonList(filepath.Join(dir, summonListFileName), list, offeredHomes(entries, dataIds, bannered, now), paidOnly(entries)); err != nil {
+		homes := offeredHomes(entries, dataIds, bannered, now)
+		list, homes = listJapanese(list, homes, file.Japanese)
+		if err := writeSummonList(filepath.Join(dir, summonListFileName), list, homes, paidOnly(entries), file.Japanese); err != nil {
 			log.Printf("content: summon list: %v", err)
 		}
 	}
 	choice, ok := readContentChoice(filepath.Join(dir, contentFileName))
-	if !ok || !choice.limits() {
-		return entries
-	}
 	if !patched {
-		log.Printf("content: %s left alone: the game data is not Content's", contentFileName)
+		// Publish previews for a first-time user, but never honor a stale
+		// selection on a pristine master. Existing rows retain their dates.
+		selectJapanese(entries, file.Japanese, contentChoice{}, true)
+		if ok && choice.limits() {
+			log.Printf("content: %s left alone: the game data is not Content's", contentFileName)
+		}
 		return entries
 	}
-	return applyContentSummons(entries, governed, choice, calendarOn, now)
+	if !ok {
+		choice = contentChoice{}
+	}
+	if choice.limits() {
+		entries = applyContentSummons(entries, governed, choice, calendarOn, now)
+	}
+	if !calendarOn {
+		selectJapanese(entries, file.Japanese, choice, false)
+		checkRerunExchanges(entries, now)
+	}
+	return entries
 }

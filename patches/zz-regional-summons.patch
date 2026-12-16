@@ -1,0 +1,191 @@
+--- a/server/internal/gacha/draw.go
++++ b/server/internal/gacha/draw.go
+@@ -33,7 +33,7 @@
+ 
+ func DrawPremium(bp *masterdata.BannerPool, count int, fixedRarityMin int32, fixedCount int, rateMultiplier float64) []DrawnItem {
+ 	result := make([]DrawnItem, 0, count)
+-	rates := adjustRates(Rates().Tiers(), rateMultiplier)
++	rates := BannerTiers(bp, rateMultiplier)
+ 	totalWeight := 0
+ 	for _, r := range rates {
+ 		totalWeight += r.Weight
+@@ -102,6 +102,20 @@
+ 	IsTarget       bool
+ }
+ 
++// BannerTiers is shared by actual draws and the per-phase details page.
++// Transfer the character share instead of rolling from an empty tier.
++func BannerTiers(bp *masterdata.BannerPool, multiplier float64) []RateTier {
++	tiers := adjustRates(Rates().Tiers(), multiplier)
++	if bp.WeaponsOnlyFour {
++		for i := range tiers {
++			if tiers[i].RarityType == model.RaritySSRare {
++				tiers[i].PossessionType = int32(model.PossessionTypeWeapon)
++			}
++		}
++	}
++	return tiers
++}
++
+ func adjustRates(base []RateTier, multiplier float64) []RateTier {
+ 	if multiplier == 1.0 || multiplier == 0 {
+ 		return base
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -59,6 +59,15 @@
+ 	phase, err := findPhase(entry, phaseId)
+ 	if err != nil {
+ 		return nil, err
++	}
++
++	// Each Japanese option prices one execution with its own guarantee,
++	// extras and cycle limit. Reject batch requests before charging gems.
++	if entry.JapaneseCampaign {
++		_, _, limit := masterdata.JapaneseTerms(entry)
++		if phase.PhaseId != phaseId || execCount != 1 || (limit > 0 && user.Gacha.BannerStates[entry.GachaId].LoopCount >= limit) {
++			return nil, fmt.Errorf("gacha %d: invalid execution or cycle limit reached", entry.GachaId)
++		}
+ 	}
+ 
+ 	// A multi-step summon draws only its current step.
+@@ -128,7 +137,11 @@
+ 		}
+ 	}
+ 	if !prizeBox && !isEventBox {
+-		h.applyNoDuplicateFourStar(user, entry, items)
++		if entry.JapaneseCampaign && ruled && phase.FixedCount > 0 {
++			h.applyJapaneseNoDuplicateFourStar(user, entry, items, rule, int(phase.FixedCount))
++		} else {
++			h.applyNoDuplicateFourStar(user, entry, items)
++		}
+ 	}
+ 
+ 	if entry.GachaModeType == model.GachaModeStepup {
+--- a/server/internal/masterdata/gacha.go
++++ b/server/internal/masterdata/gacha.go
+@@ -5,6 +5,7 @@
+ 	"sort"
+ 	"strings"
+ 
++	"lunar-tear/server/internal/gametime"
+ 	"lunar-tear/server/internal/model"
+ 	"lunar-tear/server/internal/store"
+ 	"lunar-tear/server/internal/utils"
+@@ -147,7 +148,7 @@
+ 		special := specialSummons[gachaId]
+ 		start, end := b.StartDatetime, b.EndDatetime
+ 		if lead, ok := parkedReruns[gachaId]; ok && hasMedal {
+-			start, end = medal.AutoConvertDatetime-lead, medal.AutoConvertDatetime-rerunEndBeforeConvert
++			start, end = rerunWindow(start, end, medal.AutoConvertDatetime, lead, gametime.CurrentCalendar() != nil)
+ 		}
+ 
+ 		entry := store.GachaCatalogEntry{
+--- a/server/internal/masterdata/gacha_pool.go
++++ b/server/internal/masterdata/gacha_pool.go
+@@ -24,6 +24,10 @@
+ }
+ 
+ type BannerPool struct {
++	// The Water campaigns have no 4-star character tier. Weapon groups
++	// for one guaranteed slot are independent of the rest of the pool.
++	WeaponsOnlyFour bool
++	FixedWeapons    []GachaPoolItem
+ 	CostumesByRarity map[int32][]GachaPoolItem
+ 	WeaponsByRarity  map[int32][]GachaPoolItem
+ 	Featured         []GachaPoolItem
+@@ -419,6 +423,7 @@
+ }
+ 
+ func (pool *GachaCatalog) BuildBannerPools(entries []store.GachaCatalogEntry) {
++	pool.regionalFeatured(entries)
+ 	pool.BannerPools = make(map[int32]*BannerPool)
+ 	for _, entry := range entries {
+ 		fs, hasFeatured := pool.FeaturedByGacha[entry.GachaId]
+@@ -449,6 +454,7 @@
+ 			Featured:         allFeatured,
+ 		}
+ 	}
++	pool.regionalPools(entries)
+ 	log.Printf("[GachaPool] banner pools: %d banners built from standard pool + per-banner featured", len(pool.BannerPools))
+ }
+ 
+--- a/server/internal/masterdata/shop.go
++++ b/server/internal/masterdata/shop.go
+@@ -27,6 +27,7 @@
+ }
+ 
+ type ShopCatalog struct {
++	ClosedRecordItems map[int32]int32 // item ID -> paired Global summon, when Content closed the exchange
+ 	Items             map[int32]EntityMShopItem
+ 	Contents          map[int32][]EntityMShopItemContentPossession
+ 	Effects           map[int32][]EntityMShopItemContentEffect
+@@ -143,6 +144,7 @@
+ 			}
+ 			sort.Slice(sc, func(i, j int) bool { return sc[i].SortOrder < sc[j].SortOrder })
+ 			catalog.ExchangeShopCells[s.ShopId] = sc
++			catalog.indexClosedRecord(s, sc)
+ 		}
+ 	}
+ 
+--- a/server/internal/service/gacha.go
++++ b/server/internal/service/gacha.go
+@@ -83,7 +83,7 @@
+ 	}
+ 
+ 	return &pb.GetGachaListResponse{
+-		Gacha:               gachaList,
++		Gacha: gachaList,
+ 		// The game shows the conversion only when Summons is opened, not when
+ 		// it returns there from a draw or the exchange, and never says it was
+ 		// seen; so it is sent until the next game start (see GameStart).
+@@ -179,6 +179,10 @@
+ 	entry := findCatalogEntry(cat.GachaEntries, req.GachaId)
+ 	if entry == nil {
+ 		return nil, fmt.Errorf("gacha %d not found", req.GachaId)
++	}
++	// Do not allow a cached draw button to bypass a closed Content window.
++	if masterdata.RegionalSummonWindow(*entry) && !gachaActiveAt(*entry, gametime.NowMillis()) {
++		return nil, status.Error(codes.FailedPrecondition, "summon is closed")
+ 	}
+ 	handler := cat.GachaHandler
+ 
+@@ -564,6 +568,9 @@
+ 		isEnabled := true
+ 		if entry.GachaModeType == model.GachaModeStepup && bs != nil {
+ 			isEnabled = p.StepNumber == stepUpCurrent(entry, bs)
++			if _, _, limit := masterdata.JapaneseTerms(entry); limit > 0 && bs.LoopCount >= limit {
++				isEnabled = false
++			}
+ 		}
+ 
+ 		var bonuses []*pb.GachaBonus
+--- a/server/internal/service/shop.go
++++ b/server/internal/service/shop.go
+@@ -37,6 +37,16 @@
+ 	granter := cat.QuestHandler.Granter
+ 	userId := CurrentUserId(ctx, s.users, s.sessions)
+ 	nowMillis := gametime.NowMillis()
++
++	// Check every item before spending anything. Only an enabled Global
++	// campaign uses this guard, even when another region reuses the IDs.
++	for item := range req.ShopItems {
++		if id, ok := catalog.ClosedRecordItems[item]; ok {
++			if e := findCatalogEntry(cat.GachaEntries, id); e != nil && e.JapaneseCampaign && gachaActiveAt(*e, nowMillis) {
++				return nil, status.Error(codes.FailedPrecondition, "record exchange is closed")
++			}
++		}
++	}
+ 
+ 	var overflow []store.GrantOverflow
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+--- a/server/internal/store/types.go
++++ b/server/internal/store/types.go
+@@ -1103,6 +1103,8 @@
+ }
+ 
+ type GachaCatalogEntry struct {
++	JapanesePreview  bool `json:"-"` // first-run picker only, never affects native draws
++	JapaneseCampaign bool `json:"-"` // Global Content only, never derived from the ID alone
+ 	BoxContents                []GachaBoxContent // box summons: what one box holds
+ 	GachaId                    int32
+ 	GachaLabelType             int32

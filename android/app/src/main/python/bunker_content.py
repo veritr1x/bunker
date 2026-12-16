@@ -57,7 +57,9 @@ def summon_info(entry, rows):
     data = draw_catalogue()
 
     def lookup(row):
-        detail = data.get(row.get("ref", "").rsplit("/", 1)[-1])
+        # An optional Global entry has no historical schedule URL.
+        destination = row.get("destination") or row.get("ref", "").rsplit("/", 1)[-1]
+        detail = data.get(str(destination))
         # On region or data changes, never display the previous banner's prices.
         if isinstance(detail, dict) and detail.get("asset") and detail["asset"] in row.get("art", "").split("/"):
             return detail
@@ -79,6 +81,9 @@ def summon_info(entry, rows):
 
     featured = c._cards([(c.COSTUME, i) for i in info.get("costumes", [])]
                         + [(c.WEAPON, i) for i in info.get("weapons", [])])
+    if entry.get("japanese"):
+        for card in featured:
+            card["name"] = c._plain(card["name"])
     medal = info.get("medal")
     related = [{"id": r["id"], "name": r["name"], "ref": r["ref"]} for r in rows
                if medal and r["id"] != entry["id"] and lookup(r).get("medal") == medal]
@@ -225,14 +230,24 @@ def preview_page(request, state, items, now, view):
     return {"chart": data}
 
 
-def launch_banners(catalogue):
-    """Only show art for summons known to run during the first calendar week."""
+def launch_banners(items, real=None):
+    """Intersect the original runs with the first half-open calendar week.
+    A banner already open at the start belongs here even if it began earlier.
+    """
     import android_calendar as cal
-    import android_content as c
-    first = cal.LAUNCH + cal.WEEK
-    banners = {r.get("MomBannerId") for r in c._table("MomBanner")
-               if (r.get("StartDatetime") or first) < first and (r.get("EndDatetime") or 0) > cal.LAUNCH}
-    return [r for r in catalogue.get("summons", ()) if r["id"] in banners and r["art"]][:4]
+    real = cal.now_ms() if real is None else real
+    state = cal.new_state(real)
+    now = cal.original(state, cal.game_now(state, real))
+    start, end = cal.LAUNCH, cal.LAUNCH + cal.WEEK
+    labels, available = cal.kind_names(), cal.available_banners()
+    rows = []
+    for e in sorted(items, key=lambda e: (e.start, e.end, e.ref)):
+        if e.kind not in ("summon", "event") or e.start >= end or e.end <= start or e.end <= e.start:
+            continue
+        rows.append({"kind": e.kind, "name": e.name or labels[e.kind][1], "ref": e.ref,
+                     "art": e.art if e.art and available(e.art) else "", "start": e.start, "end": e.end})
+    return {"now": now, "start": start, "end": end, "rows": rows,
+            "labels": {k: labels[k][0] for k in ("summon", "event")}}
 
 
 def remember_snapshot(backup, before, source_sha):

@@ -228,9 +228,13 @@ func bannerRates(bp *masterdata.BannerPool) []itemRate {
 // guarantee names what the slot may give (candidates), anything else is
 // replaced by one of those, each alike.
 func slotRates(bp *masterdata.BannerPool, minRarity int32, candidates []masterdata.GachaPoolItem) []itemRate {
+	return slotRatesFrom(bp, minRarity, candidates, gacha.Rates().Tiers())
+}
+
+func slotRatesFrom(bp *masterdata.BannerPool, minRarity int32, candidates []masterdata.GachaPoolItem, tiers []gacha.RateTier) []itemRate {
 	type key struct{ t, id int32 }
 	var high []gacha.RateTier
-	for _, t := range gacha.Rates().Tiers() {
+	for _, t := range tiers {
 		if t.RarityType >= minRarity {
 			high = append(high, t)
 		}
@@ -383,6 +387,12 @@ func serveGachaDetailsPage(w http.ResponseWriter, r *http.Request) {
 	if bunkerHolder != nil {
 		c := bunkerHolder.Get()
 		entry, _ = resolveGachaId(c.GachaEntries, int32(id))
+		if entry != nil && entry.JapaneseCampaign {
+			w.Header().Set("Cache-Control", "no-store")
+			if !gachaActiveAt(*entry, gametime.NowMillis()) {
+				entry = nil
+			}
+		}
 		if c.GachaPool != nil && entry != nil {
 			bp = c.GachaPool.BannerPools[entry.GachaId]
 			pool = c.GachaPool
@@ -410,6 +420,9 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		return
 	}
 	title := masterdata.SummonTitle(entry.BannerAssetName)
+	if entry.JapaneseCampaign {
+		title, _, _ = masterdata.JapaneseTerms(*entry)
+	}
 	if title == "" {
 		title = t.text("gacha.title." + entry.BannerAssetName)
 	}
@@ -427,7 +440,19 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 	if _, _, ok := masterdata.EventSummonFor(entry.GachaId); ok {
 		period = eventPeriodHTML(words, masterdata.EventSummonRuns(entry.GachaId), gametime.NowMillis())
 	}
+	var names campaignNames
+	if entry.JapaneseCampaign {
+		period = "" // permanent Content windows are not historical start dates
+		names = campaignNames{}
+	}
 	fmt.Fprintf(&b, "<h1>%s</h1>%s", esc(title), period)
+	if entry.JapaneseCampaign {
+		_, note, cycles := masterdata.JapaneseTerms(*entry)
+		fmt.Fprintf(&b, "<p>JP only</p><p>%s</p>", esc(note))
+		if cycles > 0 {
+			fmt.Fprintf(&b, "<p>Cycle limit · %d</p>", cycles)
+		}
+	}
 	b.WriteString(summonNoticeHTML(words, lang, *entry))
 
 	if len(entry.PricePhases) > 0 {
@@ -438,8 +463,14 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 				label = words.T("ingame.summons.step", map[string]string{"step": words.Number(int64(p.StepNumber)), "draws": label})
 			}
 			note := ""
+			if entry.JapaneseCampaign && p.FixedCount > 0 {
+				p.FixedRarityMin = slotMin(p)
+			}
 			if p.FixedCount > 0 && p.FixedRarityMin > 0 {
 				note = "<br><span class=k>" + escText.Replace(words.Count("ingame.summons.guaranteed", int64(p.FixedCount), map[string]string{"rarity": stars(p.FixedRarityMin)})) + "</span>"
+			}
+			if entry.JapaneseCampaign {
+				note += japaneseBonuses(t, p, names)
 			}
 			if p.LimitExecCount > 0 {
 				note += "<br><span class=k>" + escText.Replace(words.Count("ingame.summons.up_to", int64(p.LimitExecCount), nil)) + "</span>"
@@ -509,6 +540,12 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 
 	if bp == nil {
 		b.WriteString("<p>" + say("ingame.summons.own_list", nil) + "</p></body></html>")
+		writeHTML(w, b.String())
+		return
+	}
+	if entry.JapaneseCampaign {
+		writeJapaneseRates(&b, t, entry, bp, pool, names)
+		b.WriteString("</body></html>")
 		writeHTML(w, b.String())
 		return
 	}

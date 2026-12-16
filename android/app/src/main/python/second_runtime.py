@@ -29,12 +29,14 @@ def create_app(token: str, origin: str):
     from fastapi.responses import JSONResponse
     from fastapi.staticfiles import StaticFiles
     from web import config
+    import pod_static
     bunker_text.install_everywhere()  # before any page module makes its templates
     import second_battle
     import second_map
     import second_tabs
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=str(config.ROOT / "web" / "static")), name="static")
+    static_prefix = pod_static.mount(app, config.ROOT / "web" / "static")
     app.include_router(second_tabs.router)
     app.include_router(second_map.router)
     app.include_router(second_battle.router)
@@ -45,6 +47,8 @@ def create_app(token: str, origin: str):
 
     @app.middleware("http")
     async def language(request, call_next):
+        if pod_static.is_static(request):
+            return await call_next(request)
         try:
             bunker_text.reload()  # the pack Pod Programs > Language chose; cheap when unchanged
         except Exception as exc:  # never a reason not to show a page: English it is
@@ -58,9 +62,9 @@ def create_app(token: str, origin: str):
             return JSONResponse({"ok": False, "error": t("common.private_session_required")}, status_code=403)
         if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, origin):
             return JSONResponse({"ok": False, "error": t("common.invalid_origin")}, status_code=403)
+        request.state.static_prefix = static_prefix
         response = await call_next(request)
-        if not request.url.path.startswith("/static/"):
-            response.headers["Cache-Control"] = "no-store"
+        pod_static.cache_headers(request, response)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
         return response

@@ -20,12 +20,9 @@
 .dp-work .dp-range output {grid-area:1 / 2;margin:0;text-align:right;overflow-wrap:anywhere;font:500 var(--fs-small)/1.36 var(--mono);color:var(--brass)}
 .dp-work .scene-tools,.dp-work .dp-panel .actions {display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0 0}
 :root[data-design] .dp-work .dp-panel .secondary {font:500 var(--fs-ui)/1.32 var(--sans);text-transform:none;letter-spacing:normal;min-height:43px;padding:9px 12px;white-space:normal;margin:0;background:transparent;border:1px solid var(--line);color:var(--ink)}
-.dp-time,.dp-preview-tabs {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}
-.dp-time strong {font:500 17px var(--mono)}
-.dp-pulse,.dp-gradient,.dp-palette {display:flex;gap:3px}
-.dp-pulse i,.dp-gradient i,.dp-palette i {flex:1;background:var(--soft)}
-.dp-pulse i {height:13px;transition:background .23s ease;transition-delay:calc(var(--dp-index)*6ms)}
-.dp-pulse .dp-on {background:var(--hp)}
+.dp-preview-tabs {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}
+.dp-gradient,.dp-palette {display:flex;gap:3px}
+.dp-gradient i,.dp-palette i {flex:1;background:var(--soft)}
 .dp-gradient {gap:2px;margin:16px 0}
 .dp-gradient i {height:44px;border:1px solid #7976664d}
 .dp-palette {margin:12px 0;gap:1px}

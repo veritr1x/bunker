@@ -1,0 +1,308 @@
+[
+  {
+    "asset": "limited_04",
+    "title": "Abstract Prisoner Summons",
+    "id": 9100004,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w"}
+    ],
+    "featured": {"c": [35003], "w": [], "src": "Japanese limited_04 art and catalog term 2030"},
+    "note": "Features 063y, the Abstract Prisoner."
+  },
+  {
+    "asset": "limited_05",
+    "title": "Abstract Girl Summons",
+    "id": 9100005,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w"}
+    ],
+    "featured": {"c": [32003], "w": [], "src": "Gamebiz 294001, April 2021"},
+    "plain": true,
+    "cards": [32003],
+    "note": "Features Fio, the Abstract Girl."
+  },
+  {
+    "asset": "limited_10",
+    "title": "Abstract Soldier Summons",
+    "id": 9100010,
+    "record": 503,
+    "recordShop": 6086,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w"}
+    ],
+    "featured": {"c": [33002, 23001], "w": [330051], "src": "Dengeki 75749 and Japanese catalog term 3020"},
+    "note": "Features Lars and Beastlord."
+  },
+  {
+    "asset": "limited_14",
+    "title": "10 Million Downloads Commemorative Free Summons",
+    "id": 9100014,
+    "steps": [
+      {"cur": "free", "draws": 10, "price": 0, "guar": "r3w", "limit": 1}
+    ],
+    "cards": [34005],
+    "note": "One free ten-pull. Includes a 3★ or higher weapon."
+  },
+  {
+    "asset": "limited_15",
+    "title": "10 Million Downloads Commemorative 4★ Guaranteed Summons",
+    "id": 9100015,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1}
+    ],
+    "cards": [320081, 330001],
+    "note": "One paid ten-pull with a guaranteed 4★ weapon."
+  },
+  {
+    "asset": "limited_30",
+    "title": "Abstract Exile Summons",
+    "id": 9100030,
+    "record": 505,
+    "recordShop": 6088,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w"}
+    ],
+    "featured": {"c": [34003], "w": [340061], "src": "Japanese Abstract Exile campaign and catalog term 3070"},
+    "plain": true,
+    "cards": [34003],
+    "note": "Features Rion, the Abstract Exile."
+  },
+  {
+    "asset": "limited_70",
+    "title": "Paid Only: Light-Elemental Featured Summons",
+    "id": 70,
+    "home": 122,
+    "native": true,
+    "pickup": "light",
+    "note": "Features 4★ Light weapons."
+  },
+  {
+    "asset": "limited_80",
+    "title": "Bonus Summons",
+    "id": 80,
+    "home": 137,
+    "steps": [
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w", "limit": 5, "items": [{"t": 5, "id": 311003, "n": 2}]}
+    ],
+    "cards": [33000],
+    "note": "Each ten-pull includes two Advanced Handbooks. Available up to five times. No rate-ups."
+  },
+  {
+    "asset": "limited_85",
+    "title": "Paid Only: Fire-Elemental Summons",
+    "id": 85,
+    "home": 151,
+    "native": true,
+    "pickup": "fire",
+    "note": "Features 4★ Fire weapons. No character rate-ups."
+  },
+  {
+    "asset": "limited_93",
+    "title": "4★ Character Guaranteed Newcomer Support Free Summons",
+    "id": 93,
+    "home": 154,
+    "steps": [
+      {"cur": "free", "draws": 1, "price": 0, "guar": "r4c", "limit": 1}
+    ],
+    "cards": [32000],
+    "note": "One free draw guarantees a 4★ character. No rate-ups."
+  },
+  {
+    "asset": "limited_95",
+    "title": "The Sun and the Moon Release Countdown Summons Vol. 1",
+    "id": 9100095,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300, "rate": 2},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w", "rate": 2}
+    ],
+    "featured": {"c": [33003, 32005, 34003], "w": [], "src": "Japanese countdown appeal names the three featured characters"},
+    "note": "Double the standard 4★ rate."
+  },
+  {
+    "asset": "limited_96",
+    "title": "The Sun and the Moon Release Countdown Summons Vol. 2",
+    "id": 9100096,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300, "rate": 2},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w", "rate": 2}
+    ],
+    "featured": {"c": [31008, 34015, 34005], "w": [], "src": "Japanese countdown appeal names the three featured characters"},
+    "note": "Double the standard 4★ rate."
+  },
+  {
+    "asset": "limited_97",
+    "title": "The Sun and the Moon Release Countdown Summons Vol. 3",
+    "id": 9100097,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300, "rate": 2},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w", "rate": 2}
+    ],
+    "featured": {"c": [31005, 33009, 33006], "w": [], "src": "Japanese countdown appeal names the three featured characters"},
+    "note": "Double the standard 4★ rate."
+  },
+  {
+    "asset": "limited_98",
+    "title": "The Sun and the Moon Release Countdown Summons Vol. 4",
+    "id": 9100098,
+    "steps": [
+      {"cur": "gems", "draws": 1, "price": 300, "rate": 2},
+      {"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w", "rate": 2}
+    ],
+    "featured": {"c": [35009, 32003, 31004], "w": [], "src": "Japanese countdown appeal names the three featured characters"},
+    "note": "Double the standard 4★ rate."
+  },
+  {
+    "asset": "limited_125",
+    "title": "Paid-Only New Year's Grab Bag Summons Vol. 1",
+    "id": 9100125,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "items": [{"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}]}
+    ],
+    "guaranteedTypes": [1, 6, 2],
+    "cards": [310001, 350151, 320031],
+    "note": "Guaranteed 4★ 1H sword, gun or spear."
+  },
+  {
+    "asset": "limited_126",
+    "title": "Paid-Only New Year's Grab Bag Summons Vol. 2",
+    "id": 9100126,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "items": [{"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}]}
+    ],
+    "guaranteedTypes": [3, 5, 4],
+    "cards": [330031, 320121, 340111],
+    "note": "Guaranteed 4★ 2H sword, staff or fist."
+  },
+  {
+    "asset": "limited_127",
+    "title": "Paid-Only New Year's Grab Bag Summons Vol. 3",
+    "id": 9100127,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r3w", "limit": 1}
+    ],
+    "cards": [32000],
+    "note": "One paid ten-pull. No medals or exchange."
+  },
+  {
+    "asset": "limited_136",
+    "title": "Abyss Tower Conquest Water-Guaranteed Summons Ver. 1",
+    "id": 136,
+    "home": 258,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w:water", "limit": 1, "items": [{"t": 5, "id": 300024, "n": 1}, {"t": 5, "id": 501002, "n": 1}, {"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}]}
+    ],
+    "guaranteedTypes": [1, 3, 2],
+    "noFourStarCostumes": true,
+    "additionalWeapons": [320091],
+    "cards": [320001, 320091, 320031],
+    "note": "Guaranteed 4★ Water 1H sword, 2H sword or spear. No 4★ characters."
+  },
+  {
+    "asset": "limited_137",
+    "title": "Abyss Tower Conquest Water-Guaranteed Summons Ver. 2",
+    "id": 9100137,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w:water", "limit": 1, "items": [{"t": 5, "id": 300024, "n": 1}, {"t": 5, "id": 501002, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}]}
+    ],
+    "guaranteedTypes": [6, 4, 5],
+    "noFourStarCostumes": true,
+    "cards": [320131, 320101, 320121],
+    "note": "Guaranteed 4★ Water gun, fist or staff. No 4★ characters."
+  },
+  {
+    "asset": "limited_146",
+    "title": "Abyss Tower Conquest Light-Guaranteed Summons Ver. 1",
+    "id": 146,
+    "home": 285,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 1500, "guar": "r3w", "limit": 1, "items": [{"t": 5, "id": 300024, "n": 1}, {"t": 5, "id": 501002, "n": 1}, {"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}]}
+    ],
+    "allFourStarTypes": [1, 2, 4],
+    "affinity": "light",
+    "additionalCostumes": [34016, 34001],
+    "cards": [34016, 34001],
+    "note": "All 4★ weapons are Light 1H swords, spears or fists. A 4★ result is not guaranteed."
+  },
+  {
+    "asset": "limited_147",
+    "title": "Abyss Tower Conquest Light-Guaranteed Summons Ver. 2",
+    "id": 9100147,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 1500, "guar": "r3w", "limit": 1, "items": [{"t": 5, "id": 300024, "n": 1}, {"t": 5, "id": 501002, "n": 1}, {"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}]}
+    ],
+    "allFourStarTypes": [3, 6, 5],
+    "affinity": "light",
+    "additionalCostumes": [34015, 34003],
+    "cards": [34015, 34003],
+    "note": "All 4★ weapons are Light 2H swords, guns or staves. A 4★ result is not guaranteed."
+  },
+  {
+    "asset": "limited_160",
+    "title": "Paid Only: Abyss Tower Conquest Fire-Guaranteed Summons Ver. 1",
+    "id": 160,
+    "home": 315,
+    "native": true,
+    "guarantee": "r4:fire",
+    "cards": [310001, 310051],
+    "note": "The guaranteed 4★ draw is Fire only."
+  },
+  {
+    "asset": "step_up_500001",
+    "title": "Skip Ticket Debut Multi-Step Summons",
+    "id": 500001,
+    "home": 189,
+    "steps": [
+      {"cur": "gems", "draws": 5, "price": 1000, "step": 1, "items": [{"t": 6, "id": 2003, "n": 10}]},
+      {"cur": "gems", "draws": 10, "price": 2000, "step": 2, "guar": "r3w", "items": [{"t": 6, "id": 2003, "n": 20}, {"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "gems", "draws": 10, "price": 3000, "step": 3, "guar": "r3w", "rate": 2, "items": [{"t": 6, "id": 2003, "n": 30}, {"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "gems", "draws": 10, "price": 3000, "step": 4, "guar": "r4c"}
+    ],
+    "cycles": 5,
+    "note": "Four steps, up to five cycles. Step 3 doubles the 4★ rate. Step 4 guarantees a 4★ character."
+  },
+  {
+    "asset": "step_up_502001",
+    "title": "Paid Only: 4★ Guaranteed Holiday Multi-Step Summons",
+    "id": 502001,
+    "home": 205,
+    "steps": [
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 1, "guar": "r4w:fire", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 2, "guar": "r4w:water", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 3, "guar": "r4w:wind", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 4, "guar": "r4w:light", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 5, "guar": "r4w:dark", "items": [{"t": 5, "id": 501001, "n": 1}]}
+    ],
+    "cycles": 1,
+    "note": "Each step guarantees a 4★ weapon of its element and includes one Piece of Zenith’s Brilliance. One cycle."
+  },
+  {
+    "asset": "step_up_504001",
+    "title": "Jumpstart Multi-Step Summons",
+    "id": 9604001,
+    "steps": [
+      {"cur": "paid", "draws": 3, "price": 500, "step": 1, "items": [{"t": 5, "id": 200004, "n": 100}]},
+      {"cur": "paid", "draws": 5, "price": 1500, "step": 2, "items": [{"t": 5, "id": 100004, "n": 300}, {"t": 5, "id": 200004, "n": 300}, {"t": 6, "id": 1, "n": 40000}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 3, "guar": "r4c"}
+    ],
+    "cycles": 1,
+    "selection": [34015, 34016, 31009],
+    "note": "Step 3 guarantees one of the three 4★ characters shown. No rate-ups. One cycle."
+  },
+  {
+    "asset": "step_up_506001",
+    "title": "NieR Day Year-End Multi-Step Summons",
+    "id": 506001,
+    "home": 234,
+    "steps": [
+      {"cur": "gems", "draws": 10, "price": 5000, "step": 1, "guar": "r4w"},
+      {"cur": "gems", "draws": 10, "price": 5000, "step": 2, "guar": "r4w"},
+      {"cur": "gems", "draws": 10, "price": 5000, "step": 3, "guar": "r4c"}
+    ],
+    "cycles": 1,
+    "note": "Steps 1 and 2 guarantee a 4★ weapon. Step 3 guarantees a 4★ character. No rate-ups. One cycle."
+  }
+]

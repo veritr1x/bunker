@@ -18,7 +18,7 @@
   min-height:clamp(58px,8.7vh,100px); padding:10px 7px; border-bottom:1px solid var(--line); text-decoration:none;
   color:var(--ink); font:600 clamp(15px,1.16vw,19px)/1.32 var(--sans); overflow-wrap:anywhere; transition:background-color .18s,color .18s;
 }
-.v-program-name>span {display:block;font:400 clamp(13px,.98vw,15px)/1.32 var(--sans); margin-top:3px; color:var(--muted)}
+.v-program-name>span {display:block;font:500 clamp(13px,.98vw,15px)/1.32 var(--sans); margin-top:3px; color:var(--muted);text-wrap:balance}
 .v-program>.v-icon {color:var(--brass)}
 .v-program>.v-icon:last-child {color:var(--muted); width:16px; transition:transform .2s}
 :root[data-service] a.v-program:is(:hover,:focus-visible) {background:var(--ink); color:var(--paper)}
@@ -27,6 +27,9 @@
 .v-program.off {opacity:.65}
 .v-empty {padding:28px; text-align:center; color:var(--muted);border-block:1px solid var(--line)}
 :root[data-service="pods"] .credit {font:var(--fs-label)/1.55 var(--mono); color:var(--muted); margin-top:22px; border:0}
+:root[data-service="pods"] body>footer:has(.v-directory-sign) {opacity:1;margin-top:0}
+:root[data-service="pods"] .v-directory-sign {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 24px;text-align:start;font:500 var(--fs-small)/1.5 var(--mono);padding-block:16px;letter-spacing:.12em}
+:root[data-service="pods"] .v-directory-sign .credit {margin:0;padding:0;font:inherit;letter-spacing:normal;text-align:start}
 @media (max-width:1050px) {
   :root[data-service] .v-program {grid-template-columns:minmax(0,1fr) 15px; gap:6px; padding:8px}
   .v-program>.v-icon:first-child {display:none}
@@ -111,7 +114,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
   background:linear-gradient(80deg,#100f0edb,#100f0e83 37%,transparent 78%),linear-gradient(0deg,#10100ed1,transparent 62%)}
 .db-controls .seg[data-name=deck_for] button:is(.on,:hover) .v-deck-art {transform:scale(1.055)}
 .v-dial {position:absolute; z-index:-3; left:37%; top:-12%; width:75%; aspect-ratio:1;
-  border:1px solid currentColor; border-radius:50%; outline:2px dotted currentColor;outline-offset:5px;opacity:.35; animation:v-orbit 86s linear infinite}
+  border:1px solid currentColor; border-radius:50%; outline:2px dotted currentColor;outline-offset:5px;opacity:.35; animation:v-orbit 86s linear infinite var(--ambient-play,running)}
 .v-dial::before,.v-dial::after {content:""; position:absolute;inset:14.7%; border:1px solid currentColor; transform:rotate(45deg)}
 .v-dial::after {transform:rotate(0deg)}
 .v-deck-copy {display:flex; flex-direction:column; align-items:start; gap:5px; position:relative; color:inherit;text-shadow:0 2px 8px #0009;max-width:80%;overflow-wrap:anywhere}
@@ -218,7 +221,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 :root.v-gear .v-gear-search>label {position:absolute; width:1px; height:1px;overflow:hidden;clip-path:inset(100%);white-space:nowrap}
 :root.v-gear .v-gear-search input[type=search] {width:100%;min-width:0;max-width:none; background:none; border:0; outline:0; margin:0;padding:6px 0; font-size:var(--fs-ui); flex:1}
 :root.v-gear .v-gear-search:focus-within {outline:1px solid var(--brass)}
-:root.v-gear .v-filter-more.active {color:var(--brass);border-color:var(--brass)}
+:root.v-gear .v-filter-more.active:not([aria-pressed=true]) {color:var(--brass);border-color:var(--brass)}
 :root.v-gear .v-ownership {align-self:stretch; display:flex; flex-wrap:nowrap; gap:0}
 :root.v-gear .v-ownership button {gap:10px; padding:8px 17px; font-size:15px; min-width:0;flex:0 1 auto;}
 .v-ownership button small {font:var(--fs-label) var(--mono);color:var(--muted)}
@@ -266,7 +269,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 .v-gear-hero {position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center; padding:clamp(16px,1.7vw,30px);
   aspect-ratio:1.78; min-height:202px; color:#fff5de;background:radial-gradient(ellipse at 78% 25%,#847b68,#24261f 90%)}
 .v-backdrop,.v-figure {position:absolute;inset:0; width:100%;height:100%;max-width:none; object-fit:cover;z-index:-3;pointer-events:none}
-.v-backdrop {filter:grayscale(.6) sepia(.1);opacity:.72; animation:v-drift 22s ease-in-out infinite alternate;}
+.v-backdrop {filter:grayscale(.6) sepia(.1);opacity:.72; animation:v-drift 22s ease-in-out infinite alternate var(--ambient-play,running);}
 .v-figure {width:105%;height:113%;inset:-3% -26% auto auto; z-index:-2;object-fit:contain;object-position:right center;animation:v-focus .34s ease-out;}
 .v-gear-hero.weapon .v-figure {width:70%;height:96%;right:-3%;top:1%}
 .v-gear-hero::before {content:"";position:absolute; inset:0;z-index:-1;
@@ -289,9 +292,12 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 .v-stat .v-meter {grid-column:1/-1; height:6px}
 .v-gear-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 :root.v-gear .v-gear-actions button {padding:8px 6px;min-height:39px; overflow-wrap:anywhere}
-.v-level-table {border-collapse:collapse;width:100%;font:var(--fs-small) var(--mono);color:var(--muted)}
-.v-level-table td,.v-level-table th {padding:7px; text-align:right;border-bottom:1px solid var(--line)}
-.v-level-table .current {color:var(--ink);background:var(--tint)}
+.v-level-table {border-collapse:collapse;width:100%;font:var(--fs-small)/1.35 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.v-level-table :is(td,th),.v-level-table tr:hover td {padding:8px 7px;text-align:right;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;letter-spacing:normal;text-transform:none}
+.v-level-table tr>:first-child {text-align:left;padding-left:12px}
+.v-level-table thead th {font-weight:600;color:var(--muted)}
+.v-level-table .current {font-weight:600;background:var(--tint)}
+.v-level-table .current th {box-shadow:inset 3px 0 var(--brass)}
 .v-stat-help p,.v-collections p {font:var(--fs-small)/1.42 var(--sans); color:var(--muted);margin:8px 0}
 .v-related-name {display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-ui)}
 .v-related-name small {margin-right:auto}
@@ -854,7 +860,7 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
 :root[data-page=patcher] .cp-metric {padding:10px 13px;min-height:45px;font-size:var(--fs-small)}
 :root[data-page=patcher] .cp-option {cursor:pointer}
 :root[data-page=patcher] .cp-option.v-picked .cp-scene {outline:1px solid var(--ink);outline-offset:3px}
-:root[data-page=patcher] .cp-option.v-picked .cp-frame img {animation:v-drift 22s ease-in-out infinite alternate}
+:root[data-page=patcher] .cp-option.v-picked .cp-frame img {animation:v-drift 22s ease-in-out infinite alternate var(--ambient-play,running)}
 :root[data-page=patcher] .cp-option:hover .cp-metric {border-top-color:var(--ink)}
 :root[data-page=patcher] .cp-weeks {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
  background:linear-gradient(140deg,#313936,#222824);color:#efe7ca}
@@ -862,7 +868,7 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
 :root[data-page=patcher] .cp-weeks>span {height:57%;gap:clamp(2px,.26vw,6px)}
 :root[data-page=patcher] .cp-weeks i:not(:first-child) {background:#bec5a7;opacity:.72}
 :root[data-page=patcher] .cp-weeks i:nth-child(18n+1):not(:first-child) {background:#e0dabb}
-:root[data-page=patcher] .cp-weeks i:first-child,.v-week-map .current {animation:v-focus 2.75s ease-in-out infinite alternate}
+:root[data-page=patcher] .cp-weeks i:first-child,.v-week-map .current {animation:v-focus .7s ease-out}
 :root[data-page=patcher] main #open-summary {background:none;border:0;padding:0;margin-bottom:20px}
 :root[data-page=patcher] #open-summary::before,:root[data-page=patcher] #open-summary::after {display:none}
 :root[data-page=patcher] #open-now {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}

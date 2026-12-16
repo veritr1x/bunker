@@ -51,6 +51,14 @@ func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterda
 
 func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, rule masterdata.PhaseRule) []masterdata.GachaPoolItem {
 	g := rule.Guar
+	if len(bp.FixedWeapons) > 0 && strings.HasPrefix(g, "r4w") {
+		if _, name, ok := strings.Cut(g, ":"); ok {
+			if elem, ok := masterdata.ElementByName(name); ok {
+				return ofElement(bp.FixedWeapons, elem)
+			}
+		}
+		return bp.FixedWeapons
+	}
 	ssrCostumes := bp.CostumesByRarity[model.RaritySSRare]
 	var featured []masterdata.GachaPoolItem
 	for _, f := range bp.Featured {

@@ -1,6 +1,6 @@
 /* A single Three.js scene for the figure, the room and the saved PNG.
    Only the selected room is decoded. Classic retains its original grid. */
-window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyLight, GLTFLoader, limitZoom) => {
+window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyLight, GLTFLoader, limitZoom, redraw) => {
   "use strict";
   const {root,store,$,$$} = window.BunkerView;
   const presets = $$(".af-scenes button"), light = $("#af-light"), meter = $(".af-brightness output");
@@ -438,6 +438,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     $(".af-angle output").textContent = angle.value+"°";
     if (zoom) $(".af-zoom output").textContent = zoom.value+"%";
     if (current?.group) current.group.rotation.y = looks[current.id][0]+THREE.MathUtils.degToRad(+angle.value);
+    redraw();
   }
   for (const control of [angle,zoom]) if (control) {
     control.value = store(control.id) || control.defaultValue;
@@ -510,7 +511,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     const drift = root.dataset.motion !== "off";
     const amount = (drift ? .975 : 1) * 100 / +zoom.value;
     const w = Math.min(1,ratio) * amount, h = Math.min(1,1/ratio) * amount;
-    const t = performance.now();
+    const t = time.value * 1000;
     photoStyle.repeat.value.set(w,h);
     photoStyle.offset.value.set((1-w)*.5+(drift?Math.sin(t/11000)*.011:0),(1-h)*.5+(drift?Math.sin(t/14800)*.009:0));
   }
@@ -519,6 +520,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     meter.textContent = light.value + "%";
     exposure.value = Math.pow(+light.value/100,2);
     if (current?.id === "plain") scene.background = original.clone().multiplyScalar(exposure.value);
+    redraw();
   }
   function install(button,group,remember,picture=null) {
     const id = button.dataset.setting;
@@ -528,6 +530,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     }
     current?.picture?.dispose();
     current = {id,group,picture};
+    if (remember) window.BunkerView?.previewMotion();
     showSource(!!picture);
     angle.disabled = id === "plain";
     adjust();
@@ -602,16 +605,18 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
   const initial = presets.find(b=>b.dataset.setting === store("stage")) || presets[0];
   select(initial,false);
 
-  function animate() {
-    if (current?.picture) { framePhoto(current.picture); return; }
-    if (!current?.group) return;
-    if (root.dataset.motion !== "off") time.value = performance.now() * .001;
+  function animate(delta = 0) {
+    const moving = root.dataset.motion !== "off" && !root.classList.contains("v-rest");
+    if (moving) time.value += delta;
+    if (current?.picture) { framePhoto(current.picture); return moving; }
+    if (!current?.group) return false;
     // Keep the dome centred while panning. The set remains fixed in world space.
     const dome = current.group.children.find(obj=>obj.renderOrder === -1);
     if (dome) {
       dome.position.copy(camera.position).sub(feet).divideScalar(scale.value);
       dome.position.applyAxisAngle(up,-current.group.rotation.y);
     }
+    return moving && current.group.children.some(obj => obj.isPoints);
   }
   const up = new THREE.Vector3(0,1,0);
   Object.defineProperty(animate,"environment",{get:()=>current?.group});

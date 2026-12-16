@@ -13,8 +13,12 @@
       });
     }
     const error=document.querySelector(".ac-error");
-    film.addEventListener("error",()=>error.hidden=false);
-    if (film.error) error.hidden=false;
+    const failed=()=>{
+      if(window.BunkerView?.notify)window.BunkerView.notify(error.firstChild.textContent,"error",error.querySelector("a"));
+      else error.hidden=false;
+    };
+    film.addEventListener("error",failed);
+    if (film.error) failed();
     const now=document.querySelector(".ac-item[aria-current]");
     if (now?.parentElement.clientHeight < now?.parentElement.scrollHeight) {
       const list = now.parentElement;

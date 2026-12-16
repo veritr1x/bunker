@@ -13,6 +13,9 @@ import (
 // (Pod Programs > Summon rates), so what it shows is what draws use. Its words
 // follow the active pack on an English client, as the summon details do.
 func serveGachaRatePage(w http.ResponseWriter, r *http.Request) {
+	if serveJapanesePage(w, r, nil) {
+		return
+	}
 	words := bunkertext.For(clientLanguage(r.URL.Path))
 	c := gacha.Rates()
 	pct := func(x float64) string {
@@ -38,6 +41,7 @@ p{line-height:1.5}</style></head><body><h1>` + say(words, "ingame.rates.title", 
 	if c.StepUpBoost {
 		b.WriteString("<p>" + say(words, "ingame.rates.step_up", nil) + "</p>")
 	}
+	japaneseRateLinks(&b, r)
 	b.WriteString("<p>" + say(words, "ingame.rates.set_in", nil) + "</p></body></html>")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)

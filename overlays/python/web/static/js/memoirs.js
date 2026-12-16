@@ -416,7 +416,7 @@
     }
     rebuild();restoreFix(true);ownedGrid();show(0);
     phone.addEventListener("change",adapt);adapt();
-    const saved=V.inventoryTrail(()=>({
+    const saved=V.archiveTrail(()=>({
       tab,part,set:pick.value,owned:own.value,chosen:chosen?.id,query:setQuery.value,
       drafts:Array.from(drafts),y:window.scrollY,top:shelf.scrollTop,mass:mass.scrollTop
     }));

@@ -65,6 +65,13 @@ public final class ArchiveActivity extends ControllerActivity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
+                if(request.isForMainFrame()&&local(request.getUrl().toString())&&"/bunker/programs".equals(request.getUrl().getPath())){
+                    // A deep link already has a live ToolsActivity beneath it.
+                    if(!getIntent().hasExtra(PATH))startActivity(new Intent(ArchiveActivity.this,ToolsActivity.class)
+                        .putExtra(SecondScreenActivity.FROM,getIntent().getBooleanExtra(SecondScreenActivity.FROM,false)));
+                    finish();
+                    return true;
+                }
                 // The page's Close calls the native action in either orientation.
                 if(local(request.getUrl().toString())&&"/bunker/close".equals(request.getUrl().getPath())){finish();return true;}
                 return !local(request.getUrl().toString());

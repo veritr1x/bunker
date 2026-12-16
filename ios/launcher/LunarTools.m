@@ -231,7 +231,7 @@ NSString *LTToolsStop(void) {
 // "bunker-archive:/schedule/summon/46"; the link opens the Archive at that page.
 // Only those pages open. Android uses the same rule (ArchiveLinks.java,
 // android/tools/test_archive_links.py).
-static NSString *const kArchiveLink = @"^bunker-archive:(/schedule/(?:summon|event|shop)/[0-9]+|/(?:costume|companion)/[a-z0-9_]+|/characters/[0-9]+|/characters\\?tab=companions|/story/main/[0-9]+/[0-9]+|/story/(?:eid|lid|cid|vid|sid)/[a-zA-Z0-9_]+|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)&q=[A-Za-z0-9%._~-]+|/search\\?q=[A-Za-z0-9%._~-]+|/schedule\\?tab=(?:summons|events(?:&group=(?:Record|Variation|Special))?|shops|other&group=(?:arena|pass|hunt|campaigns|login|fortune|comeback))|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)|/(?:characters|story|schedule|records|music|gallery|movies)|/)$";
+static NSString *const kArchiveLink = @"^bunker-archive:((?:/schedule/(?:summon|event|shop)/[0-9]+|/(?:costume|companion)/[a-z0-9_]+|/characters/[0-9]+|/characters\\?tab=companions|/story/main/[0-9]+/[0-9]+|/story/(?:eid|lid|cid|vid|sid)/[a-zA-Z0-9_]+|/image\\?path=ui(?:/|%2[Ff])photo_gallery(?:/|%2[Ff])original(?:/|%2[Ff])photo[0-9]{7}\\.assetbundle|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)&q=[A-Za-z0-9%._~-]+|/search\\?q=[A-Za-z0-9%._~-]+|/schedule\\?tab=(?:summons|events(?:&group=(?:Record|Variation|Special))?|shops|other&group=(?:arena|pass|hunt|campaigns|login|fortune|comeback))|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)|/(?:characters|story|schedule|records|music|gallery|movies)|/)(?:#tools=[a-z]{1,24})?)$";
 
 static NSString *ArchivePath(NSString *link) {
     if (!link) return nil;
@@ -245,6 +245,7 @@ static NSString *ArchivePath(NSString *link) {
 // Pod Programs by default; the Archive sets its own. The caption is NieR flavour, always English.
 @property(nonatomic, copy) NSString *caption, *cookie;
 @property(nonatomic) BOOL archive;
+@property(nonatomic) BOOL openPrograms;
 @property(nonatomic, copy) void (^onClose)(void);
 // Pod Programs: opens the Archive at a timeline link's page. The Archive: the page it opens on.
 @property(nonatomic, copy) void (^openArchive)(NSString *path);
@@ -533,6 +534,12 @@ static NSString *ArchivePath(NSString *link) {
         self.openArchive(archive);
         return;
     }
+    if (self.archive && action.targetFrame.isMainFrame && [self local:action.request.URL] && [action.request.URL.path isEqual:@"/bunker/programs"]) {
+        handler(WKNavigationActionPolicyCancel);
+        self.openPrograms = YES;
+        [self close];
+        return;
+    }
     // The page's Close calls the native action for Pod Programs and Archive.
     if (action.targetFrame.isMainFrame && [self local:action.request.URL] && [action.request.URL.path isEqual:@"/bunker/close"]) {
         handler(WKNavigationActionPolicyCancel);
@@ -633,12 +640,13 @@ UIViewController *LTToolsBrowser(NSString *url, NSString *token, NSString *start
     return navigation;
 }
 
-UIViewController *LTArchiveBrowser(NSString *url, NSString *token, NSString *path, void (^close)(void)) {
+UIViewController *LTArchiveBrowser(NSString *url, NSString *token, NSString *path, void (^close)(BOOL programs)) {
     LTToolsViewController *archive = [LTToolsViewController new];
     archive.startPath = ArchivePath([@"bunker-archive:" stringByAppendingString:path ?: @""]);
     archive.origin = url;
     archive.token = token;
-    archive.onClose = close;
+    __weak LTToolsViewController *weakArchive = archive;
+    archive.onClose = ^{ if (close) close(weakArchive.openPrograms); };
     archive.caption = @"BUNKER // ARCHIVE";
     archive.cookie = @"lunar_archive";
     archive.archive = YES;

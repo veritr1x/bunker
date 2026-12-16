@@ -59,7 +59,7 @@
     const request=token;
     audio.play().catch(e=>{
       if(request!==token||e.name==="AbortError") return;
-      notice.hidden=false;
+      window.BunkerView.notify(notice.textContent,"error");
       transportState();
     });
   }
@@ -67,7 +67,7 @@
     source=part;
     if (!audio) return;
     const request=++token;
-    notice.hidden=true;
+    window.BunkerView.notify("");
     for (const el of $$("button",parts)) el.setAttribute("aria-pressed",String(el.dataset.key===part.key));
     clearTimeout(delay);
     cancel?.abort();cancel=new AbortController();
@@ -169,10 +169,10 @@
   if(audio){
     for(const e of ["play","pause","ended"])audio.addEventListener(e,transportState);
     audio.addEventListener("timeupdate",draw);
-    audio.addEventListener("error",()=>{notice.hidden=false;transportState();draw();});
+    audio.addEventListener("error",()=>{window.BunkerView.notify(notice.textContent,"error");transportState();draw();});
     audio.addEventListener("loadedmetadata",()=>{
       if(Number.isFinite(audio.duration)){position.max=audio.duration;position.disabled=false;}
-      notice.hidden=true;draw();
+      window.BunkerView.notify("");draw();
     });
     transport.addEventListener("click",()=>audio.paused?start():audio.pause());
     position.addEventListener("input",()=>{audio.currentTime=Number(position.value);draw();});

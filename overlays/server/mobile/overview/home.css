@@ -40,6 +40,13 @@ svg {display:block; width:1.3em; height:1.3em; stroke:currentColor; stroke-width
 }
 .ambient svg,.sigil {position:absolute; width:min(78vw,102vh); height:auto; aspect-ratio:1; left:67%; top:67%; transform:translate(-50%,-50%); opacity:.115; color:var(--hint)}
 .dial {transform-origin:200px 200px; animation:revolve 136s linear infinite}
+/* Match the Pod Programs dial. Only this independent layer keeps turning. */
+.ambient .ambient-dial {transform-origin:center;animation:dial-turn 136s steps(2040) infinite}
+.still .ambient-dial,.suspended .ambient-dial {animation-play-state:paused}
+@keyframes dial-turn {
+  from {transform:translate(-50%,-50%) rotate(0turn)}
+  to {transform:translate(-50%,-50%) rotate(1turn)}
+}
 button {border:0; margin:0; padding:0; background:none; font:inherit; text-align:start; color:inherit; cursor:pointer; display:flex; align-items:center; gap:.75em; min-width:0; min-height:0; position:relative; transition:background-color .16s,color .16s,transform .16s; touch-action:manipulation}
 button:disabled {cursor:default; opacity:.5}
 button:enabled:active {transform:scale(.979)}
@@ -81,7 +88,19 @@ header button {font-weight:600; font-size:.98em; min-height:44px; justify-conten
 }
 .arrow {transform:rotate(135deg);margin-top:-.25em;margin-right:0;transition:transform .18s}
 #system[aria-expanded=true] .arrow {transform:translateY(.2em) rotate(-45deg)}
-#notice {padding:.4em .5em; margin-top:.4em; border-left:2px solid var(--gold); background:var(--wash); max-height:13vh; overflow:auto; font-size:.91em; overflow-wrap:anywhere; flex:none}
+.notice-anchor {position:relative; height:0; flex:none; z-index:4}
+#notification {
+  position:absolute; top:12px; right:0; width:min(100%,31em); max-height:35vh; max-height:35dvh;
+  display:flex; align-items:flex-start; gap:.7em; padding-left:.85em;
+  background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--gold);
+  box-shadow:0 8px 28px #0003,0 2px 5px #0001; font:500 clamp(14px,.92em,19px)/1.45 var(--sans)
+}
+#notification>svg {height:46px; color:var(--gold)}
+#notice {
+  flex:1; min-width:0; align-self:center; padding:12px 0; max-height:inherit; overflow:auto; overscroll-behavior:contain;
+  overflow-wrap:anywhere; white-space:pre-line; -webkit-user-select:text; user-select:text
+}
+#dismiss-notice {min-width:44px; min-height:46px; justify-content:center; color:var(--hint)}
 main {
   display:grid; flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent;
   grid-template-columns:minmax(0,1.2fr) minmax(0,1.44fr) minmax(0,1fr); grid-template-rows:minmax(190px,1.25fr) minmax(158px,1fr);
@@ -263,12 +282,14 @@ footer {display:flex; align-items:center; justify-content:space-between; gap:1em
 @keyframes revolve {to {transform:rotate(360deg)}}
 @keyframes pulse {to {opacity:.5}}
 @keyframes unfold {from {opacity:0; transform:translateY(-6px)}}
-@keyframes reveal {from {opacity:0; transform:translateY(5px)}}
-main>section,aside {animation:reveal .34s ease-out backwards}
-.content,.progress {animation-delay:45ms}
-.collection {animation-delay:90ms}
-.still *,.still *:before,.still *:after {animation:none!important; transition:none!important}
-@media(prefers-reduced-motion:reduce) {*,*:before,*:after {animation:none!important; transition:none!important}}
+/* An updated snapshot replaces a visible overview, so its sections start fully painted. */
+/* Let the large entrance effects settle without stopping the background dial. */
+.rest .ambient:before,.rest .dial,.rest .hero img[data-art=Backdrop],.rest .promo .promo-scene,.rest .install-emblem {animation-play-state:paused}
+.still :not(.ambient-dial),.still *:before,.still *:after {animation:none!important; transition:none!important}
+@media(prefers-reduced-motion:reduce) {
+  .ambient .ambient-dial {animation-play-state:paused}
+  :not(.ambient-dial),*:before,*:after {animation:none!important; transition:none!important}
+}
 /* Inline secondary controls on small laptops and landscape phones. */
 @media (max-width:1050px),(max-height:560px) {
   :root {--gap:clamp(11px,2.1vw,24px); --x:clamp(14px,4vw,42px); --space:clamp(8px,2.3vh,15px)}
@@ -316,7 +337,8 @@ main>section,aside {animation:reveal .34s ease-out backwards}
   .summary:after {right:.75em}
   .summary strong {font-size:.94em}
   .progress button,.collection button {min-height:44px}
-  .collection button:after {margin-right:.1em}
+  /* Leave room for the rotated arrow and its horizontal hover movement. */
+  .collection button:after {margin-right:.25em}
   .collection button>img {width:2.4em}
   .collection button>small {font-size:.76em}
   .collection button .track {height:.37em}

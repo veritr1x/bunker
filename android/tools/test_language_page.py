@@ -74,8 +74,11 @@ class LanguagePageTest(unittest.TestCase):
         self.load(data)
         self.client.post("/language", data={"choice": "loaded:pt-BR"})
         self.assertEqual(bunker_text.t("common.close"), "Fechar")
+        # The reusable panel script reads the current choice from each fresh document.
+        self.assertIn('data-language="loaded:pt-BR"', self.client.get("/language").text)
         self.client.post("/language", data={"choice": "en"})
         self.assertEqual(bunker_text.t("common.close"), "Close")
+        self.assertIn('data-language="en"', self.client.get("/language").text)
 
     def test_page_lists_english_and_packs(self):
         self.load()
@@ -88,7 +91,8 @@ class LanguagePageTest(unittest.TestCase):
     def test_explanations_render_behind_an_info_icon(self):
         page = self.client.get("/language").text
         # the page's intro sits in its title, the pack note beside the file input: closed until tapped
-        self.assertRegex(page, r'<h1 data-side>Language<details class="info"><summary aria-label="More information">i</summary>'
+        self.assertRegex(page, r'<h1 data-side data-language="en" data-supported="1" data-texts="\d+" data-pack-limit="\d+">'
+                               r'Language<details class="info"><summary aria-label="More information">i</summary>'
                                r'<div>Keep the game set to English: a pack replaces its English text\.[^<]*</div></details></h1>')
         self.assertIn('required><details class="info"><summary aria-label="More information">i</summary><div>A .json pack', page)
         self.assertNotIn('<details class="info" open', page)

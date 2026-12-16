@@ -7,6 +7,7 @@ Needs fastapi and httpx (the Android Python requirements) and the prepared Tools
 """
 from pathlib import Path
 import sys, tempfile, unittest
+from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
@@ -59,22 +60,42 @@ class Served(unittest.TestCase):
         self.assertEqual(c.post("/backups/create", headers={"Origin": "http://127.0.0.1:8090"}).status_code, 403)
         self.assertNotEqual(c.post("/nothing", headers={"Origin": "http://192.168.1.5:8090"}).status_code, 403)
 
+    def test_editor_shortcuts_open_the_device_player_in_the_requested_editor(self):
+        import android_players
+        _, client = self.client(True)
+        with patch.object(android_players, "device_player", return_value=42) as device:
+            for name in ("weapons", "costumes", "items", "upgrades", "memoirs"):
+                with self.subTest(name=name):
+                    dest = "edit/" + name if name in ("weapons", "costumes", "items") else name
+                    r = client.get("/" + name, follow_redirects=False)
+                    self.assertEqual(r.status_code, 303)
+                    self.assertEqual(r.headers["location"], "/users/42/" + dest)
+                    device.reset_mock()
+                    client.get("/users/7/" + dest, follow_redirects=False)
+                    device.assert_not_called()
+
     def test_the_archive_and_the_second_screen_are_served_beside(self):
         import android_archive
         import desktop_runtime
         from fastapi import FastAPI
+        from fastapi.testclient import TestClient
         app, c = self.client(True)
-        served, make = [], android_archive.create_app
-        android_archive.create_app = lambda *a, **k: served.append(k) or FastAPI()
-        serve, desktop_runtime._serve = desktop_runtime._serve, lambda *a: None
-        try:
-            desktop_runtime.serve_others(app, self.dir.name + "/saves", self.dir.name + "/server", self.dir.name + "/tools", "127.0.0.1", 0)
-        finally:
-            android_archive.create_app, desktop_runtime._serve = make, serve
-        self.assertEqual(served, [{"served": True, "names": ()}])
+        archive = FastAPI()
+        with patch.object(android_archive, "create_app", return_value=archive) as make, \
+                patch.object(android_archive, "original_master", android_archive.original_master), \
+                patch.object(desktop_runtime, "_serve"), patch.object(desktop_runtime, "_bind") as bind:
+            bind.return_value.getsockname.return_value = ("127.0.0.1", 8091)
+            desktop_runtime.serve_others(app, self.dir.name + "/saves", self.dir.name + "/server", self.dir.name + "/tools", "127.0.0.1", 8090)
+        bind.assert_called_once_with("127.0.0.1", 8091)
+        self.assertEqual(make.call_args.kwargs, {"served": True, "names": ()})
         r = c.get("/bunker/archive/records?tab=weapons&q=Fang", follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        self.assertRegex(r.headers["location"], r"^http://192\.168\.1\.5:\d+/records\?tab=weapons&q=Fang$")
+        self.assertEqual(r.headers["location"], "http://192.168.1.5:8091/records?tab=weapons&q=Fang")
+        a = TestClient(archive)
+        for address in ("192.168.1.5", "[fd7a::1]", "studio.local"):
+            r = a.get(archive.state.programs_url, headers={"host": f"{address}:8091"}, follow_redirects=False)
+            self.assertEqual(r.status_code, 303)
+            self.assertEqual(r.headers["location"], f"http://{address}:8090/")
         paths = {route.path for route in app.routes}
         self.assertTrue({"/second/map", "/second/battle", "/second/bunker"} <= paths)
 

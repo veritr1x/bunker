@@ -2,8 +2,11 @@
 {% from "_info.html" import info %}
 {% block title %}{{ t("pods.weapons.page_title", id=user_id) }}{% endblock %}
 
+{% set catalogue = request.app.state.weapon_catalogue() if request and request.state.visual and request.app.state.weapon_catalogue else {} %}
 {% macro weapon_row(item) %}
+{% set metadata = catalogue.get(item.id|int, {}) %}
 <form data-grant data-id="{{ item.id }}"
+      {% if metadata %}data-weapon-type="{{ metadata.WeaponType|default('') }}" data-affinity="{{ metadata.AttributeType|default('') }}"{% endif %}
       data-name="{{ item.name|lower }} {{ item.id }}"
       class="grant-form weapon {% if item.owned %}owned{% endif %}">
   <span class="rarity-badge rarity-{{ item.rarity }}">{% if item.rarity == 50 %}&#9733;&#9733;&#9733;&#9733;&#9733;{% elif item.rarity == 40 %}&#9733;&#9733;&#9733;&#9733;{% else %}&#9733;&#9733;&#9733;{% endif %}</span>
@@ -101,7 +104,7 @@
   const bannerEl = document.getElementById("ajax-banner");
   let bannerTimer = null;
   function showBanner(text, kind) {
-    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
+    if (window.BunkerNotice) return window.BunkerNotice(text, kind);
     bannerEl.textContent = "> " + text;
     bannerEl.className = "banner " + (kind === "error" ? "error" : "success");
     // A short side column can scroll independently. Keep its result visible

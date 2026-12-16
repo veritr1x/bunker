@@ -1,7 +1,7 @@
 // The Archive's 3D viewer: one costume as glTF, lit like a studio, turned by touch.
 import * as THREE from "three";
-import { GLTFLoader } from "/archive-static/vendor/three/addons/loaders/GLTFLoader.js";
-import { OrbitControls } from "/archive-static/vendor/three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "./vendor/three/addons/controls/OrbitControls.js";
 
 const stage = document.getElementById("stage");
 const status = document.getElementById("stage-status");
@@ -30,6 +30,24 @@ scene.add(grid);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
+// Coalesce input and asynchronous loads. With a stationary camera and
+// a paused model the preserved canvas needs no further draws.
+let frame = null, previousTime = null, nextPreview = 0, dragging = false;
+function redraw() {
+  if (frame === null && !document.hidden) frame = requestAnimationFrame(draw);
+}
+let cameraMoving = false;
+controls.addEventListener("change", () => { cameraMoving = true; redraw(); });
+controls.addEventListener("start", () => { dragging = true; });
+controls.addEventListener("end", () => { dragging = false; });
+renderer.domElement.addEventListener("webglcontextrestored", redraw);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return redraw();
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = previousTime = null;
+  nextPreview = 0;
+  dragging = false;
+});
 // A bounded set must still fit the entire model after rotating a phone.
 let fitDistance = 4, roomLimit = Infinity;
 function zoomRange(distance, limit = roomLimit) {
@@ -37,9 +55,10 @@ function zoomRange(distance, limit = roomLimit) {
   roomLimit = limit;
   controls.minDistance = distance * .1;
   controls.maxDistance = Math.max(distance * 1.01, Math.min(distance * 4, limit));
+  cameraMoving = true;
 }
 const studio = window.archiveStudio?.(THREE,scene,grid,stage,renderer,TEXT,camera,key,GLTFLoader,
-  limit => zoomRange(fitDistance, limit));
+  limit => zoomRange(fitDistance, limit),redraw);
 controls.autoRotate = !studio || document.documentElement.dataset.motion !== "off";
 controls.autoRotateSpeed = 1.2;
 let home = { position: new THREE.Vector3(0, 1, 4), target: new THREE.Vector3(0, 0.9, 0) };
@@ -68,6 +87,7 @@ function resize() {
     zoomRange(fitDistance * factor);
   }
   camera.updateProjectionMatrix();
+  redraw();
 }
 function fitAngle() {
   const vertical = THREE.MathUtils.degToRad(camera.fov/2);
@@ -75,6 +95,7 @@ function fitAngle() {
 }
 
 function capture() {
+  studio?.();
   renderer.render(scene,camera);
   const source = renderer.domElement;
   if (!stableSurface) return source.toDataURL("image/png");
@@ -158,11 +179,11 @@ function ground(object) {
 function resetCamera() {
   camera.position.copy(home.position);
   controls.target.copy(home.target);
-  controls.update();
+  controls.update(0);
+  redraw();
 }
 
 let current = null, mixer = null, action = null, rest = [];
-const clock = new THREE.Clock();
 const motionCache = new Map();
 
 let following = null; // a motion just started, to be framed once it has faded in
@@ -187,6 +208,7 @@ function paused(value) {
   action.paused = value;
   pause.textContent = value ? pause.dataset.play : pause.dataset.pause;
   showTime();
+  redraw();
 }
 pause?.addEventListener("click", () => paused(!action?.paused));
 timeBar?.addEventListener("input", () => {
@@ -217,6 +239,7 @@ async function playMotion(button) {
     }
     if (wanted !== button) return;
     status.hidden = true;
+    redraw();
     if (action) { action.fadeOut(0.25); action = null; }
     if (scrub) scrub.hidden = !clip || !clip.duration;
     if (!clip) {
@@ -280,13 +303,17 @@ function spinState() {
 spin.addEventListener("click", () => {
   controls.autoRotate = !controls.autoRotate;
   spinState();
+  redraw();
 });
 if (studio) {
   spinState();
-  new MutationObserver(() => {
-    controls.autoRotate = document.documentElement.dataset.motion !== "off";
-    spinState();
-  }).observe(document.documentElement,{attributes:true,attributeFilter:["data-motion"]});
+  new MutationObserver(changes => {
+    if (changes.some(change => change.attributeName === "data-motion")) {
+      controls.autoRotate = document.documentElement.dataset.motion !== "off";
+      spinState();
+    }
+    redraw();
+  }).observe(document.documentElement,{attributes:true,attributeFilter:["data-motion","class"]});
 }
 document.getElementById("snapshot").addEventListener("click", () => {
   const picture = capture();
@@ -302,8 +329,13 @@ document.getElementById("snapshot").addEventListener("click", () => {
 // For checking the viewer from a debugger: the model, its mixer and the playing action.
 window.archiveViewer = { get environment() { return studio?.environment; }, get model() { return current; }, get mixer() { return mixer; }, get action() { return action; } };
 
-renderer.setAnimationLoop(() => {
-  if (mixer) mixer.update(clock.getDelta());
+function draw(now) {
+  frame = null;
+  // Keep direct camera input at display speed. Pace hands-off previews
+  // independently of refresh rate, without a timer on a stationary model.
+  if (!dragging && now + 1 < nextPreview) return redraw();
+  const delta = previousTime === null ? 0 : (now - previousTime) / 1000;
+  if (mixer && action) mixer.update(delta);
   showTime();
   // Once a new motion is fully faded in (later on a slow phone), see whether it left the view.
   if (following && following === action && action.getEffectiveWeight() >= 1 && current) {
@@ -313,9 +345,22 @@ renderer.setAnimationLoop(() => {
       if (!bounds.isEmpty()) frameBox(bounds);
     } else followPose(current);
   }
-  controls.update();
-  studio?.();
+  // OrbitControls emits change until damping settles. Scrubbing a paused
+  // clip must not advance the residual camera motion on every input.
+  if (current && (controls.autoRotate || cameraMoving)) {
+    cameraMoving = false;
+    controls.update(delta);
+  }
+  const sceneryMoving = studio?.(delta);
   renderer.render(scene, camera);
-});
+  const playing = (action && !action.paused) || following || sceneryMoving;
+  if (playing || (current && controls.autoRotate)) {
+    const interval = 1000 / (playing ? 60 : 30);
+    if (!nextPreview || now - nextPreview >= interval) nextPreview = now;
+    nextPreview = dragging ? 0 : nextPreview + interval;
+    redraw();
+  } else nextPreview = 0;
+  previousTime = frame === null ? null : now;
+}
 resize();
 load(stage.dataset.model);

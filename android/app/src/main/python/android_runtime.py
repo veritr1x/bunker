@@ -427,9 +427,12 @@ def create_app(token, origin, served=False, names=()):
     """Pod Programs. served: for other devices too (desktop_runtime.py --listen), without the cookie (the owner's
     LAN or VPN is trusted), by this computer's address, its own name or one of names
     (android_archive.known_host); a change must still come from the pages themselves (Origin http://<Host>)."""
-    from fastapi.responses import JSONResponse
+    from fastapi.responses import JSONResponse, RedirectResponse
+    from starlette.concurrency import run_in_threadpool
     # Before any page module makes its templates: they all get t() (Bunker's own text, bunker_text.py).
     import bunker_text
+    import pod_static
+    from web import config
     bunker_text.install_everywhere()
     from web.app import create_app as base_app
     from android_patcher import router
@@ -447,6 +450,7 @@ def create_app(token, origin, served=False, names=()):
     import android_missions
     import android_textures
     app = base_app()
+    static_prefix = pod_static.mount(app, config.ROOT / "web" / "static")
     app.state.served = served
     app.include_router(router)
     import android_calendar
@@ -472,11 +476,19 @@ def create_app(token, origin, served=False, names=()):
     @app.middleware("http")
     async def language(request, call_next):
         # The pack the server applies may have changed (Pod Programs › Language, an update): cheap when not.
+        if pod_static.is_static(request):
+            return await call_next(request)
         try:
             bunker_text.reload()
         except Exception as exc:  # never a reason not to show a page: English it is
             log.warning("Bunker's text stays as it was: %s", exc)
         return await call_next(request)
+    # Only resolve a bare editor shortcut. Explicit /users/... links keep
+    # their requested player and each editor keeps its own route format.
+    editor_routes = {
+        "/weapons": "edit/weapons", "/costumes": "edit/costumes", "/items": "edit/items",
+        "/upgrades": "upgrades", "/memoirs": "memoirs",
+    }
     serial = asyncio.Lock()
     # Only independent, read-only picture and static-file loads can overlap
     # Deck Builder's simulator. All player operations stay on the serial lock.
@@ -496,15 +508,25 @@ def create_app(token, origin, served=False, names=()):
             here = origin
         if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, here):
             return JSONResponse({"ok": False, "error": t("common.invalid_origin")}, status_code=403)
-        media = request.method in ("GET", "HEAD") and request.url.path.startswith(("/program-art/", "/static/"))
+        request.state.static_prefix = static_prefix
+        media = request.method in ("GET", "HEAD") and (request.url.path.startswith("/program-art/") or pod_static.is_static(request))
         request.state.visual = not media and bunker_ui.enabled(request)
         async with pictures if media else serial:
             try:
-                response = await call_next(request)
+                # Overview shows the device's current player. The upstream
+                # shortcuts instead ask which player to edit on multi-user
+                # saves. Resolve only these shortcuts, never an explicit ID.
+                player = None
+                editor = editor_routes.get(request.url.path)
+                if request.method == "GET" and editor:
+                    player = await run_in_threadpool(android_players.device_player)
+                if player is not None:
+                    response = RedirectResponse(f"/users/{player}/{editor}", status_code=303)
+                else:
+                    response = await call_next(request)
             except Exception as exc:
                 return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
-        if not request.url.path.startswith("/program-art/") or response.status_code != 200:
-            response.headers["Cache-Control"] = "no-store"
+        pod_static.cache_headers(request, response)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
         return response

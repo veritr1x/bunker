@@ -1,7 +1,7 @@
 .pc-growth,.pc-columns {display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.25fr);gap:var(--p-gap);align-items:start}
 .pc-growth>* ,.pc-columns>* {min-width:0}
 .pc-growth-art {position:relative;aspect-ratio:1;isolation:isolate;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;max-height:58dvh;background:radial-gradient(circle at 40% 40%,#ded9bc66,transparent 61%),var(--tint)}
-.pc-growth-art:before {content:"";position:absolute;width:68%;aspect-ratio:1;border-radius:50%;border:1px solid var(--line);outline:1px dashed var(--soft);outline-offset:9px;animation:v-orbit 92s linear infinite}
+.pc-growth-art:before {content:"";position:absolute;width:68%;aspect-ratio:1;border-radius:50%;border:1px solid var(--line);outline:1px dashed var(--soft);outline-offset:9px;animation:v-orbit 92s linear infinite var(--ambient-play,running)}
 .pc-growth-art:after {content:"";position:absolute;width:47%;aspect-ratio:1;border:1px solid var(--line);transform:rotate(45deg);z-index:-1}
 .pc-growth-art>.pc-object {width:100%;height:100%;position:absolute;object-fit:contain;filter:drop-shadow(0 5px 12px #09090640);transition:transform .55s ease}
 .pc-growth-art .v-archive {position:absolute;top:12px;right:12px;background:var(--sheet)}
@@ -23,8 +23,9 @@
 .pc-line circle {fill:var(--ink);stroke:currentColor;stroke-width:2}
 .pc-line .pc-cross {stroke-width:1;stroke-dasharray:3 3;stroke:var(--ink)}
 .pc-lines.p-enter .pc-trace {transform-origin:left;animation:p-expand .36s ease-out}
-.pc-actions {display:flex;gap:8px;padding-block:3px;justify-content:center}
-:root[data-design] .pc-actions .v-subtle {border:none;min-height:33px;font-size:var(--fs-small);color:var(--muted);padding:5px 9px}
+.pc-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line)}
+:root[data-design] .pc-actions .v-subtle {border:none;min-height:38px;font-size:var(--fs-small);color:var(--muted);padding:6px 8px}
+:root[data-design] .pc-actions .v-subtle[aria-pressed=true] {color:var(--ink);background:transparent;box-shadow:inset 0 -2px currentColor;font-weight:600}
 .pc-slot {margin-right:6px;font:var(--fs-label) var(--mono)}
 .pc-browser {min-height:min(400px,60dvh)}
 .pc-columns {grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:var(--gap)}
@@ -248,20 +249,19 @@
  border-bottom:0; box-shadow:inset 0 -1px var(--line); align-items:center;
 }
 :root.v-gear .p-inventory-bar .v-ownership {
- display:flex; align-items:stretch; min-height:var(--pc-height);
+ display:flex; align-items:stretch; min-height:var(--pc-height);padding:0;gap:clamp(6px,1.4vw,22px);
 }
 :root.v-gear .v-gear-tools .p-inventory-bar .v-ownership button {
  font-size:var(--pc-text); line-height:1.18; min-height:var(--pc-height); height:auto;
- text-transform:uppercase; border-bottom:0; padding-block:4px;
+ text-transform:none; padding:4px 3px 7px;white-space:nowrap;
 }
-:root.v-gear .p-inventory-bar .v-ownership button.on {box-shadow:inset 0 -3px var(--ink)}
 :root.v-gear .p-inventory-bar .v-ownership small {
  font-size:var(--pc-text); font-weight:400; line-height:1.18; letter-spacing:0;
 }
 :root.v-gear .v-gear-tools :is(.p-inbox a,.p-player-back) {min-height:var(--pc-height);align-items:center}
 :root.v-gear .p-inventory-bar .p-inbox b {font-size:var(--pc-text);line-height:1.18}
 :root.v-gear .v-gear-tools .v-icon {height:var(--pc-icon); width:var(--pc-icon);flex:none}
-:root.v-gear .v-gear-filters {align-content:center;align-items:center; grid-template-columns:minmax(0,1.02fr) minmax(0,1fr) var(--pc-height)}
+:root.v-gear .v-gear-filters {align-content:center;align-items:center; grid-template-columns:minmax(0,1.43fr) minmax(0,1fr) var(--pc-height)}
 :root.v-gear .v-gear-filters :is(select,.v-gear-search,button.v-filter-more) {
  box-sizing:border-box; min-height:var(--pc-height); height:var(--pc-height);
  min-width:0; margin:0; font-size:var(--pc-text); line-height:1.18;
@@ -293,6 +293,7 @@
  :root.v-gear .v-gear-grid:not(.compact){grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}
 }
 @media(orientation:landscape) and (max-height:599px) {
+ :root.v-gear .p-inventory-bar .v-ownership {gap:4px}
  :root.v-gear .v-gear-tools {--pc-height:40px;--pc-text:13px;--pc-icon:18px}
  :root.v-gear .v-gear-filters {gap:7px}
  :root.v-gear .v-gear-filters select {--select-start:8px;--select-end:35px}
@@ -350,6 +351,24 @@
   text-transform:none;letter-spacing:0;min-width:0}
 :root[data-design] .pc-filter-form select {min-width:0;width:100%;max-width:100%;margin:0;min-height:46px;font-size:16px}
 .pc-filter-form .p-outline {justify-self:start}
+@media(min-width:470px) and (max-height:490px) and (orientation:landscape) {
+  .pc-filter-form {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;align-items:end}
+  :root[data-design] .pc-filter-form select {min-height:40px;font-size:14px}
+  :root[data-design] .pc-filter-form .p-outline {min-height:40px;justify-self:stretch}
+}
+/* Keep the native selector wide enough for a name and count. Short
+   landscape screens can keep the split editor and use the filter sheet. */
+@media(min-width:820px) and (max-width:1220px) {
+  :root.v-gear .v-gear-tools {grid-template-columns:minmax(0,1fr) max(var(--g-width),min(45vw,390px))}
+  :root.v-gear .v-gear-filters {grid-template-columns:minmax(0,1.85fr) minmax(0,1fr) var(--pc-height)}
+}
+@media(min-width:680px) and (max-width:819px) and (orientation:landscape) {
+  :root.v-gear .v-gear-tools {grid-template-columns:minmax(0,1fr) max(var(--g-width),min(47vw,370px))}
+  :root.v-gear .v-gear-filters {grid-template-columns:minmax(0,2.35fr) minmax(0,1fr) var(--pc-height)}
+}
+@media(min-width:550px) and (max-width:679px) and (orientation:landscape) {
+  :root.v-gear .v-gear-filters {grid-template-columns:minmax(0,1fr) var(--pc-height)}
+}
 @media (orientation:portrait) and (max-width:900px), (max-width:549px) {
   :root.v-gear body {padding-bottom:0}
   :root.v-gear body>footer {display:none}
@@ -377,10 +396,12 @@
     min-height:43px;line-height:1.1;font-size:14px}
   :root.v-gear .v-gear-tools .v-ownership button small {font-size:12px}
   :root.v-gear .v-gear-filters {grid-template-columns:minmax(0,1fr) var(--pc-height) var(--pc-height);gap:8px}
-  :root.v-gear .v-gear-filters>select,:root.v-gear .v-filter-drawer {display:none}
   :root.v-gear .v-gear-tools .v-gear-search {width:100%;min-width:0;max-width:none}
   :root.v-gear .v-gear-tools .v-gear-search input[type=search] {font-size:16px}
   :root.v-gear .v-gear-filters button {min-height:var(--pc-height);height:var(--pc-height);width:100%;padding:6px}
+}
+@media (orientation:portrait) and (max-width:900px), (max-width:679px) {
+  :root.v-gear .v-gear-filters>select,:root.v-gear .v-filter-drawer {display:none}
   :root.v-gear .v-gear-filters .v-filter-more {position:relative}
   .v-filter-more .pc-filters-applied:not(:empty) {display:grid;place-items:center;position:absolute;top:-5px;right:-5px;
     height:19px;min-width:19px;background:var(--brass);color:var(--paper);font:600 12px var(--mono)}
@@ -388,6 +409,8 @@
   :root.v-gear main .pc-refine button {display:flex;align-items:center;gap:5px;font-size:12px;min-height:36px;
     white-space:nowrap;padding-inline:8px;flex:none}
   :root.v-gear .pc-refine .v-icon {width:15px;height:15px}
+}
+@media (orientation:portrait) and (max-width:900px), (max-width:549px) {
   :root.v-gear .v-gear-layout {display:flex;flex:1;flex-direction:column;min-height:0;gap:0;align-items:stretch}
   :root.v-gear .v-gear-index {flex:1;max-height:none;min-height:0}
   :root.v-gear .v-list-tools {margin:0;gap:9px;min-height:46px;display:flex}
@@ -431,9 +454,8 @@
   :root.v-gear.pc-focus[data-page=weapons] .v-detail-body:not([hidden]) {display:contents}
   :root.v-gear.pc-focus[data-page=weapons] .v-gear-actions {display:grid;grid-template-columns:1fr 1fr;order:2}
   :root.v-gear.pc-focus[data-page=weapons] .v-gear-actions button:first-child {display:none}
-  :root.v-gear.pc-focus[data-page=weapons] .pc-actions {display:grid;grid-template-columns:1fr 1fr;gap:0;order:3}
-  :root.v-gear.pc-focus[data-page=weapons] .pc-actions button {border-bottom:1px solid var(--line);min-height:42px}
-  :root.v-gear.pc-focus[data-page=weapons] .pc-actions button[aria-pressed=true] {background:var(--tint);color:var(--ink);box-shadow:inset 0 -2px var(--ink)}
+  :root.v-gear.pc-focus[data-page=weapons] .pc-actions {order:3}
+  :root.v-gear.pc-focus[data-page=weapons] .pc-actions button {min-height:42px}
   :root.v-gear.pc-focus[data-page=weapons] .v-form-bank {order:1;flex:none}
   :root.v-gear.pc-focus[data-page=weapons] :is(.v-stat-help,.v-related) {order:4;flex:none}
   :root.v-gear.pc-focus[data-page=weapons] .v-level-table :is(th,td) {padding:9px 7px}

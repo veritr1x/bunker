@@ -41,6 +41,7 @@ type Notices struct {
 	files  map[string]*zip.File
 	list   []*notice
 	byID   map[int32]*notice
+	jpOnly map[int32]*notice // opt-in articles keyed by summon ID, never replayed
 	gacha  map[int32]int32   // summon -> its notice
 	summon map[int32][]int32 // notice -> its summons
 	linked map[int32][]int32 // notice -> summons the catalog links to it (LinkSummons)
@@ -68,6 +69,7 @@ type notice struct {
 	Postscript int64  `json:"postscript"`
 	Thumb      string `json:"thumb"`
 	Body       string `json:"body"`
+	Asset      string `json:"asset"`
 }
 
 // UseCalendar sets the calendar's offset and the original-dates view offset
@@ -196,6 +198,7 @@ func (s *Notices) load() bool {
 	}
 	var index struct {
 		Notices []*notice        `json:"notices"`
+		JPOnly  []*notice        `json:"jpOnly"`
 		Gacha   map[string]int32 `json:"gacha"`
 	}
 	if f := files["notices.json"]; f != nil {
@@ -226,6 +229,12 @@ func (s *Notices) load() bool {
 	}
 	for _, ids := range s.summon {
 		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	}
+	s.jpOnly = make(map[int32]*notice, len(index.JPOnly))
+	for _, n := range index.JPOnly {
+		if n != nil && n.Id > japaneseInfoBase && n.Type == 3 && n.Publish == 0 && s.byID[n.Id] == nil {
+			s.jpOnly[n.Id-japaneseInfoBase] = n
+		}
 	}
 	s.loaded = true
 	log.Printf("[Notices] %d notices from %s", len(s.list), s.path)
@@ -284,6 +293,9 @@ func (s *Notices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if serveJapanesePage(w, r, s) {
+		return
+	}
 	words := bunkertext.For(noticeLanguage(r.URL.Path))
 	if !s.load() {
 		w.Write([]byte(noticePage(words, words.T("ingame.notices.title", nil), `<p class="empty">`+say(words, "ingame.notices.not_included", nil)+`</p>`)))
@@ -377,6 +389,9 @@ func badgeHTML(words *bunkertext.Texts, t int32) string {
 // dateHTML is the notice's date (and postscript, once now in the live
 // service's dates has reached it), each moved by shown to the date the game shows.
 func dateHTML(words *bunkertext.Texts, n *notice, now int64, shown func(int64) int64) string {
+	if n.Id > japaneseInfoBase && n.Publish == 0 && n.Asset != "" {
+		return "JP only"
+	}
 	s := `<time data-ms="` + strconv.FormatInt(shown(n.Publish), 10) + `"></time>`
 	if n.Postscript > 0 && n.Postscript <= now {
 		const slot = "\x00"
@@ -415,15 +430,19 @@ func (s *Notices) serveList(w http.ResponseWriter, words *bunkertext.Texts, tabK
 	var b strings.Builder
 	b.WriteString(tabsHTML(words, tab))
 	b.WriteString(`<main class="list">`)
+	news, hide := s.japaneseNews(tab)
 	var visible []*notice
 	for _, n := range s.list {
+		if hide[n.Id] {
+			continue
+		}
 		if n.Publish <= now && (noticeTabs[tab].types == nil || noticeTabs[tab].types[n.Type]) {
 			visible = append(visible, n)
 		}
 	}
 	sort.SliceStable(visible, func(i, j int) bool { return visible[i].sortTime(now) > visible[j].sortTime(now) })
 	shown := 0
-	for _, n := range visible {
+	for _, n := range append(news, visible...) {
 		shown++
 		thumb := ""
 		if n.Thumb != "" {
@@ -449,12 +468,17 @@ func (s *Notices) serveDetail(w http.ResponseWriter, words *bunkertext.Texts, la
 		w.Write([]byte(noticePage(words, words.T("ingame.notices.title", nil), tabsHTML(words, tab)+`<main><a class="back" href="?tab=`+noticeTabs[tab].key+`" aria-label="`+say(words, "ingame.notices.back", nil)+`"></a><p class="empty">`+say(words, "ingame.notices.unavailable", nil)+`</p></main>`)))
 		return
 	}
-	// Bunker's Summons Details (costs, exchange, pool) for the summons this notice announced.
-	var details strings.Builder
-	shown := map[int32]bool{}
 	s.mu.Lock()
 	summons := append(append([]int32(nil), s.summon[n.Id]...), s.linked[n.Id]...)
 	s.mu.Unlock()
+	s.renderNotice(w, words, lang, tab, n, summons)
+}
+
+func (s *Notices) renderNotice(w http.ResponseWriter, words *bunkertext.Texts, lang string, tab int, n *notice, summons []int32) {
+	now := s.original()
+	// Bunker's Summons Details (costs, exchange, pool) for the summons this notice announced.
+	var details strings.Builder
+	shown := map[int32]bool{}
 	for _, g := range summons {
 		if shown[g] {
 			continue
@@ -626,6 +650,13 @@ func (s *Notices) Title(id int32) string {
 	if !s.load() {
 		return ""
 	}
+	if id > japaneseInfoBase && s.jpOnly[id-japaneseInfoBase] != nil && bunkerHolder != nil {
+		if entry := findCatalogEntry(bunkerHolder.Get().GachaEntries, id-japaneseInfoBase); entry != nil {
+			if article := s.japaneseNotice(*entry); article != nil {
+				return article.Title
+			}
+		}
+	}
 	if n := s.byID[id]; n != nil {
 		return n.Title
 	}
@@ -634,6 +665,9 @@ func (s *Notices) Title(id int32) string {
 
 // summonNotice is the notice id the game opens from a summon's page.
 func summonNotice(entry store.GachaCatalogEntry) int32 {
+	if entry.JapaneseCampaign {
+		return japaneseInfoBase + entry.GachaId
+	}
 	if entry.InformationId != 0 {
 		return entry.InformationId
 	}

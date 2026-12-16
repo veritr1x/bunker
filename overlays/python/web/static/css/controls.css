@@ -1,4 +1,4 @@
-.control-book {display:grid;grid-template-columns:minmax(250px,.89fr) minmax(0,1.55fr);align-items:start;gap:clamp(18px,4vw,70px);min-height:calc(100dvh - var(--head) - 122px);align-content:center;padding:24px 0}
+.control-book {display:grid;grid-template-columns:minmax(250px,.89fr) minmax(0,1.55fr);align-items:start;gap:clamp(18px,4vw,70px);min-height:calc(100dvh - var(--head) - 122px);align-content:start;padding:24px 0}
 .control-book>* {min-width:0}
 :root[data-page=controller] .control-model.guide {display:flex;flex-direction:column;align-items:center;position:sticky;top:calc(var(--head) + 24px + env(safe-area-inset-top));border-right:1px solid var(--line);padding-right:clamp(18px,4vw,70px);max-width:100%;margin:0}
 .control-brand {width:100%}
@@ -21,12 +21,18 @@
  :root[data-design] .v-head .v-heading:has(details.info) {gap:4px;letter-spacing:0;white-space:nowrap}
  :root[data-design] .v-head-inner {gap:6px}
  .v-head .v-heading details.info {margin:0}
- :root[data-design] .control-deck>.p-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 6px}
 }
-.control-deck>.p-tabs {justify-content:space-between;gap:15px;margin-bottom:10px}
-.control-additional {display:flex;gap:7px;justify-content:flex-end;margin:0 0 8px}
-:root[data-design] .control-additional button.p-outline {min-height:34px;font-size:var(--fs-small);padding:5px 10px}
-:root[data-design] .control-additional [aria-pressed=true] {background:var(--soft);border-color:var(--rule)}
+.control-deck {container-type:inline-size}
+.control-deck>.p-tabs {justify-content:space-between;flex-wrap:wrap;gap:0 6px;margin-bottom:10px}
+@container (max-width:620px) {
+ .control-deck>.p-tabs.control-expanded {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container (max-width:455px) {
+ .control-deck>.p-tabs:not(.control-expanded) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (max-width:315px) {
+ .control-deck>.p-tabs.control-expanded {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 :root[data-design] .control-row.p-row,.control-labels {display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.16fr);gap:var(--p-pad);padding:10px var(--p-pad)}
 :root[data-design] .control-list.no-key .control-row,.control-list.no-key .control-labels {grid-template-columns:repeat(2,minmax(0,1fr))}
 .control-row>span:first-child {font-weight:600}
@@ -53,7 +59,6 @@
 @media(max-width:1060px){
  .control-book{grid-template-columns:minmax(238px,.9fr) minmax(0,1.62fr);gap:22px}
  :root[data-page=controller] .control-model.guide{padding-right:20px}
- .control-deck>.p-tabs{gap:10px}
  :root[data-design] .control-brand .p-tab{font-size:13px;padding-inline:4px}
  .control-tools{grid-template-columns:1fr}
 }
@@ -75,7 +80,6 @@
  .control-visual{aspect-ratio:auto;max-width:425px}
  .control-visual>svg{height:clamp(124px,23vh,215px)}
  .control-deck{margin-top:14px}
- .control-additional{justify-content:flex-start}
  .control-chosen{font-size:13px}.control-help{margin:1px 0 7px}
  .control-ref{max-width:380px}
  :root[data-design] .control-row.p-row,.control-labels {gap:6px;padding:10px 6px}

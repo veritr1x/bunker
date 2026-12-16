@@ -7,7 +7,7 @@
 <div class="banner error" data-pack-blocked>&gt; {{ t("pods.language.needs_global") }}{{ info(t("pods.language.needs_global_info")) }}</div>
 {% if current != "en" %}<form action="/language" method="post"><input type="hidden" name="choice" value="en"><div class="actions"><button type="submit">{{ t("pods.language.back_to_english") }}</button></div></form>{% endif %}
 {% else %}
-{% if status_line %}<div data-pack-status class="banner{% if status_state == 'failed' %} error{% endif %}">&gt; {{ status_line }}</div>{% endif %}
+{% if status_line %}<div data-pack-status class="banner{% if status_state == 'failed' %} error{% endif %}"{% if status_state == 'failed' %} data-notice="error"{% endif %}>&gt; {{ status_line }}</div>{% endif %}
 <form action="/language" method="post">
   <h2 class="bracket-header" data-toc>{{ t("pods.language.title") }}</h2>
   <div class="panel">

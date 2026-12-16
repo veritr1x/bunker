@@ -61,7 +61,7 @@
 .as-index {position:relative;isolation:isolate;display:flex;align-items:center;flex:1;overflow:hidden;
   margin-bottom:var(--af-room);border:1px solid var(--rule);color:#f2ecd9;background:#282821}
 .as-index-art,.as-index::before {position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover}
-.as-index-art {object-position:68% center;animation:as-drift 28s ease-in-out infinite alternate}
+.as-index-art {object-position:68% center;animation:as-drift 28s ease-in-out infinite alternate var(--ambient-play,running)}
 @keyframes as-drift {from {transform:scale(1.02)} to {transform:scale(1.08) translateX(-.9%)}}
 .as-index::before {content:"";z-index:-1;background:linear-gradient(90deg,rgba(11,11,10,.91),rgba(11,11,10,.57) 42%,transparent 80%),
   linear-gradient(0deg,rgba(11,11,10,.48),transparent 60%)}

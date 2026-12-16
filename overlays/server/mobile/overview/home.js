@@ -172,8 +172,24 @@
   }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let paused = false;
+  let restTimer;
+  function rest() {
+    clearTimeout(restTimer);
+    root.classList.toggle('rest',true);
+  }
+  function wake() {
+    if (document.hidden || state?.covered || root.classList.contains('still')) return rest();
+    root.classList.toggle('rest',false);
+    clearTimeout(restTimer);
+    restTimer = setTimeout(rest, 1500);
+  }
+  addEventListener('blur',rest);
   function motion() {
-    root.classList.toggle('still',paused || reduce.matches || document.hidden || !!state?.reducedMotion);
+    const still = paused || reduce.matches || !!state?.reducedMotion;
+    if (root.classList.contains('still') !== still) {
+      root.classList.toggle('still',still);
+      wake();
+    }
     byId('motion').hidden = reduce.matches || !!state?.reducedMotion;
     byId('motion').querySelector('use').setAttribute('href',paused ? '#play' : '#pause');
     label('motion').textContent = paused ? t.resume : t.motion;
@@ -181,8 +197,19 @@
   byId('motion').onclick = () => { paused = !paused; motion(); };
   if (reduce.addEventListener) reduce.addEventListener('change',motion);
   else reduce.addListener(motion);
-  document.addEventListener('visibilitychange',motion);
+  function visibility() {
+    const suspended = document.hidden || !!state?.covered;
+    root.classList.toggle('suspended',suspended);
+    if (!suspended) return;
+    rest();
+    // Commit the pause even if a hidden WebView no longer paints frames.
+    const dial = document.querySelector('.ambient-dial')?.getAnimations?.()[0];
+    if (dial?.pending && dial.playState === 'paused') dial.currentTime = dial.currentTime ?? 0;
+  }
+  document.addEventListener('visibilitychange',visibility);
+  visibility();
   motion();
+  wake();
 
   function position() {
     const r=system.getBoundingClientRect();
@@ -215,6 +242,20 @@
   panel.onclose = closed;
   byId('dismiss').onclick = shade.onclick = dismiss;
   panel.onclick = e => { if (e.target===panel) dismiss(); };
+  const notification = byId('notification');
+  let noticeFocus;
+  function showNotice(text) {
+    if (text && !notification.contains(document.activeElement)) noticeFocus = document.activeElement;
+    const restore = !text && notification.contains(document.activeElement);
+    notification.hidden = !text;
+    message('notice', text);
+    if (restore && noticeFocus?.isConnected) noticeFocus.focus({preventScroll:true});
+  }
+  function dismissNotice() {
+    showNotice('');
+    if (frame) send('dismiss-notice');
+  }
+  byId('dismiss-notice').onclick = dismissNotice;
   document.addEventListener('keydown',e=>{
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
     if (isOpen()) {
@@ -237,6 +278,11 @@
       }
       return;
     }
+    if (e.key==='Escape' && !notification.hidden && !e.isComposing && !e.shiftKey) {
+      e.preventDefault();
+      dismissNotice();
+      return;
+    }
     // Back from an in-game overlay resumes play. From a cold start there
     // is no previous screen, so Escape must never deploy or quit.
     if (e.key==='Escape' && state?.inGame && !e.shiftKey && !e.isComposing) {
@@ -253,7 +299,10 @@
   // Hosts deliver small status changes independently of the player snapshot.
   // Never replace the page or move focus during the launcher's status poll.
   window.bunkerStatus = function(next) {
+    // A dismissed notice must stay dismissed through identical status polls.
+    if (next.notice !== state?.notice) showNotice(next.notice || '');
     state = next;
+    visibility();
     const dark = next.dark === true;
     root.dataset.theme = dark ? 'dark' : 'light';
     root.classList.toggle('desktop',!!next.desktop);
@@ -267,8 +316,6 @@
     message('server-state',next.server || '');
     message('save-state',(next.save || '').replace(/(\d) ([^ ]+)$/, '$1\u00a0$2'));
     message('index-state',next.index || '');
-    message('notice',next.notice || '');
-    byId('notice').hidden=!next.notice;
     const setup = !next.inGame && next.canChoose && next.ready === false;
     root.classList.toggle('setup',setup);
     label('deploy').textContent=setup ? t.chooseFiles : next.inGame ? t.return : t.deploy;
@@ -293,8 +340,9 @@
     return true;
   };
   window.bunkerBack = function() {
-    if (!isOpen()) return false;
-    dismiss();
+    if (isOpen()) dismiss();
+    else if (!notification.hidden) dismissNotice();
+    else return false;
     return true;
   };
   if (frame) {

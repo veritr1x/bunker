@@ -60,8 +60,10 @@
       return a;
     };
     const heading=(name,fn,...extra)=>bar(button("p-icon co-back",name,fn,"back"),...extra);
+    const pickerViews=new Map(), firstCovers=new Map();
     function paint(state,...parts) {
       compactPicker.onchange=null;
+      if(state!=="custom"){pickerViews.clear();firstCovers.clear()}
       work.dataset.view=state;
       work.replaceChildren(...parts.filter(Boolean));animate(work);
       window.scrollTo(0,0);
@@ -71,13 +73,14 @@
       // Some restored summons have artwork in only one regional dump.
       // Keep the date and Archive ID legible without borrowing another banner.
       const reference=()=>{
-        const id=item?.ref?.match(/\/(?:summon|event)\/(\d+)/)?.[1];
+        const id=item?.campaign||item?.ref?.match(/\/(?:summon|event)\/(\d+)/)?.[1];
         const stamp=box("co-reference",icon("diamond"));
+        if(item?.japanese)stamp.append(make("b","",w.jpOnly));
         if(item?.start)stamp.append(make("b","",date(item.start)));
         if(id)stamp.append(make("small","","#"+id));
         wrap.append(stamp);
       };
-      if (item?.art){
+      if (item?.art && !item.artMissing){
         const img=image(banner(item.art),"",cls.includes("co-feature"));
         if(cls==="tile")img.fetchPriority="low";
         if(cls==="tile"||cls==="summons"||cls.includes("co-feature"))img.addEventListener("load",()=>{
@@ -110,17 +113,27 @@
     const manual=form("apply"), start=form("calendar/on"), stop=form("calendar/off");
     const shopKeys=["summons","record"];
     const cat=data?.catalogue||Object.fromEntries(families.map(f=>[f,[]]));
-    const compactPicker=matchMedia("(max-height:510px) and (orientation:landscape) and (min-width:541px)");
+    const japanese=(cat.summons||[]).filter(r=>r.japanese).sort((a,b)=>a.campaign-b.campaign);
+    const optional=new Set(japanese.map(r=>r.id));
+    const records=new Map((cat.record||[]).map(r=>[r.id,r]));
+    const paired=japanese.filter(r=>r.record&&records.has(r.record));
+    // Only a Record added by this draft can be removed along with a summon.
+    // A player's own Record and Shops choices always take precedence.
+    let addedRecords=new Set();
+    const standard=k=>k==="summons"?cat[k].filter(r=>!r.japanese):cat[k];
+    const compactPicker=matchMedia("(max-height:510px) and (orientation:landscape) and (min-width:360px)");
     let draft=clone(data?.choices||{}), family=0;
     const preset=mode=>({...Object.fromEntries(families.map(k=>[k,{mode,ids:[]}])),shops:{summons:true,record:true}});
     // A filter changes the view. Only explicit edits enter this history, including
     // edits to the advanced JSON. A single undo restores an entire batch.
     const undo=[], redo=[], rawConfig=manual&&$("textarea",manual);
     const originalConfig=rawConfig?.value;
-    const snapshot=()=>({draft:clone(draft),config:rawConfig?.value});
-    function edit(change){
+    const snapshot=()=>({draft:clone(draft),config:rawConfig?.value,added:[...addedRecords]});
+    function edit(change,reset=false){
       const before=snapshot();
       change();
+      if(reset)addedRecords.clear();
+      else pairRecords(before.draft,draft,addedRecords);
       if(before.config===rawConfig?.value&&JSON.stringify(before.draft)===JSON.stringify(draft))return;
       undo.push(before);
       if(undo.length>64)undo.shift();
@@ -131,7 +144,7 @@
       if(!from.length)return;
       to.push(snapshot());
       const prior=from.pop();
-      draft=prior.draft;
+      draft=prior.draft;addedRecords=new Set(prior.added);
       if(rawConfig)rawConfig.value=prior.config;
       if(work.dataset.view==="review")showReview();
       else custom(family);
@@ -149,8 +162,8 @@
         e.preventDefault();step(e.shiftKey);
       }
     });
-    function setOpen(k,items,on){
-      const all=cat[k],c=draft[k];
+    function setOpen(k,items,on,target=draft){
+      const all=standard(k),c=target[k];
       const ids=new Set(c.mode==="all"?all.map(r=>r.id):c.mode==="choose"?c.ids:[]);
       for(const r of items)if(on)ids.add(r.id);else ids.delete(r.id);
       // Before the first Deploy the list is partial. Restoring every visible
@@ -158,7 +171,22 @@
       const canOpenAll=k!=="summons"||!M.pending||data.choices[k].mode==="all";
       const complete=canOpenAll&&ids.size===all.length&&all.every(r=>ids.has(r.id));
       const mode=!ids.size?"none":complete?"all":"choose";
-      draft[k]={mode,ids:mode==="choose"?[...ids]:[]};
+      target[k]={mode,ids:mode==="choose"?[...ids]:[]};
+    }
+    function pairRecords(before,after,added){
+      for(const r of paired){
+        const event=records.get(r.record);
+        const selected=includes(after,"summons",r.id);
+        const open=includes(after,"record",event.id);
+        if(open!==includes(before,"record",event.id))added.delete(event.id);
+        if(selected===includes(before,"summons",r.id))continue;
+        if(selected&&!open){
+          setOpen("record",[event],true,after);
+          added.add(event.id);
+        }else if(!selected&&added.delete(event.id)){
+          setOpen("record",[event],false,after);
+        }
+      }
     }
     function changes(){
       const initial=data.choices;
@@ -175,22 +203,16 @@
       if(rawConfig&&rawConfig.value!==originalConfig)list.push({name:w.cfg,revert:()=>{rawConfig.value=originalConfig}});
       return list;
     }
-    function editShops(){
-      const inReview=work.dataset.view==="review";
-      const next={...draft.shops};
-      dialog(w.shops,section(...shopKeys.map(k=>choice(M[k+"Shop"],next[k],on=>{next[k]=on}))),{
-        accept:w.done,onAccept:()=>{edit(()=>{draft.shops=next});inReview?showReview():custom(family)}
-      });
-    }
-    function storyOnly(){
-      dialog(M.story,section(note(w.storyConfirm),note(M.noneNote)),{
-        accept:w.reviewDraft,onAccept:()=>{
-          edit(()=>{draft=preset("none")});showReview();
-        }
-      });
+    function shopChoices(changed){
+      const shops=box("co-inline-shops",...shopKeys.map(k=>choice(k==="summons"?w.summonShop:w.recordShop,draft.shops[k],on=>{
+        edit(()=>{draft.shops[k]=on});
+        changed(k);
+      })));
+      shops.setAttribute("role","group");shops.setAttribute("aria-label",w.shops);
+      return shops;
     }
     const size=(d,k)=>{
-      if(d[k].mode==="all")return cat[k].length;
+      if(d[k].mode==="all")return standard(k).length;
       if(d[k].mode==="none")return 0;
       // Keep previously chosen IDs in the draft during a rebuild, but count
       // only entries the player can actually see in the partial catalogue.
@@ -198,10 +220,9 @@
       return d[k].ids.length;
     };
     const total=d=>sum(families.map(k=>size(d,k)));
-    const includes=(d,k,id)=>d[k].mode==="all" || d[k].mode==="choose"&&d[k].ids.includes(id);
-    const story=d=>families.every(f=>d[f].mode==="none");
+    const includes=(d,k,id)=>d[k].mode==="all"&&(k!=="summons"||!optional.has(id)) || d[k].mode==="choose"&&d[k].ids.includes(id);
     const every=d=>families.every(f=>d[f].mode==="all")&&shopKeys.every(k=>d.shops[k]);
-    const modeName=d=>every(d)?M.all:story(d)?M.story:M.custom;
+    const modeName=d=>every(d)?M.all:M.custom;
     const results=d=>{
       const links=["/schedule?tab=summons","/schedule?tab=events&group=Record","/schedule?tab=events&group=Variation","/schedule?tab=events&group=Special"];
       const stats=distribution(families.map((k,i)=>[M[k],size(d,k),cat[k].length,book(links[i],M[k])]),w.open);
@@ -241,7 +262,6 @@
       const top=Math.max(1,...density);
       for(let i=0;i<M.weeks;i++){
         const cell=make("i",i+1===(C?.week||1)?"co-current":"");
-        cell.style.setProperty("--i",i);
         if(C)cell.style.opacity=String(.18+.82*density[i]/top);
         mini.append(cell);
       }
@@ -260,7 +280,7 @@
         option("custom",sample,M.custom,M.customInfo,w.pick,()=>custom(family)),
         option("calendar",calendar,M.follow,M.followInfo,C?w.inspectCurrent:w.preview,C?schedule:follow));
       const today=form("new-day");
-      const now=C?weekLabel(C.week)+" · "+openAt(C.now).length+" "+w.openCount:data.known?M.current+" · "+total(data.choices)+" "+w.openCount:M.current;
+      const now=C?weekLabel(C.week)+" · "+openAt(C.now).length+" "+w.openCount:data.known?modeName(data.choices)+" · "+total(data.choices)+" "+w.openCount:M.current;
       paint("modes",bar(title(M.choose),note(now),chooseInfo),items,
         M.pending&&note(M.notYet),foot(note(M.always),plain(M.previous,historyView),plain(M.source,files),
         C?plain(M.off,stopPreview):plain(clean(submit(today)),()=>dialog(clean($("strong",today)),box("co-section",note(clean($(".note",today))),note(clean($("details.info>div",today)))),{accept:clean(submit(today)),onAccept:()=>submit(today).click()}))),
@@ -277,14 +297,15 @@
     }
     // Browse state is local to this tab. None of these fields are ever sent
     // with the choices, including when starting a draft from the calendar.
-    const defaults=()=>({order:"",pick:"",featured:"",kind:"",year:"",series:"",paid:"",cast:"",exchange:"",level:"",quests:""});
+    const defaults=()=>({order:"",pick:"",featured:"",kind:"",year:"",series:"",paid:"",japanese:"",cast:"",exchange:"",level:"",quests:""});
     const drafts=families.map(()=>({text:"",id:null,filters:defaults(),offset:0}));
     const collator=new Intl.Collator(document.documentElement.lang||undefined,{numeric:true,sensitivity:"base"});
     const fold=value=>String(value).normalize("NFKC").toLocaleLowerCase().trim();
-    const itemNumber=r=>Number(r.ref?.split("/").pop())||r.id;
+    const itemNumber=r=>r.campaign||Number(r.ref?.split("/").pop())||r.id;
+    const campaignTitle=r=>r.japanese?r.name.slice(w.jpOnly.length+3):r.name;
     const shortTitle=(r,f,tile=false)=>{
       if(f==="summons"){
-        const name=r.name.replace(/^Paid[- ]Only:?\s*/i,"");
+        const name=campaignTitle(r).replace(/^Paid[- ]Only:?\s*/i,"");
         return (tile?name.replace(/\s+Summons$/i,""):name)||r.name;
       }
       return r.name.replace(/^(Record|Variation|Bonus):\s*/i,"")||r.name;
@@ -294,7 +315,7 @@
     const seriesOf=r=>{
       // Keep paid variants with the regular run. Japanese titles often
       // join the series and character with の instead of a space.
-      const title=r.name.normalize("NFKC").trim().replace(/\s+·\s+.*$/,"")
+      const title=campaignTitle(r).normalize("NFKC").trim().replace(/\s+·\s+.*$/,"")
         .replace(/^ガチャの欠片\s*\(/,"").replace(/^(?:Paid[- ]Only:?\s+|有償限定[:\s]*)/i,"")
         .replace(/(?:ステップアップ|ピックアップ)?ガチャ.*$/,"");
       const prefix=title.match(/^(?:New Year|NieR:\s*\w+|\p{Script=Han}{2,}(?=[のノ])|[\p{L}\p{N}\[\]'’-]+)/u)?.[0];
@@ -311,7 +332,7 @@
       }[order];
     }
     const cache=new Map();
-    let keywords=null, indexing=null;
+    let keywords=null, indexing=null, returning=null;
     // One request per visited entry. A late response can only populate its
     // own (possibly detached) pane, never a newer selection.
     function inspect(f,r,panel,showRelated){
@@ -320,17 +341,25 @@
       const hero=button("co-enlarge",w.inspect+" · "+r.name,()=>dialog(r.name,
         poster(r,"co-feature co-large "+(summon?"summon":"event"))));
       hero.replaceChildren(pic);
-      const hint=note([release(r),"#"+itemNumber(r)].filter(Boolean).join(" · "));
+      const hint=note([r.japanese?w.jpOnly:release(r),"#"+itemNumber(r)].filter(Boolean).join(" · "));
       const badge=make("small","co-state");
       const stamps=bar(badge,hint,book(r.ref,r.name));stamps.classList.add("co-stamps");
+      const record=summon&&r.japanese&&records.get(r.record), pairing=record&&note("");
       panel.updateState=()=>{
         const on=includes(draft,f,r.id);
         badge.textContent=on?w.open:w.closed;badge.classList.toggle("is-open",on);
+        if(record){
+          const open=includes(draft,"record",record.id);
+          pairing.textContent=on?record.name+" · "+(open?(draft.shops.record?w.exchangeOpen:w.exchangeClosed):w.eventClosed)
+            :(draft.shops.record?w.jpPaired:w.jpPairedClosed).replace("{name}",record.name);
+        }
       };
       panel.updateState();
       const name=label(shortTitle(r,f)),caption=box("co-caption",name);
       if(!summon&&r.quests)caption.append(note(count(r.quests)+" "+(r.quests===1?w.oneQuest:w.quests)));
       const summary=box("co-preview-head",stamps,box("co-hero "+(summon?"":"is-cover"),hero,caption));
+      if(r.japanese)summary.append(note(r.japanese));
+      if(pairing)summary.append(pairing);
       panel.replaceChildren(summary,detail);
       panel.scrollTop=0;
       const key=f+"/"+r.id;
@@ -371,7 +400,9 @@
         if(!d.price)price.classList.add("co-free");
         const line=label((d.step?w.stepLabel+" "+d.step+" · ":"")+drawCount(d.n));
         const type={r4w:w.guaranteedWeapon,r4c:w.guaranteedCharacter,r4c_feat:w.guaranteedFeatured}[d.guarantee?.split(":")[0]];
-        const fixed=d.fixed&&d.stars?note([d.fixed+" × "+d.stars+"★"+(d.stars<4?"+":""),type,w.guarantee].filter(Boolean).join(" ")):null;
+        const element=r.japanese&&d.guarantee?.split(":")[1];
+        const affinity=element?element[0].toUpperCase()+element.slice(1):"";
+        const fixed=d.fixed&&d.stars?note([d.fixed+" × "+d.stars+"★"+(d.stars<4?"+":""),affinity,type,w.guarantee].filter(Boolean).join(" ")):null;
         const bonuses=(d.bonuses||[]).map(b=>box("co-perk",note(w.bonusItems),prize(b)));
         const limit=d.limit?note((d.daily?w.dailyLimit:w.limit)+" · "+count(d.limit)):null;
         return box("co-offer",bar(line,price),fixed,limit,...bonuses);
@@ -412,7 +443,7 @@
           items(d.prizes,w.firstClear),items(d.cards,w.contains));
       }
       cache.get(key).then(d=>{
-        if(!detail.isConnected)return;
+        if(!panel.contains(detail))return;
         const hasShop=d.cards?.length||d.shared?.length||d.shard;
         const hasDraws=d.featured?.length||d.draws?.length;
         if(summon&&hasShop&&hasDraws){
@@ -426,15 +457,58 @@
         }else if(summon){
           detail.replaceChildren(hasDraws?lineup(d):hasShop?exchange(d):note(w.emptyOffers));
         }else detail.replaceChildren(quests(d));
+        if(returning && panel.matches(".co-work .co-detail")){
+          if(returning.exchange)$$(".co-dtabs .p-tab",detail)[1]?.click();
+          panel.scrollTop=returning.detail;returning=null;
+        }
         animate(detail);
       }).catch(()=>{
         cache.delete(key);
         detail.replaceChildren(note(w.failed),plain(w.retry,()=>inspect(f,r,panel,showRelated)));
       });
     }
+    // Keep one tab strip and at most four visited panes while editing. Only
+    // the first covers are warmed, never a whole offscreen catalogue.
+    let strip;
+    function warmCovers(i,limit){
+      if(pickerViews.has(i)||navigator.connection?.saveData)return;
+      for(const r of cat[families[i]].slice(0,limit)){
+        if(firstCovers.has(r)||!r.art||r.artMissing)continue;
+        const cover=poster(r,"tile"), img=$("img",cover);
+        firstCovers.set(r,cover);
+        if(img){img.loading="eager";img.decode?.().catch(()=>{})}
+      }
+    }
+    function browseHeader(){
+      strip=tabs(families.map(k=>M[k]),i=>{
+        if(i!==family)custom(i);
+      },family);
+      strip.options.forEach((b,i)=>{
+        b.firstElementChild.textContent=[M.summons,w.record,w.variation,w.bonus][i];
+        const countLabel=make("small");
+        countLabel.style.minWidth=(String(cat[families[i]].length).length*2+1)+"ch";
+        b.append(countLabel);b.style.setProperty("--kind",colors[i]);
+        b.onpointerenter=b.onfocus=()=>warmCovers(i,8);
+      });
+      const ticketInfo=button("co-ticket-help",M.noneNote,()=>dialog(M.summons,note(M.noneNote)));
+      ticketInfo.replaceChildren(make("span","","i"));
+      ticketInfo.setAttribute("aria-haspopup","dialog");
+      strip.prepend(box("co-summon-tab",strip.options[0],ticketInfo));
+      const back=heading(w.content,showHome,strip);back.classList.add("co-browse-head");
+      return back;
+    }
     function custom(index=0){
       family=index;
-      const f=families[family],summon=f==="summons", st=drafts[family], items=cat[f];
+      if(work.dataset.view!=="custom"){
+        const back=browseHeader();
+        paint("custom",back);
+        // On touch devices there is no hover before the first switch.
+        if(window.requestIdleCallback)requestIdleCallback(()=>{
+          if(back.isConnected)families.forEach((_,i)=>warmCovers(i,4));
+        });
+      }
+      if(pickerViews.has(index)){pickerViews.get(index)();return}
+      const f=families[index],summon=f==="summons", st=drafts[index], items=cat[f];
       const hasItem=r=>includes(draft,f,r.id);
       const list=box("p-list co-picker "+(summon?"is-summons":"is-event"));
       const panel=box("co-detail p-list"), query=search(summon?w.searchSummons:w.searchEvents), input=$("input",query);
@@ -444,11 +518,6 @@
       query.title=input.getAttribute("aria-label");
       input.value=st.text;
       const counter=note(""), tally=label(""), shown=note(""), empty=note(w.waitingList);
-      const strip=tabs(families.map(k=>M[k]),i=>{
-        if(i===family)return;
-        custom(i);$(".co-browse-head .p-tab[aria-pressed=true]",work)?.focus({preventScroll:true});
-      },family);
-      strip.options.forEach((b,i)=>{b.firstElementChild.textContent=[M.summons,w.record,w.variation,w.bonus][i];b.append(make("small"));b.style.setProperty("--kind",colors[i])});
       const picks=["","yes","no"];
       const status=tabs([w.modeAll,w.open,w.closed],i=>{st.filters.pick=picks[i];restart()},
         picks.indexOf(st.filters.pick),w.selection,"p-segments co-status-tabs");
@@ -464,18 +533,23 @@
       }
       const series=unique([...prefixes.keys()].filter(k=>prefixes.get(k)>=3));
       const groups=new Map(items.map(r=>[r,series.includes(titles.get(r))?titles.get(r):"?"]));
-      const names=new Map(items.map(r=>[r,fold([r.name,r.alias,r.id,itemNumber(r),release(r)].join(" "))]));
+      const names=new Map(items.map(r=>[r,fold([r.name,r.alias,r.id,itemNumber(r),release(r),r.japanese&&"JP",r.japanese&&r.art,r.japanese].join(" "))]));
       const normalizedTitles=new Map(items.map(r=>[r,fold(r.name)]));
       const years=unique(items.map(yearOf)).reverse().map(y=>[y,y==="?"?w.undated:y]);
       const levels=unique(items.flatMap(r=>r.levels||[]));
       const lengths=unique(items.map(r=>r.quests).filter(Boolean).map(String));
       const flexible=()=>st.filters.pick||st.filters.order==="picked"||st.filters.order==="unpicked";
-      function matching(filters,text){
-        const terms=fold(text).split(/\s+/).filter(Boolean);
+      function matching(filters,text,isOpen=hasItem){
+        // Treat the label as a phrase. A paid JP anniversary banner can
+        // match the two words separately without belonging to this set.
+        const query=fold(text), jpOnly=summon&&japanese.length&&/\bjp[\s-]+only\b/.test(query);
+        const terms=(jpOnly?query.replace(/\bjp[\s-]+only\b/g," "):query).split(/\s+/).filter(Boolean);
         const {pick,year,series,paid,cast,featured,kind,exchange,level,quests}=filters;
         const exact=terms.length&&terms.every(t=>/^#\d+$/.test(t))?new Set(terms.map(t=>Number(t.slice(1)))):null;
         return items.filter(r=>{
-          if(pick&&(pick==="yes")!==hasItem(r))return false;
+          if(pick&&(pick==="yes")!==isOpen(r))return false;
+          if(jpOnly&&!r.japanese)return false;
+          if(filters.japanese&&(filters.japanese==="only")!==!!r.japanese)return false;
           if(year&&year!==yearOf(r))return false;
           if(series&&groups.get(r)!==series)return false;
           if(paid&&r.paid!==(paid==="yes"))return false;
@@ -508,32 +582,77 @@
       const clear=button("co-clear",w.clearFilters,()=>{
         st.filters=defaults();st.text=input.value="";status.choose(0,false);restart();
       },"close");
-      const bulk=button("p-outline co-batch",w.bulk,bulkMenu,"edit");
-      const shops=button("p-outline co-shops",w.shops,editShops,"case");
-      for(const b of [sort,refine,bulk,shops])b.setAttribute("aria-haspopup","dialog");
-      const tools=box("co-controls",query,status,refine,sort,bulk);
+      const openAll=button("p-outline",w.openAll,()=>batch(true));
+      const closeAll=button("p-outline",w.closeAll,()=>batch(false));
+      for(const b of [sort,refine])b.setAttribute("aria-haspopup","dialog");
+      const tools=box("co-controls",box("co-find",query,refine,sort),status,box("co-direct",openAll,closeAll));
       shown.setAttribute("role","status");
       refine.disabled=sort.disabled=!items.length;
       const entriesById=new Map();
-      const ticketInfo=button("co-ticket-help",M.noneNote,()=>dialog(M.summons,note(M.noneNote)));
-      ticketInfo.replaceChildren(make("span","","i"));
       const filterNames={
+        japanese:{only:w.jpOnly,hide:w.jpHide},
         exchange:{yes:w.withExchange,no:w.noExchange},paid:{yes:w.paidOnly,no:w.notPaidOnly},
         kind:{steps:w.stepSequence,ticket:w.takesTicket,free:w.hasFree},year:{"?":w.undated},series:{"?":w.otherSeries}
       };
       let current=null, rows=[];
       function openFilters(){
         const next={...st.filters}, fields=box("co-facets"), controls=[];
-        let dlg;
+        const chosen=new Set(), scope=make("fieldset","co-story");
+        const all=choice(w.allCategories,false,on=>{
+          for(const [i,k] of families.entries()){
+            $("input",categories[i]).checked=on;
+            if(on)chosen.add(k);else chosen.delete(k);
+          }
+          updateCount();
+        });
+        const categories=families.map((k,i)=>choice([M.summons,w.record,w.variation,w.bonus][i],false,on=>{
+          if(on)chosen.add(k);else chosen.delete(k);
+          updateCount();
+        }));
+        scope.append(make("legend","",M.story),note(w.storyScope),all,box("co-categories",...categories));
+        // Keep pending campaign edits inside Filters until Show results.
+        // Resetting a view must never open or close a campaign.
+        let dlg,pending;
+        const isOpen=r=>pending&&r.japanese?pending.has(r.id):hasItem(r);
         function updateCount(){
-          const n=matching(next,st.text).length;
-          describe(dlg.confirm,w.showMatches+" ("+count(n)+")");
+          const master=$("input",all);
+          master.checked=chosen.size===families.length;
+          master.indeterminate=chosen.size>0&&!master.checked;
+          scope.disabled=!!pending&&japanese.some(r=>pending.has(r.id)!==hasItem(r));
+          const chooseJP=$(".co-facet button",fields);
+          if(chooseJP)chooseJP.disabled=!!chosen.size;
+          const n=matching(next,st.text,isOpen).length;
+          describe(dlg.confirm,chosen.size?w.reviewTitle:w.showMatches+" ("+count(n)+")");
         }
-        function field(key,label,pairs){
+        function applyFilters(){
+          if(!chosen.size){
+            if(pending&&japanese.some(r=>pending.has(r.id)!==hasItem(r)))edit(()=>{
+              setOpen(f,japanese.filter(r=>!pending.has(r.id)),false);
+              setOpen(f,japanese.filter(r=>pending.has(r.id)),true);
+            });
+            st.filters=next;restart();return;
+          }
+          // The view can be filtered to one year. Story only deliberately
+          // spans every year, so confirm the full scope before editing.
+          const keys=families.filter(k=>chosen.has(k));
+          dialog(w.reviewTitle,section(title(M.story),note(w.storyScope),
+            ...keys.map(k=>metric(M[k],count(size(draft,k))+" → 0"))),{
+            accept:w.updateDraft,onAccept:()=>{
+              // Explicitly scoped edits leave every other category untouched,
+              // including a Record previously paired to a JP-only summon.
+              edit(()=>{for(const k of keys)draft[k]={mode:"none",ids:[]}},keys.some(k=>k==="summons"||k==="record"));
+              st.filters=next;dlg.close();restart();
+            }
+          });
+          return false;
+        }
+        function field(key,label,pairs,action){
           const control=optionList(label,pairs,v=>{next[key]=v;updateCount()});
           control.name=key;control.value=next[key];
-          const wrap=make("label","co-facet");
-          wrap.append(make("span","",label),control);fields.append(wrap);controls.push(control);
+          const caption=make("label","",label);
+          control.id="co-filter-"+key;caption.htmlFor=control.id;
+          fields.append(box("co-facet",caption,action?box("co-linked co-campaign-select",control,action):control));
+          controls.push(control);
           return control;
         }
         const any=["",w.allChoices];
@@ -541,6 +660,35 @@
         if(summon){
           if(items.some(r=>typeof r.paid==="boolean"))field("paid",w.payment,[any,["yes",w.paidOnly],["no",w.notPaidOnly]]);
           if(series.length)field("series",w.series,[any,...series.map(v=>[v,v]),["?",w.otherSeries]]);
+          if(japanese.length){
+            const choose=plain(w.modeChoose,()=>{
+              const ids=new Set(japanese.filter(isOpen).map(r=>r.id));
+              const choiceTitle=r=>campaignTitle(r)+(records.has(r.record)?" + "+records.get(r.record).name:"");
+              const rows=japanese.map(r=>choice(choiceTitle(r),ids.has(r.id),
+                on=>on?ids.add(r.id):ids.delete(r.id)));
+              function mark(on){
+                rows.forEach((row,i)=>{
+                  $("input",row).checked=on;
+                  if(on)ids.add(japanese[i].id);else ids.delete(japanese[i].id);
+                });
+              }
+              dialog(w.jpOnly,section(
+                note(w.jpHint),
+                bar(plain(w.jpSelect.replace("{n}",japanese.length),()=>mark(true)),plain(w.jpClear,()=>mark(false))),
+                ...rows
+              ),{accept:w.done,onAccept:()=>{pending=ids;summary();updateCount()}});
+            });
+            choose.setAttribute("aria-haspopup","dialog");
+            const control=field("japanese",w.jpOnly,[any,["only",w.jpShow],["hide",w.hide]],choose);
+            function summary(){
+              const n=japanese.filter(isOpen).length;
+              const caption=control.closest(".co-facet").firstElementChild;
+              caption.textContent=w.jpOnly+" · "+n+"/"+japanese.length;
+              choose.title=w.jpChoose+" · "+n+"/"+japanese.length;
+              choose.setAttribute("aria-label",w.jpChoose);
+            }
+            summary();
+          }
           function exchangeFields(){
             if(!keywords||!fields.isConnected)return;
             const featured=unique(items.flatMap(r=>keywords[r.id]?.featured||[]));
@@ -557,10 +705,12 @@
           if(lengths.length>1)field("quests",w.questCount,[any,...lengths.map(n=>[n,n])]);
           if(levels.some(l=>items.some(r=>!r.levels?.includes(l))))field("level",w.difficulty,[any,...levels.map(v=>[v,v])]);
         }
-        dlg=dialog(w.filters,fields,{accept:w.showMatches,onAccept:()=>{st.filters=next;restart()}});
+        dlg=dialog(w.filters,section(fields,scope),{accept:w.showMatches,onAccept:applyFilters});
         dlg.classList.add("co-filter-dialog");
         const reset=plain(w.resetView,()=>{
-          for(const el of controls)next[el.name]=el.value="";updateCount();
+          for(const el of controls)next[el.name]=el.value="";
+          chosen.clear();for(const el of $$("input",scope))el.checked=false;
+          updateCount();
         });
         $(".p-foot",dlg).prepend(reset);
         updateCount();
@@ -568,19 +718,11 @@
       function restart(){
         list.scrollTop=st.offset=0;draw();
       }
-      function bulkMenu(){
-        // Freeze the previewed list. A late search response must never add
-        // entries to an operation already being reviewed.
-        const matched=rows.map(o=>o.r), open=matched.filter(hasItem), closed=matched.filter(r=>!hasItem(r));
-        const apply=(group,on)=>{
-          dlg.close();edit(()=>setOpen(f,group,on));draw();
-        };
-        const add=plain(w.bulkOpen+" ("+count(closed.length)+")",()=>apply(closed,true),"plus");
-        const remove=plain(w.bulkClose+" ("+count(open.length)+")",()=>apply(open,false),"minus");
-        add.disabled=!closed.length;remove.disabled=!open.length;
-        const dlg=dialog(w.bulk,section(title(M[f]+" · "+matched.length+" / "+items.length),
-          note(w.bulkNote),add,remove));
-        dlg.classList.add("co-batch-dialog");
+      function batch(on){
+        // Use this rendered result set even if a later search returns more rows.
+        const matched=rows.map(o=>o.r).filter(r=>(!on||!r.japanese)&&hasItem(r)!==on);
+        if(!matched.length)return;
+        edit(()=>setOpen(f,matched,on));draw();
       }
       function toggle(r,on){
         edit(()=>setOpen(f,[r],on));
@@ -596,12 +738,12 @@
         for(const {r,cb,cell,b} of rows){
           cb.checked=hasItem(r);cell.classList.toggle("is-picked",cb.checked);selected(b,current===r);
         }
-        counter.textContent=total(draft)+" / "+total(preset("all"))+" "+w.openCount;
+        counter.textContent=total(draft)+" / "+sum(families.map(k=>cat[k].length))+" "+w.openCount;
         const n=changes().length;
         tally.textContent=n?w.changes+" · "+count(n):w.emptyDraft;
         history.replaceChildren(historyButtons());
-        bulk.disabled=!rows.length;
-        ticketInfo.hidden=!summon;
+        openAll.disabled=!rows.some(o=>!o.r.japanese&&!hasItem(o.r));
+        closeAll.disabled=!rows.some(o=>hasItem(o.r));
         empty.hidden=!!items.length;
         panel.updateState?.();
       }
@@ -650,6 +792,13 @@
         const labels=Object.entries(st.filters).filter(([k,v])=>v&&k!=="order"&&k!=="pick")
           .map(([k,v])=>filterNames[k]?.[v]||v);
         const n=labels.length;
+        const limited=n||st.text.trim()||st.filters.pick||(summon&&M.pending);
+        describe(openAll,limited?w.openShown:w.openAll);
+        if(matches.some(r=>r.japanese)){
+          openAll.title+=" · "+w.jpIndividual;
+          openAll.setAttribute("aria-label",openAll.title);
+        }
+        describe(closeAll,limited?w.closeShown:w.closeAll);
         const active=!!n||!!st.text.trim()||!!st.filters.pick||!!st.filters.order;
         clear.hidden=!active;
         badge.hidden=!n;badge.textContent=n;
@@ -668,12 +817,18 @@
           const tick=make("label","co-tick");tick.append(cb);
           const copy=b.firstElementChild;
           copy.textContent=shortTitle(r,f,true);
-          if(summon&&r.paid)copy.append(note(w.paidOnly));
-          const cover=poster(r,"tile");
+          if(r.japanese){
+            const tag=note(w.jpOnly+" · "+(r.paid?w.paidShort:"#"+itemNumber(r)));
+            if(r.paid)tag.title=w.paidOnly;
+            copy.append(tag);
+          }
+          else if(summon&&r.paid)copy.append(note(w.paidOnly));
+          const cover=firstCovers.get(r)||poster(r,"tile");
+          firstCovers.delete(r);
           const img=$("img",cover);
-          if(img&&index<8){img.fetchPriority="auto";img.loading="eager"}
+          if(img&&index<8){img.fetchPriority="high";img.loading="eager";img.decoding="sync"}
           b.prepend(cover);
-          const cell=box("co-entry",b,tick,book(r.ref,r.name));
+          const cell=box("co-entry",b,tick);
           cell.dataset.entry=itemNumber(r);
           const row={r,cb,cell,b};
           entriesById.set(r.id,row);
@@ -681,31 +836,45 @@
         });
         shown.textContent=w.matches+" "+count(matches.length)+" / "+count(items.length);
         const waiting=summon&&indexing&&!keywords;
-        list.replaceChildren(...(rows.length?rows.map(o=>o.cell):[
-          box("co-no-results",icon("search"),label(waiting?w.loading:w.noMatches),
-            !waiting&&active&&plain(w.clearFilters,()=>clear.click()))]));
-        select(matches.find(r=>r.id===st.id)||matches[0]);
+        if(!rows.length)list.replaceChildren(box("co-no-results",icon("search"),label(waiting?w.loading:w.noMatches),
+          !waiting&&active&&plain(w.clearFilters,()=>clear.click())));
+        else if(rows.length!==list.children.length||rows.some((o,i)=>list.children[i]!==o.cell))
+          list.replaceChildren(...rows.map(o=>o.cell));
+        const restoring=summon&&!keywords&&returning;
+        if(!restoring)select(matches.find(r=>r.id===st.id)||matches[0]);
+        else refresh();
       }
       input.oninput=()=>{st.text=input.value;restart()};
-      const back=heading(w.content,showHome,strip,group(shops,ticketInfo));back.classList.add("co-browse-head");
       const hint=note(w.browseHint);hint.classList.add("co-hint");
       const line=box("co-matches",shown,clear,hint);
       // Small landscape windows have room for one complete row of covers.
       // Put the count and reset in the footer rather than shifting that row.
       const stats=box("co-open-count",tally,counter);
-      const footer=foot(stats,history,action(w.review,showReview));
+      const shops=shopChoices(()=>{refresh();if(current)inspect(f,current,panel,showRelated)});
+      const footer=foot(stats,shops,history,action(w.review,showReview));
       function placeMatches(){
-        if(compactPicker.matches)footer.insertBefore(line,history);
+        if(compactPicker.matches)footer.insertBefore(line,shops);
         else list.parentElement.prepend(line);
       }
-      paint("custom",back,tools,split(section(line,empty,list),panel),footer);
-      compactPicker.onchange=placeMatches;placeMatches();
-      draw();list.scrollTop=st.offset;list.onscroll=()=>st.offset=list.scrollTop;
+      const panes=split(section(line,empty,list),panel);
+      function render(){draw();list.scrollTop=st.offset}
+      function mount(){
+        if(!panes.isConnected){
+          while(work.childElementCount>1)work.lastElementChild.remove();
+          work.append(tools,panes,footer);
+          compactPicker.onchange=placeMatches;placeMatches();
+        }
+        $$("input",shops).forEach((box,i)=>box.checked=draft.shops[shopKeys[i]]);
+        render();
+      }
+      pickerViews.set(index,mount);
+      mount();
+      list.onscroll=()=>{if(list.isConnected)st.offset=list.scrollTop};
       keyRows(list,".co-inspect",b=>select(rows.find(o=>o.b===b).r));
       if(summon&&!keywords){
         if(!indexing)indexing=fetch("/patcher/content/search?facets=true").then(r=>{if(!r.ok)throw Error();return r.json()})
           .then(d=>keywords=d).catch(()=>{indexing=null;keywords={};V.notify(w.failed,"error")});
-        indexing.then(()=>{if(input.isConnected&&(st.text||!rows.length))draw()});
+        indexing.then(()=>{if(input.isConnected&&(returning||st.text||!rows.length))render()});
       }
     }
     function showReview(){
@@ -725,16 +894,19 @@
       if(!delta.length)list.append(note(w.emptyDraft));
       const reset=plain(w.resetDraft,()=>dialog(w.resetDraft,note(w.resetPrompt),{
         accept:w.resetDraft,onAccept:()=>{
-          edit(()=>{draft=clone(data.choices);if(rawConfig)rawConfig.value=originalConfig});
+          edit(()=>{draft=clone(data.choices);if(rawConfig)rawConfig.value=originalConfig},true);
           showReview();
         }
       }));
       reset.disabled=!delta.length;
       const jump=group(...families.map((k,i)=>plain([M.summons,w.record,w.variation,w.bonus][i],()=>custom(i))));
       jump.classList.add("co-jump");
-      const entry=heading(w.editChoice,()=>custom(family),label(modeName(draft)),group(
-        plain(M.story,storyOnly),manual&&plain(w.advanced,advanced)));
-      const summary=section(title(M.after),results(draft),plain(w.shops,editShops));
+      const entry=heading(w.editChoice,()=>custom(family),label(modeName(draft)),manual&&plain(w.advanced,advanced));
+      const summary=section(title(M.after),results(draft),shopChoices(k=>{
+        const y=list.scrollTop;
+        showReview();$(".co-diff",work).scrollTop=y;
+        $$(".co-inline-shops input",work)[shopKeys.indexOf(k)].focus({preventScroll:true});
+      }));
       paint("review",entry,split(section(bar(title(w.reviewTitle+" · "+count(delta.length)),reset),list,jump),summary,true),
         foot(note(C?w.stopFirst:M.always),historyButtons(),goManual(draft,false)));
     }
@@ -765,7 +937,9 @@
             if(a.mode==="choose"&&!a.ids.length)a.mode="none";
           }
           errors.textContent=w.checkValid;errors.classList.remove("bad");update.disabled=false;
-          pending.replaceChildren(title(M.after),results(d),note(editor.hidden?w.cfgHelp:w.choiceHelp));
+          const preview=clone(d);
+          pairRecords(draft,preview,new Set(addedRecords));
+          pending.replaceChildren(title(M.after),results(preview),note(editor.hidden?w.cfgHelp:w.choiceHelp));
           return d;
         } catch(e){
           errors.textContent=w.jsonError;errors.classList.add("bad");update.disabled=true;
@@ -778,20 +952,100 @@
         foot(note(w.reviewConfig),plain(w.resetChanges,reset),update));
       reset();
     }
+    let launchRequest, launchIndex=0;
+    function launchWeek(){
+      const stage=box("co-launch-stage"), caption=box("co-launch-caption");
+      const position=note("");
+      const previous=button("p-outline v-icon-only",t.previous,()=>move(-1),"back");
+      const next=button("p-outline v-icon-only",t.next,()=>move(1),"forward");
+      const controls=group(previous,position,next);
+      const reel=box("co-launch",bar(title(w.launchWeek),controls),stage,caption);
+      reel.setAttribute("role","region");reel.setAttribute("aria-label",w.launchWeek);
+      caption.setAttribute("aria-live","polite");caption.setAttribute("aria-atomic","true");
+      const clock=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+      let rows=[],now,touch;
+      function move(delta){
+        if(rows.length>1)show((launchIndex+rows.length+delta)%rows.length);
+      }
+      function show(i){
+        launchIndex=i;
+        const row=rows[i];
+        position.textContent=(i+1)+" / "+rows.length;
+        for(const [b,action,direction] of [[previous,t.previous,-1],[next,t.next,1]]){
+          b.title=action+" · "+rows[(i+rows.length+direction)%rows.length].name;
+          b.setAttribute("aria-label",b.title);
+        }
+        const slide=poster(row,"co-feature "+row.kind);
+        stage.replaceChildren(slide);
+        const range=clock.formatRange?clock.formatRange(row.start,row.end):clock.format(row.start)+" – "+clock.format(row.end);
+        const state=row.start>now?w.opensLater:row.end<=now?w.ended:w.atStart;
+        caption.replaceChildren(box("co-launch-copy",label(row.name),note((row.kind==="summon"?w.launchSummon:w.launchEvent)+" · "+state+" · "+range)));
+        const shortcut=book(row.ref,row.name);
+        if(shortcut)caption.append(shortcut);
+      }
+      stage.addEventListener("touchstart",e=>{touch=e.touches.length===1?e.touches[0]:null},{passive:true});
+      stage.addEventListener("touchend",e=>{
+        if(!touch||!e.changedTouches.length)return;
+        const x=touch.clientX-e.changedTouches[0].clientX,y=touch.clientY-e.changedTouches[0].clientY;
+        if(Math.abs(x)>42&&Math.abs(x)>Math.abs(y)*1.5)move(Math.sign(x));
+        touch=null;
+      },{passive:true});
+      reel.addEventListener("keydown",e=>{
+        if(!rows.length||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+        e.preventDefault();
+        if(e.key==="Home"||e.key==="End")show(e.key==="Home"?0:rows.length-1);
+        else move(e.key==="ArrowLeft"?-1:1);
+      });
+      function load(){
+        controls.hidden=true;stage.replaceChildren(note(w.loading));
+        // Deriving historical runs is only necessary on entering Calendar.
+        if(!launchRequest)launchRequest=fetch("/patcher/calendar/launch")
+          .then(r=>{if(!r.ok)throw Error();return r.json()});
+        launchRequest.then(data=>{
+          if(!reel.isConnected)return;
+          if(data.error){launchRequest=null;stage.replaceChildren(note(data.error));return}
+          ({rows,now}=data);
+          if(!rows.length){stage.replaceChildren(note(w.noneOpen));return}
+          // Keep the two kinds together and show every dated run, even when
+          // this edition has no image for it. Selection never changes dates.
+          rows=rows.slice().sort((a,b)=>Number(b.kind==="summon")-Number(a.kind==="summon")||a.start-b.start);
+          if(launchIndex>=rows.length)launchIndex=0;
+          controls.hidden=rows.length<2;
+          show(launchIndex);
+        }).catch(()=>{
+          launchRequest=null;
+          if(reel.isConnected)stage.replaceChildren(note(w.failed),plain(w.retry,load));
+        });
+      }
+      load();
+      return reel;
+    }
     function follow(){
       const dates=$("dl",start), notes=$$("li",start), last=$("p",start);
-      let intro=$(":scope>div",start);
-      const values=Array.from(dates.children).reduce((rows,e,i,a)=>{if(i%2)rows.push(metric(clean(a[i-1]),clean(e)));return rows},[]);
-      const photos=M.launch.length?box("co-film",...M.launch.map(r=>poster(r))):box("co-file-image",icon("time"));
+      const intro=$(":scope>div",start);
+      const day=$("dd",dates), originalDay=$(".when",day);
+      const values=Array.from(dates.children).reduce((rows,e,i,a)=>{
+        if(i%2)rows.push(metric(clean(a[i-1]),e===day?day.firstChild.textContent.trim():clean(e)));
+        return rows;
+      },[]);
       const rowIcons=["time","case","diamond","pin"];
       const list=$$(".label",start);
       const text=notes.map((li,i)=>box("co-term",icon(rowIcons[i]),make("div","",clean(li))));
+      const reviewStart=()=>{
+        const from=data.known?modeName(data.choices):M.current;
+        const change=box("co-mode-change",make("span","",from),icon("forward"),label(M.follow));
+        const startRow=values[0].cloneNode(true);
+        if(originalDay)$("strong",startRow).append(note(clean(originalDay)));
+        const summary=box("co-confirm-calendar",change,startRow,values[1].cloneNode(true),note(w.restartTiming));
+        dialog(w.startReview,summary,{accept:clean(submit(start)),onAccept:()=>{
+          submit(start).click();V.notify(clean($(".busy-note",start)));
+        }});
+      };
       paint("follow",heading(w.content,showHome,label(M.follow),note(M.weeks+" "+w.weeks)),
-        split(section(title(w.launchWeek),photos,...values),section(title(clean(list[0])),...text,
+        split(section(launchWeek(),box("co-launch-dates",...values)),section(title(clean(list[0])),...text,
           title(clean(list[1])),note(clean(last))),true),
-        foot(group(label(clean(intro)),$(".info",start)?.cloneNode(true)),plain(w.cancel,showHome),
-          action(clean(submit(start)),()=>dialog(w.startReview,section(note(clean($("details.info div",start))),...text.map(n=>n.cloneNode(true))),
-            {accept:clean(submit(start)),onAccept:()=>{submit(start).click();V.notify(clean($(".busy-note",start)))}}))));
+        foot(group(label(clean($("strong",intro))),$(".info",start)?.cloneNode(true)),plain(w.cancel,showHome),
+          action(w.review,reviewStart)));
     }
     function fileStats(obj) {
       return obj?section(metric(w.fileName,obj.name),metric(w.fileSize,(obj.size/1048576).toFixed(2)+" MiB"),
@@ -922,7 +1176,7 @@
       draw();
     }
     const hidden=new Set(fromData?.hidden||[]);
-    let zoom=42, selectedEvent=null, saved=Promise.resolve();
+    let zoom=42, selectedEvent=null, timelineSave=Promise.resolve();
     const zoomText=$$("#tl-zoom button",original).map(clean);
     function timeline(){
       const controls=group(), list=box("p-list co-list"), detail=box("co-section"), labels=box("co-scale");
@@ -951,7 +1205,7 @@
           const b=plain(kindLabel(k)+" · "+items.length,()=>{
             if(hidden.has(k))hidden.delete(k);else hidden.add(k);
             const body=new URLSearchParams({hidden:[...hidden].join(",")});
-            saved=saved.then(()=>fetch(calURL("timeline"),{method:"POST",body})).then(r=>{if(!r.ok)throw Error()}).catch(()=>V.notify(w.failed,"error"));
+            timelineSave=timelineSave.then(()=>fetch(calURL("timeline"),{method:"POST",body})).then(r=>{if(!r.ok)throw Error()}).catch(()=>V.notify(w.failed,"error"));
             draw();
           });
           b.style.setProperty("--kind",colors[i]);return selected(b,!hidden.has(k));
@@ -1031,7 +1285,30 @@
       paint(pick?"jump":"next",go,split(parts,content),foot(note(page.note),plain(w.cancel,backSchedule),next));
       const active=$(".co-day[aria-pressed=true]",work);if(active)V.scrollActive(active);
     }
+    // Keep in-progress work on this page's history entry. An Archive visit
+    // may reload the page instead of restoring the original WebView document.
+    const saved=!page&&V.archiveTrail(()=>({
+      view:work.dataset.view,initial:data.choices,originalConfig,start:C?.start,launchIndex,
+      ...snapshot(),undo,redo,drafts,family,scroll:scrollY,
+      detail:$(".co-detail",work)?.scrollTop||0,diff:$(".co-diff",work)?.scrollTop||0,
+      exchange:!!$('.co-dtabs .p-tab:nth-child(2)[aria-pressed=true]',work)
+    }));
     if(page)preflight();
+    else if(saved&&saved.originalConfig===originalConfig&&saved.start===C?.start&&
+            JSON.stringify(saved.initial)===JSON.stringify(data.choices)){
+      draft=saved.draft;family=saved.family;addedRecords=new Set(saved.added);
+      drafts.splice(0,drafts.length,...saved.drafts);
+      undo.push(...saved.undo);redo.push(...saved.redo);
+      if(rawConfig)rawConfig.value=saved.config;
+      if(saved.view==="custom"){returning=saved;custom(family)}
+      else if(saved.view==="review"){showReview();$(".co-diff",work).scrollTop=saved.diff}
+      else if(!C&&saved.view==="follow"){launchIndex=saved.launchIndex||0;follow()}
+      else if(C&&saved.view==="schedule")schedule();
+      else if(C&&saved.view==="timeline")timeline();
+      else if(C&&saved.view==="map")map();
+      else showHome();
+      window.scrollTo(0,saved.scroll);
+    }
     else if(C&&location.hash==="#schedule")schedule();
     else showHome();
   };

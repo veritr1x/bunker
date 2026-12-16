@@ -109,6 +109,32 @@ class Appearance(unittest.TestCase):
         self.page.wait_for_function("v => document.documentElement.dataset.theme === v", arg=expected)
         self.assertEqual(self.page.locator('meta[name="color-scheme"]').get_attribute("content"), expected)
 
+    def test_launcher_waits_for_both_the_status_and_fonts(self):
+        self.page.goto(self.pods)
+        steps = self.page.evaluate("""async () => {
+            const seen = [];
+            let releaseFont, releaseStatus;
+            const font = new Promise(resolve => releaseFont = resolve);
+            document.fonts.load = () => font;
+            BunkerAppearance.liveStatus = new Promise(resolve => releaseStatus = resolve);
+            const ready = BunkerAppearance.beforeShow().then(() => seen.push('shown'));
+            releaseStatus();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            seen.push('status');
+            releaseFont();
+            await ready;
+            return seen;
+        }""")
+        self.assertEqual(steps, ["status", "shown"])
+
+    def test_unavailable_status_cannot_leave_the_launcher_waiting(self):
+        self.page.goto(self.pods)
+        self.page.evaluate("""() => {
+            BunkerAppearance.liveStatus = new Promise(() => {});
+            BunkerAppearance.beforeShow().then(() => window.finished = true);
+        }""")
+        self.page.wait_for_function("window.finished", timeout=2000)
+
     def test_explicit_pick_survives_back_and_reopening_both_services(self):
         self.page.goto(self.pods)
         self.palette("dark")

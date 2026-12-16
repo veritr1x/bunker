@@ -6,7 +6,7 @@
 {% if new_design %}
 <script type="application/json" id="content-meta">{{ {
   "current": current, "files": file_data|default({}), "calendar": chart|default(none),
-  "launch": launch|default([]), "weeks": loop_weeks, "pending": summons_pending|default(false),
+  "weeks": loop_weeks, "pending": summons_pending|default(false),
   "entries": {"catalogue": catalogue, "choices": choices, "known": false} if calendar and catalogue is defined else none,
   "choose": t("pods.patcher.choose_mode"), "all": t("pods.patcher.everything_open"),
   "allInfo": t("pods.patcher.open_all_info"), "custom": t("launcher.overview.custom"),
@@ -314,6 +314,11 @@
     "contains": t("pods.patcher.contains"), "costumes": t("pods.patcher.costumes"), "weapons": t("pods.patcher.weapons"),
     "otherRewards": t("pods.patcher.other_rewards"), "summon": t("pods.patcher.kind.summon"), "event": t("pods.patcher.kind.event"),
     "close": t("common.close"), "loading": t("pods.patcher.loading"), "openNow": t("pods.patcher.open_now"),
+    "jpOnly": t("pods.patcher.jp_only"),
+    "jpHint": t("pods.patcher.jp_hint"),
+    "exchangeOpen": t("pods.patcher.exchange_open"),
+    "exchangeClosed": t("pods.patcher.exchange_closed"),
+    "eventClosed": t("pods.patcher.event_closed"),
     "afterApply": t("pods.patcher.after_apply")}|tojson }};
   const FAMILIES = ["summons", "record", "variation", "bonus"];
   const SHOPS = {summons: MSG.summonShops, record: MSG.recordShops};
@@ -324,9 +329,30 @@
   for (const k of FAMILIES) { mode[k] = D.choices[k].mode; chosen[k] = new Set(D.choices[k].ids); }
   const shops = {...D.choices.shops};
   // Choose… starts from what is open: All ticks every item, None none.
-  const startChoosing = k => { if (mode[k] === "all") chosen[k] = new Set(D.catalogue[k].map(r => r.id)); if (mode[k] === "none") chosen[k] = new Set(); };
+  const startChoosing = k => { if (mode[k] === "all") chosen[k] = new Set(D.catalogue[k].filter(r => !r.japanese).map(r => r.id)); if (mode[k] === "none") chosen[k] = new Set(); };
   const total = k => D.catalogue[k].length;
-  const count = k => mode[k] === "all" ? total(k) : mode[k] === "none" ? 0 : chosen[k].size;
+  const standard = k => D.catalogue[k].filter(r => !r.japanese).length;
+  const count = k => mode[k] === "all" ? standard(k) : mode[k] === "none" ? 0 : chosen[k].size;
+  // Classic has its own family controls. Track only Records this draft
+  // added, so clearing a summon preserves saved and manual selections.
+  const records = new Map(D.catalogue.record.map(r => [r.id, r]));
+  const paired = D.catalogue.summons.filter(r => r.japanese && records.has(r.record));
+  const addedRecords = new Set();
+  function pairRecord(id, on) {
+    if (!records.has(id) || mode.record === "all") return false;
+    if (on) {
+      if (mode.record === "choose" && chosen.record.has(id)) return false;
+      startChoosing("record");
+      mode.record = "choose";
+      chosen.record.add(id);
+      addedRecords.add(id);
+    } else {
+      if (!addedRecords.delete(id)) return false;
+      chosen.record.delete(id);
+      if (!chosen.record.size) mode.record = "none";
+    }
+    return true;
+  }
   const first = JSON.stringify({...D.choices});
   // Classic always edits the selected families. The new All preview can
   // temporarily override them without losing a custom draft.
@@ -384,7 +410,7 @@
   function summary() {
     const box = document.getElementById("open-now"); box.replaceChildren();
     const line = (a, b) => { const r = el("div", "on-row"); r.append(el("span", "", a), el("b", "", b)); box.append(r); };
-    for (const k of FAMILIES) line(MSG[k], total(k) ? `${view === "all" ? total(k) : count(k)} / ${total(k)}` : mode[k] === "none" && view !== "all" ? MSG.none : MSG.all);
+    for (const k of FAMILIES) line(MSG[k], total(k) ? `${view === "all" ? standard(k) : count(k)} / ${total(k)}` : mode[k] === "none" && view !== "all" ? MSG.none : MSG.all);
     document.querySelectorAll("[data-count]").forEach(n => { n.textContent = fill(MSG.count, {n: count(n.dataset.count), total: total(n.dataset.count)}); });
     line(MSG.medalShops, view === "all" || shops.summons && mode.summons !== "none" ? MSG.medalOpen : MSG.medalClosed);
     {% if new_design %}
@@ -396,11 +422,21 @@
       frame.classList.toggle("on", mode.summons === "all" || mode.summons === "choose" && chosen.summons.has(Number(frame.dataset.id)));
     });
     {% endif %}
+    const links = document.getElementById("cp-paired");
+    if (links) {
+      links.replaceChildren();
+      for (const r of paired) {
+        if (!chosen.summons.has(r.id)) continue;
+        const open = mode.record === "all" || (mode.record === "choose" && chosen.record.has(r.record));
+        const status = open ? (shops.record ? MSG.exchangeOpen : MSG.exchangeClosed) : MSG.eventClosed;
+        links.append(el("p", "note", r.name.slice(MSG.jpOnly.length + 3) + " → " + records.get(r.record).name + " · " + status));
+      }
+    }
     const picks = document.getElementById("picks"); picks.replaceChildren();
     const every = allOpen(), story = FAMILIES.every(k => mode[k] === "none");
     for (const [label, on, set] of [[MSG.everything, every, "all"], [MSG.storyOnly, story, "none"]]) {
       const b = el("button", "tl-chip" + (on ? " on" : ""), label); b.type = "button";
-      b.onclick = () => { for (const k of FAMILIES) mode[k] = set; if (set === "all") { shops.summons = shops.record = true; } draw(); };
+      b.onclick = () => { addedRecords.clear(); for (const k of FAMILIES) mode[k] = set; if (set === "all") { shops.summons = shops.record = true; } draw(); };
       picks.append(b);
     }
     if (!every && !story) { const c = el("button", "tl-chip on", MSG.custom); c.type = "button"; c.setAttribute("aria-pressed", "true"); picks.append(c); }
@@ -461,6 +497,13 @@
     const stats = el("span", "tab-stats");
     const tally = () => { stats.textContent = fill(MSG.ticked, {n: chosen[k].size, total: total(k)}); };
     row.append(input, stats); box.append(row); tally();
+    if (k === "summons" && D.catalogue[k].some(r => r.japanese)) {
+      const jp = el("button", "tl-chip", MSG.jpOnly); jp.type = "button";
+      jp.onclick = () => { input.value = input.value === MSG.jpOnly ? "" : MSG.jpOnly; input.oninput(); };
+      row.append(jp);
+      box.append(el("p", "note", MSG.jpHint));
+      const links = el("div"); links.id = "cp-paired"; links.setAttribute("aria-live", "polite"); box.append(links);
+    }
     const wrap = el("div", "tiles " + (k === "summons" ? "wide" : "tall")); box.append(wrap);
     const shown = () => { const q = (filter[k] || "").toLowerCase(); return D.catalogue[k].filter(r => !q || r.name.toLowerCase().includes(q)); };
     const fillTiles = () => {
@@ -469,7 +512,14 @@
         const tile = el("div", "tile" + (chosen[k].has(r.id) ? " on" : ""));
         const id = `cp-${k}-${r.id}`;
         const cb = el("input"); cb.type = "checkbox"; cb.id = id; cb.checked = chosen[k].has(r.id);
-        cb.onchange = () => { cb.checked ? chosen[k].add(r.id) : chosen[k].delete(r.id); tile.classList.toggle("on", cb.checked); tally(); summary(); };
+        cb.onchange = () => {
+          cb.checked ? chosen[k].add(r.id) : chosen[k].delete(r.id);
+          tile.classList.toggle("on", cb.checked);
+          tally();
+          if (k === "record") addedRecords.delete(r.id);
+          if (k === "summons" && r.japanese && pairRecord(r.record, cb.checked)) draw("record");
+          else summary();
+        };
         const pic = el("label", "tile-art"); pic.htmlFor = id;
         const plain = () => { pic.replaceChildren(); pic.classList.add("tl-plain"); pic.textContent = k === "summons" ? MSG.summon : MSG.event; };
         if (r.art) { const img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = art(r.art); img.onerror = plain; pic.append(img); } else plain();
@@ -488,10 +538,12 @@
     fillTiles();
   }
 
-  function draw() {
-    const box = document.getElementById("families"); box.replaceChildren();
+  function draw(only) {
+    const box = document.getElementById("families");
+    if (!only) box.replaceChildren();
     if (view !== "custom") { summary(); return; }
     for (const k of FAMILIES) {
+      if (only && k !== only) continue;
       const f = el("div", "fam"); const head = el("div", "fam-head");
       const stat = el("span", "group-stats"); stat.dataset.count = k;
       head.append(el("strong", "", MSG[k]), stat);
@@ -499,7 +551,15 @@
       for (const m of ["all", "none", "choose"]) {
         const b = el("button", "tl-chip" + (mode[k] === m ? " on" : ""), MSG[m]); b.type = "button";
         if (m === "choose" && !total(k)) b.disabled = true;  // names still being prepared
-        b.onclick = () => { if (m === "choose" && mode[k] !== "choose") startChoosing(k); mode[k] = m; draw(); };
+        b.onclick = () => {
+          if (m === "choose" && mode[k] !== "choose") startChoosing(k);
+          if (k === "record" && m !== "choose") addedRecords.clear();
+          if (k === "summons" && m !== "choose") {
+            for (const id of addedRecords) pairRecord(id, false);
+          }
+          mode[k] = m;
+          draw();
+        };
         chips.append(b);
       }
       head.append(chips); f.append(head);
@@ -509,7 +569,9 @@
         cb.onchange = () => { shops[k] = cb.checked; summary(); }; l.append(cb, el("span", "", SHOPS[k])); f.append(l);
       }
       if (mode[k] === "choose") list(k, f);
-      box.append(f);
+      // Preserve search, scroll position and focus in the summons list.
+      if (only) box.children[FAMILIES.indexOf(k)].replaceWith(f);
+      else box.append(f);
     }
     summary();
   }

@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * (LunarTools.m kArchiveLink, android/tools/test_archive_links.py).
  */
 final class ArchiveLinks {
-    private static final Pattern LINK = Pattern.compile("^bunker-archive:(/schedule/(?:summon|event|shop)/[0-9]+|/(?:costume|companion)/[a-z0-9_]+|/characters/[0-9]+|/characters\\?tab=companions|/story/main/[0-9]+/[0-9]+|/story/(?:eid|lid|cid|vid|sid)/[a-zA-Z0-9_]+|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)&q=[A-Za-z0-9%._~-]+|/search\\?q=[A-Za-z0-9%._~-]+|/schedule\\?tab=(?:summons|events(?:&group=(?:Record|Variation|Special))?|shops|other&group=(?:arena|pass|hunt|campaigns|login|fortune|comeback))|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)|/(?:characters|story|schedule|records|music|gallery|movies)|/)$");
+    private static final Pattern LINK = Pattern.compile("^bunker-archive:((?:/schedule/(?:summon|event|shop)/[0-9]+|/(?:costume|companion)/[a-z0-9_]+|/characters/[0-9]+|/characters\\?tab=companions|/story/main/[0-9]+/[0-9]+|/story/(?:eid|lid|cid|vid|sid)/[a-zA-Z0-9_]+|/image\\?path=ui(?:/|%2[Ff])photo_gallery(?:/|%2[Ff])original(?:/|%2[Ff])photo[0-9]{7}\\.assetbundle|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)&q=[A-Za-z0-9%._~-]+|/search\\?q=[A-Za-z0-9%._~-]+|/schedule\\?tab=(?:summons|events(?:&group=(?:Record|Variation|Special))?|shops|other&group=(?:arena|pass|hunt|campaigns|login|fortune|comeback))|/records\\?tab=(?:weapons|memoirs|debris|reports|archives)|/(?:characters|story|schedule|records|music|gallery|movies)|/)(?:#tools=[a-z]{1,24})?)$");
 
     private ArchiveLinks() {}
 

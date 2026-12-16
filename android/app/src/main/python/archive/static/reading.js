@@ -73,7 +73,7 @@
   function play(i,whole) {
     if (!continuous) {
       played = false;
-      $("#scene-sound-error")?.remove();
+      window.BunkerView.notify("");
     }
     stop();
     const seq = token, row = lines[i], button = $(".au-play",row);
@@ -88,27 +88,9 @@
     function failed() {
       if (token !== seq) return;
       button.title=reader.dataset.error;
-      if (whole && !played && i === lines.length-1) {
-        const message = document.createElement("p");
-        message.className="au-audio-error";
-        message.id="scene-sound-error";
-        message.setAttribute("role","status");
-        message.textContent=reader.dataset.error;
-        reader.before(message);
-      }
-      if (!whole) {
-        let message = $(".au-audio-error",row);
-        if (!message) {
-          message = document.createElement("small");
-          message.className="au-audio-error";
-          message.setAttribute("role","status");
-          button.after(message);
-        }
-        message.textContent=reader.dataset.error;
-      }
+      if (!whole || (!played && i===lines.length-1)) window.BunkerView.notify(reader.dataset.error,"error");
       advance();
     }
-    $(".au-audio-error",row)?.remove();
     player.onplaying=()=>{if(seq===token) {played=true;button.removeAttribute("title");}};
     player.onended=()=>{if(seq===token)advance();};
     player.onerror=failed;

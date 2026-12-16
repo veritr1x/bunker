@@ -656,7 +656,7 @@ async function prepare(against, costumes) {
 }
 function say(kind, text, msg = $("db-msg")) {
   const message = kind === "error" ? fill(TXT.error, {text}) : text;
-  if (window.BunkerView?.notify) return window.BunkerView.notify(message, kind);
+  if (window.BunkerNotice) return window.BunkerNotice(message, kind);
   msg.hidden = false; msg.className = "banner" + (kind === "error" ? " error" : " success");
   msg.textContent = "> " + message;
   if (msg.id === "db-msg") msg.scrollIntoView({behavior: "smooth"});

@@ -117,7 +117,7 @@
   const banner = $("ajax-banner");
   let bannerTimer = null;
   function say(text, kind) {
-    if (window.BunkerView?.notify) return window.BunkerView.notify(text, kind);
+    if (window.BunkerNotice) return window.BunkerNotice(text, kind);
     banner.textContent = "> " + text;
     banner.className = "banner " + (kind === "error" ? "error" : "success");
     clearTimeout(bannerTimer);

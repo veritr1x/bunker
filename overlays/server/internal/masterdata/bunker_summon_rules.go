@@ -248,6 +248,7 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 		entries[i].PromotionItems = cards
 	}
 	applyArtCards(entries, artCards, pool)
+	pool.regionalPanels(entries)
 	if gametime.CurrentCalendar() == nil {
 		writeSummonDetails(entries, pool)
 	}
@@ -374,6 +375,7 @@ func PrizeBoxFor(gachaId int32) ([]Prize, bool) {
 }
 
 type summonRulesFile struct {
+	Japanese []japaneseOffer
 	Rules    map[int32]summonRule
 	New      []newSummon
 	ArtCards map[int32][]int32
@@ -424,6 +426,8 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	for _, e := range entries {
 		dataIds[e.GachaId] = true
 	}
+	// Rules may change on a Content rebuild or a region/calendar switch.
+	phaseRules = make(map[int32]PhaseRule)
 	entries = applySummonRules(entries, file.Rules)
 	artCards = file.ArtCards
 	weaponLineups = newWeaponLineups(file, entries)
@@ -441,6 +445,7 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 		log.Printf("summon rules: medals: %v", err)
 	}
 	calendarOn := gametime.CurrentCalendar() != nil
+	prepareJapanese(&file, entries, calendarOn)
 	entries = applyNoticeWindows(entries, file.Rules, gametime.CalendarOffset(), calendarOn)
 	entries = addNewSummonsFor(entries, file, gametime.CalendarOffset(), calendarOn)
 	entries = withoutFalseSales(AddEventSummons(entries))

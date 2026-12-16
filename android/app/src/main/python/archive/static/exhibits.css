@@ -41,7 +41,7 @@
     linear-gradient(#efdeb3,#efdeb3) 100% 100%/22px 1px,linear-gradient(#efdeb3,#efdeb3) 100% 100%/1px 22px;
   background-repeat:no-repeat;
 }
-.ex-panorama,.ex-cutout,.ex-band>img {position:absolute; inset:0; width:100%; height:100%; z-index:-3;object-fit:cover;animation:v-drift 25s ease-in-out infinite alternate}
+.ex-panorama,.ex-cutout,.ex-band>img {position:absolute; inset:0; width:100%; height:100%; z-index:-3;object-fit:cover;animation:v-drift 25s ease-in-out infinite alternate var(--ambient-play,running)}
 .ex-cutout {z-index:-2;left:auto;right:4%;width:56%;object-position:center 27%;object-fit:cover}
 .ex-caption {width:min(82%,760px);position:relative;text-shadow:0 2px 14px #1011158f}
 .ex-kicker {display:flex; align-items:center; gap:11px; font:600 clamp(11px,.96vw,16px)/1.45 var(--mono); text-transform:uppercase;

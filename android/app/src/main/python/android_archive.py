@@ -129,6 +129,7 @@ def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, co
     """The Archive. served: for other devices too, as Pod Programs (android_runtime.create_app)."""
     from fastapi.responses import JSONResponse
     from archive.app import create_app as archive_app
+    import pod_static
     master, original = original_master(asset_root, archive_root)
     app = archive_app(revision_root(asset_root), master, archive_root, packaged("web") / "static",
                       original=original, language=active_pack(asset_root),
@@ -152,8 +153,7 @@ def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, co
         if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, here):
             return JSONResponse({"ok": False, "error": bunker_text.t("common.invalid_origin")}, status_code=403)
         response = await call_next(request)
-        if not request.url.path.startswith("/media/"):
-            response.headers["Cache-Control"] = "no-store"
+        pod_static.cache_headers(request, response)
         return response
     return app
 
