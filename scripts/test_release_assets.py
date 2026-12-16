@@ -121,6 +121,11 @@ class ChangelogTests(unittest.TestCase):
         self.assertEqual(release_assets.changelog_section(text, "1.2.0"),
                          "A paragraph that wraps here.\n\n### Area\n- A bullet that wraps twice here. [abc1234]\n- Next bullet.\n\n```sh\nkeep\nthese\n```")
 
+    def test_wrapped_numbers_are_not_list_items(self):
+        source = "- Open until\n  2099. [3e4ea8b]\n- Import revision\n  0. [cdb901d]\n\n1. Open\n2. Save"
+        self.assertEqual(release_assets.unwrap(source),
+                         "- Open until 2099. [3e4ea8b]\n- Import revision 0. [cdb901d]\n\n1. Open\n2. Save")
+
     def test_missing_section(self):
         with self.assertRaises(ValueError):
             release_assets.changelog_section(self.TEXT, "2.0.0")

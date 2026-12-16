@@ -103,13 +103,17 @@ def downloads(version):
 def unwrap(text):
     """Joins the file's wrapped lines: GitHub release notes keep every line break."""
     out, fenced = [], False
+    ordered = re.compile(r"\s*\d+\.\s")
     for line in text.split("\n"):
         if line.startswith("```"):
             fenced = not fenced
             out.append(line)
             continue
+        # Only "1." interrupts a paragraph with a numbered list. Wrapped
+        # sentences can end in a year or revision number followed by a period.
         continued = out and out[-1] and not fenced and line.strip() and not out[-1].startswith(("#", "```")) \
-            and not re.match(r"\s*([-*+]|\d+\.)\s|#", line)
+            and not re.match(r"\s*([-*+]|1\.)\s|#", line) \
+            and not (ordered.match(out[-1]) and ordered.match(line))
         if continued:
             out[-1] += " " + line.strip()
         else:
