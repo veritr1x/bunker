@@ -4,6 +4,37 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.1.0 (2026-12-16)
+
+### Pod Programs and Archive
+
+- Open an entry in the Archive and go back to the editor you came from.
+  The return link keeps your selection and place in the list. You can also
+  switch between the Archive and Pod Programs from either screen. [f25d752f]
+- Choose a story character, then pick the outfit to use for that role.
+  The new layout separates the default appearance from individual swaps.
+  The controller guide, inventory filters and mod presets are also easier
+  to find. [f25d752f]
+- Pages reuse fonts, styles and images across visits. Background effects
+  pause when hidden, and the 3D viewer stops drawing when the model
+  and camera are still. [f25d752f]
+
+### Content and Calendar
+
+- Use **Open all** or **Close all** beside the filters to change the
+  matching banners together. Medal shop choices are on the Content screen.
+  Calendar previews now group launch-week summons and events by type.
+  [f25d752f]
+- On Global, choose from **26 optional JP-only summons** on every platform.
+  Open **Filters** in Summons to find them. They stay off by default,
+  even with **Everything open**. The new choices include English notices
+  and linked Record events. [f25d752f]
+
+### Display
+
+- The Scene color comparison handles line up with the preview and track
+  its full width. [732a9c2c]
+
 ## 2.0.6 (2026-12-15)
 
 ### Saves
