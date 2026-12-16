@@ -161,8 +161,16 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port, names=())
     sock = _bind(listen, port + 1 if port else 0)
     archive_port = sock.getsockname()[1]
     # The index is built when the Archive is first opened (its setup page), not as this starts.
-    _serve(android_archive.create_app(Path(asset_root), root, "", "", converters(), served=True, names=names), sock,
-           "lunar-archive")
+    archive = android_archive.create_app(Path(asset_root), root, "", "", converters(), served=True, names=names)
+
+    def open_programs(request):
+        # Keep the hostname the other device used to reach the Archive.
+        return RedirectResponse(_address(request.url.hostname or "127.0.0.1", port) + "/", status_code=303)
+
+    if port:
+        archive.state.programs_url = "/bunker/programs"
+        archive.router.add_route(archive.state.programs_url, open_programs, methods=["GET"])
+    _serve(archive, sock, "lunar-archive")
 
     def open_archive(request):
         # Pod Programs' links into the Archive: the apps open them themselves; a browser goes to its port.
