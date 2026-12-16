@@ -606,7 +606,8 @@ func serveGachaBoxPage(w http.ResponseWriter, r *http.Request) {
 
 // verifiedSummonTitleAssets maps a banner asset listed in summon_rules.json's
 // titles map to the banner asset whose game-text key ("gacha.title.<target>")
-// carries the same summon identity across the game's English and Japanese text.
+// carries the same summon identity in the game text (without conflicting
+// between English and Japanese, including EN-only keys absent from Japanese).
 //
 // Assets absent from this map have no safe matching game-text key (their own
 // gacha.title.<asset> key is missing, names a different summon, swaps paid-only
@@ -646,7 +647,7 @@ var verifiedSummonTitleAssets = map[string]string{
 	"limited_417": "limited_416",
 
 	// Shifted or missing-key assets whose corrected identity matches another
-	// verified game-text key in both English and Japanese.
+	// verified game-text key (both EN and JA agree, or EN-only with no JA key).
 	"limited_49":     "limited_57",
 	"limited_71":     "limited_86",
 	"limited_443":    "limited_139",
@@ -656,11 +657,12 @@ var verifiedSummonTitleAssets = map[string]string{
 	"limited_537":    "limited_528",
 	"limited_538":    "limited_528",
 	"step_up_507001": "step_up_516001",
+	"step_up_524001": "step_up_530001",
 	"step_up_550001": "step_up_516001",
 	"step_up_560001": "step_up_515001",
 	"step_up_563001": "step_up_560001",
 	"step_up_568001": "step_up_563001",
-	"step_up_569001": "step_up_568001",
+	"step_up_569001": "step_up_568001", // EN-only game-text key (absent in JA)
 	"step_up_580001": "step_up_579001",
 	"step_up_581001": "step_up_580001",
 	"step_up_582001": "step_up_581001",
