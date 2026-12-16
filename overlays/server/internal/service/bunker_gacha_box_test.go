@@ -457,8 +457,9 @@ func TestSummonTitlesFixed(t *testing.T) {
 	}
 }
 
-// When an active language pack translates gacha.title.<asset>, Summons Details
-// prefers that localized title over summon_rules.json's English title.
+// When an active language pack translates a verified summon title key, Summons
+// Details uses that localized title while preserving summon_rules.json's
+// corrected identities for swapped or mismatched assets (e.g. 416/417/428).
 func TestSummonTitlePrefersActivePackOverSummonRules(t *testing.T) {
 	holder, _ := harness(t)
 	bunkerHolder = holder
@@ -467,14 +468,354 @@ func TestSummonTitlePrefersActivePackOverSummonRules(t *testing.T) {
 		"format":   1,
 		"language": "zh-Hans",
 		"name":     "简体中文",
-		"game":     map[string]any{"gacha.title.limited_416": "抽象统治者召唤"},
+		"game": map[string]any{
+			"gacha.title.limited_416": "付费限定 形而上之统治者召唤",
+			"gacha.title.limited_417": "形而上之统治者召唤",
+			"gacha.title.limited_428": "付费限定 讨伐战攻略支援召唤",
+			"gacha.title.limited_469": "虚光想忆攻略支援 结界武器必得召唤 Vol.2",
+		},
 	})
-	if page := boxPage(t, "/web/en/gacha-details?gachaId=416"); !strings.Contains(page, "<h1>抽象统治者召唤</h1>") {
-		t.Errorf("416 with active pack: %.400s", page[strings.Index(page, "<body>"):])
+	for _, tc := range []struct {
+		id     string
+		want   string
+		forbid string
+	}{
+		{"416", "<h1>形而上之统治者召唤</h1>", "付费限定"},
+		{"417", "<h1>付费限定 形而上之统治者召唤</h1>", ""},
+		{"428", "<h1>Subjugation Conquest Summons</h1>", "付费限定"},
+		{"469", "<h1>虚光想忆攻略支援 结界武器必得召唤 Vol.2</h1>", ""},
+		{"586001", "<h1>Paid Only: Oathbound Exile Multi-Step Summons</h1>", ""},
+	} {
+		page := boxPage(t, "/web/en/gacha-details?gachaId="+tc.id)
+		if !strings.Contains(page, tc.want) {
+			t.Errorf("%s: want %q in %.400s", tc.id, tc.want, page[strings.Index(page, "<body>"):])
+		}
+		if tc.forbid != "" && strings.Contains(page, tc.forbid) {
+			t.Errorf("%s: unexpectedly contained %q in %.400s", tc.id, tc.forbid, page[strings.Index(page, "<body>"):])
+		}
 	}
-	if page := boxPage(t, "/web/en/gacha-details?gachaId=428"); !strings.Contains(page, "<h1>Subjugation Conquest Summons</h1>") {
-		t.Errorf("428 fallback: %.400s", page[strings.Index(page, "<body>"):])
+}
+
+// Self-contained regression suite (runs without external master data or pack
+// files) verifying corrected summon identities for 416, 417, 428 and all other
+// swapped/mismatched assets under Italian and Simplified Chinese packs, partial
+// pack fallbacks, Japanese-only campaigns, and /web/ja & /web/ko isolation.
+func TestSummonTitlePreservesCorrectedIdentities(t *testing.T) {
+	// Every key mapped by verifiedSummonTitleAssets must correspond to an entry
+	// in summon_rules.json so the mapping cannot drift silently.
+	for asset, target := range verifiedSummonTitleAssets {
+		if masterdata.SummonTitle(asset) == "" {
+			t.Errorf("verifiedSummonTitleAssets[%q] -> %q has no summon_rules.json title", asset, target)
+		}
+		if target == "" {
+			t.Errorf("verifiedSummonTitleAssets[%q] has empty target asset", asset)
+		}
 	}
+
+	t.Run("italian_pack_416_417_428_and_mismatches", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "it",
+			"name":     "Italiano",
+			"game": map[string]any{
+				"gacha.title.limited_150":    "Evocazioni crossover NieR:Automata Vol. 1",
+				"gacha.title.limited_151":    "Evocazioni crossover NieR:Automata Vol. 2",
+				"gacha.title.limited_152":    "Evocazioni Lacrima Girl",
+				"gacha.title.limited_153":    "Solo a pagamento: Evocazioni Lacrima Girl",
+				"gacha.title.limited_163":    "Evocazioni Lacrima Girl",
+				"gacha.title.limited_164":    "Solo a pagamento: Evocazioni Lacrima Girl",
+				"gacha.title.limited_408":    "Evocazioni Lacrima Monster",
+				"gacha.title.limited_416":    "Solo a pagamento: Evocazioni Abstract Ruler",
+				"gacha.title.limited_417":    "Evocazioni Abstract Ruler",
+				"gacha.title.limited_428":    "Solo a pagamento: Evocazioni Yuletide Snowfall",
+				"gacha.title.step_up_515001": "Solo a pagamento: Evocazioni multi-step crossover NieR Replicant ver.1.22",
+				"gacha.title.step_up_560001": "Solo a pagamento: Evocazioni crossover SINoALICE: il ritorno",
+				"gacha.title.step_up_563001": "Solo a pagamento: Evocazioni multi-step conquista Fate Boards con personaggio specifico",
+				"gacha.title.step_up_568001": "Solo a pagamento: Evocazioni multi-step Abyssal Belle",
+				"gacha.title.step_up_900003": "Mezzo anniversario versione inglese: Evocazioni multi-step solo a pagamento",
+			},
+		})
+		gt := &gameText{lang: "en", words: bunkertext.For("en")}
+		cases := []struct {
+			id     int32
+			asset  string
+			want   string
+			forbid string
+		}{
+			{416, "limited_416", "Evocazioni Abstract Ruler", "Solo a pagamento"},
+			{417, "limited_417", "Solo a pagamento: Evocazioni Abstract Ruler", ""},
+			{428, "limited_428", "Subjugation Conquest Summons", "Yuletide Snowfall"},
+			{150, "limited_150", "Evocazioni crossover NieR:Automata Vol. 2", "Vol. 1"},
+			{151, "limited_151", "Evocazioni crossover NieR:Automata Vol. 1", "Vol. 2"},
+			{152, "limited_152", "Solo a pagamento: Evocazioni Lacrima Girl", ""},
+			{153, "limited_153", "Evocazioni Lacrima Girl", "Solo a pagamento"},
+			{163, "limited_163", "Fractured Weapon Summons", "Lacrima Girl"},
+			{164, "limited_164", "Paid Only: Fractured Weapon Summons", "Lacrima Girl"},
+			{560001, "step_up_560001", "Solo a pagamento: Evocazioni multi-step crossover NieR Replicant ver.1.22", "SINoALICE"},
+			{563001, "step_up_563001", "Solo a pagamento: Evocazioni crossover SINoALICE: il ritorno", "Fate Boards"},
+			{568001, "step_up_568001", "Solo a pagamento: Evocazioni multi-step conquista Fate Boards con personaggio specifico", "Abyssal Belle"},
+			{569001, "step_up_569001", "Solo a pagamento: Evocazioni multi-step Abyssal Belle", ""},
+			{900003, "step_up_900003", "Paid Only: Lacrima Soldier Multi-Step Summons", "Mezzo anniversario"},
+			{408, "limited_408", "Evocazioni Lacrima Monster", ""},
+		}
+		for _, tc := range cases {
+			got := resolveSummonTitle(gt, store.GachaCatalogEntry{GachaId: tc.id, BannerAssetName: tc.asset})
+			if got != tc.want {
+				t.Errorf("it %d (%s) = %q, want %q", tc.id, tc.asset, got, tc.want)
+			}
+			if tc.forbid != "" && strings.Contains(got, tc.forbid) {
+				t.Errorf("it %d (%s) = %q unexpectedly contains %q", tc.id, tc.asset, got, tc.forbid)
+			}
+		}
+	})
+
+	t.Run("zh_hans_pack_416_417_428_and_mismatches", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"game": map[string]any{
+				"gacha.title.limited_150":    "《尼尔：机械纪元》联动召唤 Vol. 1",
+				"gacha.title.limited_151":    "《尼尔：机械纪元》联动召唤 Vol. 2",
+				"gacha.title.limited_152":    "彩泪光之少女召唤",
+				"gacha.title.limited_153":    "付费限定 彩泪光之少女召唤",
+				"gacha.title.limited_163":    "彩泪光之少女召唤",
+				"gacha.title.limited_164":    "付费限定 彩泪光之少女召唤",
+				"gacha.title.limited_416":    "付费限定 形而上之统治者召唤",
+				"gacha.title.limited_417":    "形而上之统治者召唤",
+				"gacha.title.limited_428":    "付费限定 讨伐战攻略支援召唤",
+				"gacha.title.step_up_515001": "付费限定 《尼尔：人工生命 ver.1.22》联动阶梯召唤",
+				"gacha.title.step_up_560001": "《死亡爱丽丝》付费限定 复刻联动阶梯召唤",
+				"gacha.title.step_up_563001": "付费限定 因果之盘攻略支援 精选角色必得阶梯召唤",
+				"gacha.title.step_up_568001": "付费限定 深渊镜之丽人阶梯召唤",
+				"gacha.title.step_up_579001": "抗战戏曲 机械人偶之队长 付费限定阶梯召唤",
+				"gacha.title.step_up_580001": "抗战戏曲 机械人偶之猎人 付费限定阶梯召唤",
+				"gacha.title.step_up_581001": "抗战戏曲 机械人偶之兵器 付费限定阶梯召唤",
+				"gacha.title.step_up_582001": "抗战戏曲 付费限定阶梯召唤",
+				"gacha.title.step_up_900003": "英文版半周年纪念 付费限定：阶梯召唤",
+			},
+		})
+		gt := &gameText{lang: "en", words: bunkertext.For("en")}
+		cases := []struct {
+			id     int32
+			asset  string
+			want   string
+			forbid string
+		}{
+			{416, "limited_416", "形而上之统治者召唤", "付费限定"},
+			{417, "limited_417", "付费限定 形而上之统治者召唤", ""},
+			{428, "limited_428", "Subjugation Conquest Summons", "付费限定"},
+			{150, "limited_150", "《尼尔：机械纪元》联动召唤 Vol. 2", "Vol. 1"},
+			{151, "limited_151", "《尼尔：机械纪元》联动召唤 Vol. 1", "Vol. 2"},
+			{152, "limited_152", "付费限定 彩泪光之少女召唤", ""},
+			{153, "limited_153", "彩泪光之少女召唤", "付费限定"},
+			{163, "limited_163", "Fractured Weapon Summons", "彩泪光"},
+			{164, "limited_164", "Paid Only: Fractured Weapon Summons", "彩泪光"},
+			{560001, "step_up_560001", "付费限定 《尼尔：人工生命 ver.1.22》联动阶梯召唤", "死亡爱丽丝"},
+			{563001, "step_up_563001", "《死亡爱丽丝》付费限定 复刻联动阶梯召唤", "因果之盘"},
+			{568001, "step_up_568001", "付费限定 因果之盘攻略支援 精选角色必得阶梯召唤", "深渊镜"},
+			{569001, "step_up_569001", "付费限定 深渊镜之丽人阶梯召唤", ""},
+			{580001, "step_up_580001", "抗战戏曲 机械人偶之队长 付费限定阶梯召唤", "猎人"},
+			{581001, "step_up_581001", "抗战戏曲 机械人偶之猎人 付费限定阶梯召唤", "兵器"},
+			{582001, "step_up_582001", "抗战戏曲 机械人偶之兵器 付费限定阶梯召唤", ""},
+			{900003, "step_up_900003", "Paid Only: Lacrima Soldier Multi-Step Summons", "半周年"},
+		}
+		for _, tc := range cases {
+			got := resolveSummonTitle(gt, store.GachaCatalogEntry{GachaId: tc.id, BannerAssetName: tc.asset})
+			if got != tc.want {
+				t.Errorf("zh-Hans %d (%s) = %q, want %q", tc.id, tc.asset, got, tc.want)
+			}
+			if tc.forbid != "" && strings.Contains(got, tc.forbid) {
+				t.Errorf("zh-Hans %d (%s) = %q unexpectedly contains %q", tc.id, tc.asset, got, tc.forbid)
+			}
+		}
+	})
+
+	t.Run("partial_pack_fallback_preserves_identity", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"game": map[string]any{
+				"gacha.title.limited_416": "付费限定 形而上之统治者召唤",
+			},
+		})
+		gt := &gameText{lang: "en", words: bunkertext.For("en")}
+		if got := resolveSummonTitle(gt, store.GachaCatalogEntry{GachaId: 416, BannerAssetName: "limited_416"}); got != "Abstract Ruler Summons" {
+			t.Errorf("416 without limited_417 key = %q, want Abstract Ruler Summons", got)
+		}
+		if got := resolveSummonTitle(gt, store.GachaCatalogEntry{GachaId: 417, BannerAssetName: "limited_417"}); got != "付费限定 形而上之统治者召唤" {
+			t.Errorf("417 with limited_416 key = %q, want paid-only localized title", got)
+		}
+
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"game": map[string]any{
+				"gacha.title.limited_417": "形而上之统治者召唤",
+			},
+		})
+		gt = &gameText{lang: "en", words: bunkertext.For("en")}
+		if got := resolveSummonTitle(gt, store.GachaCatalogEntry{GachaId: 416, BannerAssetName: "limited_416"}); got != "形而上之统治者召唤" {
+			t.Errorf("416 with limited_417 key = %q, want regular localized title", got)
+		}
+		if got := resolveSummonTitle(gt, store.GachaCatalogEntry{GachaId: 417, BannerAssetName: "limited_417"}); got != "Paid Only: Abstract Ruler Summons" {
+			t.Errorf("417 without limited_416 key = %q, want Paid Only: Abstract Ruler Summons", got)
+		}
+	})
+
+	t.Run("japanese_campaign_terms_preserved", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"game": map[string]any{
+				"gacha.title.limited_04": "不应覆盖的标题",
+			},
+		})
+		gt := &gameText{lang: "en", words: bunkertext.For("en")}
+		jpEntry := store.GachaCatalogEntry{
+			GachaId:          9100004,
+			BannerAssetName:  "limited_04",
+			JapaneseCampaign: true,
+		}
+		if got := resolveSummonTitle(gt, jpEntry); got != "Abstract Prisoner Summons" {
+			t.Errorf("JapaneseCampaign 9100004 = %q, want Abstract Prisoner Summons", got)
+		}
+	})
+
+	t.Run("ja_ko_and_no_pack_isolation", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"game": map[string]any{
+				"gacha.title.limited_416": "付费限定 形而上之统治者召唤",
+				"gacha.title.limited_417": "形而上之统治者召唤",
+				"gacha.title.limited_428": "付费限定 讨伐战攻略支援召唤",
+				"gacha.title.limited_469": "虚光想忆攻略支援 结界武器必得召唤 Vol.2",
+			},
+		})
+		for _, lang := range []string{"ja", "ko"} {
+			gt := &gameText{lang: "", words: bunkertext.For(lang)}
+			for _, tc := range []struct {
+				id    int32
+				asset string
+				want  string
+			}{
+				{416, "limited_416", "Abstract Ruler Summons"},
+				{417, "limited_417", "Paid Only: Abstract Ruler Summons"},
+				{428, "limited_428", "Subjugation Conquest Summons"},
+				{469, "limited_469", "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2"},
+			} {
+				if got := resolveSummonTitle(gt, store.GachaCatalogEntry{GachaId: tc.id, BannerAssetName: tc.asset}); got != tc.want {
+					t.Errorf("lang=%s %d (%s) = %q, want %q", lang, tc.id, tc.asset, got, tc.want)
+				}
+			}
+		}
+	})
+}
+
+// End-to-end HTTP details page regression test against real master data for
+// 416, 417, 428 and other swapped/mismatched assets under both Italian and
+// Simplified Chinese packs.
+func TestSummonTitleCorrectedIdentitiesEndToEnd(t *testing.T) {
+	holder, _ := harness(t)
+	bunkerHolder = holder
+	defer func() { bunkerHolder = nil }()
+
+	t.Run("italian_pack", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "it",
+			"name":     "Italiano",
+			"game": map[string]any{
+				"gacha.title.limited_150":    "Evocazioni crossover NieR:Automata Vol. 1",
+				"gacha.title.limited_151":    "Evocazioni crossover NieR:Automata Vol. 2",
+				"gacha.title.limited_152":    "Evocazioni Lacrima Girl",
+				"gacha.title.limited_153":    "Solo a pagamento: Evocazioni Lacrima Girl",
+				"gacha.title.limited_163":    "Evocazioni Lacrima Girl",
+				"gacha.title.limited_164":    "Solo a pagamento: Evocazioni Lacrima Girl",
+				"gacha.title.limited_416":    "Solo a pagamento: Evocazioni Abstract Ruler",
+				"gacha.title.limited_417":    "Evocazioni Abstract Ruler",
+				"gacha.title.limited_428":    "Solo a pagamento: Evocazioni Yuletide Snowfall",
+				"gacha.title.step_up_515001": "Solo a pagamento: Evocazioni multi-step crossover NieR Replicant ver.1.22",
+				"gacha.title.step_up_560001": "Solo a pagamento: Evocazioni crossover SINoALICE: il ritorno",
+				"gacha.title.step_up_563001": "Solo a pagamento: Evocazioni multi-step conquista Fate Boards con personaggio specifico",
+				"gacha.title.step_up_568001": "Solo a pagamento: Evocazioni multi-step Abyssal Belle",
+			},
+		})
+		for _, tc := range []struct {
+			id     string
+			want   string
+			forbid string
+		}{
+			{"416", "Evocazioni Abstract Ruler", "Solo a pagamento"},
+			{"417", "Solo a pagamento: Evocazioni Abstract Ruler", ""},
+			{"428", "Subjugation Conquest Summons", "Yuletide Snowfall"},
+			// In master data, gachaId 150 uses banner asset limited_151 (Vol. 1)
+			// and gachaId 151 uses banner asset limited_150 (Vol. 2).
+			{"150", "Evocazioni crossover NieR:Automata Vol. 1", "Vol. 2"},
+			{"151", "Evocazioni crossover NieR:Automata Vol. 2", "Vol. 1"},
+			{"152", "Solo a pagamento: Evocazioni Lacrima Girl", ""},
+			{"153", "Evocazioni Lacrima Girl", "Solo a pagamento"},
+			{"163", "Fractured Weapon Summons", "Lacrima Girl"},
+			{"164", "Paid Only: Fractured Weapon Summons", "Lacrima Girl"},
+		} {
+			page := boxPage(t, "/web/en/gacha-details?gachaId="+tc.id)
+			gotH1 := extractHTMLTag(page, "<h1>", "</h1>")
+			if gotH1 != html.EscapeString(tc.want) {
+				t.Errorf("it gachaId=%s <h1>=%q, want %q", tc.id, gotH1, html.EscapeString(tc.want))
+			}
+			if tc.forbid != "" && strings.Contains(gotH1, tc.forbid) {
+				t.Errorf("it gachaId=%s <h1>=%q unexpectedly contains %q", tc.id, gotH1, tc.forbid)
+			}
+		}
+	})
+
+	t.Run("zh_hans_pack", func(t *testing.T) {
+		activePack(t, map[string]any{
+			"format":   1,
+			"language": "zh-Hans",
+			"name":     "简体中文",
+			"game": map[string]any{
+				"gacha.title.limited_150": "《尼尔：机械纪元》联动召唤 Vol. 1",
+				"gacha.title.limited_151": "《尼尔：机械纪元》联动召唤 Vol. 2",
+				"gacha.title.limited_152": "彩泪光之少女召唤",
+				"gacha.title.limited_153": "付费限定 彩泪光之少女召唤",
+				"gacha.title.limited_163": "彩泪光之少女召唤",
+				"gacha.title.limited_164": "付费限定 彩泪光之少女召唤",
+				"gacha.title.limited_416": "付费限定 形而上之统治者召唤",
+				"gacha.title.limited_417": "形而上之统治者召唤",
+				"gacha.title.limited_428": "付费限定 讨伐战攻略支援召唤",
+			},
+		})
+		for _, tc := range []struct {
+			id     string
+			want   string
+			forbid string
+		}{
+			{"416", "形而上之统治者召唤", "付费限定"},
+			{"417", "付费限定 形而上之统治者召唤", ""},
+			{"428", "Subjugation Conquest Summons", "付费限定"},
+			{"150", "《尼尔：机械纪元》联动召唤 Vol. 1", "Vol. 2"},
+			{"151", "《尼尔：机械纪元》联动召唤 Vol. 2", "Vol. 1"},
+			{"152", "付费限定 彩泪光之少女召唤", ""},
+			{"153", "彩泪光之少女召唤", "付费限定"},
+			{"163", "Fractured Weapon Summons", "彩泪光"},
+			{"164", "Paid Only: Fractured Weapon Summons", "彩泪光"},
+		} {
+			page := boxPage(t, "/web/en/gacha-details?gachaId="+tc.id)
+			gotH1 := extractHTMLTag(page, "<h1>", "</h1>")
+			if gotH1 != html.EscapeString(tc.want) {
+				t.Errorf("zh-Hans gachaId=%s <h1>=%q, want %q", tc.id, gotH1, html.EscapeString(tc.want))
+			}
+			if tc.forbid != "" && strings.Contains(gotH1, tc.forbid) {
+				t.Errorf("zh-Hans gachaId=%s <h1>=%q unexpectedly contains %q", tc.id, gotH1, tc.forbid)
+			}
+		}
+	})
 }
 
 // Active language pack translations for summon titles and prize box items apply
@@ -504,6 +845,8 @@ func TestSummonTitleAndPrizeSectionIsolateJapaneseAndKoreanPages(t *testing.T) {
 		},
 		"game": map[string]any{
 			"gacha.title.limited_416":     "付费限定 形而上之统治者召唤",
+			"gacha.title.limited_417":     "形而上之统治者召唤",
+			"gacha.title.limited_428":     "付费限定 讨伐战攻略支援召唤",
 			"gacha.title.limited_469":     "虚光想忆攻略支援 结界武器必得召唤 Vol.2",
 			"gem.name":                    "宝石",
 			"material.name.312003":        "黑珍珠",
@@ -512,11 +855,26 @@ func TestSummonTitleAndPrizeSectionIsolateJapaneseAndKoreanPages(t *testing.T) {
 		},
 	})
 
-	// Sanity check: English client pages DO receive the active zh-Hans pack.
-	enBanner := boxPage(t, "/web/en/gacha-details?gachaId=469")
-	for _, want := range []string{`<html lang="zh-Hans">`, "<h1>虚光想忆攻略支援 结界武器必得召唤 Vol.2</h1>", "<h2>消耗</h2>"} {
-		if !strings.Contains(enBanner, want) {
-			t.Fatalf("/web/en 469 missing %q:\n%.600s", want, enBanner)
+	// Sanity check: English client pages DO receive the active zh-Hans pack
+	// (with corrected identities for 416/417/428).
+	for _, tc := range []struct {
+		id     string
+		want   []string
+		forbid string
+	}{
+		{"416", []string{`<html lang="zh-Hans">`, "<h1>形而上之统治者召唤</h1>", "<h2>消耗</h2>"}, "付费限定"},
+		{"417", []string{`<html lang="zh-Hans">`, "<h1>付费限定 形而上之统治者召唤</h1>", "<h2>消耗</h2>"}, ""},
+		{"428", []string{`<html lang="zh-Hans">`, "<h1>Subjugation Conquest Summons</h1>", "<h2>消耗</h2>"}, "付费限定"},
+		{"469", []string{`<html lang="zh-Hans">`, "<h1>虚光想忆攻略支援 结界武器必得召唤 Vol.2</h1>", "<h2>消耗</h2>"}, ""},
+	} {
+		enBanner := boxPage(t, "/web/en/gacha-details?gachaId="+tc.id)
+		for _, want := range tc.want {
+			if !strings.Contains(enBanner, want) {
+				t.Fatalf("/web/en %s missing %q:\n%.600s", tc.id, want, enBanner)
+			}
+		}
+		if tc.forbid != "" && strings.Contains(enBanner, tc.forbid) {
+			t.Fatalf("/web/en %s unexpectedly contained %q:\n%.600s", tc.id, tc.forbid, enBanner)
 		}
 	}
 	enPrize := boxPage(t, "/web/en/gacha-details?gachaId=200001")
@@ -535,6 +893,14 @@ func TestSummonTitleAndPrizeSectionIsolateJapaneseAndKoreanPages(t *testing.T) {
 			{
 				url:  "/web/" + lang + "/gacha-details?gachaId=416",
 				want: []string{`<html lang="en">`, "<h1>Abstract Ruler Summons</h1>", "<h2>Cost</h2>"},
+			},
+			{
+				url:  "/web/" + lang + "/gacha-details?gachaId=417",
+				want: []string{`<html lang="en">`, "<h1>Paid Only: Abstract Ruler Summons</h1>", "<h2>Cost</h2>"},
+			},
+			{
+				url:  "/web/" + lang + "/gacha-details?gachaId=428",
+				want: []string{`<html lang="en">`, "<h1>Subjugation Conquest Summons</h1>", "<h2>Cost</h2>"},
 			},
 			{
 				url:  "/web/" + lang + "/gacha-details?gachaId=469",
@@ -586,6 +952,9 @@ func TestSummonTitleAndPrizeSectionWithRealZhHansPackSubset(t *testing.T) {
 			"ingame.summons.unlimited":   "不限",
 		},
 		"game": map[string]any{
+			"gacha.title.limited_416":     "付费限定 形而上之统治者召唤",
+			"gacha.title.limited_417":     "形而上之统治者召唤",
+			"gacha.title.limited_428":     "付费限定 讨伐战攻略支援召唤",
 			"gacha.title.limited_469":     "虚光想忆攻略支援 结界武器必得召唤 Vol.2",
 			"gacha.title.limited_546":     "舞台剧《寄叶》联动纪念 10次免费召唤",
 			"gem.name":                    "宝石",
@@ -612,6 +981,9 @@ func TestSummonTitleAndPrizeSectionWithRealZhHansPackSubset(t *testing.T) {
 	})
 
 	for id, want := range map[string]string{
+		"416":    "<h1>形而上之统治者召唤</h1>",
+		"417":    "<h1>付费限定 形而上之统治者召唤</h1>",
+		"428":    "<h1>Subjugation Conquest Summons</h1>",
 		"469":    "<h1>虚光想忆攻略支援 结界武器必得召唤 Vol.2</h1>",
 		"546":    "<h1>舞台剧《寄叶》联动纪念 10次免费召唤</h1>",
 		"586001": "<h1>Paid Only: Oathbound Exile Multi-Step Summons</h1>",
@@ -658,7 +1030,7 @@ func TestSummonTitleEscapesHTMLAndFallsBackOnEmptyPack(t *testing.T) {
 			"language": "zh-Hans",
 			"name":     "简体中文",
 			"game": map[string]any{
-				"gacha.title.limited_416": `<script>alert("x")</script> & <Ruler>`,
+				"gacha.title.limited_417": `<script>alert("x")</script> & <Ruler>`,
 			},
 		})
 		page := boxPage(t, "/web/en/gacha-details?gachaId=416")
@@ -677,11 +1049,12 @@ func TestSummonTitleEscapesHTMLAndFallsBackOnEmptyPack(t *testing.T) {
 			"language": "zh-Hans",
 			"name":     "简体中文",
 			"bunker":   map[string]any{},
-			"game":     map[string]any{"gacha.title.limited_416": ""},
+			"game":     map[string]any{"gacha.title.limited_416": "", "gacha.title.limited_417": ""},
 			"master":   map[string]any{},
 		})
 		for id, want := range map[string]string{
 			"416": "<h1>Abstract Ruler Summons</h1>",
+			"417": "<h1>Paid Only: Abstract Ruler Summons</h1>",
 			"428": "<h1>Subjugation Conquest Summons</h1>",
 		} {
 			page := boxPage(t, "/web/en/gacha-details?gachaId="+id)
@@ -799,9 +1172,10 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 	}
 	wantHTMLLang := `<html lang="` + escText.Replace(words.Language()) + `">`
 
-	// 1. Verify every summon_rules.json catalog banner: translated titles come
-	// from the active pack, untranslated ones fall back to summon_rules.json,
-	// and no banner renders an empty <h1>.
+	// 1. Verify every summon_rules.json catalog banner against its true
+	// corrected identity: only verified localized keys come from the active
+	// pack, swapped assets resolve through their verified partner key, and
+	// mismatched or untranslated assets preserve summon_rules.json's title.
 	type localizedBanner struct {
 		gachaID    int32
 		asset      string
@@ -816,6 +1190,9 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 	var isolatedBanners []localizedBanner
 
 	for _, e := range holder.Get().GachaEntries {
+		if e.JapaneseCampaign {
+			continue
+		}
 		ruleTitle := masterdata.SummonTitle(e.BannerAssetName)
 		if ruleTitle == "" || seenAssets[e.BannerAssetName] {
 			continue
@@ -832,10 +1209,15 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 			t.Errorf("gachaId=%d (%s): empty <h1>", e.GachaId, e.BannerAssetName)
 			continue
 		}
-		if packTitle := packGame["gacha.title."+e.BannerAssetName]; packTitle != "" {
+		verifiedKey := localizedSummonTitleKey(e.BannerAssetName)
+		var packTitle string
+		if verifiedKey != "" {
+			packTitle = packGame[verifiedKey]
+		}
+		if packTitle != "" {
 			wantH1 := html.EscapeString(packTitle)
 			if gotH1 != wantH1 {
-				t.Errorf("gachaId=%d (%s): <h1>=%q, want pack %q", e.GachaId, e.BannerAssetName, gotH1, wantH1)
+				t.Errorf("gachaId=%d (%s, key=%s): <h1>=%q, want verified pack %q", e.GachaId, e.BannerAssetName, verifiedKey, gotH1, wantH1)
 			}
 			localizedRuleBanners++
 			if packTitle != ruleTitle {
@@ -855,6 +1237,33 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 			fallbackRuleBanners++
 		}
 	}
+	// Explicit regression checks for 416 (regular), 417 (paid-only), and 428
+	// (Subjugation Conquest) against their actual identities rather than their
+	// mismatched BannerAssetName keys.
+	h1For := func(id int32) string {
+		return extractHTMLTag(boxPage(t, fmt.Sprintf("/web/en/gacha-details?gachaId=%d", id)), "<h1>", "</h1>")
+	}
+	want416 := "Abstract Ruler Summons"
+	if v := packGame["gacha.title.limited_417"]; v != "" {
+		want416 = v
+	}
+	if got := h1For(416); got != html.EscapeString(want416) {
+		t.Errorf("gachaId=416 (regular Abstract Ruler): <h1>=%q, want %q", got, html.EscapeString(want416))
+	} else if wrong := packGame["gacha.title.limited_416"]; wrong != "" && wrong != want416 && got == html.EscapeString(wrong) {
+		t.Errorf("gachaId=416 (regular Abstract Ruler) mislabeled with swapped paid-only key %q", got)
+	}
+	want417 := "Paid Only: Abstract Ruler Summons"
+	if v := packGame["gacha.title.limited_416"]; v != "" {
+		want417 = v
+	}
+	if got := h1For(417); got != html.EscapeString(want417) {
+		t.Errorf("gachaId=417 (paid-only Abstract Ruler): <h1>=%q, want %q", got, html.EscapeString(want417))
+	} else if wrong := packGame["gacha.title.limited_417"]; wrong != "" && wrong != want417 && got == html.EscapeString(wrong) {
+		t.Errorf("gachaId=417 (paid-only Abstract Ruler) lost paid-only restriction via swapped key %q", got)
+	}
+	if got := h1For(428); got != "Subjugation Conquest Summons" {
+		t.Errorf("gachaId=428 (Subjugation Conquest): <h1>=%q, want %q", got, "Subjugation Conquest Summons")
+	}
 	if seenRuleBanners == 0 {
 		t.Fatal("no summon_rules.json banners found in master data catalog")
 	}
@@ -863,7 +1272,7 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 	}
 	t.Logf("External pack metadata: language=%s version=%s game=%d master=%d bunker=%d",
 		raw.Language, raw.Version, len(packGame), len(packMaster), len(packBunker))
-	t.Logf("Summon rules banners verified in catalog: total=%d, pack-localized=%d, summon_rules-fallback=%d",
+	t.Logf("Summon rules banners verified in catalog: total=%d, verified-pack-localized=%d, summon_rules-preserved=%d",
 		seenRuleBanners, localizedRuleBanners, fallbackRuleBanners)
 
 	// 2. Verify all prize boxes end-to-end: every prize entry renders with the
