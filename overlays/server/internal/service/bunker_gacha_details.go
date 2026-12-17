@@ -668,6 +668,20 @@ var verifiedSummonTitleAssets = map[string]string{
 	"step_up_582001": "step_up_581001",
 }
 
+// summonTitleRuleAsset selects the key in summon_rules.json, whose titles
+// follow Global's banner art. Automata volumes 1 and 2 are summons 150 and
+// 151 in both regions, but the Japanese catalog assigns their art in reverse.
+// Only normalize the title lookup. Keep the original asset for the banner.
+func summonTitleRuleAsset(entry store.GachaCatalogEntry) string {
+	switch {
+	case entry.GachaId == 150 && entry.BannerAssetName == "limited_150":
+		return "limited_151"
+	case entry.GachaId == 151 && entry.BannerAssetName == "limited_151":
+		return "limited_150"
+	}
+	return entry.BannerAssetName
+}
+
 // localizedSummonTitleKey returns the verified game-text key for an asset in
 // summon_rules.json's titles map, or "" when no game-text key is safe to use.
 func localizedSummonTitleKey(asset string) string {
@@ -685,10 +699,11 @@ func localizedSummonTitleKey(asset string) string {
 // title, and numeric fallback.
 func resolveSummonTitle(t *gameText, entry store.GachaCatalogEntry) string {
 	var title string
+	asset := summonTitleRuleAsset(entry)
 	if entry.JapaneseCampaign {
 		title, _, _ = masterdata.JapaneseTerms(entry)
-	} else if ruleTitle := masterdata.SummonTitle(entry.BannerAssetName); ruleTitle != "" {
-		if key := localizedSummonTitleKey(entry.BannerAssetName); key != "" {
+	} else if ruleTitle := masterdata.SummonTitle(asset); ruleTitle != "" {
+		if key := localizedSummonTitleKey(asset); key != "" {
 			title = t.local(key)
 		}
 		if title == "" {

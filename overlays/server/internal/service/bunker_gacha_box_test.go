@@ -546,8 +546,10 @@ func TestSummonTitlePreservesCorrectedIdentities(t *testing.T) {
 			{416, "limited_416", "Evocazioni Abstract Ruler", "Solo a pagamento"},
 			{417, "limited_417", "Solo a pagamento: Evocazioni Abstract Ruler", ""},
 			{428, "limited_428", "Subjugation Conquest Summons", "Yuletide Snowfall"},
-			{150, "limited_150", "Evocazioni crossover NieR:Automata Vol. 2", "Vol. 1"},
-			{151, "limited_151", "Evocazioni crossover NieR:Automata Vol. 1", "Vol. 2"},
+			{150, "limited_151", "Evocazioni crossover NieR:Automata Vol. 1", "Vol. 2"},
+			{151, "limited_150", "Evocazioni crossover NieR:Automata Vol. 2", "Vol. 1"},
+			{150, "limited_150", "Evocazioni crossover NieR:Automata Vol. 1", "Vol. 2"},
+			{151, "limited_151", "Evocazioni crossover NieR:Automata Vol. 2", "Vol. 1"},
 			{152, "limited_152", "Solo a pagamento: Evocazioni Lacrima Girl", ""},
 			{153, "limited_153", "Evocazioni Lacrima Girl", "Solo a pagamento"},
 			{163, "limited_163", "Fractured Weapon Summons", "Lacrima Girl"},
@@ -608,8 +610,10 @@ func TestSummonTitlePreservesCorrectedIdentities(t *testing.T) {
 			{416, "limited_416", "形而上之统治者召唤", "付费限定"},
 			{417, "limited_417", "付费限定 形而上之统治者召唤", ""},
 			{428, "limited_428", "Subjugation Conquest Summons", "付费限定"},
-			{150, "limited_150", "《尼尔：机械纪元》联动召唤 Vol. 2", "Vol. 1"},
-			{151, "limited_151", "《尼尔：机械纪元》联动召唤 Vol. 1", "Vol. 2"},
+			{150, "limited_151", "《尼尔：机械纪元》联动召唤 Vol. 1", "Vol. 2"},
+			{151, "limited_150", "《尼尔：机械纪元》联动召唤 Vol. 2", "Vol. 1"},
+			{150, "limited_150", "《尼尔：机械纪元》联动召唤 Vol. 1", "Vol. 2"},
+			{151, "limited_151", "《尼尔：机械纪元》联动召唤 Vol. 2", "Vol. 1"},
 			{152, "limited_152", "付费限定 彩泪光之少女召唤", ""},
 			{153, "limited_153", "彩泪光之少女召唤", "付费限定"},
 			{163, "limited_163", "Fractured Weapon Summons", "彩泪光"},
@@ -711,6 +715,10 @@ func TestSummonTitlePreservesCorrectedIdentities(t *testing.T) {
 			asset string
 			want  string
 		}{
+			{150, "limited_151", "NieR:Automata Crossover Summons Vol. 1"},
+			{151, "limited_150", "NieR:Automata Crossover Summons Vol. 2"},
+			{150, "limited_150", "NieR:Automata Crossover Summons Vol. 1"},
+			{151, "limited_151", "NieR:Automata Crossover Summons Vol. 2"},
 			{416, "limited_416", "Abstract Ruler Summons"},
 			{417, "limited_417", "Paid Only: Abstract Ruler Summons"},
 			{428, "limited_428", "Subjugation Conquest Summons"},
@@ -778,8 +786,7 @@ func TestSummonTitleCorrectedIdentitiesEndToEnd(t *testing.T) {
 			{"416", "Evocazioni Abstract Ruler", "Solo a pagamento"},
 			{"417", "Solo a pagamento: Evocazioni Abstract Ruler", ""},
 			{"428", "Subjugation Conquest Summons", "Yuletide Snowfall"},
-			// In master data, gachaId 150 uses banner asset limited_151 (Vol. 1)
-			// and gachaId 151 uses banner asset limited_150 (Vol. 2).
+			// The IDs identify the same volumes even though the art differs by region.
 			{"150", "Evocazioni crossover NieR:Automata Vol. 1", "Vol. 2"},
 			{"151", "Evocazioni crossover NieR:Automata Vol. 2", "Vol. 1"},
 			{"152", "Solo a pagamento: Evocazioni Lacrima Girl", ""},
@@ -1217,7 +1224,8 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 		if e.JapaneseCampaign {
 			continue
 		}
-		ruleTitle := masterdata.SummonTitle(e.BannerAssetName)
+		asset := summonTitleRuleAsset(e)
+		ruleTitle := masterdata.SummonTitle(asset)
 		if ruleTitle == "" || seenAssets[e.BannerAssetName] {
 			continue
 		}
@@ -1233,7 +1241,7 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 			t.Errorf("gachaId=%d (%s): empty <h1>", e.GachaId, e.BannerAssetName)
 			continue
 		}
-		verifiedKey := localizedSummonTitleKey(e.BannerAssetName)
+		verifiedKey := localizedSummonTitleKey(asset)
 		var packTitle string
 		if verifiedKey != "" {
 			packTitle = packGame[verifiedKey]
@@ -1277,8 +1285,7 @@ func TestSummonTitleAndPrizeSectionWithExternalPack(t *testing.T) {
 		{416, "regular Abstract Ruler", "gacha.title.limited_417", "gacha.title.limited_416", "Abstract Ruler Summons"},
 		{417, "paid-only Abstract Ruler", "gacha.title.limited_416", "gacha.title.limited_417", "Paid Only: Abstract Ruler Summons"},
 		{428, "Subjugation Conquest", "", "gacha.title.limited_428", "Subjugation Conquest Summons"},
-		// In master data, gachaId=150 uses limited_151 (Vol. 1 -> partner limited_150),
-		// and gachaId=151 uses limited_150 (Vol. 2 -> partner limited_151).
+		// Assert volume by ID independently of each region's banner assets.
 		{150, "Automata Vol. 1", "gacha.title.limited_150", "gacha.title.limited_151", "NieR:Automata Crossover Summons Vol. 1"},
 		{151, "Automata Vol. 2", "gacha.title.limited_151", "gacha.title.limited_150", "NieR:Automata Crossover Summons Vol. 2"},
 		{152, "paid-only Lacrima Girl", "gacha.title.limited_153", "gacha.title.limited_152", "Paid Only: Lacrima Girl Summons"},
