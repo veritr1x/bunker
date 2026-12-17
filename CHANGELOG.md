@@ -4,6 +4,23 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.1.1 (2026-12-17)
+
+### Content and Calendar
+
+- Fresh builds start with **Everything open**. Overview shows the same banner and counts as applying the preset manually, even before the first server start. Global shows 512 summons and 124 events. The Japanese edition shows 497 summons and 138 events.
+- All 18 monthly Mama Medal exchanges are available in Everything open. Original calendar follows the dates for each currency. The Mama Point exchange stays separate.
+- The picker keeps your selection through difficulty and language changes. Reapplying unchanged game data leaves your backup history alone.
+- The 26 optional Japanese summons on Global count only when selected. Summon and prize details also use the correct regional titles.
+
+### Mods
+
+- In **Mods → Challenges**, turn on **Include Subjugation bosses** to apply your Hard enemies multiplier to those fights. The switch starts off. Subjugation still awards rewards by score, and fixed-party story fights keep their original difficulty.
+
+### Languages
+
+- Simplified Chinese is available under **Language**. This release also improves Chinese and Japanese punctuation and font coverage.
+
 ## 2.1.0 (2026-12-16)
 
 ### Pod Programs and Archive
