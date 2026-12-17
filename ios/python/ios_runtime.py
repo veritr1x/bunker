@@ -230,6 +230,8 @@ def start(data_root, asset_root, tools_root, original_master):
     url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     token = secrets.token_urlsafe(32)
     app = android_runtime.create_app(token, url)
+    from external_mods import pages
+    pages.install(app, Path(tools_root), "ios")
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
     app.state.real_time_battles = "touch"

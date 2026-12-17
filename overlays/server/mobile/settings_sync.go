@@ -40,14 +40,28 @@ var syncPlatform = runtime.GOOS
 func Sync(toolsDir, savesDir, serverRoot string) string {
 	lifecycle.Lock()
 	host := ""
+	var paired *forwarder
 	if forwarding != nil {
 		host = forwarding.host
+		if forwarding.paired != nil {
+			paired = forwarding
+			if err := forwarding.paired.identify(toolsDir); err != nil {
+				lifecycle.Unlock()
+				return err.Error()
+			}
+		}
 	}
 	lifecycle.Unlock()
 	if host == "" {
 		return "Not playing on a computer's server"
 	}
 	titleSaves.Store(&savesDir) // title_watch.go
+	if paired != nil {
+		paired.playerSaves.Store(&savesDir)
+		if err := paired.refreshPlayer(savesDir); err != nil {
+			return err.Error()
+		}
+	}
 	if e := syncSettings(host, toolsDir, savesDir, serverRoot); e != nil {
 		log.Printf("[Sync] %v", e)
 		return e.Error()

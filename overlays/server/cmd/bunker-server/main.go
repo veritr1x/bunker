@@ -54,7 +54,21 @@ func main() {
 	control := flag.String("control", "", "also serve the control endpoint Pod Programs uses, on this loopback address (such as 127.0.0.1:0); the token is read from BUNKER_CONTROL_TOKEN")
 	forward := flag.String("forward", "", "instead of serving, pass this computer's ports on to the Bunker server at this host (with -data, -settings and that server's -port-offset)")
 	settings := flag.String("settings", "", "with -forward: the folder that server's Display and Controller are written in")
+	multi := flag.Bool("multiplayer", false, "serve separate player accounts with one active device per player")
+	create := flag.String("create-account", "", "create a multiplayer account and print its password once")
 	flag.Parse()
+	if *create != "" {
+		pass, err := mobile.CreateAccount(*data, *create)
+		if err != nil {
+			fail(err.Error())
+		}
+		fmt.Println(pass)
+		return
+	}
+	if *multi && (*control != "" || *forward != "") {
+		fail("-multiplayer runs a host without -control or -forward")
+	}
+	mobile.SetMultiplayer(*multi)
 	if *forward != "" && *data != "" && *settings != "" && flag.NArg() == 0 {
 		if e := mobile.SetPortOffset(*offset); e != "" {
 			fail(e)

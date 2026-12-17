@@ -1,0 +1,21 @@
+[package]
+name = "reincomp_field"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.86"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "validate", "stable", "auto-dispatch", "extra-checks"] }
+sha2 = { version = "0.10", default-features = false }
+
+[dev-dependencies]
+wat = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "debuginfo"

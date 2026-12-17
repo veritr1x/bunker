@@ -4,11 +4,13 @@ package mobile
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"google.golang.org/grpc/credentials"
 	"io"
 	"log"
 	"net"
@@ -100,6 +102,7 @@ func Validate(root string) error {
 }
 
 type instance struct {
+	probe     *pairedClient
 	grpc      *grpc.Server
 	http      []*http.Server
 	listeners []net.Listener
@@ -172,6 +175,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 		}
 	}()
 	if err = Validate(assetRoot); err != nil {
+		return err
+	}
+	if err = multiplayerRoot(dataRoot); err != nil {
 		return err
 	}
 	// Reserve all ports before changing databases or loading catalogs.
@@ -298,18 +304,67 @@ func Start(dataRoot, assetRoot string) (err error) {
 	}))
 	cdnHTTP := &http.Server{Handler: h2c.NewHandler(cdnMux, &http2.Server{}), ReadHeaderTimeout: 10 * time.Second}
 	s.http = []*http.Server{cdnHTTP, authHTTP}
-	store := sqlite.New(db, gametime.Now)
-	service.SetWebUsers(store)   // Summons Details shows the player's prize box
-	service.SetPanelUsers(store) // the Anecdotes' panel sheets read and pay the player's save
+	base := sqlite.New(db, gametime.Now)
+	var store interface {
+		gamestore.UserRepository
+		gamestore.SessionRepository
+	} = base
+	var multi *multiStore
+	var pod *http.Server
+	var grpcOptions []grpc.ServerOption
+	if multiplayer.Load() {
+		if 8090+offset() > 65535 {
+			return errors.New("port offset too large for multiplayer")
+		}
+		accounts, err := accountDB(dataRoot)
+		if err != nil {
+			return err
+		}
+		s.dbs = append(s.dbs, accounts)
+		multi = &multiStore{SQLiteStore: base, game: db, accounts: accounts, root: dataRoot}
+		store = multi
+		cfg, pin, err := hostTLS(dataRoot)
+		if err != nil {
+			return err
+		}
+		_, s.probe, err = pairedHost("localhost~" + pin)
+		if err != nil {
+			return err
+		}
+		log.Printf("[Multiplayer] enter host~%s in Server", pin)
+		grpcOptions = append(grpcOptions, grpc.Creds(credentials.NewTLS(cfg.Clone())))
+		l, err := listen(bound(8090))
+		if err != nil {
+			return err
+		}
+		s.listeners = append(s.listeners, l)
+		for i := 1; i < len(s.listeners); i++ {
+			s.listeners[i] = tls.NewListener(s.listeners[i], cfg)
+		}
+		pod = &http.Server{Handler: multi.portal(), ReadHeaderTimeout: 10 * time.Second}
+		s.http = append(s.http, pod)
+		authHTTP.Handler = http.HandlerFunc(onlyHealth)
+		cdnHTTP.Handler = multi.protectFiles(cdnHTTP.Handler)
+	}
+	if multi == nil {
+		service.SetWebUsers(base) // Summons Details shows the player's prize box
+		service.SetPanelUsers(base)
+	} else {
+		service.SetWebUsers(nil)
+		service.SetPanelUsers(nil)
+	} // the Anecdotes' panel sheets read and pay the player's save
 	chain := []grpc.UnaryServerInterceptor{interceptor.Recover, interceptor.Platform, interceptor.Logging}
-	if servesOthers() {
-		chain = append(chain, interceptor.OnePlayer(store)) // every device plays the save's one player
+	if multi != nil {
+		chain = append(chain, multi.gate)
+	} else if servesOthers() {
+		chain = append(chain, interceptor.OnePlayer(base)) // every device plays the save's one player
 	}
 	chain = append(chain, interceptor.ReturnToTitle, interceptor.NewDiffInterceptor(store, store), interceptor.NewMissionInterceptor(store, store), interceptor.ViewTimes, interceptor.TimeSync)
-	s.grpc = grpc.NewServer(
+	grpcOptions = append(grpcOptions,
 		// Accept keepalive pings down to 1s apart, also between calls, instead of closing the connection (gRPC default: 5 min).
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: time.Second, PermitWithoutStream: true}),
 		grpc.ChainUnaryInterceptor(chain...), grpc.UnknownServiceHandler(interceptor.UnknownService))
+	s.grpc = grpc.NewServer(grpcOptions...)
 	service.InitBunker(holder)
 	pvp.SetDataDir(dataRoot) // Deck Builder's deck table beside the save (pvp/decktable.go)
 	summonNotices := map[int32]int32{}
@@ -341,6 +396,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 				setStatus("error", e.Error())
 			}
 		}
+	}
+	if pod != nil {
+		go func() { serveError(pod.Serve(s.listeners[3])) }()
 	}
 	go func() { serveError(s.grpc.Serve(s.listeners[0])) }()
 	go func() { serveError(cdnHTTP.Serve(s.listeners[1])) }()
@@ -481,6 +539,9 @@ func PrepareBackup(root string) string {
 		if busy != 0 {
 			return "The save is in use. Stop the game, then export again"
 		}
+	}
+	if err := prepareStories(root); err != nil {
+		return err.Error()
 	}
 	return ""
 }

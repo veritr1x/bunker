@@ -346,9 +346,9 @@ class Wiring(unittest.TestCase):
             self.assertIn("private static native ", pad)
             self.assertIn(" " + name + "(", pad)
             self.assertIn("Java_org_veritr1x_bunker_PadInput_" + name + "(", core)
-        self.assertIn("first && thumbLeft && thumbRight", pad)
-        self.assertIn("freeCamFollow(key == KeyEvent.KEYCODE_BUTTON_Y)", pad)
-        self.assertIn("freeCamPad(lx, -ly, rx, -ry, leftTrigger, rightTrigger, flyFast, seconds)", pad)
+        self.assertIn("bit(raw, BTN_L3) && bit(raw, BTN_R3) && !bothSticks", pad)
+        self.assertIn("freeCamFollow(bit(pressed, BTN_Y))", pad)
+        self.assertIn("freeCamPad(lx + direction(EAST, WEST), -ly + direction(FORWARD, BACKWARD), rx, -ry, cameraLevels[0], cameraLevels[1], flyFast, seconds)", pad)
 
     def test_ios_builds_and_starts_it(self):
         build = (root / "ios/tools/build_framework.sh").read_text()
@@ -359,10 +359,10 @@ class Wiring(unittest.TestCase):
         self.assertIn("free_cam_touch(1);", display)
         self.assertIn("free_cam_init(IL2CPPSymbol, GameLog, freeCamera.fileSystemRepresentation, 1)", display)
         pad = (root / "ios/launcher/LunarPad.m").read_text()
-        self.assertIn("if ((mask & 384) == 384 && (pressed & 384)) { [self cancel]; free_cam_request_toggle(); return; }", pad)
-        self.assertIn("if (pressed & 16) free_cam_request_follow(FREE_CAM_RELATIVE)", pad)
-        self.assertIn("if (pressed & 4) free_cam_request_follow(FREE_CAM_FIXED)", pad)
-        self.assertIn("free_cam_pad(left, right, p.leftTrigger.value, p.rightTrigger.value, p.buttonA.isPressed, (float)dt);", pad)
+        self.assertIn("if (pressed & MB_BIT(MB_TOGGLE)) { [self cancel]; free_cam_request_toggle(); return; }", pad)
+        self.assertIn("if (pressed & MB_BIT(PAD_BTN_X)) free_cam_request_follow(FREE_CAM_RELATIVE)", pad)
+        self.assertIn("if (pressed & MB_BIT(PAD_BTN_Y)) free_cam_request_follow(FREE_CAM_FIXED)", pad)
+        self.assertIn("free_cam_pad(left, right, _bindings.lt, _bindings.rt, !!(_mask & MB_BIT(PAD_BTN_A)), (float)dt);", pad)
 
     def test_the_pages_offer_it_where_the_game_has_it(self):
         for runtime in ("android/app/src/main/python/android_runtime.py", "ios/python/ios_runtime.py"):

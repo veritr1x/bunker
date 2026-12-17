@@ -22,6 +22,7 @@
 //   again when the player asks for the camera and about once a second while it is on.
 // If anything is missing the game runs as it was; an exception from the engine switches the free camera off.
 #include "free_cam.h"
+#include "external-follow.h"
 #ifdef BUNKER_REAL_TIME
 #include "real_time.h"
 #endif
@@ -101,6 +102,11 @@ static void (*late_original)(void *self, Method *method);
 static void (*update_original)(void *self, Method *method);
 static char settings_path[1024];
 static FreeCamSettings settings;
+static ExternalPlayer profile;
+static ExternalFollow profile_pose;
+static int use_profile;  // 0 off, 1 direct, 2 inertial
+static ExternalSticks profile_sticks;
+static float profile_hold;
 static int ready;       // the engine's methods are found
 static FreeCamMode mode;  // written on Unity's thread, read also by the controller
 static int placed;      // the pose is taken from the camera since it was switched on
@@ -127,6 +133,7 @@ FreeCamMode free_cam_mode(void) { return __atomic_load_n(&mode, __ATOMIC_ACQUIRE
 int free_cam_active(void) { return free_cam_mode() == FREE_CAM_FLY; }
 
 static void change_mode(FreeCamMode next) {
+    profile_pose.placed = 0;
     follow.restore = 0;
     if (next == FREE_CAM_OFF || next == FREE_CAM_FLY) {
         if (follow.root_handle) il2cpp.gchandle_free(follow.root_handle);
@@ -137,6 +144,7 @@ static void change_mode(FreeCamMode next) {
     free_cam_touch_reset(&fingers);
     lock_pending();
     memset(&pending, 0, sizeof pending);
+    profile_hold = 0;
     unlock_pending();
     __atomic_store_n(&requested, FREE_CAM_OFF, __ATOMIC_RELEASE);
     __atomic_store_n(&mode, next, __ATOMIC_RELEASE);
@@ -230,6 +238,12 @@ static int alive(void *object) { return object && *(void **)((uint8_t *)object +
 static void read_settings(void) {
     frames = 0;
     free_cam_load(settings_path, &settings);
+    profile = external_player(settings_path);
+    settings.enabled = external_switch(settings.enabled, profile.free_camera);
+    int driver = profile.distance > 0 ? 1 + profile.inertia : 0;
+    if (__atomic_exchange_n(&use_profile, driver, __ATOMIC_ACQ_REL) != driver)
+        profile_pose.placed = 0;
+    if (!profile.distance && free_cam_mode() == FREE_CAM_PROFILE) change_mode(FREE_CAM_OFF);
     if (!settings.enabled && free_cam_mode() != FREE_CAM_OFF) {
         change_mode(FREE_CAM_OFF);
         say("Free camera: switched off in the settings");
@@ -311,6 +325,8 @@ static void fly_by_touch(FreeCamInput *input) {
     }
     free_cam_touch_step(&fingers, down, used, (float)*(int *)unboxed(width), (float)*(int *)unboxed(height), input);
 }
+
+#include "external-follow.inc"
 
 // --- Attach to a character ---------------------------------------------------
 
@@ -428,7 +444,8 @@ static void follow_character(void *camera, FreeCamMode want) {
             if (refused) return;
             frame.yaw = free_cam_turn_step(&follow.turn, now.yaw, delta ? *(float *)unboxed(delta) : 0);
         }
-        free_cam_follow_pose(&pose, &follow.attachment, &frame, current);
+        if (current == FREE_CAM_PROFILE) apply_profile(&now);
+        else free_cam_follow_pose(&pose, &follow.attachment, &frame, current);
         if (want == FREE_CAM_OFF) return;  // no change requested
         if (want == current) {
             change_mode(FREE_CAM_FLY);
@@ -440,6 +457,11 @@ static void follow_character(void *camera, FreeCamMode want) {
     follow.attachment = (FreeCamAttachment){pose, now};
     follow.turn = (FreeCamTurn){now.yaw, 0};
     change_mode(want);
+    if (want == FREE_CAM_PROFILE) {
+        apply_profile(&now);
+        say("Free camera: following with external camera settings");
+        return;
+    }
     say(want == FREE_CAM_RELATIVE ? "Free camera: following with turns" : "Free camera: following at a fixed angle");
 }
 
@@ -490,7 +512,7 @@ static void tick(void *brain) {
         }
         free_cam_pose_step(&pose, &input, delta ? *(float *)unboxed(delta) : 0);
     }
-    if (free_cam_mode() == FREE_CAM_RELATIVE) {
+    if (free_cam_mode() == FREE_CAM_RELATIVE || free_cam_mode() == FREE_CAM_PROFILE) {
         remember_scene_camera(transform);
         if (refused) return;
     }
@@ -540,7 +562,7 @@ void free_cam_set(int want) {
 
 void free_cam_toggle(void) {
     FreeCamMode current = free_cam_mode();
-    if (current == FREE_CAM_RELATIVE || current == FREE_CAM_FIXED) {
+    if (current == FREE_CAM_RELATIVE || current == FREE_CAM_FIXED || current == FREE_CAM_PROFILE) {
         change_mode(FREE_CAM_FLY);
         say("Free camera: detached");
     } else free_cam_set(current == FREE_CAM_OFF);
@@ -549,7 +571,8 @@ void free_cam_toggle(void) {
 void free_cam_request_toggle(void) { __atomic_add_fetch(&toggles, 1, __ATOMIC_ACQ_REL); }
 
 void free_cam_request_follow(FreeCamMode want) {
-    if ((want == FREE_CAM_RELATIVE || want == FREE_CAM_FIXED) && free_cam_mode() != FREE_CAM_OFF)
+    if ((want == FREE_CAM_RELATIVE || want == FREE_CAM_FIXED || (want == FREE_CAM_PROFILE && external_follow_available()))
+            && free_cam_mode() != FREE_CAM_OFF)
         __atomic_store_n(&requested, want, __ATOMIC_RELEASE);
 }
 
@@ -557,6 +580,7 @@ void free_cam_touch(int fly) { by_touch = fly; }
 
 void free_cam_pad(const float left[2], const float right[2], float lt, float rt, int fast, float seconds) {
     FreeCamInput input;
+    if (external_follow_pad(left[0], left[1], right[0], right[1])) return;
     free_cam_pad_input(&input, left, right, lt, rt, fast, seconds);
     free_cam_input(&input);
 }
@@ -636,7 +660,7 @@ int free_cam_init(void *(*resolve)(const char *name), void (*log)(const char *me
     report = log;
     if (!path || strlen(path) >= sizeof settings_path) return -1;
     snprintf(settings_path, sizeof settings_path, "%s", path);
-    free_cam_load(settings_path, &settings);
+    read_settings();
 #define LOAD(name) if (!(*(void **)&il2cpp.name = resolve("il2cpp_" #name))) return -1;
     LOAD(domain_get) LOAD(domain_get_assemblies) LOAD(assembly_get_image) LOAD(class_from_name) LOAD(class_get_methods)
     LOAD(method_get_name) LOAD(method_get_param_count) LOAD(class_get_method_from_name) LOAD(runtime_invoke)

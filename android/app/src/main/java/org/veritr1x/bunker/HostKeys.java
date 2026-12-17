@@ -23,14 +23,14 @@ import java.nio.charset.StandardCharsets;
 final class HostKeys {
     static final int PORT = 27183;
 
-    private static Keyboard keyboard;
+    private static volatile PadInput keyboard;
     private static boolean started;
     private static volatile boolean connected;
 
     private HostKeys() {}
 
     /** Sends what Bunker.exe reports to the game's current keyboard controls. */
-    static synchronized void attach(Keyboard target) {
+    static synchronized void attach(PadInput target) {
         keyboard = target;
         if (started || !onEmulator()) return;
         started = true;
@@ -59,13 +59,13 @@ final class HostKeys {
                         if (parts.length != 2) continue;
                         String key = parts[0];
                         boolean pressed = parts[1].equals("1");
-                        main.post(() -> { Keyboard k = keyboard; if (k != null) k.host(key, pressed); });
+                        main.post(() -> { PadInput k = keyboard; if (k != null) k.host(key, pressed); });
                     }
                 } catch (Exception lost) {
                     // Bunker.exe went away; wait for it to connect again.
                 } finally {
                     connected = false;
-                    main.post(() -> { Keyboard k = keyboard; if (k != null) k.release(); });
+                    main.post(() -> { PadInput k = keyboard; if (k != null) k.releaseHost(); });
                 }
             }
         } catch (Exception error) {

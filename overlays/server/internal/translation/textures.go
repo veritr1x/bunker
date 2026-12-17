@@ -33,6 +33,8 @@ func buildTextures(root, platform, listPath string) (*Textures, error) {
 			enabled = append(enabled, id)
 		}
 	}
+	scenes := filepath.Join(filepath.Dir(root), "external-mod-scenes", platform)
+	enabled = append(enabled, ReadEnabled(scenes)...)
 	t, err := texturesOf(root, platform, listPath, enabled)
 	if t != nil {
 		log.Printf("[Textures] %d files from the packs switched on", len(t.Entries))
@@ -72,6 +74,9 @@ func texturesOf(root, platform, listPath string, ids []string) (*Textures, error
 	t := &Textures{Entries: map[string]Entry{}, Files: map[string]string{}}
 	for _, id := range ids {
 		p, err := LoadTexturePack(filepath.Join(root, id+"."+platform))
+		if err != nil && len(id) == 38 && id[:6] == "scene-" {
+			p, err = LoadTexturePack(filepath.Join(filepath.Dir(root), "external-mod-scenes", platform, id+"."+platform))
+		}
 		if err == nil {
 			err = p.Fits(list)
 		}

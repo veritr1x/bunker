@@ -27,6 +27,7 @@ import os
 from pathlib import Path
 
 import msgpack
+from external_mods import tables as external_tables
 
 PLAYER_ID_LIMIT = 1_000_000  # costume and weapon ids below this are the player's
 INT32_MAX = 2**31 - 1
@@ -282,7 +283,7 @@ def transform(source, output, settings, words=None):
     texts (words: from the active pack when None; android_master_text) to output. False, writing nothing, when
     none applies."""
     words = _words() if words is None else words
-    if not changes_data(settings) and not words:
+    if not changes_data(settings) and not words and not external_tables.selected():
         return False
     import android_calendar as cal
     import android_master_text
@@ -298,6 +299,7 @@ def transform(source, output, settings, words=None):
             slow_skills(toc, blob, changed)
     story.apply(toc, blob, changed, settings)
     android_master_text.apply(toc, blob, changed, words)
+    external_tables.apply(toc, blob, changed)
     if not changed:
         return False  # words for rows this game data lacks: it stays exactly as it is
     cal.write_master(toc, blob, changed, Path(output))
@@ -404,7 +406,8 @@ def wanted(settings, words=None):
 
 def _settings():
     import android_mods
-    return android_mods.read_settings()
+    from external_mods import effects as external_effects
+    return external_effects.effective(android_mods.read_settings())
 
 
 def _loaded_files():
@@ -453,7 +456,7 @@ def finish(path, settings=None, words=None):
         shutil.copyfile(source, path)
     settings = _settings() if settings is None else settings
     words = _words() if words is None else words
-    if changes_data(settings) or words:  # the challenges, the story characters, the language pack's texts
+    if changes_data(settings) or words or external_tables.selected():  # the challenges, the story characters, the language pack's texts
         sha = runtime.fingerprint(path)
         keep = _folder() / f"unchallenged-{sha[:16]}.bin.e"
         shutil.copyfile(path, keep)
@@ -489,7 +492,7 @@ def reapply_texts():
     settings = _settings()
     want, applied = wanted(settings), applied_challenges()
     # A master put in place outside Pod Programs (the launchers' master data import) has none of the layers.
-    imported = (changes_data(settings) or want["texts"]) and applied.get("master") != runtime.fingerprint(master) \
+    imported = (changes_data(settings) or want["texts"] or external_tables.selected()) and applied.get("master") != runtime.fingerprint(master) \
         and runtime.fingerprint(master) not in _copies()
     # Hard enemies applied by a build that also multiplied main-story fights with a fixed party.
     stale = applied["hardEnemies"] > 1 and not applied.get("fixedStoryParties")

@@ -1,5 +1,7 @@
 # One server for multiple devices
 
+For independent saves, device pairing and per-player mod settings, see [optional multiplayer mode](MULTIPLAYER.md). The instructions below cover the default single-save mode.
+
 Keep one save on a server and play it from an Android phone, an iPhone or iPad, and reincomp's
 players on Windows and Linux. A device with no server set plays on itself, as before.
 

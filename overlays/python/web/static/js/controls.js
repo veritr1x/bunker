@@ -4,24 +4,26 @@
   "use strict";
   const V=window.BunkerView;
   if (!V?.programs) return;
-  const {main,$,$$,box,button,make,w,words:t,tabs,title,animate,selected,keyRows,dialog,clean,optionList,search}=V;
+  const {main,$,$$,box,button,make,w,words:t,tabs,title,animate,selected,dialog,clean,search}=V;
   V.programs.controller=({fallback})=>{
     const json=$("#control-data"),form=$("form[action='/controller']"),folds=$$("details.fold");
     if(!json||!form||!folds.length)return fallback();
     const config=JSON.parse(json.textContent);
+    if(!config.bindings)return fallback();
     const padNames=["xbox","playstation","keyboard"];
-    let pad=config.pad,platform=config.platform==="linux"?"linux":"windows";
-    let group="basics",active="",filter="",context="field";
+    let pad=config.pad;
+    const platform=config.bindings.platform;
+    let group="field",active="",filter="",context="field";
     const settingsName=clean($("h2",form)),hero=box("control-model guide");
     const chosen=make("p","control-chosen"),model=box("control-visual"),help=box("control-help");
     const first=$(".guide",main),oldGuide=folds[0].parentNode,oldHeading=oldGuide.previousElementSibling;
-    const brand=box("control-brand"),deck=box("control-deck"),refs=box("control-ref");
+    const brand=box("control-brand"),deck=box("control-deck");
     const page=box("control-book",hero,deck);
     // Keep the native help and its per-topic screen sketches. The old GUIDE
     // text refers to the selected pad, so load that pad's original help on demand.
     const links=$$(".guide-pads a",first);
     const guideLinks=Object.fromEntries(links.map((a,i)=>[padNames[i],a.getAttribute("href")]));
-    const more=button("p-outline control-more",w.diagram,()=>{
+    const more=button("p-outline control-more",w.guideDefaults,()=>{
       const target=pad==="keyboard"?config.pad:pad;
       const body=box("guide control-manual"),wrapper=box("p-stack",body);
       const draw=(source)=>{
@@ -53,135 +55,235 @@
     const padTabs=tabs(["Xbox","PlayStation",w.keyboard],i=>{
       pad=padNames[i];
       if(pad!=="keyboard")form.elements.namedItem("pad").value=pad;
-      model.replaceChildren();build();
+      build();
     },padNames.indexOf(pad),w.pad,"p-segments");
     brand.append(padTabs);
-    const where=optionList(w.reference,[["windows",w.win],["linux",w.linux]],value=>{platform=value;build()});
-    where.value=platform;
-    refs.append(make("span","",w.reference),where);
-    const refNote=make("small","",w.keyboardNote);
-    hero.append(brand,model,chosen,refs,refNote,help,more);
+    hero.append(brand,model,chosen,help,more);
     const grid=box("control-list"),hint=box("control-note"),tools=box("control-tools");
     const allSearch=search(w.filter),input=$("input",allSearch);
     input.addEventListener("input",()=>{filter=input.value.trim().toLowerCase();renderRows()});
-    const contexts=["field","menus","battle"];
+    const contexts=["field","menus","battle","realtime","camera"];
     const segment=tabs(contexts.map(c=>w[c]),i=>{context=contexts[i];renderRows()},0,w.context,"p-segments");
     const table=box("control-table",tools,grid,hint);
-    const sections=["basics","field","menus","battle","camera","realtime","all","settings"];
+    const sections=["basics","field","menus","battle","realtime","camera","all","settings"];
     const labels={...w,all:w.allButtons,settings:settingsName};
     const tabList=tabs(sections.map(name=>labels[name]),i=>{
       group=sections[i];active="";input.value=filter="";build();
     },0,t.sections);
     deck.append(tabList,table,form);
     $("h2",form).hidden=true;
-    const keys = [
-      ["Esc","F6","F7","F8","F11","PgUp","PgDn"],
-      ["1","2","3","4","5","6","7","8","9","0"],
-      ["Tab","Q","W","E","R","T","Y","U","I","O","P"],
-      ["A","S","D","F","G","H","J","K","L","Enter"],
-      ["Shift","Z","X","C","V","B","N","M","↑"],
-      ["Ctrl","Alt","Space","←","↓","→"],
-      ["Mouse","Click","Wheel","Right-drag"]
+    // Device tabs choose a diagram. Both columns always edit the same profile.
+    const data=config.bindings;
+    const draft={...data.changes};
+    const hidden=make("input");hidden.type="hidden";hidden.name="bindings";form.append(hidden);
+    function scope(){return group==="all"?context:group}
+    function slot(section,code){return "bind."+data.screens.indexOf(section)+"."+code}
+    function assigned(section,code){return draft[slot(section,code)]??code}
+    function update(section,code,value){
+      const name=slot(section,code);
+      if(value===code)delete draft[name];else draft[name]=value;
+    }
+    function brandName(){return pad==="keyboard"?form.elements.namedItem("pad").value:pad}
+    function keyName(code){
+      if(!code)return "—";
+      if(data.keys[code])return data.keys[code];
+      const name=data.pads[code],brand=brandName(),names=config.names[brand];
+      if(name.startsWith("dpad_"))return names.dpad+" "+({dpad_left:"←",dpad_up:"↑",dpad_right:"→",dpad_down:"↓"})[name];
+      if(brand==="xbox" && (code===8||code===9))return code===8?"LS":"RS";
+      return names[name]||name;
+    }
+    function keyboardCode(e){
+      const k=e.key.length===1?e.key.toUpperCase():e.key;
+      const name=({" ":"Space",PageUp:"PgUp",PageDown:"PgDn"})[k]||k;
+      return Number(Object.keys(data.keys).find(id=>data.keys[id]===name));
+    }
+    const keyRowsView=[
+      ["Esc",...Array.from({length:12},(_,i)=>"F"+(i+1))],
+      [..."1234567890","PgUp","PgDn"],["Tab",..."QWERTYUIOP"],
+      [..."ASDFGHJKL","Enter"],["Shift",..."ZXCVBNM","↑"],["Ctrl","Alt","Space","←","↓","→"]
     ];
     function keyboard(){
       const kb=box("control-keys");
-      kb.setAttribute("aria-hidden","true");
-      for(const row of keys){
-        const line=box("control-line" + (row[0]==="Mouse"?" control-mouse":""));
-        for(const key of row){
+      for(const keys of keyRowsView){
+        const line=box("control-line");
+        for(const key of keys){
           const cap=make("kbd","",key);cap.dataset.key=key;
-          if(key==="Space")cap.style.flexGrow="4";
-          else if(key.length>1)cap.style.flexGrow="1.6";
-          line.append(cap);
+          cap.style.flexGrow=key==="Space"?"4":key.length>2?"1.6":"1";line.append(cap);
         }
         kb.append(line);
       }
       return kb;
     }
-    function actions(){
-      const win=platform==="windows";
-      return {
-        basics:[["move","stick dpad","W A S D / ← ↑ ↓ →"],["pointer","aim","Mouse"],["confirm","a","Enter / Click"],["closeDialog","b","Esc"],["skip","y",win?"Space":""],["openBunker","launcher","Ctrl + B"],["fullscreen","",win?"F11 / Alt + Enter":""]],
-        field:[["menu","menu","M"],["autoRun","x",win?"R":""],["toggleWalk","l3",win?"Tab":""],["holdWalk","",win?"Shift":""],["use","a","Enter"],["move","stick dpad","W A S D / ← ↑ ↓ →"]],
-        menus:[["prevNext","lb rb","Q / E"],["browse","stick dpad","PgUp / PgDn / Wheel"],["menu","menu","M"],["confirm","a","Enter / Click"],["back","b","Esc"],["skip","y",win?"Space":""]],
-        battle:[["select","lb rb","Q / E"],["skills","x y","1 / 2"],["skill3","rt","3"],["companion","lt","4"],["target","r3","T"],["auto","dpad_up","F"],["speed","dpad_right","G"],["battleMenu","menu","M"]],
-        camera:[["freeCamera","l3 r3","F6"],["turn","x","F7"],["fixed","y","F8"],["fly","stick","W A S D"],["rise","rt lt","E / Q"],["faster","a","Shift"],["look","aim","Right-drag"],["camSpeed","","Wheel"],["zoom","","Alt + Wheel"]],
-        realtime:[["move","stick","W A S D"],["attack","x","J"],["dodge","b","K"],["target","r3","T"],["ally","lb rb","Q / E"],["skills","dpad_left y","1 / 2"]]
-      };
+    const changed=make("span","binding-status");changed.setAttribute("role","status");
+    const saveButton=button("p-main",w.saveBindings,()=>form.requestSubmit());
+    const discard=button("p-outline",w.discardBindings,()=>{
+      for(const k of Object.keys(draft))delete draft[k];
+      Object.assign(draft,data.changes);renderRows();
+    });
+    const reset=button("p-outline",w.resetTab,()=>{
+      const section=scope();
+      dialog(w.restore,make("p","",w[section]+" · "+w.resetInfo),{accept:w.resetTab,onAccept:()=>{
+        for(const [,p,k] of data.rows[section]){if(p)update(section,p,p);update(section,k,k)}
+        renderRows();
+      }});
+    });
+    const test=button("p-outline",w.testInput,()=>listen(null,0),"pad");
+    const foot=box("binding-foot",reset,test,changed,discard,saveButton);
+    page.after(foot);
+    function dirty(){
+      hidden.value=JSON.stringify(draft);
+      const keys=new Set([...Object.keys(data.changes),...Object.keys(draft)]);
+      const diff=[...keys].filter(k=>draft[k]!==data.changes[k]);
+      changed.textContent=diff.length?w.unsaved+" · "+diff.length:"";
+      discard.disabled=saveButton.disabled=!diff.length;
+      sections.forEach((s,i)=>tabList.options[i].classList.toggle("binding-changed",diff.some(k=>k.startsWith("bind."+data.screens.indexOf(s)+"."))));
     }
-    function names(code){
-      const names=config.names[pad==="keyboard"?form.elements.namedItem("pad").value:pad];
-      return code.split(" ").map(c=>c==="dpad_left"?names.dpad+" ←":names[c]).filter(Boolean).join(code==="l3 r3"?" + ":" / ");
+    function restoreFocus(id,col){
+      renderRows();
+      const target=$$(".control-row",grid).find(el=>el.dataset.code===id);
+      if(target)$('[data-col="'+col+'"]',target)?.focus({preventScroll:true});
+    }
+    function change(section,entry,col,code){
+      const original=entry[col],prior=assigned(section,original);
+      if(prior===code)return;
+      const other=data.rows[section].find(row=>row[col]&&assigned(section,row[col])===code);
+      function apply(){
+        if(other)update(section,other[col],prior);
+        update(section,original,code);restoreFocus(entry[0],col);
+      }
+      if(!other){apply();return}
+      const swap=(row,from,to)=>box("binding-swap",make("span","",w[row[0]]),make("kbd","",keyName(from)),make("span","","→"),make("b","",keyName(to)));
+      dialog(w.swapBindings,box("p-stack",make("p","",w[section]),swap(entry,prior,code),swap(other,code,prior)),
+        {accept:w.swapBindings.replace(/[?？]$/,""),onAccept:apply});
+    }
+    // Poll only while listening. Ignore buttons held when the picker opened.
+    function gamepads(){
+      const held=new Set();
+      try{
+        for(const p of navigator.getGamepads?.()||[]){
+          if(!p||p.mapping!=="standard")continue;
+          const sony=/Sony|DualShock|DualSense|PlayStation|054c/i.test(p.id);
+          const order=[13,3,1,2,4,5,6,7,sony?10:0,sony?0:10,8,9,11,15,14,12];
+          order.forEach((id,i)=>{if(id && p.buttons[i]?.pressed)held.add(id)});
+        }
+      }catch{} // Embedded views without the Gamepad API use the same on-screen picker.
+      return held;
+    }
+    function listen(entry,col){
+      const section=scope(),testing=!entry;
+      const message=make("strong","binding-prompt",testing?w.waiting:keyName(assigned(section,entry[col])));
+      message.setAttribute("aria-live","polite");
+      const body=box("p-stack",make("p","",w[section]+" · "+(testing?w.testHelp:col===1?w.listenPad:w.listenKey)),message);
+      let prior=gamepads(),frame;
+      const modal=dialog(testing?w.testInput:w[entry[0]],body,{close:()=>{
+        cancelAnimationFrame(frame);window.removeEventListener("keydown",press,true);
+      }});
+      function receive(kind,code){
+        if(!modal.open)return;
+        if(testing){
+          if(!code){message.textContent=w.reserved;return}
+          const hit=data.rows[section].find(row=>row[kind]&&assigned(section,row[kind])===code);
+          message.textContent=keyName(code)+" · "+(hit?w[hit[0]]:w.unused);return;
+        }
+        if(!data.allowed[section][kind-1].includes(code)){message.textContent=w.reserved;return}
+        modal.close();change(section,entry,col,code);
+      }
+      function press(e){
+        if(!modal.open||col===1||e.metaKey||e.ctrlKey||e.altKey||e.key==="Escape")return;
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat)receive(2,keyboardCode(e));
+      }
+      function poll(){
+        if(!modal.open)return;
+        const now=gamepads();
+        for(const code of now)if(!prior.has(code)){receive(1,code);break}
+        prior=now;if(modal.open)frame=requestAnimationFrame(poll);
+      }
+      window.addEventListener("keydown",press,true);
+      if(col!==2)frame=requestAnimationFrame(poll);
+      for(const kind of testing?[1,2]:[col]){
+        const choices=box("binding-picker"+(kind===2?" keys":""));
+        for(const code of data.allowed[section][kind-1]){
+          const choice=button("p-outline",keyName(code),()=>receive(kind,code));
+          if(entry)selected(choice,assigned(section,entry[col])===code);
+          choices.append(choice);
+        }
+        body.append(choices);
+      }
+      if(entry&&entry[col]!==assigned(section,entry[col]))body.append(button("p-outline",w.useDefault,()=>receive(col,entry[col])));
+      body.append(button("p-outline",w.cancel,()=>modal.close()));
     }
     function inspect(row){
       if(!row)return;
       active=row.dataset.code;
       for(const item of $$(".control-row",grid))selected(item,item===row);
       chosen.textContent=row.firstElementChild.textContent;
-      if(pad==="keyboard"){
-        const keys=row.dataset.keys.split(" ");
-        $$("kbd",model).forEach(n=>n.classList.toggle("lit",keys.includes(n.dataset.key)));
-      }else{
-        const names=row.dataset.buttons.split(" ").map(x=>({l3:"stick",r3:"aim",dpad_left:"dpad"}[x]||x));
-        $$("svg [class]",model).forEach(n=>n.classList.toggle("control-lit",names.some(k=>k&&n.classList.contains("key-"+k))));
-      }
-      const detail=pad==="keyboard"?row.dataset.keys:names(row.dataset.buttons);
-      help.textContent=detail||"—";
-      animate(chosen);
+      const lit=row.dataset.buttons.split(" ").map(x=>({l3:"stick",r3:"aim",dpad_left:"dpad",dpad_down:"dpad"}[x]||x));
+      $$("svg [class]",model).forEach(n=>n.classList.toggle("control-lit",lit.some(k=>k&&n.classList.contains("key-"+k))));
+      const keys=row.dataset.keys.split(" ");
+      $$("kbd",model).forEach(n=>n.classList.toggle("lit",keys.includes(n.dataset.key)));
+      help.textContent=[row.children[1].textContent,row.dataset.keys].filter(x=>x&&x!=="—").join(" / ");
     }
     function renderRows(){
-      const section=group==="all"?context:group;
-      const map=actions();
-      const all=group==="all";
-      const showKeys=pad==="keyboard"||config.desktop;
-      grid.classList.toggle("no-key",!showKeys);
-      const first=make("span","",w.action),head=box("control-labels",first,make("span","",w.pad),showKeys?make("span","",w.keysMouse):null);
+      const section=scope(),basic=section==="basics",mobile=!config.desktop;
+      const head=box("control-labels",make("span","",w.action),make("span","",w.pad),make("span","",w.keyboard));
       grid.replaceChildren(head);
-      const rows=all?[...map.basics,...map[context]]:map[section]||[];
-      let seen=new Set();
-      for(const [id,code,keys] of rows){
-        const controller=names(code),label=w[id];
-        if(seen.has(id) || (!keys && !code) || (pad==="keyboard"&&!keys) || (!showKeys&&!code))continue;
-        if(filter && !(label+" "+controller+" "+keys).toLowerCase().replace(/\s/g,"").includes(filter.replace(/\s/g,"")))continue;
-        seen.add(id);
-        const row=button("p-row control-row",label,()=>inspect(row));
-        row.dataset.code=id;row.dataset.buttons=code;row.dataset.keys=keys;
-        row.append(make("span","",controller||"—"));
-        if(showKeys){
-          const keyNames=box("control-keynames");
-          for(const key of (keys||"—").split(" "))keyNames.append(["/","+","—"].includes(key)?make("small","",key):make("kbd","",key));
-          row.append(keyNames)
+      const labels=config.names[brandName()];
+      const rows=basic?[
+        ["move","stick dpad","← ↑ ↓ →",w.move],["pointer","aim",mobile?"—":"Mouse",labels.aim],
+        ["closeDialog","b","Esc",labels.b],["openBunker","launcher",platform==="ios"?"⌘ B":"Ctrl + B",labels.launcher],
+        ["freeCamera","l3 r3","F6",keyName(8)+" + "+keyName(9)],
+        ...(platform==="windows"?[["fullscreen","","F11 / Alt + Enter","—"]]:[])
+      ]:data.rows[section];
+      for(const entry of rows){
+        const [id,p,k]=entry;
+        const buttonId=basic?0:assigned(section,p),keyId=basic?0:assigned(section,k);
+        const btn=basic?entry[3]:keyName(buttonId),key=basic?k:keyName(keyId);
+        if(filter&&![w[id],btn,key].join(" ").toLowerCase().replace(/\s/g,"").includes(filter.replace(/\s/g,"")))continue;
+        const row=box("control-row binding-row");
+        row.dataset.code=id;row.dataset.buttons=basic?p:data.pads[buttonId];row.dataset.keys=key;
+        const action=button("binding-action",w[id],()=>inspect(row));
+        row.append(action);
+        for(const [col,text] of [[1,btn],[2,key]]){
+          if(basic||!entry[col]){row.append(make("span","binding-fixed",text));continue}
+          const cell=button("binding-value",text,()=>{inspect(row);listen(entry,col)});
+          cell.dataset.col=String(col);
+          cell.setAttribute("aria-label",[w[id],col===1?w.pad:w.keyboard,text].join(" · "));
+          cell.classList.toggle("binding-round",col===1&&text.length===1&&["a","b","x","y"].includes(row.dataset.buttons));
+          cell.classList.toggle("binding-changed",assigned(section,entry[col])!==(data.changes[slot(section,entry[col])]??entry[col]));
+          row.append(cell);
         }
-        row.title=[label,controller,showKeys?keys:""].filter(Boolean).join(" · ");
-        row.setAttribute("aria-label",row.title);
-        row.addEventListener("focus",()=>inspect(row));
-        row.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse"&&active!==id)inspect(row)});
+        row.onfocusin=()=>inspect(row);
+        row.onpointermove=e=>{if(e.pointerType==="mouse"&&(e.movementX||e.movementY)&&active!==id&&!$("dialog[open]"))inspect(row)};
         grid.append(row);
       }
-      if(!seen.size){grid.append(make("p","",w.noMatches));chosen.textContent=w.noMatches;help.textContent="";$$(".control-lit",model).forEach(e=>e.classList.remove("control-lit"));$$(".lit",model).forEach(e=>e.classList.remove("lit"));return}
-      inspect($$(".control-row",grid).find(e=>e.dataset.code===active)||$(".control-row",grid));
-      hint.textContent=group==="camera"?w.activateCamera:group==="realtime"?w.rtHint:showKeys?w.walkHint:w.keyHint;
-      animate(grid);
+      if(grid.children.length===1){grid.append(make("p","",w.noMatches));chosen.textContent=w.noMatches;help.textContent="";
+        $$(".control-lit,.lit",model).forEach(el=>el.classList.remove("control-lit","lit"))}
+      else inspect($$(".control-row",grid).find(e=>e.dataset.code===active)||$(".control-row",grid));
+      hint.textContent=basic?w.keyHint:form.elements.direct_buttons?.value==="off"?w.noDirect:w.editHint;
+      reset.hidden=test.hidden=basic;dirty();
     }
-    keyRows(grid,"button.control-row");
-    function build(){
-      const keyboardMode=pad==="keyboard";
-      const advanced=keyboardMode||config.desktop;
-      for(const name of ["camera","realtime"]){
-        const tab=tabList.options[sections.indexOf(name)];
-        tab.disabled=tab.hidden=!advanced;
-        if(!advanced&&group===name)group="basics";
+    grid.addEventListener("keydown",e=>{
+      if(!["ArrowDown","ArrowUp","ArrowLeft","ArrowRight"].includes(e.key))return;
+      const row=e.target.closest(".control-row");if(!row)return;
+      e.preventDefault();
+      if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+        const buttons=$$("button",row);
+        buttons[buttons.indexOf(e.target)+(e.key==="ArrowRight"?1:-1)]?.focus();return
       }
-      tabList.classList.toggle("control-expanded",!!advanced);
+      const next=e.key==="ArrowDown"?row.nextElementSibling:row.previousElementSibling;
+      if(next?.matches(".control-row"))(next.children[[...row.children].indexOf(e.target)]?.closest("button")||next.firstElementChild).focus();
+    });
+    function build(){
+      tabList.classList.add("control-expanded");
       tabList.choose(sections.indexOf(group),false);
-      refs.hidden=!keyboardMode||config.desktop;refNote.hidden=config.desktop||!keyboardMode;
-      if(!model.childElementCount || model.dataset.pad!==pad){
+      if(model.dataset.pad!==pad){
         model.dataset.pad=pad;
-        model.replaceChildren(keyboardMode?keyboard():$("#control-"+pad).content.cloneNode(true));
+        model.replaceChildren(pad==="keyboard"?keyboard():$("#control-"+pad).content.cloneNode(true));
         animate(model);
       }
       const settings=group==="settings";
-      form.hidden=!settings;table.hidden=settings;
+      form.hidden=!settings;table.hidden=settings;foot.hidden=settings;
       if(settings){
         chosen.textContent=w.saveHint;help.textContent="";
         $$(".control-lit,.lit",model).forEach(el=>el.classList.remove("control-lit","lit"));
@@ -190,11 +292,27 @@
       tools.hidden=group!=="all";if(!tools.hidden)tools.replaceChildren(segment,allSearch);
       renderRows();
     }
+    dirty();
     const hash=location.hash.slice(1);
     if(hash==="keyboard"){pad="keyboard";padTabs.choose(2,false)}
     if(sections.includes(hash))group=hash;
-    if(!config.desktop&&(hash==="camera"||hash==="realtime")){pad="keyboard";padTabs.choose(2,false)}
-    if(new URLSearchParams(location.search).has("message")||new URLSearchParams(location.search).has("error"))group="settings";
+    const stateKey="controls-view-"+platform;
+    form.addEventListener("submit",()=>{
+      try{sessionStorage.setItem(stateKey,JSON.stringify({group,context,pad,active}))}catch{}
+    });
+    const query=new URLSearchParams(location.search);
+    if(query.has("message")||query.has("error")){
+      group="settings";
+      try{
+        const view=JSON.parse(sessionStorage.getItem(stateKey));
+        sessionStorage.removeItem(stateKey);
+        if(view&&sections.includes(view.group)&&contexts.includes(view.context)){
+          group=view.group;context=view.context;active=view.active;
+          segment.choose(contexts.indexOf(context),false);
+          if(view.pad==="keyboard"){pad="keyboard";padTabs.choose(2,false)}
+        }
+      }catch{}
+    }
     build();
   }
 })();

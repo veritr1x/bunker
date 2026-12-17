@@ -330,7 +330,7 @@ public final class MainActivity extends ControllerActivity {
         play.setEnabled(!busy&&!tools&&ready);play.setAlpha(play.isEnabled()?1f:.45f);
         // A computer's pages open through the forwarder, there while Lunar Tear runs.
         pods.setEnabled(!busy&&(remote?running:ready));pods.setAlpha(pods.isEnabled()?1f:.45f);
-        archive.setEnabled(!busy&&(remote?running:ready));archive.setAlpha(archive.isEnabled()?1f:.45f);
+        archive.setEnabled(!busy&&!RemoteServer.host(this).contains("~")&&(remote?running:ready));archive.setAlpha(archive.isEnabled()?1f:.45f);
         String message="";
         boolean warning=attention||"cancelled".equals(serverState);
         if(warning)message=Texts.said(this,serverDetail);
@@ -679,6 +679,11 @@ public final class MainActivity extends ControllerActivity {
         },"sync").start();
     }
     private void openGame(boolean resume){
+        if(!resume && remote && RemoteServer.host(this).contains("~")
+                && !new File(FilesStore.data(this),"remote-player.ready").isFile()){
+            onOption(8);
+            return;
+        }
         if(indexing)openedWhileIndexing=true;
         Intent intent=null;
         try {

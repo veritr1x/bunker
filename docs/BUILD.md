@@ -13,6 +13,8 @@ and change only copies.
 
 ## 2. Install the build tools
 
+The standard Android build includes the local External Mods manager. Install Rust 1.86 or newer and Cargo, then run `rustup target add aarch64-linux-android` before the native build. The build uses field_vm/Cargo.lock. See [multiplayer setup](MULTIPLAYER.md) for shared servers.
+
 Use macOS or Linux with:
 
 - Git, Make, Go 1.25.8 or newer, `protoc`, and `apktool`.

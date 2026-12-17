@@ -34,6 +34,11 @@ func savesCommand(arguments []string) {
 	out := flags.String("out", "", "the backup to write")
 	from := flags.String("from", "", "the backup to restore")
 	flags.Parse(arguments[1:])
+	if *data != "" {
+		if _, err := os.Stat(filepath.Join(*data, "multiplayer.enabled")); !os.IsNotExist(err) {
+			fail("back up or restore the complete multiplayer directory with the server stopped")
+		}
+	}
 	switch {
 	case arguments[0] == "export" && *data != "" && *out != "":
 		if e := exportSaves(*data, *out); e != nil {
@@ -65,7 +70,7 @@ func exportSaves(data, out string) error {
 		return e
 	}
 	archive := zip.NewWriter(file)
-	for _, name := range []string{"game.db", "auth.db", "auth.key"} {
+	for _, name := range []string{"game.db", "auth.db", "auth.key", "external-checkpoints.json"} {
 		source, e := os.Open(filepath.Join(data, name))
 		if os.IsNotExist(e) {
 			continue

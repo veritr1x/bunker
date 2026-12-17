@@ -4,6 +4,32 @@
 #import <WebKit/WebKit.h>
 #include "controller_actions.h"
 #include "free_cam.h"
+#include "mobile_bindings.h"
+#ifdef BUNKER_REAL_TIME
+#include "real_time.h"
+#endif
+
+// GCKeyCode uses the USB keyboard page. Keep OS and app shortcuts available.
+static uint64_t KeyboardState(void) {
+    GCKeyboardInput *input = GCKeyboard.coalescedKeyboard.keyboardInput;
+    if (!input) return 0;
+    for (int code = 224; code <= 231; ++code)
+        if (code != 225 && code != 229 && [input buttonForKeyCode:(GCKeyCode)code].isPressed) return 0;
+    static const int rest[] = {40,43,44,225,75,78,58,59,60,61,62,63,64,65,66,67,68,69,82,80,81,79};
+    uint64_t keys = 0;
+    for (int i = 0; i < MB_KEYS; ++i) {
+        GCKeyCode code = (GCKeyCode)(i < MB_ENTER ? 4 + i : rest[i - MB_ENTER]);
+        if ([input buttonForKeyCode:code].isPressed) keys |= UINT64_C(1) << i;
+    }
+    if ([input buttonForKeyCode:(GCKeyCode)229].isPressed) keys |= UINT64_C(1) << MB_SHIFT;
+    return keys;
+}
+
+static CGPoint Directions(unsigned mask, int up, int left, int down, int right) {
+    return CGPointMake(!!(mask & MB_BIT(right)) - !!(mask & MB_BIT(left)),
+                       !!(mask & MB_BIT(down)) - !!(mask & MB_BIT(up)));
+}
+enum { Launcher = 22, DPadDown = 15 };
 #include <math.h>
 
 UIWindow *LTPadWindow(void);
@@ -88,7 +114,8 @@ static NSString *gSettingsPath;
     __weak UIView *_uiPress;
     BOOL _dragged;
     CFTimeInterval _lastFrame, _anchoredAt;
-    NSUInteger _mask;
+    unsigned _mask;
+    MobileBindings _bindings;
     GCControllerButtonInput *_launcherButton, *_menuButton;
     GCSystemGestureState _previousGesture, _previousMenuGesture;
     PadSettings _settings;
@@ -112,6 +139,7 @@ static NSString *gSettingsPath;
     if (stamp == _settingsStamp || [stamp isEqualToDate:_settingsStamp]) return;
     _settingsStamp = stamp;
     pad_settings_load(gSettingsPath.fileSystemRepresentation, &_settings);
+    mb_load(&_bindings, gSettingsPath.fileSystemRepresentation);
     bunker_pad_settings(&_settings);
 }
 - (void)walk:(BOOL)held {
@@ -189,68 +217,91 @@ static NSString *gSettingsPath;
     }
     for (UIView *v = view; v; v = v.superview) if ([v accessibilityActivate]) break;
 }
-- (NSUInteger)buttons {
+- (unsigned)buttons {
     GCExtendedGamepad *p = _controller.extendedGamepad;
-    BOOL touchpadPress = NO;
+    BOOL tap = NO;
     if (@available(iOS 14.5, *)) if (_settings.touchpad && [p isKindOfClass:GCDualSenseGamepad.class])
-        touchpadPress = ((GCDualSenseGamepad *)p).touchpadButton.isPressed;  // pressing the touchpad taps, like Cross
-    return (p.buttonA.isPressed || touchpadPress ? 1 : 0) | (p.buttonB.isPressed ? 2 : 0) |
-           (p.buttonY.isPressed ? 4 : 0) | (_launcherButton.isPressed ? 8 : 0) | (p.buttonX.isPressed ? 16 : 0) |
-           (p.leftShoulder.isPressed ? 32 : 0) | (p.rightShoulder.isPressed ? 64 : 0) |
-           (p.leftThumbstickButton.isPressed ? 128 : 0) | (p.rightThumbstickButton.isPressed ? 256 : 0) |
-           (_menuButton.isPressed ? 512 : 0);
+        tap = ((GCDualSenseGamepad *)p).touchpadButton.isPressed;
+    pad_trigger(&_armed[0], p.leftTrigger.value);
+    pad_trigger(&_armed[1], p.rightTrigger.value);
+    CGPoint d = Axis(p.dpad, 0);
+    return (p.buttonA.isPressed || tap ? MB_BIT(PAD_BTN_A) : 0) |
+           (p.buttonB.isPressed ? MB_BIT(PAD_BTN_B) : 0) |
+           (p.buttonX.isPressed ? MB_BIT(PAD_BTN_X) : 0) |
+           (p.buttonY.isPressed ? MB_BIT(PAD_BTN_Y) : 0) |
+           (p.leftShoulder.isPressed ? MB_BIT(PAD_BTN_LB) : 0) |
+           (p.rightShoulder.isPressed ? MB_BIT(PAD_BTN_RB) : 0) |
+           (!_armed[0] ? MB_BIT(PAD_BTN_LT) : 0) | (!_armed[1] ? MB_BIT(PAD_BTN_RT) : 0) |
+           (p.leftThumbstickButton.isPressed ? MB_BIT(PAD_BTN_L3) : 0) |
+           (p.rightThumbstickButton.isPressed ? MB_BIT(PAD_BTN_R3) : 0) |
+           (_menuButton.isPressed ? MB_BIT(PAD_BTN_MENU) : 0) |
+           (d.y < -.5 ? MB_BIT(PAD_BTN_DPAD_UP) : 0) | (d.y > .5 ? MB_BIT(DPadDown) : 0) |
+           (d.x < -.5 ? MB_BIT(PAD_BTN_DPAD_LEFT) : 0) | (d.x > .5 ? MB_BIT(PAD_BTN_DPAD_RIGHT) : 0);
 }
 - (void)sample {
     UIWindow *window = LTPadWindow();
-    NSUInteger mask = [self buttons];
-    if (!window || window != _window || !CGSizeEqualToSize(_size, window.bounds.size)) {
+    BOOL reset = !window || window != _window || !CGSizeEqualToSize(_size, window.bounds.size);
+    if (reset) {
         [self cancel];
         _point = CGPointMake(window.bounds.size.width * .5, window.bounds.size.height * .5);
-        _window = window; _size = window.bounds.size; _mask = mask;
+        _window = window; _size = window.bounds.size;
     }
     if (!window || _size.width < 1 || _size.height < 1) return;
-    NSUInteger pressed = mask & ~_mask, released = _mask & ~mask;
-    _mask = mask;
-    if (pressed & 8) { [self cancel]; LTPadToggle(); return; }
-    // Both sticks pressed together switch the free camera (free_cam.c), where Pod Programs > Mods allows it.
-    if ((mask & 384) == 384 && (pressed & 384)) { [self cancel]; free_cam_request_toggle(); return; }
-    // While it is flown the controller is the camera's (-frame: hands it the sticks). B stays Back.
-    if (free_cam_active() && !(pressed & 2)) {
-        if (pressed & 16) free_cam_request_follow(FREE_CAM_RELATIVE);  // X
-        else if (pressed & 4) free_cam_request_follow(FREE_CAM_FIXED);  // Y
-        return;
-    }
     UIView *root = window.rootViewController.view;
     UIView *hit = [window hitTest:_point withEvent:nil];
     BOOL game = [root.layer isKindOfClass:CAMetalLayer.class] && (hit == root || [hit isDescendantOfView:root]) &&
                 !Ancestor(hit, WKWebView.class) && !window.rootViewController.presentedViewController;
-    if (pressed & 2) {
+    unsigned raw = [self buttons], mask = raw;
+    if (game) {
+        int scope = _state.screen;
+#ifdef BUNKER_REAL_TIME
+        if (scope == CB_BATTLE && real_time_active()) scope = CB_REALTIME;
+#endif
+        if (free_cam_active()) scope = CB_CAMERA;
+        GCExtendedGamepad *p = _controller.extendedGamepad;
+        mask = mb_sample(&_bindings, scope, raw, KeyboardState(), p.leftTrigger.value, p.rightTrigger.value);
+        if ([GCKeyboard.coalescedKeyboard.keyboardInput buttonForKeyCode:(GCKeyCode)41].isPressed)
+            mask |= MB_BIT(PAD_BTN_B); // Escape
+        if ((raw & MB_BIT(PAD_BTN_L3)) && (raw & MB_BIT(PAD_BTN_R3))) mask |= MB_BIT(MB_TOGGLE);
+    }
+    if (_launcherButton.isPressed) mask |= MB_BIT(Launcher);
+    if (reset) _mask = mask;
+    unsigned pressed = mask & ~_mask, released = _mask & ~mask;
+    _mask = mask;
+    if (pressed & MB_BIT(Launcher)) { [self cancel]; LTPadToggle(); return; }
+    if (pressed & MB_BIT(MB_TOGGLE)) { [self cancel]; free_cam_request_toggle(); return; }
+    if (game && (pressed & MB_BIT(PAD_BTN_R3)) && external_follow_active()) {
+        external_follow_recenter(); pressed &= ~MB_BIT(PAD_BTN_R3);
+    }
+    if (game && free_cam_active() && !(pressed & MB_BIT(PAD_BTN_B))) {
+        if (pressed & MB_BIT(PAD_BTN_RB)) external_follow_request();
+        if (pressed & MB_BIT(PAD_BTN_X)) free_cam_request_follow(FREE_CAM_RELATIVE);
+        else if (pressed & MB_BIT(PAD_BTN_Y)) free_cam_request_follow(FREE_CAM_FIXED);
+        return;
+    }
+    if (pressed & MB_BIT(PAD_BTN_B)) {
         WKWebView *page = Ancestor(hit, WKWebView.class);
         if (page.canGoBack) [page goBack];
         else if (game || ([root.layer isKindOfClass:CAMetalLayer.class] && !window.rootViewController.presentedViewController))
-            bunker_pad_request(PAD_BTN_B);
+            bunker_pad_request(mb_request(&_bindings, PAD_BTN_B));
         else LTPadBack();
         return;
     }
-    // The game side decides what each of these does on the screen it shows (controller_rules.c).
-    static const struct { NSUInteger bit; int button; } direct[] = {{4, PAD_BTN_Y}, {16, PAD_BTN_X}, {32, PAD_BTN_LB},
-        {64, PAD_BTN_RB}, {128, PAD_BTN_L3}, {256, PAD_BTN_R3}, {512, PAD_BTN_MENU}};
-    GCExtendedGamepad *p = _controller.extendedGamepad;
-    BOOL lt = pad_trigger(&_armed[0], p.leftTrigger.value), rt = pad_trigger(&_armed[1], p.rightTrigger.value);
     if (game) {
-        for (size_t i = 0; i < sizeof direct / sizeof *direct; i++) if (pressed & direct[i].bit) bunker_pad_request(direct[i].button);
-        if (lt) bunker_pad_request(PAD_BTN_LT);
-        if (rt) bunker_pad_request(PAD_BTN_RT);
+        static const int direct[] = {PAD_BTN_X, PAD_BTN_Y, PAD_BTN_LB, PAD_BTN_RB, PAD_BTN_LT,
+                                     PAD_BTN_RT, PAD_BTN_L3, PAD_BTN_R3, PAD_BTN_MENU};
+        for (size_t i = 0; i < sizeof direct / sizeof *direct; i++)
+            if (pressed & MB_BIT(direct[i])) bunker_pad_request(mb_request(&_bindings, direct[i]));
     }
     // With the ring at rest, A belongs to a dialog's button or the field's prompt when the game has one.
-    if (pressed & 1) {
+    if (pressed & MB_BIT(PAD_BTN_A)) {
         bunker_pad_state(&_state);
         // A ring that never fades (the setting) is always where A taps.
         _confirming = game && _state.confirm && !_press && (_cursor.hidden || _cursor.alpha <= 0);
-        if (_confirming) bunker_pad_request(PAD_BTN_A);
+        if (_confirming) bunker_pad_request(mb_request(&_bindings, PAD_BTN_A));
     }
-    if (released & 1) { if (_confirming) { _confirming = NO; return; } }
-    if ((pressed & 1) && !_confirming) {
+    if (released & MB_BIT(PAD_BTN_A)) { if (_confirming) { _confirming = NO; return; } }
+    if ((pressed & MB_BIT(PAD_BTN_A)) && !_confirming) {
         _parked = NO;
         [self cursor];
         if (game) {
@@ -258,7 +309,7 @@ static NSString *gSettingsPath;
             [self touch:_press phase:UITouchPhaseBegan at:[window convertPoint:_point toView:root]];
         } else { _uiPress = hit; _down = _point; _dragged = NO; }
     }
-    if (released & 1) {
+    if (released & MB_BIT(PAD_BTN_A)) {
         if (_press) { [self touch:_press phase:UITouchPhaseEnded at:_press.point]; _press = nil; }
         else if (_uiPress && !_dragged && (hit == _uiPress || [hit isDescendantOfView:_uiPress] || [_uiPress isDescendantOfView:hit])) [self activate:_uiPress];
         _uiPress = nil;
@@ -266,26 +317,36 @@ static NSString *gSettingsPath;
 }
 - (void)frame:(CADisplayLink *)link {
     _clock = link.timestamp;
+    [self settings:_clock];
+    bunker_pad_state(&_state);
     [self sample];
     UIWindow *window = _window;
     if (!window || window != LTPadWindow()) return;
     CFTimeInterval now = link.timestamp, dt = _lastFrame ? MIN(.05, now - _lastFrame) : 1./60;
     _lastFrame = now;
-    [self settings:now];
-    bunker_pad_state(&_state);
     GCExtendedGamepad *p = _controller.extendedGamepad;
-    if (free_cam_active()) {
+    CGPoint keys = Directions(_mask, MB_FORWARD, MB_WEST, MB_BACKWARD, MB_EAST);
+    if (free_cam_active() && _bindings.scope == CB_CAMERA && !window.rootViewController.presentedViewController) {
         // The left stick moves, the right stick looks, the triggers sink and rise, A is fast. Axis counts downward.
         CGPoint move = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
         CGPoint look = Axis(p.rightThumbstick, MIN(.9, .265 * _settings.dead_zone));
+        if (keys.x || keys.y) move = keys;
         const float left[2] = {(float)move.x, (float)-move.y}, right[2] = {(float)look.x, (float)-look.y};
-        free_cam_pad(left, right, p.leftTrigger.value, p.rightTrigger.value, p.buttonA.isPressed, (float)dt);
+        free_cam_pad(left, right, _bindings.lt, _bindings.rt, !!(_mask & MB_BIT(PAD_BTN_A)), (float)dt);
         return;
     }
     UIView *root = window.rootViewController.view, *hit = [window hitTest:_point withEvent:nil];
     BOOL game = [root.layer isKindOfClass:CAMetalLayer.class] && !window.rootViewController.presentedViewController && !Ancestor(hit, WKWebView.class);
     BOOL battle = game && _state.screen == PAD_SCREEN_BATTLE;
     CGPoint aim = Axis(p.rightThumbstick, MIN(.9, .265 * _settings.dead_zone));
+    if (game && external_follow_active()) {
+        if (!external_follow_pad(p.leftThumbstick.xAxis.value, p.leftThumbstick.yAxis.value,
+                                 p.rightThumbstick.xAxis.value, p.rightThumbstick.yAxis.value)) {
+            const float left[2] = {0,0}, right[2] = {(float)aim.x, (float)-aim.y};
+            free_cam_pad(left, right, 0, 0, 0, (float)dt);
+        }
+        aim = CGPointZero;
+    }
     aim.x *= _settings.cursor_speed * dt; aim.y *= _settings.cursor_speed * dt;
     // A finger on the DualSense touchpad moves the ring as far as it travels: the pad's height is the screen's.
     CGPoint finger = CGPointZero;
@@ -309,7 +370,7 @@ static NSString *gSettingsPath;
             [self scroll:Ancestor(_uiPress, UIScrollView.class) x:before.x-_point.x y:before.y-_point.y];
         }
     }
-    else if (battle && _state.park && !_press) {
+    else if (p && battle && _state.park && !_press) {
         // The ring marks the selected character; the game gives the place as a share of the screen, from the bottom left.
         CGPoint mark = CGPointMake(MAX(0,MIN(_size.width-1,_state.park_x*_size.width)), MAX(0,MIN(_size.height-1,(1-_state.park_y)*_size.height)));
         // Once per place: after that the cursor is the player's, until the selection moves.
@@ -324,16 +385,18 @@ static NSString *gSettingsPath;
         _cursor.alpha = game ? pad_ring_opacity(now - _aimedAt, _settings.ring_fade) : 1;
         if (_cursor.alpha <= 0) [_cursor removeFromSuperview];
     }
-    CGPoint stick = Axis(p.dpad, 0);
+    CGPoint stick = game ? Directions(_mask, PAD_BTN_DPAD_UP, PAD_BTN_DPAD_LEFT, DPadDown, PAD_BTN_DPAD_RIGHT)
+                         : Axis(p.dpad, 0);
     if (battle) {
         // Auto (up), speed (right), and the first skill in real-time battles (left).
         BOOL up = stick.y < -.5, right = stick.x > .5, left = stick.x < -.5;
-        if (up && !_padUp) bunker_pad_request(PAD_BTN_DPAD_UP);
-        if (right && !_padRight) bunker_pad_request(PAD_BTN_DPAD_RIGHT);
-        if (left && !_padLeft) bunker_pad_request(PAD_BTN_DPAD_LEFT);
+        if (up && !_padUp) bunker_pad_request(mb_request(&_bindings, PAD_BTN_DPAD_UP));
+        if (right && !_padRight) bunker_pad_request(mb_request(&_bindings, PAD_BTN_DPAD_RIGHT));
+        if (left && !_padLeft) bunker_pad_request(mb_request(&_bindings, PAD_BTN_DPAD_LEFT));
         _padUp = up; _padRight = right; _padLeft = left;
         stick = CGPointZero;
     } else _padUp = _padRight = _padLeft = NO;
+    if (game && (keys.x || keys.y)) stick = keys;
     if (!stick.x && !stick.y) stick = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
     if (_move && (!game || (!stick.x && !stick.y))) {
         [self touch:_move phase:game ? UITouchPhaseEnded : UITouchPhaseCancelled at:_move.point]; _move = nil;
@@ -362,10 +425,10 @@ static NSString *gSettingsPath;
         // A push of 0.35 cm is a walk to the game. UIKit has no dpi: 163 points to the inch on a phone, 132 on an iPad.
         CGFloat scale = window.screen.nativeScale ?: 1;
         CGFloat dpi = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 132 : 163) * scale;
-        if (_state.walking) pad_walk_limit(anchor.x, anchor.y, &x, &y, pad_walk_radius(dpi) / scale);
+        if (_state.walking || (_mask & MB_BIT(MB_WALK))) pad_walk_limit(anchor.x, anchor.y, &x, &y, pad_walk_radius(dpi) / scale);
         [self touch:_move phase:UITouchPhaseMoved at:CGPointMake(x, y)];
     }
-    [self walk:_state.walking && _move];
+    [self walk:(_state.walking || (_mask & MB_BIT(MB_WALK))) && _move];
 }
 - (void)bind:(GCController *)controller {
     _controller = controller;
@@ -380,12 +443,14 @@ static NSString *gSettingsPath;
     if (_menuButton.isBoundToSystemGesture) _menuButton.preferredSystemGestureState = GCSystemGestureStateDisabled;
     [self settings:0];
     _mask = [self buttons];
+    if (_frames) return;
     _frames = [CADisplayLink displayLinkWithTarget:self selector:@selector(frame:)];
     [_frames addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 - (void)attach {
     if (_controller || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    for (GCController *c in GCController.controllers) if (c.extendedGamepad) { [self bind:c]; break; }
+    for (GCController *c in GCController.controllers) if (c.extendedGamepad) { [self bind:c]; return; }
+    if (!_frames && GCKeyboard.coalescedKeyboard) [self bind:nil];
 }
 - (void)detach {
     [self cancel]; [_frames invalidate]; _frames = nil;
@@ -393,12 +458,17 @@ static NSString *gSettingsPath;
     _launcherButton = nil;
     _menuButton.preferredSystemGestureState = _previousMenuGesture;
     _menuButton = nil;
+    _bindings.started = 0;
+    _bindings.block_keys = _bindings.block_pad = 0;
     _controller = nil; _window = nil; _size = CGSizeZero;
 }
 - (void)start {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSString *name in @[GCControllerDidConnectNotification, UIApplicationDidBecomeActiveNotification])
+    for (NSString *name in @[GCControllerDidConnectNotification, GCKeyboardDidConnectNotification, UIApplicationDidBecomeActiveNotification])
         [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { [self attach]; }];
+    [center addObserverForName:GCKeyboardDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        if (!self->_controller) { [self detach]; [self attach]; }
+    }];
     [center addObserverForName:GCControllerDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         if (note.object == self->_controller) { [self detach]; [self attach]; }
     }];

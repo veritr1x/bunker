@@ -10,6 +10,19 @@
 #include <time.h>
 #ifdef __ANDROID__
 #include <jni.h>
+#include "mobile_bindings.h"
+// PadInput invokes these callbacks on Android's UI thread.
+static MobileBindings mobile;
+JNIEXPORT jint JNICALL Java_org_veritr1x_bunker_PadInput_mappedInputs(
+        JNIEnv *env, jclass cls, jint screen, jint buttons, jlong keys, jfloat lt, jfloat rt, jfloatArray levels) {
+    (void)cls;
+    unsigned result=mb_sample(&mobile,screen,buttons,keys,lt,rt);
+    if (screen==CB_CAMERA) {
+        jfloat values[]={mobile.lt,mobile.rt};
+        (*env)->SetFloatArrayRegion(env,levels,0,2,values);
+    }
+    return (jint)result;
+}
 #endif
 
 typedef struct { void *pointer; } Method;
@@ -91,7 +104,7 @@ void bunker_pad_state(PadState *out) {
 #ifdef __ANDROID__
 JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameButton(JNIEnv *env, jclass cls, jint button) {
     (void)env; (void)cls;
-    bunker_pad_request(button);
+    bunker_pad_request(mb_request(&mobile,button));
 }
 JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameWalk(JNIEnv *env, jclass cls, jboolean held) {
     (void)env; (void)cls;
@@ -103,6 +116,7 @@ JNIEXPORT jfloatArray JNICALL Java_org_veritr1x_bunker_PadInput_gameSettings(JNI
     PadSettings s;
     const char *text = path ? (*env)->GetStringUTFChars(env, path, NULL) : NULL;
     pad_settings_load(text, &s);
+    mb_load(&mobile,text);
     if (text) (*env)->ReleaseStringUTFChars(env, path, text);
     bunker_pad_settings(&s);
     jfloat values[] = {s.cursor_speed, s.dead_zone, (jfloat)s.direct_buttons, (jfloat)s.walk_toggle, (jfloat)s.touchpad, (jfloat)s.ring_fade};
@@ -403,21 +417,26 @@ static struct {
     Kept screen, roulette;
 } startup;
 
+#include "external-player.h"
 void bunker_startup_load(const char *path) {
     drop(&startup.screen);
     drop(&startup.roulette);
     memset(&startup, 0, sizeof startup);
     FILE *file = path ? fopen(path, "r") : NULL;
     char line[32];
-    if (!file) return;
-    while (fgets(line, sizeof line, file)) {
+    while (file && fgets(line, sizeof line, file)) {
         line[strcspn(line, "\r\n")] = 0;
         if (!strcmp(line, "enabled=on")) startup.splash = startup.movies = 1;
         else if (!strcmp(line, "skip_news=on")) startup.news = 1;
         else if (!strcmp(line, "hide_reward_counts=on")) startup.hide_counts = 1;
         else if (!strcmp(line, "hide_roulette=on")) startup.hide_roulette = 1;
     }
-    fclose(file);
+    if (file) fclose(file);
+    ExternalPlayer p = external_player(path);
+    startup.splash = startup.movies = external_switch(startup.splash, p.startup);
+    startup.news = external_switch(startup.news, p.news);
+    startup.hide_counts = external_switch(startup.hide_counts, p.counts);
+    startup.hide_roulette = external_switch(startup.hide_roulette, p.roulette);
 }
 
 // Give only the selected announcements or title-flow movies an empty display
@@ -1059,7 +1078,7 @@ static void frame(void *self, int covered) {
         direct_on.direct_buttons = 1;
         int button = (int)(entry & 0x3F);
 #ifdef BUNKER_REAL_TIME
-        if (direct && now.screen == PAD_SCREEN_BATTLE) {
+        if ((direct || key) && now.screen == PAD_SCREEN_BATTLE) {
             button = real_time_pad(button);
             if (button == PAD_BTN_NONE) continue;
         }

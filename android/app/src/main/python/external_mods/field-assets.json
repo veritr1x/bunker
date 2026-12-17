@@ -1,0 +1,24 @@
+{
+  "windows": {
+    "shader": "e49020b6e0bc6cc4ef26b933b2de9c2e93b8fc0ec9190f9db4f9fa0b70874c93"
+  },
+  "linux": {
+    "shader": "8b58cdedf19e39b8509ae2d519d69f108dcc9023eb797878593dff8952ca02b1"
+  },
+  "android": {
+    "shader": "916284a726a2262fff6dced31821f66678f56b4149bb210fc316f39b0ec3abf1",
+    "room": {
+      "path": "eventmap)marathon)9999999999999n",
+      "sha256": "bdaa200d67ec69d58d84f4348203e3750b425214156a15ba5475db94c8a28841",
+      "crc": 1779159491
+    }
+  },
+  "ios": {
+    "shader": "601a34e5cab8cd07feb7f6f0d33b37d517e800098517c0d20d44bd95cd21435f",
+    "room": {
+      "path": "eventmap)marathon)9999999999999n",
+      "sha256": "6452932612820d01c9f53e59c3a02b4f4557c51e568bc91e3aeba02ed9243ee7",
+      "crc": 2464530418
+    }
+  }
+}

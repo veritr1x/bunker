@@ -34,6 +34,9 @@ func (f *forwarder) watchTitle(poll time.Duration, platform string) {
 			return
 		case <-time.After(poll):
 		}
+		if dir := f.playerSaves.Load(); dir != nil {
+			_ = f.refreshPlayer(*dir)
+		}
 		resp, e := client.Get("http://" + local(8080) + "/bunker/settings/" + platform)
 		if e != nil {
 			continue

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bunker · Players</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:48rem;background:#e7e4d8;color:#31332e;font:16px/1.5 system-ui,sans-serif;padding:1.3rem}
+header{letter-spacing:.18em;font-size:.8rem;border-bottom:3px double;padding-bottom:1rem}
+h1,h2{font-weight:500;line-height:1.2}h2{margin:2rem 0 .6rem;font-size:1.15rem}
+small{display:block;color:#53564c}form,p{margin:.8rem 0}
+label{display:block;margin:1rem 0}input,select,button{font:inherit;padding:.65rem;border:1px solid #67695f;background:#f6f3e9;color:inherit}
+input{display:block;width:100%}button{background:#41443a;color:#fff;cursor:pointer}button:hover,button:focus{background:#635b41}
+.row{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;border-bottom:1px solid #bcbbae;margin:0}
+.row span{overflow-wrap:anywhere;min-width:0}summary{cursor:pointer;padding:1rem 0;font-weight:600;border-bottom:1px solid}
+strong{font-weight:600}.note{padding:.8rem;border-left:4px solid #575944;background:#f3f1e8}
+</style></head><body><header>BUNKER &nbsp; / &nbsp; POD PROGRAMS</header>
+{{if not .Account}}
+<h1>Sign in to play</h1><p>Use the account and password from the server owner. This device will stay paired until you remove it.</p>
+<form method="post" action="/login">
+<input type="hidden" name="token" value="{{.Token}}">
+<label>Account<input name="name" required autocomplete="username" autocapitalize="none"></label>
+<label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+<label>Device name<input name="label" required maxlength="40" placeholder="My phone"></label>
+<button>Pair this device</button></form>
+{{else}}
+<h1>{{.Account}}</h1>
+{{if .Message}}<p class="note">{{.Message}}</p>{{else if .Playing}}
+<p>You’re playing on <strong>{{.Playing}}</strong>. Switching ends that session when this device starts the game. Finish any battle first.</p>
+<form method="post" action="/switch">{{template "session" .}}<input type="hidden" name="revision" value="{{.Revision}}"><button>Switch to this device</button></form>
+{{else}}<p>Ready to play. Allow a few seconds for settings to sync, then return to the launcher and choose Deploy.</p>{{end}}
+<h2>Paired devices</h2>
+{{range .Devices}}<form class="row" method="post" action="/revoke">{{template "session" $}}<input type="hidden" name="id" value="{{.ID}}"><span>{{.Label}}{{if .Here}} · This device{{end}}{{if .Active}}<small>Last active game</small>{{end}}</span><button>{{if .Here}}Sign out{{else}}Remove{{end}}</button></form>{{end}}
+<h2>External Mods</h2>
+{{range .Packs}}<div class="row"><span>{{.}}</span><small>Server</small></div>{{else}}<p>No shared packs.</p>{{end}}
+{{if .Media}}<form method="post" action="/media">{{template "session" .}}<input type="hidden" name="version" value="{{.Media}}">
+<p>Optional downloads may include stories, images, audio and sandboxed WebAssembly for the camera, movement, animations, costumes, controller input and on-screen menus. Only approve packs you trust. Limit 256 MiB.</p>
+<button>{{if .Approved}}Disable optional downloads{{else}}Approve downloads on this device{{end}}</button></form>{{end}}
+<h2>Mod settings</h2><p>Device settings take priority over player and server defaults. Save one section at a time. Restart the game after changing startup or camera settings.</p>
+<details open><summary>This device</summary><form method="post" action="/preferences">{{template "session" .}}
+<input type="hidden" name="scope" value="device"><input type="hidden" name="rev" value="{{.DeviceRev}}">
+{{range .Options}}<label class="row"><span>{{.Label}}<small>{{.Effective}} · {{.Scope}}</small></span><select name="{{.Key}}">{{template "choices" .Device}}</select></label>{{end}}
+<p><button>Save device settings</button></p></form></details>
+<details><summary>My player</summary><form method="post" action="/preferences">{{template "session" .}}
+<input type="hidden" name="scope" value="player"><input type="hidden" name="rev" value="{{.PlayerRev}}">
+{{range .Options}}<label class="row"><span>{{.Label}}</span><select name="{{.Key}}">{{template "choices" .Player}}</select></label>{{end}}
+<p><button>Save player settings</button></p></form></details>
+{{end}}
+{{define "session"}}<input type="hidden" name="token" value="{{.Token}}"><input type="hidden" name="account" value="{{.Account}}">{{end}}
+{{define "choices"}}<option value="inherit">Inherit</option><option value="on" {{if eq . "on"}}selected{{end}}>On</option><option value="off" {{if eq . "off"}}selected{{end}}>Off</option>{{end}}
+</body></html>

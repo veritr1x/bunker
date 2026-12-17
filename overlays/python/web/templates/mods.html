@@ -64,6 +64,9 @@
 
 <details class="mods-group" data-group="Preset" open data-side>
 <summary class="bracket-header">{{ t("pods.mods.preset") }}<span class="fold" aria-hidden="true"></span></summary>
+{% if external_controls %}
+<p id="external-controls" class="md-note"><a href="/external-mods">{{ t("pods.mods.external") }}</a> {{ t("pods.mods.priority") }}<br>{{ external_controls|join(" · ") }}</p>
+{% endif %}
 <form action="/mods/preset" method="post" class="panel">
   {% for key, (title, what, _) in presets.items() %}
   <label class="choice"><input type="radio" name="name" value="{{ key }}"{% if current == key %} checked{% endif %}><span><strong>{{ t(title) }}</strong>{% if key == "comfort" %}{% call info() %}{% set credit = t_around("pods.mods.comfort_credit", "link") %}{{ t(what) }} {{ credit[0] }}<a href="{{ source }}">{{ t("pods.mods.comfort_mod") }}</a>{{ credit[1] }}{% endcall %}{% else %}{{ info(t(what)) }}{% endif %}</span></label>
@@ -308,13 +311,18 @@
         BONUS_PAUSED_NEW_DAY = {{ t("pods.mods.bonus_paused_new_day")|tojson }}, BONUS_EARNED = {{ t("pods.mods.bonus_earned")|tojson }};
   function update() {
     const f = new FormData(form);
-    let x = HARD[f.get("hardEnemies")] || 1;
+    const policy = {{ external_policy|default({})|tojson }};
+    for (const [key, value] of Object.entries(policy.settings || {})) {
+      if (value === false) f.delete(key);
+      else if (typeof value !== "object") f.set(key, String(value));
+    }
+    let x = (HARD[f.get("hardEnemies")] || 1) * (policy.challenge || 1);
     if (f.get("weaknessOnly")) x *= 2;
     if (f.get("slowSkills")) x *= 2;
     x = Math.min(x, 10);
-    let comfort = false;
+    let comfort = !!policy.grants?.length;
     form.querySelectorAll("[data-comfort] input[type=checkbox], [data-comfort] select").forEach(el => {
-      if (el.type === "checkbox" ? el.checked : Number(el.value) > 1) comfort = true;
+      if (el.type === "checkbox" ? f.has(el.name) : Number(f.get(el.name)) > 1) comfort = true;
     });
     document.getElementById("bonus-x").textContent = "×" + x;
     document.getElementById("bonus").classList.toggle("paused", x > 1 && (comfort || PAUSED_TODAY));

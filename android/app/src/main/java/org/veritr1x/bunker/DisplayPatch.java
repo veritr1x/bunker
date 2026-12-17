@@ -74,6 +74,8 @@ final class DisplayPatch {
         String result;
         try {
             System.loadLibrary("bunkerdisplay");
+            String server = RemoteServer.host(context);
+            localStoryRoot(server.isEmpty() ? tools.getPath() : server.contains("~") ? ":paired:" + new File(context.getFilesDir(),"saves/shared-mods").getPath() : "");
             titleMarker(new File(context.getFilesDir(), "saves/title.now").getPath());  // FilesStore.data: Lunar Tear writes it
             battleModsPath(new File(context.getFilesDir(), "saves/battle_mods.conf").getPath());  // battle_mods.c: beside the saves
             // battle_live.c: the second screen's marker (SecondScreenActivity.marker) and the live battle values it reads
@@ -226,7 +228,12 @@ final class DisplayPatch {
             if (shortEdges) attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             base.onWindowAttributesChanged(attrs);
         }
-        @Override public boolean dispatchKeyEvent(KeyEvent event) { return pad.key(event) || (keyboard != null && keyboard.handle(event)) || base.dispatchKeyEvent(event); }
+        @Override public boolean dispatchKeyEvent(KeyEvent event) {
+            if (pad.key(event)) return true;
+            // Keep the emulator's synthetic key fallback and the launcher shortcut.
+            if (keyboard != null && (event.getDeviceId() < 0 || event.isCtrlPressed()) && keyboard.handle(event)) return true;
+            return base.dispatchKeyEvent(event);
+        }
         @Override public boolean dispatchKeyShortcutEvent(KeyEvent event) { return base.dispatchKeyShortcutEvent(event); }
         @Override public boolean dispatchTouchEvent(MotionEvent event) { pad.physicalTouch(event); return base.dispatchTouchEvent(event); }
         @Override public boolean dispatchTrackballEvent(MotionEvent event) { return base.dispatchTrackballEvent(event); }
@@ -242,7 +249,7 @@ final class DisplayPatch {
             pad.focus(focused);
             if (keyboard != null && !focused) keyboard.release();
             if (keyboard != null && focused) {
-                HostKeys.attach(keyboard);
+                HostKeys.attach(pad);
                 AudioResume.install();
             }
             base.onWindowFocusChanged(focused);
@@ -326,6 +333,7 @@ final class DisplayPatch {
     /** title_now.c: the marker Lunar Tear writes when the game should go back to its title screen. */
     private static native void titleMarker(String path);
     /** battle_mods.c: the Arena battle mods' settings file (battle_mods.conf, beside the saves). */
+    private static native void localStoryRoot(String path);
     private static native void battleModsPath(String path);
     private static native void battleLivePaths(String marker, String target);
     private static native void mapLivePaths(String marker, String target);

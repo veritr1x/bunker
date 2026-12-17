@@ -5,6 +5,8 @@ apps in the background, so a separate server app could not answer the game
 while you play. Once the game files are on the device, you can play
 without a computer or Internet.
 
+The standard Python bundle includes External Mods. The framework build requires Rust 1.86 or newer and Cargo. Run `rustup target add aarch64-apple-ios` for a device or `rustup target add aarch64-apple-ios-sim` for the ARM64 simulator. The iOS app on Apple silicon Macs uses the same mod target. See [multiplayer setup](MULTIPLAYER.md).
+
 ## How it works
 
 - `ios/launcher/` is a small framework, `LunarTear.framework`. It contains

@@ -62,6 +62,7 @@ struct Controls {
         pending.held = keyboard.repeating || pad.repeating;
         pending.dodge |= (down & Dodge)!=0;
         pending.cycle |= (down & Target)!=0;
+        pending.techniques |= down & QuickBar::mask;
         if (down & (Previous|Next)) pending.change = int(bool(down & Next))-int(bool(down & Previous));
         return true;
     }

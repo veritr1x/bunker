@@ -25,6 +25,7 @@ import (
 
 // Settings are the mods in use. The zero value is the original game.
 type Settings struct {
+	external *externalRules
 	// StaminaFree: quests, skips and other content cost no stamina.
 	StaminaFree bool `json:"staminaFree"`
 	// StaminaItemsToGold: stamina recovery items are granted as gold instead.
@@ -151,7 +152,7 @@ func (s Settings) ExpFactor() int32 {
 // Comfort reports whether any Quests, Items & shops or Summons mod is on.
 // World mods and challenges don't count.
 func (s Settings) Comfort() bool {
-	return s.StaminaFree || s.StaminaItemsToGold || s.TicketsToGems || s.ShopUnlimited || s.LostItemGems ||
+	return s.hasExternalGrants() || s.StaminaFree || s.StaminaItemsToGold || s.TicketsToGems || s.ShopUnlimited || s.LostItemGems ||
 		s.Multiplier() > 1 || s.NoDuplicateFourStar || s.PityRewards ||
 		s.UnlimitedDailyPlays || s.FreeSkips || s.ExpFactor() > 1
 }
@@ -173,7 +174,7 @@ func (s Settings) ChallengeBonus(pausedToday bool) int32 {
 	if s.SlowSkills {
 		bonus *= 2
 	}
-	return min(bonus, MaxChallengeBonus)
+	return min(bonus*s.externalBonus(), MaxChallengeBonus)
 }
 
 // RewardFactor multiplies a quest's drops, gold and gems: the reward
@@ -199,6 +200,7 @@ var current struct {
 	modTime time.Time
 	size    int64
 	s       Settings
+	combined Settings
 	checked time.Time // when the file was last looked at
 }
 
@@ -224,9 +226,14 @@ func Get() Settings {
 	}
 	now := time.Now()
 	if !current.checked.IsZero() && now.Sub(current.checked) < Recheck {
-		return current.s
+		return current.combined
 	}
 	current.checked = now
+	current.combined = withExternal(current.path, readBase())
+	return current.combined
+}
+
+func readBase() Settings {
 	info, err := os.Stat(current.path)
 	if err != nil {
 		current.modTime, current.size, current.s = time.Time{}, -1, Settings{}

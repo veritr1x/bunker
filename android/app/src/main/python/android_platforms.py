@@ -201,19 +201,20 @@ def controller_view(request: Request, platform: str = "", pad: str = "xbox", mes
     # and Linux have a key for each button too.
     page = android_controller.page(pad, settings, touchpad=platform in ("ios", "windows"), keys=platform in DESKTOP)
     return android_controller.templates.TemplateResponse(request, "controller.html", {
-        **page, "platform": platform, "platforms": names().items(), "message": message, "error": error})
+        **page, "platform": platform, "platforms": names().items(), "message": message, "error": error,
+        "bindings": android_controller.input_bindings.editor(folder(platform) / "controller.conf", platform)})
 
 
 @router.post("/controller")
 def controller_save(platform: str = Form(...), pad: str = Form("xbox"), cursor_speed: str = Form("normal"),
                     dead_zone: str = Form("normal"), direct_buttons: str = Form("on"), walk_toggle: str = Form("on"),
-                    touchpad: str = Form("on"), ring_fade: str = Form("on")):
+                    touchpad: str = Form("on"), ring_fade: str = Form("on"), bindings: str | None = Form(None)):
     pad = pad if pad in android_controller.PADS else "xbox"
     if platform not in PLATFORMS:
         return _redirect("/controller", "android", pad=pad, error=bunker_text.t("pods.platform.unknown"))
     try:
         folder(platform).mkdir(parents=True, exist_ok=True)
-        android_controller.write_settings(folder(platform) / "controller.conf", cursor_speed=cursor_speed, dead_zone=dead_zone,
+        android_controller.write_settings(folder(platform) / "controller.conf", bindings=bindings, device=platform, cursor_speed=cursor_speed, dead_zone=dead_zone,
                                           direct_buttons=direct_buttons, walk_toggle=walk_toggle, touchpad=touchpad, ring_fade=ring_fade)
     except Exception as exc:
         return _redirect("/controller", platform, pad=pad, error=str(exc))

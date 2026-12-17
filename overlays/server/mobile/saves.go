@@ -18,7 +18,7 @@ import (
 )
 
 // Largest accepted size for each file in a save backup.
-var saveLimits = map[string]int64{"game.db": 2 << 30, "auth.db": 256 << 20, "auth.key": 1 << 10}
+var saveLimits = map[string]int64{"game.db": 2 << 30, "auth.db": 256 << 20, "auth.key": 1 << 10, storyArchive: 48 << 20}
 
 // ImportSaves replaces the saves in dataRoot with a backup from Export save
 // backup (a ZIP of game.db, auth.db and auth.key, from Android or iOS) or with
@@ -91,6 +91,11 @@ func importSaves(dataRoot, source string) error {
 			return errors.New("auth.key is not a valid sign-in key")
 		}
 	}
+	if found[storyArchive] {
+		if e := restoreStories(stage); e != nil {
+			return e
+		}
+	}
 	if e := keepLocalSettings(dataRoot, stage); e != nil {
 		return fmt.Errorf("Cannot keep local settings: %w", e)
 	}
@@ -120,6 +125,8 @@ func keepLocalSettings(dataRoot, stage string) error {
 	}
 	defer local.Close()
 	names := []string{
+		"external-gameplay.json", "external-player.conf", "external-tactics.conf",
+		"external-techniques.conf", "external-quests.conf",
 		"calendar.json", "content.json", "summon-list.json", "summon-details.json",
 		"day-start.json", "client-days.reset", "client-days.generation", "server.id",
 		"gacha_rates.json", "roulette_rates.json", "mods.json", "battle_mods.conf",

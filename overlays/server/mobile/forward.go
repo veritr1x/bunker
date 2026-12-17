@@ -21,12 +21,15 @@ import (
 var forwardedPorts = []int{8003, 8080, 3000, 8090, 8091}
 
 type forwarder struct {
-	host      string // the computer, as the launcher named it
-	listeners []net.Listener
-	mu        sync.Mutex
-	conns     map[net.Conn]bool
-	done      chan struct{} // closed with the forwarder: ends watchTitle
-	down      atomic.Bool   // the computer did not answer: logged once, not at every try
+	playerSaves atomic.Pointer[string]
+	profileMu   sync.Mutex
+	paired      *pairedClient
+	host        string // the computer, as the launcher named it
+	listeners   []net.Listener
+	mu          sync.Mutex
+	conns       map[net.Conn]bool
+	done        chan struct{} // closed with the forwarder: ends watchTitle
+	down        atomic.Bool   // the computer did not answer: logged once, not at every try
 }
 
 var forwarding *forwarder
@@ -48,10 +51,20 @@ func Forward(host string) string {
 	case 8091+offset() > 65535:
 		return fmt.Sprintf("Port offset %d is too large to reach a server", offset())
 	}
-	if forwarding != nil {
-		forwarding.close()
+	address, paired, err := pairedHost(host)
+	if err != nil {
+		return err.Error()
 	}
-	f := &forwarder{host: host, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	f := &forwarder{paired: paired, host: host, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	if forwarding != nil {
+		// A resumed app must use the paired key even before the next Sync.
+		if forwarding.host == host && paired != nil {
+			f.paired = forwarding.paired
+			f.playerSaves.Store(forwarding.playerSaves.Load())
+		}
+		forwarding.close()
+		forwarding = nil
+	}
 	here := host == "localhost" || host == "127.0.0.1"
 	for _, port := range forwardedPorts {
 		if here {
@@ -64,7 +77,7 @@ func Forward(host string) string {
 			return e.Error()
 		}
 		f.listeners = append(f.listeners, l)
-		go f.serve(l, net.JoinHostPort(host, fmt.Sprint(port+offset())))
+		go f.serve(l, net.JoinHostPort(address, fmt.Sprint(port+offset())))
 	}
 	forwarding = f
 	if !here { // a server here writes the game's marker itself
@@ -106,7 +119,13 @@ func (f *forwarder) serve(l net.Listener, to string) {
 // pipe copies one connection both ways until both sides have finished.
 func (f *forwarder) pipe(c net.Conn, to string) {
 	defer c.Close()
-	s, e := net.DialTimeout("tcp", to, 5*time.Second)
+	var s net.Conn
+	var e error
+	if f.paired != nil {
+		s, e = f.paired.dial(to)
+	} else {
+		s, e = net.DialTimeout("tcp", to, 5*time.Second)
+	}
 	if e != nil {
 		if !f.down.Swap(true) {
 			log.Printf("[Forward] %s: %v", to, e)

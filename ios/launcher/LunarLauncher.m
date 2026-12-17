@@ -311,6 +311,8 @@ static NSString *SelfTestFailure(NSString *report) {
 }
 
 // Starts the server; returns an empty string on success.
+extern void reincomp_story_save(const char *path);
+extern void reincomp_story_root(const char *path);
 static NSString *StartServer(void) {
     NSString *host = LTServerHost();  // a computer's server keeps the game files
     EnsureMaster();
@@ -326,6 +328,8 @@ static NSString *StartServer(void) {
     NSNumber *offset = [NSBundle.mainBundle objectForInfoDictionaryKey:@"LunarPortOffset"];
     NSString *error = offset ? TakeString(LunarSetPortOffset(offset.intValue)) : @"";
     if (error.length) return error;
+    reincomp_story_save(gSaves.fileSystemRepresentation);
+    reincomp_story_root(host ? ([host containsString:@"~"] ? [@":paired:" stringByAppendingString:[gSaves stringByAppendingPathComponent:@"shared-mods"]].fileSystemRepresentation : NULL) : ToolsRoot().fileSystemRepresentation);
     error = host ? LTPlayOnServer(host, ToolsRoot(), gSaves, gServerRoot)
         : TakeString(LunarStart((char *)gSaves.fileSystemRepresentation, (char *)gServerRoot.fileSystemRepresentation));
     if (error.length) return error;
@@ -1704,7 +1708,7 @@ static const CGFloat kInfoSize = 18;
     // On a computer's server they are its pages, open while this device plays there (openTools).
     self.pods.enabled = LTToolsAvailable() && !gImporting && !gToolsOpen && (host ? running : catalog) && !self.spinner.isAnimating;
     self.pods.alpha = self.pods.enabled ? 1 : .45;
-    self.archive.enabled = LTToolsAvailable() && !gImporting && (host ? running : catalog && FileSize(MasterPath()) > 0);
+    self.archive.enabled = LTToolsAvailable() && ![host containsString:@"~"] && !gImporting && (host ? running : catalog && FileSize(MasterPath()) > 0);
     self.archive.alpha = self.archive.enabled ? 1 : .45;
     for (NSArray<UIButton *> *pair in @[@[self.pods, self.podsLink], @[self.archive, self.archiveLink]]) {
         pair[1].enabled = pair[0].enabled;
@@ -2380,7 +2384,7 @@ static UTType *MasterType(void) {
         if (!error.length) {
             [files removeItemAtPath:folder error:nil];
             [files createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
-            for (NSString *file in @[@"game.db", @"auth.db", @"auth.key"]) {
+            for (NSString *file in @[@"game.db", @"auth.db", @"auth.key", @"external-checkpoints.json"]) {
                 NSString *source = [gSaves stringByAppendingPathComponent:file];
                 if ([files fileExistsAtPath:source]) [files copyItemAtPath:source toPath:[folder stringByAppendingPathComponent:file] error:nil];
             }
@@ -2436,6 +2440,11 @@ static UTType *MasterType(void) {
     });
 }
 - (void)close {
+    if ([LTServerHost() containsString:@"~"] &&
+        ![NSFileManager.defaultManager fileExistsAtPath:[gSaves stringByAppendingPathComponent:@"remote-player.ready"]]) {
+        [self openToolsAt:nil];
+        return;
+    }
     gMessage = @"";
     HideLauncher();
 }
@@ -2936,6 +2945,10 @@ __attribute__((constructor)) static void LunarTearLoad(void) {
             NSString *error = StartServer();
             gMessage = error.length ? error : update;
             if (!error.length) CheckArchiveIndex();
+            if (!error.length && [LTServerHost() containsString:@"~"] &&
+                ![NSFileManager.defaultManager fileExistsAtPath:[gSaves stringByAppendingPathComponent:@"remote-player.ready"]]) {
+                dispatch_async(dispatch_get_main_queue(), ^{ ShowLauncher(); });
+            }
             // An import at launch may have left the launcher open; show the result.
             dispatch_async(dispatch_get_main_queue(), ^{ if (gWindow) [(LTLauncherViewController *)gWindow.rootViewController refresh]; });
         });

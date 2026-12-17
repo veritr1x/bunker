@@ -35,6 +35,7 @@
 // If anything is missing the game runs as it was; an exception from the game
 // stops the mods for that battle. Every finding is one log line.
 #include "battle_mods.h"
+#include "external-player.h"
 #ifdef BUNKER_REAL_TIME
 #include "real_time.h"
 #endif
@@ -91,6 +92,8 @@ static void (*update_original)(void *self, Method *method);
 static void (*hud_hook)(void *presenter);
 static char settings_path[1024];
 static BattleMods mods;    // the settings
+static BattleMods personal;
+static ExternalPlayer profile;
 static BattleMods active;  // what this frame applies: the settings where the mods apply, else all off
 
 static void say(const char *message) {
@@ -426,7 +429,13 @@ BattleMods battle_mods_get(void) { return mods; }
 
 void battle_mods_set(BattleMods next) {
     mods = next;
-    if (battle_mods_save(settings_path, &mods)) say("Battle mods: the settings could not be saved");
+    // Tapping a pack-controlled switch changes this session only. A tap on
+    // another switch must never copy the external preferences into the save.
+    if (profile.no_death < 0) personal.no_death = next.no_death;
+    if (profile.one_hit < 0) personal.one_hit = next.one_hit;
+    if (profile.zero_cooldown < 0) personal.zero_cooldown = next.zero_cooldown;
+    if (profile.story < 0) personal.story = next.story;
+    if (battle_mods_save(settings_path, &personal)) say("Battle mods: the settings could not be saved");
 }
 
 void battle_mods_set_hud_hook(void (*hud)(void *presenter)) { hud_hook = hud; }
@@ -463,7 +472,12 @@ int battle_mods_init(void *(*resolve)(const char *name), void (*log)(const char 
     report = log;
     if (!path || strlen(path) >= sizeof settings_path) return -1;
     snprintf(settings_path, sizeof settings_path, "%s", path);
-    battle_mods_load(settings_path, &mods);
+    battle_mods_load(settings_path, &personal);
+    profile = external_player(settings_path);
+    mods.no_death = external_switch(personal.no_death, profile.no_death);
+    mods.one_hit = external_switch(personal.one_hit, profile.one_hit);
+    mods.zero_cooldown = external_switch(personal.zero_cooldown, profile.zero_cooldown);
+    mods.story = external_switch(personal.story, profile.story);
 #ifdef BUNKER_REAL_TIME
     real_time_init(resolve, log, path);
 #endif

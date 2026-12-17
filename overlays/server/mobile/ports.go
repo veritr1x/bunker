@@ -113,7 +113,13 @@ type check struct {
 // this server, not another app, answers. Returns
 // {"ok":true,"checks":[{"name":"game","port":8003,"ok":true},...]}.
 func SelfTest() string {
-	checks := []check{checkGame(), checkHTTP("assets", 8080), checkHTTP("accounts", 3000)}
+	var probe *pairedClient
+	lifecycle.Lock()
+	if active != nil {
+		probe = active.probe
+	}
+	lifecycle.Unlock()
+	checks := []check{checkGame(probe), checkHTTP("assets", 8080, probe), checkHTTP("accounts", 3000, probe)}
 	ok := true
 	for _, c := range checks {
 		ok = ok && c.OK
@@ -122,9 +128,15 @@ func SelfTest() string {
 	return string(b)
 }
 
-func checkGame() check {
+func checkGame(probe *pairedClient) check {
 	c := check{Name: "game", Port: 8003 + offset()}
-	conn, e := grpc.NewClient(reach(8003), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
+	if probe != nil {
+		opts = append(opts, grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) {
+			return probe.dial(reach(8003))
+		}))
+	}
+	conn, e := grpc.NewClient(reach(8003), opts...)
 	if e != nil {
 		c.Detail = e.Error()
 		return c
@@ -144,9 +156,14 @@ func checkGame() check {
 	return c
 }
 
-func checkHTTP(name string, port int) check {
+func checkHTTP(name string, port int, probe *pairedClient) check {
 	c := check{Name: name, Port: port + offset()}
 	client := &http.Client{Timeout: 3 * time.Second}
+	if probe != nil {
+		client.Transport = &http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return probe.dial(reach(port))
+		}}
+	}
 	resp, e := client.Get("http://" + reach(port) + "/companion/health")
 	if e != nil {
 		c.Detail = "no answer: " + e.Error()

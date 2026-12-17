@@ -10,6 +10,11 @@ void LTPadToggle(void) {}
 // The free camera (free_cam.c) is not flown in this test: the controller acts on the game as before.
 static int freeCamToggles;
 void free_cam_request_toggle(void) { freeCamToggles++; }
+void free_cam_request_follow(FreeCamMode mode) { (void)mode; }
+int external_follow_active(void) { return 0; }
+void external_follow_request(void) {}
+void external_follow_recenter(void) {}
+int external_follow_pad(float lx, float ly, float rx, float ry) { (void)lx; (void)ly; (void)rx; (void)ry; return 0; }
 int free_cam_active(void) { return 0; }
 void free_cam_pad(const float left[2], const float right[2], float sink, float rise, int fast, float seconds) {}
 static int presses[PAD_BTN_COUNT], walkCalls, walkHeld;

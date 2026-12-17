@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include "mod_quickbar.h"
 
 namespace bunker::battle {
 
@@ -29,6 +30,7 @@ struct Input {
     bool attack = false, held = false, dodge = false, cancel = false;
     int change = 0;
     bool cycle = false, pad = false;
+    unsigned techniques = 0;
 };
 
 // Values crossing the boundary to the desktop player. No managed references.
@@ -45,6 +47,7 @@ struct Display {
     bool attacking = false, pad = false;
     uint8_t partyMask = 0, partySize = 0;
     bool cleared = false;
+    QuickBar bar{};
 };
 
 struct Actor {

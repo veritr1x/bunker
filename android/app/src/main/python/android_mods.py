@@ -21,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from web import config
+from external_mods import effects as external_effects
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
@@ -90,13 +91,13 @@ PRESETS = {
 def comfort_on(settings):
     """Whether a Quests, Items & shops or Summons mod is on (as mods.Settings.Comfort)."""
     world = {key for group, mods in GROUPS if group in ("world", "challenges") for key, *_ in mods}
-    return any(settings[k] > 1 if KIND[k] == "multiplier" else bool(settings[k]) for k in KEYS if k not in world)
+    return bool(settings.get("externalGrants")) or any(settings[k] > 1 if KIND[k] == "multiplier" else bool(settings[k]) for k in KEYS if k not in world)
 
 
 def bonus_view(settings, paused=False):
     """The Challenges panel's bonus line: the bonus, and why it is what it is."""
-    on = HARD_ENEMIES.get(settings.get("hardEnemies"), 1) > 1 or settings.get("weaknessOnly") or settings.get("slowSkills")
-    full = challenge_bonus(settings) if not comfort_on(settings) else challenge_bonus({**OFF, **{k: settings[k] for k in CHALLENGE_KEYS}})
+    on = settings.get("externalBonus", 1) > 1 or HARD_ENEMIES.get(settings.get("hardEnemies"), 1) > 1 or settings.get("weaknessOnly") or settings.get("slowSkills")
+    full = challenge_bonus(settings) if not comfort_on(settings) else challenge_bonus({**OFF, **{k: settings[k] for k in CHALLENGE_KEYS}, "externalBonus": settings.get("externalBonus", 1)})
     if not on:
         reason = bunker_text.t("pods.mods.bonus_off")
     elif comfort_on(settings):
@@ -116,7 +117,7 @@ def challenge_bonus(settings, paused=False):
     bonus = HARD_ENEMIES.get(settings.get("hardEnemies"), 1)
     bonus *= 2 if settings.get("weaknessOnly") else 1
     bonus *= 2 if settings.get("slowSkills") else 1
-    return min(bonus, MAX_MULTIPLIER)
+    return min(bonus * settings.get("externalBonus", 1), MAX_MULTIPLIER)
 
 
 def mods_path():
@@ -278,7 +279,9 @@ def view(request: Request, message: str = "", error: str = ""):
     import android_patcher
     settings = read_settings()
     import android_story_characters as story
-    return templates.TemplateResponse(request, "mods.html", {**bonus_view(settings, android_patcher.new_day_today()),
+    policy, player = external_effects.current()
+    return templates.TemplateResponse(request, "mods.html", {**bonus_view(external_effects.effective(settings, policy), android_patcher.new_day_today()),
+        "external_policy": policy, "external_controls": external_effects.summary(policy, player),
         **story_view(settings),
         "active": "mods", "settings": settings, "groups": GROUPS,
         "free_camera_offered": free_camera_offered(request), "free_camera": read_switch(free_camera_path()),
@@ -299,7 +302,7 @@ def save_settings(settings):
     write_settings(settings)
     # Against what the game data has, not the last mods.json: a save that
     # failed part-way is applied again rather than taken as done.
-    want, applied = challenges.wanted(read_settings()), challenges.applied_challenges()
+    want, applied = challenges.wanted(external_effects.effective(read_settings())), challenges.applied_challenges()
     if all(want[k] == applied[k] for k in challenges.DATA_MODS):  # the language's texts are Language's business
         return False
     live = runtime.game_live()

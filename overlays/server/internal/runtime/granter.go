@@ -82,6 +82,14 @@ func modRewrite(items []masterdata.EntityMConsumableItem, goldItemId int32) func
 			return possessionType, possessionId, count
 		}
 		s := mods.Get()
+		if to, total, ok := s.ExternalGrant(possessionId, count); ok {
+			if to == "gems" {
+				return model.PossessionTypeFreeGem, 0, total
+			}
+			if goldItemId != 0 {
+				return model.PossessionTypeConsumableItem, goldItemId, total
+			}
+		}
 		if gold, ok := staminaItemGold[possessionId]; ok && s.StaminaItemsToGold && goldItemId != 0 {
 			return model.PossessionTypeConsumableItem, goldItemId, count * gold
 		}

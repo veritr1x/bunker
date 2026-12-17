@@ -91,3 +91,51 @@
 .control-mouse {margin-top:4px}
 .control-mouse kbd {height:7cqw;min-height:19px}
 .control-model .p-segments .p-tab[aria-pressed=true]:focus-visible {outline:2px solid var(--paper)}
+
+/* Action bindings share the live diagram and settings form. Keep the save
+   controls reachable while scrolling long lists in the in-game overlay. */
+.control-book:has(+.binding-foot){min-height:0}
+:root[data-design] .binding-row{
+ display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.16fr);
+ gap:var(--p-pad);padding:4px var(--p-pad);align-items:center;border-bottom:1px solid var(--soft);
+ min-height:46px;transition:color .14s,background-color .14s
+}
+:root[data-design] .binding-row[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+:root[data-design] .binding-row button{
+ min-width:0;min-height:36px;margin:0;padding:2px 0;display:flex;align-items:center;
+ color:inherit;background:none;border:0;box-shadow:none;letter-spacing:0;line-height:1.28;
+ font:600 var(--fs-ui)/1.32 var(--mono);justify-content:start;text-align:left;text-transform:none
+}
+.binding-row button>span,.binding-fixed{overflow-wrap:anywhere;min-width:0}
+.binding-fixed{font-size:var(--fs-small)}
+:root[data-design] .binding-row button.binding-value>span{
+ display:inline-grid;place-items:center;border:1px solid currentColor;min-width:29px;min-height:27px;
+ font-size:var(--fs-small);border-radius:3px;padding:2px 7px;transition:transform .15s
+}
+.binding-value[data-col="2"] span{box-shadow:0 1px currentColor}
+:root[data-design] .binding-row button.binding-round>span{border-radius:100%;padding-inline:1px;min-width:27px}
+.binding-value:hover span{transform:translateY(-1px)}
+.binding-row[aria-pressed=true] .binding-value:after{content:"✎";margin-left:7px;font-size:15px;opacity:.78}
+.binding-changed{position:relative}
+.binding-changed:before{content:"";height:6px;width:6px;background:currentColor;transform:rotate(45deg);position:absolute;right:5px;top:4px}
+:root[data-design] .binding-row button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.binding-foot{position:sticky;bottom:0;z-index:3;background:var(--paper);border-top:1px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.binding-status{flex:1;text-align:right;font-size:var(--fs-small);color:var(--muted)}
+.binding-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.binding-picker.keys{grid-template-columns:repeat(auto-fit,minmax(56px,1fr))}
+:root[data-design] .binding-picker .p-outline{padding:5px 2px;font-size:var(--fs-small);min-height:36px;overflow-wrap:anywhere;min-width:0}
+:root[data-design] .binding-picker button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.binding-prompt{padding:14px 10px;border:1px dashed var(--line);background:var(--tint);display:block;text-align:center}
+.binding-swap{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:12px;border-bottom:1px solid var(--soft);padding:8px 0}
+@media(max-width:860px),(max-height:600px){
+ :root[data-design] .binding-row{padding:2px 7px;gap:6px;min-height:39px}
+ :root[data-design] .binding-row button{font-size:13px;min-height:33px}
+ .binding-row[aria-pressed=true] .binding-value:after{display:none}
+ .binding-foot{gap:5px;padding-block:7px}
+ :root[data-design] .binding-foot button{padding:6px 9px;min-height:36px;font-size:12px}
+}
+@media(max-width:650px){
+ .binding-foot{display:grid;grid-template-columns:1fr 1fr}
+ .binding-status{grid-row:1;grid-column:1/-1;text-align:center}
+ .binding-status:empty{display:none}
+}

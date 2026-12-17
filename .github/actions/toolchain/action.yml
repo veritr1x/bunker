@@ -36,6 +36,16 @@ runs:
           scripts/requirements-notices.txt
           ios/python/requirements.txt
 
+    - name: Install the portable mod interpreter target
+      if: inputs.android == 'true' || inputs.ios-cache == 'true'
+      shell: bash
+      run: |
+        if [[ "${{ inputs.android }}" == "true" ]]; then
+          rustup target add aarch64-linux-android
+        else
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+        fi
+
     - if: inputs.java == 'true'
       uses: actions/setup-java@v6
       with:

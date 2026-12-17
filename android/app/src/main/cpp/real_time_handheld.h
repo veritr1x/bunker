@@ -107,6 +107,13 @@ struct Handheld {
         pan.release(u);
     }
     void contact(const TouchLayout &layout,int id,Point p,int state) {
+        if (state==0 && id>=0) {
+            unsigned hit=keys.state.bar.hit(p.x,p.y,int(layout.width*layout.scale+.5f),int(layout.height*layout.scale+.5f));
+            if (hit) {
+                if (!keys.pending.cancel) keys.pending.techniques|=hit;
+                return;
+            }
+        }
         contacts.contact(layout,id,p.x,p.y,state);
         if (state<0 || state>=3 || id<0) return;
         if (!state && stickId<0 && p.x<layout.width*layout.scale*.5f &&

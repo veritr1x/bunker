@@ -4,6 +4,7 @@
 #pragma once
 #include "real_time_unity.h"
 #include "real_time_battle.h"
+#include "mod_tactics.h"
 
 namespace bunker::battle {
 struct Orders {
@@ -225,7 +226,7 @@ struct Orders {
         auto p=u.call(party,nullptr,{r.get(fight.control)});
         if (!p) return 0;
         Id before=yes(targeting,p) ? Id(integer(target,p)) : 0;
-        Id wanted=r.enemy(before,cycle);
+        Id wanted=tactics().target(fight,r,before,cycle);
         if (wanted && wanted!=before && u.call(onTarget,nullptr,{p}))
             u.call(select,nullptr,{p,&wanted});
         return yes(targeting,p) ? Id(integer(target,p)) : 0;
@@ -393,18 +394,18 @@ struct Orders {
             if (!yes(request,b)) change(setRequest,b,true);
             u.call(next,self);
             sync(self,r);
-            if (hostile && timer->flows) fight.started(*caster,false);
+            if (hostile && timer->flows) tactics().started(fight,*caster,false);
             return;
         }
         if (!r.ally || !r.enemyAlive) return;
-        auto id=fight.choose(r,count,sourceId);
+        auto id=tactics().prefer(fight,r,fight.choose(r,count,sourceId));
         if (!id) return;
         // A special waiting for its caster must stay queued. Avoid an attack
         // from that caster, or a second reservation of the same skill.
         if (queued) return;
         if (basic(self,b,manager,r.get(id))) {
             sync(self,r);
-            fight.started(*r.find(id));
+            tactics().started(fight,*r.find(id));
         }
     }
 
@@ -444,17 +445,19 @@ struct Orders {
             return true;
         }
         live=true;
-        fight.advance(r,focus,elapsed);
+        tactics().advance(fight,r,focus,elapsed,wave,[&](Id id){ return percent(r.get(id)); });
         const int count=sync(self,r);
         bool interrupted=u.value<bool>(u.call(interrupt));
         auto queued=interrupted ? nullptr : u.call(immediate,manager);
         auto sourceId=Id(integer(owner,queued));
         auto *caster=r.find(sourceId);
         if (caster && caster->active && !caster->ally && !fight.clock(sourceId)->flows)
-            fight.announce(sourceId);
+            tactics().announce(fight,*caster);
         auto preview=fight.display(r,wave,count,sourceId);
         Input keys;
+        tactics().techniques.populate(preview,fight.tick);
         poll(&preview,&keys);
+        if (r.enemyAlive) tactics().techniques.apply(keys,fight.tick);
         if (!keys.cancel && keys.change && r.ally && r.enemyAlive) {
             if (auto to=r.neighbour(focus,keys.change)) {
                 swap(player,r.get(to));
@@ -463,12 +466,14 @@ struct Orders {
             }
         }
         auto *selected=r.find(fight.control);
+        tactics().suggest(fight,r,keys);
         if (selected && selected->active) fight.input(keys);
         auto d=fight.display(r,wave,count,sourceId);
         d.target=lock(r,!keys.cancel && keys.cycle);
         d.health=percent(r.get(fight.control));
         d.targetHealth=percent(r.get(d.target));
         d.cleared=!r.enemyAlive;
+        tactics().techniques.populate(d,fight.tick);
         d.pad=keys.pad;
         dash(d.dashLeft && !keys.cancel && !d.cleared ? r.get(d.player) : nullptr);
         present(&d);

@@ -1,7 +1,11 @@
 // Unity 2019.4, ARM64, game 3.7.1. Access IL2CPP metadata only after
 // startup, from the first full EventSystem.Update on the Unity thread.
 #include "real_time.h"
+#ifdef REINCOMP_MOBILE_STORIES
+#include "mobile-stories.h"
+#endif
 #include "real_time_handheld.h"
+#include "external-player.h"
 #include "controller_rules.h"
 #include <atomic>
 #include <ctime>
@@ -16,6 +20,14 @@ std::atomic<uint64_t> activeUntil{0};
 char settingsPath[1100]{};
 
 bool configured() {
+    bool local=false;
+#ifdef REINCOMP_MOBILE_STORIES
+    local=reincomp::stories::mobileStories().local.load() && !std::getenv("REINCOMP_PLAY_REMOTE");
+#endif
+    tactics().load(local?std::filesystem::path(settingsPath).parent_path():std::filesystem::path{});
+    if (tactics().scoped || tactics().techniques.enabled) return true;
+    int choice=external_player((local || std::getenv("REINCOMP_PLAY_REMOTE"))?settingsPath:nullptr).real_time;
+    if (choice>=0) return choice!=0;
     auto f=std::fopen(settingsPath,"r");
     if (!f) return false;
     char value[64]{};
@@ -123,6 +135,9 @@ void real_time_init(void *(*resolve)(const char *),void (*log)(const char *),con
 
 void real_time_frame() {
     if (!initialized.load(std::memory_order_acquire)) return;
+    #ifdef REINCOMP_MOBILE_STORIES
+    if (report) reincomp::stories::mobileStories().frame(api,report,now());
+    #endif
     if (!attempted) {
         attempted=true;
         installed=install();

@@ -9,7 +9,7 @@
 // - In the 3D Viewer it is the button that hides the interface
 //   (Dark.Game.TurnBattle.HeadUpDisplay.CharacterViewer.CharacterViewerHudVisibleControlButton._button).
 //   They sit next to Back and share its visibility, leaving Hide itself usable.
-// All three buttons fade after three seconds, including the selected one.
+// All buttons fade after three seconds, including the selected one.
 // CAM switches the free camera, as F6 and the controller's two sticks do. While
 // it's on, TURN and FIXED beside it attach the shot to the character. A tap on
 // the active follow mode detaches without losing the shot. Each copy is made as
@@ -94,6 +94,7 @@ static const struct { const char *name, *label, *selected; FreeCamMode mode; } c
     {"free_cam_button", "CAM", "[CAM]", FREE_CAM_FLY},
     {"free_cam_turn", "TURN", "[TURN]", FREE_CAM_RELATIVE},
     {"free_cam_fixed", "FIXED", "[FIXED]", FREE_CAM_FIXED},
+    {"free_cam_profile", "TRAIL", "[TRAIL]", FREE_CAM_PROFILE},
 };
 #define BUTTONS (sizeof choices / sizeof choices[0])
 static Button buttons[BUTTONS];
@@ -265,6 +266,11 @@ static int32_t state_of(void *animator) {
     return info ? FIELD(info, 16, int32_t) : 0;  // AnimatorStateInfo begins with m_Name
 }
 
+static int visible_in_mode(size_t slot, FreeCamMode mode) {
+    if (!slot) return 1;
+    return mode != FREE_CAM_OFF && (choices[slot].mode != FREE_CAM_PROFILE || external_follow_available());
+}
+
 static void add_button(size_t slot, void *original, void *parent) {
     Button *copy = &buttons[slot];
     uint8_t yes = 1, no = 0;
@@ -305,7 +311,7 @@ static void add_button(size_t slot, void *original, void *parent) {
         }
     }
     call(m_set_is_enable, own, (void *[]){&yes});
-    uint8_t visible = !slot || free_cam_mode() != FREE_CAM_OFF;
+    uint8_t visible = visible_in_mode(slot, free_cam_mode());
     call(m_set_active, made, (void *[]){&visible});
     copy->object = made;
     copy->alpha = -1;
@@ -353,7 +359,7 @@ static void add_buttons(Host *in, void *holder, void *button) {
 static void draw_button(size_t slot, float opacity) {
     Button *copy = &buttons[slot];
     FreeCamMode mode = free_cam_mode();
-    int visible = opacity > 0 && (!slot || mode != FREE_CAM_OFF);
+    int visible = opacity > 0 && visible_in_mode(slot, mode);
     if (visible != copy->shown) {
         uint8_t value = (uint8_t)visible;
         call(m_set_active, copy->object, (void *[]){&value});

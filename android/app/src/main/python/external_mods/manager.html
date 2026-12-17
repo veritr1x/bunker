@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}External Mods{% endblock %}
+{% block content %}
+{% if not visual %}<h1>External Mods</h1>{% endif %}
+<div class="em-manager" id="external-mods">
+  <div class="p-context em-toolbar">
+    <input id="find" type="search" placeholder="Search mods or authors" aria-label="Search mods or authors">
+    <div class="em-actions">
+      <button id="folder" class="v-action secondary" data-icon="folder" aria-label="Installation help"><span>Installation help</span></button>
+      <div class="em-import-actions">
+        <button id="refresh" class="p-outline secondary" data-icon="redo">Refresh</button>
+        <button id="import" class="p-outline secondary" data-icon="plus">Import ZIP</button>
+      </div>
+      {# Some mobile providers label ZIPs as generic binary data. The importer checks the archive itself. #}
+      <input type="file" id="zip"{% if not data.mobile %} accept=".zip,application/zip,application/x-zip-compressed"{% endif %} hidden>
+    </div>
+  </div>
+  <div class="p-columns em-work">
+    <section class="em-library p-sticky" aria-label="Mod library">
+      <div class="em-line"><h2 class="p-title">Load order</h2><small id="count"></small></div>
+      <div class="p-list" id="entries"></div>
+      <div class="em-actions em-order">
+        <button class="p-outline secondary" id="earlier" data-icon="up" aria-label="Load earlier" title="Load earlier"><span>Earlier</span></button>
+        <button class="p-outline secondary" id="later" data-icon="down" aria-label="Load later" title="Load later"><span>Later</span></button>
+        <button class="v-action secondary" id="disable">Disable all</button>
+      </div>
+    </section>
+    <section id="detail" aria-label="Selected mod"></section>
+  </div>
+  <div id="issues" role="alert"></div>
+  <div class="p-foot">
+    <small id="message" role="status"></small>
+    <button class="p-outline secondary" id="undo">Discard</button>
+    <button class="p-main" id="apply">Apply changes</button>
+  </div>
+</div>
+<template id="install-instructions">
+  {% if data.mobile %}
+  <p>Choose Import ZIP and select the mod from Files. Leave the ZIP compressed.</p>
+  <p>Pick a mod to set its options. Enable it and apply changes before returning to the game.</p>
+  <p>To uninstall, disable the mod, apply changes and choose Remove under Package details.</p>
+  {% else %}
+  <p>Import a ZIP with one mod.json, or put an unpacked mod in its own folder here and select Refresh.</p>
+  <code></code>
+  <p>New mods start disabled. Load requirements first. Later patches can change earlier ones.</p>
+  <p>To remove a mod, disable it, apply, then move its folder out of the library.</p>
+  {% endif %}
+  <p>Back up your save before changing game data. To update, import the new ZIP and review the version. You can restore the previous files under Package details. Apply changes when ready.</p>
+</template>
+<script id="library" type="application/json">{{ data | tojson }}</script>
+<script defer src="{{ static_prefix }}/static/external-mods.js"></script>
+{% endblock %}

@@ -7,6 +7,7 @@ iPad when the file changes), so a change applies on the way back to the game, wi
 from __future__ import annotations
 
 import json
+import input_bindings
 import os
 from pathlib import Path
 from urllib.parse import urlencode
@@ -142,16 +143,23 @@ def parse_settings(lines):
     return settings
 
 
-def write_settings(path=None, **choices):
+def write_settings(path=None, *, bindings=None, device="android", **choices):
     settings = dict(DEFAULTS)
     for key, value in choices.items():
         if key not in OPTIONS or value not in dict(OPTIONS[key]):
             raise ValueError(bunker_text.t("pods.controller.unknown_setting"))
         settings[key] = value
     path = path or conf_path()
-    pending = path.with_name(path.name + ".tmp")
-    pending.write_text("".join(f"{key}={settings[key]}\n" for key in OPTIONS))
-    os.replace(pending, path)
+    from tempfile import NamedTemporaryFile
+    text = "".join(f"{key}={settings[key]}\n" for key in OPTIONS) + input_bindings.serialize(path, bindings, device)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as pending:
+        try:
+            pending.write(text.encode("ascii"))
+            pending.close()
+            os.replace(pending.name, path)
+        finally:
+            pending.close()
+            Path(pending.name).unlink(missing_ok=True)
 
 
 def marked(key, names):
@@ -206,20 +214,26 @@ def page(pad, settings, touchpad=None, keys=False):
     return {"controls": controls, "keys": keys, "columns": columns, "guide": guide(pad, name, keys), "logos": LOGOS, "active": "controller", "pad": pad, "pads": list(PADS.items()), "rows": rows, "settings": settings, "options": options}
 
 
+def device(request):
+    where = platform(request.app.state)
+    return ("ios" if TOUCHPAD else "android") if where == "phone" else where
+
+
 @router.get("/controller")
 def view(request: Request, pad: str = "xbox", message: str = "", error: str = ""):
     from android_mods import read_switch, real_time_controls, real_time_path
     real_time = bool(real_time_controls(request)) and read_switch(real_time_path())
     return templates.TemplateResponse(request, "controller.html", {
-        **page(pad, read_settings(), *desktop(request)), "message": message, "error": error, "real_time": real_time})
+        **page(pad, read_settings(), *desktop(request)),
+        "bindings": input_bindings.editor(conf_path(), device(request)), "message": message, "error": error, "real_time": real_time})
 
 
 @router.post("/controller")
 def save(request: Request, pad: str = Form("xbox"), cursor_speed: str = Form("normal"), dead_zone: str = Form("normal"), direct_buttons: str = Form("on"),
-         walk_toggle: str = Form("on"), touchpad: str = Form("on"), ring_fade: str = Form("on")):
+         walk_toggle: str = Form("on"), touchpad: str = Form("on"), ring_fade: str = Form("on"), bindings: str | None = Form(None)):
     desktop(request)
     try:
-        write_settings(cursor_speed=cursor_speed, dead_zone=dead_zone, direct_buttons=direct_buttons, walk_toggle=walk_toggle,
+        write_settings(bindings=bindings, device=device(request), cursor_speed=cursor_speed, dead_zone=dead_zone, direct_buttons=direct_buttons, walk_toggle=walk_toggle,
                        touchpad=touchpad, ring_fade=ring_fade)
     except Exception as exc:
         return redirect(pad, error=str(exc))

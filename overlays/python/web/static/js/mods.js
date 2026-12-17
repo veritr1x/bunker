@@ -36,6 +36,8 @@
     const dirty=()=>settings.filter(n=>initial.get(n)!==value(n));
     const changedLines=(items=dirty())=>box("md-diff",...items.map(n=>metric(nameOf(n),lineValue(n,initial.get(n))+" → "+lineValue(n,value(n)))));
     const work=box("md-work",bar,form);
+    const external=$("#external-controls");
+    if (external) bar.after(external);
     const presetChoices=$$("input[type=radio]",preset);
     const apply=$("button[type=submit]",preset);
     const changed=button("p-outline md-diff-btn",w.changedMods,()=>dialog(w.changedMods,changedLines()));

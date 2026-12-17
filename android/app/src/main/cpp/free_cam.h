@@ -29,8 +29,13 @@ void free_cam_set(int on);
 void free_cam_request_toggle(void);
 #define FREE_CAM_HAS_FOLLOW 1
 /** Attach the current shot, change how it follows, or detach by choosing the active mode again.
- * Takes FREE_CAM_RELATIVE or FREE_CAM_FIXED, from any thread. Ignored when the camera is off. */
+ * Takes FREE_CAM_RELATIVE, FREE_CAM_FIXED or an enabled FREE_CAM_PROFILE, from any thread. */
 void free_cam_request_follow(FreeCamMode mode);
+int external_follow_available(void);
+int external_follow_active(void);
+int external_follow_pad(float lx, float ly, float rx, float ry);
+void external_follow_request(void);
+void external_follow_recenter(void);
 FreeCamMode free_cam_mode(void);
 /** 1 while the player flies the camera: the game's own movement and camera gestures are not for it then. */
 int free_cam_active(void);

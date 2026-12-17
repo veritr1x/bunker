@@ -421,7 +421,7 @@ final class FilesStore {
         try (OutputStream raw=c.getContentResolver().openOutputStream(target,"wt")) {
             if(raw==null) throw new IOException(Said.text("launcher.files.cannot_open_destination"));
             try (ZipOutputStream zip=new ZipOutputStream(raw)) {
-                for(String name:new String[]{"game.db","auth.db","auth.key"}) {
+                for(String name:new String[]{"game.db","auth.db","auth.key","external-checkpoints.json"}) {
                     File f=new File(data(c),name);
                     if(!f.isFile()) continue;
                     zip.putNextEntry(new ZipEntry(name));

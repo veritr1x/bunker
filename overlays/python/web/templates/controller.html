@@ -104,7 +104,7 @@
 {%- endmacro %}
 {% if visual and controls %}
 <script id="control-data" type="application/json">{{ {
-  "names": controls, "pad": pad, "desktop": keys,
+  "bindings": bindings or none, "names": controls, "pad": pad, "desktop": keys,
   "platform": platform or request.app.state.desktop_controller or "",
   "realTime": real_time or false,
   "labels": [t(pads[0][1]), t(pads[1][1])]

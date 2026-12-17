@@ -10,12 +10,8 @@ import android.view.View;
 import android.view.Window;
 
 /**
- * Keyboard controls in the game, for the Windows emulator and for Android
- * devices with a keyboard. Ctrl+B opens the Bunker, as ⌘B does on a Mac.
- * W A S D or the arrow keys move: they hold a finger on the game's movement
- * stick and push it that way. Shift walks instead of running. On Windows,
- * Bunker.exe reports which keys are really held (HostKeys), and those
- * replace the emulator's own key events for moving.
+ * Ctrl+B and synthetic emulator keystrokes. Physical keyboards and
+ * HostKeys events go through the configurable bindings in PadInput.
  */
 final class Keyboard {
     // Where the finger goes down, as a share of the window's width and height,
@@ -120,24 +116,6 @@ final class Keyboard {
             key.lift(event.getEventTime());
         }
         return true;
-    }
-
-    /** A key that Bunker.exe reports pressed or released on the computer. */
-    void host(String name, boolean pressed) {
-        Key key;
-        switch (name) {
-            case "w": case "up": key = up; break;
-            case "s": case "down": key = down; break;
-            case "a": case "left": key = left; break;
-            case "d": case "right": key = right; break;
-            case "shift": key = walk; break;
-            default: return;
-        }
-        root().removeCallbacks(key);
-        key.streaming = key.waiting = false;
-        if (key.held == pressed) return;
-        key.held = pressed;
-        move();
     }
 
     /** Lifts the finger, for when the game loses focus with a key held. */
