@@ -20,8 +20,13 @@
 //   still take taps.
 // - Allowed only while free_cam.conf beside the saves says enabled=on (Pod Programs > Mods); the file is read
 //   again when the player asks for the camera and about once a second while it is on.
+// - AUTOMATA puts NieR:Automata's third-person camera on the character (free_cam_automata.h): the right stick
+//   turns it, it swings behind a run on its own, R3 recenters it, and it keeps out of walls with the engine's own
+//   sphere casts. Unlike TURN, the scene camera keeps this pose, so the game reads the stick relative to it and the
+//   character runs where the camera looks, as in Automata.
 // If anything is missing the game runs as it was; an exception from the engine switches the free camera off.
 #include "free_cam.h"
+#include "free_cam_automata.h"
 #ifdef BUNKER_REAL_TIME
 #include "real_time.h"
 #endif
@@ -33,6 +38,7 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -114,6 +120,18 @@ static volatile char pending_lock;
 static volatile int toggles;  // presses of the switch not yet acted on
 static FreeCamMode requested;
 
+// AUTOMATA (free_cam_automata.h). Its input comes from any thread, under pending_lock.
+static struct {
+    Method *sphere_cast;  // Physics.SphereCast(Vector3, float, Vector3, out RaycastHit, float, int, QueryTriggerInteraction)
+    int looked;           // 0 not yet, 1 found, -1 missing: the camera then follows with no collision
+    AcParams params;
+    AcState state;
+    float left[2], right[2];  // held sticks
+    float look[2];            // degrees not yet used
+    int recenter;             // presses not yet used
+    int want;                 // free_cam_request_automata: 1 on, -1 off, 0 nothing asked
+} automata;
+
 static void lock_pending(void) { while (__atomic_test_and_set(&pending_lock, __ATOMIC_ACQUIRE)) {} }
 static void unlock_pending(void) { __atomic_clear(&pending_lock, __ATOMIC_RELEASE); }
 
@@ -137,6 +155,10 @@ static void change_mode(FreeCamMode next) {
     free_cam_touch_reset(&fingers);
     lock_pending();
     memset(&pending, 0, sizeof pending);
+    memset(automata.left, 0, sizeof automata.left);
+    memset(automata.right, 0, sizeof automata.right);
+    memset(automata.look, 0, sizeof automata.look);
+    automata.recenter = 0;
     unlock_pending();
     __atomic_store_n(&requested, FREE_CAM_OFF, __ATOMIC_RELEASE);
     __atomic_store_n(&mode, next, __ATOMIC_RELEASE);
@@ -407,6 +429,80 @@ void free_cam_begin_frame(void) {
     if (!refused) call(game.set_position, transform, (void *[]){follow.scene_position});
 }
 
+// --- AUTOMATA ------------------------------------------------------------------
+
+// Layers the camera's casts pass through: Ignore Raycast (2), and in NieR Re[in]carnation the walking
+// character's own capsule (9, character_capsule) and Mama's sphere (10, mom_collision), which would pull the
+// camera in to the character or snap it as Mama bobs across the line.
+#define AUTOMATA_MASK (~((1 << 2) | (1 << 9) | (1 << 10)))
+
+static void look_up_automata(void) {
+    automata.sphere_cast = own_method(find_class("UnityEngine", "Physics"), "SphereCast", 7);
+    automata.looked = automata.sphere_cast ? 1 : -1;
+    if (!automata.sphere_cast) say("Free camera: no Physics.SphereCast; AUTOMATA follows with no collision");
+}
+
+/** free_cam_automata.h's cast: a thin sphere along dir; the distance to the first surface within length and its
+ * normal, or -1. */
+static float sphere_cast(void *unused, int kind, const float from[3], const float dir[3], float length, float normal[3]) {
+    (void)unused; (void)kind;
+    if (refused) return -1;
+    // RaycastHit: m_Point (0), m_Normal (12), m_FaceID (24), m_Distance (28), m_UV (32), m_Collider (40).
+    uint8_t hit[64] = {0};
+    float radius = 0.02f;
+    int mask = AUTOMATA_MASK, triggers = 1;  // QueryTriggerInteraction.Ignore
+    void *args[] = {(void *)from, &radius, (void *)dir, hit, &length, &mask, &triggers};
+    void *found = call(automata.sphere_cast, NULL, args);
+    if (!found || !*(uint8_t *)unboxed(found)) return -1;
+    float distance;
+    memcpy(normal, hit + 12, 3 * sizeof(float));
+    memcpy(&distance, hit + 28, sizeof distance);
+    return distance;
+}
+
+/** Starts from where the camera is now, looking at the character's pivot. */
+static void automata_begin(const FreeCamAnchor *her) {
+    ac_defaults(&automata.params);
+    const float look[3] = {her->position[0], her->position[1] + automata.params.pivot, her->position[2]};
+    ac_begin(&automata.params, &automata.state, look, pose.position);
+    if (!automata.looked) look_up_automata();
+}
+
+/** One frame: the input, Automata's step, the walls, and the result into the pose. */
+static void automata_frame(const FreeCamAnchor *her) {
+    void *delta = call(game.delta, NULL, NULL);
+    if (refused) return;
+    float seconds = delta ? *(float *)unboxed(delta) : 0;
+    if (!(seconds > 0)) seconds = 0;
+    if (seconds > 0.1f) seconds = 0.1f;
+    lock_pending();
+    float left[2] = {automata.left[0], automata.left[1]}, right[2] = {automata.right[0], automata.right[1]};
+    float look[2] = {automata.look[0], automata.look[1]};
+    int presses = automata.recenter;
+    automata.look[0] = automata.look[1] = 0;
+    automata.recenter = 0;
+    unlock_pending();
+    const AcParams *p = &automata.params;
+    AcState *st = &automata.state;
+    for (; presses > 0; presses--) ac_reset(p, st, her->yaw);
+    ac_stick(p, st, right[0], right[1]);
+    if (look[0] || look[1]) ac_input(p, st, look[0], look[1]);
+    float magnitude = sqrtf(left[0] * left[0] + left[1] * left[1]);
+    if (magnitude > 1) { left[0] /= magnitude; left[1] /= magnitude; }
+    float at[3], camera[3];
+    ac_desired(p, st, seconds, her->position, her->yaw, left[0], left[1], at, camera);
+    AcCast cast = automata.looked > 0 ? sphere_cast : NULL;
+    if (cast) ac_collide(p, her->position, at, camera, cast, NULL);
+    if (refused) return;
+    ac_follow(p, st, seconds, at, camera);
+    if (cast) ac_guard(p, st, cast, NULL);
+    if (refused) return;
+    memcpy(pose.position, st->cam, sizeof pose.position);
+    pose.yaw = remainderf(st->yaw, 360);
+    pose.pitch = -st->pitch;  // free_cam_automata.h counts upward
+    pose.fov = p->fov;
+}
+
 static void follow_character(void *camera, FreeCamMode want) {
     FreeCamMode current = free_cam_mode();
     FreeCamAnchor now;
@@ -422,13 +518,17 @@ static void follow_character(void *camera, FreeCamMode want) {
             say("Free camera: character or scene left, returning to game camera");
             return;
         }
+        if (current == FREE_CAM_AUTOMATA && want == FREE_CAM_OFF) {
+            automata_frame(&now);
+            return;
+        }
         FreeCamAnchor frame = now;
         if (current == FREE_CAM_RELATIVE) {
             void *delta = call(game.delta, NULL, NULL);
             if (refused) return;
             frame.yaw = free_cam_turn_step(&follow.turn, now.yaw, delta ? *(float *)unboxed(delta) : 0);
         }
-        free_cam_follow_pose(&pose, &follow.attachment, &frame, current);
+        if (current != FREE_CAM_AUTOMATA) free_cam_follow_pose(&pose, &follow.attachment, &frame, current);
         if (want == FREE_CAM_OFF) return;  // no change requested
         if (want == current) {
             change_mode(FREE_CAM_FLY);
@@ -440,7 +540,10 @@ static void follow_character(void *camera, FreeCamMode want) {
     follow.attachment = (FreeCamAttachment){pose, now};
     follow.turn = (FreeCamTurn){now.yaw, 0};
     change_mode(want);
-    say(want == FREE_CAM_RELATIVE ? "Free camera: following with turns" : "Free camera: following at a fixed angle");
+    if (want == FREE_CAM_AUTOMATA) {
+        automata_begin(&now);
+        say("Free camera: following as in NieR:Automata");
+    } else say(want == FREE_CAM_RELATIVE ? "Free camera: following with turns" : "Free camera: following at a fixed angle");
 }
 
 /** After the brain's own LateUpdate: its output camera, when it is the scene's, is given the free pose. */
@@ -448,6 +551,12 @@ static void tick(void *brain) {
     if (!ready) return;
     if (++frames > 60) read_settings();  // about once a second: Pod Programs > Mods may have changed it
     for (int asked = __atomic_exchange_n(&toggles, 0, __ATOMIC_ACQ_REL); asked > 0; asked--) free_cam_toggle();
+    int automata_asked = __atomic_exchange_n(&automata.want, 0, __ATOMIC_ACQ_REL);
+    if (automata_asked < 0 && free_cam_mode() == FREE_CAM_AUTOMATA) free_cam_set(0);
+    else if (automata_asked > 0 && free_cam_mode() != FREE_CAM_AUTOMATA) {
+        if (free_cam_mode() == FREE_CAM_OFF) free_cam_set(1);
+        if (free_cam_mode() != FREE_CAM_OFF) __atomic_store_n(&requested, FREE_CAM_AUTOMATA, __ATOMIC_RELEASE);
+    }
     free_cam_ui_frame(settings.enabled);
     if (free_cam_mode() == FREE_CAM_OFF) return;
     void *camera = call(game.output_camera, brain, NULL);
@@ -540,7 +649,7 @@ void free_cam_set(int want) {
 
 void free_cam_toggle(void) {
     FreeCamMode current = free_cam_mode();
-    if (current == FREE_CAM_RELATIVE || current == FREE_CAM_FIXED) {
+    if (current == FREE_CAM_RELATIVE || current == FREE_CAM_FIXED || current == FREE_CAM_AUTOMATA) {
         change_mode(FREE_CAM_FLY);
         say("Free camera: detached");
     } else free_cam_set(current == FREE_CAM_OFF);
@@ -549,8 +658,25 @@ void free_cam_toggle(void) {
 void free_cam_request_toggle(void) { __atomic_add_fetch(&toggles, 1, __ATOMIC_ACQ_REL); }
 
 void free_cam_request_follow(FreeCamMode want) {
-    if ((want == FREE_CAM_RELATIVE || want == FREE_CAM_FIXED) && free_cam_mode() != FREE_CAM_OFF)
+    if ((want == FREE_CAM_RELATIVE || want == FREE_CAM_FIXED || want == FREE_CAM_AUTOMATA) && free_cam_mode() != FREE_CAM_OFF)
         __atomic_store_n(&requested, want, __ATOMIC_RELEASE);
+}
+
+void free_cam_request_automata(int on) { __atomic_store_n(&automata.want, on ? 1 : -1, __ATOMIC_RELEASE); }
+
+void free_cam_automata_pad(const float left[2], const float right[2], int recenter) {
+    lock_pending();
+    memcpy(automata.left, left, sizeof automata.left);
+    memcpy(automata.right, right, sizeof automata.right);
+    if (recenter) automata.recenter++;
+    unlock_pending();
+}
+
+void free_cam_automata_look(float right, float up) {
+    lock_pending();
+    automata.look[0] += right;
+    automata.look[1] += up;
+    unlock_pending();
 }
 
 void free_cam_touch(int fly) { by_touch = fly; }

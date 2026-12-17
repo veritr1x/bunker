@@ -9,9 +9,9 @@
 // - In the 3D Viewer it is the button that hides the interface
 //   (Dark.Game.TurnBattle.HeadUpDisplay.CharacterViewer.CharacterViewerHudVisibleControlButton._button).
 //   They sit next to Back and share its visibility, leaving Hide itself usable.
-// All three buttons fade after three seconds, including the selected one.
+// All the buttons fade after three seconds, including the selected one.
 // CAM switches the free camera, as F6 and the controller's two sticks do. While
-// it's on, TURN and FIXED beside it attach the shot to the character. A tap on
+// it's on, TURN, FIXED and AUTOMATA beside it attach the shot to the character. A tap on
 // the active follow mode detaches without losing the shot. Each copy is made as
 // bunker_button.c makes its own (Instantiate(Object) + SetParent). It is there only while Pod Programs > Mods
 // allows the free camera. If anything is missing there is no button; the shortcuts still work.
@@ -94,6 +94,7 @@ static const struct { const char *name, *label, *selected; FreeCamMode mode; } c
     {"free_cam_button", "CAM", "[CAM]", FREE_CAM_FLY},
     {"free_cam_turn", "TURN", "[TURN]", FREE_CAM_RELATIVE},
     {"free_cam_fixed", "FIXED", "[FIXED]", FREE_CAM_FIXED},
+    {"free_cam_automata", "NIER:A", "[NIER:A]", FREE_CAM_AUTOMATA},
 };
 #define BUTTONS (sizeof choices / sizeof choices[0])
 static Button buttons[BUTTONS];

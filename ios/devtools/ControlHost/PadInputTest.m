@@ -12,6 +12,9 @@ static int freeCamToggles;
 void free_cam_request_toggle(void) { freeCamToggles++; }
 int free_cam_active(void) { return 0; }
 void free_cam_pad(const float left[2], const float right[2], float sink, float rise, int fast, float seconds) {}
+void free_cam_request_follow(FreeCamMode mode) {}
+FreeCamMode free_cam_mode(void) { return FREE_CAM_OFF; }
+void free_cam_automata_pad(const float left[2], const float right[2], int recenter) {}
 static int presses[PAD_BTN_COUNT], walkCalls, walkHeld;
 static PadState gameState;
 void bunker_pad_request(int button) {

@@ -31,7 +31,8 @@ typedef struct {
 } FreeCamPose;
 
 typedef enum {
-    FREE_CAM_OFF, FREE_CAM_FLY, FREE_CAM_RELATIVE, FREE_CAM_FIXED
+    FREE_CAM_OFF, FREE_CAM_FLY, FREE_CAM_RELATIVE, FREE_CAM_FIXED,
+    FREE_CAM_AUTOMATA  // NieR:Automata's third-person camera on the character (free_cam_automata.h)
 } FreeCamMode;
 
 /** Zero on entry to a scene. The camera buttons fade after a tap or mode change. */
