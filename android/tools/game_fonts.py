@@ -559,6 +559,42 @@ def _load_subsets(font_specs: tuple[GameFont, ...], *,
     return loaded
 
 
+def _font_temp(path: Path, suffix: str) -> Path:
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=suffix)
+    os.close(fd)
+    return Path(name)
+
+
+def _install_fonts(staged: list[tuple[Path, Path]]) -> None:
+    """Restore earlier files if a later replacement fails, e.g. a locked Unity file."""
+    backups: list[tuple[Path, Path]] = []
+    installed = 0
+    retained = set()
+    try:
+        # The last replace is atomic on its own. In particular, don't copy
+        # the entire iOS resources.assets for a single-file patch.
+        for _, path in staged[:-1]:
+            backup = _font_temp(path, ".fonts.bak")
+            backups.append((backup, path))
+            shutil.copy2(path, backup)
+        for temporary, path in staged:
+            os.replace(temporary, path)
+            installed += 1
+    except BaseException as error:
+        for backup, path in reversed(backups[:installed]):
+            try:
+                os.replace(backup, path)
+            except OSError as rollback_error:
+                # Keep trying the other files and leave the original recoverable.
+                retained.add(backup)
+                error.add_note(f"Could not restore {path} from {backup}: {rollback_error}")
+        raise
+    finally:
+        for backup, _ in backups:
+            if backup not in retained:
+                backup.unlink(missing_ok=True)
+
+
 def patch_game_fonts(paths: list[Path], log=print, *, keep_cjk_punct: bool = False,
                      cjk_unified: bool = False, story_serif: bool = True,
                      cjk_dir: Path | None = None) -> None:
@@ -601,13 +637,10 @@ def patch_game_fonts(paths: list[Path], log=print, *, keep_cjk_punct: bool = Fal
     staged: list[tuple[Path, Path]] = []
     try:
         for path, changed in updates:
-            fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".fonts")
-            os.close(fd)
-            temporary = Path(tmp_name)
+            temporary = _font_temp(path, ".fonts")
             staged.append((temporary, path))
             replace_fonts(path, temporary, changed)
-        for temporary, path in staged:
-            os.replace(temporary, path)
+        _install_fonts(staged)
     finally:
         for temporary, _ in staged:
             temporary.unlink(missing_ok=True)

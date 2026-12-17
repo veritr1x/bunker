@@ -615,6 +615,50 @@ class UnityFiles(unittest.TestCase):
         self.assertEqual([p.read_bytes() for p in files], before)
         self.assertEqual(sorted(p.name for p in files[0].parent.iterdir()), sorted(p.name for p in files))
 
+    def test_patch_game_fonts_rolls_back_when_a_later_file_is_locked(self):
+        files = self._three_unity_files("locked")
+        before = [p.read_bytes() for p in files]
+        replace = os.replace
+        logs = []
+
+        def lock_last(src, dst):
+            if dst == files[-1]:
+                for i in (0, 1):
+                    self.assertNotEqual(files[i].read_bytes(), before[i])
+                raise PermissionError("locked Unity file")
+            replace(src, dst)
+
+        with mock.patch.object(game_fonts.os, "replace", side_effect=lock_last):
+            with self.assertRaisesRegex(PermissionError, "locked Unity file"):
+                game_fonts.patch_game_fonts(files, log=logs.append)
+        self.assertEqual(logs, [])
+        self.assertEqual([p.read_bytes() for p in files], before)
+        self.assertCountEqual(files[0].parent.iterdir(), files)
+
+    def test_failed_restore_keeps_backup_and_restores_remaining_files(self):
+        files = self._three_unity_files("restore_failure")
+        before = [p.read_bytes() for p in files]
+        staged = []
+        for path in files:
+            temp = path.with_suffix(".fonts")
+            temp.write_bytes(b"replacement")
+            staged.append((temp, path))
+        replace = os.replace
+
+        def fail_install_and_restore(src, dst):
+            if dst == files[2] or (dst == files[1] and src.suffix == ".bak"):
+                raise PermissionError("file busy")
+            replace(src, dst)
+
+        with mock.patch.object(game_fonts.os, "replace", side_effect=fail_install_and_restore):
+            with self.assertRaises(PermissionError) as caught:
+                game_fonts._install_fonts(staged)
+        self.assertEqual(files[0].read_bytes(), before[0])
+        self.assertEqual(files[2].read_bytes(), before[2])
+        backup, = files[1].parent.glob("*.fonts.bak")
+        self.assertEqual(backup.read_bytes(), before[1])
+        self.assertIn(str(backup), caught.exception.__notes__[0])
+
 
 def game_font_files() -> dict[str, bytes]:
     """The three Android font files, each a Unity file with one small CFF font of the right name."""
