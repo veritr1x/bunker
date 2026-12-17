@@ -4,6 +4,19 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.1.2 (2026-12-17)
+
+### Shared servers
+
+- A host can opt in to separate player accounts on a trusted network. Each player can pair devices and play alongside other accounts. Local play and single-save hosting remain the defaults.
+- Use **My player** to share settings across devices. Use **This device** to override one setting on a particular installation. Choose **Inherit** to follow the shared setting again.
+- A player can switch an active game to another paired device. The original session ends when the new game signs in.
+
+### Portable mods
+
+- Hosts can offer portable mod packs to paired devices. Each device approves its download and runs the pack locally.
+- Portable WebAssembly programs can control the camera and field actions on supported players. Use matching versions of the player and pack manager.
+
 ## 2.1.1 (2026-12-17)
 
 ### Content and Calendar
