@@ -54,6 +54,7 @@ xcuserdata/
 ios/devtools/LunarDevice.xcodeproj/
 /android/app/src/main/python/bunker_tools/
 /android/app/src/main/python/bunker_en.json
+/android/app/src/main/python/japanese_campaigns.json
 
 # Design notes and plans stay out of the repo
 /docs/superpowers/

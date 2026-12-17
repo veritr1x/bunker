@@ -262,6 +262,8 @@ def _preparing():
 def prepare_data():
     with _preparing():
         _prepare_data()
+        import android_patcher
+        android_patcher.register_builder()
 
 
 def _prepare_data():

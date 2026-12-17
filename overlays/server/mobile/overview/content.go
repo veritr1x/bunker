@@ -69,10 +69,15 @@ func contentSets(tools string) ([]map[int]int, bool) {
 // android_content.home_summons and extra_summons. Do not count an event
 // banner twice or treat every home banner as a selectable summon.
 func (c *catalog) supplement(data string, home map[int]int) map[int]string {
+	return c.supplementSelection(data, home, choice{})
+}
+
+func (c *catalog) supplementSelection(data string, home map[int]int, selection choice) map[int]string {
 	const extraKey = 100000000
 	var listed struct {
-		Homes   []int
-		Summons []struct {
+		Japanese []struct{ ID, Home int }
+		Homes    []int
+		Summons  []struct {
 			ID, Follows int
 			Asset       string
 		}
@@ -85,8 +90,35 @@ func (c *catalog) supplement(data string, home map[int]int) map[int]string {
 	if json.NewDecoder(io.LimitReader(f, 8<<20)).Decode(&listed) != nil || listed.Summons == nil {
 		return nil
 	}
+	// Global's JP-only campaigns are opt-in. Keep their picker keys when
+	// explicitly chosen, including offers that have no home banner.
+	optional := map[int]bool{}
+	optionalHome := map[int]bool{}
+	// The editions reuse home IDs. Match the same Global marker as the picker
+	// before treating a cached Japanese offer as optional.
+	global := false
+	for _, b := range c.banners {
+		if b.MomBannerId == 32 && b.DestinationDomainType == 1 && b.DestinationDomainId == 34 && b.BannerAssetName == "limited_34" {
+			global = true
+			break
+		}
+	}
+	if global {
+		for _, offer := range listed.Japanese {
+			if offer.Home != 0 {
+				optionalHome[offer.Home] = true
+			}
+			if selection.Mode != "choose" {
+				optional[offer.ID] = true
+				delete(home, offer.Home)
+			}
+		}
+	}
 	available, offered, base, arts := map[int]bool{}, map[int]bool{}, map[int]bool{}, map[string]bool{}
 	for _, id := range listed.Homes {
+		if optional[id] {
+			continue
+		}
 		available[id] = true
 		offered[id] = true
 	}
@@ -112,7 +144,7 @@ func (c *catalog) supplement(data string, home map[int]int) map[int]string {
 	var candidates []int
 	for i, b := range c.banners {
 		if b.DestinationDomainType == 1 && offered[int(b.DestinationDomainId)] &&
-			b.MomBannerId > 0 && b.MomBannerId < extraKey && b.BannerAssetName != "" && b.StartDatetime < 4000000000000 {
+			b.MomBannerId > 0 && b.MomBannerId < extraKey && b.BannerAssetName != "" && (b.StartDatetime < 4000000000000 || optionalHome[int(b.MomBannerId)]) {
 			candidates = append(candidates, i)
 		}
 	}
@@ -133,7 +165,7 @@ func (c *catalog) supplement(data string, home map[int]int) map[int]string {
 	}
 	extra := map[int]string{}
 	for _, s := range listed.Summons {
-		if s.ID < 1 || s.ID >= extraKey || base[s.ID] || arts[s.Asset] || s.Follows != 0 && !base[s.Follows] {
+		if optional[s.ID] || s.ID < 1 || s.ID >= extraKey || base[s.ID] || arts[s.Asset] || s.Follows != 0 && !base[s.Follows] {
 			continue
 		}
 		key := extraKey + s.ID
@@ -170,12 +202,13 @@ func (c *catalog) contentCount(data, tools string, p patch) (count, map[int]bool
 	if !ok {
 		return count{}, nil, ""
 	}
-	extra := c.supplement(data, groups[0])
+	selections := p.selection()
+	extra := c.supplementSelection(data, groups[0], selections[0])
 	var result count
 	homes := map[int]bool{}
 	first := ""
 	var firstID int
-	for i, selected := range p.selection() {
+	for i, selected := range selections {
 		chosen := map[int]bool{}
 		for _, id := range selected.IDs {
 			chosen[id] = true

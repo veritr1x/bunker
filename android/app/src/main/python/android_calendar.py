@@ -97,6 +97,8 @@ def read_state():
     move_next(state)
     if state.get("dataVersion") != DATA_VERSION:
         activate_loop(state)
+        if next_file().exists():
+            prepare_next(state)
         state["dataVersion"] = DATA_VERSION
         write_state(state)
     refresh_view(state)
@@ -819,6 +821,13 @@ def exchange_dates(chapters, links, shops, cell_groups, cell_terms, items, item_
             start, end = item_terms[term]
             if first < start or last > end:
                 medal_dates[term] = (min(start, first), max(end, last))
+    # A monthly exchange follows its medal even when the original shop
+    # opened later. Use the effective term before shifting both into the loop.
+    for medal, shop in enumerate(patcher.monthly_mama_shops(shops), 7001):
+        term = items.get(medal)
+        dates = medal_dates.get(term, item_terms.get(term))
+        if shop in shops and dates and dates != shops[shop][1:]:
+            shop_dates[shop] = dates
     return {"m_shop": shop_dates, "m_shop_item_cell_term": term_dates, "m_consumable_item_term": medal_dates}
 
 
@@ -1143,7 +1152,7 @@ def view_file():
 # 6 has daily missions from launch (daily set 21-26's first run); 7 shows each run's own banner;
 # 8 opens rebuilt notices from home banners whose notice was lost; 9 gives each earlier event run
 # its own copies of its quests; 10 has daily quests from launch (chapters 1-6 and 8 and their schedules).
-VIEW_VERSION = "10"
+VIEW_VERSION = "11"  # Monthly Mama Medal shops follow medal terms.
 # Bumped when a loop's game data changes, so the loop in use is rebuilt
 # (read_state): 1 opens story chapters on their dates; 2 keeps every table in key order (auto-repeat);
 # 4 replays each event run with its own exchange, medal and quests (event_runs.json);
@@ -1152,7 +1161,7 @@ VIEW_VERSION = "10"
 # banners whose notice was lost; 8 gives each earlier event run its own copies of its quests
 # (run_quest_copies), whose list of drops is that run's; 9 has daily quests from launch (chapters
 # 1-6 and 8 and their weekday schedules were dated from 2020 until 13 October 2021, calendar_history.json).
-DATA_VERSION = 9
+DATA_VERSION = 10  # Monthly Mama Medal shops follow medal terms.
 
 
 def view_version_file():

@@ -23,44 +23,69 @@ class Challenges(unittest.TestCase):
     def rows(self, table, changed=None):
         return ch.records(self.toc, self.blob, changed or {}, table)
 
-    def test_hard_enemies_doubles_enemy_stats(self):
-        changed = {}
-        n = ch.hard_enemies(self.toc, self.blob, changed, 2)
-        self.assertGreaterEqual(n, 9400)
-        before, after = self.rows("m_battle_npc_costume"), self.rows("m_battle_npc_costume", changed)
-        big_hunt = ch.big_hunt_costumes(self.toc, self.blob, {})
-        self.assertTrue(big_hunt)
-        linear = ch.linear_enemy_costumes(self.toc, self.blob, {})
-        doubled = 0
-        for b, a in zip(before, after):
-            if b["CostumeId"] < 1_000_000 or (b["BattleNpcId"], b["BattleNpcCostumeUuid"]) in big_hunt:
-                self.assertEqual(a["Level"], b["Level"], b)  # allies, mirror decks and subjugation bosses stay
-            elif b["CostumeId"] in linear:
-                self.assertEqual(a["Level"], b["Level"] * 2, b)
-                doubled += 1
-        self.assertGreaterEqual(doubled, 9000)
+    # Both 3.7.1 masters use these NPC costume instances for Subjugation.
+    BOSSES = {(1, str(i)) for i in range(6915, 6940)}
 
-    def test_hard_enemies_rounding_and_cubic(self):
+    def check_hard_enemies(self, factor, include_subjugation=False):
+        fixed = ch.unscaled_enemy_costumes(self.toc, self.blob, {}, include_subjugation=True)
+        self.assertEqual(len(fixed), 85)
+        self.assertTrue(fixed.isdisjoint(self.BOSSES))
+        self.assertEqual(ch.unscaled_enemy_costumes(self.toc, self.blob, {}), fixed | self.BOSSES)
         changed = {}
-        ch.hard_enemies(self.toc, self.blob, changed, 1.5)
+        options = {"include_subjugation": True} if include_subjugation else {}
+        n = ch.hard_enemies(self.toc, self.blob, changed, factor, **options)
+        self.assertEqual(n, 9385 + (len(self.BOSSES) if include_subjugation else 0))
         before, after = self.rows("m_battle_npc_costume"), self.rows("m_battle_npc_costume", changed)
         linear = ch.linear_enemy_costumes(self.toc, self.blob, {})
-        big_hunt = ch.big_hunt_costumes(self.toc, self.blob, {})
         stats = ch.stat_sum(self.toc, self.blob, {})
-        odd = cubic = 0
-        for b, a in zip(before, after):
-            if b["CostumeId"] < 1_000_000 or (b["BattleNpcId"], b["BattleNpcCostumeUuid"]) in big_hunt:
+        scaled = odd = cubic = 0
+        for b, a in zip(before, after, strict=True):
+            key = b["BattleNpcId"], b["BattleNpcCostumeUuid"]
+            if (b["CostumeId"] < 1_000_000 or b["Level"] <= 0 or key in fixed
+                    or (key in self.BOSSES and not include_subjugation)):
+                self.assertEqual(a, b)
                 continue
-            if b["CostumeId"] in linear and b["Level"] % 2:
-                self.assertEqual(a["Level"], int(b["Level"] * 1.5 + 0.5))
-                odd += 1
-            elif b["CostumeId"] not in linear:
-                want = 1.5 * stats(b["CostumeId"], b["Level"])
+            self.assertEqual(a, {**b, "Level": a["Level"]})
+            self.assertGreater(a["Level"], b["Level"], b)
+            self.assertLess(a["Level"], 2**31)
+            scaled += 1
+            if b["CostumeId"] in linear:
+                expected = (3 * b["Level"] + 1) // 2 if factor == 1.5 else factor * b["Level"]
+                self.assertEqual(a["Level"], expected, b)
+                odd += b["Level"] % 2
+            else:
+                want = factor * stats(b["CostumeId"], b["Level"])
                 self.assertLess(abs(stats(a["CostumeId"], a["Level"]) - want), want * 0.02, b)
                 cubic += 1
-            self.assertLess(a["Level"], 2**31)
+        self.assertEqual(scaled, n)
         self.assertGreater(odd, 0)
-        self.assertGreater(cubic, 0)
+        self.assertEqual(cubic, 11)
+
+    def test_hard_enemies_doubles_enemy_stats(self):
+        self.check_hard_enemies(2)
+
+    def test_hard_enemies_rounding_and_cubic(self):
+        self.check_hard_enemies(1.5)
+
+    def test_hard_enemies_subjugation_opt_in(self):
+        for factor in (1.5, 2):
+            with self.subTest(factor=factor):
+                self.check_hard_enemies(factor, include_subjugation=True)
+
+    def test_subjugation_setting_reaches_game_data(self):
+        settings = {"hardEnemiesSubjugation": True}
+        with tempfile.TemporaryDirectory() as work:
+            out = Path(work) / "out.bin.e"
+            self.assertFalse(ch.transform(ORIGINAL, out, settings, words={}))
+            self.assertFalse(ch.wanted(settings, words={})["hardEnemiesSubjugation"])
+            settings["hardEnemies"] = 2
+            self.assertTrue(ch.wanted(settings, words={})["hardEnemiesSubjugation"])
+            self.assertTrue(ch.transform(ORIGINAL, out, settings, words={}))
+            toc, blob = cal.read_master(out)
+        changed = {}
+        ch.hard_enemies(self.toc, self.blob, changed, 2, include_subjugation=True)
+        self.assertEqual(ch.records(toc, blob, {}, "m_battle_npc_costume"),
+                         self.rows("m_battle_npc_costume", changed))
 
     def test_hard_enemies_stats_stay_in_range_at_every_setting(self):
         # Some enemies' curves peak and fall (concave): past the peak a ×N
@@ -68,7 +93,7 @@ class Challenges(unittest.TestCase):
         stats = ch._stat_functions(self.toc, self.blob, {})
         for factor in (1.5, 2, 3, 5):
             changed = {}
-            ch.hard_enemies(self.toc, self.blob, changed, factor)
+            ch.hard_enemies(self.toc, self.blob, changed, factor, include_subjugation=True)
             for b, a in zip(self.rows("m_battle_npc_costume"), self.rows("m_battle_npc_costume", changed)):
                 before = [ch.evaluate(t, p, b["Level"]) for t, p in stats.get(b["CostumeId"], [])]
                 if sum(before) <= 0:  # stats not from these curves: no change that matters

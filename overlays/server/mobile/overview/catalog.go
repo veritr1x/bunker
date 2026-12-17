@@ -354,9 +354,17 @@ func (p patch) mode() string {
 	return "setup"
 }
 
+type builderProfile struct {
+	homes           map[int]bool
+	summons, events int
+	fallback        string
+}
+
 func (c *catalog) schedule(data, assets, tools string, now int64, texts *bunkertext.Texts) (content, int64) {
 	out := content{Mode: "setup"}
 	var active patch
+	var selected map[int]bool
+	var fresh bool
 	cal, err := gametime.LoadCalendar(filepath.Join(data, "calendar.json"))
 	if err != nil {
 		return out, now
@@ -370,12 +378,22 @@ func (c *catalog) schedule(data, assets, tools string, now int64, texts *bunkert
 		if json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&active) == nil && active.matches(assets) {
 			out.Mode = active.mode()
 		}
+	} else if os.IsNotExist(err) {
+		fresh = true
+	}
+	if fresh || out.Mode == "all" && missingCatalogue(data, tools) {
+		// Before the server and Content have run, use the verified preset's
+		// home IDs. The same date and display-order rules below pick the art.
+		if p, ok := builderProfiles[memorydb.TableDigest(masterFile(assets))]; ok {
+			total := p.summons + p.events
+			out = content{Mode: "all", Summons: p.summons, Items: count{total, total}, bannerAsset: p.fallback}
+			selected = p.homes
+		}
 	}
 	if out.Mode == "setup" {
 		return out, now
 	}
-	var selected map[int]bool
-	if out.Mode != "calendar" {
+	if out.Mode != "calendar" && selected == nil {
 		out.Items, selected, out.bannerAsset = c.contentCount(data, tools, active)
 		out.Summons = len(selected)
 	}

@@ -9,6 +9,8 @@ Use **Options** in the new launcher or **⋮** in the original one. **Esc** clos
 Open **Pod Programs** from the launcher. Editors back up your save before making changes.
 
 - **Content patcher** lets you open everything, choose banners or follow the calendar.
+  **Everything open** includes all 18 monthly Mama Medal exchanges. **Original calendar**
+  opens them during each medal's original dates. The Mama Point shop is separate.
   In **Custom banners**, tap the artwork to inspect a banner and use its checkbox to change availability.
   **All**, **Open** and **Closed** filter the list. Review changes before applying them.
 - **Save data** contains your snapshots and backups. [Importing a save](SETUP.md#updating) keeps your local schedule.
@@ -47,6 +49,10 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
 - **Start a new day** (Content): everything daily starts over at once.
 
 ## Mods
+
+Under **Challenges**, choose a **Hard enemies** multiplier, turn on **Include Subjugation bosses**
+and save to apply the same difficulty to Subjugation. This option starts off. Rewards still
+depend on your score, and fixed-party story fights keep their original difficulty.
 
 - **Mods**: optional changes to how the game plays, all off by default, in nine groups.
   Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to

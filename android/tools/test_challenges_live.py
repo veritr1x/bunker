@@ -27,9 +27,12 @@ class Live(unittest.TestCase):
             raise unittest.SkipTest("needs inputs/20240404193219.bin.e")
         toc, blob = cal.read_master(ORIGINAL)
         linear = ch.linear_enemy_costumes(toc, blob, {})
-        cls.probe = next(i for i, r in enumerate(ch.records(toc, blob, {}, "m_battle_npc_costume"))
-                         if r["CostumeId"] in linear and r["Level"] > 0)
-        cls.level = ch.records(toc, blob, {}, "m_battle_npc_costume")[cls.probe]["Level"]
+        exempt = ch.unscaled_enemy_costumes(toc, blob, {})
+        rows = ch.records(toc, blob, {}, "m_battle_npc_costume")
+        cls.probe = next(i for i, r in enumerate(rows)
+                         if r["CostumeId"] in linear and r["Level"] > 0
+                         and (r["BattleNpcId"], r["BattleNpcCostumeUuid"]) not in exempt)
+        cls.level = rows[cls.probe]["Level"]
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -141,6 +144,23 @@ class Live(unittest.TestCase):
         self.assertTrue(android_mods.save_settings({"hardEnemies": 2}))
         self.assertEqual(self.live_level(), self.level * 2)
 
+    def test_toggle_subjugation_rebuilds_once_from_the_clean_master(self):
+        original = self.master.read_bytes()
+        self.assertFalse(android_mods.save_settings({"hardEnemiesSubjugation": True}))
+        self.assertEqual(self.master.read_bytes(), original)
+        self.assertTrue(android_mods.save_settings({"hardEnemies": 2}))
+        ordinary = self.master.read_bytes()
+        enabled = {"hardEnemies": 2, "hardEnemiesSubjugation": True}
+        self.assertTrue(android_mods.save_settings(enabled))
+        self.assertTrue(ch.applied_challenges()["hardEnemiesSubjugation"])
+        self.assertNotEqual(self.master.read_bytes(), ordinary)
+        self.assertFalse(android_mods.save_settings(enabled))
+        self.assertEqual(self.live_level(), self.level * 2)
+        self.assertTrue(android_mods.save_settings({"hardEnemies": 2}))
+        self.assertEqual(self.master.read_bytes(), ordinary)
+        self.assertTrue(android_mods.save_settings({}))
+        self.assertEqual(self.master.read_bytes(), original)
+
     def test_rollback_keeps_the_challenges(self):
         self.mods(hardEnemies=2)
         self.activate_copy_of(ORIGINAL)
@@ -150,9 +170,15 @@ class Live(unittest.TestCase):
             calls.append(1)
             if len(calls) == 1:
                 raise RuntimeError("catalog failed")
+        # An identical Apply skips catalogue preparation. Use a different
+        # candidate so the failed rebuild must actually restore the master.
+        previous = self.master.read_bytes()
+        other = self.dir / "other.bin.e"
+        self.assertTrue(ch.transform(ORIGINAL, other, {"weaknessOnly": True}, words={}))
         with mock.patch.object(android_runtime, "prepare_data", prepare):
-            with self.assertRaises(RuntimeError):
-                self.activate_copy_of(ORIGINAL, "Preset")
+            with self.assertRaisesRegex(RuntimeError, "catalog failed"):
+                self.activate_copy_of(other, "Preset")
+        self.assertEqual(self.master.read_bytes(), previous)
         self.assertEqual(self.live_level(), self.level * 2)
 
 

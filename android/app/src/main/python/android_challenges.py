@@ -8,8 +8,8 @@ bonus, internal/mods):
   slope × level / 1000 (NumericalFunctionType 4, no offset) for almost every
   enemy, so ×N level is ×N stats; the few on another curve get the level that
   comes closest. Enemy costumes have ids from 1,000,000 up; lower ids are the
-  player's costumes (story guests, mirror fights), which stay. Subjugation
-  (Big Hunt) battles stay: their rewards follow score.
+  player's costumes (story guests, mirror fights), which stay. Fixed-party
+  story battles stay unchanged. Subjugation bosses are opt-in.
 - Weakness only: the player's element damage table for normal battles
   (BattleSchemeType 1, group 1): every hit that isn't super-effective
   (≤ 1000‰) does half. The Arena (scheme 2, group 3, shared by both sides)
@@ -137,10 +137,10 @@ def linear_enemy_costumes(toc, blob, changed):
             if c >= PLAYER_ID_LIMIT and fs and all(t == 4 and len(p) >= 2 and p[1] == 0 for t, p in fs)}
 
 
-def unscaled_enemy_costumes(toc, blob, changed):
-    """The NPC costume instances for Subjugation and fixed-party story battles."""
+def unscaled_enemy_costumes(toc, blob, changed, *, include_subjugation=False):
+    """Always protect fixed-party story battles. Subjugation is optional."""
     rec = lambda t: records(toc, blob, changed, t)
-    groups = {r["BattleGroupId"] for r in rec("m_battle_big_hunt")}
+    groups = set() if include_subjugation else {r["BattleGroupId"] for r in rec("m_battle_big_hunt")}
     story_quests = {r["QuestId"] for r in rec("m_main_quest_sequence")}
     story_scenes = {r["QuestSceneId"] for r in rec("m_quest_scene") if r["QuestId"] in story_quests}
     rentals = {r["BattleGroupId"] for r in rec("m_battle_rental_deck")}
@@ -184,12 +184,12 @@ def _level_for(stats, costume, level, factor):
     return below if abs(stats(costume, below) - target) < abs(stats(costume, lo) - target) else lo
 
 
-def hard_enemies(toc, blob, changed, factor):
+def hard_enemies(toc, blob, changed, factor, *, include_subjugation=False):
     """Enemy levels ×factor (see the module notes). Returns rows changed."""
     if factor in (0, 1):
         return 0
     linear = linear_enemy_costumes(toc, blob, changed)
-    unscaled = unscaled_enemy_costumes(toc, blob, changed)
+    unscaled = unscaled_enemy_costumes(toc, blob, changed, include_subjugation=include_subjugation)
     stats = stat_sum(toc, blob, changed)
 
     def change(row):
@@ -290,7 +290,8 @@ def transform(source, output, settings, words=None):
     toc, blob = cal.read_master(source)
     changed = {}
     if active(settings):
-        hard_enemies(toc, blob, changed, settings.get("hardEnemies", 1))
+        hard_enemies(toc, blob, changed, settings.get("hardEnemies", 1),
+                     include_subjugation=settings.get("hardEnemiesSubjugation") is True)
         if settings.get("weaknessOnly"):
             weakness_only(toc, blob, changed)
         if settings.get("slowSkills"):
@@ -357,12 +358,13 @@ def _state_file():
 CHALLENGES = ("hardEnemies", "weaknessOnly", "slowSkills")
 # "texts": which language pack's texts are in the game data (android_master_text.fingerprint; "" for none)
 # "storyCharacters": Mods › World › Story characters, as android_story_characters.normal keeps it
-NONE_APPLIED = {"hardEnemies": 1, "weaknessOnly": False, "slowSkills": False, "storyCharacters": {}, "texts": ""}
+NONE_APPLIED = {"hardEnemies": 1, "hardEnemiesSubjugation": False, "weaknessOnly": False,
+                "slowSkills": False, "storyCharacters": {}, "texts": ""}
 # How android_story_characters makes its stand-ins: 1 every look of a protagonist; 2 gestures by the names of
 # the server's copies at the model's size, without the protagonist's default stand, walk and run.
 STORY_LOOKS = 2
 # What Mods saves into the game data: a change to any of these builds it again.
-DATA_MODS = CHALLENGES + ("storyCharacters",)
+DATA_MODS = CHALLENGES + ("hardEnemiesSubjugation", "storyCharacters")
 
 
 def _state():
@@ -395,6 +397,8 @@ def wanted(settings, words=None):
     import android_story_characters as story
     words = _words() if words is None else words
     return {**{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES}, "storyCharacters": story.normal(settings),
+            # A saved preference has no effect while Hard enemies is off.
+            "hardEnemiesSubjugation": settings.get("hardEnemies", 1) > 1 and settings.get("hardEnemiesSubjugation") is True,
             "fixedStoryParties": True, "storyLooks": STORY_LOOKS, "texts": android_master_text.fingerprint(words)}
 
 

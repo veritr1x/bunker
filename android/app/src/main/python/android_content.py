@@ -145,6 +145,15 @@ def home_summons(cfg, *, opening_all=False):
 def all_home_ids(cfg):
     """Keep the preset order (including parked rows) and include the server's other live homes."""
     from android_patcher import expand
+    # Keep the verified regional order before the first server start and
+    # when switching out of replay. Custom configurations use the live picker.
+    import patcher
+    from android_patcher import original_banners, _regional_banners
+    original = original_banners()
+    if original:
+        stock = _regional_banners(runtime.read_json(Path(patcher.__file__).with_name("config.json")))
+        if all(ids(cfg, key) == ids(stock, key) for key in ("GACHA_PREM_ALL", "GACHA_EVENT")):
+            return ", ".join(map(str, original[1][:-len(ids(stock, "GACHA_EVENT"))]))
     extra = [str(item) for item, group, _ in home_summons(cfg, opening_all=True) if not group]
     return ", ".join([expand(cfg, "GACHA_PREM_ALL"), *extra])
 

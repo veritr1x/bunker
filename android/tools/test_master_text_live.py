@@ -31,9 +31,11 @@ class Live(unittest.TestCase):
         if not ORIGINAL.is_file():
             raise unittest.SkipTest("needs inputs/20240404193219.bin.e")
         toc, blob = cal.read_master(ORIGINAL)
-        linear = ch.linear_enemy_costumes(toc, blob, {})
-        cls.probe = next(i for i, r in enumerate(ch.records(toc, blob, {}, "m_battle_npc_costume")) if r["CostumeId"] in linear and r["Level"] > 0)
-        cls.level = ch.records(toc, blob, {}, "m_battle_npc_costume")[cls.probe]["Level"]
+        # Track a Subjugation boss through text changes. The first enemy
+        # in the table belongs to a fixed story party and never scales.
+        rows = ch.records(toc, blob, {}, "m_battle_npc_costume")
+        cls.probe = next(i for i, r in enumerate(rows) if (r["BattleNpcId"], r["BattleNpcCostumeUuid"]) == (1, "6915"))
+        cls.level = rows[cls.probe]["Level"]
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -90,20 +92,24 @@ class Live(unittest.TestCase):
         self.assertFalse(list(patcher.folder().glob("unchallenged-*")))
 
     def test_with_challenges_each_off_rebuilds_from_the_untouched_copy(self):
-        android_mods.write_settings({"hardEnemies": 2})
+        android_mods.write_settings({"hardEnemies": 2, "hardEnemiesSubjugation": True})
         self.activate_copy_of(ORIGINAL)
+        original = self.dokan()
+        translated = dict(original)
+        if 2 in translated:  # The Japanese master has no English row.
+            translated[2] = "⟦Dimos⟧"
         self.choose(PACK)
         ch.reapply_texts()
-        self.assertEqual((self.level_now(), self.dokan()[2]), (self.level * 2, "⟦Dimos⟧"))
+        self.assertEqual((self.level_now(), self.dokan()), (self.level * 2, translated))
         android_mods.write_settings({})
         ch.reapply()
-        self.assertEqual((self.level_now(), self.dokan()[2]), (self.level, "⟦Dimos⟧"))
-        android_mods.write_settings({"hardEnemies": 2})
+        self.assertEqual((self.level_now(), self.dokan()), (self.level, translated))
+        android_mods.write_settings({"hardEnemies": 2, "hardEnemiesSubjugation": True})
         ch.reapply()
         self.choose(None)
         ch.reapply_texts()
         self.assertEqual(self.level_now(), self.level * 2)
-        self.assertNotEqual(self.dokan()[2], "⟦Dimos⟧")
+        self.assertEqual(self.dokan(), original)
         android_mods.write_settings({})
         ch.reapply()
         self.assertEqual(self.master.read_bytes(), ORIGINAL.read_bytes())

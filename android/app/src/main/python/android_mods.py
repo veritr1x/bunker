@@ -61,14 +61,15 @@ GROUPS = [
         ("storyCharacters", "story", "pods.mods.mod.story_characters", "pods.mods.mod.story_characters_info"),
     ]),
     ("challenges", [
-        ("hardEnemies", "hard", "pods.mods.mod.hard_enemies", "pods.mods.mod.hard_enemies_info"),
+        ("hardEnemies", "hard", "pods.mods.mod.hard_enemies", "pods.mods.mod.hard_enemies_scope"),
+        ("hardEnemiesSubjugation", "bool", "pods.mods.mod.include_subjugation", "pods.mods.mod.include_subjugation_info"),
         ("weaknessOnly", "bool", "pods.mods.mod.weakness_only", "pods.mods.mod.weakness_only_info"),
         ("slowSkills", "bool", "pods.mods.mod.slow_skills", "pods.mods.mod.slow_skills_info"),
     ]),
 ]
 KEYS = [key for _, mods in GROUPS for key, *_ in mods]
 KIND = {key: kind for _, mods in GROUPS for key, kind, *_ in mods}
-CHALLENGE_KEYS = ("hardEnemies", "weaknessOnly", "slowSkills")
+CHALLENGE_KEYS = ("hardEnemies", "hardEnemiesSubjugation", "weaknessOnly", "slowSkills")
 # Hard enemies: the enemies' strength and the reward bonus it pays.
 HARD_ENEMIES = {1.5: 2, 2: 3, 3: 4, 5: 6}
 OFF = {key: (1 if KIND[key] in ("multiplier", "hard") else {} if KIND[key] == "story" else 0 if KIND[key] == "storyall" else False)
@@ -212,6 +213,8 @@ def read_settings(path=None):
             elif KIND[k] == "hard":
                 h = float(settings[k] or 1)
                 settings[k] = int(h) if h.is_integer() else h
+            elif k == "hardEnemiesSubjugation":
+                settings[k] = settings[k] is True
             elif KIND[k] == "story":
                 import android_story_characters as story
                 settings[k] = story.normal(settings)  # a choice this build does not know is left out

@@ -101,13 +101,32 @@ def folder():
     return path
 
 
+def _read_original_banners(stream):
+    # The replay catalogue moves and replaces homes, including JP 52 and 68.
+    # Always resolve the shipped layout against the verified original.
+    from patcher import patch_masterdata as pm
+    preset = pm.BUILDER_DEFAULTS.get(pod_file_cache.sha256(stream).hex())
+    if not preset:
+        return None
+    import android_calendar
+    toc, blob = android_calendar.read_master(stream.name)
+    banners = pm._load_decoded_table(toc, blob, "m_mom_banner")
+    return {r[4].decode(): r[0] for r in banners if r[2] == 1 and r[4]}, pm.parse_id_list(preset["banners"])
+
+
+def original_banners():
+    if getattr(config, "DATA_DIR", None):
+        return pod_file_cache.read(config.DATA_DIR / "patcher/origin.bin.e", _read_original_banners)
+
+
 def _regional_banners(stock):
     """The bundled presets use Global home IDs. The same ID can open a JP quest."""
     import android_content as content
 
     if not getattr(config, "MASTERDATA_DIR", None):
         return stock
-    summons = {r["BannerAssetName"]: r["MomBannerId"] for r in content._table("MomBanner")
+    original = original_banners()
+    summons = original[0] if original else {r["BannerAssetName"]: r["MomBannerId"] for r in content._table("MomBanner")
                if r.get("DestinationDomainType") == content.GACHA_DOMAIN and r.get("BannerAssetName")
                and isinstance(r.get("MomBannerId"), int)}
     # Abstract Captain is home 27 in JP and home 32 in Global. Use the game's
@@ -141,16 +160,64 @@ def _regional_banners(stock):
     return cfg
 
 
+def monthly_mama_shops(shops):
+    """One shop per Mama Medal, in consumable order (7001 through 7018)."""
+    # Global replaced the Japanese April 2022 shop but kept its unused row.
+    april = 98015 if 98015 in shops else 110
+    return [*range(101, 110), april, *range(111, 119)]
+
+
+def _content_defaults(cfg, stock):
+    """Migrate the shipped presets and the previous monthly-only defaults."""
+    import android_content as content
+
+    shops = {row.get("ShopId") for row in content._table("Shop") if row.get("ShopGroupType") == 4}
+    monthly = monthly_mama_shops(shops)
+    if not shops.issuperset(monthly):
+        return cfg  # Retry after catalogue extraction.
+    monthly_only = stock["SHOPS_EXTRA"] + ", " + ", ".join(map(str, monthly))
+    exclusions = [k for k in stock["CONSUMABLES_ALL"] if k != "CONSUMABLES_TERM_MAMA"]
+    # Leave hand-edited shop and expiry lists alone.
+    if (cfg.get("SHOPS_EXTRA"), cfg.get("CONSUMABLES_ALL")) not in (
+            (stock["SHOPS_EXTRA"], stock["CONSUMABLES_ALL"]), (monthly_only, exclusions)):
+        return cfg
+    updated = dict(cfg)
+    # Independent currencies, including the Afterparty -> Mama's Character
+    # exchange chain. Keep the single configured shop per Record rerun.
+    extra = [5007, 6052, 6055, 6062, 6073, 6077, 6081, 6082, 6105]
+    updated["SHOPS_EXTRA"] = monthly_only + ", " + ", ".join(str(k) for k in extra if k in shops)
+    if cfg.get("CONSUMABLES_TERM_MAMA") == stock["CONSUMABLES_TERM_MAMA"]:
+        updated["CONSUMABLES_ALL"] = exclusions
+    if cfg.get("CONSUMABLES_EVENT_TICKET") == stock["CONSUMABLES_EVENT_TICKET"]:
+        # Bunker now handles the event boxes and all three Mama's Dream
+        # tickets. Only these retired tickets have no matching summon.
+        updated["CONSUMABLES_EVENT_TICKET"] = "1007, 6001, 6029-6031"
+    if cfg.get("SHOPCONTENT_MEDAL") == stock["SHOPCONTENT_MEDAL"]:
+        # Keep the Medals shop's Countdown/Mama Points routes. Restore the
+        # six monthly medal drops and the Mama's Dream ticket in Record shops.
+        updated["SHOPCONTENT_MEDAL"] = "300065:3002:242, 300066:3001:9001, 600505:2001:9001"
+    # All named bonus chapters that ran in this edition. Keep the original
+    # four split slots and omit the Global placeholders parked in 2099.
+    bonus = {row["EventQuestChapterId"] for row in content._table("EventQuestChapter")
+             if row.get("EventQuestType") == 9 and row.get("EventQuestChapterId", 0) >= 400000
+             and row.get("NameEventQuestTextId") and (row.get("StartDatetime") or 0) < content.FAR_FUTURE}
+    bonus.difference_update(content.ids(stock, "EVENTS_BONUS_ALL"))
+    for n, (start, stop) in enumerate(((1, 23), (23, 37), (37, 53), (53, 64)), 1):
+        key = f"EVENTS_BONUS_{n}"
+        if cfg.get(key) == stock[key]:
+            ids = set(content.ids(stock, key))
+            ids.update(bonus.intersection(range(400000 + start, 400000 + stop)))
+            updated[key] = ", ".join(map(str, sorted(ids)))
+    return updated
+
+
 def get_config():
     import patcher
     path = folder() / "config.json"
     cfg = runtime.read_json(path)
     stock = json.loads((Path(patcher.__file__).parent / "config.json").read_text())
-    # Keep hand-edited configurations intact. Upgrade the untouched default
-    # once so the launcher, both pickers and the patcher read the same IDs.
-    if isinstance(cfg, dict) and cfg != stock:
-        return cfg
-    regional = _regional_banners(stock)
+    regional = cfg if isinstance(cfg, dict) and cfg != stock else _regional_banners(stock)
+    regional = _content_defaults(regional, stock)
     if regional != cfg:
         runtime.write_json(path, regional, indent=2)
     return regional
@@ -206,9 +273,9 @@ def arguments(preset, cfg):
     banners = all_home_ids(cfg) + ", " + get("GACHA_EVENT")
     shops = join("SHOPS_MAIN", "SHOPS_EXTRA")
     if preset == "Full":
-        events = join("EVENTS_MAIN", "EVENTS_REC_ALL", "EVENTS_VAR_ALL", "EVENTS_BONUS_ALL")
-        shops = join("SHOPS_MAIN", "SHOPS_EXTRA", "SHOPS_GACHA_ALL", "SHOPS_EVENT_ALL")
-    elif preset == "Gacha":
+        import android_content
+        return android_content.arguments(android_content.normal(android_content.everything(), cfg), cfg)
+    if preset == "Gacha":
         shops += ", " + get("SHOPS_GACHA_ALL")
     elif preset == "Rec":
         events += ", " + get("EVENTS_REC_ALL")
@@ -224,7 +291,7 @@ def arguments(preset, cfg):
             events += ", " + get("EVENTS_" + family.upper() + "_" + index)
             if family == "Rec":
                 shops += ", " + get("SHOPS_EVENT_" + index)
-    if preset in ("Full", "Gacha") or preset.startswith("Gacha_"):
+    if preset == "Gacha" or preset.startswith("Gacha_"):
         if preset.startswith("Gacha_"):
             # One part of the summons: its own exchanges only, as Content's Choose opens them.
             import android_content
@@ -271,8 +338,23 @@ def master_history():
 def activate(candidate, label, choices=None):
     import android_challenges as challenges
     validate_master(candidate)
-    challenges.on_activate(candidate)  # Mods › Challenges, applied once
     master = config.find_master_data_bin()
+    # Pyodide and native LZ4 can encode identical tables differently. Keep
+    # the installed bytes when reapplying the same verified default.
+    if label == CUSTOM and choices is not None:
+        source = challenges.unchallenged(master)
+        if runtime.fingerprint(candidate) != runtime.fingerprint(source):
+            digest = pod_file_cache.read(source, _builder_digest)
+            if digest and digest == pod_file_cache.read(candidate, _builder_digest):
+                shutil.copyfile(source, candidate)
+    challenges.on_activate(candidate)  # Mods › Challenges, applied once
+    if runtime.fingerprint(candidate) != runtime.fingerprint(master):
+        _replace_master(master, candidate, challenges)
+    _remember_active(master, label, choices)
+    challenges.after_activate()
+
+
+def _replace_master(master, candidate, challenges):
     source = challenges.unchallenged(master)  # snapshots hold the game data without challenges or texts
     newest = master_history()[:1]
     if newest and runtime.fingerprint(newest[0]) == runtime.fingerprint(source):
@@ -303,6 +385,12 @@ def activate(candidate, label, choices=None):
         (config.DATA_DIR / "catalog-version.json").unlink(missing_ok=True)
         runtime.prepare_data()
         raise
+    for old in master_history()[10:]:
+        old.unlink()
+        old.with_suffix(".preview.json").unlink(missing_ok=True)
+
+
+def _remember_active(master, label, choices):
     active = {"label": label, "sha256": runtime.fingerprint(master)}
     if label == CUSTOM:
         # Mods and Gift rebuild the game data under the same label: the Content choices stay with it.
@@ -315,10 +403,6 @@ def activate(candidate, label, choices=None):
     import android_content as content
     content.publish(active.get("choices"), get_config())
     runtime.write_json(folder() / "active.json", active)
-    for old in master_history()[10:]:
-        old.unlink()
-        old.with_suffix(".preview.json").unlink(missing_ok=True)
-    challenges.after_activate()
 
 
 def redirect(**kwargs):
@@ -404,6 +488,8 @@ def view(request: Request, message: str = "", error: str = ""):
     import android_content as content
     cfg = get_config()
     choices, known = current_choices(cfg)
+    if not state and not metadata and known:
+        current = t("pods.patcher.label.everything")
     visual = new_design(request)
     try:
         catalogue = content.catalogue(cfg, browse=visual)
@@ -423,6 +509,40 @@ def view(request: Request, message: str = "", error: str = ""):
         "calendar": schedule, "start": start, "loop_weeks": calendar.LOOP_WEEKS, "new_design": visual})
 
 
+def _builder_digest(stream):
+    from patcher.master_digest import table_digest, BUILDER_SELECTIONS
+    try:
+        digest = table_digest(stream.read())
+        return digest if digest in BUILDER_SELECTIONS else None
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+def register_builder():
+    """Remember a verified installation before language, challenges or updates rebuild it."""
+    from patcher.master_digest import BUILDER_SELECTIONS
+    active = folder() / "active.json"
+    data = config.GAME_DB_PATH.parent
+    choice = data / "content.json"
+    if any(os.path.lexists(p) for p in (active, data / "calendar.json", choice)):
+        return False
+    master = config.find_master_data_bin()
+    version = pod_file_cache.version(master)
+    digest = pod_file_cache.read(master, _builder_digest)
+    if not digest:
+        return False
+    selection = BUILDER_SELECTIONS[digest]
+    sha = runtime.fingerprint(master)
+    if pod_file_cache.version(master) != version:
+        return False
+    # prepare_data holds the cross-process preparation lock. Neither a rebuild
+    # nor a backup is needed. The installed data already has this selection.
+    data.mkdir(parents=True, exist_ok=True)
+    runtime.write_json(active, {"label": CUSTOM, "sha256": sha, "choices": selection["choices"]})
+    runtime.write_json(choice, selection["server"])
+    return True
+
+
 def current_choices(cfg):
     """What the Content section shows: (the choices that made the game data, True), else (Everything, False)."""
     import android_content as content
@@ -437,7 +557,10 @@ def current_choices(cfg):
                 return content.normal(legacy, cfg), True
         except (ValueError, TypeError):
             pass
-    return content.normal(content.everything(), cfg), False
+    # A fresh player has no active.json. Only label a known build as
+    # Everything open. Never apply a preset to an import or write a save here.
+    fresh = not (folder() / "active.json").exists() and pod_file_cache.read(master, _builder_digest)
+    return content.normal(content.everything(), cfg), bool(fresh)
 
 
 def _build(args, label, choices=None):
@@ -466,6 +589,10 @@ def apply_choices(choices, cfg):
 
 def apply_preset(preset, cfg):
     """Builds the master data for a preset from the original and makes it the game's."""
+    if preset == "Full":
+        import android_content
+        apply_choices(android_content.everything(), cfg)
+        return
     candidate = folder() / "candidate.bin.e"
     try:
         args = arguments(preset, cfg)

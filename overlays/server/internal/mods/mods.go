@@ -67,9 +67,10 @@ type Settings struct {
 	// Challenges change the game data (Pod Programs applies them); the server
 	// reads them for the challenge bonus.
 
-	// HardEnemies multiplies every enemy's stats: 0 or 1 is off, else 1.5, 2,
-	// 3 or 5.
-	HardEnemies float64 `json:"hardEnemies"`
+	// HardEnemies multiplies eligible enemies' stats. Including Subjugation
+	// affects the game data only. Score rewards and the bonus stay unchanged.
+	HardEnemies            float64 `json:"hardEnemies"`
+	HardEnemiesSubjugation bool    `json:"hardEnemiesSubjugation"`
 	// WeaknessOnly: hits that aren't super-effective do half damage.
 	WeaknessOnly bool `json:"weaknessOnly"`
 	// SlowSkills: your skills take 50% longer to come back.

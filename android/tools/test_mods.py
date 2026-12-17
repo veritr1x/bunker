@@ -78,8 +78,21 @@ class Settings(unittest.TestCase):
         self.assertEqual(groups["Items & shops"], ["staminaItemsToGold", "ticketsToGems", "shopUnlimited", "lostItemGems"])
         self.assertEqual(groups["Summons"], ["noDuplicateFourStar", "pityRewards"])
         self.assertEqual(groups["World"], ["storyFriends", "storyCharacter", "storyCharacters"])
-        self.assertEqual(groups["Challenges"], ["hardEnemies", "weaknessOnly", "slowSkills"])
-        self.assertEqual(android_mods.CHALLENGE_KEYS, ("hardEnemies", "weaknessOnly", "slowSkills"))
+        self.assertEqual(groups["Challenges"], ["hardEnemies", "hardEnemiesSubjugation", "weaknessOnly", "slowSkills"])
+        self.assertEqual(android_mods.CHALLENGE_KEYS, tuple(groups["Challenges"]))
+
+    def test_subjugation_is_opt_in_and_does_not_change_rewards(self):
+        self.path.write_text('{"hardEnemies": 2}')
+        settings = android_mods.read_settings(self.path)
+        self.assertFalse(settings["hardEnemiesSubjugation"])
+        settings["hardEnemiesSubjugation"] = True
+        android_mods.write_settings(settings, self.path)
+        self.assertEqual(android_mods.read_settings(self.path), settings)
+        self.assertEqual(android_mods.challenge_bonus(settings), 3)
+        self.assertEqual(android_mods.challenge_bonus({**settings, "hardEnemies": 1}), 1)
+        for _, _, preset in android_mods.PRESETS.values():
+            android_mods.write_settings(preset, self.path)
+            self.assertFalse(android_mods.read_settings(self.path)["hardEnemiesSubjugation"])
 
     def test_validate_new_ranges(self):
         for bad in ({"expMultiplier": 11}, {"expMultiplier": 0}, {"hardEnemies": 4}, {"hardEnemies": 0.5}):
@@ -173,7 +186,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(set(story.picked({}).values()), {""})
 
     def test_keys_match_the_server(self):
-        server = (root / "overlays/server/internal/mods/mods.go").read_text()
+        server = (root / "server/internal/mods/mods.go").read_text()
         for key in android_mods.KEYS:
             self.assertIn(f'`json:"{key}"`', server, key)
 
@@ -251,17 +264,24 @@ class Page(unittest.TestCase):
     def render(self, settings=None, paused=False, main=MAIN, costumes=COSTUMES, others=OTHERS, startup=(), **extra):
         import android_story_characters as story
         from jinja2 import Environment, FileSystemLoader
-        env = Environment(loader=FileSystemLoader(str(root / "overlays/python/web/templates")), autoescape=True)  # as the app
+        env = Environment(loader=FileSystemLoader(str(Path(android_mods.__file__).parent / "web/templates")), autoescape=True)  # as the app
         import bunker_text
         bunker_text.install(env)
         settings = {**android_mods.OFF, **(settings or {})}
-        return env.get_template("mods.html").render(active="mods", settings=settings, groups=android_mods.GROUPS,
+        request = {"cookies": {}, "state": {}, "app": {"state": {"external_mods": False}}}
+        return env.get_template("mods.html").render(request=request, active="mods", settings=settings, groups=android_mods.GROUPS,
             presets=android_mods.PRESETS, current=android_mods.preset_of(settings), max_multiplier=10,
             hard_enemies=android_mods.HARD_ENEMIES, source=android_mods.COMFORT_MOD, message="", error="",
             story_main=main, story_others=others, story_side=story.side() if main else [],
             story_groups=[{"name": name, "items": [{**c, "img": f"/decks/portrait/{c['id']}.png"} for c in looks]} for name, looks in costumes],
             story_picked=story.picked(settings), story_keep=story.KEEP, startup=startup, **extra,
             **android_mods.bonus_view(settings, paused))
+
+    def test_subjugation_switch_follows_hard_enemies(self):
+        html = self.render({"hardEnemies": 2, "hardEnemiesSubjugation": True})
+        self.assertLess(html.index('name="hardEnemies"'), html.index('name="hardEnemiesSubjugation" checked'))
+        self.assertIn("Include Subjugation bosses", html)
+        self.assertNotIn('name="hardEnemiesSubjugation" checked', self.render())
 
     def test_page_groups_render_and_fold(self):
         import re

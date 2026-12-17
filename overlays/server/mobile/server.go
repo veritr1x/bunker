@@ -36,6 +36,7 @@ import (
 	"lunar-tear/server/internal/store/sqlite"
 	"lunar-tear/server/internal/translation"
 	"lunar-tear/server/migrations"
+	"lunar-tear/server/mobile/overview"
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
@@ -207,6 +208,11 @@ func Start(dataRoot, assetRoot string) (err error) {
 	}
 	gametime.SetCalendar(calendar)
 	// Pod Programs > Content's summons: content.json and summon-list.json beside the save.
+	if backups := currentBackupDir(); backups != "" && calendar == nil {
+		if err := overview.RegisterBuilder(dataRoot, assetRoot, filepath.Dir(backups), bunkerversion.Version); err != nil && !os.IsExist(err) {
+			log.Printf("registering builder preset: %v", err)
+		}
+	}
 	masterdata.SetContentDir(dataRoot)
 	// A start in the same process after a change (Pod Programs beside the
 	// running game) builds every table derived from the master data again:
