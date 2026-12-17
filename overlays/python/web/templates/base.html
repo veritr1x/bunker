@@ -62,7 +62,7 @@
   {% include "_panels.html" %}
   <script defer blocking="render" src="{{ static_prefix }}/static/js/programs.js"></script>
   {% endif %}
-  {% if active in ("mods", "external-mods") and request.app.state.external_mods %}
+  {% if active in ("mods", "external-mods") and request and request.app and request.app.state.external_mods %}
   <link rel="stylesheet" href="{{ static_prefix }}/static/external-mods.css">
   {% endif %}
 </head>
@@ -129,7 +129,7 @@
     <a href="/missions" {% if active == "missions" %}class="active"{% endif %}>{{ t("pods.menu.mission_editor") }}</a>
   </nav>
   <main>
-    {% if active in ("mods", "external-mods") and request.app.state.external_mods %}
+    {% if active in ("mods", "external-mods") and request and request.app and request.app.state.external_mods %}
     <nav class="mod-sources" aria-label="{{ t('pods.mods.source') }}">
       {% for key, name in [("mods", t("pods.mods.builtin")), ("external-mods", t("pods.mods.external"))] %}
       {% if active == key %}<span aria-current="page">{{ name }}</span>
