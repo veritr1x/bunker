@@ -40,15 +40,29 @@ func summonBox(r *http.Request, bannerID int32) (store.GachaBannerState, bool) {
 	return user.Gacha.BannerStates[bannerID], err == nil
 }
 
+// prizeName returns the localized name of a prize box item via possessionName,
+// falling back to p.Name when the game text has no entry for that item.
+func prizeName(t *gameText, p masterdata.Prize) string {
+	if t != nil {
+		name := possessionName(t, p.Type, p.Id)
+		fallback := t.words.T("ingame.panels.item", map[string]string{"id": strconv.Itoa(int(p.Id))})
+		if name != "" && name != fallback {
+			return name
+		}
+	}
+	return p.Name
+}
+
 // prizeSectionHTML lists a prize box summon's prizes for Summons Details:
 // each with its amount and, for limited ones, how many the player's box has
 // left (the game passes the player as userId), else the notice's stock.
-func prizeSectionHTML(r *http.Request, words *bunkertext.Texts, gachaId int32, prizes []masterdata.Prize) string {
+func prizeSectionHTML(r *http.Request, t *gameText, gachaId int32, prizes []masterdata.Prize) string {
 	var left []int32
 	if bs, known := summonBox(r, gachaId); known {
 		left = gacha.PrizesLeft(&bs, prizes)
 	}
 	esc := html.EscapeString
+	words := t.words
 	n := func(v int32) string { return words.Number(int64(v)) }
 	var b strings.Builder
 	b.WriteString("<h2>" + escText.Replace(words.T("ingame.summons.prizes", nil)) + "</h2><table>")
@@ -60,7 +74,7 @@ func prizeSectionHTML(r *http.Request, words *bunkertext.Texts, gachaId int32, p
 				have = words.T("ingame.summons.left", map[string]string{"left": n(left[i]), "n": n(p.Stock)})
 			}
 		}
-		fmt.Fprintf(&b, "<tr><td>%s ×%s</td><td class=n>%s</td></tr>", esc(p.Name), esc(n(p.Qty)), escText.Replace(have))
+		fmt.Fprintf(&b, "<tr><td>%s ×%s</td><td class=n>%s</td></tr>", esc(prizeName(t, p)), esc(n(p.Qty)), escText.Replace(have))
 	}
 	b.WriteString("</table><p class=k>" + escText.Replace(words.T("ingame.summons.prizes_info", nil)) + "</p>")
 	return b.String()

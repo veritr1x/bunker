@@ -419,19 +419,7 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		writeHTML(w, b.String())
 		return
 	}
-	title := masterdata.SummonTitle(entry.BannerAssetName)
-	if entry.JapaneseCampaign {
-		title, _, _ = masterdata.JapaneseTerms(*entry)
-	}
-	if title == "" {
-		title = t.text("gacha.title." + entry.BannerAssetName)
-	}
-	if title == "" {
-		title = noticeSummonTitle(*entry)
-	}
-	if title == "" {
-		title = words.T("ingame.summons.title_id", map[string]string{"id": strconv.Itoa(int(entry.GachaId))})
-	}
+	title := resolveSummonTitle(t, *entry)
 	ticket := false
 	for _, p := range entry.PricePhases {
 		ticket = ticket || (p.PriceType == model.PriceTypeConsumableItem && p.Price > 0)
@@ -482,7 +470,7 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 
 	// Box summons draw only from their boxes: no premium pool rates.
 	if prizes, ok := masterdata.PrizeBoxFor(entry.GachaId); ok {
-		b.WriteString(prizeSectionHTML(r, words, entry.GachaId, prizes))
+		b.WriteString(prizeSectionHTML(r, t, entry.GachaId, prizes))
 		b.WriteString("</body></html>")
 		writeHTML(w, b.String())
 		return
@@ -614,6 +602,124 @@ func serveGachaBoxPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	serveGachaDetailsPage(w, r)
+}
+
+// verifiedSummonTitleAssets maps a banner asset listed in summon_rules.json's
+// titles map to the banner asset whose game-text key ("gacha.title.<target>")
+// carries the same summon identity in the game text (without conflicting
+// between English and Japanese, including EN-only keys absent from Japanese).
+//
+// Assets absent from this map have no safe matching game-text key (their own
+// gacha.title.<asset> key is missing, names a different summon, swaps paid-only
+// vs. regular, omits a Vol. number or Multi-Step/Paid Only qualifier, or differs
+// between EN and JA game text) and therefore keep summon_rules.json's corrected
+// English title even when an active language pack is enabled.
+var verifiedSummonTitleAssets = map[string]string{
+	// Game text matches summon_rules.json verbatim.
+	"limited_99":  "limited_99",
+	"limited_469": "limited_469",
+	"limited_470": "limited_470",
+	"limited_525": "limited_525",
+	"limited_528": "limited_528",
+	"limited_529": "limited_529",
+	"limited_530": "limited_530",
+	"limited_531": "limited_531",
+
+	// Same summon identity: Japanese-only in EN game text (translated by packs
+	// that localize JP-only keys; omitted packs fall back to summon_rules.json).
+	"limited_546": "limited_546",
+	"limited_548": "limited_548",
+	"limited_549": "limited_549",
+	"limited_550": "limited_550",
+	"limited_551": "limited_551",
+
+	// Same summon identity: minor punctuation ("Paid-Only" vs "Paid Only:") or
+	// ordinal typo ("3nd" vs "3rd") in EN game text only.
+	"step_up_610001": "step_up_610001",
+	"step_up_612001": "step_up_612001",
+
+	// Swapped pairs in game text (Vol. 1/2 and regular/Paid Only).
+	"limited_150": "limited_151",
+	"limited_151": "limited_150",
+	"limited_152": "limited_153",
+	"limited_153": "limited_152",
+	"limited_416": "limited_417",
+	"limited_417": "limited_416",
+
+	// Shifted or missing-key assets whose corrected identity matches another
+	// verified game-text key (both EN and JA agree, or EN-only with no JA key).
+	"limited_49":     "limited_57",
+	"limited_71":     "limited_86",
+	"limited_443":    "limited_139",
+	"limited_444":    "limited_140",
+	"limited_445":    "limited_141",
+	"limited_536":    "limited_528",
+	"limited_537":    "limited_528",
+	"limited_538":    "limited_528",
+	"step_up_507001": "step_up_516001",
+	"step_up_524001": "step_up_530001",
+	"step_up_550001": "step_up_516001",
+	"step_up_560001": "step_up_515001",
+	"step_up_563001": "step_up_560001",
+	"step_up_568001": "step_up_563001",
+	"step_up_569001": "step_up_568001", // EN-only game-text key (absent in JA)
+	"step_up_580001": "step_up_579001",
+	"step_up_581001": "step_up_580001",
+	"step_up_582001": "step_up_581001",
+}
+
+// summonTitleRuleAsset selects the key in summon_rules.json, whose titles
+// follow Global's banner art. Automata volumes 1 and 2 are summons 150 and
+// 151 in both regions, but the Japanese catalog assigns their art in reverse.
+// Only normalize the title lookup. Keep the original asset for the banner.
+func summonTitleRuleAsset(entry store.GachaCatalogEntry) string {
+	switch {
+	case entry.GachaId == 150 && entry.BannerAssetName == "limited_150":
+		return "limited_151"
+	case entry.GachaId == 151 && entry.BannerAssetName == "limited_151":
+		return "limited_150"
+	}
+	return entry.BannerAssetName
+}
+
+// localizedSummonTitleKey returns the verified game-text key for an asset in
+// summon_rules.json's titles map, or "" when no game-text key is safe to use.
+func localizedSummonTitleKey(asset string) string {
+	if target, ok := verifiedSummonTitleAssets[asset]; ok {
+		return "gacha.title." + target
+	}
+	return ""
+}
+
+// resolveSummonTitle returns the display title for a summon details page:
+// Japanese-only campaigns keep masterdata.JapaneseTerms; assets corrected by
+// summon_rules.json use a verified localized pack key when available and
+// otherwise preserve the corrected rule title; all other summons resolve
+// normally through game text (active pack first on English clients), notice
+// title, and numeric fallback.
+func resolveSummonTitle(t *gameText, entry store.GachaCatalogEntry) string {
+	var title string
+	asset := summonTitleRuleAsset(entry)
+	if entry.JapaneseCampaign {
+		title, _, _ = masterdata.JapaneseTerms(entry)
+	} else if ruleTitle := masterdata.SummonTitle(asset); ruleTitle != "" {
+		if key := localizedSummonTitleKey(asset); key != "" {
+			title = t.local(key)
+		}
+		if title == "" {
+			title = ruleTitle
+		}
+	}
+	if title == "" {
+		title = t.text("gacha.title." + entry.BannerAssetName)
+	}
+	if title == "" {
+		title = noticeSummonTitle(entry)
+	}
+	if title == "" {
+		title = t.words.T("ingame.summons.title_id", map[string]string{"id": strconv.Itoa(int(entry.GachaId))})
+	}
+	return title
 }
 
 // noticeSummonTitle names a summon the game text has no title for by its
