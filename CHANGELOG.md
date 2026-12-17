@@ -4,7 +4,7 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## 2.1.2 (2026-12-17)
+## 2.2.0 (2026-12-17)
 
 ### Shared servers
 
