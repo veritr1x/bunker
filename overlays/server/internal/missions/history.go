@@ -54,6 +54,13 @@ var historyKinds = map[int32]string{
 	HistoryCompanionEnhance: "companion_enhance", HistoryPartsEnhance: "parts_enhance",
 }
 
+// historyStartKinds are counters that count requests here; a save that comes
+// with missions starts them from what its missions of these kinds counted.
+var historyStartKinds = map[int32]string{
+	HistoryCostumeSkill: "costume_skill", HistoryCostumeLimitBreak: "costume_limit_break",
+	HistoryWeaponSkill: "weapon_skill", HistoryWeaponEvolve: "weapon_evolve", HistoryWeaponLimitBreak: "weapon_limit_break",
+}
+
 // historyMethods are counters of requests: one each.
 var historyMethods = map[string]int32{
 	"/apb.api.costume.CostumeService/EnhanceActiveSkill": HistoryCostumeSkill,
@@ -126,6 +133,33 @@ func (cat *Catalog) startHistory(u *store.UserState) {
 	for id, kind := range historyKinds {
 		h[id] = max(h[id], best(func(m *Mission) bool { return m.Rule.Kind == kind }))
 	}
+	for id, kind := range historyStartKinds {
+		h[id] = max(h[id], best(func(m *Mission) bool { return m.Rule.Kind == kind }))
+	}
+	// Every ascension is on the costume or weapon it was done to.
+	var costumeBreaks, weaponBreaks int64
+	for _, co := range u.Costumes {
+		costumeBreaks += int64(co.LimitBreakCount)
+	}
+	for _, w := range u.Weapons {
+		weaponBreaks += int64(w.LimitBreakCount)
+	}
+	h[HistoryCostumeLimitBreak] = max(h[HistoryCostumeLimitBreak], costumeBreaks)
+	h[HistoryWeaponLimitBreak] = max(h[HistoryWeaponLimitBreak], weaponBreaks)
+	// Chapter summons the missions counted beyond the draws the save has on
+	// its banners (HistoryValue adds those). No mission counts event summons.
+	chapter := best(func(m *Mission) bool {
+		return m.Rule.Kind == "gacha_draw" && m.Rule.Gacha == "chapter" && len(m.Rule.Gachas) == 0
+	})
+	h[HistoryChapterSummons] = max(h[HistoryChapterSummons], chapter-bannerDraws(u, model.GachaLabelChapter))
+	// A shop item the save has a row for was bought at least once: restocking
+	// sets its count back to 0 and keeps the row.
+	bought := map[int32]int64{}
+	for id := range u.ShopItems {
+		bought[cat.shopItemGroups[id]]++
+	}
+	h[HistoryItemShopPurchases] = max(h[HistoryItemShopPurchases], bought[shopGroupItemShop])
+	h[HistoryExchangeTrades] = max(h[HistoryExchangeTrades], bought[shopGroupExchange])
 	h[HistoryArenaMatches] = max(h[HistoryArenaMatches], int64(u.Ext.Pvp.Season.AttackWins+u.Ext.Pvp.Season.AttackLosses))
 	h[HistoryBestWinStreak] = max(h[HistoryBestWinStreak], best(func(m *Mission) bool { return m.Rule.Kind == "pvp_streak" }))
 	for g := int32(1); g <= historyExploreGroupsShown; g++ {
@@ -169,6 +203,17 @@ func (cat *Catalog) PlayHistory(u *store.UserState) []*pb.PlayHistoryItem {
 	return out
 }
 
+// bannerDraws is the draws the save has on its summons of one label.
+func bannerDraws(u *store.UserState, label int32) int64 {
+	var n int64
+	for gachaId, b := range u.Gacha.BannerStates {
+		if GachaLabel != nil && GachaLabel(gachaId) == label {
+			n += int64(b.DrawCount)
+		}
+	}
+	return n
+}
+
 // HistoryValue is one play history counter.
 func (cat *Catalog) HistoryValue(u *store.UserState, id int32) int64 {
 	switch id {
@@ -177,13 +222,8 @@ func (cat *Catalog) HistoryValue(u *store.UserState, id int32) int64 {
 		if id == HistoryEventSummons {
 			want = model.GachaLabelEvent
 		}
-		var n int64
-		for gachaId, b := range u.Gacha.BannerStates {
-			if GachaLabel != nil && GachaLabel(gachaId) == want {
-				n += int64(b.DrawCount)
-			}
-		}
-		return n
+		// Draws on the save's banners, and those counted before it had any.
+		return u.Ext.History[id] + bannerDraws(u, want)
 	case HistoryBestWinStreak:
 		return max(u.Ext.History[id], int64(u.Ext.Pvp.WinStreak))
 	case HistoryCostumeTypes, HistoryWeaponTypes, HistoryCompanionTypes, HistoryPartsTypes:

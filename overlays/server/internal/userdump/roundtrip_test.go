@@ -63,6 +63,8 @@ var differs = map[string][]string{
 	"IUserCharacterViewerField":        {"latestVersion"},
 	"IUserPvpWeeklyResult":             {"latestVersion"},
 	"IUserPvpDefenseDeck":              {"latestVersion"},
+	// A replay-flow reward's version is when it was paid.
+	"IUserQuestReplayFlowRewardGroup": {"latestVersion"},
 	// Versions the server makes up for rows it works out.
 	"IUserMainQuestSeasonRoute":           {"latestVersion"},
 	"IUserCostumeLevelBonusReleaseStatus": {"latestVersion"},
@@ -91,9 +93,8 @@ var sends = map[string]func(row map[string]string, a account) bool{
 	"IUserWeaponStory": func(row map[string]string, a account) bool { return a.weapons[row["weaponId"]] },
 	// Nothing while no auto-orbit is running.
 	"IUserQuestAutoOrbit": func(row map[string]string, _ account) bool { return row["maxAutoOrbitCount"] != "0" },
-	// Level bonuses of the costumes the player has, and only the rows that add something.
-	"IUserCostumeLevelBonusReleaseStatus": func(row map[string]string, a account) bool { return a.costumes[row["costumeId"]] },
-	"IUserCharacterCostumeLevelBonus":     func(row map[string]string, _ account) bool { return row["statusCalculationType"] == "1" },
+	// Only the level bonus rows that add something.
+	"IUserCharacterCostumeLevelBonus": func(row map[string]string, _ account) bool { return row["statusCalculationType"] == "1" },
 	// The hidden stories' conditions are sent as met (userdata's projectedMissions).
 	"IUserMission": func(row map[string]string, a account) bool { return !a.shown["m"+row["missionId"]] },
 	"IUserQuestMission": func(row map[string]string, a account) bool {
@@ -231,15 +232,6 @@ func TestDumpRoundTrip(t *testing.T) {
 	for _, row := range tableRows(t, "IUserCostume", tables["IUserCostume"], true) {
 		owned.costumes[row["costumeId"]] = true
 	}
-	// A costume the account no longer has still counted towards its character's
-	// level bonus; a save counts the costumes it holds. That many characters may differ.
-	gone := 0
-	for _, row := range tableRows(t, "IUserCostumeLevelBonusReleaseStatus", tables["IUserCostumeLevelBonusReleaseStatus"], true) {
-		if !owned.costumes[row["costumeId"]] {
-			gone++
-			t.Logf("costume %s is not in the dump, but its level bonus is", row["costumeId"])
-		}
-	}
 	if catalog != nil {
 		hidden := masterdata.LoadHiddenStoryRequirements()
 		for _, id := range hidden.MissionIds {
@@ -310,13 +302,6 @@ func TestDumpRoundTrip(t *testing.T) {
 				}
 			}
 		}
-		if table == "IUserCharacterCostumeLevelBonus" && missing == 0 && len(got) == len(want) {
-			for name, rows := range wrong {
-				if rows <= gone {
-					delete(wrong, name)
-				}
-			}
-		}
 		if missing > 0 || len(wrong) > 0 || (len(got) != len(want) && !adds[table]) {
 			t.Errorf("%s: %d rows in the dump, %d from the save, %d missing, fields that differ: %v", table, len(want), len(got), missing, wrong)
 		}
@@ -332,13 +317,18 @@ func TestDumpRoundTrip(t *testing.T) {
 func firstRequest(t *testing.T, catalog *missions.Catalog, loaded store.UserState) {
 	before, after := loaded, store.CloneUserState(loaded)
 	catalog.Track(&before, &after, "", nil, gametime.NowMillis())
-	changed, reopened, claimable, daily := 0, 0, 0, 0
+	changed, reopened, claimable, daily, recounted := 0, 0, 0, 0, 0
 	for id, was := range loaded.Missions {
 		now := after.Missions[id]
 		if now.MissionProgressStatusType == was.MissionProgressStatusType && now.ProgressValue == was.ProgressValue {
 			continue
 		}
 		changed++
+		// The game counted the quest missions; the save's lifetime clears must not count them again.
+		if m := catalog.ById[id]; m != nil && m.Rule.Kind == "quest" && !m.Daily() {
+			recounted++
+			t.Logf("mission %d: progress %d, now %d", id, was.ProgressValue, now.ProgressValue)
+		}
 		if was.MissionProgressStatusType == missions.StatusRewardReceived && now.MissionProgressStatusType != missions.StatusRewardReceived {
 			// A daily mission starts over on a new day, as it should.
 			if m := catalog.ById[id]; m != nil && m.Daily() {
@@ -356,6 +346,22 @@ func firstRequest(t *testing.T, catalog *missions.Catalog, loaded store.UserStat
 		changed, len(loaded.Missions), daily, claimable, len(after.Missions)-len(loaded.Missions), after.Ext.MissionsVersion)
 	if reopened > 0 {
 		t.Errorf("%d missions whose reward was taken opened again", reopened)
+	}
+	if recounted > 0 || after.Ext.OfficialMissions {
+		t.Errorf("%d quest missions were counted again from the save (still marked official: %v)", recounted, after.Ext.OfficialMissions)
+	}
+	// The play history starts from what the dump's missions and collection show.
+	history := map[int32]int64{}
+	for _, item := range catalog.PlayHistory(&after) {
+		history[item.HistoryItemId] = item.Count
+	}
+	t.Logf("play history: %v", history)
+	for _, id := range []int32{missions.HistoryChapterSummons, missions.HistoryItemShopPurchases, missions.HistoryExchangeTrades,
+		missions.HistoryMissionsCompleted, missions.HistoryDaysLoggedIn, missions.HistoryCostumeEnhance, missions.HistoryCostumeSkill,
+		missions.HistoryCostumeLimitBreak, missions.HistoryWeaponSkill, missions.HistoryWeaponEvolve, missions.HistoryWeaponLimitBreak} {
+		if history[id] == 0 {
+			t.Errorf("play history counter %d is empty", id)
+		}
 	}
 	if len(after.Costumes) != len(loaded.Costumes) || len(after.Weapons) != len(loaded.Weapons) || len(after.Quests) != len(loaded.Quests) {
 		t.Errorf("the first request changed what the player has")

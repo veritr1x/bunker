@@ -113,6 +113,39 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(rows...)
 		return s
 	})
+	register("IUserQuestReplayFlowRewardGroup", func(user store.UserState) string {
+		ids := sortedKeys(user.Ext.ReplayFlowRewards)
+		rows := make([]map[string]any, 0, len(ids))
+		for _, id := range ids {
+			at := user.Ext.ReplayFlowRewards[id]
+			rows = append(rows, map[string]any{
+				"userId":                       user.UserId,
+				"questReplayFlowRewardGroupId": id,
+				"receiveDatetime":              at,
+				"latestVersion":                at,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(rows...)
+		return s
+	})
+	register("IUserPossessionAutoConvert", func(user store.UserState) string {
+		rows := make([]map[string]any, 0, len(user.Ext.AutoConverts))
+		for _, c := range user.Ext.AutoConverts {
+			rows = append(rows, map[string]any{
+				"userId":           user.UserId,
+				"possessionType":   c.PossessionType,
+				"possessionId":     c.PossessionId,
+				"fromCount":        c.FromCount,
+				"toPossessionType": c.ToPossessionType,
+				"toPossessionId":   c.ToPossessionId,
+				"toCount":          c.ToCount,
+				"convertDatetime":  c.ConvertDatetime,
+				"latestVersion":    c.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(rows...)
+		return s
+	})
 	register("IUserQuestSceneChoiceHistory", func(user store.UserState) string {
 		ids := sortedKeys(user.Ext.SceneChoiceHistory)
 		rows := make([]map[string]any, 0, len(ids))
@@ -233,11 +266,7 @@ func LevelBonusReleased(costumeId, level int32) int32 {
 // the bonus popup while the first is above the second. Bonuses at level 1 come
 // with the costume and count as seen.
 func levelBonusRecords(user store.UserState) []map[string]any {
-	best, version := map[int32]int32{}, map[int32]int64{}
-	for _, c := range user.Costumes {
-		best[c.CostumeId] = max(best[c.CostumeId], c.Level)
-		version[c.CostumeId] = max(version[c.CostumeId], c.LatestVersion, c.AcquisitionDatetime)
-	}
+	best, version := costumeBonusLevels(user)
 	ids := sortedKeys(best)
 	rows := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
@@ -258,6 +287,21 @@ func levelBonusRecords(user store.UserState) []map[string]any {
 		})
 	}
 	return rows
+}
+
+// costumeBonusLevels is, per costume id, the level its bonuses are released
+// to and its newest change: the highest level owned, or the level kept from an
+// official dump for a costume the player no longer has (ExtState.LevelBonusKept).
+func costumeBonusLevels(user store.UserState) (level map[int32]int32, version map[int32]int64) {
+	level, version = map[int32]int32{}, map[int32]int64{}
+	for _, c := range user.Costumes {
+		level[c.CostumeId] = max(level[c.CostumeId], c.Level)
+		version[c.CostumeId] = max(version[c.CostumeId], c.LatestVersion, c.AcquisitionDatetime)
+	}
+	for id, kept := range user.Ext.LevelBonusKept {
+		level[id] = max(level[id], kept)
+	}
+	return level, version
 }
 
 // bunkerChangedTables lists the client tables for ExtState that changed.
@@ -283,6 +327,9 @@ func bunkerChangedTables(before, after *store.UserState) []string {
 	}
 	if !mapsEqualSimple(before.Ext.SceneChoiceHistory, after.Ext.SceneChoiceHistory) {
 		out = append(out, "IUserQuestSceneChoiceHistory")
+	}
+	if !mapsEqualSimple(before.Ext.ReplayFlowRewards, after.Ext.ReplayFlowRewards) {
+		out = append(out, "IUserQuestReplayFlowRewardGroup")
 	}
 	if !mapsEqualSimple(before.Ext.LevelBonusConfirmed, after.Ext.LevelBonusConfirmed) || !costumeLevelsEqual(before, after) {
 		out = append(out, "IUserCostumeLevelBonusReleaseStatus")
@@ -325,6 +372,8 @@ func bunkerKeyFields(table string) []string {
 		return []string{"userId", "questSceneChoiceGroupingId"}
 	case "IUserQuestSceneChoiceHistory":
 		return []string{"userId", "questSceneChoiceEffectId"}
+	case "IUserQuestReplayFlowRewardGroup":
+		return []string{"userId", "questReplayFlowRewardGroupId"}
 	case "IUserCostumeLevelBonusReleaseStatus":
 		return []string{"userId", "costumeId"}
 	case "IUserPvpStatus", "IUserPvpDefenseDeck":

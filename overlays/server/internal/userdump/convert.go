@@ -58,6 +58,7 @@ type Skipped struct {
 // from the save and the game data, so they need no rows of their own.
 const (
 	whyDerived = "rebuilt from the save and the game data"
+	whyCounted = "counted again from the costumes in the save"
 	whyNoHome  = "nothing in a Bunker save keeps it"
 	whyAccount = "an official account link, of no use offline"
 )
@@ -66,9 +67,7 @@ var leftOut = map[string]string{
 	"IUserCharacterCostumeLevelBonus":       whyDerived,
 	"IUserCostumeLotteryEffectAbility":      whyDerived,
 	"IUserCostumeLotteryEffectStatusUp":     whyDerived,
-	"IUserMissionCompletionProgress":        whyNoHome,
-	"IUserPossessionAutoConvert":            whyNoHome,
-	"IUserQuestReplayFlowRewardGroup":       whyNoHome,
+	"IUserMissionCompletionProgress":        whyCounted,
 	"IUserCharacterBoardCompleteReward":     whyNoHome,
 	"IUserDeckLimitContentDeletedCharacter": whyNoHome,
 	"IUserFacebook":                         whyAccount,
@@ -612,10 +611,36 @@ func (c *converter) extension(u *store.UserState) {
 	}](c, "IUserQuestSceneChoiceHistory") {
 		e.SceneChoiceHistory[r.QuestSceneChoiceEffectId] = r.ChoiceDatetime
 	}
-	// The level bonuses the player has seen. LastReleasedBonusLevel follows from the costume's level.
-	for _, r := range rows[struct{ CostumeId, ConfirmedBonusLevel int32 }](c, "IUserCostumeLevelBonusReleaseStatus") {
-		e.LevelBonusConfirmed[r.CostumeId] = r.ConfirmedBonusLevel
+	// The level bonuses the player has seen. LastReleasedBonusLevel follows
+	// from the costume's level, but for a costume the player no longer has:
+	// the game went on counting its bonus, so that level is kept.
+	owned := map[int32]bool{}
+	for _, costume := range u.Costumes {
+		owned[costume.CostumeId] = true
 	}
+	for _, r := range rows[struct{ CostumeId, LastReleasedBonusLevel, ConfirmedBonusLevel int32 }](c, "IUserCostumeLevelBonusReleaseStatus") {
+		e.LevelBonusConfirmed[r.CostumeId] = r.ConfirmedBonusLevel
+		if !owned[r.CostumeId] && r.LastReleasedBonusLevel > 0 {
+			if e.LevelBonusKept == nil {
+				e.LevelBonusKept = map[int32]int32{}
+			}
+			e.LevelBonusKept[r.CostumeId] = r.LastReleasedBonusLevel
+		}
+	}
+	// Replay-flow rewards pay once: the groups already paid.
+	for _, r := range rows[struct {
+		QuestReplayFlowRewardGroupId int32
+		ReceiveDatetime              int64
+	}](c, "IUserQuestReplayFlowRewardGroup") {
+		if e.ReplayFlowRewards == nil {
+			e.ReplayFlowRewards = map[int32]int64{}
+		}
+		// An unset time still means paid.
+		e.ReplayFlowRewards[r.QuestReplayFlowRewardGroupId] = max(r.ReceiveDatetime, 1)
+	}
+	e.AutoConverts = rows[store.AutoConvertState](c, "IUserPossessionAutoConvert")
+	// The missions are the game's own count: the server takes them as they are.
+	e.OfficialMissions = true
 	for _, r := range rows[struct {
 		CharacterViewerFieldId int32
 		ReleaseDatetime        int64

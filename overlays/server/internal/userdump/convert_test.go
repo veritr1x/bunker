@@ -43,7 +43,14 @@ var sample = map[string]string{
 	"IUserCostumeLotteryEffect": `[
 		{"UserId": 1740000000000000001, "UserCostumeUuid": "costume-a", "SlotNumber": 2, "OddsNumber": 7, "LatestVersion": 2},
 		{"UserId": 1740000000000000001, "UserCostumeUuid": "costume-a", "SlotNumber": 1, "OddsNumber": 3, "LatestVersion": 1}]`,
-	"IUserCostumeLevelBonusReleaseStatus": `[{"UserId": 1740000000000000001, "CostumeId": 10100, "LastReleasedBonusLevel": 100, "ConfirmedBonusLevel": 90, "LatestVersion": 4}]`,
+	"IUserCostumeLevelBonusReleaseStatus": `[
+		{"UserId": 1740000000000000001, "CostumeId": 10100, "LastReleasedBonusLevel": 100, "ConfirmedBonusLevel": 90, "LatestVersion": 4},
+		{"UserId": 1740000000000000001, "CostumeId": 10900, "LastReleasedBonusLevel": 70, "ConfirmedBonusLevel": 70, "LatestVersion": 3}]`,
+	"IUserQuestReplayFlowRewardGroup": `[
+		{"UserId": 1740000000000000001, "QuestReplayFlowRewardGroupId": 30001, "ReceiveDatetime": 1712679372000, "LatestVersion": 1},
+		{"UserId": 1740000000000000001, "QuestReplayFlowRewardGroupId": 30002, "ReceiveDatetime": 28800000, "LatestVersion": 1}]`,
+	"IUserPossessionAutoConvert": `[{"UserId": 1740000000000000001, "PossessionType": 5, "PossessionId": 501001, "FromCount": 10,
+		"ToPossessionType": 5, "ToPossessionId": 322002, "ToCount": 1, "ConvertDatetime": 1714101550000, "LatestVersion": 91}]`,
 	"IUserWeapon": `[{"UserId": 1740000000000000001, "UserWeaponUuid": "weapon-a", "WeaponId": 100001, "Level": 90, "Exp": 5, "LimitBreakCount": 4,
 		"IsProtected": true, "AcquisitionDatetime": 1627525500000, "LatestVersion": 9}]`,
 	"IUserWeaponSkill": `[
@@ -127,7 +134,15 @@ func TestConvert(t *testing.T) {
 	// Slots with an effect are unlocked; the seen level bonus is kept.
 	check("lottery slots", u.Costumes["costume-a"].CostumeLotteryEffectUnlockedSlotCount, int32(2))
 	check("lottery effect", u.CostumeLotteryEffects[store.CostumeLotteryEffectKey{UserCostumeUuid: "costume-a", SlotNumber: 2}].OddsNumber, int32(7))
-	check("level bonus seen", u.Ext.LevelBonusConfirmed, map[int32]int32{10100: 90})
+	check("level bonus seen", u.Ext.LevelBonusConfirmed, map[int32]int32{10100: 90, 10900: 70})
+	// A costume no longer held keeps the bonus level it had released.
+	check("level bonus kept", u.Ext.LevelBonusKept, map[int32]int32{10900: 70})
+	// A replay-flow reward paid stays paid, also without a time.
+	check("replay rewards", u.Ext.ReplayFlowRewards, map[int32]int64{30001: 1712679372000, 30002: 1})
+	check("conversions", u.Ext.AutoConverts, []store.AutoConvertState{{PossessionType: 5, PossessionId: 501001, FromCount: 10,
+		ToPossessionType: 5, ToPossessionId: 322002, ToCount: 1, ConvertDatetime: 1714101550000, LatestVersion: 91}})
+	// The missions are the game's count: the server is told not to count them again.
+	check("official missions", []any{u.Ext.OfficialMissions, u.Ext.MissionsVersion}, []any{true, int32(0)})
 
 	// Slot order, not file order.
 	check("weapon skills", u.WeaponSkills["weapon-a"], []store.WeaponSkillState{

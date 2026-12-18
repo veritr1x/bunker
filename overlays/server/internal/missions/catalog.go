@@ -118,27 +118,28 @@ type questPlace struct {
 }
 
 type Catalog struct {
-	Panels        *Panels // the Anecdotes' panel sheets (panels.go)
-	Missions      []*Mission
-	ByKind        map[string][]*Mission
-	ById          map[int32]*Mission
-	Rewards       map[int32][]masterdata.EntityMMissionReward
-	Passes        map[int32]masterdata.EntityMMissionPass
-	PassByGroup   map[int32]int32 // MissionGroupId -> MissionPassId
-	PassLevels    map[int32][]masterdata.EntityMMissionPassLevelGroup
-	PassRewards   map[int32][]masterdata.EntityMMissionPassRewardGroup
-	QuestStamina  map[int32]int32
-	QuestDailyMax map[int32]int32
-	places        map[int32][]questPlace
-	chapterChars  map[int32][]int32 // event chapter -> characters
-	costumeChar   map[int32]int32
-	questBosses   map[int32]int64      // quest -> boss enemies in its battles
-	reportItems   map[int32]bool       // important items that are a Hidden Story
-	shopGroups    map[int32]int32      // ShopId -> ShopGroupType
-	exploreGroups map[int32]int32      // ExploreId -> ExploreGroupId
-	boards        map[int32]boardPlace // CharacterBoardId -> owner and group type
-	encyclopedia  encyclopedia
-	ruleChanges   map[int32]string // revisions differing from the old, ID-only rules
+	Panels         *Panels // the Anecdotes' panel sheets (panels.go)
+	Missions       []*Mission
+	ByKind         map[string][]*Mission
+	ById           map[int32]*Mission
+	Rewards        map[int32][]masterdata.EntityMMissionReward
+	Passes         map[int32]masterdata.EntityMMissionPass
+	PassByGroup    map[int32]int32 // MissionGroupId -> MissionPassId
+	PassLevels     map[int32][]masterdata.EntityMMissionPassLevelGroup
+	PassRewards    map[int32][]masterdata.EntityMMissionPassRewardGroup
+	QuestStamina   map[int32]int32
+	QuestDailyMax  map[int32]int32
+	places         map[int32][]questPlace
+	chapterChars   map[int32][]int32 // event chapter -> characters
+	costumeChar    map[int32]int32
+	questBosses    map[int32]int64      // quest -> boss enemies in its battles
+	reportItems    map[int32]bool       // important items that are a Hidden Story
+	shopGroups     map[int32]int32      // ShopId -> ShopGroupType
+	shopItemGroups map[int32]int32      // ShopItemId -> ShopGroupType of a shop that sells it
+	exploreGroups  map[int32]int32      // ExploreId -> ExploreGroupId
+	boards         map[int32]boardPlace // CharacterBoardId -> owner and group type
+	encyclopedia   encyclopedia
+	ruleChanges    map[int32]string // revisions differing from the old, ID-only rules
 }
 
 // boardPlace is whose Mythic Slab a board is and which of its groups (Stone
@@ -209,24 +210,25 @@ func loadCatalog(quests *masterdata.QuestCatalog) (*Catalog, error) {
 		unlocks[u.MissionUnlockConditionId] = u
 	}
 	c := &Catalog{
-		ruleChanges:   map[int32]string{},
-		ByKind:        map[string][]*Mission{},
-		ById:          map[int32]*Mission{},
-		Rewards:       map[int32][]masterdata.EntityMMissionReward{},
-		Passes:        map[int32]masterdata.EntityMMissionPass{},
-		PassByGroup:   map[int32]int32{},
-		PassLevels:    map[int32][]masterdata.EntityMMissionPassLevelGroup{},
-		PassRewards:   map[int32][]masterdata.EntityMMissionPassRewardGroup{},
-		QuestStamina:  map[int32]int32{},
-		QuestDailyMax: map[int32]int32{},
-		places:        map[int32][]questPlace{},
-		chapterChars:  map[int32][]int32{},
-		costumeChar:   map[int32]int32{},
-		questBosses:   quests.BossCountByQuestId,
-		reportItems:   map[int32]bool{},
-		shopGroups:    map[int32]int32{},
-		exploreGroups: map[int32]int32{},
-		boards:        map[int32]boardPlace{},
+		ruleChanges:    map[int32]string{},
+		ByKind:         map[string][]*Mission{},
+		ById:           map[int32]*Mission{},
+		Rewards:        map[int32][]masterdata.EntityMMissionReward{},
+		Passes:         map[int32]masterdata.EntityMMissionPass{},
+		PassByGroup:    map[int32]int32{},
+		PassLevels:     map[int32][]masterdata.EntityMMissionPassLevelGroup{},
+		PassRewards:    map[int32][]masterdata.EntityMMissionPassRewardGroup{},
+		QuestStamina:   map[int32]int32{},
+		QuestDailyMax:  map[int32]int32{},
+		places:         map[int32][]questPlace{},
+		chapterChars:   map[int32][]int32{},
+		costumeChar:    map[int32]int32{},
+		questBosses:    quests.BossCountByQuestId,
+		reportItems:    map[int32]bool{},
+		shopGroups:     map[int32]int32{},
+		shopItemGroups: map[int32]int32{},
+		exploreGroups:  map[int32]int32{},
+		boards:         map[int32]boardPlace{},
 		encyclopedia: encyclopedia{costumes: map[int32]bool{}, weapons: map[int32]bool{}, companions: map[int32]bool{},
 			partsGroups: map[int32]bool{}, thoughts: map[int32]bool{}},
 	}
@@ -312,8 +314,20 @@ func loadCatalog(quests *masterdata.QuestCatalog) (*Catalog, error) {
 			c.chapterChars[r.EventQuestChapterId] = append(c.chapterChars[r.EventQuestChapterId], ch)
 		}
 	}
+	cellItems, groupCells := map[int32][]int32{}, map[int32][]int32{}
+	for _, cell := range read[masterdata.EntityMShopItemCell]("m_shop_item_cell") {
+		cellItems[cell.ShopItemCellId] = append(cellItems[cell.ShopItemCellId], cell.ShopItemId)
+	}
+	for _, g := range read[masterdata.EntityMShopItemCellGroup]("m_shop_item_cell_group") {
+		groupCells[g.ShopItemCellGroupId] = append(groupCells[g.ShopItemCellGroupId], g.ShopItemCellId)
+	}
 	for _, s := range read[masterdata.EntityMShop]("m_shop") {
 		c.shopGroups[s.ShopId] = s.ShopGroupType
+		for _, cell := range groupCells[s.ShopItemCellGroupId] {
+			for _, item := range cellItems[cell] {
+				c.shopItemGroups[item] = s.ShopGroupType
+			}
+		}
 	}
 	for _, g := range read[masterdata.EntityMExploreGroup]("m_explore_group") {
 		c.exploreGroups[g.ExploreId] = g.ExploreGroupId

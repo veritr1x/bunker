@@ -618,6 +618,10 @@ func set(u *store.UserState, m *Mission, value int64, now int64) {
 // the request; after is the save after it, and is updated in place.
 func (cat *Catalog) Track(before, after *store.UserState, method string, req any, now int64) {
 	after.Ext.EnsureMaps()
+	official := after.Ext.OfficialMissions
+	if official {
+		cat.adoptOfficial(after)
+	}
 	cat.reconcileRules(after, now)
 	cat.reconcileStoryQuests(before, after, now)
 	tracked := after.Ext.MissionsVersion
@@ -665,7 +669,7 @@ func (cat *Catalog) Track(before, after *store.UserState, method string, req any
 	}
 	cat.trackPanels(after, c, now)
 	cat.trackCompletion(after, now, today)
-	cat.recordHistory(before, after, c, method, req, tracked < 4)
+	cat.recordHistory(before, after, c, method, req, tracked < 4 || official)
 	if tracked < 1 {
 		// Level bonuses the save already had count as seen, so the game doesn't show them all again.
 		for _, co := range after.Costumes {
@@ -675,6 +679,26 @@ func (cat *Catalog) Track(before, after *store.UserState, method string, req any
 		}
 	}
 	after.Ext.MissionsVersion = trackVersion
+}
+
+// adoptOfficial takes the missions of a save made from an official dump as the
+// game left them. The game counted them by its own rules, so nothing is
+// backfilled from the save's lifetime records (a limited-time mission the
+// calendar opens again keeps the progress it had), and no mission starts over
+// for a rule this server once had wrong.
+func (cat *Catalog) adoptOfficial(u *store.UserState) {
+	u.Ext.OfficialMissions = false
+	u.Ext.MissionsVersion = trackVersion
+	u.Ext.MissionRuleRevisions = nil
+	for id, revision := range cat.ruleChanges {
+		if revision == "" {
+			continue
+		}
+		if u.Ext.MissionRuleRevisions == nil {
+			u.Ext.MissionRuleRevisions = map[int32]string{}
+		}
+		u.Ext.MissionRuleRevisions[id] = revision
+	}
 }
 
 // recordLastDeck notes the deck a battle is fought with (the client's own

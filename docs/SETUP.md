@@ -165,10 +165,13 @@ or if an earlier import reset your calendar, choose the schedule again in
 It also accepts a dump of an official account's user tables: a ZIP of
 `EntityIUser…Table.json` files, as the save tools written before the end of
 service made. The player in it becomes this device's player, with its level,
-costumes, weapons, memoirs, decks and progress. A dump has no gift box, summon
-counters or friends, so those start empty, and the player gets a new ID. Use a
-dump from the same edition (Global or Japanese) as the game. To see what a dump
-holds without importing it:
+costumes, weapons, memoirs, decks and progress. Missions keep the progress the
+game counted. A dump has no gift box, friends or summon pity counts, so those
+start empty, and the player gets a new ID. It has no play history either: the
+profile's counters start from what the dump's missions and collection show,
+which is the least the player did. Event summons, picture books and black
+birds found start at 0. Use a dump from the same edition (Global or Japanese)
+as the game. To see what a dump holds without importing it:
 
 ```sh
 bunker-server saves convert -from userdata.zip -out game.db

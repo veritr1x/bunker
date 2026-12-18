@@ -174,11 +174,7 @@ var costumeDerivedTables = bunkercache.Value(func() costumeTables {
 func characterCostumeLevelBonusRecords(user store.UserState) []map[string]any {
 	t := costumeDerivedTables()
 	// One entry per costume id: its highest level and newest change.
-	level, version := map[int32]int32{}, map[int32]int64{}
-	for _, c := range user.Costumes {
-		level[c.CostumeId] = max(level[c.CostumeId], c.Level)
-		version[c.CostumeId] = max(version[c.CostumeId], c.LatestVersion, c.AcquisitionDatetime)
-	}
+	level, version := costumeBonusLevels(user)
 	type key struct {
 		characterId int32
 		calc        model.StatusCalculationType

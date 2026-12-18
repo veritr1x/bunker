@@ -187,11 +187,12 @@ func TestReplayResultSurvivesReloadAtTheClosingScene(t *testing.T) {
 		user.ConsumableItems[item] != 5 || user.Costumes["c1"].Exp != 75 || user.MainQuest.ProgressQuestSceneId != 0 {
 		t.Fatal("resuming the result changed the rewards or the saved clear")
 	}
-	// A genuine new battle at the same point still earns its full reward.
+	// A genuine new battle at the same point still counts and earns its
+	// experience; the replay-flow reward pays once (bunker_replay_rewards.go).
 	RecordFinishWave(user, &pb.BattleDetail{})
 	h.HandleMainQuestSceneProgress(user, scene)
 	h.HandleQuestFinish(user, testQuest, false, false, 4000)
-	if user.Quests[testQuest].ClearCount != 2 || user.ConsumableItems[item] != 10 || user.Costumes["c1"].Exp != 150 {
-		t.Fatal("subsequent genuine win was lost")
+	if user.Quests[testQuest].ClearCount != 2 || user.ConsumableItems[item] != 5 || user.Costumes["c1"].Exp != 150 {
+		t.Fatal("subsequent genuine win was lost, or paid the replay-flow reward again")
 	}
 }

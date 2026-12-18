@@ -56,6 +56,22 @@ type ExtState struct {
 	// names the pages, not the sheets behind them, so they are kept as they came
 	// and never change afterwards.
 	PanelPagesImported map[int32]int64 `json:"panelPagesImported,omitempty"`
+	// ReplayFlowRewards are the replay-flow reward groups the player has been
+	// paid (QuestReplayFlowRewardGroupId -> when): each pays once
+	// (questflow/bunker_replay_rewards.go).
+	ReplayFlowRewards map[int32]int64 `json:"replayFlowRewards,omitempty"`
+	// OfficialMissions marks a save made from an official dump whose missions
+	// the server has not tracked yet: the game counted them, so the first
+	// request recounts nothing and starts the play history from them
+	// (missions.Track).
+	OfficialMissions bool `json:"officialMissions,omitempty"`
+	// LevelBonusKept are level bonuses of costumes the player no longer has,
+	// from an official dump (CostumeId -> highest bonus level released): the
+	// game went on counting them for the character.
+	LevelBonusKept map[int32]int32 `json:"levelBonusKept,omitempty"`
+	// AutoConverts are the items the game had converted for the player, from
+	// an official dump (IUserPossessionAutoConvert). They never change.
+	AutoConverts []AutoConvertState `json:"autoConverts,omitempty"`
 	// LimitedOpens are the limited-time offers opened for the player with the
 	// Original calendar, by shop item cell: when each opened and closes
 	// (service/bunker_limited_offers.go).
@@ -218,6 +234,18 @@ type LoginClockState struct {
 	LoopStart int64 `json:"loopStart"`
 }
 
+// AutoConvertState is one conversion the game made of an item the player held.
+type AutoConvertState struct {
+	PossessionType   int32 `json:"possessionType"`
+	PossessionId     int32 `json:"possessionId"`
+	FromCount        int32 `json:"fromCount"`
+	ToPossessionType int32 `json:"toPossessionType"`
+	ToPossessionId   int32 `json:"toPossessionId"`
+	ToCount          int32 `json:"toCount"`
+	ConvertDatetime  int64 `json:"convertDatetime"`
+	LatestVersion    int64 `json:"latestVersion"`
+}
+
 // LimitedOpenState is one limited-time offer's window for a player.
 type LimitedOpenState struct {
 	Open  int64 `json:"open"`
@@ -227,6 +255,7 @@ type LimitedOpenState struct {
 func (e ExtState) Clone() ExtState {
 	out := e
 	out.LimitedOpens = maps.Clone(e.LimitedOpens)
+	out.ReplayFlowRewards = maps.Clone(e.ReplayFlowRewards)
 	out.MissionRuleRevisions = maps.Clone(e.MissionRuleRevisions)
 	out.MissionPass = maps.Clone(e.MissionPass)
 	out.GachaExec = maps.Clone(e.GachaExec)
@@ -251,7 +280,7 @@ func (e ExtState) Clone() ExtState {
 }
 
 func (e ExtState) Equal(o ExtState) bool {
-	return e.MissionsVersion == o.MissionsVersion && e.TimeKeysVersion == o.TimeKeysVersion && e.CalendarLoop == o.CalendarLoop && e.ChapterGachaIds == o.ChapterGachaIds && e.DailyGroupReward == o.DailyGroupReward &&
+	return e.MissionsVersion == o.MissionsVersion && e.OfficialMissions == o.OfficialMissions && maps.Equal(e.ReplayFlowRewards, o.ReplayFlowRewards) && e.TimeKeysVersion == o.TimeKeysVersion && e.CalendarLoop == o.CalendarLoop && e.ChapterGachaIds == o.ChapterGachaIds && e.DailyGroupReward == o.DailyGroupReward &&
 		maps.Equal(e.MissionPass, o.MissionPass) && maps.Equal(e.GachaExec, o.GachaExec) && maps.Equal(e.LimitedOpens, o.LimitedOpens) &&
 		maps.Equal(e.MissionRuleRevisions, o.MissionRuleRevisions) &&
 		maps.Equal(e.SceneChoices, o.SceneChoices) &&
