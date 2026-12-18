@@ -11,9 +11,8 @@ import (
 // Listed drops (masterdata/bunker_listed_drops.go): what a clear adds from
 // what the game lists for the quest but its screen doesn't show. The live
 // game's rates were never published; these are estimates. Displayed drops
-// still drop on every clear (Zenith's Brilliance on every Dark Memory run),
-// so even the rarest listed material at 1 in 10 stays below the live game's
-// ratio to it (nierrein.guide: Polycrystal half as often as Zenith).
+// still drop on every clear, except the rare ones bunker_rare_drops.go rolls
+// (Zenith's Brilliance); a shown drop is never rolled again here.
 
 type listedOdds struct {
 	OneIn    int64

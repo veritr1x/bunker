@@ -38,7 +38,8 @@ func TestExploreRewardsFollowTheGrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if low.AcquireStaminaCount != 5 || high.AcquireStaminaCount != 30 || low.AssetGradeIconId == high.AssetGradeIconId {
+	// Hard pays ten times the stamina of a normal run.
+	if low.AcquireStaminaCount != 50 || high.AcquireStaminaCount != 300 || low.AssetGradeIconId == high.AssetGradeIconId {
 		t.Fatalf("stamina %d/%d, grades %d/%d", low.AcquireStaminaCount, high.AcquireStaminaCount, low.AssetGradeIconId, high.AssetGradeIconId)
 	}
 	draws := int32(0)

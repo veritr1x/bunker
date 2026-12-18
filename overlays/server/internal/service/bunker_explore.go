@@ -34,6 +34,13 @@ func exploreGradeRank(catalog *masterdata.ExploreCatalog, exploreId, score int32
 // exploreStamina is the stamina a finish adds.
 func exploreStamina(rank int) int32 { return 5 + 5*int32(rank) }
 
+// exploreRunStamina is the stamina a finish of explore adds: hard mode costs
+// ten Explorer's Tickets (ConsumeItemCount) and pays ten times the stamina,
+// as it pays its 11 reward draws.
+func exploreRunStamina(explore masterdata.EntityMExplore, rank int) int32 {
+	return exploreStamina(rank) * max(explore.ConsumeItemCount, 1)
+}
+
 // exploreDraws makes the run's reward draws and grants them; intn is rand.Intn.
 func exploreDraws(user *store.UserState, goldItemId int32, rank int, draws int32, intn func(int) int) []*pb.ExploreReward {
 	type key struct{ kind, id int32 }

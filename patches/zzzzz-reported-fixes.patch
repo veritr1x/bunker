@@ -1,0 +1,89 @@
+diff --git a/server/internal/runtime/build.go b/server/internal/runtime/build.go
+--- a/server/internal/runtime/build.go
++++ b/server/internal/runtime/build.go
+@@ -87,6 +87,7 @@ func buildCatalogs() (*Catalogs, error) {
+ 		return nil, fmt.Errorf("enrich dup exchange: %w", err)
+ 	}
+ 	log.Printf("dup exchange loaded: %d entries (%d derived from limit-break materials)", len(dupExchange), dupAdded)
++	log.Printf("dup exchange: %d awakening stones added", masterdata.AddDupAwakenStones(dupExchange)) // Bunker: bunker_dup_awaken.go
+ 
+ 	gachaHandler := gacha.NewGachaHandler(gachaPool, gameConfig, questHandler.Granter, medalInfo, dupExchange)
+ 
+diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -391,7 +391,7 @@ func (h *GachaHandler) tryCostumeDupExchange(user *store.UserState, item DrawnIt
+ 	for _, c := range user.Costumes {
+ 		if c.CostumeId == item.PossessionId {
+ 			grade := int32(rand.Intn(model.DupGradeRange) + int(model.DupGradeMin))
+-			exchanges := h.DupExchange[item.PossessionId]
++			exchanges := gradedExchange(h.DupExchange[item.PossessionId], grade) // Bunker: the grade multiplies the texts (bunker_dup_grade.go)
+ 			for _, ex := range exchanges {
+ 				h.Granter.GrantCapped(user, model.PossessionType(ex.PossessionType), ex.PossessionId, ex.Count, nowMillis, store.GiftTextSummons)
+ 			}
+diff --git a/server/internal/questflow/rewards.go b/server/internal/questflow/rewards.go
+--- a/server/internal/questflow/rewards.go
++++ b/server/internal/questflow/rewards.go
+@@ -159,7 +159,7 @@ func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef master
+ 	}
+ 	pickups := h.pickupDrops(questDef, target, dropRate) // Bunker: an earlier run's own (bunker_event_runs.go)
+ 	boost := h.dropBoostFor(user, target, nowMillis)     // Bunker: drop rate bonuses (bunker_drop_boost.go)
+-	drops = append(drops, pickups...)
++	drops = append(drops, rollRareDrops(pickups, boost, randInt64n)...) // Bunker: shown but rare (bunker_rare_drops.go)
+ 	drops = append(drops, slabDrops(target, dropRate.Apply, randInt64n)...)
+ 	drops = append(drops, chapterMemoirDrops(questDef.QuestId, dropRate.Apply)...)
+ 	listed := listedDropsFor(questDef.QuestId, pickups, drops, dropRate.Apply, randInt64n, boost) // Bunker: what the game lists but doesn't show (bunker_listed_drops.go)
+diff --git a/server/internal/service/explore.go b/server/internal/service/explore.go
+--- a/server/internal/service/explore.go
++++ b/server/internal/service/explore.go
+@@ -82,7 +82,7 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
+ 	nowMillis := gametime.NowMillis()
+ 
+ 	rank := exploreGradeRank(catalog, req.ExploreId, req.Score)
+-	stamina := exploreStamina(rank)
++	stamina := exploreRunStamina(explore, rank) // Bunker: hard pays ten times (bunker_explore.go)
+ 	var rewards []*pb.ExploreReward
+ 
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+diff --git a/server/internal/service/gimmick.go b/server/internal/service/gimmick.go
+--- a/server/internal/service/gimmick.go
++++ b/server/internal/service/gimmick.go
+@@ -121,7 +121,8 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 			GimmickId:                 req.GimmickId,
+ 			GimmickOrnamentIndex:      req.GimmickOrnamentIndex,
+ 		}
+-		ornament := user.Gimmick.OrnamentProgress[ornamentKey]
++		ornament, tapped := user.Gimmick.OrnamentProgress[ornamentKey]
++		before := ornament // Bunker: the pile's last tap (bunker_lost_items.go)
+ 		ornament.Key = ornamentKey
+ 		ornament.ProgressValueBit = req.ProgressValueBit
+ 		ornament.BaseDatetime = nowMillis
+@@ -184,13 +185,10 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 			//   * type 2 — "Lost Items" in the cage
+ 			//   * type 8 — Lost Items (map variant)
+ 			// cageDrop draws from the Cage's ornament rewards instead.
+-			dropType, dropId, dropCount := lostItemDrop(cat.Gimmick.GimmickType(req.GimmickId))
+-			cat.QuestHandler.Granter.GrantFull(user, dropType, dropId, dropCount, nowMillis)
+-			ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
+-				PossessionType: int32(dropType),
+-				PossessionId:   dropId,
+-				Count:          dropCount,
+-			})
++			// Bunker: a Lost Items pile pays each item it holds (bunker_lost_items.go).
++			interval, piled := gimmickIntervals()[req.GimmickId]
++			draws := lostItemPile(interval, piled, before, tapped, nowMillis)
++			ornamentRewards = append(ornamentRewards, lostItemDraws(user, cat.QuestHandler.Granter, cat.Gimmick.GimmickType(req.GimmickId), draws, nowMillis)...)
+ 		}
+ 		user.Gimmick.Progress[progressKey] = progress
+ 	})
+diff --git a/server/internal/store/helpers.go b/server/internal/store/helpers.go
+--- a/server/internal/store/helpers.go
++++ b/server/internal/store/helpers.go
+@@ -71,6 +71,7 @@ func GrantPossession(user *UserState, possessionType model.PossessionType, posse
+ 	switch possessionType {
+ 	case model.PossessionTypeMaterial:
+ 		user.Materials[possessionId] += count
++		combinePieces(user, possessionId) // Bunker: ten pieces make the whole item (bunker_pieces.go)
+ 	case model.PossessionTypeConsumableItem:
+ 		user.ConsumableItems[possessionId] += count
+ 	case model.PossessionTypePaidGem:

@@ -1,0 +1,28 @@
+package questflow
+
+import "lunar-tear/server/internal/model"
+
+// Rare drops a quest screen shows but the live game rarely dropped. Bunker
+// pays every shown drop on each clear (pickupDrops), which made Zenith's
+// Brilliance certain on every Dark Memory run. nierrein.guide gives the
+// purple slot of a daily Dark quest a 0.5% chance, 60% of it Zenith's
+// Brilliance ("4000 dailies runs to get 12"), players reported 0.2-0.3%:
+// about 1 in 333 runs. Drop rate bonuses raise it (boostedHit).
+var rareDropOneIn = map[int32]int64{
+	322002: 333, // Zenith's Brilliance
+}
+
+// rollRareDrops keeps each shown rare drop only when its roll hits; other
+// drops pass through.
+func rollRareDrops(drops []RewardGrant, boost dropBoost, roll func(int64) int64) []RewardGrant {
+	out := drops[:0:0]
+	for _, d := range drops {
+		if oneIn, ok := rareDropOneIn[d.PossessionId]; ok && d.PossessionType == model.PossessionTypeMaterial {
+			if !boostedHit(oneIn, boost.of(d.PossessionType, d.PossessionId), roll) {
+				continue
+			}
+		}
+		out = append(out, d)
+	}
+	return out
+}
