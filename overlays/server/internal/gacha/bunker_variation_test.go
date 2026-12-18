@@ -29,11 +29,18 @@ func TestCalendarVariationBoxes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type key struct{ kind, id int32 }
+	type key = variationKey
 	want := map[int32]map[key]bool{}
 	for _, r := range routes {
 		if r.AcquisitionRouteType != 3 {
 			continue
+		}
+		if r.RouteId >= 302001 && r.RouteId <= 340005 {
+			base := r.RouteId - r.RouteId%10 + 1
+			if box, ok := catalog[base]; ok && box.BannerAssetName != "" &&
+				(box.StartDatetime != r.StartDatetime || box.EndDatetime != r.EndDatetime) {
+				t.Fatalf("level %d acquisition dates do not match box %d", r.RouteId, base)
+			}
 		}
 		if want[r.RouteId] == nil {
 			want[r.RouteId] = map[key]bool{}
@@ -144,7 +151,7 @@ func TestCalendarVariationBoxes(t *testing.T) {
 	for id, ticket := range map[int32]int32{329001: 6055, 331001: 6061, 324001: 6042} {
 		e := catalog[id]
 		ch, open, _ := masterdata.EventSummonRunAt(id, e.StartDatetime)
-		if !open || ch < 10000000 || len(e.PricePhases) != 6 || e.PricePhases[0].PriceId != ticket || e.PricePhases[0].Price != 1 {
+		if !open || ch < 10000000 || len(e.PricePhases) != 2 || e.PricePhases[0].PriceId != ticket || e.PricePhases[0].Price != 1 {
 			t.Fatalf("changed rerun %d", id)
 		}
 	}
@@ -152,7 +159,268 @@ func TestCalendarVariationBoxes(t *testing.T) {
 		t.Fatalf("%d level prizes", total)
 	}
 	checkRecordedStock(t, total == 1505)
+	checkVariationTiers(t, catalog, want, total == 1505)
 	t.Logf("8 boxes, 44 levels, %d level prizes", total)
+}
+
+type variationKey struct{ kind, id int32 }
+
+func TestVariationCompanionAndDuplicate(t *testing.T) {
+	user := store.SeedUserState(1, "u", 0, model.DefaultPlatform)
+	h := testHandler()
+	h.Granter.CompanionDuplicateExchange = map[int32][]store.DuplicateExchange{
+		47: {{PossessionType: model.PossessionTypeConsumableItem, PossessionId: 2, Count: 100}},
+	}
+	// The Puppets rerun gives the original companion again.
+	wins := []DrawnItem{{PossessionType: 3, PossessionId: 39, Count: 1},
+		{PossessionType: 3, PossessionId: 47, Count: 1}, {PossessionType: 3, PossessionId: 47, Count: 1}}
+	h.grantItems(user, wins, 1)
+	if len(user.Companions) != 2 || user.ConsumableItems[2] != 100 {
+		t.Fatal("missing Variation companion or duplicate exchange")
+	}
+}
+
+func checkVariationTiers(t *testing.T, catalog map[int32]store.GachaCatalogEntry, want map[int32]map[variationKey]bool, japanese bool) {
+	t.Helper()
+	// The ticket columns are in original Bronze, Silver, Gold order.
+	tickets := map[int32][]int32{
+		302: {6002}, 303: {6003}, 304: {6004}, 305: {6005}, 306: {6006}, 307: {6007}, 308: {6008}, 309: {6009}, 310: {6010},
+		311: {6011, 6012}, 312: {6013, 6014}, 313: {6015, 6016}, 314: {6017, 6018, 6019}, 315: {6020, 6021, 6022},
+		316: {6023, 6024, 6025}, 318: {6026, 6027, 6028}, 321: {6033, 6034, 6035}, 322: {6036, 6037, 6038},
+		323: {6039, 6040, 6041}, 324: {6042, 6043, 6044}, 325: {6046, 6047, 6048}, 327: {6049, 6050, 6051},
+		328: {6052, 6053, 6054}, 329: {6055, 6056, 6057}, 330: {6058, 6059, 6060}, 331: {6061, 6062, 6063},
+		332: {6065}, 333: {6066}, 334: {6066}, 335: {6066}, 336: {6067}, 337: {6068}, 338: {6068}, 339: {6070}, 340: {6071},
+	}
+	// Guide denominators, including optional rewards. 332 excludes the
+	// unsupported Ruby win and places Adamant in the level both masters list.
+	totals := map[int32]int32{303: 203, 304: 211, 305: 211, 329: 544, 331: 372, 332: 115, 333: 155, 334: 94, 335: 98, 336: 156, 337: 156, 338: 110, 339: 156, 340: 156}
+	user := store.SeedUserState(1, "u", 0, model.DefaultPlatform)
+	h := testHandler()
+	weights := make(map[int32]int32)
+	for _, p := range masterdata.EventSummonUnlimited() {
+		if p.Type == 5 {
+			weights[p.Id] = p.Weight
+		}
+	}
+	boxes, levels := 0, 0
+	for set, ids := range tickets {
+		var handbooks, stock int32
+		cost := int32(1)
+		switch set {
+		case 312, 313, 314, 315, 316, 318, 321:
+			cost = 5
+		}
+		for color, ticket := range ids {
+			base := set*1000 + int32(color)*10 + 1
+			entry := catalog[base]
+			box, _, ok := masterdata.EventSummonFor(base)
+			count := []int{7, 8, 4}[color]
+			if set == 311 && color == 1 {
+				count = 6
+			}
+			if set >= 332 {
+				count = 5
+			}
+			if !ok || !box.OwnPool || len(box.Levels) != count || len(box.Tickets) != 1 || box.Tickets[0] != ticket || len(entry.PricePhases) != 2 {
+				t.Fatalf("incorrect tier %d", base)
+			}
+			if _, _, ok := masterdata.EventSummonFor(base + int32(count)); ok {
+				t.Fatalf("extra level in %d", base)
+			}
+			parent := catalog[set*1000+1]
+			if entry.StartDatetime != parent.StartDatetime || entry.EndDatetime != parent.EndDatetime {
+				t.Fatalf("tier window %d", base)
+			}
+			chapter := box.Chapter
+			if set == 324 || set == 329 || set == 331 {
+				chapter += 10_000_000
+			}
+			if ch, open, _ := masterdata.EventSummonRunAt(base, entry.StartDatetime); !open || ch != chapter {
+				t.Fatalf("tier %d links to %d, want %d", base, ch, chapter)
+			}
+			if set >= 316 && entry.InformationId == 0 {
+				t.Fatalf("missing archived notice for %d", base)
+			}
+			if delay := map[int32]int64{334: 7, 335: 14, 338: 14}[set]; delay != 0 && entry.StartDatetime != catalog[box.Chapter*1000+1].StartDatetime+delay*86400000 {
+				t.Fatalf("volume start %d", base)
+			}
+			clear(user.ConsumableItems)
+			bronze := set*1000 + 1
+			if color > 0 {
+				user.Gacha.BannerStates[bronze] = store.GachaBannerState{
+					BoxNumber: 4, DrawCount: 86, BoxDrewCounts: map[int32]int32{2: 6},
+				}
+			}
+			for i, phase := range entry.PricePhases {
+				draws := []int32{1, 10}[i]
+				if phase.PriceId != ticket || phase.Price != cost*draws || phase.RegularPrice != phase.Price || phase.DrawCount != draws {
+					t.Fatalf("price %d %+v", base, phase)
+				}
+				user.ConsumableItems[ticket] = phase.Price - 1
+				if _, err := h.HandleDraw(user, entry, phase.PhaseId, 1); err == nil || user.ConsumableItems[ticket] != phase.Price-1 {
+					t.Fatalf("underfunded draw %d", base)
+				}
+				user.ConsumableItems[ticket] = phase.Price
+				result, err := h.HandleDraw(user, entry, phase.PhaseId, 1)
+				if err != nil || len(result.Items) != int(draws) || user.ConsumableItems[ticket] != 0 {
+					t.Fatalf("draw %d %v", base, err)
+				}
+			}
+			if color > 0 {
+				old := user.Gacha.BannerStates[bronze]
+				if old.BoxNumber != 4 || old.DrawCount != 86 || old.BoxDrewCounts[2] != 6 || user.Gacha.BannerStates[base].DrawCount != 11 {
+					t.Fatalf("ticket %d changed the shared save", ticket)
+				}
+			}
+			for i, l := range box.Levels {
+				id := base + int32(i)
+				levels++
+				chance := .35
+				if i+1 == count && set != 332 {
+					chance = .30
+				}
+				if l.Chance != chance || len(l.Unlimited) == 0 || len(l.Items) == 0 {
+					t.Fatalf("invalid pools %d", id)
+				}
+				got := map[variationKey]bool{}
+				bs := store.GachaBannerState{BoxNumber: int32(i + 1), BoxDrewCounts: map[int32]int32{}}
+				if EventCanAdvance(bs, box) {
+					t.Fatalf("empty level %d", id)
+				}
+				for j, p := range l.Items {
+					slot := eventPrizeSlot(j, p)
+					if p.Count <= 0 || p.Stock <= 0 || bs.BoxDrewCounts[slot] != 0 || p.Target && !p.Main {
+						t.Fatalf("invalid prize %d %+v", id, p)
+					}
+					bs.BoxDrewCounts[slot] = p.Stock
+					got[variationKey{p.Type, p.Id}] = true
+					if p.Main {
+						stock += p.Stock
+					}
+					if p.Type == 5 && p.Id == 311003 {
+						handbooks += p.Count * p.Stock
+					}
+				}
+				for _, p := range l.Unlimited {
+					if w, ok := weights[p.Id]; ok && p.Type == 5 && p.Weight != w {
+						t.Fatalf("changed shared weight at %d for %d", id, p.Id)
+					}
+					got[variationKey{p.Type, p.Id}] = true
+				}
+				if !maps.Equal(got, want[id]) || len(got) != len(l.Items)+len(l.Unlimited) {
+					t.Fatalf("wrong or duplicate prize at %d", id)
+				}
+				user.Gacha.BannerStates[base] = bs
+				if err := resetEventBox(user, box); err != nil || user.Gacha.BannerStates[base].BoxNumber != int32(min(i+2, count)) {
+					t.Fatalf("reset %d: %v", id, err)
+				}
+			}
+			boxes++
+		}
+		expected := totals[set]
+		if set >= 316 && set <= 330 && expected == 0 {
+			expected = 541
+		}
+		if expected != 0 && stock != expected {
+			t.Fatalf("set %d featured stock %d, want %d", set, stock, expected)
+		}
+		expected = 10
+		if set >= 316 && set != 334 && set != 335 && set != 338 {
+			expected = 20
+		}
+		if handbooks != expected {
+			t.Fatalf("set %d has %d handbooks, want %d", set, handbooks, expected)
+		}
+	}
+	if boxes != 66 || levels != 417 {
+		t.Fatalf("%d boxes %d levels", boxes, levels)
+	}
+	t.Logf("Verified %d Variation tiers and %d levels", boxes, levels)
+	checkVariationUpgrade(t, japanese)
+}
+
+func checkVariationUpgrade(t *testing.T, japanese bool) {
+	t.Helper()
+	find := func(id, kind, item int32) masterdata.BoxPrize {
+		t.Helper()
+		box, n, _ := masterdata.EventSummonFor(id)
+		for _, p := range box.Levels[n-1].Items {
+			if p.Type == kind && p.Id == item && p.Main {
+				return p
+			}
+		}
+		t.Fatalf("%d lacks %d/%d", id, kind, item)
+		return masterdata.BoxPrize{}
+	}
+	medals := map[int32]int32{304: 7004, 305: 7005, 306: 7006, 307: 7007, 308: 7008, 309: 7009, 311: 7010, 312: 7011, 313: 7012, 315: 7013, 316: 7015, 318: 7016}
+	if japanese {
+		medals = map[int32]int32{304: 7001, 305: 7002, 306: 7004, 307: 7005, 308: 7006, 309: 7007, 310: 7008, 311: 7009, 312: 7010, 313: 7011, 314: 7012, 315: 7013, 316: 7015, 318: 7016}
+	}
+	for set, item := range medals {
+		for n := int32(1); n <= 2; n++ {
+			find(set*1000+n, 6, item)
+		}
+	}
+	for _, id := range []int32{321015, 321016} {
+		find(id, 5, 200004)
+	}
+	find(315001, 3, 39)
+	find(317001, 3, 47)
+	find(324001, 3, 47)
+	find(324002, 5, 312026)
+	find(324004, 5, 321007)
+	find(334004, 14, 79100832)
+	if p := find(335004, 5, 315002); p.Count != 2 || p.Stock != 5 {
+		t.Fatal("Nelgel Dark Karma Stone stacks")
+	}
+	if p := find(338004, 6, 1002); p.Stock != 3 {
+		t.Fatal("Tempestuous premium tickets")
+	}
+	// The previous shared box stored a Heavy Black Crystal at index 0
+	// and a slab at index 1. Only the matching slab can be exhausted.
+	bs := store.GachaBannerState{BoxNumber: 2, BoxDrewCounts: map[int32]int32{0: 1, 1: 1}}
+	if EventPrizeLeft(bs, 0, find(324002, 5, 312026)) != 1 || EventPrizeLeft(bs, 0, find(324002, 5, 401003)) != 0 {
+		t.Fatal("rerun counter remap")
+	}
+	// Both old Karma Stone rows pay toward the same five wins.
+	bs = store.GachaBannerState{BoxNumber: 4, BoxDrewCounts: map[int32]int32{0: 1, 2: 2}}
+	if EventPrizeLeft(bs, 0, find(334004, 5, 315001)) != 2 {
+		t.Fatal("lost earlier Karma Stones")
+	}
+	gold := find(332005, 6, 1)
+	stamina := find(332005, 6, 3001)
+	mage, _, _ := masterdata.EventSummonFor(332005)
+	final := mage.Levels[4]
+	user := store.SeedUserState(1, "u", 0, model.DefaultPlatform)
+	for _, tc := range []struct{ level, goldSlot, staminaSlot, materialSlot int32 }{{5, 2, 3, 10}, {6, 1, 2, 9}, {7, 0, 1, 8}} {
+		bs = store.GachaBannerState{BoxNumber: tc.level, BoxDrewCounts: map[int32]int32{
+			tc.goldSlot: 12, tc.staminaSlot: 7, tc.materialSlot: 6, tc.materialSlot + 1: 4,
+		}}
+		if EventPrizeLeft(bs, 0, gold) != 9 || EventPrizeLeft(bs, 1, stamina) != 4 {
+			t.Fatalf("level %d lost progress", tc.level)
+		}
+		for i, p := range final.Items {
+			if p.Id == 100003 && EventPrizeLeft(bs, i, p) != p.Stock-6 {
+				t.Fatalf("level %d misapplied material credit", tc.level)
+			}
+		}
+		box := masterdata.EventSummon{Levels: []masterdata.EventLevel{{Chance: 1, Items: []masterdata.BoxPrize{gold}}}}
+		got := drawEventBox(&bs, box, nil, 10)
+		if len(got) != 9 || got[0].Count != 8000 || got[1].Count != 10000 || EventPrizeLeft(bs, 0, gold) != 0 {
+			t.Fatalf("level %d repaid partial stack", tc.level)
+		}
+		for i, p := range final.Items {
+			bs.BoxDrewCounts[eventPrizeSlot(i, p)] += EventPrizeLeft(bs, i, p)
+		}
+		user.Gacha.BannerStates[mage.Base] = bs
+		if err := resetEventBox(user, mage); err != nil {
+			t.Fatal(err)
+		}
+		fresh := user.Gacha.BannerStates[mage.Base]
+		if fresh.BoxNumber != 5 || len(fresh.BoxDrewCounts) != 0 || EventCanAdvance(fresh, mage) {
+			t.Fatalf("level %d did not replenish at level 5", tc.level)
+		}
+	}
 }
 
 // The original pickup counters give independent finite stock totals. An

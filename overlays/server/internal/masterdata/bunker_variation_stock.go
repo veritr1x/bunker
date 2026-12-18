@@ -3,6 +3,8 @@ package masterdata
 // StockCredit links a previously paid stack to its original saved slot.
 type StockCredit struct {
 	Slot, Count int32
+	// Nonzero only when old levels were folded into a single final box.
+	Level int32
 }
 
 // recordedStock replaces every occurrence of a verified pickup, including
@@ -15,6 +17,22 @@ func recordedStock(level EventLevel, id int32, japanese bool) EventLevel {
 	if medalsOnly {
 		row = []BoxPrize{{Type: 6, Id: 7009, Count: 25, Stock: 5}}
 	}
+	level = replacePickups(level, row, medalsOnly)
+	if japanese && id == 300007 {
+		level.ReplenishOnTargets = true
+		level.Chance = .30 // 200 finite draws at 0.15% each before any draws
+		auroraUnlimited(level.Unlimited)
+	}
+	return level
+}
+
+// Use a stable slot outside the old template indices, even if a prize
+// changes position or the old level merges with another one.
+func restoredSlot(p BoxPrize) int32 {
+	return p.Type*1_000_000 + p.Id + 1
+}
+
+func replacePickups(level EventLevel, row []BoxPrize, partial bool) EventLevel {
 	if len(row) == 0 {
 		return level
 	}
@@ -23,18 +41,16 @@ func recordedStock(level EventLevel, id int32, japanese bool) EventLevel {
 	pickups := make(map[key]*BoxPrize, len(row))
 	for i := range row {
 		p := &row[i]
-		// Give each recorded prize a stable slot outside the old template
-		// indices, even if its position on the panel changes.
-		p.SavedSlot = p.Type*1_000_000 + p.Id + 1
+		p.SavedSlot = restoredSlot(*p)
 		pickups[key{p.Type, p.Id}] = p
 	}
 	rest := level.Items[:0]
 	for _, old := range level.Items {
 		if p := pickups[key{old.Type, old.Id}]; p != nil {
-			p.Previous = append(p.Previous, StockCredit{old.SavedSlot - 1, old.Count})
+			p.Previous = append(p.Previous, StockCredit{Slot: old.SavedSlot - 1, Count: old.Count})
 			continue
 		}
-		if !medalsOnly {
+		if !partial {
 			old.Main, old.Target = false, false
 		}
 		rest = append(rest, old)
@@ -47,11 +63,6 @@ func recordedStock(level EventLevel, id int32, japanese bool) EventLevel {
 		}
 	}
 	level.Unlimited = unlimited
-	if japanese && id == 300007 {
-		level.ReplenishOnTargets = true
-		level.Chance = .30 // 200 finite draws at 0.15% each before any draws
-		auroraUnlimited(level.Unlimited)
-	}
 	return level
 }
 

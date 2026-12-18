@@ -1,0 +1,13 @@
+diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -378,6 +378,9 @@
+ 			h.Granter.GrantCostume(user, item.PossessionId, nowMillis)
+ 		case model.PossessionTypeWeapon:
+ 			h.Granter.GrantWeaponCapped(user, item.PossessionId, nowMillis, store.GiftTextSummons)
++		case model.PossessionTypeCompanion:
++			// Variation companions use the same duplicate exchange as quest rewards.
++			h.Granter.GrantFullAs(user, model.PossessionTypeCompanion, item.PossessionId, item.Count, nowMillis, store.GiftTextSummons)
+ 		default:
+ 			if item.PossessionType != 0 {
+ 				h.Granter.GrantCapped(user, model.PossessionType(item.PossessionType), item.PossessionId, max(item.Count, 1), nowMillis, store.GiftTextSummons)

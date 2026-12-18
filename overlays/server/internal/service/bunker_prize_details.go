@@ -134,7 +134,7 @@ func prizeBoxMode(g *pb.Gacha, entry store.GachaCatalogEntry, bs *store.GachaBan
 // game passes the player as userId), and the prizes every level shares.
 func eventBoxHTML(r *http.Request, t *gameText, box masterdata.EventSummon) string {
 	bs, known := summonBox(r, box.Base)
-	level := gacha.EventLevel(bs)
+	level := min(gacha.EventLevel(bs), int32(len(box.Levels)))
 	esc := html.EscapeString
 	words := t.words
 	say := func(key string, params map[string]string) string { return escText.Replace(words.T(key, params)) }

@@ -650,12 +650,11 @@ def run_items(chapters, runs):
     return out
 
 
-def variation_runs(links):
+def variation_runs(jp):
     """The final master retains each Variation's original ticket link, bonus
     groups and reward preview. Restore the quest fields and box prize routes
     from the dated masters. The JP file predates the first Global runs."""
     data = json.loads(Path(__file__).with_name("variation_runs.json").read_text(encoding="utf-8"))
-    jp = links.get(7) == (LINK_SHOP, 10001, CONSUMABLE_ITEM, 11)
     out = {}
     for chapter, run in data.items():
         local = run.pop("jp")
@@ -666,7 +665,7 @@ def variation_runs(links):
     return out
 
 
-def variation_routes(toc, blob, changed, schemas, variations):
+def variation_routes(toc, blob, changed, schemas, variations, jp):
     """Restore the items listed for each summon level and the tickets'
     quest shortcuts. Acquisition routes aren't shifted by shift_dates."""
     import msgpack
@@ -676,9 +675,26 @@ def variation_routes(toc, blob, changed, schemas, variations):
         return
     dates = {c: (s, e) for c, s, e in _read(toc, blob, changed, schemas,
              "m_event_quest_chapter", "EventQuestChapterId", "StartDatetime", "EndDatetime")}
+    # Dated summon routes for the remaining 35 sets. A level records its
+    # shared material list key followed by the other (type, id) pairs.
+    catalog = json.loads(Path(__file__).with_name("variation_levels.json").read_text(encoding="utf-8"))
+    local = catalog["jp"] if jp else {}
+    levels = {}
+    for key, spec in catalog["sets"].items():
+        chapter = spec["chapter"] + (COPY_STEP if spec.get("rerun") else 0)
+        if chapter not in dates:
+            continue
+        start, end = dates[chapter]
+        start += spec.get("opens_days", 0) * DAY
+        for level, prizes in spec["levels"].items():
+            asset = f"event_{spec.get('art', key)}_{int(level) % 1000:02d}"
+            levels[int(level)] = (asset, start, end, local.get(level, prizes))
 
     def restore(data):
-        rows = msgpack.unpackb(data)
+        # The final masters still list a few of these materials. Replace
+        # those rows so a listed item cannot get double weight.
+        rows = [r for r in msgpack.unpackb(data)
+                if not (r[3] == 3 and r[4] in levels and r[5].startswith("2/event_"))]
         order = {}
         for kind, item, n, *_ in rows:
             order[kind, item] = max(n, order.get((kind, item), 0))
@@ -704,6 +720,12 @@ def variation_routes(toc, blob, changed, schemas, variations):
                 for kind, items in prizes.items():
                     for item in items:
                         add(int(kind), item, 3, int(level), f"2/{asset}/0/4/21/0", opens, end + 2 * DAY)
+        for level, (asset, start, end, prizes) in levels.items():
+            pool, *other = prizes
+            for item in catalog["materials"][str(pool)]:
+                add(5, item, 3, level, f"2/{asset}/0/4/21/0", start, end + 2 * DAY)
+            for kind, item in other:
+                add(kind, item, 3, level, f"2/{asset}/0/4/21/0", start, end + 2 * DAY)
         rows.sort(key=lambda r: (r[0], r[1], r[2]))
         return msgpack.packb(rows)
     pm.apply_to_table(toc, blob, changed, table, restore)
@@ -720,7 +742,8 @@ def apply_event_runs(toc, blob, changed, schemas):
                   "DestinationDomainId", "PossessionType", "PossessionId")
     by_link = {r[0]: r[1:] for r in links}
     regional_run_medals(runs, by_link)
-    variations = variation_runs(by_link)
+    jp = by_link.get(7) == (LINK_SHOP, 10001, CONSUMABLE_ITEM, 11)
+    variations = variation_runs(jp)
     runs.update(variations)
     index = {name: i for i, _, name in schemas["m_event_quest_chapter"][1]}
     cols = {"link": index["EventQuestLinkId"], "display": index["EventQuestDisplayItemGroupId"], "group": index["EventQuestSequenceGroupId"]}
@@ -731,7 +754,7 @@ def apply_event_runs(toc, blob, changed, schemas):
     for n, new in zip(names, built):
         pm.apply_to_table(toc, blob, changed, n, lambda b, new=new: new)
     apply_run_quests(toc, blob, changed, schemas, runs)
-    return variations
+    return variations, jp
 
 
 def table_rows(toc, blob, changed, schemas, name):
@@ -1303,7 +1326,8 @@ def build_master(origin, output, offset, view=False, open_chapters=None):
             columns = {index for index, kind, name in schemas[table][1] if name in names}
             pm.apply_to_table(toc, blob, changed, table, lambda b, c=columns: cap_table(b, c, LAUNCH))
     # The new routes open with their event, even in the original-date view.
-    variation_routes(toc, blob, changed, schemas, variations)
+    if variations:
+        variation_routes(toc, blob, changed, schemas, *variations)
     for table, column in pm.EXPIRED_AD_TABLES.items():
         pm.apply_to_table(toc, blob, changed, table, lambda b, c=column: pm.expire_table_end(b, c))
     for table in pm.EMPTY_TABLES:
@@ -1369,7 +1393,7 @@ def view_file():
 # 8 opens rebuilt notices from home banners whose notice was lost; 9 gives each earlier event run
 # its own copies of its quests; 10 has daily quests from launch (chapters 1-6 and 8 and their schedules).
 # 11 follows monthly Mama Medal terms.
-VIEW_VERSION = "14"  # Run-specific resonant rewards, regional exchanges and Variation boxes.
+VIEW_VERSION = "15"  # Independent Variation ticket tiers and historic prize routes.
 # Bumped when a loop's game data changes, so the loop in use is rebuilt
 # (read_state): 1 opens story chapters on their dates; 2 keeps every table in key order (auto-repeat);
 # 4 replays each event run with its own exchange, medal and quests (event_runs.json);
@@ -1379,7 +1403,7 @@ VIEW_VERSION = "14"  # Run-specific resonant rewards, regional exchanges and Var
 # (run_quest_copies), whose list of drops is that run's; 9 has daily quests from launch (chapters
 # 1-6 and 8 and their weekday schedules were dated from 2020 until 13 October 2021, calendar_history.json).
 # 10 follows monthly Mama Medal terms.
-DATA_VERSION = 13  # Run-specific resonant rewards, regional exchanges and Variation boxes.
+DATA_VERSION = 14  # Independent Variation ticket tiers and historic prize routes.
 
 
 def view_version_file():

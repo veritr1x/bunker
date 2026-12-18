@@ -21,8 +21,8 @@ import (
 // from the game's web API. summon_events.json holds each level's main prizes
 // as an event guide lists them where it does, else the event's weapons and
 // Advanced Handbooks, and filler and odds after the one box on record (the
-// JP Variation: Aurora Dynast, 2021). All of an event's ticket tiers draw from
-// one box.
+// JP Variation: Aurora Dynast, 2021). The original calendar replaces these
+// shared templates with the dated levels and independent ticket tiers.
 //
 //go:embed summon_events.json
 var eventSummonsJSON []byte
@@ -311,10 +311,13 @@ func addEventSummons(entries []store.GachaCatalogEntry, f eventSummonsFile, chap
 		}
 		phase := int32(1)
 		cost := int32(1)
-		if ev.OwnPool && ev.Chapter == 317 {
-			// Both original Puppets volumes cost five tickets of the
-			// selected colour per draw. Its rerun has separate tickets.
-			cost = 5
+		if ev.OwnPool {
+			// Prices belong to the summon set, including its tier. Chapter
+			// 317 also has a later run with different tickets (set 324).
+			switch ev.Base / 1000 {
+			case 312, 313, 314, 315, 316, 317, 318, 319, 321:
+				cost = 5
+			}
 		}
 		for _, ticket := range ev.Tickets {
 			for _, draws := range []int32{1, 10} {

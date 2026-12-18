@@ -17,7 +17,9 @@ func eventSummonGachas(entry store.GachaCatalogEntry, box masterdata.EventSummon
 	if bs != nil {
 		state = *bs
 	}
-	current := gacha.EventLevel(state)
+	// An older save can be past the restored final level. Keep its original
+	// number for crediting old slots until the next replenishment.
+	current := min(gacha.EventLevel(state), int32(len(box.Levels)))
 	out := make([]*pb.Gacha, 0, len(box.Levels))
 	for i, level := range box.Levels {
 		n := int32(i + 1)

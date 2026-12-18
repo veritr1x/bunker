@@ -56,6 +56,12 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 		}
 		restored = append(restored, box)
 	}
+	shared := make(map[int32]BoxPrize, len(f.Unlimited))
+	for _, p := range f.Unlimited {
+		if p.Type == 5 {
+			shared[p.Id] = p
+		}
+	}
 	for _, box := range f.Events {
 		switch box.Base {
 		case 301001, 317001, 319001:
@@ -64,6 +70,10 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 			box.Run = 2
 		case 324001:
 			box.Notice = 1116
+		}
+		if tiers := variationTiers(box, byLevel, rarity, shared); len(tiers) != 0 {
+			restored = append(restored, tiers...)
+			continue
 		}
 		restored = append(restored, box)
 	}
@@ -107,6 +117,14 @@ func variationLevel(rows []EntityMPossessionAcquisitionRoute, old EventLevel, la
 			p.Stock, p.Main, p.Target = 5, last, false
 		case p.Type == 6 && (p.Id == 7009 || p.Id == 7010 || p.Id == 7017):
 			p.Count = 100 // previous estimate, also the original November stack
+		case p.Type == 5 && r.RouteId >= 332001:
+			// Consolidated levels list many materials beyond their
+			// pickups. Only the featured table can promote these to
+			// finite stock. In particular, small and medium slabs
+			// are not extra targets for these levels.
+			p.Stock, p.Weight, p.Main, p.Target = 0, chapterBoxCounts[rarity[p.Id]], false, false
+			level.Unlimited = append(level.Unlimited, p)
+			continue
 		case p.Type == 5:
 			switch p.Id {
 			case 401003:

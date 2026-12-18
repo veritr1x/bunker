@@ -63,6 +63,26 @@ func TestEventSummonIsOneGachaPerLevel(t *testing.T) {
 	}
 }
 
+// A player past a restored final level can see the remaining stock and
+// replenish it. The old number still identifies the saved counters.
+func TestEventSummonShortenedBox(t *testing.T) {
+	entry := eventSummonEntry()
+	defer masterdata.SetEventSummonsForTest(nil, nil)
+	user := store.UserState{}
+	user.EnsureMaps()
+	bs := store.GachaBannerState{GachaId: entry.GachaId, BoxNumber: 3, BoxDrewCounts: map[int32]int32{0: 50}}
+	got := protoGachas(entry, &bs, user)
+	for _, g := range got {
+		m := g.GetGachaModeBoxComposition()
+		if m.CurrentBoxNumber != 2 || m.IsCurrentBoxResettable != (m.BoxNumber == 2) {
+			t.Fatalf("restored level %d, resettable %t", m.CurrentBoxNumber, m.IsCurrentBoxResettable)
+		}
+	}
+	if len(got) != 2 || got[1].GetGachaModeBoxComposition().PromotionGachaOddsItem[0].DrewCount != 50 || bs.BoxNumber != 3 {
+		t.Fatal("old stock no longer available on the restored final level")
+	}
+}
+
 // On the game data: every event with an event summon has one, on its event's
 // dates, and Blazing Binding Oculus (2024-01) draws with its ticket.
 func TestEventSummonsOnTheGameData(t *testing.T) {

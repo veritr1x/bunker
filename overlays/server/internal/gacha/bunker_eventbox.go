@@ -26,7 +26,9 @@ func eventLevel(bs store.GachaBannerState, box masterdata.EventSummon) masterdat
 func previousQuantity(bs store.GachaBannerState, p masterdata.BoxPrize) int32 {
 	var paid int32
 	for _, prev := range p.Previous {
-		paid += bs.BoxDrewCounts[prev.Slot] * prev.Count
+		if prev.Level == 0 || prev.Level == EventLevel(bs) {
+			paid += bs.BoxDrewCounts[prev.Slot] * prev.Count
+		}
 	}
 	return paid
 }
