@@ -15,6 +15,62 @@ from archive import index  # noqa: E402
 from archive.content import plain, prose, rich  # noqa: E402
 
 
+class StoryPack(unittest.TestCase):
+    def test_switch_live_pack_on_existing_index(self):
+        import bunker_text
+        import json
+        from archive.content import Archive
+        from archive.search_index import build_search_index
+        self.addCleanup(bunker_text.use, None)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            catalogue, active = root / "index.db", root / "active.json"
+            key = "PID_a000_0010_00100_01010_1"
+            choice = "MID_a000_0040_00300_00040_0"
+            with sqlite3.connect(catalogue) as db:
+                db.executescript("""
+                    CREATE TABLE scene(id INTEGER PRIMARY KEY, area, kind, season, chapter, grp, name, sort, lines);
+                    CREATE TABLE line(scene, seq, text, voice, key, speaker);
+                    CREATE TABLE story_group(kind, grp, title);
+                    CREATE TABLE text(key PRIMARY KEY, value, folder);
+                    INSERT INTO scene VALUES (1, 'main', 'main', 1, 1, 'a000', 'Prologue', 1, 4);
+                    INSERT INTO story_group VALUES ('main', 'a000', 'Chapter 1');
+                    INSERT INTO text VALUES ('weapon.story.1', 'Original story', 'weapon');
+                """)
+                db.executemany("INSERT INTO line VALUES (1, ?, ?, 'voice', ?, 'Mama')",
+                               [(1, "Stone towers above", key), (2, "Try speaking", choice),
+                                (3, "Regional fallback", "absent"), (4, "Keep me", "invalid")])
+                build_search_index(db)
+            db.close()
+            archive = Archive(catalogue, root)
+            original = catalogue.read_bytes()
+            self.assertEqual(archive._record_texts("weapon.story."), {"weapon.story.1": "Original story"})
+            for pack in ({"game": {key: "Tours de pierre", key.lower(): "wrong case",
+                                    choice: r"Essayer\nde parler:<TAP>", "invalid": "bad\nvalue",
+                                    "weapon.story.1": "Une pierre"}},
+                         {"language": "fr", "bunker": {"common.close": "Fermer"}, "game": {
+                             key: "Tours de pierre", choice: "Essayer<br>de parler", "invalid": "",
+                             "weapon.story.1": "Une pierre"}}):
+                active.write_text(json.dumps(pack), encoding="utf-8")
+                bunker_text.reload(active)
+                scene = archive.scene(1)
+                self.assertEqual([row["text"] for row in scene["lines"]],
+                                 ["Tours de pierre", "Essayer\nde parler", "Regional fallback", "Keep me"])
+                self.assertEqual((scene["lines"][0]["voice"], scene["lines"][0]["speaker"]), ("voice", "Mama"))
+                self.assertEqual(archive.scenes(area="main")[0]["preview"], "Tours de pierre")
+                self.assertEqual(archive.sub_groups("main")[0]["preview"], "Tours de pierre")
+                self.assertEqual(archive._record_texts("weapon.story.")["weapon.story.1"], "Une pierre")
+                self.assertEqual(archive.search("pierre")["lines"][0]["text"], "Tours de pierre")
+                self.assertEqual(archive.search("pierre")["records"][0]["value"], "Une pierre")
+                self.assertFalse(archive.search("Stone")["lines"])
+            active.unlink()
+            bunker_text.reload(active)
+            self.assertEqual(archive.scene(1)["lines"][0]["text"], "Stone towers above")
+            self.assertEqual(archive.search("Stone")["lines"][0]["text"], "Stone towers above")
+            self.assertEqual(archive._record_texts("weapon.story.")["weapon.story.1"], "Original story")
+            self.assertEqual(catalogue.read_bytes(), original)
+
+
 class LocalText(unittest.TestCase):
     """Japanese and Korean names, for pages shown in the game's language."""
 

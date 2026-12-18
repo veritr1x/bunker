@@ -44,7 +44,9 @@ def find_rows(db, query, limit):
     # Every indexed row carries "all" for patterns truncated to zero or one byte.
     phrase = '"' + (_bigrams(prefix) or "all") + '"'
     like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'line_search'").fetchone():
+    # The on-disk full-text index only contains the original regional text.
+    if (db.execute("SELECT 1 FROM sqlite_temp_master WHERE name = 'line'").fetchone()
+            or not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'line_search'").fetchone()):
         return _scan_rows(db, like, limit)
     params = (phrase, like, limit)
     lines = db.execute(

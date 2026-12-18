@@ -20,6 +20,7 @@ _CATALOGUES = tuple(p / "translations/bunker/en.json" for p in _HERE.parents[4:5
 _english: dict[str, str] | None = None
 _extra: dict[str, str] = {}
 _translation: dict[str, str] = {}
+_game: dict[str, str] = {}
 _language = "en"
 _loaded: tuple | None = None
 _revision = 0
@@ -38,10 +39,18 @@ def english() -> dict[str, str]:
     return _english
 
 
-def use(texts: dict | None, language: str | None = None) -> None:
+def game_texts() -> dict[str, str]:
+    """Active game keys for Archive reads. Each pack change replaces the mapping."""
+    return _game
+
+
+def use(texts: dict | None, language: str | None = None, *, game: dict | None = None) -> None:
     """Translate with these texts, in this language (its plural forms), from now on (None: English only).
     Non-text values are ignored."""
-    global _translation, _language, _loaded, _revision
+    global _translation, _game, _language, _loaded, _revision
+    # The same exact keys and single-line values as the server's translation.LoadPack.
+    _game = {key: value for key, value in (game or {}).items()
+             if isinstance(key, str) and isinstance(value, str) and value and "\r" not in value and "\n" not in value}
     _revision += 1
     _translation = {key: value for key, value in (texts or {}).items()
                     if isinstance(key, str) and isinstance(value, str) and value}
@@ -212,7 +221,7 @@ def install_everywhere() -> None:
 
 
 def reload(active: Path | None = None) -> None:
-    """Use the "bunker" texts of the pack the server applies (its translation/active.json); English when
+    """Use the "bunker" and "game" texts of the pack the server applies (its translation/active.json); English when
     there is none or it cannot be read. Cheap when the file has not changed."""
     global _loaded
     if active is None:
@@ -226,13 +235,16 @@ def reload(active: Path | None = None) -> None:
         stamp = (str(active), None, None)
     if stamp == _loaded:
         return
-    texts, language_tag = None, None
+    texts, game, language_tag = None, None, None
     if stamp[1] is not None:
         try:
             pack = json.loads(active.read_text(encoding="utf-8"))
-            if isinstance(pack, dict) and isinstance(pack.get("bunker"), dict):
-                texts, language_tag = pack["bunker"], pack.get("language")
+            if isinstance(pack, dict):
+                if isinstance(pack.get("bunker"), dict):
+                    texts, language_tag = pack["bunker"], pack.get("language")
+                if isinstance(pack.get("game"), dict):
+                    game = pack["game"]
         except (OSError, UnicodeDecodeError, ValueError):
             texts = None
-    use(texts, language_tag)
+    use(texts, language_tag, game=game)
     _loaded = stamp

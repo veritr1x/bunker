@@ -19,6 +19,7 @@ import (
 // those bundles are served from their own folder. Everything else, and
 // everything while no pack was ever used, passes through untouched.
 type Translator struct {
+	japanese                                   bool
 	packPath, buildsDir, statePath, statusPath string
 	assetsRevision, listPath                   string
 	bannersDir, motionsDir                     string
@@ -37,6 +38,7 @@ type Translator struct {
 	entries  []Entry
 	active   bool      // a pack is active
 	target   *Manifest // the active pack's finished build
+	pending  *Status   // ready, but the game still has the previous list
 	served   *Manifest // the build named by the last list served (nil: the originals)
 	done     chan struct{}
 	banners  *Banners // Bunker's own banners (banners.go), added to every list served
@@ -108,10 +110,22 @@ func NewApart(assetRoot, dataRoot, platform string) *Translator {
 
 type buildFunc func(assetsRevision string, list []Entry, listMD5 string, pack *Pack, dir string, rebuild Rebuilder) (*Manifest, error)
 
+// UseJapaneseText selects JP's text entries in a shared resource dump before Start.
+func (t *Translator) UseJapaneseText() { t.japanese = true }
+
 // Start reads list.bin and the active pack. A pack whose build is not on disk
 // yet is built in the background; until then the last served list stays.
 func (t *Translator) Start() {
-	info, err := readListInfo(t.listPath, filepath.Join(filepath.Dir(t.buildsDir), "list-cache.json"))
+	cache, prefix := "list-cache.json", englishTextPrefix
+	if _, err := os.Stat(filepath.Join(t.assetsRevision, "assetbundle", "text", "en")); errors.Is(err, os.ErrNotExist) {
+		if ja, err := os.Stat(filepath.Join(t.assetsRevision, "assetbundle", "text", "ja")); err == nil && ja.IsDir() {
+			t.japanese = true
+		}
+	}
+	if t.japanese {
+		cache, prefix = "list-cache-ja.json", japaneseTextPrefix
+	}
+	info, err := readListInfo(t.listPath, filepath.Join(filepath.Dir(t.buildsDir), cache), prefix)
 	if err != nil {
 		log.Printf("[Translation] off: %v", err)
 		close(t.done)
@@ -160,10 +174,10 @@ func (t *Translator) Start() {
 		return
 	}
 	t.active = true
-	id := BuildID(pack.Hash, t.listMD5)
+	pack.japanese = t.japanese
+	id := pack.buildID(t.listMD5)
 	if m, err := LoadManifest(filepath.Join(t.buildsDir, id)); err == nil {
-		t.target = m
-		t.setStatus(readyStatus(pack, m, 0))
+		t.markReady(pack, m, 0)
 		t.cleanup()
 		close(t.done)
 		return
@@ -175,11 +189,10 @@ func (t *Translator) Start() {
 		for attempt := 1; ; attempt++ {
 			m, err := t.build(t.assetsRevision, t.entries, t.listMD5, pack, filepath.Join(t.buildsDir, id), t.rebuild)
 			if err == nil {
-				log.Printf("[Translation] %s ready: %d bundles, %d kept in English", pack.Language, len(m.Entries), len(m.Skipped))
+				log.Printf("[Translation] %s ready: %d bundles, %d kept in the original language", pack.Language, len(m.Entries), len(m.Skipped))
 				t.mu.Lock()
-				t.target = m
+				t.markReady(pack, m, attempt)
 				t.mu.Unlock()
-				t.setStatus(readyStatus(pack, m, attempt))
 				t.cleanup()
 				return
 			}
@@ -195,6 +208,18 @@ func (t *Translator) Start() {
 			t.setStatus(s)
 		}
 	}()
+}
+
+// Before serving starts, or under mu. A finished build only takes effect
+// when the game requests its list. Asset requests must follow the old list until then.
+func (t *Translator) markReady(pack *Pack, m *Manifest, attempts int) {
+	t.target = m
+	s := readyStatus(pack, m, attempts)
+	if t.served == nil || t.served.ID != m.ID {
+		s.PendingList = true
+		t.pending = &s
+	}
+	t.setStatus(s)
 }
 
 func readyStatus(pack *Pack, m *Manifest, attempts int) Status {
@@ -453,6 +478,11 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 				body = out
 				changed = t.served != m
 				t.served = m
+				if t.pending != nil && m == t.target {
+					t.pending.PendingList = false
+					t.setStatus(*t.pending)
+					t.pending = nil
+				}
 				t.motionsServed = t.motions != nil
 				t.texturesServed = t.textures != nil
 				t.heldTextures = nil // the game holds this list now

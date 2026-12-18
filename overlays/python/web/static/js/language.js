@@ -5,7 +5,7 @@
   const V=window.BunkerView;
   if(!V?.programs)return;
   const {main,$,$$,make,box,button,icon,title,context,tabs,selected,animate,keyRows,
-    count,metric,review,w}=V;
+    count,metric,review}=V;
   const sub=text=>make("small","lg-sub",text);
   const bold=text=>make("strong","",text);
   const glyph=locale=>({en:"Aa",it:"Àa",fr:"Éé",de:"Ää",es:"Ññ",pt:"Ãã",ko:"한",zh:"文",ja:"あ",
@@ -19,11 +19,20 @@
     const localForms=$$("form[action='/language/remove']",main);
     const choose=$("form[action='/language']",main),save=choose&&$("button[type=submit]",choose);
     const blocked=$("[data-pack-blocked]",main),status=$("[data-pack-status]",main);
+    // "en" remains the form value for removing a pack on both clients.
+    // Read the base language from this visit, including after a profile switch.
+    const w={...V.w},original=$('input[data-original="ja"]',main);
+    if(original){
+      w.keeps=original.dataset.keep;
+      w.baseLanguage=$("strong",original.closest("label")).textContent.trim();
+      w.removeSwitch=w.activeRemove=original.dataset.restore;
+    }
+    if(blocked)w.global=blocked.textContent.trim().replace(/^>\s*/,"");
     const rows=$$("label.choice",main).map(label=>{
       const radio=$("input",label);
       const [source,code]=radio.value.split(":");
       const builtin=radio.value==="en";
-      return {key:radio.value,source,language:code||"en",name:$("strong",label).textContent.trim(),
+      return {key:radio.value,source,language:code||radio.dataset.original||"en",name:$("strong",label).textContent.trim(),
         texts:builtin?max:+label.dataset.texts,percent:builtin?100:+label.dataset.percent,
         version:label.dataset.version,radio};
     });
@@ -93,7 +102,7 @@
       if(r.source)facts.append(metric(w.source,source(r)));
       if(r.version)facts.append(metric(w.version,r.version));
       if(r.source==="loaded")facts.append(metric(w.file,r.language+".json"));
-      if(r.language!=="en"||r.source==="loaded")facts.append(metric(w.fallback,w.baseLanguage));
+      if(r.key!=="en")facts.append(metric(w.fallback,w.baseLanguage));
       const pct=Math.max(0,Math.min(100,Number(r.percent)||0));
       const coverage=box("lg-coverage",box("lg-caption",sub(w.translations),bold(count(r.texts)+" / "+count(max))),
         V.meter(r.texts,max,w.translated),bold(count(pct)+"%"));

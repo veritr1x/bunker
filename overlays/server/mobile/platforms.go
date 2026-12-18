@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/masterdata/memorydb"
 	"lunar-tear/server/internal/service"
 	"lunar-tear/server/internal/translation"
 	"lunar-tear/server/mobile/bundleplatform"
@@ -197,7 +199,24 @@ func (t translators) File(objectID string) (path, md5 string, ok bool) {
 // computer Android's (revisions/0/android, else revisions/0) and iOS's (kept
 // apart beside Android's: translation.NewApart). The first is the phone's, or Android's.
 func newTranslators(assetRoot, dataRoot, phone string, setup func(*translation.Translator)) (map[string]*translation.Translator, *translation.Translator) {
-	start := func(t *translation.Translator) *translation.Translator { setup(t); t.Start(); return t }
+	// Both clients can use the same multilingual dump and the installed
+	// master always has the same file name. Only JP has Japanese-only notices.
+	rows, _ := memorydb.ReadTable[masterdata.EntityMDokanText]("m_dokan_text")
+	japanese := len(rows) != 0
+	for _, row := range rows {
+		if row.LanguageType != 1 {
+			japanese = false
+			break
+		}
+	}
+	start := func(t *translation.Translator) *translation.Translator {
+		setup(t)
+		if japanese {
+			t.UseJapaneseText()
+		}
+		t.Start()
+		return t
+	}
 	if phone != "" {
 		t := start(translation.New(assetRoot, dataRoot, phone))
 		return map[string]*translation.Translator{phone: t}, t

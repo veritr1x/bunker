@@ -29,10 +29,20 @@ def languages() -> Languages:
     return for_config(config, SHIPPED)
 
 
-def supported() -> bool:
-    """The game files have English text (the global client; the Japanese one has none)."""
+def text_languages() -> set[str]:
     revision = config.REVISIONS_DIR / "0"
-    return any((revision / tree / "assetbundle" / "text" / "en").is_dir() for tree in ("", "android", "ios"))
+    return {lang for tree in ("", "android", "ios") for lang in ("en", "ja")
+            if (revision / tree / "assetbundle" / "text" / lang).is_dir()}
+
+
+def japanese(status: dict) -> bool:
+    # A shared multilingual dump serves both clients. The server identifies
+    # the active region from its master even when the pack is off.
+    return status.get("sourceLanguage") == "ja" or text_languages() == {"ja"}
+
+
+def supported() -> bool:
+    return bool(text_languages())
 
 
 def texts(n: int) -> str:
@@ -50,7 +60,14 @@ def describes(status: dict, current: str, packs) -> bool:
     if state == "off":
         return False  # a pack was chosen since the server last started
     pack = next((p for p in packs if f"{p.source}:{p.language}" == current), None)
-    return pack is not None and status.get("language") == pack.language and (status.get("version") or "") == (pack.version or "")
+    if pack is None or status.get("language") != pack.language or (status.get("version") or "") != (pack.version or ""):
+        return False
+    # Different files can share a language and version, especially during review.
+    if status.get("packHash"):
+        import pod_file_cache
+        digest = pod_file_cache.read(pack.path, pod_file_cache.sha256)
+        return digest is not None and digest.hex() == status["packHash"]
+    return True
 
 
 def status_line(status: dict, current: str = "", packs=()) -> str:
@@ -65,8 +82,15 @@ def status_line(status: dict, current: str = "", packs=()) -> str:
         bundles = status.get("bundles", 0)
         files = t_count("pods.language.text_files", bundles, count=number(bundles))
         if kept:
-            return t("pods.language.ready_kept", name=name, files=files, kept=number(kept))
-        return t("pods.language.ready", name=name, files=files)
+            if japanese(status):
+                message = t("pods.language.kept_original", name=name, files=files, kept=number(kept))
+            else:
+                message = t("pods.language.ready_kept", name=name, files=files, kept=number(kept))
+        else:
+            message = t("pods.language.ready", name=name, files=files)
+        if status.get("pendingList"):
+            message += " " + t("pods.language.next_list")
+        return message
     error = status["error"] if "error" in status else t("pods.language.unknown_error")
     if state == "failed" and not name:
         return t("pods.language.unreadable", error=error)
@@ -85,7 +109,7 @@ def view(request: Request, message: str = "", error: str = ""):
     return templates.TemplateResponse(request, "language.html", {
         "english_texts": ENGLISH_TEXTS, "max_pack_bytes": MAX_PACK_BYTES,
         "active": "language", "packs": packs, "current": current, "status": status,
-        "status_line": status_line(status, current, packs),
+        "status_line": status_line(status, current, packs), "japanese": japanese(status),
         "status_state": status.get("state") if describes(status, current, packs) else "waiting", "supported": supported(), "texts": texts,
         "message": message, "error": error})
 
@@ -114,8 +138,8 @@ def _put_back(files):
 def choose(choice: str = Form("")):
     if not choice:
         return unchanged(redirect(error=t("pods.language.choose_first")))
-    if choice != "en" and not supported():  # English stays possible, to clear a pack left from other game files
-        return redirect(error=t("pods.language.unsupported"))
+    if choice != "en" and not supported():  # Restoring the original stays possible, to clear a pack left from other game files
+        return redirect(error=t("pods.language.no_text"))
     langs = languages()
     import android_challenges as challenges
     if choice == langs.active():
@@ -140,6 +164,8 @@ def choose(choice: str = Form("")):
         return redirect(error=t("pods.language.apply_failed", error=str(exc)))
     import android_runtime
     if choice == "en":
+        if japanese(langs.status()):
+            return redirect(message=t("pods.language.chose_original", next=android_runtime.next_step()))
         return redirect(message=t("pods.language.chose_english", next=android_runtime.next_step()))
     return redirect(message=t("pods.language.pack_set", next=android_runtime.next_step()))
 
@@ -183,6 +209,9 @@ def remove(language: str = Form(...)):
         except Exception as exc:  # noqa: BLE001 — choosing English (in use) tries again
             return redirect(error=t("pods.language.apply_failed", error=str(exc)))
         import android_runtime
+        if japanese(langs.status()):
+            message = t("pods.language.removed", language=language) + " " + t("pods.language.chose_original", next=android_runtime.next_step())
+            return redirect(message=message)
         return redirect(message=t("pods.language.removed_in_use", language=language, next=android_runtime.next_step()))
     return unchanged(redirect(message=t("pods.language.removed", language=language)))
 

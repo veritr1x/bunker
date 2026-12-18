@@ -13,6 +13,14 @@ from functools import lru_cache
 
 import bunker_text
 
+_MARKER = re.compile(r":<[A-Z_]+>$")
+
+
+def clean(value: str) -> str:
+    """Game text to plain lines: escaped newlines become real ones, tap markers go."""
+    return _MARKER.sub("", value).replace("\\n", "\n").replace("<br>", "\n").strip("\n")
+
+
 _START, _END = "\x1f", "\x1e"
 _REFERENCE = re.compile(_START + "(.*?)" + _END, re.S)
 

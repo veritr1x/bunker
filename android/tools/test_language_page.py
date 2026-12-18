@@ -236,10 +236,27 @@ class LanguagePageTest(unittest.TestCase):
         page = self.client.get("/language").text
         self.assertIn("Português could not be applied: no space left on device", page)
 
+    def test_japanese_text_and_pending_list(self):
+        root = config.REVISIONS_DIR / "0" / "assetbundle" / "text"
+        (root / "en").rmdir()
+        (root / "ja").mkdir()
+        self.load()
+        response = self.client.post("/language", data={"choice": "loaded:pt-BR"})
+        self.assertIn("message=", response.headers["location"])
+        self.assertIn("Japanese (original)", self.client.get("/language").text)
+        (root / "en").mkdir()  # same dump as Global, server knows the active master
+        self.status('{"state":"ready","sourceLanguage":"ja","language":"pt-BR","version":"1","pendingList":true}')
+        page = self.client.get("/language").text
+        self.assertIn("Japanese (original)", page)
+        self.assertIn('data-original="ja"', page)
+        self.assertIn("Return to the title screen", page)
+        self.status('{"state":"ready","language":"pt-BR","version":"1","packHash":"stale"}')
+        self.assertNotIn("Ready:", self.client.get("/language").text)
+
     def test_unsupported_client(self):
         (config.REVISIONS_DIR / "0" / "assetbundle" / "text" / "en").rmdir()
         self.load()
-        self.assertIn("Language packs need the global game files.", self.client.get("/language").text)
+        self.assertIn("Import game files with English or Japanese text", self.client.get("/language").text)
         response = self.client.post("/language", data={"choice": "loaded:pt-BR"})
         self.assertIn("error=", response.headers["location"])
         self.assertFalse((self.translation / "active.json").exists())

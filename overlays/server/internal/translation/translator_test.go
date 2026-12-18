@@ -324,6 +324,52 @@ func TestIOSLayout(t *testing.T) {
 	}
 }
 
+func TestRegionalTextAndPackHandoff(t *testing.T) {
+	for _, platform := range []string{"android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			r := newRoots(t)
+			list, _ := sampleList()
+			list = append(list, listItem("jj0000", "text)ja)ui", 10, 1, "00000000000000000000000000000000")...)
+			root := filepath.Join(r.asset, "assets/revisions/0")
+			if err := writeFileAtomic(filepath.Join(root, "list.bin"), list, 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeFileAtomic(filepath.Join(root, "assetbundle/text/ja/ui.assetbundle"), []byte("ja"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			r.setPack(t, "mot")
+			global := startOn(t, r, platform, translateUI)
+			global.wait()
+			rev, _ := listOf(t, get(t, global.Wrap(next(r)), listURL))
+
+			jp := New(r.asset, r.data, platform)
+			jp.UseJapaneseText()
+			jp.rebuild = func(raw []byte, name string, values map[string]string) ([]byte, uint32, bool, error) {
+				return []byte(string(raw) + ":" + values["k"]), 42, true, nil
+			}
+			jp.Start()
+			jp.wait()
+			h := jp.Wrap(next(r))
+			if jp.target == nil || jp.target.ID == global.target.ID || jp.pending == nil || !jp.pending.PendingList {
+				t.Fatal("JP reused the Global build or reported the new list too soon")
+			}
+			if body := get(t, h, uiURL); string(body) != "UI:mot" {
+				t.Fatalf("lost the previously served list: %q", body)
+			}
+			nextRev, entries := listOf(t, get(t, h, listURL))
+			if nextRev <= rev || jp.pending != nil || entries["jj0000"].CRC != 42 || entries[uiID].CRC == 42 {
+				t.Fatal("incorrect regional list", nextRev, entries)
+			}
+			if body := get(t, h, "/rrrrr/unso-1-assetbundle/jj0000"); string(body) != "ja:mot" {
+				t.Fatalf("JP asset %q", body)
+			}
+			if _, _, ok := jp.File(uiID); ok {
+				t.Fatal("Global cache link active on JP")
+			}
+		})
+	}
+}
+
 func TestStartKeepsOnlyEnglishTextEntries(t *testing.T) {
 	r := newRoots(t)
 	list, _ := sampleList()

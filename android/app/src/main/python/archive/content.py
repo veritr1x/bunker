@@ -18,10 +18,10 @@ from .memo import memo
 from .search_index import find_rows
 from pathlib import Path
 
-from bunker_text import revision as text_revision, t, t_count
+from bunker_text import game_texts, revision as text_revision, t, t_count
 
 from .schedule import Schedule, Stored, month_short
-from .words import said
+from .words import clean, said
 
 # The stories outside the main one: Dark Memories (end contents), Recollections of Dusk (limit contents),
 # Character Quests, the "Record" events, and Side Stories.
@@ -147,11 +147,24 @@ class Archive:
         return self._index_version(), text_revision()
 
     @contextlib.contextmanager
-    def db(self):
+    def db(self, *, localized=False):
         """A read-only connection, closed when the block ends."""
         db = sqlite3.connect(database_uri(self.db_path, "mode=ro"), uri=True)
         db.row_factory = sqlite3.Row
         try:
+            # Shadow the original tables only on this read connection. Previews, length
+            # filters and search must all see the same text as the scene itself.
+            game = game_texts() if localized else None
+            if game:
+                def translated(key, original):
+                    value = game.get(key)
+                    return clean(value) if value else original
+
+                db.create_function("translated", 2, translated)
+                db.execute("CREATE TEMP VIEW line AS SELECT rowid AS rowid, scene, seq, "
+                           "translated(key, text) AS text, voice, key, speaker FROM main.line")
+                db.execute("CREATE TEMP VIEW text AS SELECT rowid AS rowid, key, "
+                           "translated(key, value) AS value, folder FROM main.text")
             yield db
         finally:
             db.close()
@@ -163,12 +176,12 @@ class Archive:
         return json.loads(row[0]) if row else []
 
     def text(self, key: str, default: str = "") -> str:
-        with self.db() as db:
+        with self.db(localized=True) as db:
             row = db.execute("SELECT value FROM text WHERE key=?", (key,)).fetchone()
         return row[0] if row else default
 
     def texts(self, prefix: str) -> dict[str, str]:
-        with self.db() as db:
+        with self.db(localized=True) as db:
             return dict(db.execute("SELECT key, value FROM text WHERE key >= ? AND key < ?", (prefix, prefix + "￿")).fetchall())
 
     def meta(self, key: str, default=None):
@@ -202,7 +215,7 @@ class Archive:
         return t("archive.story.chapter", n=chapter), ""
 
     def main_chapters(self) -> list[dict]:
-        with self.db() as db:
+        with self.db(localized=True) as db:
             rows = db.execute("""
                 WITH chapters AS (
                     SELECT season, chapter, count(*) scenes, sum(lines) lines FROM scene
@@ -226,7 +239,7 @@ class Archive:
         return list(seasons.values())
 
     def sub_groups(self, kind: str) -> list[dict]:
-        with self.db() as db:
+        with self.db(localized=True) as db:
             rows = db.execute("""
                 WITH groups AS (
                     SELECT grp, season, count(*) scenes, sum(lines) lines, min(id) first FROM scene
@@ -250,14 +263,14 @@ class Archive:
         for column, value in (("area", area), ("season", season), ("chapter", chapter), ("kind", kind), ("grp", grp)):
             if value is not None:
                 where.append(column + "=?"); args.append(value)
-        with self.db() as db:
+        with self.db(localized=True) as db:
             rows = db.execute("SELECT scene.*, (SELECT text FROM line WHERE line.scene=scene.id AND length(text)>3 "
                               "ORDER BY seq LIMIT 1) preview FROM scene WHERE " + " AND ".join(where) +
                               " ORDER BY grp, sort, name", args).fetchall()
         return [{**dict(r), "preview": plain(r["preview"], 100)} for r in rows]
 
     def scene(self, scene_id: int) -> dict | None:
-        with self.db() as db:
+        with self.db(localized=True) as db:
             row = db.execute("SELECT * FROM scene WHERE id=?", (scene_id,)).fetchone()
             if not row:
                 return None
@@ -430,7 +443,7 @@ class Archive:
                         "title": texts.get(f"cage.memory.title.{asset}", str(asset)), "text": body})
         return out
 
-    @memo(version=_index_version)
+    @memo(version=localized_index_version)
     def _record_texts(self, prefix):
         return self.texts(prefix)
 
@@ -611,7 +624,7 @@ class Archive:
         query = query.strip()
         if len(query) < 2:
             return {"lines": [], "records": []}
-        with self.db() as db:
+        with self.db(localized=True) as db:
             lines, records = find_rows(db, query, limit)
         return {"lines": [{**dict(r), "title": said(r["title"])} for r in lines], "records": [dict(r) for r in records]}
 
@@ -763,7 +776,7 @@ class Archive:
                 "next": siblings[at + 1]["asset"] if at + 1 < len(siblings) else None}
 
     # ---- Companions ---------------------------------------------------------------
-    @memo(version=_index_version)
+    @memo(version=localized_index_version)
     def _companion_catalog(self) -> dict[str, dict]:
         order = {r["CompanionId"]: r["SortOrder"] for r in self.master("m_catalog_companion")}
         names = self.texts("companion.name.")

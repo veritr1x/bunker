@@ -20,7 +20,8 @@ type Pack struct {
 	Language, Name, Version string
 	Hash                    string // hex sha256 of the file
 	Game                    map[string]string
-	Dropped                 int // values left out: empty, not text, or with a line break
+	japanese                bool // set by the server from the installed master, never the pack file
+	Dropped                 int  // values left out: empty, not text, or with a line break
 }
 
 // LoadPack reads a pack file (format 1). Values that are empty (shown in

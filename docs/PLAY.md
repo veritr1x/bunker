@@ -200,7 +200,12 @@ depend on your score, and fixed-party story fights keep their original difficult
 
 ### Translations
 
-The game and Bunker can be played in languages the game never had: its menus, items, missions and story, Mama's lines, and Bunker's own screens. Translations are plain text files in [`translations/`](../translations/), sent as pull requests and checked automatically. No coding needed: see [Contributing a translation](../CONTRIBUTING.md). Players load a language in Pod Programs › Language. Italiano ships with Bunker, by TedMosly.
+The game and Bunker can be played in languages the game never had: its menus, items, missions and story, Mama's lines, and Bunker's own screens. Translations are plain text files in [`translations/`](../translations/), sent as pull requests and checked automatically. No coding needed: see [Contributing a translation](../CONTRIBUTING.md). Pod Programs › Language includes French, Italian (by TedMosly) and Simplified Chinese.
+
+The Archive applies your chosen pack to scene text, choices, previews and search results as you browse.
+Global uses English game bundles and JP uses Japanese bundles. Keep Global set to English. If the
+Language page asks you to return to the title screen, do so once the pack is ready to load the new
+dialogue in the game. Missing translations keep the original line.
 
 ## Controllers
 

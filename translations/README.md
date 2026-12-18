@@ -129,5 +129,13 @@ python3 scripts/language_packs.py pt-BR
 ```
 
 That writes `pt-BR-pack.json`. Copy it to your phone and load it in Bunker's
-Pod Programs › Language › Load a pack, choose it, and keep the game itself set
-to English.
+Pod Programs › Language › Load a pack, then select it. Global uses the
+English bundles and JP uses the Japanese ones. Keep Global set to English.
+After a new pack finishes building, return to the title screen if Language
+says the game still needs to load the translated files.
+
+The Archive reads the active pack on top of the original index, including
+story previews, choices and search results. Use the exact case of each game
+key. For example, the prologue uses `PID_a000_0010_` and Mama's dialogue and
+choices use `MID_a000_0040_`. A missing key leaves the original line in place.
+Text baked into artwork or movies needs a separate asset translation.

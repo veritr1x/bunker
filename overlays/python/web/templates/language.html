@@ -2,16 +2,16 @@
 {% from "_info.html" import info %}
 {% block title %}{{ t("pods.language.title") }}{% endblock %}
 {% block content %}
-<h1 data-side data-language="{{ current }}" data-supported="{{ 1 if supported else 0 }}" data-texts="{{ english_texts }}" data-pack-limit="{{ max_pack_bytes }}">{{ t("pods.language.title") }}{{ info(t("pods.language.info")) }}</h1>
+<h1 data-side data-language="{{ current }}" data-supported="{{ 1 if supported else 0 }}" data-texts="{{ english_texts }}" data-pack-limit="{{ max_pack_bytes }}">{{ t("pods.language.title") }}{{ info(t("pods.language.jp_info") if japanese else t("pods.language.info")) }}</h1>
 {% if not supported %}
-<div class="banner error" data-pack-blocked>&gt; {{ t("pods.language.needs_global") }}{{ info(t("pods.language.needs_global_info")) }}</div>
-{% if current != "en" %}<form action="/language" method="post"><input type="hidden" name="choice" value="en"><div class="actions"><button type="submit">{{ t("pods.language.back_to_english") }}</button></div></form>{% endif %}
+<div class="banner error" data-pack-blocked>&gt; {{ t("pods.language.no_text") }}</div>
+{% if current != "en" %}<form action="/language" method="post"><input type="hidden" name="choice" value="en"><div class="actions"><button type="submit">{{ t("pods.language.restore_original") }}</button></div></form>{% endif %}
 {% else %}
 {% if status_line %}<div data-pack-status class="banner{% if status_state == 'failed' %} error{% endif %}"{% if status_state == 'failed' %} data-notice="error"{% endif %}>&gt; {{ status_line }}</div>{% endif %}
 <form action="/language" method="post">
   <h2 class="bracket-header" data-toc>{{ t("pods.language.title") }}</h2>
   <div class="panel">
-    <label class="choice"><input type="radio" name="choice" value="en" required{% if current == "en" %} checked{% endif %}><span><strong>{{ t("pods.language.english") }}</strong></span></label>
+    <label class="choice"><input type="radio" name="choice" value="en" required{% if japanese %} data-original="ja" data-keep="{{ t("pods.language.jp_info") }}" data-restore="{{ t("pods.language.restore_original") }}"{% endif %}{% if current == "en" %} checked{% endif %}><span><strong>{{ t("pods.language.original_jp") if japanese else t("pods.language.english") }}</strong></span></label>
     {% for pack in packs %}
     <label class="choice" data-texts="{{ pack.texts }}" data-version="{{ pack.version }}" data-percent="{{ pack.percent }}"><input type="radio" name="choice" required value="{{ pack.source }}:{{ pack.language }}"{% if current == pack.source ~ ":" ~ pack.language %} checked{% endif %}><span><strong>{{ pack.name }}</strong><span class="note">{{ pack.language }}{% if pack.version %} · {{ t("pods.language.version", version=pack.version) }}{% endif %} · {{ t("pods.language.size", texts=texts(pack.texts), percent=pack.percent) }}</span></span></label>
     {% endfor %}

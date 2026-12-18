@@ -26,14 +26,14 @@ import bunker_text
 
 from . import schedule
 from .search_index import build_search_index
-from .words import t
+from .words import clean, t
 from .regions import language_root
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
 FORMAT = 21  # Updated banner titles and event difficulties in the cached Schedule.
 SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose names the server's pages can show (the
-# Anecdotes' panel sheets in the game's language). Story lines stay English.
+# Anecdotes' panel sheets in the game's language). Story lines use their original keys at read time.
 LOCAL_LANGUAGES = ("ja", "ko")
 MASTER_TABLES = ("m_report", "m_cage_memory", "m_library_movie", "m_library_movie_category", "m_movie",
                  "m_character", "m_main_quest_season", "m_event_quest_chapter", "m_costume",
@@ -52,7 +52,6 @@ GALLERY = (
     ("library", "ui/library", "*/**/*.assetbundle", lambda rel: rel.parts[0]),
     ("photos", "ui/photo_gallery", "*/*.assetbundle", lambda rel: rel.parts[0]),
 )
-_MARKER = re.compile(r":<[A-Z_]+>$")
 _VOICE_CODE = re.compile(r"_\d{5}_(\d{5})_\d+$")  # MID_b010_0020g_00100_01060_1: 01060 is who voices it
 _MAP_GROUP = re.compile(r"(?:mid|pid)_([a-z]\d{3})", re.I)
 
@@ -95,11 +94,6 @@ def read_text_bundle(bundle: Path, assetbundle_root: Path) -> list[tuple[str, st
         except ValueError:
             continue  # resource streams (.resS) are not serialized files
     return found
-
-
-def clean(value: str) -> str:
-    """Game text to plain lines: escaped newlines become real ones, tap markers go."""
-    return _MARKER.sub("", value).replace("\\n", "\n").replace("<br>", "\n").strip("\n")
 
 
 def line_number(key: str, name: str) -> tuple[int, str]:

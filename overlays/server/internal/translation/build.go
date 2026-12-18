@@ -12,7 +12,26 @@ import (
 	"strings"
 )
 
-const englishTextPrefix = "text)en)"
+const (
+	englishTextPrefix  = "text)en)"
+	japaneseTextPrefix = "text)ja)"
+)
+
+func (p *Pack) textPrefix() string {
+	if p.japanese {
+		return japaneseTextPrefix
+	}
+	return englishTextPrefix
+}
+
+// The same list.bin can serve both clients. Keep existing Global builds
+// reusable, while giving JP its own cache and served revision.
+func (p *Pack) buildID(listMD5 string) string {
+	if p.japanese {
+		return BuildID(p.Hash, listMD5+":ja")
+	}
+	return BuildID(p.Hash, listMD5)
+}
 
 // Manifest is a finished build: the list entries of the translated bundles
 // (by object id) and the bundles that could not be translated.
@@ -53,18 +72,18 @@ func safeRebuild(rebuild Rebuilder, raw []byte, name string, values map[string]s
 	return rebuild(raw, name, values)
 }
 
-// Build translates every English text bundle of list with the pack into dir:
+// Build translates each regional text bundle of list with the pack into dir:
 // <objectID>.assetbundle for each bundle that changed, then manifest.json
 // (written last: a build without it is unfinished). assetsRevision is the
 // folder holding assetbundle/. A bundle that is missing or fails keeps its
-// English and is listed in Skipped.
+// original text and is listed in Skipped.
 func Build(assetsRevision string, list []Entry, listMD5 string, pack *Pack, dir string, rebuild Rebuilder) (*Manifest, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
 	}
-	m := &Manifest{ID: BuildID(pack.Hash, listMD5), PackHash: pack.Hash, ListMD5: listMD5, Entries: map[string]Entry{}, Skipped: []string{}}
+	m := &Manifest{ID: pack.buildID(listMD5), PackHash: pack.Hash, ListMD5: listMD5, Entries: map[string]Entry{}, Skipped: []string{}}
 	for _, e := range list {
-		if !strings.HasPrefix(e.Path, englishTextPrefix) {
+		if !strings.HasPrefix(e.Path, pack.textPrefix()) {
 			continue
 		}
 		file := filepath.Join(assetsRevision, "assetbundle", strings.ReplaceAll(e.Path, ")", "/")+".assetbundle")
@@ -76,7 +95,7 @@ func Build(assetsRevision string, list []Entry, listMD5 string, pack *Pack, dir 
 			out, crc, changed, err = safeRebuild(rebuild, raw, e.Path, pack.Game)
 		}
 		if err != nil {
-			log.Printf("[Translation] %s keeps its English: %v", e.Path, err)
+			log.Printf("[Translation] %s keeps its original text: %v", e.Path, err)
 			m.Skipped = append(m.Skipped, e.Path)
 			continue
 		}
