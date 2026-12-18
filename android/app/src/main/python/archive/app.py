@@ -505,6 +505,18 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             raise HTTPException(404)
         return page(request, "costume.html", "characters", costume=found)
 
+    def viewer_menu(request, label, rows, check=True):
+        """The other subjects of this kind the viewer can show, to switch without leaving it:
+        (asset, name, chosen) from rows of the same, less any without a model."""
+        from bunker_ui import enabled
+        if not enabled(request):
+            return {}
+        ready = viewable_assets(asset for asset, _, _ in rows) if check else None
+        menu = [row for row in rows if ready is None or row[0] in ready]
+        if not any(chosen for _, _, chosen in menu):
+            menu[:0] = [row for row in rows if row[2]][:1]
+        return dict(peers=menu, peers_label=label)
+
     @app.get("/viewer/{asset}")
     def viewer(request: Request, asset: str):
         need_index(request)
@@ -529,7 +541,9 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                 raise HTTPException(404)
             return page(request, "viewer.html", "characters", subject=asset, heading=found["name"], siblings=[],
                         crumbs=[("/characters?tab=companions", t("archive.characters.companions")), (f"/companion/{asset}", found["name"])],
-                        motions=own_motions())
+                        motions=own_motions(),
+                        **viewer_menu(request, t("archive.characters.companions"),
+                                      [(c["asset"], c["name"], c["asset"] == asset) for c in archive.companions(cards_only=True)]))
         if not asset.startswith("ch"):
             found = archive.model(asset, available=viewable_assets)
             if not found:
@@ -542,7 +556,11 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                         crumbs=[(f"/characters?tab={tab}", t("archive.characters.enemies") if tab == "enemies" else t("archive.characters.cast")),
                                 (parent, family["name"])],
                         siblings=[(m["asset"], m["label"]) for m in family["models"]], motions=own_motions(),
-                        sibling_title=t("archive.characters.look"))
+                        sibling_title=t("archive.characters.look"),
+                        **viewer_menu(request, dict(character_tabs())[tab],
+                                      [(f["models"][0]["asset"], f["name"], f["family"] == family["family"])
+                                       for f in archive.model_families(tab, available=viewable_assets) if f["models"]],
+                                      check=False))
         found = archive.costume(asset, sibling_art=False)
         if not found:
             raise HTTPException(404)
@@ -552,7 +570,10 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                     character_id=character["id"],
                     crumbs=[("/characters", t("archive.menu.characters")), (f"/characters/{character['id']}", character["name"])],
                     siblings=[(c["asset"], c["name"]) for c in character["costumes"] if c["asset"] in available],
-                    motions=archive.motions(asset) if motion is not None else [])
+                    motions=archive.motions(asset) if motion is not None else [],
+                    **viewer_menu(request, t("archive.menu.characters"),
+                                  [(p["subject"], p["name"], p["id"] == character["id"])
+                                   for p in cast(archive.localized_index_version()).values() if p.get("subject")]))
 
     @app.get("/media/model/{asset}.glb")
     def model_file(asset: str):

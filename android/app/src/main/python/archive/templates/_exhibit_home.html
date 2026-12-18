@@ -28,7 +28,6 @@
         <div class="ex-facts">{% for fact in c.facts %}<span>{{ fact }}</span>{% endfor %}</div>
         <div class="ex-actions">
           <a href="/collections/{{ c.key }}" class="ex-open" data-icon="next">{{ t("common.visual.browse_section", name=c.title) }}</a>
-          <a href="{{ c.extra }}">{{ c.alt }}</a>
         </div>
       </div>
     </article>

@@ -9,7 +9,10 @@
     <a href="/collections/story?written=1"{% if written %} aria-current="page"{% endif %}>{{ t("archive.visual.written") }}</a>
   </nav>
   {% endif %}
-  <a class="af-all" href="{{ portfolio.href }}{% if written and active == 'story' %}?tab=recollections{% endif %}" data-icon="grid">{{ t("common.visual.view_all") }}</a>
+  {#- Only where one list really holds everything. Elsewhere it opened just the first tab, less than this page shows. #}
+  {% if portfolio.buckets|length == 1 %}
+  <a class="af-all" href="{{ portfolio.href }}" data-icon="grid">{{ t("common.visual.view_all") }}</a>
+  {% endif %}
 </div>
 <div class="af-index" data-rows="{{ rows|length }}">
 {% for row in rows %}

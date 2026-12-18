@@ -8,9 +8,10 @@
 
 {% macro cover(path, name, cls="") -%}
 {% if images and path %}
-  <a class="au-art {{ cls }}" href="/image?path={{ path|urlencode }}" aria-label="{{ t('archive.visual.view_art') }} · {{ name }}">
+  {#- Opens over this page (gallery.js), which offers the picture's place in the Gallery. #}
+  <a class="au-art {{ cls }}" href="{{ img('full',path) }}" data-gallery="/image?path={{ path|urlencode }}" data-name="{{ name }}" aria-label="{{ t('archive.visual.art_open') }} · {{ name }}">
     <img alt="" src="{{ img('view',path) }}">
-    <span data-icon="photo">{{ t("archive.visual.view_art") }}</span>
+    <span data-icon="fit">{{ t("archive.visual.art_open") }}</span>
   </a>
 {% endif %}
 {%- endmacro %}

@@ -90,7 +90,21 @@
   // Share the gallery's pan, pinch, wheel and key handling without leaving the entry.
   if (preview) {
     const name=get("#art-name"), fallback=name.textContent, status=get("[role=status]"), loading=status.textContent;
-    let source;
+    const album=get("a[data-gallery]");
+    let source, leaving=false;
+    // The picture opens where it is shown. Its place in the Gallery is one step further.
+    album?.addEventListener("click",e=>{
+      if (e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      const to=album.href, pushed=!!history.state?.artPreview;
+      leaving=true;
+      close();
+      window.ArchiveTrail?.leave(to);
+      // The Gallery takes the preview's own history entry, so Back from it lands on this page.
+      if (pushed) location.replace(to);
+      else location.assign(to);
+    });
+    addEventListener("pageshow",()=>{leaving=false});
     function close() {
       if (preview.close) preview.close();
       else { preview.removeAttribute("open"); closed(); }
@@ -101,7 +115,7 @@
       pointers.clear(); gesture=swipe=tap=null;
       if (source?.isConnected) source.focus({preventScroll:true});
       source=null;
-      if (history.state?.artPreview) history.back();
+      if (!leaving && history.state?.artPreview) history.back();
     }
     get("[data-dismiss]").onclick=close;
     preview.addEventListener("close",closed);
@@ -121,8 +135,13 @@
       e.preventDefault();
       if (preview.hasAttribute("open")) return;
       source=link;
-      const label=link.querySelector("img")?.alt || link.getAttribute("aria-label") || link.title || fallback;
+      const label=link.dataset.name || link.querySelector("img")?.alt || link.getAttribute("aria-label") || link.title || fallback;
       name.textContent=picture.alt=label;
+      if (album) {
+        album.hidden=!link.dataset.gallery;
+        preview.toggleAttribute("data-album",!album.hidden);
+        if (link.dataset.gallery) album.href=link.dataset.gallery;
+      }
       status.textContent=loading;status.hidden=false;picture.hidden=false;
       x=y=0;scale=1;
       picture.src=link.href;

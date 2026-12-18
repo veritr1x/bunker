@@ -25,6 +25,7 @@
   {% if visual|default(false) %}
   <link rel="stylesheet" href="{{ static_prefix }}/static/css/visual.css">
   <script defer blocking="render" src="{{ static_prefix }}/static/js/visual.js"></script>
+  <script defer blocking="render" src="{{ asset('trail.js') }}"></script>
   <link rel="stylesheet" href="{{ asset('exhibits.css') }}">
   <script defer blocking="render" src="{{ asset('exhibits.js') }}"></script>
   <link rel="stylesheet" href="{{ asset('folio.css') }}">
@@ -51,9 +52,11 @@
   <script defer blocking="render" src="{{ asset('cinema.js') }}"></script>
   {% endif %}
   {% endif %}
-  {% set preview_art = images|default(false) and view|default("") in ("character","costume","companion","record","records","image") %}
-  {% if preview_art or view|default("") == "photo" %}
+  {% set preview_art = images|default(false) and view|default("") in ("character","costume","companion","record","records","image","volume") %}
+  {% if preview_art or view|default("") == "photo" or active|default("") == "gallery" %}
   <link rel="stylesheet" href="{{ asset('gallery.css') }}">
+  {% endif %}
+  {% if preview_art or view|default("") == "photo" %}
   <script defer blocking="render" src="{{ asset('gallery.js') }}"></script>
   {% endif %}
 </head>
@@ -144,6 +147,7 @@
     <div class="ag-toolbar">
       <strong id="art-name">{{ t("archive.visual.full") }}</strong>
       <div class="ag-controls">
+        <a data-gallery hidden>{{ t("archive.visual.in_gallery") }}</a>
         <button type="button" data-shrink aria-label="{{ t('archive.visual.zoom_out') }}">−</button>
         <button type="button" data-reset aria-label="{{ t('archive.visual.zoom_reset') }}">100%</button>
         <button type="button" data-grow aria-label="{{ t('archive.visual.zoom_in') }}">+</button>

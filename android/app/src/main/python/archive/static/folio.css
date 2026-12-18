@@ -356,6 +356,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   margin:0;padding:0 0 0 14px;border:0;border-left:1px solid var(--line);overflow-wrap:anywhere
 }
 :root[data-design] main .af-view-context h1::before,:root[data-design] main .af-view-context h1::after {display:none}
+:root[data-design] main .af-view-context .af-peers {margin-left:auto;flex:0 1 260px;min-width:0}
 .af-studio {--floor:clamp(405px,calc(100svh - var(--head) - 180px - env(safe-area-inset-bottom)),920px);
   display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:var(--af-room)}
 .af-studio>* {min-width:0;height:var(--floor)}
@@ -471,6 +472,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   :root[data-design] main .af-model-tools button {font-size:12px;padding:5px 8px}
   .af-view-context {flex-wrap:wrap;gap:6px}
   :root[data-design] main .af-view-context h1 {font-size:16px;flex:1}
+  :root[data-design] main .af-view-context .af-peers {flex:1 0 100%;width:100%}
   .af-scenes span {font-size:11px}
   .af-studio .chips {grid-template-columns:repeat(2,minmax(0,1fr))}
 }

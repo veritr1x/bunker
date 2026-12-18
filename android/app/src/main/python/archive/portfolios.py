@@ -125,10 +125,13 @@ def plates(archive, collection, art, people=None, written=False, *, available=No
                                     model=bucket["preview"], background=""))
         candidates = [p for p in members if p.get("subject")]
         installed = available(p["subject"] for p in candidates) if available and candidates else set()
-        launch = next((p for p in candidates if p["subject"] in installed), None)
-        if launch:
+        ready = [p for p in candidates if p["subject"] in installed]
+        if ready:
+            # The viewer opens on the first of them and offers the rest, so the tile counts them all.
+            launch = ready[0]
             models.append(plate(dict(label=t("archive.characters.three_d"), href="/viewer/" + launch["subject"]),
-                                launch["name"], image=launch["full"], background=launch["backdrop"] or ""))
+                                t_count("archive.story.character_count", len(ready)),
+                                image=launch["full"], background=launch["backdrop"] or ""))
         row(t("archive.visual.casts"), cast_tiles)
         row(t("archive.visual.models"), models)
     elif key == "records":

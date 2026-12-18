@@ -86,6 +86,9 @@
     const editor = shown(".v-pod-return");
     if (editor) { editor.click(); return; }
     if (location.pathname === "/") { location.assign("/bunker/close"); return; }
+    // The Archive's Back knows the page a link was followed from (trail.js). Escape goes there too.
+    const origin = shown("main a.af-back[data-trail]");
+    if (origin) { origin.click(); return; }
     const index = window.navigation?.currentEntry?.index;
     const previous = index === undefined ? document.referrer : window.navigation.entries()[index - 1]?.url;
     if (previous && history.length > 1 && new URL(previous).origin === location.origin &&

@@ -3,6 +3,11 @@
     {% if loop.last %}<a class="af-back" href="{{ href }}" data-icon="back">{{ label }}</a>{% endif %}
   {% endfor %}
   <h1>{{ heading }}</h1>
+  {% if peers|default([])|length > 1 %}
+  <select class="au-jump af-peers" aria-label="{{ peers_label }}">
+    {% for other, name, chosen in peers %}<option value="/viewer/{{ other }}"{% if chosen %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  {% endif %}
 </div>
 <div class="af-studio">
   <section class="af-model-stage">

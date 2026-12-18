@@ -164,6 +164,9 @@ class ArchiveDiscovery(unittest.TestCase):
         buckets["enemies"]["groups"].clear()
         self.assertIn("/viewer/ch011001", tiles())
         self.assertNotIn("/viewer/ch010001", tiles())
+        # The viewer offers every installed character, so the tile names none of them.
+        self.assertEqual(tiles()["/viewer/ch011001"]["detail"], "1 character")
+        self.assertNotIn("extra", directory)
 
     def test_query_matches_localized_names_and_keeps_exact_record_keys(self):
         from archive.discovery import Hit, search

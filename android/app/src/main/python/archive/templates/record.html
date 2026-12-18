@@ -11,9 +11,9 @@
 <div class="au-split ax-detail ax-{{ tab }}">
   <section class="au-lead">
   {% if images and item.art %}
-    <a class="au-art ax-plate" href="{% if item.gallery %}/image?path={{ item.art|urlencode }}{% else %}{{ img('full',item.art) }}{% endif %}">
+    <a class="au-art ax-plate" href="{{ img('full',item.art) }}"{% if item.gallery %} data-gallery="/image?path={{ item.art|urlencode }}"{% endif %}>
       <img src="{{ img('view',item.art) }}" alt="{{ item.title }}">
-      <span data-icon="photo">{{ t("archive.visual.in_gallery") if item.gallery else t("archive.visual.art_open") }}</span>
+      <span data-icon="fit">{{ t("archive.visual.art_open") }}</span>
     </a>
   {% else %}
     <div class="ax-plate ax-placeholder"><span data-icon="records"></span><strong>{{ item.key }}</strong><p>{{ t("archive.visual.no_art") }}</p></div>

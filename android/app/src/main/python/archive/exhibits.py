@@ -75,7 +75,7 @@ def record_links(archive, records):
 def collection(archive, section, title, art, available, summons=None):
     """One inventory per section. Keep prose, game data and model files out of the cache."""
     buckets, tags, pictures = [], {}, {}
-    cover = alt = extra = ""
+    cover = ""
     subtitle = title
     href = "/" + section
     facts = []
@@ -108,8 +108,6 @@ def collection(archive, section, title, art, available, summons=None):
                 art.get(("stills", f"season{k}")))
             for chapter in season["chapters"]:
                 link = f"/story/main/{k}/{chapter['chapter']}"
-                if not extra:
-                    extra, alt = link, chapter["number"]
                 pictures[link] = art.get((f"season{k}", chapter["chapter"]), "")
         sub = {"eid": "content", "lid": "limit_content", "cid": "event_quest_type_06", "vid": "event_quest_type_01"}
         for tab, kinds, label in (("sub", list(sub), t("archive.story.tab_scenes")),
@@ -159,7 +157,6 @@ def collection(archive, section, title, art, available, summons=None):
         facts = [t_count("archive.story.character_count", len(people)),
                  t_count("archive.characters.costume_count", sum(p["costumes"] for p in people)),
                  t_count("common.visual.companion_count", len(buddies))]
-        extra, alt = "/characters?tab=companions", t("archive.characters.companions")
         cover = art.get("photo3022302")
         portrait = _first(people, "icon")
         if portrait:
@@ -194,7 +191,6 @@ def collection(archive, section, title, art, available, summons=None):
         series = len(archive.memoirs())
         facts = [t_count("common.visual.entry_count", total), t_count("archive.records.weapon_count", len(weapons)),
                  t_count("common.visual.series_count", series)]
-        extra, alt = "/records?tab=reports", t("archive.records.reports")
     elif section == "movies":
         groups = archive.movies()
         cover = art.get("movie001")
@@ -213,7 +209,6 @@ def collection(archive, section, title, art, available, summons=None):
             add(i, group["name"], len(group["items"]), poster)
         facts = [t_count("archive.movies.movie_count", total), t_count("common.visual.group_count", len(groups)),
                  t("archive.movies.size", mb=number(round(size / 1048576)))]
-        extra, alt = "/gallery/library/movie", t("common.visual.movie_posters")
     elif section == "gallery":
         cover = art.get("photo3026201")
         total = 0
@@ -223,8 +218,6 @@ def collection(archive, section, title, art, available, summons=None):
                 total += album["count"]
                 album_url = "/gallery/" + tab + "/" + quote(album["grp"])
                 add(album["grp"], album["label"], album["count"], album["cover"], direct=album_url)
-                if tab == "photos" and not extra:
-                    extra, alt = album_url, label
         albums = sum(len(b["groups"]) for b in buckets)
         facts = [t_count("archive.gallery.image_count", total), t_count("common.visual.album_count", albums)]
     elif section == "music":
@@ -249,11 +242,8 @@ def collection(archive, section, title, art, available, summons=None):
         total = sum(totals.get(tab, 0) for tab in ("summons", "events", "shops"))
         facts = [t_count("common.visual.entry_count", total), t_count("archive.story.event_count", totals.get("events", 0)),
                  t_count("common.visual.summon_count", totals.get("summons", 0))]
-        extra, alt = "/schedule?tab=events", t("archive.schedule.events")
 
     count = sum(len(b["groups"]) for b in buckets)
-    if not extra or (section == "movies" and not art.get(("library", "movie"))):
-        extra, alt = "/groups?section=" + section, t("common.visual.all_groups")
     return dict(key=section, href=href, title=title, subtitle=subtitle, facts=facts, metric=facts[primary],
                 cover=cover or next((g["art"] for b in buckets for g in b["groups"] if g["art"]), ""),
-                extra=extra, alt=alt, buckets=buckets, tags=tags, pictures=pictures, count=count)
+                buckets=buckets, tags=tags, pictures=pictures, count=count)
