@@ -72,6 +72,13 @@ func TestNoticePackServesTheWebApp(t *testing.T) {
 	if !ok || !strings.Contains(string(page), "NieR Re[in]carnation") {
 		t.Fatalf("web app page: %q %v", page, ok)
 	}
+	// Full screen, the header stays above the panels so its back arrow works.
+	if !strings.Contains(string(page), ".panel_mission-ui{z-index:10") {
+		t.Fatalf("page lacks the header fix: %q", page)
+	}
+	if got := string(withHeaderOnTop([]byte("<html><head><title>x</title></head><body></body></html>"))); !strings.HasPrefix(got, "<html><head><title>x</title><style>") || !strings.HasSuffix(got, "</style></head><body></body></html>") {
+		t.Fatalf("header fix placed at %q", got)
+	}
 	// A pack without the web app: nothing.
 	plain := NewNotices(writeNoticePack(t), func() int64 { return 10 })
 	if _, ok := plain.WebPage(); ok || plain.HasWebFile("/main/main.bundle.js") {

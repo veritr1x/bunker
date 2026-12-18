@@ -120,7 +120,26 @@ func (s *Notices) WebPage() ([]byte, bool) {
 	}
 	defer rc.Close()
 	b, err := io.ReadAll(rc)
-	return b, err == nil
+	if err != nil {
+		return nil, false
+	}
+	return withHeaderOnTop(b), true
+}
+
+// headerOnTop keeps the page's header above its panels. From 1280px wide
+// (a full-screen window) the page pulls the panels up 99px, under the fixed
+// header, and they come after it: they took the clicks meant for its back
+// arrow, guide and page buttons. The header's empty middle lets clicks
+// through to the panels beneath it.
+const headerOnTop = `<style>.panel_mission-ui{z-index:10;pointer-events:none}` +
+	`.panel_mission-ui .header-left_content,.panel_mission-ui .header-right_content{pointer-events:auto}</style>`
+
+func withHeaderOnTop(page []byte) []byte {
+	s := string(page)
+	if i := strings.Index(s, "</head>"); i >= 0 {
+		return []byte(s[:i] + headerOnTop + s[i:])
+	}
+	return []byte(s + headerOnTop)
 }
 
 // The app's other page the game opens: a sub-quest type's guide
