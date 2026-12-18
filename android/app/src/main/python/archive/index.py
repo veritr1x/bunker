@@ -30,7 +30,8 @@ from .words import clean, t
 from .regions import language_root
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
-FORMAT = 21  # Updated banner titles and event difficulties in the cached Schedule.
+FORMAT = 22  # Catalogue rarities and the memoirs displayed by Variation events.
+RECORD_TABLES = ("m_catalog_weapon", "m_event_quest_display_item_group")
 SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose names the server's pages can show (the
 # Anecdotes' panel sheets in the game's language). Story lines use their original keys at read time.
@@ -39,7 +40,7 @@ MASTER_TABLES = ("m_report", "m_cage_memory", "m_library_movie", "m_library_movi
                  "m_character", "m_main_quest_season", "m_event_quest_chapter", "m_costume",
                  "m_character_voice_unlock_condition", "m_dokan", "m_dokan_content_group", "m_dokan_text",
                  "m_companion", "m_catalog_companion", "m_parts_group", "m_parts_series",
-                 *schedule.TABLES)
+                 *RECORD_TABLES, *schedule.TABLES)
 # Read while building only, to name story groups; not kept in the index.
 BUILD_TABLES = ("m_quest_scene", "m_event_quest_sequence", "m_event_quest_sequence_group", "m_event_quest_chapter_character",
                 "m_main_quest_chapter", "m_main_quest_route", "m_battle_quest_scene_bgm", "m_battle_bgm_set",
@@ -668,8 +669,8 @@ def _schedule_rows(path: Path, revision: Path):
             for tab, groups in plan.tabs.items()]
 
 
-def _upgrade_index(path: Path, revision: Path, expected: dict):
-    """Refresh the Schedule without extracting thousands of unchanged text bundles."""
+def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict):
+    """Backfill missing tables without extracting thousands of unchanged text bundles."""
     if not path.is_file():
         return None
     try:
@@ -677,15 +678,18 @@ def _upgrade_index(path: Path, revision: Path, expected: dict):
             db.execute("BEGIN IMMEDIATE")
             meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('signature', 'summary')"))
             old = json.loads(meta["signature"])
-            if old not in ({**expected, "format": 19}, {**expected, "format": 20}):
+            if old not in ({**expected, "format": v} for v in (19, 20, 21)):
                 return None
             summary = json.loads(meta["summary"])
             # Read through Archive before writing, while its other connections can still read.
-            rows = _schedule_rows(path, revision)
-            if old["format"] == 19:
-                build_search_index(db)
-            db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
-            db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
+            if old["format"] < 21:
+                rows = _schedule_rows(path, revision)
+                if old["format"] == 19:
+                    build_search_index(db)
+                db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
+                db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
+            for table, rows in load_tables(master, RECORD_TABLES).items():
+                db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", ("master:" + table, json.dumps(rows)))
             db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
             return summary
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError):
@@ -704,7 +708,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         raise FileNotFoundError(bunker_text.t("archive.setup.no_english"))
     if not master.is_file():
         raise FileNotFoundError(bunker_text.t("archive.setup.no_master"))
-    previous = _upgrade_index(db_path, revision, signature(revision, master))
+    previous = _upgrade_index(db_path, revision, master, signature(revision, master))
     if previous is not None:
         return previous
     started = time.time()

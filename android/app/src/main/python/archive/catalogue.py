@@ -29,8 +29,9 @@ def _item(key, group, title, art, **kwargs):
 
 def records(archive, tab, pictures, weapons):
     if tab == "weapons":
+        rarities = archive.weapon_rarities()
         return [_item(w["id"], w["asset"][:5], w["name"], w["art"], subtitle=w["story_count"],
-                      asset=w["asset"], stories=w["stories"], model=w["has_model"])
+                      rarity=rarities.get(w["id"]), asset=w["asset"], stories=w["stories"], model=w["has_model"])
                 for w in weapons]
     if tab == "reports":
         master = {str(row.get("ReportId", row["ReportAssetId"])): row for row in archive.master("m_report")}
@@ -56,13 +57,57 @@ def records(archive, tab, pictures, weapons):
             for r in archive.debris()]
 
 
-def record_view(section, tab, rows, params):
+def record_filter(archive, tab, keys, params, *, group="", members=None, entry=""):
+    """Return the menu for this type/series and matching keys across all groups."""
+    if tab == "weapons":
+        rarities = archive.weapon_rarities()
+        if not rarities:
+            return None, keys
+        name, label = "rarity", t("common.visual.rarity")
+        by_rarity = defaultdict(set)
+        for key in keys:
+            by_rarity[rarities.get(key)].add(key)
+        choices = [("", t("common.visual.all_rarities"), keys)]
+        for stars in sorted(set(by_rarity) - {None}):
+            choices.append((str(stars), f"{stars}★", by_rarity[stars]))
+        if None in by_rarity:
+            choices.append(("unrated", t("archive.records.unrated"), by_rarity[None]))
+    elif tab == "memoirs":
+        events = archive.memoir_events()
+        if not events:
+            return None, keys
+        name, label = "event", t("archive.records.event_filter")
+        featured = set().union(*(items for _, items in events.values())) & keys
+        choices = [("", label, keys), ("any", t("archive.records.event_memoirs"), featured),
+                   ("none", t("archive.records.non_event"), keys - featured)]
+        choices.extend((ident, title, items & keys) for ident, (title, items) in
+                       sorted(events.items(), key=lambda pair: _normal(pair[1][0])))
+    else:
+        return None, keys
+
+    base = "/records?" + urlencode({"tab": tab})
+    scope = base + ("&" + urlencode({"group": group}) if group else "")
+    options = []
+    selected, allowed = "", keys
+    for value, title, items in choices:
+        count = len(items if members is None else items & members)
+        if not count and value:
+            continue
+        suffix = "&" + urlencode({name: value}) if value else ""
+        options.append(dict(value=value, label=title, count=count, href=scope + suffix))
+        # An explicit deep link wins over an old or incompatible filter.
+        if value == params.get(name) and (not entry or entry in items):
+            selected, allowed = value, items
+    return dict(name=name, label=label, options=options, selected=selected), allowed
+
+
+def record_view(archive, section, tab, rows, params):
     group_labels = {
         "weapons": t("archive.visual.by_weapons"), "reports": t("archive.visual.by_reports"),
         "archives": t("archive.visual.by_archives"), "memoirs": t("archive.visual.by_memoirs"),
         "debris": t("archive.visual.by_debris"),
     }
-    shelf = next(s for s in section["buckets"] if s["tab"] == tab)
+    shelf = next(s for s in section["buckets"] if s["tab"] == tab).copy()
     groups = {s["id"]: s.copy() for s in shelf["groups"]}
     group = params.get("group", "")
     if group not in groups:
@@ -80,14 +125,23 @@ def record_view(section, tab, rows, params):
     item = next((r for r in rows if _identifier(r["key"]) == _identifier(key)), None) if key else None
     if item and group != item["group"]:
         group = ""
+    members = {r["key"] for r in rows if r["group"] == group} if group else None
+    menu, allowed = record_filter(archive, tab, {r["key"] for r in rows}, params, group=group,
+                                  members=members, entry=item["key"] if item else "")
+    if menu and menu["selected"]:
+        suffix = "&" + urlencode({menu["name"]: menu["selected"]})
+        shelf["href"] += suffix
+        counts = Counter(r["group"] for r in rows if r["key"] in allowed)
+        groups = {key: dict(g, count=counts[key], href=g["href"] + suffix)
+                  for key, g in groups.items() if counts[key]}
     query = params.get("find", q if not item else "")
     base = shelf["href"] + ("&" + urlencode({"group": group}) if group else "")
-    shown = [r for r in rows if not group or r["group"] == group]
+    shown = [r for r in rows if r["key"] in allowed and (not group or r["group"] == group)]
     for row in rows:
         row["href"] = base + "&" + urlencode({"entry": row["key"]})
     if not item:
         return dict(options=section["buckets"], shelf=shelf, label=shelf["label"], groups=list(groups.values()),
-                    group=group, rows=shown, query=query, all_count=len(rows), section=section,
+                    group=group, rows=shown, query=query, all_count=len(allowed), section=section, record_filter=menu,
                     group_label=group_labels[tab])
     if query:
         filtered = [r for r in shown if _normal(query) in _normal(r["filter"])]
@@ -98,8 +152,9 @@ def record_view(section, tab, rows, params):
             for row in shown:
                 row["href"] += tail
     at = shown.index(item)
-    others = [r for r in rows if r["group"] == item["group"]] if tab in ("reports","memoirs","archives") else []
-    twins = [r for r in rows if r is not item and r.get("asset") == item["asset"]] if item.get("asset") else []
+    related = [r for r in rows if r["key"] in allowed and r["group"] == item["group"]]
+    others = related if tab in ("reports", "memoirs", "archives") and len(related) > 1 else []
+    twins = [r for r in related if r is not item and r.get("asset") == item["asset"]] if item.get("asset") else []
     return dict(item=item, label=shelf["label"], count=len(shown), at=at + 1,
                 back=base + "&" + urlencode({"focus": item["key"]}),
                 prev=shown[at - 1]["href"] if at else "", next=shown[at + 1]["href"] if at+1 < len(shown) else "",

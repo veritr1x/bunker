@@ -25,7 +25,7 @@
       <h1>{{ item.title }}</h1>
       {% if item.character %}
       <a class="ax-person" href="/characters/{{ item.character }}" data-icon="user">{{ item.category }}</a>
-      {% elif item.category %}<p>{{ item.category }}</p>{% endif %}
+      {% elif item.category %}<p>{% if item.rarity %}{{ item.rarity }}★ · {% endif %}{{ item.category }}</p>{% endif %}
     </div>
     {% if item.stories %}
       <div class="au-formats ax-pages" aria-label="{{ t('archive.visual.record_pages') }}" role="tablist">

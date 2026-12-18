@@ -20,7 +20,7 @@ from pathlib import Path
 
 from bunker_text import game_texts, revision as text_revision, t, t_count
 
-from .schedule import Schedule, Stored, month_short
+from .schedule import Schedule, Stored, event_title, month_short
 from .words import clean, said
 
 # The stories outside the main one: Dark Memories (end contents), Recollections of Dusk (limit contents),
@@ -319,6 +319,39 @@ class Archive:
         return sections
 
     # ---- Records --------------------------------------------------------------
+    @memo(version=_index_version)
+    def weapon_rarities(self) -> dict[str, int]:
+        """Use the catalogue step. Later evolutions and NPC copies reuse the same art."""
+        ids = {row["WeaponId"] for row in self.master("m_catalog_weapon")}
+        return {f"wp{row['WeaponType']:03d}{row['AssetVariationId']:03d}": row["RarityType"] // 10
+                for row in self.master("m_weapon")
+                if row["WeaponId"] in ids and row["WeaponCategoryType"] == 1 and row["RarityType"] > 0}
+
+    @memo(version=localized_index_version)
+    def memoir_events(self) -> dict[str, tuple[str, set[str]]]:
+        """A Variation can feature pieces from several series, including earlier events."""
+        parts = {p["PartsId"]: str(p["PartsGroupId"]) for p in self.master("m_parts")}
+        displayed = {}
+        for row in self.master("m_event_quest_display_item_group"):
+            if row["PossessionType"] == 4 and row["PossessionId"] in parts:
+                displayed.setdefault(row["EventQuestDisplayItemGroupId"], set()).add(parts[row["PossessionId"]])
+        names = self.texts("quest.event.chapter_title.")
+        events = {}
+        for chapter in self.master("m_event_quest_chapter"):
+            if chapter["EventQuestType"] != 2:
+                continue
+            keys = displayed.get(chapter["EventQuestDisplayItemGroupId"])
+            if keys:
+                ident = str(chapter["EventQuestChapterId"])
+                title = names.get("quest.event.chapter_title." + ident)
+                if title:
+                    # Every entry here is a Variation. Keep the distinctive part visible on phones.
+                    title = event_title(title).removeprefix("Variation: ")
+                else:
+                    title = t("archive.schedule.numbered", kind=t("archive.schedule.variation"), n=ident)
+                events[ident] = (title, keys)
+        return events
+
     def _weapon_stories(self) -> list[dict]:
         """The two Defective weapon stories have their own text and share the base weapon's media."""
         names = self.weapon_names()

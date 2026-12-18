@@ -64,6 +64,8 @@
   const marker = $("span",pager), none=$("[data-ax-empty]",results), field=$(".ax-find input",main);
   const norm = v=>v.normalize("NFKC").toLocaleLowerCase().trim();
   const origin = new URL(location.href);
+  // Type/series and rarity/event are independent. Carry the live search across both.
+  const menus = $(".ax-filter",main) ? $$(".ax-filter option,.ax-group option,.ax-groups a",main) : [];
   const rows = $$(".ax-row",well).map(el=>({el,filter:norm(el.dataset.filter),key:el.dataset.recordKey,href:el.getAttribute("href")}));
   let matched = rows, at=0;
   const stride = Number(results.dataset.limit) || 24;
@@ -94,6 +96,13 @@
   }
   function filter(begin) {
     const needle=norm(field.value);
+    for (const link of menus) {
+      const key = link.tagName === "OPTION" ? "value" : "href";
+      const target = new URL(link.getAttribute(key),origin);
+      if (field.value) target.searchParams.set("find",field.value);
+      else target.searchParams.delete("find");
+      link.setAttribute(key,target.pathname+target.search);
+    }
     matched = needle ? rows.filter(r=>r.filter.includes(needle)) : rows;
     const focus = begin ? results.dataset.focus : "";
     const index = focus ? matched.findIndex(row=>row.key===focus) : -1;

@@ -1,0 +1,5 @@
+<select class="au-jump ax-filter" name="{{ record_filter.name }}" aria-label="{{ record_filter.label }}">
+  {% for option in record_filter.options %}
+  <option value="{{ option.href }}"{% if option.value == record_filter.selected %} selected{% endif %}>{{ option.label }}{% if option.value %} · {{ option.count }}{% endif %}</option>
+  {% endfor %}
+</select>

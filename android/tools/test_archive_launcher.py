@@ -39,8 +39,8 @@ class LauncherIndex(unittest.TestCase):
     def setUp(self):
         app._builders.clear()
 
-    def test_existing_index_refreshes_schedule_and_keeps_search(self):
-        for previous in (19, 20):
+    def test_existing_index_adds_record_tables_and_only_refreshes_older_schedules(self):
+        for previous in (19, 20, 21):
             with self.subTest(previous=previous), tempfile.TemporaryDirectory() as d:
                 assets, archive = game_files(Path(d))
                 revision = assets / "assets/revisions/0"
@@ -54,13 +54,21 @@ class LauncherIndex(unittest.TestCase):
                         ("signature", json.dumps(old)), ("summary", '{"scenes": 123}'),
                         ("schedule", "{}"), ("schedule:summons", "old")])
                 tabs = [("schedule:summons", "new"), ("schedule:events", "events")]
-                with mock.patch.object(index, "_schedule_rows", return_value=tabs), \
+                tables = {table: [{"id": 7}] for table in index.RECORD_TABLES}
+                with mock.patch.object(index, "_schedule_rows", return_value=tabs) as schedule, \
+                        mock.patch.object(index, "load_tables", return_value=tables) as load, \
                         mock.patch.object(index, "build_search_index") as search:
                     self.assertEqual(index.build(revision, master, path), {"scenes": 123})
+                load.assert_called_once_with(master, index.RECORD_TABLES)
+                self.assertEqual(schedule.call_count, int(previous < 21))
                 self.assertEqual(search.call_count, int(previous == 19))
                 self.assertTrue(index.is_current(path, revision, master))
                 with closing(sqlite3.connect(path)) as db:
-                    self.assertEqual(dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")), dict(tabs))
+                    expected = dict(tabs) if previous < 21 else {"schedule": "{}", "schedule:summons": "old"}
+                    self.assertEqual(dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")), expected)
+                    for table in tables:
+                        row = db.execute("SELECT value FROM meta WHERE key=?", ("master:" + table,)).fetchone()
+                        self.assertEqual(json.loads(row[0]), tables[table])
 
     def test_the_real_build_makes_the_archive_folder(self):
         # A fresh install: the launcher builds the index before the Archive

@@ -10,6 +10,8 @@ import unittest
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 import bunker_ui  # noqa: E402
+from archive import catalogue  # noqa: E402
+from archive.content import Archive  # noqa: E402
 from archive.regions import art_variants, event_bundles, language_root  # noqa: E402
 from archive.schedule import LAUNCH, Stored, with_additional_summons  # noqa: E402
 
@@ -70,6 +72,69 @@ class VisualDesign(unittest.TestCase):
             self.assertEqual(language_root(bundles, "text", "ja").name, "ja")
         self.assertEqual(list(art_variants("ui/gacha/en/x", "ui/gacha/en/y"))[:4],
                          ["ui/gacha/en/x", "ui/gacha/en/y", "ui/gacha/ja/x", "ui/gacha/ja/y"])
+
+
+class RecordFilters(unittest.TestCase):
+    def setUp(self):
+        self.archive = Archive(Path("unused.db"), root)
+        self.tables = {}
+        self.archive.master = lambda table: self.tables.get(table, [])
+        self.archive.texts = lambda prefix: {prefix + "318": "Variation: A. Phantom"}
+
+    def test_weapon_rarity_belongs_to_the_catalogue_story(self):
+        self.tables["m_catalog_weapon"] = [dict(WeaponId=n) for n in (1, 3, 4)]
+        self.tables["m_weapon"] = [
+            dict(WeaponId=n, WeaponCategoryType=category, WeaponType=1, AssetVariationId=asset, RarityType=stars)
+            for n, category, asset, stars in [(1, 1, 516, 20), (2, 1, 516, 30), (3, 2, 516, 50), (4, 1, 517, 40)]]
+        keys = {"wp001516", "replace.wp001516", "wp001517"}
+        menu, allowed = catalogue.record_filter(self.archive, "weapons", keys, {"rarity": "2"})
+        self.assertEqual(allowed, {"wp001516"})
+        self.assertEqual([(o["value"], o["count"]) for o in menu["options"]],
+                         [("", 3), ("2", 1), ("4", 1), ("unrated", 1)])
+        for choice, expected in (("unrated", {"replace.wp001516"}), ("invalid", keys)):
+            self.assertEqual(catalogue.record_filter(self.archive, "weapons", keys, {"rarity": choice})[1], expected)
+
+    def test_event_memberships_are_distinct_and_can_overlap(self):
+        self.tables["m_parts"] = [dict(PartsId=i, PartsGroupId=g) for i, g in [(1, 401), (2, 401), (3, 402), (4, 403)]]
+        self.tables["m_event_quest_display_item_group"] = [
+            dict(EventQuestDisplayItemGroupId=g, PossessionType=t, PossessionId=i)
+            for g, t, i in [(7, 4, 1), (7, 4, 2), (7, 1, 4), (7, 4, 0), (8, 4, 1), (8, 4, 3), (9, 4, 4)]]
+        self.tables["m_event_quest_chapter"] = [
+            dict(EventQuestChapterId=i, EventQuestType=t, EventQuestDisplayItemGroupId=g)
+            for i, t, g in [(318, 2, 7), (333, 2, 8), (500, 1, 9)]]
+        self.assertEqual(self.archive.memoir_events()["318"], ("Aurora Phantom", {"401"}))
+        keys = {"401", "402", "403"}
+        for event, expected in [("318", {"401"}), ("333", {"401", "402"}), ("any", {"401", "402"}), ("none", {"403"})]:
+            menu, allowed = catalogue.record_filter(self.archive, "memoirs", keys, {"event": event})
+            self.assertEqual(allowed, expected)
+            self.assertEqual(len(menu["options"]), 5)
+
+    def test_series_search_and_reader_navigation_keep_the_event(self):
+        self.archive.memoir_events = lambda: {"318": ("Phantom", {"401", "402", "403", "404"})}
+        base = "/records?tab=memoirs"
+        groups = [dict(id=g, label=g, count=3, href=base + "&group=" + g) for g in ("0", "1", "2")]
+        section = dict(buckets=[dict(tab="memoirs", label="Memoirs", href=base, groups=groups)])
+
+        def view(**params):
+            rows = [dict(key=str(401 + i), title="A & B" if i != 2 else "C", group=str(i // 3)) for i in range(9)]
+            return catalogue.record_view(self.archive, section, "memoirs", rows, params)
+
+        listing = view(group="0", event="318")
+        self.assertEqual([g["count"] for g in listing["groups"]], [3, 1])
+        self.assertEqual(listing["all_count"], 4)
+        self.assertEqual([row["key"] for row in listing["rows"]], ["401", "402", "403"])
+        self.assertEqual(listing["record_filter"]["options"][-1]["href"], base + "&group=0&event=318")
+        detail = view(group="0", event="318", entry="401", find="A & B")
+        self.assertEqual(detail["count"], 2)
+        self.assertEqual(detail["next"], base + "&event=318&group=0&entry=402&find=A+%26+B")
+        self.assertEqual(detail["back"], base + "&event=318&group=0&find=A+%26+B&focus=401")
+        self.assertEqual(view(event="318", q="0405")["item"]["key"], "405")
+        self.assertEqual(view()["shelf"]["href"], base)
+        self.assertEqual(view()["groups"], groups)
+
+    def test_no_metadata_leaves_records_accessible(self):
+        for tab in ("weapons", "memoirs", "reports"):
+            self.assertEqual(catalogue.record_filter(self.archive, tab, {"1"}, {"event": "any"}), (None, {"1"}))
 
 
 class MobileNavigation(unittest.TestCase):

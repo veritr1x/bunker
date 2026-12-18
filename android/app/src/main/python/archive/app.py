@@ -396,7 +396,7 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
             version = archive.localized_index_version()
             section = collection(version, "records", t("archive.menu.records"), None)
             entries = catalogue.records(archive, tab, image_index(version), rows)
-            data = catalogue.record_view(section, tab, entries, request.query_params)
+            data = catalogue.record_view(archive, section, tab, entries, request.query_params)
             if "item" in data:
                 if tab == "weapons":
                     refs = exchanges(version, catalogue_stamp()).get(data["item"]["key"], [])
@@ -404,16 +404,26 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                 return page(request, "record.html", "records", tab=tab, **data)
             return page(request, "catalogue.html", "records", tab=tab, **data)
         if tab == "weapons":
+            menu, allowed = catalogue.record_filter(archive, tab, {w["id"] for w in rows}, request.query_params)
+            values["record_filter"] = menu
             weapons = tuple((w["asset"], w["name"], w["story_count"], tuple(w["stories"]), w["art"], w["has_model"], w["id"])
-                            for w in rows)
-            values.update(weapon_count=len(rows), entries=weapon_listing(
+                            for w in rows if w["id"] in allowed)
+            values.update(weapon_count=len(weapons), entries=weapon_listing(
                 templates.get_template("_record_weapons.html"), t("archive.characters.view_3d"), weapons))
         elif tab == "reports":
             values["groups"] = archive.formatted_reports()
         elif tab == "archives":
             values["items"] = archive.lost_archives()
         elif tab == "memoirs":
-            values["groups"] = archive.memoirs()
+            groups = archive.memoirs()
+            keys = {str(r["key"]) for g in groups for r in g["items"]}
+            menu, allowed = catalogue.record_filter(archive, tab, keys, request.query_params)
+            values["record_filter"] = menu
+            values["groups"] = []
+            for group in groups:
+                items = [r for r in group["items"] if str(r["key"]) in allowed]
+                if items:
+                    values["groups"].append(dict(group, items=items))
         else:
             values["items"] = archive.debris()
         return page(request, "records.html", "records", **values)

@@ -8,6 +8,18 @@
   <a href="/records?tab=memoirs"{% if tab == "memoirs" %} class="on"{% endif %}>{{ t("archive.records.memoirs") }}</a>
   <a href="/records?tab=debris"{% if tab == "debris" %} class="on"{% endif %}>{{ t("archive.records.debris") }}</a>
 </nav>
+{% if record_filter %}
+  {% include "_record_filter.html" %}
+  <script>
+  const menu = document.querySelector("select.ax-filter");
+  menu.addEventListener("change", () => {
+    const target = new URL(menu.value, location.href);
+    const term = document.getElementById("filter")?.value;
+    if (term) target.searchParams.set("q", term);
+    location.assign(target);
+  });
+  </script>
+{% endif %}
 {% if visual|default(false) and tab != "weapons" %}
   <div class="search-row v-record-search">
     <input type="search" id="record-filter" value="{{ q }}" placeholder="{{ t("common.search") }}" aria-label="{{ t("common.search") }}">

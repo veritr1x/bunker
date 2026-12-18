@@ -17,6 +17,7 @@
     {% endfor %}
   </select>
   {% endif %}
+  {% if record_filter %}{% include "_record_filter.html" %}{% endif %}
   {% if active == "records" and tab in ("weapons","memoirs","debris") %}
   <button type="button" class="ax-layout" data-large="{{ t('common.visual.roomy') }}"
     data-compact="{{ t('common.visual.compact') }}" aria-label="{{ t('common.visual.roomy') }}"></button>
@@ -56,7 +57,7 @@
             {% elif active == "movies" %}<span class="ac-fallback" data-icon="film"></span>
             {% else %}<span class="ax-lost" data-symbol="{{ active }}">{{ t("archive.visual.no_art") }}<small>{{ row.key }}</small></span>{% endif %}
           </div>
-          <div class="ax-name"><strong>{{ row.title }}</strong>{% if row.subtitle %}<small>{{ row.subtitle }}</small>{% endif %}</div>
+          <div class="ax-name"><strong>{{ row.title }}</strong>{% if row.subtitle %}<small>{% if row.rarity %}{{ row.rarity }}★ · {% endif %}{{ row.subtitle }}</small>{% endif %}</div>
         </a>
         {% endfor %}
       </div>

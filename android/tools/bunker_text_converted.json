@@ -8,6 +8,7 @@
     "android/app/src/main/python/archive/templates/_models.html",
     "android/app/src/main/python/archive/templates/_music_tracks.html",
     "android/app/src/main/python/archive/templates/_reading.html",
+    "android/app/src/main/python/archive/templates/_record_filter.html",
     "android/app/src/main/python/archive/templates/_record_weapons.html",
     "android/app/src/main/python/archive/templates/_schedule_entries.html",
     "android/app/src/main/python/archive/templates/_studio.html",
