@@ -3,6 +3,7 @@ package masterdata
 import (
 	"lunar-tear/server/internal/bunkercache"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -97,4 +98,41 @@ func costumeAwakenStones() map[int32]int32 {
 		}
 	}
 	return out
+}
+
+// RepeatExchange is what a repeat costume pays from any source: the game
+// pays it from the same duplicate exchange as a summon's ("Earned from
+// obtaining a duplicate costume.", MGiftText 6), here with the texts derived
+// for summon costumes without a row and the awakening stone, but without the
+// grade a summon rolls. The general grant path read the bare rows, so a
+// Dissenting costume from a gift, exchange or box paid nothing.
+func RepeatExchange(dup map[int32][]model.DupExchangeEntry) map[int32][]store.DuplicateExchange {
+	out := make(map[int32][]store.DuplicateExchange, len(dup))
+	for costumeId, entries := range dup {
+		for _, e := range entries {
+			out[costumeId] = append(out[costumeId], store.DuplicateExchange{
+				PossessionType: model.PossessionType(e.PossessionType), PossessionId: e.PossessionId, Count: e.Count,
+			})
+		}
+	}
+	return out
+}
+
+// LoadRepeatExchange builds RepeatExchange's map the way the server does
+// (runtime.buildCatalogs), for tools that run without it.
+func LoadRepeatExchange() (map[int32][]store.DuplicateExchange, error) {
+	pool, err := LoadGachaPool()
+	if err != nil {
+		return nil, err
+	}
+	pool.PruneUnpairedCostumes()
+	dup, err := LoadDupExchange()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := EnrichDupExchange(dup, pool); err != nil {
+		return nil, err
+	}
+	AddDupAwakenStones(dup)
+	return RepeatExchange(dup), nil
 }

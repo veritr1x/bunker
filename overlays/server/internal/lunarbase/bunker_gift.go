@@ -209,13 +209,13 @@ func giftGranter(req *request) (*store.PossessionGranter, error) {
 	}
 	g := questflow.BuildGranter(catalog, gameConfig)
 	if model.PossessionType(req.PossessionType) == model.PossessionTypeCostume {
-		// send_gift runs with the server paused. Use the same exchange rows
-		// as the live Gift Box, including costumes with no exchange at all.
-		tables, err := masterdata.LoadGranterTables()
+		// send_gift runs with the server paused. Use the same exchange as
+		// the live Gift Box, including costumes with no exchange at all.
+		exchange, err := masterdata.LoadRepeatExchange()
 		if err != nil {
 			return nil, fmt.Errorf("load costume exchanges: %w", err)
 		}
-		g.CostumeDuplicateExchange = tables.CostumeDuplicateExchange
+		g.CostumeDuplicateExchange = exchange
 	}
 	withLimits(g, gameConfig, items)
 	g.Rewrite = runtime.ModRewrite(items, gameConfig.ConsumableItemIdForGold)
