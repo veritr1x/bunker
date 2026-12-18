@@ -1324,6 +1324,8 @@
   "pods.controller.setting.direct_buttons": "Battle and menu buttons",
   "pods.controller.setting.direct_buttons_info": "On: the buttons act as the table above shows. Off: in battles and menus the buttons do what they do in the field, and everything else is tapped with the cursor.",
   "pods.controller.setting.direct_buttons_keys": "The keyboard keys work either way.",
+  "pods.controller.setting.gamepad": "Gamepad input",
+  "pods.controller.setting.gamepad_info": "Turn this off to ignore controllers in the game and Bunker. You can still use the keyboard, mouse or touch screen.",
   "pods.controller.setting.ring_fade": "Fade the cursor ring",
   "pods.controller.setting.ring_fade_info": "The ring fades a second after the cursor last moved and returns when it moves again. With the fade off, A always taps where the ring is: it does not press a dialog's OK or use the field's mark on its own.",
   "pods.controller.setting.touchpad": "DualSense touchpad",

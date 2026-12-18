@@ -4,7 +4,7 @@
 #include <string.h>
 
 void pad_settings_defaults(PadSettings *s) {
-    *s = (PadSettings){1.0f, 1.0f, 1, 1, 1, 1};
+    *s = (PadSettings){1.0f, 1.0f, 1, 1, 1, 1, 1};
 }
 static int same(const char *text, size_t length, const char *word) {
     return strlen(word) == length && !memcmp(text, word, length);
@@ -20,7 +20,8 @@ static void choose(const char *value, size_t length, PadSettings *s, const char 
         for (int i = 0; i < 3; i++) if (same(value, length, zones[i].name)) s->dead_zone = zones[i].value;
         return;
     }
-    int *flag = same(key, key_length, "direct_buttons") ? &s->direct_buttons : same(key, key_length, "walk_toggle") ? &s->walk_toggle
+    int *flag = same(key, key_length, "gamepad") ? &s->gamepad
+              : same(key, key_length, "direct_buttons") ? &s->direct_buttons : same(key, key_length, "walk_toggle") ? &s->walk_toggle
               : same(key, key_length, "touchpad") ? &s->touchpad : same(key, key_length, "ring_fade") ? &s->ring_fade : NULL;
     if (!flag) return;
     if (same(value, length, "on")) *flag = 1;

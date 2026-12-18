@@ -11,7 +11,7 @@ import android.widget.ImageView;
 import android.widget.PopupWindow;
 import java.util.Locale;
 
-/** One controller owns this window until it disconnects or the window loses focus. */
+/** The most recently used gamepad owns the controller gesture. */
 final class PadInput implements InputManager.InputDeviceListener, Choreographer.FrameCallback {
     boolean sendingTouch;
     private final Window.Callback target;
@@ -39,7 +39,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     private static final int SCREEN_BATTLE = 1, SCREEN_MENUS = 2;
     // tools/controller.conf (Pod Programs' Controller page), read each time this window takes the controller.
     private float cursorSpeed = 1, deadZone = 1;
-    private boolean ringFade = true;
+    private boolean ringFade = true, gamepad = true;
     private final float[] state = new float[8], limited = new float[2];
     private final int[] triggers = {1, 1};
     private long aimedAt, watchUntil;
@@ -129,13 +129,40 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         }
     };
     private boolean glancing;
-    public void onInputDeviceChanged(int id) { if (id == device) reset(); watchKeyboard(); }
-    public void onInputDeviceRemoved(int id) { if (id == device) reset(); watchKeyboard(); }
+    public void onInputDeviceChanged(int id) { if (id == device) releasePad(); watchKeyboard(); }
+    public void onInputDeviceRemoved(int id) { if (id == device) releasePad(); watchKeyboard(); }
 
+    private boolean controllerSource(InputEvent e) {
+        return e.isFromSource(InputDevice.SOURCE_GAMEPAD) || e.isFromSource(InputDevice.SOURCE_JOYSTICK);
+    }
     private boolean controller(InputEvent e) {
         InputDevice d = e.getDevice();
-        return focused && d != null && (d.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
-            d.supportsSource(InputDevice.SOURCE_JOYSTICK)) && (device == -1 || device == e.getDeviceId());
+        if (!focused || d == null || d.isVirtual()) return false;
+        if (!d.supportsSource(InputDevice.SOURCE_GAMEPAD) &&
+            !(d.supportsSource(InputDevice.SOURCE_JOYSTICK) && d.hasKeys(KeyEvent.KEYCODE_BUTTON_A)[0])) return false;
+        refreshSettings();
+        return gamepad;
+    }
+    private void refreshSettings() {
+        long now = SystemClock.uptimeMillis();
+        if (now < nextSettings) return;
+        nextSettings = now + 1000;
+        if (settingsFile.lastModified() != settingsStamp) loadSettings();
+    }
+    private void releasePad() {
+        long keyboard = keys, host = hostKeys;
+        reset();
+        keys = keyboard; hostKeys = host;
+        if (keys != 0 || hostKeys != 0) schedule();
+    }
+    private void selectDevice(int id) {
+        if (device != -1 && id != device) releasePad();
+        device = id;
+    }
+    private static boolean stickPair(MotionEvent e, int x, int y) {
+        InputDevice.MotionRange a = e.getDevice().getMotionRange(x, e.getSource());
+        InputDevice.MotionRange b = e.getDevice().getMotionRange(y, e.getSource());
+        return a != null && b != null && a.getMin() < 0 && a.getMax() > 0 && b.getMin() < 0 && b.getMax() > 0;
     }
     static boolean launcherButton(int key, int vendor, String name) {
         String label = name.toLowerCase(Locale.ROOT);
@@ -154,12 +181,26 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         }
     }
     private void loadSettings() {
-        if (!game) return;
+        settingsStamp = settingsFile.lastModified();
+        // The launcher's pane has no native game library.
+        if (!game) {
+            gamepad = true;
+            try (java.io.BufferedReader file = new java.io.BufferedReader(new java.io.FileReader(settingsFile))) {
+                String line;
+                while ((line = file.readLine()) != null) {
+                    if (line.equals("gamepad=off")) gamepad = false;
+                    if (line.equals("gamepad=on")) gamepad = true;
+                }
+            } catch (java.io.IOException ignored) {}
+            if (!gamepad && device >= 0) releasePad();
+            return;
+        }
         try {
-            settingsStamp = settingsFile.lastModified();
             float[] values = gameSettings(settingsFile.getPath());
             if (values == null || values.length < 6) return;
             cursorSpeed = values[0]; deadZone = values[1]; ringFade = values[5] != 0;
+            gamepad = values.length < 7 || values[6] != 0;
+            if (!gamepad && device >= 0) releasePad();
         } catch (UnsatisfiedLinkError unavailable) {
             android.util.Log.w("Bunker", "Controller settings unavailable", unavailable);
         }
@@ -313,17 +354,22 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         int key = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         if (!down && e.getAction() != KeyEvent.ACTION_UP) return false;
+        if (focused && controllerSource(e)) {
+            refreshSettings();
+            if (!gamepad) return true; // Do not forward disabled controllers to Unity or the WebView.
+        }
         if (controller(e)) {
+            if (e.getDeviceId() != device && (!down || e.getRepeatCount() != 0)) return true;
             InputDevice d = e.getDevice();
             if (launcherButton(key, d.getVendorId(), d.getName())) {
-                device = e.getDeviceId();
+                selectDevice(e.getDeviceId());
                 if (down && e.getRepeatCount() == 0) { cancelTouches(); toggle.run(); }
                 return true;
             }
             int index = menuButton(key, d.getVendorId(), d.getName()) ? BTN_MENU : padIndex(key);
             if (index == 0 || (!game && index != BTN_A && index != BTN_B && index != BTN_DPAD_UP &&
                 index != DOWN && index != BTN_DPAD_LEFT && index != BTN_DPAD_RIGHT)) return false;
-            device = e.getDeviceId();
+            selectDevice(e.getDeviceId());
             buttons = down ? buttons | 1 << index : buttons & ~(1 << index);
         } else {
             if (!game || !focused || !e.isFromSource(InputDevice.SOURCE_KEYBOARD) || e.getDeviceId() < 0) return false;
@@ -350,13 +396,21 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         return (bit(logical, positive) ? 1 : 0) - (bit(logical, negative) ? 1 : 0);
     }
     boolean motion(MotionEvent e) {
-        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getActionMasked() != MotionEvent.ACTION_MOVE ||
-            !controller(e)) return false;
-        device = e.getDeviceId();
-        lx = e.getAxisValue(MotionEvent.AXIS_X); ly = e.getAxisValue(MotionEvent.AXIS_Y);
-        boolean z = e.getDevice().getMotionRange(MotionEvent.AXIS_Z, e.getSource()) != null;
-        rx = e.getAxisValue(z ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX);
-        ry = e.getAxisValue(z ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY);
+        if (!focused || !e.isFromSource(InputDevice.SOURCE_JOYSTICK) ||
+            e.getActionMasked() != MotionEvent.ACTION_MOVE) return false;
+        if (!controller(e) || !stickPair(e, MotionEvent.AXIS_X, MotionEvent.AXIS_Y)) return true;
+        float x = e.getAxisValue(MotionEvent.AXIS_X), y = e.getAxisValue(MotionEvent.AXIS_Y);
+        boolean z = stickPair(e, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ);
+        boolean look = z || stickPair(e, MotionEvent.AXIS_RX, MotionEvent.AXIS_RY);
+        float aimX = look ? e.getAxisValue(z ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX) : 0;
+        float aimY = look ? e.getAxisValue(z ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY) : 0;
+        if (device != e.getDeviceId() && Math.hypot(x, y) < .24f * deadZone &&
+            Math.hypot(aimX, aimY) < .265f * deadZone && e.getAxisValue(MotionEvent.AXIS_HAT_X) == 0 &&
+            e.getAxisValue(MotionEvent.AXIS_HAT_Y) == 0 && e.getAxisValue(MotionEvent.AXIS_LTRIGGER) < .5f &&
+            e.getAxisValue(MotionEvent.AXIS_RTRIGGER) < .5f && e.getAxisValue(MotionEvent.AXIS_BRAKE) < .5f &&
+            e.getAxisValue(MotionEvent.AXIS_GAS) < .5f) return true;
+        selectDevice(e.getDeviceId());
+        lx = x; ly = y; rx = aimX; ry = aimY;
         float left = gain(lx, ly, Math.min(.9f, .24f * deadZone)), right = gain(rx, ry, Math.min(.9f, .265f * deadZone));
         lx *= left; ly *= left; rx *= right; ry *= right;
         hx = e.getAxisValue(MotionEvent.AXIS_HAT_X); hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
@@ -442,10 +496,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     @Override public void doFrame(long time) {
         scheduled = false;
         if (focused) {
-            if (game && SystemClock.uptimeMillis() >= nextSettings) {
-                nextSettings = SystemClock.uptimeMillis() + 1000;
-                if (settingsFile.lastModified() != settingsStamp) loadSettings();
-            }
+            refreshSettings();
             readState();
             sampleInputs();
         }

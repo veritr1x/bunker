@@ -317,7 +317,13 @@ static NSString *gSettingsPath;
 }
 - (void)frame:(CADisplayLink *)link {
     _clock = link.timestamp;
+    BOOL enabled = _settings.gamepad;
     [self settings:_clock];
+    if (enabled != _settings.gamepad) {
+        [self detach];
+        [self attach];
+        return;
+    }
     bunker_pad_state(&_state);
     [self sample];
     UIWindow *window = _window;
@@ -449,8 +455,14 @@ static NSString *gSettingsPath;
 }
 - (void)attach {
     if (_controller || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    for (GCController *c in GCController.controllers) if (c.extendedGamepad) { [self bind:c]; return; }
-    if (!_frames && GCKeyboard.coalescedKeyboard) [self bind:nil];
+    [self settings:0];
+    if (_settings.gamepad) {
+        GCController *current = GCController.current;
+        if (current.extendedGamepad) { [self bind:current]; return; }
+        for (GCController *c in GCController.controllers) if (c.extendedGamepad) { [self bind:c]; return; }
+    }
+    // Keep keyboard sampling and the live setting check when pads are off.
+    if (!_frames && (GCKeyboard.coalescedKeyboard || GCController.controllers.count)) [self bind:nil];
 }
 - (void)detach {
     [self cancel]; [_frames invalidate]; _frames = nil;
@@ -468,6 +480,12 @@ static NSString *gSettingsPath;
         [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { [self attach]; }];
     [center addObserverForName:GCKeyboardDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         if (!self->_controller) { [self detach]; [self attach]; }
+    }];
+    [center addObserverForName:GCControllerDidBecomeCurrentNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        GCController *pad = note.object;
+        if (self->_settings.gamepad && pad != self->_controller && pad.extendedGamepad) {
+            [self detach]; [self attach];
+        }
     }];
     [center addObserverForName:GCControllerDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         if (note.object == self->_controller) { [self detach]; [self attach]; }

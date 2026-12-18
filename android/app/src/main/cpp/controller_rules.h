@@ -11,7 +11,7 @@ enum { PAD_ACT_NONE, PAD_ACT_SKIP, PAD_ACT_BACK, PAD_ACT_AUTO_RUN, PAD_ACT_WALK_
        PAD_ACT_BATTLE_SPEED, PAD_ACT_BATTLE_MENU, PAD_ACT_PREV_TAB, PAD_ACT_NEXT_TAB, PAD_ACT_MENU, PAD_ACT_CONFIRM };
 
 // cursor_speed and dead_zone multiply the platform's own values; the rest are switches.
-typedef struct { float cursor_speed, dead_zone; int direct_buttons, walk_toggle, touchpad, ring_fade; } PadSettings;
+typedef struct { float cursor_speed, dead_zone; int direct_buttons, walk_toggle, touchpad, ring_fade, gamepad; } PadSettings;
 void pad_settings_defaults(PadSettings *s);
 // key=value lines; unknown keys and values keep the default.
 void pad_settings_parse(const char *text, PadSettings *s);

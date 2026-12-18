@@ -73,6 +73,10 @@ class Layout(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
 class Settings(unittest.TestCase):
+    def test_gamepad_is_on_by_default_and_can_be_disabled(self):
+        self.assertEqual(run('PadSettings s; pad_settings_parse("other=off", &s); printf("%d", s.gamepad);'), "1")
+        self.assertEqual(run('PadSettings s; pad_settings_parse("gamepad=off", &s); printf("%d", s.gamepad);'), "0")
+
     def parse(self, text):
         return run("PadSettings s; pad_settings_parse(%s, &s); %s" % (c_string(text), PRINT)).split()
 

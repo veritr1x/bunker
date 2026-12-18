@@ -110,7 +110,7 @@ JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameWalk(JNIEnv *env, j
     (void)env; (void)cls;
     bunker_pad_walk(held);
 }
-// Reads tools/controller.conf and hands the choices to both sides: {cursor speed, dead zone, direct, walk, touchpad, fade}.
+// Reads tools/controller.conf and hands the choices to both sides: {cursor speed, dead zone, direct, walk, touchpad, fade, gamepad}.
 JNIEXPORT jfloatArray JNICALL Java_org_veritr1x_bunker_PadInput_gameSettings(JNIEnv *env, jclass cls, jstring path) {
     (void)cls;
     PadSettings s;
@@ -119,9 +119,9 @@ JNIEXPORT jfloatArray JNICALL Java_org_veritr1x_bunker_PadInput_gameSettings(JNI
     mb_load(&mobile,text);
     if (text) (*env)->ReleaseStringUTFChars(env, path, text);
     bunker_pad_settings(&s);
-    jfloat values[] = {s.cursor_speed, s.dead_zone, (jfloat)s.direct_buttons, (jfloat)s.walk_toggle, (jfloat)s.touchpad, (jfloat)s.ring_fade};
-    jfloatArray out = (*env)->NewFloatArray(env, 6);
-    if (out) (*env)->SetFloatArrayRegion(env, out, 0, 6, values);
+    jfloat values[] = {s.cursor_speed, s.dead_zone, (jfloat)s.direct_buttons, (jfloat)s.walk_toggle, (jfloat)s.touchpad, (jfloat)s.ring_fade, (jfloat)s.gamepad};
+    jfloatArray out = (*env)->NewFloatArray(env, 7);
+    if (out) (*env)->SetFloatArrayRegion(env, out, 0, 7, values);
     return out;
 }
 // {screen, park, park x, park y, walking, confirm, popover}
@@ -1017,7 +1017,7 @@ static void frame(void *self, int covered) {
     event_system = self;
     uint64_t time = milliseconds();
     int direct = (atomic_load(&setting_bits) & 1) != 0, walk_on = (atomic_load(&setting_bits) & 2) != 0;
-    PadSettings settings = {1, 1, direct, walk_on, 1, 1};
+    PadSettings settings = {1, 1, direct, walk_on, 1, 1, 1};
     now.direct = direct;
     if (atomic_exchange(&clear_requested, 0)) {
         atomic_store(&taken, atomic_load(&written));

@@ -28,11 +28,12 @@ bunker_text.install(templates)  # Bunker's own text, in the chosen language
 SWITCH = [("on", "pods.controller.option.on"), ("off", "pods.controller.option.off")]
 # Each setting, in the file's order: its values as controller_rules.c reads them, and their words' keys.
 OPTIONS = {
+    "gamepad": SWITCH,
     "cursor_speed": [("slow", "pods.controller.option.slow"), ("normal", "pods.controller.option.normal"), ("fast", "pods.controller.option.fast")],
     "dead_zone": [("small", "pods.controller.option.small"), ("normal", "pods.controller.option.normal"), ("large", "pods.controller.option.large")],
     "direct_buttons": SWITCH, "walk_toggle": SWITCH, "touchpad": SWITCH, "ring_fade": SWITCH,
 }
-DEFAULTS = {"cursor_speed": "normal", "dead_zone": "normal", "direct_buttons": "on", "walk_toggle": "on", "touchpad": "on", "ring_fade": "on"}
+DEFAULTS = {"gamepad": "on", "cursor_speed": "normal", "dead_zone": "normal", "direct_buttons": "on", "walk_toggle": "on", "touchpad": "on", "ring_fade": "on"}
 # The DualSense touchpad is read on iPhone and iPad (ios_runtime turns this on); Android gives the app no touchpad of its own.
 TOUCHPAD = False
 
@@ -111,6 +112,7 @@ DPAD = {"xbox": "pods.controller.button.dpad.xbox", "playstation": "pods.control
 # Each pad, its name's key; each setting, its label's and its explanation's.
 PADS = {"xbox": "pods.controller.pad.xbox", "playstation": "pods.controller.pad.playstation"}
 LABELS = {
+    "gamepad": ("pods.controller.setting.gamepad", "pods.controller.setting.gamepad_info"),
     "cursor_speed": ("pods.controller.setting.cursor_speed", "pods.controller.setting.cursor_speed_info"),
     "dead_zone": ("pods.controller.setting.dead_zone", "pods.controller.setting.dead_zone_info"),
     "direct_buttons": ("pods.controller.setting.direct_buttons", "pods.controller.setting.direct_buttons_info"),
@@ -146,6 +148,8 @@ def parse_settings(lines):
 def write_settings(path=None, *, bindings=None, device="android", **choices):
     settings = dict(DEFAULTS)
     for key, value in choices.items():
+        if key == "gamepad" and value is None:
+            value = read_settings(path)["gamepad"]
         if key not in OPTIONS or value not in dict(OPTIONS[key]):
             raise ValueError(bunker_text.t("pods.controller.unknown_setting"))
         settings[key] = value
@@ -229,12 +233,12 @@ def view(request: Request, pad: str = "xbox", message: str = "", error: str = ""
 
 
 @router.post("/controller")
-def save(request: Request, pad: str = Form("xbox"), cursor_speed: str = Form("normal"), dead_zone: str = Form("normal"), direct_buttons: str = Form("on"),
+def save(request: Request, pad: str = Form("xbox"), gamepad: str | None = Form(None), cursor_speed: str = Form("normal"), dead_zone: str = Form("normal"), direct_buttons: str = Form("on"),
          walk_toggle: str = Form("on"), touchpad: str = Form("on"), ring_fade: str = Form("on"), bindings: str | None = Form(None)):
     desktop(request)
     try:
         write_settings(bindings=bindings, device=device(request), cursor_speed=cursor_speed, dead_zone=dead_zone, direct_buttons=direct_buttons, walk_toggle=walk_toggle,
-                       touchpad=touchpad, ring_fade=ring_fade)
+                       touchpad=touchpad, ring_fade=ring_fade, gamepad=gamepad)
     except Exception as exc:
         return redirect(pad, error=str(exc))
     return redirect(pad, message=bunker_text.t("pods.controller.saved"))

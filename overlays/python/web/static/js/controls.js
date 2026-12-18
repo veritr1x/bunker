@@ -157,16 +157,27 @@
         {accept:w.swapBindings.replace(/[?？]$/,""),onAccept:apply});
     }
     // Poll only while listening. Ignore buttons held when the picker opened.
-    function gamepads(){
-      const held=new Set();
+    function gamepads(axes){
+      const held=new Set(),readings=[];
       try{
         for(const p of navigator.getGamepads?.()||[]){
-          if(!p||p.mapping!=="standard")continue;
+          if(!p||!p.connected||p.mapping!=="standard")continue;
+          if(axes&&p.axes?.length>=2){
+            const pair=i=>"X "+Math.round(100*p.axes[i])+"%  Y "+Math.round(100*p.axes[i+1])+"%";
+            const sticks=[w.leftStick+" "+pair(0)];
+            if(p.axes.length>=4)sticks.push(w.rightStick+" "+pair(2));
+            readings.push("#"+(p.index+1)+"  "+sticks.join("  ·  "));
+          }
           const sony=/Sony|DualShock|DualSense|PlayStation|054c/i.test(p.id);
           const order=[13,3,1,2,4,5,6,7,sony?10:0,sony?0:10,8,9,11,15,14,12];
           order.forEach((id,i)=>{if(id && p.buttons[i]?.pressed)held.add(id)});
         }
       }catch{} // Embedded views without the Gamepad API use the same on-screen picker.
+      if(axes){
+        const text=readings.join("\n");
+        if(text!==axes.textContent)axes.textContent=text;
+        axes.hidden=!text;
+      }
       return held;
     }
     function listen(entry,col){
@@ -174,7 +185,9 @@
       const message=make("strong","binding-prompt",testing?w.waiting:keyName(assigned(section,entry[col])));
       message.setAttribute("aria-live","polite");
       const body=box("p-stack",make("p","",w[section]+" · "+(testing?w.testHelp:col===1?w.listenPad:w.listenKey)),message);
-      let prior=gamepads(),frame;
+      const axes=testing?make("div","note"):null;
+      if(axes){axes.style.whiteSpace="pre-line";body.append(axes)}
+      let prior=gamepads(axes),frame;
       const modal=dialog(testing?w.testInput:w[entry[0]],body,{close:()=>{
         cancelAnimationFrame(frame);window.removeEventListener("keydown",press,true);
       }});
@@ -195,7 +208,7 @@
       }
       function poll(){
         if(!modal.open)return;
-        const now=gamepads();
+        const now=gamepads(axes);
         for(const code of now)if(!prior.has(code)){receive(1,code);break}
         prior=now;if(modal.open)frame=requestAnimationFrame(poll);
       }

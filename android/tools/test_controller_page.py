@@ -10,7 +10,7 @@ import re, sys, tempfile, unittest
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 
-DEFAULTS = {"cursor_speed": "normal", "dead_zone": "normal", "direct_buttons": "on", "walk_toggle": "on", "touchpad": "on", "ring_fade": "on"}
+DEFAULTS = {"gamepad": "on", "cursor_speed": "normal", "dead_zone": "normal", "direct_buttons": "on", "walk_toggle": "on", "touchpad": "on", "ring_fade": "on"}
 
 
 class Settings(unittest.TestCase):
@@ -27,9 +27,9 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.controller.read_settings(self.conf), DEFAULTS)
 
     def test_saved_choices_are_read_back_in_the_files_fixed_order(self):
-        choices = {"cursor_speed": "fast", "dead_zone": "small", "direct_buttons": "off", "walk_toggle": "off", "touchpad": "off", "ring_fade": "off"}
+        choices = {"gamepad": "off", "cursor_speed": "fast", "dead_zone": "small", "direct_buttons": "off", "walk_toggle": "off", "touchpad": "off", "ring_fade": "off"}
         self.controller.write_settings(self.conf, **choices)
-        self.assertEqual(self.conf.read_text(), "cursor_speed=fast\ndead_zone=small\ndirect_buttons=off\nwalk_toggle=off\ntouchpad=off\nring_fade=off\n")
+        self.assertEqual(self.conf.read_text(), "gamepad=off\ncursor_speed=fast\ndead_zone=small\ndirect_buttons=off\nwalk_toggle=off\ntouchpad=off\nring_fade=off\n")
         self.assertEqual(self.controller.read_settings(self.conf), choices)
         self.assertFalse(self.conf.with_name("controller.conf.tmp").exists())
 

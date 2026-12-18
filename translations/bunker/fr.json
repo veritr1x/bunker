@@ -1049,6 +1049,8 @@
   "pods.controller.setting.direct_buttons": "Boutons de combat et de menu",
   "pods.controller.setting.direct_buttons_info": "Activé : les boutons agissent comme dans le tableau ci-dessus. Désactivé : en combat et dans les menus, les boutons font la même chose qu'en exploration, et tout le reste se touche avec le curseur.",
   "pods.controller.setting.direct_buttons_keys": "Les touches du clavier fonctionnent dans les deux cas.",
+  "pods.controller.setting.gamepad": "Commandes à la manette",
+  "pods.controller.setting.gamepad_info": "Désactive cette option pour ignorer les manettes dans le jeu et le Bunker. Le clavier, la souris et l’écran tactile restent disponibles.",
   "pods.controller.setting.ring_fade": "Effacer l'anneau du curseur",
   "pods.controller.setting.ring_fade_info": "L'anneau s'efface une seconde après le dernier mouvement du curseur et revient dès qu'il bouge. Si cette option est désactivée, A touche toujours l'endroit où se trouve l'anneau : il n'appuie pas tout seul sur le OK d'une fenêtre et n'utilise pas les marques en exploration.",
   "pods.controller.setting.touchpad": "Pavé tactile de la DualSense",

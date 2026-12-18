@@ -204,6 +204,11 @@ The game and Bunker can be played in languages the game never had: its menus, it
 
 ## Controllers
 
+**Gamepad input** is on by default. To ignore controllers, switch it off in **Pod Programs → Controller → Settings**
+and save. The keyboard and touch screen remain available. With multiple gamepads connected, use a stick or
+press a button on the one you want to use. **Test inputs** displays stick positions when the browser exposes
+standard gamepad axes.
+
 ### Android and iOS
 
 Pair an Xbox or PlayStation controller in the device’s Bluetooth settings, or connect it over USB.
