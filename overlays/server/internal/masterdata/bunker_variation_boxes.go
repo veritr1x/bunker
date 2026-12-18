@@ -13,6 +13,14 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 			byLevel[r.RouteId] = append(byLevel[r.RouteId], r)
 		}
 	}
+	// Small Stamina Recovery is present in the first JP box only. Calendar
+	// replay can shift dates, so use the regional routes to identify it.
+	japanese := false
+	for _, r := range byLevel[300001] {
+		if r.PossessionType == 6 && r.PossessionId == 3001 {
+			japanese = true
+		}
+	}
 	prior := map[int32]EventSummon{}
 	for _, box := range f.Events {
 		prior[box.Base] = box
@@ -25,7 +33,7 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 		{317, 319001, 6029, 4, 7}, {317, 319011, 6030, 4, 7}, {317, 319021, 6031, 3, 7},
 	} {
 		box := EventSummon{Chapter: spec.chapter, Base: spec.base, Run: 1, OpensDays: spec.day,
-			Tickets: []int32{spec.ticket}, OwnPool: true, Src: "First-run acquisition routes, reconstructed stock and odds"}
+			Tickets: []int32{spec.ticket}, OwnPool: true, Src: "First-run routes and recorded pickups, remaining stock and odds estimated"}
 		box.Notice = map[int32]int32{300: 1600091051, 301: 1600000214, 317: 812, 319: 822}[spec.base/1000]
 		template := prior[spec.base]
 		if spec.base == 300001 {
@@ -43,7 +51,8 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 				old = template.Levels[n]
 			}
 			box.Assets = append(box.Assets, strings.Split(rows[0].RelationValue, "/")[1])
-			box.Levels = append(box.Levels, variationLevel(rows, old, n+1 == spec.levels, rarity))
+			level := variationLevel(rows, old, n+1 == spec.levels, rarity)
+			box.Levels = append(box.Levels, recordedStock(level, spec.base+n, japanese))
 		}
 		restored = append(restored, box)
 	}
@@ -62,8 +71,8 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 	return f
 }
 
-// The server-only stock and draw rates are not in the master. Retain the
-// existing estimates for prizes actually listed at this level. Keep their
+// Build the prior estimates first so recordedStock can credit old draws.
+// Keep only prizes actually listed at this level and retain their
 // original stock slots even if an unrelated prize before them was removed.
 // New prizes get fresh slots so a previous draw cannot consume a new item.
 func variationLevel(rows []EntityMPossessionAcquisitionRoute, old EventLevel, last bool, rarity map[int32]int32) EventLevel {
@@ -97,7 +106,7 @@ func variationLevel(rows []EntityMPossessionAcquisitionRoute, old EventLevel, la
 		case p.Type == 6 && p.Id == 3001:
 			p.Stock, p.Main, p.Target = 5, last, false
 		case p.Type == 6 && (p.Id == 7009 || p.Id == 7010 || p.Id == 7017):
-			p.Count = 100 // two lots per event, including notice 812's 200
+			p.Count = 100 // previous estimate, also the original November stack
 		case p.Type == 5:
 			switch p.Id {
 			case 401003:

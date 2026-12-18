@@ -21,9 +21,20 @@ func eventLevel(bs store.GachaBannerState, box masterdata.EventSummon) masterdat
 	return box.Levels[min(int(EventLevel(bs)), len(box.Levels))-1]
 }
 
+// Credit already awarded quantities even when a recorded stack replaces
+// multiple estimated prizes, or is smaller than the previous stack.
+func previousQuantity(bs store.GachaBannerState, p masterdata.BoxPrize) int32 {
+	var paid int32
+	for _, prev := range p.Previous {
+		paid += bs.BoxDrewCounts[prev.Slot] * prev.Count
+	}
+	return paid
+}
+
 // EventPrizeLeft is how many of a level prize are left.
 func EventPrizeLeft(bs store.GachaBannerState, index int, p masterdata.BoxPrize) int32 {
-	return max(p.Stock-bs.BoxDrewCounts[eventPrizeSlot(index, p)], 0)
+	credited := previousQuantity(bs, p) / max(p.Count, 1)
+	return max(p.Stock-credited-bs.BoxDrewCounts[eventPrizeSlot(index, p)], 0)
 }
 
 func eventPrizeSlot(index int, p masterdata.BoxPrize) int32 {
@@ -59,7 +70,12 @@ func drawEventBox(bs *store.GachaBannerState, box masterdata.EventSummon, unlimi
 				n := EventPrizeLeft(*bs, i, q)
 				if roll < n {
 					p = q
-					bs.BoxDrewCounts[eventPrizeSlot(i, q)]++
+					slot := eventPrizeSlot(i, q)
+					if bs.BoxDrewCounts[slot] == 0 {
+						// Complete a partially paid stack on its first draw.
+						p.Count -= previousQuantity(*bs, q) % max(q.Count, 1)
+					}
+					bs.BoxDrewCounts[slot]++
 					break
 				}
 				roll -= n
@@ -95,9 +111,9 @@ func eventLevelEmpty(bs store.GachaBannerState, box masterdata.EventSummon) bool
 }
 
 // EventCanAdvance is the Level Up (or, on the last level, Prize
-// Replenishment) button: targets drawn, or the last level emptied.
+// Replenishment) button. Most last levels require every finite prize.
 func EventCanAdvance(bs store.GachaBannerState, box masterdata.EventSummon) bool {
-	if int(EventLevel(bs)) >= len(box.Levels) {
+	if int(EventLevel(bs)) >= len(box.Levels) && !eventLevel(bs, box).ReplenishOnTargets {
 		return eventLevelEmpty(bs, box)
 	}
 	return eventTargetsDrawn(bs, box)

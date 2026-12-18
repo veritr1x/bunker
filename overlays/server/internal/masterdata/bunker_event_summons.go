@@ -35,12 +35,15 @@ type BoxPrize struct {
 	// SavedSlot is the old stock index plus one, for restored boxes whose
 	// contents changed. Zero keeps the normal position in Items.
 	SavedSlot int32 `json:"-"`
-	Type      int32 `json:"t"`
-	Id        int32 `json:"id"`
-	Count     int32 `json:"n"`
-	Stock     int32 `json:"stock"`
-	Target    bool  `json:"target"`
-	Main      bool  `json:"main"`
+	// Previous records the old stack sizes when a pickup replaces one
+	// or more estimated rows. Only the current level carries progress.
+	Previous []StockCredit `json:"-"`
+	Type     int32         `json:"t"`
+	Id       int32         `json:"id"`
+	Count    int32         `json:"n"`
+	Stock    int32         `json:"stock"`
+	Target   bool          `json:"target"`
+	Main     bool          `json:"main"`
 	// Weight is an unlimited prize's share of the unlimited draws; 0 counts as
 	// 10, a common material's (chapterBoxCounts), so the shared pool is drawn
 	// alike as before and a level's own rarer prizes come up less often.
@@ -51,8 +54,10 @@ type BoxPrize struct {
 // probability Chance (every remaining one alike), else an unlimited prize
 // (the shared pool's or the level's own).
 type EventLevel struct {
-	Chance float64    `json:"chance"`
-	Items  []BoxPrize `json:"items"`
+	// Early boxes could be replenished after collecting all marked prizes.
+	ReplenishOnTargets bool       `json:"-"`
+	Chance             float64    `json:"chance"`
+	Items              []BoxPrize `json:"items"`
 	// Unlimited is the level's own unlimited prizes, drawn alike with the
 	// shared pool: the materials the game lists for the level
 	// (withListedPrizes), which the reconstructed box lacks.
@@ -305,14 +310,20 @@ func addEventSummons(entries []store.GachaCatalogEntry, f eventSummonsFile, chap
 			RelatedEventQuestChapterId: ev.Chapter,
 		}
 		phase := int32(1)
+		cost := int32(1)
+		if ev.OwnPool && ev.Chapter == 317 {
+			// Both original Puppets volumes cost five tickets of the
+			// selected colour per draw. Its rerun has separate tickets.
+			cost = 5
+		}
 		for _, ticket := range ev.Tickets {
 			for _, draws := range []int32{1, 10} {
 				e.PricePhases = append(e.PricePhases, store.GachaPricePhaseEntry{
 					PhaseId:      ev.Base*model.PhaseIdMultiplier + phase,
 					PriceType:    model.PriceTypeConsumableItem,
 					PriceId:      ticket,
-					Price:        draws,
-					RegularPrice: draws,
+					Price:        draws * cost,
+					RegularPrice: draws * cost,
 					DrawCount:    draws,
 				})
 				phase++
