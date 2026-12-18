@@ -69,6 +69,8 @@
       {{ TABS.get(tab.key, tab.label) }} <span class="tab-count"><span data-owned-count>{{ tab.owned_count }}</span>/{{ tab.total_count }}</span>
     </button>
   {% endfor %}
+  <a data-editor="diamond" href="/users/{{ user_id }}/edit/weapons" title="{{ t('pods.menu.weapon_editor') }}"><span>{{ t("archive.records.weapons") }}</span></a>
+  <a data-editor="photo" href="/users/{{ user_id }}/memoirs" title="{{ t('pods.menu.memoir_editor') }}"><span>{{ t("archive.records.memoirs") }}</span></a>
 </nav>
 
 <section id="tab-gems" class="tab-pane active">

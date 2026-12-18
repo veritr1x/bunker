@@ -86,7 +86,11 @@
     const massHelp=box("mm-heading",title($(".grant-name",upgrade.closest(".grant-form")).textContent.trim()),$(".grant-id",upgrade.closest(".grant-form")));
     const browse=box("p-columns mm-browse",shelf,detail),find=V.search(w.findSets);
     const setQuery=$("input",find),found=make("small"),setFooter=foot(button("p-main",w.useSet,()=>usePiece(0)),make("small","",w.selectHint));
-    const setSearch=box("mm-find",find,found),listEmpty=make("p","mm-none",w.noMatches);
+    const source=make("select","mm-source");
+    source.setAttribute("aria-label",w.memoirFilter);
+    source.append(new Option(w.memoirFilter,""),new Option(w.eventMemoirs,"event"),new Option(w.normalMemoirs,"standard"));
+    source.hidden=!api.sets.some(s=>s.event);
+    const setSearch=box("mm-find",find,source,found),listEmpty=make("p","mm-none",w.noMatches);
     found.setAttribute("aria-live","polite");
     panels[1].append(setSearch,browse,listEmpty,setFooter);
     const levels=button("p-outline mm-levels",w.distribution,()=>{
@@ -99,7 +103,10 @@
     old.forEach(e=>e.hidden=true);
 
     function bonuses(set){
-      return [metric("2 "+w.pieces,set.bonus_2),metric("3 "+w.pieces,set.bonus_3)];
+      if(set.event&&!set.series_id)return set.memoirs.map(m=>metric(m.name,m.series));
+      const lines=[metric("2 "+w.pieces,set.bonus_2),metric("3 "+w.pieces,set.bonus_3)];
+      if(set.event)lines.unshift(title(set.memoirs[0].series));
+      return lines;
     }
     function pieceCards(set,build){
       return set.memoirs.map((item,i)=>{
@@ -145,30 +152,35 @@
         currentRow.after(detail);detail.append(setFooter);detail.hidden=currentRow.hidden;
         if(move)requestAnimationFrame(()=>currentRow.scrollIntoView({block:"start"}));
       }else{
-        browse.append(detail);panels[1].append(setFooter);detail.hidden=false;
+        browse.append(detail);panels[1].append(setFooter);detail.hidden=!!currentRow?.hidden;
       }
       animate(detail);
     }
     function filterSets(){
-      const query=phone.matches?setQuery.value.toLocaleLowerCase().trim():"";
-      let n=0;
+      const query=setQuery.value.toLocaleLowerCase().trim();
+      let n=0,first,active=false;
       for(const b of $$(".mm-series",shelf)){
         const set=sets.get(b.dataset.set);
-        const values=[set.name,set.bonus_2,set.bonus_3,...set.memoirs.map(m=>desc(data.parts[m.group_id]))];
-        const show=!query||values.join(" ").toLocaleLowerCase().includes(query);
+        const values=[set.name,set.bonus_2,set.bonus_3,...set.memoirs.flatMap(m=>[m.series,desc(data.parts[m.group_id])])];
+        const show=(!source.value||!!set.event===(source.value==="event"))&&values.join(" ").toLocaleLowerCase().includes(query);
         b.parentElement.hidden=!show;
-        if(show)n++;
+        if(show){n++;first??=set;if(set===chosen)active=true}
       }
       found.textContent=count(n)+" / "+count(api.sets.length);
       listEmpty.hidden=!!n;
-      detail.hidden=phone.matches&&!!$(".mm-series[aria-pressed=true]",shelf)?.parentElement.hidden;
+      setFooter.hidden=!n;
+      if(first&&!active)chooseSet(first);
+      detail.hidden=!n;
     }
     setQuery.addEventListener("input",filterSets);
+    source.addEventListener("change",filterSets);
     for(const set of api.sets){
       const id=data.parts[set.memoirs[0].group_id];
       const select=button("mm-series",set.name,()=>chooseSet(set,true));
       select.dataset.set=set.id;
-      select.replaceChildren(image(art("memoir",id)),box("",make("b","",set.name),make("small","",set.bonus_2)));
+      const subtitle=set.event?[...new Set(set.memoirs.map(m=>m.series))].join(" · "):set.bonus_2;
+      const caption=set.event?set.name.replace(/^Variation: /,""):set.name;
+      select.replaceChildren(image(art("memoir",id)),box("",make("b","",caption),make("small","",subtitle)));
       const a=archive(records[id]?.link,true);
       shelf.append(box("mm-series-wrap",select,a));
     }
@@ -204,7 +216,7 @@
       $("#legal-note").hidden=switcher.hidden;
       panels.forEach((el,k)=>{el.hidden=i!==k});
       if(i===1){
-        setQuery.value="";filterSets();chooseSet(current());
+        setQuery.value=source.value="";chooseSet(current());filterSets();
         if(!phone.matches)V.scrollActive($(".mm-series[aria-pressed=true]",shelf),shelf);
       }
       if(i===3)ownedGrid();
@@ -417,7 +429,7 @@
     rebuild();restoreFix(true);ownedGrid();show(0);
     phone.addEventListener("change",adapt);adapt();
     const saved=V.archiveTrail(()=>({
-      tab,part,set:pick.value,owned:own.value,chosen:chosen?.id,query:setQuery.value,
+      tab,part,set:pick.value,owned:own.value,chosen:chosen?.id,query:setQuery.value,source:source.value,
       drafts:Array.from(drafts),y:window.scrollY,top:shelf.scrollTop,mass:mass.scrollTop
     }));
     if(saved){
@@ -431,8 +443,8 @@
       }
       nav.choose(saved.tab);
       if(saved.tab===1){
-        setQuery.value=saved.query;filterSets();
         chooseSet(sets.get(String(saved.chosen))||current());
+        setQuery.value=saved.query;source.value=saved.source||"";filterSets();
       }
       requestAnimationFrame(()=>{
         shelf.scrollTop=saved.top;mass.scrollTop=saved.mass;

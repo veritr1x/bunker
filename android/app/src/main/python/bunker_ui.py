@@ -658,7 +658,8 @@ def memoirs(user_id: int):
                 owned[uuid]["subs"][slot] = [keys.get((kind, calc)), value]
     return {"owned": owned, "limits": limits, "budget": raise_.MAX_ROLLS, "perStat": raise_.MAX_ROLLS_PER_SUB,
             "capacity": service.MEMOIR_INVENTORY_CAP, "maxLevel": service.MEMOIR_MAX_LEVEL,
-            "parts": {m["group_id"]: service.r40_part_id(m["group_id"]) for s in service.SETS for m in s["memoirs"]}}
+            "parts": {m["group_id"]: m.get("part_id") or service.r40_part_id(m["group_id"])
+                      for s in service.list_sets() for m in s["memoirs"]}}
 
 
 def install(app):

@@ -20,7 +20,14 @@
       b.classList.add("p-tab");
       b.setAttribute("aria-controls",b.dataset.target);
     }
-    panes[0].before(V.inventoryContext(nav));
+    const bar=V.inventoryContext(nav);
+    const editors=$$("a[data-editor]",nav);
+    for(const link of editors){
+      link.prepend(icon(link.dataset.editor));
+      link.setAttribute("aria-label",link.title);
+    }
+    $(".p-context-meta",bar).prepend(...editors);
+    panes[0].before(bar);
     nav.addEventListener("keydown",e=>{
       const i=buttons.indexOf(e.target.closest("button"));
       if(i<0||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;

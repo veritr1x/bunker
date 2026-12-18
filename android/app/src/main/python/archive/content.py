@@ -19,6 +19,7 @@ from .search_index import find_rows
 from pathlib import Path
 
 from bunker_text import game_texts, revision as text_revision, t, t_count
+from bunker_memoirs import variation_groups
 
 from .schedule import Schedule, Stored, event_title, month_short
 from .words import clean, said
@@ -330,26 +331,17 @@ class Archive:
     @memo(version=localized_index_version)
     def memoir_events(self) -> dict[str, tuple[str, set[str]]]:
         """A Variation can feature pieces from several series, including earlier events."""
-        parts = {p["PartsId"]: str(p["PartsGroupId"]) for p in self.master("m_parts")}
-        displayed = {}
-        for row in self.master("m_event_quest_display_item_group"):
-            if row["PossessionType"] == 4 and row["PossessionId"] in parts:
-                displayed.setdefault(row["EventQuestDisplayItemGroupId"], set()).add(parts[row["PossessionId"]])
         names = self.texts("quest.event.chapter_title.")
         events = {}
-        for chapter in self.master("m_event_quest_chapter"):
-            if chapter["EventQuestType"] != 2:
-                continue
-            keys = displayed.get(chapter["EventQuestDisplayItemGroupId"])
-            if keys:
-                ident = str(chapter["EventQuestChapterId"])
-                title = names.get("quest.event.chapter_title." + ident)
-                if title:
-                    # Every entry here is a Variation. Keep the distinctive part visible on phones.
-                    title = event_title(title).removeprefix("Variation: ")
-                else:
-                    title = t("archive.schedule.numbered", kind=t("archive.schedule.variation"), n=ident)
-                events[ident] = (title, keys)
+        for chapter, groups in variation_groups(self.master("m_parts"), self.master("m_event_quest_display_item_group"),
+                                                self.master("m_event_quest_chapter")):
+            ident = str(chapter)
+            title = names.get("quest.event.chapter_title." + ident)
+            if title:
+                title = event_title(title).removeprefix("Variation: ")
+            else:
+                title = t("archive.schedule.numbered", kind=t("archive.schedule.variation"), n=ident)
+            events[ident] = (title, set(map(str, groups)))
         return events
 
     def _weapon_stories(self) -> list[dict]:

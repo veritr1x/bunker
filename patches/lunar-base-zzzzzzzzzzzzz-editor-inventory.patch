@@ -1,0 +1,126 @@
+diff --git a/android/app/src/main/python/web/services/weapon_service.py b/android/app/src/main/python/web/services/weapon_service.py
+--- a/android/app/src/main/python/web/services/weapon_service.py
++++ b/android/app/src/main/python/web/services/weapon_service.py
+@@ -3,8 +3,7 @@
+ The catalog is built at startup by walking `EntityMWeaponEvolutionGroupTable`
+ and joining against `data/names/weapons.json` (produced by extract_names.py).
+ Every weapon belongs to exactly one evolution chain; we pick a single display
+-weapon per chain and skip R20 chains entirely (those are story-starter
+-weapons the player gets through normal play).
++weapon per chain, including the starting form of each two-star chain.
+ 
+ Sections (rendered in this order; alphabetical within each):
+   - Recollections of Dusk: 12 chains, size-2, R40 base in 510011-550031.
+@@ -23,7 +22,7 @@
+   - 3-Star: 128 chains, size-2, R30 base (excluding the R30 base of Dark
+     Memory chains, which are size-11). Display id = base_id (R30 step 1).
+ 
+-Total catalog: 519 weapons. R20 (55 chains) excluded.
++  - 2-Star: 55 starter chains. Grant the R20 base.
+ 
+ Story unlocks: GrantWeapon auto-unlocks acquisition-type stories only. Per
+ in-game logic, stories 2-4 unlock at max-level / evolution / max-after-evo
+@@ -69,6 +68,7 @@
+ GROUP_SUBJUGATION: Final[str] = "subjugation"
+ GROUP_OTHER_R40: Final[str] = "other_r40"
+ GROUP_R30: Final[str] = "r30"
++GROUP_R20: Final[str] = "r20"
+ 
+ GROUP_LABELS: Final[dict[str, str]] = {
+     GROUP_RECOLLECTIONS: "Recollections of Dusk",
+@@ -76,6 +76,7 @@
+     GROUP_SUBJUGATION: "Subjugation",
+     GROUP_OTHER_R40: "Other 4-Star",
+     GROUP_R30: "3-Star",
++    GROUP_R20: "2-Star",
+ }
+ 
+ # The 21 R50-final Dark Memory weapon ids from the game-systems spec.
+@@ -177,7 +178,9 @@
+     if size == 2 and base_rarity == 30:
+         return (GROUP_R30, base_id)
+ 
+-    # R20 chains and anything unexpected: skip.
++    if size == 2 and base_rarity == 20:
++        return (GROUP_R20, base_id)
++
+     return None
+ 
+ 
+@@ -187,6 +190,7 @@
+     GROUP_SUBJUGATION,
+     GROUP_OTHER_R40,
+     GROUP_R30,
++    GROUP_R20,
+ )
+ 
+ 
+@@ -195,7 +199,7 @@
+ 
+ 
+ def get_catalog() -> list[WeaponRecord]:
+-    """Return the full sorted catalog (519 weapons). Cached after first read."""
++    """Return the full sorted catalog. Cached after first read."""
+     global _cache
+     if _cache is not None:
+         return _cache
+@@ -396,7 +400,7 @@
+         return BatchOutcome(succeeded=0, duration_ms=0, granted_ids=[])
+ 
+     by_id = {rec.id: rec for rec in get_catalog()}
+-    requested = [wid for wid in weapon_ids if wid in by_id and wid not in owned_ids]
++    requested = [wid for wid in dict.fromkeys(weapon_ids) if wid in by_id and wid not in owned_ids]
+     if not requested:
+         # Either nothing matched the catalog or every requested weapon is owned.
+         return BatchOutcome(succeeded=0, duration_ms=0, granted_ids=[])
+diff --git a/android/app/src/main/python/web/services/memoir_service.py b/android/app/src/main/python/web/services/memoir_service.py
+--- a/android/app/src/main/python/web/services/memoir_service.py
++++ b/android/app/src/main/python/web/services/memoir_service.py
+@@ -313,15 +313,16 @@
+ 
+ 
+ def list_sets() -> list[dict]:
+-    """Return SETS sorted with priority sets first, by id within each band."""
++    """Keep the standard sets first, followed by the installed Variation events."""
++    from bunker_memoirs import event_sets
+     return sorted(
+         SETS,
+         key=lambda s: (0 if s.get("priority") else 1, s["id"]),
+-    )
++    ) + event_sets(SETS)
+ 
+ 
+ def get_set(set_id: int) -> dict | None:
+-    for s in SETS:
++    for s in list_sets():
+         if s["id"] == set_id:
+             return s
+     return None
+@@ -511,7 +512,7 @@
+             )
+         primary = PRIMARY_BY_KEY[mem_in["primary_key"]]
+         payload_memoirs.append({
+-            "parts_id": r40_part_id(mem_def["group_id"]),
++            "parts_id": mem_def.get("part_id") or r40_part_id(mem_def["group_id"]),
+             "parts_group_id": mem_def["group_id"],
+             "parts_status_main_id": int(primary["main_id"]),
+             "level": MEMOIR_MAX_LEVEL,
+diff --git a/android/app/src/main/python/web/routes/memoir_editor.py b/android/app/src/main/python/web/routes/memoir_editor.py
+--- a/android/app/src/main/python/web/routes/memoir_editor.py
++++ b/android/app/src/main/python/web/routes/memoir_editor.py
+@@ -70,12 +70,14 @@
+ 
+ 
+ def _inventory(user_id: int) -> dict:
++    from bunker_memoirs import inventory_names
++    by_part = inventory_names(memoir_service.SETS)
+     names = {memoir["group_id"]: (group["name"], memoir["name"])
+              for group in memoir_service.SETS for memoir in group["memoirs"]}
+     options = []
+     for row in userdata_service.list_owned_memoirs(user_id):
+         group_id = (row.parts_id - 1) // 20 + 1
+-        set_name, name = names.get(group_id, ("", f"parts_id={row.parts_id}"))
++        set_name, name = by_part.get(row.parts_id) or names.get(group_id, ("", f"parts_id={row.parts_id}"))
+         title = f"[{set_name}] {name}" if set_name else name
+         level = bunker_text.t("pods.memoirs.level_short", level=row.level)
+         options.append({"uuid": row.user_parts_uuid, "label": f"{title} · {level} · #{row.user_parts_uuid[:8]}"})

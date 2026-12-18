@@ -53,6 +53,7 @@
 .mm-series[aria-pressed=true]+.v-archive {color:var(--paper)}
 .mm-series img {width:clamp(52px,5.6vw,95px);align-self:stretch;object-fit:cover}
 .mm-series div {padding-block:7px;min-width:0}
+.mm-set-detail .mm-pieces+.p-title {margin-top:12px}
 .mm-series small {display:block;font-size:var(--fs-small);margin-top:4px;opacity:.86}
 .mm-original {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;align-items:center;padding:12px;background:var(--tint)}
 .mm-original img {width:100%;object-fit:contain;max-height:25vh}
@@ -107,7 +108,11 @@
 
 /* Portrait uses one scrolling workspace and the native action at its foot. */
 .mm-control {display:contents}
-.mm-choice,.mm-short,.mm-find,:root[data-page=memoirs] :is(.mm-entry,.mm-show-bonuses,.mm-levels) {display:none}
+.mm-choice,.mm-short,:root[data-page=memoirs] :is(.mm-entry,.mm-show-bonuses,.mm-levels) {display:none}
+.mm-find {display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.mm-find .v-search {flex:1;min-width:0}
+.mm-find small {font:13px var(--mono);white-space:nowrap;color:var(--muted)}
+:root[data-page=memoirs] .mm-find select.mm-source {width:auto;max-width:48%;min-width:0;margin:0}
 .mm-collection {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .mm-perk-view .p-metric {padding-block:14px}
 @media(orientation:landscape) and (min-width:550px) and (max-width:960px) {
@@ -203,11 +208,11 @@
     white-space:normal;min-width:45%;justify-content:center;max-width:62%;text-transform:none;letter-spacing:0;text-align:center}
   /* Sets expand in place. Keep links outside the art and its caption. */
   .mm-sets .mm-browse {gap:0}
-  .mm-find {display:flex;align-items:center;gap:12px;margin-bottom:12px}
-  .mm-find .v-search {flex:1;min-width:0}
+  .mm-find {flex-wrap:wrap;gap:6px 12px}
+  .mm-find .v-search {flex-basis:100%}
+  :root[data-page=memoirs] .mm-find select.mm-source {max-width:none;flex:1}
   .mm-find kbd {display:none}
   :root[data-page=memoirs] .mm-find .v-search input {font-size:16px;width:100%;min-width:0;min-height:44px}
-  .mm-find small {font:13px var(--mono);white-space:nowrap;color:var(--muted)}
   .mm-sets .mm-set-detail {grid-row:auto;border:1px solid var(--line);padding:9px;margin-top:-10px;border-top:0;background:var(--tint)}
   .mm-set-detail>.p-title {display:none}
   .mm-set-detail .mm-pieces {margin-bottom:8px}

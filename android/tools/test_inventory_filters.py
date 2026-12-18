@@ -30,7 +30,7 @@ class InventoryFilters(unittest.TestCase):
         items = [
             dict(id=10, name="Amber", owned=True, rarity=40),
             dict(id=11, name="Green", owned=False, rarity=40),
-            dict(id=12, name="Blue", owned=False, rarity=30),
+            dict(id=12, name="Blue", owned=False, rarity=20),
         ]
         metadata = {10: dict(WeaponType=1, AttributeType=2), 11: dict(WeaponType=1, AttributeType=3),
                     12: dict(WeaponType=3, AttributeType=3)}
@@ -40,7 +40,7 @@ class InventoryFilters(unittest.TestCase):
             request=request, active="weapons", user_id=1, user_name="Test", total_owned=1, total_count=3,
             missing_count=2, inventory_count=1, inventory_cap=20,
             groups=[dict(key="other_r40", owned_count=1, total_count=2, rows=items[:2]),
-                    dict(key="r30", owned_count=0, total_count=1, rows=items[2:])])
+                    dict(key="r20", owned_count=0, total_count=1, rows=items[2:])])
         self.errors, self.posts = [], []
 
     def editor(self, width, height, gifts=0):
@@ -99,6 +99,13 @@ class InventoryFilters(unittest.TestCase):
                         }"""))
                     page.mouse.move(0, 0)
                     page.mouse.up()
+
+    def test_starter_rarity_can_be_selected(self):
+        page = self.editor(1228, 744)
+        page.locator(".v-filter-more").click()
+        page.locator(".v-filter-drawer select").last.select_option("★★")
+        self.assertEqual(page.locator(".v-tile:not([hidden])").count(), 1)
+        self.assertIn("Blue", page.locator(".v-tile:not([hidden])").inner_text())
 
     def test_ownership_and_type_filters_are_independent(self):
         page = self.editor(1228, 744)

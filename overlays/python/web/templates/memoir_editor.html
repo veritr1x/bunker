@@ -234,7 +234,9 @@
     const set = SET_BY_ID[setId];
     if (!set) return;
     const bonusLine = document.getElementById("set-bonus-line");
-    bonusLine.textContent = fmt(MSG.bonus, {two: set.bonus_2, three: set.bonus_3});
+    const series = set.memoirs.map(m => m.series);
+    bonusLine.textContent = set.event && !set.series_id ? series.join(" · ") :
+      (set.event ? series[0] + " · " : "") + fmt(MSG.bonus, {two: set.bonus_2, three: set.bonus_3});
     set.memoirs.forEach((m, idx) => renderMemoirRow(m, idx, editor));
   }
 

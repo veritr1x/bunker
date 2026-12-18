@@ -1,6 +1,13 @@
 /* Shared navigation and batch review. The gift indicator shares the tab row. */
 :root[data-page=items] .item-tabs .p-tab {letter-spacing:normal;text-transform:none;white-space:nowrap}
 :root[data-page=items] .item-tabs .tab-count {margin:0;font-size:var(--fs-label);color:var(--muted)}
+.p-inventory-bar a[data-editor] {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;min-width:38px;color:var(--ink)}
+@media(max-width:1199px) {
+ .p-inventory-bar a[data-editor] span {display:none}
+}
+@media(max-width:1299px) {
+ :root[data-page=items] .item-tabs .tab-count {display:none}
+}
 :root[data-page=items] .tab-pane.active {--item-gap:clamp(12px,1.8vw,26px)}
 :root[data-page=items] .tab-pane * {min-width:0}
 :root[data-page=items] .item-actions {padding-block:14px;gap:12px}
@@ -89,7 +96,6 @@
 @media(min-width:1420px) {.item-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1079px) {
  .item-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
- :root[data-page=items] .item-tabs .tab-count {display:none}
  :root[data-page=items] main .gem-lines form.grant-form {gap:9px;padding:14px 0}
  .gem-area {grid-template-columns:21% minmax(0,1fr);gap:22px}
  .gem-name {gap:7px}.gem-name .v-img {width:48px}

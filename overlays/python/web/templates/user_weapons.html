@@ -9,7 +9,7 @@
       {% if metadata %}data-weapon-type="{{ metadata.WeaponType|default('') }}" data-affinity="{{ metadata.AttributeType|default('') }}"{% endif %}
       data-name="{{ item.name|lower }} {{ item.id }}"
       class="grant-form weapon {% if item.owned %}owned{% endif %}">
-  <span class="rarity-badge rarity-{{ item.rarity }}">{% if item.rarity == 50 %}&#9733;&#9733;&#9733;&#9733;&#9733;{% elif item.rarity == 40 %}&#9733;&#9733;&#9733;&#9733;{% else %}&#9733;&#9733;&#9733;{% endif %}</span>
+  <span class="rarity-badge rarity-{{ item.rarity }}">{{ "★" * (item.rarity // 10) }}</span>
   <span class="grant-name">{{ item.name }}</span>
   <span class="grant-id">#{{ item.id }}</span>
   <span class="grant-current" data-current>
@@ -69,7 +69,7 @@
 {#- The services name each group in English; these are their names in the catalogue. -#}
 {% set GROUPS = {"recollections": t("pods.player.group_recollections"), "dark_memory": t("pods.player.group_dark_memory"),
                  "subjugation": t("pods.player.group_subjugation"), "other_r40": t("pods.player.group_other_r40"),
-                 "r30": t("pods.player.group_r30")} %}
+                 "r30": t("pods.player.group_r30"), "r20": t("pods.player.group_r20")} %}
 {% for group in groups %}
 {% set label = GROUPS.get(group.key, group.label) %}
 <h2 class="bracket-header costume-group-header" data-toc="{{ label }}">{{ label }}
