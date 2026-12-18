@@ -16,6 +16,34 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
+func TestReconstructedEventNoticeRewards(t *testing.T) {
+	for _, tc := range []struct {
+		id        int32
+		old, want string
+	}{
+		{1600000036, "City of Discontent Medals", "Replicant Medals"},
+		{1600000328, "Seat of Shadow Medals", "Replicant Medals"},
+		{1600000132, "Subjugation Battle Coins", "Town of Deceit Medals"},
+		{1600000376, "Subjugation Battle Coins", "Town of Deceit Medals"},
+		{1056, "City of Discontent Medals", "City of Discontent Medals"},
+	} {
+		n := &notice{Id: tc.id, Body: tc.old + " / " + tc.old}
+		correctEventRewards(n)
+		if n.Body != tc.want+" / "+tc.want {
+			t.Errorf("notice %d: %s", tc.id, n.Body)
+		}
+	}
+	for _, id := range []int32{1600000424, 1600000425} {
+		n := &notice{Id: id, Body: "head<tbody>Cryptolith Spear</tbody>tail"}
+		correctEventRewards(n)
+		for _, want := range []string{"head<tbody>", "Muguet Lumière", "Hungering Arms", "Aloof Bullet", "Snakeheart Blade", "+30", "</tbody>tail"} {
+			if !strings.Contains(n.Body, want) {
+				t.Errorf("notice %d missing %s", id, want)
+			}
+		}
+	}
+}
+
 // writeNoticePack writes a small notice pack: three notices (one not yet
 // published at the test clock) and one image.
 func writeNoticePack(t *testing.T) string {

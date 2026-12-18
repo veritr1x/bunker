@@ -30,6 +30,8 @@ class RealRuns(unittest.TestCase):
         problems, summary = check.check(rows, cal.event_run_data(), cal)
         self.assertEqual(problems, [])
         self.assertEqual(summary["earlier runs"], 33)
+        self.assertGreaterEqual(summary["medal runs"], 82)
+        self.assertGreaterEqual(summary["weapon tiers"], 176420)
         self.assertGreater(summary["quest copies"], 1000)
 
 

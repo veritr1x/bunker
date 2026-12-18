@@ -23,7 +23,14 @@ func eventLevel(bs store.GachaBannerState, box masterdata.EventSummon) masterdat
 
 // EventPrizeLeft is how many of a level prize are left.
 func EventPrizeLeft(bs store.GachaBannerState, index int, p masterdata.BoxPrize) int32 {
-	return max(p.Stock-bs.BoxDrewCounts[int32(index)], 0)
+	return max(p.Stock-bs.BoxDrewCounts[eventPrizeSlot(index, p)], 0)
+}
+
+func eventPrizeSlot(index int, p masterdata.BoxPrize) int32 {
+	if p.SavedSlot != 0 {
+		return p.SavedSlot - 1
+	}
+	return int32(index)
 }
 
 // drawEventBox draws count prizes from the player's current level: one of
@@ -34,6 +41,9 @@ func drawEventBox(bs *store.GachaBannerState, box masterdata.EventSummon, unlimi
 		bs.BoxDrewCounts = map[int32]int32{}
 	}
 	level := eventLevel(*bs, box)
+	if box.OwnPool {
+		unlimited = nil
+	}
 	unlimited = append(append([]masterdata.BoxPrize(nil), unlimited...), level.Unlimited...)
 	out := make([]DrawnItem, 0, count)
 	for range count {
@@ -49,7 +59,7 @@ func drawEventBox(bs *store.GachaBannerState, box masterdata.EventSummon, unlimi
 				n := EventPrizeLeft(*bs, i, q)
 				if roll < n {
 					p = q
-					bs.BoxDrewCounts[int32(i)]++
+					bs.BoxDrewCounts[eventPrizeSlot(i, q)]++
 					break
 				}
 				roll -= n

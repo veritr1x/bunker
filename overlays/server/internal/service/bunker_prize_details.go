@@ -164,7 +164,7 @@ func eventBoxHTML(r *http.Request, t *gameText, box masterdata.EventSummon) stri
 		}
 		b.WriteString("</table>")
 	}
-	if shared := masterdata.EventSummonUnlimited(); len(shared) > 0 {
+	if shared := masterdata.EventSummonUnlimited(); !box.OwnPool && len(shared) > 0 {
 		b.WriteString("<h2>" + say("ingame.summons.shared", nil) + "</h2><p class=k>" + say("ingame.summons.shared_info", nil) + "</p><table>")
 		for _, p := range shared {
 			fmt.Fprintf(&b, "<tr><td>%s ×%s</td><td class=n>%s</td></tr>", esc(possessionName(t, p.Type, p.Id)), esc(num(max(p.Count, 1))), say("ingame.summons.unlimited", nil))

@@ -72,6 +72,34 @@ type notice struct {
 	Asset      string `json:"asset"`
 }
 
+// Correct only reconstructed pages in the pinned pack. The old exchange
+// shortcuts for Pure Hills and Town of Deceit named unrelated currencies.
+// Both July Chamber of Prayer banners inherited March's weapon table.
+func correctEventRewards(n *notice) {
+	switch n.Id {
+	case 1600000036:
+		n.Body = strings.ReplaceAll(n.Body, "City of Discontent Medals", "Replicant Medals")
+	case 1600000328:
+		n.Body = strings.ReplaceAll(n.Body, "Seat of Shadow Medals", "Replicant Medals")
+	case 1600000132, 1600000376:
+		n.Body = strings.ReplaceAll(n.Body, "Subjugation Battle Coins", "Town of Deceit Medals")
+	case 1600000424, 1600000425:
+		// GL 20220728183142. The first weapon grants Bronze only. The
+		// others grant every tier dropped at the chosen difficulty.
+		head, table, ok := strings.Cut(n.Body, "<tbody>")
+		rows, tail, end := strings.Cut(table, "</tbody>")
+		if !ok || !end || !strings.Contains(rows, "Cryptolith Spear") {
+			return
+		}
+		n.Body = head + `<tbody>
+<tr><th>Muguet Lumière</th><td>Bronze</td><td>+1</td><td>+3</td><td>+5</td><td>+7</td><td>+10</td></tr>
+<tr><th>Hungering Arms</th><td rowspan="3">All tiers dropped by the quest</td><td rowspan="3">+5</td><td rowspan="3">+11</td><td rowspan="3">+17</td><td rowspan="3">+23</td><td rowspan="3">+30</td></tr>
+<tr><th>Aloof Bullet</th></tr>
+<tr><th>Snakeheart Blade</th></tr>
+</tbody>` + tail
+	}
+}
+
 // UseCalendar sets the calendar's offset and the original-dates view offset
 // (gametime.CalendarOffset, gametime.ViewOffset); without it both are 0.
 func (s *Notices) UseCalendar(offset, view func() int64) {
@@ -217,6 +245,7 @@ func (s *Notices) load() bool {
 	s.zip, s.files, s.list = z, files, index.Notices
 	s.byID = make(map[int32]*notice, len(index.Notices))
 	for _, n := range index.Notices {
+		correctEventRewards(n)
 		s.byID[n.Id] = n
 	}
 	sort.SliceStable(s.list, func(i, j int) bool { return s.list[i].Publish > s.list[j].Publish })

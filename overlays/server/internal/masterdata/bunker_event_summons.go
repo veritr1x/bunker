@@ -32,12 +32,15 @@ var eventSummonsJSON []byte
 // is a main prize (shown on the level's page) and a target (drawing every
 // target lets the player level up).
 type BoxPrize struct {
-	Type   int32 `json:"t"`
-	Id     int32 `json:"id"`
-	Count  int32 `json:"n"`
-	Stock  int32 `json:"stock"`
-	Target bool  `json:"target"`
-	Main   bool  `json:"main"`
+	// SavedSlot is the old stock index plus one, for restored boxes whose
+	// contents changed. Zero keeps the normal position in Items.
+	SavedSlot int32 `json:"-"`
+	Type      int32 `json:"t"`
+	Id        int32 `json:"id"`
+	Count     int32 `json:"n"`
+	Stock     int32 `json:"stock"`
+	Target    bool  `json:"target"`
+	Main      bool  `json:"main"`
 	// Weight is an unlimited prize's share of the unlimited draws; 0 counts as
 	// 10, a common material's (chapterBoxCounts), so the shared pool is drawn
 	// alike as before and a level's own rarer prizes come up less often.
@@ -61,6 +64,9 @@ type EventLevel struct {
 // rerun brought its own (Run), and the Vol. 2 and Vol. 3 summons added
 // partway through a run (OpensDays).
 type EventSummon struct {
+	// OwnPool restricts a restored box to the items listed for that level.
+	OwnPool bool  `json:"-"`
+	Notice  int32 `json:"-"`
 	Chapter int32 `json:"chapter"`
 	// Chapters are further quest chapters the summon is open with, as with
 	// Chapter (the once-per-day quests that drop one ticket).
@@ -68,12 +74,12 @@ type EventSummon struct {
 	// Run is the run (1 for the first) the summon is open in; 0: every run.
 	Run int32 `json:"run,omitempty"`
 	// OpensDays is the days into a run the summon opens.
-	OpensDays int32 `json:"opens_days,omitempty"`
-	Base    int32        `json:"base"`
-	Assets  []string     `json:"assets"`
-	Tickets []int32      `json:"tickets"`
-	Levels  []EventLevel `json:"levels"`
-	Src     string       `json:"src"`
+	OpensDays int32        `json:"opens_days,omitempty"`
+	Base      int32        `json:"base"`
+	Assets    []string     `json:"assets"`
+	Tickets   []int32      `json:"tickets"`
+	Levels    []EventLevel `json:"levels"`
+	Src       string       `json:"src"`
 }
 
 type eventSummonsFile struct {
@@ -243,7 +249,16 @@ func AddEventSummons(entries []store.GachaCatalogEntry) []store.GachaCatalogEntr
 	for _, c := range rows {
 		chapters[c.EventQuestChapterId] = c
 	}
-	f = withListedPrizes(f, eventSummonListed(), materialRarity())
+	rarity := materialRarity()
+	f = withListedPrizes(f, eventSummonListed(), rarity)
+	if chapters[300].EventQuestLinkId == 5 && chapters[300+chapterRunStep].EventQuestLinkId == 100 {
+		routes, err := utils.ReadTable[EntityMPossessionAcquisitionRoute]("m_possession_acquisition_route")
+		if err != nil {
+			log.Printf("Variation summon routes: %v", err)
+		} else {
+			f = withVariationBoxes(f, routes, rarity)
+		}
+	}
 	setEventSummons(f)
 	before := len(entries)
 	entries = addEventSummons(entries, f, chapters)
@@ -273,6 +288,7 @@ func addEventSummons(entries []store.GachaCatalogEntry, f eventSummonsFile, chap
 		allRuns[ev.Base] = runs
 		e := store.GachaCatalogEntry{
 			GachaId:             ev.Base,
+			InformationId:       ev.Notice,
 			GachaLabelType:      model.GachaLabelEvent,
 			GachaModeType:       model.GachaModeBox,
 			GachaAutoResetType:  model.GachaAutoResetNone,

@@ -151,9 +151,9 @@ class EventRuns(unittest.TestCase):
         self.assertEqual(given, {510: {25}})  # the medal it drops then; other copies keep what the game data gives
 
     def test_a_calendar_in_use_is_rebuilt(self):
-        """Calendars built before each run had its own exchange are rebuilt on update."""
-        self.assertGreaterEqual(cal.DATA_VERSION, 4)
-        self.assertGreaterEqual(int(cal.VIEW_VERSION), 5)
+        """Refresh both copies built before resonant rewards followed the run."""
+        self.assertGreaterEqual(cal.DATA_VERSION, 13)
+        self.assertGreaterEqual(int(cal.VIEW_VERSION), 14)
 
     def test_without_run_data_nothing_changes(self):
         ch, ln, gr, sq = self.build({})
@@ -224,6 +224,35 @@ class RunQuests(unittest.TestCase):
         self.assertEqual(shown, [(6, 43, 9), (5, 100002, 4)])
         self.assertTrue(all(d > 70 for d in drops))  # new rows, after the game's own
         self.assertEqual(q2["QuestPickupRewardGroupId"], 7)  # no drops recorded for it: the game data's list
+
+    def test_resonant_weapons_use_the_runs_payouts_and_keep_other_abilities(self):
+        tables = self.tables()
+        for q in tables["m_quest"]:
+            q["QuestBonusId"] = 77
+        tables["m_quest_bonus"] = [dict(QuestBonusId=77, QuestBonusCostumeSettingGroupId=8, QuestBonusWeaponGroupId=9)]
+        tables["m_quest_bonus_weapon_group"] = [dict(QuestBonusWeaponGroupId=9, WeaponId=310081, QuestBonusEffectGroupId=11)]
+        tables["m_quest_bonus_effect_group"] = [dict(QuestBonusEffectGroupId=11, QuestBonusType=3, QuestBonusEffectId=50)]
+        tables["m_quest_bonus_drop_reward"] = [dict(QuestBonusEffectId=50, PossessionType=6, PossessionId=149, AdditionalCount=20)]
+        run = dict(self.RUN0, bonus={"1": "b0"}, bonuses={"b0": [
+            ["weapon", 310081, 0, [[6, 25, 2]]],
+            ["weapon", 310081, 4, [[6, 25, 15], [6, 26, 5]]],
+        ]})
+        out = cal.run_quest_copies(tables, {"510": [run, None]})
+        bonuses = {r["QuestBonusId"]: r for r in out["m_quest_bonus"]}
+        first, second = [bonuses[q["QuestBonusId"]] for q in out["m_quest"]]
+        self.assertEqual(first["QuestBonusCostumeSettingGroupId"], 8)
+        self.assertEqual(second["QuestBonusWeaponGroupId"], 0)  # no bonus on quest 2 in this run
+        self.assertEqual(tables["m_quest_bonus"][0]["QuestBonusWeaponGroupId"], 9)
+        drops = {r["QuestBonusEffectId"]: (r["PossessionId"], r["AdditionalCount"]) for r in out["m_quest_bonus_drop_reward"]}
+        self.assertNotIn(50, drops)
+        shown = {}
+        for row in out["m_quest_bonus_weapon_group"]:
+            self.assertEqual(row["QuestBonusWeaponGroupId"], first["QuestBonusWeaponGroupId"])
+            self.assertEqual(row["QuestBonusTermGroupId"], 0)
+            shown[row["WeaponId"], row["LimitBreakCountLowerLimit"]] = [
+                drops[e["QuestBonusEffectId"]] for e in out["m_quest_bonus_effect_group"]
+                if e["QuestBonusEffectGroupId"] == row["QuestBonusEffectGroupId"] and e["QuestBonusType"] == 3]
+        self.assertEqual(shown, {(310081, 0): [(25, 2)], (310081, 4): [(25, 15), (26, 5)]})
 
     def test_without_copies_nothing_is_added(self):
         tables = self.tables()
@@ -596,8 +625,24 @@ class ViewFromLaunch(unittest.TestCase):
             for column in columns:
                 built = [r[0] for r in self.rows(self.view, table, column)]
                 original = [r[0] for r in self.rows(self.original, table, column)]
+                if table == "m_possession_acquisition_route":
+                    # Only the pre-existing routes are capped. The restored
+                    # Variations' ticket quests and summons follow their run.
+                    key = ("PossessionType", "PossessionId", "SortOrder")
+                    previous = set(self.rows(self.original, table, *key))
+                    built = [v for *k, v in self.rows(self.view, table, *key, column) if tuple(k) in previous]
                 self.assertEqual(built, [min(v, cal.LAUNCH) for v in original], f"{table}.{column}")
                 self.assertTrue(any(v > cal.LAUNCH for v in original), f"{table}.{column} has nothing to cap")
+
+    def test_variation_routes_keep_their_opening_dates(self):
+        for master in (self.view, self.loop):
+            chapters = dict(self.rows(master, "m_event_quest_chapter", "EventQuestChapterId", "StartDatetime"))
+            routes = self.rows(master, "m_possession_acquisition_route", "AcquisitionRouteType", "RouteId", "StartDatetime")
+            # 300001 is also an unrelated quest route.
+            for kind, target, chapter, days in ((3, 300001, 300, 0), (3, 301001, 301, 0), (3, 317011, 317, 0),
+                                                 (3, 319021, 317, 7), (1, cal.RUN_IDS * cal.COPY_STEP + 220191, 317, 7)):
+                dates = {start for k, route, start in routes if k == kind and route == target}
+                self.assertEqual(dates, {chapters[chapter] + days * cal.DAY})
 
     def test_story_chapters_open_on_their_dates(self):
         # As in the live game: a chapter opens when the calendar reaches its date.

@@ -1,0 +1,121 @@
+package masterdata
+
+import "strings"
+
+// withVariationBoxes restores the original ticket boxes only on calendars
+// with the corresponding first-run quests. The live master's acquisition
+// routes identify each level, its art and every prize, including materials
+// absent from the final master. The two volumes do not share stock.
+func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitionRoute, rarity map[int32]int32) eventSummonsFile {
+	byLevel := map[int32][]EntityMPossessionAcquisitionRoute{}
+	for _, r := range routes {
+		if r.AcquisitionRouteType == acquisitionRouteSummon && strings.HasPrefix(r.RelationValue, "2/event_") {
+			byLevel[r.RouteId] = append(byLevel[r.RouteId], r)
+		}
+	}
+	prior := map[int32]EventSummon{}
+	for _, box := range f.Events {
+		prior[box.Base] = box
+	}
+	var restored []EventSummon
+	for _, spec := range []struct{ chapter, base, ticket, levels, day int32 }{
+		{300, 300001, 1007, 7, 0},
+		{301, 301001, 6001, 7, 0},
+		{317, 317001, 6029, 7, 0}, {317, 317011, 6030, 8, 0}, {317, 317021, 6031, 4, 0},
+		{317, 319001, 6029, 4, 7}, {317, 319011, 6030, 4, 7}, {317, 319021, 6031, 3, 7},
+	} {
+		box := EventSummon{Chapter: spec.chapter, Base: spec.base, Run: 1, OpensDays: spec.day,
+			Tickets: []int32{spec.ticket}, OwnPool: true, Src: "First-run acquisition routes, reconstructed stock and odds"}
+		box.Notice = map[int32]int32{300: 1600091051, 301: 1600000214, 317: 812, 319: 822}[spec.base/1000]
+		template := prior[spec.base]
+		if spec.base == 300001 {
+			// The prior build used 329001 for both runs. Its saved stock
+			// stays with the rerun. The new 300001 starts at level one.
+			template = prior[329001]
+		}
+		for n := int32(0); n < spec.levels; n++ {
+			rows := byLevel[spec.base+n]
+			if len(rows) == 0 {
+				return f
+			}
+			var old EventLevel
+			if int(n) < len(template.Levels) {
+				old = template.Levels[n]
+			}
+			box.Assets = append(box.Assets, strings.Split(rows[0].RelationValue, "/")[1])
+			box.Levels = append(box.Levels, variationLevel(rows, old, n+1 == spec.levels, rarity))
+		}
+		restored = append(restored, box)
+	}
+	for _, box := range f.Events {
+		switch box.Base {
+		case 301001, 317001, 319001:
+			continue // replaced above
+		case 329001:
+			box.Run = 2
+		case 324001:
+			box.Notice = 1116
+		}
+		restored = append(restored, box)
+	}
+	f.Events = restored
+	return f
+}
+
+// The server-only stock and draw rates are not in the master. Retain the
+// existing estimates for prizes actually listed at this level. Keep their
+// original stock slots even if an unrelated prize before them was removed.
+// New prizes get fresh slots so a previous draw cannot consume a new item.
+func variationLevel(rows []EntityMPossessionAcquisitionRoute, old EventLevel, last bool, rarity map[int32]int32) EventLevel {
+	level := EventLevel{Chance: .35}
+	if last {
+		level.Chance = .30
+	}
+	type key struct{ kind, id int32 }
+	listed := map[key]bool{}
+	for _, r := range rows {
+		listed[key{r.PossessionType, r.PossessionId}] = true
+	}
+	kept := map[key]bool{}
+	for i, p := range old.Items {
+		k := key{p.Type, p.Id}
+		if listed[k] {
+			p.SavedSlot = int32(i + 1)
+			level.Items = append(level.Items, p)
+			kept[k] = true
+		}
+	}
+	slot := int32(len(old.Items))
+	for _, r := range rows {
+		if kept[key{r.PossessionType, r.PossessionId}] {
+			continue
+		}
+		p := BoxPrize{Type: r.PossessionType, Id: r.PossessionId, Count: 1, Stock: 1, Main: true, Target: !last}
+		switch {
+		case p.Type == 6 && p.Id == 1:
+			p.Count, p.Stock, p.Main, p.Target = 1000, 16, last, false
+		case p.Type == 6 && p.Id == 3001:
+			p.Stock, p.Main, p.Target = 5, last, false
+		case p.Type == 6 && (p.Id == 7009 || p.Id == 7010 || p.Id == 7017):
+			p.Count = 100 // two lots per event, including notice 812's 200
+		case p.Type == 5:
+			switch p.Id {
+			case 401003:
+				p.Count = 10
+			case 401002:
+				p.Count = 50
+			case 401001:
+				p.Count = 100
+			case 311003, 312002, 312003, 312026, 501002:
+				// One handbook, weapon material or Black Pearl piece.
+			default:
+				level.Unlimited = append(level.Unlimited, BoxPrize{Type: p.Type, Id: p.Id, Count: 1, Weight: chapterBoxCounts[rarity[p.Id]]})
+				continue
+			}
+		}
+		slot++
+		p.SavedSlot = slot
+		level.Items = append(level.Items, p)
+	}
+	return level
+}

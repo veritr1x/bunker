@@ -397,6 +397,26 @@ def event_run_data():
         return {}
 
 
+def regional_run_medals(runs, links):
+    """Adapt the Global history to the exchanges in the Japanese master.
+    Link 7's shop charges 11 there. Link 20 reuses shop 6009 for both runs
+    because JP has neither shop 98013 nor its medal 93015."""
+    for chapter, n, shop, medal in (("503", 0, 10001, 11), ("512", 1, 6009, 28)):
+        recorded = runs.get(chapter, [])
+        run = recorded[n] if n < len(recorded) else None
+        if not run or links.get(run["link"]) != (LINK_SHOP, shop, CONSUMABLE_ITEM, medal):
+            continue
+        row = run["link_row"]
+        old = row["possession_id"]
+        row.update(shop=shop, possession_id=medal)
+        run["regional_link"] = True
+        bonuses = (pays for rules in run["bonuses"].values() for _, _, _, pays in rules)
+        for rewards in (*run["drops"].values(), *bonuses):
+            for reward in rewards:
+                if reward[:2] == [CONSUMABLE_ITEM, old]:
+                    reward[1] = medal
+
+
 def event_runs(chapters, links, groups, sequences, runs, cols):
     """Gives each chapter copy of a rerun event its run's link (a new row with
     that run's exchange and medal), shown medal and quests: a sequence group of
@@ -417,9 +437,13 @@ def event_runs(chapters, links, groups, sequences, runs, cols):
         run = recorded[n] if n < len(recorded) else None
         if run:
             cells, step = list(cells), (RUN_IDS + n) * COPY_STEP
-            link = run["link"] + step
-            row = run["link_row"]
-            new_links.append(bytes([0x95]) + b"".join(msgpack.packb(v) for v in (link, 3, row["shop"], row["possession_type"], row["possession_id"])))
+            # Only a synthetic link selects the server's archived Global
+            # payouts. A regional link uses the copy's local reward tables.
+            link = run["link"]
+            if not run.get("regional_link"):
+                link += step
+                row = run["link_row"]
+                new_links.append(bytes([0x95]) + b"".join(msgpack.packb(v) for v in (link, 3, row["shop"], row["possession_type"], row["possession_id"])))
             cells[cols["link"]] = msgpack.packb(link)
             cells[cols["display"]] = msgpack.packb(run["display"])
             group = msgpack.unpackb(cells[cols["group"]])
@@ -462,7 +486,64 @@ COPY_SCENE_TABLES = ("m_quest_scene_battle", "m_battle_quest_scene_bgm_set_group
                      "m_quest_scene_not_confirm_title_dialog", "m_quest_scene_outgame_blendshape_motion",
                      "m_quest_scene_picture_book_replace", "m_user_quest_scene_grant_possession")
 COPY_QUEST_TABLES = ("m_quest_schedule_correspondence", "m_quest_display_enemy_thumbnail_replace")
+RUN_BONUS_TABLES = ("m_quest_bonus", "m_quest_bonus_weapon_group", "m_quest_bonus_effect_group", "m_quest_bonus_drop_reward")
 CLEAR_QUEST = 4  # QuestReleaseConditionType: clear a quest (m_quest_release_condition_quest_clear)
+DROP_REWARD = 3  # QuestBonusType
+
+
+def add_run_bonuses(rows, out, copies):
+    """The game draws resonant rewards from the quest's bonus tables. Skips read
+    them too. In the restored runs only weapons grant items, so keep the other
+    ability groups and give each copy its run's weapon tiers from event_runs.json."""
+    if not all(name in rows for name in RUN_BONUS_TABLES):
+        return
+    bonuses = {b["QuestBonusId"]: b for b in rows["m_quest_bonus"]}
+    first_group = max((r["QuestBonusEffectGroupId"] for r in rows["m_quest_bonus_effect_group"]), default=0) + 1
+    first_drop = max((r["QuestBonusEffectId"] for r in rows["m_quest_bonus_drop_reward"]), default=0) + 1
+    effects, weapons, bonus_ids = {}, {}, {}
+
+    def effect_group(pays):
+        key = tuple(map(tuple, pays))
+        if key not in effects:
+            effects[key] = first_group + len(effects)
+            for order, (kind, item, count) in enumerate(pays, 1):
+                drop = first_drop + len(out["m_quest_bonus_drop_reward"])
+                out["m_quest_bonus_drop_reward"].append(dict(QuestBonusEffectId=drop, PossessionType=kind,
+                                                            PossessionId=item, AdditionalCount=count))
+                out["m_quest_bonus_effect_group"].append(dict(QuestBonusEffectGroupId=effects[key], SortOrder=order,
+                                                             QuestBonusType=DROP_REWARD, QuestBonusEffectId=drop))
+        return effects[key]
+
+    for quest in out["m_quest"]:
+        copy = quest["QuestId"]
+        original, _, run = copies[copy]
+        if "quest_fields" in run:
+            # Variation's original bonus groups still exist in both regions.
+            quest.update(run["quest_fields"][str(original)])
+            continue
+        bonus = bonuses.get(quest.get("QuestBonusId"))
+        if not bonus:
+            continue
+        name = run.get("bonus", {}).get(str(original))
+        rules = run.get("bonuses", {}).get(name, [])
+        # Share a group across quests with the same payouts. A name like b0
+        # is local to a run, and even the counts may change on its rerun.
+        tiers = tuple((weapon, limit, effect_group(pays)) for kind, weapon, limit, pays in rules if kind == "weapon")
+        if not tiers and not bonus["QuestBonusWeaponGroupId"]:
+            continue
+        if tiers and tiers not in weapons:
+            weapons[tiers] = copy
+            # The chapter already gates these weapons to the run's dates.
+            for weapon, limit, effect in tiers:
+                out["m_quest_bonus_weapon_group"].append(dict(QuestBonusWeaponGroupId=copy, WeaponId=weapon,
+                                                             LimitBreakCountLowerLimit=limit, QuestBonusEffectGroupId=effect,
+                                                             QuestBonusTermGroupId=0))
+        group = weapons.get(tiers, 0)
+        key = (bonus["QuestBonusId"], group)
+        if key not in bonus_ids:
+            bonus_ids[key] = copy
+            out["m_quest_bonus"].append(dict(bonus, QuestBonusId=copy, QuestBonusWeaponGroupId=group))
+        quest["QuestBonusId"] = bonus_ids[key]
 
 
 def run_quest_copies(rows, runs):
@@ -487,7 +568,7 @@ def run_quest_copies(rows, runs):
                     copies[quest] = (quest % COPY_STEP, quest - quest % COPY_STEP, run)
     out = {name: [] for name in ("m_quest", "m_quest_scene", "m_quest_release_condition_list", "m_quest_release_condition_group",
                                  "m_quest_release_condition_quest_clear", "m_quest_pickup_reward_group", "m_battle_drop_reward",
-                                 *COPY_SCENE_TABLES, *COPY_QUEST_TABLES)}
+                                 *COPY_SCENE_TABLES, *COPY_QUEST_TABLES, *RUN_BONUS_TABLES)}
     if not copies:
         return out
     quests = {q["QuestId"]: q for q in rows.get("m_quest", [])}
@@ -538,6 +619,7 @@ def run_quest_copies(rows, runs):
                 out["m_quest_pickup_reward_group"].append({"QuestPickupRewardGroupId": copy, "SortOrder": order, "BattleDropRewardId": next_drop})
                 next_drop += 1
         out["m_quest"].append(new)
+    add_run_bonuses(rows, out, copies)
     scenes = {}
     for r in rows.get("m_quest_scene", []):
         for copy in original_quests.get(r["QuestId"], ()):
@@ -568,6 +650,65 @@ def run_items(chapters, runs):
     return out
 
 
+def variation_runs(links):
+    """The final master retains each Variation's original ticket link, bonus
+    groups and reward preview. Restore the quest fields and box prize routes
+    from the dated masters. The JP file predates the first Global runs."""
+    data = json.loads(Path(__file__).with_name("variation_runs.json").read_text(encoding="utf-8"))
+    jp = links.get(7) == (LINK_SHOP, 10001, CONSUMABLE_ITEM, 11)
+    out = {}
+    for chapter, run in data.items():
+        local = run.pop("jp")
+        if jp:
+            run.update(local)
+        run["regional_link"] = True
+        out[chapter] = [run, None]
+    return out
+
+
+def variation_routes(toc, blob, changed, schemas, variations):
+    """Restore the items listed for each summon level and the tickets'
+    quest shortcuts. Acquisition routes aren't shifted by shift_dates."""
+    import msgpack
+    from patcher import patch_masterdata as pm
+    table = "m_possession_acquisition_route"
+    if not variations or table not in toc:
+        return
+    dates = {c: (s, e) for c, s, e in _read(toc, blob, changed, schemas,
+             "m_event_quest_chapter", "EventQuestChapterId", "StartDatetime", "EndDatetime")}
+
+    def restore(data):
+        rows = msgpack.unpackb(data)
+        order = {}
+        for kind, item, n, *_ in rows:
+            order[kind, item] = max(n, order.get((kind, item), 0))
+
+        def add(kind, item, route, target, relation, start, end):
+            order[kind, item] = order.get((kind, item), 0) + 1
+            rows.append([kind, item, order[kind, item], route, target, relation, start, end])
+
+        for key, (run, _) in variations.items():
+            chapter = int(key)
+            if chapter not in dates or chapter + COPY_STEP not in dates:
+                continue
+            start, end = dates[chapter]
+            for difficulty, _, quests in run["layout"]:
+                for quest in quests:
+                    for kind, item, _ in run["drops"][str(quest)]:
+                        if kind == CONSUMABLE_ITEM:
+                            add(kind, item, 1, quest + RUN_IDS * COPY_STEP, f"2/{difficulty}/{chapter}",
+                                start + (7 * DAY if quest == 220191 else 0), end)
+            for level, (asset, prizes) in run["boxes"].items():
+                # Notice 822 opened Vol. 2 one week into the crossover.
+                opens = start + (7 * DAY if asset.startswith("event_319_") else 0)
+                for kind, items in prizes.items():
+                    for item in items:
+                        add(int(kind), item, 3, int(level), f"2/{asset}/0/4/21/0", opens, end + 2 * DAY)
+        rows.sort(key=lambda r: (r[0], r[1], r[2]))
+        return msgpack.packb(rows)
+    pm.apply_to_table(toc, blob, changed, table, restore)
+
+
 def apply_event_runs(toc, blob, changed, schemas):
     """Gives each restored run of a rerun event its own exchange, medal and quests (event_runs)."""
     from patcher import patch_masterdata as pm
@@ -575,6 +716,12 @@ def apply_event_runs(toc, blob, changed, schemas):
     names = ("m_event_quest_chapter", "m_event_quest_link", "m_event_quest_sequence_group", "m_event_quest_sequence")
     if not runs or not all(n in toc for n in names):
         return
+    links = _read(toc, blob, changed, schemas, "m_event_quest_link", "EventQuestLinkId", "DestinationDomainType",
+                  "DestinationDomainId", "PossessionType", "PossessionId")
+    by_link = {r[0]: r[1:] for r in links}
+    regional_run_medals(runs, by_link)
+    variations = variation_runs(by_link)
+    runs.update(variations)
     index = {name: i for i, _, name in schemas["m_event_quest_chapter"][1]}
     cols = {"link": index["EventQuestLinkId"], "display": index["EventQuestDisplayItemGroupId"], "group": index["EventQuestSequenceGroupId"]}
     tables = {}
@@ -584,6 +731,7 @@ def apply_event_runs(toc, blob, changed, schemas):
     for n, new in zip(names, built):
         pm.apply_to_table(toc, blob, changed, n, lambda b, new=new: new)
     apply_run_quests(toc, blob, changed, schemas, runs)
+    return variations
 
 
 def table_rows(toc, blob, changed, schemas, name):
@@ -596,14 +744,25 @@ def table_rows(toc, blob, changed, schemas, name):
     return [dict(zip(names, msgpack.unpackb(h + b"".join(c)))) for h, c in _rows(got[0])] if got else []
 
 
+def remove_stray_medal_bonuses(rows):
+    """Global 307 reused weapon group 200391. The original 20220127172403
+    master excludes the two weapons paying chapter 514's medal instead of
+    tickets. JP uses its own group 220071 and still needs 200391 for 514."""
+    if any(b["QuestBonusId"] == 220071 and b["QuestBonusWeaponGroupId"] == 200391 for b in rows.get("m_quest_bonus", [])):
+        rows["m_quest_bonus_weapon_group"] = [
+            w for w in rows["m_quest_bonus_weapon_group"]
+            if w["QuestBonusWeaponGroupId"] != 200391 or w["WeaponId"] not in (240201, 240202)]
+
+
 def apply_run_quests(toc, blob, changed, schemas, runs):
     """Adds the earlier runs' quest copies (run_quest_copies) to the game data."""
     import msgpack
     from patcher import patch_masterdata as pm
     wanted = ("m_event_quest_chapter", "m_event_quest_sequence_group", "m_event_quest_sequence", "m_quest", "m_quest_scene",
               "m_quest_release_condition_list", "m_quest_release_condition_group", "m_quest_release_condition_quest_clear",
-              "m_quest_pickup_reward_group", "m_battle_drop_reward", *COPY_SCENE_TABLES, *COPY_QUEST_TABLES)
+              "m_quest_pickup_reward_group", "m_battle_drop_reward", *COPY_SCENE_TABLES, *COPY_QUEST_TABLES, *RUN_BONUS_TABLES)
     rows = {n: table_rows(toc, blob, changed, schemas, n) for n in wanted if n in toc and n in schemas}
+    remove_stray_medal_bonuses(rows)
     for name, added in run_quest_copies(rows, runs).items():
         if not added or name not in rows:
             continue
@@ -793,7 +952,9 @@ def exchange_dates(chapters, links, shops, cell_groups, cell_terms, items, item_
         kind, shop, possession, item = links.get(link, (0, 0, 0, 0))
         for each in set(given.get(chapter, ())) | ({item} if possession == CONSUMABLE_ITEM else set()):
             if each in items:
-                widen(medals, items[each], start, end)
+                # The box stays open for two days after its ticket quests.
+                grace = 2 * DAY if each in (1007, 6001, 6029, 6030, 6031) else 0
+                widen(medals, items[each], start, end + grace)
         if kind == LINK_SHOP and shop in shops:
             widen(wanted, shop, start, end)
     shop_dates = {}
@@ -870,20 +1031,73 @@ def chapter_items(read):
     return out
 
 
+def align_event_items(toc, blob, changed, schemas, links, given):
+    """Keep the exchange shortcut and the chapter's reward preview on a
+    currency the chapter actually pays. Several runs share a preview group."""
+    import msgpack
+    from patcher import patch_masterdata as pm
+    table = "m_event_quest_display_item_group"
+    if table not in toc:
+        return
+    displays = {}
+    for group, order, kind, item in _read(toc, blob, changed, schemas, table, "EventQuestDisplayItemGroupId",
+                                          "SortOrder", "PossessionType", "PossessionId"):
+        displays.setdefault(group, []).append((order, kind, item))
+    replacements = {}
+    chapters = _read(toc, blob, changed, schemas, "m_event_quest_chapter", "EventQuestChapterId",
+                     "EventQuestLinkId", "EventQuestDisplayItemGroupId")
+    for chapter, link, group in chapters:
+        currencies = given.get(chapter, set())
+        if not currencies or link not in links or group not in displays:
+            continue
+        dest, target, kind, item = links[link]
+        shown = [i for _, k, i in displays[group] if k == CONSUMABLE_ITEM]
+        if kind != CONSUMABLE_ITEM or len(shown) != 1:
+            continue
+        if item not in currencies and shown[0] in currencies:
+            links[link] = (dest, target, kind, shown[0])
+        elif shown[0] not in currencies and currencies == {item}:
+            new = max(displays) + 1
+            displays[new] = [(o, k, item if k == CONSUMABLE_ITEM else i) for o, k, i in displays[group]]
+            replacements[chapter] = new
+
+    packed = _table([msgpack.packb((key, *row)) for key, row in sorted(links.items())])
+    pm.apply_to_table(toc, blob, changed, "m_event_quest_link", lambda b: packed)
+    if replacements:
+        packed = _table([msgpack.packb((key, *row)) for key, group in sorted(displays.items()) for row in group])
+        pm.apply_to_table(toc, blob, changed, table, lambda b: packed)
+        column = next(i for i, _, name in schemas["m_event_quest_chapter"][1] if name == "EventQuestDisplayItemGroupId")
+
+        def replace_group(data):
+            out = []
+            for header, cells in _rows(data):
+                chapter = msgpack.unpackb(cells[0])
+                if chapter in replacements:
+                    cells = list(cells)
+                    cells[column] = msgpack.packb(replacements[chapter])
+                out.append(header + b"".join(cells))
+            return _table(out)
+        pm.apply_to_table(toc, blob, changed, "m_event_quest_chapter", replace_group)
+
+
 def open_exchanges(toc, blob, changed, schemas):
     """Opens each event's medal exchange and items with its chapter (exchange_dates)."""
     from patcher import patch_masterdata as pm
     read = lambda table, *names: _read(toc, blob, changed, schemas, table, *names) if table in toc else []
     rows = lambda table, *names: {r[0]: r[1:] for r in read(table, *names)}
+    # The generated quests already include each run's regional pickups.
+    given = chapter_items(read)
+    links = rows("m_event_quest_link", "EventQuestLinkId", "DestinationDomainType", "DestinationDomainId", "PossessionType", "PossessionId")
+    align_event_items(toc, blob, changed, schemas, links, given)
     found = exchange_dates(
         read("m_event_quest_chapter", "EventQuestChapterId", "EventQuestLinkId", "StartDatetime", "EndDatetime"),
-        rows("m_event_quest_link", "EventQuestLinkId", "DestinationDomainType", "DestinationDomainId", "PossessionType", "PossessionId"),
+        links,
         rows("m_shop", "ShopId", "ShopItemCellGroupId", "StartDatetime", "EndDatetime"),
         read("m_shop_item_cell_group", "ShopItemCellGroupId", "ShopItemCellTermId"),
         rows("m_shop_item_cell_term", "ShopItemCellTermId", "StartDatetime", "EndDatetime"),
         dict(read("m_consumable_item", "ConsumableItemId", "ConsumableItemTermId")),
         rows("m_consumable_item_term", "ConsumableItemTermId", "StartDatetime", "EndDatetime"),
-        {**chapter_items(read), **run_items([c for c, *_ in read("m_event_quest_chapter", "EventQuestChapterId")], event_run_data())})
+        given)
     for table, dates in found.items():
         if dates:
             index = {name: i for i, _, name in schemas[table][1]}
@@ -1076,7 +1290,7 @@ def build_master(origin, output, offset, view=False, open_chapters=None):
     schemas = dump_masterdata.load_schemas()
     changed = {}
     restore_history(toc, blob, changed, schemas)
-    apply_event_runs(toc, blob, changed, schemas)
+    variations = apply_event_runs(toc, blob, changed, schemas)
     apply_event_banners(toc, blob, changed, schemas)
     open_exchanges(toc, blob, changed, schemas)
     moved = shift_dates(toc, blob, changed, schemas, offset)
@@ -1088,6 +1302,8 @@ def build_master(origin, output, offset, view=False, open_chapters=None):
         if table in toc and table in schemas:
             columns = {index for index, kind, name in schemas[table][1] if name in names}
             pm.apply_to_table(toc, blob, changed, table, lambda b, c=columns: cap_table(b, c, LAUNCH))
+    # The new routes open with their event, even in the original-date view.
+    variation_routes(toc, blob, changed, schemas, variations)
     for table, column in pm.EXPIRED_AD_TABLES.items():
         pm.apply_to_table(toc, blob, changed, table, lambda b, c=column: pm.expire_table_end(b, c))
     for table in pm.EMPTY_TABLES:
@@ -1152,7 +1368,8 @@ def view_file():
 # 6 has daily missions from launch (daily set 21-26's first run); 7 shows each run's own banner;
 # 8 opens rebuilt notices from home banners whose notice was lost; 9 gives each earlier event run
 # its own copies of its quests; 10 has daily quests from launch (chapters 1-6 and 8 and their schedules).
-VIEW_VERSION = "11"  # Monthly Mama Medal shops follow medal terms.
+# 11 follows monthly Mama Medal terms.
+VIEW_VERSION = "14"  # Run-specific resonant rewards, regional exchanges and Variation boxes.
 # Bumped when a loop's game data changes, so the loop in use is rebuilt
 # (read_state): 1 opens story chapters on their dates; 2 keeps every table in key order (auto-repeat);
 # 4 replays each event run with its own exchange, medal and quests (event_runs.json);
@@ -1161,7 +1378,8 @@ VIEW_VERSION = "11"  # Monthly Mama Medal shops follow medal terms.
 # banners whose notice was lost; 8 gives each earlier event run its own copies of its quests
 # (run_quest_copies), whose list of drops is that run's; 9 has daily quests from launch (chapters
 # 1-6 and 8 and their weekday schedules were dated from 2020 until 13 October 2021, calendar_history.json).
-DATA_VERSION = 10  # Monthly Mama Medal shops follow medal terms.
+# 10 follows monthly Mama Medal terms.
+DATA_VERSION = 13  # Run-specific resonant rewards, regional exchanges and Variation boxes.
 
 
 def view_version_file():
