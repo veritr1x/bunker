@@ -51,6 +51,11 @@ type ExtState struct {
 	// PanelMissions are the Anecdotes' panel sheets, by web panel mission
 	// (one per run: the Original calendar's copies have ids of their own).
 	PanelMissions map[int32]PanelMissionState `json:"panelMissions,omitempty"`
+	// PanelPagesImported are the Anecdote story pages a save made from an
+	// official dump had completed (page id -> time; internal/userdump). The dump
+	// names the pages, not the sheets behind them, so they are kept as they came
+	// and never change afterwards.
+	PanelPagesImported map[int32]int64 `json:"panelPagesImported,omitempty"`
 	// LimitedOpens are the limited-time offers opened for the player with the
 	// Original calendar, by shop item cell: when each opened and closes
 	// (service/bunker_limited_offers.go).

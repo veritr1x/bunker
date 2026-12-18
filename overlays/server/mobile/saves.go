@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
 	"lunar-tear/server/internal/database"
+	"lunar-tear/server/internal/userdump"
 	"lunar-tear/server/migrations"
 )
 
@@ -22,7 +24,9 @@ var saveLimits = map[string]int64{"game.db": 2 << 30, "auth.db": 256 << 20, "aut
 
 // ImportSaves replaces the saves in dataRoot with a backup from Export save
 // backup (a ZIP of game.db, auth.db and auth.key, from Android or iOS) or with
-// a bare game.db. Everything is checked in a staging folder first, and the
+// a bare game.db, or with the player in a dump of an official account's user
+// tables (a ZIP of EntityIUser...Table.json files; internal/userdump), which
+// becomes a new game.db. Everything is checked in a staging folder first, and the
 // current saves are kept in <dataRoot>.before-import. The calendar and other
 // local settings stay with this installation. The server must be stopped.
 // Returns "" or an error for the player.
@@ -165,7 +169,9 @@ func keepLocalSettings(dataRoot, stage string) error {
 }
 
 // extractSaves copies game.db, auth.db and auth.key from a ZIP (at any depth,
-// as both platforms' exports differ) or a bare game.db into stage.
+// as both platforms' exports differ) or a bare game.db into stage. A ZIP with
+// no game.db that is a dump of an official account's user tables gives a
+// game.db made from them.
 func extractSaves(source, stage string) (map[string]bool, error) {
 	found := map[string]bool{}
 	f, e := os.Open(source)
@@ -221,7 +227,35 @@ func extractSaves(source, stage string) (map[string]bool, error) {
 		}
 		found[name] = true
 	}
+	if !found["game.db"] {
+		made, e := saveFromDump(&r.Reader, filepath.Join(stage, "game.db"))
+		if e != nil {
+			return nil, e
+		}
+		found["game.db"] = made
+	}
 	return found, nil
+}
+
+// saveFromDump writes game.db from the official user tables in a ZIP, and
+// reports whether the ZIP held any. The tables left out are logged.
+func saveFromDump(r *zip.Reader, game string) (bool, error) {
+	tables, e := userdump.ReadArchive(r)
+	if e != nil || len(tables) == 0 {
+		return false, e
+	}
+	player, report, e := userdump.Convert(tables)
+	if e != nil {
+		return false, fmt.Errorf("This dump cannot be read: %w", e)
+	}
+	if e := userdump.WriteSave(game, player); e != nil {
+		return false, fmt.Errorf("Cannot make a save from this dump: %w", e)
+	}
+	log.Printf("[saves] made a save from an official dump: %d tables read", len(report.Imported))
+	for _, s := range report.Skipped {
+		log.Printf("[saves] left out %s (%d rows): %s", s.Table, s.Rows, s.Why)
+	}
+	return true, nil
 }
 
 // devicePlayer returns the game's ID on this device: that of the most recently

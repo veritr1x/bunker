@@ -162,6 +162,18 @@ device's content calendar, speed and custom banners. On a fresh installation,
 or if an earlier import reset your calendar, choose the schedule again in
 **Pod Programs → Content**.
 
+It also accepts a dump of an official account's user tables: a ZIP of
+`EntityIUser…Table.json` files, as the save tools written before the end of
+service made. The player in it becomes this device's player, with its level,
+costumes, weapons, memoirs, decks and progress. A dump has no gift box, summon
+counters or friends, so those start empty, and the player gets a new ID. Use a
+dump from the same edition (Global or Japanese) as the game. To see what a dump
+holds without importing it:
+
+```sh
+bunker-server saves convert -from userdata.zip -out game.db
+```
+
 Bunker checks for a newer release when the launcher opens and the device is
 online. It then shows an update notice with **What's new**, **Update**, **Later** and
 **Skip** (**Web builder** instead of Update when the app can't update itself). It does not check

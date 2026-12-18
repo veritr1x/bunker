@@ -249,3 +249,82 @@ func TestImportSavesNeedsThisDevicesPlayer(t *testing.T) {
 		t.Fatal("saves changed")
 	}
 }
+
+// zipDump writes a dump of an official account's user tables: one file a table.
+func zipDump(t *testing.T, target string, tables map[string]string) {
+	t.Helper()
+	f, _ := os.Create(target)
+	w := zip.NewWriter(f)
+	for table, rows := range tables {
+		part, _ := w.Create("userdata/Entity" + table + "Table.json")
+		part.Write([]byte(rows))
+	}
+	w.Close()
+	f.Close()
+}
+
+// A dump of an official account imports like a backup: its player becomes
+// this device's, with what it owned, and the sign-in files stay.
+func TestImportSavesFromOfficialDump(t *testing.T) {
+	Stop()
+	root := t.TempDir()
+	saves := filepath.Join(root, "saves")
+	newSaves(t, saves, "this-device", 7)
+	dump := filepath.Join(root, "userdata.zip")
+	zipDump(t, dump, map[string]string{
+		"IUser":        `[{"UserId": 1740000000000000001, "PlayerId": 326000000001, "OsType": 2, "PlatformType": 2, "RegisterDatetime": 1627525248000, "GameStartDatetime": 1627525339000}]`,
+		"IUserProfile": `[{"UserId": 1740000000000000001, "Name": "Mama"}]`,
+		"IUserCostume": `[{"UserId": 1740000000000000001, "UserCostumeUuid": "costume-a", "CostumeId": 10100, "Level": 100}]`,
+		"IUserQuest":   `[{"UserId": 1740000000000000001, "QuestId": 11, "QuestStateType": 2, "ClearCount": 3}]`,
+	})
+	if e := ImportSaves(saves, dump); e != "" {
+		t.Fatal(e)
+	}
+	if got := player(t, saves); got != "this-device/1" {
+		t.Fatalf("player %q", got)
+	}
+	if got := player(t, saves+".before-import"); got != "this-device/7" {
+		t.Fatalf("previous save %q", got)
+	}
+	if key, _ := os.ReadFile(filepath.Join(saves, "auth.key")); string(key) != testKey {
+		t.Fatal("sign-in key was not kept")
+	}
+	db, e := database.Open(filepath.Join(saves, "game.db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	var name string
+	var level, paid int
+	if e = db.QueryRow(`SELECT p.name, c.level, q.is_reward_granted FROM user_profile p
+		JOIN user_costumes c ON c.user_id = p.user_id JOIN user_quests q ON q.user_id = p.user_id`).Scan(&name, &level, &paid); e != nil {
+		t.Fatal(e)
+	}
+	if name != "Mama" || level != 100 || paid != 1 {
+		t.Fatalf("imported %q, costume level %d, first clear paid %d", name, level, paid)
+	}
+}
+
+// A dump that cannot be read leaves the save as it was and says why.
+func TestImportSavesRejectsBadDump(t *testing.T) {
+	Stop()
+	root := t.TempDir()
+	saves := filepath.Join(root, "saves")
+	newSaves(t, saves, "this-device", 7)
+	for name, tables := range map[string]map[string]string{
+		"no player":  {"IUserProfile": `[{"Name": "Mama"}]`},
+		"not tables": {"IUser": `[{"UserId": 1}]`, "IUserQuest": `{"QuestId": 11}`},
+	} {
+		dump := filepath.Join(root, "userdata.zip")
+		zipDump(t, dump, tables)
+		if e := ImportSaves(saves, dump); !strings.Contains(e, "This dump cannot be read") {
+			t.Fatalf("%s: %q", name, e)
+		}
+		if got := player(t, saves); got != "this-device/7" {
+			t.Fatalf("%s: player %q", name, got)
+		}
+		if _, e := os.Stat(saves + ".importing"); !os.IsNotExist(e) {
+			t.Fatalf("%s: staging folder left behind", name)
+		}
+	}
+}

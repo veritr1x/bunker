@@ -273,6 +273,12 @@ func (p *Panels) PagesDone(u *store.UserState) map[int32]int64 {
 			}
 		}
 	}
+	// Pages a save from an official dump had completed (store.ExtState.PanelPagesImported).
+	for id, at := range u.Ext.PanelPagesImported {
+		if at != 0 && (out[id] == 0 || at < out[id]) {
+			out[id] = at
+		}
+	}
 	return out
 }
 

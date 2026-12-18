@@ -217,3 +217,17 @@ func TestMissionWaitsForThePanelPage(t *testing.T) {
 		t.Fatal("not active once page 1 is complete")
 	}
 }
+
+// A save made from an official dump names the story pages it had completed
+// (store.ExtState.PanelPagesImported): they count as done beside the sheets',
+// and the earlier time of the two stands.
+func TestPagesDoneCountsImportedPages(t *testing.T) {
+	p := NewPanels(nil, []PanelRun{{Id: 7, Mission: 7, Target: 3}}, map[[2]int32]int32{{3, 1}: 5, {3, 2}: 6})
+	u := store.UserState{}
+	u.Ext.PanelMissions = map[int32]store.PanelMissionState{7: {PageDone: map[int32]int64{1: 900, 2: 400}}}
+	u.Ext.PanelPagesImported = map[int32]int64{5: 300, 6: 800, 11: 100, 12: 0}
+	done := p.PagesDone(&u)
+	if len(done) != 3 || done[5] != 300 || done[6] != 400 || done[11] != 100 {
+		t.Fatalf("pages done: %v", done)
+	}
+}
