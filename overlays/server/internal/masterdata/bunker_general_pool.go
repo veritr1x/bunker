@@ -26,9 +26,10 @@ import (
 //   - ★3 characters that no event exchange sold, except the NieR:Automata
 //     crossover's: the Dissenting series. The others (Guardian and the like)
 //     came from events.
-//   - Weapons that are no character's: the launch set (term 1) and the
-//     weapons the regular series' summons offered in their medal exchanges.
-//     Event exchange weapons stay out.
+//   - Weapons that are no character's: the launch set (term 1), the weapons
+//     the regular series' summons offered in their medal exchanges, and the
+//     weapons any summon's exchange sold without a character (the general
+//     weapons it also listed). Event exchange weapons stay out.
 //
 // Each item joins on its catalog date, so the pool grows with the calendar,
 // to the whole end-of-service pool when every date is open (AsOf).
@@ -45,6 +46,20 @@ var generalEmblems = map[int32]bool{
 
 // summonMedalItemType is the consumable type of summon medals and shards.
 const summonMedalItemType = 120
+
+// regularWeaponsFromGlobal are weapons only Global's data shows to be regular:
+// the shard exchanges of its character debut summons (Shards 98001 to 98005,
+// September 2021) sold them beside Abstract Captain, Fractured Prisoner and
+// the others. Japan's debut summons had no exchange, so its data has nothing
+// to tell them by.
+var regularWeaponsFromGlobal = []int32{
+	210101, // Shiny Knuckles
+	220041, // Bloodroot Twinblade
+	230111, // Three-Wing Staff
+	310011, // Phoenix Dagger
+	310071, // Type-3 Lance
+	320091, // Machine Axe
+}
 
 // automataCharacters are 2B, 9S and A2: their costumes came from crossovers.
 var automataCharacters = map[int32]bool{1001: true, 1002: true, 1003: true}
@@ -169,9 +184,19 @@ func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 			weaponIds[id] = true
 		}
 	}
+	for _, id := range regularWeaponsFromGlobal {
+		if _, ok := drawable[id]; ok && !paired[id] {
+			weaponIds[id] = true
+		}
+	}
 	for currency, es := range pool.ShopFeaturedByMedal {
 		if !medals[currency] {
 			continue
+		}
+		for _, e := range es {
+			if _, ok := drawable[e.WeaponId]; ok && e.CostumeId == 0 && e.WeaponId != 0 && !paired[e.WeaponId] {
+				weaponIds[e.WeaponId] = true // sold on its own: a general weapon
+			}
 		}
 		regular, has := true, false
 		for _, e := range es {

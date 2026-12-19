@@ -72,6 +72,18 @@ func TestGeneralPoolHoldsTheRegularSeries(t *testing.T) {
 		}
 	}
 
+	weapons := map[int32]bool{}
+	for _, items := range pool.StandardWeaponsByRarity {
+		for _, w := range items {
+			weapons[w.PossessionId] = true
+		}
+	}
+	for _, id := range append([]int32{310001, 350041}, regularWeaponsFromGlobal...) { // Bloodied Broadknife, Cruel Arrogance
+		if !weapons[id] {
+			t.Errorf("weapon %d is not in the general pool", id)
+		}
+	}
+
 	for id, bp := range pool.BannerPools {
 		for _, items := range bp.WeaponsByRarity {
 			for _, w := range items {
