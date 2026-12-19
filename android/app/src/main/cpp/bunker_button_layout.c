@@ -9,16 +9,12 @@ float bunker_row_gap(float available, float button_width, int buttons, float gap
     return fits > min_gap ? fits : min_gap;
 }
 
-float bunker_row_gap_settle(float gap, float fits, float last_gap, float last_fits, int have_last, float full, float min_gap) {
-    float next = fits;
-    if (have_last && fabsf(gap - last_gap) > 1e-4f) {
-        // How the gap that fits changed with the gap: -1 when the room is fixed,
-        // 0 when the counters move with the row (the room grows as it widens).
-        float slope = ((fits - gap) - (last_fits - last_gap)) / (gap - last_gap);
-        next = slope > -0.05f ? full : gap - (fits - gap) / slope;
-    }
-    if (next > full) next = full;
-    return next > min_gap ? next : min_gap;
+float bunker_row_gap_keep(float own_gap, int own_buttons, float button_width, float min_gap) {
+    if (own_buttons < 1) return own_gap;
+    // (n + 1) buttons and n gaps as wide as the game's n buttons and n - 1 gaps.
+    float gap = ((float)(own_buttons - 1) * own_gap - button_width) / (float)own_buttons;
+    if (gap > own_gap) gap = own_gap;
+    return gap > min_gap ? gap : min_gap;
 }
 
 int bunker_tap_allowed(int neighbour_enabled, int row_has_tap_event) {

@@ -8,15 +8,12 @@
 // size).
 float bunker_row_gap(float available, float button_width, int buttons, float gap, float min_gap);
 
-// The next gap to try, from the gap now and the gap that would fit with the row
-// as it now stands (fits; the room left of the counters, less the buttons, per
-// gap), and the same from the try before (have_last). The game lays some
-// counters out from the row's left edge, so widening the row makes room and
-// narrowing it takes room away: a fit that only follows `fits` creeps a little
-// each time. The second try sees how the room follows the gap and goes
-// straight to where it settles: `full` when the room moves with the row (no gap
-// makes room). Never above `full` nor below `min_gap`.
-float bunker_row_gap_settle(float gap, float fits, float last_gap, float last_fits, int have_last, float full, float min_gap);
+// The row's gap with the Bunker button added: the row keeps the width the game
+// gave its own buttons (own_buttons shown, own_gap apart), so the counters laid
+// out beside it stay where the game puts them. Worked out from the row alone,
+// never from where the counters are: those follow the row a frame or more
+// later, and fitting against them made the row hunt back and forth.
+float bunker_row_gap_keep(float own_gap, int own_buttons, float button_width, float min_gap);
 
 // The Bunker button opens the launcher only while the game lets the row be
 // tapped: its neighbour is enabled and the row has its tap events.

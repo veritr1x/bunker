@@ -127,27 +127,24 @@ class Rules(unittest.TestCase):
     def test_one_button_keeps_its_gap(self):
         self.assertEqual(self.gap(50, 90, 1, 10, 2), 10)
 
-    def settle(self, gap, fits, last_gap, last_fits, have_last, full=10, min_gap=0):
-        return float(self.run_c(f'printf("%f", bunker_row_gap_settle({float(gap)}f, {float(fits)}f, {float(last_gap)}f, '
-                                f'{float(last_fits)}f, {have_last}, {float(full)}f, {float(min_gap)}f));')[0])
+    def keep(self, own_gap, own_buttons, button, min_gap=0):
+        return float(self.run_c(f'printf("%f", bunker_row_gap_keep({float(own_gap)}f, {own_buttons}, {float(button)}f, '
+                                f'{float(min_gap)}f));')[0])
 
-    def test_settle_first_try_follows_the_fit(self):
-        self.assertAlmostEqual(self.settle(3.4, 4.0, 0, 0, 0), 4.0, places=4)
-        self.assertEqual(self.settle(8, 12, 0, 0, 0), 10)  # never wider than the row's own gap
-        self.assertEqual(self.settle(3, -1, 0, 0, 0), 0)
+    def test_keep_holds_the_rows_width(self):
+        # 7 buttons 30 wide, 10 apart (270): 8 buttons in the same 270.
+        gap = self.keep(10, 7, 30)
+        self.assertAlmostEqual(8 * 30 + 7 * gap, 7 * 30 + 6 * 10, places=3)
 
-    def test_settle_fixed_room_goes_to_the_fit(self):
-        # Counters that stay put: the gap that fits does not follow the gap.
-        self.assertAlmostEqual(self.settle(4.0, 6.0, 3.4, 6.0, 1), 6.0, places=4)
+    def test_keep_never_widens_or_goes_below_the_minimum(self):
+        self.assertLessEqual(self.keep(10, 7, 0), 10)
+        self.assertEqual(self.keep(10, 3, 90, 0), 0)
+        self.assertEqual(self.keep(10, 3, 90, -4), -4)
+        self.assertEqual(self.keep(10, 0, 90), 10)
 
-    def test_settle_room_that_moves_with_the_row_goes_to_the_full_gap(self):
-        # The creep seen in the game: each widening made the same room again (3.4 -> 4.0 -> 4.6 ...).
-        self.assertEqual(self.settle(4.0, 4.6, 3.4, 4.0, 1), 10)
-        self.assertEqual(self.settle(4.0, 3.4, 4.6, 4.0, 1), 10)  # and when narrowing gains nothing
-
-    def test_settle_partly_moving_room(self):
-        # The room follows half the widening: fits(g) = 2 + g/2 settles at g = 4.
-        self.assertAlmostEqual(self.settle(3.0, 3.5, 2.0, 3.0, 1), 4.0, places=4)
+    def test_keep_depends_on_nothing_but_the_row(self):
+        # The same row gives the same gap every time it is asked: no back and forth.
+        self.assertEqual(self.keep(10, 8, 88), self.keep(10, 8, 88))
 
     def test_tap_gate(self):
         out = self.run_c('for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) printf("%d ", bunker_tap_allowed(a, b));')

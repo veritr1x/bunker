@@ -13,7 +13,7 @@ under its heading, down to the previous release.
 
 ### Top bar
 
-- Bunker's button in the top bar settles in its place as the page opens, instead of nudging the counters beside it for several seconds.
+- Bunker's button in the top bar is in place from the first frame and stays there: the row keeps the width the game gives its own buttons, so the stamina and gem counters no longer slide, and the row no longer jumps back and forth on pages such as Summons and Loadout.
 
 ## 2.4.0 (2026-12-19)
 

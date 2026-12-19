@@ -16,9 +16,9 @@
 //
 // The button locks with the row: it shows the same enabled state as Notices
 // and opens the launcher only while the row has its tap events
-// (bunker_tap_allowed). When the row is wider than its place on the screen
-// (a 4:3 iPad, or the Mission Pass button shown), the gap between all the
-// buttons narrows until it fits (bunker_row_gap_settle).
+// (bunker_tap_allowed). The row keeps the width the game gave its own buttons:
+// the gap between them narrows to make room for the Bunker button
+// (bunker_row_gap_keep), so the counters beside the row stay in place.
 //
 // API notes from the 3.7.1 game (2019.4, IL2CPP stripped): non-generic
 // Object.Instantiate(Object, Transform) and Sprite.Create are stripped, so the
@@ -76,12 +76,12 @@ static void (*report)(const char *message);
 static void (*open_bunker)(void);
 
 static void *k_object, *k_component, *k_gameobject, *k_transform, *k_rect, *k_behaviour, *k_header, *k_button,
-    *k_text, *k_image, *k_rawimage, *k_texture, *k_action, *k_byte, *k_layout, *k_counter, *k_vector3;
+    *k_text, *k_image, *k_rawimage, *k_texture, *k_action, *k_byte, *k_layout;
 static Method *m_start, *m_update, *m_on_tap_help, *m_name, *m_set_name, *m_component_go, *m_component_tr, *m_go_tr,
     *m_parent, *m_child_count, *m_child, *m_set_parent, *m_sibling, *m_instantiate, *m_set_active, *m_active_self,
     *m_components, *m_get_component, *m_add_component, *m_go_ctor, *m_set_enabled, *m_set_text, *m_tex_ctor,
     *m_load_image, *m_set_texture, *m_anchor_min, *m_anchor_max, *m_offset_min, *m_offset_max, *m_register_tap,
-    *m_is_enable, *m_set_is_enable, *m_rect, *m_get_spacing, *m_set_spacing, *m_root, *m_corners, *m_in_hierarchy;
+    *m_is_enable, *m_set_is_enable, *m_rect, *m_get_spacing, *m_set_spacing;
 static size_t f_notice, f_has_tap, f_method_ptr, f_target, f_method;
 // The game's own buttons in the row. Each screen shows some of them
 // (HeaderButtons.SetupHeaderButton sets each one's GameObject active); the
@@ -249,9 +249,9 @@ static void start_hook(void *self, Method *method) {
 
 // Per row: the copy's button, and the row's own gap (to narrow from).
 typedef struct {
-    void *self, *notice, *button, *copy, *row, *layout, *scope, *own[ROW_BUTTONS];
-    float gap, last_gap, last_fits;  // the row's own gap; the last fit's gap and the gap that fitted then
-    int enabled, shown, frames, have_last;
+    void *self, *notice, *button, *copy, *row, *layout, *own[ROW_BUTTONS];
+    float gap;  // the game's own gap, before the Bunker button narrowed it
+    int enabled, shown, frames;
 } Row;
 // The game has two headers, in-game and out-game, and Unity updates both every
 // frame. Each keeps its own Row: with one shared Row, every frame looked the
@@ -274,51 +274,36 @@ static Row *row_for(void *self) {
     return &rows[last = !last];  // a header that went away: reuse the other slot
 }
 
-// A RectTransform's corners on screen: left, bottom, right, top. 0 on success.
-static int corners(void *transform, float out[4]) {
-    void *array = transform ? il2cpp.array_new(k_vector3, 4) : NULL;
-    if (!array) return -1;
-    call(m_corners, transform, (void *[]){array});  // returns nothing; fills the array
-    if (failed) return -1;
-    float *v = (float *)((uint8_t *)array + 32);  // 4 x (x, y, z): bottom-left, top-left, top-right, bottom-right
-    out[0] = v[0]; out[1] = v[1]; out[2] = v[6]; out[3] = v[4];
-    return 0;
-}
-
 static float rect_width(void *transform) {
     void *rect = transform ? call(m_rect, transform, NULL) : NULL;
     return rect ? ((float *)((uint8_t *)rect + 16))[2] : 0;  // Rect: x, y, width, height
 }
 
-// The row as it stands: its gap, and the gap that would let its shown buttons
-// fit left of the counters on its line. 0 on success.
-static int fit(Row *seen, float *gap_out, float *fits_out) {
-    float row[4], limit = -1e9f;
-    if (corners(seen->row, row)) return -1;
-    void *counters = seen->scope ? components(seen->scope, k_counter) : NULL;
-    for (size_t i = 0; i < array_length(counters); i++) {
-        float box[4];
-        void *counter = array_item(counters, i);
-        if (!unboxed_bool(call(m_in_hierarchy, call(m_component_go, counter, NULL), NULL))) continue;
-        if (corners(call(m_component_tr, counter, NULL), box)) continue;
-        if (box[3] > row[1] && box[1] < row[3] && box[2] < row[2] && box[2] > limit) limit = box[2];  // on the row's line, left of it
-    }
-    float width = rect_width(seen->row);
-    if (limit < -1e8f || width <= 0 || row[2] <= row[0]) return -1;
-    float scale = (row[2] - row[0]) / width;  // world units per row unit
-    float margin = 14 * scale;
+// The game's own gap for each row layout, kept from the first time it is seen:
+// a header set up again finds the gap this file already narrowed.
+static float own_gap(void *layout, float now) {
+    static struct { void *layout; float gap; } seen[4];
+    static size_t next;
+    for (size_t i = 0; i < 4; i++)
+        if (seen[i].layout == layout) return seen[i].gap;
+    seen[next].layout = layout;
+    seen[next].gap = now;
+    next = (next + 1) % 4;
+    return now;
+}
+
+// The row's gap with the Bunker button: from the game's own buttons shown and
+// their width alone. -1 when the row cannot be read.
+static float row_gap(Row *seen) {
     void *count = call(m_child_count, seen->row, NULL);
-    int shown = 0, n = count ? FIELD(count, 16, int) : 0;
-    for (int i = 0; i < n; i++)
-        shown += unboxed_bool(call(m_active_self, call(m_component_go, call(m_child, seen->row, (void *[]){&i}), NULL), NULL));
-    void *now = call(m_get_spacing, seen->layout, NULL);
-    float gap = now ? FIELD(now, 16, float) : seen->gap;
-    if (shown < 2 || failed) return -1;
-    float available = width + (row[0] - limit - margin) / scale;
-    float button = (width - gap * (float)(shown - 1)) / (float)shown;
-    *gap_out = gap;
-    *fits_out = (available - button * (float)shown) / (float)(shown - 1);
-    return 0;
+    int own = 0, n = count ? FIELD(count, 16, int) : 0;
+    for (int i = 0; i < n; i++) {
+        void *go = call(m_component_go, call(m_child, seen->row, (void *[]){&i}), NULL);
+        if (go != seen->copy) own += unboxed_bool(call(m_active_self, go, NULL));
+    }
+    float button = rect_width(call(m_component_tr, seen->notice, NULL));
+    if (failed || own < 1 || button <= 0) return -1;
+    return bunker_row_gap_keep(seen->gap, own, button, 0);
 }
 
 static void update_hook(void *self, Method *method) {
@@ -344,16 +329,9 @@ static void update_hook(void *self, Method *method) {
         seen->shown = -1;
         seen->layout = call(m_get_component, call(m_component_go, row, NULL), (void *[]){type_of(k_layout)});
         void *gap = seen->layout ? call(m_get_spacing, seen->layout, NULL) : NULL;
-        seen->gap = gap ? FIELD(gap, 16, float) : 0;
+        seen->gap = own_gap(seen->layout, gap ? FIELD(gap, 16, float) : 0);
         seen->enabled = -1;
         seen->frames = 0;
-        seen->have_last = 0;
-        // Where the counters are looked for: the top-level object holding the
-        // row (the heads-up display, with both headers' counters), not the
-        // whole interface under the root (1.3 ms a search against 0.2).
-        void *scope = row, *root = call(m_root, row, NULL);
-        for (void *up; scope && (up = call(m_parent, scope, NULL)) && up != root;) scope = up;
-        seen->scope = scope ? call(m_component_go, scope, NULL) : NULL;
     }
     int visible = 0;
     for (size_t i = 0; i < ROW_BUTTONS && !visible; i++)
@@ -370,24 +348,17 @@ static void update_hook(void *self, Method *method) {
         call(m_set_is_enable, seen->button, (void *[]){&value});
         seen->enabled = enabled;
     }
-    // Fit the row twice a second: it grows to the left, and must stay clear of
-    // the counters on the same line (gems, medals, stamina: HeaderParameterBase).
-    // Some counters are laid out from the row's edge, a frame after it moves, so
-    // a new gap changes the room: after a change the row is fitted again two
-    // frames on, and bunker_row_gap_settle, seeing how the room followed, goes to
-    // where the row settles rather than creeping there each half second.
-    if (!seen->layout || seen->frames++ % 30) return;
-    float gap, fits;
-    if (fit(seen, &gap, &fits)) return;
-    float want = bunker_row_gap_settle(gap, fits, seen->last_gap, seen->last_fits, seen->have_last, seen->gap, 0);
-    if (fabsf(want - gap) <= 0.015625f) return;
+    // The row's gap, from the row alone: set on the first frame the header is
+    // seen and again when the game shows or hides one of its buttons (checked
+    // a few times a second), so the row is in place before the page shows.
+    if (!seen->layout || seen->frames++ % 10) return;
+    float want = row_gap(seen);
+    void *now = want >= 0 ? call(m_get_spacing, seen->layout, NULL) : NULL;
+    if (!now || fabsf(want - FIELD(now, 16, float)) <= 0.015625f) return;
     call(m_set_spacing, seen->layout, (void *[]){&want});
-    seen->last_gap = gap;
-    seen->last_fits = fits;
-    seen->have_last = 1;
-    seen->frames = 28;  // fit again two frames on, once the counters have followed
-    char message[112];
-    snprintf(message, sizeof message, "Bunker button: row gap %.1f -> %.1f (fits %.1f)", gap, want, fits);
+    char message[128];
+    snprintf(message, sizeof message, "Bunker button: row gap %.1f -> %.1f (own gap %.1f, button %.1f)", FIELD(now, 16, float), want,
+             seen->gap, rect_width(call(m_component_tr, seen->notice, NULL)));
     say(message);
 }
 
@@ -404,7 +375,6 @@ static int look_up(void) {
     CLASS(k_texture, "UnityEngine", "Texture2D") CLASS(k_rawimage, "UnityEngine.UI", "RawImage")
     CLASS(k_layout, "UnityEngine.UI", "HorizontalOrVerticalLayoutGroup")
     CLASS(k_action, "System", "Action") CLASS(k_byte, "System", "Byte")
-    CLASS(k_counter, "Dark.View.HeadUpDisplay.Header", "HeaderParameterBase") CLASS(k_vector3, "UnityEngine", "Vector3")
     void *conversion, *delegate;
     CLASS(conversion, "UnityEngine", "ImageConversion") CLASS(delegate, "System", "Delegate")
     METHOD(m_start, k_header, "Start", 0, NULL) METHOD(m_update, k_header, "Update", 0, NULL)
@@ -421,8 +391,7 @@ static int look_up(void) {
     METHOD(m_parent, k_transform, "get_parent", 0, NULL) METHOD(m_child_count, k_transform, "get_childCount", 0, NULL)
     METHOD(m_child, k_transform, "GetChild", 1, NULL) METHOD(m_sibling, k_transform, "SetSiblingIndex", 1, NULL)
     METHOD(m_set_parent, k_transform, "SetParent", 2, "UnityEngine.Transform")
-    METHOD(m_rect, k_rect, "get_rect", 0, NULL) METHOD(m_corners, k_rect, "GetWorldCorners", 1, NULL)
-    METHOD(m_root, k_transform, "get_root", 0, NULL) METHOD(m_in_hierarchy, k_gameobject, "get_activeInHierarchy", 0, NULL)
+    METHOD(m_rect, k_rect, "get_rect", 0, NULL)
     METHOD(m_anchor_min, k_rect, "set_anchorMin", 1, NULL) METHOD(m_anchor_max, k_rect, "set_anchorMax", 1, NULL)
     METHOD(m_offset_min, k_rect, "set_offsetMin", 1, NULL) METHOD(m_offset_max, k_rect, "set_offsetMax", 1, NULL)
     METHOD(m_set_enabled, k_behaviour, "set_enabled", 1, NULL)
