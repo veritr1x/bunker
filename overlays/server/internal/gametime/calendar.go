@@ -28,9 +28,18 @@ type Calendar struct {
 	// OriginalDates shows the game its original dates (2021-2024): what it
 	// sees is moved back by the calendar's offset (ViewOffset).
 	OriginalDates bool `json:"originalDates,omitempty"`
+	// The loop's timeline when it is not Global's: its launch week and loop
+	// length (Japan's, JapanLaunch and JapanLoopWeeks). Pod Programs writes
+	// them; a calendar without them replays Global's.
+	LaunchMillis  int64 `json:"launch,omitempty"`
+	LoopWeekCount int64 `json:"weeks,omitempty"`
+	// The next loop's timeline when it differs (a Japanese calendar started
+	// before Japan's timeline was added moves to Japan's at its next loop): StartNextLoop applies it.
+	NextLaunch int64 `json:"nextLaunch,omitempty"`
+	NextWeeks  int64 `json:"nextWeeks,omitempty"`
 }
 
-// LoopWeeks is the length of one loop: global launch to the end of service.
+// LoopWeeks is the length of one Global loop: global launch to the end of service.
 const LoopWeeks = 144
 
 // FirstSummons is how long after the start of the launch week the first
@@ -40,6 +49,51 @@ const FirstSummons int64 = 20 * 60 * 60 * 1000
 
 // Launch is the global launch week: Wednesday 28 July 2021, 02:00 UTC.
 const Launch int64 = 1627437600000
+
+// JapanLaunch is the Japanese launch week on the same grid, 23 weeks before
+// Global's (Wednesday 17 February 2021, 02:00 UTC): Japan launched on 18
+// February at 03:00 UTC (JapanFirstSummons later), and its loop ends with
+// Global's (android_calendar.JAPAN).
+const (
+	JapanLaunch       int64 = Launch - 23*weekMillis
+	JapanLoopWeeks    int64 = LoopWeeks + 23
+	JapanFirstSummons int64 = 25 * 60 * 60 * 1000
+)
+
+// LaunchTime is the start of the loop's timeline: what its game data's dates
+// are moved from (Launch, or JapanLaunch).
+func (c *Calendar) LaunchTime() int64 {
+	if c.LaunchMillis != 0 {
+		return c.LaunchMillis
+	}
+	return Launch
+}
+
+// Weeks is the loop's length in weeks.
+func (c *Calendar) Weeks() int64 {
+	if c.LoopWeekCount > 0 {
+		return c.LoopWeekCount
+	}
+	return LoopWeeks
+}
+
+// Japanese says whether the loop replays Japan's timeline.
+func (c *Calendar) Japanese() bool {
+	return c != nil && c.LaunchTime() == JapanLaunch
+}
+
+// FirstSummonsAfter is how long after the loop's start its first summons open.
+func (c *Calendar) FirstSummonsAfter() int64 {
+	if c.Japanese() {
+		return JapanFirstSummons
+	}
+	return FirstSummons
+}
+
+// JapaneseCalendar says whether the calendar in use replays Japan's timeline.
+func JapaneseCalendar() bool {
+	return current.Load().Japanese()
+}
 
 var current atomic.Pointer[Calendar]
 
@@ -93,7 +147,7 @@ func (c *Calendar) Shift(real int64) int64 {
 
 // End is when the loop's game data runs out.
 func (c *Calendar) End() int64 {
-	return c.LoopStart + LoopWeeks*weekMillis
+	return c.LoopStart + c.Weeks()*weekMillis
 }
 
 // CalendarOffset is how far the calendar moved rotating dates in the game
@@ -101,7 +155,7 @@ func (c *Calendar) End() int64 {
 // terms, compare with a moved date minus this.
 func CalendarOffset() int64 {
 	if c := current.Load(); c != nil {
-		return c.LoopStart - Launch
+		return c.LoopStart - c.LaunchTime()
 	}
 	return 0
 }
@@ -138,8 +192,14 @@ func StartNextLoop(path, master string, c *Calendar, real int64) (*Calendar, err
 	}
 	next := *c
 	next.Loop++
-	next.LoopStart += LoopWeeks * weekMillis
-	next.Next, next.NextLoop = "", 0
+	next.LoopStart = c.End()
+	if c.NextLaunch != 0 {
+		next.LaunchMillis, next.LoopWeekCount = c.NextLaunch, c.NextWeeks
+		if next.LaunchMillis == Launch {
+			next.LaunchMillis, next.LoopWeekCount = 0, 0
+		}
+	}
+	next.Next, next.NextLoop, next.NextLaunch, next.NextWeeks = "", 0, 0, 0
 	if err := os.Rename(data, master); err != nil {
 		return c, err
 	}
@@ -156,7 +216,7 @@ func OpenAtFirstSummons(path string, c *Calendar, real int64) (*Calendar, error)
 	if c == nil {
 		return nil, nil
 	}
-	behind := c.LoopStart + FirstSummons - (real + c.Shift(real))
+	behind := c.LoopStart + c.FirstSummonsAfter() - (real + c.Shift(real))
 	if behind <= 0 {
 		return c, nil
 	}
@@ -191,7 +251,7 @@ const (
 // back: the calendar's offset when it is on with OriginalDates, else 0.
 func ViewOffset() int64 {
 	if c := current.Load(); c != nil && c.OriginalDates {
-		return c.LoopStart - Launch
+		return c.LoopStart - c.LaunchTime()
 	}
 	return 0
 }

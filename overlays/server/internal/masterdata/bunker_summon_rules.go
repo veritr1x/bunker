@@ -463,6 +463,7 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 		log.Printf("summon rules off: %v", err)
 		return entries
 	}
+	entries = addJapaneseLaunchSummons(entries) // bunker_japanese_launch.go
 	dataIds := make(map[int32]bool, len(entries))
 	for _, e := range entries {
 		dataIds[e.GachaId] = true
@@ -488,6 +489,13 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	}
 	calendarOn := gametime.CurrentCalendar() != nil
 	prepareJapanese(&file, entries, calendarOn)
+	if calendarOn && japaneseTimeline() {
+		// The notice windows and the recovered summons' own windows are
+		// Global's dates. Japan's loop keeps the windows its own home banners
+		// give (calendar_history_jp.json), and leaves out the summons only
+		// Global's notices date.
+		file = withoutGlobalWindows(file)
+	}
 	entries = applyNoticeWindows(entries, file.Rules, gametime.CalendarOffset(), calendarOn)
 	entries = addNewSummonsFor(entries, file, gametime.CalendarOffset(), calendarOn)
 	entries = withoutFalseSales(AddEventSummons(entries))
@@ -508,6 +516,45 @@ func withoutFalseSales(entries []store.GachaCatalogEntry) []store.GachaCatalogEn
 		}
 	}
 	return entries
+}
+
+// japaneseTimeline says whether the Original calendar replays Japan's
+// timeline on Japanese master data (android_calendar.JAPAN). A Japanese
+// calendar started before Japan's timeline was added replays Global's until its loop ends.
+func japaneseTimeline() bool {
+	return gametime.JapaneseCalendar() && isJapaneseMaster()
+}
+
+// afterService is when the service had closed (1 June 2024): a window
+// ending later is open for good (android_calendar.FOREVER).
+const afterService int64 = 1717200000000
+
+// withoutGlobalWindows is file without Global's dates: no rule keeps a notice
+// window, and no recovered summon runs on a window of its own. Twins, which
+// run with their regular summon, stay, and so do the ticket summons open for
+// good (confirm_ssr and the other 970000s), from Japan's launch: the game
+// hangs on a summon page with none open, and Japan's first summons are not in
+// the catalog (gacha ids below 43, whose home-banner rows the final Japanese
+// master reused).
+func withoutGlobalWindows(file summonRulesFile) summonRulesFile {
+	rules := make(map[int32]summonRule, len(file.Rules))
+	for id, r := range file.Rules {
+		r.Start, r.End = 0, 0
+		rules[id] = r
+	}
+	file.Rules = rules
+	added := make([]newSummon, 0, len(file.New))
+	for _, n := range file.New {
+		switch {
+		case n.Pair != 0 || n.Start == 0:
+			added = append(added, n)
+		case n.End >= afterService:
+			n.Start = gametime.JapanLaunch
+			added = append(added, n)
+		}
+	}
+	file.New = added
+	return file
 }
 
 // applyNoticeWindows runs the summons whose rule has a notice window for that

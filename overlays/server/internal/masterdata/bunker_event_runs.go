@@ -21,6 +21,12 @@ import (
 //go:embed event_runs.json
 var eventRunsJSON []byte
 
+// Japan's own runs (event_runs.py --region jp), which the calendar replays on
+// Japan's timeline (android_calendar.JAPAN).
+//
+//go:embed event_runs_jp.json
+var eventRunsJapanJSON []byte
+
 const RunIds = 100
 
 type EventRunBonusRule struct {
@@ -129,12 +135,26 @@ func ParseEventRuns(data []byte) (*EventRunTable, error) {
 }
 
 var (
-	eventRunsOnce  sync.Once
-	eventRunsTable *EventRunTable
+	eventRunsOnce       sync.Once
+	eventRunsTable      *EventRunTable
+	eventRunsJapanOnce  sync.Once
+	eventRunsJapanTable *EventRunTable
 )
 
-// EventRuns is the shipped run data (event_runs.json).
+// EventRuns is the shipped run data of the loop in use: Japan's
+// (event_runs_jp.json) on Japan's timeline, else Global's (event_runs.json).
 func EventRuns() *EventRunTable {
+	if japaneseTimeline() {
+		eventRunsJapanOnce.Do(func() {
+			t, err := ParseEventRuns(eventRunsJapanJSON)
+			if err != nil {
+				log.Printf("event_runs_jp.json: %v", err)
+				return
+			}
+			eventRunsJapanTable = t
+		})
+		return eventRunsJapanTable
+	}
 	eventRunsOnce.Do(func() {
 		t, err := ParseEventRuns(eventRunsJSON)
 		if err != nil {

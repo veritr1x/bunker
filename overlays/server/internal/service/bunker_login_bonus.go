@@ -92,14 +92,17 @@ func stampEventLoginBonuses(catalog *masterdata.LoginBonusCatalog, u *store.User
 func calendarSkippedDays(c *gametime.Calendar, last store.LoginClockState, real, now int64) []int64 {
 	const day = int64(24 * time.Hour / time.Millisecond)
 	if last.Game == 0 || last.Real == 0 || real < last.Real ||
-		(last.LoopStart != c.LoopStart && last.LoopStart+gametime.LoopWeeks*7*day != c.LoopStart) {
+		// The last loop was Global's or this one's length (a Japanese
+		// calendar's first Japanese loop follows a Global one).
+		(last.LoopStart != c.LoopStart && last.LoopStart+gametime.LoopWeeks*7*day != c.LoopStart &&
+			last.LoopStart+c.Weeks()*7*day != c.LoopStart) {
 		return nil
 	}
 	lastDay, today := gametime.BaseStartOfDay(last.Game), gametime.BaseStartOfDay(now)
 	realDays := (gametime.BaseStartOfDay(real) - gametime.BaseStartOfDay(last.Real)) / day
 	gameDays := (today - lastDay) / day
 	skipped := gameDays - realDays
-	if skipped <= 0 || gameDays > gametime.LoopWeeks*7 {
+	if skipped <= 0 || gameDays > c.Weeks()*7 {
 		return nil
 	}
 	// The days the clock stood on at each daily reset between the last

@@ -372,7 +372,8 @@ func (c *catalog) schedule(data, assets, tools string, now int64, texts *bunkert
 	if cal != nil {
 		now += cal.Shift(now)
 		week := 1 + int((now-cal.LoopStart)/(7*86400000))
-		out = content{Mode: "calendar", Loop: cal.Loop, Week: max(1, min(week, gametime.LoopWeeks)), Weeks: gametime.LoopWeeks}
+		weeks := int(cal.Weeks())
+		out = content{Mode: "calendar", Loop: cal.Loop, Week: max(1, min(week, weeks)), Weeks: weeks}
 	} else if f, err := os.Open(filepath.Join(tools, "patcher", "active.json")); err == nil {
 		defer f.Close()
 		if json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&active) == nil && active.matches(assets) {
