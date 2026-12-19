@@ -4,6 +4,27 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.4.0 (2026-12-19)
+
+### Summons
+
+- Summons draw the regular series' general pool, built from the game data: the Abstract, Abyssal, Bloody, Bloodless, Divine, Fractured, Lacrima and Shadowbound characters, the Dissenting 3★s and weapons that belong to no character. 2B, A2, 9S, the Mechanical costumes and event characters are no longer in it. Characters join on their catalog dates, so the pool grows with the calendar, and **Everything open** draws the whole end-of-service pool: 78 4★ and 11 3★ characters and 228 weapons, on Global and Japan alike.
+- A character's weapon comes with the character and is never drawn alone. Event costumes, such as Celebratory Werebeast, are no longer featured, and the anniversary free summon (199) features nothing, as its notice says.
+- A repeat character pays by prize rank, as in the game: 20, 16, 14, 12 or 10 texts.
+- A lone featured character is drawn at 0.5% (a quarter of the costume tier). Rates you saved yourself keep their featured share.
+- Six paid multi-step summons have the bonuses and guarantees their notices list, and ten summons open and close on their notices' dates.
+- Summon 199's 22 free ten-draws count over its whole run, and Global's Variation sets 322-331 cost five tickets a draw.
+
+### Japan
+
+- A Japanese master's Original calendar replays Japan's own history from its launch on 17 February 2021, with Japan's event runs, tower floors and summon windows. A calendar started before this moves to Japan's timeline at its next loop.
+- Japan's summons from launch to spring 2021 are back: Release Commemoration, the NieR:Automata crossover, the Abstract Captive, Prisoner and Soldier, Abstract Girl with its paid-only twin (12), the 10 Million Downloads free summon and the Golden Week free summon. They have no ceiling, as at the time.
+
+### Notices
+
+- Notice pack 9 adds an article for each of the 26 Japan-only summons Global can opt into, with its banner, draws, featured characters and guarantees. It shows in News and from the summon's info button while that summon is open.
+- The notices of Paid Only: Abstract Ruler and Paid Only: Yuletide Snowfall no longer offer the details of summons 416 and 428, which have notices of their own.
+
 ## 2.3.0 (2026-12-19)
 
 ### Saves
