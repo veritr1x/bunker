@@ -105,7 +105,8 @@ func TestEmbeddedSummonRulesAreValid(t *testing.T) {
 	}
 	for id, r := range rules {
 		lineup := r.Featured != nil || r.W4Ability != 0 || len(r.W4) > 0
-		if (len(r.Steps) == 0 && !lineup) || len(r.Steps) > 9 {
+		window := r.Start > 0 && r.End > r.Start // only its notice's window (a summon the game data prices)
+		if (len(r.Steps) == 0 && !lineup && !window) || len(r.Steps) > 9 {
 			t.Fatalf("summon %d: %d steps, featured %v", id, len(r.Steps), r.Featured)
 		}
 		stepped := len(r.Steps) > 0 && r.Steps[0].Step > 0
