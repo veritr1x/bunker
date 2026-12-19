@@ -16586,6 +16586,18 @@
     }
    ]
   },
+  "9100016": {
+   "src": "web: official notice 2021-04-28 (nierreincarnation.jp news 20210428_news_01, Wayback 20211126: free ten-draw once, one 3-star or better weapon guaranteed, 04-28 11:00 to 05-09 10:59)",
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "r3w",
+     "limit": 1,
+     "price": 0
+    }
+   ]
+  },
   "9505061": {
    "featured": {
     "c": [

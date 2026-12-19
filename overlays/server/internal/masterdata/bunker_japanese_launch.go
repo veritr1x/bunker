@@ -46,7 +46,7 @@ func addJapaneseLaunchSummons(entries []store.GachaCatalogEntry) []store.GachaCa
 }
 
 // japaneseLaunchPeriod lists Japan's summons from launch to 31 March 2021,
-// and Lars' of April.
+// and Lars' and Golden Week's of April.
 // No master data file has a row for them: until late April 2021 Japan's
 // master data had no m_mom_banner or summon tables at all, so their gacha ids
 // are unknown. Each has its art in the client (ui/gacha/ja/limited_01 to
@@ -82,6 +82,12 @@ var japaneseLaunchPeriod = []struct {
 	// as the Japanese campaign does (the term also lists an Argo costume).
 	// It ended before any master had banner rows (the first, 26 April).
 	{9100010, "limited_10", 1618020000000, 1619143199000, 500, false},
+	// NieR Day: Golden Week Special! Free 10 Summons (28の日 GW特別版 無料ガチャ):
+	// one free ten-draw, a ★3 or better weapon guaranteed, 28 April to 9 May
+	// (the official notice of 28 April 2021). The client lost its art; the
+	// limited_16 bundles are rebuilt from Dengeki Online's notice card and a
+	// player's video and ship in a separate asset overlay.
+	{9100016, "limited_16", 1619575200000, 1620525599000, 350, true},
 }
 
 // japaneseLaunchPeriodSummons adds japaneseLaunchPeriod on Japan's timeline,

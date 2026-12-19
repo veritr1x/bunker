@@ -68,11 +68,18 @@ func TestJapaneseLaunchPeriodSummons(t *testing.T) {
 	}
 }
 
-// The free ten-draw summon takes only its rule's draw: no ticket draw.
+// The free ten-draw summons take only their rules' draw: no ticket draw.
 func TestJapaneseFreeLaunchSummonHasNoDefaultDraws(t *testing.T) {
+	free := map[int32]bool{}
+	for _, s := range japaneseLaunchPeriod {
+		free[s.id] = s.free
+	}
+	if !free[9100014] || !free[9100016] {
+		t.Fatalf("free summons: %v", free)
+	}
 	for _, e := range japaneseLaunchPeriodSummons(nil, 0) {
-		if e.GachaId == 9100014 && len(e.PricePhases) != 0 {
-			t.Fatalf("summon 9100014 has default draws: %+v", e.PricePhases)
+		if free[e.GachaId] != (len(e.PricePhases) == 0) {
+			t.Fatalf("summon %d: %+v", e.GachaId, e.PricePhases)
 		}
 	}
 }
