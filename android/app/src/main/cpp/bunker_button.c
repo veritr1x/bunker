@@ -18,7 +18,7 @@
 // and opens the launcher only while the row has its tap events
 // (bunker_tap_allowed). When the row is wider than its place on the screen
 // (a 4:3 iPad, or the Mission Pass button shown), the gap between all the
-// buttons narrows until it fits (bunker_row_gap).
+// buttons narrows until it fits (bunker_row_gap_settle).
 //
 // API notes from the 3.7.1 game (2019.4, IL2CPP stripped): non-generic
 // Object.Instantiate(Object, Transform) and Sprite.Create are stripped, so the
@@ -248,7 +248,11 @@ static void start_hook(void *self, Method *method) {
 }
 
 // Per row: the copy's button, and the row's own gap (to narrow from).
-typedef struct { void *self, *notice, *button, *copy, *row, *layout, *scope, *own[ROW_BUTTONS]; float gap; int enabled, shown, frames; } Row;
+typedef struct {
+    void *self, *notice, *button, *copy, *row, *layout, *scope, *own[ROW_BUTTONS];
+    float gap, last_gap, last_fits;  // the row's own gap; the last fit's gap and the gap that fitted then
+    int enabled, shown, frames, have_last;
+} Row;
 // The game has two headers, in-game and out-game, and Unity updates both every
 // frame. Each keeps its own Row: with one shared Row, every frame looked the
 // row up again and searched the whole interface for the counters, which held a
@@ -286,6 +290,37 @@ static float rect_width(void *transform) {
     return rect ? ((float *)((uint8_t *)rect + 16))[2] : 0;  // Rect: x, y, width, height
 }
 
+// The row as it stands: its gap, and the gap that would let its shown buttons
+// fit left of the counters on its line. 0 on success.
+static int fit(Row *seen, float *gap_out, float *fits_out) {
+    float row[4], limit = -1e9f;
+    if (corners(seen->row, row)) return -1;
+    void *counters = seen->scope ? components(seen->scope, k_counter) : NULL;
+    for (size_t i = 0; i < array_length(counters); i++) {
+        float box[4];
+        void *counter = array_item(counters, i);
+        if (!unboxed_bool(call(m_in_hierarchy, call(m_component_go, counter, NULL), NULL))) continue;
+        if (corners(call(m_component_tr, counter, NULL), box)) continue;
+        if (box[3] > row[1] && box[1] < row[3] && box[2] < row[2] && box[2] > limit) limit = box[2];  // on the row's line, left of it
+    }
+    float width = rect_width(seen->row);
+    if (limit < -1e8f || width <= 0 || row[2] <= row[0]) return -1;
+    float scale = (row[2] - row[0]) / width;  // world units per row unit
+    float margin = 14 * scale;
+    void *count = call(m_child_count, seen->row, NULL);
+    int shown = 0, n = count ? FIELD(count, 16, int) : 0;
+    for (int i = 0; i < n; i++)
+        shown += unboxed_bool(call(m_active_self, call(m_component_go, call(m_child, seen->row, (void *[]){&i}), NULL), NULL));
+    void *now = call(m_get_spacing, seen->layout, NULL);
+    float gap = now ? FIELD(now, 16, float) : seen->gap;
+    if (shown < 2 || failed) return -1;
+    float available = width + (row[0] - limit - margin) / scale;
+    float button = (width - gap * (float)(shown - 1)) / (float)shown;
+    *gap_out = gap;
+    *fits_out = (available - button * (float)shown) / (float)(shown - 1);
+    return 0;
+}
+
 static void update_hook(void *self, Method *method) {
     update_original(self, method);
     bunker_startup_header(self);
@@ -312,6 +347,7 @@ static void update_hook(void *self, Method *method) {
         seen->gap = gap ? FIELD(gap, 16, float) : 0;
         seen->enabled = -1;
         seen->frames = 0;
+        seen->have_last = 0;
         // Where the counters are looked for: the top-level object holding the
         // row (the heads-up display, with both headers' counters), not the
         // whole interface under the root (1.3 ms a search against 0.2).
@@ -336,37 +372,23 @@ static void update_hook(void *self, Method *method) {
     }
     // Fit the row twice a second: it grows to the left, and must stay clear of
     // the counters on the same line (gems, medals, stamina: HeaderParameterBase).
+    // Some counters are laid out from the row's edge, a frame after it moves, so
+    // a new gap changes the room: after a change the row is fitted again two
+    // frames on, and bunker_row_gap_settle, seeing how the room followed, goes to
+    // where the row settles rather than creeping there each half second.
     if (!seen->layout || seen->frames++ % 30) return;
-    float row[4], limit = -1e9f;
-    if (corners(seen->row, row)) return;
-    void *counters = seen->scope ? components(seen->scope, k_counter) : NULL;
-    for (size_t i = 0; i < array_length(counters); i++) {
-        float box[4];
-        void *counter = array_item(counters, i);
-        if (!unboxed_bool(call(m_in_hierarchy, call(m_component_go, counter, NULL), NULL))) continue;
-        if (corners(call(m_component_tr, counter, NULL), box)) continue;
-        if (box[3] > row[1] && box[1] < row[3] && box[2] < row[2] && box[2] > limit) limit = box[2];  // on the row's line, left of it
-    }
-    float width = rect_width(seen->row);
-    if (limit < -1e8f || width <= 0 || row[2] <= row[0]) return;
-    float scale = (row[2] - row[0]) / width;  // world units per row unit
-    float margin = 14 * scale;
-    void *count = call(m_child_count, seen->row, NULL);
-    int shown = 0, n = count ? FIELD(count, 16, int) : 0;
-    for (int i = 0; i < n; i++)
-        shown += unboxed_bool(call(m_active_self, call(m_component_go, call(m_child, seen->row, (void *[]){&i}), NULL), NULL));
-    void *now = call(m_get_spacing, seen->layout, NULL);
-    float gap = now ? FIELD(now, 16, float) : seen->gap;
-    if (shown < 2) return;
-    float available = width + (row[0] - limit - margin) / scale;
-    float button = (width - gap * (float)(shown - 1)) / (float)shown;
-    float want = bunker_row_gap(available, button, shown, seen->gap, 0);
-    if (fabsf(want - gap) > 0.015625f) {
-        call(m_set_spacing, seen->layout, (void *[]){&want});
-        char message[96];
-        snprintf(message, sizeof message, "Bunker button: row gap %.1f -> %.1f (room %.0f of %.0f)", gap, want, available, width);
-        say(message);
-    }
+    float gap, fits;
+    if (fit(seen, &gap, &fits)) return;
+    float want = bunker_row_gap_settle(gap, fits, seen->last_gap, seen->last_fits, seen->have_last, seen->gap, 0);
+    if (fabsf(want - gap) <= 0.015625f) return;
+    call(m_set_spacing, seen->layout, (void *[]){&want});
+    seen->last_gap = gap;
+    seen->last_fits = fits;
+    seen->have_last = 1;
+    seen->frames = 28;  // fit again two frames on, once the counters have followed
+    char message[112];
+    snprintf(message, sizeof message, "Bunker button: row gap %.1f -> %.1f (fits %.1f)", gap, want, fits);
+    say(message);
 }
 
 static int look_up(void) {
