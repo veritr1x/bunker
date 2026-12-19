@@ -88,7 +88,9 @@ the server builds that and the other missing pages from another language's bundl
 rebuilt for home banners whose announcement was not recovered: `scripts/build_event_notices.py`
 builds the next pack from the pinned one, the weekly game data, the resource dump and Deck
 Builder's master data, and `scripts/check_event_notices.py` compares the facts it uses with the
-official notices that survive. Releases list the pack once,
+official notices that survive. Its `jpOnly` section holds an article for each Japan-only summon Global
+can opt into, which the server shows only while that summon is open; re[in]comp's
+`build/native_player/summons/pack_notices.py` adds it. Releases list the pack once,
 as `noticePack`: launchers before 1.4 find no `notices` asset and keep the pack
 they have.
 
