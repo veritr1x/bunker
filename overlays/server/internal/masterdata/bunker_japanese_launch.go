@@ -20,9 +20,9 @@ import (
 // placeholder row (22 and 32 open and close at the same moment). They cost
 // the default premium prices, which Japanese guides give for that time (300
 // gems a draw, 3,000 for ten with a 3-star weapon last); no notice gives a
-// summon's own. Summon 11 adds its paid ten draws (summon_rules.json). They had no ceiling: Japan's began with the swimsuit summons
-// of 30 June 2021, so none is offered, and their paid twins (35 to 41, which
-// take their pair's) have none either. The summons before 31 March 2021
+// summon's own. They had no ceiling: Japan's began with the swimsuit summons
+// of 30 June 2021, so none is offered, and their paid twins (12 and 35 to 41,
+// which take their pair's) have none either. The summons before 31 March 2021
 // have no banner row in any master data file: japaneseLaunchPeriod lists
 // them.
 func addJapaneseLaunchSummons(entries []store.GachaCatalogEntry) []store.GachaCatalogEntry {
@@ -90,6 +90,18 @@ var japaneseLaunchPeriod = []struct {
 	{9100016, "limited_16", 1619575200000, 1620525599000, 350, true},
 }
 
+// japaneseBannerArt stands in for home banner art the client lacks: the
+// client has no limited_11, and summon 11 (形而上の少女, Fio, 20 to 30 April
+// 2021) showed limited_05's art, as a player's video of 29 April 2021 shows
+// (YouTube qGiS62FtyKA). limited_05 has no appeal panels, so the summon is
+// drawn plain, with Fio's card.
+var japaneseBannerArt = map[string]struct {
+	asset string
+	cards []int32
+}{
+	"limited_11": {"limited_05", []int32{32003}},
+}
+
 // japaneseLaunchPeriodSummons adds japaneseLaunchPeriod on Japan's timeline,
 // its dates moved by offset to the calendar's loop.
 func japaneseLaunchPeriodSummons(entries []store.GachaCatalogEntry, offset int64) []store.GachaCatalogEntry {
@@ -146,7 +158,7 @@ func japaneseLaunchSummons(entries []store.GachaCatalogEntry, banners []EntityMM
 			continue
 		}
 		have[id] = true
-		entries = append(entries, store.GachaCatalogEntry{
+		e := store.GachaCatalogEntry{
 			GachaId:             id,
 			GachaLabelType:      model.GachaLabelPremium,
 			GachaModeType:       model.GachaModeBasic,
@@ -160,7 +172,12 @@ func japaneseLaunchSummons(entries []store.GachaCatalogEntry, banners []EntityMM
 			GroupId:             id,
 			UnlockConditionType: model.GachaUnlockNone,
 			PricePhases:         buildPremiumBasicPricePhases(id),
-		})
+		}
+		if art, ok := japaneseBannerArt[b.BannerAssetName]; ok {
+			e.BannerAssetName, e.GachaDecorationType = art.asset, model.GachaDecorationNormal
+			plainSummons[id], bannerCards[id] = true, art.cards
+		}
+		entries = append(entries, e)
 		added++
 	}
 	if added > 0 {

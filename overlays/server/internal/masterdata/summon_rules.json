@@ -348,6 +348,29 @@
  },
  "new": [
   {
+   "asset": "limited_12",
+   "cards": [
+    32003
+   ],
+   "end": 0,
+   "id": 12,
+   "notice": 0,
+   "pair": 11,
+   "plain": true,
+   "src": "YouTube qGiS62FtyKA (Japanese client, 29 April 2021): 形而上の少女ガチャ 有償限定, 04/20 to 04/30, ten draws for 3,000 paid gems, a 4-star (with character) is Fio 形而上の少女; Dengeki Online 76810 (2021-04-20: with paid gems a 4-star weapon is the featured one). Art rebuilt from limited_05 and limited_35 (its own is lost); limit as the other paid twins",
+   "start": 0,
+   "steps": [
+    {
+     "cur": "paid",
+     "draws": 10,
+     "feat4": true,
+     "guar": "r3w",
+     "limit": 5,
+     "price": 3000
+    }
+   ]
+  },
+  {
    "asset": "limited_35",
    "end": 0,
    "id": 35,
@@ -9187,29 +9210,6 @@
     "w": []
    },
    "steps": []
-  },
-  "11": {
-   "src": "web: Dengeki Online 2021-04-20 (Rein diary #23: with paid gems a 4-star weapon is always the featured one); player posts 2021-04-20 (nier-reincarnation.blog.jp 9750748, Wayback: a paid-only summon, 4-star featured, ten draws); price and limit unstated, usual prices",
-   "steps": [
-    {
-     "cur": "gems",
-     "draws": 1,
-     "price": 300
-    },
-    {
-     "cur": "gems",
-     "draws": 10,
-     "guar": "r3w",
-     "price": 3000
-    },
-    {
-     "cur": "paid",
-     "draws": 10,
-     "feat4w": true,
-     "guar": "r3w",
-     "price": 3000
-    }
-   ]
   },
   "121": {
    "featured": {

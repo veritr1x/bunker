@@ -83,3 +83,56 @@ func TestJapaneseFreeLaunchSummonHasNoDefaultDraws(t *testing.T) {
 		}
 	}
 }
+
+// Summon 11's banner row names limited_11, which the client lacks: it shows
+// limited_05's Fio art, drawn plain with her card. Its paid-only twin 12
+// runs with it: ten draws for 3,000 paid gems, every 4-star featured.
+func TestJapaneseAbstractGirlSummons(t *testing.T) {
+	t.Cleanup(func() {
+		for _, id := range []int32{11, 12} {
+			delete(plainSummons, id)
+			delete(bannerCards, id)
+		}
+	})
+	const start, end = int64(1618884000000), int64(1619747999000) // 2021-04-20 11:00 to 04-30 10:59 JST
+	banners := []EntityMMomBanner{{MomBannerId: 9, DestinationDomainType: model.MomBannerDomainGacha, DestinationDomainId: 11,
+		BannerAssetName: "limited_11", StartDatetime: start, EndDatetime: end, SortOrderDesc: 700}}
+	terms := []EntityMCatalogTerm{{CatalogTermId: 3030, StartDatetime: start}}
+	got := japaneseLaunchSummons(nil, banners, terms, 0)
+	if len(got) != 1 || got[0].BannerAssetName != "limited_05" || got[0].GachaDecorationType != model.GachaDecorationNormal ||
+		!plainSummons[11] || len(bannerCards[11]) != 1 || bannerCards[11][0] != 32003 {
+		t.Fatalf("summon 11: %+v", got)
+	}
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := file.Rules[11]; ok && len(r.Steps) > 0 {
+		t.Fatalf("summon 11 has rule steps: %+v", r.Steps)
+	}
+	var twin []newSummon
+	for _, n := range file.New {
+		if n.Id == 12 {
+			twin = append(twin, n)
+		}
+	}
+	if len(twin) != 1 || twin[0].Pair != 11 {
+		t.Fatalf("summon 12: %+v", twin)
+	}
+	all := addNewSummonsFor(got, summonRulesFile{New: twin}, 0, true)
+	if len(all) != 2 {
+		t.Fatalf("entries %+v", all)
+	}
+	e := all[1]
+	if e.GachaId != 12 || e.BannerAssetName != "limited_12" || e.StartDatetime != start || e.EndDatetime != end ||
+		e.GachaDecorationType != model.GachaDecorationNormal || e.SortOrder != 700 || !plainSummons[12] || len(e.PricePhases) != 1 {
+		t.Fatalf("summon 12: %+v", e)
+	}
+	p := e.PricePhases[0]
+	if p.PriceType != model.PriceTypePaidGem || p.Price != 3000 || p.DrawCount != 10 {
+		t.Fatalf("summon 12's draw: %+v", p)
+	}
+	if r, _ := PhaseRuleFor(p.PhaseId); !r.Feat4 || r.Guar != "r3w" {
+		t.Fatalf("summon 12's rule: %+v", r)
+	}
+}
