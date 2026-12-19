@@ -17,16 +17,14 @@ import sqlite3
 
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 import android_calendar as cal
+import bunker_text
 from pod_database import database_uri
+from pod_template_cache import page_templates as templates
 from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 SEASON2 = 2
 # A grant's kind by possession type: catalogue keys, translated when a preview lists them.

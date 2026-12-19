@@ -2,6 +2,7 @@
 """The second screen's battle data (second_battle.py): the live values the game writes during a fight, which
 fight the save is in, and the quest's card. Needs the Android Python requirements."""
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -119,6 +120,7 @@ class Case(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
+        self.root = root
         (root / "master").mkdir()
         (root / "names").mkdir()
         for name, rows in TABLES.items():
@@ -476,6 +478,23 @@ class Routes(Case):
         self.run_sql("insert into user_quest_missions values (1, 305, 21001, 1)")
         self.assertNotEqual(self.client.get("/second/battle/state").json()["version"], first)
 
+    def test_battle_card_and_version_cached_until_the_card_changes(self):
+        self.quest(305)
+        self.write_live(49_500)
+        with mock.patch.object(second_battle, "card", wraps=second_battle.card) as make:
+            first = self.client.get("/second/battle/state").json()
+            second = self.client.get("/second/battle/state").json()
+            self.assertEqual(first["version"], second["version"])
+            self.assertEqual(make.call_count, 1)
+            self.write_live(49_900, wave=2)
+            third = self.client.get("/second/battle/state").json()
+            self.assertEqual(third["live"]["wave"], 2)
+            self.assertEqual(third["version"], first["version"])
+            self.assertEqual(make.call_count, 1)
+        self.run_sql("insert into user_quest_missions values (1, 305, 21001, 1)")
+        changed = self.client.get("/second/battle/state").json()
+        self.assertNotEqual(changed["version"], first["version"])
+
     def test_a_broken_save_is_no_fight(self):
         self.db.close()
         Path(self.save).write_bytes(b"not a database")
@@ -485,6 +504,92 @@ class Routes(Case):
     def test_needs_the_cookie(self):
         self.client.cookies.clear()
         self.assertEqual(self.client.get("/second/battle/state").status_code, 403)
+
+
+class CardCache(Case):
+    """The card/version cache follows language/name/table/save inputs and object identities."""
+
+    def setUp(self):
+        super().setUp()
+        import bunker_text
+        from web import config
+        self.bunker_text = bunker_text
+        patches = [
+            mock.patch.object(config, "MASTERDATA_DIR", self.root / "master", create=True),
+            mock.patch.object(config, "NAMES_DIR", self.root / "names", create=True),
+            mock.patch.object(second_battle, "_save", lambda: (self.save, 1)),
+            mock.patch.object(second_battle, "_names_ready", lambda: None),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        second_battle._tables_for.cache_clear()
+        second_battle._card_cache.clear()
+        self.addCleanup(second_battle._tables_for.cache_clear)
+        self.addCleanup(second_battle._card_cache.clear)
+        self.quest(305)
+        self.current = second_battle.current(self.save, 1)
+
+    def test_cache_hit_and_language_switch_invalidate(self):
+        old = (dict(self.bunker_text._translation), self.bunker_text._language)
+        try:
+            with mock.patch.object(second_battle, "card", wraps=second_battle.card) as make:
+                first, version = second_battle._card_entry(self.current)
+                again, same_version = second_battle._card_entry(self.current)
+                self.assertEqual(make.call_count, 1)
+                self.assertEqual((first, version), (again, same_version))
+                drops = first["drops"]["first_clear"]
+                self.assertIn(self.bunker_text.t("pods.gift.gems"), [d["name"] for d in drops])
+                self.bunker_text.use({"pods.gift.gems": "Juwelen"}, "de")
+                switched, switched_version = second_battle._card_entry(self.current)
+                self.assertEqual(make.call_count, 2)
+                self.assertIn("Juwelen", [d["name"] for d in switched["drops"]["first_clear"]])
+                self.assertNotEqual(switched_version, version)
+        finally:
+            self.bunker_text.use(old[0] or None, old[1])
+
+    def test_names_table_and_atomic_replace_invalidate_and_change_version(self):
+        with mock.patch.object(second_battle, "card", wraps=second_battle.card) as make:
+            quests = self.root / "names" / "quests.json"
+            original, version = second_battle._card_entry(self.current)
+            self.assertEqual(original["name"], "Quest 1")
+            # A name-file change completely unrelated to the old weak stamps.
+            lib = self.root / "master" / "EntityMWeaponTable.json"
+            weapons = json.loads(lib.read_text())
+            for row in weapons:
+                if row["WeaponId"] == 9002:
+                    row["AttributeType"] = 5
+            lib.write_text(json.dumps(weapons))
+            table_changed, table_version = second_battle._card_entry(self.current)
+            self.assertEqual(make.call_count, 2)
+            self.assertNotEqual(table_version, version)
+            self.assertNotEqual(table_changed, original)
+            # Atomic replacement with the same size and mtime must still invalidate (inode/ctime key).
+            data = json.loads(quests.read_text())
+            for record in data["records"]:
+                if record["id"] == 305:
+                    record["name"] = "Quest 2"
+            before = quests.stat()
+            pending = quests.with_suffix(".tmp")
+            pending.write_text(json.dumps(data))
+            os.utime(pending, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertEqual(pending.stat().st_size, before.st_size)
+            os.replace(pending, quests)
+            replaced, replaced_version = second_battle._card_entry(self.current)
+            self.assertEqual(make.call_count, 3)
+            self.assertEqual(replaced["name"], "Quest 2")
+            self.assertNotEqual(replaced_version, table_version)
+            # A changed save WAL snapshot invalidates the card key too.
+            second_battle._card_entry(self.current)
+            wal = Path(self.save + "-wal")
+            wal.write_bytes(b"wal changed")
+            try:
+                with mock.patch.object(second_battle, "card", wraps=second_battle.card) as wal_card:
+                    second_battle._card_entry(self.current)
+                    self.assertEqual(wal_card.call_count, 1)
+            finally:
+                wal.unlink(missing_ok=True)
+                second_battle._tables_for.cache_clear()
 
 
 if __name__ == "__main__":

@@ -6,9 +6,11 @@ IDs, so the one that was in use is kept, not lost.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import contextlib
 import secrets
 import sqlite3
+import threading
 from urllib.parse import urlencode
 
 from fastapi import APIRouter
@@ -17,6 +19,7 @@ from fastapi.responses import RedirectResponse
 from pod_database import database_uri
 import android_runtime as runtime
 import bunker_text
+import pod_file_cache
 from web import config
 
 router = APIRouter()
@@ -42,15 +45,33 @@ def device_selection(db):
     return row is not None, row[0] if row else None
 
 
+_device_lock = threading.Lock()
+_device_cache: dict = OrderedDict()
+_DEVICE_CACHE_MAX = 16
+
+
 def device_player():
-    """The user_id the game signs in as on this device, or None."""
-    if not config.GAME_DB_PATH.is_file():
+    """The user_id the game signs in as on this device, or None (cached per save snapshot)."""
+    path = config.GAME_DB_PATH
+    if not path.is_file():
         return None
+    # -shm changes on read-only WAL connections, so it is not a save-version signal.
+    key = (pod_file_cache.file_key(path), pod_file_cache.file_key(str(path) + "-wal"))
+    with _device_lock:
+        if key in _device_cache:
+            _device_cache.move_to_end(key)
+            return _device_cache[key]
     try:
-        with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
-            return device_selection(db)[1]
+        with contextlib.closing(sqlite3.connect(database_uri(path, "mode=ro"), uri=True)) as db:
+            value = device_selection(db)[1]
     except sqlite3.Error:
         return None
+    with _device_lock:
+        _device_cache[key] = value
+        _device_cache.move_to_end(key)
+        while len(_device_cache) > _DEVICE_CACHE_MAX:
+            _device_cache.popitem(last=False)
+    return value
 
 
 def use_player(user_id: int, path=None, backup=None) -> bool:

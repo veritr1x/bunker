@@ -260,6 +260,24 @@ class Routes(Save):
         self.assertEqual([c["id"] for c in got["chapters"]], [0, 1, 2])
         self.assertEqual(len(got["starts"]), 2)
 
+    def test_state_cache_reuses_story_and_save_read_and_invalidates_on_save_change(self):
+        self.at(current=3, head=3)
+        client = self.served()
+        import android_story
+        second_map._story_cache.clear()
+        with mock.patch.object(second_map, "_read_uncached", wraps=second_map._read_uncached) as read, \
+                mock.patch.object(android_story, "_build_story", wraps=android_story._build_story) as story:
+            first = client.get("/second/map/state").json()
+            second = client.get("/second/map/state").json()
+            self.assertEqual(first, second)
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(story.call_count, 1)
+            self.run_sql("insert or replace into user_main_quest values (?, ?, ?)", USER, 6, 6)
+            third = client.get("/second/map/state").json()
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(story.call_count, 2)
+            self.assertNotEqual(first["chapter"], third["chapter"])
+
     def test_state_of_a_chosen_chapter(self):
         got = self.served().get("/second/map/state?chapter=1").json()
         self.assertEqual((got["chapter"], got["picture"]), (1, "/second/map/picture/1.png"))
@@ -552,6 +570,18 @@ class GameFiles(unittest.TestCase):
 
     def test_a_map_that_cannot_be_read(self):
         self.assertIsNone(self.files(convert=lambda bundle, target: "no world map").world_map(1))
+
+    def test_unreadable_kept_map_is_left_but_malformed_json_is_removed(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        kept = cache / "wm_001-kept.json"
+        kept.write_text('{"imageDirection": 0, "picture": "map/one.assetbundle", "levels": [{"level": 1}]}')
+        with mock.patch.object(Path, "open", side_effect=PermissionError("transient read failure")):
+            self.assertIsNone(second_map.Files._kept(kept))
+        self.assertTrue(kept.exists())
+        kept.write_text('{"imageDirection": 0, "pict')
+        self.assertIsNone(second_map.Files._kept(kept))
+        self.assertFalse(kept.exists())
 
     def test_no_reader(self):
         self.assertIsNone(second_map.Files(self.bundles, self.root / "cache", None, None).world_map(1))

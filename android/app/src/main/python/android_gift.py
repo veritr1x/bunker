@@ -8,13 +8,21 @@ how much of a thing can still be claimed ("gift_room").
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, OrderedDict
+import contextlib
 from dataclasses import dataclass, field
+import sqlite3
+import threading
 
-from pod_database import database_uri
-from web import config
+from fastapi import APIRouter, Body, Request
+from fastapi.responses import JSONResponse
+
 import android_runtime as runtime
 import bunker_text
+import pod_file_cache
+from pod_database import database_uri
+from pod_template_cache import page_templates as templates
+from web import config
 
 GIFT_TEXT_ID = 90000
 
@@ -47,13 +55,49 @@ class Card:
     groups: list[Group]
 
 
+_cache_lock = threading.Lock()
+_names_cache = OrderedDict()
+_tables_cache = OrderedDict()
+_gift_text_cache = OrderedDict()
+_exchange_cache = OrderedDict()
+_catalog_cache = OrderedDict()
+_CACHE_MAX = 64
+_CATALOG_MAX = 8
+
+_CATALOG_NAMES = ("consumables", "materials", "weapons", "parts", "thoughts", "companions", "playable_costumes")
+_CATALOG_TABLES = ("ConsumableItemTerm", "CatalogWeapon", "CatalogPartsGroup", "CatalogThought", "CatalogCompanion")
+
+
+def _cached_file(path, cache, default, build):
+    """One bounded, thread-safe derived value per exact file snapshot (shared read-only)."""
+    key = pod_file_cache.file_key(path)
+    with _cache_lock:
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    value = build(pod_file_cache.read_json(path, default))
+    with _cache_lock:
+        for old in [old for old in cache if old[0] == key[0] and old != key]:
+            del cache[old]
+        cache[key] = value
+        cache.move_to_end(key)
+        while len(cache) > _CACHE_MAX:
+            cache.popitem(last=False)
+    return value
+
+
 def _names(kind):
-    data = runtime.read_json(config.NAMES_DIR / f"{kind}.json", {}) or {}
-    return [r for r in data.get("records", []) if isinstance(r, dict) and r.get("name_found") and r.get("name")]
+    def build(data):
+        data = data if isinstance(data, dict) else {}
+        return [r for r in data.get("records", []) if isinstance(r, dict) and r.get("name_found") and r.get("name")]
+    return _cached_file(config.NAMES_DIR / f"{kind}.json", _names_cache, {}, build)
 
 
 def _table(name):
-    return [r for r in runtime.read_json(config.MASTERDATA_DIR / f"EntityM{name}Table.json", []) or [] if isinstance(r, dict)]
+    def build(data):
+        rows = data if isinstance(data, list) else []
+        return [r for r in rows if isinstance(r, dict)]
+    return _cached_file(config.MASTERDATA_DIR / f"EntityM{name}Table.json", _tables_cache, [], build)
 
 
 def _stars(r):
@@ -87,9 +131,47 @@ def _consumables(now_ms):
     return [max(copies, key=rank) for copies in by_name.values()]
 
 
+def _term_state(terms, now_ms):
+    active = []
+    for row in terms:
+        start, end = row.get("StartDatetime", 0), row.get("EndDatetime", NEVER)
+        if start <= now_ms <= end:
+            active.append(row.get("ConsumableItemTermId"))
+    return tuple(sorted(active, key=repr))
+
+
+def _catalog_key(now_ms):
+    paths = [config.NAMES_DIR / f"{kind}.json" for kind in _CATALOG_NAMES]
+    paths += [config.MASTERDATA_DIR / f"EntityM{name}Table.json" for name in _CATALOG_TABLES]
+    return (
+        tuple(pod_file_cache.file_key(path) for path in paths),
+        _term_state(_table("ConsumableItemTerm"), now_ms),
+        bunker_text.revision(),
+        bunker_text.language(),
+        _names,
+        _table,
+    )
+
+
 def catalog(now_ms: int) -> list[Card]:
     """The six cards of the Gift page, by what a thing is for (the design's
-    category table)."""
+    category table). Cached per input snapshot, language revision and active
+    consumable-term set (the only dependence on ``now_ms``)."""
+    key = _catalog_key(now_ms)
+    with _cache_lock:
+        if key in _catalog_cache:
+            _catalog_cache.move_to_end(key)
+            return _catalog_cache[key]
+    cards = _build_catalog(now_ms)
+    with _cache_lock:
+        _catalog_cache[key] = cards
+        _catalog_cache.move_to_end(key)
+        while len(_catalog_cache) > _CATALOG_MAX:
+            _catalog_cache.popitem(last=False)
+    return cards
+
+
+def _build_catalog(now_ms: int) -> list[Card]:
     cons = sorted(_consumables(now_ms), key=lambda r: r["id"])
     mats = _names("materials")
 
@@ -175,12 +257,6 @@ def game_now() -> int:
 
 # --- Sending ------------------------------------------------------------------
 
-import contextlib
-import sqlite3
-
-from fastapi import APIRouter, Body
-from fastapi.responses import JSONResponse
-
 router = APIRouter()
 # What a kind's name lives under in config.NAMES_DIR, by possession type.
 NAME_FILES = {COSTUME: "playable_costumes", WEAPON: "weapons", COMPANION: "companions", PARTS: "parts",
@@ -212,7 +288,9 @@ def _master():
 
 def has_gift_text() -> bool:
     """Whether the game data the game launches with has "From Bunker, with love."."""
-    return any(r.get("GiftTextId") == GIFT_TEXT_ID for r in _table("GiftText"))
+    def build(rows):
+        return any(r.get("GiftTextId") == GIFT_TEXT_ID for r in rows)
+    return _cached_file(config.MASTERDATA_DIR / "EntityMGiftTextTable.json", _gift_text_cache, [], build)
 
 
 def add_gift_text(source, output) -> bool:
@@ -343,14 +421,6 @@ def send_route(payload: dict = Body(...)):
 
 # --- The page -----------------------------------------------------------------
 
-from dataclasses import asdict
-
-from fastapi import Request
-from fastapi.templating import Jinja2Templates
-
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
-
 
 def _owned_debris(user_id):
     try:
@@ -368,7 +438,14 @@ def _players():
         return []
 
 
-def page_cards(user_id: int) -> list[dict]:
+def _exchanges():
+    def build(rows):
+        return {r["CostumeId"] for r in rows}
+    return _cached_file(config.MASTERDATA_DIR / "EntityMCostumeDuplicationExchangePossessionGroupTable.json",
+                        _exchange_cache, [], build)
+
+
+def page_cards(user_id: int, waiting_rows=None) -> list[dict]:
     """Mark copies the game gives nothing for, whether owned or still in the box."""
     from web.services import userdata_service
     try:
@@ -376,29 +453,37 @@ def page_cards(user_id: int) -> list[dict]:
     except (FileNotFoundError, sqlite3.Error):
         costumes = set()
     owned = {THOUGHT: _owned_debris(user_id), COSTUME: costumes}
-    pending = {(g["possession_type"], g["possession_id"]) for g in waiting(user_id)}
-    exchanges = {r["CostumeId"] for r in _table("CostumeDuplicationExchangePossessionGroup")}
+    if waiting_rows is None:
+        waiting_rows = waiting(user_id)
+    pending = {(g["possession_type"], g["possession_id"]) for g in waiting_rows}
+    exchanges = _exchanges()
 
-    def row(e):
-        kind, ident = e.possession_type, e.possession_id
-        result = dict(asdict(e), blocked="")
-        if kind != THOUGHT and not (kind == COSTUME and ident not in exchanges):
-            return result
-        result["no_exchange"] = True
-        if ident in owned[kind]:
-            result["blocked"] = bunker_text.t("pods.gift.owned")
-        elif (kind, ident) in pending:
-            result["blocked"] = bunker_text.t("pods.gift.in_gift_box")
-        return result
-
-    return [{"name": c.name, "groups": [{"name": g.name, "entries": [row(e) for e in g.entries]}
-                                        for g in c.groups]} for c in catalog(game_now())]
+    cards = []
+    for card in catalog(game_now()):
+        groups = []
+        for group in card.groups:
+            entries = []
+            for e in group.entries:
+                kind, ident = e.possession_type, e.possession_id
+                row = {"name": e.name, "stars": e.stars, "possession_type": kind,
+                       "possession_id": ident, "one_per_gift": e.one_per_gift, "blocked": ""}
+                if kind == THOUGHT or (kind == COSTUME and ident not in exchanges):
+                    row["no_exchange"] = True
+                    if ident in owned[kind]:
+                        row["blocked"] = bunker_text.t("pods.gift.owned")
+                    elif (kind, ident) in pending:
+                        row["blocked"] = bunker_text.t("pods.gift.in_gift_box")
+                entries.append(row)
+            groups.append({"name": group.name, "entries": entries})
+        cards.append({"name": card.name, "groups": groups})
+    return cards
 
 
 @router.get("/gift")
 def page(request: Request, user: int = 0, message: str = "", error: str = ""):
     user_id = _user(user)
-    cards = page_cards(user_id)
+    waiting_rows = waiting(user_id)
+    cards = page_cards(user_id, waiting_rows)
     return templates.TemplateResponse(request, "gift.html", {"active": "gift", "cards": cards, "user": user_id, "players": _players(),
-                                                             "ready": has_gift_text(), "waiting": waiting(user_id),
+                                                             "ready": has_gift_text(), "waiting": waiting_rows,
                                                              "message": message, "error": error})

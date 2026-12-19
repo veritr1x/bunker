@@ -10,7 +10,24 @@ diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/sr
  
  
  def parse_text_asset_lines(text: str) -> dict[str, str]:
-@@ -2963,7 +2963,12 @@
+@@ -1079,6 +1079,16 @@
+                 seen.add(bundle_root)
+     return roots
+ 
+ 
++def invalidate_bundle_entries(text_root: Path, bundle_key: str, bundle_dirs: list[str] | None = None) -> None:
++    """Drop one cached text-bundle result so the next load reads the files again."""
++    cache_key = (
++        str(text_root.resolve()),
++        bundle_key,
++        tuple(bundle_dirs or ()),
++    )
++    _BUNDLE_ENTRY_CACHE.pop(cache_key, None)
++
++
+ def load_bundle_entries(text_root: Path, bundle_key: str, bundle_dirs: list[str] | None = None) -> dict[str, str]:
+     cache_key = (
+@@ -2963,7 +2973,12 @@
      records: list[dict[str, Any]] = []
      for row in sorted(chapter_rows, key=lambda current: int(current["EventQuestChapterId"])):
          chapter_id = int(row["EventQuestChapterId"])

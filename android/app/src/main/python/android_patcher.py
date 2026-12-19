@@ -1,27 +1,29 @@
 """Launcher UI for NavHobbyDev's standard presets, splits and configuration."""
 from __future__ import annotations
+
+from collections import OrderedDict
+import copy
+from datetime import datetime
 import importlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-from datetime import datetime
+import threading
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request, UploadFile, File
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
-from web import config
 import android_runtime as runtime
+import bunker_text
+from bunker_text import t
 import pod_file_cache
+from pod_template_cache import page_templates as templates
+from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-from bunker_text import t  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 # Each preset: its name for the patcher, and its words' key in Bunker's catalogue (a split's takes its number, n).
 PRESETS = [("Full", "pods.patcher.label.full"), ("Clear", "pods.patcher.label.story"), ("Gacha", "pods.patcher.label.gacha"),
            ("Rec", "pods.patcher.label.record"), ("Var", "pods.patcher.label.variation"), ("Bonus", "pods.patcher.label.bonus")]
@@ -85,13 +87,16 @@ def shown_label(label):
 def active_label():
     """active.json, its label read as an id; an old English label is rewritten as its id once."""
     path = folder() / "active.json"
-    active = runtime.read_json(path)
+    active = pod_file_cache.read_json(path)
     if not (isinstance(active, dict) and isinstance(active.get("label"), str)):
-        return active
+        return copy.deepcopy(active)
     label = label_id(active["label"])
     if label != active["label"]:
+        active = copy.deepcopy(active)
         active["label"] = label
         runtime.write_json(path, active)
+    else:
+        active = copy.deepcopy(active)
     return active
 
 
@@ -214,13 +219,13 @@ def _content_defaults(cfg, stock):
 def get_config():
     import patcher
     path = folder() / "config.json"
-    cfg = runtime.read_json(path)
-    stock = json.loads((Path(patcher.__file__).parent / "config.json").read_text())
+    cfg = pod_file_cache.read_json(path)
+    stock = pod_file_cache.read_json(Path(patcher.__file__).parent / "config.json")
     regional = cfg if isinstance(cfg, dict) and cfg != stock else _regional_banners(stock)
     regional = _content_defaults(regional, stock)
     if regional != cfg:
         runtime.write_json(path, regional, indent=2)
-    return regional
+    return copy.deepcopy(regional)
 
 
 def expand(cfg, key, seen=()):
@@ -244,7 +249,7 @@ PERMANENT_EVENT_TYPES = {6, 7, 8, 10, 11, 12}
 
 
 def permanent_chapters():
-    rows = runtime.read_json(config.MASTERDATA_DIR / "EntityMEventQuestChapterTable.json", []) or []
+    rows = pod_file_cache.read_json(config.MASTERDATA_DIR / "EntityMEventQuestChapterTable.json", []) or []
     return sorted(r["EventQuestChapterId"] for r in rows if isinstance(r, dict) and r.get("EventQuestType") in PERMANENT_EVENT_TYPES)
 
 
@@ -254,7 +259,7 @@ def medal_exchanges():
     calendar off Lunar Tear opens every summon (the weekly ones, the
     multi-steps, those recovered from notices), and a summon gives its shard
     only while its exchange is open."""
-    table = lambda name: [r for r in runtime.read_json(config.MASTERDATA_DIR / f"EntityM{name}Table.json", []) or [] if isinstance(r, dict)]
+    table = lambda name: [r for r in pod_file_cache.read_json(config.MASTERDATA_DIR / f"EntityM{name}Table.json", []) or [] if isinstance(r, dict)]
     medals = {r.get("ConsumableItemId") for r in table("GachaMedal")}
     items = {r.get("ShopItemId") for r in table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") in medals}
     cells = {r.get("ShopItemCellId") for r in table("ShopItemCell") if r.get("ShopItemId") in items}
@@ -368,7 +373,7 @@ def _replace_master(master, candidate, challenges):
         # This metadata is optional. A snapshot must remain usable without it.
         try:
             import bunker_content
-            bunker_content.remember_snapshot(backup, runtime.read_json(folder() / "active.json"), runtime.fingerprint(source))
+            bunker_content.remember_snapshot(backup, pod_file_cache.read_json(folder() / "active.json"), runtime.fingerprint(source))
         except (OSError, TypeError, ValueError):
             pass
     with candidate.open("r+b") as handle:
@@ -394,7 +399,7 @@ def _remember_active(master, label, choices):
     active = {"label": label, "sha256": runtime.fingerprint(master)}
     if label == CUSTOM:
         # Mods and Gift rebuild the game data under the same label: the Content choices stay with it.
-        before = runtime.read_json(folder() / "active.json")
+        before = pod_file_cache.read_json(folder() / "active.json")
         kept = before.get("choices") if isinstance(before, dict) and before.get("label") == CUSTOM else None
         if choices is not None or kept is not None:
             active["choices"] = choices if choices is not None else kept
@@ -431,7 +436,7 @@ def new_day_today(now_ms=None):
     """Whether Start a new day was pressed on today's game day (it pauses the
     challenge bonus until the next one, as gametime.NewDayPausesBonus)."""
     import android_calendar as calendar
-    saved = runtime.read_json(day_start_file())
+    saved = pod_file_cache.read_json(day_start_file())
     pressed = saved.get("pressedRealMillis") if isinstance(saved, dict) else None
     if not isinstance(pressed, int) or pressed <= 0:
         return False
@@ -447,7 +452,7 @@ def new_day():
         start_new_day()
     except Exception as exc:
         return redirect(error=str(exc))
-    return redirect(message=t("pods.patcher.new_day_started", next=t("pods.runtime.deploy")))
+    return redirect(message=t("pods.patcher.new_day_started", next=runtime.next_step()))
 
 
 def new_design(request: Request) -> bool:
@@ -543,24 +548,73 @@ def register_builder():
     return True
 
 
+_choices_lock = threading.Lock()
+_choices_cache: dict = OrderedDict()
+_CHOICES_MAX = 16
+
+
+def _choices_key(cfg):
+    import android_content as content
+    master = config.find_master_data_bin()
+    cfg_hash = pod_file_cache.stable_value_hash(cfg)
+    try:
+        master_sha = pod_file_cache.fingerprint(master) if master.is_file() else None
+    except OSError:
+        master_sha = None
+    paths = [
+        folder() / "active.json",
+        config.GAME_DB_PATH.parent / content.LIST_FILE,
+        config.MASTERDATA_DIR / "EntityMMomBannerTable.json",
+        Path(content.__file__).with_name("japanese_campaigns.json"),
+    ]
+    return (
+        cfg_hash, bunker_text.revision(), bunker_text.language(),
+        pod_file_cache.file_key(master), master_sha,
+        tuple(pod_file_cache.file_key(path) for path in paths),
+        content.normal, content.from_preset, content.everything,
+        content.keys, content.extra_summons, content.japanese_campaigns,
+    )
+
+
 def current_choices(cfg):
     """What the Content section shows: (the choices that made the game data, True), else (Everything, False)."""
+    key = _choices_key(cfg)
+    with _choices_lock:
+        if key in _choices_cache:
+            _choices_cache.move_to_end(key)
+            choices, known = _choices_cache[key]
+            return copy.deepcopy(choices), known
     import android_content as content
     active = active_label()
     master = config.find_master_data_bin()
-    if isinstance(active, dict) and master.is_file() and active.get("sha256") == runtime.fingerprint(master):
+    try:
+        matching = (isinstance(active, dict) and master.is_file()
+                    and active.get("sha256") == runtime.fingerprint(master))
+    except OSError:
+        matching = False
+    result = None
+    if matching:
         try:
             if active.get("label") == CUSTOM and isinstance(active.get("choices"), dict):
-                return content.normal(active["choices"], cfg), True
-            legacy = content.from_preset(active.get("label"), cfg)
-            if legacy:
-                return content.normal(legacy, cfg), True
+                result = (content.normal(active["choices"], cfg), True)
+            else:
+                legacy = content.from_preset(active.get("label"), cfg)
+                if legacy:
+                    result = (content.normal(legacy, cfg), True)
         except (ValueError, TypeError):
-            pass
-    # A fresh player has no active.json. Only label a known build as
-    # Everything open. Never apply a preset to an import or write a save here.
-    fresh = not (folder() / "active.json").exists() and pod_file_cache.read(master, _builder_digest)
-    return content.normal(content.everything(), cfg), bool(fresh)
+            result = None
+    if result is None:
+        # A fresh player has no active.json. Only label a known build as
+        # Everything open. Never apply a preset to an import or write a save here.
+        fresh = not (folder() / "active.json").exists() and pod_file_cache.read(master, _builder_digest)
+        result = (content.normal(content.everything(), cfg), bool(fresh))
+    choices, known = result
+    with _choices_lock:
+        _choices_cache[key] = (copy.deepcopy(choices), known)
+        _choices_cache.move_to_end(key)
+        while len(_choices_cache) > _CHOICES_MAX:
+            _choices_cache.popitem(last=False)
+    return choices, known
 
 
 def _build(args, label, choices=None):

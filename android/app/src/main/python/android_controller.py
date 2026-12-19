@@ -7,23 +7,20 @@ iPad when the file changes), so a change applies on the way back to the game, wi
 from __future__ import annotations
 
 import json
-import input_bindings
 import os
 from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
-
 from markupsafe import Markup, escape
 
+import bunker_text
+import input_bindings
+from pod_template_cache import page_templates as templates
 from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 SWITCH = [("on", "pods.controller.option.on"), ("off", "pods.controller.option.off")]
 # Each setting, in the file's order: its values as controller_rules.c reads them, and their words' keys.

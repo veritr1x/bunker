@@ -263,7 +263,8 @@ class Archive:
         where, args = [], []
         for column, value in (("area", area), ("season", season), ("chapter", chapter), ("kind", kind), ("grp", grp)):
             if value is not None:
-                where.append(column + "=?"); args.append(value)
+                where.append(column + "=?")
+                args.append(value)
         with self.db(localized=True) as db:
             rows = db.execute("SELECT scene.*, (SELECT text FROM line WHERE line.scene=scene.id AND length(text)>3 "
                               "ORDER BY seq LIMIT 1) preview FROM scene WHERE " + " AND ".join(where) +

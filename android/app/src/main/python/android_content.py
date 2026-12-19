@@ -21,11 +21,16 @@ beside the save (server: masterdata/bunker_content_summons.go).
 """
 from __future__ import annotations
 
+import os
 import re
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import android_runtime as runtime
+import bunker_text
 from bunker_text import t
+import pod_file_cache
 from web import config
 
 # (family, configuration prefix, number of sets)
@@ -60,7 +65,7 @@ def _save_dir():
 
 def _server_list():
     """The server's LIST_FILE: {"summons": [...], "homes": [summon ids]}, or None until it has written it (as it starts)."""
-    listed = runtime.read_json(_save_dir() / LIST_FILE)
+    listed = pod_file_cache.read_json(_save_dir() / LIST_FILE)
     return listed if isinstance(listed, dict) and isinstance(listed.get("summons"), list) else None
 
 
@@ -85,7 +90,7 @@ def japanese_campaigns():
 
     if not matches(32, 34, "limited_34"):
         return {}
-    rules = runtime.read_json(Path(__file__).with_name("japanese_campaigns.json"))
+    rules = pod_file_cache.read_json(Path(__file__).with_name("japanese_campaigns.json"))
     if not rules:
         return {}
     listed = _server_list()
@@ -151,7 +156,7 @@ def all_home_ids(cfg):
     from android_patcher import original_banners, _regional_banners
     original = original_banners()
     if original:
-        stock = _regional_banners(runtime.read_json(Path(patcher.__file__).with_name("config.json")))
+        stock = _regional_banners(pod_file_cache.read_json(Path(patcher.__file__).with_name("config.json")))
         if all(ids(cfg, key) == ids(stock, key) for key in ("GACHA_PREM_ALL", "GACHA_EVENT")):
             return ", ".join(map(str, original[1][:-len(ids(stock, "GACHA_EVENT"))]))
     extra = [str(item) for item, group, _ in home_summons(cfg, opening_all=True) if not group]
@@ -381,11 +386,12 @@ def paired_shops(cfg, family, prefix, chosen):
 # ---- What the page shows ------------------------------------------------------------------------
 
 def _table(name):
-    return [r for r in runtime.read_json(config.MASTERDATA_DIR / f"EntityM{name}Table.json", []) or [] if isinstance(r, dict)]
+    rows = pod_file_cache.read_json(config.MASTERDATA_DIR / f"EntityM{name}Table.json", [])
+    return [r for r in rows or [] if isinstance(r, dict)]
 
 
 def _records(kind):
-    data = runtime.read_json(config.NAMES_DIR / f"{kind}.json", {}) or {}
+    data = pod_file_cache.read_json(config.NAMES_DIR / f"{kind}.json", {}) or {}
     return {r["id"]: r for r in data.get("records", []) if isinstance(r, dict) and r.get("name_found") and isinstance(r.get("id"), int)}
 
 
@@ -408,23 +414,22 @@ def _shard_title(name):
 
 def _summon_titles():
     """The Archive's summon titles (archive/summon_titles.json), read as UTF-8 on every system."""
-    import json
-    try:
-        return json.loads((Path(__file__).with_name("archive") / "summon_titles.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    data = pod_file_cache.read_json(Path(__file__).with_name("archive") / "summon_titles.json", {})
+    return data if isinstance(data, dict) else {}
 
 
 def _game_titles():
     """The game text's summon titles ({"gacha.title.<art>": title}), as prepare_data keeps them beside the names
     (names/gacha_titles.json); until it has, read from the game's text; {} without either."""
-    kept = runtime.read_json(config.NAMES_DIR / runtime.GAME_TITLES)
+    kept = pod_file_cache.read_json(config.NAMES_DIR / runtime.GAME_TITLES)
     if isinstance(kept, dict) and kept:
         return {k: v for k, v in kept.items() if isinstance(k, str) and isinstance(v, str)}
     try:
         from tools import extract_names
         from archive.regions import game_text
-        return extract_names.load_bundle_entries(game_text(config.REVISIONS_DIR, extract_names), "gacha_title", [""])
+        text_root = game_text(config.REVISIONS_DIR, extract_names)
+        extract_names.invalidate_bundle_entries(text_root, "gacha_title", [""])
+        return extract_names.load_bundle_entries(text_root, "gacha_title", [""])
     except (Exception, SystemExit):  # resolve_text_root exits when there is no text
         return {}
 
@@ -463,8 +468,271 @@ def _told_apart(tiles, runs, paid):
             tile["name"] += " · " + (by_month or by_day or t("pods.patcher.summon_numbered", n=runs[tile["id"]][0]))
 
 
+_catalogue_lock = threading.Lock()
+_catalogue_cache: dict = OrderedDict()
+_CATALOGUE_MAX = 8
+_CATALOGUE_NAMES = ("gacha_banners", "consumables", "event_quests")
+_CATALOGUE_TABLES = ("MomBanner", "GachaMedal", "EventQuestChapter", "EventQuestSequence", "EventQuestSequenceGroup")
+
+
+def _file_version(path: Path):
+    return pod_file_cache.version(path)
+
+
+def _remember(cache: OrderedDict, key, value, limit: int = 64) -> None:
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > limit:
+        cache.popitem(last=False)
+
+
+_game_text_cache_lock = threading.Lock()
+_game_text_topology: OrderedDict = OrderedDict()
+_game_text_files_cache: OrderedDict = OrderedDict()
+_game_text_candidates: OrderedDict = OrderedDict()
+
+
+def _shallow_dir_key(directory: Path):
+    """Names and metadata of one directory's direct children (no recursion)."""
+    entries = [("", _file_version(directory))]
+    try:
+        with os.scandir(directory) as scan:
+            children = sorted((entry.name, Path(entry.path)) for entry in scan)
+    except (OSError, RuntimeError):
+        children = []
+    for name, path in children:
+        entries.append((name, _file_version(path)))
+    return tuple(entries)
+
+
+def _game_text_child_dirs(root: Path):
+    """Top-level child directories of a text root, reused while root metadata is unchanged."""
+    key = (os.fspath(root), _file_version(root))
+    with _game_text_cache_lock:
+        cached = _game_text_topology.get(key)
+        if cached is not None:
+            _game_text_topology.move_to_end(key)
+            return cached
+    children = []
+    try:
+        with os.scandir(root) as scan:
+            for entry in scan:
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=True)
+                except (OSError, RuntimeError):
+                    is_dir = False
+                if is_dir:
+                    children.append(Path(entry.path))
+    except (OSError, RuntimeError):
+        children = []
+    result = tuple(sorted(children, key=lambda path: path.name))
+    with _game_text_cache_lock:
+        _remember(_game_text_topology, key, result)
+    return result
+
+
+def _game_text_dir_files(directory: Path, version):
+    key = (os.fspath(directory), version)
+    with _game_text_cache_lock:
+        cached = _game_text_files_cache.get(key)
+        if cached is not None:
+            _game_text_files_cache.move_to_end(key)
+            return cached
+    names = []
+    if version is not None:
+        try:
+            with os.scandir(directory) as scan:
+                names = sorted(entry.name for entry in scan if entry.name.endswith(".assetbundle"))
+        except (OSError, RuntimeError):
+            names = []
+    result = tuple(names)
+    with _game_text_cache_lock:
+        _remember(_game_text_files_cache, key, result)
+    return result
+
+
+def _game_text_bundle_root(root: Path):
+    entries = [("bundle", _file_version(root / "gacha_title.assetbundle"))]
+    directory = root / "gacha_title"
+    directory_version = _file_version(directory)
+    entries.append(("dir", directory_version))
+    for name in _game_text_dir_files(directory, directory_version):
+        entries.append((name, _file_version(directory / name)))
+    return tuple(entries)
+
+
+def _game_text_key():
+    """Shallow snapshot of the game-text inputs used when gacha_titles.json is absent/empty.
+
+    Directory topology and bundle-file name lists are cached under the directory
+    metadata they came from; warm keys only stat the revision/text roots, direct
+    child directories and the few exact gacha_title files (no bundle walk)."""
+    try:
+        from archive.regions import game_text
+        revisions = Path(config.REVISIONS_DIR)
+    except (AttributeError, TypeError):
+        return ()
+    entries = [("revisions", _file_version(revisions)), ("zero", _file_version(revisions / "0"))]
+    for platform in ("", "android", "ios"):
+        base = revisions / "0" / platform / "assetbundle" if platform else revisions / "0" / "assetbundle"
+        entries.extend((f"{platform}:assetbundle", _file_version(base), f"{platform}:text", _file_version(base / "text")))
+        for language in ("en", "ja", "ko"):
+            entries.append((f"{platform}:{language}", _file_version(base / "text" / language)))
+    try:
+        from tools import extract_names
+        root = Path(game_text(revisions, extract_names))
+    except (Exception, SystemExit):
+        return tuple(entries)
+    entries.append(("root", _file_version(root)))
+    children = _game_text_child_dirs(root)
+    child_versions = tuple((child.name, _file_version(child)) for child in children)
+    entries.append(("children", child_versions))
+    candidate_roots = [root, root / "possession"]
+    for child, (_, child_version) in zip(children, child_versions):
+        key = (os.fspath(child), child_version)
+        with _game_text_cache_lock:
+            cached = _game_text_candidates.get(key)
+            if cached is not None:
+                _game_text_candidates.move_to_end(key)
+        if cached is None:
+            try:
+                is_candidate = (child / "gacha_title.assetbundle").is_file() or (child / "gacha_title").is_dir()
+            except (OSError, RuntimeError):
+                is_candidate = False
+            with _game_text_cache_lock:
+                _remember(_game_text_candidates, key, is_candidate, limit=256)
+            cached = is_candidate
+        if cached:
+            candidate_roots.append(child)
+    seen = set()
+    for candidate in candidate_roots:
+        text = os.fspath(candidate)
+        if text in seen:
+            continue
+        seen.add(text)
+        entries.append((text, _game_text_bundle_root(candidate)))
+    return tuple(entries)
+
+
+def _optional_art_assets(optional) -> set[str]:
+    assets: set[str] = set()
+    if not optional:
+        return assets
+    dests = {value for value in optional.values() if isinstance(value, int)}
+    rules = pod_file_cache.read_json(Path(__file__).with_name("japanese_campaigns.json"))
+    if isinstance(rules, list):
+        for offer in rules:
+            if isinstance(offer, dict) and isinstance(offer.get("id"), int) and offer["id"] in dests \
+                    and isinstance(offer.get("asset"), str):
+                assets.add(offer["asset"])
+    listed = _server_list() or {}
+    for offer in listed.get("japanese") or []:
+        if not isinstance(offer, dict) or not isinstance(offer.get("asset"), str):
+            continue
+        offer_id, offer_home = offer.get("id"), offer.get("home")
+        if (isinstance(offer_id, int) and offer_id in dests) or (isinstance(offer_home, int) and offer_home in optional):
+            assets.add(offer["asset"])
+    for item in listed.get("summons") or []:
+        if isinstance(item, dict) and isinstance(item.get("id"), int) and SUMMON_KEY + item["id"] in optional \
+                and isinstance(item.get("asset"), str):
+            assets.add(item["asset"])
+    for row in _table("MomBanner"):
+        banner_id = row.get("MomBannerId") if isinstance(row, dict) else None
+        if isinstance(banner_id, int) and banner_id in optional and isinstance(row.get("BannerAssetName"), str):
+            assets.add(row["BannerAssetName"])
+    return assets
+
+
+def _art_key(optional):
+    """Shallow snapshots of the banner art and campaign-thumb inputs for actual optional rows."""
+    assets = _optional_art_assets(optional)
+    try:
+        from android_archive import revision_root
+        asset_parent = Path(config.ASSETS_DIR).parent
+        revision = revision_root(asset_parent)
+    except (AttributeError, TypeError):
+        return ()
+    root = revision / "assetbundle"
+    entries = [
+        ("assets", _file_version(asset_parent / "assets")),
+        ("revisions", _shallow_dir_key(asset_parent / "assets" / "revisions")),
+        ("revision", _shallow_dir_key(revision)),
+        ("root", _file_version(root)),
+        ("ui", _file_version(root / "ui")),
+        ("gacha", _file_version(root / "ui" / "gacha")),
+    ]
+    for language in ("en", "ja", "ko"):
+        language_dir = root / "ui" / "gacha" / language
+        entries.append((language, _file_version(language_dir)))
+        for asset in sorted(assets):
+            for name in ("mom_banner.assetbundle", "banner.assetbundle"):
+                entries.append((f"{language}:{asset}:{name}", _file_version(language_dir / asset / name)))
+    campaign_art = Path(__file__).with_name("campaign_art")
+    entries.append(("campaign-art", _shallow_dir_key(campaign_art)))
+    for asset in sorted(assets):
+        entries.append((f"campaign-thumb:{asset}", _file_version(campaign_art / (asset + ".png"))))
+    return tuple(entries)
+
+
+def _art_functions():
+    try:
+        import android_calendar
+        return android_calendar.available_banners, android_calendar.campaign_thumb
+    except (AttributeError, ImportError, SystemExit):
+        return ()
+
+
+def _game_text_functions():
+    try:
+        from tools import extract_names
+        from archive.regions import game_text
+        return extract_names.load_bundle_entries, game_text
+    except (AttributeError, ImportError, SystemExit):
+        return ()
+
+
+def _catalogue_key(cfg, browse: bool):
+    cfg_hash = pod_file_cache.stable_value_hash(cfg)
+    paths = [Path(__file__).with_name("japanese_campaigns.json"),
+             Path(__file__).with_name("archive") / "summon_titles.json",
+             config.NAMES_DIR / runtime.GAME_TITLES,
+             _save_dir() / LIST_FILE]
+    paths += [config.NAMES_DIR / f"{kind}.json" for kind in _CATALOGUE_NAMES]
+    paths += [config.MASTERDATA_DIR / f"EntityM{name}Table.json" for name in _CATALOGUE_TABLES]
+    try:
+        paths.append(Path(config.ASSETS_DIR))
+    except (AttributeError, TypeError):
+        pass
+    kept = pod_file_cache.read_json(config.NAMES_DIR / runtime.GAME_TITLES)
+    game_text_key = None if isinstance(kept, dict) and kept else (_game_text_key(), _game_text_functions())
+    optional = japanese_campaigns() if browse else None
+    art_key = (_art_key(optional), _art_functions()) if optional else None
+    return (
+        bool(browse), cfg_hash, bunker_text.language(), bunker_text.revision(),
+        tuple(pod_file_cache.file_key(path) for path in paths),
+        game_text_key, art_key,
+        _game_titles, _names, _table, _server_list,
+        japanese_campaigns, home_summons, extra_summons, summon_medals,
+    )
+
+
 def catalogue(cfg, *, browse=False):
     """{family: [{"id", "name", "art"}]} in the configuration's order; art is a bundle path for the timeline's art route."""
+    key = _catalogue_key(cfg, browse)
+    with _catalogue_lock:
+        if key in _catalogue_cache:
+            _catalogue_cache.move_to_end(key)
+            return _catalogue_cache[key]
+    out = _build_catalogue(cfg, browse=browse)
+    with _catalogue_lock:
+        _catalogue_cache[key] = out
+        _catalogue_cache.move_to_end(key)
+        while len(_catalogue_cache) > _CATALOGUE_MAX:
+            _catalogue_cache.popitem(last=False)
+    return out
+
+
+def _build_catalogue(cfg, *, browse=False):
     from archive.schedule import event_title
 
     titles = _summon_titles()
@@ -513,7 +781,7 @@ def catalogue(cfg, *, browse=False):
         if browse:
             from android_calendar import available_banners, campaign_thumb
             available = available_banners()
-        rules = runtime.read_json(Path(__file__).with_name("japanese_campaigns.json"))
+        rules = pod_file_cache.read_json(Path(__file__).with_name("japanese_campaigns.json"))
         terms = {r["id"]: r for r in rules}
         for row in out["summons"]:
             if row["id"] in optional:

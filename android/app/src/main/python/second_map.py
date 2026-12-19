@@ -9,18 +9,21 @@ CalcGimmickUiPosition). `project` is that calculation.
 from __future__ import annotations
 
 import contextlib
+from collections import OrderedDict
 from functools import lru_cache
 import hashlib
 import json
 import math
 from pathlib import Path
 import sqlite3
+import threading
 import time
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from bunker_text import t
+import pod_file_cache
 from pod_database import database_uri
 
 router = APIRouter()
@@ -80,14 +83,13 @@ def _place(info, point):
 
 # --- The save -------------------------------------------------------------------
 
-def _read(save, user_id):
-    """What the map needs from the save, read in one go: {"current", "head": scene ids, "cleared": quest ids,
-    "held": [(schedule, sequence)], "done": {(schedule, sequence, gimmick)}, "bits": {(…, ornament index): bits},
-    "cage": the player is in Mama's Room}.
-    A save that is not there, or is not one yet, reads as a new one."""
+_read_lock = threading.Lock()
+_read_cache = OrderedDict()
+_READ_CACHE_MAX = 32
+
+
+def _read_uncached(save, user_id):
     out = {"current": 0, "head": 0, "cleared": set(), "held": [], "done": set(), "bits": {}, "cage": False}
-    if user_id is None:
-        return out
     try:
         with contextlib.closing(sqlite3.connect(database_uri(save, "mode=ro"), uri=True)) as db:
             db.execute("BEGIN")
@@ -106,18 +108,55 @@ def _read(save, user_id):
             except sqlite3.Error:
                 pass   # a save from before the table: not in the room
     except sqlite3.Error:
-        return out
+        return out, False
     if row:
         out["current"], out["head"] = row[0] or row[1] or 0, row[1] or row[0] or 0
     out.update(cleared=cleared, held=held, done=done, bits=bits)
+    return out, True
+
+
+def _read(save, user_id):
+    """What the map needs from the save, read in one go: {"current", "head": scene ids, "cleared": quest ids,
+    "held": [(schedule, sequence)], "done": {(schedule, sequence, gimmick)}, "bits": {(…, ornament index): bits},
+    "cage": the player is in Mama's Room}.
+    A save that is not there, or is not one yet, reads as a new one. Successful reads
+    are cached per save path + main/WAL stat snapshot and user id."""
+    if user_id is None:
+        return {"current": 0, "head": 0, "cleared": set(), "held": [], "done": set(), "bits": {}, "cage": False}
+    key = (pod_file_cache.file_key(save), pod_file_cache.file_key(str(save) + "-wal"), user_id)
+    with _read_lock:
+        if key in _read_cache:
+            _read_cache.move_to_end(key)
+            return _read_cache[key]
+    out, ok = _read_uncached(save, user_id)
+    if ok:
+        with _read_lock:
+            _read_cache[key] = out
+            _read_cache.move_to_end(key)
+            while len(_read_cache) > _READ_CACHE_MAX:
+                _read_cache.popitem(last=False)
     return out
 
 
 # --- The story's shape ------------------------------------------------------------
 
+_story_lock = threading.Lock()
+_story_cache = OrderedDict()
+_STORY_CACHE_MAX = 16
+
+
 def _story(tables, read):
     """The story as this save plays it: chapters in order ({"id", "season", "quests"}; of a season with several
     routes, the one the save took, or its first), each scene's place in that order, and each scene's quest."""
+    version = getattr(tables, "version_key", None)
+    key = ("v", version, read["head"], frozenset(read["cleared"])) if version is not None else (
+        "o", id(tables), read["head"], frozenset(read["cleared"]))
+    with _story_lock:
+        if key in _story_cache:
+            stored_tables, result = _story_cache[key]
+            if version is not None or stored_tables is tables:
+                _story_cache.move_to_end(key)
+                return result
     import android_story
     seasons, _, by_route = android_story._build_story(
         tables["MainQuestRoute"], tables["MainQuestSequenceGroup"], tables["MainQuestSequence"], tables["MainQuestChapter"])
@@ -139,7 +178,13 @@ def _story(tables, read):
         for quest in chapter["quests"]:
             for _, scene in sorted(scenes.get(quest, [])):
                 order.setdefault(scene, len(order))
-    return chapters, order, quest_of
+    result = (chapters, order, quest_of)
+    with _story_lock:
+        _story_cache[key] = (tables, result)
+        _story_cache.move_to_end(key)
+        while len(_story_cache) > _STORY_CACHE_MAX:
+            _story_cache.popitem(last=False)
+    return result
 
 
 def _current(chapters, quest_of, read):
@@ -187,11 +232,12 @@ def _notices(listed, left):
 
 # --- A chapter ----------------------------------------------------------------------
 
-def _held(tables, read, chapter_id=None):
-    """The pickups the game has been given, of one chapter or of all: {key: {"kind", "row" (its place in the
-    game's tables), "done", "of"}}. The server gives the game the sequences that are open (a schedule that has
-    begun, and whose quest, if it asks for one, is cleared: GimmickCatalog.ActiveScheduleKeys) and keeps them in
-    the save; the map shows those, so it never differs from the game's own."""
+_layout_lock = threading.Lock()
+_layout_cache = OrderedDict()
+_LAYOUT_CACHE_MAX = 8
+
+
+def _build_layout(tables):
     sequences = {row["GimmickSequenceId"]: row["GimmickGroupId"] for row in tables["GimmickSequence"]}
     groups: dict[int, list] = {}
     for row in tables["GimmickGroup"]:
@@ -199,13 +245,40 @@ def _held(tables, read, chapter_id=None):
     gimmicks = {row["GimmickId"]: row for row in tables["Gimmick"]}
     ornaments: dict[int, list] = {}
     for row in tables["GimmickOrnament"]:
-        if chapter_id is None or row["ChapterId"] == chapter_id:
-            ornaments.setdefault(row["GimmickOrnamentGroupId"], []).append(row)
+        ornaments.setdefault(row["GimmickOrnamentGroupId"], []).append(row)
+    return sequences, groups, gimmicks, ornaments
+
+
+def _layout(tables):
+    version = getattr(tables, "version_key", None)
+    if version is None:
+        return _build_layout(tables)
+    with _layout_lock:
+        if version in _layout_cache:
+            _layout_cache.move_to_end(version)
+            return _layout_cache[version]
+    layout = _build_layout(tables)
+    with _layout_lock:
+        _layout_cache[version] = layout
+        _layout_cache.move_to_end(version)
+        while len(_layout_cache) > _LAYOUT_CACHE_MAX:
+            _layout_cache.popitem(last=False)
+    return layout
+
+
+def _held(tables, read, chapter_id=None):
+    """The pickups the game has been given, of one chapter or of all: {key: {"kind", "row" (its place in the
+    game's tables), "done", "of"}}. The server gives the game the sequences that are open (a schedule that has
+    begun, and whose quest, if it asks for one, is cleared: GimmickCatalog.ActiveScheduleKeys) and keeps them in
+    the save; the map shows those, so it never differs from the game's own."""
+    sequences, groups, gimmicks, ornaments = _layout(tables)
     found: dict[tuple, dict] = {}
     for schedule, sequence in read["held"]:
         for gimmick_id in groups.get(sequences.get(sequence), []):
             gimmick = gimmicks.get(gimmick_id)
             for row in ornaments.get(gimmick["GimmickOrnamentGroupId"], []) if gimmick else []:
+                if chapter_id is not None and row["ChapterId"] != chapter_id:
+                    continue
                 index = row["GimmickOrnamentIndex"]
                 of = max(int(row.get("Count") or 0), 1)
                 bits = read["bits"].get((schedule, sequence, gimmick_id, index), 0)
@@ -234,7 +307,7 @@ def _left(tables, read) -> dict:
     return out
 
 
-def chapter_state(tables, save, user_id, chapter_id, files) -> dict:
+def chapter_state(tables, save, user_id, chapter_id, files, read=None) -> dict:
     """What the map shows of a chapter: {"picture": its address or None, "turn": degrees clockwise to show it,
     "starts": [{"number", "u", "v", "locked"}], "obelisks": [{"u", "v"}], "pickups": [{"type", "u", "v", "done",
     "of", "name"}], "here": {"u", "v"} or None, "version"}. Places are fractions of the picture as shown.
@@ -242,7 +315,7 @@ def chapter_state(tables, save, user_id, chapter_id, files) -> dict:
     info = files.world_map(chapter_id)
     out = {"picture": None, "turn": 0, "starts": [], "obelisks": [], "pickups": [], "here": None}
     if info:
-        read = _read(save, user_id)
+        read = _read(save, user_id) if read is None else read
         story, order, quest_of = _story(tables, read)
         head = max(order.get(read["head"], -1), 0)
         levels = info.get("levels") or []
@@ -355,14 +428,24 @@ class Files:
     @staticmethod
     def _kept(target):
         """What a kept file holds, or None: not there, or cut off while it was written (it is removed)."""
+        missing = object()
+        data = pod_file_cache.read_json(target, missing)
+        if data is not missing:
+            return data if isinstance(data, dict) else None
         try:
-            data = json.loads(target.read_bytes())
+            raw = target.read_bytes()
         except OSError:
+            # Missing or transiently unreadable: leave any kept file for a later try.
             return None
-        except ValueError:
-            target.unlink(missing_ok=True)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, ValueError):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
             return None
-        return data if isinstance(data, dict) else None
+        return parsed if isinstance(parsed, dict) else None
 
     def _picture_bundle(self, chapter):
         name = (self.world_map(chapter) or {}).get("picture") or ""
@@ -400,20 +483,50 @@ def _table(path, version):
     return json.loads(path.read_bytes()) or []
 
 
+_TABLE_NAMES = ("MainQuestRoute", "MainQuestSequenceGroup", "MainQuestSequence", "MainQuestChapter", "QuestScene",
+                "GimmickSequence", "GimmickGroup", "Gimmick", "GimmickOrnament")
+
+
 class _Tables:
     """The game's tables by name, read once per edition of the installed game data."""
 
+    def __init__(self, version_key):
+        self.version_key = version_key
+        self._rows = {}
+
     def __getitem__(self, name):
+        if name in self._rows:
+            return self._rows[name]
         from web import config
         path = config.MASTERDATA_DIR / f"EntityM{name}Table.json"
         try:
-            return _table(path, _version(path))
+            rows = _table(path, _version(path))
         except (OSError, ValueError):
-            return []
+            rows = []
+        self._rows[name] = rows
+        return rows
+
+
+_tables_lock = threading.Lock()
+_tables_cache = OrderedDict()
+_TABLES_CACHE_MAX = 4
 
 
 def _tables():
-    return _Tables()
+    from web import config
+    root = Path(config.MASTERDATA_DIR)
+    key = (str(root.resolve()), tuple(pod_file_cache.file_key(root / f"EntityM{name}Table.json") for name in _TABLE_NAMES))
+    with _tables_lock:
+        if key in _tables_cache:
+            _tables_cache.move_to_end(key)
+            return _tables_cache[key]
+    tables = _Tables(key)
+    with _tables_lock:
+        _tables_cache[key] = tables
+        _tables_cache.move_to_end(key)
+        while len(_tables_cache) > _TABLES_CACHE_MAX:
+            _tables_cache.popitem(last=False)
+    return tables
 
 
 def _save():
@@ -444,12 +557,13 @@ async def map_tab(request: Request):
 @router.get("/second/map/state")
 def state(chapter: int | None = None):
     tables, (save, user_id), files = _tables(), _save(), _files()
-    listed, left = _listed(tables, _read(save, user_id), _titles())
+    read = _read(save, user_id)
+    listed, left = _listed(tables, read, _titles())
     known = {c["id"] for c in listed}
     if chapter not in known:
         chapter = next((c["id"] for c in listed if c["current"]), CAGE)
     return JSONResponse({"chapter": chapter, "chapters": listed, "notices": _notices(listed, left),
-                         **chapter_state(tables, save, user_id, chapter, files)})
+                         **chapter_state(tables, save, user_id, chapter, files, read=read)})
 
 
 def _live_path():

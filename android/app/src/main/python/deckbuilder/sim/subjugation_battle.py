@@ -92,13 +92,23 @@ class SubjugationBattle(battle.Battle):
         self.phase = phase
         self.normal = phase.frames * P["FPS"] / 30            # the wave's clock in simulator frames
         self.kd_th = next((x for x in phase.thresholds if x.down), None)
-        self.gauge_value = float(gauge); self.skill_gauge = 0.0
-        self.down_until = -1.0; self.ratio = 1.0; self.knockdowns = 0; self.kd_frames = 0.0; self.kd_at = None
-        self.dealt = 0.0; self.per = {}
+        self.gauge_value = float(gauge)
+        self.skill_gauge = 0.0
+        self.down_until = -1.0
+        self.ratio = 1.0
+        self.knockdowns = 0
+        self.kd_frames = 0.0
+        self.kd_at = None
+        self.dealt = 0.0
+        self.per = {}
         self.queue = []                                         # requested party skills: (unit, slot)
-        b = self.boss; b.gmult = 1e9
+        b = self.boss
+        b.gmult = 1e9
         b.w = [0.0 if i in BOSS_NO_COOLDOWN else ws["cd"] * b.wmult for i, ws in enumerate(b.t["wskills"])]
-        self.ai_init = False; self.ctr = dict(s1=0, s2=0, s4=0, l3=0, l4=0); self.cast = None; self.boss_casts = []
+        self.ai_init = False
+        self.ctr = dict(s1=0, s2=0, s4=0, l3=0, l4=0)
+        self.cast = None
+        self.boss_casts = []
 
     # ---------------------------------------------------------------- state
     def down(self):
@@ -134,7 +144,8 @@ class SubjugationBattle(battle.Battle):
         dealt = min(dmg * (self.ratio if self.down() else 1.0), HIT_CAP_DOWN)
         self.dealt += dealt
         rec = self.per.setdefault(u.t["name"], [0.0, 0])
-        rec[0] += dealt; rec[1] += 1
+        rec[0] += dealt
+        rec[1] += 1
         if normal or self.down() or self.kd_th is None or self.knockdowns:
             return
         cap = GAUGE_SKILL_SHARE * self.kd_th.at
@@ -142,7 +153,9 @@ class SubjugationBattle(battle.Battle):
         self.skill_gauge += add
         self.gauge_value = min(self.gauge_value + add, self.kd_th.at)
         if self.gauge_value >= self.kd_th.at:
-            self.knockdowns = 1; self.ratio = self.kd_th.ratio; self.kd_at = round(self.clock(), 1)
+            self.knockdowns = 1
+            self.ratio = self.kd_th.ratio
+            self.kd_at = round(self.clock(), 1)
             self.down_until = self.t + self.kd_th.frames * P["FPS"] / 30
             self.cast = None                                    # the boss's cast does not survive the knock-down
 
@@ -183,20 +196,27 @@ class SubjugationBattle(battle.Battle):
             return
         if self.down():
             return
-        c = self.ctr; c["s1"] += 1; c["s2"] += 1; c["s4"] += 1
+        c = self.ctr
+        c["s1"] += 1
+        c["s2"] += 1
+        c["s4"] += 1
         wave = self.phase.order
         ready = lambda i: b.w[i] <= 0
         pick = None
         if ready(4) and any(not self.bad(e) for e in self.enemies(b)):
             pick = 4
         elif wave == 2 and c["l3"] == 0 and ready(2):
-            pick = 2; c["l3"] += 1
+            pick = 2
+            c["l3"] += 1
         elif wave == 3 and c["l4"] == 0 and c["s4"] >= 20 and self.knockdowns == 0 and ready(3):
-            pick = 3; c["l4"] = 1
+            pick = 3
+            c["l4"] = 1
         elif c["s1"] >= 12 and ready(0):
-            pick = 0; c["s1"] = 0
+            pick = 0
+            c["s1"] = 0
         elif c["s2"] >= 18 and ready(1):
-            pick = 1; c["s2"] = 0
+            pick = 1
+            c["s2"] = 0
         if pick is not None:
             self.cast = [pick, BOSS_CAST[pick]]
 
@@ -238,7 +258,9 @@ class SubjugationBattle(battle.Battle):
     def normal_attack(self, u):
         if not self.enemies(u):
             return
-        pw, hits = u.t["na"]; tgt = self.pick(u); n = max(1, round(hits))
+        pw, hits = u.t["na"]
+        tgt = self.pick(u)
+        n = max(1, round(hits))
         for _ in range(n):
             self.hit(u, tgt, pw / n, n, normal=True)
         self.combo.on_action(u.side, True, normal=True)
@@ -246,8 +268,10 @@ class SubjugationBattle(battle.Battle):
         self.finished()
 
     def boss_skill(self):
-        i = self.cast[0]; self.cast = None
-        b = self.boss; ws = b.t["wskills"][i]
+        i = self.cast[0]
+        self.cast = None
+        b = self.boss
+        ws = b.t["wskills"][i]
         if i not in BOSS_NO_COOLDOWN:
             b.w[i] = ws["cd"] * b.wmult
         self.boss_casts.append((round(self.clock()), i + 1))

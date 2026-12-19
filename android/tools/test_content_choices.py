@@ -469,6 +469,26 @@ class InstallTiles(Tables):
                    {"id": 124, "asset": "limited_124", "start": 1_641_002_400_000}]
         (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": []}))
 
+    def test_catalogue_cache_hits_and_invalidates_on_files_cfg_and_text_revision(self):
+        with mock.patch.object(content, "_build_catalogue", wraps=content._build_catalogue) as build:
+            first = content.catalogue(CONFIG)
+            second = content.catalogue(CONFIG)
+            self.assertEqual(build.call_count, 1)
+            self.assertEqual(first, second)
+            path = self.save / content.LIST_FILE
+            listed = json.loads(path.read_text())
+            listed["summons"].append({"id": 9999, "asset": "limited_9999", "medal": 8037})
+            path.write_text(json.dumps(listed))
+            changed = content.catalogue(CONFIG)
+            self.assertEqual(build.call_count, 2)
+            self.assertNotEqual(changed, first)
+            content.catalogue(dict(CONFIG, GACHA_PREM_1="27"))
+            self.assertEqual(build.call_count, 3)
+            import bunker_text
+            with bunker_text.extra({"test.cache.bump": "x"}):
+                content.catalogue(CONFIG)
+            self.assertEqual(build.call_count, 4)
+
     def test_every_summon_has_a_name(self):
         tiles = {tile["id"] - content.SUMMON_KEY: tile["name"] for tile in content.catalogue(CONFIG)["summons"]
                  if tile["id"] >= content.SUMMON_KEY}
@@ -486,6 +506,157 @@ class InstallTiles(Tables):
         tiles = [tile["name"] for tile in content.catalogue(CONFIG)["summons"] if tile["id"] >= content.SUMMON_KEY]
         self.assertEqual([n for n in tiles if n.startswith("Summons #")], [])
         self.assertEqual(len(tiles), len(set(tiles)), tiles)
+
+
+class CacheInputs(unittest.TestCase):
+    """Catalogue cache keys include the game-text fallback and browse art inputs."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.root, ignore_errors=True))
+        self.master = self.root / "masterdata"
+        self.names = self.root / "names"
+        self.save = self.root / "save"
+        self.assets = self.root / "server" / "assets"
+        for folder in (self.master, self.names, self.save, self.assets / "revisions" / "0" / "assetbundle" / "ui" / "gacha" / "en"):
+            folder.mkdir(parents=True, exist_ok=True)
+        patches = [
+            mock.patch.object(config, "MASTERDATA_DIR", self.master, create=True),
+            mock.patch.object(config, "NAMES_DIR", self.names, create=True),
+            mock.patch.object(config, "GAME_DB_PATH", self.save / "game.db", create=True),
+            mock.patch.object(config, "ASSETS_DIR", self.assets, create=True),
+            mock.patch.object(config, "REVISIONS_DIR", self.assets / "revisions", create=True),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_browse_key_tracks_assetbundle_and_campaign_thumb_inputs(self):
+        import android_calendar
+        before = content._catalogue_key(CONFIG, browse=True)
+        art = self.assets / "revisions" / "0" / "assetbundle" / "ui" / "gacha" / "en" / "limited_04" / "mom_banner.assetbundle"
+        art.parent.mkdir(parents=True)
+        art.write_bytes(b"art")
+        # No optional JP campaign rows in this fixture: artwork is not part of the key.
+        self.assertEqual(content._catalogue_key(CONFIG, browse=True), before)
+        # A stock banner enables japanese_campaigns()/optional rows, so artwork now matters.
+        (self.master / "EntityMMomBannerTable.json").write_text(json.dumps([
+            {"MomBannerId": 32, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"},
+        ]))
+        with_optional = content._catalogue_key(CONFIG, browse=True)
+        self.assertNotEqual(with_optional, before)
+        art.write_bytes(b"art2")
+        with_art = content._catalogue_key(CONFIG, browse=True)
+        self.assertNotEqual(with_art, with_optional)
+        variant = art.with_name("banner.assetbundle")
+        variant.write_bytes(b"banner")
+        with_variant = content._catalogue_key(CONFIG, browse=True)
+        self.assertNotEqual(with_variant, with_art)
+        japanese = self.assets / "revisions" / "0" / "assetbundle" / "ui" / "gacha" / "ja" / "limited_04" / "mom_banner.assetbundle"
+        japanese.parent.mkdir(parents=True)
+        japanese.write_bytes(b"jp")
+        with_jp = content._catalogue_key(CONFIG, browse=True)
+        self.assertNotEqual(with_jp, with_variant)
+        with mock.patch.object(android_calendar, "campaign_thumb", lambda path: None):
+            self.assertNotEqual(content._catalogue_key(CONFIG, browse=True), with_jp)
+        # A symlink loop in an art path is an invalid snapshot, not an exception.
+        loop = art.parent / "loop"
+        loop.symlink_to(loop)
+        content._catalogue_key(CONFIG, browse=True)
+
+    def test_game_text_cache_invalidation_helper_drops_only_target(self):
+        from tools import extract_names
+        cache = extract_names._BUNDLE_ENTRY_CACHE
+        key1 = (str(self.root.resolve()), "gacha_title", ("",))
+        key2 = (str(self.root.resolve()), "other", ("",))
+        cache[key1] = {"a": "b"}
+        cache[key2] = {"c": "d"}
+        try:
+            extract_names.invalidate_bundle_entries(self.root, "gacha_title", [""])
+            self.assertNotIn(key1, cache)
+            self.assertIn(key2, cache)
+        finally:
+            cache.pop(key1, None)
+            cache.pop(key2, None)
+
+    def test_game_text_fallback_key_tracks_bundle_files_and_kept_titles_skip_it(self):
+        from tools import extract_names
+        text_root = self.assets / "revisions" / "0" / "assetbundle" / "text" / "en"
+        text_root.mkdir(parents=True)
+        bundle = text_root / "gacha_title.assetbundle"
+        bundle.write_bytes(b"one")
+
+        def load(root, key, dirs):
+            path = Path(root) / "gacha_title.assetbundle"
+            return {"gacha.title.limited_1": path.read_text()} if path.is_file() else {}
+
+        with mock.patch.object(extract_names, "load_bundle_entries", side_effect=load):
+            first = content._catalogue_key(CONFIG, browse=False)
+            self.assertEqual(content._game_titles(), {"gacha.title.limited_1": "one"})
+            bundle.write_bytes(b"two two")
+            second = content._catalogue_key(CONFIG, browse=False)
+            self.assertNotEqual(second, first)
+            self.assertEqual(content._game_titles(), {"gacha.title.limited_1": "two two"})
+            # Discovered/generated child roots and possession bundles are tracked too.
+            possession = text_root / "possession"
+            possession.mkdir()
+            (possession / "gacha_title.assetbundle").write_bytes(b"possession-one")
+            with_possession = content._catalogue_key(CONFIG, browse=False)
+            self.assertNotEqual(with_possession, second)
+            (possession / "gacha_title.assetbundle").write_bytes(b"possession-two-longer")
+            self.assertNotEqual(content._catalogue_key(CONFIG, browse=False), with_possession)
+            other = text_root / "other"
+            other.mkdir()
+            (other / "gacha_title.assetbundle").write_bytes(b"other-one")
+            with_other = content._catalogue_key(CONFIG, browse=False)
+            (other / "gacha_title.assetbundle").write_bytes(b"other-two-longer")
+            self.assertNotEqual(content._catalogue_key(CONFIG, browse=False), with_other)
+            # Kept titles skip the game-text fallback entirely.
+            (self.names / "gacha_titles.json").write_text(json.dumps({"gacha.title.kept": "Kept"}))
+            kept_key = content._catalogue_key(CONFIG, browse=False)
+            bundle.write_bytes(b"three three")
+            self.assertEqual(content._catalogue_key(CONFIG, browse=False), kept_key)
+            self.assertEqual(content._game_titles(), {"gacha.title.kept": "Kept"})
+
+    def test_game_titles_invalidates_extract_names_bundle_cache(self):
+        from tools import extract_names
+        text_root = self.assets / "revisions" / "0" / "assetbundle" / "text" / "en"
+        text_root.mkdir(parents=True)
+        with mock.patch.object(extract_names, "invalidate_bundle_entries") as invalidate, \
+                mock.patch.object(extract_names, "load_bundle_entries", return_value={}):
+            self.assertEqual(content._game_titles(), {})
+        invalidate.assert_called_once_with(text_root, "gacha_title", [""])
+
+
+class CacheIsolation(unittest.TestCase):
+    """Patcher config/active snapshots hand callers isolated nested structures."""
+
+    def test_get_config_and_active_label_isolate_nested_mutations(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
+        folder = root / "patcher"
+        folder.mkdir()
+        (folder / "config.json").write_text(json.dumps(CONFIG))
+        master = root / "master.bin.e"
+        master.write_bytes(b"master")
+        save = root / "save"
+        save.mkdir()
+        with mock.patch.object(ap, "folder", lambda: folder), \
+                mock.patch.object(ap, "_regional_banners", lambda stock: stock), \
+                mock.patch.object(ap, "_content_defaults", lambda cfg, stock: cfg), \
+                mock.patch.object(config, "MASTERDATA_DIR", folder / "tables", create=True), \
+                mock.patch.object(config, "GAME_DB_PATH", save / "game.db", create=True):
+            first = ap.get_config()
+            self.assertIsInstance(first["GACHA_PREM_ALL"], list)
+            first["GACHA_PREM_ALL"].append("MUTATED")
+            second = ap.get_config()
+            self.assertEqual(second["GACHA_PREM_ALL"], CONFIG["GACHA_PREM_ALL"])
+            active = {"label": "Custom", "sha256": "x",
+                      "choices": {"summons": {"mode": "choose", "ids": [1]}, "shops": {"summons": True, "record": True}}}
+            ap.runtime.write_json(folder / "active.json", active)
+            loaded = ap.active_label()
+            loaded["choices"]["summons"]["ids"].append(999)
+            self.assertEqual(ap.active_label()["choices"]["summons"]["ids"], [1])
 
 
 class Active(unittest.TestCase):
