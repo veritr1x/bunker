@@ -105,7 +105,7 @@ public final class ServerService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).putExtra("manage",true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ServerService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder=new Notification.Builder(this,"server").setSmallIcon(Look.emblem(this)).setContentTitle(Texts.t(this,"launcher.notification.title","state",shown(state)))
-            .setContentText(Texts.said(this,detail)).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setContentText(running&&!busy&&Said.text("launcher.detail.ready").equals(detail)?Texts.t(this,"launcher.notification.open"):Texts.said(this,detail)).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .addAction(new Notification.Action.Builder(null,busy?Texts.t(this,"common.cancel"):Texts.t(this,"launcher.notification.stop"),stop).build());
         if(busy&&permille>=0)builder.setProgress(1000,permille,false).setStyle(new Notification.BigTextStyle().bigText(Texts.said(this,detail)));
         return builder.build();
@@ -168,11 +168,29 @@ public final class ServerService extends Service {
             return START_NOT_STICKY;
         }
         if(busy||running||tools) return START_NOT_STICKY;
+        // Android ended this process while the server ran (START_REDELIVER_INTENT below): start the
+        // server again for the game that is still open, whose retries then reach it. Without the game
+        // there is nothing to serve.
+        boolean restart=START.equals(action)&&(flags&START_FLAG_REDELIVERY)!=0;
+        if(restart) {
+            boolean game=SecondScreenActivity.gameAlive(this);
+            NativeBridge.log(game?"The server's process was ended while the game ran; starting the server again"
+                :"The server's process was ended and the game has closed; not starting the server again");
+            if(!game) { stopAfterRestart(); return START_NOT_STICKY; }
+        }
         busy=true; cancelled=false; permille=-1;
         state=START.equals(action)?"starting":BACKUP.equals(action)?"exporting_saves":SAVE.equals(action)?"importing_save":"importing_files";
         detail=START.equals(action)?Said.text("launcher.detail.loading"):Said.text("launcher.detail.keep_source");
-        if(Build.VERSION.SDK_INT>=34) startForeground(1,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        else startForeground(1,notification());
+        try {
+            if(Build.VERSION.SDK_INT>=34) startForeground(1,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            else startForeground(1,notification());
+        } catch(RuntimeException error) {
+            // Android 12+ refuses a foreground start while none of the app is in front; only a restart can get here then.
+            if(!restart) throw error;
+            android.util.Log.e("LunarTear","Restarting the server was refused",error);
+            NativeBridge.log("Android refused to start the server again: "+error);
+            busy=false; state="stopped"; detail=""; stopSelf(); return START_NOT_STICKY;
+        }
         wake.acquire(12*60*60*1000L);
         Uri uri=intent.getData();
         worker.execute(()->{
@@ -237,7 +255,19 @@ public final class ServerService extends Service {
                 else finishForeground();
             }
         });
-        return START_NOT_STICKY;
+        // A running game server is started again if Android ends this process for memory while the
+        // game plays on (the game alone would only show "connection failed"). An import or backup is not
+        // repeated by itself. finishForeground's stopSelf forgets the start once the server stops.
+        return START.equals(action)?START_REDELIVER_INTENT:START_NOT_STICKY;
+    }
+    /** A redelivered start with nothing to serve: ends it, meeting startForegroundService's promise first where Android allows. */
+    private void stopAfterRestart() {
+        try {
+            if(Build.VERSION.SDK_INT>=34) startForeground(1,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            else startForeground(1,notification());
+        } catch(RuntimeException ignored) {}
+        state="stopped";detail="";
+        finishForeground();
     }
     // The launcher, Tools and this service share a process apart from the game.
     // Close the paused Unity process so its cached save/master cannot survive

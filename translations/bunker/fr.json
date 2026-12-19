@@ -732,6 +732,7 @@
   "launcher.menu.updates_on": "Recherche de mises à jour : activée",
   "launcher.notification.channel": "Lunar Tear",
   "launcher.notification.channel_info": "Affiche l'état de Lunar Tear pendant que tu joues.",
+  "launcher.notification.open": "Touchez pour ouvrir Bunker",
   "launcher.notification.stop": "Arrêter",
   "launcher.notification.title": "Bunker · {state}",
   "launcher.progress.percent": "{n} %",

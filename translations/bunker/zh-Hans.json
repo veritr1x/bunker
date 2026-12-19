@@ -939,6 +939,7 @@
   "launcher.menu.updates_on": "检查更新：开",
   "launcher.notification.channel": "Lunar Tear",
   "launcher.notification.channel_info": "游玩时显示 Lunar Tear 运行状态。",
+  "launcher.notification.open": "点按打开 Bunker",
   "launcher.notification.stop": "停止",
   "launcher.notification.title": "Bunker · {state}",
   "launcher.overview.backups": "备份",

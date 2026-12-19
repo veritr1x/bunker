@@ -715,6 +715,7 @@
   "launcher.menu.updates_on": "Cerca aggiornamenti: attivato",
   "launcher.notification.channel": "Lunar Tear",
   "launcher.notification.channel_info": "Mostra lo stato di Lunar Tear mentre giochi.",
+  "launcher.notification.open": "Tocca per aprire Bunker",
   "launcher.notification.stop": "Ferma",
   "launcher.notification.title": "Bunker · {state}",
   "launcher.save_import.choose": "Scegli backup",

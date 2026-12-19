@@ -44,7 +44,64 @@ public final class GameProcessProvider extends ContentProvider {
         dropEmptyCachedAssets(app);
         String game = gameActivity(app);
         if (game != null) app.registerActivityLifecycleCallbacks(new ServerCheck(game, Ports.assets(app)));
+        keepServerWithGame(app);
         return true;
+    }
+
+    /**
+     * The server runs in the launcher's process (:lunar_server) as a foreground
+     * service, which Android ranks below the game on screen. When memory runs
+     * short (an emulator given little RAM, a phone with heavy apps open), it
+     * killed the server first while the game played on, and the game could
+     * only show "connection failed" from then on (killed for low memory,
+     * importance 125, in a player's log). Bound with BIND_IMPORTANT, the
+     * server's process ranks with the game while the game is in front, so it
+     * is not ended before the game it serves.
+     *
+     * Not BIND_AUTO_CREATE: the binding neither starts the service nor keeps
+     * it from stopping; it applies whenever the service runs, also after it
+     * is started again.
+     *
+     * If Android still ends the server's process (memory runs out even for
+     * the game's own rank), the game starts the server again at once: Android's
+     * own restart of the service (START_REDELIVER_INTENT) waits behind every
+     * other service it restarts, minutes after a memory shortage. A server
+     * stopped on purpose leaves its process running, and is left stopped.
+     */
+    private static void keepServerWithGame(Application app) {
+        android.content.ServiceConnection connection = new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName name, android.os.IBinder binder) {}
+            @Override public void onServiceDisconnected(android.content.ComponentName name) {
+                // Android notes the process's end a moment after the binder's.
+                new Handler(Looper.getMainLooper()).postDelayed(() -> restartEndedServer(app), 1000);
+            }
+            /** The service was stopped and destroyed: bind again, for the next time it starts. */
+            @Override public void onBindingDied(android.content.ComponentName name) {
+                try { app.unbindService(this); } catch (RuntimeException ignored) {}
+                keepServerWithGame(app);
+            }
+        };
+        try {
+            app.bindService(new Intent(app, ServerService.class), connection, android.content.Context.BIND_IMPORTANT);
+        } catch (RuntimeException e) {
+            android.util.Log.w("Bunker", "could not bind the server to the game", e);
+        }
+    }
+
+    /** After the server's service went away: starts it again if its process was ended, not stopped. */
+    private static void restartEndedServer(Application app) {
+        String server = app.getPackageName() + ":lunar_server";
+        java.util.List<android.app.ActivityManager.RunningAppProcessInfo> processes =
+            app.getSystemService(android.app.ActivityManager.class).getRunningAppProcesses();
+        if (processes != null) for (android.app.ActivityManager.RunningAppProcessInfo p : processes)
+            if (p.uid == android.os.Process.myUid() && p.processName.equals(server)) return;
+        android.util.Log.w("Bunker", "the server's process was ended while the game ran; starting the server again");
+        try {
+            app.startForegroundService(new Intent(app, ServerService.class).setAction(ServerService.START));
+        } catch (RuntimeException e) {
+            // Android 12+ refuses while the game is not in front; Android's own restart follows later.
+            android.util.Log.w("Bunker", "could not start the server again", e);
+        }
     }
 
     /**
