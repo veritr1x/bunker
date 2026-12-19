@@ -241,12 +241,13 @@ static void go_back(void) {
         }
     }
 }
-// Where a button's centre is on the screen, in Unity pixels from the bottom left.
-static int centre(void *button, float pos[2]) {
+// Where a point of a button is on the screen, in Unity pixels from the bottom left: x and y are fractions of its
+// rectangle (.5, .5 is the centre).
+static int point_of(void *button, float x, float y, float pos[2]) {
     void *transform = get(button, "get_transform", 0, NULL);
     float rect[4], world[3];
     if (!unbox(get(transform, "get_rect", 0, NULL), rect, sizeof rect)) return 0;
-    float center[] = {rect[0] + .5f * rect[2], rect[1] + .5f * rect[3], 0};
+    float center[] = {rect[0] + x * rect[2], rect[1] + y * rect[3], 0};
     if (!unbox(get(transform, "TransformPoint", 1, (void *[]){center}), world, sizeof world)) return 0;
     void *casterType = as_type(klass("UnityEngine.UI","GraphicRaycaster"));
     void *caster = casterType ? get(button, "GetComponentInParent", 1, (void *[]){casterType}) : NULL;
@@ -255,6 +256,7 @@ static int centre(void *button, float pos[2]) {
                             (void *[]){get(caster, "get_eventCamera", 0, NULL), world}, &box) &&
            unbox(box, pos, 2 * sizeof(float));
 }
+static int centre(void *button, float pos[2]) { return point_of(button, .5f, .5f, pos); }
 // What a press needs for the UI raycast; made once per frame that has presses.
 typedef struct { void *system, *pointer, *results; } Touch;
 static int touch(Touch *t, void *system) {
@@ -297,13 +299,13 @@ static const char *name_of(void *obj, char *out, size_t size) {
 #else
 #define HIT_TRACE(front, button, pos, count) ((void)0)
 #endif
-// The frontmost UI thing (a GameObject) at the centre of something on the screen, or NULL (hit_stage says how
+// The frontmost UI thing (a GameObject) at a point of something on the screen (x, y as in point_of), or NULL (hit_stage says how
 // far it got: 3 and NULL is nothing there at all). hidden: the thing itself may be out of sight.
-static void *front_at(void *thing, Touch *t, float pos[2], int hidden) {
+static void *front_at_point(void *thing, Touch *t, float x, float y, float pos[2], int hidden) {
     hit_stage = 1;
     if (!thing || (!hidden && !enabled(thing, "get_isActiveAndEnabled"))) return NULL;
     hit_stage = 2;
-    if (!centre(thing, pos)) return NULL;
+    if (!point_of(thing, x, y, pos)) return NULL;
     hit_stage = 3;
     if (!invoke(api.object_get_class(t->pointer), t->pointer, "set_position", 1, (void *[]){pos}, NULL) ||
         !invoke(api.object_get_class(t->system), t->system, "RaycastAll", 2, (void *[]){t->pointer, t->results}, NULL)) return NULL;
@@ -316,13 +318,25 @@ static void *front_at(void *thing, Touch *t, float pos[2], int hidden) {
     HIT_TRACE(front, thing, pos, count);
     return front;
 }
+static void *front_at(void *thing, Touch *t, float pos[2], int hidden) { return front_at_point(thing, t, .5f, .5f, pos, hidden); }
 // What is under the transform of under (a component or GameObject), itself included.
 static int within(void *obj, void *under) {
     uint8_t descendant = 0;
     return obj && under && unbox(get(get(obj, "get_transform", 0, NULL), "IsChildOf", 1, (void *[]){get(under, "get_transform", 0, NULL)}), &descendant, 1) && descendant;
 }
-// The button is the frontmost thing where it stands.
-static int hit(void *button, Touch *t, float pos[2]) { return within(front_at(button, t, pos, 0), button); }
+// The button is the frontmost thing where it stands: at its centre or, as a finger would find it when something
+// overlaps the centre (the battle's camera button over the rightmost weapon skill), at another of nine points
+// spread over it. A dialog over the whole button still covers every one of them.
+static int hit(void *button, Touch *t, float pos[2]) {
+    static const float places[][2] = {{.5f, .5f}, {.2f, .5f}, {.8f, .5f}, {.5f, .2f}, {.5f, .8f},
+                                      {.2f, .2f}, {.8f, .2f}, {.2f, .8f}, {.8f, .8f}};
+    for (size_t i = 0; i < sizeof places / sizeof *places; i++) {
+        void *front = front_at_point(button, t, places[i][0], places[i][1], pos, 0);
+        if (within(front, button)) return 1;
+        if (hit_stage < 4) return 0;  // not there to press, or nothing at all on the screen there
+    }
+    return 0;
+}
 // Nothing lies over thing where it stands: the frontmost UI thing there is thing itself (or within it), or there is
 // nothing there at all. For what the game reaches without a UI raycast of its own (the prompt, the hidden menu
 // button): its own display is under the same root as the fade, the "connecting" blocker and the Yes/No panel,
