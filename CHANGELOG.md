@@ -6,6 +6,10 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+### Mama's menu
+
+- The dots under Mama's notice stay on the notice. With Everything open there are hundreds of notices, and their dots ran off both sides of the screen; now the dots that fit are shown around the current notice, with an arrow at each end that has more beyond it.
+
 ### Controllers
 
 - On Android and iOS the D-pad moves a focus between the game's own buttons on menu screens, and A and B press them through the game: no tap on the screen. **Native gamepad movement** in Pod Programs › Controller (off by default) walks the field through the game's own movement.

@@ -28,6 +28,7 @@
 #include "controller_actions.h"
 #include "arena_season.h"
 #include "big_hunt_season.h"
+#include "notice_dots.h"
 #include "bunker_button_layout.h"
 #include "bunker_icon.h"
 #include "title_now.h"
@@ -310,6 +311,7 @@ static void update_hook(void *self, Method *method) {
     update_original(self, method);
     bunker_startup_header(self);
     title_now_tick();  // a change in Pod Programs: back to the title screen now
+    notice_dots_tick();
     if (failed) return;
     Row *seen = row_for(self);
     if (seen->self != self) {
@@ -547,6 +549,7 @@ int bunker_button_init(void *(*resolve)(const char *name), void (*log)(const cha
 #undef LOAD
     big_hunt_season_init(resolve, log);
     arena_season_init(resolve, log);
+    notice_dots_init(resolve, log);
     bunker_pad_prepare(resolve);
     pthread_t thread;
     if (pthread_create(&thread, NULL, install, NULL)) return -1;
