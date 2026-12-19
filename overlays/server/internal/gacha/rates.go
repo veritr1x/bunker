@@ -4,7 +4,8 @@ package gacha
 // writes gacha_rates.json next to the save; each premium draw reads it (again
 // only when the file changed). Without the file, or with an invalid one, the
 // rates are Lunar Tear's: 4★ 5% (2% costume, 3% weapon), 3★ 15% (5% costume,
-// 10% weapon), 2★ 80%.
+// 10% weapon), 2★ 80%, and a quarter of each featured kind for its featured
+// items (DefaultRates).
 
 import (
 	"encoding/json"
@@ -28,9 +29,11 @@ type RateConfig struct {
 	MultiMinRarity    int32   `json:"multiMinRarity"`        // the guaranteed slot of a 10-draw: 3 or 4 (★)
 }
 
-// DefaultRates are Lunar Tear's own.
+// DefaultRates are Lunar Tear's own, but for the featured share: 25% of the 2%
+// ★4 characters gives a summon's featured character the 0.5% players
+// remember (Lunar Tear's 35% gave it 0.7%).
 var DefaultRates = RateConfig{FourStarPercent: 5, ThreeStarPercent: 15, FourCostumeShare: 40, ThreeCostumeShare: 100.0 / 3,
-	FeaturedPercent: 35, StepUpBoost: true, MultiMinRarity: 3}
+	FeaturedPercent: 25, StepUpBoost: true, MultiMinRarity: 3}
 
 func (c RateConfig) Validate() error {
 	switch {

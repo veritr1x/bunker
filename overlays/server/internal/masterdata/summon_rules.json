@@ -9545,6 +9545,10 @@
    "src": "art: Featuring specific characters, ★★★★ appearance rate doubled"
   },
   "199": {
+   "featured": {
+    "none": true,
+    "src": "notice 643: \"There are no featured characters or weapons in this summons\""
+   },
    "src": "notice 643",
    "steps": [
     {

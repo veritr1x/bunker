@@ -118,7 +118,10 @@ func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalo
 // featureEveryFourStar makes every ★4 drawn a featured one, as the paid-only
 // summons promised ("all ★★★★ weapons that appear are guaranteed to be
 // featured weapons"): a ★4 character becomes a featured character, a ★4
-// weapon a featured weapon. A kind with nothing featured stays as drawn.
+// weapon a featured weapon. A character's weapon only comes with the
+// character, so where no weapon is featured on its own a ★4 weapon becomes
+// a featured character (who brings their weapon). With nothing featured a
+// draw stays as drawn.
 // weaponsOnly leaves ★4 characters as drawn, as Japan's paid draws on the
 // 形而上の少女 summons did ("有償ジェムで引くと★4武器出現時に必ずピックアップ
 // 対象の武器が排出されます", Dengeki Online, 20 April 2021).
@@ -136,6 +139,9 @@ func featureEveryFourStar(items []DrawnItem, bp *masterdata.BannerPool, weaponsO
 			continue
 		}
 		pool := byType[it.PossessionType]
+		if len(pool) == 0 && !weaponsOnly && it.PossessionType == int32(model.PossessionTypeWeapon) {
+			pool = byType[int32(model.PossessionTypeCostume)]
+		}
 		if it.RarityType < model.RaritySSRare || in[it.PossessionId] || len(pool) == 0 {
 			continue
 		}

@@ -22,7 +22,7 @@ func (h *GachaHandler) applyNoDuplicateFourStar(user *store.UserState, entry sto
 	if entry.GachaLabelType != model.GachaLabelPremium || !mods.Get().NoDuplicateFourStar {
 		return
 	}
-	bp := h.Pool.BannerPools[entry.GachaId]
+	bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime())
 	if bp == nil {
 		bp = &masterdata.BannerPool{CostumesByRarity: h.Pool.CostumesByRarity, WeaponsByRarity: h.Pool.WeaponsByRarity}
 	}
@@ -36,7 +36,7 @@ func (h *GachaHandler) applyJapaneseNoDuplicateFourStar(user *store.UserState, e
 	if entry.GachaLabelType != model.GachaLabelPremium || !mods.Get().NoDuplicateFourStar {
 		return
 	}
-	bp := h.Pool.BannerPools[entry.GachaId]
+	bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime())
 	allowed := guaranteeCandidates(bp, h.Pool, rule)
 	swapFourStarSlots(user, items, bp, rand.Intn, fixed, allowed)
 }

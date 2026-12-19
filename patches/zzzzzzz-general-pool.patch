@@ -1,0 +1,154 @@
+diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -136,7 +136,7 @@ func (h *GachaHandler) HandleDraw(
+ 	// Guarantees that depend on the player: a ★★★★ character they don't own.
+ 	rule, ruled := masterdata.PhaseRuleFor(phase.PhaseId)
+ 	if ruled {
+-		if bp := h.Pool.BannerPools[entry.GachaId]; bp != nil {
++		if bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime()); bp != nil {
+ 			applyOwnedRules(user, items, bp, h.Pool, rule, int(phase.FixedCount))
+ 		}
+ 	}
+@@ -174,7 +174,7 @@ func (h *GachaHandler) HandleDraw(
+ 		}
+ 	}
+ 
+-	dupInfos := h.grantItems(user, items, nowMillis)
++	dupInfos := h.grantItems(user, items, nowMillis, entry.GachaId)
+ 	if ruled {
+ 		awakenGranted(user, items, rule)
+ 	}
+@@ -184,7 +184,7 @@ func (h *GachaHandler) HandleDraw(
+ 	for _, b := range bonusMap {
+ 		bonusSlice = append(bonusSlice, b)
+ 	}
+-	bonusDupInfos := h.grantItems(user, bonusSlice, nowMillis)
++	bonusDupInfos := h.grantItems(user, bonusSlice, nowMillis, entry.GachaId)
+ 
+ 	result := &DrawResult{
+ 		Items:               items,
+@@ -295,7 +295,7 @@ func (h *GachaHandler) drawPremium(entry store.GachaCatalogEntry, phase store.Ga
+ 		fixedMin = cfg.GuaranteedRarity()
+ 	}
+ 
+-	bp := h.Pool.BannerPools[entry.GachaId]
++	bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime()) // Bunker: the general pool so far
+ 	if bp == nil {
+ 		bp = &masterdata.BannerPool{
+ 			CostumesByRarity: h.Pool.CostumesByRarity,
+@@ -371,12 +371,12 @@ func (h *GachaHandler) buildBoxPool() []BoxItem {
+ 	return items
+ }
+ 
+-func (h *GachaHandler) grantItems(user *store.UserState, items []DrawnItem, nowMillis int64) []DuplicateInfo {
++func (h *GachaHandler) grantItems(user *store.UserState, items []DrawnItem, nowMillis int64, gachaId int32) []DuplicateInfo {
+ 	var dupInfos []DuplicateInfo
+ 	for i, item := range items {
+ 		switch model.PossessionType(item.PossessionType) {
+ 		case model.PossessionTypeCostume:
+-			if dup, ok := h.tryCostumeDupExchange(user, item, i, nowMillis); ok {
++			if dup, ok := h.tryCostumeDupExchange(user, item, i, nowMillis, gachaId); ok {
+ 				dupInfos = append(dupInfos, dup)
+ 				continue
+ 			}
+@@ -395,11 +395,11 @@ func (h *GachaHandler) grantItems(user *store.UserState, items []DrawnItem, nowM
+ 	return dupInfos
+ }
+ 
+-func (h *GachaHandler) tryCostumeDupExchange(user *store.UserState, item DrawnItem, index int, nowMillis int64) (DuplicateInfo, bool) {
++func (h *GachaHandler) tryCostumeDupExchange(user *store.UserState, item DrawnItem, index int, nowMillis int64, gachaId int32) (DuplicateInfo, bool) {
+ 	for _, c := range user.Costumes {
+ 		if c.CostumeId == item.PossessionId {
+-			grade := int32(rand.Intn(model.DupGradeRange) + int(model.DupGradeMin))
+-			exchanges := gradedExchange(h.DupExchange[item.PossessionId], grade) // Bunker: the grade multiplies the texts (bunker_dup_grade.go)
++			grade := repeatGrade(gachaId, rand.Intn)
++			exchanges := gradedExchange(h.DupExchange[item.PossessionId], grade) // Bunker: the original's prize ranks (bunker_dup_grade.go)
+ 			for _, ex := range exchanges {
+ 				h.Granter.GrantCapped(user, model.PossessionType(ex.PossessionType), ex.PossessionId, ex.Count, nowMillis, store.GiftTextSummons)
+ 			}
+diff --git a/server/internal/masterdata/gacha_pool.go b/server/internal/masterdata/gacha_pool.go
+--- a/server/internal/masterdata/gacha_pool.go
++++ b/server/internal/masterdata/gacha_pool.go
+@@ -16,6 +16,7 @@ type GachaPoolItem struct {
+ 	PossessionId   int32
+ 	RarityType     model.RarityType
+ 	CharacterId    int32
++	Since          int64 // Bunker: when a general pool item joins (bunker_general_pool.go); 0 always
+ }
+ 
+ type FeaturedSet struct {
+@@ -63,6 +64,8 @@ type GachaCatalog struct {
+ 	ShopFeaturedByMedal      map[int32][]ShopFeaturedEntry // consumableId -> paired entries
+ 	TermById                 map[int32]*CatalogTerm
+ 	TermsByStartDatetime     map[int64][]*CatalogTerm
++	eventCostumes            map[int32]bool // Bunker: bunker_general_pool.go
++	characterWeapons         map[int32]bool
+ }
+ 
+ func LoadGachaPool() (*GachaCatalog, error) {
+@@ -424,26 +427,36 @@ func (pool *GachaCatalog) featuredFromShop(shopEntries []ShopFeaturedEntry) (cos
+ 
+ func (pool *GachaCatalog) BuildBannerPools(entries []store.GachaCatalogEntry) {
+ 	pool.regionalFeatured(entries)
++	pool.buildGeneralPool(entries) // Bunker: the dated general pool, without event costumes (bunker_general_pool.go)
+ 	pool.BannerPools = make(map[int32]*BannerPool)
+ 	for _, entry := range entries {
+ 		fs, hasFeatured := pool.FeaturedByGacha[entry.GachaId]
+ 
+-		bannerCostumes := cloneRarityMap(pool.StandardCostumesByRarity)
+-		bannerWeapons := cloneRarityMap(pool.StandardWeaponsByRarity)
++		// Bunker: a featured item is drawn as featured, not a second time from
++		// the general pool. A character's weapon comes with the character
++		// (generateBonusItems) and is never drawn on its own.
++		featuredIds := map[int64]bool{}
++		if hasFeatured {
++			for _, c := range fs.Costumes {
++				featuredIds[int64(c.PossessionId)] = true
++			}
++			for _, w := range fs.Weapons {
++				featuredIds[-int64(w.PossessionId)] = true
++			}
++		}
++		bannerCostumes := withoutFeatured(pool.StandardCostumesByRarity, featuredIds, 1)
++		bannerWeapons := withoutFeatured(pool.StandardWeaponsByRarity, featuredIds, -1)
+ 
+ 		var allFeatured []GachaPoolItem
+ 		if hasFeatured {
+ 			for _, c := range fs.Costumes {
+ 				bannerCostumes[c.RarityType] = append(bannerCostumes[c.RarityType], c)
+ 				allFeatured = append(allFeatured, c)
+-				if wid, ok := pool.CostumeWeaponMap[c.PossessionId]; ok {
+-					if w, ok := pool.WeaponById[wid]; ok {
+-						bannerWeapons[w.RarityType] = append(bannerWeapons[w.RarityType], w)
+-						allFeatured = append(allFeatured, w)
+-					}
+-				}
+ 			}
+ 			for _, w := range fs.Weapons {
++				if pool.IsCharacterWeapon(w.PossessionId) {
++					continue
++				}
+ 				bannerWeapons[w.RarityType] = append(bannerWeapons[w.RarityType], w)
+ 				allFeatured = append(allFeatured, w)
+ 			}
+@@ -497,3 +510,19 @@ func intersectItems(a, b []GachaPoolItem) []GachaPoolItem {
+ 	}
+ 	return out
+ }
++
++// withoutFeatured copies a standard pool without the banner's featured items
++// (keys: costume ids, weapon ids negated; sign picks which).
++func withoutFeatured(m map[int32][]GachaPoolItem, featured map[int64]bool, sign int64) map[int32][]GachaPoolItem {
++	out := make(map[int32][]GachaPoolItem, len(m))
++	for r, items := range m {
++		kept := make([]GachaPoolItem, 0, len(items))
++		for _, it := range items {
++			if !featured[sign*int64(it.PossessionId)] {
++				kept = append(kept, it)
++			}
++		}
++		out[r] = kept
++	}
++	return out
++}

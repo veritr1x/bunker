@@ -394,7 +394,7 @@ func serveGachaDetailsPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if c.GachaPool != nil && entry != nil {
-			bp = c.GachaPool.BannerPools[entry.GachaId]
+			bp = c.GachaPool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime()) // the general pool so far
 			pool = c.GachaPool
 		}
 	}

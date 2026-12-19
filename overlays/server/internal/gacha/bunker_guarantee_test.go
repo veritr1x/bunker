@@ -124,12 +124,20 @@ func TestPaidDrawFeaturesFourStarWeaponsOnly(t *testing.T) {
 	}
 }
 
-func TestEveryFourStarWithoutFeaturedWeaponsKeepsWeapons(t *testing.T) {
+// Characters are their weapons: with only characters featured, a ★4 weapon
+// drawn on a paid-only summon becomes a featured character (who brings
+// their weapon). Japan's weapons-only rule leaves it a weapon.
+func TestEveryFourStarWithoutFeaturedWeaponsGivesAFeaturedCharacter(t *testing.T) {
 	bp, _ := guaranteePool() // featured: one costume, no weapons
 	items := []DrawnItem{drawn(ssrWeapon)}
 	featureEveryFourStar(items, bp, false)
-	if items[0] != drawn(ssrWeapon) {
-		t.Fatalf("a ★4 weapon was replaced with nothing to replace it by: %+v", items[0])
+	if items[0].PossessionType != int32(model.PossessionTypeCostume) || items[0].RarityType < model.RaritySSRare {
+		t.Fatalf("a ★4 weapon stayed %+v, want the featured character", items[0])
+	}
+	kept := []DrawnItem{drawn(ssrWeapon)}
+	featureEveryFourStar(kept, bp, true)
+	if kept[0] != drawn(ssrWeapon) {
+		t.Fatalf("weapons only: a ★4 weapon became %+v", kept[0])
 	}
 }
 

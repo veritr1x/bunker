@@ -178,7 +178,7 @@ func TestVariationCompanionAndDuplicate(t *testing.T) {
 	// The Puppets rerun gives the original companion again.
 	wins := []DrawnItem{{PossessionType: 3, PossessionId: 39, Count: 1},
 		{PossessionType: 3, PossessionId: 47, Count: 1}, {PossessionType: 3, PossessionId: 47, Count: 1}}
-	h.grantItems(user, wins, 1)
+	h.grantItems(user, wins, 1, 0)
 	if len(user.Companions) != 2 || user.ConsumableItems[2] != 100 {
 		t.Fatal("missing Variation companion or duplicate exchange")
 	}

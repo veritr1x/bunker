@@ -136,6 +136,10 @@ type ruleFeatured struct {
 	// standard pool, and nothing is rated up (the Appreciation Gala's free
 	// summons, each of one costume series).
 	Only bool `json:"only"`
+	// None: the notice says the summon features nothing, so it draws the
+	// general pool only (its catalog date would otherwise lend it the day's
+	// new costumes).
+	None bool `json:"none"`
 }
 
 // onlyLineups are the summons whose ★4 characters are their lineup only.
@@ -843,6 +847,11 @@ func (pool *GachaCatalog) applyRuleFeatured(rules map[int32]summonRule) {
 	applied := 0
 	for id, r := range rules {
 		if r.Featured == nil {
+			continue
+		}
+		if r.Featured.None {
+			delete(pool.FeaturedByGacha, id)
+			applied++
 			continue
 		}
 		var fs FeaturedSet
