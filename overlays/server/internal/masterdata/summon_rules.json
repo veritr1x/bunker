@@ -4996,7 +4996,7 @@
    "medal": 8165,
    "notice": 0,
    "pair": 0,
-   "src": "art: steps 1-3, ★★★★ rate doubled, featuring Fabled Witch, Weapon and Assassin, featured character guaranteed in step 3; dates: event guide \"SINoALICE (Resurrected Crossover)\"; art: Summon Shards (SINoALICE Crossover) x10",
+   "src": "art: steps 1-3, ★★★★ rate doubled, featuring Fabled Witch, Weapon and Assassin, featured character guaranteed in step 3; dates: event guide \"SINoALICE (Resurrected Crossover)\"; art: Summon Shards (SINoALICE Crossover) x10; steps 1-2 guarantee and step 3 rate as notice 1115",
    "start": 1683511200000,
    "steps": [
     {
@@ -5005,6 +5005,7 @@
      ],
      "cur": "paid",
      "draws": 10,
+     "guar": "r3w",
      "items": [
       {
        "id": 2003,
@@ -5023,6 +5024,7 @@
      ],
      "cur": "paid",
      "draws": 10,
+     "guar": "r3w",
      "items": [
       {
        "id": 300023,
@@ -5044,7 +5046,6 @@
      "draws": 10,
      "guar": "set10:feat",
      "price": 3000,
-     "rate": 2,
      "step": 3
     }
    ]
@@ -6297,7 +6298,7 @@
    "medal": 8204,
    "notice": 0,
    "pair": 0,
-   "src": "art: steps 1-3, the featured or a specific character in step 2, the featured character in step 3; dates: event guide \"Premium Summons: Oathbound Exile\"; art: Shard (Never-Ending Adventure) x10 each step",
+   "src": "art: steps 1-3, the featured or a specific character in step 2, the featured character in step 3; dates: event guide \"Premium Summons: Oathbound Exile\"; art: Shard (Never-Ending Adventure) x10 each step; step 1 guarantee and step 2 materials as notice 1380 (the Songstress week)",
    "start": 1697162400000,
    "steps": [
     {
@@ -6307,6 +6308,7 @@
      ],
      "cur": "paid",
      "draws": 10,
+     "guar": "r3",
      "items": [
       {
        "id": 300023,
@@ -6325,7 +6327,8 @@
     {
      "bonus": [
       "Verse of Truth x1",
-      "Adamant x10"
+      "Adamant x10",
+      "Weapon-Skill Enhancement Material x20 for each weapon type"
      ],
      "cur": "paid",
      "draws": 10,
@@ -6339,6 +6342,96 @@
       {
        "id": 325001,
        "n": 10,
+       "t": 5
+      },
+      {
+       "id": 300017,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300019,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300021,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302002,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302004,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302006,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302008,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302010,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302012,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302014,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302016,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302024,
+       "n": 20,
        "t": 5
       }
      ],
@@ -6364,7 +6457,7 @@
    "medal": 8204,
    "notice": 0,
    "pair": 0,
-   "src": "art: steps 1-3, the featured or a specific character in step 2, the featured character in step 3; dates: event guide \"Premium Summons: Oathbound Belle\"; art: Shard (Never-Ending Adventure) x10 each step",
+   "src": "art: steps 1-3, the featured or a specific character in step 2, the featured character in step 3; dates: event guide \"Premium Summons: Oathbound Belle\"; art: Shard (Never-Ending Adventure) x10 each step; step 1 guarantee and step 2 materials as notice 1380 (the Songstress week)",
    "start": 1697767200000,
    "steps": [
     {
@@ -6374,6 +6467,7 @@
      ],
      "cur": "paid",
      "draws": 10,
+     "guar": "r3",
      "items": [
       {
        "id": 300023,
@@ -6392,7 +6486,8 @@
     {
      "bonus": [
       "Verse of Truth x1",
-      "Adamant x10"
+      "Adamant x10",
+      "Weapon-Skill Enhancement Material x20 for each weapon type"
      ],
      "cur": "paid",
      "draws": 10,
@@ -6406,6 +6501,96 @@
       {
        "id": 325001,
        "n": 10,
+       "t": 5
+      },
+      {
+       "id": 300017,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300019,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300021,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302002,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302004,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302006,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302008,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302010,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302012,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302014,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302016,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302024,
+       "n": 20,
        "t": 5
       }
      ],
@@ -13911,6 +14096,78 @@
     }
    ]
   },
+  "567001": {
+   "loops": 12,
+   "src": "notice 1166",
+   "steps": [
+    {
+     "bonus": [
+      "Verse of Truth x1"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "feat4": true,
+     "guar": "r3w",
+     "items": [
+      {
+       "id": 314001,
+       "n": 1,
+       "t": 5
+      }
+     ],
+     "price": 2000,
+     "step": 1
+    },
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 0,
+     "step": 2
+    },
+    {
+     "bonus": [
+      "Adamant x10",
+      "Insignia of Quality x2"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "feat4": true,
+     "guar": "r3w",
+     "items": [
+      {
+       "id": 325001,
+       "n": 10,
+       "t": 5
+      },
+      {
+       "id": 300024,
+       "n": 2,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "rate": 1.5,
+     "step": 3
+    },
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 0,
+     "step": 4
+    },
+    {
+     "cur": "paid",
+     "draws": 10,
+     "feat4": true,
+     "guar": "set10:feat",
+     "price": 5000,
+     "rate": 2,
+     "step": 5
+    }
+   ]
+  },
   "568": {
    "featured": {
     "c": [
@@ -14375,6 +14632,158 @@
     }
    ]
   },
+  "580001": {
+   "featured": {
+    "c": [
+     35032
+    ],
+    "src": "notice 1336"
+   },
+   "src": "notice 1336",
+   "steps": [
+    {
+     "bonus": [
+      "Insignia of Skill x2",
+      "Advanced Handbook x40"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "r3",
+     "items": [
+      {
+       "id": 300023,
+       "n": 2,
+       "t": 5
+      },
+      {
+       "id": 311003,
+       "n": 40,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "step": 1
+    },
+    {
+     "bonus": [
+      "Verse of Truth x1",
+      "Weapon-Skill Enhancement Material x20 for each weapon type"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "set10:feat",
+     "items": [
+      {
+       "id": 314001,
+       "n": 1,
+       "t": 5
+      },
+      {
+       "id": 300017,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300019,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300021,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302002,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302004,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302006,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302008,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302010,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302012,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302014,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302016,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302024,
+       "n": 20,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "step": 2
+    },
+    {
+     "cur": "paid",
+     "draws": 10,
+     "guar": "set10",
+     "price": 3000,
+     "set": [
+      35032
+     ],
+     "step": 3
+    }
+   ]
+  },
   "581001": {
    "featured": {
     "c": [
@@ -14571,6 +14980,164 @@
      "draws": 10,
      "guar": "r3w",
      "price": 3000
+    }
+   ]
+  },
+  "588001": {
+   "featured": {
+    "c": [
+     34044
+    ],
+    "src": "notice 1380"
+   },
+   "src": "notice 1380",
+   "steps": [
+    {
+     "bonus": [
+      "Insignia of Skill x2",
+      "Advanced Handbook x40"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "r3",
+     "items": [
+      {
+       "id": 300023,
+       "n": 2,
+       "t": 5
+      },
+      {
+       "id": 311003,
+       "n": 40,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "step": 1
+    },
+    {
+     "bonus": [
+      "Verse of Truth x1",
+      "Adamant x10",
+      "Weapon-Skill Enhancement Material x20 for each weapon type"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "set10:feat",
+     "items": [
+      {
+       "id": 314001,
+       "n": 1,
+       "t": 5
+      },
+      {
+       "id": 325001,
+       "n": 10,
+       "t": 5
+      },
+      {
+       "id": 300017,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300019,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300021,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 300022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302002,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302004,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302006,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302008,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302010,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302012,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302014,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302016,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302018,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302020,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302022,
+       "n": 20,
+       "t": 5
+      },
+      {
+       "id": 302024,
+       "n": 20,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "step": 2
+    },
+    {
+     "cur": "paid",
+     "draws": 10,
+     "guar": "set10",
+     "price": 3000,
+     "set": [
+      34044
+     ],
+     "step": 3
     }
    ]
   },

@@ -77,6 +77,24 @@ func TotalLimit(phaseId int32) bool {
 	return phaseRules[phaseId].Total
 }
 
+var loopLimits = map[int32]int32{}
+
+// StepLoopsDone says whether a multi-step summon with a loop limit has been
+// gone through that many times. A save already past the limit can't draw it
+// either; what it drew stays.
+func StepLoopsDone(gachaId, loops int32) bool {
+	limit := loopLimits[gachaId]
+	return limit > 0 && loops >= limit
+}
+
+// SetLoopLimitsForTest replaces the multi-step summons' loop limits.
+func SetLoopLimitsForTest(limits map[int32]int32) {
+	loopLimits = limits
+	if loopLimits == nil {
+		loopLimits = map[int32]int32{}
+	}
+}
+
 // SetPhaseRulesForTest replaces the price phases' rules.
 func SetPhaseRulesForTest(rules map[int32]PhaseRule) {
 	phaseRules = rules
@@ -93,6 +111,10 @@ type summonRule struct {
 	// dates by its home banner, which showed for 3 days of a longer run.
 	Start int64 `json:"start"`
 	End   int64 `json:"end"`
+	// Loops: how many times a multi-step summon can be gone through
+	// ("After reaching Step 5 twelve times, you will not be able to use
+	// this summons anymore"); 0 for no limit.
+	Loops int32 `json:"loops"`
 	// W4Ability: every ★4 weapon the summon gives has this ability (a
 	// barrier weapon summon's rank 4 barrier skill); they are its ★4 weapons.
 	W4Ability int32 `json:"w4ability"`
@@ -447,6 +469,7 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	}
 	// Rules may change on a Content rebuild or a region/calendar switch.
 	phaseRules = make(map[int32]PhaseRule)
+	loopLimits = make(map[int32]int32)
 	entries = applySummonRules(entries, file.Rules)
 	artCards = file.ArtCards
 	weaponLineups = newWeaponLineups(file, entries)
@@ -716,6 +739,9 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 		e.PricePhases = phases
 		if stepped {
 			e.MaxStepNumber = int32(len(rule.Steps))
+			if rule.Loops > 0 {
+				loopLimits[e.GachaId] = rule.Loops
+			}
 		}
 		if daily {
 			e.GachaAutoResetType, e.GachaAutoResetPeriod = model.GachaAutoResetDaily, 1
