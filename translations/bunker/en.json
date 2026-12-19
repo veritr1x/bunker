@@ -1330,6 +1330,8 @@
   "pods.controller.setting.direct_buttons_keys": "The keyboard keys work either way.",
   "pods.controller.setting.gamepad": "Gamepad input",
   "pods.controller.setting.gamepad_info": "Turn this off to ignore controllers in the game and Bunker. You can still use the keyboard, mouse or touch screen.",
+  "pods.controller.setting.native_movement": "Native gamepad movement",
+  "pods.controller.setting.native_movement_info": "The left stick walks through the game's own movement instead of a simulated finger, and the D-pad walks on the field. Off by default. On a phone it applies to the field: real-time battles still steer with the finger.",
   "pods.controller.setting.ring_fade": "Fade the cursor ring",
   "pods.controller.setting.ring_fade_info": "The ring fades a second after the cursor last moved and returns when it moves again. With the fade off, A always taps where the ring is: it does not press a dialog's OK or use the field's mark on its own.",
   "pods.controller.setting.touchpad": "DualSense touchpad",
@@ -3740,7 +3742,5 @@
   "pods.weapons.missing_confirm": "Grant every missing weapon? It fails if your inventory is too full.",
   "pods.weapons.missing_done.one": "Granted {n} missing weapon.",
   "pods.weapons.missing_done.other": "Granted {n} missing weapons.",
-  "pods.weapons.page_title": "Weapon Editor :: User {id} :: Lunar Base",
-  "pods.controller.setting.native_movement": "Native gamepad movement",
-  "pods.controller.setting.native_movement_info": "The left stick walks through the game's own movement instead of a simulated finger, and the D-pad walks on the field. Off by default. On a phone it applies to the field: real-time battles still steer with the finger."
+  "pods.weapons.page_title": "Weapon Editor :: User {id} :: Lunar Base"
 }
