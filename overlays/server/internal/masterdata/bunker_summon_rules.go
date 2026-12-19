@@ -33,6 +33,7 @@ type ruleStep struct {
 	Cur    string     `json:"cur"` // gems, paid, free, ticket
 	Limit  int32      `json:"limit"`
 	Daily  bool       `json:"daily"`
+	Total  bool       `json:"total"` // the limit is for the whole run, not each game day
 	Guar   string     `json:"guar"`   // r3w, r4c, set10:feat, ... (see guaranteeRarity)
 	Rate   float64    `json:"rate"`   // ★4 rate multiplier
 	Set    []int32    `json:"set"`    // the costumes a set guarantee draws from
@@ -56,6 +57,7 @@ type PhaseRule struct {
 	Set   []int32
 	Rate  float64
 	Feat4 bool
+	Total bool // the limit counts over the whole run (see TotalLimit)
 }
 
 var phaseRules = map[int32]PhaseRule{}
@@ -64,6 +66,23 @@ var phaseRules = map[int32]PhaseRule{}
 func PhaseRuleFor(phaseId int32) (PhaseRule, bool) {
 	r, ok := phaseRules[phaseId]
 	return r, ok
+}
+
+// TotalLimit says whether a price phase's use limit is for the whole run
+// rather than each game day. Summon 199's 22 free x10 draws (notice 643:
+// "22 times for a total of 220 free summons") had reset every day, as every
+// special free banner does; its counts from then were per day and start
+// again from zero (store.GachaExecState.Total).
+func TotalLimit(phaseId int32) bool {
+	return phaseRules[phaseId].Total
+}
+
+// SetPhaseRulesForTest replaces the price phases' rules.
+func SetPhaseRulesForTest(rules map[int32]PhaseRule) {
+	phaseRules = rules
+	if phaseRules == nil {
+		phaseRules = map[int32]PhaseRule{}
+	}
 }
 
 type summonRule struct {
@@ -649,7 +668,7 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 			}
 		}
 		phases := make([]store.GachaPricePhaseEntry, 0, len(rule.Steps)+len(ticket))
-		daily := false
+		daily, total := false, false
 		for n, s := range rule.Steps {
 			p := store.GachaPricePhaseEntry{
 				PhaseId:        e.GachaId*model.PhaseIdMultiplier + int32(n+1),
@@ -675,6 +694,9 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 			if stepped {
 				p.LimitExecCount = 1
 			}
+			if s.Total {
+				total = true
+			}
 			if s.Daily {
 				daily = true
 				if p.LimitExecCount == 0 {
@@ -682,7 +704,7 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 				}
 			}
 			phases = append(phases, p)
-			recorded[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4}
+			recorded[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Total: s.Total}
 		}
 		for _, t := range ticket {
 			if len(phases) == int(model.PhaseIdMultiplier)-1 {
@@ -697,6 +719,8 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 		}
 		if daily {
 			e.GachaAutoResetType, e.GachaAutoResetPeriod = model.GachaAutoResetDaily, 1
+		} else if total {
+			e.GachaAutoResetType, e.GachaAutoResetPeriod = model.GachaAutoResetNone, 0
 		}
 		applied++
 	}

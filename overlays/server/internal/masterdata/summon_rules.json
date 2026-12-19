@@ -9342,7 +9342,8 @@
      "draws": 10,
      "guar": "none",
      "limit": 22,
-     "price": 0
+     "price": 0,
+     "total": true
     }
    ]
   },

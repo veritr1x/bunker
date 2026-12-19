@@ -1,0 +1,20 @@
+diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -166,6 +166,7 @@
+ 		}
+ 		user.Ext.GachaExec[phase.PhaseId] = store.GachaExecState{
+ 			Count: ExecCount(user, entry, phase.PhaseId) + execCount, Day: gametime.StartOfDay(nowMillis),
++			Total: masterdata.TotalLimit(phase.PhaseId), // Bunker: bunker_summon_rules.go
+ 		}
+ 	}
+ 
+@@ -447,5 +448,8 @@
+ 	if entry.GachaAutoResetType == model.GachaAutoResetDaily && st.Day != gametime.StartOfDay(gametime.NowMillis()) {
+ 		return 0
+ 	}
++	if masterdata.TotalLimit(phaseId) && !st.Total {
++		return 0 // Bunker: a count from when the limit was per day (bunker_summon_rules.go)
++	}
+ 	return st.Count
+ }

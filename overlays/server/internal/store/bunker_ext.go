@@ -156,6 +156,7 @@ type CampaignJoinState struct {
 type GachaExecState struct {
 	Count int32 `json:"count"`
 	Day   int64 `json:"day,omitempty"` // game day the count is for, for daily options
+	Total bool  `json:"total,omitempty"` // counted over the whole run (masterdata.TotalLimit)
 }
 
 func (p PvpState) Clone() PvpState {
