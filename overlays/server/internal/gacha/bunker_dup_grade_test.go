@@ -17,7 +17,11 @@ func TestRepeatGradeMultipliesTexts(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := int32(model.PossessionTypeMaterial)
-	exchange := []model.DupExchangeEntry{{m, 311064, 10}, {m, 313017, 1}} // The Aerie Warrior's texts and stone
+	// The Aerie Warrior's texts and stone.
+	exchange := []model.DupExchangeEntry{
+		{PossessionType: m, PossessionId: 311064, Count: 10},
+		{PossessionType: m, PossessionId: 313017, Count: 1},
+	}
 	for grade, texts := range map[int32]int32{0: 10, 1: 10, 2: 20, 5: 50} {
 		got := gradedExchange(exchange, grade)
 		if got[0].Count != texts || got[1].Count != 1 {

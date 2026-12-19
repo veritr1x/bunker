@@ -8,22 +8,31 @@ import (
 )
 
 // A repeat Dissenting costume pays its texts and its awakening stone, like the others.
+// The texts come as the server derives them (EnrichDupExchange, as
+// LoadRepeatExchange does): Dissenting Traveler has no row in either region,
+// and Dissenting Captain has its texts only in Global's master data.
 func TestDissentingRepeatsPayAwakeningStones(t *testing.T) {
 	loadTestMaster(t)
+	pool, err := LoadGachaPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.PruneUnpairedCostumes()
 	dup, err := LoadDupExchange()
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnrichDupExchange(dup, pool); err != nil {
 		t.Fatal(err)
 	}
 	entry := func(id, n int32) model.DupExchangeEntry {
 		return model.DupExchangeEntry{PossessionType: int32(model.PossessionTypeMaterial), PossessionId: id, Count: n}
 	}
-	// Dissenting Traveler has no row: its texts as EnrichDupExchange derives them.
-	dup[22001] = []model.DupExchangeEntry{entry(311019, 10)}
 	aerie := append([]model.DupExchangeEntry(nil), dup[21001]...)
 	added := AddDupAwakenStones(dup)
 	for costume, want := range map[int32][]model.DupExchangeEntry{
 		22001: {entry(311019, 10), entry(313022, 1)}, // Dissenting Traveler
-		21000: {entry(311053, 10), entry(313016, 1)}, // Dissenting Captain: texts only in the master data
+		21000: {entry(311053, 10), entry(313016, 1)}, // Dissenting Captain: texts only, in Global's master data
 		21001: aerie,                                 // The Aerie Warrior: already both
 	} {
 		got := dup[costume]
