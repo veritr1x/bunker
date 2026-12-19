@@ -18,7 +18,11 @@ import (
 // Each starts with a catalog term of its own (the featured units
 // BuildFeaturedFromTerms gives it), which tells a real summon from a
 // placeholder row (22 and 32 open and close at the same moment). They cost
-// the default premium prices: no notice gives theirs. The summons before 31
+// the default premium prices, which Japanese guides give for that time (300
+// gems a draw, 3,000 for ten with a 3-star weapon last); no notice gives a
+// summon's own. They had no ceiling: Japan's began with the swimsuit summons
+// of 30 June 2021, so none is offered, and their paid twins (35 to 41, which
+// take their pair's) have none either. The summons before 31
 // March 2021 have catalog terms but no banner row or gacha id in any master
 // data file, so they cannot be offered.
 func addJapaneseLaunchSummons(entries []store.GachaCatalogEntry) []store.GachaCatalogEntry {
@@ -71,7 +75,6 @@ func japaneseLaunchSummons(entries []store.GachaCatalogEntry, banners []EntityMM
 			SortOrder:           b.SortOrderDesc,
 			BannerAssetName:     b.BannerAssetName,
 			GroupId:             id,
-			CeilingCount:        model.PityCeilingCount,
 			UnlockConditionType: model.GachaUnlockNone,
 			PricePhases:         buildPremiumBasicPricePhases(id),
 		})

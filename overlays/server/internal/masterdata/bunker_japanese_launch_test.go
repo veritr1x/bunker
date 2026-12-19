@@ -30,7 +30,7 @@ func TestJapaneseLaunchSummons(t *testing.T) {
 	}
 	e := got[1]
 	if e.GachaId != 8 || e.BannerAssetName != "limited_08" || e.StartDatetime != start || e.EndDatetime != end ||
-		e.GachaLabelType != model.GachaLabelPremium || e.MedalConsumableItemId != 0 || len(e.PricePhases) == 0 {
+		e.GachaLabelType != model.GachaLabelPremium || e.MedalConsumableItemId != 0 || e.CeilingCount != 0 || len(e.PricePhases) == 0 {
 		t.Fatalf("summon 8: %+v", e)
 	}
 	// In a calendar loop the banners' dates are moved, the terms' are not.
