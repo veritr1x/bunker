@@ -4,7 +4,7 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.5.0 (2026-12-19)
 
 ### Mama's menu
 
@@ -14,6 +14,7 @@ under its heading, down to the previous release.
 
 - On Android and iOS the D-pad moves a focus between the game's own buttons on menu screens, and A and B press them through the game: no tap on the screen. **Native gamepad movement** in Pod Programs › Controller (off by default) walks the field through the game's own movement.
 - Screens with hundreds of buttons, such as the Recollections of Dusk loadout, stay smooth while the focus finds its way around them.
+- In real-time battles D-pad left uses the rightmost character's first weapon skill again: the battle's camera button lies over the centre of it, so a press now also tries points spread over the skill's button, the way a finger would. A dialog over the whole button still blocks it (veritr1x/reincomp#35).
 
 ### Top bar
 
