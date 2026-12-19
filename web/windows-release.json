@@ -1,19 +1,19 @@
 {
-  "bunkerVersion": "2.4.0",
-  "kitAsset": "bunker-windows-browser-2.4.0-reincomp-1.3.0.zip",
-  "runtimeRevision": "0d926b8add62f4f242ce2747b5b1c6e7214866c3",
-  "runtimeManifestSHA256": "ce952d025b417b40fe1133b455c77ffca4f044f452d3d418b944735bde554701",
-  "kitArchiveSHA256": "3a243da3aa6f6d9fea85f64ccf5e6055722c1a9998d9c94a3f186958d3ff6e21",
+  "bunkerVersion": "2.5.0",
+  "kitAsset": "bunker-windows-browser-2.5.0-reincomp-1.4.0.zip",
+  "runtimeRevision": "0718dc14c15037da14192e74edcbc44b1143f5bc",
+  "runtimeManifestSHA256": "c878ce3bc0f34d0b7a047ca3463aa19bed3b175d3bd0130bf368fef3d74fe834",
+  "kitArchiveSHA256": "1bc467105bdd2d78b35c9197cd570ce6f30150a75c479864c92a8ca1c0c2dfd7",
   "jp": {
     "windows": true,
-    "reincompVersion": "1.3.0",
-    "windowsRuntime": "ea16f170624c032c2d482d4dc671fcbe54802d195cf547a8f81ff5b6a052b5e0",
+    "reincompVersion": "1.4.0",
+    "windowsRuntime": "bc24940eb49e20daf55d51753f5c151477ba7ba93f55de94867b74a343ebc186",
     "linuxRelease": {
-      "reincompVersion": "1.3.0",
-      "bunkerVersion": "2.4.0",
-      "asset": "reincomp-linux-jp-x86_64-1.3.0.tar.gz",
-      "sha256": "2abc6c8950eaa2f771002563a8e25f72ec2547de939cf9212acb755371c6d9c6",
-      "size": 490124864
+      "reincompVersion": "1.4.0",
+      "bunkerVersion": "2.5.0",
+      "asset": "reincomp-linux-jp-x86_64-1.4.0.tar.gz",
+      "sha256": "ee7ee3b862db7380eadd662dac31a378338a31bfa0b3bb39e666efea790497f5",
+      "size": 490124279
     },
     "separateSite": true
   }
