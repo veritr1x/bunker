@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -167,6 +168,9 @@ func Start(dataRoot, assetRoot string) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("server initialization failed: %v", r)
+			// Where it failed, for the exported logs: the message alone names no place
+			// (a rare start failure on an emulator left only "index out of range").
+			log.Printf("Start panicked: %v\n%s", r, debug.Stack())
 		}
 		if err != nil {
 			s.close()
