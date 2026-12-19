@@ -45,7 +45,8 @@ func addJapaneseLaunchSummons(entries []store.GachaCatalogEntry) []store.GachaCa
 	return entries
 }
 
-// japaneseLaunchPeriod lists Japan's summons from launch to 31 March 2021.
+// japaneseLaunchPeriod lists Japan's summons from launch to 31 March 2021,
+// and Lars' of April.
 // No master data file has a row for them: until late April 2021 Japan's
 // master data had no m_mom_banner or summon tables at all, so their gacha ids
 // are unknown. Each has its art in the client (ui/gacha/ja/limited_01 to
@@ -76,6 +77,11 @@ var japaneseLaunchPeriod = []struct {
 	// 10 Million Downloads Commemorative Free Summons: one free ten-draw,
 	// 20 to 31 March (Famitsu, 17 March 2021); its draw is summon_rules.json's.
 	{9100014, "limited_14", 1616209200000, 1617159599000, 350, true},
+	// 形而上の兵士 (Abstract Soldier) Summons: Lars, 10 to 23 April (GameWith
+	// 269103, Altema), catalog term 3020; summon_rules.json names its units
+	// as the Japanese campaign does (the term also lists an Argo costume).
+	// It ended before any master had banner rows (the first, 26 April).
+	{9100010, "limited_10", 1618020000000, 1619143199000, 500, false},
 }
 
 // japaneseLaunchPeriodSummons adds japaneseLaunchPeriod on Japan's timeline,

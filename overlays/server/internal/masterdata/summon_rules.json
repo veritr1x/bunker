@@ -16562,6 +16562,18 @@
     "w": []
    }
   },
+  "9100010": {
+   "featured": {
+    "c": [
+     33002,
+     23001
+    ],
+    "src": "web: Dengeki 75749, GameWith 269103 (Lars, 2021-04-10 11:00 to 04-23 10:59); Japanese catalog term 3020",
+    "w": [
+     330051
+    ]
+   }
+  },
   "9100014": {
    "src": "web: Famitsu 2021-03-17 (10 million downloads: one free ten-draw, a 3-star or better weapon guaranteed, 2021-03-20 to 03-31)",
    "steps": [
