@@ -19,7 +19,10 @@ quest bonuses' medal payouts, all as they were then. The last run is null:
 the final game data is that run. android_calendar.py gives each chapter copy
 its run's link, display and quests; the server pays its drops and bonuses.
 
-  event_runs.py --masters DIR
+  event_runs.py --masters DIR [--region global|jp]
+
+With --region jp it reads the Japanese masters and calendar_history_jp.json
+and writes event_runs_jp.json (beside android_calendar.py and the server's).
 
 Needs pycryptodome, msgpack and lz4.
 """
@@ -33,6 +36,8 @@ import calendar_history as ch
 
 OUT = ch.PYTHON / "event_runs.json"
 SERVER_OUT = ch.ROOT / "overlays/server/internal/masterdata/event_runs.json"
+OUTS = {"global": (OUT, SERVER_OUT),
+        "jp": (ch.PYTHON / "event_runs_jp.json", ch.ROOT / "overlays/server/internal/masterdata/event_runs_jp.json")}
 LINK_SHOP = 3
 TABLES = ("m_event_quest_chapter", "m_event_quest_link", "m_event_quest_sequence_group", "m_event_quest_sequence",
           "m_quest", "m_quest_pickup_reward_group", "m_battle_drop_reward", "m_quest_bonus",
@@ -165,7 +170,7 @@ def chapter_runs(runs, final, view_at):
 
 def build(masters):
     schemas = ch.dm.load_schemas()
-    history = json.loads((ch.PYTHON / "calendar_history.json").read_text())["tables"]["m_event_quest_chapter"]["rows"]
+    history = json.loads(ch.history_file().read_text())["tables"]["m_event_quest_chapter"]["rows"]
     final = read(*ch.load(masters[-1]), schemas)
     links = {l["EventQuestLinkId"]: l for l in final["m_event_quest_link"]}
     by_time = {ch.file_time(p): p for p in masters if ch.file_time(p) is not None}
@@ -196,18 +201,20 @@ def build(masters):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--masters", type=Path, required=True, help="Folder of global .bin.e files named by date")
+    parser.add_argument("--masters", type=Path, required=True, help="Folder of .bin.e files named by date")
+    parser.add_argument("--region", choices=sorted(ch.REGIONS), default="global")
     args = parser.parse_args()
+    ch.use_region(args.region)
     masters = sorted(args.masters.glob("*.bin.e"))
     if not masters:
         raise SystemExit("No .bin.e files in " + str(args.masters))
     runs = build(masters)
-    text = json.dumps({"source": f"{len(masters)} global master data files", "copy_step": 10_000_000, "chapters": runs},
+    text = json.dumps({"source": f"{len(masters)} {'Japanese' if ch.REGION == 'jp' else 'global'} master data files", "copy_step": 10_000_000, "chapters": runs},
                       sort_keys=True, separators=(",", ":")) + "\n"
-    for path in (OUT, SERVER_OUT):
+    for path in OUTS[args.region]:
         path.write_text(text)
     earlier = sum(len(r) - 1 for r in runs.values())
-    print(f"{OUT} and {SERVER_OUT}: {len(runs)} events, {earlier} earlier runs, {len(text) // 1024} KB")
+    print(f"{OUTS[args.region][0]} and {OUTS[args.region][1]}: {len(runs)} events, {earlier} earlier runs, {len(text) // 1024} KB")
 
 
 if __name__ == "__main__":

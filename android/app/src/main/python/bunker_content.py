@@ -216,8 +216,8 @@ def calendar_data(state, items, now):
             continue
         rows.append([e.kind, e.name or (labels[e.kind][1] if e.kind in labels else ""),
                      e.start, e.end, e.ref, e.art if e.art and available(e.art) else ""])
-    return {"now": now, "start": start, "end": end, "launch": cal.LAUNCH, "week": cal.week_of(state, now),
-            "weeks": cal.LOOP_WEEKS, "loop": state["loop"], "original": bool(state.get("originalDates")),
+    return {"now": now, "start": start, "end": end, "launch": cal.launch_of(state), "week": cal.week_of(state, now),
+            "weeks": cal.loop_weeks(state), "loop": state["loop"], "original": bool(state.get("originalDates")),
             "day": cal.DAY, "labels": {k: labels[k][0] for k in cal.TIMELINE_KINDS}, "rows": rows}
 
 
@@ -238,7 +238,8 @@ def launch_banners(items, real=None):
     real = cal.now_ms() if real is None else real
     state = cal.new_state(real)
     now = cal.original(state, cal.game_now(state, real))
-    start, end = cal.LAUNCH, cal.LAUNCH + cal.WEEK
+    start = cal.launch_of(state)
+    end = start + cal.WEEK
     labels, available = cal.kind_names(), cal.available_banners()
     rows = []
     for e in sorted(items, key=lambda e: (e.start, e.end, e.ref)):

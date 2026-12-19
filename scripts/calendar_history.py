@@ -11,7 +11,11 @@ calendar's rotating tables that lost a run, it records every range the row was
 live in after global launch. android_calendar.py adds these runs back when it
 builds a loop.
 
-  calendar_history.py --masters DIR [--out PATH]
+  calendar_history.py --masters DIR [--region global|jp] [--out PATH]
+
+With --region jp it reads the Japanese master data files (JP launch, 18
+February 2021) and writes calendar_history_jp.json, which the calendar uses
+for a loop on the Japanese timeline (android_calendar.JAPAN).
 
 Needs pycryptodome, msgpack and lz4.
 """
@@ -36,6 +40,12 @@ from tools import dump_masterdata as dm  # noqa: E402
 LAUNCH = 1627437600000      # 28 July 2021, 02:00 UTC
 REAL = 1609459200000        # earlier dates are placeholders
 FOREVER = 1717200000000     # 1 June 2024: later dates mean "never ends" or "never starts"
+GLOBAL_LAUNCH = LAUNCH
+JP_LAUNCH = 1613617200000   # 18 February 2021, 03:00 UTC (12:00 JST): JP launch
+REGION = "global"
+# Whether a run whose end moved while it ran keeps only its last end (JP);
+# the global history keeps every end and corrects 507 by notice instead.
+REVISED_ENDS = False
 
 
 def rotating():
@@ -92,6 +102,48 @@ LAUNCH_RUNS = {
     **{("m_event_quest_chapter", key): 1634090399000 for key in ("1", "2", "3", "4", "5", "6", "8")},
     **{("m_quest_schedule", key): 1634090399000 for key in ("2", "4", "6", "8", "10", "12", "42")},
 }
+
+
+# The Japanese service's own: its daily quests (chapters 1-6 and 8) and their
+# weekday schedules were open from launch under placeholder dates (2020-05-04
+# and 2019-12-31) until the first campaign, chapter 10, replaced them from 25
+# September to 1 October 2021; the masters then date them from 1 October.
+JP_RUNS = {
+    **{("m_event_quest_chapter", key): [[JP_LAUNCH, 1632535199000]] for key in ("1", "2", "3", "4", "5", "6", "8")},
+    **{("m_quest_schedule", key): [[JP_LAUNCH, 1632535199000]] for key in ("2", "4", "6", "8", "10", "12", "42")},
+}
+REGIONS = {
+    "global": {"LAUNCH": GLOBAL_LAUNCH, "CORRECTIONS": CORRECTIONS, "RUNS": RUNS, "LAUNCH_RUNS": LAUNCH_RUNS,
+               "REVISED_ENDS": False, "OUT": "calendar_history.json"},
+    "jp": {"LAUNCH": JP_LAUNCH, "CORRECTIONS": {}, "RUNS": JP_RUNS, "LAUNCH_RUNS": {},
+           "REVISED_ENDS": True, "OUT": "calendar_history_jp.json"},
+}
+
+
+def use_region(name):
+    """Reads the named region's masters from now on (this module's settings,
+    which event_runs.py and tower_floors.py share)."""
+    global REGION, LAUNCH, CORRECTIONS, RUNS, LAUNCH_RUNS, REVISED_ENDS
+    region = REGIONS[name]
+    REGION = name
+    LAUNCH, CORRECTIONS, RUNS = region["LAUNCH"], region["CORRECTIONS"], region["RUNS"]
+    LAUNCH_RUNS, REVISED_ENDS = region["LAUNCH_RUNS"], region["REVISED_ENDS"]
+
+
+def history_file(name=None):
+    """The region's calendar history beside android_calendar.py."""
+    return PYTHON / REGIONS[name or REGION]["OUT"]
+
+
+def last_ends(runs, latest):
+    """One run per start: the end the newest master gave it (latest: run -> the
+    newest master time that had it). A run whose end moved while it ran
+    (501's rerun ended 30 November, then 1 December) was one run, not two."""
+    best = {}
+    for run in runs:
+        if run[0] not in best or latest.get(run, 0) > latest.get(best[run[0]], 0):
+            best[run[0]] = run
+    return set(best.values())
 
 
 def apply_corrections(tables):
@@ -159,6 +211,7 @@ def build(masters):
     seen = {table: {} for table in shape}
     # The times of the files that had each (table, key) live when published.
     live_at, times = {}, [t for t in map(file_time, masters) if t is not None]
+    latest = {}  # (table, key) -> {run: the newest master time that had it}
     for path in masters:
         toc, blob = load(path)
         published = file_time(path)
@@ -172,6 +225,9 @@ def build(masters):
                 if live(value):
                     key = tuple(row[i] for i in keys)
                     seen[table].setdefault(key, set()).add(value)
+                    if published is not None:
+                        newest = latest.setdefault((table, key), {})
+                        newest[value] = max(newest.get(value, 0), published)
                     if published is not None and value[0] <= published < value[-1]:
                         live_at.setdefault((table, key), set()).add(published)
         print(Path(path).name, file=sys.stderr)
@@ -183,6 +239,8 @@ def build(masters):
                 continue
             lost = {run for run in runs if run != final[key] and (not live(final[key]) or run[-1] < final[key][0])
                     and was_live(run, live_at.get((table, key), set()), times)}
+            if lost and REVISED_ENDS:
+                lost = last_ends(lost, latest.get((table, key), {}))
             if lost:
                 kept = sorted(lost | ({final[key]} if live(final[key]) else set()))
                 rows["|".join(map(str, key))] = [list(run) for run in kept]
@@ -193,14 +251,17 @@ def build(masters):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--masters", type=Path, required=True, help="Folder of global .bin.e files named by date")
-    parser.add_argument("--out", type=Path, default=PYTHON / "calendar_history.json")
+    parser.add_argument("--masters", type=Path, required=True, help="Folder of .bin.e files named by date")
+    parser.add_argument("--region", choices=sorted(REGIONS), default="global")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    use_region(args.region)
+    args.out = args.out or history_file()
     masters = sorted(args.masters.glob("*.bin.e"))
     if not masters:
         raise SystemExit("No .bin.e files in " + str(args.masters))
     tables = apply_corrections(build(masters))
-    data = {"source": f"{len(masters)} global master data files, {masters[0].name[:8]} to {masters[-1].name[:8]}", "tables": tables}
+    data = {"source": f"{len(masters)} {'Japanese' if REGION == 'jp' else 'global'} master data files, {masters[0].name[:8]} to {masters[-1].name[:8]}", "tables": tables}
     args.out.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n")
     print(f"{args.out}: {sum(len(t['rows']) for t in tables.values())} rows in {len(tables)} tables")
 

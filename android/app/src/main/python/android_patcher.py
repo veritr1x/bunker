@@ -506,7 +506,7 @@ def view(request: Request, message: str = "", error: str = ""):
         "choices": choices, "choices_known": known, "catalogue": catalogue, "families": [f for f, _, _ in content.FAMILIES],
         "presets": [(key, preset_label(key)) for key, _ in PRESETS], "splits": [(key, preset_label(key)) for key, _ in SPLITS],
         "configuration": json.dumps(cfg, indent=2), "history": [p.name for p in master_history()], "message": message, "error": error,
-        "calendar": schedule, "start": start, "loop_weeks": calendar.LOOP_WEEKS, "new_design": visual})
+        "calendar": schedule, "start": start, "loop_weeks": calendar.loop_weeks(state) if state else calendar.region_timeline().weeks, "new_design": visual})
 
 
 def _builder_digest(stream):

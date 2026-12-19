@@ -1,4 +1,8 @@
-"""Original calendar: replays the live service from global launch, week for week.
+"""Original calendar: replays the live service from launch, week for week.
+
+A loop replays one region's timeline (Timeline): Global's from its launch, or,
+with Japanese master data, Japan's from 18 February 2021 (JAPAN), with the
+runs the Japanese master data files recorded.
 
 The game data is built once per loop with every rotating date moved forward by
 the whole weeks between launch and the loop's start. The server's clock then
@@ -131,7 +135,15 @@ def now_ms():
 
 
 def loop_end(state):
-    return state["loopStart"] + LOOP_WEEKS * WEEK
+    return state["loopStart"] + loop_weeks(state) * WEEK
+
+
+def loop_weeks(state):
+    return timeline_of(state).weeks
+
+
+def launch_of(state):
+    return timeline_of(state).launch
 
 
 def week_of(state, game):
@@ -140,7 +152,7 @@ def week_of(state, game):
 
 def original(state, game):
     """The same moment in the original service."""
-    return game - (state["loopStart"] - LAUNCH)
+    return game - (state["loopStart"] - launch_of(state))
 
 
 def shown_clock(state, real=None):
@@ -188,9 +200,9 @@ TOWER_TYPE = 10
 TOWER_FLOORS = Path(__file__).with_name("tower_floors.json")
 
 
-def history():
+def history(path=HISTORY):
     try:
-        return json.loads(HISTORY.read_text())["tables"]
+        return json.loads(path.read_text())["tables"]
     except FileNotFoundError:
         return {}
 
@@ -201,9 +213,9 @@ def history():
 UNRESTORED_BANNERS = {274, 365}
 
 
-def history_spec(table, spec):
+def history_spec(table, spec, timeline=None):
     """A table's recorded runs to restore (calendar_history.json)."""
-    if table != "m_mom_banner":
+    if table != "m_mom_banner" or (timeline is not None and timeline is not GLOBAL):
         return spec
     return dict(spec, rows={k: v for k, v in spec["rows"].items() if int(k) not in UNRESTORED_BANNERS})
 
@@ -390,9 +402,9 @@ EVENT_RUNS = Path(__file__).with_name("event_runs.json")
 RUN_IDS = 100  # an earlier run's own link, sequence group and sequences: id + (RUN_IDS + n) * COPY_STEP
 
 
-def event_run_data():
+def event_run_data(path=EVENT_RUNS):
     try:
-        return json.loads(EVENT_RUNS.read_text())["chapters"]
+        return json.loads(path.read_text())["chapters"]
     except FileNotFoundError:
         return {}
 
@@ -731,17 +743,19 @@ def variation_routes(toc, blob, changed, schemas, variations, jp):
     pm.apply_to_table(toc, blob, changed, table, restore)
 
 
-def apply_event_runs(toc, blob, changed, schemas):
+def apply_event_runs(toc, blob, changed, schemas, timeline=None):
     """Gives each restored run of a rerun event its own exchange, medal and quests (event_runs)."""
     from patcher import patch_masterdata as pm
-    runs = event_run_data()
+    timeline = timeline or GLOBAL
+    runs = event_run_data(timeline.event_runs)
     names = ("m_event_quest_chapter", "m_event_quest_link", "m_event_quest_sequence_group", "m_event_quest_sequence")
     if not runs or not all(n in toc for n in names):
         return
     links = _read(toc, blob, changed, schemas, "m_event_quest_link", "EventQuestLinkId", "DestinationDomainType",
                   "DestinationDomainId", "PossessionType", "PossessionId")
     by_link = {r[0]: r[1:] for r in links}
-    regional_run_medals(runs, by_link)
+    if timeline is GLOBAL:
+        regional_run_medals(runs, by_link)  # Japan's own runs need no adapting
     jp = by_link.get(7) == (LINK_SHOP, 10001, CONSUMABLE_ITEM, 11)
     variations = variation_runs(jp)
     runs.update(variations)
@@ -804,11 +818,88 @@ EVENT_BANNERS = Path(__file__).with_name("event_banners.json")
 NOTICE_DESTINATION = 23  # a home banner's DestinationDomainType for a notice
 
 
-def event_banner_data():
+def event_banner_data(path=EVENT_BANNERS):
+    if path is None:
+        return {}
     try:
-        return json.loads(EVENT_BANNERS.read_text())
+        return json.loads(path.read_text())
     except FileNotFoundError:
         return {}
+
+
+class Timeline(NamedTuple):
+    """A region's live service as a loop replays it: launch (the Wednesday
+    02:00 UTC that starts its first week: loops stay whole weeks on one grid),
+    weeks per loop, when its first summons opened after launch, and the runs
+    its own master data files recorded (calendar_history, event_runs,
+    tower_floors and event_banners; None: none)."""
+    name: str
+    launch: int
+    weeks: int
+    first_summons: int
+    history: Path
+    event_runs: Path
+    tower_floors: Path
+    event_banners: Path | None
+
+
+GLOBAL = Timeline("global", LAUNCH, LOOP_WEEKS, FIRST_SUMMONS, HISTORY, EVENT_RUNS, TOWER_FLOORS, EVENT_BANNERS)
+# Japan launched on Thursday 18 February 2021 at 03:00 UTC (12:00 JST), 23
+# weeks before Global; its loop ends with Global's (2024-04-24), so it is 167
+# weeks. Its banners and notices are Global's (event_banners.json) and are
+# not used: the Japanese rows reuse their ids for other content.
+JAPAN = Timeline("jp", LAUNCH - 23 * WEEK, LOOP_WEEKS + 23, 25 * 60 * 60 * 1000,
+                 Path(__file__).with_name("calendar_history_jp.json"), Path(__file__).with_name("event_runs_jp.json"),
+                 Path(__file__).with_name("tower_floors_jp.json"), None)
+
+
+def timeline_of(state):
+    """The timeline a loop replays: Japan's when calendar.json names its launch
+    ("launch", "weeks"), else Global's (every calendar started before Japan's timeline was added)."""
+    return JAPAN if state and state.get("launch") == JAPAN.launch else GLOBAL
+
+
+def set_timeline(state, timeline):
+    """Records the loop's timeline in calendar.json, where the server reads it too."""
+    if timeline is GLOBAL:
+        state.pop("launch", None)
+        state.pop("weeks", None)
+    else:
+        state["launch"], state["weeks"] = timeline.launch, timeline.weeks
+
+
+def is_japanese(toc, blob, schemas):
+    """Japanese master data: event quest link 7 opens shop 10001 for consumable 11 (Global's takes 35)."""
+    if "m_event_quest_link" not in toc:
+        return False
+    links = {r[0]: r[1:] for r in _read(toc, blob, {}, schemas, "m_event_quest_link", "EventQuestLinkId",
+                                         "DestinationDomainType", "DestinationDomainId", "PossessionType", "PossessionId")}
+    return links.get(7) == (LINK_SHOP, 10001, CONSUMABLE_ITEM, 11)
+
+
+@lru_cache(maxsize=2)
+def _region_timeline(origin, version):
+    from tools import dump_masterdata
+    toc, blob = read_master(origin)
+    return JAPAN if is_japanese(toc, blob, dump_masterdata.load_schemas()) else GLOBAL
+
+
+def region_timeline():
+    """The timeline a new loop replays: the loaded master data's region
+    (Global's when there is none to read yet)."""
+    try:
+        origin = origin_file()
+        return _region_timeline(origin, pod_file_cache.version(origin))
+    except (ValueError, OSError):
+        return GLOBAL
+
+
+def data_timeline(timeline, japanese):
+    """Whose recorded runs a build restores: the timeline's own when the master
+    data is that region's. A Global timeline on Japanese master data is a loop
+    started before Japan's timeline was added, which keeps Global's runs until it ends; a Japanese
+    timeline on Global data (the master data switched mid-loop) uses Global's."""
+    return JAPAN if timeline is JAPAN and japanese else GLOBAL
 
 
 def event_banners(chapters, banners, banner_col):
@@ -858,10 +949,10 @@ def home_notices(rows, notices, type_col, target_col):
     return _table(out)
 
 
-def apply_event_banners(toc, blob, changed, schemas):
+def apply_event_banners(toc, blob, changed, schemas, timeline=None):
     """Each run's chapter and home-screen banner as the run had them (event_banners)."""
     from patcher import patch_masterdata as pm
-    data = event_banner_data()
+    data = event_banner_data((timeline or GLOBAL).event_banners)
     if data.get("chapters") and "m_event_quest_chapter" in toc:
         col = next(i for i, _, name in schemas["m_event_quest_chapter"][1] if name == "BannerAssetId")
         pm.apply_to_table(toc, blob, changed, "m_event_quest_chapter", lambda b: event_banners(b, data["chapters"], col))
@@ -905,12 +996,13 @@ def sort_like_origin(toc, blob, changed, schemas):
             pm.apply_to_table(toc, blob, changed, table, keep_key_order)
 
 
-def restore_history(toc, blob, changed, schemas):
+def restore_history(toc, blob, changed, schemas, timeline=None):
     """Puts the runs the final game data lost back, before the loop's shift."""
     from patcher import patch_masterdata as pm
+    timeline = timeline or GLOBAL
     copies, other = {}, {}
-    for table, spec in history().items():
-        spec = history_spec(table, spec)
+    for table, spec in history(timeline.history).items():
+        spec = history_spec(table, spec, timeline)
         kept = copies if table == "m_event_quest_chapter" else other if table in COPIED else None
         pm.apply_to_table(toc, blob, changed, table, lambda b, s=spec, t=table, k=kept: restore_runs(b, s, k, table_name=t))
     if copies:
@@ -920,15 +1012,15 @@ def restore_history(toc, blob, changed, schemas):
     if "m_webview_mission" in toc:
         pm.apply_to_table(toc, blob, changed, "m_webview_mission", library_missions)
         pm.apply_to_table(toc, blob, changed, "m_webview_panel_mission", library_sheets)
-    apply_tower_floors(toc, blob, changed, schemas)
+    apply_tower_floors(toc, blob, changed, schemas, timeline.tower_floors)
     return copies
 
 
-def apply_tower_floors(toc, blob, changed, schemas):
+def apply_tower_floors(toc, blob, changed, schemas, path=TOWER_FLOORS):
     """Gives each Abyss Tower run its own floors (tower_floors)."""
     from patcher import patch_masterdata as pm
     try:
-        floors = json.loads(TOWER_FLOORS.read_text())["floors"]
+        floors = json.loads(path.read_text())["floors"]
     except FileNotFoundError:
         return
     names = ("m_event_quest_chapter", "m_event_quest_sequence_group", "m_event_quest_sequence")
@@ -1184,7 +1276,7 @@ VIEW_FROM_LAUNCH = {
 }
 
 
-def gate_chapters(blob, id_index, column, offset, open_ids):
+def gate_chapters(blob, id_index, column, offset, open_ids, launch=LAUNCH):
     """Story chapters released after launch open on their dates moved by
     offset; those in open_ids open at the loop's start instead."""
     from patcher.patch_masterdata import read_array_len, skip_msgpack_value
@@ -1202,8 +1294,8 @@ def gate_chapters(blob, id_index, column, offset, open_ids):
             p = skip_msgpack_value(blob, p)
         if at is not None:
             value = struct.unpack(">q", blob[at + 1:at + 9])[0]
-            if LAUNCH <= value < FOREVER:  # earlier: open from the start
-                struct.pack_into(">q", blob, at + 1, (LAUNCH if chapter in open_ids else value) + offset)
+            if launch <= value < FOREVER:  # earlier: open from the start
+                struct.pack_into(">q", blob, at + 1, (launch if chapter in open_ids else value) + offset)
         pos = p
     return 0
 
@@ -1300,10 +1392,11 @@ def shift_dates(toc, blob, changed, schemas, offset, tables=ROTATING):
     return moved
 
 
-def build_master(origin, output, offset, view=False, open_chapters=None):
+def build_master(origin, output, offset, view=False, open_chapters=None, timeline=None):
     """Writes origin's game data with rotating content moved forward by offset;
     view: the copy for "Show original dates" (VIEW_FROM_LAUNCH); open_chapters:
-    story chapters open on their dates (moved by offset) except these (None: all open)."""
+    story chapters open on their dates (moved by offset) except these (None: all open);
+    timeline: the loop's (Timeline, default GLOBAL), whose launch offset counts from."""
     import msgpack
     from patcher import patch_masterdata as pm
     from tools import dump_masterdata
@@ -1311,20 +1404,22 @@ def build_master(origin, output, offset, view=False, open_chapters=None):
         raise ValueError(t("pods.calendar.whole_weeks"))
     toc, blob = read_master(origin)
     schemas = dump_masterdata.load_schemas()
+    timeline = timeline or GLOBAL
+    data = data_timeline(timeline, is_japanese(toc, blob, schemas))
     changed = {}
-    restore_history(toc, blob, changed, schemas)
-    variations = apply_event_runs(toc, blob, changed, schemas)
-    apply_event_banners(toc, blob, changed, schemas)
+    restore_history(toc, blob, changed, schemas, data)
+    variations = apply_event_runs(toc, blob, changed, schemas, data)
+    apply_event_banners(toc, blob, changed, schemas, data)
     open_exchanges(toc, blob, changed, schemas)
     moved = shift_dates(toc, blob, changed, schemas, offset)
     if open_chapters is not None and "m_main_quest_chapter" in toc:
         names = [name for _, _, name in schemas["m_main_quest_chapter"][1]]
         pm.apply_to_table(toc, blob, changed, "m_main_quest_chapter", lambda b: gate_chapters(
-            b, names.index("MainQuestChapterId"), names.index("StartDatetime"), offset, set(open_chapters)))
+            b, names.index("MainQuestChapterId"), names.index("StartDatetime"), offset, set(open_chapters), timeline.launch))
     for table, names in (VIEW_FROM_LAUNCH if view else {}).items():
         if table in toc and table in schemas:
             columns = {index for index, kind, name in schemas[table][1] if name in names}
-            pm.apply_to_table(toc, blob, changed, table, lambda b, c=columns: cap_table(b, c, LAUNCH))
+            pm.apply_to_table(toc, blob, changed, table, lambda b, c=columns: cap_table(b, c, timeline.launch))
     # The new routes open with their event, even in the original-date view.
     if variations:
         variation_routes(toc, blob, changed, schemas, *variations)
@@ -1402,8 +1497,9 @@ VIEW_VERSION = "15"  # Independent Variation ticket tiers and historic prize rou
 # banners whose notice was lost; 8 gives each earlier event run its own copies of its quests
 # (run_quest_copies), whose list of drops is that run's; 9 has daily quests from launch (chapters
 # 1-6 and 8 and their weekday schedules were dated from 2020 until 13 October 2021, calendar_history.json).
-# 10 follows monthly Mama Medal terms.
-DATA_VERSION = 14  # Independent Variation ticket tiers and historic prize routes.
+# 10 follows monthly Mama Medal terms. 15 builds the next loop of a calendar on Japanese master data on
+# Japan's own timeline (JAPAN): the loop in use keeps the timeline it started with.
+DATA_VERSION = 15  # Japanese timeline from the next loop of a calendar on Japanese master data.
 
 
 def view_version_file():
@@ -1412,12 +1508,13 @@ def view_version_file():
 
 def view_version(state):
     """The copy's version: the build's, and first loop or later (story chapters)."""
-    return f"{VIEW_VERSION}:{min(state.get('loop', 1), 2)}"
+    tail = "" if timeline_of(state) is GLOBAL else f":{timeline_of(state).name}"
+    return f"{VIEW_VERSION}:{min(state.get('loop', 1), 2)}{tail}"
 
 
 def build_view(state):
     pending = view_file().with_suffix(".tmp")
-    build_master(origin_file(), pending, 0, view=True, open_chapters=open_chapters(state))
+    build_master(origin_file(), pending, 0, view=True, open_chapters=open_chapters(state), timeline=timeline_of(state))
     import android_challenges as challenges
     challenges.finish(pending)  # Mods › Challenges, before the game can load it
     os.replace(pending, view_file())
@@ -1469,21 +1566,31 @@ def label(state):
 def activate_loop(state):
     candidate = patcher.folder() / "candidate.bin.e"
     try:
-        build_master(origin_file(), candidate, state["loopStart"] - LAUNCH, open_chapters=open_chapters(state))
+        timeline = timeline_of(state)
+        build_master(origin_file(), candidate, state["loopStart"] - timeline.launch, open_chapters=open_chapters(state), timeline=timeline)
         patcher.activate(candidate, patcher.calendar_id(state["loop"]))
     finally:
         candidate.unlink(missing_ok=True)
 
 
 def prepare_next(state):
-    """Builds the next loop's game data ahead, so the server can start it on its own."""
+    """Builds the next loop's game data ahead, so the server can start it on its
+    own. The next loop replays the master data's region (region_timeline): a
+    Japanese calendar started before Japan's timeline was added moves to Japan's timeline there,
+    recorded as nextLaunch and nextWeeks for the server (gametime.StartNextLoop)."""
     pending = next_file().with_suffix(".tmp")
-    build_master(origin_file(), pending, state["loopStart"] + LOOP_WEEKS * WEEK - LAUNCH)
+    timeline = region_timeline()
+    build_master(origin_file(), pending, loop_end(state) - timeline.launch, timeline=timeline)
     import android_challenges as challenges
     challenges.finish(pending)  # Mods › Challenges, before the server can load it by itself
     os.replace(pending, next_file())
     state["next"] = NEXT_NAME
     state["nextLoop"] = state["loop"] + 1
+    if timeline is timeline_of(state):
+        state.pop("nextLaunch", None)
+        state.pop("nextWeeks", None)
+    else:
+        state["nextLaunch"], state["nextWeeks"] = timeline.launch, timeline.weeks
 
 
 def roll_over(state, real=None):
@@ -1491,9 +1598,13 @@ def roll_over(state, real=None):
     if game_now(state, real) < loop_end(state):
         return False
     before = shown_clock(state, real)
+    timeline = region_timeline()
     while game_now(state, real) >= loop_end(state):
         state["loop"] += 1
-        state["loopStart"] += LOOP_WEEKS * WEEK
+        state["loopStart"] = loop_end(state)
+        set_timeline(state, timeline)
+    state.pop("nextLaunch", None)
+    state.pop("nextWeeks", None)
     open_at_first_summons(state, real)
     activate_loop(state)
     state.pop("next", None)
@@ -1505,16 +1616,18 @@ def roll_over(state, real=None):
 
 def open_at_first_summons(state, real=None):
     """Moves a clock before the loop's first summons on in whole days until they are open (server: OpenAtFirstSummons). Returns True when it did."""
-    behind = state["loopStart"] + FIRST_SUMMONS - game_now(state, real)
+    behind = state["loopStart"] + timeline_of(state).first_summons - game_now(state, real)
     if behind <= 0:
         return False
     state["jumpMillis"] = state.get("jumpMillis", 0) + -(-behind // DAY) * DAY
     return True
 
 
-def new_state(real):
-    start = LAUNCH + (real - LAUNCH) // WEEK * WEEK
+def new_state(real, timeline=None):
+    timeline = timeline or region_timeline()
+    start = timeline.launch + (real - timeline.launch) // WEEK * WEEK
     state = {"version": 1, "loop": 1, "loopStart": start, "jumpMillis": 0, "speed": 1, "speedSince": start_of_day(real), "dataVersion": DATA_VERSION}
+    set_timeline(state, timeline)
     open_at_first_summons(state, real)
     return state
 
@@ -1597,7 +1710,7 @@ def summon_art(asset):
 
 _SCHEDULE_TABLES = ("EventQuestChapter", "GachaMedal", "MomBanner", "ShopItem", "ShopItemCell",
                     "ShopItemCellGroup", "Shop", "PvpSeason", "MissionPass", "BigHuntSchedule",
-                    "EnhanceCampaign", "QuestCampaign", "ConsumableItemTerm")
+                    "EnhanceCampaign", "QuestCampaign", "ConsumableItemTerm", "CatalogTerm", "EventQuestLink")
 _SCHEDULE_NAMES = ("event_quests", "gacha_banners", "consumables", "shops")
 
 
@@ -1608,22 +1721,28 @@ def entries():
     versions = tuple(pod_file_cache.version(path) for path in tables + labels)
     if None not in versions:
         try:
-            return list(_schedule_entries(tables, labels, versions, bunker_text.revision()))
+            return list(_schedule_entries(tables, labels, versions, bunker_text.revision(), data_offset()))
         except (OSError, ValueError):
             pass
     # The catalog may still be installing. Keep the original partial view and
     # retry unavailable files the next time the menu is opened.
-    return _build_entries(table, names)
+    return _build_entries(table, names, data_offset())
+
+
+def data_offset():
+    """How far the installed game data's rotating dates are moved (0 with the calendar off)."""
+    state = peek_state()
+    return state["loopStart"] - launch_of(state) if state else 0
 
 
 @lru_cache(maxsize=2)
-def _schedule_entries(table_paths, name_paths, versions, text_revision):
+def _schedule_entries(table_paths, name_paths, versions, text_revision, offset=0):
     tables = {name: json.loads(path.read_text()) or [] for name, path in zip(_SCHEDULE_TABLES, table_paths)}
     labels = {name: _name_index(json.loads(path.read_text()) or {}) for name, path in zip(_SCHEDULE_NAMES, name_paths)}
-    return tuple(_build_entries(tables.__getitem__, labels.__getitem__))
+    return tuple(_build_entries(tables.__getitem__, labels.__getitem__, offset))
 
 
-def _banner_entries(table, names):
+def _banner_entries(table, names, offset=0):
     found = []
     event_names = names("event_quests")
     # The loop's game data already holds every run the history restored, each
@@ -1640,7 +1759,7 @@ def _banner_entries(table, names):
     # those with a medal, summons sharing a known medal, and the special
     # free, paid-only and guaranteed summons.
     medals = {row["ShopTransitionGachaId"]: row for row in table("GachaMedal")}
-    offered = set(medals) | SHARED_MEDAL | SPECIAL_SUMMONS
+    offered = set(medals) | SHARED_MEDAL | SPECIAL_SUMMONS | japanese_launch_summons(table, offset)
     parked = set()
     banners = table("MomBanner")
     for row in banners:
@@ -1673,8 +1792,22 @@ def _banner_entries(table, names):
     return found
 
 
-def _build_entries(table, names):
-    found = _banner_entries(table, names)
+def japanese_launch_summons(table, offset=0):
+    """Japan's limited summons from before medals (server:
+    bunker_japanese_launch.go): a banner with a catalog term starting with it.
+    offset: how far the banners' dates are moved (catalog terms never are)."""
+    links = {r["EventQuestLinkId"]: r for r in table("EventQuestLink")}
+    link = links.get(7, {})
+    if (link.get("DestinationDomainId"), link.get("PossessionId")) != (10001, 11):
+        return set()
+    starts = {r["StartDatetime"] for r in table("CatalogTerm") if r["CatalogTermId"] != 1}
+    return {r["DestinationDomainId"] for r in table("MomBanner")
+            if r["DestinationDomainType"] == 1 and r["BannerAssetName"].startswith("limited_")
+            and r["StartDatetime"] - offset in starts and r["StartDatetime"] < r["EndDatetime"]}
+
+
+def _build_entries(table, names, offset=0):
+    found = _banner_entries(table, names, offset)
     shop_names = names("shops")
     for row in table("Shop"):
         if row["ShopGroupType"] == 4:
@@ -1705,17 +1838,19 @@ def _original_banners(origin, versions, text_revision):
     from tools import dump_masterdata
     toc, blob = read_master(origin)
     schemas = dump_masterdata.load_schemas()
+    data = JAPAN if is_japanese(toc, blob, schemas) else GLOBAL
     tables = {"EventQuestChapter": "m_event_quest_chapter", "GachaMedal": "m_gacha_medal",
               "MomBanner": "m_mom_banner", "Shop": "m_shop", "ShopItem": "m_shop_item",
-              "ShopItemCell": "m_shop_item_cell", "ShopItemCellGroup": "m_shop_item_cell_group"}
+              "ShopItemCell": "m_shop_item_cell", "ShopItemCellGroup": "m_shop_item_cell_group",
+              "CatalogTerm": "m_catalog_term", "EventQuestLink": "m_event_quest_link"}
     changed = {}
-    for name, spec in history().items():
+    for name, spec in history(data.history).items():
         if name in tables.values() and name in toc:
-            spec = history_spec(name, spec)
+            spec = history_spec(name, spec, data)
             copies = {} if name in COPIED else None
             pm.apply_to_table(toc, blob, changed, name,
                               lambda b: restore_runs(b, spec, copies, table_name=name))
-    apply_event_banners(toc, blob, changed, schemas)
+    apply_event_banners(toc, blob, changed, schemas, data)
     shift_dates(toc, blob, changed, schemas, 0, tables.values())
 
     def rows(key):
@@ -1727,7 +1862,7 @@ def _original_banners(origin, versions, text_revision):
 
 def original_banners():
     origin = origin_file()
-    files = [origin, HISTORY, EVENT_BANNERS, *(config.NAMES_DIR / f"{name}.json" for name in _SCHEDULE_NAMES)]
+    files = [origin, HISTORY, EVENT_BANNERS, JAPAN.history, *(config.NAMES_DIR / f"{name}.json" for name in _SCHEDULE_NAMES)]
     return _original_banners(origin, tuple(map(pod_file_cache.version, files)), bunker_text.revision())
 
 
@@ -1815,7 +1950,7 @@ def timeline(state, items, now, available=None):
     """Rows of the summons, events, shops and Arena seasons in the window, and those ending soon."""
     from urllib.parse import quote
     start, end = now - TIMELINE_BEFORE, min(now + TIMELINE_AFTER, loop_end(state))
-    shift = state["loopStart"] - LAUNCH if state.get("originalDates") else 0
+    shift = state["loopStart"] - launch_of(state) if state.get("originalDates") else 0
     labels = kind_names()
 
     def item(e):
@@ -1947,8 +2082,8 @@ def context(state):
     now = game_now(state)
     items = entries()
     shown = original(state, now) if state.get("originalDates") else now
-    return {"state": state, "loop": state["loop"], "week": week_of(state, now), "weeks": LOOP_WEEKS,
-            "progress": round(100 * (now - state["loopStart"]) / (LOOP_WEEKS * WEEK), 1),
+    return {"state": state, "loop": state["loop"], "week": week_of(state, now), "weeks": loop_weeks(state),
+            "progress": round(100 * (now - state["loopStart"]) / (loop_weeks(state) * WEEK), 1),
             "today": day_label(shown), "originalDates": bool(state.get("originalDates")), "original": day_label(original(state, now)), "ends": day_label(loop_end(state)),
             "speed": str(state.get("speed", 1)), "speeds": SPEEDS, "now": now, "timeline": dict(timeline(state, items, now, available_banners()), hidden=timeline_hidden())}
 
@@ -2148,5 +2283,5 @@ def calendar_jump_view(request: Request, at: int = 0):
                               for index, item in enumerate(upcoming))
     from bunker_content import preview_page
     return templates.TemplateResponse(request, "calendar_jump.html", {"active": "patcher", "now": now, "week": week,
-        "today": day_label(now), "weeks": LOOP_WEEKS, "updates": upcoming, "choices": choices, "target": target, "view": view,
+        "today": day_label(now), "weeks": loop_weeks(state), "updates": upcoming, "choices": choices, "target": target, "view": view,
         "loopStart": state["loopStart"], "weekMillis": WEEK, **preview_page(request, state, items, now, view)})

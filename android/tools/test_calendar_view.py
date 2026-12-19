@@ -31,7 +31,7 @@ class OriginalDates(unittest.TestCase):
         self.patches.append(mock.patch.object(cal, "all_chapters", lambda: {101, 102, 103}))
         self.patches[-1].start(); self.patches[-2].start()
 
-        def build(origin, out, offset, view=False, open_chapters=None):
+        def build(origin, out, offset, view=False, open_chapters=None, timeline=None):
             self.builds.append(offset)
             self.chapters.append(open_chapters)
             Path(out).write_bytes(b"view")

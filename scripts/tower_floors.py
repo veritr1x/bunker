@@ -7,7 +7,10 @@ calendar needs the count per run: the floors in the tower's sequence in the
 newest weekly master published before the run's middle. The runs are the
 tower's in calendar_history.json, its base run first.
 
-  tower_floors.py --masters DIR [--out PATH]
+  tower_floors.py --masters DIR [--region global|jp] [--out PATH]
+
+With --region jp it reads the Japanese masters and calendar_history_jp.json
+and writes tower_floors_jp.json.
 
 Needs pycryptodome, msgpack and lz4.
 """
@@ -20,6 +23,7 @@ from pathlib import Path
 import calendar_history as ch
 
 OUT = ch.PYTHON / "tower_floors.json"
+OUTS = {"global": OUT, "jp": ch.PYTHON / "tower_floors_jp.json"}
 TOWER_TYPE = 10
 
 
@@ -49,7 +53,7 @@ def pick(times, at):
 
 def build(masters):
     schemas = ch.dm.load_schemas()
-    history = json.loads((ch.PYTHON / "calendar_history.json").read_text())["tables"]["m_event_quest_chapter"]["rows"]
+    history = json.loads(ch.history_file().read_text())["tables"]["m_event_quest_chapter"]["rows"]
     final_toc, final_blob = ch.load(masters[-1])
     cols = {name: i for i, _, name in schemas["m_event_quest_chapter"][1]}
     towers = sorted(r[cols["EventQuestChapterId"]] for r in ch.dm.decompress_table(final_blob, *final_toc["m_event_quest_chapter"])
@@ -72,14 +76,17 @@ def build(masters):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--masters", type=Path, required=True, help="Folder of global .bin.e files named by date")
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--masters", type=Path, required=True, help="Folder of .bin.e files named by date")
+    parser.add_argument("--region", choices=sorted(ch.REGIONS), default="global")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    ch.use_region(args.region)
+    args.out = args.out or OUTS[args.region]
     masters = sorted(args.masters.glob("*.bin.e"))
     if not masters:
         raise SystemExit("No .bin.e files in " + str(args.masters))
     floors = build(masters)
-    args.out.write_text(json.dumps({"source": f"{len(masters)} global master data files", "floors": floors}, sort_keys=True) + "\n")
+    args.out.write_text(json.dumps({"source": f"{len(masters)} {'Japanese' if ch.REGION == 'jp' else 'global'} master data files", "floors": floors}, sort_keys=True) + "\n")
     print(f"{args.out}: {floors}")
 
 
