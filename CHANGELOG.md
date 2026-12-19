@@ -4,6 +4,45 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.3.0 (2026-12-19)
+
+### Saves
+
+- **Import save backup** accepts a ZIP of an official account's user tables (the `EntityIUser…Table.json` files that save tools exported before the end of service). That player becomes this device's player, with their level, costumes, weapons, memoirs, decks, quests and missions. A dump has no gift box, summon counters or friends, so those start empty. `bunker-server saves convert` writes the `game.db` without importing it and lists what each table became.
+- A save made from a dump keeps the missions and play counts the game recorded, so its first start does not recount them.
+- Replay-flow rewards are paid once per group, as in the game. Older saves count a group as paid when one of its quests is already cleared.
+
+### Content and Calendar
+
+- Calendar events restore their quest rewards, battle bonuses, skips and regional exchanges, matched to archived runs.
+- Variation boxes restore their original pickups, ticket tiers, Puppets ticket prices and prize stock, including Japan-only events and the Japanese Aurora odds. Upgrading a box credits what you already drew.
+- Every ten Piece: Black Pearl, Zenith's Brilliance or Adamant combine into the whole item as they arrive; older saves combine theirs at the next start.
+- Zenith's Brilliance drops only in Dark Memory quests, at the live game's rate of about 0.3%, instead of on every clear.
+- Hard explores pay ten times the stamina, and a Lost Items pile pays one draw per item.
+- A repeat costume pays its exchange items and awakening stone whether it comes from a summon, a gift, an exchange or a box.
+
+### Pod Programs and Archive
+
+- **Items** can grant two-star weapons and Variation memoir sets from your installed game data.
+- The Archive filters weapons by rarity and memoirs by Variation event.
+- Back and Escape return to the page a link was followed from. Pictures open in place, with a link to their Gallery page.
+- Archive stories and searches follow the active language pack, and Japanese builds use the Japanese game bundles.
+- The panel mission page's header stays clickable in full screen.
+
+### Controllers
+
+- **Gamepad input** under **Controller** turns controllers off in the game and Bunker. The keyboard, mouse and touch screen keep working.
+- Android checks each stick's range, iOS follows the controller in use, and **Test inputs** shows the standard stick axes.
+
+### Android
+
+- The server keeps running while the game plays. Android no longer ends it first to free memory, and if it is ended anyway, the game starts it again. The notification reads "Tap to open Bunker".
+- If the server fails to start, its log includes where it failed.
+
+### Languages
+
+- French is available under **Language**, contributed by DarekaNGR.
+
 ## 2.2.0 (2026-12-17)
 
 ### Shared servers
