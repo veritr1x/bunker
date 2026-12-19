@@ -317,6 +317,14 @@ func addEventSummons(entries []store.GachaCatalogEntry, f eventSummonsFile, chap
 			switch ev.Base / 1000 {
 			case 312, 313, 314, 315, 316, 317, 318, 319, 321:
 				cost = 5
+			case 322, 323, 324, 325, 327, 328, 329, 330, 331:
+				// Global players reported five tickets a draw from Blazing
+				// Daemon (May 2022) and still during 329 and 330 (July 2023),
+				// and nobody a return to one before the merged tickets (332).
+				// The Japanese price of these sets is unknown.
+				if !isJapaneseMaster() {
+					cost = 5
+				}
 			}
 		}
 		for _, ticket := range ev.Tickets {

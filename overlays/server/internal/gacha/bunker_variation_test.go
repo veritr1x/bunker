@@ -148,10 +148,14 @@ func TestCalendarVariationBoxes(t *testing.T) {
 	if bs := user.Gacha.BannerStates[329001]; bs.BoxNumber != 4 || bs.BoxDrewCounts[0] != 1 {
 		t.Fatal("first run changed Aurora rerun progress")
 	}
+	rerunCost := int32(5) // Global; the Japanese price of these sets is unknown
+	if total == 1505 {
+		rerunCost = 1
+	}
 	for id, ticket := range map[int32]int32{329001: 6055, 331001: 6061, 324001: 6042} {
 		e := catalog[id]
 		ch, open, _ := masterdata.EventSummonRunAt(id, e.StartDatetime)
-		if !open || ch < 10000000 || len(e.PricePhases) != 2 || e.PricePhases[0].PriceId != ticket || e.PricePhases[0].Price != 1 {
+		if !open || ch < 10000000 || len(e.PricePhases) != 2 || e.PricePhases[0].PriceId != ticket || e.PricePhases[0].Price != rerunCost {
 			t.Fatalf("changed rerun %d", id)
 		}
 	}
@@ -209,6 +213,10 @@ func checkVariationTiers(t *testing.T, catalog map[int32]store.GachaCatalogEntry
 		switch set {
 		case 312, 313, 314, 315, 316, 318, 321:
 			cost = 5
+		case 322, 323, 324, 325, 327, 328, 329, 330, 331:
+			if !japanese {
+				cost = 5
+			}
 		}
 		for color, ticket := range ids {
 			base := set*1000 + int32(color)*10 + 1
