@@ -497,6 +497,12 @@ def rewards():
             if row.get("MissionRewardId") in prizes}
 
 
+def rewards_route():
+    """Serialise rewards directly: FastAPI's jsonable_encoder walks 6k+ entries needlessly."""
+    from fastapi.responses import JSONResponse
+    return JSONResponse(rewards())
+
+
 def badge_counts():
     """Use the current player's save, even when another profile was being edited."""
     import android_gift
@@ -671,7 +677,7 @@ def install(app):
     app.state.weapon_catalogue = lambda: names("weapon")
     app.add_api_route("/program-memoirs/{user_id}", memoirs, methods=["GET"])
     app.add_api_route("/program-upgrades/{user_id}", upgrades, methods=["GET"])
-    app.add_api_route("/program-rewards", rewards, methods=["GET"])
+    app.add_api_route("/program-rewards", rewards_route, methods=["GET"])
     app.add_api_route("/program-badges", badge_counts, methods=["GET"])
     app.add_api_route("/program-players", players, methods=["GET"])
     app.add_api_route("/program-art/{family}/{key}/{size}.png", picture, methods=["GET"])

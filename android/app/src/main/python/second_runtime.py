@@ -25,50 +25,56 @@ _token = ""
 
 
 def create_app(token: str, origin: str):
-    from fastapi import FastAPI
-    from fastapi.responses import JSONResponse
-    from fastapi.staticfiles import StaticFiles
+    from bunker_http import (
+        PODS_CSP,
+        AppConfig,
+        AppFactory,
+        ErrorConfig,
+        LocalAuth,
+        SecurityConfig,
+        StaticConfig,
+        conditional_get,
+        is_static,
+        reload_middleware,
+    )
     from web import config
-    import pod_static
-    bunker_text.install_everywhere()  # before any page module makes its templates
+    # Second-screen pages use pod_template_cache.LazyTemplates, which installs Bunker's text on first
+    # use; no generated web.routes templates are imported here.
     import second_battle
     import second_map
     import second_tabs
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.mount("/static", StaticFiles(directory=str(config.ROOT / "web" / "static")), name="static")
-    static_prefix = pod_static.mount(app, config.ROOT / "web" / "static")
-    app.include_router(second_tabs.router)
-    app.include_router(second_map.router)
-    app.include_router(second_battle.router)
+
+    def conditional_eligible(request):
+        path = request.url.path
+        if is_static(request) or path.startswith(("/decks/", "/second/map/picture/")):
+            return False
+        # Live/stale-sensitive polls keep explicit no-store semantics.
+        return path not in ("/second/state", "/second/map/live", "/second/battle/state")
+
+    factory = AppFactory(AppConfig(
+        name="SecondScreen",
+        auth=LocalAuth.for_origin(origin=origin, cookie_name="lunar_second", token=token),
+        security=SecurityConfig(csp=PODS_CSP),
+        errors=ErrorConfig(t=t, catch_unhandled=False),
+        static=StaticConfig(web_root=config.ROOT / "web" / "static", mount_legacy=True),
+        inner_middleware=(
+            conditional_get(eligible=conditional_eligible),
+            # The pack Pod Programs > Language chose; cheap when unchanged.
+            reload_middleware(
+                skip=is_static,
+                reload=bunker_text.reload,
+                on_error=lambda exc: log.warning("Bunker's text stays as it was: %s", exc),
+            ),
+        ),
+    ))
+    factory.include_router(second_tabs.router)
+    factory.include_router(second_map.router)
+    factory.include_router(second_battle.router)
     # The Battle tab's deck pictures are the Deck Builder's: its two picture routes, nothing else of it.
     import android_deckbuilder
-    app.add_api_route("/decks/portrait/{costume_id}.png", android_deckbuilder.portrait, methods=["GET"])
-    app.add_api_route("/decks/icon/{kind}/{piece_id}.png", android_deckbuilder.icon, methods=["GET"])
-
-    @app.middleware("http")
-    async def language(request, call_next):
-        if pod_static.is_static(request):
-            return await call_next(request)
-        try:
-            bunker_text.reload()  # the pack Pod Programs > Language chose; cheap when unchanged
-        except Exception as exc:  # never a reason not to show a page: English it is
-            log.warning("Bunker's text stays as it was: %s", exc)
-        return await call_next(request)
-
-    @app.middleware("http")
-    async def private_session(request, call_next):
-        # Same rule as Pod Programs and the Archive: only this screen's WebView holds the cookie.
-        if request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_second", ""), token):
-            return JSONResponse({"ok": False, "error": t("common.private_session_required")}, status_code=403)
-        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, origin):
-            return JSONResponse({"ok": False, "error": t("common.invalid_origin")}, status_code=403)
-        request.state.static_prefix = static_prefix
-        response = await call_next(request)
-        pod_static.cache_headers(request, response)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
-        return response
-    return app
+    factory.add_api_route("/decks/portrait/{costume_id}.png", android_deckbuilder.portrait, methods=["GET"])
+    factory.add_api_route("/decks/icon/{kind}/{piece_id}.png", android_deckbuilder.icon, methods=["GET"])
+    return factory.build()
 
 
 def start(data_root: str, asset_root: str, tools_root: str) -> str:

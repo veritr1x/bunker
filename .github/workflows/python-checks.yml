@@ -1,0 +1,53 @@
+name: Python checks
+
+on:
+  pull_request:
+    paths:
+      - "android/app/src/main/python/**"
+      - "android/tools/test_http_contract.py"
+      - "android/tools/test_bunker_http.py"
+      - "android/tools/http_testlib.py"
+      - "scripts/check_python_static.sh"
+      - "scripts/requirements-static.txt"
+      - "scripts/requirements-runtime.txt"
+      - "pyproject.toml"
+      - "mypy-strict.toml"
+      - "ruff-strict.toml"
+      - "ruff-tests.toml"
+      - ".github/workflows/python-checks.yml"
+  push:
+    branches: [main]
+    paths:
+      - "android/app/src/main/python/**"
+      - "android/tools/test_http_contract.py"
+      - "android/tools/test_bunker_http.py"
+      - "android/tools/http_testlib.py"
+      - "scripts/check_python_static.sh"
+      - "scripts/requirements-static.txt"
+      - "scripts/requirements-runtime.txt"
+      - "pyproject.toml"
+      - "mypy-strict.toml"
+      - "ruff-strict.toml"
+      - "ruff-tests.toml"
+      - ".github/workflows/python-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Ruff and mypy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            scripts/requirements-static.txt
+            scripts/requirements-runtime.txt
+      - run: python3 -m pip install -r scripts/requirements-static.txt
+      # Static checks exclude generated sources (web/tools/patcher/shipped
+      # languages), so submodules and scripts/prepare.py are not needed here.
+      - run: scripts/check_python_static.sh

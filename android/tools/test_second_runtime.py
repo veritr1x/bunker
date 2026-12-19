@@ -47,8 +47,13 @@ class Pages(unittest.TestCase):
     def test_no_battle_yet(self):
         self.assertEqual(client().get("/second/state").json(), {"battle": False})
 
-    def test_pages_never_cache(self):
-        self.assertEqual(client().get("/second/bunker").headers["cache-control"], "no-store")
+    def test_read_only_pages_revalidate_privately(self):
+        response = client().get("/second/bunker")
+        self.assertEqual(response.headers["cache-control"], "private, no-cache")
+        self.assertRegex(response.headers["etag"], r'^"[0-9a-f]{64}"$')
+        self.assertEqual(response.headers["vary"], "Cookie")
+        cached = client().get("/second/bunker", headers={"If-None-Match": response.headers["etag"]})
+        self.assertEqual(cached.status_code, 304)
 
     def test_only_the_versioned_stylesheet_can_be_reused_without_a_request(self):
         with client() as c:

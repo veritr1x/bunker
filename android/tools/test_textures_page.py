@@ -281,6 +281,7 @@ class TexturesPageTest(unittest.TestCase):
             self.app.state.served = served
             self.bridge.memory = memory
             self.bridge.packs = [pack(on=on, scale=scale)]
+            android_textures.invalidate_pack_cache()
             return warning in self.client.get("/textures").text
 
         self.assertTrue(shown(3 * GIB, 2))
@@ -293,6 +294,128 @@ class TexturesPageTest(unittest.TestCase):
 
     def test_the_caution_is_always_shown(self):
         self.assertIn(bunker_text.t("pods.textures.memory_caution"), self.client.get("/textures").text)
+
+    def test_pack_list_cache_hits_invalidates_on_files_upload_and_mutations(self):
+        import json
+        saved_assets = config.ASSETS_DIR
+        self.addCleanup(lambda: setattr(config, "ASSETS_DIR", saved_assets))
+        assets = config.DATA_DIR.parent / "server" / "assets"
+        config.ASSETS_DIR = assets
+        assets.mkdir(parents=True)
+        calls = []
+
+        def bridge(request):
+            calls.append(request)
+            if request["op"] == "list":
+                return {"ok": True, "packs": [pack()], "memory": 8 * GIB,
+                        "import": {"running": False, "finished": False, "error": None}, "staged": None}
+            return {"ok": True}
+
+        android_runtime.PACKS = bridge
+        android_textures.invalidate_pack_cache()
+        first = self.client.get("/textures")
+        second = self.client.get("/textures")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.text, second.text)
+        list_calls = lambda: [request for request in calls if request["op"] == "list"]
+        self.assertEqual(len(list_calls()), 1)
+        root = assets.parent / "texture-packs"
+        root.mkdir()
+        (root / "enabled.json").write_text(json.dumps({"format": 2, "enabled": []}))
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 2)
+        upload = config.DATA_DIR / android_textures.UPLOAD_NAME
+        upload.write_bytes(b"piece")
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 3)
+        self.assertEqual(self.client.post("/textures/upload", params={"offset": 0}, content=b"piece").status_code, 200)
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 4)
+        self.assertEqual(self.client.post("/textures/switch", data={"id": "ui-2x", "on": "1"}).status_code, 303)
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 5)
+        # Shallow pack metadata (pack.json/bundles), list.bin candidates and PACKS identity invalidate too.
+        pack_dir = root / "ui-2x.android"
+        (pack_dir / "bundles").mkdir(parents=True)
+        (pack_dir / "pack.json").write_text(json.dumps({"id": "ui-2x"}))
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 6)
+        (pack_dir / "pack.json").write_text(json.dumps({"id": "ui-2x", "version": "2"}))
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 7)
+        (pack_dir / "bundles" / "bundle.assetbundle").write_bytes(b"bundle")
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 8)
+        list_path = assets / "revisions" / "0" / "android" / "list.bin"
+        list_path.parent.mkdir(parents=True)
+        list_path.write_bytes(b"list")
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 9)
+        android_runtime.PACKS = lambda request: (calls.append(request) or (
+            {"ok": True, "packs": [pack()], "memory": 8 * GIB,
+             "import": {"running": False, "finished": False, "error": None}, "staged": None}
+            if request["op"] == "list" else {"ok": True}))
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 10)
+        self.client.get("/textures")
+        self.assertEqual(len(list_calls()), 10)
+        # Active/staged imports bypass the cache so progress and state stay live.
+        for label, answer in (
+            ("active", {"ok": True, "packs": [], "memory": 0, "import": {"running": True}, "staged": None}),
+            ("staged", {"ok": True, "packs": [], "memory": 0, "import": {"running": False}, "staged": {"id": "x", "size": 1}}),
+        ):
+            with self.subTest(import_state=label):
+                calls.clear()
+                android_runtime.PACKS = lambda request, answer=answer: (calls.append(request) or (
+                    answer if request["op"] == "list" else {"ok": True}))
+                android_textures.invalidate_pack_cache()
+                self.client.get("/textures")
+                self.client.get("/textures")
+                self.assertEqual(len(list_calls()), 2)
+
+    def test_pack_key_is_shallow_and_safe_on_symlink_loops(self):
+        import json
+        from unittest import mock
+        import pod_file_cache
+        saved_assets = config.ASSETS_DIR
+        self.addCleanup(lambda: setattr(config, "ASSETS_DIR", saved_assets))
+        assets = config.DATA_DIR.parent / "server" / "assets"
+        config.ASSETS_DIR = assets
+        root = assets.parent / "texture-packs"
+        pack_dir = root / "ui-2x.android"
+        deep = pack_dir / "bundles" / "sub"
+        deep.mkdir(parents=True)
+        (pack_dir / "pack.json").write_text(json.dumps({"id": "ui-2x"}))
+        for i in range(200):
+            (deep / f"deep-{i}.assetbundle").write_bytes(b"x")
+        (root / "loop").symlink_to(root)
+        (root / "loopself").symlink_to(root / "loopself")
+        self.bridge.packs = [pack()]
+        calls = []
+        original = pod_file_cache.file_key
+
+        def counted(path):
+            calls.append(path)
+            return original(path)
+
+        with mock.patch.object(pod_file_cache, "file_key", side_effect=counted), \
+                mock.patch.object(Path, "rglob", side_effect=AssertionError("textures key must not walk the tree")):
+            first = android_textures._pack_list_key(self.bridge)
+            per_key = len(calls)
+            self.assertLessEqual(per_key, 30)
+            calls.clear()
+            self.client.get("/textures")
+            self.client.get("/textures")
+            self.assertEqual(len(self.bridge.sent("list")), 1)
+            self.assertEqual(calls[:per_key], calls[per_key:2 * per_key])
+            # Files deeper than the pack/bundles directories are not material to the key.
+            for i in range(100):
+                (deep / f"more-{i}.assetbundle").write_bytes(b"y")
+            self.assertEqual(android_textures._pack_list_key(self.bridge), first)
+            # Direct bundle-folder additions do change the shallow directory snapshot.
+            (pack_dir / "bundles" / "direct.assetbundle").write_bytes(b"z")
+            self.assertNotEqual(android_textures._pack_list_key(self.bridge), first)
+        self.assertEqual(len(self.bridge.sent("list")), 1)
 
     def test_progress_gives_words(self):
         self.bridge.adding = dict(self.bridge.adding, running=False, id="ui-2x", name="UI art 2×", done=10, total=40,
@@ -315,10 +438,13 @@ class TexturesPageTest(unittest.TestCase):
         added = bunker_text.t("pods.textures.added", name="UI art 2×")
         self.bridge.adding = dict(self.bridge.adding, finished=True, id="ui-2x", name="UI art 2×")
         self.bridge.packs = [pack(on=False)]
+        android_textures.invalidate_pack_cache()
         self.assertIn(added, self.client.get("/textures").text)
         self.bridge.packs = [pack(on=True)]
+        android_textures.invalidate_pack_cache()
         self.assertNotIn(added, self.client.get("/textures").text)
         self.bridge.packs = []  # removed since
+        android_textures.invalidate_pack_cache()
         self.assertNotIn(added, self.client.get("/textures").text)
 
     def test_an_unfinished_pack_is_shown_and_can_be_discarded(self):
@@ -406,9 +532,27 @@ class ProgramsPageTest(unittest.TestCase):
         self.assertIn('program("/textures"', (templates / "index.html").read_text(encoding="utf-8"))
         self.assertIn('href="/textures"', (templates / "base.html").read_text(encoding="utf-8"))
 
+    @unittest.skipIf(android_textures is None, "needs fastapi and the prepared sources")
     def test_the_app_serves_the_page(self):
-        source = (root / "android/app/src/main/python/android_runtime.py").read_text(encoding="utf-8")
-        self.assertIn("app.include_router(android_textures.router)", source)
+        import android_runtime
+        fields = ("GAME_DB_PATH", "DATA_DIR", "BACKUP_DIR", "MASTERDATA_DIR", "NAMES_DIR", "ASSETS_DIR",
+                  "RELEASE_DIR", "REVISIONS_DIR", "OTHER_LUNAR_TEAR_DIRS", "SHIM_LUNAR_TEAR_REF", "find_master_data_bin")
+        saved = {name: getattr(config, name) for name in fields}
+        self.addCleanup(lambda: [setattr(config, name, value) for name, value in saved.items()])
+        before_packs = android_runtime.PACKS
+        self.addCleanup(lambda: setattr(android_runtime, "PACKS", before_packs))
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            android_runtime.configure(work / "saves", work / "server", work / "tools", lambda *a: "{}", print)
+            app = android_runtime.create_app("token", "http://testserver")
+            routes = {getattr(route, "path", None) for route in app.routes}
+            self.assertIn("/textures", routes)
+            self.assertIn("/textures/switch", routes)
+            client = TestClient(app, base_url="http://testserver", follow_redirects=False)
+            client.cookies.set("lunar_tools", "token")
+            response = client.get("/textures")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(bunker_text.t("pods.textures.title"), response.text)
 
 
 if __name__ == "__main__":

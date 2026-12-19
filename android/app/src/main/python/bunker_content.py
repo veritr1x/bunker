@@ -260,7 +260,6 @@ def remember_snapshot(backup, before, source_sha):
 
 def files():
     import android_patcher as p
-    import android_runtime as runtime
     from web import config
 
     def info(path):
@@ -275,7 +274,8 @@ def files():
         row = info(path)
         if not row:
             continue
-        saved = runtime.read_json(path.with_suffix(".preview.json"))
+        import pod_file_cache
+        saved = pod_file_cache.read_json(path.with_suffix(".preview.json"))
         if isinstance(saved, dict) and isinstance(saved.get("label"), str):
             row["label"] = p.shown_label(saved["label"]) if saved["label"] != p.CUSTOM else t("pods.patcher.label.custom")
             if saved["label"] == p.CUSTOM and isinstance(saved.get("choices"), dict):

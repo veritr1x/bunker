@@ -21,15 +21,13 @@ import sqlite3
 
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 import bunker_text
 from pod_database import database_uri
+from pod_template_cache import page_templates as templates
 from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 # MissionCategoryType (game client) and each tab's name in the catalogue, in the game's order.
 CATEGORIES = ((1, "pods.missions.tab.daily"), (2, "pods.missions.tab.normal"), (3, "pods.missions.tab.event"),

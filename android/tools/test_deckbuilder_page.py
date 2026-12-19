@@ -2,6 +2,9 @@
 """Pod Programs › Deck Builder (android_deckbuilder.py): the page, results,
 detail, opponents, write and rescore routes. Needs the Android Python
 requirements and scripts/prepare.py (like test_gift.py)."""
+import json
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,7 +13,8 @@ from unittest import mock
 import deckbuilder_testlib  # noqa: F401  (paths)
 from web import config  # noqa: E402
 import android_deckbuilder as db  # noqa: E402
-from deckbuilder import model  # noqa: E402
+import android_runtime  # noqa: E402
+from deckbuilder import ladder, model  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -538,6 +542,432 @@ class PageTest(unittest.TestCase):
         tables = SimpleNamespace(character_name=lambda cid: "missing costume" if cid is None else f"costume {cid}")
         slots = model.slots(model.Save(con, 1), tables)
         self.assertEqual(len(slots), 30)
+
+
+class _RefreshSession:
+    def __init__(self, generation=1):
+        self.user_id = 1
+        self.generation = generation
+        self.lock = threading.RLock()
+        self.tables = object()
+        self.experts = object()
+        self.stage = object()
+        self.base = object()
+        self.gen = SimpleNamespace(pool=lambda mode: [])
+
+
+class ArenaRefreshTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        for name in ("saves", "tools", "masterdata", "names"):
+            (root / name).mkdir()
+        self.master = root / "master.bin.e"
+        self.master.write_bytes(b"master-one")
+        self.game = root / "saves" / "game.db"
+        self.game.write_bytes(b"save-one")
+        self.decks = root / "saves" / ladder.DECK_FILE
+        self.players = root / "saves" / ladder.PLAYER_FILE
+        self.session = _RefreshSession()
+        patches = [
+            mock.patch.object(config, "GAME_DB_PATH", self.game, create=True),
+            mock.patch.object(config, "DATA_DIR", root / "tools", create=True),
+            mock.patch.object(config, "MASTERDATA_DIR", root / "masterdata", create=True),
+            mock.patch.object(config, "NAMES_DIR", root / "names", create=True),
+            mock.patch.object(config, "find_master_data_bin", lambda: self.master, create=True),
+            mock.patch.object(db, "session", lambda user: self.session),
+            mock.patch.dict(db._refresh_states, clear=True),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.decks.write_text(json.dumps({"master_sha256": android_runtime.fingerprint(self.master), "decks": []}))
+        self.score = mock.Mock(side_effect=lambda *a, **kw: ladder.PlayerScore(0.5, 0.4, 123))
+        self.write = mock.Mock(wraps=ladder.write_player_score)
+        self.exports = mock.Mock(side_effect=self.export_table)
+        for patcher in (
+            mock.patch.object(ladder, "score_player", self.score),
+            mock.patch.object(ladder, "write_player_score", self.write),
+            mock.patch.object(ladder, "export_table", self.exports),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def export_table(self, tables, experts, stage, out, **kw):
+        Path(out).write_text(json.dumps({"master_sha256": kw.get("master_sha", ""), "decks": []}))
+
+    def thread_patch(self, auto):
+        created = []
+        test = self
+
+        class FakeThread:
+            def __init__(self, target=None, daemon=None, name=None, *args, **kwargs):
+                self.target = target
+                self.daemon = daemon
+                test.assertFalse(test.session.lock._is_owned())
+
+            def start(self):
+                created.append(self)
+                if auto and self.target:
+                    self.target()
+
+        patcher = mock.patch.object(db.threading, "Thread", FakeThread)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return created
+
+    def test_unchanged_refresh_does_not_spawn_or_rescore(self):
+        created = self.thread_patch(auto=True)
+        db.refresh_arena(1)
+        self.assertEqual(len(created), 1)
+        self.assertEqual(self.score.call_count, 1)
+        self.assertEqual(self.write.call_count, 1)
+        self.assertEqual(json.loads(self.players.read_text())["1"], {"attack": 0.5, "defense": 0.4, "power": 123})
+        db.refresh_arena(1)
+        db.refresh_arena(1)
+        self.assertEqual(len(created), 1)
+        self.assertEqual(self.score.call_count, 1)
+        self.assertEqual(self.write.call_count, 1)
+        self.assertEqual(self.exports.call_count, 0)
+
+    def test_in_flight_coalesces_and_new_input_key_marks_one_followup(self):
+        created = self.thread_patch(auto=False)
+        db.refresh_arena(1)
+        db.refresh_arena(1)
+        self.assertEqual(len(created), 1)
+        self.assertEqual(self.score.call_count, 0)
+        self.assertFalse(db._refresh_states[1].pending)
+        self.master.write_bytes(b"master-two")
+        db.refresh_arena(1)
+        self.assertEqual(len(created), 1)
+        self.assertTrue(db._refresh_states[1].pending)
+        created[0].target()
+        self.assertEqual(self.exports.call_count, 1)
+        self.assertEqual(self.score.call_count, 1)
+        self.assertEqual(self.write.call_count, 1)
+        self.assertFalse(db._refresh_states[1].running)
+        self.assertEqual(json.loads(self.decks.read_text())["master_sha256"], android_runtime.fingerprint(self.master))
+        db.refresh_arena(1)
+        self.assertEqual(len(created), 1)
+        self.assertEqual(self.score.call_count, 1)
+
+    def test_refresh_exception_resets_state_and_retry_succeeds(self):
+        created = self.thread_patch(auto=True)
+        self.score.side_effect = RuntimeError("score failed")
+        db.refresh_arena(1)
+        state = db._refresh_states[1]
+        self.assertEqual(len(created), 1)
+        self.assertFalse(state.running)
+        self.assertIsNone(state.running_key)
+        self.assertFalse(state.pending)
+        self.score.side_effect = lambda *a, **kw: ladder.PlayerScore(0.5, 0.4, 321)
+        db.refresh_arena(1)
+        self.assertEqual(len(created), 2)
+        self.assertFalse(db._refresh_states[1].running)
+        self.assertEqual(json.loads(self.players.read_text())["1"], {"attack": 0.5, "defense": 0.4, "power": 321})
+
+    def test_refreshes_on_real_master_save_and_missing_score_changes(self):
+        created = self.thread_patch(auto=True)
+        db.refresh_arena(1)
+        self.assertEqual((len(created), self.score.call_count, self.exports.call_count), (1, 1, 0))
+        self.master.write_bytes(b"master-two")
+        db.refresh_arena(1)
+        self.assertEqual((len(created), self.score.call_count, self.exports.call_count), (2, 2, 1))
+        self.assertEqual(json.loads(self.decks.read_text())["master_sha256"], android_runtime.fingerprint(self.master))
+        self.game.write_bytes(b"save-two")
+        db.refresh_arena(1)
+        self.assertEqual((len(created), self.score.call_count, self.exports.call_count), (3, 3, 1))
+        self.players.unlink()
+        db.refresh_arena(1)
+        self.assertEqual((len(created), self.score.call_count, self.exports.call_count), (4, 4, 1))
+        self.assertTrue(self.players.exists())
+
+
+class _RealTables:
+    def __init__(self, signature):
+        self.signature = signature
+        self.number = 0
+
+
+class SessionHintTest(unittest.TestCase):
+    """The per-request snapshot-check hint stays scoped and invalidates cleanly."""
+
+    def setUp(self):
+        self.snapshot = ("master-sha", "data-sig", ("paths",))
+        self.snapshot_calls = 0
+        self.created = []
+
+        def snapshot():
+            self.snapshot_calls += 1
+            return self.snapshot
+
+        def make_session(user_id, snapshot=None, path=None):
+            session = SimpleNamespace(user_id=user_id, snapshot=snapshot, path=path, generation=len(self.created) + 1)
+            self.created.append(session)
+            return session
+
+        previous_hint = getattr(db._checked_session, "session", None)
+        self.addCleanup(setattr, db._checked_session, "session", previous_hint)
+        db._checked_session.session = None
+        patches = [
+            mock.patch.dict(db._sessions, clear=True),
+            mock.patch.object(db, "_session_snapshot", side_effect=snapshot),
+            mock.patch.object(db, "Session", side_effect=make_session),
+            mock.patch.object(db, "stage_ready", return_value="/stage/stage.db"),
+            mock.patch.object(db.runtime, "fingerprint", return_value="fallback-sha"),
+            mock.patch.object(db.config, "find_master_data_bin", return_value=Path("/master.bin.e"), create=True),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_hint_context_restores_previous_hint_on_exception_and_nesting(self):
+        first = SimpleNamespace(user_id=1)
+        second = SimpleNamespace(user_id=2)
+        self.assertIsNone(getattr(db._checked_session, "session", None))
+        with db._reusing_checked_session(first):
+            self.assertIs(db._checked_session.session, first)
+            with db._reusing_checked_session(second):
+                self.assertIs(db._checked_session.session, second)
+            self.assertIs(db._checked_session.session, first)
+            with self.assertRaises(RuntimeError), db._reusing_checked_session(second):
+                raise RuntimeError("boom")
+            self.assertIs(db._checked_session.session, first)
+        self.assertIsNone(getattr(db._checked_session, "session", None))
+
+    def test_hint_reused_only_for_same_registered_user_and_not_after_context(self):
+        first = db.session(1)
+        self.assertEqual(self.snapshot_calls, 1)
+        with db._reusing_checked_session(first):
+            self.assertIs(db.session(1), first)
+            self.assertEqual(self.snapshot_calls, 1)  # hint avoids the per-request snapshot scan
+            other = db.session(2)
+            self.assertIsNot(other, first)
+            self.assertEqual(other.user_id, 2)
+            self.assertEqual(self.snapshot_calls, 2)  # another user does not reuse the hint
+        # Once the request context ends the hint is gone: a later check scans again.
+        self.assertIs(db.session(1), first)
+        self.assertEqual(self.snapshot_calls, 3)
+        self.assertIsNone(getattr(db._checked_session, "session", None))
+
+    def test_hint_is_invalidated_by_drop_session(self):
+        first = db.session(1)
+        with db._reusing_checked_session(first):
+            db.drop_session(1)
+            fresh = db.session(1)
+            self.assertIsNot(fresh, first)
+            self.assertEqual(fresh.user_id, 1)
+            self.assertIs(db._sessions[1], fresh)
+        self.assertEqual(self.snapshot_calls, 2)
+
+    def test_hint_is_thread_local_and_does_not_leak_across_threads(self):
+        first = db.session(1)
+        observed = []
+
+        def worker():
+            observed.append(db.session(1))
+
+        with db._reusing_checked_session(first):
+            thread = threading.Thread(target=worker)
+            thread.start()
+            thread.join(timeout=5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(observed, [first])
+        self.assertEqual(self.snapshot_calls, 2)  # the worker scanned instead of seeing this thread's hint
+
+    def test_session_master_signature_rejects_malformed_snapshots_and_falls_back(self):
+        good = SimpleNamespace(snapshot=("master-sha", "data", "paths"))
+        with mock.patch.object(db.runtime, "fingerprint") as fingerprint:
+            self.assertEqual(db._session_master_signature(good), "master-sha")
+            fingerprint.assert_not_called()
+        for bad_snapshot in (None, "master-sha", ["master-sha", "data", "paths"],
+                             ("master-sha", "data"), ("master-sha", "data", "paths", "extra"),
+                             (b"master-sha", "data", "paths"), (123, "data", "paths")):
+            with self.subTest(snapshot=bad_snapshot):
+                fingerprint = mock.Mock(return_value="fallback-sha")
+                with mock.patch.object(db.runtime, "fingerprint", fingerprint):
+                    signature = db._session_master_signature(SimpleNamespace(snapshot=bad_snapshot))
+                self.assertEqual(signature, "fallback-sha")
+                fingerprint.assert_called_once_with(Path("/master.bin.e"))
+
+
+class RealSessionRefreshTest(unittest.TestCase):
+    """A real Session must be rebuilt when save/master snapshots change, before scoring/export."""
+
+    def setUp(self):
+        import sqlite3
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in ("saves", "tools", "masterdata", "names"):
+            (self.root / name).mkdir()
+        self.master = self.root / "master.bin.e"
+        self.master.write_bytes(b"master-one")
+        self.save = self.root / "saves" / "game.db"
+        with sqlite3.connect(self.save) as con:
+            con.execute("create table probe (user_id integer, value text)")
+            con.execute("insert into probe values (1, 'one')")
+        self.stage = self.root / "saves" / "deckbuilder"
+        self.stage.mkdir()
+        self.stage_db = self.stage / "stage.db"
+        with sqlite3.connect(self.stage_db) as con:
+            con.execute("create table stage (value text)")
+        (self.stage / "stage.json").write_text("{}")
+        self.decks = self.root / "saves" / ladder.DECK_FILE
+        self.players = self.root / "saves" / ladder.PLAYER_FILE
+        self.table_objects = []
+        self.score_calls = []
+        self.export_calls = []
+        self.created_threads = []
+
+        def tables_for(signature):
+            table = _RealTables(signature)
+            table.number = len(self.table_objects) + 1
+            self.table_objects.append(table)
+            return table
+
+        def score_player(base, tables, experts, stage):
+            value = base.q("select value from probe where user_id = ?")[0]["value"]
+            self.score_calls.append((value, tables.signature, tables.number))
+            return ladder.PlayerScore(1.0 if value == "one" else 2.0, 0.5, tables.number)
+
+        def export_table(tables, experts, stage, out, **kw):
+            self.export_calls.append((tables.signature, kw.get("master_sha")))
+            Path(out).write_text(json.dumps({"master_sha256": kw.get("master_sha"), "tables": tables.signature}))
+
+        from deckbuilder import experts as experts_mod, generate as generate_mod, sim as sim_mod
+
+        class FakeGenerator:
+            def __init__(self, *args, **kwargs):
+                self.args, self.kwargs = args, kwargs
+
+            def pool(self, mode):
+                return []
+
+        import threading as threading_mod
+
+        created_threads = self.created_threads
+
+        class FakeThread:
+            def __init__(self, target=None, *args, **kwargs):
+                self.target = target
+
+            def start(self):
+                created_threads.append(self)
+                if self.target:
+                    self.target()
+
+        class FakeThreading:
+            Thread = FakeThread
+
+            def __getattr__(self, name):
+                return getattr(threading_mod, name)
+
+        patches = [
+            mock.patch.object(config, "GAME_DB_PATH", self.save, create=True),
+            mock.patch.object(config, "DATA_DIR", self.root / "tools", create=True),
+            mock.patch.object(config, "MASTERDATA_DIR", self.root / "masterdata", create=True),
+            mock.patch.object(config, "NAMES_DIR", self.root / "names", create=True),
+            mock.patch.object(config, "find_master_data_bin", lambda: self.master, create=True),
+            mock.patch.object(db, "_tables_for", side_effect=tables_for),
+            mock.patch.object(db, "stage_ready", lambda *a, **k: str(self.stage_db)),
+            mock.patch.object(db.Session, "players", lambda session: []),
+            mock.patch.object(db.Session, "slots", lambda session: []),
+            mock.patch.object(db.Session, "opponents", lambda session: []),
+            mock.patch.object(db.Session, "bosses", lambda session: []),
+            mock.patch.object(experts_mod, "Experts", SimpleNamespace(load=lambda tables: SimpleNamespace(tables=tables))),
+            mock.patch.object(sim_mod, "use", lambda tables: None),
+            mock.patch.object(generate_mod, "Generator", FakeGenerator),
+            mock.patch.object(ladder, "score_player", side_effect=score_player),
+            mock.patch.object(ladder, "export_table", side_effect=export_table),
+            mock.patch.object(db, "threading", FakeThreading()),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        db._sessions.clear()
+        db._refresh_states.clear()
+        self.addCleanup(db._sessions.clear)
+        self.addCleanup(db._refresh_states.clear)
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        app = FastAPI()
+        app.include_router(db.router)
+        self.client = TestClient(app)
+
+    def get_decks(self):
+        response = self.client.get("/decks", params={"user": 1})
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def test_route_rebuilds_real_session_on_save_and_master_changes(self):
+        first_sha = android_runtime.fingerprint(self.master)
+        self.get_decks()
+        self.assertEqual(len(self.created_threads), 1)
+        self.assertEqual([(value, sig) for value, sig, _ in self.score_calls], [("one", first_sha)])
+        self.assertEqual(self.export_calls, [(first_sha, first_sha)])
+        self.assertEqual(json.loads(self.players.read_text())["1"], {"attack": 1.0, "defense": 0.5, "power": 1})
+        self.assertEqual(json.loads(self.decks.read_text())["master_sha256"], first_sha)
+        first_session = db._sessions[1]
+        # Unchanged GET reuses the same Session and refreshes nothing.
+        self.get_decks()
+        self.assertIs(db._sessions[1], first_session)
+        self.assertEqual(len(self.created_threads), 1)
+        self.assertEqual(len(self.score_calls), 1)
+        # Save change: real Session rebuild reads the new save before scoring; export sha unchanged.
+        import sqlite3
+        with sqlite3.connect(self.save) as sql:
+            sql.execute("update probe set value = 'two' where user_id = 1")
+        self.get_decks()
+        self.assertIsNot(db._sessions[1], first_session)
+        self.assertEqual(len(self.created_threads), 2)
+        self.assertEqual([(value, sig) for value, sig, _ in self.score_calls],
+                         [("one", first_sha), ("two", first_sha)])
+        self.assertEqual(json.loads(self.players.read_text())["1"], {"attack": 2.0, "defense": 0.5, "power": 2})
+        self.assertEqual(len(self.export_calls), 1)
+        # Master change: new tables/export content and master_sha are persisted.
+        self.master.write_bytes(b"master-two-two")
+        second_sha = android_runtime.fingerprint(self.master)
+        self.assertNotEqual(second_sha, first_sha)
+        self.get_decks()
+        self.assertEqual(len(self.created_threads), 3)
+        self.assertEqual(self.export_calls, [(first_sha, first_sha), (second_sha, second_sha)])
+        self.assertEqual(json.loads(self.decks.read_text()), {"master_sha256": second_sha, "tables": second_sha})
+        self.assertEqual(self.score_calls[-1], ("two", second_sha, 3))
+        self.assertEqual(json.loads(self.players.read_text())["1"], {"attack": 2.0, "defense": 0.5, "power": 3})
+
+    def test_unchanged_page_checks_one_session_snapshot_per_request(self):
+        self.get_decks()
+        calls = []
+        original = db._session_snapshot
+        with mock.patch.object(db, "_session_snapshot", side_effect=lambda: (calls.append(1), original())[1]):
+            self.get_decks()
+        self.assertEqual(len(calls), 1)
+
+    def test_session_snapshot_rebuilds_on_masterdata_and_names_directory_changes(self):
+        self.get_decks()
+        first_session = db._sessions[1]
+        before = db._session_snapshot()
+        (self.root / "masterdata" / "EntityMQuestTable.json").write_text("[]")
+        after = db._session_snapshot()
+        self.assertNotEqual(after, before)
+        self.get_decks()
+        second_session = db._sessions[1]
+        self.assertIsNot(second_session, first_session)
+        self.assertEqual(len(self.created_threads), 2)
+        self.assertEqual(len(self.score_calls), 2)
+        before = db._session_snapshot()
+        (self.root / "names" / "quests.json").write_text(json.dumps({"records": []}))
+        self.assertNotEqual(db._session_snapshot(), before)
+        self.get_decks()
+        self.assertIsNot(db._sessions[1], second_session)
+        self.assertEqual(len(self.created_threads), 3)
+        self.assertEqual(len(self.score_calls), 3)
+        # An ordinary masterdata table in-place change also mismatches the snapshot stamp.
+        path = self.root / "masterdata" / "EntityMQuestTable.json"
+        before = db._session_snapshot()
+        path.write_text("[{}]")
+        self.assertNotEqual(db._session_snapshot(), before)
 
 
 if __name__ == "__main__":

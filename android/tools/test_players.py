@@ -106,5 +106,27 @@ class UsePlayer(unittest.TestCase):
         self.assertEqual(sorted(self.owners()[0].values()), [1, 2])
 
 
+class DevicePlayerCache(unittest.TestCase):
+    def test_cached_per_save_snapshot_and_invalidated_by_new_sign_in(self):
+        from unittest import mock
+        from web import config
+        with tempfile.TemporaryDirectory() as folder:
+            save = Path(folder) / "game.db"
+            with contextlib.closing(sqlite3.connect(save)) as db, db:
+                db.executescript(schema())
+                db.execute("INSERT INTO users (user_id, uuid, player_id) VALUES (1, 'phone', 1)")
+                db.execute("INSERT INTO users (user_id, uuid, player_id) VALUES (2, 'old', 2)")
+                db.execute("INSERT INTO sessions VALUES ('s1', 1, 'phone', '2026-10-04T12:00:00Z')")
+            with mock.patch.object(config, "GAME_DB_PATH", save, create=True), \
+                    mock.patch.object(android_players, "device_selection", wraps=android_players.device_selection) as select:
+                self.assertEqual(android_players.device_player(), 1)
+                self.assertEqual(android_players.device_player(), 1)
+                self.assertEqual(select.call_count, 1)
+                with contextlib.closing(sqlite3.connect(save)) as db, db:
+                    db.execute("INSERT INTO sessions VALUES ('s2', 2, 'old', '2026-10-05T12:00:00Z')")
+                self.assertEqual(android_players.device_player(), 2)
+                self.assertEqual(select.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

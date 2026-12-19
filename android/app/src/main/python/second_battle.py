@@ -12,13 +12,16 @@ import contextlib
 import hashlib
 import json
 import sqlite3
+import threading
 import time
 from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, Request
 
+import bunker_text
 from bunker_text import t
+import pod_file_cache
 from pod_database import database_uri
 
 router = APIRouter()
@@ -333,17 +336,31 @@ def card(tables, save, user_id, current: dict) -> dict:
 
 # --- The page's routes --------------------------------------------------------------------
 
-@lru_cache(maxsize=2)
-def _tables_for(master, names, version):
+# Every master table and name file card() reads. Their snapshots key both the
+# Tables cache and the fight's card/version cache.
+CARD_TABLES = (
+    "Quest", "EventQuestSequence", "BigHuntQuest", "QuestMissionGroup", "QuestMission",
+    "QuestMissionConditionValueGroup", "QuestScene", "QuestSceneBattle", "BattleGroup", "Battle",
+    "BattleNpcDeck", "BattleNpcDeckCharacter", "BattleNpcDeckCharacterType", "BattleNpcCostume",
+    "BattleNpcWeapon", "Weapon", "QuestFirstClearRewardGroup", "QuestPickupRewardGroup", "BattleDropReward",
+)
+CARD_NAME_KINDS = (
+    "quests", "quest_missions", "characters", "costumes", "weapons", "companions",
+    "parts", "thoughts", "materials", "consumables", "important_items", "premium_items",
+)
+
+
+@lru_cache(maxsize=4)
+def _tables_for(master_dir: Path, names_dir: Path, version):
     from deckbuilder.tables import Tables
-    return Tables(master, names)
+    return Tables(master_dir, names_dir)
 
 
 def _stamp(path):
     try:
         stat = Path(path).stat()
         return stat.st_size, stat.st_mtime_ns
-    except OSError:
+    except (OSError, RuntimeError):
         return None
 
 
@@ -351,9 +368,12 @@ def _tables():
     """The game's tables and names; made again when the installed game data changes."""
     from web import config
     _names_ready()
-    stamps = tuple(_stamp(p) for p in (config.MASTERDATA_DIR / "EntityMQuestTable.json", config.NAMES_DIR / "quests.json",
-                                       config.NAMES_DIR / "quest_missions.json", config.NAMES_DIR / "costumes.json"))
-    return _tables_for(config.MASTERDATA_DIR, config.NAMES_DIR, stamps)
+    master_dir, names_dir = Path(config.MASTERDATA_DIR), Path(config.NAMES_DIR)
+    version = (
+        tuple(pod_file_cache.file_key(master_dir / f"EntityM{name}Table.json") for name in CARD_TABLES),
+        tuple(pod_file_cache.file_key(names_dir / f"{kind}.json") for kind in CARD_NAME_KINDS),
+    )
+    return _tables_for(master_dir, names_dir, version)
 
 
 _names_checked = None
@@ -398,16 +418,32 @@ def _now_ms() -> int:
 
 
 _card_cache: dict = {}
+_card_lock = threading.Lock()
+
+
+def _card_entry(now):
+    """(card, version) for the fight the save is in, recomputed only when the save or the fight changes."""
+    save, user_id = _save()
+    tables = _tables()
+    key = (
+        json.dumps(now, sort_keys=True), user_id,
+        pod_file_cache.file_key(save), pod_file_cache.file_key(save + "-wal"),
+        tables, bunker_text.language(), bunker_text.revision(),
+    )
+    with _card_lock:
+        if _card_cache.get("key") == key and "version" in _card_cache:
+            return _card_cache["card"], _card_cache["version"]
+    shown = card(tables, save, user_id, now)
+    version = hashlib.sha1(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:12] if shown else ""
+    with _card_lock:
+        _card_cache.clear()
+        _card_cache.update(key=key, card=shown, version=version)
+    return shown, version
 
 
 def _card(now):
     """The card for the fight the save is in, worked out again only when the save or the fight changes."""
-    save, user_id = _save()
-    key = (json.dumps(now, sort_keys=True), user_id, _stamp(save), _stamp(save + "-wal"), id(_tables()))
-    if _card_cache.get("key") != key:
-        _card_cache.clear()
-        _card_cache.update(key=key, card=card(_tables(), save, user_id, now))
-    return _card_cache["card"]
+    return _card_entry(now)[0]
 
 
 def battle_on() -> bool:
@@ -431,8 +467,7 @@ async def battle_state():
     try:
         values = live(_live_path(), _now_ms())
         now = current(*_save())
-        shown = _card(now) if now else None
+        shown, version = _card_entry(now) if now else (None, "")
     except Exception:
         return {"live": None, "card": None, "version": ""}
-    version = hashlib.sha1(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:12] if shown else ""
     return {"live": values, "card": shown, "version": version}

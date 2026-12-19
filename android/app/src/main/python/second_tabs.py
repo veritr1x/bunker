@@ -3,14 +3,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 
-import bunker_text
-from web import config
+from pod_template_cache import page_templates as templates
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-bunker_text.install(templates)
 
 
 def page(request: Request, name: str, tab: str, **context):

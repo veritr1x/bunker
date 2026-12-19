@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from deckbuilder import bighunt, equip, generate, power, sim
+from deckbuilder import bighunt, equip, generate, power
 
 SEEDS = 5
 
@@ -117,7 +117,8 @@ class _Pool:
         best = max((d for d in self.done if fits(d)), key=lambda d: (d.damage, d.force), default=None)
         tried = 0
         while best is None and tried < look and not self.exhausted:
-            d = self._next(); tried += 1
+            d = self._next()
+            tried += 1
             if d is not None and fits(d):
                 best = d
         return best
@@ -139,7 +140,8 @@ def rank(gen: generate.Generator, boss: bighunt.Boss, difficulty: int, mode: equ
             d = pool.best_without(used)
             if d is None:
                 break
-            picked.append(d); used |= _characters(d.lineup, gen.tables)
+            picked.append(d)
+            used |= _characters(d.lineup, gen.tables)
         if len(picked) < 3:
             continue
         ident = frozenset(d.lineup for d in picked)

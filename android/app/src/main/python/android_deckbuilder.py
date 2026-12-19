@@ -12,28 +12,31 @@ ticked costumes changes.
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
+import os
 import sqlite3
 import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
-from fastapi.templating import Jinja2Templates
 
-from pod_database import database_uri
-from web import config
 import android_runtime as runtime
+import bunker_text
+import pod_file_cache
+from pod_database import database_uri
+from pod_template_cache import page_templates as templates
+from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 ARENA = 2
 ARENA_TABLE_SIZE = 300     # decks in the Arena deck table
 EFFECTS = ("compromise", "cleanse", "revive", "provoke", "dauntless", "indomitable", "from_start")
 _lock = threading.Lock()
 _sessions: dict = {}
+_session_serial = itertools.count(1)
+_checked_session = threading.local()
 
 
 class DeckBuilderError(Exception):
@@ -77,12 +80,20 @@ class Session:
     """One player's Deck Builder: master data, experts, their save, the stage
     and the generator; the last results by key."""
 
-    def __init__(self, user_id: int):
-        path = stage_ready()
+    def __init__(self, user_id: int, snapshot=None, path=None):
+        if snapshot is None:
+            snapshot = _session_snapshot()
+        if path is None:
+            path = stage_ready()
         if path is None:
             raise StageNotReady()
+        # Deck Builder is imported lazily like upstream: sim.use() binds Tables
+        # before importing/reloading the data-backed sim modules, and keeping
+        # these imports local keeps Pod Programs startup free of Deck Builder.
         from deckbuilder import experts, model, sim
         self.user_id = user_id
+        self.generation = next(_session_serial)
+        self.snapshot = snapshot
         self.lock = threading.RLock()
         self.tables = _tables_for(runtime.fingerprint(config.find_master_data_bin()))
         sim.use(self.tables)
@@ -139,7 +150,7 @@ class Session:
         return out
 
     def detail(self, r):
-        from deckbuilder import explain, model
+        from deckbuilder import explain
         criteria = self.results[result_key(r)][1]
         e = explain.explain(r, criteria.against, self.tables, self.experts)
         chars = self.characters(r.deck, r.equipped, r.elements, e.per_character)
@@ -460,7 +471,7 @@ def prepare(user_id: int, against=None, costumes=()) -> None:
             from deckbuilder import model, screen
             ranked = screen.strength(tables, experts, model.Save(model.snapshot(config.GAME_DB_PATH), user_id))
             pool = screen.pool_by_strength(ranked, tables) or generate.default_pool(tables, experts)
-            lineups = [(c,) for c in pool + list(want["extra"])] + [l.costumes for l in experts.lineups()]
+            lineups = [(c,) for c in pool + list(want["extra"])] + [expert.costumes for expert in experts.lineups()]
             plan = equip.stage_plan(lineups, tables, experts)
             b = _baked()
             if b is not None:
@@ -487,13 +498,75 @@ def _tables_for(signature):
         return _tables_cache[signature]
 
 
+_data_signature_lock = threading.Lock()
+_data_signature_cache = ()
+
+
 def _data_signature():
     """The shipped expert and ranking data the stage was planned from."""
+    global _data_signature_cache
     import hashlib
+    paths = [Path(__file__).resolve().parent / "deckbuilder" / "data" / name for name in ("experts.json", "rankings.json")]
+    key = tuple(pod_file_cache.file_key(path) for path in paths)
+    with _data_signature_lock:
+        cached_key, cached_value = _data_signature_cache if len(_data_signature_cache) == 2 else (None, None)
+        if cached_key == key:
+            return cached_value
     h = hashlib.sha256()
-    for name in ("experts.json", "rankings.json"):
-        h.update((Path(__file__).resolve().parent / "deckbuilder" / "data" / name).read_bytes())
-    return h.hexdigest()
+    for path in paths:
+        h.update(path.read_bytes())
+    value = h.hexdigest()
+    with _data_signature_lock:
+        _data_signature_cache = (key, value)
+    return value
+
+
+def _master_fingerprint():
+    try:
+        return runtime.fingerprint(config.find_master_data_bin())
+    except OSError:
+        return None
+
+
+def _dir_snapshot(path: Path):
+    """Directory plus direct-entry metadata stamps (no recursive walk)."""
+    entries = [("", pod_file_cache.version(path))]
+    rest = []
+    try:
+        with os.scandir(path) as scan:
+            for entry in scan:
+                try:
+                    stat = entry.stat()
+                    version = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+                except (OSError, RuntimeError):
+                    version = None
+                rest.append((entry.name, version))
+    except (OSError, RuntimeError):
+        rest = []
+    rest.sort(key=lambda item: item[0])
+    return tuple(entries + rest)
+
+
+def _path_snapshot():
+    save = Path(config.GAME_DB_PATH)
+    stage_db, stage_json = _stage_files()
+    masterdata, names = Path(config.MASTERDATA_DIR), Path(config.NAMES_DIR)
+    return (
+        pod_file_cache.file_key(save), pod_file_cache.file_key(str(save) + "-wal"),
+        pod_file_cache.file_key(stage_db), pod_file_cache.file_key(stage_json),
+        str(masterdata), _dir_snapshot(masterdata),
+        str(names), _dir_snapshot(names),
+        str(Path(config.DATA_DIR)),
+    )
+
+
+def _session_snapshot():
+    """Everything a Session's tables, experts, base save and stage were read from."""
+    return (_master_fingerprint(), _data_signature(), _path_snapshot())
+
+
+def _snapshot_matches(s) -> bool:
+    return not hasattr(s, "snapshot") or s.snapshot == _session_snapshot()
 
 
 def drop_session(user_id: int) -> None:
@@ -511,11 +584,33 @@ def _retrying(user_id, run):
         return run(session(user_id))
 
 
+@contextlib.contextmanager
+def _reusing_checked_session(s):
+    """Avoid re-scanning the snapshot for a Session just checked in this request."""
+    previous = getattr(_checked_session, "session", None)
+    _checked_session.session = s
+    try:
+        yield
+    finally:
+        _checked_session.session = previous
+
+
 def session(user_id: int) -> Session:
     with _lock:
+        hint = getattr(_checked_session, "session", None)
+        if hint is not None and getattr(hint, "user_id", None) == user_id and _sessions.get(user_id) is hint:
+            return hint
+        snapshot = _session_snapshot()
         s = _sessions.get(user_id)
-        if s is None:
-            s = _sessions[user_id] = Session(user_id)
+        if s is not None:
+            if getattr(s, "snapshot", None) == snapshot:
+                return s
+            _sessions.pop(user_id, None)
+        path = stage_ready()
+        if path is None:
+            raise StageNotReady()
+        s = Session(user_id, snapshot=snapshot, path=path)
+        _sessions[user_id] = s
         return s
 
 
@@ -525,37 +620,146 @@ def _arena_files():
     return folder / ladder.DECK_FILE, folder / ladder.PLAYER_FILE
 
 
+class _RefreshState:
+    __slots__ = ("running", "pending", "running_key", "last_key", "last_score")
+
+    def __init__(self) -> None:
+        self.running = False
+        self.pending = False
+        self.running_key = None
+        self.last_key = None
+        self.last_score = None
+
+
+_refresh_state_lock = threading.Lock()
+_refresh_states: dict = {}
+
+
+def _needs_export(decks: Path, sig: str) -> bool:
+    data = pod_file_cache.read_json(decks)
+    return not (isinstance(data, dict) and data.get("master_sha256") == sig)
+
+
+def _session_master_signature(s: Session) -> str:
+    """The master fingerprint a checked Session already has in its snapshot."""
+    snapshot = getattr(s, "snapshot", None)
+    if isinstance(snapshot, tuple) and len(snapshot) == 3 and isinstance(snapshot[0], str):
+        return snapshot[0]
+    return runtime.fingerprint(config.find_master_data_bin())
+
+
+def _score_key(s: Session, sig: str):
+    snapshot = getattr(s, "snapshot", None)
+    if snapshot is None:
+        snapshot = _path_snapshot()
+    return (s.generation, s.user_id, sig, snapshot, s.tables)
+
+
 def _refresh_arena_now(user_id: int) -> None:
     """The Arena ladder's data (server/internal/pvp/decktable.go): the deck
     table when the master data changed, and this player's score."""
     from deckbuilder import ladder
-    try:
-        s = session(user_id)
-    except StageNotReady:
-        return              # the page prepares it; the ladder keeps its last data until then
+    s = None
+    for _ in range(2):
+        try:
+            s = session(user_id)
+        except StageNotReady:
+            return              # the page prepares it; the ladder keeps its last data until then
+        if _snapshot_matches(s):
+            break
+        drop_session(user_id)
+    if s is None:
+        return
     decks, players = _arena_files()
     sig = runtime.fingerprint(config.find_master_data_bin())
     with s.lock:
-        if ladder.needs_export(decks, sig):
+        if not _snapshot_matches(s):
+            drop_session(user_id)
+            return              # a write changed the inputs: the next request rebuilds and refreshes
+        if _needs_export(decks, sig):
             from deckbuilder import equip
             ladder.export_table(s.tables, s.experts, s.stage, decks, size=ARENA_TABLE_SIZE,
                                 pool=s.gen.pool(equip.Mode("best")), master_sha=sig)     # the pool the stage holds
-        ladder.write_player_score(players, user_id, ladder.score_player(s.base, s.tables, s.experts, s.stage))
+        key = _score_key(s, sig)
+        with _refresh_state_lock:
+            state = _refresh_states.get(user_id)
+            last_key = state.last_key if state is not None else None
+            last_score = state.last_score if state is not None else None
+        current = pod_file_cache.read_json(players)
+        entry = current.get(str(user_id)) if isinstance(current, dict) else None
+        if state is not None and last_key == key and entry == last_score:
+            return
+        score = ladder.score_player(s.base, s.tables, s.experts, s.stage)
+        score_dict = score._asdict()
+        if entry != score_dict:
+            ladder.write_player_score(players, user_id, score)
+        if state is not None:
+            with _refresh_state_lock:
+                state.last_key = key
+                state.last_score = dict(score_dict)
 
 
 def refresh_arena(user_id: int) -> None:
-    """In the background: the page never waits for it."""
+    """Refresh the Arena ladder data in the background only when inputs changed.
+
+    Idle/unchanged page GETs never spawn a thread; an in-flight refresh for the
+    same inputs coalesces concurrent requests, and a different input key marks
+    one follow-up pass so the latest save/master/stage is eventually scored.
+    """
+    import logging
+    logger = logging.getLogger("deckbuilder")
+    try:
+        s = session(user_id)
+        decks, players = _arena_files()
+        sig = _session_master_signature(s)
+        key = _score_key(s, sig)
+        export_needed = _needs_export(decks, sig)
+        with _refresh_state_lock:
+            state = _refresh_states.setdefault(user_id, _RefreshState())
+            if state.running:
+                if key != state.running_key:
+                    state.pending = True
+                return
+            if not export_needed and state.last_key == key:
+                current = pod_file_cache.read_json(players)
+                entry = current.get(str(user_id)) if isinstance(current, dict) else None
+                if entry == state.last_score:
+                    return
+            state.running = True
+            state.running_key = key
+            state.pending = False
+    except StageNotReady:
+        return
+    except Exception as exc:
+        logger.warning("Arena data not refreshed: %s", exc)
+        return
+
     def run():
         try:
-            with _refresh_lock:
+            while True:
                 _refresh_arena_now(user_id)
+                with _refresh_state_lock:
+                    if state.pending:
+                        state.pending = False
+                        continue
+                    state.running = False
+                    state.running_key = None
+                    return
         except Exception as exc:   # the ladder keeps its last data
-            import logging
-            logging.getLogger("deckbuilder").warning("Arena data not refreshed: %s", exc)
-    threading.Thread(target=run, daemon=True).start()
+            logger.warning("Arena data not refreshed: %s", exc)
+            with _refresh_state_lock:
+                state.running = False
+                state.running_key = None
+                state.pending = False
 
-
-_refresh_lock = threading.Lock()
+    try:
+        threading.Thread(target=run, daemon=True).start()
+    except Exception:
+        with _refresh_state_lock:
+            state.running = False
+            state.running_key = None
+            state.pending = False
+        raise
 
 
 def _user(user):
@@ -739,7 +943,8 @@ def page(request: Request, user: int = 0):
     except StageNotReady:
         return templates.TemplateResponse(request, "deck_builder.html", {"active": "decks", "user": user_id, "players": [],
                                                                          "slots": [], "opponents": [], "bosses": [], "preparing": True})
-    refresh_arena(user_id)
+    with _reusing_checked_session(s):
+        refresh_arena(user_id)
     return templates.TemplateResponse(request, "deck_builder.html", {"active": "decks", "user": user_id, "players": s.players(),
                                                                      "slots": s.slots(), "opponents": s.opponents(), "bosses": s.bosses(),
                                                                      "preparing": False})

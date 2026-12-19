@@ -110,6 +110,25 @@ class Catalog(GameData):
         names = sorted(e.name for e in self.group("Collection", "Debris"))
         self.assertEqual(names, ["Debris: Aegis", "Debris: Vigor Chunk · 1", "Debris: Vigor Chunk · 2"])
 
+    def test_catalog_cache_hits_invalidates_on_files_and_term_boundary(self):
+        with mock.patch.object(gift, "_consumables", wraps=gift._consumables) as build:
+            first = gift.catalog(NOW)
+            second = gift.catalog(NOW)
+            self.assertEqual(build.call_count, 1)
+            self.assertEqual([c.name for c in first], [c.name for c in second])
+            path = config.NAMES_DIR / "materials.json"
+            data = json.loads(path.read_text())
+            data["records"][0]["name"] = "Renamed enhancement"
+            path.write_text(json.dumps(data))
+            changed = gift.catalog(NOW)
+            self.assertEqual(build.call_count, 2)
+            names = [e.name for c in changed for g in c.groups for e in g.entries]
+            self.assertIn("Renamed enhancement", names)
+            # The cached selection depends only on the active term set, so a clock
+            # crossing an event-term boundary invalidates it without file changes.
+            gift.catalog(NOW + 600 * DAY)
+            self.assertEqual(build.call_count, 3)
+
     def test_one_per_gift_kinds(self):
         for card, group in (("Collection", "Characters"), ("Collection", "Companions"), ("Collection", "Debris")):
             self.assertTrue(all(e.one_per_gift for e in self.group(card, group)), group)
@@ -215,6 +234,9 @@ class Page(Sending):
         app.include_router(gift.router)
         with mock.patch.object(gift, "game_now", lambda: NOW):
             return TestClient(app).get("/gift", params={"user": 1}).text
+
+    def test_page_cards_repeated_is_equal(self):
+        self.assertEqual(gift.page_cards(1), gift.page_cards(1))
 
     def test_page_has_the_six_cards_and_the_intro(self):
         page = self.page()

@@ -13,7 +13,6 @@ import re
 from dataclasses import dataclass
 
 import bunker_text
-from deckbuilder import equip
 from deckbuilder.generate import EFFECT_LABEL, EFFECTS, Advantage, costume_flags
 from deckbuilder.text import Later
 

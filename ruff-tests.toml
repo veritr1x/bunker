@@ -1,0 +1,16 @@
+# Lint profile for test helpers and tests: deliberately lighter than the
+# production strict profile. Temporary until tests are brought up to the
+# production standard step by step in future PRs (not everything at once);
+# this separate file will then be removed and folded into pyproject.toml.
+# Tests adjust sys.path before importing runtime modules, so E402 is expected
+# there; lambda assignments are allowed (E731), and local imports inside test
+# methods are allowed for per-test patching/injection (PLC0415 omitted).
+target-version = "py311"
+line-length = 140
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PIE", "RET", "RUF"]
+ignore = [
+    "E402",  # tests add repository/runtime paths to sys.path before imports
+    "E731",  # lambda assignment allowed
+]

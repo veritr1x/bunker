@@ -160,6 +160,22 @@ class Update(unittest.TestCase):
                               ("Something else", "Something else")):
             self.assertEqual(ap.shown_label(stored), shown, stored)
 
+    def test_current_choices_cache_hits_and_invalidates_on_save_and_master(self):
+        import android_content as content
+        self.made_by("Rec_2")
+        with mock.patch.object(content, "normal", wraps=content.normal) as normalize:
+            first = ap.current_choices(CONFIG)
+            second = ap.current_choices(CONFIG)
+            self.assertEqual(first, second)
+            self.assertEqual(normalize.call_count, 1)
+            (self.dir / "saves" / content.LIST_FILE).write_text(json.dumps(
+                {"summons": [{"id": 424, "asset": "limited_424", "medal": 8109}], "homes": []}))
+            ap.current_choices(CONFIG)
+            self.assertEqual(normalize.call_count, 2)
+            self.master.write_bytes(b"a new master")
+            ap.current_choices(CONFIG)
+            self.assertEqual(normalize.call_count, 3)
+
     def test_with_the_calendar_on_the_preset_is_not_applied(self):
         self.made_by("Story")
         with mock.patch("android_calendar.read_state", lambda: {"loop": 1}):

@@ -1,7 +1,8 @@
-"""Build-time Jinja bytecode for desktop Calendar and Archive pages."""
+"""Lazy Pod Programs templates and build-time Jinja bytecode for Calendar and Archive pages."""
 from functools import lru_cache
 from pathlib import Path
 from pickle import UnpicklingError
+import threading
 
 from jinja2 import FileSystemBytecodeCache
 from jinja2.bccache import Bucket
@@ -25,6 +26,51 @@ class PodTemplateCache(FileSystemBytecodeCache):
     def dump_bytecode(self, bucket):
         # Missing or edited templates compile in memory on the user's machine.
         pass
+
+
+class LazyTemplates:
+    """A Jinja2Templates built on first use, with Bunker's own text installed.
+
+    Route modules import the module-level instances below instead of building
+    a template environment while they are imported. The directory, bytecode
+    cache and bunker_text installation are applied when a page first uses it.
+    """
+
+    def __init__(self, directory=None, *, bytecode_cache_name=None):
+        self._directory = None if directory is None else Path(directory)
+        self._bytecode_cache_name = bytecode_cache_name
+        self._templates = None
+        self._lock = threading.Lock()
+
+    def _build(self):
+        if self._directory is None:
+            from web import config
+            directory = config.ROOT / "web" / "templates"
+        else:
+            directory = self._directory
+        templates = Jinja2Templates(directory=str(directory))
+        if self._bytecode_cache_name is not None:
+            templates.env.bytecode_cache = PodTemplateCache(self._bytecode_cache_name)
+        import bunker_text
+        bunker_text.install(templates)  # Bunker's own text, in the chosen language
+        return templates
+
+    def _get_templates(self):
+        templates = self._templates
+        if templates is None:
+            with self._lock:
+                templates = self._templates
+                if templates is None:
+                    templates = self._build()
+                    self._templates = templates
+        return templates
+
+    def __getattr__(self, name):
+        return getattr(self._get_templates(), name)
+
+
+page_templates = LazyTemplates()
+calendar_templates = LazyTemplates(bytecode_cache_name="calendar-templates")
 
 
 def archive_templates(directory):

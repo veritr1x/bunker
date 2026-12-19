@@ -12,21 +12,23 @@ the game loads (a new pack is off), so it runs beside the game (LIVE_SAFE).
 """
 from __future__ import annotations
 
+from collections import OrderedDict
+import os
+from pathlib import Path
 import shutil
+import threading
 import time
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
+from bunker_text import number, t
+import pod_file_cache
+from pod_template_cache import page_templates as templates
 from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-from bunker_text import number, t  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 UPLOAD_NAME = "texture-pack-upload.zip"
 # A 2× pack needs about four times the memory for each texture it replaces: with this much memory
@@ -56,11 +58,110 @@ def write_piece(path, offset: int, body: bytes) -> None:
         file.write(body)
 
 
+_packs_lock = threading.Lock()
+_packs_cache = OrderedDict()
+_PACKS_CACHE_MAX = 4
+
+
+def invalidate_pack_cache() -> None:
+    """Drop cached PACKS list answers after a pack/import/upload change."""
+    with _packs_lock:
+        _packs_cache.clear()
+
+
+def _pack_tree_key(root: Path):
+    """Shallow metadata key: top-level pack folders with pack.json/bundles stats.
+
+    The native pack list only checks each pack index and bundle entries; it
+    never needs the dozens of megabytes of bundle bytes walked. App-managed
+    imports/mutations and upload changes invalidate explicitly, and
+    active/staged imports bypass the cache. Tradeoff: an external in-place
+    edit inside an existing bundle file (without a directory/pack.json stat
+    change or route mutation) is not observed until another invalidation or
+    process restart; this keeps warm keys cheap even with tens of thousands of
+    bundle files.
+    """
+    entries = [("", pod_file_cache.file_key(root))]
+    children: list[tuple[str, Path, bool]] = []
+    try:
+        with os.scandir(root) as scan:
+            for entry in scan:
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=True)
+                except (OSError, RuntimeError):
+                    is_dir = False
+                children.append((entry.name, Path(entry.path), is_dir))
+    except (OSError, RuntimeError):
+        children = []
+    for name, path, is_dir in sorted(children, key=lambda item: item[0]):
+        entries.append((name, pod_file_cache.file_key(path)))
+        if is_dir:
+            for child in ("pack.json", "bundles", "removed"):
+                entries.append((f"{name}/{child}", pod_file_cache.file_key(path / child)))
+    return tuple(entries)
+
+
+def _packs_identity(packs):
+    try:
+        hash(packs)
+    except TypeError:
+        return ("unhashable", type(packs), id(packs))
+    return packs
+
+
+def _pack_list_key(packs):
+    asset_root = Path(config.ASSETS_DIR).parent
+    revision = asset_root / "assets" / "revisions" / "0"
+    list_dirs = tuple(pod_file_cache.file_key(path) for path in (
+        asset_root / "assets", asset_root / "assets" / "revisions", revision, revision / "android", revision / "ios"))
+    list_files = tuple(pod_file_cache.file_key(path) for path in (
+        revision / "android" / "list.bin", revision / "list.bin", revision / "ios" / "list.bin"))
+    return (
+        _packs_identity(packs),
+        pod_file_cache.file_key(asset_root),
+        list_dirs,
+        _pack_tree_key(asset_root / "texture-packs"),
+        list_files,
+        pod_file_cache.file_key(config.DATA_DIR),
+        pod_file_cache.file_key(upload_path()),
+    )
+
+
+def _pack_list_unstable(answer) -> bool:
+    adding = answer.get("import") if isinstance(answer, dict) else None
+    return bool(isinstance(adding, dict) and adding.get("running")) or bool(isinstance(answer, dict) and answer.get("staged"))
+
+
+def _list_packs() -> dict:
+    """Cached native PACKS list scan keyed by roots, pack/upload/list files, and mutation invalidation."""
+    import android_runtime
+    packs = android_runtime.PACKS
+    if packs is None:
+        return {}
+    key = _pack_list_key(packs)
+    with _packs_lock:
+        if key in _packs_cache:
+            _packs_cache.move_to_end(key)
+            return _packs_cache[key]
+    answer = ask({"op": "list"})
+    if isinstance(answer, dict) and answer.get("ok") and not _pack_list_unstable(answer):
+        with _packs_lock:
+            _packs_cache[key] = answer
+            _packs_cache.move_to_end(key)
+            while len(_packs_cache) > _PACKS_CACHE_MAX:
+                _packs_cache.popitem(last=False)
+    return answer
+
+
 def drop_upload() -> None:
     """The upload is the player's copy of a pack file, kept only until the import has read it."""
     global _last_piece
     _last_piece = None
-    upload_path().unlink(missing_ok=True)
+    path = upload_path()
+    existed = path.exists()
+    path.unlink(missing_ok=True)
+    if existed:
+        invalidate_pack_cache()
 
 
 def upload_being_sent() -> bool:
@@ -141,7 +242,7 @@ def refused(answer: dict):
 @router.get("/textures")
 def view(request: Request, message: str = "", error: str = ""):
     import android_runtime
-    answer = ask({"op": "list"}) if android_runtime.PACKS is not None else {}
+    answer = _list_packs() if android_runtime.PACKS is not None else {}
     served = bool(getattr(request.app.state, "served", False))
     listed = answer.get("packs") or []
     adding = dict(answer.get("import") or {})
@@ -183,6 +284,7 @@ def progress():
 @router.post("/textures/add-link")
 def add_link(url: str = Form("")):
     answer = ask({"op": "add_link", "url": url.strip()})
+    invalidate_pack_cache()
     if not answer.get("ok"):
         return refused(answer)
     return redirect(message=t("pods.textures.started"))
@@ -210,6 +312,7 @@ async def upload(request: Request, offset: int = 0, total: int = 0):
         drop_upload()
         return JSONResponse({"error_text": error_text({"code": "failed", "detail": str(exc)})}, status_code=507)
     _last_piece = clock()
+    invalidate_pack_cache()
     return JSONResponse({"size": offset + len(body)})
 
 
@@ -226,6 +329,7 @@ def upload_finish():
     if not path.exists():
         return redirect(error=t("pods.textures.no_upload"))
     answer = ask({"op": "add_file", "path": str(path), "delete": True})
+    invalidate_pack_cache()
     if not answer.get("ok"):
         drop_upload()  # the server did not take it: it would have to be sent again anyway
         return refused(answer)
@@ -235,6 +339,7 @@ def upload_finish():
 @router.post("/textures/cancel")
 def cancel():
     ask({"op": "cancel"})
+    invalidate_pack_cache()
     return redirect(message=t("pods.textures.stopping"))
 
 
@@ -242,6 +347,7 @@ def cancel():
 def discard():
     """What an import that stopped kept to carry on from."""
     answer = ask({"op": "discard"})
+    invalidate_pack_cache()
     if not answer.get("ok"):
         return refused(answer)
     return redirect(message=t("pods.textures.discarded"))
@@ -251,6 +357,7 @@ def discard():
 def switch(id: str = Form(""), on: str = Form("")):
     turned_on = on == "1"
     answer = ask({"op": "enable", "id": id, "on": turned_on})
+    invalidate_pack_cache()
     if not answer.get("ok"):
         return refused(answer)
     if not answer.get("changed"):
@@ -269,6 +376,7 @@ def move(id: str = Form(""), by: str = Form("")):
     if by not in ("-1", "1"):
         return refused({"error": {"code": "bad_request"}})
     answer = ask({"op": "move", "id": id, "by": int(by)})
+    invalidate_pack_cache()
     if not answer.get("ok"):
         return refused(answer)
     if not answer.get("changed"):
@@ -282,6 +390,7 @@ def move(id: str = Form(""), by: str = Form("")):
 @router.post("/textures/remove")
 def remove(id: str = Form("")):
     answer = ask({"op": "remove", "id": id})
+    invalidate_pack_cache()
     if not answer.get("ok"):
         return refused(answer)
     if not answer.get("was_on"):

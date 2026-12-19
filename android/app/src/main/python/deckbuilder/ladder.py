@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import threading
 from typing import NamedTuple
 
 from deckbuilder import equip, generate, model, power, sim
@@ -28,10 +29,10 @@ class PlayerScore(NamedTuple):
 
 def meta_decks(tables, experts, stage, meta_size=5) -> list:
     """[(deck, weight)] for the strongest meta lineups, weights summing to 1."""
-    pool = sorted(experts.meta_pool(), key=lambda l: -l.weight)[:meta_size]
-    total = sum(l.weight for l in pool) or 1
-    return [(equip.equip(l.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=l, deck_number=90 + i).deck, l.weight / total)
-            for i, l in enumerate(pool)]
+    pool = sorted(experts.meta_pool(), key=lambda expert: -expert.weight)[:meta_size]
+    total = sum(expert.weight for expert in pool) or 1
+    return [(equip.equip(expert.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=expert, deck_number=90 + i).deck, expert.weight / total)
+            for i, expert in enumerate(pool)]
 
 
 def _rate(deck, meta, tables, runs, defend=False):
@@ -125,11 +126,18 @@ def score_player(base, tables, experts, stage, meta_size=5, runs=2) -> PlayerSco
     return PlayerScore(attack, _rate(defense_deck, meta, tables, runs, defend=True), power.deck_power(defense_deck, tables).total)
 
 
+_player_score_lock = threading.Lock()
+
+
 def write_player_score(path: Path, user_id: int, score: PlayerScore) -> None:
-    try:
-        data = json.loads(Path(path).read_text())
-    except (OSError, ValueError):
-        data = {}
-    data[str(user_id)] = score._asdict()
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(data, sort_keys=True))
+    with _player_score_lock:
+        try:
+            data = json.loads(Path(path).read_text())
+        except (OSError, ValueError):
+            data = {}
+        value = score._asdict()
+        if data.get(str(user_id)) == value:
+            return
+        data[str(user_id)] = value
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(data, sort_keys=True))

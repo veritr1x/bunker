@@ -138,6 +138,30 @@ class LauncherIndex(unittest.TestCase):
                 self.assertIn('id="retry-index"', failed.text)
                 self.assertIn("location.reload()", failed.text)
 
+    def test_standalone_factory_owns_static_middleware_and_template_prefix(self):
+        from fastapi.testclient import TestClient
+
+        with tempfile.TemporaryDirectory() as folder:
+            assets, archive = game_files(Path(folder))
+            revision = assets / "assets/revisions/0"
+            master = assets / "assets/release/20240404193219.bin.e"
+            with mock.patch.object(app.Builder, "start", lambda builder: None):
+                api = app.create_app(revision, master, archive, root / "overlays/python/web/static")
+                with TestClient(api, follow_redirects=False) as client:
+                    page = client.get("/setup")
+                    self.assertEqual(page.status_code, 200)
+                    prefix = api.state.static_prefix
+                    self.assertIn(f'href="{prefix}/static/css/automata.css"', page.text)
+                    self.assertIn(f'href="{prefix}/archive-static/archive.css"', page.text)
+                    self.assertEqual(page.headers["Cache-Control"], "no-store")
+                    self.assertEqual(page.headers["Content-Security-Policy"], app.POLICY)
+                    versioned = client.get(prefix + "/static/css/automata.css")
+                    self.assertEqual(versioned.status_code, 200)
+                    self.assertEqual(versioned.headers["Cache-Control"], "private, max-age=31536000, immutable")
+                    legacy = client.get("/static/css/automata.css")
+                    self.assertEqual(legacy.status_code, 200)
+                    self.assertEqual(legacy.headers["Cache-Control"], "private, no-cache")
+
     def test_a_failed_build_reports_its_error(self):
         with tempfile.TemporaryDirectory() as folder:
             assets, archive = game_files(Path(folder))
