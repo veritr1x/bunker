@@ -99,8 +99,24 @@ func TestEveryFourStarIsFeatured(t *testing.T) {
 	featuredWeapon := masterdata.GachaPoolItem{PossessionType: int32(model.PossessionTypeWeapon), PossessionId: 2002, RarityType: model.RaritySSRare}
 	bp.Featured = append(bp.Featured, featuredWeapon)
 	items := []DrawnItem{drawn(ssrCostumeA), drawn(srWeapon), drawn(ssrWeapon), drawn(ssrCostumeB)}
-	featureEveryFourStar(items, bp)
+	featureEveryFourStar(items, bp, false)
 	want := []DrawnItem{drawn(ssrCostumeB), drawn(srWeapon), drawn(featuredWeapon), drawn(ssrCostumeB)}
+	for i := range want {
+		if items[i] != want[i] {
+			t.Fatalf("slot %d: %+v, want %+v", i, items[i], want[i])
+		}
+	}
+}
+
+// Japan's paid draws on summon 11 featured ★4 weapons only: a ★4 character
+// stays as drawn, through applyGuarantee's Feat4W.
+func TestPaidDrawFeaturesFourStarWeaponsOnly(t *testing.T) {
+	bp, pool := guaranteePool()
+	featuredWeapon := masterdata.GachaPoolItem{PossessionType: int32(model.PossessionTypeWeapon), PossessionId: 2002, RarityType: model.RaritySSRare}
+	bp.Featured = append(bp.Featured, featuredWeapon)
+	items := []DrawnItem{drawn(ssrCostumeA), drawn(srWeapon), drawn(ssrWeapon)}
+	applyGuarantee(items, bp, pool, masterdata.PhaseRule{Guar: "r3w", Feat4W: true}, 1)
+	want := []DrawnItem{drawn(ssrCostumeA), drawn(srWeapon), drawn(featuredWeapon)}
 	for i := range want {
 		if items[i] != want[i] {
 			t.Fatalf("slot %d: %+v, want %+v", i, items[i], want[i])
@@ -111,7 +127,7 @@ func TestEveryFourStarIsFeatured(t *testing.T) {
 func TestEveryFourStarWithoutFeaturedWeaponsKeepsWeapons(t *testing.T) {
 	bp, _ := guaranteePool() // featured: one costume, no weapons
 	items := []DrawnItem{drawn(ssrWeapon)}
-	featureEveryFourStar(items, bp)
+	featureEveryFourStar(items, bp, false)
 	if items[0] != drawn(ssrWeapon) {
 		t.Fatalf("a ★4 weapon was replaced with nothing to replace it by: %+v", items[0])
 	}

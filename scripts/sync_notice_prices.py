@@ -114,6 +114,8 @@ def other_cell(s, old):
         parts.append('<span class="text-red">' + g + '</span>')
     if s.get('feat4'):
         parts.append('★★★★ character weapons are selected from the featured characters.')
+    if s.get('feat4w'):
+        parts.append('Every ★★★★ weapon that appears is a featured weapon.')
     if s.get('rate'):
         parts.append(f'<span class="text-red">★★★★ appearance-rate multiplier ×{s["rate"]:g}</span>')
     parts += [esc(re.sub(r' x(\d)', r' ×\1', b)) for b in s.get('bonus', [])]
@@ -179,7 +181,7 @@ def write(source, output, rules=RULES):
     try:
         with zipfile.ZipFile(source) as src:
             pack = json.loads(src.read('notices.json'))
-            changed = sync(pack, json.loads(Path(rules).read_text()))
+            changed = sync(pack, json.loads(Path(rules).read_text(encoding='utf-8')))
             with zipfile.ZipFile(partial, 'w', zipfile.ZIP_DEFLATED) as out:
                 for info in src.infolist():
                     data = json.dumps(pack, ensure_ascii=False).encode() if info.filename == 'notices.json' else src.read(info.filename)

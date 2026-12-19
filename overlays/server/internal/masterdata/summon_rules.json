@@ -9188,6 +9188,29 @@
    },
    "steps": []
   },
+  "11": {
+   "src": "web: Dengeki Online 2021-04-20 (Rein diary #23: with paid gems a 4-star weapon is always the featured one); player posts 2021-04-20 (nier-reincarnation.blog.jp 9750748, Wayback: a paid-only summon, 4-star featured, ten draws); price and limit unstated, usual prices",
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    },
+    {
+     "cur": "paid",
+     "draws": 10,
+     "feat4w": true,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ]
+  },
   "121": {
    "featured": {
     "c": [

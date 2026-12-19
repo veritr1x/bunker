@@ -26,8 +26,8 @@ func ruleRate(rule masterdata.PhaseRule, ruled bool, fallback float64) float64 {
 // again from what the rule allows. Rarity-only rules (r3w, r4) are left to
 // the slot's minimum rarity.
 func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, rule masterdata.PhaseRule, fixedCount int) {
-	if rule.Feat4 {
-		featureEveryFourStar(items, bp)
+	if rule.Feat4 || rule.Feat4W {
+		featureEveryFourStar(items, bp, rule.Feat4W)
 	}
 	if strings.HasPrefix(rule.Guar, "r4:") {
 		everyFourStarFromSet(items, pool, rule.Set)
@@ -119,7 +119,10 @@ func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalo
 // summons promised ("all ★★★★ weapons that appear are guaranteed to be
 // featured weapons"): a ★4 character becomes a featured character, a ★4
 // weapon a featured weapon. A kind with nothing featured stays as drawn.
-func featureEveryFourStar(items []DrawnItem, bp *masterdata.BannerPool) {
+// weaponsOnly leaves ★4 characters as drawn, as Japan's paid draws on the
+// 形而上の少女 summons did ("有償ジェムで引くと★4武器出現時に必ずピックアップ
+// 対象の武器が排出されます", Dengeki Online, 20 April 2021).
+func featureEveryFourStar(items []DrawnItem, bp *masterdata.BannerPool, weaponsOnly bool) {
 	byType := map[int32][]masterdata.GachaPoolItem{}
 	in := map[int32]bool{}
 	for _, f := range bp.Featured {
@@ -129,6 +132,9 @@ func featureEveryFourStar(items []DrawnItem, bp *masterdata.BannerPool) {
 		}
 	}
 	for i, it := range items {
+		if weaponsOnly && it.PossessionType != int32(model.PossessionTypeWeapon) {
+			continue
+		}
 		pool := byType[it.PossessionType]
 		if it.RarityType < model.RaritySSRare || in[it.PossessionId] || len(pool) == 0 {
 			continue

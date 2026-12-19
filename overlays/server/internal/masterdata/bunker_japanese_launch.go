@@ -20,7 +20,7 @@ import (
 // placeholder row (22 and 32 open and close at the same moment). They cost
 // the default premium prices, which Japanese guides give for that time (300
 // gems a draw, 3,000 for ten with a 3-star weapon last); no notice gives a
-// summon's own. They had no ceiling: Japan's began with the swimsuit summons
+// summon's own. Summon 11 adds its paid ten draws (summon_rules.json). They had no ceiling: Japan's began with the swimsuit summons
 // of 30 June 2021, so none is offered, and their paid twins (35 to 41, which
 // take their pair's) have none either. The summons before 31
 // March 2021 have catalog terms but no banner row or gacha id in any master

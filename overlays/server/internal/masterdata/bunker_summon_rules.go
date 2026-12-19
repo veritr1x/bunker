@@ -33,11 +33,12 @@ type ruleStep struct {
 	Cur    string     `json:"cur"` // gems, paid, free, ticket
 	Limit  int32      `json:"limit"`
 	Daily  bool       `json:"daily"`
-	Total  bool       `json:"total"` // the limit is for the whole run, not each game day
+	Total  bool       `json:"total"`  // the limit is for the whole run, not each game day
 	Guar   string     `json:"guar"`   // r3w, r4c, set10:feat, ... (see guaranteeRarity)
 	Rate   float64    `json:"rate"`   // ★4 rate multiplier
 	Set    []int32    `json:"set"`    // the costumes a set guarantee draws from
 	Feat4  bool       `json:"feat4"`  // every ★4 drawn is a featured one
+	Feat4W bool       `json:"feat4w"` // every ★4 weapon drawn is a featured weapon
 	Ticket int32      `json:"ticket"` // the ticket item a ticket draw takes (default: Premium Summon Ticket)
 	Bonus  []string   `json:"bonus"`  // "Skip Ticket x100", as the notice says
 	Items  []ruleItem `json:"items"`  // the same, as items
@@ -53,11 +54,12 @@ type ruleItem struct {
 // PhaseRule is what a draw's rule adds to its price phase: the guarantee,
 // the set it draws from and the ★4 rate multiplier (0: no rate-up).
 type PhaseRule struct {
-	Guar  string
-	Set   []int32
-	Rate  float64
-	Feat4 bool
-	Total bool // the limit counts over the whole run (see TotalLimit)
+	Guar   string
+	Set    []int32
+	Rate   float64
+	Feat4  bool
+	Feat4W bool // only weapons: a ★4 character stays as drawn
+	Total  bool // the limit counts over the whole run (see TotalLimit)
 }
 
 var phaseRules = map[int32]PhaseRule{}
@@ -774,7 +776,7 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 				}
 			}
 			phases = append(phases, p)
-			recorded[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Total: s.Total}
+			recorded[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W, Total: s.Total}
 		}
 		for _, t := range ticket {
 			if len(phases) == int(model.PhaseIdMultiplier)-1 {

@@ -39,7 +39,7 @@ class RichNotices:
         for folder in ['asset-images','item-images']:
             for r in json.loads((ROOT/'inputs'/folder/'manifest.json').read_text(encoding='utf-8'))['images']:
                 self.assets[(r['family'],r['asset'],r['variant'])]=(ROOT/'inputs'/folder/r['file'],r)
-        self.rules=json.loads((ROOT/'.build/notice-audit/rerun-reconstruction/source-main/overlays/server/internal/masterdata/summon_rules.json').read_text())
+        self.rules=json.loads((ROOT/'.build/notice-audit/rerun-reconstruction/source-main/overlays/server/internal/masterdata/summon_rules.json').read_text(encoding='utf-8'))
         bonus_file=ROOT/'inputs/summon-notice-event-bonuses.json'
         self.event_bonus_evidence=json.loads(bonus_file.read_text(encoding='utf-8')) if bonus_file.exists() else {'entries':[]}
         self.event_bonuses={r['gacha_id']:r for r in self.event_bonus_evidence['entries']}
@@ -172,6 +172,7 @@ class RichNotices:
             guarantee=self.guarantee(s)
             if guarantee:other.append('<span class="text-red">'+guarantee+'</span>')
             if s.get('feat4'):other.append('★★★★ character weapons are selected from the featured characters.')
+            if s.get('feat4w'):other.append('Every ★★★★ weapon that appears is a featured weapon.')
             if s.get('rate'):other.append(f'<span class="text-red">★★★★ appearance-rate multiplier ×{s["rate"]:g}</span>')
             if s.get('bonus_display'):
                 for bonus in s['bonus_display']:
@@ -191,7 +192,7 @@ class RichNotices:
                 if names:other.append('Guaranteed character pool: '+esc(', '.join(names)))
             label=f"Step {s['step']}: " if s.get('step') else ''
             rows.append(f'<tr><td>{label}{s["draws"]}x summon</td><td>{price}</td><td>'+('<br>'.join(other) or '—')+'</td></tr>')
-            facts.append({k:s[k] for k in ['draws','cur','price','guar','limit','daily','feat4','rate','bonus','set','items','ticket','ticket_name','guaranteed_count','bonus_display','guarantee_slot'] if k in s})
+            facts.append({k:s[k] for k in ['draws','cur','price','guar','limit','daily','feat4','feat4w','rate','bonus','set','items','ticket','ticket_name','guaranteed_count','bonus_display','guarantee_slot'] if k in s})
         out='<div class="information_table"><table style="width:100%"><thead><tr><th>Type</th><th>'+('Required Tickets' if r.get('event') else 'Required Gems / Tickets')+'</th><th>Other</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div>'
         currencies={s['cur'] for s in steps}
         if currencies=={'paid'}:notes.append('This summons can only be used with paid gems.')

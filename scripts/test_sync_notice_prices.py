@@ -80,7 +80,7 @@ class Sync(unittest.TestCase):
 
     def test_the_embedded_rules_leave_no_notice_behind(self):
         # The pinned pack is not in the repository; this checks the rules parse.
-        self.assertTrue(sync.rule_steps(json.loads(sync.RULES.read_text())))
+        self.assertTrue(sync.rule_steps(json.loads(sync.RULES.read_text(encoding='utf-8'))))
 
 
 if __name__ == '__main__':
