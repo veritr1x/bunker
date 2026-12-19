@@ -47,6 +47,15 @@ type Notices struct {
 	linked map[int32][]int32 // notice -> summons the catalog links to it (LinkSummons)
 }
 
+// packLinkFixes corrects summon links the published notice pack gets wrong
+// (the pack never replaces a link, so they are fixed as it loads):
+//   - 416, Abstract Ruler Summons: notice 733, not its paid twin's 734.
+//   - 428, Subjugation Conquest Summons (Nov. 3-13, 2022): notice 801, not
+//     839, Paid Only: Yuletide Snowfall (438) from Nov. 29.
+//
+// Their notices then offer only their own summons' details.
+var packLinkFixes = map[int32]int32{416: 733, 428: 801}
+
 // LinkSummons adds the summons the catalog links to a notice (summon ->
 // notice), so their notice offers their Summons Details as well.
 func (s *Notices) LinkSummons(links map[int32]int32) {
@@ -252,6 +261,9 @@ func (s *Notices) load() bool {
 	s.gacha, s.summon = map[int32]int32{}, map[int32][]int32{}
 	for k, v := range index.Gacha {
 		if id, err := strconv.Atoi(k); err == nil {
+			if fixed, ok := packLinkFixes[int32(id)]; ok {
+				v = fixed
+			}
 			s.gacha[int32(id)] = v
 			s.summon[v] = append(s.summon[v], int32(id))
 		}
