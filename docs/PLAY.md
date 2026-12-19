@@ -219,7 +219,7 @@ standard gamepad axes.
 Pair an Xbox or PlayStation controller in the device’s Bluetooth settings, or connect it over USB.
 Buttons act directly on the screen the game shows. Pod Programs → Controller shows this table on the
 device and holds the settings: cursor speed, stick dead zone, the battle and menu buttons, walking,
-the DualSense touchpad and the cursor ring’s fade. With the free camera turned on (Mods › Camera),
+the DualSense touchpad, the cursor ring’s fade and native gamepad movement. With the free camera turned on (Mods › Camera),
 press both sticks together to fly the camera. The sticks move and look, the triggers lower and raise
 the camera, A speeds it up and B is still Back. X / Square follows the character's turns and
 Y / Triangle keeps a fixed angle. Press both sticks to detach, then again to switch it off.
@@ -227,7 +227,7 @@ Y / Triangle keeps a fixed angle. Press both sticks to detach, then again to swi
 | Button (Xbox / PlayStation) | Field | Battle | Menus |
 | --- | --- | --- | --- |
 | Left stick | Move | Move | Scroll the list under the cursor |
-| D-pad | Move | Up: Auto. Right: double speed | Scroll the list under the cursor |
+| D-pad | Move; on a question, choose the answer | Up: Auto. Right: double speed | Move the focus between the screen’s buttons |
 | Right stick | Move the cursor | Move the cursor | Move the cursor |
 | A / Cross | Tap at the cursor, or hold and drag. With the cursor at rest: OK on a dialog, Yes on a question, or examine, enter or talk | Tap. With the cursor at rest: OK on a dialog | Same as in a battle |
 | B / Circle | Go back; closes a dialog or an item’s pop-up | Same | Same |
@@ -246,7 +246,14 @@ open, X, Y and RT (Square, Triangle and R2) use companion skill 1, 2 and 3 inste
 own button, so a skill that is cooling down, a locked Auto button or anything behind a dialog does
 nothing. The ring fades a second after the cursor last moved; from then on A confirms: it presses a
 dialog’s OK (or its Close when that is its only button), answers Yes where the field asks, or uses the
-field’s mark over something to examine, enter or talk to. Move the cursor and A taps again. On iPhone and iPad, a finger on the
+field’s mark over something to examine, enter or talk to. Move the cursor and A taps again.
+
+On menu screens the D-pad moves a focus between the game’s own buttons, and the cursor ring jumps to
+the one in focus. A presses that button through the game itself, so nothing taps the screen, and B uses
+the page’s back arrow when one shows. On a screen with hundreds of buttons, such as a long list, the first
+press can take about a second while the focus finds them; the game keeps running meanwhile.
+**Native gamepad movement** (off by default) walks the field with the game’s own movement instead of a
+simulated finger, and lets the D-pad walk too. Real-time battles still steer with the finger. On iPhone and iPad, a finger on the
 DualSense touchpad moves the cursor and pressing it taps; the Create button is the game’s while the
 game is in front, so it takes no screenshots there.
 

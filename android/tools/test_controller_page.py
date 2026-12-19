@@ -10,7 +10,8 @@ import re, sys, tempfile, unittest
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 
-DEFAULTS = {"gamepad": "on", "cursor_speed": "normal", "dead_zone": "normal", "direct_buttons": "on", "walk_toggle": "on", "touchpad": "on", "ring_fade": "on"}
+DEFAULTS = {"gamepad": "on", "cursor_speed": "normal", "dead_zone": "normal", "direct_buttons": "on", "walk_toggle": "on", "touchpad": "on", "ring_fade": "on",
+            "native_movement": "off"}
 
 
 class Settings(unittest.TestCase):
@@ -27,9 +28,10 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.controller.read_settings(self.conf), DEFAULTS)
 
     def test_saved_choices_are_read_back_in_the_files_fixed_order(self):
-        choices = {"gamepad": "off", "cursor_speed": "fast", "dead_zone": "small", "direct_buttons": "off", "walk_toggle": "off", "touchpad": "off", "ring_fade": "off"}
+        choices = {"gamepad": "off", "cursor_speed": "fast", "dead_zone": "small", "direct_buttons": "off", "walk_toggle": "off", "touchpad": "off", "ring_fade": "off",
+                   "native_movement": "on"}
         self.controller.write_settings(self.conf, **choices)
-        self.assertEqual(self.conf.read_text(), "gamepad=off\ncursor_speed=fast\ndead_zone=small\ndirect_buttons=off\nwalk_toggle=off\ntouchpad=off\nring_fade=off\n")
+        self.assertEqual(self.conf.read_text(), "gamepad=off\ncursor_speed=fast\ndead_zone=small\ndirect_buttons=off\nwalk_toggle=off\ntouchpad=off\nring_fade=off\nnative_movement=on\n")
         self.assertEqual(self.controller.read_settings(self.conf), choices)
         self.assertFalse(self.conf.with_name("controller.conf.tmp").exists())
 
@@ -49,10 +51,12 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.controller.read_settings(self.conf), {**DEFAULTS, "dead_zone": "large"})
 
     def test_the_c_reader_and_the_page_agree_on_keys_and_values(self):
-        # controller_rules.c parses the same words; a choice the page offers must be one it knows.
-        source = (root / "android/app/src/main/cpp/controller_rules.c").read_text()
+        # controller_rules.c parses the same words, and the native controller (pad-native-game.h) its own:
+        # a choice the page offers must be one they know.
+        cpp = root / "android/app/src/main/cpp"
+        source = (cpp / "controller_rules.c").read_text() + (cpp / "pad-native-game.h").read_text()
         for key, options in self.controller.OPTIONS.items():
-            self.assertIn('"%s"' % key, source)
+            self.assertTrue('"%s"' % key in source or '"%s="' % key in source, key)
             for value, _ in options:
                 self.assertIn('"%s"' % value, source)
 

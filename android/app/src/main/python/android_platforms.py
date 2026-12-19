@@ -208,14 +208,14 @@ def controller_view(request: Request, platform: str = "", pad: str = "xbox", mes
 @router.post("/controller")
 def controller_save(platform: str = Form(...), pad: str = Form("xbox"), gamepad: str | None = Form(None), cursor_speed: str = Form("normal"),
                     dead_zone: str = Form("normal"), direct_buttons: str = Form("on"), walk_toggle: str = Form("on"),
-                    touchpad: str = Form("on"), ring_fade: str = Form("on"), bindings: str | None = Form(None)):
+                    touchpad: str = Form("on"), ring_fade: str = Form("on"), native_movement: str = Form("off"), bindings: str | None = Form(None)):
     pad = pad if pad in android_controller.PADS else "xbox"
     if platform not in PLATFORMS:
         return _redirect("/controller", "android", pad=pad, error=bunker_text.t("pods.platform.unknown"))
     try:
         folder(platform).mkdir(parents=True, exist_ok=True)
         android_controller.write_settings(folder(platform) / "controller.conf", bindings=bindings, device=platform, cursor_speed=cursor_speed, dead_zone=dead_zone,
-                                          direct_buttons=direct_buttons, walk_toggle=walk_toggle, touchpad=touchpad, ring_fade=ring_fade, gamepad=gamepad)
+                                          direct_buttons=direct_buttons, walk_toggle=walk_toggle, touchpad=touchpad, ring_fade=ring_fade, native_movement=native_movement, gamepad=gamepad)
     except Exception as exc:
         return _redirect("/controller", platform, pad=pad, error=str(exc))
     return _redirect("/controller", platform, pad=pad, message=_saved(platform))

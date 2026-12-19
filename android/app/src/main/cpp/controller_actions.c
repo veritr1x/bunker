@@ -959,6 +959,29 @@ static void scroll(Touch *t, float x, float y, float right, float down) {
     invoke(api.object_get_class(list), list, "ResetVelocity", 0, NULL, NULL);
     invoke(api.object_get_class(list), list, "set_normalizedPosition", 1, (void *[]){at}, NULL);
 }
+// Y in a story scene: its SKIP (RecollectionMenuAction, top right) fades out a few seconds after the last
+// touch, and a tap in its corner first only brings it back. Ask for the skip dialog as the button's own handler
+// does, while its HUD layer is in (_masterEnabled, set by In and Out), the game has not hidden skipping
+// (KernelGameplay.InvisibleSkipButton) and no dialog is open (the skip question itself, for one).
+static int story_skip(void) {
+    static const char *const managers[] = {"CommonDialogManager", "DialogManager"};
+    for (size_t i = 0; i < 2; ++i) {
+        void *k = klass("Dark.View.UserInterface.Dialog", managers[i]), *manager = NULL;
+        if (k && invoke(k, NULL, "get_Instance", 0, NULL, &manager) && manager &&
+            number(field(manager, "_dialogs"), "_size")) return 0;
+    }
+    void *kernel = klass("Dark", "KernelGameplay"), *box = NULL;
+    uint8_t hidden = 0;
+    if (kernel && invoke(kernel, NULL, "get_InvisibleSkipButton", 0, NULL, &box) && unbox(box, &hidden, 1) && hidden) return 0;
+    void *k = klass("Dark.View.HeadUpDisplay.Mission", "RecollectionMenuAction");
+    void *found = k ? instances("Dark.View.HeadUpDisplay.Mission", "RecollectionMenuAction") : NULL;
+    uintptr_t n = found ? api.array_length(found) : 0;
+    for (uintptr_t i = 0; i < n; ++i) {
+        void *menu = item(found, i);
+        if (flag(menu, "_masterEnabled") && invoke(k, menu, "OnTapMenuButton", 0, NULL, NULL)) return 1;
+    }
+    return 0;
+}
 static void act(int action, Touch *t) {
     static const Binding auto_run = {"Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction","_autoRunButton"},
         companion = {"Dark.View.HeadUpDisplay","BattleCompanionSkillChangeView","_skillButton"},
@@ -968,7 +991,7 @@ static void act(int action, Touch *t) {
         menu = {"Dark.View.HeadUpDisplay.Footer","FooterButton","_menuButton"};
     void *view;
     switch (action) {
-    case PAD_ACT_SKIP: skip(t); break;
+    case PAD_ACT_SKIP: if (!skip(t)) traced("story skip", story_skip()); break;
     case PAD_ACT_BACK: go_back(); break;
     case PAD_ACT_AUTO_RUN: traced("auto_run", press_any(&auto_run, 1, t)); break;
     case PAD_ACT_WALK_TOGGLE: now.walking = !now.walking; publish(); break;

@@ -51,6 +51,36 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     private static native float[] gameSettings(String path);
     private static native void gameState(float[] out);
     private static native void gameScroll(float x, float y, float right, float down);
+    // reincomp's native controller (mobile-pad.h): a press of a button the game side owns goes to it, and the
+    // ring marks its focus. OWN_*: XInput's bits, and the movement stick.
+    private static native int nativePad(int buttons, float x, float y, float ringX, float ringY, int flags, float[] park);
+    private static native void nativePadSettings(String path);
+    private static final int OWN_ARROWS = 0xF, OWN_A = 0x1000, OWN_B = 0x2000, OWN_STICK = 0x10000;
+    private int owned, forwarded;
+    private final float[] parkAt = new float[3];
+    private float parkSeen;
+    private static int xinput(int mask) {
+        return (bit(mask, BTN_DPAD_UP) ? 1 : 0) | (bit(mask, DOWN) ? 2 : 0) | (bit(mask, BTN_DPAD_LEFT) ? 4 : 0) |
+            (bit(mask, BTN_DPAD_RIGHT) ? 8 : 0) | (bit(mask, BTN_A) ? OWN_A : 0) | (bit(mask, BTN_B) ? OWN_B : 0);
+    }
+    private void nativeSample(int pressed) {
+        // A press goes to the game side when it owned that button as the press began, and stays there until let go.
+        forwarded = game ? (forwarded & xinput(logical)) | (xinput(pressed) & owned) : 0;
+        if (!game) { owned = 0; return; }
+        boolean stick = (owned & OWN_STICK) != 0;
+        int flags = (device >= 0 && focused && !overGamePage() ? 1 : 0) | (rx != 0 || ry != 0 ? 2 : 0) | (finger ? 4 : 0) |
+            (contact[0] && !stick ? 8 : 0) | (walking ? 16 : 0) | (flying() ? 32 : 0);
+        float w = Math.max(1, width), h = Math.max(1, height);
+        try {
+            owned = nativePad(forwarded, stick ? lx : 0, stick ? -ly : 0, px / w, 1 - py / h, flags, parkAt);
+        } catch (UnsatisfiedLinkError unavailable) { owned = forwarded = 0; return; }
+        // A held D-pad the game side no longer owns (the screen changed under it) is this side's again.
+        forwarded &= owned | ~OWN_ARROWS;
+        if (parkAt[2] != parkSeen) {
+            parkSeen = parkAt[2];
+            if (bounds()) { px = parkAt[0] * width; py = (1 - parkAt[1]) * height; parked = true; showCursor(); }
+        }
+    }
     private static native float ringOpacity(float seconds, boolean fade);
     private static native float walkRadius(float dpi);
     private static native void walkLimit(float ox, float oy, float[] point, float radius);
@@ -148,6 +178,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         if (now < nextSettings) return;
         nextSettings = now + 1000;
         if (settingsFile.lastModified() != settingsStamp) loadSettings();
+        try { nativePadSettings(settingsFile.getPath()); } catch (UnsatisfiedLinkError unavailable) { }
     }
     private void releasePad() {
         long keyboard = keys, host = hostKeys;
@@ -282,13 +313,14 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         } catch (UnsatisfiedLinkError unavailable) { /* old game library */ }
         int pressed = next & ~logical, released = logical & ~next;
         logical = next;
+        nativeSample(pressed);
         if (play && (bit(pressed, TOGGLE) || (bit(raw, BTN_L3) && bit(raw, BTN_R3) && !bothSticks))) {
             bothSticks = bit(raw, BTN_L3) && bit(raw, BTN_R3);
             try { freeCamToggle(); } catch (UnsatisfiedLinkError unavailable) { }
             schedule(); return;
         }
         bothSticks = bit(raw, BTN_L3) && bit(raw, BTN_R3);
-        if (bit(pressed, BTN_B)) {
+        if (bit(pressed, BTN_B) && (forwarded & OWN_B) == 0) {
             if (play && popover) command(BTN_B | HOST_BACK);
             else if (play && battle && state[7] != 0) command(BTN_B);
             else back.run();
@@ -309,13 +341,13 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         }
         if (play) {
             for (int id : DIRECT) if (bit(pressed, id)) command(id);
-            if (battle) {
+            if (battle && (forwarded & OWN_ARROWS) == 0) {
                 if (bit(pressed, BTN_DPAD_UP)) command(BTN_DPAD_UP);
                 if (bit(pressed, BTN_DPAD_RIGHT)) command(BTN_DPAD_RIGHT);
                 if (bit(pressed, BTN_DPAD_LEFT) && state[7] != 0) command(BTN_DPAD_LEFT);
             }
         }
-        if (bit(pressed, BTN_A)) {
+        if (bit(pressed, BTN_A) && (forwarded & OWN_A) == 0) {
             confirming = play && canConfirm && !contact[1] && !visible;
             if (confirming) command(BTN_A);
             else if (!finger && bounds()) {
@@ -536,12 +568,12 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         if (!battle) markX = markY = Float.NaN;  // the next battle marks its first character again
         fade(time);
         float dx = direction(EAST, WEST), dy = direction(BACKWARD, FORWARD);
-        if (!(battle && !overGamePage()) && dx == 0 && dy == 0) {
+        if (!(battle && !overGamePage()) && dx == 0 && dy == 0 && (forwarded & OWN_ARROWS) == 0) {
             dx = direction(BTN_DPAD_RIGHT, BTN_DPAD_LEFT);
             dy = direction(DOWN, BTN_DPAD_UP);
         }
         walking |= bit(logical, WALK);
-        if (dx == 0 && dy == 0) { dx = lx; dy = ly; }
+        if (dx == 0 && dy == 0 && (owned & OWN_STICK) == 0) { dx = lx; dy = ly; }
         float scale = Math.max(1, (float)Math.hypot(dx, dy));
         dx /= scale; dy /= scale;
         if (!game || ((dx != 0 || dy != 0) && overGamePage())) {

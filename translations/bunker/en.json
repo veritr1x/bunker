@@ -3740,5 +3740,7 @@
   "pods.weapons.missing_confirm": "Grant every missing weapon? It fails if your inventory is too full.",
   "pods.weapons.missing_done.one": "Granted {n} missing weapon.",
   "pods.weapons.missing_done.other": "Granted {n} missing weapons.",
-  "pods.weapons.page_title": "Weapon Editor :: User {id} :: Lunar Base"
+  "pods.weapons.page_title": "Weapon Editor :: User {id} :: Lunar Base",
+  "pods.controller.setting.native_movement": "Native gamepad movement",
+  "pods.controller.setting.native_movement_info": "The left stick walks through the game's own movement instead of a simulated finger, and the D-pad walks on the field. Off by default. On a phone it applies to the field: real-time battles still steer with the finger."
 }

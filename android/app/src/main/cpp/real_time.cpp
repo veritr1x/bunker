@@ -3,6 +3,7 @@
 #include "real_time.h"
 #ifdef REINCOMP_MOBILE_STORIES
 #include "mobile-stories.h"
+#include "mobile-pad.h"
 #endif
 #include "real_time_handheld.h"
 #include "external-player.h"
@@ -137,6 +138,7 @@ void real_time_frame() {
     if (!initialized.load(std::memory_order_acquire)) return;
     #ifdef REINCOMP_MOBILE_STORIES
     if (report) reincomp::stories::mobileStories().frame(api,report,now());
+    reincomp::mobile_pad::frame(api,now());
     #endif
     if (!attempted) {
         attempted=true;

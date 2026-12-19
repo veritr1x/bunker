@@ -98,6 +98,16 @@ static BOOL IsSony(GCExtendedGamepad *pad) {
     return NO;
 }
 
+// reincomp's native controller (mobile-pad.h): a press of a button the game side owns goes to it, and the
+// ring marks its focus. The owned bits are XInput's, and 0x10000 the movement stick.
+extern unsigned reincomp_pad_native(unsigned buttons, float x, float y, float ring_x, float ring_y, unsigned flags, float *park);
+extern void reincomp_pad_settings(const char *path);
+static unsigned gNativeOwned, gNativeForwarded;
+static float gNativePark[3], gNativeSeen;
+static unsigned NativeButtons(unsigned mask) {
+    return (mask & MB_BIT(PAD_BTN_DPAD_UP) ? 1 : 0) | (mask & MB_BIT(15) ? 2 : 0) | (mask & MB_BIT(PAD_BTN_DPAD_LEFT) ? 4 : 0) |
+           (mask & MB_BIT(PAD_BTN_DPAD_RIGHT) ? 8 : 0) | (mask & MB_BIT(PAD_BTN_A) ? 0x1000 : 0) | (mask & MB_BIT(PAD_BTN_B) ? 0x2000 : 0);
+}
 // tools/controller.conf, written by Pod Programs' Controller page (android_controller.py).
 static NSString *gSettingsPath;
 
@@ -279,6 +289,26 @@ static NSString *gSettingsPath;
         else if (pressed & MB_BIT(PAD_BTN_Y)) free_cam_request_follow(FREE_CAM_FIXED);
         return;
     }
+    {
+        // The native controller: what the game side owns this frame, and where its focus stands.
+        unsigned began = NativeButtons(pressed);
+        gNativeForwarded = game ? (gNativeForwarded & NativeButtons(mask)) | (began & gNativeOwned) : 0;
+        GCExtendedGamepad *pad = _controller.extendedGamepad;
+        CGPoint move = (gNativeOwned & 0x10000) ? Axis(pad.leftThumbstick, MIN(.9, .24 * _settings.dead_zone)) : CGPointZero;
+        CGPoint aim = Axis(pad.rightThumbstick, MIN(.9, .265 * _settings.dead_zone));
+        unsigned flags = (game && pad ? 1 : 0) | (aim.x || aim.y ? 2 : 0) | (_move && !(gNativeOwned & 0x10000) ? 8 : 0) |
+                         (free_cam_active() ? 32 : 0);
+        gNativeOwned = game ? reincomp_pad_native(gNativeForwarded, move.x, -move.y, _point.x / _size.width,
+                                                  1 - _point.y / _size.height, flags, gNativePark) : 0;
+        gNativeForwarded &= gNativeOwned | ~0xFu;  // a held D-pad the game side no longer owns is this side's again
+        if (gNativePark[2] != gNativeSeen) {
+            gNativeSeen = gNativePark[2];
+            _point = CGPointMake(gNativePark[0] * _size.width, (1 - gNativePark[1]) * _size.height);
+            _parked = YES; [self cursor];
+        }
+        if (gNativeForwarded & 0x2000) pressed &= ~MB_BIT(PAD_BTN_B);
+        if (gNativeForwarded & 0x1000) pressed &= ~MB_BIT(PAD_BTN_A);
+    }
     if (pressed & MB_BIT(PAD_BTN_B)) {
         WKWebView *page = Ancestor(hit, WKWebView.class);
         if (page.canGoBack) [page goBack];
@@ -393,6 +423,7 @@ static NSString *gSettingsPath;
     }
     CGPoint stick = game ? Directions(_mask, PAD_BTN_DPAD_UP, PAD_BTN_DPAD_LEFT, DPadDown, PAD_BTN_DPAD_RIGHT)
                          : Axis(p.dpad, 0);
+    if (game && (gNativeForwarded & 0xF)) stick = CGPointZero;  // the D-pad moves the native focus
     if (battle) {
         // Auto (up), speed (right), and the first skill in real-time battles (left).
         BOOL up = stick.y < -.5, right = stick.x > .5, left = stick.x < -.5;
@@ -403,7 +434,8 @@ static NSString *gSettingsPath;
         stick = CGPointZero;
     } else _padUp = _padRight = _padLeft = NO;
     if (game && (keys.x || keys.y)) stick = keys;
-    if (!stick.x && !stick.y) stick = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
+    if (!stick.x && !stick.y && !(game && (gNativeOwned & 0x10000)))
+        stick = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
     if (_move && (!game || (!stick.x && !stick.y))) {
         [self touch:_move phase:game ? UITouchPhaseEnded : UITouchPhaseCancelled at:_move.point]; _move = nil;
     }
@@ -498,5 +530,6 @@ static NSString *gSettingsPath;
 void LTPadStart(NSString *toolsRoot) {
     static LTPad *pad;
     gSettingsPath = [toolsRoot stringByAppendingPathComponent:@"controller.conf"];
+    reincomp_pad_settings(gSettingsPath.fileSystemRepresentation);
     dispatch_async(dispatch_get_main_queue(), ^{ pad = [LTPad new]; [pad start]; });
 }

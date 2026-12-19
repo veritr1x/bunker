@@ -111,6 +111,8 @@ LOGOS = json.loads(Path(__file__).with_name("controller_logos.json").read_text(e
 DPAD = {"xbox": "pods.controller.button.dpad.xbox", "playstation": "pods.controller.button.dpad.playstation"}
 # Each pad, its name's key; each setting, its label's and its explanation's.
 PADS = {"xbox": "pods.controller.pad.xbox", "playstation": "pods.controller.pad.playstation"}
+OPTIONS["native_movement"] = SWITCH
+DEFAULTS["native_movement"] = "off"
 LABELS = {
     "gamepad": ("pods.controller.setting.gamepad", "pods.controller.setting.gamepad_info"),
     "cursor_speed": ("pods.controller.setting.cursor_speed", "pods.controller.setting.cursor_speed_info"),
@@ -119,6 +121,7 @@ LABELS = {
     "walk_toggle": ("pods.controller.setting.walk_toggle", "pods.controller.setting.walk_toggle_info"),
     "touchpad": ("pods.controller.setting.touchpad", "pods.controller.setting.touchpad_info"),
     "ring_fade": ("pods.controller.setting.ring_fade", "pods.controller.setting.ring_fade_info"),
+    "native_movement": ("pods.controller.setting.native_movement", "pods.controller.setting.native_movement_info"),
 }
 
 
@@ -234,11 +237,11 @@ def view(request: Request, pad: str = "xbox", message: str = "", error: str = ""
 
 @router.post("/controller")
 def save(request: Request, pad: str = Form("xbox"), gamepad: str | None = Form(None), cursor_speed: str = Form("normal"), dead_zone: str = Form("normal"), direct_buttons: str = Form("on"),
-         walk_toggle: str = Form("on"), touchpad: str = Form("on"), ring_fade: str = Form("on"), bindings: str | None = Form(None)):
+         walk_toggle: str = Form("on"), touchpad: str = Form("on"), ring_fade: str = Form("on"), native_movement: str = Form("off"), bindings: str | None = Form(None)):
     desktop(request)
     try:
         write_settings(bindings=bindings, device=device(request), cursor_speed=cursor_speed, dead_zone=dead_zone, direct_buttons=direct_buttons, walk_toggle=walk_toggle,
-                       touchpad=touchpad, ring_fade=ring_fade, gamepad=gamepad)
+                       touchpad=touchpad, ring_fade=ring_fade, native_movement=native_movement, gamepad=gamepad)
     except Exception as exc:
         return redirect(pad, error=str(exc))
     return redirect(pad, message=bunker_text.t("pods.controller.saved"))

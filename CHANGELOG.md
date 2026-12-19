@@ -4,6 +4,17 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+### Controllers
+
+- On Android and iOS the D-pad moves a focus between the game's own buttons on menu screens, and A and B press them through the game: no tap on the screen. **Native gamepad movement** in Pod Programs › Controller (off by default) walks the field through the game's own movement.
+- Screens with hundreds of buttons, such as the Recollections of Dusk loadout, stay smooth while the focus finds its way around them.
+
+### Top bar
+
+- Bunker's button in the top bar settles in its place as the page opens, instead of nudging the counters beside it for several seconds.
+
 ## 2.4.0 (2026-12-19)
 
 ### Summons
