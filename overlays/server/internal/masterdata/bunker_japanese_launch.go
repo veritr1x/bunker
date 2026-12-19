@@ -22,9 +22,9 @@ import (
 // gems a draw, 3,000 for ten with a 3-star weapon last); no notice gives a
 // summon's own. Summon 11 adds its paid ten draws (summon_rules.json). They had no ceiling: Japan's began with the swimsuit summons
 // of 30 June 2021, so none is offered, and their paid twins (35 to 41, which
-// take their pair's) have none either. The summons before 31
-// March 2021 have catalog terms but no banner row or gacha id in any master
-// data file, so they cannot be offered.
+// take their pair's) have none either. The summons before 31 March 2021
+// have no banner row in any master data file: japaneseLaunchPeriod lists
+// them.
 func addJapaneseLaunchSummons(entries []store.GachaCatalogEntry) []store.GachaCatalogEntry {
 	if !isJapaneseMaster() {
 		return entries
@@ -38,7 +38,78 @@ func addJapaneseLaunchSummons(entries []store.GachaCatalogEntry) []store.GachaCa
 		return entries
 	}
 	// The calendar moves the banners' dates, never the catalog terms'.
-	return japaneseLaunchSummons(entries, banners, terms, gametime.CalendarOffset())
+	entries = japaneseLaunchSummons(entries, banners, terms, gametime.CalendarOffset())
+	if japaneseTimeline() {
+		entries = japaneseLaunchPeriodSummons(entries, gametime.CalendarOffset())
+	}
+	return entries
+}
+
+// japaneseLaunchPeriod lists Japan's summons from launch to 31 March 2021.
+// No master data file has a row for them: until late April 2021 Japan's
+// master data had no m_mom_banner or summon tables at all, so their gacha ids
+// are unknown. Each has its art in the client (ui/gacha/ja/limited_01 to
+// limited_04 and limited_14, the Japanese logos naming them) and its dates
+// from guides and notices; the ids are the ones the Japanese campaigns give
+// the same art (japanese_campaigns.json), or follow them. 03 and 04 start
+// with their own catalog terms (1020 and 2030), which give their featured
+// units; 01 and 02 start with launch's, so summon_rules.json names theirs.
+// With the calendar off the Japanese campaigns offer this art instead.
+var japaneseLaunchPeriod = []struct {
+	id         int32
+	asset      string
+	start, end int64
+	sortOrder  int32
+	free       bool // its only draw is summon_rules.json's: no gem or ticket draws
+}{
+	// Release Commemoration Summons: Mechanical Girl Fio and Mechanical Exile
+	// Rion, 18 February to 31 March (Gamerch's gacha guide).
+	{9100001, "limited_01", 1613617200000, 1617159599000, 400, false},
+	// NieR:Automata Crossover Summons: 2B, 9S and A2, the same weeks.
+	{9100002, "limited_02", 1613617200000, 1617159599000, 450, false},
+	// 形而上の女囚 (Abstract Captive) Summons: F66x, 28 February to 13 March
+	// (GameWith, 3 March 2021), catalog term 1020.
+	{9100003, "limited_03", 1614481200000, 1615604399000, 500, false},
+	// 形而上の男囚 (Abstract Prisoner) Summons: 063y, 13 to 31 March
+	// (gamepedia.jp, 13 March 2021), catalog term 2030.
+	{9100004, "limited_04", 1615604400000, 1617159599000, 500, false},
+	// 10 Million Downloads Commemorative Free Summons: one free ten-draw,
+	// 20 to 31 March (Famitsu, 17 March 2021); its draw is summon_rules.json's.
+	{9100014, "limited_14", 1616209200000, 1617159599000, 350, true},
+}
+
+// japaneseLaunchPeriodSummons adds japaneseLaunchPeriod on Japan's timeline,
+// its dates moved by offset to the calendar's loop.
+func japaneseLaunchPeriodSummons(entries []store.GachaCatalogEntry, offset int64) []store.GachaCatalogEntry {
+	have := make(map[int32]bool, len(entries))
+	for _, e := range entries {
+		have[e.GachaId] = true
+	}
+	for _, s := range japaneseLaunchPeriod {
+		if have[s.id] {
+			continue
+		}
+		phases := buildPremiumBasicPricePhases(s.id)
+		if s.free {
+			phases = nil
+		}
+		entries = append(entries, store.GachaCatalogEntry{
+			GachaId:             s.id,
+			GachaLabelType:      model.GachaLabelPremium,
+			GachaModeType:       model.GachaModeBasic,
+			GachaAutoResetType:  model.GachaAutoResetNone,
+			IsUserGachaUnlock:   true,
+			StartDatetime:       s.start + offset,
+			EndDatetime:         s.end + offset,
+			GachaDecorationType: model.GachaDecorationFestival,
+			SortOrder:           s.sortOrder,
+			BannerAssetName:     s.asset,
+			GroupId:             s.id,
+			UnlockConditionType: model.GachaUnlockNone,
+			PricePhases:         phases,
+		})
+	}
+	return entries
 }
 
 func japaneseLaunchSummons(entries []store.GachaCatalogEntry, banners []EntityMMomBanner, terms []EntityMCatalogTerm, offset int64) []store.GachaCatalogEntry {

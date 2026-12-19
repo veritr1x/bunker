@@ -44,3 +44,35 @@ func TestJapaneseLaunchSummons(t *testing.T) {
 		t.Fatalf("in a loop: %+v", moved)
 	}
 }
+
+// Japan's launch-period summons (no master data row) open on Japan's loop at
+// their own dates moved by the loop's offset; an id the catalog has stays.
+func TestJapaneseLaunchPeriodSummons(t *testing.T) {
+	const offset = int64(167) * 7 * 24 * 3600 * 1000
+	existing := store.GachaCatalogEntry{GachaId: 9100004, BannerAssetName: "kept"}
+	got := japaneseLaunchPeriodSummons([]store.GachaCatalogEntry{existing}, offset)
+	if len(got) != len(japaneseLaunchPeriod) {
+		t.Fatalf("%d entries, want %d", len(got), len(japaneseLaunchPeriod))
+	}
+	byId := map[int32]store.GachaCatalogEntry{}
+	for _, e := range got {
+		byId[e.GachaId] = e
+	}
+	if byId[9100004].BannerAssetName != "kept" {
+		t.Fatalf("summon 9100004 was replaced: %+v", byId[9100004])
+	}
+	captive := byId[9100003]
+	if captive.BannerAssetName != "limited_03" || captive.StartDatetime != 1614481200000+offset ||
+		captive.EndDatetime != 1615604399000+offset || len(captive.PricePhases) == 0 || captive.CeilingCount != 0 {
+		t.Fatalf("summon 9100003: %+v", captive)
+	}
+}
+
+// The free ten-draw summon takes only its rule's draw: no ticket draw.
+func TestJapaneseFreeLaunchSummonHasNoDefaultDraws(t *testing.T) {
+	for _, e := range japaneseLaunchPeriodSummons(nil, 0) {
+		if e.GachaId == 9100014 && len(e.PricePhases) != 0 {
+			t.Fatalf("summon 9100014 has default draws: %+v", e.PricePhases)
+		}
+	}
+}

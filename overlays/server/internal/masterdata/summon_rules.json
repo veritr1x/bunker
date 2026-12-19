@@ -16541,6 +16541,39 @@
     }
    ]
   },
+  "9100001": {
+   "featured": {
+    "c": [
+     34001,
+     35002
+    ],
+    "src": "web: Gamerch gacha guide (Fio and Rion in NieR:Automata designs); JP launch-period art limited_01",
+    "w": []
+   }
+  },
+  "9100002": {
+   "featured": {
+    "c": [
+     31000,
+     34000,
+     35000
+    ],
+    "src": "web: Gamerch gacha guide (2B, 9S and A2); JP launch-period art limited_02",
+    "w": []
+   }
+  },
+  "9100014": {
+   "src": "web: Famitsu 2021-03-17 (10 million downloads: one free ten-draw, a 3-star or better weapon guaranteed, 2021-03-20 to 03-31)",
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "r3w",
+     "limit": 1,
+     "price": 0
+    }
+   ]
+  },
   "9505061": {
    "featured": {
     "c": [
