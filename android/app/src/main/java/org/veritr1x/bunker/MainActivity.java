@@ -138,6 +138,7 @@ public final class MainActivity extends ControllerActivity {
         pages.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         pages.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         home=new LauncherHome(this,pages,scroll,look,this::openFromHome);
+        home.visibilityChanged=this::renderUpdate;
         setContentView(pages);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
@@ -351,7 +352,7 @@ public final class MainActivity extends ControllerActivity {
         // in place, without starting a new database read during the export.
         boolean exporting = "exporting_saves".equals(serverState) && home.visible();
         boolean show = newDesign(this) && !remote && (!busy || exporting) && !tools && (!ready || !launchWhenReady)
-            && !"needs_attention".equals(serverState) && updatePanel.getVisibility() != View.VISIBLE;
+            && !"needs_attention".equals(serverState);
         home.refresh(show, ready, busy, running && getIntent().getBooleanExtra("fromGame",false), fromSecond(),
             assetButton.isEnabled(),play.isEnabled(),pods.isEnabled(),archive.isEnabled(),
             files.getText(),status.getText(),save.getText(),archiveLine.getText(),detail.getText());
@@ -359,6 +360,7 @@ public final class MainActivity extends ControllerActivity {
 
     private void openFromHome(String action) {
         if (!foreground || remote || tools || !home.visible()) return;
+        if (action.startsWith("update-")) { updateFromHome(action.substring(7)); return; }
         if (busy && !"options".equals(action)) return; // Options still offers Cancel.
         switch (action) {
             case "deploy":
@@ -720,9 +722,16 @@ public final class MainActivity extends ControllerActivity {
     /** Draws the update panel from Updater's state: the release, and the update's progress or failure. */
     private void renderUpdate(){
         Updater.Release r=Updater.current;
-        if(!Updater.shown(this,r)){updatePanel.setVisibility(View.GONE);return;}
-        if(home!=null)home.showClassic();
-        updatePanel.setVisibility(View.VISIBLE);
+        if(!Updater.shown(this,r)){
+            updatePanel.setVisibility(View.GONE);
+            // After Later the overview keeps its Update icon, which brings the offer back (update-show).
+            JSONObject waiting=null;
+            try{if(r!=null&&!r.version.equals(Updater.skipped(this)))waiting=new JSONObject().put("available",true);}catch(org.json.JSONException ignored){}
+            if(home!=null)home.update(waiting);
+            return;
+        }
+        // The overview shows the offer in its own banner; the classic page keeps this panel.
+        updatePanel.setVisibility(home!=null&&home.visible()?View.GONE:View.VISIBLE);
         boolean running=Updater.updating(),canUpdate=r.offer==Updater.Offer.UPDATE;
         String text=Texts.t(this,"launcher.main.update_available","version",r.version);
         if(r.offer==Updater.Offer.WEB_BUILDER)text+="\n> "+Texts.t(this,"launcher.main.update_needs_web");
@@ -736,6 +745,49 @@ public final class MainActivity extends ControllerActivity {
         updateButton.setVisibility(canUpdate&&(!running||Updater.cancellable())?View.VISIBLE:View.GONE);
         updateWeb.setVisibility(!running&&(!canUpdate||Updater.statusFailed)?View.VISIBLE:View.GONE);
         for(Button b:new Button[]{updateLater,updateSkip})b.setVisibility(running?View.GONE:View.VISIBLE);
+        if(home!=null)home.update(homeUpdate(r,running));
+    }
+    /** The update panel's offer as the overview banner's text: {title, detail, progress, working, actions}. */
+    private JSONObject homeUpdate(Updater.Release r,boolean running){
+        try{
+            JSONObject u=new JSONObject(),actions=new JSONObject();
+            String detail="";
+            if(r.offer==Updater.Offer.WEB_BUILDER)detail=Texts.t(this,"launcher.main.update_needs_web");
+            else if(r.offer==Updater.Offer.OWN_KEY)detail=Texts.t(this,"launcher.main.update_own_key");
+            if(running){
+                String now=Updater.status.isEmpty()?Texts.t(this,"launcher.main.update_available","version",r.version):Texts.said(this,Updater.status);
+                u.put("title",now).put("working",true);
+                java.util.regex.Matcher percent=java.util.regex.Pattern.compile("(\\d+)%").matcher(now);
+                if(percent.find())u.put("progress",Integer.parseInt(percent.group(1)));
+                if(updateButton.getVisibility()==View.VISIBLE)actions.put("cancel",Texts.t(this,"common.cancel"));
+            }else{
+                u.put("available",true).put("title",Texts.t(this,"launcher.main.update_available","version",r.version));
+                if(Updater.statusFailed)detail=(detail.isEmpty()?"":detail+"\n")+Texts.said(this,Updater.status);
+                if(updateButton.getVisibility()==View.VISIBLE)actions.put("install",Texts.t(this,"launcher.main.update"));
+                if(updateWeb.getVisibility()==View.VISIBLE)actions.put("builder",Texts.t(this,"launcher.main.web_builder"));
+                actions.put("notes",Texts.t(this,"launcher.main.whats_new")).put("later",Texts.t(this,"launcher.main.later")).put("skip",Texts.t(this,"launcher.main.skip"));
+            }
+            if(!detail.isEmpty())u.put("detail",detail);
+            return u.put("actions",actions);
+        }catch(org.json.JSONException e){return null;}
+    }
+    /** A button of the overview's update banner: the same as the panel's own. */
+    private void updateFromHome(String name){
+        Updater.Release r=Updater.current;
+        if("show".equals(name)){
+            if(r!=null&&Updater.later&&!Updater.updating()&&home.visible()){Updater.later=false;renderUpdate();}
+            return;
+        }
+        if(r==null||!Updater.shown(this,r)||!home.visible())return;
+        boolean running=Updater.updating();
+        switch(name){
+            case "install": if(!running&&updateButton.getVisibility()==View.VISIBLE)updateButton.performClick(); break;
+            case "cancel": if(running&&updateButton.getVisibility()==View.VISIBLE)updateButton.performClick(); break;
+            case "builder": if(updateWeb.getVisibility()==View.VISIBLE)updateWeb.performClick(); break;
+            case "notes": openUrl(r.notes); break;
+            case "later": if(!running)updateLater.performClick(); break;
+            case "skip": if(!running)updateSkip.performClick(); break;
+        }
     }
     private void startUpdate(){
         if(Updater.current==null)return;

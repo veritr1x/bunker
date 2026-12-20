@@ -40,6 +40,9 @@ final class LauncherHome {
     private boolean loaded, requested, pending, eligible, lastReady;
     private int generation;
     private String status, sent;
+    private JSONObject update;
+    // Told when the overview appears or goes, so the host can move its update panel.
+    Runnable visibilityChanged = () -> {};
     private long revision;
     private static final String BASE = "https://bunker.invalid/";
     private final Runnable loadTimeout = this::fallback;
@@ -81,8 +84,10 @@ final class LauncherHome {
         WebView old = web;
         web = null;
         if (old != null) {
+            boolean shown = old.getVisibility() == View.VISIBLE;
             frame.removeView(old);
             old.destroy();
+            if (shown) visibilityChanged.run();
         }
     }
 
@@ -112,7 +117,7 @@ final class LauncherHome {
                 .put("canChoose",choose).put("canPlay",canPlay).put("canEdit",canEdit).put("canArchive",canArchive)
                 .put("files",files.toString()).put("server",server.toString()).put("save",save.toString())
                 .put("index",index.toString()).put("notice",notice.toString())
-                .put("reducedMotion",!ValueAnimator.areAnimatorsEnabled()).toString();
+                .put("reducedMotion",!ValueAnimator.areAnimatorsEnabled()).put("update",update==null?JSONObject.NULL:update).toString();
         } catch (JSONException invalid) { showClassic(); return; }
         if (loaded && lastReady == ready) { sync(); return; }
         if (loaded) { String next = status; clear(); status = next; eligible = true; }
@@ -148,6 +153,16 @@ final class LauncherHome {
         }, "bunker-home").start();
     }
 
+    /** The update offer or the running update for the overview's banner, or null for none. */
+    void update(JSONObject next) {
+        if (next == null ? update == null : update != null && next.toString().equals(update.toString())) return;
+        update = next;
+        if (status == null) return;
+        try { status = new JSONObject(status).put("update", next == null ? JSONObject.NULL : next).toString(); }
+        catch (JSONException invalid) { return; }
+        sync();
+    }
+
     private void sync() {
         if (!loaded || web == null || status == null || status.equals(sent)) return;
         WebView current = web;
@@ -162,6 +177,7 @@ final class LauncherHome {
                     if (web != current || request != generation) return;
                     frame.removeCallbacks(loadTimeout);
                     current.setVisibility(View.VISIBLE);
+                    visibilityChanged.run();
                 }
             });
         });

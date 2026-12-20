@@ -87,7 +87,7 @@ func document(p profile, t *bunkertext.Texts) (string, error) {
 		"chooseFiles": "launcher.main.choose_files_hint", "guest": "launcher.overview.guest",
 		"start": "launcher.overview.start", "choose": "launcher.main.choose", "deckHint": "launcher.overview.deck_hint",
 		"modify": "launcher.overview.modify", "motion": "launcher.overview.motion",
-		"resume": "launcher.overview.resume", "theme": "launcher.overview.theme",
+		"resume": "launcher.overview.resume", "theme": "launcher.overview.theme", "update": "launcher.main.update",
 	}
 	for key, id := range labels {
 		labels[key] = t.T(id, nil)

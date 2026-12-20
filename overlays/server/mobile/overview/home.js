@@ -29,7 +29,8 @@
   function send(name) {
     // Only fixed button names leave the document. The hosts check each name
     // and the current native control state before carrying out an action.
-    if (frame) parent.postMessage({type:'bunker-home', action:name, waitForStatus:name==='ready'}, '*');
+    // updates:true tells a host this page shows its update offer and progress.
+    if (frame) parent.postMessage({type:'bunker-home', action:name, waitForStatus:name==='ready', updates:true}, '*');
     else location.href = 'bunker-home://tap/' + name;
   }
 
@@ -256,6 +257,50 @@
     if (frame) send('dismiss-notice');
   }
   byId('dismiss-notice').onclick = dismissNotice;
+  // A host that installs updates passes the offer or the running install
+  // as ready-made text: {title, detail, progress, working, actions:{name:label}}.
+  // While working only Cancel can be offered (a download that can stop).
+  // available:true (with or without the rest) shows the header's Update icon,
+  // also once Later put the offer away; the icon asks for it back (update-show).
+  // Only these action names leave the page, as update-<name>.
+  const updateBox = byId('update');
+  const updateActions = ['install','builder','notes','later','skip','cancel'];
+  for (const b of updateBox.querySelectorAll('[data-update]')) {
+    b.onclick = () => { if (state?.update?.actions?.[b.dataset.update]) send('update-' + b.dataset.update); };
+  }
+  let updateFocus;
+  const updateIcon = byId('update-icon');
+  updateIcon.onclick = () => {
+    if (!updateBox.hidden) updateBox.querySelector('.update-actions button:not([hidden])')?.focus();
+    else if (state?.update?.available) send('update-show');
+  };
+  function showUpdate(update) {
+    updateIcon.hidden = !update?.available || !!update.working;
+    const visible = !!update?.title;
+    if (visible && updateBox.hidden && !updateBox.contains(document.activeElement)) updateFocus = document.activeElement;
+    const restore = !visible && updateBox.contains(document.activeElement);
+    updateBox.hidden = !visible;
+    if (!visible) {
+      if (restore && updateFocus?.isConnected) updateFocus.focus({preventScroll:true});
+      return;
+    }
+    message('update-title', update.title);
+    message('update-detail', update.detail || '');
+    updateBox.classList.toggle('working', !!update.working);
+    const meter = byId('update-meter');
+    const progress = Number.isFinite(update.progress) ? Math.max(0, Math.min(100, update.progress)) : null;
+    meter.hidden = progress === null;
+    if (progress !== null) {
+      meter.style.setProperty('--done', progress / 100);
+      meter.setAttribute('aria-valuenow', String(Math.round(progress)));
+    }
+    for (const name of updateActions) {
+      const b = updateBox.querySelector('[data-update="'+name+'"]');
+      const text = update.actions?.[name] || '';
+      b.hidden = !text;
+      if (text && b.textContent !== text) b.textContent = text;
+    }
+  }
   document.addEventListener('keydown',e=>{
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
     if (isOpen()) {
@@ -276,6 +321,11 @@
           (e.shiftKey ? last : first).focus();
         }
       }
+      return;
+    }
+    if (e.key==='Escape' && !updateBox.hidden && state?.update?.actions?.later && !state.update.working && !e.isComposing && !e.shiftKey) {
+      e.preventDefault();
+      send('update-later');
       return;
     }
     if (e.key==='Escape' && !notification.hidden && !e.isComposing && !e.shiftKey) {
@@ -301,6 +351,7 @@
   window.bunkerStatus = function(next) {
     // A dismissed notice must stay dismissed through identical status polls.
     if (next.notice !== state?.notice) showNotice(next.notice || '');
+    if (JSON.stringify(next.update || null) !== JSON.stringify(state?.update || null)) showUpdate(next.update);
     state = next;
     visibility();
     const dark = next.dark === true;
@@ -341,6 +392,7 @@
   };
   window.bunkerBack = function() {
     if (isOpen()) dismiss();
+    else if (!updateBox.hidden && state?.update?.actions?.later && !state.update.working) send('update-later');
     else if (!notification.hidden) dismissNotice();
     else return false;
     return true;

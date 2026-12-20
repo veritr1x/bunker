@@ -89,8 +89,9 @@ header button {font-weight:600; font-size:.98em; min-height:44px; justify-conten
 .arrow {transform:rotate(135deg);margin-top:-.25em;margin-right:0;transition:transform .18s}
 #system[aria-expanded=true] .arrow {transform:translateY(.2em) rotate(-45deg)}
 .notice-anchor {position:relative; height:0; flex:none; z-index:4}
+.notice-stack {position:absolute; top:12px; right:0; width:min(100%,31em); display:grid; gap:8px}
 #notification {
-  position:absolute; top:12px; right:0; width:min(100%,31em); max-height:35vh; max-height:35dvh;
+  max-height:35vh; max-height:35dvh;
   display:flex; align-items:flex-start; gap:.7em; padding-left:.85em;
   background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--gold);
   box-shadow:0 8px 28px #0003,0 2px 5px #0001; font:500 clamp(14px,.92em,19px)/1.45 var(--sans)
@@ -101,6 +102,27 @@ header button {font-weight:600; font-size:.98em; min-height:44px; justify-conten
   overflow-wrap:anywhere; white-space:pre-line; -webkit-user-select:text; user-select:text
 }
 #dismiss-notice {min-width:44px; min-height:46px; justify-content:center; color:var(--hint)}
+#update {
+  display:flex; align-items:flex-start; gap:.55em; padding:.1em .7em .6em;
+  background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--green);
+  box-shadow:0 8px 28px #0003,0 2px 5px #0001; font:500 clamp(14px,.92em,19px)/1.45 var(--sans)
+}
+#update-icon {color:var(--green); position:relative}
+#update-icon::after {content:""; position:absolute; top:9px; right:8px; width:7px; height:7px; border-radius:50%; background:var(--green)}
+#update>svg {flex:none; width:1.2em; height:36px; fill:none; stroke:var(--green); stroke-width:1.8}
+.update-body {flex:1; min-width:0; display:grid; gap:.15em; padding-top:.5em}
+#update-title {font-weight:600; overflow-wrap:anywhere}
+#update-detail {color:var(--hint); font-size:var(--small); overflow-wrap:anywhere; white-space:pre-line}
+#update-detail:empty {display:none}
+.update-meter {display:block; height:3px; background:var(--line); margin:.25em 0 0}
+.update-meter i {display:block; height:100%; background:var(--green); transform-origin:left; transform:scaleX(var(--done,0)); transition:transform .3s ease-out}
+.update-actions {display:flex; flex-wrap:wrap; gap:.35em; margin-top:.3em}
+.update-actions button {
+  min-height:32px; padding:0 .75em; border:1px solid var(--line); font-size:var(--small);
+  letter-spacing:.08em; text-transform:uppercase; justify-content:center
+}
+.update-actions button.primary {background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600}
+@media(hover:hover) {.update-actions button.primary:enabled:hover {background:var(--deploy-hover)}}
 main {
   display:grid; flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent;
   grid-template-columns:minmax(0,1.2fr) minmax(0,1.44fr) minmax(0,1fr); grid-template-rows:minmax(190px,1.25fr) minmax(158px,1fr);

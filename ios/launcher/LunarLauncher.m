@@ -1723,8 +1723,9 @@ static const CGFloat kInfoSize = 18;
     self.importLine.attributedText = Tracked(gImporting ? text : @"", Mono(12), Ink(), .7);
     self.detail.hidden = gImporting;
     self.detail.attributedText = Tracked(gImporting ? @"" : text, Mono(12), Ink(), .7);
-    [self refreshOverview:LTNewDesignEnabled() && !unavailable && !self.updating && !self.spinner.isAnimating &&
-        self.updatePanel.hidden && ![state isEqual:@"error"] && ![state isEqual:@"starting"]];
+    // The overview shows the update offer and its progress in its own banner (homeUpdate).
+    [self refreshOverview:LTNewDesignEnabled() && !unavailable && !self.spinner.isAnimating &&
+        ![state isEqual:@"error"] && ![state isEqual:@"starting"]];
 }
 // The shared page also shows navigation with no save. Imports, updates and all
 // privileged actions still go through the native launcher.
@@ -1751,7 +1752,8 @@ static const CGFloat kInfoSize = 18;
         @"ready": @(ready), @"canPlay": @(canPlay), @"canEdit": @(self.pods.enabled),
         @"canArchive": @(self.archive.enabled), @"canChoose": @(self.choose.enabled),
         @"files": self.files.text ?: @"", @"server": self.server.text ?: @"",
-        @"save": self.save.text ?: @"", @"index": self.archiveLine.text ?: @"", @"notice": self.detail.text ?: @""
+        @"save": self.save.text ?: @"", @"index": self.archiveLine.text ?: @"", @"notice": self.detail.text ?: @"",
+        @"update": [self homeUpdate] ?: NSNull.null
     };
     NSData *json = [NSJSONSerialization dataWithJSONObject:status options:0 error:nil];
     if (!json) return;
@@ -1761,6 +1763,34 @@ static const CGFloat kInfoSize = 18;
         self.stack.superview.accessibilityElementsHidden = YES;
         web.hidden = NO;
     }];
+}
+/** The update panel as the overview banner's text: {title, detail, progress, working, actions}, or nil. */
+- (NSDictionary *)homeUpdate {
+    if (!self.available) return nil;
+    // After Later the overview keeps its Update icon, which brings the offer back (update-show).
+    if (self.updatePanel.hidden && !self.updating)
+        return gUpdateLater && ![self.available[@"version"] isEqual:SkippedVersion()] ? @{@"available": @YES} : nil;
+    NSMutableArray *lines = [[(self.updateText.text ?: @"") componentsSeparatedByString:@"\n"] mutableCopy];
+    NSString *title = lines.firstObject ?: @"";
+    if (lines.count) [lines removeObjectAtIndex:0];
+    NSMutableArray *detail = [NSMutableArray array];
+    for (NSString *line in lines) [detail addObject:[line hasPrefix:@"> "] ? [line substringFromIndex:2] : line];
+    NSMutableDictionary *update = [@{@"title": title, @"detail": [detail componentsJoinedByString:@"\n"]} mutableCopy];
+    if (self.updating) {
+        update[@"working"] = @YES;
+        NSRange percent = [title rangeOfString:@"[0-9]+(?=%)" options:NSRegularExpressionSearch];
+        if (percent.location != NSNotFound) update[@"progress"] = @([title substringWithRange:percent].integerValue);
+        return update;
+    }
+    NSMutableDictionary *actions = [NSMutableDictionary dictionary];
+    if (!self.updateButton.hidden) actions[@"install"] = T(@"launcher.main.update");
+    if (!self.updateWeb.hidden) actions[@"builder"] = T(@"launcher.main.web_builder");
+    actions[@"notes"] = T(@"launcher.main.whats_new");
+    actions[@"later"] = T(@"launcher.main.later");
+    actions[@"skip"] = T(@"launcher.main.skip");
+    update[@"actions"] = actions;
+    update[@"available"] = @YES;
+    return update;
 }
 - (void)refreshOverview:(BOOL)available {
     if (!available) {
@@ -1818,6 +1848,24 @@ static const CGFloat kInfoSize = 18;
         gToolsOpen || gRestartNeeded || gImporting || self.spinner.isAnimating || LTServerHost() ||
         ![url.scheme isEqual:@"bunker-home"] || ![url.host isEqual:@"tap"] || url.pathComponents.count != 2) return;
     NSString *name = url.lastPathComponent;
+    if ([name isEqual:@"update-show"]) {
+        if (self.available && !self.updating && gUpdateLater) {
+            gUpdateLater = NO;
+            [self showRelease:self.available];
+        }
+        return;
+    }
+    if ([name hasPrefix:@"update-"]) {
+        // The banner's buttons: the same as the update panel's own.
+        if (!self.available || self.updating || self.updatePanel.hidden) return;
+        name = [name substringFromIndex:7];
+        if ([name isEqual:@"install"] && !self.updateButton.hidden) [self updateTapped];
+        else if ([name isEqual:@"builder"] && !self.updateWeb.hidden) [self openWebBuilder];
+        else if ([name isEqual:@"notes"]) [self openNotes];
+        else if ([name isEqual:@"later"]) [self updateLaterTapped];
+        else if ([name isEqual:@"skip"]) [self updateSkipTapped];
+        return;
+    }
     if ([name isEqual:@"deploy"]) {
         if (!self.back.hidden && self.back.enabled) [self close];
         else if (!self.check.hidden && self.check.enabled) [self retry];
@@ -2015,7 +2063,6 @@ static const CGFloat kInfoSize = 18;
 - (void)showRelease:(NSDictionary *)release {
     self.available = release;
     self.updatePanel.hidden = !self.updating && (gUpdateLater || [release[@"version"] isEqual:SkippedVersion()]);
-    if (!self.updatePanel.hidden) [self clearOverview];
     self.updateLater.hidden = self.updateSkip.hidden = self.updating;
     self.updateWeb.hidden = self.updating || [release[@"offer"] isEqual:@"update"];
     NSString *text = T(@"launcher.main.update_available", @"version", release[@"version"] ?: @"");
@@ -2024,9 +2071,11 @@ static const CGFloat kInfoSize = 18;
     [self.updateButton setAttributedTitle:Tracked(TUpper(T(@"launcher.main.update")), [UIFont boldSystemFontOfSize:13], OnCommand(), 2) forState:UIControlStateNormal];
     self.updateButton.hidden = ![release[@"offer"] isEqual:@"update"];
     [self arrangeUpdateButtons];
+    [self syncOverview];
 }
 - (void)updateMessage:(NSString *)text failed:(BOOL)failed {
     self.updateText.attributedText = Tracked(TSaid(text), Mono(12), failed ? Alert() : Ink(), 0.7);  // the build's progress: references
+    [self syncOverview];
 }
 - (void)updateFailed:(NSString *)message {
     LTAppLog([NSString stringWithFormat:@"update to %@ failed: %@", self.available[@"version"], message]);
