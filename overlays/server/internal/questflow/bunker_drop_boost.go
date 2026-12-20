@@ -89,7 +89,7 @@ func (h *QuestHandler) dropBoostFor(user *store.UserState, t campaign.QuestTarge
 		return nil
 	}
 	// A target group names a memoir by one rank variant; any variant of the
-	// same memoir (group and rarity) matches, its rank being rolled at grant.
+	// same memoir (group and rarity) matches, its rank being rolled after (bunker_parts_drops.go).
 	kinds := listedDropCatalog().Parts
 	matches := func(itemGroup int32, pt model.PossessionType, id int32) bool {
 		if ie.ItemMatches(itemGroup, int32(pt), id) {

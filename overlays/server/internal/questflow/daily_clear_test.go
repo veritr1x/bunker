@@ -45,7 +45,7 @@ func TestLevelUpRefillsStaminaOnlyBelowMax(t *testing.T) {
 		u := testUser()
 		u.Status.Level, u.Status.Exp = 1, 0
 		u.Status.StaminaMilliValue = c.before
-		h.applyExpRewards(u, testQuest, 1000)
+		h.applyExpRewards(u, testQuest, 0, 1000)
 		if u.Status.Level != 2 || u.Status.StaminaMilliValue != c.want {
 			t.Fatalf("stamina %d: level %d stamina %d, want level 2 stamina %d", c.before, u.Status.Level, u.Status.StaminaMilliValue, c.want)
 		}

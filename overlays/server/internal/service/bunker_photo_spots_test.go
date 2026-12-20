@@ -44,7 +44,10 @@ func TestPhotoSpotsOnTheGameData(t *testing.T) {
 	if err := memorydb.Init(master); err != nil {
 		t.Fatal(err)
 	}
-	cat := masterdata.LoadCageOrnamentCatalog()
+	cat, err := masterdata.LoadCageOrnamentCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !cat.IsPhotoSpot(3016101) {
 		t.Fatal("The Sun I's first photo spot is not one")
 	}

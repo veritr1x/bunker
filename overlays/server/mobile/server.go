@@ -363,7 +363,7 @@ func Start(dataRoot, assetRoot string) (err error) {
 	} else if servesOthers() {
 		chain = append(chain, interceptor.OnePlayer(base)) // every device plays the save's one player
 	}
-	chain = append(chain, interceptor.ReturnToTitle, interceptor.NewDiffInterceptor(store, store), interceptor.NewMissionInterceptor(store, store), interceptor.ViewTimes, interceptor.TimeSync)
+	chain = append(chain, interceptor.ReturnToTitle, interceptor.RequireSession(store), interceptor.NewDiffInterceptor(store, store), interceptor.NewMissionInterceptor(store, store), interceptor.ViewTimes, interceptor.TimeSync)
 	grpcOptions = append(grpcOptions,
 		// Accept keepalive pings down to 1s apart, also between calls, instead of closing the connection (gRPC default: 5 min).
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: time.Second, PermitWithoutStream: true}),

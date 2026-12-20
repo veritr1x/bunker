@@ -2,6 +2,9 @@ package sqlite
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
 	"sync/atomic"
 
 	"lunar-tear/server/internal/store"
@@ -43,12 +46,42 @@ func readCollectionVersion(tx *sql.Tx, userID int64) (collectionVersion, bool) {
 type saveRead struct {
 	*sql.Tx
 	rowsFailed bool
+	err        error // the first failed read, for LoadUser to return
+}
+
+// fail records a read error. A save read with one is incomplete and must
+// not be cached, returned or written back.
+func (r *saveRead) fail(err error) {
+	r.rowsFailed = true
+	if r.err == nil {
+		r.err = err
+	}
 }
 
 func (r *saveRead) scan(rows *sql.Rows, fields ...any) {
 	if err := rows.Scan(fields...); err != nil {
-		r.rowsFailed = true
+		r.fail(err)
 	}
+}
+
+// one reads a one-row-per-player table. A missing row keeps the zero
+// values: new players and older databases may not have every table's row.
+func (r *saveRead) one(query string, uid int64, dest ...any) {
+	err := r.QueryRow(query, uid).Scan(dest...)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		r.fail(fmt.Errorf("load %s: %w", tableOf(query), err))
+	}
+}
+
+// tableOf names the table a save query reads, for error messages.
+func tableOf(query string) string {
+	f := strings.Fields(query)
+	for i := 0; i+1 < len(f); i++ {
+		if strings.EqualFold(f[i], "FROM") {
+			return f[i+1]
+		}
+	}
+	return "save"
 }
 
 // Reuse the user row and map tables from the same SQLite snapshot. The

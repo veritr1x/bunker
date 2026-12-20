@@ -6,7 +6,7 @@ import (
 )
 
 func TestReaderIsIndependent(t *testing.T) {
-	original := tables
+	original := tables.Load()
 	r, err := OpenReader(write(t, masterWith(t, "m_character", "m_weapon")))
 	if err != nil {
 		t.Fatal(err)
@@ -18,7 +18,7 @@ func TestReaderIsIndependent(t *testing.T) {
 	if _, err := ReadFrom[int32](r, "not_found"); err == nil {
 		t.Fatal("missing table accepted")
 	}
-	if original != tables {
+	if original != tables.Load() {
 		t.Fatal("changed the server's live data")
 	}
 }

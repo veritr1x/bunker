@@ -89,12 +89,13 @@ func TestUnlimitedDailyPlaysDoesNotCount(t *testing.T) {
 func TestFreeSkipsSpendNoTickets(t *testing.T) {
 	setup := func(tickets int32) (*QuestHandler, *store.UserState) {
 		h := testHandler()
-		h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 1}
+		h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 1, IsUsableSkipTicket: true}
 		h.MaxStaminaByLevel = map[int32]int32{1: 50}
 		u := testUser()
 		u.Status.Level = 1
 		u.Status.StaminaMilliValue = 50000
 		u.ConsumableItems[2003] = tickets
+		u.Quests[testQuest] = store.UserQuestState{QuestId: testQuest, QuestStateType: model.UserQuestStateTypeCleared} // skips need a cleared quest
 		return h, u
 	}
 	useMods(t, `{"freeSkips": true}`)
@@ -123,7 +124,7 @@ func TestExpMultiplier(t *testing.T) {
 	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, UserExp: 10}
 	u := testUser()
 	before := u.Status.Exp
-	h.applyExpRewards(u, testQuest, 0)
+	h.applyExpRewards(u, testQuest, 0, 0)
 	if got := u.Status.Exp - before; got != 30 && u.Status.Level == 1 {
 		t.Fatalf("player EXP +%d, want +30", got)
 	}
@@ -141,7 +142,7 @@ func TestExpLogShowsScaledExp(t *testing.T) {
 	log.SetOutput(&out)
 	h := testHandler()
 	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, UserExp: 10}
-	h.applyExpRewards(testUser(), testQuest, 0)
+	h.applyExpRewards(testUser(), testQuest, 0, 0)
 	if !strings.Contains(out.String(), "user: +30 exp") {
 		t.Fatalf("log: %s", out.String())
 	}

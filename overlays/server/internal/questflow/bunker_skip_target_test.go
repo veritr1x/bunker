@@ -7,6 +7,8 @@ import (
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -69,12 +71,13 @@ func TestSkipTargetIsTheQuestsOwnKind(t *testing.T) {
 func TestSkippedEventQuestPaysAsAnEventQuest(t *testing.T) {
 	h := testHandler()
 	useEventChapters(t, h, 1)
-	h.QuestById[testEventQuest] = masterdata.EntityMQuest{QuestId: testEventQuest, Stamina: 10}
+	h.QuestById[testEventQuest] = masterdata.EntityMQuest{QuestId: testEventQuest, Stamina: 10, IsUsableSkipTicket: true}
 	h.MaxStaminaByLevel = map[int32]int32{1: 50}
 	u := testUser()
 	u.Status.Level = 1
 	u.Status.StaminaMilliValue = 50000
 	u.ConsumableItems[2003] = 5
+	u.Quests[testEventQuest] = store.UserQuestState{QuestId: testEventQuest, QuestStateType: model.UserQuestStateTypeCleared} // skips need a cleared quest
 
 	out, err := h.HandleQuestSkip(u, testEventQuest, testEventChapter, 3, 1, 150)
 	if err != nil {

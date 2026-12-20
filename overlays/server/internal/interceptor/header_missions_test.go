@@ -58,15 +58,15 @@ func TestHeaderPollDeliversDailyMissionChanges(t *testing.T) {
 	previousDay := gametime.StartOfDayMillis() - 1
 	users := &badgeUsers{saved: *store.SeedUserState(1, "badge-test", previousDay, model.DefaultPlatform)}
 	info := &grpc.UnaryServerInfo{FullMethod: pb.NotificationService_GetHeaderNotification_FullMethodName}
-	track := NewMissionInterceptor(users, nil)
-	diff := NewDiffInterceptor(users, nil)
+	track := NewMissionInterceptor(users, oneSession{})
+	diff := NewDiffInterceptor(users, oneSession{})
 	header := func(context.Context, any) (any, error) {
 		return &pb.GetHeaderNotificationResponse{GiftNotReceiveCount: 2}, nil
 	}
 	var firstLoginCount int32
 	for poll := 0; poll < 2; poll++ {
 		stream := &badgeStream{}
-		ctx := grpc.NewContextWithServerTransportStream(context.Background(), stream)
+		ctx := grpc.NewContextWithServerTransportStream(signedIn(context.Background()), stream)
 		resp, err := diff(ctx, &emptypb.Empty{}, info, func(ctx context.Context, req any) (any, error) {
 			return track(ctx, req, info, header)
 		})
@@ -105,17 +105,17 @@ func TestMemoirSettingConfirmationIncludesDailyMissionChanges(t *testing.T) {
 	t.Cleanup(func() { missions.SetHolder(nil) })
 	previousDay := gametime.StartOfDayMillis() - 1
 	users := &badgeUsers{saved: *store.SeedUserState(1, "memoir-test", previousDay, model.DefaultPlatform)}
-	quests := service.NewQuestServiceServer(users, nil, holder)
+	quests := service.NewQuestServiceServer(users, oneSession{}, holder)
 	info := &grpc.UnaryServerInfo{FullMethod: pb.QuestService_SetAutoSaleSetting_FullMethodName}
-	track := NewMissionInterceptor(users, nil)
-	diff := NewDiffInterceptor(users, nil)
+	track := NewMissionInterceptor(users, oneSession{})
+	diff := NewDiffInterceptor(users, oneSession{})
 	confirm := func(ctx context.Context, req any) (any, error) {
 		return quests.SetAutoSaleSetting(ctx, req.(*pb.SetAutoSaleSettingRequest))
 	}
 	var loginCount int32
 	for i, items := range []map[int32]string{{2: "1,3"}, {2: "1,3"}, nil} {
 		stream := &badgeStream{}
-		ctx := grpc.NewContextWithServerTransportStream(context.Background(), stream)
+		ctx := grpc.NewContextWithServerTransportStream(signedIn(context.Background()), stream)
 		resp, err := diff(ctx, &pb.SetAutoSaleSettingRequest{AutoSaleSettingItem: items}, info, func(ctx context.Context, req any) (any, error) {
 			return track(ctx, req, info, confirm)
 		})

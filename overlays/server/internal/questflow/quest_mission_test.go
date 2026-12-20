@@ -173,6 +173,22 @@ func TestQuestSkipGuards(t *testing.T) {
 	u.Status.StaminaMilliValue = 25000
 	u.ConsumableItems[2003] = 5
 
+	// A quest that takes no skip tickets, then one not yet cleared, then one
+	// whose daily clears are used up (Lunar Tear 3bea489).
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 1, 1, 0); !errors.Is(err, ErrSkipRefused) {
+		t.Fatalf("quest without skip tickets: %v", err)
+	}
+	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 10, IsUsableSkipTicket: true}
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 1, 1, 0); !errors.Is(err, ErrSkipRefused) {
+		t.Fatalf("quest not cleared: %v", err)
+	}
+	u.Quests[testQuest] = store.UserQuestState{QuestId: testQuest, QuestStateType: model.UserQuestStateTypeCleared}
+	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 10, IsUsableSkipTicket: true, DailyClearableCount: 1}
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 2, 1, 0); !errors.Is(err, ErrSkipRefused) {
+		t.Fatalf("2 skips with 1 daily clear: %v", err)
+	}
+	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 10, IsUsableSkipTicket: true}
+
 	for _, n := range []int32{0, 101, 3, 6} { // bad counts, too little stamina (30 > 25), too few tickets
 		if _, err := h.HandleQuestSkip(u, testQuest, 0, n, 1, 0); !errors.Is(err, ErrSkipRefused) {
 			t.Fatalf("skip %d: err %v", n, err)

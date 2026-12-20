@@ -8,14 +8,13 @@ import (
 )
 
 func TestBoostedMemoirReceiptsMatchInventoryAndGold(t *testing.T) {
+	// Lottery id 3 rolls 1 to 4 sub-statuses: ranks 2 to 5.
 	g := &store.PossessionGranter{
-		PartsById:                  map[int32]store.PartsRef{},
-		PartsVariantsByGroupRarity: map[int32]map[int32][]int32{1: {20: {11, 12, 13, 14, 15}}},
-		GoldConsumableItemId:       1,
-		PartsSellPriceL1ByRarity:   map[int32]int32{20: 100},
-	}
-	for id := int32(11); id <= 15; id++ {
-		g.PartsById[id] = store.PartsRef{PartsGroupId: 1, RarityType: 20, PartsInitialLotteryId: id - 10}
+		PartsById: map[int32]store.PartsRef{
+			11: {PartsGroupId: 1, RarityType: 20, PartsInitialLotteryId: 3, PartsStatusMainLotteryGroupId: 21, PartsStatusSubLotteryGroupId: 2},
+		},
+		GoldConsumableItemId:     1,
+		PartsSellPriceL1ByRarity: map[int32]int32{20: 100},
 	}
 	h := &QuestHandler{Granter: g}
 	u := store.SeedUserState(1, "u", 0, model.DefaultPlatform)
@@ -50,10 +49,10 @@ func TestBoostedMemoirReceiptsMatchInventoryAndGold(t *testing.T) {
 		default:
 			t.Fatalf("unexpected receipt %+v", r)
 		}
+		if r.PossessionId != 11 {
+			t.Fatalf("receipt names parts %d, want the dropped 11", r.PossessionId)
+		}
 		if r.IsAutoSale {
-			if r.PossessionId != 12 && r.PossessionId != 14 {
-				t.Fatalf("sold unselected variant %d", r.PossessionId)
-			}
 			sold += r.Count
 		} else {
 			kept += r.Count
@@ -64,6 +63,17 @@ func TestBoostedMemoirReceiptsMatchInventoryAndGold(t *testing.T) {
 	}
 	if int(kept) != len(u.Parts) || sold*100 != u.ConsumableItems[1]-gold {
 		t.Fatalf("receipts say kept %d, sold %d; inventory has %d and gold delta is %d", kept, sold, len(u.Parts), u.ConsumableItems[1]-gold)
+	}
+	for uuid := range u.Parts {
+		n := 0
+		for k := range u.PartsStatusSubs {
+			if k.UserPartsUuid == uuid {
+				n++
+			}
+		}
+		if n+1 == 2 || n+1 == 4 {
+			t.Fatalf("kept a rank-%d memoir chosen for sale", n+1)
+		}
 	}
 }
 
@@ -80,11 +90,13 @@ func TestMemoirSaleMenuDrops(t *testing.T) {
 		choices map[int32]store.AutoSaleSettingState
 		sold    []int32
 	}{
+		// Lottery id 1 rolls one sub-status (rank 2), 5 rolls four (rank 5).
 		{"off", nil, nil},
-		{"one", settings("10", "0"), []int32{101}},
-		{"two and four", settings("20,40", "1,3"), []int32{202, 204, 402, 404}},
+		{"one", settings("10", "0"), nil},
+		{"two", settings("10", "1"), []int32{101}},
+		{"two and five", settings("20,40", "1,4"), []int32{201, 205, 401, 405}},
 		{"five", settings("40", "4"), []int32{405}},
-		{"all", settings("10,20,30,40", "0,1,2,3,4"), []int32{101, 102, 103, 104, 105, 201, 202, 203, 204, 205, 301, 302, 303, 304, 305, 401, 402, 403, 404, 405}},
+		{"all", settings("10,20,30,40", "0,1,2,3,4"), []int32{101, 105, 201, 205, 301, 305, 401, 405}},
 		{"no rarity", settings("", "0,1,2,3,4"), nil},
 		{"no sub number", settings("10,20,30,40", ""), nil},
 		{"out of range", settings("10", "-1,5,11,2147483648,2x"), nil},
@@ -103,9 +115,9 @@ func TestMemoirSaleMenuDrops(t *testing.T) {
 			user := store.SeedUserState(1, "u", 0, model.DefaultPlatform)
 			var drops []RewardGrant
 			for rarity := int32(10); rarity <= 40; rarity += 10 {
-				for rank := int32(1); rank <= 5; rank++ {
-					id := rarity*10 + rank
-					g.PartsById[id] = store.PartsRef{RarityType: rarity, PartsInitialLotteryId: rank}
+				for _, lottery := range []int32{1, 5} {
+					id := rarity*10 + lottery
+					g.PartsById[id] = store.PartsRef{RarityType: rarity, PartsInitialLotteryId: lottery, PartsStatusMainLotteryGroupId: rarity + 1, PartsStatusSubLotteryGroupId: rarity / 10}
 					drops = append(drops, RewardGrant{PossessionType: model.PossessionTypeParts, PossessionId: id, Count: 1})
 				}
 			}

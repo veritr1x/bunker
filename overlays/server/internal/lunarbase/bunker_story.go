@@ -63,7 +63,11 @@ func storyHandler(path string) (*questflow.QuestHandler, *masterdata.StoryPath, 
 	if err != nil {
 		return nil, nil, err
 	}
-	return questflow.NewQuestHandler(quests, gameConfig, masterdata.LoadSideStoryCatalog(), campaigns, rebirth), p, nil
+	sideStories, err := masterdata.LoadSideStoryCatalog()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load side story catalog: %w", err)
+	}
+	return questflow.NewQuestHandler(quests, gameConfig, sideStories, campaigns, rebirth), p, nil
 }
 
 func runStoryJump(req *request) (int, error) {

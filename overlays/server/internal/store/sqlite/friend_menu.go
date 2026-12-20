@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"database/sql"
+	"fmt"
 
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/store"
@@ -18,7 +19,9 @@ func (s *SQLiteStore) LoadFriendMenu(userID int64) (store.FriendState, int32, er
 		return store.FriendState{}, 0, err
 	}
 
-	loadExt(s.db, userID, &user)
+	if err := loadExt(s.db, userID, &user); err != nil {
+		return store.FriendState{}, 0, fmt.Errorf("user %d: %w", userID, err)
+	}
 	store.UpgradeTimeKeys(&user, gametime.NowMillis())
 	return user.Ext.Friends, user.Ext.Pvp.Point, nil
 }

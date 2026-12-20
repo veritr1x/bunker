@@ -186,11 +186,13 @@ func TestCollectionSnapshot(t *testing.T) {
 	if load(first).Materials[1234] != 12 || s.collections.Load().version.connection == cached.version.connection {
 		t.Fatal("reopened connection reused a previous connection's version")
 	}
-	// Preserve the loader's existing result for malformed rows, but force the
-	// next read to query SQLite again.
+	// A malformed row fails the load and is not cached, so the next read
+	// queries SQLite again.
 	cached = s.collections.Load()
 	exec(db, changed, "malformed", first)
-	load(first)
+	if _, err := s.loadStored(first); err == nil {
+		t.Fatal("loaded a save with a malformed row")
+	}
 	if s.collections.Load() != cached {
 		t.Fatal("cached a failed row conversion")
 	}

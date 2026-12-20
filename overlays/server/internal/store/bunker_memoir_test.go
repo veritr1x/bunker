@@ -7,13 +7,11 @@ import (
 )
 
 func memoirGranter() *PossessionGranter {
-	return &PossessionGranter{
-		PartsById: map[int32]PartsRef{
-			1: {PartsGroupId: 1, RarityType: 10, PartsInitialLotteryId: 1, PartsStatusSubLotteryGroupId: 1},
-		},
-		PartsSubStatusPool: map[int32][]int32{1: {9}},
-		PartsSubStatusDefs: map[int32]PartsStatusSubDef{9: {StatusKindType: 2, StatusCalculationType: 2, StatusChangeInitialValue: 10}},
+	g := &PossessionGranter{PartsById: map[int32]PartsRef{}}
+	for lottery := int32(1); lottery <= 5; lottery++ {
+		g.PartsById[lottery] = PartsRef{PartsGroupId: 1, RarityType: 10, PartsInitialLotteryId: lottery, PartsStatusMainLotteryGroupId: 11, PartsStatusSubLotteryGroupId: 1}
 	}
+	return g
 }
 
 func subStatuses(u *UserState, uuid string) int {
@@ -26,15 +24,19 @@ func subStatuses(u *UserState, uuid string) int {
 	return n
 }
 
-// The game opens a memoir's menu only when it has a sub-status, so a rank-1
-// memoir (no sub-status in the old rule) showed a small preview instead.
+// The game opens a memoir's menu only when it has a sub-status. Rank 1 rolls
+// one; rank 2 rolls none (partslottery) and gets one anyway.
 func TestNewMemoirHasASubStatus(t *testing.T) {
 	g := memoirGranter()
-	u := SeedUserState(1, "u", 0, model.DefaultPlatform)
-	g.GrantParts(u, 1, 1000)
-	for uuid := range u.Parts {
-		if n := subStatuses(u, uuid); n != 1 {
-			t.Fatalf("rank-1 memoir has %d sub-statuses, want 1", n)
+	for _, partsId := range []int32{1, 2} {
+		for range 50 {
+			u := SeedUserState(1, "u", 0, model.DefaultPlatform)
+			g.GrantParts(u, partsId, 1000)
+			for uuid := range u.Parts {
+				if n := subStatuses(u, uuid); n != 1 {
+					t.Fatalf("parts %d: memoir has %d sub-statuses, want 1", partsId, n)
+				}
+			}
 		}
 	}
 }
@@ -50,6 +52,9 @@ func TestMemoirWithoutSubStatusIsRepaired(t *testing.T) {
 	}
 	if subStatuses(u, "bare") != 1 || subStatuses(u, "fine") != 1 {
 		t.Fatalf("sub-statuses bare=%d fine=%d, want 1 each", subStatuses(u, "bare"), subStatuses(u, "fine"))
+	}
+	if sub := u.PartsStatusSubs[PartsStatusSubKey{UserPartsUuid: "bare", StatusIndex: 1}]; sub.PartsStatusSubLotteryId < 1 || sub.PartsStatusSubLotteryId > 9 || sub.StatusChangeValue <= 0 {
+		t.Fatalf("repaired sub-status %+v is not a band-1 roll", sub)
 	}
 	if n := g.RepairMemoirSubStatuses(u, 2000); n != 0 {
 		t.Fatalf("repaired %d on the second start", n)

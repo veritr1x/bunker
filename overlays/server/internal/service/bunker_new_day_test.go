@@ -54,3 +54,29 @@ func TestGameStartZeroesDailyCountsBeforeTheDay(t *testing.T) {
 		t.Fatalf("quests %+v %+v, big hunt %+v", user.Quests[7], user.Quests[8], user.BigHuntStatuses[9])
 	}
 }
+
+// The game reads the guerrilla unlock's free uses from DailyOpenedCount without
+// checking its date (Lunar Tear 854d42b), so game start zeroes a count from
+// before the day, keeping the unlock itself.
+func TestGameStartZeroesGuerrillaFreeOpensBeforeTheDay(t *testing.T) {
+	at := func(h int) int64 { return time.Date(2025, 3, 12, h, 0, 0, 0, gametime.Zone).UnixMilli() }
+	path := filepath.Join(t.TempDir(), "day-start.json")
+	if err := os.WriteFile(path, []byte(`{"pressedRealMillis": `+strconv.FormatInt(at(15), 10)+`}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gametime.SetDayStartPath(path)
+	t.Cleanup(func() { gametime.SetDayStartPath("") })
+
+	user := store.SeedUserState(1, "u", 0, model.DefaultPlatform)
+	user.GuerrillaFreeOpen = store.GuerrillaFreeOpenState{StartDatetime: at(14), OpenMinutes: 60, DailyOpenedCount: 2, LatestVersion: at(14)}
+	resetDailyCounts(user, at(17))
+	if got := user.GuerrillaFreeOpen; got.DailyOpenedCount != 0 || got.StartDatetime != at(14) || got.OpenMinutes != 60 || got.LatestVersion != at(17) {
+		t.Fatalf("before the day: %+v", got)
+	}
+
+	user.GuerrillaFreeOpen = store.GuerrillaFreeOpenState{StartDatetime: at(16), OpenMinutes: 60, DailyOpenedCount: 1, LatestVersion: at(16)}
+	resetDailyCounts(user, at(17))
+	if got := user.GuerrillaFreeOpen; got.DailyOpenedCount != 1 || got.LatestVersion != at(16) {
+		t.Fatalf("today's count changed: %+v", got)
+	}
+}

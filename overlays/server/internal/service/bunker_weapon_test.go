@@ -30,6 +30,11 @@ func TestWeaponEvolveKeepsAbilityLevels(t *testing.T) {
 		abilities = append(abilities, store.WeaponAbilityState{UserWeaponUuid: "w1", SlotNumber: slot, Level: 7})
 	}
 	users.user.WeaponAbilities["w1"] = abilities
+	// Evolving is paid in full: the materials, and gold.
+	for _, mat := range cat.EvolutionMaterials[cat.Weapons[from].WeaponEvolutionMaterialGroupId] {
+		users.user.Materials[mat.MaterialId] += mat.Count
+	}
+	users.user.ConsumableItems[holder.Get().GameConfig.ConsumableItemIdForGold] += 10_000_000
 
 	if _, err := NewWeaponServiceServer(users, users, holder).Evolve(context.Background(), &pb.EvolveRequest{UserWeaponUuid: "w1"}); err != nil {
 		t.Fatal(err)

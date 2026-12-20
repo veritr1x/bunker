@@ -92,7 +92,7 @@ func TestCheckLeavesTheLoadedTablesAlone(t *testing.T) {
 	if err := Init(write(t, masterWith(t, "m_loaded"))); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { tables = nil }()
+	defer tables.Store(nil)
 	Check(write(t, masterWith(t, requiredTables...)))
 	if _, ok := TableBytes("m_loaded"); !ok || TableCount() != 1 {
 		t.Fatalf("tables changed: %d tables", TableCount())
