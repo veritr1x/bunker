@@ -1,149 +1,212 @@
 #!/usr/bin/env python3
 """Display > Frame rate overlay (frame_stats.c), one for Android, iOS and the desktop players: the setting, the numbers
 (frame_stats_rules.c, needs a host C compiler) and that each phone build has it and feeds it every frame."""
-from pathlib import Path
-import shutil, subprocess, sys, tempfile, unittest
 
-root = Path(__file__).resolve().parents[2]
-CPP = root / "android/app/src/main/cpp"
-sys.path[:0] = [str(root / "android/app/src/main/python"), str(root / "overlays/python")]
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+CPP = ROOT / "android/app/src/main/cpp"
+HAVE_CC = bool(shutil.which("cc"))
 
 
 def run(body):
     """Compiles body into main() beside frame_stats_rules.c and returns what it prints."""
     with tempfile.TemporaryDirectory() as tmp:
         main = Path(tmp) / "main.c"
-        main.write_text('#include <stdio.h>\n#include "frame_stats.h"\nstatic FrameStats s;\nint main(void) {\n'
-                        "FrameStatsNow n = {0}; double t = 100; int texts = 0;\n" + body + "\n(void)s; (void)texts; (void)t; (void)n; return 0; }\n")
+        main.write_text(
+            '#include <stdio.h>\n#include "frame_stats.h"\nstatic FrameStats s;\nint main(void) {\n'
+            "FrameStatsNow n = {0}; double t = 100; int texts = 0;\n" + body + "\n(void)s; (void)texts; (void)t; (void)n; return 0; }\n"
+        )
         exe = Path(tmp) / "stats"
-        subprocess.run([shutil.which("cc", path="/usr/bin") or "cc", "-std=c11", "-Wall", "-Werror", "-fsanitize=address,undefined", "-I", str(CPP),
-                        "-o", str(exe), str(main), str(CPP / "frame_stats_rules.c")], check=True)
+        subprocess.run(
+            [
+                shutil.which("cc", path="/usr/bin") or "cc",
+                "-std=c11",
+                "-Wall",
+                "-Werror",
+                "-fsanitize=address,undefined",
+                "-I",
+                str(CPP),
+                "-o",
+                str(exe),
+                str(main),
+                str(CPP / "frame_stats_rules.c"),
+            ],
+            check=True,
+        )
         return subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
 
 
 SHOW = 'printf("%.1f %.2f %.1f %.1f %d", n.fps, n.ms, n.low, n.bars[FRAME_STATS_BARS - 1], texts);'
 
 
-@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
-class Numbers(unittest.TestCase):
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
+class TestNumbers:
     def test_a_steady_rate(self):
         out = run("for (int i = 0; i <= 600; i++, t += 1 / 60.0) { texts += frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
-        self.assertEqual(out[:4], ["60.0", "16.67", "60.0", "16.7"])
-        self.assertIn(int(out[4]), (19, 20))  # twice a second
+        assert out[:4] == ["60.0", "16.67", "60.0", "16.7"]
+        assert int(out[4]) in (19, 20)  # twice a second
 
     def test_one_slow_frame_shows_in_the_low_for_ten_seconds(self):
         slow = "for (int i = 0; i <= LAST; i++, t += i == 100 ? 0.1 : 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }" + SHOW
         out = run(slow.replace("LAST", "300")).split()
-        self.assertEqual(out[0], "60.0")   # the last half second is smooth again
-        self.assertLess(float(out[2]), 30)
-        self.assertEqual(run(slow.replace("LAST", "800")).split()[2], "60.0")
+        assert out[0] == "60.0"  # the last half second is smooth again
+        assert float(out[2]) < 30
+        assert run(slow.replace("LAST", "800")).split()[2] == "60.0"
 
     def test_a_late_update_made_up_by_the_next_is_no_missed_frame(self):
         # 120 a second in pairs of 15.7 and 1 ms, as a 120 Hz iPad gives them; the screen misses none
-        out = run("for (int i = 0; i <= 2400; i++, t += i % 2 ? 0.001 : 1 / 60.0 - 0.001) { frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
-        for got, want in zip(map(float, out), (120, 8.33, 120, 8.3)):
-            self.assertAlmostEqual(got, want, delta=want * .03)  # the half second can end inside a pair
+        out = run(
+            "for (int i = 0; i <= 2400; i++, t += i % 2 ? 0.001 : 1 / 60.0 - 0.001) { frame_stats_add(&s, t, 1, &n); }" + SHOW
+        ).split()
+        for got, want in zip(map(float, out[:4]), (120, 8.33, 120, 8.3), strict=True):
+            assert got == pytest.approx(want, rel=0.03)  # the half second can end inside a pair
 
     def test_a_missed_frame_is_not_evened_out(self):
-        out = run("for (int i = 0; i <= 1200; i++, t += i == 1190 ? 1 / 60.0 : 1 / 120.0) { frame_stats_add(&s, t, 1, &n); }"
-                  "for (int i = 0; i < 60; i++, t += 1 / 120.0) { frame_stats_add(&s, t, 1, &n); }"
-                  'float most = 0; for (int i = 0; i < FRAME_STATS_BARS; i++) if (n.bars[i] > most) most = n.bars[i]; printf("%.1f", most);')
-        self.assertEqual(out, "16.7")
+        out = run(
+            "for (int i = 0; i <= 1200; i++, t += i == 1190 ? 1 / 60.0 : 1 / 120.0) { frame_stats_add(&s, t, 1, &n); }"
+            "for (int i = 0; i < 60; i++, t += 1 / 120.0) { frame_stats_add(&s, t, 1, &n); }"
+            'float most = 0; for (int i = 0; i < FRAME_STATS_BARS; i++) if (n.bars[i] > most) most = n.bars[i]; printf("%.1f", most);'
+        )
+        assert out == "16.7"
 
     def test_counts_drawn_frames_only(self):
         # 120 updates a second, one in four drawn: 30 fps
         out = run("for (int i = 0; i <= 600; i++, t += 1 / 120.0) { frame_stats_add(&s, t, 4, &n); }" + SHOW).split()
-        self.assertEqual(out[:2], ["30.0", "33.33"])
+        assert out[:2] == ["30.0", "33.33"]
 
     def test_the_background_is_not_a_slow_frame(self):
         out = run("for (int i = 0; i <= 300; i++, t += i == 150 ? 60 : 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
-        self.assertEqual(out[:4], ["60.0", "16.67", "60.0", "16.7"])
+        assert out[:4] == ["60.0", "16.67", "60.0", "16.7"]
 
     def test_more_frames_than_are_kept(self):
         out = run("for (int i = 0; i <= 9000; i++, t += 1 / 1000.0) { frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
-        self.assertEqual(out[:4], ["1000.0", "1.00", "1000.0", "1.0"])
+        assert out[:4] == ["1000.0", "1.00", "1000.0", "1.0"]
 
     def test_the_graph_has_the_longest_frame_of_each_half_second(self):
-        out = run("for (int i = 0; i <= 700; i++, t += i == 640 ? 0.1 : 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }"
-                  'for (int i = 0; i < FRAME_STATS_BARS; i++) printf("%.0f ", n.bars[i]);').split()
-        self.assertEqual(len(out), 20)
-        self.assertEqual(out.count("100"), 1)
-        self.assertGreater(out.index("100"), 15)  # about a second ago: near the right end
-        self.assertEqual(set(out), {"17", "100"})
+        out = run(
+            "for (int i = 0; i <= 700; i++, t += i == 640 ? 0.1 : 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }"
+            'for (int i = 0; i < FRAME_STATS_BARS; i++) printf("%.0f ", n.bars[i]);'
+        ).split()
+        assert len(out) == 20
+        assert out.count("100") == 1
+        assert out.index("100") > 15  # about a second ago: near the right end
+        assert set(out) == {"17", "100"}
 
     def test_a_graph_just_begun_is_empty_on_the_left(self):
-        out = run("for (int i = 0; i <= 61; i++, t += 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }"
-                  'for (int i = 0; i < FRAME_STATS_BARS; i++) printf("%.0f ", n.bars[i]);').split()
-        self.assertEqual(out[:15], ["0"] * 15)
-        self.assertEqual(out[-1], "17")
+        out = run(
+            "for (int i = 0; i <= 61; i++, t += 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }"
+            'for (int i = 0; i < FRAME_STATS_BARS; i++) printf("%.0f ", n.bars[i]);'
+        ).split()
+        assert out[:15] == ["0"] * 15
+        assert out[-1] == "17"
 
     def test_judged_by_the_chosen_rate(self):
         level = 'printf("%%d ", frame_stats_level(%s, frame_stats_budget(%d, %d)));'
-        self.assertEqual(run(level % ("8.4f", 120, 1) + level % ("16.7f", 120, 1) + level % ("30.1f", 120, 1)
-                             + level % ("33.4f", 120, 4) + level % ("16.7f", -1, 1)).split(), ["0", "1", "2", "0", "0"])
-        self.assertEqual(run('printf("%.2f %.2f %.2f %.2f", frame_stats_bar(10, 10), frame_stats_bar(90, 10), frame_stats_bar(0, 10), frame_stats_bar(.1f, 10));').split(),
-                         ["0.25", "1.00", "0.00", "0.04"])
+        assert run(
+            level % ("8.4f", 120, 1)
+            + level % ("16.7f", 120, 1)
+            + level % ("30.1f", 120, 1)
+            + level % ("33.4f", 120, 4)
+            + level % ("16.7f", -1, 1)
+        ).split() == ["0", "1", "2", "0", "0"]
+        assert run(
+            'printf("%.2f %.2f %.2f %.2f", frame_stats_bar(10, 10), frame_stats_bar(90, 10), '
+            "frame_stats_bar(0, 10), frame_stats_bar(.1f, 10));"
+        ).split() == ["0.25", "1.00", "0.00", "0.04"]
 
     def words(self, picture, fps="59.94f", ms="16.68f", target=60):
-        return run(f"n.fps = {fps}; n.ms = {ms}; n.low = 48.2f; FrameStatsPicture p = {{{picture}}}; FrameStatsWords w; frame_stats_words(&n, &p, {target}, &w);"
-                   'printf("%s|%s|%s|%s|%s", w.rate, w.time, w.low, w.size, w.how);').split("|")
+        return run(
+            f"n.fps = {fps}; n.ms = {ms}; n.low = 48.2f; FrameStatsPicture p = {{{picture}}}; "
+            f"FrameStatsWords w; frame_stats_words(&n, &p, {target}, &w);"
+            'printf("%s|%s|%s|%s|%s", w.rate, w.time, w.low, w.size, w.how);'
+        ).split("|")
 
     def test_words(self):
-        self.assertEqual(self.words('1566, 1080, 2420, 1668, "MetalFX"'), ["60", "16.7 ms", "48", "1566 x 1080 > 2420 x 1668", "MetalFX   Cap 60"])
-        self.assertEqual(self.words('1920, 1080, 0, 0, ""', "4", "250.4f", -1), ["4", "250 ms", "48", "1920 x 1080", "Native"])
+        assert self.words('1566, 1080, 2420, 1668, "MetalFX"') == [
+            "60",
+            "16.7 ms",
+            "48",
+            "1566 x 1080 > 2420 x 1668",
+            "MetalFX   Cap 60",
+        ]
+        assert self.words('1920, 1080, 0, 0, ""', "4", "250.4f", -1) == ["4", "250 ms", "48", "1920 x 1080", "Native"]
 
     def test_how_the_picture_is_scaled(self):
-        for picture, how in (('1566, 1080, 2420, 1668, ""', "Stretched"), ('4840, 3336, 2420, 1668, ""', "Supersampled"),
-                             ('2420, 1668, 2420, 1668, ""', "Native"), ('2419, 1668, 2420, 1668, ""', "Native"),
-                             ('1920, 1080, 1920, 1080, "DLSS"', "DLSS")):
-            self.assertEqual(self.words(picture, target=0)[4], how, picture)
+        for picture, how in (
+            ('1566, 1080, 2420, 1668, ""', "Stretched"),
+            ('4840, 3336, 2420, 1668, ""', "Supersampled"),
+            ('2420, 1668, 2420, 1668, ""', "Native"),
+            ('2419, 1668, 2420, 1668, ""', "Native"),
+            ('1920, 1080, 1920, 1080, "DLSS"', "DLSS"),
+        ):
+            assert self.words(picture, target=0)[4] == how, picture
 
     def test_the_cap_gives_way_to_a_long_line(self):
-        self.assertEqual(self.words('2560, 1440, 3840, 2160, "FSR 3.1.4"')[4], "FSR 3.1.4   Cap 60")
-        self.assertEqual(self.words('2560, 1440, 3840, 2160, "A longer name"')[4], "A longer name")
+        assert self.words('2560, 1440, 3840, 2160, "FSR 3.1.4"')[4] == "FSR 3.1.4   Cap 60"
+        assert self.words('2560, 1440, 3840, 2160, "A longer name"')[4] == "A longer name"
 
     def test_the_setting_in_the_file(self):
-        for conf, corner in (("fps=60\nframe_stats=top_left\n", 1), ("frame_stats = top_right", 2), ("frame_stats=bottom_left\r\nfps=30", 3),
-                             ("frame_stats=bottom_right\n", 4), ("frame_stats=off\n", 0), ("fps=60\n", 0), ("", 0), ("frame_stats=on\n", 0),
-                             ("frame_stats=top_left_x\n", 0), ("frame_stats_x=top_left\n", 0)):
+        for conf, corner in (
+            ("fps=60\nframe_stats=top_left\n", 1),
+            ("frame_stats = top_right", 2),
+            ("frame_stats=bottom_left\r\nfps=30", 3),
+            ("frame_stats=bottom_right\n", 4),
+            ("frame_stats=off\n", 0),
+            ("fps=60\n", 0),
+            ("", 0),
+            ("frame_stats=on\n", 0),
+            ("frame_stats=top_left_x\n", 0),
+            ("frame_stats_x=top_left\n", 0),
+        ):
             text = conf.replace("\n", "\\n").replace("\r", "\\r")
-            self.assertEqual(run(f'printf("%d", frame_stats_chosen("{text}"));'), str(corner), conf)
+            assert run(f'printf("%d", frame_stats_chosen("{text}"));') == str(corner), conf
 
 
-class Setting(unittest.TestCase):
+class TestSetting:
     def test_saved_and_read_back_off_by_default(self):
         import android_display as display
+
         with tempfile.TemporaryDirectory() as tmp:
             conf = Path(tmp) / "display.conf"
-            self.assertEqual(display.read_settings(conf)["frame_stats"], "off")
+            assert display.read_settings(conf)["frame_stats"] == "off"
             display.write_settings("60", "native", "full", conf, frame_stats="bottom_left")
-            self.assertIn("frame_stats=bottom_left\n", conf.read_text())
-            self.assertEqual(display.read_settings(conf)["frame_stats"], "bottom_left")
+            assert "frame_stats=bottom_left\n" in conf.read_text()
+            assert display.read_settings(conf)["frame_stats"] == "bottom_left"
             display.write_settings("60", "native", "full", conf)
-            self.assertNotIn("frame_stats", conf.read_text())
-            with self.assertRaises(ValueError):
+            assert "frame_stats" not in conf.read_text()
+            with pytest.raises(ValueError):
                 display.write_settings("60", "native", "full", conf, frame_stats="yes")
 
     def test_the_page_and_the_game_name_the_corners_alike(self):
         import android_display as display
+
         names = [key for key, _ in display.FRAME_STATS]
-        self.assertIn(", ".join(f'"{name}"' for name in names), (CPP / "frame_stats_rules.c").read_text())
+        assert ", ".join(f'"{name}"' for name in names) in (CPP / "frame_stats_rules.c").read_text()
 
     def test_offered_on_every_platform(self):
         import android_platforms
+
         for platform in android_platforms.PLATFORMS:
-            self.assertEqual([key for key, _ in android_platforms.options(platform)["frame_stats"]], ["off", "top_left", "top_right", "bottom_left", "bottom_right"], platform)
+            assert [key for key, _ in android_platforms.options(platform)["frame_stats"]] == [
+                "off",
+                "top_left",
+                "top_right",
+                "bottom_left",
+                "bottom_right",
+            ], platform
 
 
-class Builds(unittest.TestCase):
+class TestBuilds:
     def test_both_phone_builds_have_it_and_feed_it(self):
         for script in ("android/tools/build_native.sh", "ios/tools/build_framework.sh"):
-            text = (root / script).read_text()
+            text = (ROOT / script).read_text()
             for name in ("frame_stats.c", "frame_stats_rules.c"):
-                self.assertIn("/cpp/" + name, text, script)
-        self.assertIn("overlay ? frame_stats_frame : NULL", (root / "ios/launcher/LunarDisplay.m").read_text())
-        self.assertIn("|| supersample || overlay) ? every_frame : NULL", (CPP / "display_patch.c").read_text())
-
-
-if __name__ == "__main__":
-    unittest.main()
+                assert "/cpp/" + name in text, script
+        assert "overlay ? frame_stats_frame : NULL" in (ROOT / "ios/launcher/LunarDisplay.m").read_text()
+        assert "|| supersample || overlay) ? every_frame : NULL" in (CPP / "display_patch.c").read_text()

@@ -1,24 +1,26 @@
 """Exercise the Unity filter independently of the player and the phone SDK."""
-from pathlib import Path
+
 import shutil
 import subprocess
-import sys
 import tempfile
-import unittest
+from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+import pytest
 from filter_catalog import generate
 
+ROOT = Path(__file__).resolve().parents[2]
+HAVE_CC = bool(shutil.which("cc"))
 
-class PortableFilter(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("cc"), "requires a C compiler")
+
+@pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
+class TestPortableFilter:
     def test_shared_catalog_and_matching(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             generate(ROOT / "android/summon-search.json", root / "filter_catalog.h")
             shutil.copyfile(ROOT / "android/app/src/main/cpp/filter_options.h", root / "filter_options.h")
-            (root / "test.c").write_text(r"""
+            (root / "test.c").write_text(
+                r"""
 #include <assert.h>
 #define BUNKER_FILTER_UNITY
 #include "filter_options.h"
@@ -53,7 +55,7 @@ int main(void) {
     FilterRow rows[] = {{.key="step_up_1",.name="festival",.id=44}, {.name="anniversary"}};
     rows[0].tags = filter_tags(PREMIUM_TAB, rows, 1);
     rows[1].tags = filter_tags(PREMIUM_TAB, rows+1, 2);
-    int out[2];
+    int out[4];
     c = (FilterChoice){.tags=1|4|16, .query="fest #44"};
     assert(filter_indices(&c, PREMIUM_TAB, rows, 2, out)==1 && out[0]==0);
     strcpy(c.query, "Fest #44");
@@ -78,10 +80,8 @@ int main(void) {
     assert(filter_indices(&c,PREMIUM_TAB,groups,4,out)==4);
     return 0;
 }
-""", encoding="utf-8")
+""",
+                encoding="utf-8",
+            )
             subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "test.c", "-o", "test"], cwd=root, check=True)
             subprocess.run([str(root / "test")], cwd=root, check=True)
-
-
-if __name__ == "__main__":
-    unittest.main()

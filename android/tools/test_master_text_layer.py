@@ -2,93 +2,115 @@
 """A language pack's master section in the game data (android_master_text): the English rows (LanguageType 2) of
 the five text tables take the pack's words; Japanese and Korean rows and everything else stay. Uses the real master
 data; skipped without it."""
+
+import json
 from pathlib import Path
-import sys
-import unittest
+from types import SimpleNamespace
 
-root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "android/app/src/main/python"))
-sys.path.insert(0, str(root / "scripts"))
-import android_calendar as cal  # noqa: E402
-import android_challenges as ch  # noqa: E402
-import android_master_text as mt  # noqa: E402
+import android_calendar as cal
+import android_challenges as ch
+import android_master_text as mt
+import master_text
+import pytest
+from patcher import patch_masterdata as pm
 
-ORIGINAL = root / "inputs/20240404193219.bin.e"
+ROOT = Path(__file__).resolve().parents[2]
+
+ORIGINAL = ROOT / "inputs/20240404193219.bin.e"
 
 
-class Texts(unittest.TestCase):
+@pytest.fixture(scope="module")
+def master_data():
+    if not ORIGINAL.is_file():
+        pytest.skip("needs inputs/20240404193219.bin.e")
+    toc, blob = cal.read_master(ORIGINAL)
+    return SimpleNamespace(toc=toc, blob=blob)
+
+
+class TestTexts:
     def test_the_tables_are_the_exports(self):
-        import master_text
-        self.assertEqual(mt.TABLES, master_text.MASTER_TEXT_TABLES)
+        assert mt.TABLES == master_text.MASTER_TEXT_TABLES
 
     def test_only_strings_of_the_five_tables(self):
-        pack = {"master": {"m_dokan_text.100": "Hallo", "m_gift_text.1": 7, "m_quest.1": "x", "m_dokan_text": "y",
-                           "m_dokan_text.abc": "z", "m_navi_cut_in_text.5": ""},
-                "bunker": {"pods.gift.sender_in_game": "Von Bunker, mit Liebe."}}
-        self.assertEqual(mt.texts(pack), {"m_dokan_text.100": "Hallo", "m_gift_text.90000": "Von Bunker, mit Liebe."})
-        self.assertEqual(mt.texts({}), {})
-        self.assertEqual(mt.texts({"master": ["m_dokan_text.100"], "bunker": "x"}), {})
+        pack = {
+            "master": {
+                "m_dokan_text.100": "Hallo",
+                "m_gift_text.1": 7,
+                "m_quest.1": "x",
+                "m_dokan_text": "y",
+                "m_dokan_text.abc": "z",
+                "m_navi_cut_in_text.5": "",
+            },
+            "bunker": {"pods.gift.sender_in_game": "Von Bunker, mit Liebe."},
+        }
+        assert mt.texts(pack) == {"m_dokan_text.100": "Hallo", "m_gift_text.90000": "Von Bunker, mit Liebe."}
+        assert mt.texts({}) == {}
+        assert mt.texts({"master": ["m_dokan_text.100"], "bunker": "x"}) == {}
 
     def test_the_bunker_gift_text_is_the_catalogues(self):
         # what the patcher adds in every language is the English the catalogue gives translators
-        import json
-        from patcher import patch_masterdata as pm
-        english = json.loads((root / "translations/bunker/en.json").read_text())[mt.BUNKER_GIFT_KEY]
-        self.assertEqual({row[2] for row in pm.TABLE_ROW_ADDITIONS["m_gift_text"]}, {english})
-        self.assertEqual({row[0] for row in pm.TABLE_ROW_ADDITIONS["m_gift_text"]}, {int(mt.BUNKER_GIFT.rpartition(".")[2])})
+        english = json.loads((ROOT / "translations/bunker/en.json").read_text())[mt.BUNKER_GIFT_KEY]
+        assert {row[2] for row in pm.TABLE_ROW_ADDITIONS["m_gift_text"]} == {english}
+        assert {row[0] for row in pm.TABLE_ROW_ADDITIONS["m_gift_text"]} == {int(mt.BUNKER_GIFT.rpartition(".")[2])}
 
     def test_hostile_keys_and_values_are_left_out(self):
         # isdigit() takes "²" and 5,000 digits, which int() refuses; a lone surrogate cannot be written to the data
-        pack = {"master": {"m_dokan_text.²": "x", "m_dokan_text." + "9" * 5000: "x", "m_dokan_text.-5": "x",
-                           "m_dokan_text.100": "a\ud800b", "m_dokan_text.101": "fine"}}
-        self.assertEqual(mt.texts(pack), {"m_dokan_text.101": "fine"})
+        pack = {
+            "master": {
+                "m_dokan_text.²": "x",
+                "m_dokan_text." + "9" * 5000: "x",
+                "m_dokan_text.-5": "x",
+                "m_dokan_text.100": "a\ud800b",
+                "m_dokan_text.101": "fine",
+            }
+        }
+        assert mt.texts(pack) == {"m_dokan_text.101": "fine"}
 
     def test_fingerprint(self):
-        self.assertEqual(mt.fingerprint({}), "")
-        self.assertEqual(mt.fingerprint({"a": "1", "b": "2"}), mt.fingerprint({"b": "2", "a": "1"}))
-        self.assertNotEqual(mt.fingerprint({"a": "1"}), mt.fingerprint({"a": "2"}))
+        assert mt.fingerprint({}) == ""
+        assert mt.fingerprint({"a": "1", "b": "2"}) == mt.fingerprint({"b": "2", "a": "1"})
+        assert mt.fingerprint({"a": "1"}) != mt.fingerprint({"a": "2"})
 
 
-class Apply(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        if not ORIGINAL.is_file():
-            raise unittest.SkipTest("needs inputs/20240404193219.bin.e")
-        cls.toc, cls.blob = cal.read_master(ORIGINAL)
+class TestApply:
+    def rows(self, master_data, table, changed=None):
+        return ch.records(master_data.toc, master_data.blob, changed or {}, table)
 
-    def rows(self, table, changed=None):
-        return ch.records(self.toc, self.blob, changed or {}, table)
-
-    def test_english_rows_take_the_pack(self):
+    def test_english_rows_take_the_pack(self, master_data):
         changed = {}
-        n = mt.apply(self.toc, self.blob, changed, {"m_dokan_text.100": "⟦Dimos⟧", "m_webview_panel_mission_complete_flavor_text.101": "⟦flavour⟧"})
-        self.assertEqual(n, 2)
-        dokan = {(r["DokanTextId"], r["LanguageType"]): r["Text"] for r in self.rows("m_dokan_text", changed)}
-        before = {(r["DokanTextId"], r["LanguageType"]): r["Text"] for r in self.rows("m_dokan_text")}
-        self.assertEqual(dokan[(100, 2)], "⟦Dimos⟧")
-        self.assertEqual(dokan[(100, 1)], before[(100, 1)])  # Japanese stays
-        self.assertEqual(dokan[(100, 3)], before[(100, 3)])  # Korean stays
-        self.assertEqual({k: v for k, v in dokan.items() if k != (100, 2)}, {k: v for k, v in before.items() if k != (100, 2)})
-        flavour = {r["WebviewPanelMissionCompleteFlavorTextId"]: r["CompleteFlavorText"]
-                   for r in self.rows("m_webview_panel_mission_complete_flavor_text", changed) if r["LanguageType"] == 2}
-        self.assertEqual(flavour[101], "⟦flavour⟧")
+        n = mt.apply(
+            master_data.toc,
+            master_data.blob,
+            changed,
+            {"m_dokan_text.100": "⟦Dimos⟧", "m_webview_panel_mission_complete_flavor_text.101": "⟦flavour⟧"},
+        )
+        assert n == 2
+        dokan = {(r["DokanTextId"], r["LanguageType"]): r["Text"] for r in self.rows(master_data, "m_dokan_text", changed)}
+        before = {(r["DokanTextId"], r["LanguageType"]): r["Text"] for r in self.rows(master_data, "m_dokan_text")}
+        assert dokan[(100, 2)] == "⟦Dimos⟧"
+        assert dokan[(100, 1)] == before[(100, 1)]  # Japanese stays
+        assert dokan[(100, 3)] == before[(100, 3)]  # Korean stays
+        assert {k: v for k, v in dokan.items() if k != (100, 2)} == {k: v for k, v in before.items() if k != (100, 2)}
+        flavour = {
+            r["WebviewPanelMissionCompleteFlavorTextId"]: r["CompleteFlavorText"]
+            for r in self.rows(master_data, "m_webview_panel_mission_complete_flavor_text", changed)
+            if r["LanguageType"] == 2
+        }
+        assert flavour[101] == "⟦flavour⟧"
 
-    def test_ids_the_data_lacks_change_nothing(self):
+    def test_ids_the_data_lacks_change_nothing(self, master_data):
         changed = {}
-        self.assertEqual(mt.apply(self.toc, self.blob, changed, {"m_dokan_text.99999999": "x"}), 0)
-        self.assertEqual(mt.apply(self.toc, self.blob, changed, {}), 0)
-        self.assertEqual(changed, {})
+        assert mt.apply(master_data.toc, master_data.blob, changed, {"m_dokan_text.99999999": "x"}) == 0
+        assert mt.apply(master_data.toc, master_data.blob, changed, {}) == 0
+        assert changed == {}
 
-    def test_the_bunker_gift_text_follows_the_pack(self):
+    def test_the_bunker_gift_text_follows_the_pack(self, master_data):
         # The patcher adds Bunker's gift row (90000) in every language; the pack's word goes to the English row.
-        from patcher import patch_masterdata as pm
         changed = {}
-        pm.apply_to_table(self.toc, self.blob, changed, "m_gift_text", lambda b: pm.add_table_rows(b, pm.TABLE_ROW_ADDITIONS["m_gift_text"]))
-        self.assertEqual(mt.apply(self.toc, self.blob, changed, {"m_gift_text.90000": "Von Bunker, mit Liebe."}), 1)
-        gift = {(r["GiftTextId"], r["LanguageType"]): r["Text"] for r in self.rows("m_gift_text", changed)}
-        self.assertEqual(gift[(90000, 2)], "Von Bunker, mit Liebe.")
-        self.assertEqual(gift[(90000, 1)], "From Bunker, with love.")
-
-
-if __name__ == "__main__":
-    unittest.main()
+        pm.apply_to_table(
+            master_data.toc, master_data.blob, changed, "m_gift_text", lambda b: pm.add_table_rows(b, pm.TABLE_ROW_ADDITIONS["m_gift_text"])
+        )
+        assert mt.apply(master_data.toc, master_data.blob, changed, {"m_gift_text.90000": "Von Bunker, mit Liebe."}) == 1
+        gift = {(r["GiftTextId"], r["LanguageType"]): r["Text"] for r in self.rows(master_data, "m_gift_text", changed)}
+        assert gift[(90000, 2)] == "Von Bunker, mit Liebe."
+        assert gift[(90000, 1)] == "From Bunker, with love."

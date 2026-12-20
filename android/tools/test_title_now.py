@@ -2,11 +2,17 @@
 """Back to the title screen at once after a change in Pod Programs (title_now.c), against a
 stand-in for the game's IL2CPP API: the dialog only for a game that has signed in, never for
 a marker from before the game started. Needs a host C compiler (cc)."""
-from pathlib import Path
-import shutil, subprocess, tempfile, unittest
 
-root = Path(__file__).resolve().parents[2]
-CPP = root / "android/app/src/main/cpp"
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+CPP = ROOT / "android/app/src/main/cpp"
 
 # The game as title_now.c sees it. Commands on stdin, one per line:
 #   init          title_now_init with the marker path (argv[1])
@@ -39,7 +45,12 @@ static Method invoke;
 static uint8_t component[64], context[64];
 
 static void *domain_get(void) { return &assembly; }
-static void **domain_get_assemblies(void *domain, size_t *count) { static void *list[1] = {&assembly}; (void)domain; *count = 1; return list; }
+static void **domain_get_assemblies(void *domain, size_t *count) {
+    static void *list[1] = {&assembly};
+    (void)domain;
+    *count = 1;
+    return list;
+}
 static void *assembly_get_image(void *a) { (void)a; return &image; }
 static void *class_from_name(void *i, const char *ns, const char *name) { (void)i; (void)ns; (void)name; return &klass; }
 static Method *class_get_method_from_name(void *k, const char *name, int args) {
@@ -108,81 +119,101 @@ int main(int argc, char **argv) {
 """
 
 
-@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
-class TitleNow(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
-        main, cls.exe = Path(cls.tmp.name) / "host.c", Path(cls.tmp.name) / "host"
+@pytest.fixture(scope="class")
+def title_host():
+    tmp = tempfile.TemporaryDirectory()
+    try:
+        main, exe = Path(tmp.name) / "host.c", Path(tmp.name) / "host"
         main.write_text(HOST)
-        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Werror", "-Dclock_gettime=fake_clock_gettime", "-I", str(CPP),
-                        "-o", str(cls.exe), str(main), str(CPP / "title_now.c")], check=True)
+        subprocess.run(
+            [
+                "cc",
+                "-std=gnu11",
+                "-Wall",
+                "-Werror",
+                "-Dclock_gettime=fake_clock_gettime",
+                "-I",
+                str(CPP),
+                "-o",
+                str(exe),
+                str(main),
+                str(CPP / "title_now.c"),
+            ],
+            check=True,
+        )
+        yield SimpleNamespace(tmp=tmp, exe=exe)
+    finally:
+        tmp.cleanup()
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
 
-    def setUp(self):
-        self.marker = Path(self.tmp.name) / "title.now"
-        self.marker.unlink(missing_ok=True)
-        self.lines = []
+@pytest.fixture
+def title_game(title_host):
+    marker = Path(title_host.tmp.name) / "title.now"
+    marker.unlink(missing_ok=True)
+    try:
+        yield SimpleNamespace(exe=title_host.exe, marker=marker)
+    finally:
+        marker.unlink(missing_ok=True)
 
-    def run_game(self, *steps):
-        """Runs the game's steps; "mark" and "unmark" write and remove the marker as Lunar Tear does. One (dialogs shown, marker there) per tick."""
-        proc = subprocess.Popen([str(self.exe), str(self.marker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True)
+
+@pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")
+class TestTitleNow:
+    def run_game(self, game, *steps):
+        """Runs the game's steps; "mark" and "unmark" write and remove the marker as Lunar Tear does.
+
+        One (dialogs shown, marker there) per tick.
+        """
+        proc = subprocess.Popen(
+            [str(game.exe), str(game.marker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
         out = []
         for step in steps:
             if step == "mark":
-                self.marker.write_text("")
+                game.marker.write_text("")
             elif step == "unmark":
-                self.marker.unlink(missing_ok=True)
+                game.marker.unlink(missing_ok=True)
             else:
                 proc.stdin.write(step + "\n")
                 proc.stdin.flush()
                 if step == "init":
-                    self.assertEqual(proc.stdout.readline().split(), ["init", "0"])
+                    assert proc.stdout.readline().split() == ["init", "0"]
                 elif step == "tick":
                     shown, there = proc.stdout.readline().split()
                     out.append((int(shown), bool(int(there))))
         self.log = proc.communicate()[1]
         return out
 
-    def test_a_signed_in_game_goes_back_at_once(self):
-        out = self.run_game("init", "signed 1", "tick", "mark", "tick")
-        self.assertEqual(out, [(0, False), (1, False)])
-        self.assertIn("Title now: back to the title screen", self.log)
+    def test_a_signed_in_game_goes_back_at_once(self, title_game):
+        out = self.run_game(title_game, "init", "signed 1", "tick", "mark", "tick")
+        assert out == [(0, False), (1, False)]
+        assert "Title now: back to the title screen" in self.log
 
-    def test_a_marker_from_before_the_game_started_is_removed_unshown(self):
+    def test_a_marker_from_before_the_game_started_is_removed_unshown(self, title_game):
         # The player's log: Pod Programs changed, then the game started and showed
         # "Refresh / unknown" on its splash screen.
-        self.marker.write_text("")
-        out = self.run_game("init", "tick", "signed 1", "tick")
-        self.assertFalse(self.marker.exists())
-        self.assertEqual(out, [(0, False), (0, False)])
+        title_game.marker.write_text("")
+        out = self.run_game(title_game, "init", "tick", "signed 1", "tick")
+        assert not title_game.marker.exists()
+        assert out == [(0, False), (0, False)]
 
-    def test_nothing_before_the_game_has_signed_in(self):
-        out = self.run_game("init", "mark", "tick", "tick", "tick")
-        self.assertEqual(out, [(0, True)] * 3)  # left for Lunar Tear: signing in ends the return
+    def test_nothing_before_the_game_has_signed_in(self, title_game):
+        out = self.run_game(title_game, "init", "mark", "tick", "tick", "tick")
+        assert out == [(0, True)] * 3  # left for Lunar Tear: signing in ends the return
 
-    def test_a_change_while_starting_ends_with_the_sign_in(self):
-        out = self.run_game("init", "mark", "tick", "unmark", "signed 1", "tick")
-        self.assertEqual(out, [(0, True), (0, False)])
+    def test_a_change_while_starting_ends_with_the_sign_in(self, title_game):
+        out = self.run_game(title_game, "init", "mark", "tick", "unmark", "signed 1", "tick")
+        assert out == [(0, True), (0, False)]
 
-    def test_after_a_battle(self):
-        out = self.run_game("init", "signed 1", "battle 1", "mark", "tick", "tick", "battle 0", "tick")
-        self.assertEqual(out, [(0, True), (0, True), (1, False)])
+    def test_after_a_battle(self, title_game):
+        out = self.run_game(title_game, "init", "signed 1", "battle 1", "mark", "tick", "tick", "battle 0", "tick")
+        assert out == [(0, True), (0, True), (1, False)]
 
 
-class Wiring(unittest.TestCase):
+class TestWiring:
     """Android, iOS and the desktop players (reincomp) start it with the marker beside the saves."""
 
     def test_android_and_ios_start_it(self):
-        self.assertIn("cpp/title_now.c", (root / "android/tools/build_native.sh").read_text())
-        self.assertIn("title_now_init(game_symbol, bunker_log, title_marker)", (CPP / "display_patch.c").read_text())
-        self.assertIn("cpp/title_now.c", (root / "ios/tools/build_framework.sh").read_text())
-        self.assertIn('@"saves/title.now"', (root / "ios/launcher/LunarDisplay.m").read_text())
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert "cpp/title_now.c" in (ROOT / "android/tools/build_native.sh").read_text()
+        assert "title_now_init(game_symbol, bunker_log, title_marker)" in (CPP / "display_patch.c").read_text()
+        assert "cpp/title_now.c" in (ROOT / "ios/tools/build_framework.sh").read_text()
+        assert '@"saves/title.now"' in (ROOT / "ios/launcher/LunarDisplay.m").read_text()

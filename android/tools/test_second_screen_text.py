@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """The second screen's words: every key its Java, Python and templates use is in the English catalogue."""
+
 import json
-from pathlib import Path
 import re
-import unittest
+from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker"
@@ -22,15 +24,20 @@ def used():
     return keys
 
 
-class SecondScreenText(unittest.TestCase):
-    def test_the_launcher_option_has_its_words(self):
-        for key in ("launcher.menu.second", "launcher.second.title", "launcher.second.auto", "launcher.second.on",
-                    "launcher.second.off", "launcher.second.about"):
-            self.assertIn(key, used(), key)
+class TestSecondScreenText:
+    @pytest.mark.parametrize(
+        "key",
+        (
+            "launcher.menu.second",
+            "launcher.second.title",
+            "launcher.second.auto",
+            "launcher.second.on",
+            "launcher.second.off",
+            "launcher.second.about",
+        ),
+    )
+    def test_the_launcher_option_has_its_words(self, key):
+        assert key in used(), key
 
     def test_every_key_used_is_in_the_catalogue(self):
-        self.assertEqual(sorted(key for key in used() if key not in CATALOGUE), [])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert sorted(key for key in used() if key not in CATALOGUE) == []

@@ -4,9 +4,13 @@ on:
   pull_request:
     paths:
       - "android/app/src/main/python/**"
-      - "android/tools/test_http_contract.py"
-      - "android/tools/test_bunker_http.py"
-      - "android/tools/http_testlib.py"
+      - "android/tools/test_*.py"
+      - "android/tools/conftest.py"
+      - "android/tools/*_testlib.py"
+      - "ios/tools/test_*.py"
+      - "ios/tools/conftest.py"
+      - "scripts/test_*.py"
+      - "web/test_*.py"
       - "scripts/check_python_static.py"
       - "scripts/check_python_static.sh"
       - "scripts/unit_tests.py"
@@ -20,9 +24,13 @@ on:
     branches: [main]
     paths:
       - "android/app/src/main/python/**"
-      - "android/tools/test_http_contract.py"
-      - "android/tools/test_bunker_http.py"
-      - "android/tools/http_testlib.py"
+      - "android/tools/test_*.py"
+      - "android/tools/conftest.py"
+      - "android/tools/*_testlib.py"
+      - "ios/tools/test_*.py"
+      - "ios/tools/conftest.py"
+      - "scripts/test_*.py"
+      - "web/test_*.py"
       - "scripts/check_python_static.py"
       - "scripts/check_python_static.sh"
       - "scripts/unit_tests.py"

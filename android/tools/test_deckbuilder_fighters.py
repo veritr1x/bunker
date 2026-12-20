@@ -2,85 +2,80 @@
 """Deck Builder: cached fighters (deckbuilder/fighters.py). Each costume's fighter is built once from its loadout;
 a deck's fighters are assembled from the cache, its party-wide statuses shared as the client shares them
 (power.actors_for). They must equal building the whole deck, exactly, and fight the same."""
+
 import itertools
 import random
-import sqlite3
-import tempfile
-import unittest
-from pathlib import Path
+from types import SimpleNamespace
 
-from deckbuilder_testlib import BUILD, cli_invoke, needs_stage, tables
-from deckbuilder import equip, experts, fighters, model, sim, stage
+import pytest
+from deckbuilder import equip, experts, fighters, model, power
+from deckbuilder_testlib import needs_stage, staged_save, tables, use_sim
 
 LINEUPS = [(35036, 33029, 34048), (31032, 32035, 34040), (32028, 31029, 34047), (35035, 34012, 34010)]
 
 
-@needs_stage
-class FighterCacheTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.dir = tempfile.TemporaryDirectory(dir=BUILD)
-        path = Path(cls.dir.name) / "stage.db"
-        cls.ex = experts.Experts.load(tables())
-        stage.Stager(cli_invoke(path), tables()).build(**equip.stage_plan(LINEUPS, tables(), cls.ex, extra_sets=[17]))
-        cls.stage = model.Save(sqlite3.connect(f"file:{path}?mode=ro", uri=True), 1)
-        sim.use(tables())
-        cls.specs = {}
-        for l in LINEUPS:
-            eq = equip.equip(l, equip.Mode("best"), cls.stage, cls.stage, tables(), cls.ex)
-            cls.specs.update({c: s for c, s in zip(l, eq.specs)})
+@pytest.fixture(scope="class")
+def fighter_cache():
+    t = tables()
+    ex = experts.Experts.load(t)
+    plan = equip.stage_plan(LINEUPS, t, ex, extra_sets=[17])
+    with staged_save(plan, t) as (_, _, save), use_sim(t):
+        specs = {}
+        for lineup in LINEUPS:
+            eq = equip.equip(lineup, equip.Mode("best"), save, save, t, ex)
+            specs.update({c: s for c, s in zip(lineup, eq.specs, strict=False)})
         # one support with Purity (a party-wide Attack status): the case where teammates change each other's stats
-        pk = equip._Picker(cls.stage, cls.stage, tables(), equip.Mode("best"))
-        cls.specs[33029] = cls.specs[33029]._replace(memoirs=equip._memoirs(pk, 17, "support", tables()))
-        cls.cache = fighters.FighterCache(tables(), cls.stage)
-        for c, s in cls.specs.items():
-            cls.cache.add(c, s)
+        pk = equip._Picker(save, save, t, equip.Mode("best"))
+        specs[33029] = specs[33029]._replace(memoirs=equip._memoirs(pk, 17, "support", t))
+        cache = fighters.FighterCache(t, save)
+        for c, s in specs.items():
+            cache.add(c, s)
+        yield SimpleNamespace(stage=save, experts=ex, specs=specs, cache=cache)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.stage.db.close()
-        cls.dir.cleanup()
 
-    def built(self, lineup):
+@needs_stage
+class TestFighterCache:
+    def built(self, fighter_cache, lineup):
+        # sim submodules require sim.use(tables()) binding before import.
         from deckbuilder.sim import battle
-        deck = model.compose(self.stage, self.stage, [self.specs[c] for c in lineup], 2, 7, tables())
+
+        deck = model.compose(fighter_cache.stage, fighter_cache.stage, [fighter_cache.specs[c] for c in lineup], 2, 7, tables())
         return battle._side(deck, tables())
 
-    def test_cached_fighters_equal_a_built_deck(self):
-        costumes = sorted(self.specs)
+    def test_cached_fighters_equal_a_built_deck(self, fighter_cache):
+        costumes = sorted(fighter_cache.specs)
         for lineup in list(itertools.permutations(costumes, 3))[:60]:
-            self.assertEqual(self.cache.side(lineup), self.built(lineup), lineup)
+            assert fighter_cache.cache.side(lineup) == self.built(fighter_cache, lineup), lineup
 
-    def test_cached_force_equals_the_deck_power(self):
+    def test_cached_force_equals_the_deck_power(self, fighter_cache):
         """A deck's Force from the cache equals power.deck_power of the deck built whole (each actor keeps its own
         identity: skill power counts a skill's owner by it)."""
-        from deckbuilder import power
-        for lineup in list(itertools.permutations(sorted(self.specs), 3))[:40]:
-            deck = model.compose(self.stage, self.stage, [self.specs[c] for c in lineup], 2, 7, tables())
-            self.assertEqual(self.cache.force(lineup), power.deck_power(deck, tables()).total, lineup)
+        for lineup in list(itertools.permutations(sorted(fighter_cache.specs), 3))[:40]:
+            deck = model.compose(fighter_cache.stage, fighter_cache.stage, [fighter_cache.specs[c] for c in lineup], 2, 7, tables())
+            assert fighter_cache.cache.force(lineup) == power.deck_power(deck, tables()).total, lineup
 
-    def test_fighters_and_force_together(self):
+    def test_fighters_and_force_together(self, fighter_cache):
         """side_force computes the stats once for both: the same fighters and Force as side() and force()."""
-        for lineup in list(itertools.permutations(sorted(self.specs), 3))[:40]:
-            self.assertEqual(self.cache.side_force(lineup), (self.cache.side(lineup), self.cache.force(lineup)), lineup)
+        for lineup in list(itertools.permutations(sorted(fighter_cache.specs), 3))[:40]:
+            assert fighter_cache.cache.side_force(lineup) == (fighter_cache.cache.side(lineup), fighter_cache.cache.force(lineup)), lineup
 
-    def test_party_statuses_reach_the_teammates(self):
+    def test_party_statuses_reach_the_teammates(self, fighter_cache):
         """Some fighters' stats are changed by their teammates (party-wide statuses): the sharing is exercised."""
         stat = lambda t: (t["hp"], t["atk"], t["df"], t["agi"])
         changed = 0
-        for lineup in itertools.permutations(sorted(self.specs), 3):
-            side = self.cache.side(lineup)
-            changed += sum(stat(side[s]) != stat(self.cache._templates[c]) for s, c in zip("LMR", lineup))
-        self.assertGreater(changed, 0)
+        for lineup in itertools.permutations(sorted(fighter_cache.specs), 3):
+            side = fighter_cache.cache.side(lineup)
+            changed += sum(stat(side[s]) != stat(fighter_cache.cache._templates[c]) for s, c in zip("LMR", lineup, strict=False))
+        assert changed > 0
 
-    def test_cached_fighters_fight_the_same(self):
+    @pytest.mark.parametrize("manual", (True, False))
+    def test_cached_fighters_fight_the_same(self, fighter_cache, manual):
+        # sim submodules require sim.use(tables()) binding before import.
         from deckbuilder.sim import battle
+
         a, b = (35036, 33029, 34048), (31032, 32035, 34040)
-        for manual in (True, False):
-            x = battle.Battle(self.cache.side(a), self.cache.side(b), random.Random(0), manual); x.logging = False
-            y = battle.Battle(self.built(a), self.built(b), random.Random(0), manual); y.logging = False
-            self.assertEqual(x.run(), y.run())
-
-
-if __name__ == "__main__":
-    unittest.main()
+        x = battle.Battle(fighter_cache.cache.side(a), fighter_cache.cache.side(b), random.Random(0), manual)
+        x.logging = False
+        y = battle.Battle(self.built(fighter_cache, a), self.built(fighter_cache, b), random.Random(0), manual)
+        y.logging = False
+        assert x.run() == y.run()

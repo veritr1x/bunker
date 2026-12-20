@@ -96,7 +96,7 @@ corresponding command below.
 
 ```sh
 uv run --locked python scripts/check_python_static.py
-uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
+uv run --locked python -m pytest scripts
 ```
 
 `scripts/unit_tests.sh` and `scripts/check_python_static.sh` are Unix wrappers
@@ -313,8 +313,19 @@ separate from these checks. See [validation](VALIDATION.md).
 The small asset-preparation safety checks need no game files:
 
 ```sh
-uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
+uv run --locked python -m pytest scripts
 ```
+
+To measure coverage and find changed lines without tests, run from the project
+root (the uv test group includes pytest-cov and diff-cover):
+
+```sh
+uv run --locked python -m pytest scripts --cov=scripts --cov-report=xml:coverage.xml
+uv run --locked diff-cover coverage.xml --compare-branch=upstream/main
+```
+
+Adjust `--cov` (and the test paths) to the package or directory under test, such
+as `android/tools`, `ios/tools` or `web`.
 
 ## Releases
 

@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "android/tools"))
+sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
 from deckbuilder_testlib import BUILD, cli_invoke, tables  # noqa: E402
 from deckbuilder import equip, experts as experts_mod, model, stage as stage_mod  # noqa: E402
 

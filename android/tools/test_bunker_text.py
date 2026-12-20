@@ -1,109 +1,158 @@
 """Bunker's own text (bunker_text.py): the English catalogue (translations/bunker/en.json) and the chosen
 language pack's "bunker" texts, with English wherever a translation is missing or broken."""
+
 import json
-from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import time
-import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from types import SimpleNamespace
+from typing import ClassVar
+
+import android_archive
+import bunker_language
+import bunker_numbers
+import bunker_text
+import jinja2
+import pytest
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from pod_template_cache import LazyTemplates, PodTemplateCache, calendar_templates, page_templates
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
-import bunker_text  # noqa: E402
+SHARED_CASES = json.loads((Path(__file__).parent / "bunker_text_cases.json").read_text(encoding="utf-8"))
 
 
-class Catalogue(unittest.TestCase):
-    def setUp(self):
-        self.addCleanup(bunker_text.use, None)
+class TestCatalogue:
+    @pytest.fixture(autouse=True)
+    def _default_language(self):
         bunker_text.use(None)
+        try:
+            yield
+        finally:
+            bunker_text.use(None)
 
     def test_english_by_default(self):
         english = json.loads((ROOT / "translations/bunker/en.json").read_text(encoding="utf-8"))
-        self.assertEqual(bunker_text.english(), english)
-        self.assertEqual(bunker_text.t("common.close"), english["common.close"])
+        assert bunker_text.english() == english
+        assert bunker_text.t("common.close") == english["common.close"]
 
     def test_repository_catalogue_wins_over_a_prepared_copy(self):
         # prepare.py copies the catalogue beside bunker_text.py; in the repository that copy goes stale as keys
         # are added, so the source catalogue comes first (a device has only the copy).
-        self.assertEqual(bunker_text._CATALOGUES[0], ROOT / "translations/bunker/en.json")
-        self.assertEqual(bunker_text._CATALOGUES[-1].name, "bunker_en.json")
+        assert bunker_text._CATALOGUES[0] == ROOT / "translations/bunker/en.json"
+        assert bunker_text._CATALOGUES[-1].name == "bunker_en.json"
 
     def test_translation_used(self):
         bunker_text.use({"common.close": "Fechar"})
-        self.assertEqual(bunker_text.t("common.close"), "Fechar")
+        assert bunker_text.t("common.close") == "Fechar"
 
     def test_missing_key_falls_back_to_english(self):
         bunker_text.use({"common.save": "Salvar"})
-        self.assertEqual(bunker_text.t("common.close"), "Close")
+        assert bunker_text.t("common.close") == "Close"
 
     def test_empty_or_non_text_translation_falls_back(self):
         bunker_text.use({"common.close": "", "common.save": 3})
-        self.assertEqual(bunker_text.t("common.close"), "Close")
-        self.assertEqual(bunker_text.t("common.save"), "Save")
+        assert bunker_text.t("common.close") == "Close"
+        assert bunker_text.t("common.save") == "Save"
 
     def test_unknown_key_returns_key(self):
-        self.assertEqual(bunker_text.t("no.such.key"), "no.such.key")
+        assert bunker_text.t("no.such.key") == "no.such.key"
 
     def test_a_key_from_game_data_can_say_what_to_show_when_missing(self):
         # t(f"common.element.{x}") for an element the catalogue lacks showed "common.element.xyz".
-        self.assertEqual(bunker_text.t("common.element.xyz", default="Xyz"), "Xyz")
-        self.assertEqual(bunker_text.t("common.close", default="Xyz"), "Close")
+        assert bunker_text.t("common.element.xyz", default="Xyz") == "Xyz"
+        assert bunker_text.t("common.close", default="Xyz") == "Close"
 
     def test_params_formatted(self):
         with bunker_text.extra({"test.items": "{n} items"}):
-            self.assertEqual(bunker_text.t("test.items", n=3), "3 items")
+            assert bunker_text.t("test.items", n=3) == "3 items"
             bunker_text.use({"test.items": "{n} itens"})
-            self.assertEqual(bunker_text.t("test.items", n=3), "3 itens")
+            assert bunker_text.t("test.items", n=3) == "3 itens"
 
-    def test_bad_translation_falls_back(self):
+    @pytest.mark.parametrize(
+        "broken",
+        [
+            pytest.param("{n", id="unclosed-brace"),
+            pytest.param("{other} itens", id="wrong-placeholder"),
+            pytest.param("{n} itens }", id="stray-brace"),
+        ],
+    )
+    def test_bad_translation_falls_back(self, broken):
         with bunker_text.extra({"test.items": "{n} items"}):
-            for broken in ("{n", "{other} itens", "{n} itens }"):
-                bunker_text.use({"test.items": broken})
-                self.assertEqual(bunker_text.t("test.items", n=3), "3 items", broken)
+            bunker_text.use({"test.items": broken})
+            assert bunker_text.t("test.items", n=3) == "3 items", broken
 
-    def test_format_specs_must_match_the_english(self):
+    @pytest.mark.parametrize(
+        "hostile",
+        [
+            pytest.param("{n:99999999} itens", id="huge-width"),
+            pytest.param("{n!r} itens", id="conversion"),
+            pytest.param("{n:>{n}} itens", id="nested-width"),
+        ],
+    )
+    def test_format_specs_must_match_the_english(self, hostile):
         # A loaded pack is untrusted: "{n:99999999}" would make a page build a huge string.
         with bunker_text.extra({"test.items": "{n} items"}):
-            for hostile in ("{n:99999999} itens", "{n!r} itens", "{n:>{n}} itens"):
-                bunker_text.use({"test.items": hostile})
-                self.assertEqual(bunker_text.t("test.items", n=3), "3 items", hostile)
+            bunker_text.use({"test.items": hostile})
+            assert bunker_text.t("test.items", n=3) == "3 items", hostile
 
     def test_count_forms(self):
         with bunker_text.extra({"test.costume.one": "{n} costume", "test.costume.other": "{n} costumes"}):
-            self.assertEqual(bunker_text.t_count("test.costume", 1), "1 costume")
-            self.assertEqual(bunker_text.t_count("test.costume", 3), "3 costumes")
-            self.assertEqual(bunker_text.t_count("test.costume", 0), "0 costumes")
+            assert bunker_text.t_count("test.costume", 1) == "1 costume"
+            assert bunker_text.t_count("test.costume", 3) == "3 costumes"
+            assert bunker_text.t_count("test.costume", 0) == "0 costumes"
 
     def test_around_splits_at_the_slot(self):
         # A sentence around a control or a link: the text before and after its {slot}, markup put between.
         with bunker_text.extra({"test.allow": "Allow up to {select} pieces to be added."}):
-            self.assertEqual(bunker_text.t_around("test.allow", "select"), ("Allow up to ", " pieces to be added."))
+            assert bunker_text.t_around("test.allow", "select") == ("Allow up to ", " pieces to be added.")
 
     def test_around_a_translation_moves_the_slot(self):
         with bunker_text.extra({"test.allow": "Allow up to {select} pieces to be added."}):
             bunker_text.use({"test.allow": "{select} Teile dürfen dazukommen."})
-            self.assertEqual(bunker_text.t_around("test.allow", "select"), ("", " Teile dürfen dazukommen."))
+            assert bunker_text.t_around("test.allow", "select") == ("", " Teile dürfen dazukommen.")
 
-    def test_around_a_translation_without_the_slot_falls_back(self):
+    @pytest.mark.parametrize(
+        "broken",
+        [
+            pytest.param("Teile dürfen dazukommen.", id="missing-slot"),
+            pytest.param("{select} und {select}", id="duplicate-slot"),
+            pytest.param("{select", id="unclosed-brace"),
+        ],
+    )
+    def test_around_a_translation_without_the_slot_falls_back(self, broken):
         with bunker_text.extra({"test.allow": "Allow up to {select} pieces to be added."}):
-            for broken in ("Teile dürfen dazukommen.", "{select} und {select}", "{select"):
-                bunker_text.use({"test.allow": broken})
-                self.assertEqual(bunker_text.t_around("test.allow", "select"), ("Allow up to ", " pieces to be added."), broken)
+            bunker_text.use({"test.allow": broken})
+            assert bunker_text.t_around("test.allow", "select") == ("Allow up to ", " pieces to be added."), broken
 
     def test_around_formats_its_params(self):
         with bunker_text.extra({"test.of": "{n} of {link} by {who}."}):
-            self.assertEqual(bunker_text.t_around("test.of", "link", n=2, who="Nav"), ("2 of ", " by Nav."))
+            assert bunker_text.t_around("test.of", "link", n=2, who="Nav") == ("2 of ", " by Nav.")
 
 
-class PluralForms(unittest.TestCase):
+class TestPluralForms:
     """Each language's own forms (CLDR categories, whole numbers): English one/other; a translation may add
     zero, two, few or many."""
-    FORMS = {"test.file.one": "{n} file", "test.file.other": "{n} files"}
 
-    def setUp(self):
-        self.addCleanup(bunker_text.use, None)
-        self.enterContext(bunker_text.extra(self.FORMS))
+    FORMS: ClassVar[dict[str, str]] = {"test.file.one": "{n} file", "test.file.other": "{n} files"}
+
+    @pytest.fixture(autouse=True)
+    def _plural_forms(self):
+        bunker_text.use(None)
+        self._stack = ExitStack()
+        try:
+            self._stack.enter_context(bunker_text.extra(self.FORMS))
+            yield
+        finally:
+            try:
+                self._stack.close()
+            finally:
+                bunker_text.use(None)
 
     def test_categories(self):
         cases = {
@@ -118,133 +167,149 @@ class PluralForms(unittest.TestCase):
             "ar": {0: "zero", 1: "one", 2: "two", 3: "few", 10: "few", 11: "many", 99: "many", 100: "other", 102: "other"},
             "lt": {1: "one", 21: "one", 2: "few", 11: "other", 10: "other"},
             "ro": {1: "one", 0: "few", 19: "few", 20: "other"},
-            "ja": {0: "other", 1: "other"}, "zh-Hans": {1: "other"}, "vi": {1: "other"},
-            "tr": {1: "one", 2: "other"}, "he": {1: "one", 2: "two", 3: "other"},
+            "ja": {0: "other", 1: "other"},
+            "zh-Hans": {1: "other"},
+            "vi": {1: "other"},
+            "tr": {1: "one", 2: "other"},
+            "he": {1: "one", 2: "two", 3: "other"},
         }
         for language, numbers in cases.items():
             for n, category in numbers.items():
-                self.assertEqual(bunker_text.plural_category(language, n), category, (language, n))
+                assert bunker_text.plural_category(language, n) == category, (language, n)
 
     def test_translation_with_more_forms(self):
-        bunker_text.use({"test.file.one": "{n} plik", "test.file.few": "{n} pliki", "test.file.many": "{n} plików",
-                         "test.file.other": "{n} pliku"}, language="pl")
-        self.assertEqual([bunker_text.t_count("test.file", n) for n in (1, 3, 5, 22)],
-                         ["1 plik", "3 pliki", "5 plików", "22 pliki"])
+        bunker_text.use(
+            {"test.file.one": "{n} plik", "test.file.few": "{n} pliki", "test.file.many": "{n} plików", "test.file.other": "{n} pliku"},
+            language="pl",
+        )
+        assert [bunker_text.t_count("test.file", n) for n in (1, 3, 5, 22)] == ["1 plik", "3 pliki", "5 plików", "22 pliki"]
 
     def test_the_count_is_written_the_languages_way(self):
-        self.assertEqual(bunker_text.t_count("test.file", 1200), "1,200 files")
+        assert bunker_text.t_count("test.file", 1200) == "1,200 files"
         bunker_text.use({"test.file.one": "{n} Datei", "test.file.other": "{n} Dateien"}, language="de")
-        self.assertEqual(bunker_text.t_count("test.file", 1200), "1.200 Dateien")
+        assert bunker_text.t_count("test.file", 1200) == "1.200 Dateien"
 
     def test_a_missing_form_falls_back_to_english_for_the_whole_text(self):
         bunker_text.use({"test.file.one": "{n} plik", "test.file.other": "{n} pliku"}, language="pl")
         # "few" and "many" missing: English for every count, never half a translation
-        self.assertEqual(bunker_text.t_count("test.file", 5), "5 files")
-        self.assertEqual(bunker_text.t_count("test.file", 1), "1 file")
+        assert bunker_text.t_count("test.file", 5) == "5 files"
+        assert bunker_text.t_count("test.file", 1) == "1 file"
 
     def test_forms_for_scripts(self):
-        bunker_text.use({"test.file.one": "{n} plik", "test.file.few": "{n} pliki", "test.file.many": "{n} plików",
-                         "test.file.other": "{n} pliku"}, language="pl")
-        self.assertEqual(bunker_text.language(), "pl")
-        self.assertEqual(bunker_text.plural_forms("test.file"),
-                         {"one": "{n} plik", "few": "{n} pliki", "many": "{n} plików", "other": "{n} pliku"})
+        bunker_text.use(
+            {"test.file.one": "{n} plik", "test.file.few": "{n} pliki", "test.file.many": "{n} plików", "test.file.other": "{n} pliku"},
+            language="pl",
+        )
+        assert bunker_text.language() == "pl"
+        assert bunker_text.plural_forms("test.file") == {"one": "{n} plik", "few": "{n} pliki", "many": "{n} plików", "other": "{n} pliku"}
         bunker_text.use(None)
-        self.assertEqual(bunker_text.language(), "en")
-        self.assertEqual(bunker_text.plural_forms("test.file"), {"one": "{n} file", "other": "{n} files"})
+        assert bunker_text.language() == "en"
+        assert bunker_text.plural_forms("test.file") == {"one": "{n} file", "other": "{n} files"}
 
     def test_reload_takes_the_packs_language(self):
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder = Path(self._stack.enter_context(tempfile.TemporaryDirectory()))
         active = folder / "active.json"
         active.write_text(json.dumps({"format": 1, "language": "ru", "bunker": {"common.close": "Закрыть"}}))
         bunker_text.reload(active)
-        self.assertEqual(bunker_text.language(), "ru")
+        assert bunker_text.language() == "ru"
 
 
-class Reload(unittest.TestCase):
-    def setUp(self):
-        self.addCleanup(bunker_text.use, None)
-        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.active = self.dir / "active.json"
+class TestReload:
+    @pytest.fixture(autouse=True)
+    def _reload_files(self):
+        bunker_text.use(None)
+        self._stack = ExitStack()
+        try:
+            self.dir = Path(self._stack.enter_context(tempfile.TemporaryDirectory()))
+            self.active = self.dir / "active.json"
+            yield
+        finally:
+            try:
+                self._stack.close()
+            finally:
+                bunker_text.use(None)
 
     def test_reads_the_active_packs_bunker_texts(self):
         self.active.write_text(json.dumps({"format": 1, "language": "pt", "bunker": {"common.close": "Fechar"}}))
         bunker_text.reload(self.active)
-        self.assertEqual(bunker_text.t("common.close"), "Fechar")
+        assert bunker_text.t("common.close") == "Fechar"
 
     def test_no_pack_or_unreadable_pack_is_english(self):
         bunker_text.use({"common.close": "Fechar"})
         bunker_text.reload(self.active)  # missing
-        self.assertEqual(bunker_text.t("common.close"), "Close")
+        assert bunker_text.t("common.close") == "Close"
         self.active.write_text("{not json")
         bunker_text.reload(self.active)
-        self.assertEqual(bunker_text.t("common.close"), "Close")
+        assert bunker_text.t("common.close") == "Close"
         self.active.write_text(json.dumps({"format": 1, "language": "pt", "bunker": ["x"]}))
         bunker_text.reload(self.active)
-        self.assertEqual(bunker_text.t("common.close"), "Close")
+        assert bunker_text.t("common.close") == "Close"
 
 
-class Templates(unittest.TestCase):
-    def setUp(self):
-        self.addCleanup(bunker_text.use, None)
-        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (self.dir / "page.html").write_text('{{ t("common.close") }}|{{ t_count("test.n", 2) }}'
-                                            '{% if t_around is defined %}|{{ t_around("common.close", "x")[0] }}{% endif %}')
+class TestTemplates:
+    @pytest.fixture(autouse=True)
+    def _template_files(self):
+        bunker_text.use(None)
+        self._stack = ExitStack()
+        try:
+            self.dir = Path(self._stack.enter_context(tempfile.TemporaryDirectory()))
+            (self.dir / "page.html").write_text(
+                '{{ t("common.close") }}|{{ t_count("test.n", 2) }}'
+                '{% if t_around is defined %}|{{ t_around("common.close", "x")[0] }}{% endif %}'
+            )
+            yield
+        finally:
+            try:
+                self._stack.close()
+            finally:
+                bunker_text.use(None)
 
     def render(self, templates):
         return templates.get_template("page.html").render()
 
     def test_templates_get_t(self):
-        from fastapi.templating import Jinja2Templates
         bunker_text.install_everywhere()
         bunker_text.install_everywhere()  # twice is harmless
         with bunker_text.extra({"test.n.one": "{n} thing", "test.n.other": "{n} things"}):
-            self.assertEqual(self.render(Jinja2Templates(directory=str(self.dir))), "Close|2 things|Close")
+            assert self.render(Jinja2Templates(directory=str(self.dir))) == "Close|2 things|Close"
 
     def test_install_one(self):
-        import jinja2
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(self.dir)), autoescape=True)
         bunker_text.install(env)
         bunker_text.use({"common.close": "Fechar"})
-        self.assertEqual(env.get_template("page.html").render().split("|")[0], "Fechar")
+        assert env.get_template("page.html").render().split("|")[0] == "Fechar"
 
     def test_translation_is_escaped(self):
-        from fastapi.templating import Jinja2Templates
         bunker_text.install_everywhere()
         bunker_text.use({"common.close": "<b>&"})
-        self.assertTrue(self.render(Jinja2Templates(directory=str(self.dir))).startswith("&lt;b&gt;&amp;|"))
+        assert self.render(Jinja2Templates(directory=str(self.dir))).startswith("&lt;b&gt;&amp;|")
 
     def test_lazy_templates_install_text_on_first_use(self):
-        from pod_template_cache import LazyTemplates
         templates = LazyTemplates(directory=self.dir)
-        self.assertIsNone(templates._templates)
+        assert templates._templates is None
         with bunker_text.extra({"test.n.one": "{n} thing", "test.n.other": "{n} things"}):
-            self.assertEqual(self.render(templates), "Close|2 things|Close")
-        self.assertIsNotNone(templates._templates)
-        self.assertIs(templates.env.globals["t"], bunker_text.t)
-        self.assertIs(templates.env.globals["t_count"], bunker_text.t_count)
+            assert self.render(templates) == "Close|2 things|Close"
+        assert templates._templates is not None
+        assert templates.env.globals["t"] is bunker_text.t
+        assert templates.env.globals["t_count"] is bunker_text.t_count
 
     def test_lazy_calendar_templates_use_the_bytecode_cache(self):
-        from pod_template_cache import LazyTemplates, PodTemplateCache
         templates = LazyTemplates(directory=self.dir, bytecode_cache_name="calendar-templates")
-        self.assertIsNone(templates._templates)
-        self.assertIsInstance(templates.env.bytecode_cache, PodTemplateCache)
-        self.assertEqual(Path(templates.env.bytecode_cache.directory).name, "calendar-templates")
-        self.assertIs(templates.env.globals["t"], bunker_text.t)
+        assert templates._templates is None
+        assert isinstance(templates.env.bytecode_cache, PodTemplateCache)
+        assert Path(templates.env.bytecode_cache.directory).name == "calendar-templates"
+        assert templates.env.globals["t"] is bunker_text.t
 
     def test_module_lazy_providers_build_on_first_use(self):
-        import jinja2
-        from pod_template_cache import PodTemplateCache, calendar_templates, page_templates
-        self.assertIsInstance(page_templates.get_template("base.html"), jinja2.Template)
-        self.assertIn("t", page_templates.env.globals)
-        self.assertIsInstance(calendar_templates.env.bytecode_cache, PodTemplateCache)
-        self.assertEqual(Path(calendar_templates.env.bytecode_cache.directory).name, "calendar-templates")
-        self.assertIn("t", calendar_templates.env.globals)
+        assert isinstance(page_templates.get_template("base.html"), jinja2.Template)
+        assert "t" in page_templates.env.globals
+        assert isinstance(calendar_templates.env.bytecode_cache, PodTemplateCache)
+        assert Path(calendar_templates.env.bytecode_cache.directory).name == "calendar-templates"
+        assert "t" in calendar_templates.env.globals
 
     def _run_script(self, script):
-        import subprocess
-        done = subprocess.run([sys.executable, "-c", script, str(ROOT / "android/app/src/main/python")],
-                              capture_output=True, text=True)
-        self.assertEqual(done.returncode, 0, done.stderr or done.stdout)
+        done = subprocess.run([sys.executable, "-c", script, str(ROOT / "android/app/src/main/python")], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr or done.stdout
 
     def test_importing_route_modules_constructs_no_templates(self):
         script = (
@@ -269,16 +334,15 @@ class Templates(unittest.TestCase):
         )
         self._run_script(script)
 
-    def test_apps_install_it(self):
+    def test_apps_install_it(self, monkeypatch):
         # Route modules use pod_template_cache's lazy provider, which installs Bunker's own text on first
         # use; apps constructing templates directly (Archive, External Mods) install it explicitly;
         # install_everywhere() stays only for generated/lunar-base web routes. Exercise the injected
         # Archive language pack: its templates use the pack's text and follow reloads on every request.
-        from unittest import mock
-        from fastapi.testclient import TestClient
-        import android_archive
+        android_archive._tools_on_path()
+        # Import after _tools_on_path(): archive.app imports Lunar Base's tools package.
         from archive import app as archive_app
-        self.addCleanup(bunker_text.use, None)
+
         bunker_text.use(None)
         assets, archive_root = self.dir / "server", self.dir / "archive"
         (assets / "assets/revisions/0/assetbundle/text/en").mkdir(parents=True)
@@ -287,31 +351,34 @@ class Templates(unittest.TestCase):
         master.write_bytes(b"master")
         active = assets / "translation/active.json"
         active.parent.mkdir(parents=True)
-        active.write_text(json.dumps({"format": 1, "language": "de",
-                                      "bunker": {"archive.menu.archive": "Archiv",
-                                                 "archive.menu.story": "Geschichte"}}))
-        with mock.patch.object(archive_app.Builder, "start", lambda builder: None):
-            app = android_archive.create_app(
-                assets, archive_root, "token", "http://testserver",
-                converters={"decode": None, "sound": None, "model": None, "motion": None, "scenario": None},
-                original_master_provider=lambda assets_root, root: (master, False),
-                language=active,
-            )
-            client = TestClient(app, base_url="http://testserver", follow_redirects=False)
-            client.cookies.set("lunar_archive", "token")
-            page = client.get("/setup")
-            self.assertEqual(page.status_code, 200)
-            self.assertIn('<html lang="de"', page.text)
-            self.assertIn("Archiv", page.text)
-            self.assertIn("Geschichte", page.text)
-            active.write_text(json.dumps({"format": 1, "language": "fr",
-                                          "bunker": {"archive.menu.archive": "Archives",
-                                                     "archive.menu.story": "Histoire"}}))
-            page = client.get("/setup")
-            self.assertEqual(page.status_code, 200)
-            self.assertIn('<html lang="fr"', page.text)
-            self.assertIn("Archives", page.text)
-            self.assertIn("Histoire", page.text)
+        active.write_text(
+            json.dumps({"format": 1, "language": "de", "bunker": {"archive.menu.archive": "Archiv", "archive.menu.story": "Geschichte"}})
+        )
+        monkeypatch.setattr(archive_app.Builder, "start", lambda builder: None)
+        app = android_archive.create_app(
+            assets,
+            archive_root,
+            "token",
+            "http://testserver",
+            converters={"decode": None, "sound": None, "model": None, "motion": None, "scenario": None},
+            original_master_provider=lambda assets_root, root: (master, False),
+            language=active,
+        )
+        client = TestClient(app, base_url="http://testserver", follow_redirects=False)
+        client.cookies.set("lunar_archive", "token")
+        page = client.get("/setup")
+        assert page.status_code == 200
+        assert '<html lang="de"' in page.text
+        assert "Archiv" in page.text
+        assert "Geschichte" in page.text
+        active.write_text(
+            json.dumps({"format": 1, "language": "fr", "bunker": {"archive.menu.archive": "Archives", "archive.menu.story": "Histoire"}})
+        )
+        page = client.get("/setup")
+        assert page.status_code == 200
+        assert '<html lang="fr"' in page.text
+        assert "Archives" in page.text
+        assert "Histoire" in page.text
 
     def test_external_mods_manager_works_on_core_app_without_install_everywhere(self):
         script = (
@@ -342,7 +409,6 @@ class Templates(unittest.TestCase):
         self._run_script(script)
 
     def test_lazy_templates_first_use_is_thread_safe(self):
-        from pod_template_cache import LazyTemplates
         builds = []
 
         class CountingTemplates(LazyTemplates):
@@ -370,141 +436,160 @@ class Templates(unittest.TestCase):
             thread.start()
         for thread in threads:
             thread.join(5)
-            self.assertFalse(thread.is_alive())
-        self.assertEqual(errors, [])
-        self.assertEqual(len(builds), 1)
-        self.assertEqual(len({id(item) for item in seen}), 1)
-        self.assertIsNotNone(seen[0])
-        self.assertIs(seen[0].env.globals["t"], bunker_text.t)
+            assert not (thread.is_alive())
+        assert errors == []
+        assert len(builds) == 1
+        assert len({id(item) for item in seen}) == 1
+        assert seen[0] is not None
+        assert seen[0].env.globals["t"] is bunker_text.t
 
     def test_archive_reads_the_pack_pod_programs_applies(self):
         # The Archive's asset_root is the server folder that holds assets/ (revision_root) and translation/.
-        import android_archive
-        import bunker_language
-        from types import SimpleNamespace
         server = self.dir / "server"
         config = SimpleNamespace(ASSETS_DIR=server / "assets", DATA_DIR=self.dir / "tools")
-        self.assertEqual(android_archive.active_pack(server), bunker_language.for_config(config).active_path)
+        assert android_archive.active_pack(server) == bunker_language.for_config(config).active_path
 
     def test_the_launchers_index_check_speaks_the_packs_language(self):
         # The launcher asks for the index's state from its own process, where no page has read the pack yet:
         # the step it shows must be in the pack's language, not English capitalised the pack's way.
-        import android_archive
         server = self.dir / "server"
         (server / "translation").mkdir(parents=True)
         (server / "translation/active.json").write_text(json.dumps({"language": "de", "bunker": {"common.close": "Schließen"}}))
-        self.addCleanup(bunker_text.use, None)
         bunker_text.use(None)
         android_archive.index_status(str(server), str(self.dir / "archive"))
-        self.assertEqual(bunker_text.language(), "de")
+        assert bunker_text.language() == "de"
         bunker_text.use(None)
         android_archive.build_index(str(server), str(self.dir / "archive"), scenario=None)
-        self.assertEqual(bunker_text.language(), "de")
+        assert bunker_text.language() == "de"
 
 
-class Numbers(unittest.TestCase):
+class TestNumbers:
     """Whole numbers written the way the text's language writes them (CLDR, Latin digits): 1,200 · 1.200 · 1 200."""
-    NBSP, NNBSP = " ", " "
 
-    def setUp(self):
-        self.addCleanup(bunker_text.use, None)
+    @pytest.fixture(autouse=True)
+    def _default_language(self):
+        bunker_text.use(None)
+        try:
+            yield
+        finally:
+            bunker_text.use(None)
 
     def test_english_without_a_translation(self):
-        self.assertEqual(bunker_text.number(1200), "1,200")
-        self.assertEqual(bunker_text.number(999), "999")
-        self.assertEqual(bunker_text.number(1234567), "1,234,567")
-        self.assertEqual(bunker_text.number(-1200), "-1,200")
+        assert bunker_text.number(1200) == "1,200"
+        assert bunker_text.number(999) == "999"
+        assert bunker_text.number(1234567) == "1,234,567"
+        assert bunker_text.number(-1200) == "-1,200"
 
-    def test_each_language_its_own_separator(self):
-        cases = {
-            "de": "1.200", "pt-BR": "1.200", "tr": "1.200", "fr": "1" + self.NNBSP + "200",
-            "ru": "1" + self.NBSP + "200", "ja": "1,200", "de-CH": "1'200", "es-MX": "1,200",
-        }
-        for language, expected in cases.items():
-            bunker_text.use({"x": "y"}, language)
-            self.assertEqual(bunker_text.number(1200), expected, language)
+    @pytest.mark.parametrize(
+        ("language", "expected"),
+        [
+            pytest.param("de", "1.200", id="de"),
+            pytest.param("pt-BR", "1.200", id="pt-BR"),
+            pytest.param("tr", "1.200", id="tr"),
+            pytest.param("fr", "1\u202f200", id="fr"),
+            pytest.param("ru", "1\u00a0200", id="ru"),
+            pytest.param("ja", "1,200", id="ja"),
+            pytest.param("de-CH", "1'200", id="de-CH"),
+            pytest.param("es-MX", "1,200", id="es-MX"),
+        ],
+    )
+    def test_each_language_its_own_separator(self, language, expected):
+        bunker_text.use({"x": "y"}, language)
+        assert bunker_text.number(1200) == expected, language
 
-    def test_some_languages_group_only_five_digits_and_up(self):
-        for language, sep in {"es": ".", "it": ".", "pl": self.NBSP, "pt-PT": self.NBSP}.items():
-            bunker_text.use({"x": "y"}, language)
-            self.assertEqual(bunker_text.number(1200), "1200", language)
-            self.assertEqual(bunker_text.number(12000), f"12{sep}000", language)
+    @pytest.mark.parametrize(
+        ("language", "sep"),
+        [
+            pytest.param("es", ".", id="es"),
+            pytest.param("it", ".", id="it"),
+            pytest.param("pl", "\u00a0", id="pl"),
+            pytest.param("pt-PT", "\u00a0", id="pt-PT"),
+        ],
+    )
+    def test_some_languages_group_only_five_digits_and_up(self, language, sep):
+        bunker_text.use({"x": "y"}, language)
+        assert bunker_text.number(1200) == "1200", language
+        assert bunker_text.number(12000) == f"12{sep}000", language
 
     def test_fractions_up_to_three_digits(self):
-        self.assertEqual(bunker_text.number(97.5), "97.5")
-        self.assertEqual(bunker_text.number(1234.5678), "1,234.568")
-        self.assertEqual(bunker_text.number(2.0), "2")
-        for language, expected in {"de": "1.234,568", "fr": "1\u202f234,568", "de-CH": "1'234.568",
-                                   "fr-CH": "1'234,568", "es": "1234,568"}.items():
+        assert bunker_text.number(97.5) == "97.5"
+        assert bunker_text.number(1234.5678) == "1,234.568"
+        assert bunker_text.number(2.0) == "2"
+        for language, expected in {
+            "de": "1.234,568",
+            "fr": "1\u202f234,568",
+            "de-CH": "1'234.568",
+            "fr-CH": "1'234,568",
+            "es": "1234,568",
+        }.items():
             bunker_text.use({"x": "y"}, language)
-            self.assertEqual(bunker_text.number(1234.5678), expected, language)
+            assert bunker_text.number(1234.5678) == expected, language
 
     def test_anything_else_is_shown_as_it_is(self):
-        import jinja2
-        self.assertEqual(bunker_text.number("—"), "—")
-        self.assertEqual(bunker_text.number(None), "None")
-        self.assertEqual(bunker_text.number(jinja2.Undefined()), "")
-        self.assertEqual(bunker_text.number(float("nan")), "nan")
+        assert bunker_text.number("—") == "—"
+        assert bunker_text.number(None) == "None"
+        assert bunker_text.number(jinja2.Undefined()) == ""
+        assert bunker_text.number(float("nan")) == "nan"
 
     def test_indian_grouping(self):
         bunker_text.use({"x": "y"}, "hi")
-        self.assertEqual(bunker_text.number(1234567), "12,34,567")
-        self.assertEqual(bunker_text.number(1200), "1,200")
+        assert bunker_text.number(1234567) == "12,34,567"
+        assert bunker_text.number(1200) == "1,200"
 
     def test_an_unknown_language_writes_plain_groups_of_three(self):
         bunker_text.use({"x": "y"}, "tlh")
-        self.assertEqual(bunker_text.number(1200), "1,200")
+        assert bunker_text.number(1200) == "1,200"
 
     def test_templates_have_number(self):
-        import jinja2
         env = jinja2.Environment()
         bunker_text.install(env)
         bunker_text.use({"x": "y"}, "de")
-        self.assertEqual(env.from_string("{{ number(n) }}").render(n=1234567), "1.234.567")
+        assert env.from_string("{{ number(n) }}").render(n=1234567) == "1.234.567"
 
     def test_the_same_as_the_browser(self):
         # Page scripts use Intl.NumberFormat; Python's table must write what they write.
-        import shutil
-        import subprocess
-        import bunker_numbers
         node = shutil.which("node")
         if not node:
-            self.skipTest("no node")
+            pytest.skip("no node")
         cldr = subprocess.run([node, "-p", "process.versions.cldr || 0"], capture_output=True, text=True).stdout
         if float(cldr.split(".")[0] or 0) < 48:
-            self.skipTest(f"the table follows CLDR 48; this node has {cldr.strip()}")  # older CLDR differs a little
+            pytest.skip(f"the table follows CLDR 48; this node has {cldr.strip()}")  # older CLDR differs a little
         languages = sorted(set(bunker_numbers.GROUPS) | set(bunker_numbers.REGIONS))
         samples = [0, 7, 999, 1200, 12000, 123456, 1234567, 1234567890, 97.5, 0.125, 1234.5678, 2.0, 0.0005]
-        script = ("const [ls, ns] = JSON.parse(process.argv[1]); console.log(JSON.stringify(ls.map(l => "
-                  "ns.map(n => new Intl.NumberFormat(l, {numberingSystem: 'latn'}).format(n)))))")
-        browser = json.loads(subprocess.run([node, "-e", script, json.dumps([languages, samples])],
-                                            capture_output=True, text=True, check=True).stdout)
-        for language, written in zip(languages, browser):
+        script = (
+            "const [ls, ns] = JSON.parse(process.argv[1]); console.log(JSON.stringify(ls.map(l => "
+            "ns.map(n => new Intl.NumberFormat(l, {numberingSystem: 'latn'}).format(n)))))"
+        )
+        browser = json.loads(
+            subprocess.run([node, "-e", script, json.dumps([languages, samples])], capture_output=True, text=True, check=True).stdout
+        )
+        for language, written in zip(languages, browser, strict=False):
             bunker_text.use({"x": "y"}, language)
-            self.assertEqual([bunker_text.number(n) for n in samples], written, language)
+            assert [bunker_text.number(n) for n in samples] == written, language
 
 
-class SharedCases(unittest.TestCase):
+class TestSharedCases:
     """bunker_text_cases.json: what every implementation does (BunkerText.java runs the same file)."""
 
-    def test_python_agrees(self):
-        data = json.loads((Path(__file__).parent / "bunker_text_cases.json").read_text(encoding="utf-8"))
-        self.addCleanup(bunker_text.use, None)
-        with bunker_text.extra(data["english"]):
-            for case in data["cases"]:
-                with self.subTest(case["name"]):
-                    bunker_text.use(case["translation"] or None, case["language"])
-                    params = case["params"]
-                    if case["call"] == "t":
-                        got = bunker_text.t(case["key"], **params)
-                    elif case["call"] == "t_or":
-                        got = bunker_text.t(case["key"], case["fallback"], **params)
-                    elif case["call"] == "count":
-                        got = bunker_text.t_count(case["key"], case["n"], **params)
-                    else:
-                        got = list(bunker_text.t_around(case["key"], case["slot"], **params))
-                    self.assertEqual(got, case["expect"])
+    @pytest.fixture(autouse=True)
+    def _default_language(self):
+        bunker_text.use(None)
+        try:
+            yield
+        finally:
+            bunker_text.use(None)
 
-
-if __name__ == "__main__":
-    unittest.main()
+    @pytest.mark.parametrize("case", SHARED_CASES["cases"], ids=[case["name"] for case in SHARED_CASES["cases"]])
+    def test_python_agrees(self, case):
+        with bunker_text.extra(SHARED_CASES["english"]):
+            bunker_text.use(case["translation"] or None, case["language"])
+            params = case["params"]
+            if case["call"] == "t":
+                got = bunker_text.t(case["key"], **params)
+            elif case["call"] == "t_or":
+                got = bunker_text.t(case["key"], case["fallback"], **params)
+            elif case["call"] == "count":
+                got = bunker_text.t_count(case["key"], case["n"], **params)
+            else:
+                got = list(bunker_text.t_around(case["key"], case["slot"], **params))
+            assert got == case["expect"]

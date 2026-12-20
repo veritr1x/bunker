@@ -1,9 +1,13 @@
 """Exercise the hooks that make the open Subquests list cheaper to draw."""
-from pathlib import Path
+
 import shutil
 import subprocess
 import tempfile
-import unittest
+from pathlib import Path
+
+import pytest
+
+HAVE_CC = bool(shutil.which("cc"))
 
 TEST = r"""
 #include <assert.h>
@@ -79,8 +83,8 @@ int main(void) {
 """
 
 
-@unittest.skipUnless(shutil.which("cc"), "requires a C compiler")
-class QuestPace(unittest.TestCase):
+@pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
+class TestQuestPace:
     def test_colours_and_drags_take_the_short_way_only_on_the_list(self):
         cpp = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
         with tempfile.TemporaryDirectory() as scratch:
@@ -89,7 +93,3 @@ class QuestPace(unittest.TestCase):
             binary = test.with_suffix(".out")
             subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Werror", "-I", str(cpp), str(test), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
-
-
-if __name__ == "__main__":
-    unittest.main()

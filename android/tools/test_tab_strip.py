@@ -13,54 +13,79 @@ tap did nothing. A tab tapped first now wins.
 Pages are rendered from overlays/python/web/templates with stand-in answers.
 Needs a browser; skipped without one.
 """
+
 from pathlib import Path
 from urllib.parse import urlparse
-import unittest
 
-root = Path(__file__).resolve().parents[2]
-TEMPLATES = root / "overlays/python/web/templates"
-STATIC = root / "overlays/python/web/static"
-TABS = {"/": "home", "/patcher": "patcher", "/users": "users", "/backups": "backups", "/display": "display",
-        "/language": "language", "/textures": "textures", "/gacha": "gacha", "/mods": "mods", "/gift": "gift", "/items": "items",
-        "/costumes": "costumes", "/weapons": "weapons", "/upgrades": "upgrades", "/memoirs": "memoirs", "/story": "story",
-        "/missions": "missions"}
+import bunker_text
+import pytest
+from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader
 
-if __package__:
-    from .web_test_browser import isolated_page
-else:
-    from web_test_browser import isolated_page
+ROOT = Path(__file__).resolve().parents[2]
+TEMPLATES = ROOT / "overlays/python/web/templates"
+STATIC = ROOT / "overlays/python/web/static"
+TABS = {
+    "/": "home",
+    "/patcher": "patcher",
+    "/users": "users",
+    "/backups": "backups",
+    "/display": "display",
+    "/language": "language",
+    "/textures": "textures",
+    "/gacha": "gacha",
+    "/mods": "mods",
+    "/gift": "gift",
+    "/items": "items",
+    "/costumes": "costumes",
+    "/weapons": "weapons",
+    "/upgrades": "upgrades",
+    "/memoirs": "memoirs",
+    "/story": "story",
+    "/missions": "missions",
+}
 
-from jinja2 import DictLoader, Environment, FileSystemLoader, ChoiceLoader
+
+@pytest.fixture(scope="module")
+def tab_env():
+    env = Environment(
+        loader=ChoiceLoader(
+            [
+                DictLoader({"plain.html": '{% extends "base.html" %}{% block content %}<h1 id="page">{{ active }}</h1>{% endblock %}'}),
+                FileSystemLoader(str(TEMPLATES)),
+            ]
+        )
+    )
+    bunker_text.install(env)
+    return env
 
 
-class TabStrip(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        import sys
-        sys.path.insert(0, str(root / "android/app/src/main/python"))
-        import bunker_text
-        cls.env = Environment(loader=ChoiceLoader([
-            DictLoader({"plain.html": '{% extends "base.html" %}{% block content %}<h1 id="page">{{ active }}</h1>{% endblock %}'}),
-            FileSystemLoader(str(TEMPLATES))]))
-        bunker_text.install(cls.env)
+@pytest.fixture
+def held_requests():
+    return {}
 
-    def page(self, width=390, height=844, held=()):
-        """A phone-sized page; requests for paths in held wait in self.held until the test answers them."""
-        self.held = {}
-        page = isolated_page(self, viewport={"width": width, "height": height})
+
+@pytest.fixture
+def open_tab_page(page_factory, tab_env, held_requests):
+    def open_page(width=390, height=844, held=()):
+        """A phone-sized page; requests for paths in held wait in held_requests until the test answers them."""
+        held_requests.clear()
+        page = page_factory(viewport={"width": width, "height": height})
 
         def answer(route):
             path = urlparse(route.request.url).path
             if path in held:
-                self.held[path] = route
+                held_requests[path] = route
             elif path.startswith("/static/"):
-                route.fulfill(path=str(STATIC / path[len("/static/"):]))
+                route.fulfill(path=str(STATIC / path[len("/static/") :]))
             elif path == "/decks":
-                route.fulfill(body=self.env.get_template("deck_builder.html").render(
-                    active="decks", players=[(1, "P")], user=1, preparing=True, bosses=[], opponents=[], slots=[], request=None),
-                    content_type="text/html")
+                route.fulfill(
+                    body=tab_env.get_template("deck_builder.html").render(
+                        active="decks", players=[(1, "P")], user=1, preparing=True, bosses=[], opponents=[], slots=[], request=None
+                    ),
+                    content_type="text/html",
+                )
             elif path in TABS:
-                route.fulfill(body=self.env.get_template("plain.html").render(active=TABS[path]), content_type="text/html")
+                route.fulfill(body=tab_env.get_template("plain.html").render(active=TABS[path]), content_type="text/html")
             elif path == "/decks/prepare":
                 route.fulfill(json={"ok": True})
             else:
@@ -69,17 +94,22 @@ class TabStrip(unittest.TestCase):
         page.route("**/*", answer)
         return page
 
+    return open_page
+
+
+class TestTabStrip:
     def strip(self, page):
         return page.evaluate("""() => {
             const nav = document.querySelector("nav.primary"), n = nav.getBoundingClientRect();
             const a = nav.querySelector("a.active").getBoundingClientRect();
-            return {left: nav.scrollLeft, scrolls: nav.scrollWidth > nav.clientWidth, shown: a.left >= n.left - 1 && a.right <= n.right + 1};
+            return {left: nav.scrollLeft, scrolls: nav.scrollWidth > nav.clientWidth,
+                    shown: a.left >= n.left - 1 && a.right <= n.right + 1};
         }""")
 
-    def test_the_strip_keeps_its_place_from_page_to_page(self):
-        page = self.page()
+    def test_the_strip_keeps_its_place_from_page_to_page(self, open_tab_page):
+        page = open_tab_page()
         page.goto("http://bunker.test/gacha")
-        self.assertTrue(self.strip(page)["scrolls"], "the tabs should overflow a phone's width")
+        assert self.strip(page)["scrolls"], "the tabs should overflow a phone's width"
         # Scroll the strip so that Mods is in view near its left edge (its place
         # moves as tabs are added before it), then open Mods: the strip stays put.
         place = page.evaluate("""() => {
@@ -87,16 +117,16 @@ class TabStrip(unittest.TestCase):
             nav.scrollLeft = Math.round(mods.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - 40);
             return nav.scrollLeft;
         }""")
-        self.assertGreater(place, 0, "Mods should lie past a phone's width")
+        assert place > 0, "Mods should lie past a phone's width"
         page.wait_for_timeout(100)
         page.evaluate("document.querySelector('nav.primary a[href=\"/mods\"]').click()")
         page.wait_for_selector("#page:text('mods')")
         s = self.strip(page)
-        self.assertTrue(s["shown"])
-        self.assertAlmostEqual(s["left"], place, delta=2)
+        assert s["shown"]
+        assert s["left"] == pytest.approx(place, abs=2)
 
-    def test_a_late_layout_check_does_not_undo_a_swipe(self):
-        page = self.page()
+    def test_a_late_layout_check_does_not_undo_a_swipe(self, open_tab_page):
+        page = open_tab_page()
         page.goto("http://bunker.test/gacha")
         before, after = page.evaluate("""async () => {
             const nav = document.querySelector("nav.primary");
@@ -108,38 +138,34 @@ class TabStrip(unittest.TestCase):
             await new Promise(requestAnimationFrame);
             return [before, nav.scrollLeft];
         }""")
-        self.assertGreater(before, 0)
-        self.assertEqual(after, before)
+        assert before > 0
+        assert after == before
 
-    def test_the_open_tab_is_in_view(self):
-        page = self.page()
+    def test_the_open_tab_is_in_view(self, open_tab_page):
+        page = open_tab_page()
         page.goto("http://bunker.test/story")
         s = self.strip(page)
-        self.assertTrue(s["shown"])
-        self.assertGreater(s["left"], 0)
+        assert s["shown"]
+        assert s["left"] > 0
 
-    def test_a_tab_tapped_while_deck_builder_prepares_opens(self):
-        page = self.page(held=("/decks/prepare", "/items"))
+    def test_a_tab_tapped_while_deck_builder_prepares_opens(self, open_tab_page, held_requests, tab_env):
+        page = open_tab_page(held=("/decks/prepare", "/items"))
         page.goto("http://bunker.test/decks")
         page.wait_for_function("document.querySelector('nav.primary a[href=\"/items\"]')")
         for _ in range(50):
-            if "/decks/prepare" in self.held:
+            if "/decks/prepare" in held_requests:
                 break
             page.wait_for_timeout(50)
         page.evaluate("document.querySelector('nav.primary a[href=\"/items\"]').click()")
         for _ in range(50):
-            if "/items" in self.held:
+            if "/items" in held_requests:
                 break
             page.wait_for_timeout(50)
-        self.assertIn("/items", self.held)
-        self.held.pop("/decks/prepare").fulfill(json={"ok": True})
+        assert "/items" in held_requests
+        held_requests.pop("/decks/prepare").fulfill(json={"ok": True})
         page.wait_for_timeout(300)
-        route = self.held.pop("/items", None)
+        route = held_requests.pop("/items", None)
         if route:
-            route.fulfill(body=self.env.get_template("plain.html").render(active="items"), content_type="text/html")
+            route.fulfill(body=tab_env.get_template("plain.html").render(active="items"), content_type="text/html")
         page.wait_for_timeout(500)
-        self.assertEqual(urlparse(page.url).path, "/items")
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert urlparse(page.url).path == "/items"

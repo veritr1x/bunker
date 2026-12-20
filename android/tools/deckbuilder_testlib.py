@@ -4,18 +4,23 @@ The game's master data is not in the repository. Real-data tests read the JSON
 dump from DECKBUILDER_MASTER, or .build/deckbuilder/master (filled by
 scripts/build_deckbuilder_fixtures.py --master), and are skipped without it.
 """
+
 from __future__ import annotations
 
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
-import sys
-import unittest
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
+from deckbuilder import model, sim, stage
+from deckbuilder.tables import Tables
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
 
 FIX = ROOT / "android/tools/fixtures/deckbuilder"
 BUILD = ROOT / ".build/deckbuilder"
@@ -24,7 +29,9 @@ MASTER_BIN = Path(os.environ.get("DECKBUILDER_MASTER_BIN") or BUILD / "master.bi
 NAMES = Path(os.environ.get("DECKBUILDER_NAMES") or BUILD / "names")
 EDIT = BUILD / "bunker-edit"
 HAVE_MASTER = (MASTER / "EntityMCostumeTable.json").exists()
-needs_master = unittest.skipUnless(HAVE_MASTER, f"no master data in {MASTER} (run scripts/build_deckbuilder_fixtures.py --master)")
+needs_master = pytest.mark.skipif(
+    not HAVE_MASTER, reason=f"no master data in {MASTER} (run scripts/build_deckbuilder_fixtures.py --master)"
+)
 
 _tables = None
 
@@ -32,7 +39,6 @@ _tables = None
 def tables():
     global _tables
     if _tables is None:
-        from deckbuilder.tables import Tables
         _tables = Tables(MASTER, NAMES if NAMES.exists() else None)
     return _tables
 
@@ -45,7 +51,10 @@ def _edit_tool():
 
 
 HAVE_STAGE = HAVE_MASTER and MASTER_BIN.exists()
-needs_stage = unittest.skipUnless(HAVE_STAGE, "no master.bin.e or server tree for bunker-edit (run scripts/prepare.py and build_deckbuilder_fixtures.py --master-bin)")
+needs_stage = pytest.mark.skipif(
+    not HAVE_STAGE,
+    reason="no master.bin.e or server tree for bunker-edit (run scripts/prepare.py and build_deckbuilder_fixtures.py --master-bin)",
+)
 
 
 def cli_invoke(stage_path: Path):
@@ -53,7 +62,7 @@ def cli_invoke(stage_path: Path):
     on stage_path, the way the Android bridge's deckbuilder_stage target does."""
     tool = _edit_tool()
     if tool is None:
-        raise unittest.SkipTest("bunker-edit could not be built")
+        pytest.skip("bunker-edit could not be built")
 
     def invoke(payload):
         if payload.get("action") == "stage_new":
@@ -66,7 +75,49 @@ def cli_invoke(stage_path: Path):
         if not result.get("ok"):
             raise RuntimeError(f"{payload.get('action')}: {result.get('error')}")
         return result
+
     return invoke
+
+
+@contextmanager
+def stage_dir():
+    """Yield (temporary directory under BUILD, path for its stage.db), cleaning up afterwards."""
+    d = tempfile.TemporaryDirectory(dir=BUILD)
+    try:
+        yield d, Path(d.name) / "stage.db"
+    finally:
+        d.cleanup()
+
+
+def open_save(path: Path, user_id=1):
+    """Read-only model.Save for a stage database."""
+    return model.Save(sqlite3.connect(f"file:{path}?mode=ro", uri=True), user_id)
+
+
+@contextmanager
+def staged_save(plan, t=None):
+    """Build a stage from plan and yield (temporary directory, path, model.Save)."""
+    t = tables() if t is None else t
+    with stage_dir() as (d, path):
+        stage.Stager(cli_invoke(path), t).build(**plan)
+        save = open_save(path)
+        try:
+            yield d, path, save
+        finally:
+            save.db.close()
+
+
+@contextmanager
+def use_sim(t=None):
+    """Bind deckbuilder.sim to the master data, restoring a previous binding afterwards."""
+    t = tables() if t is None else t
+    previous = getattr(sim, "_tables", None)
+    sim.use(t)
+    try:
+        yield
+    finally:
+        if previous is not None and previous is not t:
+            sim.use(previous)
 
 
 def save_decks():

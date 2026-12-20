@@ -1,19 +1,25 @@
 """serve.py starts bunker-server and Pod Programs together, here with stand-ins for both."""
+
+import ast
 import os
-from pathlib import Path
+import select
 import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
-import unittest
+from pathlib import Path
+
+import pytest
 
 HERE = Path(__file__).resolve().parent
+# Must match serve.PACKAGES.
+PACKAGES = ("fastapi", "uvicorn", "jinja2", "multipart", "msgpack", "lz4", "Crypto", "fontTools")
+WAIT_SECONDS = 30
 
 # Each stand-in writes what it was given to <name>.log, waits for its standard input to close (unless told to
 # end), then writes "stopped".
-FAKE = """#!{python}
+STAND_IN = """#!{python}
 import os, sys
 from pathlib import Path
 log = Path(__file__).parent / "{name}.log"
@@ -27,79 +33,163 @@ with log.open("a") as f:
     f.write("stopped\\n")
 """
 
+# serve.py launches --server directly; the fake server relies on a POSIX #! shebang.
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="the stand-in server is a script run by its #! line")
 
-@unittest.skipIf(os.name == "nt", "the stand-in server is a script run by its #! line")
-class Serve(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        (self.root / "scripts").mkdir()
-        shutil.copy2(HERE / "serve.py", self.root / "scripts/serve.py")
-        (self.root / "server").mkdir()
-        python = self.root / "android/app/src/main/python"
-        (python / "web").mkdir(parents=True)
-        self.server = self.root / "server/fake-server"
-        self.server.write_text(FAKE.format(python=sys.executable, name="fake-server",
-                                           start='print(\'{"control":"http://127.0.0.1:4567"}\', flush=True)'))
-        self.server.chmod(0o755)
-        (python / "desktop_runtime.py").write_text(FAKE.format(python=sys.executable, name="runtime", start=""))
-        self.packages = self.root / "packages"  # what Pod Programs imports, present
-        for module in ("fastapi", "uvicorn", "jinja2", "multipart", "msgpack", "lz4", "Crypto", "fontTools"):
-            (self.packages / module).mkdir(parents=True)
-            (self.packages / module / "__init__.py").touch()
 
-    def serve(self, *extra, env=None):
+def stand_in(name, start=""):
+    return STAND_IN.format(python=sys.executable, name=name, start=start)
+
+
+def read_log(root, name):
+    return (root / name).read_text().splitlines()
+
+
+@pytest.fixture
+def serve_tree(tmp_path):
+    (tmp_path / "scripts").mkdir()
+    shutil.copy2(HERE / "serve.py", tmp_path / "scripts/serve.py")
+    (tmp_path / "server").mkdir()
+    fake_server = tmp_path / "server/fake-server"
+    fake_server.write_text(stand_in("fake-server", start='print(\'{"control":"http://127.0.0.1:4567"}\', flush=True)'))
+    fake_server.chmod(0o755)
+    python = tmp_path / "android/app/src/main/python"
+    (python / "web").mkdir(parents=True)
+    (python / "desktop_runtime.py").write_text(stand_in("runtime"))
+    return tmp_path
+
+
+@pytest.fixture
+def fake_packages(tmp_path):
+    packages = tmp_path / "packages"
+    for module in PACKAGES:
+        (packages / module).mkdir(parents=True)
+        (packages / module / "__init__.py").touch()
+    return packages
+
+
+@pytest.fixture
+def start_serve(serve_tree, fake_packages):
+    processes = []
+
+    def start(*extra, extra_env=None):
         # Only the fixture packages on PYTHONPATH should satisfy the dependency check.
-        return subprocess.Popen([sys.executable, "-S", str(self.root / "scripts/serve.py"), "--data", str(self.root / "saves"),
-                                 "--assets", "files", "--server", str(self.server), *extra], text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                env=dict(os.environ, PYTHONPATH=str(self.packages), **(env or {})))
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-S",
+                str(serve_tree / "scripts/serve.py"),
+                "--data",
+                str(serve_tree / "saves"),
+                "--assets",
+                "files",
+                "--server",
+                str(serve_tree / "server/fake-server"),
+                *extra,
+            ],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env={**os.environ, "PYTHONPATH": str(fake_packages), **(extra_env or {})},
+        )
+        processes.append(process)
+        return process
 
-    def log(self, name):
-        return (self.root / name).read_text().splitlines()
-
-    def test_one_command_starts_both_and_ends_both_when_one_ends(self):
-        serve = self.serve("--port-offset", "100", env={"END_RUNTIME": "1"})
-        out, _ = serve.communicate(timeout=30)
-        self.assertEqual(serve.returncode, 3, out)
-        server, runtime = self.log("server/fake-server.log"), self.log("android/app/src/main/python/runtime.log")
-        self.assertEqual(eval(server[0]), ["-data", str(self.root / "saves"), "-assets", "files", "-listen", "0.0.0.0",
-                                           "-port-offset", "100", "-control", "127.0.0.1:0", "-stdin"])
-        self.assertEqual(eval(runtime[0]), ["--data", str(self.root / "saves"), "--assets", "files", "--tools",
-                                            str(self.root.resolve() / "pod-programs"), "--control", "http://127.0.0.1:4567",
-                                            "--listen", "0.0.0.0", "--port-offset", "100"])
-        self.assertEqual(server[1], runtime[1])  # one token for both, made for this run
-        self.assertGreaterEqual(len(server[1]), 16)
-        self.assertEqual(server[2:], ["stopped"])  # the server was stopped as Pod Programs ended
-        for line in ("fake-server running", "runtime running", "8103  game", "8191  Archive", "port offset 100"):
-            self.assertIn(line, out)
-
-    def test_ctrl_c_stops_both(self):
-        serve = self.serve("--listen", "192.0.2.7")
-        shown = ""
-        while "Ctrl+C" not in shown:
-            line = serve.stdout.readline()
-            self.assertTrue(line, shown)
-            shown += line
-        self.assertIn("Server = 192.0.2.7,", shown)
-        while not (self.root / "android/app/src/main/python/runtime.log").exists():
-            time.sleep(0.05)
-        serve.send_signal(signal.SIGINT)
-        serve.communicate(timeout=30)
-        self.assertEqual(self.log("server/fake-server.log")[2:], ["stopped"])
-        self.assertEqual(self.log("android/app/src/main/python/runtime.log")[2:], ["stopped"])
-
-    def test_missing_packages_are_named(self):
-        shutil.rmtree(self.packages / "multipart")
-        shutil.rmtree(self.packages / "lz4")
-        serve = self.serve()
-        out, _ = serve.communicate(timeout=30)
-        self.assertEqual(serve.returncode, 2)
-        self.assertIn("Pod Programs needs python-multipart, lz4 in", out)
-        self.assertIn("uv sync --locked", out)
-        self.assertFalse((self.root / "server/fake-server.log").exists())
+    yield start
+    for process in processes:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        if process.stdout:
+            process.stdout.close()
 
 
-if __name__ == "__main__":
-    unittest.main()
+def wait_for_output(process, expected, timeout=WAIT_SECONDS):
+    shown = ""
+    deadline = time.monotonic() + timeout
+    while expected not in shown:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not process.stdout or not select.select([process.stdout], [], [], remaining)[0]:
+            pytest.fail(f"timed out waiting for {expected!r} in output: {shown!r}")
+        line = process.stdout.readline()
+        if not line:
+            pytest.fail(f"serve.py exited before {expected!r} in output: {shown!r}")
+        shown += line
+    return shown
+
+
+def wait_for_file(process, path, timeout=WAIT_SECONDS):
+    deadline = time.monotonic() + timeout
+    while not path.exists():
+        if process.poll() is not None:
+            pytest.fail(f"serve.py exited before creating {path.name} (exit {process.returncode})")
+        if time.monotonic() > deadline:
+            pytest.fail(f"timed out waiting for {path.name}")
+        time.sleep(0.05)
+
+
+def test_one_command_starts_both_and_ends_both_when_one_ends(serve_tree, start_serve):
+    serve = start_serve("--port-offset", "100", extra_env={"END_RUNTIME": "1"})
+    out, _ = serve.communicate(timeout=WAIT_SECONDS)
+    assert serve.returncode == 3, out
+    server = read_log(serve_tree, "server/fake-server.log")
+    runtime = read_log(serve_tree, "android/app/src/main/python/runtime.log")
+    assert ast.literal_eval(server[0]) == [
+        "-data",
+        str(serve_tree / "saves"),
+        "-assets",
+        "files",
+        "-listen",
+        "0.0.0.0",
+        "-port-offset",
+        "100",
+        "-control",
+        "127.0.0.1:0",
+        "-stdin",
+    ]
+    assert ast.literal_eval(runtime[0]) == [
+        "--data",
+        str(serve_tree / "saves"),
+        "--assets",
+        "files",
+        "--tools",
+        str(serve_tree.resolve() / "pod-programs"),
+        "--control",
+        "http://127.0.0.1:4567",
+        "--listen",
+        "0.0.0.0",
+        "--port-offset",
+        "100",
+    ]
+    assert server[1] == runtime[1]  # one token for both, made for this run
+    assert len(server[1]) >= 16
+    assert server[2:] == ["stopped"]  # the server was stopped as Pod Programs ended
+    expected = ("fake-server running", "runtime running", "8103  game", "8191  Archive", "port offset 100")
+    assert all(line in out for line in expected), out
+
+
+def test_ctrl_c_stops_both(serve_tree, start_serve):
+    serve = start_serve("--listen", "192.0.2.7")
+    shown = wait_for_output(serve, "Ctrl+C")
+    assert "Server = 192.0.2.7," in shown
+    wait_for_file(serve, serve_tree / "android/app/src/main/python/runtime.log")
+    serve.send_signal(signal.SIGINT)
+    out, _ = serve.communicate(timeout=WAIT_SECONDS)
+    assert serve.returncode == 0, out
+    assert read_log(serve_tree, "server/fake-server.log")[2:] == ["stopped"]
+    assert read_log(serve_tree, "android/app/src/main/python/runtime.log")[2:] == ["stopped"]
+
+
+def test_missing_packages_are_named(serve_tree, fake_packages, start_serve):
+    shutil.rmtree(fake_packages / "multipart")
+    shutil.rmtree(fake_packages / "lz4")
+    serve = start_serve()
+    out, _ = serve.communicate(timeout=WAIT_SECONDS)
+    assert serve.returncode == 2, out
+    assert "Pod Programs needs python-multipart, lz4 in" in out
+    assert "uv sync --locked" in out
+    assert not (serve_tree / "server/fake-server.log").exists()

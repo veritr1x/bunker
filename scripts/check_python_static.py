@@ -15,11 +15,15 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TEST_FILES = (
-    "android/tools/test_http_contract.py",
-    "android/tools/test_bunker_http.py",
-    "android/tools/http_testlib.py",
-)
+TEST_DIRS = ("scripts", "android/tools", "ios/tools", "web")
+
+
+def _test_files(directory: str) -> list[str]:
+    base = ROOT / directory
+    files: list[str] = []
+    for pattern in ("test_*.py", "*_testlib.py", "conftest.py"):
+        files.extend(path.relative_to(ROOT).as_posix() for path in base.glob(pattern))
+    return sorted(files)
 
 
 def _tool(name: str, configured: str | None) -> str:
@@ -45,9 +49,15 @@ def run_static() -> int:
     def run(command: list[str]) -> None:
         subprocess.run(command, cwd=ROOT, check=True)
 
+    test_files = {directory: _test_files(directory) for directory in TEST_DIRS}
     run([ruff, "check", "android/app/src/main/python"])
-    run([ruff, "check", *TEST_FILES])
+    run([ruff, "check", *[path for files in test_files.values() for path in files]])
+    run([ruff, "format", "--check", *[path for files in test_files.values() for path in files]])
     run([mypy, "--config-file", "pyproject.toml", *mypy_python])
+    # Test directories share conftest.py basenames; check each directory
+    # separately so mypy does not treat them as the same module.
+    for directory, files in test_files.items():
+        run([mypy, "--config-file", "pyproject.toml", *mypy_python, *files])
 
     strict = ["android/app/src/main/python/pod_static.py"]
     if (ROOT / "android/app/src/main/python/bunker_http").is_dir():

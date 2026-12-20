@@ -58,11 +58,31 @@ test = [
     "httpx==0.28.1",
     "numpy==2.4.6",
     "opencv-python==5.1.0.95",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "pytest-randomly==5.1.0",
+    "pytest-timeout==2.4.0",
+    "pytest-xdist==3.9.0",
+    "diff-cover==12.0.0",
 ]
 lint = [
     "mypy==2.4.1",
     "ruff==0.17.7",
 ]
+
+
+[tool.pytest.ini_options]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--durations=20",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
+timeout = 120
+
 
 [tool.ruff]
 target-version = "py311"
@@ -196,6 +216,9 @@ ignore = [
     "FAST",
     "PLC0415",
     "E402",  # tests adjust sys.path before importing runtime modules
+    "RUF001",  # game text/UI strings intentionally use symbols like ×, ★, —, … and quotes
+    "RUF002",
+    "RUF003",
 ]
 
 [tool.mypy]

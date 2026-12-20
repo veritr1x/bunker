@@ -4,32 +4,32 @@
 Runs on a fresh save made from the server's own schema; needs fastapi (the
 uv environment) in the host Python.
 """
-from pathlib import Path
-import contextlib, sqlite3, sys, tempfile, unittest
 
-root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "android/app/src/main/python"))
-import android_players  # noqa: E402
+import contextlib
+import sqlite3
+from pathlib import Path
+
+import android_players
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def schema():
-    text = (root / "server/migrations/20260416182710_initial_schema.sql").read_text()
+    text = (ROOT / "server/migrations/20260416182710_initial_schema.sql").read_text()
     return text.split("-- +goose Down")[0]
 
 
-class UsePlayer(unittest.TestCase):
-    def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.save = Path(self.dir.name) / "game.db"
+class TestUsePlayer:
+    @pytest.fixture(autouse=True)
+    def _save(self, tmp_path):
+        self.save = tmp_path / "game.db"
         with contextlib.closing(sqlite3.connect(self.save)) as db, db:
             db.executescript(schema())
             for user, uuid in ((1, "phone"), (2, "old-phone")):
                 db.execute("INSERT INTO users (user_id, uuid, player_id) VALUES (?, ?, ?)", (user, uuid, user))
             db.execute("INSERT INTO sessions VALUES ('s1', 1, 'phone', '2026-10-04T12:00:00Z')")
         self.backups = []
-
-    def tearDown(self):
-        self.dir.cleanup()
 
     def owners(self):
         with contextlib.closing(sqlite3.connect(self.save)) as db:
@@ -38,64 +38,67 @@ class UsePlayer(unittest.TestCase):
             return users, sessions
 
     def test_switch_swaps_ids_and_keeps_both_players(self):
-        self.assertTrue(android_players.use_player(2, self.save, self.backups.append))
+        assert android_players.use_player(2, self.save, self.backups.append)
         users, sessions = self.owners()
-        self.assertEqual(users, {"phone": 2, "old-phone": 1})
+        assert users == {"phone": 2, "old-phone": 1}
         # The game's existing sign-in now belongs to the chosen player.
-        self.assertEqual(sessions, {"phone": 2})
-        self.assertEqual(self.backups, ["player-switch"])
+        assert sessions == {"phone": 2}
+        assert self.backups == ["player-switch"]
 
     def test_switch_back(self):
         android_players.use_player(2, self.save)
         android_players.use_player(1, self.save)
-        self.assertEqual(self.owners()[0], {"phone": 1, "old-phone": 2})
+        assert self.owners()[0] == {"phone": 1, "old-phone": 2}
 
     def test_already_in_use_changes_nothing(self):
-        self.assertFalse(android_players.use_player(1, self.save, self.backups.append))
-        self.assertEqual(self.backups, [])
-        self.assertEqual(self.owners()[0], {"phone": 1, "old-phone": 2})
+        assert not android_players.use_player(1, self.save, self.backups.append)
+        assert self.backups == []
+        assert self.owners()[0] == {"phone": 1, "old-phone": 2}
 
     def test_needs_a_sign_in_and_a_real_player(self):
-        with self.assertRaisesRegex(ValueError, "not found"):
+        with pytest.raises(ValueError, match="not found"):
             android_players.use_player(9, self.save)
         with contextlib.closing(sqlite3.connect(self.save)) as db, db:
             db.execute("DELETE FROM sessions")
-        with self.assertRaisesRegex(ValueError, "sign in"):
+        with pytest.raises(ValueError, match="sign in"):
             android_players.use_player(2, self.save)
 
     def test_newest_sign_in_is_this_device(self):
         with contextlib.closing(sqlite3.connect(self.save)) as db, db:
             db.execute("INSERT INTO sessions VALUES ('s2', 2, 'old-phone', '2026-10-01T12:00:00Z')")
         # The newest sign-in was by 'old-phone', so player 2 is the one in use.
-        self.assertFalse(android_players.use_player(2, self.save))
+        assert not android_players.use_player(2, self.save)
 
     def test_new_player_frees_the_device_and_keeps_the_old_player(self):
-        self.assertEqual(android_players.new_player(self.save, self.backups.append), 1)
+        assert android_players.new_player(self.save, self.backups.append) == 1
         users, sessions = self.owners()
-        self.assertNotIn("phone", users)          # the next sign-in starts a new player
-        self.assertEqual(sorted(users.values()), [1, 2])  # nobody is deleted
-        self.assertEqual(sessions, {"phone": 1})  # the device's ID is still known
-        self.assertEqual(self.backups, ["player-switch"])
-        self.assertIsNone(android_players.new_player(self.save))  # already free
+        assert "phone" not in users  # the next sign-in starts a new player
+        assert sorted(users.values()) == [1, 2]  # nobody is deleted
+        assert sessions == {"phone": 1}  # the device's ID is still known
+        assert self.backups == ["player-switch"]
+        assert android_players.new_player(self.save) is None  # already free
         # The old player can be chosen again.
-        self.assertTrue(android_players.use_player(1, self.save))
-        self.assertEqual(self.owners()[0]["phone"], 1)
+        assert android_players.use_player(1, self.save)
+        assert self.owners()[0]["phone"] == 1
 
     def test_delete_removes_the_player_and_everything_it_holds(self):
         with contextlib.closing(sqlite3.connect(self.save)) as db, db:
             for user in (1, 2):
                 db.execute("INSERT INTO user_gem (user_id, paid_gem, free_gem) VALUES (?, 1, 2)", (user,))
-            db.execute("INSERT INTO sessions (rowid, session_key, user_id, uuid, expire_at) VALUES (0, 's0', 2, 'old-phone', '2026-09-01T12:00:00Z')")  # an older sign-in of player 2
+            db.execute(
+                "INSERT INTO sessions (rowid, session_key, user_id, uuid, expire_at) "
+                "VALUES (0, 's0', 2, 'old-phone', '2026-09-01T12:00:00Z')"
+            )  # an older sign-in of player 2
         android_players.delete_player(2, self.save, self.backups.append)
-        self.assertEqual(self.backups, ["player-delete"])
+        assert self.backups == ["player-delete"]
         with contextlib.closing(sqlite3.connect(self.save)) as db:
             db.execute("PRAGMA foreign_keys = ON")
-            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+            assert db.execute("PRAGMA foreign_key_check").fetchall() == []
             for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
                 if any(col[1] == "user_id" for col in db.execute(f'PRAGMA table_info("{table}")')):
-                    self.assertEqual(db.execute(f'SELECT count(*) FROM "{table}" WHERE user_id = 2').fetchone()[0], 0, table)
-            self.assertEqual(db.execute("SELECT count(*) FROM user_gem WHERE user_id = 1").fetchone()[0], 1)  # the other player is untouched
-        self.assertEqual(self.owners(), ({"phone": 1}, {"phone": 1}))
+                    assert db.execute(f'SELECT count(*) FROM "{table}" WHERE user_id = 2').fetchone()[0] == 0, table
+            assert db.execute("SELECT count(*) FROM user_gem WHERE user_id = 1").fetchone()[0] == 1  # the other player is untouched
+        assert self.owners() == ({"phone": 1}, {"phone": 1})
 
     def test_delete_removes_friend_links_in_both_directions(self):
         with contextlib.closing(sqlite3.connect(self.save)) as db, db:
@@ -105,21 +108,17 @@ class UsePlayer(unittest.TestCase):
             """)
         android_players.delete_player(2, self.save)
         with contextlib.closing(sqlite3.connect(self.save)) as db:
-            self.assertEqual(db.execute("SELECT * FROM test_links").fetchall(), [(1, 3)])
+            assert db.execute("SELECT * FROM test_links").fetchall() == [(1, 3)]
 
     def test_delete_rechecks_selection_after_backup(self):
-        with self.assertRaisesRegex(ValueError, "signs in as"):
+        with pytest.raises(ValueError, match="signs in as"):
             android_players.delete_player(2, self.save, lambda reason: android_players.use_player(2, self.save))
-        self.assertEqual(sorted(self.owners()[0].values()), [1, 2])
+        assert sorted(self.owners()[0].values()) == [1, 2]
 
     def test_the_player_in_use_and_unknown_players_are_not_deleted(self):
-        with self.assertRaisesRegex(ValueError, "signs in as"):
+        with pytest.raises(ValueError, match="signs in as"):
             android_players.delete_player(1, self.save, self.backups.append)
-        with self.assertRaisesRegex(ValueError, "not found"):
+        with pytest.raises(ValueError, match="not found"):
             android_players.delete_player(9, self.save, self.backups.append)
-        self.assertEqual(self.backups, [])
-        self.assertEqual(sorted(self.owners()[0].values()), [1, 2])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert self.backups == []
+        assert sorted(self.owners()[0].values()) == [1, 2]

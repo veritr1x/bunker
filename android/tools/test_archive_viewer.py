@@ -1,14 +1,11 @@
 """Exercise the real viewer with a triangle, a short clip and a controlled 120 Hz display."""
+
 import base64
-from pathlib import Path
 import struct
-import unittest
+from pathlib import Path
 from urllib.parse import urlparse
 
-if __package__:
-    from .web_test_browser import isolated_page
-else:
-    from web_test_browser import isolated_page
+import pytest
 
 STATIC = Path(__file__).resolve().parents[2] / "android/app/src/main/python/archive/static"
 
@@ -16,10 +13,16 @@ STATIC = Path(__file__).resolve().parents[2] / "android/app/src/main/python/arch
 def triangle():
     data = struct.pack("<9f", -1, 0, 0, 1, 0, 0, 0, 1, 0)
     uri = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
-    return dict(asset=dict(version="2.0"), nodes=[dict(mesh=0, name="Triangle")],
-                scenes=[dict(nodes=[0])], scene=0, meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],
-                buffers=[dict(uri=uri, byteLength=len(data))], bufferViews=[dict(buffer=0, byteLength=len(data))],
-                accessors=[dict(bufferView=0, type="VEC3", componentType=5126, count=3, min=[-1, 0, 0], max=[1, 1, 0])])
+    return dict(
+        asset=dict(version="2.0"),
+        nodes=[dict(mesh=0, name="Triangle")],
+        scenes=[dict(nodes=[0])],
+        scene=0,
+        meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],
+        buffers=[dict(uri=uri, byteLength=len(data))],
+        bufferViews=[dict(buffer=0, byteLength=len(data))],
+        accessors=[dict(bufferView=0, type="VEC3", componentType=5126, count=3, min=[-1, 0, 0], max=[1, 1, 0])],
+    )
 
 
 PAGE = """
@@ -54,11 +57,11 @@ function frames(count) {
 """
 
 
-class Viewer(unittest.TestCase):
-    def test_render_only_while_needed(self):
-        page = isolated_page(self)
+class TestViewer:
+    def test_render_only_while_needed(self, page_factory):
+        page = page_factory()
         if not page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
-            self.skipTest("WebGL 2 unavailable")
+            pytest.skip("WebGL 2 unavailable")
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -69,8 +72,13 @@ class Viewer(unittest.TestCase):
             elif path == "/triangle":
                 route.fulfill(json=triangle())
             elif path == "/clip":
-                route.fulfill(json=dict(name="move", duration=3, tracks=[dict(name="Triangle.position",
-                                   type="vector", times=[0, 3], values=[0, 0, 0, 1, 0, 0])]))
+                route.fulfill(
+                    json=dict(
+                        name="move",
+                        duration=3,
+                        tracks=[dict(name="Triangle.position", type="vector", times=[0, 3], values=[0, 0, 0, 1, 0, 0])],
+                    )
+                )
             elif path.startswith("/ui/test/archive-static/"):
                 route.fulfill(path=STATIC / path.removeprefix("/ui/test/archive-static/"), content_type="text/javascript")
             else:
@@ -79,26 +87,26 @@ class Viewer(unittest.TestCase):
         page.route("**/*", serve)
         page.goto("http://bunker.test/")
         page.wait_for_function("window.archiveViewer?.action", polling=25, timeout=8000)
-        self.assertEqual(page.evaluate("frames(120)"), 60)
-        self.assertAlmostEqual(page.evaluate("archiveViewer.action.time"), 1, delta=.03)
+        assert page.evaluate("frames(120)") == 60
+        assert page.evaluate("archiveViewer.action.time") == pytest.approx(1, abs=0.03)
         page.evaluate("document.getElementById('af-pause').click()")
-        self.assertEqual(page.evaluate("frames(120)"), 30)
+        assert page.evaluate("frames(120)") == 30
         page.evaluate("document.getElementById('spin').click(); frames(240)")
-        self.assertEqual(page.evaluate("[frames(120), queue.size]"), [0, 0])
+        assert page.evaluate("[frames(120), queue.size]") == [0, 0]
         page.evaluate("""() => {
             const slider = document.getElementById('af-time');
             slider.value = 1.25;
             slider.dispatchEvent(new Event('input'));
         }""")
-        self.assertEqual(page.evaluate("frames(120)"), 1)
-        self.assertAlmostEqual(page.evaluate("archiveViewer.action.time"), 1.25)
+        assert page.evaluate("frames(120)") == 1
+        assert page.evaluate("archiveViewer.action.time") == pytest.approx(1.25, rel=0, abs=5e-8)
         page.evaluate("""() => {
             document.getElementById('af-pause').click();
             Object.defineProperty(document, 'hidden', {value:true, configurable:true});
             document.dispatchEvent(new Event('visibilitychange'));
         }""")
-        self.assertEqual(page.evaluate("[frames(1200), queue.size]"), [0, 0])
+        assert page.evaluate("[frames(1200), queue.size]") == [0, 0]
         page.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")
-        self.assertEqual(page.evaluate("frames(120)"), 60)
-        self.assertAlmostEqual(page.evaluate("archiveViewer.action.time"), 2.25, delta=.03)
-        self.assertEqual(errors, [])
+        assert page.evaluate("frames(120)") == 60
+        assert page.evaluate("archiveViewer.action.time") == pytest.approx(2.25, abs=0.03)
+        assert errors == []

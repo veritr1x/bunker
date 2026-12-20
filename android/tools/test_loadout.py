@@ -1,24 +1,25 @@
 """The Global ARM64 Loadout loader. BUNKER_GLOBAL_APK optionally checks the real call site."""
+
 import os
-from pathlib import Path
 import re
 import shutil
 import struct
 import subprocess
 import tempfile
-import unittest
 import zipfile
+from pathlib import Path
 
 import game_patch
+import pytest
 
 CPP = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
 CC = shutil.which("cc") or shutil.which("gcc")
 
 
-class Loadout(unittest.TestCase):
-    @unittest.skipUnless(CC, "needs a C compiler")
+class TestLoadout:
+    @pytest.mark.skipif(not CC, reason="needs a C compiler")
     def test_only_exact_top_screen_uses_one_typed_lookup(self):
-        program = r'''
+        program = r"""
 #include <assert.h>
 #include <string.h>
 #include "menu_fixes.h"
@@ -64,28 +65,27 @@ int main(void) {
         assert(!lookup() && calls == (i == 0 ? 2 : 0));
     }
 }
-'''
+"""
         with tempfile.TemporaryDirectory() as tmp:
             main, exe = Path(tmp) / "main.c", Path(tmp) / "loadout.exe"
             main.write_text(program)
-            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP,
-                            main, CPP / "menu_fixes.c", "-o", exe], check=True)
+            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, CPP / "menu_fixes.c", "-o", exe], check=True)
             subprocess.run([exe], check=True)
 
-    @unittest.skipUnless(os.environ.get("BUNKER_GLOBAL_APK"), "set BUNKER_GLOBAL_APK")
+    @pytest.mark.skipif(not os.environ.get("BUNKER_GLOBAL_APK"), reason="set BUNKER_GLOBAL_APK")
     def test_global_loader_instructions(self):
         source = (CPP / "display_patch.c").read_text().split("static int hook_loadout(", 1)[1].split("\n}", 1)[0]
-        self.assertIn("if (bunker_game_japanese) return 0;", source)
+        assert "if (bunker_game_japanese) return 0;" in source
         rvas = {name: int(rva, 16) for name, rva in re.findall(r"(k\w+) = (0x[0-9A-F]+)", source)}
         with zipfile.ZipFile(os.environ["BUNKER_GLOBAL_APK"]) as apk:
             lib = apk.read(game_patch.LIB)
         for name, address in [("request", rvas["kRequest"]), ("loaded", rvas["kLoaded"] - 12), ("load", rvas["kLoad"])]:
             words = re.search(rf"uint32_t {name}\[\d*\] = \{{([^}}]+)\}}", source)[1]
             encoded = b"".join(struct.pack("<I", int(w, 16)) for w in re.findall(r"0x[0-9a-f]+", words))
-            self.assertGreaterEqual(len(encoded), 16)
+            assert len(encoded) >= 16
             offset = game_patch.elf_offset(lib, address, len(encoded))
-            self.assertEqual(lib[offset:offset + len(encoded)], encoded, name)
+            assert lib[offset : offset + len(encoded)] == encoded, name
         # The fallback must call exactly the original BL target.
         call = rvas["kRequest"] + 8
-        word, = struct.unpack_from("<I", lib, game_patch.elf_offset(lib, call, 4))
-        self.assertEqual(word, 0x94000000 | ((rvas["kLoadAsync"] - call) // 4))
+        (word,) = struct.unpack_from("<I", lib, game_patch.elf_offset(lib, call, 4))
+        assert word == 0x94000000 | ((rvas["kLoadAsync"] - call) // 4)
