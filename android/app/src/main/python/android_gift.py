@@ -9,12 +9,18 @@ how much of a thing can still be claimed ("gift_room").
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+import contextlib
+from dataclasses import asdict, dataclass, field
+import sqlite3
 
-from pod_database import database_uri
-from web import config
+from fastapi import APIRouter, Body, Request
+from fastapi.responses import JSONResponse
+
 import android_runtime as runtime
 import bunker_text
+from pod_database import database_uri
+from pod_template_cache import page_templates as templates
+from web import config
 
 GIFT_TEXT_ID = 90000
 
@@ -174,12 +180,6 @@ def game_now() -> int:
 
 
 # --- Sending ------------------------------------------------------------------
-
-import contextlib
-import sqlite3
-
-from fastapi import APIRouter, Body
-from fastapi.responses import JSONResponse
 
 router = APIRouter()
 # What a kind's name lives under in config.NAMES_DIR, by possession type.
@@ -342,14 +342,6 @@ def send_route(payload: dict = Body(...)):
 
 
 # --- The page -----------------------------------------------------------------
-
-from dataclasses import asdict
-
-from fastapi import Request
-from fastapi.templating import Jinja2Templates
-
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 
 def _owned_debris(user_id):

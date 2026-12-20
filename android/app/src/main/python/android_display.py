@@ -7,20 +7,17 @@ Writes tools/display.conf, which the game's process reads before Unity starts
 from __future__ import annotations
 
 import os
-from urllib.parse import urlencode
-
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 
+import bunker_text
+from pod_template_cache import page_templates as templates
 from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 # Each choice: its value in display.conf, and its words' key in Bunker's catalogue (bunker_text: translated as the page is drawn).
 FPS = [("30", "pods.display.option.fps_30"), ("60", "pods.display.option.fps_60"), ("90", "pods.display.option.fps_90"),
        ("120", "pods.display.option.fps_120"), ("max", "pods.display.option.fps_max")]

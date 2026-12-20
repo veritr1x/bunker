@@ -19,16 +19,14 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
-from fastapi.templating import Jinja2Templates
 
-from pod_database import database_uri
-from web import config
 import android_runtime as runtime
+import bunker_text
+from pod_database import database_uri
+from pod_template_cache import page_templates as templates
+from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 ARENA = 2
 ARENA_TABLE_SIZE = 300     # decks in the Arena deck table
 EFFECTS = ("compromise", "cleanse", "revive", "provoke", "dauntless", "indomitable", "from_start")

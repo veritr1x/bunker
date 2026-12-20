@@ -406,9 +406,27 @@ class ProgramsPageTest(unittest.TestCase):
         self.assertIn('program("/textures"', (templates / "index.html").read_text(encoding="utf-8"))
         self.assertIn('href="/textures"', (templates / "base.html").read_text(encoding="utf-8"))
 
+    @unittest.skipIf(android_textures is None, "needs fastapi and the prepared sources")
     def test_the_app_serves_the_page(self):
-        source = (root / "android/app/src/main/python/android_runtime.py").read_text(encoding="utf-8")
-        self.assertIn("app.include_router(android_textures.router)", source)
+        import android_runtime
+        fields = ("GAME_DB_PATH", "DATA_DIR", "BACKUP_DIR", "MASTERDATA_DIR", "NAMES_DIR", "ASSETS_DIR",
+                  "RELEASE_DIR", "REVISIONS_DIR", "OTHER_LUNAR_TEAR_DIRS", "SHIM_LUNAR_TEAR_REF", "find_master_data_bin")
+        saved = {name: getattr(config, name) for name in fields}
+        self.addCleanup(lambda: [setattr(config, name, value) for name, value in saved.items()])
+        before_packs = android_runtime.PACKS
+        self.addCleanup(lambda: setattr(android_runtime, "PACKS", before_packs))
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            android_runtime.configure(work / "saves", work / "server", work / "tools", lambda *a: "{}", print)
+            app = android_runtime.create_app("token", "http://testserver")
+            routes = {getattr(route, "path", None) for route in app.routes}
+            self.assertIn("/textures", routes)
+            self.assertIn("/textures/switch", routes)
+            client = TestClient(app, base_url="http://testserver", follow_redirects=False)
+            client.cookies.set("lunar_tools", "token")
+            response = client.get("/textures")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(bunker_text.t("pods.textures.title"), response.text)
 
 
 if __name__ == "__main__":

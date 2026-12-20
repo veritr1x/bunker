@@ -17,16 +17,14 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from web import config
+import bunker_text
 from external_mods import effects as external_effects
+from pod_template_cache import page_templates as templates
+from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 COMFORT_MOD = "https://github.com/NavHobbyDev/lunar-tear-comfort-mod"
 MAX_MULTIPLIER = 10

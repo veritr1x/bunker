@@ -11,6 +11,14 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pod_template_cache import archive_templates
 
+from bunker_http import (
+    ARCHIVE_CSP,
+    DEFAULT_CACHE_CONFIG,
+    InnerMiddlewareFactory,
+    ResponseHeadersMiddleware,
+    SecurityConfig,
+    reload_middleware,
+)
 import bunker_text
 import pod_static
 from bunker_text import t
@@ -24,10 +32,21 @@ from .words import resolve
 HERE = Path(__file__).resolve().parent
 # Pages run only the Archive's own code. The 3D viewer's glTF loader reads embedded textures
 # through blob: URLs, with fetch() as well as <img>, so both allow blob:.
-POLICY = "; ".join(("default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
-                    "img-src 'self' data: blob:", "connect-src 'self' blob:", "media-src 'self'", "frame-ancestors 'none'",
-                    "form-action 'self'", "base-uri 'none'"))
+POLICY = ARCHIVE_CSP
 CACHED = {"Cache-Control": "private, max-age=86400"}
+
+
+def language_reload(language: Path | None) -> InnerMiddlewareFactory:
+    """Reload the applied language pack on non-static requests (shared with android_archive's core app)."""
+    def skip(request: Request) -> bool:
+        return language is None or pod_static.is_static(request)
+
+    def reload() -> None:
+        # The pack the server applies may change while the Archive is open: cheap when it has not.
+        if language is not None:
+            bunker_text.reload(language)
+
+    return reload_middleware(skip=skip, reload=reload)
 
 
 def sections() -> list[tuple[str, str, str]]:
@@ -93,6 +112,28 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     target_json). Without them, no images, sound or 3D, and no speakers or quest chapters. original says whether
     master is the game's own master data; patched master data moves the Schedule's dates. language is the
     language pack the server applies (its translation/active.json): the Archive's own words follow it."""
+    app = FastAPI(title="Archive", docs_url=None, redoc_url=None, openapi_url=None)
+    prefix = pod_static.mount(app, static_dir, HERE / "static")
+    app.add_middleware(language_reload(language))
+    app.add_middleware(ResponseHeadersMiddleware, static_prefix=prefix, cache=DEFAULT_CACHE_CONFIG,
+                       security=SecurityConfig(csp=ARCHIVE_CSP))
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    app.mount("/archive-static", StaticFiles(directory=str(HERE / "static")), name="archive-static")
+    install_archive_app(
+        app, prefix, revision, master, data_dir,
+        decode=decode, sound=sound, model=model, motion=motion, scenario=scenario, original=original,
+    )
+    return app
+
+
+def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master: Path, data_dir: Path,
+                        decode=None, sound=None, model=None, motion=None, scenario=None, original=True) -> None:
+    """Attach the Archive's templates, route closures and error handler to ``app``.
+
+    The caller owns static mounting and middleware. Standalone ``create_app`` installs the legacy
+    mounts, language reload and response headers; ``android_archive`` uses the core AppFactory's.
+    ``static_prefix`` is the versioned /ui URL already mounted by that owner.
+    """
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = data_dir / "archive.db"
     builder = shared_builder(revision, master, db_path, scenario)
@@ -104,8 +145,7 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
     motions = Motions(revision / "assetbundle", data_dir / "motions", motion)
     templates = archive_templates(HERE / "templates")
     bunker_text.install(templates)  # Bunker's own text, in the chosen language
-    app = FastAPI(title="Archive", docs_url=None, redoc_url=None, openapi_url=None)
-    prefix = pod_static.mount(app, static_dir, HERE / "static")
+    prefix = static_prefix
     templates.env.globals.update(kind_name=kind_name, images=decode is not None, sounds=sound is not None,
                                  static_prefix=prefix, visual_version=prefix.rsplit("/", 1)[-1], debris_type=exhibits.debris_type,
                                  asset=lambda path: f"{prefix}/archive-static/{path}",
@@ -123,25 +163,6 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                      m["clip"].endswith("_lp")), "")
 
     templates.env.globals["idle_motion"] = idle_motion
-
-    @app.middleware("http")
-    async def chosen_language(request, call_next):
-        # The pack the server applies may change while the Archive is open: cheap when it has not.
-        if language is not None and not pod_static.is_static(request):
-            try:
-                bunker_text.reload(language)
-            except Exception:  # never a reason not to show a page: English it is
-                pass
-        return await call_next(request)
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-    app.mount("/archive-static", StaticFiles(directory=str(HERE / "static")), name="archive-static")
-
-    @app.middleware("http")
-    async def headers(request, call_next):
-        response = await call_next(request)
-        response.headers["Content-Security-Policy"] = POLICY
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        return response
 
     @lru_cache(maxsize=1)
     def image_index(version):
@@ -816,5 +837,3 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
                                        sections()[1:], request.query_params)
             return page(request, "search.html", "home", q=q, **results)
         return page(request, "search.html", "home", q=q, results=archive.search(q))
-
-    return app

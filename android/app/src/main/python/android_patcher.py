@@ -1,27 +1,25 @@
 """Launcher UI for NavHobbyDev's standard presets, splits and configuration."""
 from __future__ import annotations
+
+from datetime import datetime
 import importlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-from datetime import datetime
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request, UploadFile, File
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
-from web import config
 import android_runtime as runtime
+from bunker_text import t
 import pod_file_cache
+from pod_template_cache import page_templates as templates
+from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-from bunker_text import t  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 # Each preset: its name for the patcher, and its words' key in Bunker's catalogue (a split's takes its number, n).
 PRESETS = [("Full", "pods.patcher.label.full"), ("Clear", "pods.patcher.label.story"), ("Gacha", "pods.patcher.label.gacha"),
            ("Rec", "pods.patcher.label.record"), ("Var", "pods.patcher.label.variation"), ("Bonus", "pods.patcher.label.bonus")]
@@ -447,7 +445,7 @@ def new_day():
         start_new_day()
     except Exception as exc:
         return redirect(error=str(exc))
-    return redirect(message=t("pods.patcher.new_day_started", next=t("pods.runtime.deploy")))
+    return redirect(message=t("pods.patcher.new_day_started", next=runtime.next_step()))
 
 
 def new_design(request: Request) -> bool:

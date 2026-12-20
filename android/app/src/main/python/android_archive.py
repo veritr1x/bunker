@@ -114,48 +114,56 @@ def build_index(asset_root: str, archive_root: str, scenario=_ANDROID) -> str:
 def known_host(host: str, names=()) -> bool:
     """Whether a served page was asked for at this computer: by an IP address, by its own name, or by one given
     with --name. A page elsewhere whose own name is made to lead here (DNS rebinding) is not."""
-    import ipaddress
-    name = (host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0]).lower().rstrip(".")
-    try:
-        ipaddress.ip_address(name)
-        return True
-    except ValueError:
-        own = socket.gethostname().lower()
-        short = own.split(".")[0]
-        return name in {"localhost", own, short, short + ".local", *(n.lower() for n in names)}
+    from bunker_http import known_host as core_known_host
+    return core_known_host(host, names)
 
 
-def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, converters=None, served=False, names=()):
+def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, converters=None, served=False, names=(),
+                *, original_master_provider=None, language=None):
     """The Archive. served: for other devices too, as Pod Programs (android_runtime.create_app)."""
-    from fastapi.responses import JSONResponse
-    from archive.app import create_app as archive_app
-    import pod_static
-    master, original = original_master(asset_root, archive_root)
-    app = archive_app(revision_root(asset_root), master, archive_root, packaged("web") / "static",
-                      original=original, language=active_pack(asset_root),
-                      **(converters or android_converters()))
+    from bunker_http import (
+        ARCHIVE_CSP,
+        AppConfig,
+        AppFactory,
+        ErrorConfig,
+        LocalAuth,
+        SecurityConfig,
+        ServedAuth,
+        StaticConfig,
+    )
+    from archive import app as archive_module
+    provider = original_master if original_master_provider is None else original_master_provider
+    master, original = provider(asset_root, archive_root)
+    language_pack = active_pack(asset_root) if language is None else language
+    web_static = packaged("web") / "static"
     parent = asset_root if archive_root.name == "LunarArchive" else archive_root.parent
     if served:
         # The desktop server has already configured the location of its data directory.
         from web import config
-        app.state.summon_list = config.GAME_DB_PATH.parent / "summon-list.json"
+        summon_list = config.GAME_DB_PATH.parent / "summon-list.json"
+        auth = ServedAuth.for_names(names=names)
     else:
-        app.state.summon_list = parent / "saves" / "summon-list.json"
-
-    @app.middleware("http")
-    async def private_session(request, call_next):
-        # Same rule as Pod Programs: only the launcher's WebView holds this cookie.
-        here = "http://" + request.headers.get("host", "") if served else origin
-        if served and not known_host(request.headers.get("host", ""), names):
-            return JSONResponse({"ok": False, "error": bunker_text.t("common.unknown_host")}, status_code=403)
-        if not served and (request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_archive", ""), token)):
-            return JSONResponse({"ok": False, "error": bunker_text.t("common.private_session_required")}, status_code=403)
-        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, here):
-            return JSONResponse({"ok": False, "error": bunker_text.t("common.invalid_origin")}, status_code=403)
-        response = await call_next(request)
-        pod_static.cache_headers(request, response)
-        return response
-    return app
+        summon_list = parent / "saves" / "summon-list.json"
+        auth = LocalAuth.for_origin(origin=origin, cookie_name="lunar_archive", token=token)
+    factory = AppFactory(AppConfig(
+        name="Archive",
+        auth=auth,
+        security=SecurityConfig(csp=ARCHIVE_CSP),
+        errors=ErrorConfig(t=bunker_text.t, catch_unhandled=False),
+        static=StaticConfig(web_root=web_static, archive_root=archive_module.HERE / "static", mount_legacy=True),
+        inner_middleware=(archive_module.language_reload(language_pack),),
+    ))
+    factory.set_state("summon_list", summon_list)
+    archive_module.install_archive_app(
+        factory.app,
+        factory.static_prefix,
+        revision_root(asset_root),
+        master,
+        archive_root,
+        original=original,
+        **(converters or android_converters()),
+    )
+    return factory.build()
 
 
 def start(asset_root: str, archive_root: str, converters=None) -> str:

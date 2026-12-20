@@ -18,15 +18,12 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
+from bunker_text import number, t
+from pod_template_cache import page_templates as templates
 from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-from bunker_text import number, t  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 UPLOAD_NAME = "texture-pack-upload.zip"
 # A 2× pack needs about four times the memory for each texture it replaces: with this much memory

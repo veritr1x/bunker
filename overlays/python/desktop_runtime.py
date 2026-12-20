@@ -141,35 +141,69 @@ def _serve(app, sock, name):
     raise RuntimeError(f"{name} did not start.")
 
 
-def serve_others(app, data_root, asset_root, tools_root, listen, port, names=()):
-    """--listen: the Archive on the port after Pod Programs', and the second screen's pages in Pod Programs."""
+def serve_others(app, data_root, asset_root, tools_root, listen, port, names=(), *,
+                 archive_factory=None, archive_converters=None, original_master_provider=None,
+                 platform_install=None, platform_router=None, day_reset_hook=None,
+                 second_tabs_router=None, second_map_router=None, second_battle_router=None,
+                 world_map=None):
+    """--listen: the Archive on the port after Pod Programs', and the second screen's pages in Pod Programs.
+
+    Composition is explicit: callers/tests may inject the Archive factory/converters/original-master provider,
+    platform router/hook, second-screen routers and world-map converter instead of monkey-patching modules.
+    Returns the platform day-reset disposer when one was installed.
+    """
+    import inspect
     import android_archive
     import second_battle
     import second_map
     import second_tabs
+    from bunker_http import LegacyAdapter
     from fastapi.responses import RedirectResponse
-    original = android_archive.original_master
 
-    def original_master(assets, root):
-        # The game's own master data, which Pod Programs keep in --tools.
-        origin = Path(tools_root) / "patcher" / "origin.bin.e"
-        return (origin, True) if origin.is_file() else original(assets, root)
-    android_archive.original_master = original_master
+    if original_master_provider is None:
+        fallback_original = android_archive.original_master
+
+        def master_provider(assets, root):
+            # The game's own master data, which Pod Programs keep in --tools.
+            origin = Path(tools_root) / "patcher" / "origin.bin.e"
+            return (origin, True) if origin.is_file() else fallback_original(assets, root)
+    else:
+        master_provider = original_master_provider
     android_archive._tools_on_path()
     # Beside the save folder, where the server reads the game's names from the index (service.SetArchiveRoot).
     root = Path(data_root).resolve().parent / "archive"
+    factory = android_archive.create_app if archive_factory is None else archive_factory
+    archive_converters = converters() if archive_converters is None else archive_converters
+    try:
+        parameters = inspect.signature(factory).parameters.values()
+    except (TypeError, ValueError) as exc:
+        raise TypeError("Archive factory must accept original_master_provider= (provider-aware factory required)") from exc
+    accepts_provider = any(
+        (p.name == "original_master_provider" and p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                                                              inspect.Parameter.KEYWORD_ONLY))
+        or p.kind is inspect.Parameter.VAR_KEYWORD
+        for p in parameters
+    )
+    if not accepts_provider:
+        raise TypeError("Archive factory must accept original_master_provider= (provider-aware factory required)")
     sock = _bind(listen, port + 1 if port else 0)
     archive_port = sock.getsockname()[1]
-    # The index is built when the Archive is first opened (its setup page), not as this starts.
-    archive = android_archive.create_app(Path(asset_root), root, "", "", converters(), served=True, names=names)
+    try:
+        # The index is built when the Archive is first opened (its setup page), not as this starts.
+        archive = factory(Path(asset_root), root, "", "", archive_converters, served=True, names=names,
+                          original_master_provider=master_provider)
+    except Exception:
+        sock.close()
+        raise
 
     def open_programs(request):
         # Keep the hostname the other device used to reach the Archive.
         return RedirectResponse(_address(request.url.hostname or "127.0.0.1", port) + "/", status_code=303)
 
+    archive_routes = LegacyAdapter(archive)
     if port:
         archive.state.programs_url = "/bunker/programs"
-        archive.router.add_route(archive.state.programs_url, open_programs, methods=["GET"])
+        archive_routes.add_route(archive.state.programs_url, open_programs, methods=["GET"])
     _serve(archive, sock, "lunar-archive")
 
     def open_archive(request):
@@ -177,19 +211,35 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port, names=())
         query = "?" + request.url.query if request.url.query else ""
         return RedirectResponse(_address(request.url.hostname or "127.0.0.1", archive_port) + "/"
                                 + request.path_params.get("path", "") + query, status_code=303)
-    app.router.add_route("/bunker/archive", open_archive, methods=["GET"])
-    app.router.add_route("/bunker/archive/{path:path}", open_archive, methods=["GET"])
+    routes = LegacyAdapter(app)
+    routes.add_route("/bunker/archive", open_archive, methods=["GET"])
+    routes.add_route("/bunker/archive/{path:path}", open_archive, methods=["GET"])
     # Display and Controller for each platform, which each device fetches from the server before Play.
-    import android_platforms
-    android_platforms.install(app)
+    platform_dispose = None
+    if platform_install is not None:
+        installed = platform_install(app)
+        if callable(installed):
+            platform_dispose = installed
+    else:
+        import android_platforms
+        platform_dispose = android_platforms.install(app, platform_router=platform_router, day_reset_hook=day_reset_hook)
     # The second screen: the same pages as on a phone's lower display (second_runtime.py), without live values.
-    android_runtime.WORLD_MAP = lambda bundle, target: _convert("/worldmap", bundle=bundle, target=target)
-    app.router.routes.extend(route for route in second_tabs.router.routes if route.path != "/")
-    app.include_router(second_map.router)
-    app.include_router(second_battle.router)
+    android_runtime.WORLD_MAP = (world_map if world_map is not None
+                                 else (lambda bundle, target: _convert("/worldmap", bundle=bundle, target=target)))
+
+    def router_of(source):
+        return getattr(source, "router", source)
+    routes.adopt_routes(router_of(second_tabs.router if second_tabs_router is None else second_tabs_router),
+                        exclude_paths={"/"})
+    routes.include_router(router_of(second_map.router if second_map_router is None else second_map_router))
+    routes.include_router(router_of(second_battle.router if second_battle_router is None else second_battle_router))
+    return platform_dispose
 
 
-def start(data_root, asset_root, tools_root, original_master="", port=0, controller="", listen="", names=()):
+def start(data_root, asset_root, tools_root, original_master="", port=0, controller="", listen="", names=(), *,
+          app_factory=None, archive_factory=None, archive_converters=None, original_master_provider=None,
+          platform_install=None, platform_router=None, day_reset_hook=None,
+          second_tabs_router=None, second_map_router=None, second_battle_router=None, world_map=None):
     """Prepare the editors and serve them on loopback, or on listen for other devices too. Returns the url and
     token."""
     patcher = Path(tools_root) / "patcher"
@@ -216,13 +266,24 @@ def start(data_root, asset_root, tools_root, original_master="", port=0, control
     url = _address({"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1"}.get(listen, listen), sock.getsockname()[1])
     token = secrets.token_urlsafe(32)
     # Without --listen the call is as it was: reincomp's players wrap create_app(token, origin).
-    app = android_runtime.create_app(token, url, served=True, names=names) if listen else android_runtime.create_app(token, url)
+    if app_factory is None:
+        app = android_runtime.create_app(token, url, served=True, names=names) if listen else android_runtime.create_app(token, url)
+    else:
+        app = app_factory(token, url, served=True, names=names) if listen else app_factory(token, url)
     app.state.desktop_pods = True
     # The player says whether it has the controller's direct buttons and keys (android_controller.platform).
     if controller:  # a host may also have set it on the app it wraps (reincomp's desktop_services.py)
         app.state.desktop_controller = controller
     if listen:
-        serve_others(app, data_root, asset_root, tools_root, listen, sock.getsockname()[1], names)
+        injected = {}
+        for name, value in (("archive_factory", archive_factory), ("archive_converters", archive_converters),
+                            ("original_master_provider", original_master_provider), ("platform_install", platform_install),
+                            ("platform_router", platform_router), ("day_reset_hook", day_reset_hook),
+                            ("second_tabs_router", second_tabs_router), ("second_map_router", second_map_router),
+                            ("second_battle_router", second_battle_router), ("world_map", world_map)):
+            if value is not None:
+                injected[name] = value
+        serve_others(app, data_root, asset_root, tools_root, listen, sock.getsockname()[1], names, **injected)
     try:
         _serve(app, sock, "lunar-tools")
     except RuntimeError:
