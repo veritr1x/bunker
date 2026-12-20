@@ -181,7 +181,8 @@ def add_state_route(app: FastAPI, guard: GameGuard, path: str = "/bunker/state")
     def state() -> GuardStatePayload:
         return {"live": bool(guard.control.live()), "safe": sorted(guard.current_safe_paths())}
 
-    app.add_api_route(path, state, methods=["GET"])
+    # Pydantic takes typing.TypedDict as a response model only from Python 3.12.
+    app.add_api_route(path, state, methods=["GET"], response_model=None)
 
 
 class GameGuardMiddleware(BaseHTTPMiddleware):
