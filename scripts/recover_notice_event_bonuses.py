@@ -110,7 +110,7 @@ def main():
     needed={m['gacha_id'] for m in mappings if m['action']=='adapt_template'}
     archives=[zipfile.ZipFile(p) for p in (ROOT/'inputs/shared-drive-recovery/archives').glob('GL-*.zip')]
     members={Path(i.filename).name:(z,i.filename) for z in archives for i in z.infolist() if i.filename.endswith('.bin.e')}
-    with sqlite3.connect('file:C:/GitRepos/bunker-backup-before-replace/inputs/archive.db?mode=ro',uri=True) as db:texts=dict(db.execute('select key,value from text'))
+    with sqlite3.connect('file:'+(ROOT/'inputs/archive.db').as_posix()+'?mode=ro',uri=True) as db:texts=dict(db.execute('select key,value from text'))
     cached={};results=[]
     for g in sorted(needed):
         r=entries[g]['record'];windows=periods(r,entries)
