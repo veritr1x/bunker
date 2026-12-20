@@ -1,6 +1,7 @@
 package pvp
 
 import (
+	"errors"
 	"math/rand/v2"
 
 	"lunar-tear/server/internal/gametime"
@@ -16,9 +17,9 @@ const (
 	defensePerSync = 8              // at most this many while the player was away
 )
 
-// Sync brings the player's Arena up to now: a new season starts from 0
-// points (an imported account's first from its own), a new week records last
-// week's result, defense battles since the
+// Sync brings the player's Arena up to now: a new season starts at its
+// starting points (seasonStartPoint; an imported account's first from its
+// own), a new week records last week's result, defense battles since the
 // last visit are played out. ok is false when no season is open.
 func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityMPvpSeason, ladder *Ladder, ok bool) {
 	season, ok = c.Season(now)
@@ -35,7 +36,7 @@ func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityM
 			// skipped in between give nothing, as the player had no points.
 			old := c.Ladder(p.SeasonId)
 			c.closeWeek(p, old)
-			if p.Point > 0 {
+			if tookPart(p) {
 				// An earlier ended season not claimed yet stays due.
 				if result != nil {
 					earlier = append(earlier, *result)
@@ -49,11 +50,19 @@ func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityM
 			Weekly: p.Weekly, RewardWeekVersion: p.RewardWeekVersion, RewardSeasonId: p.RewardSeasonId, SeasonResult: result,
 			EarlierSeasonResults: earlier,
 		}
-		if imported.SeasonId == 0 {
+		switch {
+		case imported.SeasonId == 0 && imported.Point > 0:
 			// A save made from an official dump has no season of this server's
 			// yet: it starts this one where the account's last week ended
-			// (userdump's Convert), with its win streak.
+			// (userdump's Convert), with its win streak. Those points were
+			// earned, so they count as taking part (StartPoint 0).
 			p.Point, p.WinStreak, p.WinStreakUpdated = imported.Point, imported.WinStreak, imported.WinStreakUpdated
+		default:
+			if imported.SeasonId == 0 {
+				p.WinStreak, p.WinStreakUpdated = imported.WinStreak, imported.WinStreakUpdated
+			}
+			p.Point = seasonStartPoint(u, season, imported.SeasonId == 0, imported.Point)
+			p.StartPoint = p.Point
 		}
 		p.LatestVersion = now
 	}
@@ -105,9 +114,15 @@ func ensureArenaDeck(u *store.UserState, now int64) {
 	}
 }
 
+// tookPart is whether the player's points moved from the season's start
+// (battles, defense, set_arena_points, an import) or they battled.
+func tookPart(p *store.PvpState) bool {
+	return p.Point != p.StartPoint || p.Season.AttackWins+p.Season.AttackLosses > 0
+}
+
 // closeWeek records the week's result if the player took part.
 func (c *Catalog) closeWeek(p *store.PvpState, ladder *Ladder) {
-	played := p.Point > 0
+	played := tookPart(p)
 	for _, l := range p.AttackLog {
 		if l.Datetime >= p.WeekVersion {
 			played = true
@@ -197,13 +212,9 @@ func (c *Catalog) Match(p *store.PvpState, ladder *Ladder, r *rand.Rand) {
 
 func clamp(v, lo, hi int32) int32 { return max(lo, min(hi, v)) }
 
-// AttackDelta is the player's point change for a battle they started.
+// AttackDelta is the player's point change for a battle they started (Settle).
 func AttackDelta(me, opp int32, win bool) int32 {
-	diff := opp - me
-	if win {
-		return clamp(100+diff/20, 40, 200)
-	}
-	return -clamp(60-diff/40, 20, 100)
+	return Settle(me, opp, win).AttackerChange
 }
 
 // DefenseDelta is the player's point change when a computer player attacks them.
@@ -281,6 +292,64 @@ type Result struct {
 	Rewards                                        []Reward
 }
 
+// ErrNotEnoughBattlePoints: a battle needs BattleCost battle points.
+var ErrNotEnoughBattlePoints = errors.New("not enough battle points")
+
+// Start begins a battle against cpu with the deck measured as profile. A
+// battle started before and never finished counts as a loss first, as in
+// the original (upstream's resolveAbandonedBattle). Without the battle
+// points nothing more happens and ErrNotEnoughBattlePoints is returned.
+func (c *Catalog) Start(u *store.UserState, season masterdata.EntityMPvpSeason, ladder *Ladder, cpu CPU, profile Profile, now int64, r *rand.Rand) error {
+	p := &u.Ext.Pvp
+	if p.Opponent != 0 {
+		if prev, ok := ladder.Get(p.Opponent); ok && sameWeek(p.BattleStarted, now) {
+			c.Finish(u, season, ladder, c.Dress(ladder, prev, u), false, now, r)
+		}
+		clearBattle(p)
+	}
+	if !c.Spend(p, c.BattleCost, now) {
+		return ErrNotEnoughBattlePoints
+	}
+	p.BattleDeck = BattleDeck(cpu, profile, Strength(cpu.Point, p.Point))
+	p.Opponent, p.BattleStarted = cpu.PlayerId, now
+	p.LatestVersion = now
+	return nil
+}
+
+// sameWeek is whether a battle started at started may still be settled at
+// now: not across the weekly reset. Older saves did not record the start.
+func sameWeek(started, now int64) bool {
+	return started == 0 || gametime.WeeklyVersion(started) == gametime.WeeklyVersion(now)
+}
+
+func clearBattle(p *store.PvpState) {
+	p.Opponent, p.BattleStarted, p.BattleDeck = 0, 0, store.PvpBattleDeck{}
+}
+
+// FinishStarted settles the battle the player started against playerId.
+// Without one (never started, finished already, another opponent) ok is
+// false and nothing changes. A battle started in an earlier week is void:
+// it is cleared and gives no points or rewards (ok true, void true). The
+// result then holds the current points and rank.
+func (c *Catalog) FinishStarted(u *store.UserState, season masterdata.EntityMPvpSeason, ladder *Ladder, playerId int64, win bool, now int64, r *rand.Rand) (res Result, ok, void bool) {
+	p := &u.Ext.Pvp
+	cpu, known := ladder.Get(playerId)
+	if p.Opponent == 0 || p.Opponent != playerId || !known {
+		return c.unchanged(p, season, ladder), false, false
+	}
+	if !sameWeek(p.BattleStarted, now) {
+		clearBattle(p)
+		p.LatestVersion = now
+		return c.unchanged(p, season, ladder), true, true
+	}
+	return c.Finish(u, season, ladder, c.Dress(ladder, cpu, u), win, now, r), true, false
+}
+
+func (c *Catalog) unchanged(p *store.PvpState, season masterdata.EntityMPvpSeason, ladder *Ladder) Result {
+	rank := ladder.Rank(p.Point)
+	return Result{BeforePoint: p.Point, BeforeRank: rank, AfterPoint: p.Point, AfterRank: rank, GradeGroupId: season.PvpGradeGroupId}
+}
+
 // Finish records a battle against a computer player and picks the win reward
 // of the player's grade.
 func (c *Catalog) Finish(u *store.UserState, season masterdata.EntityMPvpSeason, ladder *Ladder, cpu CPU, win bool, now int64, r *rand.Rand) Result {
@@ -309,8 +378,7 @@ func (c *Catalog) Finish(u *store.UserState, season masterdata.EntityMPvpSeason,
 	p.AttackLog = pushLog(p.AttackLog, store.PvpLog{
 		PlayerId: cpu.PlayerId, Point: cpu.Point, Victory: win, Datetime: now, Fluctuation: delta, Deck: deck,
 	})
-	p.BattleDeck = store.PvpBattleDeck{}
-	p.Opponent = 0
+	clearBattle(p)
 	p.LatestVersion = now
 	res.AfterPoint, res.AfterRank = p.Point, ladder.Rank(p.Point)
 	if p.MaxSeasonRank == 0 || res.AfterRank < p.MaxSeasonRank {

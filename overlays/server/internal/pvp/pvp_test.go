@@ -156,11 +156,12 @@ func TestBattle(t *testing.T) {
 	}
 	t.Logf("player deck %+v; opponent %s (%d points) lead %+v weapon %d lv %d", profile, cpu.Name, cpu.Point, deck[0].GetCostume(), deck[0].GetMainWeapon().WeaponId, deck[0].GetMainWeapon().Level)
 
+	streak := p.WinStreak
 	res := c.Finish(&u, season, ladder, cpu, true, now, r)
 	if res.AfterPoint <= res.BeforePoint || res.AfterRank > res.BeforeRank || res.OneMatchRewardId == 0 || len(res.Rewards) == 0 {
 		t.Fatalf("win: %+v", res)
 	}
-	if p.WinStreak != 1 || p.Season.AttackWins != 1 || len(p.AttackLog) != 1 || !p.AttackLog[0].Victory {
+	if p.WinStreak != streak+1 || p.Season.AttackWins != 1 || len(p.AttackLog) != 1 || !p.AttackLog[0].Victory {
 		t.Fatalf("after a win: %+v", p)
 	}
 	lost := c.Finish(&u, season, ladder, cpu, false, now+1, r)
@@ -292,7 +293,7 @@ func TestFriendCards(t *testing.T) {
 		}
 		levels[level], powers[power] = true, true
 		switch {
-		case cpu.Point < 5000:
+		case cpu.Point <= 18000: // the ladder's lowest block
 			lowSum, lowN = lowSum+int64(level), lowN+1
 		case cpu.Point > 40000:
 			highSum, highN = highSum+int64(level), highN+1
@@ -302,9 +303,9 @@ func TestFriendCards(t *testing.T) {
 		t.Errorf("cards too alike: %d levels, %d powers over %d players", len(levels), len(powers), ladder.Size())
 	}
 	if lowN == 0 || highN == 0 || lowSum/lowN >= highSum/highN {
-		t.Errorf("average level below 5000 points %d, above 40000 %d", lowSum/max(1, lowN), highSum/max(1, highN))
+		t.Errorf("average level at 18000 points %d, above 40000 %d", lowSum/max(1, lowN), highSum/max(1, highN))
 	}
-	t.Logf("levels: %d distinct; average %d (<5000 points) to %d (>40000); max level %d", len(levels), lowSum/max(1, lowN), highSum/max(1, highN), c.maxUserLevel())
+	t.Logf("levels: %d distinct; average %d (18000 points) to %d (>40000); max level %d", len(levels), lowSum/max(1, lowN), highSum/max(1, highN), c.maxUserLevel())
 }
 
 // With the Original calendar seasons end: the final rank of the season the
@@ -334,7 +335,8 @@ func TestSeasonEndPaysFinalRank(t *testing.T) {
 	if p.SeasonResult == nil || p.SeasonResult.SeasonId != 202003 || p.SeasonResult.FinalRank != want {
 		t.Fatalf("season result %+v, want rank %d", p.SeasonResult, want)
 	}
-	if p.Point != 0 || p.RewardSeasonId == next.PvpSeasonId {
+	// Season 202004 gives no starting points (group 0): the points carry over.
+	if p.Point != 1500 || p.StartPoint != 1500 || p.RewardSeasonId == next.PvpSeasonId {
 		t.Fatalf("new season state: points %d, reward season %d", p.Point, p.RewardSeasonId)
 	}
 	reward, ok := c.PendingSeason(p)

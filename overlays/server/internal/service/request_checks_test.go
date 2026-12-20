@@ -112,3 +112,29 @@ func TestSummonRefusesAnOverflowingCount(t *testing.T) {
 	}
 	t.Fatal("no summon priced in gems")
 }
+
+// A real-money pack whose stock is bought up stays sold out until its period
+// resets, instead of starting over (Lunar Tear 854d42b).
+func TestSoldOutPackIsNotSoldAgain(t *testing.T) {
+	holder, users := harness(t)
+	cat := holder.Get().Shop
+	var itemId, maxCount int32
+	for id, item := range cat.Items {
+		if m, ok := cat.LimitedStock[item.ShopItemLimitedStockId]; ok && item.ShopItemLimitedStockId > 0 && m > 0 &&
+			!modUnlimitedStock(cat, item) && !isLimitedOffer(id) {
+			itemId, maxCount = id, m
+			break
+		}
+	}
+	if itemId == 0 {
+		t.Fatal("no stock-limited shop item in the master data")
+	}
+	users.user.ShopItems[itemId] = store.UserShopItemState{ShopItemId: itemId, BoughtCount: maxCount, LatestBoughtCountChangedDatetime: math.MaxInt64 / 2}
+	srv := NewShopServiceServer(users, users, holder)
+	if _, err := srv.CreatePurchaseTransaction(context.Background(), &pb.CreatePurchaseTransactionRequest{ShopId: 1, ShopItemId: itemId}); err == nil {
+		t.Fatalf("sold shop item %d again past its stock of %d", itemId, maxCount)
+	}
+	if got := users.user.ShopItems[itemId].BoughtCount; got != maxCount {
+		t.Fatalf("bought count %d, want %d", got, maxCount)
+	}
+}

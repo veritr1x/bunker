@@ -105,6 +105,13 @@ type PvpState struct {
 	DefenseChecked     int64   `json:"defenseChecked,omitempty"` // defense battles are simulated up to here
 	Matching           []int64 `json:"matching,omitempty"`       // computer players offered
 	Opponent           int64   `json:"opponent,omitempty"`       // battle started, not finished
+	// BattleStarted is when the battle against Opponent started (0 on older
+	// saves): one finished in a later week is void.
+	BattleStarted int64 `json:"battleStarted,omitempty"`
+	// StartPoint is the points the season started with (0 on older saves and
+	// imported accounts): a week or season counts as played once Point moved
+	// from it or the player battled.
+	StartPoint int32 `json:"startPoint,omitempty"`
 
 	// BattleDeck records the opponent at the start of the current battle.
 	BattleDeck PvpBattleDeck `json:"battleDeck,omitzero"`
@@ -163,7 +170,7 @@ type CampaignJoinState struct {
 
 type GachaExecState struct {
 	Count int32 `json:"count"`
-	Day   int64 `json:"day,omitempty"` // game day the count is for, for daily options
+	Day   int64 `json:"day,omitempty"`   // game day the count is for, for daily options
 	Total bool  `json:"total,omitempty"` // counted over the whole run (masterdata.TotalLimit)
 }
 

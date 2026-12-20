@@ -10,12 +10,94 @@ import (
 )
 
 const (
-	ladderSize = 5000
+	// ladderSize is upstream Lunar Tear's ladder size (pvp.LadderSize).
+	ladderSize = 4000
 	// Computer player ids start here, far above real player ids.
 	CpuIdBase int64 = 9_000_000_000
-	// topPoint is the most points a computer player has (grade 25 needs 46000).
-	topPoint = 52000
+	// topPoint is about the most points a computer player has: rank 1's anchor.
+	topPoint = 55008
 )
+
+// The ladder's points, ported from upstream Lunar Tear's pvp/ladder.go:
+// fitted to ranking footage of the original game, rank 1 about 55,000, rank
+// 10 about 53,500, rank 100 about 49,100 and rank 1,000 about 36,200, in steps
+// of 12 with a little jitter; below that, blocks at the season starting
+// points (36,000, 29,000, 22,000, 18,000), where players who have not battled
+// much sit. Only the first block is hinted at by the footage (rank 1,000 sat
+// just above 36,000); the other block edges are fitted guesses.
+const (
+	ladderCurveStep  int32 = 12
+	ladderJitterMax        = 3
+	ladderCurveLimit int32 = 950
+)
+
+type ladderAnchor struct {
+	position int32
+	points   int32
+}
+
+var ladderAnchors = []ladderAnchor{
+	{1, 55008},
+	{10, 53496},
+	{100, 49104},
+	{950, 36192},
+}
+
+type ladderBlock struct {
+	lastPosition int32
+	points       int32
+}
+
+var ladderBlocks = []ladderBlock{
+	{2000, 36000},
+	{2800, 29000},
+	{3500, 22000},
+	{4000, 18000},
+}
+
+func curvePoints(position int32) int32 {
+	for i := 1; i < len(ladderAnchors); i++ {
+		from, to := ladderAnchors[i-1], ladderAnchors[i]
+		if position > to.position {
+			continue
+		}
+		points := int64(from.points) + int64(to.points-from.points)*int64(position-from.position)/int64(to.position-from.position)
+		return int32(points) / ladderCurveStep * ladderCurveStep
+	}
+	return ladderAnchors[len(ladderAnchors)-1].points
+}
+
+func blockPoints(position int32) int32 {
+	for _, block := range ladderBlocks {
+		if position <= block.lastPosition {
+			return block.points
+		}
+	}
+	return ladderBlocks[len(ladderBlocks)-1].points
+}
+
+// pointBand places points on the ladder from 0 (the lowest block) to 1 (rank 1).
+func pointBand(point int32) float64 {
+	low := float64(ladderBlocks[len(ladderBlocks)-1].points)
+	return math.Max(0, math.Min(1, (float64(point)-low)/(topPoint-low)))
+}
+
+// ladderPoints are the points of ladder positions 1 to count, descending.
+func ladderPoints(count int, r *rand.Rand) []int32 {
+	points := make([]int32, count)
+	for i := range points {
+		position := int32(i + 1)
+		if position > ladderCurveLimit {
+			points[i] = blockPoints(position)
+			continue
+		}
+		points[i] = curvePoints(position) - ladderCurveStep*int32(r.IntN(ladderJitterMax+1))
+		if i > 0 {
+			points[i] = min(points[i], points[i-1])
+		}
+	}
+	return points
+}
 
 // CPU is a computer player on the ladder.
 type CPU struct {
@@ -46,13 +128,17 @@ func (c *Catalog) Ladder(seasonId int32) *Ladder {
 		return l
 	}
 	l := &Ladder{cpus: make([]CPU, ladderSize), points: make([]int32, ladderSize)}
-	for i := range l.cpus {
+	// The ladder's points go to the slots in a shuffled order, so player ids
+	// (and the story friends in the first slots) are not ranked by id.
+	shape := rand.New(rand.NewPCG(uint64(seasonId), ladderSize))
+	points := ladderPoints(ladderSize, shape)
+	slots := shape.Perm(ladderSize)
+	for k, i := range slots {
 		r := rand.New(rand.NewPCG(uint64(seasonId), uint64(i)))
 		cpu := CPU{
 			PlayerId: CpuIdBase + int64(i) + 1,
 			Name:     cpuName(r),
-			// Most players sit in the lower grades, a few near the top.
-			Point: int32(topPoint * math.Pow(r.Float64(), 2.5)),
+			Point:    points[k],
 		}
 		c.pickDeck(r, &cpu)
 		l.cpus[i] = cpu
@@ -160,7 +246,7 @@ func (c *Catalog) pickDeck(r *rand.Rand, cpu *CPU) {
 	if len(c.costumes) == 0 {
 		return
 	}
-	fourStar := 0.25 + 0.65*float64(cpu.Point)/topPoint
+	fourStar := 0.25 + 0.65*pointBand(cpu.Point)
 	used := map[int32]bool{}
 	for slot := 0; slot < 3; slot++ {
 		want := model.RaritySRare

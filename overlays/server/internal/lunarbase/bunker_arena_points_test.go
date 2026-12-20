@@ -46,11 +46,11 @@ func TestArenaPointsShim(t *testing.T) {
 	path := storySave(t)
 	base := fmt.Sprintf(`"db_path":%q,"master_data_path":%q,"user_id":1`, path, master)
 
-	applied, data := storyRun(t, `{"action":"set_arena_points",`+base+`,"arena_points":52000}`)
-	if applied != 1 || data["point"] != float64(52000) || data["rank"] != float64(1) {
+	applied, data := storyRun(t, `{"action":"set_arena_points",`+base+`,"arena_points":56000}`)
+	if applied != 1 || data["point"] != float64(56000) || data["rank"] != float64(1) {
 		t.Fatalf("applied %d data %v", applied, data)
 	}
-	if p := arenaPvp(t, path); p.Point != 52000 || p.SeasonId == 0 {
+	if p := arenaPvp(t, path); p.Point != 56000 || p.SeasonId == 0 {
 		t.Fatalf("saved point %d season %d", p.Point, p.SeasonId)
 	}
 
@@ -62,7 +62,7 @@ func TestArenaPointsShim(t *testing.T) {
 			t.Fatalf("%s: ok %v error %q, want %q", tc.raw, ok, msg, tc.want)
 		}
 	}
-	if p := arenaPvp(t, path); p.Point != 52000 {
+	if p := arenaPvp(t, path); p.Point != 56000 {
 		t.Fatalf("a refused edit changed the points to %d", p.Point)
 	}
 }

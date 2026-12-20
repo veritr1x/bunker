@@ -28,7 +28,7 @@ func TestSetPointEntersSeason(t *testing.T) {
 	start, now, far := pointsNow()
 	c := pointsCatalog(start, far)
 	u := &store.UserState{UserId: 1}
-	season, rank, err := c.SetPoint(u, 52000, now)
+	season, rank, err := c.SetPoint(u, 56000, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,13 +36,13 @@ func TestSetPointEntersSeason(t *testing.T) {
 		t.Fatalf("season %d rank %d, want 7 and 1", season, rank)
 	}
 	p := u.Ext.Pvp
-	if p.Point != 52000 || p.SeasonId != 7 || p.MaxSeasonRank != 1 {
+	if p.Point != 56000 || p.SeasonId != 7 || p.MaxSeasonRank != 1 {
 		t.Fatalf("point %d season %d max rank %d", p.Point, p.SeasonId, p.MaxSeasonRank)
 	}
 	// The next Arena visit keeps them.
 	c.Sync(u, now+testDay)
-	if u.Ext.Pvp.Point != 52000 {
-		t.Fatalf("after the next visit: point %d, want 52000", u.Ext.Pvp.Point)
+	if u.Ext.Pvp.Point != 56000 {
+		t.Fatalf("after the next visit: point %d, want 56000", u.Ext.Pvp.Point)
 	}
 }
 
@@ -77,7 +77,7 @@ func TestSetPointKeepsBetterRank(t *testing.T) {
 	start, now, far := pointsNow()
 	c := pointsCatalog(start, far)
 	u := &store.UserState{UserId: 1}
-	if _, _, err := c.SetPoint(u, 52000, now); err != nil {
+	if _, _, err := c.SetPoint(u, 56000, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := c.SetPoint(u, 0, now); err != nil {

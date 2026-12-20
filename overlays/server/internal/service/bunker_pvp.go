@@ -130,9 +130,13 @@ func (s *PvpServiceServer) UpdateMatchingList(ctx context.Context, _ *emptypb.Em
 	return resp, err
 }
 
+// StartBattle starts a battle against a computer player. A battle started
+// before and never finished counts as a loss first (like the original);
+// without the battle points the game is told so and no battle starts.
 func (s *PvpServiceServer) StartBattle(ctx context.Context, req *pb.StartBattleRequest) (*pb.StartBattleResponse, error) {
 	log.Printf("[PvpService] StartBattle: opponent=%d deck=%d", req.OpponentPlayerId, req.UseDeckNumber)
 	resp := &pb.StartBattleResponse{}
+	short := false
 	err := s.arena(ctx, func(c *pvp.Catalog, u *store.UserState, season masterdata.EntityMPvpSeason, ladder *pvp.Ladder, now int64) {
 		cpu, ok := ladder.Get(req.OpponentPlayerId)
 		if !ok {
@@ -140,35 +144,42 @@ func (s *PvpServiceServer) StartBattle(ctx context.Context, req *pb.StartBattleR
 			return
 		}
 		cpu = c.Dress(ladder, cpu, u)
-		if !c.Spend(&u.Ext.Pvp, c.BattleCost, now) {
-			log.Printf("[PvpService] StartBattle: not enough battle points; battling anyway")
-		}
 		profile := c.ProfileOf(u, store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: req.UseDeckNumber})
-		strength := pvp.Strength(cpu.Point, u.Ext.Pvp.Point)
-		resp.OpponentDeckCharacter = c.Deck(cpu, profile, strength)
-		u.Ext.Pvp.BattleDeck = pvp.BattleDeck(cpu, profile, strength)
-		u.Ext.Pvp.Opponent = cpu.PlayerId
+		if err := c.Start(u, season, ladder, cpu, profile, now, playerRand(u, now)); err != nil {
+			log.Printf("[PvpService] StartBattle: %v", err)
+			short = true
+			return
+		}
+		resp.OpponentDeckCharacter = c.Deck(cpu, profile, pvp.Strength(cpu.Point, u.Ext.Pvp.Point))
 	})
+	if err == nil && short {
+		return nil, APBError(ctx, model.ScreenTransitionTypeFunctionTop, model.NetworkMessageCodeNotEnoughBattlePoint)
+	}
 	return resp, err
 }
 
+// FinishBattle settles the battle started against the opponent. Without one
+// (never started, finished already, another opponent) or for a battle started
+// before the weekly reset, nothing changes: the response holds the current
+// points and rank, as upstream's neutral finish.
 func (s *PvpServiceServer) FinishBattle(ctx context.Context, req *pb.FinishBattleRequest) (*pb.FinishBattleResponse, error) {
 	resp := &pb.FinishBattleResponse{}
 	granter := s.holder.Get().QuestHandler.Granter
 	err := s.arena(ctx, func(c *pvp.Catalog, u *store.UserState, season masterdata.EntityMPvpSeason, ladder *pvp.Ladder, now int64) {
-		cpu, ok := ladder.Get(req.OpponentPlayerId)
-		if !ok {
-			log.Printf("[PvpService] FinishBattle: unknown opponent %d", req.OpponentPlayerId)
-			return
-		}
-		cpu = c.Dress(ladder, cpu, u)
 		r := playerRand(u, now)
-		res := c.Finish(u, season, ladder, cpu, req.IsVictory, now, r)
-		for _, rw := range res.Rewards {
-			granter.GrantFull(u, rw.PossessionType, rw.PossessionId, rw.Count, now)
+		res, ok, void := c.FinishStarted(u, season, ladder, req.OpponentPlayerId, req.IsVictory, now, r)
+		switch {
+		case !ok:
+			log.Printf("[PvpService] FinishBattle: no battle started against %d (pending %d); refused", req.OpponentPlayerId, u.Ext.Pvp.Opponent)
+		case void:
+			log.Printf("[PvpService] FinishBattle: battle against %d started before the weekly reset; void", req.OpponentPlayerId)
+		default:
+			for _, rw := range res.Rewards {
+				granter.GrantFull(u, rw.PossessionType, rw.PossessionId, rw.Count, now)
+			}
+			// A new set of opponents after each battle.
+			c.Match(&u.Ext.Pvp, ladder, r)
 		}
-		// A new set of opponents after each battle.
-		c.Match(&u.Ext.Pvp, ladder, r)
 		resp.BeforePvpPoint, resp.BeforeRank = res.BeforePoint, res.BeforeRank
 		resp.AfterPvpPoint, resp.AfterRank = res.AfterPoint, res.AfterRank
 		resp.PvpGradeOneMatchRewardId, resp.PvpGradeGroupId = res.OneMatchRewardId, res.GradeGroupId
@@ -289,7 +300,15 @@ func (s *DeckServiceServer) SetPvpDefenseDeck(ctx context.Context, req *pb.SetPv
 	return &pb.SetPvpDefenseDeckResponse{}, nil
 }
 
-// ReceivePvpReward pays the weekly grade and rank rewards of past weeks. The
+// Gift texts of the Arena rewards (m_gift_text): weekly results, and season
+// (final) rank.
+const (
+	giftTextArenaWeekly int32 = 4
+	giftTextArenaSeason int32 = 5
+)
+
+// ReceivePvpReward sends the weekly grade and rank rewards of past weeks and
+// the rank rewards of ended seasons to the gift box, as the original did. The
 // game calls it at the start when the weekly results show unpaid weeks.
 func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.Empty) (*pb.ReceivePvpRewardResponse, error) {
 	resp := &pb.ReceivePvpRewardResponse{}
@@ -297,7 +316,6 @@ func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.E
 	if c == nil {
 		return resp, nil
 	}
-	granter := s.holder.Get().QuestHandler.Granter
 	now := gametime.NowMillis()
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	paid := 0
@@ -307,7 +325,7 @@ func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.E
 		}
 		shown, rewards, ok := c.ClaimSeasons(&u.Ext.Pvp)
 		for _, r := range rewards {
-			granter.GrantFull(u, r.PossessionType, r.PossessionId, r.Count, now)
+			store.AddGift(u, r.PossessionType, r.PossessionId, r.Count, giftTextArenaSeason, now)
 			paid++
 		}
 		if ok {
@@ -319,7 +337,7 @@ func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.E
 		pending := c.PendingWeekly(&u.Ext.Pvp)
 		for _, w := range pending {
 			for _, r := range w.Rewards {
-				granter.GrantFull(u, r.PossessionType, r.PossessionId, r.Count, now)
+				store.AddGift(u, r.PossessionType, r.PossessionId, r.Count, giftTextArenaWeekly, now)
 				paid++
 			}
 		}
@@ -338,7 +356,7 @@ func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.E
 	}); err != nil {
 		return nil, err
 	}
-	log.Printf("[RewardService] ReceivePvpReward: paid %d item(s)", paid)
+	log.Printf("[RewardService] ReceivePvpReward: %d gift(s)", paid)
 	return resp, nil
 }
 

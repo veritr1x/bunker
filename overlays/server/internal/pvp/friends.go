@@ -122,7 +122,7 @@ func (c *Catalog) Recommend(f *store.FriendState, ladder *Ladder, point int32, u
 
 // Computer players' accounts, for their friend cards and profiles. The ranges
 // are a guess at players of each Arena band (the original players' are not
-// known): from a new account at 0 points to a long-played one at the top.
+// known): from the lowest block of the ladder to a long-played one at the top.
 const (
 	cardLevelLow, cardLevelHigh = 15, 250
 	cardPowerLow, cardPowerHigh = 10000, 180000
@@ -134,7 +134,7 @@ const (
 // opponent against the player's own deck.
 func (c *Catalog) Card(cpu CPU) (level, power int32) {
 	r := rand.New(rand.NewPCG(uint64(cpu.PlayerId), 0x5ca1ab1e))
-	band := math.Max(0, math.Min(1, float64(cpu.Point)/topPoint))
+	band := pointBand(cpu.Point)
 	jitter := func(spread float64) float64 { return 1 + spread*(2*r.Float64()-1) }
 	level = int32(math.Round((cardLevelLow + (cardLevelHigh-cardLevelLow)*math.Pow(band, 0.6)) * jitter(0.15)))
 	power = int32(math.Round((cardPowerLow + (cardPowerHigh-cardPowerLow)*math.Pow(band, 0.8)) * jitter(0.12)))
