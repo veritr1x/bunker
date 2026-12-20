@@ -18,10 +18,14 @@ class Served(unittest.TestCase):
         import android_runtime
         self.runtime = android_runtime
         self.dir = tempfile.TemporaryDirectory()
+        self.dispose_platform = None
         work = Path(self.dir.name)
         android_runtime.configure(work / "saves", work / "server", work / "tools", lambda *a: "{}", print)
 
     def tearDown(self):
+        if self.dispose_platform is not None:
+            self.dispose_platform()
+            self.dispose_platform = None
         self.dir.cleanup()
 
     def client(self, served, base="http://192.168.1.5:8090", names=()):
@@ -85,9 +89,11 @@ class Served(unittest.TestCase):
                 patch.object(android_archive, "original_master", android_archive.original_master), \
                 patch.object(desktop_runtime, "_serve"), patch.object(desktop_runtime, "_bind") as bind:
             bind.return_value.getsockname.return_value = ("127.0.0.1", 8091)
-            desktop_runtime.serve_others(app, self.dir.name + "/saves", self.dir.name + "/server", self.dir.name + "/tools", "127.0.0.1", 8090)
+            self.dispose_platform = desktop_runtime.serve_others(
+                app, self.dir.name + "/saves", self.dir.name + "/server", self.dir.name + "/tools", "127.0.0.1", 8090)
         bind.assert_called_once_with("127.0.0.1", 8091)
-        self.assertEqual(make.call_args.kwargs, {"served": True, "names": ()})
+        self.assertEqual((make.call_args.kwargs["served"], make.call_args.kwargs["names"]), (True, ()))
+        self.assertTrue(callable(make.call_args.kwargs["original_master_provider"]))
         r = c.get("/bunker/archive/records?tab=weapons&q=Fang", follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         self.assertEqual(r.headers["location"], "http://192.168.1.5:8091/records?tab=weapons&q=Fang")
@@ -109,14 +115,15 @@ class PlatformSettings(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         work = Path(self.dir.name)
         android_runtime.configure(work / "saves", work / "server", work / "tools", lambda *a: "{}", print)
-        self.mark = android_calendar.mark_client_days_reset
         from fastapi.testclient import TestClient
         self.app = android_runtime.create_app("token", "http://127.0.0.1:8888", served=True)
-        android_platforms.install(self.app)
+        self.dispose_platform = android_platforms.install(self.app)
         self.c = TestClient(self.app, base_url="http://192.168.1.5:8090", headers={"Origin": "http://192.168.1.5:8090"})
 
     def tearDown(self):
-        self.calendar.mark_client_days_reset = self.mark
+        if self.dispose_platform is not None:
+            self.dispose_platform()
+            self.dispose_platform = None
         self.dir.cleanup()
 
     def test_each_platform_keeps_its_own_display_and_controller(self):

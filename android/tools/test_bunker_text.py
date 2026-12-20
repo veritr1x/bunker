@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -211,16 +213,169 @@ class Templates(unittest.TestCase):
         bunker_text.use({"common.close": "<b>&"})
         self.assertTrue(self.render(Jinja2Templates(directory=str(self.dir))).startswith("&lt;b&gt;&amp;|"))
 
+    def test_lazy_templates_install_text_on_first_use(self):
+        from pod_template_cache import LazyTemplates
+        templates = LazyTemplates(directory=self.dir)
+        self.assertIsNone(templates._templates)
+        with bunker_text.extra({"test.n.one": "{n} thing", "test.n.other": "{n} things"}):
+            self.assertEqual(self.render(templates), "Close|2 things|Close")
+        self.assertIsNotNone(templates._templates)
+        self.assertIs(templates.env.globals["t"], bunker_text.t)
+        self.assertIs(templates.env.globals["t_count"], bunker_text.t_count)
+
+    def test_lazy_calendar_templates_use_the_bytecode_cache(self):
+        from pod_template_cache import LazyTemplates, PodTemplateCache
+        templates = LazyTemplates(directory=self.dir, bytecode_cache_name="calendar-templates")
+        self.assertIsNone(templates._templates)
+        self.assertIsInstance(templates.env.bytecode_cache, PodTemplateCache)
+        self.assertEqual(Path(templates.env.bytecode_cache.directory).name, "calendar-templates")
+        self.assertIs(templates.env.globals["t"], bunker_text.t)
+
+    def test_module_lazy_providers_build_on_first_use(self):
+        import jinja2
+        from pod_template_cache import PodTemplateCache, calendar_templates, page_templates
+        self.assertIsInstance(page_templates.get_template("base.html"), jinja2.Template)
+        self.assertIn("t", page_templates.env.globals)
+        self.assertIsInstance(calendar_templates.env.bytecode_cache, PodTemplateCache)
+        self.assertEqual(Path(calendar_templates.env.bytecode_cache.directory).name, "calendar-templates")
+        self.assertIn("t", calendar_templates.env.globals)
+
+    def _run_script(self, script):
+        import subprocess
+        done = subprocess.run([sys.executable, "-c", script, str(ROOT / "android/app/src/main/python")],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr or done.stdout)
+
+    def test_importing_route_modules_constructs_no_templates(self):
+        script = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import starlette.templating\n"
+            "def fail(*args, **kwargs):\n"
+            "    raise AssertionError('Jinja2Templates constructed at import')\n"
+            "starlette.templating.Jinja2Templates.__init__ = fail\n"
+            "import android_calendar, android_controller, android_deckbuilder, android_display, android_gacha\n"
+            "import android_gift, android_language, android_missions, android_mods, android_patcher, android_story, android_textures\n"
+            "import second_tabs\n"
+            "import pod_template_cache\n"
+            "modules = (android_calendar, android_controller, android_deckbuilder, android_display, android_gacha,\n"
+            "           android_gift, android_language, android_missions, android_mods, android_patcher, android_story,\n"
+            "           android_textures, second_tabs)\n"
+            "for module in modules:\n"
+            "    assert isinstance(module.templates, pod_template_cache.LazyTemplates), module.__name__\n"
+            "    assert module.templates._templates is None, module.__name__\n"
+            "assert android_calendar.templates is pod_template_cache.calendar_templates\n"
+            "assert all(module.templates is pod_template_cache.page_templates for module in modules if module is not android_calendar)\n"
+        )
+        self._run_script(script)
+
     def test_apps_install_it(self):
-        # Pod Programs (every Jinja2Templates, its own and lunar-base's) and the Archive (built only from a
-        # real dump, so checked here by its source) get t, and follow the applied pack on every request.
-        runtime = (ROOT / "android/app/src/main/python/android_runtime.py").read_text()
-        self.assertIn("bunker_text.install_everywhere()", runtime)
-        self.assertIn("bunker_text.reload()", runtime)
-        archive = (ROOT / "android/app/src/main/python/archive/app.py").read_text()
-        self.assertIn("bunker_text.install(templates)", archive)
-        self.assertIn("bunker_text.reload(language)", archive)
-        self.assertIn("language=active_pack(asset_root)", (ROOT / "android/app/src/main/python/android_archive.py").read_text())
+        # Route modules use pod_template_cache's lazy provider, which installs Bunker's own text on first
+        # use; apps constructing templates directly (Archive, External Mods) install it explicitly;
+        # install_everywhere() stays only for generated/lunar-base web routes. Exercise the injected
+        # Archive language pack: its templates use the pack's text and follow reloads on every request.
+        from unittest import mock
+        from fastapi.testclient import TestClient
+        import android_archive
+        from archive import app as archive_app
+        self.addCleanup(bunker_text.use, None)
+        bunker_text.use(None)
+        assets, archive_root = self.dir / "server", self.dir / "archive"
+        (assets / "assets/revisions/0/assetbundle/text/en").mkdir(parents=True)
+        master = assets / "assets/release/20240404193219.bin.e"
+        master.parent.mkdir(parents=True)
+        master.write_bytes(b"master")
+        active = assets / "translation/active.json"
+        active.parent.mkdir(parents=True)
+        active.write_text(json.dumps({"format": 1, "language": "de",
+                                      "bunker": {"archive.menu.archive": "Archiv",
+                                                 "archive.menu.story": "Geschichte"}}))
+        with mock.patch.object(archive_app.Builder, "start", lambda builder: None):
+            app = android_archive.create_app(
+                assets, archive_root, "token", "http://testserver",
+                converters={"decode": None, "sound": None, "model": None, "motion": None, "scenario": None},
+                original_master_provider=lambda assets_root, root: (master, False),
+                language=active,
+            )
+            client = TestClient(app, base_url="http://testserver", follow_redirects=False)
+            client.cookies.set("lunar_archive", "token")
+            page = client.get("/setup")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('<html lang="de"', page.text)
+            self.assertIn("Archiv", page.text)
+            self.assertIn("Geschichte", page.text)
+            active.write_text(json.dumps({"format": 1, "language": "fr",
+                                          "bunker": {"archive.menu.archive": "Archives",
+                                                     "archive.menu.story": "Histoire"}}))
+            page = client.get("/setup")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('<html lang="fr"', page.text)
+            self.assertIn("Archives", page.text)
+            self.assertIn("Histoire", page.text)
+
+    def test_external_mods_manager_works_on_core_app_without_install_everywhere(self):
+        script = (
+            "import sys, tempfile\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import bunker_text\n"
+            "from fastapi.templating import Jinja2Templates\n"
+            "assert not getattr(Jinja2Templates, '_bunker_text', False)\n"
+            "from fastapi.testclient import TestClient\n"
+            "from bunker_http import AppConfig, AppFactory, ErrorConfig, LocalAuth, PODS_CSP, SecurityConfig, StaticConfig\n"
+            "from external_mods import pages\n"
+            "bunker_text.use({'common.close': 'Fermer'})\n"
+            "with tempfile.TemporaryDirectory() as folder:\n"
+            "    factory = AppFactory(AppConfig(name='ExternalModsTest',\n"
+            "        auth=LocalAuth.for_origin(origin='http://testserver', cookie_name='lunar_tools', token='token'),\n"
+            "        security=SecurityConfig(csp=PODS_CSP), errors=ErrorConfig(t=bunker_text.t), static=StaticConfig()))\n"
+            "    app = factory.build()\n"
+            "    pages.install(app, Path(folder), 'android')\n"
+            "    assert not getattr(Jinja2Templates, '_bunker_text', False)\n"
+            "    client = TestClient(app, base_url='http://testserver')\n"
+            "    client.cookies.set('lunar_tools', 'token')\n"
+            "    response = client.get('/external-mods')\n"
+            "    assert response.status_code == 200, response.text\n"
+            "    assert 'Fermer' in response.text\n"
+            "    assert not getattr(Jinja2Templates, '_bunker_text', False)\n"
+        )
+        self._run_script(script)
+
+    def test_lazy_templates_first_use_is_thread_safe(self):
+        from pod_template_cache import LazyTemplates
+        builds = []
+
+        class CountingTemplates(LazyTemplates):
+            def _build(self):
+                builds.append(threading.get_ident())
+                time.sleep(0.05)
+                return super()._build()
+
+        templates = CountingTemplates(directory=self.dir)
+        workers = 8
+        barrier = threading.Barrier(workers)
+        seen = []
+        errors = []
+
+        def worker():
+            try:
+                barrier.wait(timeout=5)
+                templates.get_template("page.html")
+                seen.append(templates._templates)
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker) for _ in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(len(builds), 1)
+        self.assertEqual(len({id(item) for item in seen}), 1)
+        self.assertIsNotNone(seen[0])
+        self.assertIs(seen[0].env.globals["t"], bunker_text.t)
 
     def test_archive_reads_the_pack_pod_programs_applies(self):
         # The Archive's asset_root is the server folder that holds assets/ (revision_root) and translation/.

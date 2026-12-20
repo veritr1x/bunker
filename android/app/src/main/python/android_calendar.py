@@ -21,26 +21,21 @@ from pathlib import Path
 import struct
 from typing import NamedTuple
 
-from markupsafe import Markup
-
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
-from pod_database import database_uri
-from web import config
-import pod_file_cache
-from pod_template_cache import PodTemplateCache
 import android_patcher as patcher
 import android_runtime as runtime
 from archive.schedule import ART_TITLES
+import bunker_text
+from bunker_text import t, t_count
+from pod_database import database_uri
+import pod_file_cache
+from pod_template_cache import calendar_templates as templates
+from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-templates.env.bytecode_cache = PodTemplateCache("calendar-templates")
-import bunker_text  # noqa: E402
-from bunker_text import t, t_count  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 
 DAY = 24 * 60 * 60 * 1000
 WEEK = 7 * DAY
@@ -180,9 +175,37 @@ def clock_moved(before, after):
         mark_client_days_reset()
 
 
+_client_days_reset_hooks = []
+
+
+def register_client_days_reset_hook(hook):
+    """Register an explicit callback for each clearing of the day markers (e.g. the served devices' generation).
+    Returns an idempotent disposer removing this registration; duplicate callbacks fire once while any
+    registration remains."""
+    token = object()
+    _client_days_reset_hooks.append((token, hook))
+    disposed = False
+
+    def dispose():
+        nonlocal disposed
+        if disposed:
+            return
+        disposed = True
+        if hook_entry := next((entry for entry in _client_days_reset_hooks if entry[0] is token), None):
+            _client_days_reset_hooks.remove(hook_entry)
+
+    return dispose
+
+
 def mark_client_days_reset():
     """Clears the game's day markers before it next starts."""
     client_days_file().write_text("")
+    hooks = []
+    for _, hook in tuple(_client_days_reset_hooks):
+        if not any(hook == existing for existing in hooks):
+            hooks.append(hook)
+    for hook in hooks:
+        hook()
 
 
 # --- Game data ---------------------------------------------------------------
@@ -2230,7 +2253,7 @@ def calendar_next_day():
     import android_patcher
     android_patcher.start_new_day()
     today = day_label(game_now(state))
-    return redirect(message=t("pods.calendar.next_day_done", day=today, next=t("pods.runtime.deploy")))
+    return redirect(message=t("pods.calendar.next_day_done", day=today, next=runtime.next_step()))
 
 
 @router.get("/patcher/calendar/next")

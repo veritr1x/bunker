@@ -239,6 +239,15 @@ def objc_english(path: Path) -> list[tuple[int, str]]:
     return found
 
 
+def core_calls():
+    """Catalogue keys named in bunker_http's typed config/guard defaults (error texts, next-step texts)."""
+    for path in sorted((PY / "bunker_http").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in ENGLISH:
+                yield path, node.value, False, set()
+
+
 def calls():
     """(file, key, plural, keyword names) for every t()/t_count()/t_around()/plural_forms() call with a literal
     key (t_around's slot, its second argument, counts as a name; plural_forms leaves every placeholder to the
@@ -259,6 +268,7 @@ def calls():
         for match in FORMS.finditer(text):
             key = match.group(1)
             yield path, key, True, fields(ENGLISH.get(f"{key}.other", "")) | {"n"}
+    yield from core_calls()
     yield from java_calls()
     yield from objc_calls()
     yield from go_calls()
@@ -456,11 +466,30 @@ class Catalogue(unittest.TestCase):
         self.assertEqual(wrong, [])
 
     def test_every_bunker_template_set_has_t(self):
-        # Each route module makes its templates as it is imported, before create_app's hook can apply.
-        for path in sorted([*PY.glob("android_*.py"), PY / "archive/app.py"]):
+        # Route modules take templates from pod_template_cache's lazy provider, which installs Bunker's text
+        # when it builds Jinja2Templates on first use. Modules constructing Jinja2Templates directly (the
+        # Archive through archive_templates, External Mods) must install the text themselves.
+        from pod_template_cache import LazyTemplates, PodTemplateCache, calendar_templates, page_templates
+        self.assertIsInstance(page_templates, LazyTemplates)
+        self.assertIsInstance(calendar_templates, LazyTemplates)
+        self.assertEqual(calendar_templates._bytecode_cache_name, "calendar-templates")
+        built = calendar_templates.env
+        self.assertIsInstance(built.bytecode_cache, PodTemplateCache)
+        self.assertEqual(Path(built.bytecode_cache.directory).name, "calendar-templates")
+        self.assertIn("t", built.globals)
+        paths = sorted([*PY.glob("android_*.py"), PY / "second_tabs.py", PY / "archive/app.py",
+                        PY / "external_mods/pages.py"])
+        for path in paths:
             source = path.read_text(encoding="utf-8")
-            if "Jinja2Templates(" in source:
+            direct = "Jinja2Templates(" in source or "archive_templates(" in source
+            if direct:
                 self.assertIn("bunker_text.install(templates)", source, path.name)
+            if re.search(r"(?<![\w.])templates\.(?:TemplateResponse|get_template|env)\b", source) and not direct:
+                self.assertRegex(
+                    source,
+                    r"from pod_template_cache import (?:page_templates|calendar_templates) as templates",
+                    path.name,
+                )
 
     def test_catalogue_is_sorted_plain_text(self):
         self.assertEqual(list(ENGLISH), sorted(ENGLISH))

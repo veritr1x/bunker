@@ -18,10 +18,12 @@ def opening_order(units, attacker_manual, slot_order, interleave=False):
         return sorted(units, key=lambda u: (side_rank[u.side], so[u.slot]))
     # alternate sides: first side's 1st, other side's 1st, first side's 2nd, ... (videos: ohOXve1qM9c 74.5-75.5 s, n3zcqj-457E F2)
     by = {s: sorted([u for u in units if u.side == s], key=lambda u: so[u.slot]) for s in ("A", "D")}
-    order = sorted(("A", "D"), key=lambda s: side_rank[s]); out = []
+    order = sorted(("A", "D"), key=lambda s: side_rank[s])
+    out = []
     for i in range(3):
         for s in order:
-            if i < len(by[s]): out.append(by[s][i])
+            if i < len(by[s]):
+                out.append(by[s][i])
     return out
 
 
@@ -41,7 +43,8 @@ def _combo_table():
         for n in range((table[-1][0] + 1) if table else 0):
             c = 1.0
             for lo, v in table:
-                if n >= lo: c = v
+                if n >= lo:
+                    c = v
             by_count.append(c)
         _COMBO = (table, by_count)
     return _COMBO
@@ -53,23 +56,30 @@ class Combo:
     Counting rule (not in data; parameters): every damaging action of a side adds 1 (normal attacks too if count_na);
     the counter resets when the other side acts (reset='other_side_acts') or never within the fight (reset='never')."""
     def __init__(self, enabled=True, count_na=True, reset="other_side_acts"):
-        self.enabled = enabled; self.count_na = count_na; self.reset = reset
+        self.enabled = enabled
+        self.count_na = count_na
+        self.reset = reset
         self.table, self.by_count = _combo_table()
         self.count = {"A": 0, "D": 0}
 
     def coef(self, side):
-        if not self.enabled: return 1.0
+        if not self.enabled:
+            return 1.0
         n = max(0, self.count[side] - 1)
         by = self.by_count
-        if not by: return 1.0
+        if not by:
+            return 1.0
         return by[n] if n < len(by) else by[-1]
 
 
     def on_action(self, side, damaging, normal=False):
-        if not self.enabled: return
+        if not self.enabled:
+            return
         other = "D" if side == "A" else "A"
-        if self.reset == "other_side_acts": self.count[other] = 0
-        if damaging and (self.count_na or not normal): self.count[side] += 1
+        if self.reset == "other_side_acts":
+            self.count[other] = 0
+        if damaging and (self.count_na or not normal):
+            self.count[side] += 1
 
 
 # ---------------- damage ----------------

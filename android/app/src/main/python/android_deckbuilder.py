@@ -19,16 +19,14 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
-from fastapi.templating import Jinja2Templates
 
-from pod_database import database_uri
-from web import config
 import android_runtime as runtime
+import bunker_text
+from pod_database import database_uri
+from pod_template_cache import page_templates as templates
+from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 ARENA = 2
 ARENA_TABLE_SIZE = 300     # decks in the Arena deck table
 EFFECTS = ("compromise", "cleanse", "revive", "provoke", "dauntless", "indomitable", "from_start")
@@ -81,6 +79,9 @@ class Session:
         path = stage_ready()
         if path is None:
             raise StageNotReady()
+        # Deck Builder is imported lazily like upstream: sim.use() binds Tables
+        # before importing/reloading the data-backed sim modules, and keeping
+        # these imports local keeps Pod Programs startup free of Deck Builder.
         from deckbuilder import experts, model, sim
         self.user_id = user_id
         self.lock = threading.RLock()
@@ -139,7 +140,7 @@ class Session:
         return out
 
     def detail(self, r):
-        from deckbuilder import explain, model
+        from deckbuilder import explain
         criteria = self.results[result_key(r)][1]
         e = explain.explain(r, criteria.against, self.tables, self.experts)
         chars = self.characters(r.deck, r.equipped, r.elements, e.per_character)
@@ -460,7 +461,7 @@ def prepare(user_id: int, against=None, costumes=()) -> None:
             from deckbuilder import model, screen
             ranked = screen.strength(tables, experts, model.Save(model.snapshot(config.GAME_DB_PATH), user_id))
             pool = screen.pool_by_strength(ranked, tables) or generate.default_pool(tables, experts)
-            lineups = [(c,) for c in pool + list(want["extra"])] + [l.costumes for l in experts.lineups()]
+            lineups = [(c,) for c in pool + list(want["extra"])] + [expert.costumes for expert in experts.lineups()]
             plan = equip.stage_plan(lineups, tables, experts)
             b = _baked()
             if b is not None:

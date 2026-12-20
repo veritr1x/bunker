@@ -5,9 +5,7 @@ Paths are supplied by our private Android service, never inferred from the host.
 """
 from __future__ import annotations
 
-import asyncio
 import contextlib
-import contextvars
 import hashlib
 import importlib
 import io
@@ -268,7 +266,6 @@ def prepare_data():
 
 def _prepare_data():
     from web import config
-    import tools
     from tools import dump_masterdata, extract_names
     from archive.regions import game_text
     master = config.find_master_data_bin()
@@ -360,82 +357,68 @@ resume_game = lambda title=True: ""
 
 def changed_game(response):
     """Whether a change's response may have changed what the game loads.
-    A refusal (4xx or 5xx), a redirect back with an error, or a handler's
-    X-Bunker-Unchanged leaves the save as it was: the server starts again,
-    but the game is not sent back to its title screen."""
-    if response.headers.get("x-bunker-unchanged"):
-        return False
-    # A change the game picks up from the server on its next call (a gift
-    # in its Gift Box): Lunar Tear restarts around it, the game plays on.
-    if response.headers.get("x-bunker-keep-playing"):
-        return False
-    if response.status_code >= 400:
-        return False
-    if 300 <= response.status_code < 400 and "error=" in response.headers.get("location", ""):
-        return False
-    return True
+    Delegates to the shared core guard semantics (X-Bunker-Unchanged,
+    X-Bunker-Keep-Playing, 4xx/5xx, and error redirects keep the game playing)."""
+    from bunker_http import changed_game as core_changed_game
+    return core_changed_game(response)
 
 
 # Served to other devices (desktop_runtime.py --listen), a change in CLOSES cannot close the game on them: it is
 # made as any other, and its message asks for the game to be restarted on each device, whose launcher clears the
-# day markers before that start.
-_restart_devices = contextvars.ContextVar("restart_devices", default=False)
-
-
+# day markers before that start. The core guard keeps that per-request context (bunker_http.RESTART_DEVICES).
 def next_step():
     """How a change reaches the game, for the message after it."""
-    if _restart_devices.get():
-        return t("pods.runtime.restart_devices")
-    if game_live():
-        return t("pods.runtime.title_screen")
-    return t("pods.runtime.deploy")
+    from bunker_http import GameGuard, GameHooks, GuardTexts
+    guard = GameGuard(texts=GuardTexts(t=t), control=GameHooks(live_fn=lambda: game_live()))
+    return guard.next_step()
+
+
+def _game_guard(live, close, pause, resume):
+    from bunker_http import GameGuard, GameHooks, GuardTexts
+    return GameGuard(
+        texts=GuardTexts(t=t),
+        control=GameHooks(live_fn=live, close_fn=close, pause_fn=pause, resume_fn=resume),
+        safe_paths=lambda: LIVE_SAFE,
+        closes_paths=lambda: CLOSES,
+        logger=log,
+    )
 
 
 def install_game_guard(app, live, close, pause=lambda: pause_game(), resume=lambda title=True: resume_game(title)):
-    from fastapi.responses import JSONResponse
-    from starlette.concurrency import run_in_threadpool
-
-    @app.get("/bunker/state")
-    def state():
-        return {"live": bool(live()), "safe": sorted(LIVE_SAFE)}
-
-    @app.middleware("http")
-    async def needs_closed_game(request, call_next):
-        path = request.url.path
-        if request.method in ("GET", "HEAD") or path in LIVE_SAFE or not live():
-            return await call_next(request)
-        if path in CLOSES and getattr(app.state, "served", False):
-            _restart_devices.set(True)
-        elif path in CLOSES:
-            error = await run_in_threadpool(close)
-            if error:
-                return JSONResponse({"ok": False, "error": error}, status_code=500)
-            return await call_next(request)
-        error = await run_in_threadpool(pause)
-        if error:
-            return JSONResponse({"ok": False, "error": error}, status_code=500)
-        title = True  # a handler that fails part-way: the game loads the save again
-        try:
-            response = await call_next(request)
-            title = changed_game(response)
-            return response
-        finally:
-            error = await run_in_threadpool(resume, title)
-            if error:
-                log.warning("The server did not start again beside the game: %s", error)
+    from bunker_http import GameGuard, install_guard
+    guard = getattr(app.state, "game_guard", None)
+    if not isinstance(guard, GameGuard):
+        guard = _game_guard(live, close, pause, resume)
+        app.state.game_guard = guard
+    install_guard(app, guard, served=bool(getattr(app.state, "served", False)))
 
 
 def create_app(token, origin, served=False, names=()):
     """Pod Programs. served: for other devices too (desktop_runtime.py --listen), without the cookie (the owner's
     LAN or VPN is trusted), by this computer's address, its own name or one of names
     (android_archive.known_host); a change must still come from the pages themselves (Origin http://<Host>)."""
-    from fastapi.responses import JSONResponse, RedirectResponse
+    from fastapi.responses import RedirectResponse
     from starlette.concurrency import run_in_threadpool
-    # Before any page module makes its templates: they all get t() (Bunker's own text, bunker_text.py).
+    # Generated/lunar-base web routes (web.app's web/routes modules) still construct Jinja2Templates at
+    # import time; Pods' own route modules get t() from pod_template_cache.LazyTemplates on first use.
     import bunker_text
-    import pod_static
     from web import config
     bunker_text.install_everywhere()
+    from bunker_http import (
+        PODS_CSP,
+        AppConfig,
+        AppFactory,
+        ErrorConfig,
+        LocalAuth,
+        RequestStateConfig,
+        SecurityConfig,
+        ServedAuth,
+        StaticConfig,
+        is_static,
+        middleware_from_dispatch,
+        reload_middleware,
+        serialize_requests,
+    )
     from web.app import create_app as base_app
     from android_patcher import router
     import android_display
@@ -451,88 +434,79 @@ def create_app(token, origin, served=False, names=()):
     import android_items
     import android_missions
     import android_textures
-    app = base_app()
-    static_prefix = pod_static.mount(app, config.ROOT / "web" / "static")
-    app.state.served = served
-    app.include_router(router)
     import android_calendar
-    app.include_router(android_calendar.router)
-    app.include_router(android_display.router)
-    app.include_router(android_controller.router)
-    app.include_router(android_gacha.router)
-    app.include_router(android_gift.router)
-    app.include_router(android_language.router)
-    app.include_router(android_textures.router)
-    app.include_router(android_deckbuilder.router)
-    app.include_router(android_mods.router)
-    app.include_router(android_story.router)
-    app.include_router(android_arena.router)
-    app.include_router(android_items.router)
-    app.include_router(android_missions.router)
-    android_players.install(app)
     import bunker_ui
-    bunker_ui.install(app)
-    # Inside the session check below: middleware added later runs first.
-    install_game_guard(app, lambda: game_live(), lambda: close_game())
 
-    @app.middleware("http")
-    async def language(request, call_next):
-        # The pack the server applies may have changed (Pod Programs › Language, an update): cheap when not.
-        if pod_static.is_static(request):
-            return await call_next(request)
-        try:
-            bunker_text.reload()
-        except Exception as exc:  # never a reason not to show a page: English it is
-            log.warning("Bunker's text stays as it was: %s", exc)
-        return await call_next(request)
+    def is_media(request):
+        path = request.url.path
+        return request.method in ("GET", "HEAD") and (path.startswith("/program-art/") or is_static(request))
+
     # Only resolve a bare editor shortcut. Explicit /users/... links keep
     # their requested player and each editor keeps its own route format.
     editor_routes = {
         "/weapons": "edit/weapons", "/costumes": "edit/costumes", "/items": "edit/items",
         "/upgrades": "upgrades", "/memoirs": "memoirs",
     }
-    serial = asyncio.Lock()
-    # Only independent, read-only picture and static-file loads can overlap
-    # Deck Builder's simulator. All player operations stay on the serial lock.
-    pictures = asyncio.Semaphore(3)
-    @app.middleware("http")
-    async def private_session(request, call_next):
-        # The non-exported Android activity receives this random cookie over
-        # private IPC. Loopback binding alone does not authenticate other apps.
-        if served:
-            import android_archive
-            if not android_archive.known_host(request.headers.get("host", ""), names):
-                return JSONResponse({"ok": False, "error": t("common.unknown_host")}, status_code=403)
-            here = "http://" + request.headers.get("host", "")
-        elif request.headers.get("host") != origin.removeprefix("http://") or not secrets.compare_digest(request.cookies.get("lunar_tools", ""), token):
-            return JSONResponse({"ok": False, "error": t("common.private_session_required")}, status_code=403)
-        else:
-            here = origin
-        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in (None, here):
-            return JSONResponse({"ok": False, "error": t("common.invalid_origin")}, status_code=403)
-        request.state.static_prefix = static_prefix
-        media = request.method in ("GET", "HEAD") and (request.url.path.startswith("/program-art/") or pod_static.is_static(request))
-        request.state.visual = not media and bunker_ui.enabled(request)
-        async with pictures if media else serial:
-            try:
-                # Overview shows the device's current player. The upstream
-                # shortcuts instead ask which player to edit on multi-user
-                # saves. Resolve only these shortcuts, never an explicit ID.
-                player = None
-                editor = editor_routes.get(request.url.path)
-                if request.method == "GET" and editor:
-                    player = await run_in_threadpool(android_players.device_player)
-                if player is not None:
-                    response = RedirectResponse(f"/users/{player}/{editor}", status_code=303)
-                else:
-                    response = await call_next(request)
-            except Exception as exc:
-                return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
-        pod_static.cache_headers(request, response)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
-        return response
-    return app
+
+    async def editor_shortcuts(request, call_next):
+        editor = editor_routes.get(request.url.path)
+        if request.method == "GET" and editor:
+            player = await run_in_threadpool(android_players.device_player)
+            if player is not None:
+                return RedirectResponse(f"/users/{player}/{editor}", status_code=303)
+        return await call_next(request)
+
+    guard = _game_guard(lambda: game_live(), lambda: close_game(), lambda: pause_game(), lambda title: resume_game(title))
+
+    def install_pods_guard(app):
+        # Keep the module-level hook seam: desktop_services wraps this call to add
+        # its calendar restart middleware around the core game guard.
+        install_game_guard(app, lambda: game_live(), lambda: close_game())
+
+    auth = (ServedAuth.for_names(names=names) if served
+            else LocalAuth.for_origin(origin=origin, cookie_name="lunar_tools", token=token))
+    factory = AppFactory(AppConfig(
+        name="PodPrograms",
+        auth=auth,
+        security=SecurityConfig(csp=PODS_CSP),
+        errors=ErrorConfig(t=t, catch_unhandled=True),
+        static=StaticConfig(web_root=config.ROOT / "web" / "static", mount_legacy=True),
+        request_state=RequestStateConfig(visual=lambda request: not is_media(request) and bunker_ui.enabled(request)),
+        guard=guard,
+        guard_installer=install_pods_guard,
+        # The temporary Phase 4 serializer must stay outermost inside the
+        # auth/header band so it encloses language reload and shortcuts.
+        inner_middleware=(
+            serialize_requests(bypass=is_media, bypass_slots=3),
+            # The pack the server applies may have changed (Pod Programs › Language, an update): cheap when not.
+            reload_middleware(
+                skip=is_static,
+                reload=bunker_text.reload,
+                on_error=lambda exc: log.warning("Bunker's text stays as it was: %s", exc),
+            ),
+            middleware_from_dispatch(editor_shortcuts),
+        ),
+    ))
+    factory.set_state("bunker_factory", factory)
+    factory.set_state("game_guard", guard)
+    factory.adopt_legacy_app(base_app(), include_mounts=False)
+    factory.include_router(router)
+    factory.include_router(android_calendar.router)
+    factory.include_router(android_display.router)
+    factory.include_router(android_controller.router)
+    factory.include_router(android_gacha.router)
+    factory.include_router(android_gift.router)
+    factory.include_router(android_language.router)
+    factory.include_router(android_textures.router)
+    factory.include_router(android_deckbuilder.router)
+    factory.include_router(android_mods.router)
+    factory.include_router(android_story.router)
+    factory.include_router(android_arena.router)
+    factory.include_router(android_items.router)
+    factory.include_router(android_missions.router)
+    factory.install(android_players.install)
+    factory.install(bunker_ui.install)
+    return factory.build()
 
 
 def start(data_root, asset_root, tools_root, reporter):

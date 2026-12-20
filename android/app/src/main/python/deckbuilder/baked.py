@@ -62,11 +62,11 @@ def write(path, loadouts: dict, fingerprint: str, rows, keep: int = KEEP, extra:
         lists[deck_for] = len(top)
     if force_rows is not None:
         top = sorted(force_rows, key=lambda r: (-r[1], tuple(r[0])))[:keep]
-        (path / "force.bin.z").write_bytes(zlib.compress(b"".join(FREC.pack(*(index[c] for c in l), f) for l, f in top), 9))
+        (path / "force.bin.z").write_bytes(zlib.compress(b"".join(FREC.pack(*(index[c] for c in lineup), f) for lineup, f in top), 9))
         lists["force"] = len(top)
     meta = dict(extra or {}, costumes=costumes, loadouts={str(c): loadouts[c] for c in costumes},
                 fingerprint=fingerprint, decks=lists, meta_decks=list(meta_decks),
-                meta_top=[list(l) for l in meta_top])
+                meta_top=[list(lineup) for lineup in meta_top])
     if force_loadouts is not None:
         meta["force_loadouts"] = {str(c): force_loadouts[c] for c in costumes if c in force_loadouts}
     (path / "meta.json").write_text(json.dumps(meta, sort_keys=True))
@@ -84,7 +84,7 @@ class Baked:
         # equipped them ({"name", "weight", "loadouts"}: meta_deck builds one), and the bake's own strongest decks (slot
         # order) in their baked loadouts; with meta_top every opponent weighs alike
         self.meta_decks = list(meta.get("meta_decks") or [])
-        self.meta_top = [tuple(l) for l in meta.get("meta_top") or []]
+        self.meta_top = [tuple(lineup) for lineup in meta.get("meta_top") or []]
         self._records = {}
 
     @classmethod
@@ -154,21 +154,21 @@ def meta_decks(gen, experts, stage, tables) -> list:
     """The Generator's meta decks (gen.meta(): the experts' top gen.meta_size, equipped on this stage) as loadouts
     meta_deck rebuilds on any stage holding their pieces: {"name", "weight", "loadouts"}."""
     from deckbuilder import equip
-    pool = sorted(experts.meta_pool(), key=lambda l: -l.weight)[:gen.meta_size]
-    total = sum(l.weight for l in pool) or 1
+    pool = sorted(experts.meta_pool(), key=lambda expert: -expert.weight)[:gen.meta_size]
+    total = sum(expert.weight for expert in pool) or 1
     pid = lambda kind, ref: stage.piece_id(kind, ref.uuid) if ref else None
     out = []
-    for i, l in enumerate(pool):
-        eq = equip.equip(l.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=l, deck_number=90 + i)
+    for i, expert in enumerate(pool):
+        eq = equip.equip(expert.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=expert, deck_number=90 + i)
         los = []
-        for c, spec in zip(l.costumes, eq.specs):
+        for c, spec in zip(expert.costumes, eq.specs):
             r = equip.role(c, experts)
-            lo = (l.loadout or {}).get(str(c)) or {}
+            lo = (expert.loadout or {}).get(str(c)) or {}
             los.append({"costume_id": c, "role": r, "element": equip.element_of(c, tables, lo),
                         "main_weapon": pid("weapon", spec.main_weapon), "subs": [pid("weapon", w) for w in spec.subs],
                         "companion": pid("companion", spec.companion),
                         "memoir_set": lo.get("memoir_set") or equip.ROLE_MEMOIRS[r][0], "debris": pid("debris", spec.debris)})
-        out.append({"name": l.name, "weight": l.weight / total, "loadouts": los})
+        out.append({"name": expert.name, "weight": expert.weight / total, "loadouts": los})
     return out
 
 
@@ -212,7 +212,8 @@ def debris_order(loadouts: dict):
             for kind in ("gauge", "weapon_stats", "other"):
                 for t in equip.debris_candidates(element, kind):
                     if t in used and t not in seen:
-                        seen.add(t); out.append(t)
+                        seen.add(t)
+                        out.append(t)
             cache[element] = out
         return cache[element]
     return order

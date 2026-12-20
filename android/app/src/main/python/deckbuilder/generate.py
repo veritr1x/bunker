@@ -206,7 +206,7 @@ class Generator:
     def order(self, combo) -> tuple:
         """Slot order for a combination: the opener (usable from start) right,
         a support or Dauntless unit in the middle, the rest left."""
-        expert = next((l for l in self.experts.lineups() if frozenset(l.costumes) == frozenset(combo)), None)
+        expert = next((expert for expert in self.experts.lineups() if frozenset(expert.costumes) == frozenset(combo)), None)
         if expert:
             return expert.costumes
         rest = sorted(combo, key=lambda c: (-self.experts.weight(c), c))
@@ -253,13 +253,13 @@ class Generator:
         seen = set()
         if self._pool:
             known &= set(self._pool) | set(extra)
-        for l in self.experts.lineups():
-            key = frozenset(l.costumes)
-            if key in seen or not set(l.costumes) <= known:
+        for expert in self.experts.lineups():
+            key = frozenset(expert.costumes)
+            if key in seen or not set(expert.costumes) <= known:
                 continue
             seen.add(key)
-            if self._passes(l.costumes, criteria, skip):
-                yield l.costumes
+            if self._passes(expert.costumes, criteria, skip):
+                yield expert.costumes
         combos = sorted(itertools.combinations(pool, 3), key=lambda c: (-sum(self.experts.weight(x) for x in c), c))
         for c in combos:
             key = frozenset(c)
@@ -286,11 +286,11 @@ class Generator:
     # -------------------------------------------------------------- evaluation
     def _expert_meta(self, size):
         """The experts' top size meta decks as (deck, weight, name), weighted by the experts' weights."""
-        pool = sorted(self.experts.meta_pool(), key=lambda l: -l.weight)[:size]
-        total = sum(l.weight for l in pool) or 1
-        return [(equip.equip(l.costumes, equip.Mode("best"), self.stage, self.stage, self.tables, self.experts,
-                             expert=l, deck_number=90 + i).deck, l.weight / total, l.name)
-                for i, l in enumerate(pool)]
+        pool = sorted(self.experts.meta_pool(), key=lambda expert: -expert.weight)[:size]
+        total = sum(expert.weight for expert in pool) or 1
+        return [(equip.equip(expert.costumes, equip.Mode("best"), self.stage, self.stage, self.tables, self.experts,
+                             expert=expert, deck_number=90 + i).deck, expert.weight / total, expert.name)
+                for i, expert in enumerate(pool)]
 
     def meta(self):
         if self._meta is None:
@@ -328,10 +328,12 @@ class Generator:
         for t, w in targets:
             if criteria.deck_for == "defense":
                 win, margin = sim.score(t, deck, self.tables, runs=self.runs)
-                r += w * (1 - win); m -= w * margin
+                r += w * (1 - win)
+                m -= w * margin
             else:
                 win, margin = sim.score(deck, t, self.tables, runs=self.runs)
-                r += w * win; m += w * margin
+                r += w * win
+                m += w * margin
         return round(r, 4), round(m, 4)
 
     def rate(self, deck, criteria) -> float:
@@ -339,7 +341,7 @@ class Generator:
         return self.outcome(deck, criteria, self.baked_opponents() if self.baked_applies(criteria) else None)[0]
 
     def evaluate(self, lineup, criteria) -> Result | None:
-        expert = next((l for l in self.experts.lineups() if l.costumes == lineup), None)
+        expert = next((expert for expert in self.experts.lineups() if expert.costumes == lineup), None)
         els = self._elements(lineup, criteria)
         eq = equip.equip(lineup, criteria.mode, self.base, self.stage, self.tables, self.experts, elements=els, expert=expert,
                          rate=(lambda d: self.rate(d, criteria)) if criteria.against is not None else None)
@@ -506,7 +508,7 @@ class Generator:
             force = power.deck_power(deck, self.tables).total
             self._baked_results[k] = Result(
                 rank=0, lineup=rec.lineup, name=" · ".join(self.tables.character_name(c) for c in rec.lineup),
-                expert=any(l.costumes == rec.lineup for l in self.experts.lineups()), deck=deck, strategy=strategies[0],
+                expert=any(expert.costumes == rec.lineup for expert in self.experts.lineups()), deck=deck, strategy=strategies[0],
                 win_rate=win, margin=margin, force=force, to_add=self.added(to_add), tags=tags, effects=eff,
                 elements=els, stats=stats, why=short_reason(strategies[0], els, tags, None, self.tables), equipped=eq)
         r = self._baked_results[k]
@@ -535,8 +537,8 @@ class Generator:
             return Page(0, [], True, "min_stats" if criteria.min_stats else self.relax(criteria))
         items = st["ranked"][offset:offset + limit]
         for r in items:
-            r.variants = [l.costumes for l in self.experts.lineups()
-                          if frozenset(l.costumes) == frozenset(r.lineup) and l.costumes != r.lineup]
+            r.variants = [expert.costumes for expert in self.experts.lineups()
+                          if frozenset(expert.costumes) == frozenset(r.lineup) and expert.costumes != r.lineup]
             r.variants += [v for v in self._orders(r.lineup) if v not in r.variants]
         exhausted = st["done"] and offset + limit >= len(st["ranked"])
         return Page(st["total"], items, exhausted, None)

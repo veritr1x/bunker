@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 from pydantic.v1 import StrictBool, StrictStr
 
+import bunker_text
 from . import ROOT, activate, catalog, install_pack, remove_pack, updates
 from .manifest import Id, MOBILE, Model, PLATFORM, PLATFORMS, Scalar
 
@@ -31,8 +32,18 @@ def local(request):
         raise HTTPException(403, "Open External Mods inside Pod Programs.")
 
 
+def _register_safe_paths(app, paths):
+    """Extend the app's own core guard without mutating a process-wide legacy set."""
+    factory = getattr(app.state, "bunker_factory", None)
+    if factory is not None and hasattr(factory, "register_safe_paths"):
+        factory.register_safe_paths(*paths)
+        return
+    guard = getattr(app.state, "game_guard", None)
+    if guard is not None and hasattr(guard, "register_safe_paths"):
+        guard.register_safe_paths(*paths)
+
+
 def install(app, tools, platform=PLATFORM):
-    import android_runtime
     if getattr(app.state, "served", False):
         return
     if platform not in PLATFORMS:
@@ -41,10 +52,12 @@ def install(app, tools, platform=PLATFORM):
     safe = {"/external-mods/import", "/external-mods/restore"}
     if platform in MOBILE:
         safe.add("/external-mods/remove")
-    android_runtime.LIVE_SAFE = android_runtime.LIVE_SAFE.union(safe)
+    _register_safe_paths(app, safe)
     # Resolve base.html and its includes from the same installation as the other
-    # Pod Programs. android_runtime installs the language helpers on each env.
+    # Pod Programs. Install Bunker's text explicitly instead of relying on
+    # android_runtime's install_everywhere() monkeypatch.
     templates = Jinja2Templates(directory=[str(ROOT), str(SHARED_TEMPLATES)])
+    bunker_text.install(templates)
     # Match the manifest order on both first render and Refresh.
     templates.env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 

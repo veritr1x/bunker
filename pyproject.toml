@@ -1,0 +1,99 @@
+# Static-check configuration only; Python runtime dependencies live in the
+# per-platform requirements files and embedded runtimes.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 140
+extend-exclude = [
+    "android/app/src/main/python/web",
+    "android/app/src/main/python/tools",
+    "android/app/src/main/python/patcher",
+    "android/app/src/main/python/shipped_languages",
+    "android/app/src/main/python/bunker_tools",
+]
+
+[tool.ruff.lint]
+# Initial baseline for the legacy runtime. Enable more rules as modules
+# are rewritten/typed; strict modules are checked with ruff-strict.toml and
+# tests with the lighter ruff-tests.toml profile. Import-outside-top-level
+# (PLC0415) stays off here: legacy/migrated routes intentionally lazy-import
+# stateful deckbuilder/sim modules (sim.use reloads table-backed modules) and
+# optional platform/runtime helpers; strict modules enforce it instead.
+select = ["E4", "E7", "E9", "F"]
+ignore = [
+    "E731",  # lambda assignment
+]
+
+[tool.mypy]
+python_version = "3.11"
+files = [
+    "android/app/src/main/python",
+    "android/tools/test_http_contract.py",
+    "android/tools/test_bunker_http.py",
+    "android/tools/http_testlib.py",
+]
+# Generated package copies are gitignored; avoid duplicating exclusions as regex.
+exclude_gitignore = true
+# The root web/ is the browser builder namespace package; the app's generated
+# web.config lives in gitignored android/app/src/main/python/web. Without this,
+# mypy resolves `web` to the wrong package in a clean checkout (CI) and fails.
+namespace_packages = false
+ignore_missing_imports = true
+follow_imports = "silent"
+show_error_codes = true
+# Global because mypy 2.4.1 rejects this flag in per-module overrides; baseline
+# passes with it, and the strict tier should catch redundant casts.
+warn_redundant_casts = true
+
+# Legacy debt ratchet: modules listed here have existing baseline mypy errors
+# and are allowed to fail while the HTTP rewrite proceeds. Remove a module from
+# this list when it is typed/migrated; do not add new modules.
+[[tool.mypy.overrides]]
+module = [
+    "android_archive",
+    "android_calendar",
+    "android_deckbuilder",
+    "android_display",
+    "android_gift",
+    "android_items",
+    "android_missions",
+    "android_mods",
+    "android_platforms",
+    "android_story",
+    "android_textures",
+    "archive.app",
+    "archive.content",
+    "archive.index",
+    "archive.media",
+    "archive.schedule",
+    "bunker_text",
+    "bunker_ui",
+    "deckbuilder.baked",
+    "deckbuilder.bighunt",
+    "deckbuilder.equip",
+    "deckbuilder.explain",
+    "deckbuilder.fighters",
+    "deckbuilder.generate",
+    "deckbuilder.ladder",
+    "deckbuilder.model",
+    "deckbuilder.power",
+    "deckbuilder.raise_",
+    "deckbuilder.screen",
+    "deckbuilder.sim.data",
+    "deckbuilder.stage",
+    "deckbuilder.text",
+    "external_mods.encounters",
+    "external_mods.fields",
+    "external_mods.game",
+    "external_mods.manifest",
+    "external_mods.pages",
+    "external_mods.workshop",
+    "pod_file_cache",
+    "second_map",
+    "second_runtime",
+]
+ignore_errors = true
+
+# Strict typing for owned/rewritten modules (pod_static, bunker_http) lives in
+# mypy-strict.toml because mypy 2.4.1 cannot override missing-import checking
+# per module. Legacy modules above stay ratcheted until migrated.

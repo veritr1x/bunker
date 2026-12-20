@@ -42,12 +42,12 @@ class Experts:
                 continue
             costumes[int(k)] = v
         lineups = []
-        for l in data.get("lineups", []):
-            missing = [c for c in l["costumes"] if c not in known]
+        for entry in data.get("lineups", []):
+            missing = [c for c in entry["costumes"] if c not in known]
             if missing:
-                log.warning("expert lineup %r names %s, not in the game data; skipped", l["name"], missing)
+                log.warning("expert lineup %r names %s, not in the game data; skipped", entry["name"], missing)
                 continue
-            lineups.append(ExpertLineup(l["name"], tuple(l["costumes"]), l.get("loadout") or None, l.get("source", ""), l.get("role", "attack")))
+            lineups.append(ExpertLineup(entry["name"], tuple(entry["costumes"]), entry.get("loadout") or None, entry.get("source", ""), entry.get("role", "attack")))
         return cls(costumes, lineups)
 
     def weight(self, costume_id: int) -> float:
@@ -67,11 +67,11 @@ class Experts:
         """The lineups General best is measured against, weighted (summing to 1)
         by how strong their costumes are rated; each lineup appears once."""
         seen, pool = set(), []
-        for l in self._lineups:
-            if l.costumes in seen:
+        for expert in self._lineups:
+            if expert.costumes in seen:
                 continue
-            seen.add(l.costumes)
-            pool.append(l)
-        raw = [sum(self.weight(c) for c in l.costumes) or 0.1 for l in pool]
+            seen.add(expert.costumes)
+            pool.append(expert)
+        raw = [sum(self.weight(c) for c in expert.costumes) or 0.1 for expert in pool]
         total = sum(raw)
-        return [ExpertLineup(l.name, l.costumes, l.loadout, l.source, l.role, w / total) for l, w in zip(pool, raw)]
+        return [ExpertLineup(expert.name, expert.costumes, expert.loadout, expert.source, expert.role, w / total) for expert, w in zip(pool, raw)]

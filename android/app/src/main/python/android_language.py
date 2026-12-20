@@ -7,21 +7,18 @@ the game goes back to its title screen.
 """
 from __future__ import annotations
 
-from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 from bunker_language import ENGLISH_TEXTS, MAX_PACK_BYTES, SHIPPED_DIR, Languages, PackError, for_config, read_pack
+import bunker_text
+from bunker_text import number, t, t_count
+from pod_template_cache import page_templates as templates
 from web import config
 
 router = APIRouter()
-templates = Jinja2Templates(directory=str(config.ROOT / "web" / "templates"))
-import bunker_text  # noqa: E402
-from bunker_text import number, t, t_count  # noqa: E402
-bunker_text.install(templates)  # Bunker's own text, in the chosen language
 SHIPPED = SHIPPED_DIR
 
 

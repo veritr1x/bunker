@@ -221,13 +221,34 @@ def controller_save(platform: str = Form(...), pad: str = Form("xbox"), gamepad:
     return _redirect("/controller", platform, pad=pad, message=_saved(platform))
 
 
-def install(app):
+def install(app, *, platform_router=None, day_reset_hook=None, register_day_reset=True):
     """Pod Programs served to other devices: these pages in place of the phone's Display and Controller, and the
-    day markers' generation counted with each clearing."""
-    app.router.routes[0:0] = router.routes
-    clear = android_calendar.mark_client_days_reset
+    day markers' generation counted with each clearing.
 
-    def mark_client_days_reset():
-        clear()
-        count_client_days()
-    android_calendar.mark_client_days_reset = mark_client_days_reset
+    Returns the day-reset hook's disposer (also stored as ``app.state.day_reset_disposer`` when the app has
+    state). Installing again on the same app disposes its previous registration first, so repeated installs
+    replace rather than accumulate hooks."""
+    from bunker_http import LegacyAdapter
+    if hasattr(app, "prepend_router"):
+        composer = app
+    else:
+        composer = LegacyAdapter(app)
+    composer.prepend_router(router if platform_router is None else platform_router)
+    state = getattr(app, "state", None)
+    holder = app if state is None else state
+    previous = getattr(holder, "day_reset_disposer", None)
+    if callable(previous):
+        previous()
+    try:
+        holder.day_reset_disposer = None
+    except (AttributeError, TypeError):
+        pass
+    disposer = None
+    if register_day_reset:
+        disposer = android_calendar.register_client_days_reset_hook(
+            count_client_days if day_reset_hook is None else day_reset_hook)
+        try:
+            holder.day_reset_disposer = disposer
+        except (AttributeError, TypeError):
+            pass
+    return disposer
