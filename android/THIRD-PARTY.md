@@ -33,7 +33,7 @@ MSGPACK_PUREPYTHON=1 python3.11 -m pip wheel --no-deps --no-binary msgpack \
 ```
 
 The native server comes from the pinned
-[Lunar Tear](https://gitlab.com/walter-sparrow-group/lunar-tear) submodule,
+[Lunar Tear](https://github.com/Walter-Sparrow/lunar-tear) submodule,
 with its MIT license preserved in `../LICENSE` and inside the APK.
 [Lunar Scripts](https://gitlab.com/walter-sparrow-group/lunar-scripts) is also a
 pinned submodule, used to patch local copies of the APK and master data.

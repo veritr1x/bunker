@@ -270,7 +270,7 @@ All four are Git submodules fixed to the tested commits. Both platforms build fr
 
 | Project | Pinned commit |
 | --- | --- |
-| [Lunar Tear](https://gitlab.com/walter-sparrow-group/lunar-tear) | `63df7d70556a7` |
+| [Lunar Tear](https://github.com/Walter-Sparrow/lunar-tear) | `63df7d70556a7` |
 | [Lunar Scripts](https://gitlab.com/walter-sparrow-group/lunar-scripts) | `942dced617ea` |
 | [Lunar Base](https://github.com/NMeliksah/lunar-base) | `b39154099b8f` |
 | [Master-data patcher](https://github.com/NavHobbyDev/lunar-tear-masterdata-patcher) | `9b6cd167b51d` |
