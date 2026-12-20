@@ -97,14 +97,24 @@ func settleLabyrinthSeason(laby *masterdata.LabyrinthCatalog, granter *store.Pos
 }
 
 // joinLabyrinthSeason moves the player into the chapter's open season; a new
-// season starts the labyrinth again. It reports whether the season changed.
+// season starts the labyrinth again, but for an imported account's first join
+// (store.ExtState.ImportedLabyrinths). It reports whether the season changed.
 func joinLabyrinthSeason(u *store.UserState, chapterId int32, now int64) bool {
 	season := currentLabyrinthSeason(chapterId, now)
 	st, ok := u.LabyrinthSeasons[chapterId]
+	// A save made from an official dump: the account's climb goes on in the
+	// season open now, whatever seasons passed since it was last played. That
+	// holds for this visit only, also when the open season is still its own.
+	imported := season != 0 && u.Ext.ImportedLabyrinths[chapterId]
+	if imported {
+		delete(u.Ext.ImportedLabyrinths, chapterId)
+	}
 	if season == 0 || (ok && st.LastJoinSeasonNumber == season) {
 		return false
 	}
-	if ok && st.LastJoinSeasonNumber != 0 {
+	if imported {
+		// Nothing starts over.
+	} else if ok && st.LastJoinSeasonNumber != 0 {
 		quests := labyrinthQuests()[chapterId]
 		for q := range quests {
 			delete(u.Quests, q)

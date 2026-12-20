@@ -167,6 +167,9 @@ func TestConvert(t *testing.T) {
 	check("arena weeks, oldest first", u.Ext.Pvp.Weekly, []store.PvpWeeklyResult{
 		{WeekVersion: 1707724800000, SeasonId: 202037, GroupId: 3, FinalPoint: 2000, FinalRank: 15},
 		{WeekVersion: 1708934400000, SeasonId: 202038, GroupId: 3, FinalPoint: 2100, FinalRank: 12}})
+	// The Arena starts where the last week ended, and the Subjugation scores wait for the first request.
+	check("arena points", u.Ext.Pvp.Point, int32(2100))
+	check("subjugation to carry", u.Ext.ImportedBigHunt, true)
 	check("time keys", u.Ext.TimeKeysVersion, int32(1))
 	check("facebook", u.FacebookId, int64(0))
 

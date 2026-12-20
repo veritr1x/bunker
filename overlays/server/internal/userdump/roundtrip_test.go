@@ -366,4 +366,26 @@ func firstRequest(t *testing.T, catalog *missions.Catalog, loaded store.UserStat
 	if len(after.Costumes) != len(loaded.Costumes) || len(after.Weapons) != len(loaded.Weapons) || len(after.Quests) != len(loaded.Quests) {
 		t.Errorf("the first request changed what the player has")
 	}
+	// The Subjugation scores of the account's last schedule and week count for the ones open now.
+	now := gametime.NowMillis()
+	schedule, week := missions.BigHuntScheduleAt(now), gametime.WeeklyVersion(now)
+	if after.Ext.ImportedBigHunt {
+		t.Errorf("the Subjugation scores are still to be carried over")
+	}
+	for boss, best := range loaded.BigHuntMaxScores {
+		carried := after.BigHuntScheduleMaxScores[store.BigHuntScheduleScoreKey{BigHuntScheduleId: schedule, BigHuntBossId: boss}].MaxScore
+		if len(loaded.BigHuntScheduleMaxScores) > 0 && (carried == 0 || carried > best.MaxScore) {
+			t.Errorf("boss %d: schedule %d has %d, the account's best is %d", boss, schedule, carried, best.MaxScore)
+		}
+	}
+	weekly := 0
+	for k, score := range after.BigHuntWeeklyMaxScores {
+		if k.BigHuntWeeklyVersion == week && score.MaxScore > 0 {
+			weekly++
+		}
+	}
+	if len(loaded.BigHuntWeeklyMaxScores) > 0 && weekly == 0 {
+		t.Errorf("this week has none of the account's weekly scores")
+	}
+	t.Logf("Subjugation: schedule %d and this week hold the account's scores for %d bosses and %d attributes", schedule, len(loaded.BigHuntMaxScores), weekly)
 }

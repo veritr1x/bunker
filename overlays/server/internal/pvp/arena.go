@@ -17,7 +17,8 @@ const (
 )
 
 // Sync brings the player's Arena up to now: a new season starts from 0
-// points, a new week records last week's result, defense battles since the
+// points (an imported account's first from its own), a new week records last
+// week's result, defense battles since the
 // last visit are played out. ok is false when no season is open.
 func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityMPvpSeason, ladder *Ladder, ok bool) {
 	season, ok = c.Season(now)
@@ -27,7 +28,7 @@ func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityM
 	p := &u.Ext.Pvp
 	ladder = c.Ladder(season.PvpSeasonId)
 	if p.SeasonId != season.PvpSeasonId {
-		result, earlier := p.SeasonResult, p.EarlierSeasonResults
+		result, earlier, imported := p.SeasonResult, p.EarlierSeasonResults, *p
 		if p.SeasonId != 0 {
 			// The season ended (with the Original calendar): its last week
 			// and its final rank count on that season's ladder. Seasons
@@ -47,6 +48,12 @@ func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityM
 			DefenseDeckNumber: p.DefenseDeckNumber, DefenseDeckPower: p.DefenseDeckPower,
 			Weekly: p.Weekly, RewardWeekVersion: p.RewardWeekVersion, RewardSeasonId: p.RewardSeasonId, SeasonResult: result,
 			EarlierSeasonResults: earlier,
+		}
+		if imported.SeasonId == 0 {
+			// A save made from an official dump has no season of this server's
+			// yet: it starts this one where the account's last week ended
+			// (userdump's Convert), with its win streak.
+			p.Point, p.WinStreak, p.WinStreakUpdated = imported.Point, imported.WinStreak, imported.WinStreakUpdated
 		}
 		p.LatestVersion = now
 	}

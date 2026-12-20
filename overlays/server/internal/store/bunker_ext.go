@@ -65,6 +65,14 @@ type ExtState struct {
 	// request recounts nothing and starts the play history from them
 	// (missions.Track).
 	OfficialMissions bool `json:"officialMissions,omitempty"`
+	// ImportedBigHunt and ImportedLabyrinths mark a save made from an official
+	// dump whose Subjugation scores and Fate Board climbs (by event chapter)
+	// still belong to the schedule, week and seasons the account was last
+	// played in. The first request moves the scores to the ones open now
+	// (missions.Track); opening a Fate Board joins its open season with the
+	// climb as it was (service's joinLabyrinthSeason).
+	ImportedBigHunt    bool           `json:"importedBigHunt,omitempty"`
+	ImportedLabyrinths map[int32]bool `json:"importedLabyrinths,omitempty"`
 	// LevelBonusKept are level bonuses of costumes the player no longer has,
 	// from an official dump (CostumeId -> highest bonus level released): the
 	// game went on counting them for the character.
@@ -257,6 +265,7 @@ func (e ExtState) Clone() ExtState {
 	out := e
 	out.LimitedOpens = maps.Clone(e.LimitedOpens)
 	out.ReplayFlowRewards = maps.Clone(e.ReplayFlowRewards)
+	out.ImportedLabyrinths = maps.Clone(e.ImportedLabyrinths)
 	out.MissionRuleRevisions = maps.Clone(e.MissionRuleRevisions)
 	out.MissionPass = maps.Clone(e.MissionPass)
 	out.GachaExec = maps.Clone(e.GachaExec)
@@ -281,7 +290,7 @@ func (e ExtState) Clone() ExtState {
 }
 
 func (e ExtState) Equal(o ExtState) bool {
-	return e.MissionsVersion == o.MissionsVersion && e.OfficialMissions == o.OfficialMissions && maps.Equal(e.ReplayFlowRewards, o.ReplayFlowRewards) && e.TimeKeysVersion == o.TimeKeysVersion && e.CalendarLoop == o.CalendarLoop && e.ChapterGachaIds == o.ChapterGachaIds && e.DailyGroupReward == o.DailyGroupReward &&
+	return e.MissionsVersion == o.MissionsVersion && e.OfficialMissions == o.OfficialMissions && e.ImportedBigHunt == o.ImportedBigHunt && maps.Equal(e.ImportedLabyrinths, o.ImportedLabyrinths) && maps.Equal(e.ReplayFlowRewards, o.ReplayFlowRewards) && e.TimeKeysVersion == o.TimeKeysVersion && e.CalendarLoop == o.CalendarLoop && e.ChapterGachaIds == o.ChapterGachaIds && e.DailyGroupReward == o.DailyGroupReward &&
 		maps.Equal(e.MissionPass, o.MissionPass) && maps.Equal(e.GachaExec, o.GachaExec) && maps.Equal(e.LimitedOpens, o.LimitedOpens) &&
 		maps.Equal(e.MissionRuleRevisions, o.MissionRuleRevisions) &&
 		maps.Equal(e.SceneChoices, o.SceneChoices) &&

@@ -292,6 +292,13 @@ func (c *converter) quests(u *store.UserState) {
 	}
 	for _, r := range rows[store.LabyrinthSeasonState](c, "IUserEventQuestLabyrinthSeason") {
 		u.LabyrinthSeasons[r.EventQuestChapterId] = r
+		// The climb goes on in the season open when the board is next opened.
+		if r.LastJoinSeasonNumber != 0 {
+			if u.Ext.ImportedLabyrinths == nil {
+				u.Ext.ImportedLabyrinths = map[int32]bool{}
+			}
+			u.Ext.ImportedLabyrinths[r.EventQuestChapterId] = true
+		}
 	}
 	for _, r := range rows[store.LabyrinthStageState](c, "IUserEventQuestLabyrinthStage") {
 		u.LabyrinthStages[store.LabyrinthStageKey{EventQuestChapterId: r.EventQuestChapterId, StageOrder: r.StageOrder}] = r
@@ -338,6 +345,8 @@ func (c *converter) bigHunt(u *store.UserState) {
 	}](c, "IUserBigHuntWeeklyStatus") {
 		u.BigHuntWeeklyStatuses[r.BigHuntWeeklyVersion] = r.BigHuntWeeklyStatus
 	}
+	// The last schedule's and week's scores count for the ones open at the first request.
+	u.Ext.ImportedBigHunt = len(u.BigHuntScheduleMaxScores) > 0 || len(u.BigHuntWeeklyMaxScores) > 0
 }
 
 func (c *converter) collection(u *store.UserState) {
@@ -693,7 +702,8 @@ func (c *converter) extension(u *store.UserState) {
 	}
 
 	// The Arena: battle points, streak and past weeks. The dump has no points
-	// for the week in play, and offline the ladder starts over anyway.
+	// for the week in play: the player starts the season open at the first
+	// visit with the points their last week ended on (pvp's Sync).
 	status := one[struct {
 		StaminaMilliValue                   int32
 		StaminaUpdateDatetime               int64
@@ -716,4 +726,7 @@ func (c *converter) extension(u *store.UserState) {
 			GroupId: r.GroupId, FinalPoint: r.FinalPoint, FinalRank: r.FinalRank})
 	}
 	sort.Slice(e.Pvp.Weekly, func(i, j int) bool { return e.Pvp.Weekly[i].WeekVersion < e.Pvp.Weekly[j].WeekVersion })
+	if n := len(e.Pvp.Weekly); n > 0 {
+		e.Pvp.Point = e.Pvp.Weekly[n-1].FinalPoint
+	}
 }

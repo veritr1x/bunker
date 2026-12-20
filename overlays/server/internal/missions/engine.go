@@ -622,6 +622,7 @@ func (cat *Catalog) Track(before, after *store.UserState, method string, req any
 	if official {
 		cat.adoptOfficial(after)
 	}
+	carryImportedBigHunt(after, now)
 	cat.reconcileRules(after, now)
 	cat.reconcileStoryQuests(before, after, now)
 	tracked := after.Ext.MissionsVersion
