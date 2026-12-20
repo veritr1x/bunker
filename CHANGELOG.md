@@ -4,11 +4,11 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.6.1 (2026-12-20)
 
 ### Loadout
 
-- Android Global: opening a character from Loadout, entered through a field battle's **Begin battle?** panel, shows its equipment again instead of an empty room with no way out. Since 2.0.0 Bunker loaded the character screen ahead of the game's own loader; only the deck screen is loaded that way now.
+- Android Global: opening a character from Loadout, entered through a field battle's **Begin battle?** panel, shows its equipment again instead of an empty room with no way out. Since 2.0.0 Bunker loaded the character screen ahead of the game's own loader; only the deck screen is loaded that way now. [133fbc7]
 
 ## 2.6.0 (2026-12-20)
 
