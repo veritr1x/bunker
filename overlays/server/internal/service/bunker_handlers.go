@@ -259,23 +259,20 @@ var sceneChoices = bunkercache.Value(func() map[sceneChoiceKey]masterdata.Entity
 		log.Printf("[QuestService] m_quest_scene_choice: %v", err)
 	}
 	for _, c := range choices {
-		out[sceneChoiceKey{c.MainFlowQuestSceneId, c.QuestFlowType, c.ChoiceNumber}] = effects[c.QuestSceneChoiceEffectId]
+		if e, ok := effects[c.QuestSceneChoiceEffectId]; ok {
+			out[sceneChoiceKey{c.MainFlowQuestSceneId, c.QuestFlowType, c.ChoiceNumber}] = e
+		}
 	}
 	return out
 })
 
-// recordSceneChoice saves a story choice; it returns false for a scene without choices.
+// recordSceneChoice saves a story choice as Lunar Tear e8552be does: only the
+// row for the scene, flow type and choice the game names (the master lists
+// the replay flows' own rows), the grouping's current choice replaced, and the
+// first time each choice was made kept. It returns false, changing nothing,
+// for a choice the master does not list.
 func recordSceneChoice(u *store.UserState, sceneId, flowType, choice int32, now int64) bool {
 	effect, ok := sceneChoices()[sceneChoiceKey{sceneId, flowType, choice}]
-	if !ok {
-		// Replays may report another flow type than the main story's.
-		for k, e := range sceneChoices() {
-			if k.sceneId == sceneId && k.choice == choice {
-				effect, ok = e, true
-				break
-			}
-		}
-	}
 	if !ok {
 		return false
 	}
@@ -285,7 +282,9 @@ func recordSceneChoice(u *store.UserState, sceneId, flowType, choice int32, now 
 		QuestSceneChoiceEffectId:   effect.QuestSceneChoiceEffectId,
 		LatestVersion:              now,
 	}
-	u.Ext.SceneChoiceHistory[effect.QuestSceneChoiceEffectId] = now
+	if _, chosen := u.Ext.SceneChoiceHistory[effect.QuestSceneChoiceEffectId]; !chosen {
+		u.Ext.SceneChoiceHistory[effect.QuestSceneChoiceEffectId] = now
+	}
 	return true
 }
 

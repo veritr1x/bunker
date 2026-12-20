@@ -203,7 +203,8 @@ func StartNextLoop(path, master string, c *Calendar, real int64) (*Calendar, err
 	if err := os.Rename(data, master); err != nil {
 		return c, err
 	}
-	// The client fetches game data again when its modification time changes.
+	// The client fetches game data again when its content changes; the new
+	// modification time also refreshes caches keyed on it.
 	now := time.Now()
 	_ = os.Chtimes(master, now, now)
 	return &next, save(path, &next)

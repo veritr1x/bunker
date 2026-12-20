@@ -14,8 +14,12 @@ import (
 // deck, as the client's CalculatorQuestBonus.CreateItemBonusResultDropCellData
 // draws them on the result screen: per deck member its character's bonus, its
 // costume's bonus at the highest limit-break row it reaches, and the same for
-// its main and sub weapons. Rows outside their term are skipped.
+// its main and sub weapons. Rows outside their term are skipped. A quest
+// fought with a rental deck earns none (Lunar Tear 957739f).
 func (h *QuestHandler) questBonusDrops(user *store.UserState, questDef masterdata.EntityMQuest, deck store.DeckState, nowMillis int64) []RewardGrant {
+	if h.RentalQuestIds[questDef.QuestId] {
+		return nil
+	}
 	if out, ok := h.runBonusDrops(user, questDef, deck); ok { // an earlier run of a rerun event (bunker_event_runs.go)
 		return out
 	}
@@ -85,14 +89,28 @@ func (h *QuestHandler) questBonusDrops(user *store.UserState, questDef masterdat
 	return out
 }
 
-// grantQuestBonusDrops pays the deck's quest bonus drops for clears clears.
-// They are not listed in the response: the client adds them to the result
-// itself.
-func (h *QuestHandler) grantQuestBonusDrops(user *store.UserState, questDef masterdata.EntityMQuest, deck store.DeckState, clears int32, nowMillis int64) {
+// addQuestBonusDrops adds the deck's quest bonus drops for one clear to that
+// clear's drops, into the entry of the same item when there is one (Lunar
+// Tear 957739f): the result screen takes the deck bonus it works out itself
+// off the first cell of that item and does not merge cells, so a bonus sent
+// apart left that cell short. The drops are granted with the rest.
+func (h *QuestHandler) addQuestBonusDrops(drops []RewardGrant, user *store.UserState, questDef masterdata.EntityMQuest, deck store.DeckState, nowMillis int64) []RewardGrant {
 	for _, d := range h.questBonusDrops(user, questDef, deck, nowMillis) {
-		h.applyRewardPossession(user, d.PossessionType, d.PossessionId, d.Count*clears, nowMillis)
-		log.Printf("[QuestBonus] quest=%d type=%d id=%d +%d", questDef.QuestId, d.PossessionType, d.PossessionId, d.Count*clears)
+		drops = addToDrop(drops, d.PossessionType, d.PossessionId, d.Count)
+		log.Printf("[QuestBonus] quest=%d type=%d id=%d +%d", questDef.QuestId, d.PossessionType, d.PossessionId, d.Count)
 	}
+	return drops
+}
+
+// addToDrop adds count of an item to its first entry in drops, or appends one.
+func addToDrop(drops []RewardGrant, possessionType model.PossessionType, possessionId, count int32) []RewardGrant {
+	for i := range drops {
+		if drops[i].PossessionType == possessionType && drops[i].PossessionId == possessionId {
+			drops[i].Count += count
+			return drops
+		}
+	}
+	return append(drops, RewardGrant{PossessionType: possessionType, PossessionId: possessionId, Count: count})
 }
 
 // importantItemQuestMatches checks a quest against an important item effect's
