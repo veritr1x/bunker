@@ -157,6 +157,21 @@ func TestSeasonStartBrackets(t *testing.T) {
 	}
 }
 
+// Seasons 001-013 reset to 16,500 (the game's launch-era help), Season 014
+// on to a flat 18,000; force-based seasons keep their brackets.
+func TestUntieredSeasonStartByEra(t *testing.T) {
+	u := arenaDeckUser(400000)
+	for id, want := range map[int32]int32{202002: 16500, 202014: 16500, 202015: 18000, 202018: 18000, 7: 18000} {
+		if got := seasonStartPoint(u, masterdata.EntityMPvpSeason{PvpSeasonId: id}, false); got != want {
+			t.Errorf("season %d: %d, want %d", id, got, want)
+		}
+	}
+	tiered := masterdata.EntityMPvpSeason{PvpSeasonId: 202019, PvpInitialPointAdditionGroupId: 1}
+	if got := seasonStartPoint(u, tiered, false); got != 36000 {
+		t.Errorf("season 018: %d, want 36000", got)
+	}
+}
+
 // With Bunker's rotation a season's first week is the week its turn began.
 func TestSeasonFirstWeekFollowsTheTurn(t *testing.T) {
 	start := mondayAt(2026, 11, 2)

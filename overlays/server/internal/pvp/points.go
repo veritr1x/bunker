@@ -10,12 +10,24 @@ import (
 
 // FlatStartPoints is where a season without force-based starting points
 // starts, and where a player who joins a force-based season after its
-// first week starts. Season 017's notice: "You will start the Arena season
-// with a flat 18,000 Arena Points." Two official saves (2021-2024) agree:
-// their first weeks of late-joined force-based seasons and of Season 017
-// end near 18,000, and seasons without force-based points never carried
-// the previous season's points over.
+// first week starts. Season 015-017's notices: "You will start the Arena
+// season with a flat 18,000 Arena Points." Two official saves (2021-2024)
+// agree: their first weeks of late-joined force-based seasons and of
+// Season 017 end near 18,000.
 const FlatStartPoints int32 = 18000
+
+// LaunchStartPoints is where the first seasons started. The game's Arena
+// help once read "When the seasons change, Arena Points are reset to
+// 16,500"; it later became "reset to a specific amount", which "varies
+// depending on the season". No season ever carried points over: "All
+// players' Arena Points are reset". Season 014's notice gives no amount,
+// so Seasons 001-013 (ids LaunchStartFirstSeason to LaunchStartLastSeason)
+// take 16,500.
+const (
+	LaunchStartPoints      int32 = 16500
+	LaunchStartFirstSeason int32 = 202001
+	LaunchStartLastSeason  int32 = 202014
+)
 
 // The official notices give these starting points for
 // PvpInitialPointAdditionGroupId 1, the only group that exists; the master
@@ -65,8 +77,12 @@ func BestDeckPower(u *store.UserState) int32 {
 // seasons start by best deck force, for players who begin the Arena in the
 // season's first week; the notices limit the brackets to players "who began
 // playing the Arena prior to" the first Sunday 23:59 PST. Later joiners and
-// group-0 seasons start at FlatStartPoints.
+// group-0 seasons start at FlatStartPoints, Seasons 001-013 at
+// LaunchStartPoints.
 func seasonStartPoint(u *store.UserState, season masterdata.EntityMPvpSeason, late bool) int32 {
+	if season.PvpInitialPointAdditionGroupId == 0 && season.PvpSeasonId >= LaunchStartFirstSeason && season.PvpSeasonId <= LaunchStartLastSeason {
+		return LaunchStartPoints
+	}
 	if season.PvpInitialPointAdditionGroupId == 0 || late {
 		return FlatStartPoints
 	}
