@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Characterization tests for the external HTTP contract (docs/HTTP-CONTRACT.md).
+"""Characterization tests for the external HTTP contract.
 
 These pin current observable behaviour of Pod Programs, the Archive, the second
 screen runtime, served mode, and the game guard before the HTTP layer is
