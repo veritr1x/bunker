@@ -264,6 +264,7 @@ func AddEventSummons(entries []store.GachaCatalogEntry) []store.GachaCatalogEntr
 			f = withVariationBoxes(f, routes, rarity)
 		}
 	}
+	f = withFeaturedLastLevels(f)
 	setEventSummons(f)
 	before := len(entries)
 	entries = addEventSummons(entries, f, chapters)
