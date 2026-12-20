@@ -1,0 +1,24 @@
+diff --git a/server/internal/store/helpers.go b/server/internal/store/helpers.go
+--- a/server/internal/store/helpers.go
++++ b/server/internal/store/helpers.go
+@@ -880,6 +880,7 @@
+ }
+ 
+ func ApplyDeckReplacement(user *UserState, deckType model.DeckType, userDeckNumber int32, slots []DeckCharacterInput, nowMillis int64) {
++	slots = closeDeckGaps(slots) // Bunker: no empty slot before a filled one (bunker_deck_gaps.go)
+ 	deckKey := DeckKey{DeckType: deckType, UserDeckNumber: userDeckNumber}
+ 	deck := user.Decks[deckKey]
+ 	deck.DeckType = deckType
+diff --git a/server/internal/service/user.go b/server/internal/service/user.go
+--- a/server/internal/service/user.go
++++ b/server/internal/service/user.go
+@@ -85,7 +85,8 @@
+ 	if err != nil {
+ 		return nil, fmt.Errorf("create session: %w", err)
+ 	}
+-	user, err := s.users.LoadUser(session.UserId)
++	// Bunker: the save as this version keeps it, before the game reads it (bunker_deck_gaps.go).
++	user, err := s.users.UpdateUser(session.UserId, store.RepairOnSignIn)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load user: %w", err)
+ 	}

@@ -1,0 +1,24 @@
+diff --git a/server/internal/service/gacha.go b/server/internal/service/gacha.go
+--- a/server/internal/service/gacha.go
++++ b/server/internal/service/gacha.go
+@@ -619,7 +619,7 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
+ 		})
+ 	}
+ 
+-	return phases
++	return ticketDraws(entry, phases, user) // Bunker: bunker_ticket_draws.go
+ }
+ 
+ // boxPromotionItems are the "Featured Items" of a box summon: its rarest
+diff --git a/server/internal/store/helpers.go b/server/internal/store/helpers.go
+--- a/server/internal/store/helpers.go
++++ b/server/internal/store/helpers.go
+@@ -73,7 +73,7 @@ func GrantPossession(user *UserState, possessionType model.PossessionType, posse
+ 		user.Materials[possessionId] += count
+ 		combinePieces(user, possessionId) // Bunker: ten pieces make the whole item (bunker_pieces.go)
+ 	case model.PossessionTypeConsumableItem:
+-		user.ConsumableItems[possessionId] += count
++		user.ConsumableItems[TicketStack(possessionId)] += count // Bunker: one stack per element ticket (bunker_tickets.go)
+ 	case model.PossessionTypePaidGem:
+ 		user.Gem.PaidGem += count
+ 	case model.PossessionTypeFreeGem:

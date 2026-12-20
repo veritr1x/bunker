@@ -24,7 +24,9 @@ func TestCopyDeckPreservesForce(t *testing.T) {
 	source := u.Decks[src]
 	source.Name, source.Power = "Quest party", 193714
 	u.Decks[src] = source
-	for id, power := range map[string]int32{source.UserDeckCharacterUuid01: 58102, source.UserDeckCharacterUuid03: 72466} {
+	// Saved with a gap, kept without one (bunker_deck_gaps.go).
+	slots = []store.DeckCharacterInput{slots[0], slots[2], {}}
+	for id, power := range map[string]int32{source.UserDeckCharacterUuid01: 58102, source.UserDeckCharacterUuid02: 72466} {
 		ch := u.DeckCharacters[id]
 		ch.Power = power
 		u.DeckCharacters[id] = ch
@@ -39,9 +41,9 @@ func TestCopyDeckPreservesForce(t *testing.T) {
 			t.Fatalf("copy: %v, %v", resp, err)
 		}
 		copy := u.Decks[dst]
-		if copy.Name != source.Name || copy.Power != source.Power || copy.UserDeckCharacterUuid02 != "" ||
-			copy.UserDeckCharacterUuid01 == source.UserDeckCharacterUuid01 || copy.UserDeckCharacterUuid03 == source.UserDeckCharacterUuid03 ||
-			u.DeckCharacters[copy.UserDeckCharacterUuid01].Power != 58102 || u.DeckCharacters[copy.UserDeckCharacterUuid03].Power != 72466 {
+		if copy.Name != source.Name || copy.Power != source.Power || copy.UserDeckCharacterUuid03 != "" ||
+			copy.UserDeckCharacterUuid01 == source.UserDeckCharacterUuid01 || copy.UserDeckCharacterUuid02 == source.UserDeckCharacterUuid02 ||
+			u.DeckCharacters[copy.UserDeckCharacterUuid01].Power != 58102 || u.DeckCharacters[copy.UserDeckCharacterUuid02].Power != 72466 {
 			t.Fatalf("copied deck: %+v", copy)
 		}
 		if !reflect.DeepEqual(store.ReadDeckSlots(u, dst.DeckType, dst.UserDeckNumber), slots) {

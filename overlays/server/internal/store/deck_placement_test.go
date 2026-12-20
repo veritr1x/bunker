@@ -19,7 +19,11 @@ func TestPlacementKeepsSavedCharacterForce(t *testing.T) {
 	}
 	apply([]DeckCharacterInput{first, {}, last}, 1)
 	deck := user.Decks[key]
-	a, b := deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid03
+	// Saved with a gap, kept without one (bunker_deck_gaps.go).
+	a, b := deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02
+	if deck.UserDeckCharacterUuid03 != "" {
+		t.Fatalf("the gap was kept: %+v", deck)
+	}
 	for id, power := range map[string]int32{a: 130430, b: 141826} {
 		character := user.DeckCharacters[id]
 		character.Power = power

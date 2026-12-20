@@ -1,0 +1,65 @@
+package service
+
+import (
+	"slices"
+
+	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
+)
+
+// ticketDrawBatch is the most ticket draws one confirmation makes: the
+// game's dialog offers ×1, ×5 and ×10 for a draw paid with an item, when its
+// EachMaxExecCount and the tickets held allow
+// (GachaConfirmationDialogPresenter.SetExecuteCountToggle).
+const ticketDrawBatch int32 = 10
+
+// ticketDraws shows a regular premium summon's Premium Summon Ticket draw.
+// The game fills its draw buttons by position (GachaTopScreenPresenter.
+// SetupGachaButtons): a daily summon's first option, then the next option if
+// it draws one, then the option after it. It never shows a later one, which
+// is where the ticket draw is listed, after the one-draw and ten-draw gem
+// options. So while the player holds a ticket, the ticket draw takes the
+// place of the one-draw gem option; the ten-draw gem option stays, and ten
+// tickets at once are the dialog's ×10.
+//
+// A guaranteed slot is per execution of the whole option, so only a plain
+// ticket draw is offered in batches.
+func ticketDraws(entry store.GachaCatalogEntry, phases []*pb.GachaPricePhase, user *store.UserState) []*pb.GachaPricePhase {
+	if entry.GachaLabelType != model.GachaLabelPremium || entry.GachaModeType != model.GachaModeBasic || entry.JapaneseCampaign {
+		return phases
+	}
+	ticket, single, multi := -1, -1, -1
+	for i, p := range phases {
+		switch {
+		case p.PriceType == model.PriceTypeConsumableItem:
+			if p.DrawCount != 1 || p.Price <= 0 {
+				continue
+			}
+			if p.GachaOddsFixedRarity.GetFixedCount() == 0 {
+				p.EachMaxExecCount = min(ticketDrawBatch, max(1, p.LimitExecCount-p.UserExecCount))
+			}
+			if ticket < 0 && p.IsEnabled && user != nil && user.ConsumableItems[p.PriceId] >= p.Price {
+				ticket = i
+			}
+		case p.Price > 0 && p.DrawCount == 1 && single < 0:
+			single = i
+		case p.Price > 0 && p.DrawCount > 1 && multi < 0:
+			multi = i
+		}
+	}
+	switch {
+	case ticket < 0:
+		return phases
+	case single >= 0 && single < ticket:
+		// In place of the one-draw gem option.
+		out := slices.Clone(phases)
+		out[single] = phases[ticket]
+		return slices.Delete(out, ticket, ticket+1)
+	case single < 0 && multi >= 0 && multi < ticket:
+		// A summon with ten-draws only: before them, as its one-draw option.
+		out := slices.Delete(slices.Clone(phases), ticket, ticket+1)
+		return slices.Insert(out, multi, phases[ticket])
+	}
+	return phases
+}
