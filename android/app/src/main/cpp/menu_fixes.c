@@ -47,15 +47,16 @@ int menu_fixes_apply(uint8_t *base, int (*write_word)(uint32_t *address, uint32_
     return 0;
 }
 
-// Only the built-in deck and character screens. Compare the complete IL2CPP
-// string (object header, signed length, UTF-16 data), without needing a terminator.
+// Only the deck screen, whose Resources.LoadAsync stalled the main thread.
+// organization_detail keeps the game's own asynchronous load: from the field's
+// "Begin battle?" Loadout, a character opened in the same frame left only the
+// room behind, with no screen and no way out. Compare the complete IL2CPP string
+// (object header, signed length, UTF-16 data), without needing a terminator.
 void *loadout_try_prefab(uint8_t *path, void *type, resource_load_fn load) {
     static const uint16_t top[] = u"2D/Prefab/HeadUpDisplay/outgame/organization/screen/organization_top";
-    static const uint16_t detail[] = u"2D/Prefab/HeadUpDisplay/outgame/organization/screen/organization_detail";
     if (!path || !type) return NULL;
     int32_t length = *(int32_t *)(path + 16);
-    if ((length == sizeof top / sizeof *top - 1 && !memcmp(path + 20, top, sizeof top - 2)) ||
-        (length == sizeof detail / sizeof *detail - 1 && !memcmp(path + 20, detail, sizeof detail - 2)))
+    if (length == sizeof top / sizeof *top - 1 && !memcmp(path + 20, top, sizeof top - 2))
         return load(path, type, NULL);
     return NULL;
 }

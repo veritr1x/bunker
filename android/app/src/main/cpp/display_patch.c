@@ -196,8 +196,9 @@ static int hook(uint32_t *at, const uint32_t original[4], void (*target)(void)) 
 
 // On the Global 3.7.1 emulator, starting Resources.LoadAsync for organization_top
 // took over 1.5 seconds on the main thread, even with the prefab resident.
+// Only that screen is loaded this way (see loadout_try_prefab).
 // The loader then called ResourceRequest.asset twice (two Resources.Load
-// calls). Do one typed lookup for the two Loadout screens and rejoin the
+// calls). Do one typed lookup for the deck screen and rejoin the
 // original success path. The game still creates and disposes each view.
 __attribute__((used)) static resource_load_fn loadout_load;
 __attribute__((used)) static uintptr_t loadout_loaded, loadout_async, loadout_request;
