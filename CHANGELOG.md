@@ -4,6 +4,21 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.6.0 (2026-12-20)
+
+### Saves
+
+- A save made from an official account's tables carries on where the account stopped instead of starting three screens over. Subjugation Battles show the account's scores: those of its last schedule count for the one open now, and its last week's for this week. A Fate Board the account had climbed stays climbed at the first visit, and starts over with the seasons after that, as for any player. The Arena starts from the points and win streak of the account's last week instead of 0. Import the tables again to get this for a save imported with an earlier version. [2a63183]
+
+### Summons
+
+- Premium summons take tickets. The game shows only a one-draw and a ten-draw button, so the ticket price was never offered: while you hold tickets the one-draw button takes a ticket, and its confirmation offers 1, 5 or 10 draws. [6a932db]
+- Element 4★ guaranteed tickets are one stack per element. They came in four issues with ids of their own, and each ticket summon took only the first; tickets already held are put together at sign-in. [6a932db]
+
+### Loadout
+
+- A deck with an empty slot before a filled one no longer shows a blank party panel with 999999 HP in battle. Decks are saved with their characters in the leading slots, and saved decks are repaired at sign-in. [6a932db]
+
 ## 2.5.0 (2026-12-19)
 
 ### Mama's menu
