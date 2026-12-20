@@ -4,6 +4,39 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.7.0 (2026-12-20)
+
+### Updates
+
+- The overview shows a launcher update in its own banner, with what changed, the install's progress and the launcher's buttons, instead of switching back to the classic page. After **Later**, an Update icon stays in the top row beside Display; select it to bring the offer back. Android and iOS launchers do the same, and Android offers **Cancel** in the banner while a download can still stop. [007cfdc]
+
+### Arena
+
+- Points per battle follow newer Lunar Tear's rule, fitted to recorded battles: 204 between equal points, 12 more or less for each 312-point gap, never under 12. A battle needs its battle points, a finish must match the battle that was started and counts once, an abandoned battle is a loss, and one that crosses the weekly reset does not count. [5dfd1ea]
+- Seasons 001-013 start at 16,500 points, as the game's older Arena help said, and later seasons without starting tiers at 18,000. Seasons with tiers give 36,000 / 29,000 / 22,000 / 18,000 by best deck power only to players who join in the season's first week; later joiners start at 18,000. No season carries points over. [ccaa358] [eb47eab]
+- Weekly and season rank rewards arrive in the gift box with the game's own Arena gift texts. [5dfd1ea]
+
+### Summons
+
+- Sixteen event summons rebuilt from their weapons and Advanced Handbooks show their rarer prizes as featured on Lv. 7, the box that refills, instead of only the art. [2b9f4d3]
+
+### Subjugation and rewards
+
+- The weekly Subjugation reward pays last week's scores once; only the day's first finished battle pays its score tier, and signing in pays none, as the game's daily reward dialog describes. Practice battles finish as a retire, and a skip needs a best score. [eb2359e]
+- Daily Reward+ doubles the daily Subjugation reward on skips and the day's first finished battle; important items no longer boost Subjugation drops. Deck bonus drops are part of a result's counts and are paid once, and rental-deck quests get no deck bonus. [a1d1109]
+- Each hidden Black Bird pays once. The beginner campaign starts when quest 1 is cleared instead of at the next launch. A real-money pack that sells out stays sold out until its stock period resets. Guerrilla free unlocks reset daily, and skip experience goes to the skip's deck. [eb2359e] [5dfd1ea]
+
+### Memoirs and enhancing
+
+- Memoirs drop as newer Lunar Tear makes them: a weighted main stat, starting sub-stats from the drop's rank with none repeated, and sub-stats raised as they are enhanced. Floors 8-10 of the dungeon drop them one grade lower. Enhancing at the level cap uses only the materials that reach it. [eb2359e]
+
+### Saves and server
+
+- Requests are checked in full before anything is spent, and a call without a session goes back to the title. A save that fails to read is refused instead of written back in part, and an account import clears every user table first. A broken master data reload keeps the old data instead of stopping the server. [eb2359e]
+- The master data's version comes from the served file, so restarting the server no longer makes the game download it again. Story choices record only an exact scene match, keep the first answer and refuse unknown ones. [a1d1109]
+- Lunar Tear is fetched from GitHub; the pin stays at v1.0.2. [3f89f2f]
+- The Python web apps share one typed HTTP layer, with contract tests that keep their behaviour. [73cd694]
+
 ## 2.6.1 (2026-12-20)
 
 ### Loadout
