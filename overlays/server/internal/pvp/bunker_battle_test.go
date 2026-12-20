@@ -98,9 +98,10 @@ func arenaDeckUser(power int32) *store.UserState {
 	return u
 }
 
-// A player's first season starts at 16,500 in a group-0 season and by deck
-// force in a group-1 season; later group-1 seasons start by deck force again
-// and group-0 seasons carry the points over.
+// A group-1 season starts by deck force for players who come in its first
+// week, and at 18,000 for later joiners; a group-0 season starts at a flat
+// 18,000 and does not carry the last season's points over (Season 017's
+// notice; two official saves).
 func TestSeasonStartBrackets(t *testing.T) {
 	start, now, far := pointsNow()
 	group := func(s masterdata.EntityMPvpSeason, g int32) masterdata.EntityMPvpSeason {
@@ -111,8 +112,8 @@ func TestSeasonStartBrackets(t *testing.T) {
 	c := pointsCatalog(start, far)
 	u := arenaDeckUser(250000)
 	c.Sync(u, now)
-	if p := u.Ext.Pvp; p.Point != InitialPoints || p.StartPoint != InitialPoints {
-		t.Fatalf("first group-0 season: %d (start %d), want %d", p.Point, p.StartPoint, InitialPoints)
+	if p := u.Ext.Pvp; p.Point != FlatStartPoints || p.StartPoint != FlatStartPoints {
+		t.Fatalf("group-0 season: %d (start %d), want %d", p.Point, p.StartPoint, FlatStartPoints)
 	}
 
 	for force, want := range map[int32]int32{100: 18000, 150000: 22000, 250000: 29000, 400000: 36000} {
@@ -121,12 +122,21 @@ func TestSeasonStartBrackets(t *testing.T) {
 		u := arenaDeckUser(force)
 		c.Sync(u, now)
 		if u.Ext.Pvp.Point != want {
-			t.Errorf("first group-1 season with force %d: %d points, want %d", force, u.Ext.Pvp.Point, want)
+			t.Errorf("group-1 season with force %d: %d points, want %d", force, u.Ext.Pvp.Point, want)
 		}
 	}
 
+	// Joining a group-1 season in its second week: the flat start.
+	c = pointsCatalog(start, far)
+	c.seasons[0] = group(c.seasons[0], 1)
+	u = arenaDeckUser(400000)
+	c.Sync(u, start+8*testDay)
+	if p := u.Ext.Pvp; p.Point != FlatStartPoints {
+		t.Fatalf("late joiner: %d points, want %d", p.Point, FlatStartPoints)
+	}
+
 	// Season 7 ends at 41,000; season 8 (group 1) starts by force; season 9
-	// (group 0) carries season 8's points over.
+	// (group 0) starts flat, not at season 8's points.
 	c = pointsCatalog(start, far)
 	u = arenaDeckUser(350000)
 	c.Sync(u, now)
@@ -142,8 +152,22 @@ func TestSeasonStartBrackets(t *testing.T) {
 	c.seasons[1].SeasonEndDatetime = start + 14*testDay
 	c.seasons = append(c.seasons, testSeason(9, start+14*testDay, far, 4))
 	c.Sync(u, start+15*testDay)
-	if p.SeasonId != 9 || p.Point != 38004 || p.StartPoint != 38004 {
-		t.Fatalf("group-0 season carry-over: %+v", p)
+	if p.SeasonId != 9 || p.Point != FlatStartPoints || p.StartPoint != FlatStartPoints {
+		t.Fatalf("group-0 season after a group-1 one: %+v", p)
+	}
+}
+
+// With Bunker's rotation a season's first week is the week its turn began.
+func TestSeasonFirstWeekFollowsTheTurn(t *testing.T) {
+	start := mondayAt(2026, 11, 2)
+	far := start + 400*testDay
+	c := &Catalog{seasons: []masterdata.EntityMPvpSeason{testSeason(7, start-50*testDay, far, 4), testSeason(8, start, far, 4)}, ladders: map[int32]*Ladder{}}
+	turn := int64(SeasonWeeks * weekMillis)
+	for _, at := range []int64{start + testDay, start + turn + 2*testDay, start + 2*turn + 20*testDay} {
+		want := start + (at-start)/turn*turn
+		if got := c.SeasonFirstWeek(at); got != want {
+			t.Errorf("at %d: first week %d, want %d", at, got, want)
+		}
 	}
 }
 

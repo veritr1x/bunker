@@ -241,6 +241,33 @@ func (c *Catalog) Season(now int64) (masterdata.EntityMPvpSeason, bool) {
 	return turns[(int64(len(turns)-1)+turn)%int64(len(turns))], true
 }
 
+// SeasonFirstWeek is the weekly version (Monday 00:00 GMT-8) of the first
+// week of the season in force at now: the week of its own start, or with
+// Bunker's rotation the week its turn began.
+func (c *Catalog) SeasonFirstWeek(now int64) int64 {
+	var open []masterdata.EntityMPvpSeason
+	for _, s := range c.seasons {
+		if !s.IsInvalid && s.SeasonStartDatetime <= now && now < s.SeasonEndDatetime {
+			open = append(open, s)
+		}
+	}
+	if len(open) == 0 {
+		return gametime.WeeklyVersion(now)
+	}
+	latest := open[0]
+	for _, s := range open {
+		if s.SeasonStartDatetime > latest.SeasonStartDatetime {
+			latest = s
+		}
+	}
+	first := gametime.WeeklyVersion(latest.SeasonStartDatetime)
+	week := gametime.WeeklyVersion(now)
+	if len(open) == 1 || week < first {
+		return first
+	}
+	return first + (week-first)/(SeasonWeeks*weekMillis)*(SeasonWeeks*weekMillis)
+}
+
 func (c *Catalog) seasonById(id int32) (masterdata.EntityMPvpSeason, bool) {
 	for _, s := range c.seasons {
 		if s.PvpSeasonId == id {

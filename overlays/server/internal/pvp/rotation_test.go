@@ -122,7 +122,7 @@ func TestSeasonTurnPaysFinalRank(t *testing.T) {
 	p.Point = 6000
 	want := c.Ladder(first.PvpSeasonId).Rank(p.Point)
 	next, _, _ := c.Sync(&u, end+3600_000)
-	if next.PvpSeasonId == first.PvpSeasonId || p.SeasonId != next.PvpSeasonId || p.Point != seasonStartPoint(&u, next, false, 6000) {
+	if next.PvpSeasonId == first.PvpSeasonId || p.SeasonId != next.PvpSeasonId || p.Point != seasonStartPoint(&u, next, false) {
 		t.Fatalf("after the turn: season %d -> %d, points %d", first.PvpSeasonId, next.PvpSeasonId, p.Point)
 	}
 	if p.SeasonResult == nil || p.SeasonResult.SeasonId != first.PvpSeasonId || p.SeasonResult.FinalRank != want {
@@ -277,8 +277,9 @@ func TestCalendarSpeedPaysSeasonEnd(t *testing.T) {
 	}
 	lastWeek, want := p.WeekVersion, c.Ladder(season.PvpSeasonId).Rank(p.Point)
 	now := game(real)
+	late := gametime.WeeklyVersion(now) > c.SeasonFirstWeek(now)
 	next, _, ok := c.Sync(&u, now)
-	if !ok || next.PvpSeasonId == season.PvpSeasonId || p.Point != seasonStartPoint(&u, next, false, 1500) {
+	if !ok || next.PvpSeasonId == season.PvpSeasonId || p.Point != seasonStartPoint(&u, next, late) {
 		t.Fatalf("after the end: season %d %v, points %d", next.PvpSeasonId, ok, p.Point)
 	}
 	if r := p.SeasonResult; r == nil || r.SeasonId != season.PvpSeasonId || r.FinalRank != want {

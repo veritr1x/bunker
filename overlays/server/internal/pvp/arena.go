@@ -18,8 +18,8 @@ const (
 )
 
 // Sync brings the player's Arena up to now: a new season starts at its
-// starting points (seasonStartPoint; an imported account's first from its
-// own), a new week records last week's result, defense battles since the
+// starting points (seasonStartPoint, by when in the season the player first
+// comes; an imported account's first from its own), a new week records last week's result, defense battles since the
 // last visit are played out. ok is false when no season is open.
 func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityMPvpSeason, ladder *Ladder, ok bool) {
 	season, ok = c.Season(now)
@@ -61,7 +61,7 @@ func (c *Catalog) Sync(u *store.UserState, now int64) (season masterdata.EntityM
 			if imported.SeasonId == 0 {
 				p.WinStreak, p.WinStreakUpdated = imported.WinStreak, imported.WinStreakUpdated
 			}
-			p.Point = seasonStartPoint(u, season, imported.SeasonId == 0, imported.Point)
+			p.Point = seasonStartPoint(u, season, gametime.WeeklyVersion(now) > c.SeasonFirstWeek(now))
 			p.StartPoint = p.Point
 		}
 		p.LatestVersion = now

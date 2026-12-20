@@ -335,8 +335,9 @@ func TestSeasonEndPaysFinalRank(t *testing.T) {
 	if p.SeasonResult == nil || p.SeasonResult.SeasonId != 202003 || p.SeasonResult.FinalRank != want {
 		t.Fatalf("season result %+v, want rank %d", p.SeasonResult, want)
 	}
-	// Season 202004 gives no starting points (group 0): the points carry over.
-	if p.Point != 1500 || p.StartPoint != 1500 || p.RewardSeasonId == next.PvpSeasonId {
+	// Season 202004 gives no starting points (group 0): a flat start, not
+	// the last season's points.
+	if p.Point != FlatStartPoints || p.StartPoint != FlatStartPoints || p.RewardSeasonId == next.PvpSeasonId {
 		t.Fatalf("new season state: points %d, reward season %d", p.Point, p.RewardSeasonId)
 	}
 	reward, ok := c.PendingSeason(p)

@@ -9,7 +9,7 @@ import (
 // A save made from an official dump has never been in one of this server's
 // seasons: it starts the open one with the points its last week ended on
 // (userdump's Convert) and its win streak; the season after that (group 0)
-// carries the points over.
+// starts flat, like everyone's.
 func TestImportedAccountStartsFromItsLastWeek(t *testing.T) {
 	start, now, far := pointsNow()
 	c := pointsCatalog(start, far)
@@ -29,7 +29,7 @@ func TestImportedAccountStartsFromItsLastWeek(t *testing.T) {
 	c.seasons = append(c.seasons, testSeason(8, far, far+testDay*28, 4))
 	c.seasons[0].SeasonEndDatetime = far - 1
 	c.Sync(u, far+testDay)
-	if p := u.Ext.Pvp; p.SeasonId != 8 || p.Point != 43500 || p.WinStreak != 0 || p.SeasonResult == nil {
+	if p := u.Ext.Pvp; p.SeasonId != 8 || p.Point != FlatStartPoints || p.WinStreak != 0 || p.SeasonResult == nil {
 		t.Fatalf("next season: %+v", p)
 	}
 }
