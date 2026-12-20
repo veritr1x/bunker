@@ -276,7 +276,6 @@ def story_icon(actor: int):
 def view(request: Request, message: str = "", error: str = ""):
     import android_patcher
     settings = read_settings()
-    import android_story_characters as story
     policy, player = external_effects.current()
     return templates.TemplateResponse(request, "mods.html", {**bonus_view(external_effects.effective(settings, policy), android_patcher.new_day_today()),
         "external_policy": policy, "external_controls": external_effects.summary(policy, player),

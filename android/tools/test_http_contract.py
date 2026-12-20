@@ -11,26 +11,26 @@ Needs the Android Python requirements and the prepared Tools sources
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
 import json
-from pathlib import Path
 import re
 import sqlite3
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import wave
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 
-import android_runtime  # noqa: E402
-import bunker_text  # noqa: E402
-from fastapi import FastAPI  # noqa: E402
-from fastapi.responses import JSONResponse, RedirectResponse, Response  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from http_testlib import run_serializer_slot_probe  # noqa: E402
+import android_runtime
+import bunker_text
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.testclient import TestClient
+from http_testlib import run_serializer_slot_probe
 
 PODS_ORIGIN = "http://testserver"
 PODS_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
@@ -41,8 +41,7 @@ ARCHIVE_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src
 
 
 def workspace() -> tempfile.TemporaryDirectory:
-    temp = tempfile.TemporaryDirectory()
-    return temp
+    return tempfile.TemporaryDirectory()
 
 
 class PodProgramsHTTP(unittest.TestCase):
@@ -453,7 +452,7 @@ class ArchiveHTTP(unittest.TestCase):
         bad = {"Origin": "http://evil.example"}
         self.assertEqual(c.post("/api/status", headers=bad).status_code, 403)
         self.assertEqual(c.post("/api/status", headers={"Origin": PODS_ORIGIN}).status_code, 405)
-        app, served = self.make_app(served=True, names=("studio.local",))
+        _app, served = self.make_app(served=True, names=("studio.local",))
         served.base_url = "http://192.168.1.5:8091"
         self.assertEqual(served.get("/api/status", headers={"host": "192.168.1.5:8091"}).status_code, 200)
         bad_host = served.get("/api/status", headers={"host": "evil.example"})
@@ -748,7 +747,7 @@ class SecondScreenHTTP(unittest.TestCase):
         return app, c
 
     def test_auth_headers_origin_and_redirect(self):
-        app, c = self.client(cookie=None)
+        _app, c = self.client(cookie=None)
         r = c.get("/second/state")
         self.assertEqual(r.status_code, 403)
         self.assertEqual(r.json(), {"ok": False, "error": bunker_text.t("common.private_session_required")})
@@ -1153,8 +1152,9 @@ class Phase4MigrationHTTP(unittest.TestCase):
         self.assertEqual(response.headers["x-desktop-guard-hook"], "1")
 
     def test_served_closes_real_route_renders_restart_devices_and_local_messages_stay(self):
-        import android_patcher
         from urllib.parse import parse_qs, urlparse
+
+        import android_patcher
         events = {"close": 0, "pause": 0, "resume": []}
         live_box = {"live": False}
 
@@ -1432,19 +1432,17 @@ class Phase4MigrationHTTP(unittest.TestCase):
 
         with patch.object(desktop_runtime, "_serve") as serve, patch.object(desktop_runtime, "_bind") as bind, \
                 patch.object(android_archive, "original_master", side_effect=AssertionError("default provider called")):
-            with self.subTest(factory="old-signature"):
-                with self.assertRaisesRegex(TypeError, "original_master_provider"):
-                    desktop_runtime.serve_others(
-                        app, str(self.work / "saves"), str(self.assets), str(self.tools),
-                        "127.0.0.1", 8090, archive_factory=old_factory, archive_converters=converters,
-                    )
+            with self.subTest(factory="old-signature"), self.assertRaisesRegex(TypeError, "original_master_provider"):
+                desktop_runtime.serve_others(
+                    app, str(self.work / "saves"), str(self.assets), str(self.tools),
+                    "127.0.0.1", 8090, archive_factory=old_factory, archive_converters=converters,
+                )
             uninspectable = UninspectableFactory()
-            with self.subTest(factory="uninspectable"):
-                with self.assertRaisesRegex(TypeError, "original_master_provider"):
-                    desktop_runtime.serve_others(
-                        app, str(self.work / "saves"), str(self.assets), str(self.tools),
-                        "127.0.0.1", 8090, archive_factory=uninspectable, archive_converters=converters,
-                    )
+            with self.subTest(factory="uninspectable"), self.assertRaisesRegex(TypeError, "original_master_provider"):
+                desktop_runtime.serve_others(
+                    app, str(self.work / "saves"), str(self.assets), str(self.tools),
+                    "127.0.0.1", 8090, archive_factory=uninspectable, archive_converters=converters,
+                )
         self.assertEqual(calls, [])
         self.assertEqual(uninspectable.calls, [])
         bind.assert_not_called()
@@ -1473,12 +1471,12 @@ class Phase4MigrationHTTP(unittest.TestCase):
         sock = Sock()
         with patch.object(desktop_runtime, "_serve") as serve, \
                 patch.object(desktop_runtime, "_bind", return_value=sock) as bind, \
-                patch.object(android_archive, "original_master", side_effect=AssertionError("default provider called")):
-            with self.assertRaisesRegex(RuntimeError, "archive startup failed"):
-                desktop_runtime.serve_others(
-                    app, str(self.work / "saves"), str(self.assets), str(self.tools), "127.0.0.1", 8090,
-                    archive_factory=raising_factory, archive_converters=converters,
-                )
+                patch.object(android_archive, "original_master", side_effect=AssertionError("default provider called")), \
+                self.assertRaisesRegex(RuntimeError, "archive startup failed"):
+            desktop_runtime.serve_others(
+                app, str(self.work / "saves"), str(self.assets), str(self.tools), "127.0.0.1", 8090,
+                archive_factory=raising_factory, archive_converters=converters,
+            )
         bind.assert_called_once_with("127.0.0.1", 8091)
         self.assertEqual(sock.closed, 1)
         serve.assert_not_called()
@@ -1513,8 +1511,9 @@ class Phase4MigrationHTTP(unittest.TestCase):
         self.assertIs(seen["converters"], converters)
 
     def test_desktop_start_uses_injected_app_factory(self):
-        import desktop_runtime
         from types import SimpleNamespace
+
+        import desktop_runtime
         app = FastAPI()
         calls = []
 

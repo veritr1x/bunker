@@ -7,7 +7,6 @@ the game goes back to its title screen.
 """
 from __future__ import annotations
 
-from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Request, UploadFile

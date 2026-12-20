@@ -266,7 +266,6 @@ def prepare_data():
 
 def _prepare_data():
     from web import config
-    import tools
     from tools import dump_masterdata, extract_names
     from archive.regions import game_text
     master = config.find_master_data_bin()

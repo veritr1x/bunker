@@ -191,7 +191,7 @@ def stage_plan(lineups, tables, experts, extra_sets=(), k=2) -> dict:
     the memoir sets each role uses (plus expert and extra sets)."""
     from deckbuilder import sim
     sim.use(tables)
-    costumes = sorted({c for l in lineups for c in l})
+    costumes = sorted({c for lineup in lineups for c in lineup})
     weapons, comps, thoughts, sets = set(), set(), set(), {10, 17, *extra_sets, *top_sets(tables)}
     for c in costumes:
         wt = _weapon_type(c, tables)
@@ -202,8 +202,8 @@ def stage_plan(lineups, tables, experts, extra_sets=(), k=2) -> dict:
         comps.update(companion_candidates(e)[:k])
         for kind in ("gauge", "weapon_stats", "other"):
             thoughts.update(debris_candidates(e, kind)[:1])
-    for l in experts.lineups():
-        for lo in (l.loadout or {}).values():
+    for expert in experts.lineups():
+        for lo in (expert.loadout or {}).values():
             weapons.update(w for w in lo.get("weapons") or [] if w)
             if lo.get("memoir_set"):
                 sets.add(lo["memoir_set"])

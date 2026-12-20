@@ -28,10 +28,10 @@ class PlayerScore(NamedTuple):
 
 def meta_decks(tables, experts, stage, meta_size=5) -> list:
     """[(deck, weight)] for the strongest meta lineups, weights summing to 1."""
-    pool = sorted(experts.meta_pool(), key=lambda l: -l.weight)[:meta_size]
-    total = sum(l.weight for l in pool) or 1
-    return [(equip.equip(l.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=l, deck_number=90 + i).deck, l.weight / total)
-            for i, l in enumerate(pool)]
+    pool = sorted(experts.meta_pool(), key=lambda expert: -expert.weight)[:meta_size]
+    total = sum(expert.weight for expert in pool) or 1
+    return [(equip.equip(expert.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=expert, deck_number=90 + i).deck, expert.weight / total)
+            for i, expert in enumerate(pool)]
 
 
 def _rate(deck, meta, tables, runs, defend=False):
