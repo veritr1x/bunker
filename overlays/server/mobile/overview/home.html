@@ -66,17 +66,16 @@
       <svg aria-hidden="true"><use href="#download"/></svg>
       <div class="update-body">
         <strong id="update-title" role="status" aria-atomic="true"></strong>
-        <small id="update-detail"></small>
+        <span class="update-line" id="update-line"><small id="update-detail"></small><button data-update="notes" class="update-link" hidden></button></span>
         <span class="update-meter" id="update-meter" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></span>
         <span class="update-actions">
           <button data-update="install" class="primary" hidden></button>
           <button data-update="builder" class="primary" hidden></button>
-          <button data-update="notes" hidden></button>
-          <button data-update="later" hidden></button>
-          <button data-update="skip" hidden></button>
           <button data-update="cancel" hidden></button>
+          <button data-update="skip" class="quiet" hidden></button>
         </span>
       </div>
+      <button data-update="later" class="update-close" hidden><svg aria-hidden="true"><use href="#x"/></svg></button>
     </section>
   </div></div>
   <main>

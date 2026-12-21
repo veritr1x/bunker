@@ -102,27 +102,36 @@ header button {font-weight:600; font-size:.98em; min-height:44px; justify-conten
   overflow-wrap:anywhere; white-space:pre-line; -webkit-user-select:text; user-select:text
 }
 #dismiss-notice {min-width:44px; min-height:46px; justify-content:center; color:var(--hint)}
+/* A section, so it overrides the column layout of the overview's sections. */
 #update {
-  display:flex; align-items:flex-start; gap:.55em; padding:.1em .7em .6em;
+  flex-direction:row; display:flex; align-items:flex-start; gap:.7em; padding:.8em .25em .85em .9em;
   background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--green);
   box-shadow:0 8px 28px #0003,0 2px 5px #0001; font:500 clamp(14px,.92em,19px)/1.45 var(--sans)
 }
 #update-icon {color:var(--green); position:relative}
 #update-icon::after {content:""; position:absolute; top:9px; right:8px; width:7px; height:7px; border-radius:50%; background:var(--green)}
-#update>svg {flex:none; width:1.2em; height:36px; fill:none; stroke:var(--green); stroke-width:1.8}
-.update-body {flex:1; min-width:0; display:grid; gap:.15em; padding-top:.5em}
-#update-title {font-weight:600; overflow-wrap:anywhere}
-#update-detail {color:var(--hint); font-size:var(--small); overflow-wrap:anywhere; white-space:pre-line}
+#update>svg {width:1.3em; height:1.3em; margin-top:.05em; stroke:var(--green); stroke-width:1.8}
+.update-body {flex:1; min-width:0; display:grid; gap:.3em}
+#update-title {font-weight:600; line-height:1.3; overflow-wrap:anywhere}
+.update-line {display:flex; flex-wrap:wrap; align-items:baseline; gap:.1em .9em; font-size:var(--small)}
+#update-detail {font-size:inherit; white-space:pre-line}
 #update-detail:empty {display:none}
+.update-link {display:inline; color:var(--green); font-size:inherit; text-decoration:underline 1px; text-underline-offset:.25em}
+.update-link::after {content:" \203A"}
 .update-meter {display:block; height:3px; background:var(--line); margin:.25em 0 0}
 .update-meter i {display:block; height:100%; background:var(--green); transform-origin:left; transform:scaleX(var(--done,0)); transition:transform .3s ease-out}
-.update-actions {display:flex; flex-wrap:wrap; gap:.35em; margin-top:.3em}
+.update-actions {display:flex; flex-wrap:wrap; align-items:center; gap:.45em 1.1em; margin-top:.45em}
 .update-actions button {
-  min-height:32px; padding:0 .75em; border:1px solid var(--line); font-size:var(--small);
+  min-height:36px; padding:0 1em; border:1px solid var(--line); font-size:var(--small);
   letter-spacing:.08em; text-transform:uppercase; justify-content:center
 }
 .update-actions button.primary {background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600}
-@media(hover:hover) {.update-actions button.primary:enabled:hover {background:var(--deploy-hover)}}
+.update-actions button.quiet {padding:0 .15em; border-color:transparent; color:var(--hint)}
+#update>.update-close {flex:none; min-width:40px; min-height:40px; margin-top:-.55em; justify-content:center; color:var(--hint)}
+@media(hover:hover) {
+  .update-actions button.primary:enabled:hover {background:var(--deploy-hover)}
+  .update-actions button.quiet:enabled:hover,#update>.update-close:enabled:hover,.update-link:enabled:hover {background:none; color:var(--ink)}
+}
 main {
   display:grid; flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent;
   grid-template-columns:minmax(0,1.2fr) minmax(0,1.44fr) minmax(0,1fr); grid-template-rows:minmax(190px,1.25fr) minmax(158px,1fr);

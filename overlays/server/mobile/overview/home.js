@@ -298,8 +298,11 @@
       const b = updateBox.querySelector('[data-update="'+name+'"]');
       const text = update.actions?.[name] || '';
       b.hidden = !text;
-      if (text && b.textContent !== text) b.textContent = text;
+      // Later is the banner's close button: its text names the icon.
+      if (b.classList.contains('update-close')) { b.setAttribute('aria-label', text); b.title = text; }
+      else if (text && b.textContent !== text) b.textContent = text;
     }
+    byId('update-line').hidden = !update.detail && !update.actions?.notes;
   }
   document.addEventListener('keydown',e=>{
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
