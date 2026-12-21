@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"lunar-tear/server/internal/bunkertext"
+	"lunar-tear/server/internal/masterdata/memorydb"
 )
 
 // Exercise the first Overview render before Pod Programs has created any files.
@@ -129,6 +131,12 @@ func TestBuilderOverview(t *testing.T) {
 		return
 	}
 
+	// Matching totals can still hide a different home banner or fallback
+	// when the first launch precedes catalog extraction.
+	profile := builderProfiles[memorydb.TableDigest(master)]
+	if !slices.Equal(slices.Sorted(maps.Keys(profile.homes)), homes) || profile.fallback != fallback {
+		t.Fatalf("first-launch homes or fallback differ from the server catalog for %s", master)
+	}
 	first := check("all")
 	if first.Items != items || first.Summons != len(selected) {
 		t.Fatalf("fresh Overview %+v, want %+v and %d summons", first, items, len(selected))
