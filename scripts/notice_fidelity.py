@@ -16,7 +16,7 @@ class NoticeFidelity:
         self.runtime=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'entries':{}}
         path=ROOT/'inputs/summon-notice-native-promotion-terms.json'
         self.promotions=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'assets':{}}
-        pair=Path('C:/GitRepos/bunker-backup-before-replace/upstream/lunar-tear/server/internal/masterdata/costume_weapon_pairings.go')
+        pair=ROOT/'upstream/lunar-tear/server/internal/masterdata/costume_weapon_pairings.go'
         self.pairs={int(c):int(w) for c,w in re.findall(r'^\s*(\d+):\s*(\d+)',pair.read_text(),re.M)}
         self.named_icons={}
 

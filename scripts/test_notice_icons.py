@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless((ROOT/'inputs/bunker-notices-template-based.zip').is_file()
                      and (ROOT/'inputs/historical-apks/artwork/1.5.7/manifest.json').is_file()
-                     and Path('C:/GitRepos/bunker-backup-before-replace/inputs/master/EntityMCostumeTable.json').is_file(),
+                     and (ROOT/'inputs/master/EntityMCostumeTable.json').is_file(),
                      'Requires local native assets and the built notice pack.')
 class NoticeIcons(unittest.TestCase):
     @classmethod

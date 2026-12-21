@@ -10,7 +10,7 @@ sys.path.insert(0,str(ROOT/'.build/notice-audit/python'))
 from bs4 import BeautifulSoup
 from PIL import Image
 
-BASE=Path('C:/GitRepos/bunker-backup-before-replace/inputs')
+BASE=ROOT/'inputs'
 STAR='img/c_c0591a6ed6321ab9.webp'
 GEM='img/c_0a0f76549d1cbb9f.webp'
 def esc(s):return html.escape(str(s),quote=True)
