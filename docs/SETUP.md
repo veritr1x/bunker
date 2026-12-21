@@ -265,6 +265,7 @@ to the [corresponding Japanese pair](../README.md#what-you-need).
 | `Missing the iOS SDK` | Install Xcode and open it once. |
 | `Install Python 3.13` | Run `uv python install 3.13`. |
 | The new APK will not install over the old one | The installed app was signed with another key (command-line builds before this change made a local key, `inputs/lunar-local.keystore`). Export a save backup from **⋮**, uninstall, install the new APK and import the backup. |
+| Game files stop unpacking, fail an integrity check or show `sevenzip: error seeking: EOF` | [Test the copy on your device](#check-a-7z-import) before downloading it again. |
 | Android: loading waits for minutes (for example at 20% or 60%) or shows "Failed to connect", but works in airplane mode | A VPN, proxy or "network accelerator" app was intercepting the game's requests to its own server on the phone. Builds from 2026-10-03 on send those requests directly. Rebuild, or turn the app off while playing. |
 | "Port 8080 is already used by another app on this device…" (or 8003, 3000) | Another app holds one of the game's local ports. Close or uninstall it, or build with `--port-offset 30000` (or the web builder's experimental port offset) and keep using that offset for updates. ⋮ → **Check Lunar Tear** shows whether the game can reach its server. |
 | Android: black screen after the logo when reopening the game from Recent apps (for example after an update) | The game was opened without its server. Builds from 2026-10-04 on open the launcher first, and it starts the server. With older builds, open the app from its icon. |
@@ -272,6 +273,27 @@ to the [corresponding Japanese pair](../README.md#what-you-need).
 | Android 17: importing a `.7z` fails with `open /proc/self/fd/…: permission denied` | Fixed in builds from 2026-10-03 on. Rebuild, or choose an extracted folder instead. |
 
 More detail: [Android setup guide](BUILD.md) and [iOS guide](IOS.md).
+
+### Check a .7z import
+
+If Bunker stops unpacking a file, the archive may be incomplete, the device may have stopped
+reading it, or Bunker may have trouble unpacking it. Keep the file until you know which.
+
+1. Check that the download or transfer finished. If you chose a cloud file or an SD card,
+   save a copy in **Downloads** on the device and try that copy.
+2. Use **Test** in ZArchiver or 7-Zip on the **same copy Bunker read**. Opening the file list
+   alone can work even when the data is damaged. On a computer you can also run
+   `7z t resource_dump_android.7z` on the file copied back from the phone.
+3. **If the test fails**, verify or repair the download, or copy it again from a source that
+   passes the test. **If the test passes and Bunker still fails**, choose **⋮ → Export logs**.
+   Include the logs, the test result and where the file was stored in your report.
+   Keep the archive private. To keep playing, [extract `revisions/0`](#game-files) and choose
+   the folder containing `revisions` under **Game files → Choose → Extracted folder**.
+
+For comparison, one tested Android `resource_dump_android.7z` is **14,928,186,871 bytes**
+with SHA-256 `06de0ba5011a28854d18a2a7b4d7f861561a5ff04d4f6729dd9b5d40692580e6`.
+Matching that hash confirms an identical copy. Repacking the same files can change both
+the size and hash, so a different archive can still work.
 
 ## Pinned upstream projects
 

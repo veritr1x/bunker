@@ -389,13 +389,19 @@ func extractArchive(f io.ReaderAt, size int64, stage string, opt extractOptions)
 	var e error
 	switch {
 	case bytes.Equal(magic[:n], []byte("7z\xbc\xaf\x27\x1c")):
-		e = extract7z(f, size, stage, opt)
+		if opt.link == nil {
+			e = extractLocal7z(f, size, stage, opt)
+		} else {
+			e = extract7z(f, size, stage, opt)
+		}
 	case n >= 4 && bytes.Equal(magic[:4], []byte("PK\x03\x04")):
 		e = extractZip(f, size, stage, opt)
 	case opt.link != nil && n == 0 && readErr != nil && readErr != io.EOF:
 		return readErr
 	case opt.link != nil:
 		return errors.New("The link leads to a web page, not to a .7z or .zip. Copy the link of the archive file itself.")
+	case readErr != nil && (readErr != io.EOF || size > int64(n) || size == 0):
+		return storageReadFailure(size, 0, n, len(magic), readErr)
 	default:
 		return errors.New("Choose a .7z or .zip of the resource dump, or its extracted folder")
 	}
@@ -471,7 +477,7 @@ func writeEntry(stage, rel string, open func() (io.ReadCloser, error), link bool
 func extract7z(source io.ReaderAt, size int64, stage string, opt extractOptions) error {
 	archive, e := sevenzip.NewReader(source, size)
 	if e != nil {
-		return fmt.Errorf("Cannot read the archive: %w", e)
+		return &archive7zError{step: "index", cause: e}
 	}
 	// Group revision 0's files by compressed block; other blocks are skipped.
 	byStream := map[int][]int{}
@@ -550,7 +556,7 @@ func extract7z(source io.ReaderAt, size int64, stage string, opt extractOptions)
 			// Each worker reads its blocks in archive order with its own reader.
 			reader, err := sevenzip.NewReader(source, size)
 			if err != nil {
-				fail(err)
+				fail(&archive7zError{step: "index", cause: err})
 				return
 			}
 			for stream := range work {
@@ -558,7 +564,8 @@ func extract7z(source io.ReaderAt, size int64, stage string, opt extractOptions)
 				for _, i := range byStream[stream] {
 					file := reader.File[i]
 					rel, _ := revisionPath(file.Name)
-					if err := writeEntry(stage, rel, file.Open, opt.link != nil); err != nil {
+					entry := checked7zEntry{file: file, index: i}
+					if err := writeEntry(stage, rel, entry.open, opt.link != nil); err != nil {
 						fail(err)
 						return
 					}
