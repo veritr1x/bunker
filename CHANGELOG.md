@@ -4,6 +4,12 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.8.1 (2026-12-21)
+
+### Builders
+
+- Installs made by the desktop builders on Bunker 2.8.0 are recognised again: Pod Programs' Content section shows the builder's choices and the overview its counts. Closing replaced daily and pass windows changed the master tables those builds carry. [aa03656]
+
 ## 2.8.0 (2026-12-21)
 
 ### Mods
