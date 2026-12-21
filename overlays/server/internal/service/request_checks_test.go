@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
@@ -136,5 +137,40 @@ func TestSoldOutPackIsNotSoldAgain(t *testing.T) {
 	}
 	if got := users.user.ShopItems[itemId].BoughtCount; got != maxCount {
 		t.Fatalf("bought count %d, want %d", got, maxCount)
+	}
+}
+
+// Unlimited packs: a real-money pack with a lifetime limit that sold out shows
+// in stock again and sells however often.
+func TestUnlimitedPacksSellASoldOutPackAgain(t *testing.T) {
+	holder, users := harness(t)
+	cat := holder.Get().Shop
+	var itemId, maxCount int32
+	for id, item := range cat.Items {
+		m, ok := cat.LimitedStock[item.ShopItemLimitedStockId]
+		if ok && item.ShopItemLimitedStockId > 0 && m.MaxCount > 0 && item.PriceType == model.PriceTypePlatformPayment &&
+			cat.LimitedStockReset[item.ShopItemLimitedStockId].Type == masterdata.ShopAutoResetNone && !isLimitedOffer(id) {
+			itemId, maxCount = id, m.MaxCount
+			break
+		}
+	}
+	if itemId == 0 {
+		t.Fatal("no real-money pack with a lifetime limit in the master data")
+	}
+	users.user.ShopItems[itemId] = store.UserShopItemState{ShopItemId: itemId, BoughtCount: maxCount, LatestBoughtCountChangedDatetime: math.MaxInt64 / 2}
+	useServiceMods(t, `{"shopPacksUnlimited": true}`)
+	srv := NewShopServiceServer(users, users, holder)
+	for i := 0; i < 3; i++ {
+		if _, err := srv.CreatePurchaseTransaction(context.Background(), &pb.CreatePurchaseTransactionRequest{ShopId: 1, ShopItemId: itemId}); err != nil {
+			t.Fatalf("purchase %d of pack %d: %v", i+1, itemId, err)
+		}
+	}
+	if got := users.user.ShopItems[itemId].BoughtCount; got != 0 {
+		t.Fatalf("bought count %d, want 0 so the game shows it in stock", got)
+	}
+	// Restocking items alone don't make a pack unlimited.
+	useServiceMods(t, `{"shopUnlimited": true}`)
+	if modUnlimitedStock(cat, cat.Items[itemId]) {
+		t.Fatal("Unlimited shop stock lifted a lifetime limit")
 	}
 }

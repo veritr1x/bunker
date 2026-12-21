@@ -75,7 +75,7 @@ class Settings(unittest.TestCase):
         groups = {bunker_text.t(f"pods.mods.group.{g}"): [m[0] for m in mods] for g, mods in android_mods.GROUPS}
         self.assertEqual(list(groups), ["Quests", "Items & shops", "Summons", "World", "Challenges"])
         self.assertEqual(groups["Quests"], ["staminaFree", "unlimitedDailyPlays", "freeSkips", "rewardMultiplier", "expMultiplier"])
-        self.assertEqual(groups["Items & shops"], ["staminaItemsToGold", "ticketsToGems", "shopUnlimited", "lostItemGems"])
+        self.assertEqual(groups["Items & shops"], ["staminaItemsToGold", "ticketsToGems", "shopUnlimited", "shopPacksUnlimited", "lostItemGems"])
         self.assertEqual(groups["Summons"], ["noDuplicateFourStar", "pityRewards"])
         self.assertEqual(groups["World"], ["storyFriends", "storyCharacter", "storyCharacters"])
         self.assertEqual(groups["Challenges"], ["hardEnemies", "hardEnemiesSubjugation", "weaknessOnly", "slowSkills"])

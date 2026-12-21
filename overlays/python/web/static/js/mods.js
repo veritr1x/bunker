@@ -67,7 +67,7 @@
     const bonus=$("#bonus",form),bonusScale=box("md-scale");
     if(bonus)bonus.after(bonusScale);
     const smallArt={staminaItemsToGold:[6,1],ticketsToGems:[12,0],lostItemGems:[12,0],freeSkips:[6,2003]};
-    const glyphs={staminaFree:"time",unlimitedDailyPlays:"grid",shopUnlimited:"case",noDuplicateFourStar:"diamond",
+    const glyphs={staminaFree:"time",unlimitedDailyPlays:"grid",shopUnlimited:"case",shopPacksUnlimited:"case",noDuplicateFourStar:"diamond",
       pityRewards:"case",storyFriends:"user",weaknessOnly:"diamond",slowSkills:"time",skipStartup:"play",
       skipMamaNews:"note",hideRewardCounts:"case",hideRoulette:"time",freeCamera:"photo",realTimeBattles:"pad"};
     for(const g of groups){

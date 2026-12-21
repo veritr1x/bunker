@@ -3823,7 +3823,7 @@ index 6f67e9f35ad631d12c7bde37dbc522b1d660256e..600febc8ab07cb1274ae24bda12dcb7a
 +	return &pb.SetAutoSaleSettingResponse{DiffUserData: userdata.ComputeDelta(&before, &after, changed)}, nil
  }
 diff --git a/server/internal/service/shop.go b/server/internal/service/shop.go
-index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a1c2d7d7f 100644
+index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..ca525fb7ac48ba8c949159629089e46dd66de6df 100644
 --- a/server/internal/service/shop.go
 +++ b/server/internal/service/shop.go
 @@ -15,6 +15,8 @@ import (
@@ -3876,7 +3876,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  				return
  			}
  
-@@ -74,36 +91,117 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
+@@ -74,36 +91,126 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
  				continue
  			}
  
@@ -3957,6 +3957,15 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
 +		if si.BoughtCount == 0 {
 +			continue
 +		}
++		// A mod lifted this item's limit: it shows in stock again, also when
++		// it sold out before the mod was turned on.
++		if modUnlimitedStock(catalog, catalog.Items[id]) {
++			si.BoughtCount = 0
++			si.LatestBoughtCountChangedDatetime = nowMillis
++			si.LatestVersion = nowMillis
++			user.ShopItems[id] = si
++			continue
++		}
 +		reset, ok := catalog.LimitedStockReset[catalog.Items[id].ShopItemLimitedStockId]
 +		if !ok {
 +			continue
@@ -4000,7 +4009,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.RefreshRequest) (*pb.RefreshResponse, error) {
  	log.Printf("[ShopService] RefreshUserData: isGemUsed=%v", req.IsGemUsed)
  
-@@ -113,15 +211,7 @@ func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.Refresh
+@@ -113,15 +220,7 @@ func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.Refresh
  
  	lackGem := false
  	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
@@ -4017,7 +4026,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  		if len(user.ShopReplaceableLineup) == 0 && len(catalog.ItemShopPool) > 0 {
  			for i, itemId := range catalog.ItemShopPool {
  				slot := int32(i + 1)
-@@ -133,7 +223,15 @@ func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.Refresh
+@@ -133,7 +232,15 @@ func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.Refresh
  			}
  		}
  		if req.IsGemUsed {
@@ -4033,7 +4042,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  			user.ShopReplaceable.LatestLineupUpdateDatetime = nowMillis
  			for _, itemId := range catalog.ItemShopPool {
  				if si, ok := user.ShopItems[itemId]; ok {
-@@ -170,18 +268,25 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
+@@ -170,18 +277,25 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
  	userId := CurrentUserId(ctx, s.users, s.sessions)
  	nowMillis := gametime.NowMillis()
  
@@ -4063,7 +4072,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  			return
  		}
  
-@@ -191,14 +296,25 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
+@@ -191,14 +305,25 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
  			return
  		}
  
@@ -4091,7 +4100,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  		si.LatestBoughtCountChangedDatetime = nowMillis
  		si.LatestVersion = nowMillis
  		user.ShopItems[req.ShopItemId] = si
-@@ -208,8 +324,9 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
+@@ -208,8 +333,9 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
  	if err != nil {
  		return nil, fmt.Errorf("create purchase transaction: %w", err)
  	}
@@ -4103,7 +4112,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  	}
  	if rejection != 0 {
  		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejection)
-@@ -276,7 +393,8 @@ func restockShopItems(catalog *masterdata.ShopCatalog, user *store.UserState, no
+@@ -276,7 +402,8 @@ func restockShopItems(catalog *masterdata.ShopCatalog, user *store.UserState, no
  
  func exceedsShopStock(catalog *masterdata.ShopCatalog, user *store.UserState, shopItemId, qty int32) bool {
  	stock, ok := catalog.LimitedStock[catalog.Items[shopItemId].ShopItemLimitedStockId]
@@ -4113,7 +4122,7 @@ index ed5c7a7fb8a9745ca99e615fe76fb0f8e594e621..dcf1fa01e1b0a55203c3a93c98beb19a
  		return false
  	}
  
-@@ -309,57 +427,6 @@ func shopPriceRejection(priceType int32) model.NetworkMessageCode {
+@@ -309,57 +436,6 @@ func shopPriceRejection(priceType int32) model.NetworkMessageCode {
  	return model.NetworkMessageCodeProcessFailed
  }
  

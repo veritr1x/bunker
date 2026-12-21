@@ -35,6 +35,9 @@ type Settings struct {
 	// ShopUnlimited: shop items that restock daily, weekly or monthly never
 	// run out; items with a lifetime limit keep it.
 	ShopUnlimited bool `json:"shopUnlimited"`
+	// ShopPacksUnlimited: packs bought with money can be bought again and
+	// again, also ones with a lifetime limit.
+	ShopPacksUnlimited bool `json:"shopPacksUnlimited"`
 	// LostItemGems: picking up a Lost Item gives a random amount of free gems.
 	LostItemGems bool `json:"lostItemGems"`
 	// RewardMultiplier multiplies a quest's drops, gold and gems (1 = off).
@@ -152,7 +155,7 @@ func (s Settings) ExpFactor() int32 {
 // Comfort reports whether any Quests, Items & shops or Summons mod is on.
 // World mods and challenges don't count.
 func (s Settings) Comfort() bool {
-	return s.hasExternalGrants() || s.StaminaFree || s.StaminaItemsToGold || s.TicketsToGems || s.ShopUnlimited || s.LostItemGems ||
+	return s.hasExternalGrants() || s.StaminaFree || s.StaminaItemsToGold || s.TicketsToGems || s.ShopUnlimited || s.ShopPacksUnlimited || s.LostItemGems ||
 		s.Multiplier() > 1 || s.NoDuplicateFourStar || s.PityRewards ||
 		s.UnlimitedDailyPlays || s.FreeSkips || s.ExpFactor() > 1
 }

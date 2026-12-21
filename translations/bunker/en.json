@@ -2077,6 +2077,8 @@
   "pods.mods.mod.real_time_touch": "Save to switch modes at the next wave. Drag on the left to move. Tap or hold Attack on the right. Tap Dodge while steering to dash or let go to step back. Target cycles enemies. Switch changes characters. The solid diamond marks you and the open diamond marks your target.",
   "pods.mods.mod.reward_multiplier": "Reward multiplier",
   "pods.mods.mod.reward_multiplier_info": "Multiplies a quest's drops, gold and gems. Dark Memory quests, memoirs, costumes and weapons stay as they are.",
+  "pods.mods.mod.shop_packs_unlimited": "Unlimited packs",
+  "pods.mods.mod.shop_packs_unlimited_info": "Packs priced in money can be bought again and again, including ones you could buy only once. Packs already sold out come back.",
   "pods.mods.mod.shop_unlimited": "Unlimited shop stock",
   "pods.mods.mod.shop_unlimited_info": "Shop items that restock daily, weekly or monthly never run out. Items with a lifetime limit keep it.",
   "pods.mods.mod.skip_news": "Skip Mama’s daily news",

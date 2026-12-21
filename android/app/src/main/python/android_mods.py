@@ -48,6 +48,7 @@ GROUPS = [
         ("staminaItemsToGold", "bool", "pods.mods.mod.stamina_items_to_gold", "pods.mods.mod.stamina_items_to_gold_info"),
         ("ticketsToGems", "bool", "pods.mods.mod.tickets_to_gems", "pods.mods.mod.tickets_to_gems_info"),
         ("shopUnlimited", "bool", "pods.mods.mod.shop_unlimited", "pods.mods.mod.shop_unlimited_info"),
+        ("shopPacksUnlimited", "bool", "pods.mods.mod.shop_packs_unlimited", "pods.mods.mod.shop_packs_unlimited_info"),
         ("lostItemGems", "bool", "pods.mods.mod.lost_item_gems", "pods.mods.mod.lost_item_gems_info"),
     ]),
     ("summons", [

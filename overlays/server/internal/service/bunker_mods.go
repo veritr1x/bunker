@@ -14,10 +14,18 @@ import (
 // modUnlimitedStock reports a shop item whose stock restocks daily, weekly or
 // monthly (ShopAutoResetDaily with any period, ShopAutoResetMonthly) while
 // Unlimited shop stock is on: buying it does not count against its stock.
-// Items with a lifetime limit keep it. The game shows the stock left as the
-// limit minus what was bought, so it stays full.
+// Items with a lifetime limit keep it, except packs bought with money while
+// Unlimited packs is on. The game shows the stock left as the limit minus
+// what was bought, so it stays full.
 func modUnlimitedStock(catalog *masterdata.ShopCatalog, item masterdata.EntityMShopItem) bool {
-	if item.ShopItemLimitedStockId <= 0 || !mods.Get().ShopUnlimited {
+	if item.ShopItemLimitedStockId <= 0 {
+		return false
+	}
+	s := mods.Get()
+	if s.ShopPacksUnlimited && item.PriceType == model.PriceTypePlatformPayment {
+		return true
+	}
+	if !s.ShopUnlimited {
 		return false
 	}
 	reset, ok := catalog.LimitedStockReset[item.ShopItemLimitedStockId]
