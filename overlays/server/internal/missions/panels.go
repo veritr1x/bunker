@@ -14,7 +14,8 @@ import (
 // Anecdotes were web panel missions: each page a sheet of panels ("Clear a
 // dungeon 10 times: XL Weapon Enhancement x100") whose web page and data lived
 // on the old web server. panel_missions.json, from scripts/gen_panel_missions.py,
-// holds each sheet with every panel as a mission rule; a run of an Anecdote
+// holds each sheet with every panel as a mission rule (its condition, target
+// and reward from the panel's category-4 m_mission row); a run of an Anecdote
 // counts what the player does while it is open, and the sheet's web page
 // (service/bunker_panel_missions.go) pays a panel once it is reached and the
 // page's own reward once every panel is. A completed page unlocks its story
@@ -38,6 +39,9 @@ type Panel struct {
 	N       int64         `json:"n"`
 	Standin bool          `json:"standin"` // the sources don't record the exact condition; the nearest Bunker counts
 	Rewards []PanelReward `json:"rewards"`
+	// All: characters the quest's deck must hold, every one ("Clear quest X
+	// with 2B and 9S in your party").
+	All []int32 `json:"all,omitempty"`
 }
 
 type PanelPage struct {
@@ -189,7 +193,7 @@ func (cat *Catalog) trackPanels(after *store.UserState, c *counts, now int64) {
 				if stateKinds[panel.Rule.Kind] {
 					v = max(v, cat.stateValue(m, after))
 				} else {
-					v += cat.amountFor(m, c)
+					v += cat.panelAmount(panel, m, c)
 				}
 				if v = min(v, panel.N); v != st.Progress[key] {
 					st.Progress[key] = v
@@ -201,6 +205,33 @@ func (cat *Catalog) trackPanels(after *store.UserState, c *counts, now int64) {
 			after.Ext.PanelMissions[run.Id] = st
 		}
 	}
+}
+
+// panelAmount is how much a request adds to a panel: its rule's amount, or
+// for a panel that names its party, the matching clears with every one of
+// those characters in the deck.
+func (cat *Catalog) panelAmount(panel Panel, m *Mission, c *counts) int64 {
+	if len(panel.All) == 0 || panel.Rule.Kind != "quest" {
+		return cat.amountFor(m, c)
+	}
+	var n int64
+	for _, q := range c.clears {
+		if !cat.QuestMatches(panel.Rule.Quest, q.questId) {
+			continue
+		}
+		in := map[int32]bool{}
+		for _, co := range q.costumes {
+			in[cat.costumeChar[co]] = true
+		}
+		all := true
+		for _, ch := range panel.All {
+			all = all && in[ch]
+		}
+		if all {
+			n += q.count
+		}
+	}
+	return n
 }
 
 var (

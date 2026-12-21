@@ -11,7 +11,7 @@ import (
 // opens at the Japanese launch (18 February 2021, 03:00 UTC) and ends with
 // Global's loop.
 func TestJapaneseTimeline(t *testing.T) {
-	if JapanLaunch != ms(t, "2021-02-17T02:00:00Z") || JapanLaunch+JapanFirstSummons != ms(t, "2021-02-18T03:00:00Z") {
+	if JapanLaunch != rfc(t, "2021-02-17T02:00:00Z") || JapanLaunch+JapanFirstSummons != rfc(t, "2021-02-18T03:00:00Z") {
 		t.Fatalf("Japanese launch %d", JapanLaunch)
 	}
 	if JapanLaunch+JapanLoopWeeks*weekMillis != Launch+LoopWeeks*weekMillis {

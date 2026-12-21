@@ -51,7 +51,7 @@ func TestViewMasterUsedOnlyInOriginalDates(t *testing.T) {
 // Switching changes the version, so the client downloads the right file.
 func TestVersionChangesWithTheView(t *testing.T) {
 	master := viewMasterDir(t, true)
-	s := NewDataServiceServerWithMasterPath(nil, nil, master)
+	s := NewDataServiceServerWithMasterPath(nil, nil, nil, master)
 	setOriginalDates(t, false)
 	off, _ := s.GetLatestMasterDataVersion(nil, nil)
 	setOriginalDates(t, true)

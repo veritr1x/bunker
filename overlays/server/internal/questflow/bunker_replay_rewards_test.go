@@ -27,7 +27,7 @@ func TestReplayFlowRewardPaysOncePerGroup(t *testing.T) {
 	if got := win(user, testQuest, 2000); len(got.ReplayFlowFirstClearRewards) != 1 || user.ConsumableItems[item] != 5 {
 		t.Fatalf("first clear paid %v, has %d", got.ReplayFlowFirstClearRewards, user.ConsumableItems[item])
 	}
-	if at := user.Ext.ReplayFlowRewards[group]; at != 2000 {
+	if at := user.QuestReplayFlowRewardGroups[group].ReceiveDatetime; at != 2000 {
 		t.Fatalf("the reward was recorded at %d, want 2000", at)
 	}
 	// The same quest again, and another quest of the group: nothing more.
@@ -36,8 +36,8 @@ func TestReplayFlowRewardPaysOncePerGroup(t *testing.T) {
 			t.Fatalf("quest %d paid the group again: %v, has %d", quest, got.ReplayFlowFirstClearRewards, user.ConsumableItems[item])
 		}
 	}
-	if user.Quests[other].ClearCount != 1 || user.Ext.ReplayFlowRewards[group] != 2000 {
-		t.Fatalf("the later clear was lost or moved the record: %+v, %d", user.Quests[other], user.Ext.ReplayFlowRewards[group])
+	if user.Quests[other].ClearCount != 1 || user.QuestReplayFlowRewardGroups[group].ReceiveDatetime != 2000 {
+		t.Fatalf("the later clear was lost or moved the record: %+v, %d", user.Quests[other], user.QuestReplayFlowRewardGroups[group].ReceiveDatetime)
 	}
 }
 
@@ -58,7 +58,7 @@ func TestReplayFlowRewardCountsEarlierClears(t *testing.T) {
 	if got := h.HandleQuestFinish(user, testQuest, false, false, 2000); len(got.ReplayFlowFirstClearRewards) != 0 || user.ConsumableItems[item] != 0 {
 		t.Fatalf("paid a group cleared before: %v, has %d", got.ReplayFlowFirstClearRewards, user.ConsumableItems[item])
 	}
-	if at := user.Ext.ReplayFlowRewards[group]; at != 500 {
+	if at := user.QuestReplayFlowRewardGroups[group].ReceiveDatetime; at != 500 {
 		t.Fatalf("the earlier clear was recorded at %d, want 500", at)
 	}
 }

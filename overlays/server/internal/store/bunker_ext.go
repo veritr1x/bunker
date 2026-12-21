@@ -77,8 +77,9 @@ type ExtState struct {
 	// from an official dump (CostumeId -> highest bonus level released): the
 	// game went on counting them for the character.
 	LevelBonusKept map[int32]int32 `json:"levelBonusKept,omitempty"`
-	// AutoConverts are the items the game had converted for the player, from
-	// an official dump (IUserPossessionAutoConvert). They never change.
+	// AutoConverts are the latest conversion of each item the game converted
+	// for the player (IUserPossessionAutoConvert): from an official dump, then
+	// the pieces that make whole items (bunker_pieces.go).
 	AutoConverts []AutoConvertState `json:"autoConverts,omitempty"`
 	// LimitedOpens are the limited-time offers opened for the player with the
 	// Original calendar, by shop item cell: when each opened and closes
@@ -128,6 +129,9 @@ type PvpState struct {
 	// Seasons that ended before SeasonResult's and are not paid yet either, oldest first.
 	EarlierSeasonResults []PvpWeeklyResult `json:"earlierSeasonResults,omitempty"`
 	LatestVersion        int64             `json:"latestVersion,omitempty"`
+	// Upgraded is when this state moved to upstream's Arena tables
+	// (service/bunker_arena_upgrade.go); only DefenseChecked is used after.
+	Upgraded int64 `json:"upgraded,omitempty"`
 }
 
 type PvpBattleDeck struct {

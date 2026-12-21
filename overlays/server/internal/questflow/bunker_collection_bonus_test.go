@@ -110,7 +110,7 @@ func TestMainQuestGoldGetsTheCollectionBonus(t *testing.T) {
 	ownCostume(u, "a", 11, 0)
 	ownCostume(u, "b", 22, 0)
 	before := u.ConsumableItems[gold]
-	h.applyExpAndGoldRewards(u, testQuest, 0)
+	h.applyExpAndGoldRewards(u, testQuest, campaign.QuestTarget{}, 0)
 	if got := u.ConsumableItems[gold] - before; got != 110 {
 		t.Fatalf("gold +%d, want 100 +10%%", got)
 	}

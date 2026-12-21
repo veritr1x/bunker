@@ -81,10 +81,12 @@ func TestCostumeAwakeningPurchase(t *testing.T) {
 					t.Fatal(err)
 				}
 				for id, count := range test.offer {
-					want[id] -= count
+					if want[id] -= count; want[id] == 0 {
+						delete(want, id) // upstream drops a material spent to zero
+					}
 				}
 				if u.Costumes[uuid].AwakenCount != 1 || u.ConsumableItems[gold] != 0 || !maps.Equal(u.Materials, want) || len(u.CostumeAwakenStatusUps) == 0 {
-					t.Fatal("first awakening did not save the quoted price and effect")
+					t.Fatalf("first awakening did not save the quoted price and effect: count %d gold %d mats %v want %v ups %d", u.Costumes[uuid].AwakenCount, u.ConsumableItems[gold], u.Materials, want, len(u.CostumeAwakenStatusUps))
 				}
 				// Retry the same menu confirmation after the last stone was spent.
 				u.ConsumableItems[gold] = test.balance

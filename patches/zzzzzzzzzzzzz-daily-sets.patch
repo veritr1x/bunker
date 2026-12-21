@@ -1,0 +1,84 @@
+diff --git a/android/app/src/main/python/patcher/patch_masterdata.py b/android/app/src/main/python/patcher/patch_masterdata.py
+index 5ec486d..07cdb66 100644
+--- a/android/app/src/main/python/patcher/patch_masterdata.py
++++ b/android/app/src/main/python/patcher/patch_masterdata.py
+@@ -139,7 +139,6 @@ PATCH_COLUMNS = {
+     'm_costume_collection_bonus': [(6, 'EndDatetime')],
+     'm_dokan': [(4, 'EndDatetime')],
+     'm_event_quest_chapter': [(9, 'EndDatetime')],
+-    'm_event_quest_daily_group': [(2, 'EndDatetime')],
+     'm_event_quest_guerrilla_free_open': [(4, 'EndDatetime')],
+     'm_event_quest_limit_content': [(6, 'EndDatetime')],
+     'm_event_quest_limit_content_deck_restriction': [(4, 'EndDatetime')],
+@@ -804,6 +803,57 @@ def patch_labyrinth_seasons(blob):
+     return written
+ 
+ 
++DAY_MS = 24 * 60 * 60 * 1000
++DAILY_GROUP_FIRST_NEW_ID = 1001
++
++# The live game ran the daily quest set feature with this unlock quest (21 from
++# 20 October 2022); the last master data has 0, set when the sets ended.
++CONFIG_VALUES = {
++    'FUNCTION_UNLOCK_QUEST_ID_FOR_DAILY_QUEST': '21',
++}
++
++
++def patch_daily_groups(blob):
++    """One daily quest set a day, as the live game had, from the day after the
++    last recorded set until TARGET_END_MS. The client shows the daily quests
++    only while exactly one set is within its period, so the sets cannot simply
++    be extended. The new days keep the last recorded week's pattern (target
++    chapters, reward and message by weekday). Columns: 0 Id, 1 Start, 2 End,
++    3 TargetChapterId, 4 CompleteRewardId, 5 MessageId. Idempotent."""
++    rows = msgpack.unpackb(bytes(blob), raw=False)
++    if not rows or any(r[0] >= DAILY_GROUP_FIRST_NEW_ID for r in rows):
++        return None
++    rows.sort(key=lambda r: r[1])
++    week = {((r[1] // DAY_MS) % 7): r for r in rows[-7:]}
++    if len(week) != 7:
++        return None
++    # A set runs from the daily reset to the second before the next (End = Start + a day - 1 s).
++    start = rows[-1][1] + DAY_MS
++    new_id = DAILY_GROUP_FIRST_NEW_ID
++    added = []
++    while start + DAY_MS - 1000 <= TARGET_END_MS:
++        like = week[(start // DAY_MS) % 7]
++        added.append([new_id, start, start + DAY_MS - 1000, like[3], like[4], like[5]])
++        new_id += 1
++        start += DAY_MS
++    rows.sort(key=lambda r: r[0])
++    patch_daily_groups.added = len(added)
++    return msgpack.packb(rows + added, use_bin_type=True)
++
++
++def patch_config_values(blob):
++    """Set m_config values (CONFIG_VALUES). Columns: 0 ConfigKey, 1 Value."""
++    rows = msgpack.unpackb(bytes(blob), raw=False)
++    changed = 0
++    for row in rows:
++        value = CONFIG_VALUES.get(row[0])
++        if value is not None and row[1] != value:
++            row[1] = value
++            changed += 1
++    patch_config_values.changed = changed
++    return msgpack.packb(rows, use_bin_type=True) if changed else None
++
++
+ def patch_gimmick_sequence_schedules(blob):
+     """Keep one active schedule per FirstGimmickSequenceId — extras get End=0.
+ 
+@@ -1449,6 +1499,13 @@ def main():
+     else:
+         print(f"\n  Labyrinth seasons: {written} rows windowed (1 active per chapter)")
+ 
++    patch_daily_groups.added = 0
++    apply_to_table(toc, data_blob, new_blobs, 'm_event_quest_daily_group', patch_daily_groups)
++    print(f"\n  Daily quest sets: {patch_daily_groups.added} days added (one set a day)")
++    patch_config_values.changed = 0
++    apply_to_table(toc, data_blob, new_blobs, 'm_config', patch_config_values)
++    print(f"  m_config: {patch_config_values.changed} value(s) set")
++
+     bp_fixed = apply_to_table(toc, data_blob, new_blobs, 'm_battle_group',
+                               patch_wolf_chapter_battle_point)
+     if bp_fixed is None:

@@ -21,10 +21,10 @@ func TestSummonRulePricesARegularSummon(t *testing.T) {
 		{Draws: 10, Price: 3000, Cur: "paid", Limit: 5, Guar: "r3w"},
 	}}}
 	got := applySummonRules([]store.GachaCatalogEntry{basicEntry(489)}, rules)[0]
-	if len(got.PricePhases) != 3 {
+	if len(got.PricePhases) != 4 {
 		t.Fatalf("phases: %+v", got.PricePhases)
 	}
-	one, ten, ticket := got.PricePhases[0], got.PricePhases[1], got.PricePhases[2]
+	one, ten, ticket, tenTicket := got.PricePhases[0], got.PricePhases[1], got.PricePhases[2], got.PricePhases[3]
 	if one.PhaseId != 4891 || one.Price != 300 || one.PriceType != model.PriceTypeGem || one.DrawCount != 1 || one.FixedCount != 0 {
 		t.Fatalf("single draw: %+v", one)
 	}
@@ -35,6 +35,9 @@ func TestSummonRulePricesARegularSummon(t *testing.T) {
 	// The premium ticket draw the game data gives a regular summon stays.
 	if ticket.PhaseId != 4893 || ticket.PriceType != model.PriceTypeConsumableItem || ticket.PriceId != model.ConsumableIdPremiumTicket {
 		t.Fatalf("ticket draw: %+v", ticket)
+	}
+	if tenTicket.PhaseId != 4894 || tenTicket.PriceId != model.ConsumableIdPremiumTicketTen || tenTicket.DrawCount != 10 || tenTicket.FixedCount != 1 {
+		t.Fatalf("ten-ticket draw: %+v", tenTicket)
 	}
 }
 

@@ -1,3 +1,5 @@
+diff --git a/server/internal/lunarbase/main.go b/server/internal/lunarbase/main.go
+index 0cb243ce49a941a974938067e854b54d0eccf0a5..6765db3df38a6e3456d697b69ca4de863278cc9d 100644
 --- a/server/internal/lunarbase/main.go
 +++ b/server/internal/lunarbase/main.go
 @@ -13,64 +13,63 @@
@@ -116,7 +118,7 @@
  	"time"
  
  	"lunar-tear/server/internal/database"
-@@ -113,7 +112,7 @@
+@@ -113,7 +112,7 @@ type karmaPref struct {
  // catalog before invoking the shim, so the shim only has to find the
  // user_costume by id and write the value.
  type costumeKarmaSpec struct {
@@ -125,7 +127,49 @@
  	Karma     map[string]int32 `json:"karma"` // slot ("1"/"2"/"3") -> odds_number
  }
  
-@@ -194,6 +193,13 @@
+@@ -157,10 +156,12 @@ type request struct {
+ 	Grants         []grantSpec  `json:"grants"`
+ 	CostumeIDs     []int32      `json:"costume_ids"`
+ 	Weapons        []weaponSpec `json:"weapons"`
+-	CompanionIDs   []int32      `json:"companion_ids"`
+-	ThoughtIDs     []int32      `json:"thought_ids"`
+-	Exaltations    []exaltSpec  `json:"exaltations"`
+-	PanelIDs       []int32      `json:"panel_ids"`
++	// upgrade_all_weapons leaves these weapon ids as they are (Dark Memory).
++	SkipWeaponIDs []int32     `json:"skip_weapon_ids,omitempty"`
++	CompanionIDs  []int32     `json:"companion_ids"`
++	ThoughtIDs    []int32     `json:"thought_ids"`
++	Exaltations   []exaltSpec `json:"exaltations"`
++	PanelIDs      []int32     `json:"panel_ids"`
+ 	// KarmaPreferences keys are slot numbers as strings ("1", "2", "3")
+ 	// because Go's JSON tag-mapped struct fields would force a fixed key
+ 	// shape; using map[string][]karmaPref lets the Python side just emit
+@@ -170,12 +171,24 @@ type request struct {
+ 	Memoirs          []memoirGrantSpec      `json:"memoirs"`
+ 	MemoirSlots      []memoirSlotsSpec      `json:"memoir_slots"`
+ 	ContentsStoryIDs []int32                `json:"contents_story_ids"`
++	// Bunker: Pod Programs › Deck Builder (bunker_deckwrite.go, bunker_deckbuilder.go)
++	Deck      json.RawMessage `json:"deck"`
++	StagePath string          `json:"stage_path"`
++	// Deck Builder's staging save: characters' rank (bunker_deckbuilder.go)
++	Ranks []rankSpec `json:"ranks"`
++	// Pod Programs › Story Jump (bunker_story.go)
++	Story *storySpec `json:"story"`
++	// Pod Programs › Players › Arena points (bunker_arena_points.go)
++	ArenaPoints *int32 `json:"arena_points"`
++	// Pod Programs › Mission Editor (bunker_missions.go)
++	MissionEdit *missionsSpec `json:"mission_edit"`
+ }
+ 
+ type response struct {
+ 	OK      bool   `json:"ok"`
+ 	Error   string `json:"error,omitempty"`
+ 	Applied int    `json:"applied,omitempty"`
++	Data    any    `json:"data,omitempty"` // Bunker: what a read action found (arena_matching)
+ }
+ 
+ func openDB(path string) (interface {
+@@ -194,6 +207,13 @@ func runStackable(req *request, grants []grantSpec) (int, error) {
  		return 0, err
  	}
  	defer db.Close()
@@ -139,12 +183,10 @@
  	_, err = st.UpdateUser(req.UserID, func(u *store.UserState) {
  		for _, g := range grants {
  			store.GrantPossession(u, model.PossessionType(g.PossessionType), g.PossessionID, g.Count)
-@@ -203,6 +209,55 @@
- 		return 0, fmt.Errorf("grant: %w", err)
- 	}
+@@ -205,6 +225,55 @@ func runStackable(req *request, grants []grantSpec) (int, error) {
  	return len(grants), nil
-+}
-+
+ }
+ 
 +// Check the complete batch before writing. Repeated large grants must not wrap
 +// the game's signed 32-bit quantities into negative inventory balances.
 +func validateStackable(user *store.UserState, grants []grantSpec) error {
@@ -192,10 +234,12 @@
 +		return errors.New("grant would exceed the game's inventory limit")
 +	}
 +	return nil
- }
- 
++}
++
  func runCostumeBatch(req *request) (int, error) {
-@@ -298,11 +353,7 @@
+ 	if req.MasterDataPath == "" {
+ 		return 0, errors.New("master_data_path required for grant_costume_batch")
+@@ -298,11 +367,7 @@ func runWeaponBatch(req *request) (int, error) {
  	return len(req.Weapons), nil
  }
  
@@ -208,19 +252,38 @@
  	var req request
  	if err := json.Unmarshal(raw, &req); err != nil {
  		return 0, fmt.Errorf("parse json: %w", err)
-@@ -363,12 +414,19 @@
+@@ -356,6 +421,24 @@ func run() (int, error) {
+ 		return runSetMemoirSubsBatch(&req)
+ 	case "mark_contents_stories_played":
+ 		return runMarkContentsStoriesPlayed(&req)
++	case "send_gift": // Bunker: Pod Programs › Gift (bunker_gift.go)
++		return runSendGift(&req)
++	case "gift_room":
++		return runGiftRoom(&req)
++	case "deck_write": // Bunker: Pod Programs › Deck Builder (bunker_deckwrite.go)
++		return runDeckWrite(&req)
++	case "arena_matching":
++		return runArenaMatching(&req)
++	case "rank_characters":
++		return runRankCharacters(&req)
++	case "story_jump": // Bunker: Pod Programs › Story Jump (bunker_story.go)
++		return runStoryJump(&req)
++	case "set_arena_points": // Bunker: Pod Programs › Players (bunker_arena_points.go)
++		return runSetArenaPoints(&req)
++	case "set_possession_batch": // Bunker: Pod Programs › Item Editor › Set (bunker_set_items.go)
++		return runSetPossessionBatch(&req)
++	case "set_missions": // Bunker: Pod Programs › Mission Editor (bunker_missions.go)
++		return runSetMissions(&req)
+ 	case "":
+ 		return 0, errors.New("action required")
+ 	default:
+@@ -363,12 +446,19 @@ func run() (int, error) {
  	}
  }
  
 -func main() {
 -	enc := json.NewEncoder(os.Stdout)
 -	applied, err := run()
--	if err != nil {
--		_ = enc.Encode(response{OK: false, Error: err.Error()})
--		os.Exit(1)
--	}
--	_ = enc.Encode(response{OK: true, Applied: applied})
--}
 +// Execute runs the upstream grant protocol in-process, without a child executable.
 +func Execute(raw []byte) (result string) {
 +	defer func() {
@@ -230,16 +293,21 @@
 +		}
 +	}()
 +	applied, err := run(raw)
-+	reply := response{OK: err == nil, Applied: applied}
-+	if err != nil {
++	reply := response{OK: err == nil, Applied: applied, Data: takeReadData()}
+ 	if err != nil {
+-		_ = enc.Encode(response{OK: false, Error: err.Error()})
+-		os.Exit(1)
 +		reply.Error = err.Error()
-+	}
+ 	}
+-	_ = enc.Encode(response{OK: true, Applied: applied})
 +	encoded, _ := json.Marshal(reply)
 +	return string(encoded)
-+}
+ }
+diff --git a/server/internal/lunarbase/memoirs.go b/server/internal/lunarbase/memoirs.go
+index db88dc36f316008689378d1386eeee5c5a48e29e..b3252b684fc302c14e9697b2ac5e702090e4439d 100644
 --- a/server/internal/lunarbase/memoirs.go
 +++ b/server/internal/lunarbase/memoirs.go
-@@ -31,7 +31,7 @@
+@@ -31,7 +31,7 @@ import (
  )
  
  const (
@@ -248,9 +316,11 @@
  	memoirInventoryCap = 999
  )
  
+diff --git a/server/internal/lunarbase/upgrades.go b/server/internal/lunarbase/upgrades.go
+index 9810f8f5eb13c22eaa69d04bea372cc1dee33a14..9ed562cc92649006827f2eba5ddb6ac6b6acd664 100644
 --- a/server/internal/lunarbase/upgrades.go
 +++ b/server/internal/lunarbase/upgrades.go
-@@ -108,8 +108,8 @@
+@@ -108,8 +108,8 @@ func runExalt(req *request) (int, error) {
  
  // runReleasePanels mirrors lunar-tear's CharacterBoardService.ReleasePanel
  // flow, minus cost consumption. For every panel id in the request we:

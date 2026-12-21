@@ -89,3 +89,45 @@ func TestTicketDrawTakesTheSingleDrawButton(t *testing.T) {
 		}
 	}
 }
+
+// A Premium Summon Ticket x10 buys a ten-draw on the same summons: while the
+// player holds one, it is the ten-draw button (tester report, re[in]comp 1.6).
+func TestTenTicketTakesTheTenDrawButton(t *testing.T) {
+	const gem1, gem10, ticket1, ticket10 = 4891, 4892, 4893, 4894
+	entry := store.GachaCatalogEntry{GachaId: 489, GachaLabelType: model.GachaLabelPremium, GachaModeType: model.GachaModeBasic,
+		PricePhases: []store.GachaPricePhaseEntry{
+			{PhaseId: gem1, PriceType: model.PriceTypeGem, Price: 300, DrawCount: 1},
+			{PhaseId: gem10, PriceType: model.PriceTypeGem, Price: 3000, DrawCount: 10, FixedRarityMin: model.RaritySRare, FixedCount: 1},
+			{PhaseId: ticket1, PriceType: model.PriceTypeConsumableItem, PriceId: model.ConsumableIdPremiumTicket, Price: 1, DrawCount: 1},
+			{PhaseId: ticket10, PriceType: model.PriceTypeConsumableItem, PriceId: model.ConsumableIdPremiumTicketTen, Price: 1, DrawCount: 10,
+				FixedRarityMin: model.RaritySRare, FixedCount: 1},
+		}}
+	shown := func(singles, tens int32) (ids []int32) {
+		u := store.SeedUserState(1, "tens", 0, model.DefaultPlatform)
+		u.ConsumableItems[model.ConsumableIdPremiumTicket] = singles
+		u.ConsumableItems[model.ConsumableIdPremiumTicketTen] = tens
+		for _, p := range buildProtoPricePhases(entry, &store.GachaBannerState{}, u) {
+			ids = append(ids, p.GachaPricePhaseId)
+		}
+		return ids
+	}
+	for _, c := range []struct {
+		singles, tens int32
+		want          []int32
+	}{
+		{0, 0, []int32{gem1, gem10, ticket1, ticket10}},
+		{0, 2, []int32{gem1, ticket10, ticket1}},
+		{5, 2, []int32{ticket1, ticket10}},
+		{5, 0, []int32{ticket1, gem10, ticket10}},
+	} {
+		got := shown(c.singles, c.tens)
+		if len(got) != len(c.want) {
+			t.Fatalf("%d singles, %d tens: %v, want %v", c.singles, c.tens, got, c.want)
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Fatalf("%d singles, %d tens: %v, want %v", c.singles, c.tens, got, c.want)
+			}
+		}
+	}
+}

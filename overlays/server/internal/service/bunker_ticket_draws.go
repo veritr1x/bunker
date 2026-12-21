@@ -25,27 +25,45 @@ const ticketDrawBatch int32 = 10
 //
 // A guaranteed slot is per execution of the whole option, so only a plain
 // ticket draw is offered in batches.
+//
+// The same goes for the Premium Summon Ticket x10: while the player holds
+// one, its ten-draw takes the place of the ten-draw gem option.
 func ticketDraws(entry store.GachaCatalogEntry, phases []*pb.GachaPricePhase, user *store.UserState) []*pb.GachaPricePhase {
 	if entry.GachaLabelType != model.GachaLabelPremium || entry.GachaModeType != model.GachaModeBasic || entry.JapaneseCampaign {
 		return phases
 	}
-	ticket, single, multi := -1, -1, -1
+	ticket, tenTicket, single, multi := -1, -1, -1, -1
+	held := func(p *pb.GachaPricePhase) bool {
+		return p.IsEnabled && user != nil && user.ConsumableItems[p.PriceId] >= p.Price
+	}
 	for i, p := range phases {
 		switch {
 		case p.PriceType == model.PriceTypeConsumableItem:
+			if p.DrawCount > 1 && p.Price > 0 && tenTicket < 0 && held(p) {
+				tenTicket = i
+			}
 			if p.DrawCount != 1 || p.Price <= 0 {
 				continue
 			}
 			if p.GachaOddsFixedRarity.GetFixedCount() == 0 {
 				p.EachMaxExecCount = min(ticketDrawBatch, max(1, p.LimitExecCount-p.UserExecCount))
 			}
-			if ticket < 0 && p.IsEnabled && user != nil && user.ConsumableItems[p.PriceId] >= p.Price {
+			if ticket < 0 && held(p) {
 				ticket = i
 			}
 		case p.Price > 0 && p.DrawCount == 1 && single < 0:
 			single = i
 		case p.Price > 0 && p.DrawCount > 1 && multi < 0:
 			multi = i
+		}
+	}
+	if tenTicket >= 0 && multi >= 0 && multi < tenTicket {
+		// In place of the ten-draw gem option.
+		out := slices.Clone(phases)
+		out[multi] = phases[tenTicket]
+		phases = slices.Delete(out, tenTicket, tenTicket+1)
+		if ticket > tenTicket {
+			ticket--
 		}
 	}
 	switch {

@@ -73,7 +73,7 @@ func TestMultiplayer(t *testing.T) {
 		defer accounts.Close()
 		m := &multiStore{SQLiteStore: sqlite.New(db, time.Now), root: dir, accounts: accounts, game: db}
 		g := grpc.NewServer(grpc.Creds(credentials.NewTLS(cfg.Clone())), grpc.UnaryInterceptor(m.gate))
-		pb.RegisterUserServiceServer(g, service.NewUserServiceServer(m, m, nil, "", false))
+		pb.RegisterUserServiceServer(g, service.NewUserServiceServer(m, m, nil, m, m, "", false))
 		l, e := listen(local(8003))
 		must(e)
 		go g.Serve(l)

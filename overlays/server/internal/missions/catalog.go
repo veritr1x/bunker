@@ -21,6 +21,7 @@ import (
 // MissionCategoryType values from the game client.
 const (
 	CategoryDaily              = 1
+	CategoryChallenge          = 2 // the Challenge tab; its "clear N missions" count only these (upstream 9ebc70b)
 	CategoryMissionPassDaily   = 9
 	CategoryMissionPassSpecial = 10
 )
@@ -134,6 +135,7 @@ type Catalog struct {
 	costumeChar    map[int32]int32
 	questBosses    map[int32]int64      // quest -> boss enemies in its battles
 	reportItems    map[int32]bool       // important items that are a Hidden Story
+	reportNeeds    map[int32][]int32    // GimmickId -> Hidden Story missions its report needs (upstream 5f504b9)
 	shopGroups     map[int32]int32      // ShopId -> ShopGroupType
 	shopItemGroups map[int32]int32      // ShopItemId -> ShopGroupType of a shop that sells it
 	exploreGroups  map[int32]int32      // ExploreId -> ExploreGroupId
@@ -162,6 +164,10 @@ var (
 
 // SetHolder gives the package the server's master data.
 func SetHolder(h *runtime.Holder) { holder = h }
+
+// RunningHolder is the running server's master data, nil outside it (Pod
+// Programs' edits use it so they read the tables the game is served).
+func RunningHolder() *runtime.Holder { return holder }
 
 // Current is the catalog for the master data in use, or nil before SetHolder.
 func Current() *Catalog {
@@ -197,6 +203,10 @@ func loadCatalog(quests *masterdata.QuestCatalog) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	hiddenStories, err := masterdata.LoadHiddenStoryRequirements()
+	if err != nil {
+		return nil, err
+	}
 	groups := map[int32]masterdata.EntityMMissionGroup{}
 	for _, g := range read[masterdata.EntityMMissionGroup]("m_mission_group") {
 		groups[g.MissionGroupId] = g
@@ -210,6 +220,7 @@ func loadCatalog(quests *masterdata.QuestCatalog) (*Catalog, error) {
 		unlocks[u.MissionUnlockConditionId] = u
 	}
 	c := &Catalog{
+		reportNeeds:    hiddenStories.MissionIdsByGimmickId,
 		ruleChanges:    map[int32]string{},
 		ByKind:         map[string][]*Mission{},
 		ById:           map[int32]*Mission{},

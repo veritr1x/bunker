@@ -30,3 +30,31 @@ func TestTenPiecesMakeTheirItem(t *testing.T) {
 		t.Fatalf("saved 27 Water Adamant pieces: %d left, %d whole", u.Materials[501005], u.Materials[325003])
 	}
 }
+
+// Ten pieces make the whole item and leave a conversion row, as the live game
+// did, so the game shows its dialog; the login catch-up makes none.
+func TestPiecesCombineWithARecord(t *testing.T) {
+	u := SeedUserState(1, "pieces", 0, model.DefaultPlatform)
+	before := u.Ext.AutoConverts
+	GrantPossession(u, model.PossessionTypeMaterial, 501002, 23)
+	if u.Materials[312003] != 2 || u.Materials[501002] != 3 {
+		t.Fatalf("black pearls %d, pieces %d", u.Materials[312003], u.Materials[501002])
+	}
+	if len(u.Ext.AutoConverts) != 1 || len(before) != 0 {
+		t.Fatalf("rows %+v (before %+v)", u.Ext.AutoConverts, before)
+	}
+	r := u.Ext.AutoConverts[0]
+	if r.PossessionId != 501002 || r.FromCount != 20 || r.ToPossessionId != 312003 || r.ToCount != 2 || r.ConvertDatetime == 0 {
+		t.Fatalf("row %+v", r)
+	}
+	GrantPossession(u, model.PossessionTypeMaterial, 501002, 7)
+	if len(u.Ext.AutoConverts) != 1 || u.Ext.AutoConverts[0].ToCount != 1 {
+		t.Fatalf("one row per piece: %+v", u.Ext.AutoConverts)
+	}
+
+	u.Materials[501001] = 12
+	CombineAllPieces(u)
+	if u.Materials[322002] != 1 || len(u.Ext.AutoConverts) != 1 {
+		t.Fatalf("catch-up: zenith %d, rows %+v", u.Materials[322002], u.Ext.AutoConverts)
+	}
+}

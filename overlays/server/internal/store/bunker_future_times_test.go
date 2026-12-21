@@ -21,11 +21,11 @@ func TestFutureDailyTimesMoveBeforeToday(t *testing.T) {
 	u.Login.LastLoginDatetime = future
 	u.LoginBonus.LatestRewardReceiveDatetime = future
 	u.Gacha.LastRewardDrawDate = future
-	u.Ext.DailyGroupReward.LastRewardReceiveDatetime = future
+	u.DailyGroupReward.LastRewardReceiveDatetime = future
 	u.Ext.EventLoginBonuses = map[int32]UserLoginBonusState{7: {LoginBonusId: 7, LatestRewardReceiveDatetime: future}}
 	u.GuerrillaFreeOpen.StartDatetime = future
 	u.ShopReplaceable.LatestLineupUpdateDatetime = future
-	u.BigHuntStatuses[1] = BigHuntStatus{LatestChallengeDatetime: future, LastDailyRewardReceivedDayVersion: gametime.BaseStartOfDay(future)}
+	u.BigHuntStatuses[1] = BigHuntStatus{LatestChallengeDatetime: future}
 	u.Quests[1] = UserQuestState{QuestId: 1, LastClearDatetime: future, DailyClearCount: 3}
 	u.Quests[2] = UserQuestState{QuestId: 2, LastClearDatetime: laterToday, DailyClearCount: 1}
 	u.ShopItems[1] = UserShopItemState{ShopItemId: 1, LatestBoughtCountChangedDatetime: future, BoughtCount: 1}
@@ -44,12 +44,11 @@ func TestFutureDailyTimesMoveBeforeToday(t *testing.T) {
 	before("LastLoginDatetime", u.Login.LastLoginDatetime)
 	before("login bonus", u.LoginBonus.LatestRewardReceiveDatetime)
 	before("roulette", u.Gacha.LastRewardDrawDate)
-	before("daily group reward", u.Ext.DailyGroupReward.LastRewardReceiveDatetime)
+	before("daily group reward", u.DailyGroupReward.LastRewardReceiveDatetime)
 	before("event login bonus", u.Ext.EventLoginBonuses[7].LatestRewardReceiveDatetime)
 	before("guerrilla", u.GuerrillaFreeOpen.StartDatetime)
 	before("shop lineup", u.ShopReplaceable.LatestLineupUpdateDatetime)
 	before("big hunt challenge", u.BigHuntStatuses[1].LatestChallengeDatetime)
-	before("big hunt daily reward", u.BigHuntStatuses[1].LastDailyRewardReceivedDayVersion)
 	before("quest clear", u.Quests[1].LastClearDatetime)
 	before("shop stock", u.ShopItems[1].LatestBoughtCountChangedDatetime)
 	before("mission start", u.Missions[1].StartDatetime)

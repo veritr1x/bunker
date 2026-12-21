@@ -1,8 +1,8 @@
 diff --git a/server/internal/questflow/scene.go b/server/internal/questflow/scene.go
-index ff031f5..5767571 100644
+index 6f1a52ae8a101097811425f302260abd9a477904..1841047c66c4368bf6fb0ed7ca805be0d460bd95 100644
 --- a/server/internal/questflow/scene.go
 +++ b/server/internal/questflow/scene.go
-@@ -92,6 +92,9 @@ func (h *QuestHandler) HandleMainFlowSceneProgress(user *store.UserState, questS
+@@ -93,6 +93,9 @@ func (h *QuestHandler) HandleMainFlowSceneProgress(user *store.UserState, questS
  		panic(fmt.Sprintf("unknown questId=%d for HandleMainFlowSceneProgress", questSceneId))
  	}
  
@@ -12,7 +12,7 @@ index ff031f5..5767571 100644
  	h.advanceMainFlowScene(user, quest.QuestId, questSceneId)
  	user.MainQuest.CurrentQuestFlowType = int32(model.QuestFlowTypeMainFlow)
  
-@@ -104,29 +107,8 @@ func (h *QuestHandler) HandleMainFlowSceneProgress(user *store.UserState, questS
+@@ -105,29 +108,8 @@ func (h *QuestHandler) HandleMainFlowSceneProgress(user *store.UserState, questS
  	user.PortalCageStatus.IsCurrentProgress = false
  	user.PortalCageStatus.LatestVersion = nowMillis
  
@@ -44,3 +44,28 @@ index ff031f5..5767571 100644
  	}
  }
  
+@@ -248,7 +230,8 @@ func (h *QuestHandler) HandleMainQuestSceneProgress(user *store.UserState, quest
+ 		}
+ 	}
+ 
+-	isReplay := model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType)
++	// A menu battle can resume from an older save with the World Map flow still selected.
++	isReplay := !user.MainQuest.SavedContext.Active && model.IsReplayQuestFlowType(user.MainQuest.CurrentQuestFlowType)
+ 
+ 	if isMainQuestPlayable(quest) {
+ 		user.MainQuest.ProgressQuestSceneId = questSceneId
+@@ -262,6 +245,14 @@ func (h *QuestHandler) HandleMainQuestSceneProgress(user *store.UserState, quest
+ 			user.MainQuest.ProgressQuestFlowType = int32(model.QuestFlowTypeSubFlow)
+ 		}
+ 	} else if !isReplay {
++		// Returning to a story field through the Cage can start with this
++		// request instead of UpdateMainFlowSceneProgress. Report the exit
++		// here too, or the client can wait forever after the opening movie.
++		if user.PortalCageStatus.IsCurrentProgress && !user.MainQuest.SavedContext.Active &&
++			user.MainQuest.CurrentQuestFlowType == int32(model.QuestFlowTypeMainFlow) && scene.IsMainFlowQuestTarget {
++			user.PortalCageStatus.IsCurrentProgress = false
++			user.PortalCageStatus.LatestVersion = gametime.NowMillis()
++		}
+ 		// Background/non-playable quest: advance the MainFlow pointer — but not
+ 		// during a replay, where the isReplay block below tracks the ReplayFlow
+ 		// scene and the MainFlow pointer must stay on real main-story progress.

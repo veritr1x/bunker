@@ -120,9 +120,9 @@ func TestSoldOutPackIsNotSoldAgain(t *testing.T) {
 	cat := holder.Get().Shop
 	var itemId, maxCount int32
 	for id, item := range cat.Items {
-		if m, ok := cat.LimitedStock[item.ShopItemLimitedStockId]; ok && item.ShopItemLimitedStockId > 0 && m > 0 &&
+		if m, ok := cat.LimitedStock[item.ShopItemLimitedStockId]; ok && item.ShopItemLimitedStockId > 0 && m.MaxCount > 0 &&
 			!modUnlimitedStock(cat, item) && !isLimitedOffer(id) {
-			itemId, maxCount = id, m
+			itemId, maxCount = id, m.MaxCount
 			break
 		}
 	}

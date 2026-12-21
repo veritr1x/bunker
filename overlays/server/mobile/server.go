@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"google.golang.org/grpc/credentials"
 	"io"
 	"log"
 	"net"
@@ -22,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"google.golang.org/grpc/credentials"
 
 	"lunar-tear/server/internal/auth"
 	"lunar-tear/server/internal/bunkertext"
@@ -111,9 +112,14 @@ type instance struct {
 	// granter is the running server's possession granter (Pod Programs ›
 	// Gift checks gifts with it: liveGranter).
 	granter func() *gamestore.PossessionGranter
+	// stopArena ends the Arena's bot-ladder upkeep (service.KeepArenaLadder).
+	stopArena context.CancelFunc
 }
 
 func (s *instance) close() {
+	if s.stopArena != nil {
+		s.stopArena()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if s.grpc != nil {
@@ -254,7 +260,7 @@ func Start(dataRoot, assetRoot string) (err error) {
 	cdnURL := "http://" + local(8080)
 	prefix := cdnURL + "/"
 	service.ResetOctoCaches()
-	cdn := service.NewOctoHTTPServer(prefix+strings.Repeat("r", 43-len(prefix)), assetRoot)
+	cdn := service.NewOctoHTTPServer(prefix+strings.Repeat("r", 43-len(prefix)), assetRoot, nil)
 	cdnMux := http.NewServeMux()
 	cdnMux.HandleFunc("/companion/health", healthHandler)
 	if servesOthers() {
@@ -312,6 +318,8 @@ func Start(dataRoot, assetRoot string) (err error) {
 	var store interface {
 		gamestore.UserRepository
 		gamestore.SessionRepository
+		gamestore.FriendRepository
+		gamestore.PvpRepository
 	} = base
 	var multi *multiStore
 	var pod *http.Server
@@ -370,7 +378,10 @@ func Start(dataRoot, assetRoot string) (err error) {
 		grpc.ChainUnaryInterceptor(chain...), grpc.UnknownServiceHandler(interceptor.UnknownService))
 	s.grpc = grpc.NewServer(grpcOptions...)
 	service.InitBunker(holder)
-	pvp.SetDataDir(dataRoot) // Deck Builder's deck table beside the save (pvp/decktable.go)
+	arenaCtx, stopArena := context.WithCancel(context.Background())
+	s.stopArena = stopArena
+	service.KeepArenaLadder(arenaCtx, store, holder, store) // the season's bot ladder
+	pvp.SetDataDir(dataRoot)                                // Deck Builder's lineups beside the save (pvp/bunker_decktable.go)
 	summonNotices := map[int32]int32{}
 	for _, e := range holder.Get().GachaEntries {
 		if e.InformationId != 0 {

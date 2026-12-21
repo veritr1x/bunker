@@ -54,6 +54,11 @@ SIMPLE = {
 EXPLORE_OPTIONS = {3: [1], 7: [2], 26: [11], 27: [12], 28: [1, 11], 29: [2, 12], 31: [11, 12]}
 # Subjugation bosses by the adjective the missions use, as AttributeType (MBigHuntBoss.AttributeType).
 BOSS_ATTRIBUTE = {"fiery": 2, "soggy": 5, "windy": 6, "bright": 3, "bleak": 1}
+# Subjugation scores with a party condition: the boss and the characters the
+# deck must hold, as upstream Lunar Tear's targets.json has them (3e32b52).
+BIG_HUNT_LOADOUT = {500045: ([3], [1013, 1014]), 500067: ([1], [1011, 1012]), 500068: ([2], [1011, 1012]),
+                    500078: ([1], [1022]), 500089: ([1], [1013, 1014]), 500102: ([4], [1004]),
+                    500108: ([2], [1020]), 500109: ([4], [1021])}
 # Mythic Slab groups by name (characterBoard.group.name.<TextAssetId>; TextAssetId = CharacterBoardGroupType).
 BOARD_GROUP = {"stone tower monument": 1, "cursed god monument": 2}
 # Concert (rhythm) quests: client enum LiveType Level1 = 2 (the concert in Quest 1), Level4 = 3 (Quest 10).
@@ -523,7 +528,9 @@ def main():
                 rule.update(ch=chars, bg=[BOARD_GROUP[m[1]]])
         elif kind_type == 53:  # subjugation score: "... in Manifestation: Fiery Cursed God"
             rule["k"] = "big_hunt_score"
-            if mission["MissionClearConditionOptionGroupId"]:
+            if mission["MissionId"] in BIG_HUNT_LOADOUT:
+                rule["bh"], rule["ch"] = BIG_HUNT_LOADOUT[mission["MissionId"]]
+            elif mission["MissionClearConditionOptionGroupId"]:
                 m = re.search(r"in manifestation: (\w+) cursed god$", norm(name))
                 boss = [b["BigHuntBossId"] for b in load(args.master_json, "MBigHuntBoss")
                         if m and b["AttributeType"] == BOSS_ATTRIBUTE.get(m[1])]

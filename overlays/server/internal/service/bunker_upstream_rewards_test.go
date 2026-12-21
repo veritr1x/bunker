@@ -145,9 +145,9 @@ func TestSceneChoiceIsRecordedStrictly(t *testing.T) {
 	if err := choose(1113, 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	first := users.user.Ext.SceneChoiceHistory[1]
-	if c := users.user.Ext.SceneChoices[1]; c.QuestSceneChoiceEffectId != 1 || first == 0 {
-		t.Fatalf("choice %+v, history %v", c, users.user.Ext.SceneChoiceHistory)
+	first := users.user.QuestSceneChoiceHistories[1].ChoiceDatetime
+	if c := users.user.QuestSceneChoices[1]; c.QuestSceneChoiceEffectId != 1 || first == 0 {
+		t.Fatalf("choice %+v, history %v", c, users.user.QuestSceneChoiceHistories)
 	}
 
 	// The same choice again, in a replay: the grouping is updated, the first time kept.
@@ -155,17 +155,17 @@ func TestSceneChoiceIsRecordedStrictly(t *testing.T) {
 	if err := choose(1113, 3, 1); err != nil {
 		t.Fatal(err)
 	}
-	if got := users.user.Ext.SceneChoiceHistory[1]; got != first {
+	if got := users.user.QuestSceneChoiceHistories[1].ChoiceDatetime; got != first {
 		t.Fatalf("history of choice 1 moved from %d to %d", first, got)
 	}
 	if err := choose(1113, 4, 2); err != nil {
 		t.Fatal(err)
 	}
-	if c := users.user.Ext.SceneChoices[1]; c.QuestSceneChoiceEffectId != 2 {
+	if c := users.user.QuestSceneChoices[1]; c.QuestSceneChoiceEffectId != 2 {
 		t.Fatalf("grouping 1 holds %+v after choice 2", c)
 	}
-	if len(users.user.Ext.SceneChoiceHistory) != 2 {
-		t.Fatalf("history %v", users.user.Ext.SceneChoiceHistory)
+	if len(users.user.QuestSceneChoiceHistories) != 2 {
+		t.Fatalf("history %v", users.user.QuestSceneChoiceHistories)
 	}
 
 	before := store.CloneUserState(users.user)

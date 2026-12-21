@@ -14,7 +14,9 @@ import (
 	pb "lunar-tear/server/gen/proto"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	_ "modernc.org/sqlite"
 )
@@ -71,6 +73,18 @@ func TestMissionsEndToEnd(t *testing.T) {
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	var uuid string
+	if err := func() error {
+		db, err := sql.Open("sqlite", filepath.Join(data, "game.db"))
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		return db.QueryRow("SELECT uuid FROM users ORDER BY user_id LIMIT 1").Scan(&uuid)
+	}(); err != nil {
+		t.Fatal(err)
+	}
+	ctx = signedIn(t, ctx, conn, uuid)
 	missions := pb.NewMissionServiceClient(conn)
 
 	// Walking in the Cage counts for "Walk N km in The Cage"; the first request also backfills.
@@ -133,30 +147,58 @@ func TestMissionsEndToEnd(t *testing.T) {
 	if _, err := friends.BulkCheerFriend(ctx, &emptypb.Empty{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := friends.SendFriendRequest(ctx, &pb.SendFriendRequestRequest{}); err != nil {
+	// Bunker's offline friends: a recommended computer player accepts at once.
+	recommended, err := friends.SearchRecommendedUsers(ctx, &emptypb.Empty{})
+	if err != nil || len(recommended.Users) == 0 {
+		t.Fatalf("recommended users: %v %v", err, recommended.GetUsers())
+	}
+	if _, err := friends.SendFriendRequest(ctx, &pb.SendFriendRequestRequest{PlayerId: recommended.Users[0].PlayerId}); err != nil {
 		t.Fatal(err)
+	}
+	list, err := friends.GetFriendList(ctx, &pb.GetFriendListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	befriended := false
+	for _, f := range list.FriendUser {
+		befriended = befriended || f.PlayerId == recommended.Users[0].PlayerId
+	}
+	if !befriended {
+		t.Fatalf("%s is not a friend after the request: %+v", recommended.Users[0].UserName, list.FriendUser)
 	}
 
 	quest := pb.NewQuestServiceClient(conn)
-	daily, err := quest.ReceiveDailyQuestGroupCompleteReward(ctx, &emptypb.Empty{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if daily.DiffUserData["IUserEventQuestDailyGroupCompleteReward"] == nil {
-		t.Fatalf("daily set reward not recorded: %v", keys(daily.DiffUserData))
-	}
-	again, err := quest.ReceiveDailyQuestGroupCompleteReward(ctx, &emptypb.Empty{})
-	if err != nil || again.DiffUserData["IUserEventQuestDailyGroupCompleteReward"] != nil {
-		t.Fatalf("daily set reward paid twice in a day: %v %v", err, keys(again.DiffUserData))
+	// The day's set pays only once its quests are cleared (one set a day in the
+	// patched master data); none of them is cleared yet.
+	if _, err := quest.ReceiveDailyQuestGroupCompleteReward(ctx, &emptypb.Empty{}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("daily set reward before its quests: %v", err)
 	}
 
-	var questId int32
-	if err := db.QueryRow(`SELECT quest_id FROM user_quests WHERE clear_count > 0 ORDER BY quest_id LIMIT 1`).Scan(&questId); err != nil {
-		t.Fatal(err)
-	}
-	skip, err := quest.SkipQuestBulk(ctx, &pb.SkipQuestBulkRequest{SkipQuestInfo: []*pb.SkipQuestInfo{{QuestId: questId, SkipCount: 2}}, UserDeckNumber: 1})
+	// The first cleared quest that takes skip tickets (story quests take none).
+	questRows, err := db.Query(`SELECT quest_id FROM user_quests WHERE clear_count > 0 ORDER BY quest_id`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var skippable []int32
+	for questRows.Next() {
+		var id int32
+		if err := questRows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		skippable = append(skippable, id)
+	}
+	questRows.Close()
+	var questId int32
+	var skip *pb.SkipQuestBulkResponse
+	for _, id := range skippable {
+		r, err := quest.SkipQuestBulk(ctx, &pb.SkipQuestBulkRequest{SkipQuestInfo: []*pb.SkipQuestInfo{{QuestId: id, SkipCount: 2}}, UserDeckNumber: 1})
+		if err == nil {
+			questId, skip = id, r
+			break
+		}
+	}
+	if skip == nil {
+		t.Fatalf("no skippable quest of %d could be skipped", len(skippable))
 	}
 	if skip.DiffUserData["IUserQuest"] == nil {
 		t.Fatalf("bulk skip changed no quest: %v", keys(skip.DiffUserData))

@@ -1,18 +1,21 @@
 diff --git a/server/internal/service/quest_tower.go b/server/internal/service/quest_tower.go
-index 2969b94..bcb9758 100644
+index ba2194e9174a7e3803c7be6f74d5744f2be22998..ec569c33a3c1178daa9fde8ecc87d4a92892f641 100644
 --- a/server/internal/service/quest_tower.go
 +++ b/server/internal/service/quest_tower.go
-@@ -22,7 +22,8 @@ func (s *QuestServiceServer) ReceiveTowerAccumulationReward(ctx context.Context,
+@@ -23,9 +23,11 @@ func (s *QuestServiceServer) ReceiveTowerAccumulationReward(ctx context.Context,
  	nowMillis := gametime.NowMillis()
  
- 	s.users.UpdateUser(userId, func(user *store.UserState) {
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 -		rec := user.TowerAccumulationRewards[req.EventQuestChapterId]
 +		key := towerBase(req.EventQuestChapterId)
 +		rec := user.TowerAccumulationRewards[key]
  		old := rec.LatestRewardReceiveQuestMissionClearCount
  
- 		items, highest := tower.CollectRewards(req.EventQuestChapterId, old, req.TargetMissionClearCount)
-@@ -36,10 +37,10 @@ func (s *QuestServiceServer) ReceiveTowerAccumulationReward(ctx context.Context,
++		// No more than the tower's missions the player has cleared (Lunar Tear 3bea489).
+ 		target := min(req.TargetMissionClearCount, clearedMissionCount(user, tower.QuestIdsByChapter[req.EventQuestChapterId]))
+ 		items, highest := tower.CollectRewards(req.EventQuestChapterId, old, target)
+ 		if highest <= old {
+@@ -38,10 +40,10 @@ func (s *QuestServiceServer) ReceiveTowerAccumulationReward(ctx context.Context,
  			granter.GrantFull(user, model.PossessionType(it.PossessionType), it.PossessionId, it.Count, nowMillis)
  		}
  
@@ -26,10 +29,10 @@ index 2969b94..bcb9758 100644
  		log.Printf("[QuestService] ReceiveTowerAccumulationReward: chapter=%d granted %d item(s), claimed %d -> %d",
  			req.EventQuestChapterId, len(items), old, highest)
 diff --git a/server/internal/userdata/proj_quest.go b/server/internal/userdata/proj_quest.go
-index 83a05b5..df988fe 100644
+index 6f762a0529b80d8bfc870a10566b5826a7f949a5..103f1271cea5bec164df9f7d5ccb760f37c16bec 100644
 --- a/server/internal/userdata/proj_quest.go
 +++ b/server/internal/userdata/proj_quest.go
-@@ -258,12 +258,14 @@ func init() {
+@@ -242,12 +242,14 @@ func init() {
  		records := make([]map[string]any, 0, len(ids))
  		for _, id := range ids {
  			st := user.TowerAccumulationRewards[int32(id)]

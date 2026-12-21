@@ -83,7 +83,8 @@ func TestNewMemoirSubStatusesByLotteryId(t *testing.T) {
 	}
 }
 
-// Auto-sale reads the rolled rank, sub-status count + 1.
+// Auto-sale reads the rolled sub-status count (rank - 1): ranks 2 and 3 are
+// sub-counts 1 and 2.
 func TestPartsDropSaleByRolledRank(t *testing.T) {
 	g := &PossessionGranter{
 		PartsById: map[int32]PartsRef{
@@ -96,7 +97,7 @@ func TestPartsDropSaleByRolledRank(t *testing.T) {
 	gold := u.ConsumableItems[1]
 	sold := 0
 	for range 300 {
-		if g.GrantOrSellPartsDrop(u, 1, map[int32]bool{20: true}, map[int32]bool{2: true, 3: true}, 1000) {
+		if g.GrantOrSellPartsDrop(u, 1, map[int32]bool{20: true}, map[int32]bool{1: true, 2: true}, 1000) {
 			sold++
 		}
 	}

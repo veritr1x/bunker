@@ -30,9 +30,6 @@
        "rule": {
         "k": "quest",
         "q": {
-         "event_types": [
-          6
-         ],
          "main": true
         }
        },
@@ -50,9 +47,6 @@
        "rule": {
         "k": "quest",
         "q": {
-         "event_types": [
-          6
-         ],
          "main": true
         }
        },
@@ -99,7 +93,7 @@
         "k": "quest",
         "q": {}
        },
-       "text": "Clear a quest 1 time"
+       "text": "Clear a quest 1 times"
       },
       {
        "n": 100,
@@ -148,9 +142,9 @@
        "n": 100,
        "rewards": [
         {
-         "id": 330022,
-         "n": 80,
-         "t": 5
+         "id": 2001,
+         "n": 1,
+         "t": 6
         }
        ],
        "rule": {
@@ -183,7 +177,7 @@
      "page": 2,
      "panels": [
       {
-       "n": 10,
+       "n": 30,
        "rewards": [
         {
          "id": 0,
@@ -193,13 +187,17 @@
        ],
        "rule": {
         "k": "quest",
-        "q": {}
+        "q": {
+         "diff": [
+          2
+         ],
+         "main": true
+        }
        },
-       "standin": true,
-       "text": "Clear a designed quest enough times"
+       "text": "Clear the designated quest enough times"
       },
       {
-       "n": 10,
+       "n": 30,
        "rewards": [
         {
          "id": 321008,
@@ -209,12 +207,19 @@
        ],
        "rule": {
         "k": "quest",
-        "q": {}
+        "q": {
+         "event_types": [
+          4
+         ]
+        }
        },
-       "standin": true,
-       "text": "Clear a designed quest enough times"
+       "text": "Clear the designated quest enough times"
       },
       {
+       "all": [
+        1007,
+        1008
+       ],
        "n": 1,
        "rewards": [
         {
@@ -226,16 +231,18 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10001
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1008,
+        1009
+       ],
        "n": 1,
        "rewards": [
         {
@@ -247,16 +254,18 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10014
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1006,
+        1007
+       ],
        "n": 1,
        "rewards": [
         {
@@ -268,13 +277,11 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10021
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
@@ -293,23 +300,7 @@
        "text": "Clear a quest 3 times"
       },
       {
-       "n": 10,
-       "rewards": [
-        {
-         "id": 0,
-         "n": 100,
-         "t": 12
-        }
-       ],
-       "rule": {
-        "k": "quest",
-        "q": {}
-       },
-       "standin": true,
-       "text": "Clear a designed quest enough times"
-      },
-      {
-       "n": 1,
+       "n": 100,
        "rewards": [
         {
          "id": 0,
@@ -326,10 +317,13 @@
          "main": true
         }
        },
-       "standin": true,
-       "text": "Clear a conditional quest"
+       "text": "Clear the designated quest enough times"
       },
       {
+       "all": [
+        1009,
+        1015
+       ],
        "n": 1,
        "rewards": [
         {
@@ -341,16 +335,18 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10034
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1006,
+        1011
+       ],
        "n": 1,
        "rewards": [
         {
@@ -362,17 +358,38 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10041
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
-       "n": 10,
+       "all": [
+        1011,
+        1012
+       ],
+       "n": 1,
+       "rewards": [
+        {
+         "id": 0,
+         "n": 100,
+         "t": 12
+        }
+       ],
+       "rule": {
+        "k": "quest",
+        "q": {
+         "quests": [
+          10004
+         ]
+        }
+       },
+       "text": "Clear a conditional quest"
+      },
+      {
+       "n": 200,
        "rewards": [
         {
          "id": 320021,
@@ -382,13 +399,17 @@
        ],
        "rule": {
         "k": "quest",
-        "q": {}
+        "q": {
+         "diff": [
+          2
+         ],
+         "main": true
+        }
        },
-       "standin": true,
-       "text": "Clear a designed quest enough times"
+       "text": "Clear the designated quest enough times"
       },
       {
-       "n": 10,
+       "n": 100,
        "rewards": [
         {
          "id": 0,
@@ -398,12 +419,19 @@
        ],
        "rule": {
         "k": "quest",
-        "q": {}
+        "q": {
+         "event_types": [
+          4
+         ]
+        }
        },
-       "standin": true,
-       "text": "Clear a designed quest enough times"
+       "text": "Clear the designated quest enough times"
       },
       {
+       "all": [
+        1012,
+        1015
+       ],
        "n": 1,
        "rewards": [
         {
@@ -415,16 +443,18 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10024
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1007,
+        1009
+       ],
        "n": 1,
        "rewards": [
         {
@@ -436,16 +466,18 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10008
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1008,
+        1015
+       ],
        "n": 1,
        "rewards": [
         {
@@ -457,17 +489,15 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10028
+         ]
         }
        },
-       "standin": true,
        "text": "Clear a conditional quest"
       },
       {
-       "n": 10,
+       "n": 200,
        "rewards": [
         {
          "id": 320021,
@@ -477,10 +507,13 @@
        ],
        "rule": {
         "k": "quest",
-        "q": {}
+        "q": {
+         "event_types": [
+          4
+         ]
+        }
        },
-       "standin": true,
-       "text": "Clear a designed quest enough times"
+       "text": "Clear the designated quest enough times"
       }
      ],
      "words": [
@@ -567,7 +600,7 @@
        "rule": {
         "k": "shop_buy"
        },
-       "text": "Buy 30 times in the item shop"
+       "text": "Use the item shop 30 times"
       },
       {
        "n": 3,
@@ -612,13 +645,10 @@
        "rule": {
         "k": "quest",
         "q": {
-         "event_types": [
-          1
-         ]
+         "event": true
         }
        },
-       "standin": true,
-       "text": "Clear event quest 'Record: Garden of Blessing' 10 times"
+       "text": "Clear 10 subquests"
       },
       {
        "n": 30,
@@ -737,6 +767,9 @@
        "text": "Clear a dungeon 30 times"
       },
       {
+       "all": [
+        1008
+       ],
        "n": 1,
        "rewards": [
         {
@@ -748,16 +781,17 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10004
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1009
+       ],
        "n": 1,
        "rewards": [
         {
@@ -769,16 +803,17 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10014
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1007
+       ],
        "n": 1,
        "rewards": [
         {
@@ -790,16 +825,17 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10024
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1015
+       ],
        "n": 1,
        "rewards": [
         {
@@ -811,14 +847,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10034
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
        "n": 100,
@@ -841,6 +875,9 @@
        "text": "Clear a main quest on Very Hard 100 times"
       },
       {
+       "all": [
+        1006
+       ],
        "n": 1,
        "rewards": [
         {
@@ -852,16 +889,17 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10044
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1011
+       ],
        "n": 1,
        "rewards": [
         {
@@ -873,16 +911,17 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10064
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1012
+       ],
        "n": 1,
        "rewards": [
         {
@@ -894,14 +933,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          10074
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
        "n": 200,
@@ -943,6 +980,9 @@
        "text": "Clear a dungeon 100 times"
       },
       {
+       "all": [
+        1008
+       ],
        "n": 1,
        "rewards": [
         {
@@ -954,16 +994,17 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          20001
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1009
+       ],
        "n": 1,
        "rewards": [
         {
@@ -975,16 +1016,17 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          20002
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
+       "all": [
+        1007
+       ],
        "n": 1,
        "rewards": [
         {
@@ -996,14 +1038,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main": true
+         "quests": [
+          20003
+         ]
         }
        },
-       "standin": true,
-       "text": "Clear a specified Hard main quest with a named character in the party"
+       "text": "Clear a conditional quest"
       },
       {
        "n": 200,
@@ -1095,7 +1135,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest 10 times"
+       "text": "Clear a main quest or story quest 10 times"
       },
       {
        "n": 20,
@@ -1112,7 +1152,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest 20 times"
+       "text": "Clear a main quest or story quest 20 times"
       },
       {
        "n": 30,
@@ -1129,7 +1169,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest 30 times"
+       "text": "Clear a main quest or story quest 30 times"
       },
       {
        "n": 50,
@@ -1146,7 +1186,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest 50 times"
+       "text": "Clear a main quest or story quest 50 times"
       },
       {
        "n": 3,
@@ -1260,7 +1300,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest on Very Hard 10 times"
+       "text": "Clear a main quest or story quest on Very Hard 10 times"
       },
       {
        "n": 30,
@@ -1280,7 +1320,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest on Very Hard 30 times"
+       "text": "Clear a main quest or story quest on Very Hard 30 times"
       },
       {
        "n": 50,
@@ -1300,7 +1340,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest on Very Hard 50 times"
+       "text": "Clear a main quest or story quest on Very Hard 50 times"
       },
       {
        "n": 70,
@@ -1320,7 +1360,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest on Very Hard 70 times"
+       "text": "Clear a main quest or story quest on Very Hard 70 times"
       },
       {
        "n": 100,
@@ -1340,7 +1380,7 @@
          "main": true
         }
        },
-       "text": "Clear a main quest on Very Hard 100 times"
+       "text": "Clear a main quest or story quest on Very Hard 100 times"
       },
       {
        "n": 5,
@@ -1596,7 +1636,7 @@
        "rewards": [
         {
          "id": 300017,
-         "n": 100,
+         "n": 10,
          "t": 5
         }
        ],
@@ -2119,13 +2159,10 @@
        "rule": {
         "k": "quest",
         "q": {
-         "event_types": [
-          6
-         ],
          "main": true
         }
        },
-       "text": "Clear a main quest or story quest 50 times"
+       "text": "Clear a main quest or a story quest 50 times"
       },
       {
        "n": 100,
@@ -2139,13 +2176,10 @@
        "rule": {
         "k": "quest",
         "q": {
-         "event_types": [
-          6
-         ],
          "main": true
         }
        },
-       "text": "Clear a main quest or story quest 100 times"
+       "text": "Clear a main quest or a story quest 100 times"
       },
       {
        "n": 50,
@@ -2240,16 +2274,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          2
-         ],
-         "main_chapters": [
-          2
-         ],
-         "order": 4
+         "quests": [
+          10004
+         ]
         }
        },
-       "text": "Clear Quest 4 of Chapter 1 (Hard): Windblown Sand"
+       "text": "Clear Quest 4 of Chapter 1(Hard): Windblown Sand"
       },
       {
        "n": 1,
@@ -2263,13 +2293,9 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          1
-         ],
-         "main_chapters": [
-          14
-         ],
-         "order": 4
+         "quests": [
+          121
+         ]
         }
        },
        "text": "Clear Quest 4 of Chapter 12: White Autumn"
@@ -2309,16 +2335,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          3
-         ],
-         "main_chapters": [
-          2
-         ],
-         "order": 4
+         "quests": [
+          20004
+         ]
         }
        },
-       "text": "Clear Quest 4 of Chapter 1 (Very Hard): Windblown Sand"
+       "text": "Clear Quest 4 of Chapter 1(Very Hard): Windblown Sand"
       },
       {
        "n": 1,
@@ -2332,16 +2354,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          3
-         ],
-         "main_chapters": [
-          3
-         ],
-         "order": 10
+         "quests": [
+          20014
+         ]
         }
        },
-       "text": "Clear Quest 10 of Chapter 2 (Very Hard): Grains of Sand"
+       "text": "Clear Quest 10 of Chapter 2(Very Hard): Grains of Sand"
       },
       {
        "n": 1,
@@ -2355,16 +2373,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          3
-         ],
-         "main_chapters": [
-          4
-         ],
-         "order": 10
+         "quests": [
+          20024
+         ]
         }
        },
-       "text": "Clear Quest 10 of Chapter 3 (Very Hard): Hard Sand"
+       "text": "Clear Quest 10 of Chapter 3(Very Hard): Hard Sand"
       },
       {
        "n": 10,
@@ -2417,7 +2431,7 @@
         "g": "chapter",
         "k": "gacha_draw"
        },
-       "text": "Perform 100 Dark Memories Chapter Summons"
+       "text": "Perform 100 chapter summons"
       },
       {
        "n": 1,
@@ -2431,16 +2445,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          3
-         ],
-         "main_chapters": [
-          5
-         ],
-         "order": 10
+         "quests": [
+          20034
+         ]
         }
        },
-       "text": "Clear Quest 10 of Chapter 4 (Very Hard): Flowing Water"
+       "text": "Clear Quest 10 of Chapter 4(Very Hard): Flowing Water"
       },
       {
        "n": 1,
@@ -2454,16 +2464,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          3
-         ],
-         "main_chapters": [
-          6
-         ],
-         "order": 10
+         "quests": [
+          20044
+         ]
         }
        },
-       "text": "Clear Quest 10 of Chapter 5 (Very Hard): Snowy Peaks"
+       "text": "Clear Quest 10 of Chapter 5(Very Hard): Snowy Peaks"
       },
       {
        "n": 1,
@@ -2477,16 +2483,12 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          3
-         ],
-         "main_chapters": [
-          7
-         ],
-         "order": 10
+         "quests": [
+          20054
+         ]
         }
        },
-       "text": "Clear Quest 10 of Chapter 6 (Very Hard): Inscriptions in Stone"
+       "text": "Clear Quest 10 of Chapter 6(Very Hard): Inscriptions in Stone"
       }
      ],
      "words": [
@@ -2595,13 +2597,9 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          1
-         ],
-         "main_chapters": [
-          14
-         ],
-         "order": 4
+         "quests": [
+          121
+         ]
         }
        },
        "text": "Clear Quest 4 of Main Quest, Chapter 12 (Normal)"
@@ -2880,14 +2878,14 @@
        "rule": {
         "k": "mama_tap"
        },
-       "text": "Tap Mama 10 Times"
+       "text": "Tap Mama 10 times"
       },
       {
        "n": 10,
        "rewards": [
         {
          "id": 401001,
-         "n": 100,
+         "n": 300,
          "t": 5
         }
        ],
@@ -2932,13 +2930,9 @@
        "rule": {
         "k": "quest",
         "q": {
-         "diff": [
-          1
-         ],
-         "main_chapters": [
-          3
-         ],
-         "order": 10
+         "quests": [
+          21
+         ]
         }
        },
        "text": "Clear Quest 10 of Main Quest, Chapter 2 (Normal)"
@@ -2983,7 +2977,7 @@
        "rule": {
         "k": "shop_buy"
        },
-       "text": "Buy 20 items in the Item Shop (Any item is possible)"
+       "text": "Buy 20 items in the Item Shop(Any item is possible)"
       },
       {
        "n": 5,
@@ -3034,7 +3028,7 @@
        "rule": {
         "k": "stamina"
        },
-       "text": "Use 100 stamina"
+       "text": "using 100 stamina"
       },
       {
        "n": 300,
@@ -3048,7 +3042,7 @@
        "rule": {
         "k": "stamina"
        },
-       "text": "Use 300 stamina"
+       "text": "using 300 stamina"
       },
       {
        "n": 1,

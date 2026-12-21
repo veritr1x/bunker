@@ -9,7 +9,6 @@ import (
 	"context"
 	"log"
 	"math/rand"
-	"sort"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/bunkercache"
@@ -17,7 +16,6 @@ import (
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/missions"
 	"lunar-tear/server/internal/model"
-	"lunar-tear/server/internal/pvp"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
@@ -35,7 +33,6 @@ var bunkerHolder *runtime.Holder
 func InitBunker(h *runtime.Holder) {
 	bunkerHolder = h
 	missions.SetHolder(h)
-	pvp.SetHolder(h)
 	missions.GachaLabel = func(gachaId int32) int32 {
 		for _, e := range h.Get().GachaEntries {
 			if e.GachaId == gachaId {
@@ -169,125 +166,6 @@ func (s *QuestServiceServer) SkipQuestBulk(ctx context.Context, req *pb.SkipQues
 	return &pb.SkipQuestBulkResponse{DropReward: toProtoRewards(outcome.DropRewards), UserStatusCampaignReward: []*pb.QuestReward{}}, nil
 }
 
-type dailyGroupTables struct {
-	groups  []masterdata.EntityMEventQuestDailyGroup
-	rewards map[int32][]masterdata.EntityMEventQuestDailyGroupCompleteReward
-}
-
-var dailyGroups = bunkercache.Value(func() dailyGroupTables {
-	t := dailyGroupTables{rewards: map[int32][]masterdata.EntityMEventQuestDailyGroupCompleteReward{}}
-	var err error
-	if t.groups, err = utils.ReadTable[masterdata.EntityMEventQuestDailyGroup]("m_event_quest_daily_group"); err != nil {
-		log.Printf("[QuestService] m_event_quest_daily_group: %v", err)
-	}
-	rewards, err := utils.ReadTable[masterdata.EntityMEventQuestDailyGroupCompleteReward]("m_event_quest_daily_group_complete_reward")
-	if err != nil {
-		log.Printf("[QuestService] m_event_quest_daily_group_complete_reward: %v", err)
-	}
-	for _, r := range rewards {
-		t.rewards[r.EventQuestDailyGroupCompleteRewardId] = append(t.rewards[r.EventQuestDailyGroupCompleteRewardId], r)
-	}
-	for id := range t.rewards {
-		sort.Slice(t.rewards[id], func(i, j int) bool { return t.rewards[id][i].SortOrder < t.rewards[id][j].SortOrder })
-	}
-	return t
-})
-
-// ReceiveDailyQuestGroupCompleteReward pays the daily quest set's reward once a
-// day. The game asks for it after the set is complete; the set in force is the
-// open one that started last.
-func (s *QuestServiceServer) ReceiveDailyQuestGroupCompleteReward(ctx context.Context, _ *emptypb.Empty) (*pb.ReceiveDailyQuestGroupCompleteRewardResponse, error) {
-	now := gametime.NowMillis()
-	today := gametime.StartOfDay(now)
-	var group *masterdata.EntityMEventQuestDailyGroup
-	for i, g := range dailyGroups().groups {
-		if g.StartDatetime <= now && now < g.EndDatetime && (group == nil || g.StartDatetime > group.StartDatetime) {
-			group = &dailyGroups().groups[i]
-		}
-	}
-	if group == nil {
-		log.Printf("[QuestService] ReceiveDailyQuestGroupCompleteReward: no daily quest set open")
-		return &pb.ReceiveDailyQuestGroupCompleteRewardResponse{}, nil
-	}
-	granter := s.holder.Get().QuestHandler.Granter
-	userId := CurrentUserId(ctx, s.users, s.sessions)
-	paid := 0
-	if _, err := s.users.UpdateUser(userId, func(u *store.UserState) {
-		if u.Ext.DailyGroupReward.LastRewardReceiveDatetime >= today {
-			return
-		}
-		for _, r := range dailyGroups().rewards[group.EventQuestDailyGroupCompleteRewardId] {
-			granter.GrantFull(u, model.PossessionType(r.PossessionType), r.PossessionId, r.Count, now)
-			paid++
-		}
-		u.Ext.DailyGroupReward = store.DailyGroupRewardState{
-			LastRewardReceiveEventQuestDailyGroupId: group.EventQuestDailyGroupId,
-			LastRewardReceiveDatetime:               now,
-			LatestVersion:                           now,
-		}
-	}); err != nil {
-		return nil, err
-	}
-	log.Printf("[QuestService] ReceiveDailyQuestGroupCompleteReward: set=%d paid %d item(s)", group.EventQuestDailyGroupId, paid)
-	return &pb.ReceiveDailyQuestGroupCompleteRewardResponse{}, nil
-}
-
-// RegisterLevelBonusConfirmed records that the player has seen a costume's level bonus.
-func (s *CostumeServiceServer) RegisterLevelBonusConfirmed(ctx context.Context, req *pb.RegisterLevelBonusConfirmedRequest) (*pb.RegisterLevelBonusConfirmedResponse, error) {
-	log.Printf("[CostumeService] RegisterLevelBonusConfirmed: costume=%d level=%d", req.CostumeId, req.Level)
-	userId := CurrentUserId(ctx, s.users, s.sessions)
-	if _, err := s.users.UpdateUser(userId, func(u *store.UserState) {
-		u.Ext.EnsureMaps()
-		u.Ext.LevelBonusConfirmed[req.CostumeId] = max(u.Ext.LevelBonusConfirmed[req.CostumeId], req.Level)
-	}); err != nil {
-		return nil, err
-	}
-	return &pb.RegisterLevelBonusConfirmedResponse{}, nil
-}
-
-type sceneChoiceKey struct{ sceneId, flowType, choice int32 }
-
-var sceneChoices = bunkercache.Value(func() map[sceneChoiceKey]masterdata.EntityMQuestSceneChoiceEffect {
-	effects := map[int32]masterdata.EntityMQuestSceneChoiceEffect{}
-	rows, _ := utils.ReadTable[masterdata.EntityMQuestSceneChoiceEffect]("m_quest_scene_choice_effect")
-	for _, e := range rows {
-		effects[e.QuestSceneChoiceEffectId] = e
-	}
-	out := map[sceneChoiceKey]masterdata.EntityMQuestSceneChoiceEffect{}
-	choices, err := utils.ReadTable[masterdata.EntityMQuestSceneChoice]("m_quest_scene_choice")
-	if err != nil {
-		log.Printf("[QuestService] m_quest_scene_choice: %v", err)
-	}
-	for _, c := range choices {
-		if e, ok := effects[c.QuestSceneChoiceEffectId]; ok {
-			out[sceneChoiceKey{c.MainFlowQuestSceneId, c.QuestFlowType, c.ChoiceNumber}] = e
-		}
-	}
-	return out
-})
-
-// recordSceneChoice saves a story choice as Lunar Tear e8552be does: only the
-// row for the scene, flow type and choice the game names (the master lists
-// the replay flows' own rows), the grouping's current choice replaced, and the
-// first time each choice was made kept. It returns false, changing nothing,
-// for a choice the master does not list.
-func recordSceneChoice(u *store.UserState, sceneId, flowType, choice int32, now int64) bool {
-	effect, ok := sceneChoices()[sceneChoiceKey{sceneId, flowType, choice}]
-	if !ok {
-		return false
-	}
-	u.Ext.EnsureMaps()
-	u.Ext.SceneChoices[effect.QuestSceneChoiceGroupingId] = store.SceneChoiceState{
-		QuestSceneChoiceGroupingId: effect.QuestSceneChoiceGroupingId,
-		QuestSceneChoiceEffectId:   effect.QuestSceneChoiceEffectId,
-		LatestVersion:              now,
-	}
-	if _, chosen := u.Ext.SceneChoiceHistory[effect.QuestSceneChoiceEffectId]; !chosen {
-		u.Ext.SceneChoiceHistory[effect.QuestSceneChoiceEffectId] = now
-	}
-	return true
-}
-
 // IndividualPopServiceServer answers the game's question about unread pop-up notices: there are none offline.
 type IndividualPopServiceServer struct {
 	pb.UnimplementedIndividualPopServiceServer
@@ -299,11 +177,6 @@ func NewIndividualPopServiceServer() *IndividualPopServiceServer {
 
 func (s *IndividualPopServiceServer) GetUnreadPop(context.Context, *emptypb.Empty) (*pb.GetUnreadPopResponse, error) {
 	return &pb.GetUnreadPopResponse{UnreadPop: []string{}}, nil
-}
-
-// GetDropItem lists items waiting in the Portal Cage; the master data names none.
-func (s *PortalCageServiceServer) GetDropItem(context.Context, *emptypb.Empty) (*pb.GetDropItemResponse, error) {
-	return &pb.GetDropItemResponse{PortalCageDropItem: []*pb.PortalCageDropItem{}}, nil
 }
 
 var cageDropPool = bunkercache.Value(func() []masterdata.EntityMCageOrnamentReward {

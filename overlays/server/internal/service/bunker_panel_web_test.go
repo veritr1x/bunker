@@ -24,11 +24,12 @@ func writeWebPack(t *testing.T) string {
 	w, _ := z.Create("notices.json")
 	json.NewEncoder(w).Encode(map[string]any{"notices": []map[string]any{{"id": 1, "type": 1, "title": "A", "publish": 1}}})
 	for name, body := range map[string]string{
-		"web/default_page.html":                                 "<!doctype html><title>NieR Re[in]carnation</title>",
-		"web/main/main.bundle.js":                               "var app;",
-		"web/css/panelmission.bundle.css":                       ".panel{}",
-		"web/static/en/subquest/subquest_4.html":                "<h1>Dark Memory</h1>",
-		"web/images/en/operations/banner/" + panelFile("guide"): "\xff\xd8\xffGUIDE",
+		"web/default_page.html":                                                             "<!doctype html><title>NieR Re[in]carnation</title>",
+		"web/main/main.bundle.js":                                                           "var app;",
+		"web/css/panelmission.bundle.css":                                                   ".panel{}",
+		"web/static/en/subquest/subquest_4.html":                                            "<h1>Dark Memory</h1>",
+		"web/d_import/panelmission-605bd7611fdf4e479c67.js":                                 anecdoteScript,
+		"web/images/en/operations/banner/" + panelFile("guide"):                             "\xff\xd8\xffGUIDE",
 		"web/images/en/operations/panel_mission/8/page1/card/" + panelFile("card_full.jpg"): "\xff\xd8\xffJPEG",
 	} {
 		w, _ := z.Create(name)
@@ -143,5 +144,38 @@ func TestWebAppFileServesPanelPortraits(t *testing.T) {
 	}
 	if _, ok := webAppFile("/images/en/operations/../../notices.json"); ok {
 		t.Error("a path out of the images is served")
+	}
+}
+
+// A reward thumbnail the preserved web app lacks comes from Bunker's copy;
+// one the pack holds comes from the pack.
+func TestWebAppServesBunkersMissingThumbnail(t *testing.T) {
+	n := NewNotices(writeWebPack(t), func() int64 { return 10 })
+	path := "/images/en/operations/thumbnail/possession/06/2001.png"
+	if !n.HasWebFile(path) {
+		t.Fatal("no thumbnail for consumable 2001")
+	}
+	code, body, hdr := getNotice(t, http.HandlerFunc(n.ServeWeb), path)
+	if code != 200 || !strings.HasPrefix(body, "\x89PNG") || hdr.Get("Content-Type") != "image/png" {
+		t.Fatalf("%s: %d %q", path, code, hdr.Get("Content-Type"))
+	}
+	if n.HasWebFile("/images/en/operations/thumbnail/possession/06/9999.png") || n.HasWebFile("/images/en/operations/thumbnail/../../../go.mod") {
+		t.Fatal("served a thumbnail nobody has")
+	}
+	if b, ok := webIcon("web/images/en/operations/thumbnail/possession/06/2001.png"); !ok || len(b) == 0 {
+		t.Fatal("Bunker's copy missing")
+	}
+}
+
+const anecdoteScript = `methods:{onWebviewCloseBtnHandler:function(e){location.href=y.a.GOTO_INFORMATION},onClickPlayGuideHandler:function(e){}}`
+
+// The Anecdote page's back arrow closes it instead of opening the Notices
+// list; the page's other links stay.
+func TestAnecdoteBackClosesThePage(t *testing.T) {
+	n := NewNotices(writeWebPack(t), func() int64 { return 10 })
+	code, body, hdr := getNotice(t, http.HandlerFunc(n.ServeWeb), "/d_import/panelmission-605bd7611fdf4e479c67.js")
+	want := strings.Replace(anecdoteScript, "GOTO_INFORMATION", "CLOSE_WEBVIEW_WINDOW", 1)
+	if code != 200 || body != want || hdr.Get("Cache-Control") != "no-store" {
+		t.Fatalf("%d %q %q", code, body, hdr.Get("Cache-Control"))
 	}
 }

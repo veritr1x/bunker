@@ -131,29 +131,8 @@ index 6f7214db..780ae9a6 100644
      except upgrade_service.UpgradeError as e:
          return _err(str(e))
      except FileNotFoundError as e:
-diff --git a/server/internal/lunarbase/main.go b/server/internal/lunarbase/main.go
-index 571dab65..6765db3d 100644
---- a/server/internal/lunarbase/main.go
-+++ b/server/internal/lunarbase/main.go
-@@ -156,10 +156,12 @@ type request struct {
- 	Grants         []grantSpec  `json:"grants"`
- 	CostumeIDs     []int32      `json:"costume_ids"`
- 	Weapons        []weaponSpec `json:"weapons"`
--	CompanionIDs   []int32      `json:"companion_ids"`
--	ThoughtIDs     []int32      `json:"thought_ids"`
--	Exaltations    []exaltSpec  `json:"exaltations"`
--	PanelIDs       []int32      `json:"panel_ids"`
-+	// upgrade_all_weapons leaves these weapon ids as they are (Dark Memory).
-+	SkipWeaponIDs []int32     `json:"skip_weapon_ids,omitempty"`
-+	CompanionIDs  []int32     `json:"companion_ids"`
-+	ThoughtIDs    []int32     `json:"thought_ids"`
-+	Exaltations   []exaltSpec `json:"exaltations"`
-+	PanelIDs      []int32     `json:"panel_ids"`
- 	// KarmaPreferences keys are slot numbers as strings ("1", "2", "3")
- 	// because Go's JSON tag-mapped struct fields would force a fixed key
- 	// shape; using map[string][]karmaPref lets the Python side just emit
 diff --git a/server/internal/lunarbase/mass_upgrades.go b/server/internal/lunarbase/mass_upgrades.go
-index 54d66127..b644be7a 100644
+index 54d66127ce739c30279716d6161205978bfafc1e..b644be7aa14db762308d05614a31e7cbed90732c 100644
 --- a/server/internal/lunarbase/mass_upgrades.go
 +++ b/server/internal/lunarbase/mass_upgrades.go
 @@ -162,10 +162,17 @@ func runUpgradeAllWeapons(req *request) (int, error) {

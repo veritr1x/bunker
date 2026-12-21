@@ -14,7 +14,6 @@ import (
 
 	"lunar-tear/server/internal/database"
 	"lunar-tear/server/internal/gametime"
-	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/missions"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
@@ -231,15 +230,6 @@ func TestDumpRoundTrip(t *testing.T) {
 	}
 	for _, row := range tableRows(t, "IUserCostume", tables["IUserCostume"], true) {
 		owned.costumes[row["costumeId"]] = true
-	}
-	if catalog != nil {
-		hidden := masterdata.LoadHiddenStoryRequirements()
-		for _, id := range hidden.MissionIds {
-			owned.shown[fmt.Sprintf("m%d", id)] = true
-		}
-		for _, key := range hidden.QuestMissions {
-			owned.shown[fmt.Sprintf("q%d:%d", key.QuestId, key.QuestMissionId)] = true
-		}
 	}
 	// What the server does not send back whole is in the save all the same.
 	for name, same := range map[string]bool{

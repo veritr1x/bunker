@@ -1,33 +1,8 @@
-diff --git a/server/internal/runtime/holder.go b/server/internal/runtime/holder.go
---- a/server/internal/runtime/holder.go
-+++ b/server/internal/runtime/holder.go
-@@ -9,11 +9,8 @@ package runtime
- 
- import (
- 	"fmt"
--	"log"
--	"os"
- 	"sync"
- 	"sync/atomic"
--	"time"
- 
- 	"lunar-tear/server/internal/bunkercache"
- 	"lunar-tear/server/internal/campaign"
-@@ -109,10 +106,6 @@ func (h *Holder) Reload() error {
- 		questIds = append(questIds, id)
- 	}
- 	store.SetQuestCopies(questIds)
--	now := time.Now()
--	if err := os.Chtimes(h.binPath, now, now); err != nil {
--		log.Printf("[runtime] os.Chtimes(%s) failed (clients may not invalidate cache): %v", h.binPath, err)
--	}
- 	return nil
- }
- 
 diff --git a/server/internal/service/data.go b/server/internal/service/data.go
+index c69145879b2a97b920faeeb6590c7aa620fd2ad0..9e1ebda12221e259016a802475c91da4d52e683d 100644
 --- a/server/internal/service/data.go
 +++ b/server/internal/service/data.go
-@@ -2,9 +2,13 @@ package service
+@@ -2,10 +2,16 @@ package service
  
  import (
  	"context"
@@ -36,47 +11,80 @@ diff --git a/server/internal/service/data.go b/server/internal/service/data.go
  	"fmt"
 +	"io"
  	"log"
- 	"os"
++	"os"
 +	"sync"
  
  	pb "lunar-tear/server/gen/proto"
- 	"lunar-tear/server/internal/mods"
-@@ -15,13 +19,13 @@ import (
++	"lunar-tear/server/internal/mods"
+ 	"lunar-tear/server/internal/runtime"
+ 	"lunar-tear/server/internal/store"
+ 	"lunar-tear/server/internal/userdata"
+@@ -13,6 +19,10 @@ import (
+ 	"google.golang.org/protobuf/types/known/emptypb"
  )
  
- // masterDataBinPath is the canonical location of the encrypted master data
--// file. The mtime of this file is folded into the version string so the
--// client invalidates its cache as soon as an admin reload swaps it in.
-+// file. A stamp of the served file's content is folded into the version
-+// string so the client invalidates its cache as soon as the bytes change.
- const masterDataBinPath = "assets/release/20240404193219.bin.e"
- 
++// masterDataBinPath is the canonical location of the encrypted master data
++// file. The original-dates view serves a copy beside it (viewMasterFile).
++const masterDataBinPath = "assets/release/20240404193219.bin.e"
++
  // masterDataBaseVersion preserves the historical "yyyymmddHHMMSS" value the
--// client has always seen; we suffix it with the file mtime to force a
--// re-download when content changes.
-+// client has always seen; we suffix it with a stamp of the file content to
-+// force a re-download when content changes.
- const masterDataBaseVersion = "20240404193219"
+ // client has always seen; we suffix it with a stamp of the file content to
+ // force a re-download when content changes.
+@@ -20,23 +30,96 @@ const masterDataBaseVersion = "20240404193219"
  
  type DataServiceServer struct {
-@@ -45,10 +49,10 @@ func NewDataServiceServerWithMasterPath(users store.UserRepository, sessions sto
+ 	pb.UnimplementedDataServiceServer
+-	users    store.UserRepository
+-	sessions store.SessionRepository
+-	holder   *runtime.Holder
++	users          store.UserRepository
++	sessions       store.SessionRepository
++	holder         *runtime.Holder
++	masterDataPath string
+ }
+ 
+ func NewDataServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder) *DataServiceServer {
+-	return &DataServiceServer{users: users, sessions: sessions, holder: holder}
++	return &DataServiceServer{users: users, sessions: sessions, holder: holder, masterDataPath: masterDataBinPath}
++}
++
++// NewDataServiceServerWithMasterPath supports embedded hosts whose working
++// directory is not the server's asset directory. The path still matters
++// although the version comes from the loaded master data: in the
++// original-dates view the client gets the view copy beside it.
++func NewDataServiceServerWithMasterPath(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder, path string) *DataServiceServer {
++	s := NewDataServiceServer(users, sessions, holder)
++	s.masterDataPath = path
++	return s
+ }
  
  func (s *DataServiceServer) GetLatestMasterDataVersion(ctx context.Context, _ *emptypb.Empty) (*pb.MasterDataGetLatestVersionResponse, error) {
- 	version := masterDataBaseVersion
--	if info, err := os.Stat(viewMasterFile(s.masterDataPath)); err == nil {
--		version = fmt.Sprintf("%s_%d%s", masterDataBaseVersion, info.ModTime().UnixMilli(), viewMasterSuffix(s.masterDataPath))
-+	if stamp, err := masterDataStamp(viewMasterFile(s.masterDataPath)); err == nil {
+-	version := fmt.Sprintf("%s_%d", masterDataBaseVersion, s.holder.Get().MasterDataStamp)
++	version := masterDataBaseVersion
++	if stamp, err := s.servedMasterStamp(); err == nil {
 +		version = fmt.Sprintf("%s_%d%s", masterDataBaseVersion, stamp, viewMasterSuffix(s.masterDataPath))
- 	} else {
--		log.Printf("[DataService] stat %s: %v (falling back to base version)", s.masterDataPath, err)
++	} else {
 +		log.Printf("[DataService] read %s: %v (falling back to base version)", s.masterDataPath, err)
- 	}
++	}
  	log.Printf("[DataService] GetLatestMasterDataVersion -> %s", version)
  	return &pb.MasterDataGetLatestVersionResponse{
-@@ -56,6 +60,50 @@ func (s *DataServiceServer) GetLatestMasterDataVersion(ctx context.Context, _ *e
+ 		LatestMasterDataVersion: version,
  	}, nil
  }
  
++// servedMasterStamp stamps the file the client downloads: upstream's stamp of
++// the loaded master data, or for the original-dates view copy (a different
++// file) a stamp of that copy's content.
++func (s *DataServiceServer) servedMasterStamp() (uint64, error) {
++	served := viewMasterFile(s.masterDataPath)
++	if served == s.masterDataPath && s.holder != nil {
++		if cat := s.holder.Get(); cat != nil && cat.MasterDataStamp != 0 {
++			return cat.MasterDataStamp, nil
++		}
++	}
++	return masterDataStamp(served)
++}
++
 +type masterStampEntry struct {
 +	size    int64
 +	modTime int64
@@ -124,160 +132,17 @@ diff --git a/server/internal/service/data.go b/server/internal/service/data.go
  func (s *DataServiceServer) GetUserDataNameV2(ctx context.Context, _ *emptypb.Empty) (*pb.UserDataGetNameResponseV2, error) {
  	log.Printf("[DataService] GetUserDataNameV2")
  	return &pb.UserDataGetNameResponseV2{
-diff --git a/server/internal/service/octo.go b/server/internal/service/octo.go
---- a/server/internal/service/octo.go
-+++ b/server/internal/service/octo.go
-@@ -481,7 +481,7 @@ func (s *OctoHTTPServer) serveListBin(w http.ResponseWriter, filePath string) {
- }
- 
- // serveDatabaseBinE serves the master data binary. The URL's {version} segment
--// is a cache key (it changes whenever the file's mtime changes, see
-+// is a cache key (it changes whenever the file's content changes, see
- // DataService.GetLatestMasterDataVersion) but does not select a different file —
- // there's only ever one bin.e on disk.
- func (s *OctoHTTPServer) serveDatabaseBinE(w http.ResponseWriter, r *http.Request, _ string) {
-diff --git a/server/internal/questflow/quest.go b/server/internal/questflow/quest.go
---- a/server/internal/questflow/quest.go
-+++ b/server/internal/questflow/quest.go
-@@ -223,10 +223,10 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, o
+@@ -55,8 +138,11 @@ func (s *DataServiceServer) GetUserData(ctx context.Context, req *pb.UserDataGet
+ 		return nil, fmt.Errorf("snapshot user: %w", err)
  	}
- 	h.markMissionsCleared(user, questId, outcome.clearedMissionIds, nowMillis)
- 	raritySet, rankSet := parseAutoSaleRules(user.AutoSaleSettings)
--	outcome.DropRewards = h.grantDropRewards(user, outcome.DropRewards, raritySet, rankSet, nowMillis)
- 	if deck, ok := battleDeck(user, questId); ok {
--		h.grantQuestBonusDrops(user, h.QuestById[questId], deck, 1, nowMillis)
-+		outcome.DropRewards = h.addQuestBonusDrops(outcome.DropRewards, user, h.QuestById[questId], deck, nowMillis)
- 	}
-+	outcome.DropRewards = h.grantDropRewards(user, outcome.DropRewards, raritySet, rankSet, nowMillis)
- 	for _, reward := range outcome.ReplayFlowFirstClearRewards {
- 		h.applyRewardPossession(user, reward.PossessionType, reward.PossessionId, reward.Count, nowMillis)
- 	}
-@@ -419,9 +419,13 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, questChap
- 	user.ConsumableItems[skipTicketId] -= modSkipTickets(skipCount)
  
- 	raritySet, rankSet := parseAutoSaleRules(user.AutoSaleSettings)
-+	deck, hasDeck := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: deckNumber}]
- 	var allDrops []RewardGrant
- 	for range skipCount {
- 		drops := h.computeDropRewards(user, questDef, target, nowMillis)
-+		if hasDeck {
-+			drops = h.addQuestBonusDrops(drops, user, questDef, deck, nowMillis)
-+		}
- 		drops = h.grantDropRewards(user, drops, raritySet, rankSet, nowMillis)
- 		allDrops = append(allDrops, drops...)
- 
-@@ -430,9 +434,6 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, questChap
- 		}
- 		h.applyExpRewards(user, questId, deckNumber, nowMillis) // the skip's deck, as its bonus drops (Lunar Tear 957739f)
- 	}
--	if deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: deckNumber}]; ok {
--		h.grantQuestBonusDrops(user, questDef, deck, skipCount, nowMillis)
--	}
- 
- 	questState := user.Quests[questId]
- 	questState.ClearCount += skipCount
-diff --git a/server/internal/questflow/rewards.go b/server/internal/questflow/rewards.go
---- a/server/internal/questflow/rewards.go
-+++ b/server/internal/questflow/rewards.go
-@@ -155,8 +155,11 @@ func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef master
- 	if h.Campaigns != nil {
- 		dropRate = h.Campaigns.QuestDropRate(target, h.campaignFilter(user, nowMillis))
- 	}
--	pickups := h.pickupDrops(questDef, target, dropRate)                        // Bunker: an earlier run's own (bunker_event_runs.go)
--	boost := h.dropBoostFor(user, target, nowMillis)                            // Bunker: drop rate bonuses (bunker_drop_boost.go)
-+	pickups := h.pickupDrops(questDef, target, dropRate) // Bunker: an earlier run's own (bunker_event_runs.go)
-+	var boost dropBoost
-+	if ownedItemsBoostDrops(target) { // not Subjugation's: its items raise the daily reward (bunker_daily_reward.go)
-+		boost = h.dropBoostFor(user, target, nowMillis) // Bunker: drop rate bonuses (bunker_drop_boost.go)
-+	}
- 	drops = append(drops, rollRareDrops(pickups, target, boost, randInt64n)...) // Bunker: shown but rare (bunker_rare_drops.go)
- 	drops = append(drops, slabDrops(target, dropRate.Apply, randInt64n)...)
- 	chapterMemoirs := chapterMemoirDrops(questDef.QuestId, dropRate.Apply)
-@@ -165,7 +168,10 @@ func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef master
- 	unlisted := partsIds(chapterMemoirs, listed)
- 	drops = append(boostCounts(drops, boost, randInt64n), listed...)
- 	drops = h.appendBonusDrops(user, drops, target, nowMillis)
--	drops = modScaleDrops(spendableMedals(h.applyImportantItemDropCounts(user, drops, target, nowMillis, randInt64n)), target)
-+	if ownedItemsBoostDrops(target) {
-+		drops = h.applyImportantItemDropCounts(user, drops, target, nowMillis, randInt64n)
-+	}
-+	drops = modScaleDrops(spendableMedals(drops), target)
- 	return h.rollPartsDrops(questDef, target, drops, unlisted) // memoir pieces and ranks (bunker_parts_drops.go)
- }
- 
-diff --git a/server/internal/service/quest_bighunt.go b/server/internal/service/quest_bighunt.go
---- a/server/internal/service/quest_bighunt.go
-+++ b/server/internal/service/quest_bighunt.go
-@@ -189,11 +189,14 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
- 		if finishPaysDailyReward(attemptsBefore, req.IsRetired, isDryRun) {
- 			rewardGroupId := catalog.ResolveActiveScoreRewardGroupId(bossQuest.BigHuntScoreRewardGroupScheduleId, nowMillis)
- 			for _, item := range catalog.TierRewards(rewardGroupId, userScore) {
--				engine.Granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
-+				// Daily Reward+ scales the daily reward (Lunar Tear 7198d11).
-+				possessionType := model.PossessionType(item.PossessionType)
-+				count := engine.ScaleBigHuntReward(user, possessionType, item.PossessionId, item.Count, nowMillis)
-+				engine.Granter.GrantFull(user, possessionType, item.PossessionId, count, nowMillis)
- 				scoreRewards = append(scoreRewards, &pb.BigHuntReward{
- 					PossessionType: item.PossessionType,
- 					PossessionId:   item.PossessionId,
--					Count:          item.Count,
-+					Count:          count,
- 				})
- 			}
- 		}
-@@ -335,11 +338,13 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
- 		items := catalog.TierRewards(rewardGroupId, maxScore)
- 		for n := int32(0); n < req.SkipCount; n++ {
- 			for _, item := range items {
--				granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
-+				possessionType := model.PossessionType(item.PossessionType)
-+				count := cat.QuestHandler.ScaleBigHuntReward(user, possessionType, item.PossessionId, item.Count, nowMillis)
-+				granter.GrantFull(user, possessionType, item.PossessionId, count, nowMillis)
- 				scoreRewards = append(scoreRewards, &pb.BigHuntReward{
- 					PossessionType: item.PossessionType,
- 					PossessionId:   item.PossessionId,
--					Count:          item.Count,
-+					Count:          count,
- 				})
- 			}
- 		}
-diff --git a/server/internal/service/quest_main.go b/server/internal/service/quest_main.go
---- a/server/internal/service/quest_main.go
-+++ b/server/internal/service/quest_main.go
-@@ -10,9 +10,9 @@ import (
- 	"lunar-tear/server/internal/gametime"
- 	"lunar-tear/server/internal/missions"
- 	"lunar-tear/server/internal/model"
-+	"lunar-tear/server/internal/mods"
- 	"lunar-tear/server/internal/questflow"
- 	"lunar-tear/server/internal/runtime"
--	"lunar-tear/server/internal/mods"
- 	"lunar-tear/server/internal/store"
- 	"lunar-tear/server/internal/userdata"
- 
-@@ -315,16 +315,20 @@ func (s *QuestServiceServer) SetRoute(ctx context.Context, req *pb.SetRouteReque
- }
- 
- func (s *QuestServiceServer) SetQuestSceneChoice(ctx context.Context, req *pb.SetQuestSceneChoiceRequest) (*pb.SetQuestSceneChoiceResponse, error) {
--	log.Printf("[QuestService] SetQuestSceneChoice: questSceneId=%d choiceNumber=%d",
--		req.QuestSceneId, req.ChoiceNumber)
-+	log.Printf("[QuestService] SetQuestSceneChoice: questSceneId=%d choiceNumber=%d questFlowType=%d",
-+		req.QuestSceneId, req.ChoiceNumber, req.QuestFlowType)
- 	userId := CurrentUserId(ctx, s.users, s.sessions)
-+	known := false
- 	if _, err := s.users.UpdateUser(userId, func(user *store.UserState) {
--		if !recordSceneChoice(user, req.QuestSceneId, req.QuestFlowType, req.ChoiceNumber, gametime.NowMillis()) {
--			log.Printf("[QuestService] SetQuestSceneChoice: scene %d has no choice %d", req.QuestSceneId, req.ChoiceNumber)
--		}
-+		known = recordSceneChoice(user, req.QuestSceneId, req.QuestFlowType, req.ChoiceNumber, gametime.NowMillis())
- 	}); err != nil {
- 		return nil, err
- 	}
-+	if !known {
-+		// An unknown choice is refused as Lunar Tear e8552be refuses it.
-+		log.Printf("[QuestService] SetQuestSceneChoice: scene %d flow %d has no choice %d", req.QuestSceneId, req.QuestFlowType, req.ChoiceNumber)
-+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
-+	}
- 	return &pb.SetQuestSceneChoiceResponse{}, nil
- }
- 
+-	defaults := userdata.FullClientTableMap(user)
+-	result := userdata.SelectTables(defaults, req.TableName)
++	// Project exactly the tables asked for. Selecting from FullClientTableMap
++	// sent "[]" for any table missing from that hand-kept list (Bunker's
++	// IUserLimitedOpen and campaign tables among them).
++	mods.ExternalStory(user.UserId, user.RegisterDatetime, 0, 0)
++	result := userdata.ProjectTables(user, req.TableName)
+ 	return &pb.UserDataGetResponse{
+ 		UserDataJson: result,
+ 	}, nil

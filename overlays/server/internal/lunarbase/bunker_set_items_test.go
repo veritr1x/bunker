@@ -48,7 +48,7 @@ func TestSetPossessionBatch(t *testing.T) {
 		{`{"action":"set_possession_batch",` + base + `,"grants":[{"possession_type":1,"possession_id":43,"count":1}]}`, "unsupported stackable item type"},
 		{`{"action":"set_possession_batch",` + base + `,"grants":[{"possession_type":11,"possession_id":0,"count":2000000000},{"possession_type":12,"possession_id":0,"count":2000000000}]}`, "the game's inventory limit"},
 	} {
-		ok, msg := arenaReply(t, tc.raw)
+		ok, msg := actionReply(t, tc.raw)
 		if ok || msg == "" || !strings.Contains(msg, tc.want) {
 			t.Fatalf("%s: ok %v error %q, want %q", tc.raw, ok, msg, tc.want)
 		}

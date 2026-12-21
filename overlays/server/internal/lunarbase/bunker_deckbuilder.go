@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	pb "lunar-tear/server/gen/proto"
 	"os"
 	"path/filepath"
 	"time"
@@ -19,7 +20,6 @@ import (
 	"lunar-tear/server/internal/database"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/pvp"
-	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/store/sqlite"
 	"lunar-tear/server/migrations"
@@ -36,36 +36,90 @@ func takeReadData() any {
 }
 
 // runArenaMatching: "arena_matching" answers with the player's current
-// matching list (pvp.Opponent), reading the save only.
+// matching list (upstream's pvp_matchings), reading the save only: each
+// opponent's id, name, points, and costumes and main weapons left to right.
 func runArenaMatching(req *request) (int, error) {
-	// While the game's server runs (in this process), use its catalog: loading
-	// the master data again would swap the tables under it.
-	c := pvp.Current()
-	if c == nil {
-		if req.MasterDataPath == "" {
-			return 0, errors.New("master_data_path required for arena_matching")
-		}
-		h, err := runtime.NewHolder(req.MasterDataPath)
-		if err != nil {
-			return 0, err
-		}
-		c = pvp.CatalogFor(h.Get())
+	cats, err := arenaCatalogs(req, "arena_matching")
+	if err != nil {
+		return 0, err
 	}
 	db, st, err := openDB(req.DBPath)
 	if err != nil {
 		return 0, err
 	}
 	defer db.Close()
-	u, err := st.LoadUser(req.UserID)
+	slots, err := st.PvpMatching(req.UserID)
 	if err != nil {
 		return 0, err
 	}
-	ops := c.Opponents(&u, giftNow())
-	if ops == nil {
-		ops = []pvp.Opponent{}
+	oc := pvp.OpponentCatalogs{
+		Opponent: cats.PvpOpponent, Costume: cats.Costume, CostumeBonus: cats.CostumeBonus,
+		CharacterBoard: cats.CharacterBoard, Weapon: cats.Weapon, Parts: cats.Parts,
+		Companion: cats.Companion, DeckPower: cats.DeckPower,
+	}
+	ops := []arenaOpponent{}
+	for _, slot := range slots {
+		var op arenaOpponent
+		var deck []*pb.PvpDeckCharacter
+		switch {
+		case slot.BotId != 0:
+			bot, ok, err := st.PvpBot(slot.BotId)
+			if err != nil || !ok {
+				continue
+			}
+			encoded, _, err := st.PvpBotDeck(slot.BotId)
+			if err != nil {
+				return 0, err
+			}
+			if deck, err = pvp.DecodeDeck(encoded); err != nil {
+				return 0, err
+			}
+			op = arenaOpponent{PlayerId: bot.BotId, Name: bot.Name, Point: bot.PvpPoint}
+			if place, ok, _ := st.PvpBotPosition(slot.BotId); ok && pvp.StoryOn() {
+				if name, story := pvp.StoryName(place); story {
+					op.Name = name
+					deck, _ = pvp.StoryDeck(place, deck, oc)
+				}
+			}
+		case slot.OpponentUserId != 0:
+			u, err := st.LoadUser(slot.OpponentUserId)
+			if err != nil {
+				continue
+			}
+			key, ok := pvp.DefenseDeck(u)
+			if !ok {
+				continue
+			}
+			deck = pvp.OpponentDeck(u, key, oc)
+			op = arenaOpponent{PlayerId: u.PlayerId, Name: u.Profile.Name}
+			if season, ok := pvp.SeasonAt(cats.Pvp.Seasons, giftNow()); ok {
+				if entry, found, err := st.PvpEntry(season.PvpSeasonId, u.UserId); err == nil && found {
+					op.Point = entry.PvpPoint
+				}
+			}
+		default:
+			continue
+		}
+		for i, c := range deck {
+			if i >= 3 {
+				break
+			}
+			op.Costumes[i] = c.GetCostume().GetCostumeId()
+			op.Weapons[i] = c.GetMainWeapon().GetWeaponId()
+		}
+		ops = append(ops, op)
 	}
 	readData = ops
 	return len(ops), nil
+}
+
+// arenaOpponent is one opponent of arena_matching's answer.
+type arenaOpponent struct {
+	PlayerId int64    `json:"id"`
+	Name     string   `json:"name"`
+	Point    int32    `json:"points"`
+	Costumes [3]int32 `json:"costumes"` // left, middle, right
+	Weapons  [3]int32 `json:"weapons"`
 }
 
 // NewStage creates an empty save at path holding only player 1, replacing

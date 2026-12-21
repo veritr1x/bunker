@@ -152,5 +152,5 @@ func resetRotatingProgress(u *store.UserState) {
 	u.BigHuntWeeklyMaxScores = map[store.BigHuntWeeklyScoreKey]store.BigHuntWeeklyMaxScore{}
 	u.BigHuntWeeklyStatuses = map[int64]store.BigHuntWeeklyStatus{}
 	u.DokanConfirmed = map[int32]bool{}
-	u.Ext.DailyGroupReward = store.DailyGroupRewardState{}
+	u.DailyGroupReward = store.DailyGroupRewardState{}
 }

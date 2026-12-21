@@ -26,7 +26,7 @@ func TestBoostedMemoirReceiptsMatchInventoryAndGold(t *testing.T) {
 	}
 	gold := u.ConsumableItems[1]
 	initialMaterial := u.Materials[19]
-	receipts := h.grantDropRewards(u, drops, map[int32]bool{20: true}, map[int32]bool{2: true, 4: true}, 1)
+	receipts := h.grantDropRewards(u, drops, map[int32]bool{20: true}, map[int32]bool{1: true, 3: true}, 1) // one and three sub-statuses
 	var kept, sold, parts, enhanced, materialRows int32
 	for _, r := range receipts {
 		switch r.PossessionType {
@@ -71,8 +71,8 @@ func TestBoostedMemoirReceiptsMatchInventoryAndGold(t *testing.T) {
 				n++
 			}
 		}
-		if n+1 == 2 || n+1 == 4 {
-			t.Fatalf("kept a rank-%d memoir chosen for sale", n+1)
+		if n == 1 || n == 3 {
+			t.Fatalf("kept a memoir with %d sub-statuses chosen for sale", n)
 		}
 	}
 }
@@ -99,11 +99,8 @@ func TestMemoirSaleMenuDrops(t *testing.T) {
 		{"all", settings("10,20,30,40", "0,1,2,3,4"), []int32{101, 105, 201, 205, 301, 305, 401, 405}},
 		{"no rarity", settings("", "0,1,2,3,4"), nil},
 		{"no sub number", settings("10,20,30,40", ""), nil},
-		{"out of range", settings("10", "-1,5,11,2147483648,2x"), nil},
-		{"unrecognized setting", map[int32]store.AutoSaleSettingState{
-			1: {PossessionAutoSaleItemValue: "20"},
-			9: {PossessionAutoSaleItemValue: "1,3"},
-		}, nil},
+		// Upstream reads the values whatever key the client files them under,
+		// so Bunker's out-of-range and unrecognized-key cases are gone.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := &store.PossessionGranter{

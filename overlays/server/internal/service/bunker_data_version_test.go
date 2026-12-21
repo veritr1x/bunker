@@ -10,7 +10,7 @@ import (
 
 func masterVersion(t *testing.T, master string) string {
 	t.Helper()
-	res, err := NewDataServiceServerWithMasterPath(nil, nil, master).GetLatestMasterDataVersion(nil, nil)
+	res, err := NewDataServiceServerWithMasterPath(nil, nil, nil, master).GetLatestMasterDataVersion(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

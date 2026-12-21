@@ -64,6 +64,19 @@ func storyRun(t *testing.T, raw string) (int, map[string]any) {
 	return reply.Applied, reply.Data
 }
 
+// actionReply runs an action that may be refused and returns its ok flag and error.
+func actionReply(t *testing.T, raw string) (bool, string) {
+	t.Helper()
+	var reply struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(Execute([]byte(raw))), &reply); err != nil {
+		t.Fatal(err)
+	}
+	return reply.OK, reply.Error
+}
+
 func TestStoryShim(t *testing.T) {
 	for env, master := range storyMasters(t) {
 		t.Run(env, func(t *testing.T) {

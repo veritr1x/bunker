@@ -1,58 +1,8 @@
-diff --git a/server/cmd/lunar-tear/grpc.go b/server/cmd/lunar-tear/grpc.go
-index 2d51b0a..a9a432e 100644
---- a/server/cmd/lunar-tear/grpc.go
-+++ b/server/cmd/lunar-tear/grpc.go
-@@ -110,6 +110,7 @@ func registerServices(
- 	pb.RegisterPortalCageServiceServer(srv, service.NewPortalCageServiceServer(userStore, userStore))
- 	pb.RegisterCharacterViewerServiceServer(srv, service.NewCharacterViewerServiceServer(userStore, userStore, holder))
- 	pb.RegisterMissionServiceServer(srv, service.NewMissionServiceServer(userStore, userStore))
-+	pb.RegisterPvpServiceServer(srv, service.NewPvpServiceServer(userStore, userStore, holder))
- 	pb.RegisterShopServiceServer(srv, service.NewShopServiceServer(userStore, userStore, holder))
- 	pb.RegisterCostumeServiceServer(srv, service.NewCostumeServiceServer(userStore, userStore, holder))
- 	pb.RegisterMovieServiceServer(srv, service.NewMovieServiceServer(userStore, userStore))
-diff --git a/server/internal/service/reward.go b/server/internal/service/reward.go
-index 890cfc3..fda7b26 100644
---- a/server/internal/service/reward.go
-+++ b/server/internal/service/reward.go
-@@ -139,10 +139,3 @@ func (s *RewardServiceServer) ReceiveBigHuntReward(ctx context.Context, _ *empty
- 		LastWeekWeeklyScoreReward:   []*pb.BigHuntReward{},
- 	}, nil
- }
--
--func (s *RewardServiceServer) ReceivePvpReward(ctx context.Context, _ *emptypb.Empty) (*pb.ReceivePvpRewardResponse, error) {
--	log.Printf("[RewardService] ReceivePvpReward (stub)")
--	return &pb.ReceivePvpRewardResponse{
--		DiffUserData: map[string]*pb.DiffData{},
--	}, nil
--}
-diff --git a/server/internal/service/user.go b/server/internal/service/user.go
-index 7b4bdbc..b369760 100644
---- a/server/internal/service/user.go
-+++ b/server/internal/service/user.go
-@@ -167,6 +167,9 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
- 	if userId == 0 {
- 		userId = CurrentUserId(ctx, s.users, s.sessions)
- 	}
-+	if profile := s.cpuProfile(ctx, userId); profile != nil {
-+		return profile, nil
-+	}
- 	user, err := s.users.LoadUser(userId)
- 	if err != nil {
- 		return &pb.GetUserProfileResponse{}, nil
-@@ -203,7 +206,7 @@ func (s *UserServiceServer) GetUserProfile(ctx context.Context, req *pb.GetUserP
- 			Power:         100,
- 			DeckCharacter: deckCharacters,
- 		},
--		PvpInfo: &pb.ProfilePvpInfo{},
-+		PvpInfo: pvpProfileInfo(user),
- 		GamePlayHistory: &pb.GamePlayHistory{
- 			HistoryItem:              []*pb.PlayHistoryItem{},
- 			HistoryCategoryGraphItem: []*pb.PlayHistoryCategoryGraphItem{},
 diff --git a/server/internal/userdata/state_projection.go b/server/internal/userdata/state_projection.go
-index 2bb15e8..dccd838 100644
+index 985b1183f4a1cd89cc7b2256fc97155273f8f40a..4a66d83c9cf617bf96097f50a2ae55394db6745c 100644
 --- a/server/internal/userdata/state_projection.go
 +++ b/server/internal/userdata/state_projection.go
-@@ -13,6 +13,9 @@ func FullClientTableMap(user store.UserState) map[string]string {
+@@ -13,7 +13,11 @@ func FullClientTableMap(user store.UserState) map[string]string {
  		"IUserStatus":                             projectTable("IUserStatus", user),
  		"IUserGem":                                projectTable("IUserGem", user),
  		"IUserProfile":                            projectTable("IUserProfile", user),
@@ -60,5 +10,29 @@ index 2bb15e8..dccd838 100644
 +		"IUserPvpStatus":                          projectTable("IUserPvpStatus", user),
 +		"IUserPvpWeeklyResult":                    projectTable("IUserPvpWeeklyResult", user),
  		"IUserCharacter":                          projectTable("IUserCharacter", user),
++		"IUserCharacterCostumeLevelBonus":         projectTable("IUserCharacterCostumeLevelBonus", user),
  		"IUserCostume":                            projectTable("IUserCostume", user),
  		"IUserWeapon":                             projectTable("IUserWeapon", user),
+ 		"IUserWeaponStory":                        projectTable("IUserWeaponStory", user),
+@@ -49,7 +53,6 @@ func FullClientTableMap(user store.UserState) map[string]string {
+ 		"IUserDeckLimitContentRestricted":         projectTable("IUserDeckLimitContentRestricted", user),
+ 		"IUserCostumeActiveSkill":                 projectTable("IUserCostumeActiveSkill", user),
+ 		"IUserCostumeAwakenStatusUp":              projectTable("IUserCostumeAwakenStatusUp", user),
+-		"IUserCharacterCostumeLevelBonus":         projectTable("IUserCharacterCostumeLevelBonus", user),
+ 		"IUserCostumeLevelBonusReleaseStatus":     projectTable("IUserCostumeLevelBonusReleaseStatus", user),
+ 		"IUserCostumeLotteryEffect":               projectTable("IUserCostumeLotteryEffect", user),
+ 		"IUserCostumeLotteryEffectAbility":        projectTable("IUserCostumeLotteryEffectAbility", user),
+@@ -104,12 +107,10 @@ func FullClientTableMap(user store.UserState) map[string]string {
+ 		"IUserBigHuntWeeklyStatus":                projectTable("IUserBigHuntWeeklyStatus", user),
+ 		"IUserBeginnerCampaign":                   projectTable("IUserBeginnerCampaign", user),
+ 		"IUserComebackCampaign":                   projectTable("IUserComebackCampaign", user),
+-		"IUserPvpStatus":                          projectTable("IUserPvpStatus", user),
+-		"IUserPvpDefenseDeck":                     projectTable("IUserPvpDefenseDeck", user),
+-		"IUserPvpWeeklyResult":                    projectTable("IUserPvpWeeklyResult", user),
+ 		"IUserFacebook":                           projectTable("IUserFacebook", user),
+ 		"IUserApple":                              projectTable("IUserApple", user),
+ 		"IUserWebviewPanelMission":                projectTable("IUserWebviewPanelMission", user),
++		"IUserCharacterViewerField":               projectTable("IUserCharacterViewerField", user),
+ 	}
+ }
+ 

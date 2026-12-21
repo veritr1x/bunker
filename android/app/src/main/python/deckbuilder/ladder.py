@@ -99,7 +99,11 @@ def needs_export(path: Path, master_sha: str) -> bool:
 
 
 def _defense_number(base) -> int:
-    if base.has("user_bunker_ext"):
+    if base.has("user_pvp_defense_deck"):  # upstream's Arena tables (Bunker 2.8.0 on)
+        r = base.one("select user_deck_number from user_pvp_defense_deck where user_id=?")
+        if r and r["user_deck_number"]:
+            return int(r["user_deck_number"])
+    if base.has("user_bunker_ext"):  # a save from Bunker 2.7.0 or earlier
         r = base.one("select data from user_bunker_ext where user_id=?")
         try:
             n = (json.loads(r["data"]).get("pvp") or {}).get("defenseDeckNumber") if r and r["data"] else None

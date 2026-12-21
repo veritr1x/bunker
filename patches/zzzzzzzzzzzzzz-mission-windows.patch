@@ -1,0 +1,73 @@
+diff --git a/android/app/src/main/python/patcher/patch_masterdata.py b/android/app/src/main/python/patcher/patch_masterdata.py
+index 07cdb66..ff101b2 100644
+--- a/android/app/src/main/python/patcher/patch_masterdata.py
++++ b/android/app/src/main/python/patcher/patch_masterdata.py
+@@ -1214,6 +1214,18 @@ def main():
+         more = f" (+{len(term_ref_resolved) - 12} more)" if len(term_ref_resolved) > 12 else ""
+         print(f"    term-ref redirects (item->term): {preview}{more}")
+ 
++    # Bunker: daily mission sets and mission passes replaced one another, so
++    # only the newest of each stays open past its own dates; the ones it
++    # replaced keep their ends (else every generation of daily missions, and
++    # every monthly pass, would show at once).
++    superseded_terms, superseded_passes = superseded_mission_windows(toc, data_blob)
++    if superseded_terms:
++        table_exclude_ids['m_mission_term'] = (0, frozenset(superseded_terms))
++    if superseded_passes:
++        table_exclude_ids['m_mission_pass'] = (0, frozenset(superseded_passes))
++    print(f"  Replaced mission windows left on their own dates: {len(superseded_terms)} term(s), "
++          f"{len(superseded_passes)} pass(es)")
++
+     # Tables routed to patch_managed_table() instead of the blanket bump.
+     # m_mom_banner is always managed: non-gacha ad banners are force-expired
+     # even when no banner selection is configured.
+@@ -1604,6 +1616,49 @@ def main():
+     print(f"  Done! Patched binary written to {output_path}")
+ 
+ 
++def superseded_mission_windows(toc, data_blob):
++    """The mission terms and passes a newer daily set or pass replaced.
++
++    Daily missions (category 1) of one mission group came in successive
++    terms, a newer term replacing the older ones; mission passes ran one a
++    month. Returns (term ids, pass ids) whose ends are left as they were: a
++    term only when no mission outside the replaced ones uses it. Placeholder
++    windows dated 2099 or later are never the newest."""
++    missions = _load_decoded_table(toc, data_blob, 'm_mission') or []
++    groups = _load_decoded_table(toc, data_blob, 'm_mission_group') or []
++    terms = _load_decoded_table(toc, data_blob, 'm_mission_term') or []
++    passes = _load_decoded_table(toc, data_blob, 'm_mission_pass') or []
++    pass_groups = _load_decoded_table(toc, data_blob, 'm_mission_pass_mission_group') or []
++    return superseded_windows(missions, groups, terms, passes, pass_groups)
++
++
++def superseded_windows(missions, groups, terms, passes, pass_groups):
++    """superseded_mission_windows on decoded rows (columns as the tables
++    have them: m_mission term id at 12, m_mission_group category at 1,
++    starts at 1)."""
++    category = {g[0]: g[1] for g in groups}
++    start = {t[0]: t[1] for t in terms}
++    real = lambda term: start.get(term, MAX_PATCH_MS) < MAX_PATCH_MS
++    replaced = set()  # mission ids whose window was replaced
++    by_group = {}
++    for m in missions:
++        if category.get(m[1]) == 1 and real(m[12]):
++            by_group.setdefault(m[1], []).append(m)
++    for rows in by_group.values():
++        newest = max(start[m[12]] for m in rows)
++        replaced.update(m[0] for m in rows if start[m[12]] < newest)
++    old_passes = set()
++    real_passes = [p for p in passes if p[1] < MAX_PATCH_MS]
++    if real_passes:
++        newest = max(p[1] for p in real_passes)
++        old_passes = {p[0] for p in real_passes if p[1] < newest}
++        old_groups = {g[1] for g in pass_groups if g[0] in old_passes}
++        replaced.update(m[0] for m in missions if m[1] in old_groups)
++    candidates = {m[12] for m in missions if m[0] in replaced}
++    shared = {m[12] for m in missions if m[0] not in replaced}
++    return candidates - shared, old_passes
++
++
+ def _load_decoded_table(toc, data_blob, name):
+     """Decompress + msgpack-decode a table; returns the list of rows (each a list of column values)."""
+     if name not in toc:

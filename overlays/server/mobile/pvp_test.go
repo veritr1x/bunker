@@ -13,6 +13,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -50,6 +51,7 @@ func TestArenaEndToEnd(t *testing.T) {
 	if _, err := pb.NewUserServiceClient(conn).RegisterUser(ctx, &pb.RegisterUserRequest{Uuid: "arena-test"}); err != nil {
 		t.Fatal(err)
 	}
+	ctx = signedIn(t, ctx, conn, "arena-test")
 	quest := pb.NewQuestServiceClient(conn)
 	if _, err := quest.StartMainQuest(ctx, &pb.StartMainQuestRequest{QuestId: 2, IsMainFlow: true, UserDeckNumber: 1}); err != nil {
 		t.Fatal(err)
@@ -73,9 +75,6 @@ func TestArenaEndToEnd(t *testing.T) {
 	}
 	if top.DiffUserData["IUserDeck"] == nil || top.DiffUserData["IUserPvpDefenseDeck"] == nil {
 		t.Fatalf("first visit makes no Arena deck: %v", keys(top.DiffUserData))
-	}
-	if top.DiffUserData["IUserPvpStatus"] == nil {
-		t.Fatalf("first visit sends no IUserPvpStatus: %v", keys(top.DiffUserData))
 	}
 	if _, err := pb.NewDeckServiceClient(conn).SetPvpDefenseDeck(ctx, &pb.SetPvpDefenseDeckRequest{UserDeckNumber: 1, DeckPower: &pb.DeckPower{Power: 1234}}); err != nil {
 		t.Fatal(err)
@@ -127,7 +126,7 @@ func TestArenaEndToEnd(t *testing.T) {
 		t.Fatalf("player not in the ranking around rank %d: %+v", ranking.RankingPosition, around.RankingUser[:3])
 	}
 	result, err := arena.GetSeasonResult(ctx, &emptypb.Empty{})
-	if err != nil || result.AttackWinCount != 1 || result.AttackPvpPoint != finish.AfterPvpPoint-finish.BeforePvpPoint {
+	if err != nil || result.AttackWinCount != 1 || result.AttackPvpPoint != finish.AfterPvpPoint /* upstream: total less defence gains */ {
 		t.Fatalf("season result: %v %+v", err, result)
 	}
 	attacks, err := arena.GetAttackLogList(ctx, &emptypb.Empty{})
@@ -176,4 +175,15 @@ func TestArenaEndToEnd(t *testing.T) {
 	if !strings.Contains(tables.UserDataJson["IUserPvpStatus"], `"winStreakCount":1`) || !strings.Contains(tables.UserDataJson["IUserPvpDefenseDeck"], `"userDeckNumber":1`) {
 		t.Fatal("Arena tables do not show the battle or the defense deck")
 	}
+}
+
+// signedIn signs uuid in and returns ctx carrying its session key, as the
+// game sends it: the server refuses game calls without one.
+func signedIn(t *testing.T, ctx context.Context, conn *grpc.ClientConn, uuid string) context.Context {
+	t.Helper()
+	r, err := pb.NewUserServiceClient(conn).Auth(ctx, &pb.AuthUserRequest{Uuid: uuid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return metadata.NewOutgoingContext(ctx, metadata.Pairs("x-apb-session-key", r.SessionKey))
 }

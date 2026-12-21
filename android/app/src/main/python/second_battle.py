@@ -119,6 +119,12 @@ def current(save, user_id) -> dict | None:
             hunt = _one(db, "select current_big_hunt_quest_id, deck_type, deck_number, latest_version from user_big_hunt_state where user_id = ?",
                         user_id, None)
             ext = _ext(db, user_id)
+            # An Arena battle started and not finished (upstream's pvp_battles, Bunker 2.8.0 on).
+            try:
+                arena = db.execute("select defender_costume_ids from pvp_battles where attacker_user_id = ? and state = 0"
+                                   " order by battle_id desc limit 1", (user_id,)).fetchone()
+            except sqlite3.Error:
+                arena = None
     except sqlite3.Error:
         return None
     # The deck the server noted at the start of the wave being fought says what kind of fight it is: an opponent
@@ -126,7 +132,14 @@ def current(save, user_id) -> dict | None:
     note = _part(ext, "quest", "battle")
     noted = (_int(note.get("deckType")), _int(note.get("deckNumber"))) if fighting else (0, 0)
     pvp = _part(ext, "pvp")
-    if fighting and _int(pvp.get("opponent")) and noted[0] == ARENA_DECK:
+    if fighting and arena and noted[0] == ARENA_DECK:
+        try:
+            costumes = json.loads(arena[0])
+        except (ValueError, TypeError):
+            costumes = []
+        return {"kind": "arena", "quest_id": None, "deck_type": ARENA_DECK, "deck_number": noted[1], "fighting": True,
+                "opponent": [c for c in costumes if _int(c)] if isinstance(costumes, list) else []}
+    if fighting and _int(pvp.get("opponent")) and noted[0] == ARENA_DECK:  # a save from Bunker 2.7.0 or earlier
         costumes = _part(pvp, "battleDeck").get("costumes")
         return {"kind": "arena", "quest_id": None, "deck_type": ARENA_DECK, "deck_number": noted[1], "fighting": True,
                 "opponent": [c for c in costumes if _int(c)] if isinstance(costumes, list) else []}

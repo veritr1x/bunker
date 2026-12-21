@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
 
@@ -82,4 +83,31 @@ func TestUpdateSequenceWritesOneRow(t *testing.T) {
 	check("plain store", resp, true)
 	resp, _ = NewGimmickServiceServer(plain, plain, nil).UpdateSequence(ctx, req)
 	check("plain store again", resp, false)
+}
+
+// A schedule keeps the step the player reached: an imported Hidden Story at
+// its last, cleared step gets no uncleared first step beside it (which
+// reopened it on cleared maps), and a stray one from before is dropped.
+func TestSequenceSchedulesKeepTheStepReached(t *testing.T) {
+	k := func(sched, seq int32) store.GimmickSequenceKey {
+		return store.GimmickSequenceKey{GimmickSequenceScheduleId: sched, GimmickSequenceId: seq}
+	}
+	u := store.SeedUserState(1, "map", 0, model.DefaultPlatform)
+	u.Gimmick.Sequences = map[store.GimmickSequenceKey]store.GimmickSequenceState{
+		k(1, 13): {Key: k(1, 13), IsGimmickSequenceCleared: true}, // imported: last step, cleared
+		k(2, 23): {Key: k(2, 23), IsGimmickSequenceCleared: true}, // cleared, with a stray first step
+		k(2, 21): {Key: k(2, 21)},
+		k(3, 32): {Key: k(3, 32)}, // part way along
+		k(4, 41): {Key: k(4, 41)}, // no longer eligible
+	}
+	pruned, added := syncSequenceSchedules(u, []store.GimmickSequenceKey{k(1, 11), k(2, 21), k(3, 31), k(5, 51)})
+	want := []store.GimmickSequenceKey{k(1, 13), k(2, 23), k(3, 32), k(5, 51)}
+	if pruned != 2 || added != 1 || len(u.Gimmick.Sequences) != len(want) {
+		t.Fatalf("pruned %d added %d: %v", pruned, added, u.Gimmick.Sequences)
+	}
+	for _, key := range want {
+		if _, ok := u.Gimmick.Sequences[key]; !ok {
+			t.Fatalf("missing %v: %v", key, u.Gimmick.Sequences)
+		}
+	}
 }

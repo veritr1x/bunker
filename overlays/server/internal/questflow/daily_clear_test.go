@@ -32,19 +32,20 @@ func TestDailyClearsStartOverOnGameDay(t *testing.T) {
 	}
 }
 
-func TestLevelUpRefillsStaminaOnlyBelowMax(t *testing.T) {
+func TestLevelUpAddsTheNewMaxToStamina(t *testing.T) {
 	h := testHandler()
 	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, UserExp: 100}
 	h.UserExpThresholds = []int32{0, 0, 100, 1000}
 	h.MaxStaminaByLevel = map[int32]int32{1: 50, 2: 51, 3: 52}
 
 	for _, c := range []struct{ before, want int32 }{
-		{10_000, 51_000},   // below the new max: filled to it
-		{120_000, 120_000}, // above it: kept
+		{10_000, 61_000},   // below the max: past it, as the live game did
+		{120_000, 171_000}, // above it: still added
+		{990_000, 999_000}, // up to the 999 the game holds
 	} {
 		u := testUser()
 		u.Status.Level, u.Status.Exp = 1, 0
-		u.Status.StaminaMilliValue = c.before
+		u.Status.StaminaMilliValue, u.Status.StaminaUpdateDatetime = c.before, 1000
 		h.applyExpRewards(u, testQuest, 0, 1000)
 		if u.Status.Level != 2 || u.Status.StaminaMilliValue != c.want {
 			t.Fatalf("stamina %d: level %d stamina %d, want level 2 stamina %d", c.before, u.Status.Level, u.Status.StaminaMilliValue, c.want)

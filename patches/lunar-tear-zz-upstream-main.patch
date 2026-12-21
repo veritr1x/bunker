@@ -1,0 +1,1301 @@
+diff --git a/server/cmd/lunar-tear/main.go b/server/cmd/lunar-tear/main.go
+index 96a28864995dd92753af4ece0e02f9a18de26489..c75c3c8d1d790b30d203db90cc9b330e2369a267 100644
+--- a/server/cmd/lunar-tear/main.go
++++ b/server/cmd/lunar-tear/main.go
+@@ -48,7 +48,8 @@ func main() {
+ 	log.Printf("database opened: %s", *dbPath)
+ 
+ 	userStore := sqlite.New(db, gametime.Now)
+-	userStore.SetUserUpdateHook(holder.EvaluateMissions)
++	// Bunker: its own mission engine (internal/missions) tracks missions, so
++	// upstream's missionflow hook is not set.
+ 
+ 	service.KeepArenaLadder(ctx, userStore, holder, userStore)
+ 
+diff --git a/server/internal/masterdata/quest_bonus_test.go b/server/internal/masterdata/quest_bonus_test.go
+deleted file mode 100644
+index 7a0df003cf441cec64b7952c214ac9db4d551d72..0000000000000000000000000000000000000000
+--- a/server/internal/masterdata/quest_bonus_test.go
++++ /dev/null
+@@ -1,110 +0,0 @@
+-package masterdata
+-
+-import (
+-	"reflect"
+-	"testing"
+-
+-	"lunar-tear/server/internal/model"
+-)
+-
+-func testQuestBonusCatalog() *QuestBonusCatalog {
+-	return &QuestBonusCatalog{
+-		bonusById: map[int32]EntityMQuestBonus{
+-			1: {QuestBonusId: 1, QuestBonusWeaponGroupId: 10, QuestBonusCostumeSettingGroupId: 20, QuestBonusCharacterGroupId: 30},
+-		},
+-		weaponRows: map[int32][]EntityMQuestBonusWeaponGroup{
+-			10: {
+-				{WeaponId: 100, LimitBreakCountLowerLimit: 3, QuestBonusEffectGroupId: 1},
+-				{WeaponId: 100, LimitBreakCountLowerLimit: 4, QuestBonusEffectGroupId: 2},
+-				{WeaponId: 200, LimitBreakCountLowerLimit: 4, QuestBonusEffectGroupId: 1},
+-				{WeaponId: 300, LimitBreakCountLowerLimit: 0, QuestBonusEffectGroupId: 1, QuestBonusTermGroupId: 7},
+-			},
+-		},
+-		costumeRows: map[int32][]EntityMQuestBonusCostumeSettingGroup{
+-			20: {{CostumeId: 500, LimitBreakCountLowerLimit: 2, QuestBonusEffectGroupId: 3}},
+-		},
+-		characterRows: map[int32][]EntityMQuestBonusCharacterGroup{
+-			30: {{CharacterId: 1007, QuestBonusEffectGroupId: 1}, {CharacterId: 1008, QuestBonusEffectGroupId: 4}},
+-		},
+-		effectsByGroup: map[int32][]EntityMQuestBonusEffectGroup{
+-			1: {{SortOrder: 1, QuestBonusType: int32(model.QuestBonusTypeDropReward), QuestBonusEffectId: 11}},
+-			2: {
+-				{SortOrder: 1, QuestBonusType: int32(model.QuestBonusTypeDropReward), QuestBonusEffectId: 12},
+-				{SortOrder: 2, QuestBonusType: int32(model.QuestBonusTypeDropReward), QuestBonusEffectId: 13},
+-			},
+-			3: {
+-				{SortOrder: 1, QuestBonusType: int32(model.QuestBonusTypeAbility), QuestBonusEffectId: 14},
+-				{SortOrder: 2, QuestBonusType: int32(model.QuestBonusTypeDropReward), QuestBonusEffectId: 11},
+-			},
+-			4: {{SortOrder: 1, QuestBonusType: int32(model.QuestBonusTypeExp), QuestBonusEffectId: 15}},
+-		},
+-		expPermilById: map[int32]int32{15: 500},
+-		dropRewardById: map[int32]EntityMQuestBonusDropReward{
+-			11: {QuestBonusEffectId: 11, PossessionType: int32(model.PossessionTypeConsumableItem), PossessionId: 6055, AdditionalCount: 6},
+-			12: {QuestBonusEffectId: 12, PossessionType: int32(model.PossessionTypeConsumableItem), PossessionId: 6055, AdditionalCount: 30},
+-			13: {QuestBonusEffectId: 13, PossessionType: int32(model.PossessionTypeConsumableItem), PossessionId: 6056, AdditionalCount: 30},
+-		},
+-		termsByGroupId: map[int32][]EntityMQuestBonusTermGroup{
+-			7: {{StartDatetime: 1000, EndDatetime: 2000}},
+-		},
+-	}
+-}
+-
+-func TestQuestBonusDropRewards(t *testing.T) {
+-	const (
+-		consumable = int32(model.PossessionTypeConsumableItem)
+-		now        = int64(1500)
+-	)
+-	small := EntityMQuestBonusDropReward{QuestBonusEffectId: 11, PossessionType: consumable, PossessionId: 6055, AdditionalCount: 6}
+-	big := EntityMQuestBonusDropReward{QuestBonusEffectId: 12, PossessionType: consumable, PossessionId: 6055, AdditionalCount: 30}
+-	bigSecond := EntityMQuestBonusDropReward{QuestBonusEffectId: 13, PossessionType: consumable, PossessionId: 6056, AdditionalCount: 30}
+-
+-	tests := []struct {
+-		name    string
+-		questId int32
+-		deck    []QuestBonusDeckMember
+-		now     int64
+-		want    []EntityMQuestBonusDropReward
+-	}{
+-		{"quest without bonus", 99, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 100, LimitBreakCount: 4}}}}, now, nil},
+-		{"weapon matches its exact limit break", 1, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 100, LimitBreakCount: 3}}}}, now, []EntityMQuestBonusDropReward{small}},
+-		{"weapon above every listed limit break gets nothing", 1, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 100, LimitBreakCount: 5}}}}, now, nil},
+-		{"an effect group yields every drop in sort order", 1, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 100, LimitBreakCount: 4}}}}, now, []EntityMQuestBonusDropReward{big, bigSecond}},
+-		{"several weapons add up", 1, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 100, LimitBreakCount: 3}, {WeaponId: 200, LimitBreakCount: 4}, {WeaponId: 200, LimitBreakCount: 4}}}}, now, []EntityMQuestBonusDropReward{small, small, small}},
+-		{"every member counts", 1, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 200, LimitBreakCount: 4}}}, {Weapons: []QuestBonusWeapon{{WeaponId: 200, LimitBreakCount: 4}}}}, now, []EntityMQuestBonusDropReward{small, small}},
+-		{"weapon inside its term", 1, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 300, LimitBreakCount: 0}}}}, 1000, []EntityMQuestBonusDropReward{small}},
+-		{"weapon past the end of its term", 1, []QuestBonusDeckMember{{Weapons: []QuestBonusWeapon{{WeaponId: 300, LimitBreakCount: 0}}}}, 2000, nil},
+-		{"costume skips effects that are not drops", 1, []QuestBonusDeckMember{{CostumeId: 500, CostumeLimitBreakCount: 2}}, now, []EntityMQuestBonusDropReward{small}},
+-		{"character ignores limit break", 1, []QuestBonusDeckMember{{CharacterId: 1007}}, now, []EntityMQuestBonusDropReward{small}},
+-	}
+-	for _, tt := range tests {
+-		t.Run(tt.name, func(t *testing.T) {
+-			got := testQuestBonusCatalog().DropRewards(tt.questId, tt.deck, tt.now)
+-			if !reflect.DeepEqual(got, tt.want) {
+-				t.Errorf("DropRewards = %v, want %v", got, tt.want)
+-			}
+-		})
+-	}
+-}
+-
+-func TestQuestBonusCharacterExpPermil(t *testing.T) {
+-	tests := []struct {
+-		name        string
+-		questId     int32
+-		characterId int32
+-		want        int32
+-	}{
+-		{"character with an exp bonus", 1, 1008, 500},
+-		{"character whose bonus is a drop", 1, 1007, 0},
+-		{"character outside the group", 1, 1009, 0},
+-		{"quest without bonus", 99, 1008, 0},
+-	}
+-	for _, tt := range tests {
+-		t.Run(tt.name, func(t *testing.T) {
+-			got := testQuestBonusCatalog().CharacterExpPermil(tt.questId, tt.characterId, 1500)
+-			if got != tt.want {
+-				t.Errorf("CharacterExpPermil = %d, want %d", got, tt.want)
+-			}
+-		})
+-	}
+-}
+diff --git a/server/internal/pvp/bot.go b/server/internal/pvp/bot.go
+index 71afd619a9e1680d7eb46892198fa27050759fd6..0c7f7278ac6c778fd5eafe644eaad74921ee093c 100644
+--- a/server/internal/pvp/bot.go
++++ b/server/internal/pvp/bot.go
+@@ -157,6 +157,7 @@ func GenerateLadder(cat OpponentCatalogs, pairings map[int32]int32, nameMaxLengt
+ 		seeds[i] = rng.Int63()
+ 	}
+ 	points := ladderPoints(LadderSize, rng)
++	table := currentTable() // Bunker: Deck Builder's lineups (bunker_decktable.go)
+ 
+ 	bots := make([]LadderBot, LadderSize)
+ 	indices := make(chan int)
+@@ -167,7 +168,17 @@ func GenerateLadder(cat OpponentCatalogs, pairings map[int32]int32, nameMaxLengt
+ 			defer workers.Done()
+ 			for i := range indices {
+ 				low, high := ladderForceRange(int32(i + 1))
+-				deck, card, percent := buildTargetedDeck(pool, cat, calibration, low, high, rand.New(rand.NewSource(seeds[i])))
++				botRng := rand.New(rand.NewSource(seeds[i]))
++				var deck []*pb.PvpDeckCharacter
++				var card OpponentCard
++				var percent int64
++				fromTable := false
++				if table != nil {
++					deck, card, percent, fromTable = buildTableDeck(table, i+1, pool, cat, calibration, low, high, botRng)
++				}
++				if !fromTable {
++					deck, card, percent = buildTargetedDeck(pool, cat, calibration, low, high, botRng)
++				}
+ 
+ 				bots[i] = LadderBot{
+ 					Name:     names[i],
+diff --git a/server/internal/pvp/rewards.go b/server/internal/pvp/rewards.go
+index 37ecbad003fcfb7f2a873e0d2b4719fd77db9980..468e907b8568c0a36e177119afbe7723a136fb2c 100644
+--- a/server/internal/pvp/rewards.go
++++ b/server/internal/pvp/rewards.go
+@@ -165,7 +165,5 @@ func sortedByVersion(weekly []WeeklyResult) []WeeklyResult {
+ }
+ 
+ func seasonEnded(seasons []masterdata.EntityMPvpSeason, seasonId int32, nowMillis int64) bool {
+-	season, ok := SeasonById(seasons, seasonId)
+-
+-	return ok && nowMillis > season.SeasonEndDatetime
++	return SeasonOver(seasons, seasonId, nowMillis) // Bunker: turns end too (bunker_season.go)
+ }
+diff --git a/server/internal/pvp/season.go b/server/internal/pvp/season.go
+index 3b083c1235733f0c85570365d1c893dbaf1f4427..2a50450329c514efa1471bc132e05fc555d79dd2 100644
+--- a/server/internal/pvp/season.go
++++ b/server/internal/pvp/season.go
+@@ -12,20 +12,17 @@ const (
+ )
+ 
+ func SeasonAt(seasons []masterdata.EntityMPvpSeason, atMillis int64) (masterdata.EntityMPvpSeason, bool) {
+-	var found masterdata.EntityMPvpSeason
+-	ok := false
+-
+-	for _, season := range seasons {
+-		if season.IsInvalid || atMillis < season.SeasonStartDatetime || atMillis > season.SeasonEndDatetime {
+-			continue
+-		}
+-		if !ok || season.SeasonStartDatetime > found.SeasonStartDatetime {
+-			found = season
+-			ok = true
+-		}
++	// Bunker: with every season extended, they take turns (bunker_season.go).
++	open := openSeasonsAt(seasons, atMillis)
++	switch len(open) {
++	case 0:
++		return masterdata.EntityMPvpSeason{}, false
++	case 1:
++		return open[0], true
+ 	}
++	season, _, _ := seasonTurn(open, atMillis)
+ 
+-	return found, ok
++	return season, true
+ }
+ 
+ func SeasonAtOrBefore(seasons []masterdata.EntityMPvpSeason, atMillis int64) (masterdata.EntityMPvpSeason, bool) {
+diff --git a/server/internal/questflow/missions.go b/server/internal/questflow/missions.go
+deleted file mode 100644
+index 35e68b5bbdca1ad42e5f40bfbc982bb68284293d..0000000000000000000000000000000000000000
+--- a/server/internal/questflow/missions.go
++++ /dev/null
+@@ -1,320 +0,0 @@
+-package questflow
+-
+-import (
+-	"math"
+-	"slices"
+-
+-	"lunar-tear/server/internal/masterdata"
+-	"lunar-tear/server/internal/model"
+-	"lunar-tear/server/internal/store"
+-)
+-
+-type missionDeck struct {
+-	Known                bool
+-	CharacterIds         []int32
+-	SkillfulWeaponTypes  []int32
+-	MainWeaponAttributes []model.AttributeType
+-}
+-
+-type missionInput struct {
+-	Deck   missionDeck
+-	Battle store.QuestBattleFacts
+-	Value  int32
+-	Values []int32
+-}
+-
+-type missionVerdict struct {
+-	Met      bool
+-	Progress int32
+-}
+-
+-type missionEvaluator func(in missionInput) missionVerdict
+-
+-type missionEntry struct {
+-	MissionId int32
+-	Complete  bool
+-	WasClear  bool
+-	Verdict   missionVerdict
+-}
+-
+-type missionSettlement struct {
+-	Cleared  []int32
+-	Complete []int32
+-}
+-
+-var missionEvaluators = map[model.QuestMissionConditionType]missionEvaluator{
+-	model.QuestMissionConditionTypeLessThanOrEqualXPeopleNotAlive: battleAtMost(func(f store.QuestBattleFacts) int64 { return int64(f.CharacterDeathCount) }),
+-	model.QuestMissionConditionTypeMaxDamage:                      battleAtLeast(func(f store.QuestBattleFacts) int64 { return int64(f.MaxDamage) }),
+-	model.QuestMissionConditionTypeGreaterThanOrEqualXCostumeSkillUseCount: battleAtLeast(func(f store.QuestBattleFacts) int64 {
+-		return int64(f.CostumeSkillUseCount)
+-	}),
+-	model.QuestMissionConditionTypeGreaterThanOrEqualXWeaponSkillUseCount: battleAtLeast(func(f store.QuestBattleFacts) int64 {
+-		return int64(f.WeaponSkillUseCount)
+-	}),
+-	model.QuestMissionConditionTypeGreaterThanOrEqualXCompanionSkillUseCount: battleAtLeast(func(f store.QuestBattleFacts) int64 {
+-		return int64(f.CompanionSkillUseCount)
+-	}),
+-	model.QuestMissionConditionTypeLessThanOrEqualXCostumeSkillUseCount: battleAtMost(func(f store.QuestBattleFacts) int64 {
+-		return int64(f.CostumeSkillUseCount)
+-	}),
+-	model.QuestMissionConditionTypeLessThanOrEqualXWeaponSkillUseCount: battleAtMost(func(f store.QuestBattleFacts) int64 {
+-		return int64(f.WeaponSkillUseCount)
+-	}),
+-	model.QuestMissionConditionTypeLessThanOrEqualXCompanionSkillUseCount: battleAtMost(func(f store.QuestBattleFacts) int64 {
+-		return int64(f.CompanionSkillUseCount)
+-	}),
+-	model.QuestMissionConditionTypeCriticalCountGe: battleAtLeast(func(f store.QuestBattleFacts) int64 { return int64(f.CriticalCount) }),
+-	model.QuestMissionConditionTypeComboCountGe:    battleAtLeast(func(f store.QuestBattleFacts) int64 { return int64(f.MaxComboCount) }),
+-	model.QuestMissionConditionTypeMinHpPercentageGe: battleAtLeast(func(f store.QuestBattleFacts) int64 {
+-		return int64(f.MinHpPercent)
+-	}),
+-	model.QuestMissionConditionTypeWithoutRecoverySkill: battleAtMost(func(f store.QuestBattleFacts) int64 { return f.TotalRecoverPoint }),
+-
+-	model.QuestMissionConditionTypeSpecifiedCharacterIsInDeck: deckRule(func(d missionDeck, in missionInput) bool {
+-		return slices.Contains(d.CharacterIds, in.Value)
+-	}),
+-	model.QuestMissionConditionTypeCharacterContainAll: deckRule(func(d missionDeck, in missionInput) bool {
+-		return containsAll(d.CharacterIds, in.Values)
+-	}),
+-	model.QuestMissionConditionTypeSpecifiedAttributeMainWeaponIsInDeck: deckRule(func(d missionDeck, in missionInput) bool {
+-		return slices.Contains(d.MainWeaponAttributes, model.AttributeType(in.Value))
+-	}),
+-	model.QuestMissionConditionTypeSpecifiedAttributeMainWeaponAllCharacter: deckRule(func(d missionDeck, in missionInput) bool {
+-		return len(d.MainWeaponAttributes) > 0 && !slices.ContainsFunc(d.MainWeaponAttributes, func(a model.AttributeType) bool {
+-			return a != model.AttributeType(in.Value)
+-		})
+-	}),
+-	model.QuestMissionConditionTypeCostumeSkillfulWeaponAnyCharacter: deckRule(func(d missionDeck, in missionInput) bool {
+-		return slices.Contains(d.SkillfulWeaponTypes, in.Value)
+-	}),
+-	model.QuestMissionConditionTypeCostumeSkillfulWeaponContainAll: deckRule(func(d missionDeck, in missionInput) bool {
+-		return containsAll(d.SkillfulWeaponTypes, in.Values)
+-	}),
+-	model.QuestMissionConditionTypeDeckCostumeNumLe: deckRule(func(d missionDeck, in missionInput) bool {
+-		return int32(len(d.CharacterIds)) <= in.Value
+-	}),
+-}
+-
+-func battleAtLeast(measure func(store.QuestBattleFacts) int64) missionEvaluator {
+-	return func(in missionInput) missionVerdict {
+-		if !in.Battle.HasWaves() {
+-			return missionVerdict{Met: true}
+-		}
+-
+-		value := measure(in.Battle)
+-
+-		return missionVerdict{Met: value >= int64(in.Value), Progress: clampProgress(value)}
+-	}
+-}
+-
+-func battleAtMost(measure func(store.QuestBattleFacts) int64) missionEvaluator {
+-	return func(in missionInput) missionVerdict {
+-		if !in.Battle.HasWaves() {
+-			return missionVerdict{Met: true}
+-		}
+-
+-		value := measure(in.Battle)
+-
+-		return missionVerdict{Met: value <= int64(in.Value), Progress: clampProgress(value)}
+-	}
+-}
+-
+-func deckRule(rule func(deck missionDeck, in missionInput) bool) missionEvaluator {
+-	return func(in missionInput) missionVerdict {
+-		if !in.Deck.Known {
+-			return missionVerdict{Met: true}
+-		}
+-
+-		return missionVerdict{Met: rule(in.Deck, in)}
+-	}
+-}
+-
+-func containsAll(have, want []int32) bool {
+-	for _, v := range want {
+-		if !slices.Contains(have, v) {
+-			return false
+-		}
+-	}
+-
+-	return len(want) > 0
+-}
+-
+-func clampProgress(value int64) int32 {
+-	return int32(min(max(value, 0), math.MaxInt32))
+-}
+-
+-func judgeMission(def masterdata.EntityMQuestMission, values []int32, deck missionDeck, battle store.QuestBattleFacts) missionVerdict {
+-	evaluate, ok := missionEvaluators[model.QuestMissionConditionType(def.QuestMissionConditionType)]
+-	if !ok {
+-		return missionVerdict{Met: true}
+-	}
+-
+-	return evaluate(missionInput{Deck: deck, Battle: battle, Value: def.ConditionValue, Values: values})
+-}
+-
+-func settleMissions(entries []missionEntry) missionSettlement {
+-	var settlement missionSettlement
+-
+-	regularCount := 0
+-	allRegularClear := true
+-	for _, e := range entries {
+-		if e.Complete {
+-			continue
+-		}
+-
+-		regularCount++
+-		if e.WasClear {
+-			continue
+-		}
+-		if e.Verdict.Met {
+-			settlement.Cleared = append(settlement.Cleared, e.MissionId)
+-			continue
+-		}
+-		allRegularClear = false
+-	}
+-
+-	if regularCount == 0 || !allRegularClear {
+-		return settlement
+-	}
+-
+-	for _, e := range entries {
+-		if e.Complete && !e.WasClear {
+-			settlement.Complete = append(settlement.Complete, e.MissionId)
+-		}
+-	}
+-
+-	return settlement
+-}
+-
+-func (h *QuestHandler) resolveMissionDeck(user *store.UserState, questId int32) missionDeck {
+-	if h.RentalQuestIds[questId] {
+-		return missionDeck{}
+-	}
+-
+-	var deck missionDeck
+-	for _, slot := range store.ReadDeckSlots(user, model.DeckTypeQuest, user.Quests[questId].UserDeckNumber) {
+-		costume, ok := user.Costumes[slot.UserCostumeUuid]
+-		if !ok {
+-			continue
+-		}
+-		costumeDef, ok := h.CostumeById[costume.CostumeId]
+-		if !ok {
+-			continue
+-		}
+-
+-		deck.Known = true
+-		deck.CharacterIds = append(deck.CharacterIds, costumeDef.CharacterId)
+-		deck.SkillfulWeaponTypes = append(deck.SkillfulWeaponTypes, costumeDef.SkillfulWeaponType)
+-		deck.MainWeaponAttributes = append(deck.MainWeaponAttributes, h.mainWeaponAttribute(user, slot.MainUserWeaponUuid))
+-	}
+-
+-	return deck
+-}
+-
+-func (h *QuestHandler) mainWeaponAttribute(user *store.UserState, userWeaponUuid string) model.AttributeType {
+-	weapon, ok := user.Weapons[userWeaponUuid]
+-	if !ok {
+-		return model.AttributeTypeUnknown
+-	}
+-	weaponDef, ok := h.WeaponById[weapon.WeaponId]
+-	if !ok {
+-		return model.AttributeTypeUnknown
+-	}
+-
+-	return model.AttributeType(weaponDef.AttributeType)
+-}
+-
+-func settleInvisibleMissions(entries []missionEntry) []int32 {
+-	var cleared []int32
+-	for _, e := range entries {
+-		if !e.WasClear && e.Verdict.Met {
+-			cleared = append(cleared, e.MissionId)
+-		}
+-	}
+-
+-	return cleared
+-}
+-
+-func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32) []missionEntry {
+-	return h.judgeMissionIds(user, questId, h.MissionIdsByQuestId[questId])
+-}
+-
+-func (h *QuestHandler) judgeMissionIds(user *store.UserState, questId int32, missionIds []int32) []missionEntry {
+-	deck := h.resolveMissionDeck(user, questId)
+-	battle := store.QuestBattleFor(user, questId)
+-
+-	var entries []missionEntry
+-	for _, missionId := range missionIds {
+-		def, ok := h.MissionById[missionId]
+-		if !ok {
+-			continue
+-		}
+-
+-		entries = append(entries, missionEntry{
+-			MissionId: missionId,
+-			Complete:  model.QuestMissionConditionType(def.QuestMissionConditionType) == model.QuestMissionConditionTypeComplete,
+-			WasClear:  user.QuestMissions[store.QuestMissionKey{QuestId: questId, QuestMissionId: missionId}].IsClear,
+-			Verdict:   judgeMission(def, h.MissionConditionValuesByGroupId[def.QuestMissionConditionValueGroupId], deck, battle),
+-		})
+-	}
+-
+-	return entries
+-}
+-
+-func (h *QuestHandler) recordQuestMissions(user *store.UserState, questId int32, isVictory bool, nowMillis int64) {
+-	entries := h.judgeQuestMissions(user, questId)
+-	battle := store.QuestBattleFor(user, questId)
+-
+-	var settlement missionSettlement
+-	if isVictory {
+-		settlement = settleMissions(entries)
+-	}
+-
+-	for _, e := range entries {
+-		key := store.QuestMissionKey{QuestId: questId, QuestMissionId: e.MissionId}
+-		mission := user.QuestMissions[key]
+-		mission.QuestId = questId
+-		mission.QuestMissionId = e.MissionId
+-
+-		if battle.HasWaves() && !e.Complete {
+-			mission.ProgressValue = e.Verdict.Progress
+-		}
+-		if slices.Contains(settlement.Cleared, e.MissionId) || slices.Contains(settlement.Complete, e.MissionId) {
+-			mission.IsClear = true
+-			mission.LatestClearDatetime = nowMillis
+-		}
+-
+-		user.QuestMissions[key] = mission
+-	}
+-
+-	h.recordInvisibleMissions(user, questId, isVictory, nowMillis)
+-
+-	store.ResetQuestBattle(user, 0)
+-}
+-
+-func (h *QuestHandler) recordInvisibleMissions(user *store.UserState, questId int32, isVictory bool, nowMillis int64) {
+-	entries := h.judgeMissionIds(user, questId, h.InvisibleMissionIdsByQuestId[questId])
+-	battle := store.QuestBattleFor(user, questId)
+-
+-	var cleared []int32
+-	if isVictory {
+-		cleared = settleInvisibleMissions(entries)
+-	}
+-
+-	for _, e := range entries {
+-		key := store.QuestMissionKey{QuestId: questId, QuestMissionId: e.MissionId}
+-		mission := user.QuestMissions[key]
+-		mission.QuestId = questId
+-		mission.QuestMissionId = e.MissionId
+-
+-		if battle.HasWaves() {
+-			mission.ProgressValue = e.Verdict.Progress
+-		}
+-		if slices.Contains(cleared, e.MissionId) {
+-			mission.IsClear = true
+-			mission.LatestClearDatetime = nowMillis
+-		}
+-
+-		user.QuestMissions[key] = mission
+-	}
+-}
+diff --git a/server/internal/questflow/missions_test.go b/server/internal/questflow/missions_test.go
+deleted file mode 100644
+index 3c1f3af337766da593a77e4a42e8daed2767be4c..0000000000000000000000000000000000000000
+--- a/server/internal/questflow/missions_test.go
++++ /dev/null
+@@ -1,193 +0,0 @@
+-package questflow
+-
+-import (
+-	"slices"
+-	"testing"
+-
+-	"lunar-tear/server/internal/masterdata"
+-	"lunar-tear/server/internal/model"
+-	"lunar-tear/server/internal/store"
+-)
+-
+-func battleOf(f store.QuestBattleFacts) store.QuestBattleFacts {
+-	f.WaveCount = 1
+-
+-	return f
+-}
+-
+-func TestMissionEvaluators(t *testing.T) {
+-	deck := missionDeck{
+-		Known:                true,
+-		CharacterIds:         []int32{1008, 1009, 1013},
+-		SkillfulWeaponTypes:  []int32{1, 5, 5},
+-		MainWeaponAttributes: []model.AttributeType{model.AttributeTypeFire, model.AttributeTypeFire, model.AttributeTypeDark},
+-	}
+-	allFire := missionDeck{
+-		Known:                true,
+-		CharacterIds:         []int32{1008},
+-		MainWeaponAttributes: []model.AttributeType{model.AttributeTypeFire, model.AttributeTypeFire},
+-	}
+-
+-	cases := []struct {
+-		name         string
+-		condition    model.QuestMissionConditionType
+-		value        int32
+-		values       []int32
+-		deck         missionDeck
+-		battle       store.QuestBattleFacts
+-		met          bool
+-		wantProgress int32
+-	}{
+-		{"deaths at the limit", model.QuestMissionConditionTypeLessThanOrEqualXPeopleNotAlive, 1, nil, deck, battleOf(store.QuestBattleFacts{CharacterDeathCount: 1}), true, 1},
+-		{"deaths over the limit", model.QuestMissionConditionTypeLessThanOrEqualXPeopleNotAlive, 1, nil, deck, battleOf(store.QuestBattleFacts{CharacterDeathCount: 2}), false, 2},
+-		{"no deaths allowed and none", model.QuestMissionConditionTypeLessThanOrEqualXPeopleNotAlive, 0, nil, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"max damage at the value", model.QuestMissionConditionTypeMaxDamage, 300, nil, deck, battleOf(store.QuestBattleFacts{MaxDamage: 300}), true, 300},
+-		{"max damage under the value", model.QuestMissionConditionTypeMaxDamage, 300, nil, deck, battleOf(store.QuestBattleFacts{MaxDamage: 299}), false, 299},
+-		{"costume skills at the value", model.QuestMissionConditionTypeGreaterThanOrEqualXCostumeSkillUseCount, 1, nil, deck, battleOf(store.QuestBattleFacts{CostumeSkillUseCount: 1}), true, 1},
+-		{"costume skills under the value", model.QuestMissionConditionTypeGreaterThanOrEqualXCostumeSkillUseCount, 1, nil, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"weapon skills at the value", model.QuestMissionConditionTypeGreaterThanOrEqualXWeaponSkillUseCount, 2, nil, deck, battleOf(store.QuestBattleFacts{WeaponSkillUseCount: 2}), true, 2},
+-		{"weapon skills under the value", model.QuestMissionConditionTypeGreaterThanOrEqualXWeaponSkillUseCount, 2, nil, deck, battleOf(store.QuestBattleFacts{WeaponSkillUseCount: 1}), false, 1},
+-		{"companion skills at the value", model.QuestMissionConditionTypeGreaterThanOrEqualXCompanionSkillUseCount, 1, nil, deck, battleOf(store.QuestBattleFacts{CompanionSkillUseCount: 1}), true, 1},
+-		{"companion skills under the value", model.QuestMissionConditionTypeGreaterThanOrEqualXCompanionSkillUseCount, 1, nil, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"costume skills at the cap", model.QuestMissionConditionTypeLessThanOrEqualXCostumeSkillUseCount, 5, nil, deck, battleOf(store.QuestBattleFacts{CostumeSkillUseCount: 5}), true, 5},
+-		{"costume skills over the cap", model.QuestMissionConditionTypeLessThanOrEqualXCostumeSkillUseCount, 5, nil, deck, battleOf(store.QuestBattleFacts{CostumeSkillUseCount: 6}), false, 6},
+-		{"weapon skills at the cap", model.QuestMissionConditionTypeLessThanOrEqualXWeaponSkillUseCount, 10, nil, deck, battleOf(store.QuestBattleFacts{WeaponSkillUseCount: 10}), true, 10},
+-		{"weapon skills over the cap", model.QuestMissionConditionTypeLessThanOrEqualXWeaponSkillUseCount, 10, nil, deck, battleOf(store.QuestBattleFacts{WeaponSkillUseCount: 11}), false, 11},
+-		{"companion skills at the cap", model.QuestMissionConditionTypeLessThanOrEqualXCompanionSkillUseCount, 1, nil, deck, battleOf(store.QuestBattleFacts{CompanionSkillUseCount: 1}), true, 1},
+-		{"companion skills over the cap", model.QuestMissionConditionTypeLessThanOrEqualXCompanionSkillUseCount, 1, nil, deck, battleOf(store.QuestBattleFacts{CompanionSkillUseCount: 2}), false, 2},
+-		{"criticals at the value", model.QuestMissionConditionTypeCriticalCountGe, 5, nil, deck, battleOf(store.QuestBattleFacts{CriticalCount: 5}), true, 5},
+-		{"criticals under the value", model.QuestMissionConditionTypeCriticalCountGe, 5, nil, deck, battleOf(store.QuestBattleFacts{CriticalCount: 4}), false, 4},
+-		{"combo at the value", model.QuestMissionConditionTypeComboCountGe, 15, nil, deck, battleOf(store.QuestBattleFacts{MaxComboCount: 15}), true, 15},
+-		{"combo under the value", model.QuestMissionConditionTypeComboCountGe, 15, nil, deck, battleOf(store.QuestBattleFacts{MaxComboCount: 14}), false, 14},
+-		{"hp at the value", model.QuestMissionConditionTypeMinHpPercentageGe, 80, nil, deck, battleOf(store.QuestBattleFacts{MinHpPercent: 80}), true, 80},
+-		{"hp under the value", model.QuestMissionConditionTypeMinHpPercentageGe, 80, nil, deck, battleOf(store.QuestBattleFacts{MinHpPercent: 79}), false, 79},
+-		{"no recovery", model.QuestMissionConditionTypeWithoutRecoverySkill, 0, nil, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"some recovery", model.QuestMissionConditionTypeWithoutRecoverySkill, 0, nil, deck, battleOf(store.QuestBattleFacts{TotalRecoverPoint: 1}), false, 1},
+-		{"character in deck", model.QuestMissionConditionTypeSpecifiedCharacterIsInDeck, 1009, nil, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"character not in deck", model.QuestMissionConditionTypeSpecifiedCharacterIsInDeck, 1010, nil, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"all characters in deck", model.QuestMissionConditionTypeCharacterContainAll, 0, []int32{1008, 1013}, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"one character missing", model.QuestMissionConditionTypeCharacterContainAll, 0, []int32{1008, 1019}, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"main weapon attribute present", model.QuestMissionConditionTypeSpecifiedAttributeMainWeaponIsInDeck, int32(model.AttributeTypeDark), nil, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"main weapon attribute absent", model.QuestMissionConditionTypeSpecifiedAttributeMainWeaponIsInDeck, int32(model.AttributeTypeLight), nil, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"all main weapons share the attribute", model.QuestMissionConditionTypeSpecifiedAttributeMainWeaponAllCharacter, int32(model.AttributeTypeFire), nil, allFire, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"one main weapon differs", model.QuestMissionConditionTypeSpecifiedAttributeMainWeaponAllCharacter, int32(model.AttributeTypeFire), nil, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"skilful weapon of any character", model.QuestMissionConditionTypeCostumeSkillfulWeaponAnyCharacter, 5, nil, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"skilful weapon of no character", model.QuestMissionConditionTypeCostumeSkillfulWeaponAnyCharacter, 2, nil, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"all skilful weapons covered", model.QuestMissionConditionTypeCostumeSkillfulWeaponContainAll, 0, []int32{1, 5}, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"one skilful weapon uncovered", model.QuestMissionConditionTypeCostumeSkillfulWeaponContainAll, 0, []int32{1, 3}, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-		{"deck size at the limit", model.QuestMissionConditionTypeDeckCostumeNumLe, 3, nil, deck, battleOf(store.QuestBattleFacts{}), true, 0},
+-		{"deck size over the limit", model.QuestMissionConditionTypeDeckCostumeNumLe, 2, nil, deck, battleOf(store.QuestBattleFacts{}), false, 0},
+-	}
+-
+-	for _, c := range cases {
+-		got := missionEvaluators[c.condition](missionInput{Deck: c.deck, Battle: c.battle, Value: c.value, Values: c.values})
+-
+-		if got.Met != c.met || got.Progress != c.wantProgress {
+-			t.Errorf("%s: got %+v, want met=%v progress=%d", c.name, got, c.met, c.wantProgress)
+-		}
+-	}
+-}
+-
+-func TestMissionEvaluatorsWithoutFacts(t *testing.T) {
+-	battleConditions := []model.QuestMissionConditionType{
+-		model.QuestMissionConditionTypeLessThanOrEqualXPeopleNotAlive,
+-		model.QuestMissionConditionTypeMaxDamage,
+-		model.QuestMissionConditionTypeGreaterThanOrEqualXWeaponSkillUseCount,
+-		model.QuestMissionConditionTypeMinHpPercentageGe,
+-		model.QuestMissionConditionTypeWithoutRecoverySkill,
+-	}
+-	for _, condition := range battleConditions {
+-		got := missionEvaluators[condition](missionInput{Deck: missionDeck{Known: true}, Value: 1_000_000})
+-		if !got.Met {
+-			t.Errorf("condition %d without waves: not met", condition)
+-		}
+-	}
+-
+-	deckConditions := []model.QuestMissionConditionType{
+-		model.QuestMissionConditionTypeSpecifiedCharacterIsInDeck,
+-		model.QuestMissionConditionTypeSpecifiedAttributeMainWeaponIsInDeck,
+-		model.QuestMissionConditionTypeDeckCostumeNumLe,
+-	}
+-	for _, condition := range deckConditions {
+-		got := missionEvaluators[condition](missionInput{Battle: battleOf(store.QuestBattleFacts{}), Value: 99})
+-		if !got.Met {
+-			t.Errorf("condition %d with unknown deck: not met", condition)
+-		}
+-	}
+-}
+-
+-func TestJudgeMissionUnevaluatedTypeClears(t *testing.T) {
+-	def := masterdata.EntityMQuestMission{QuestMissionConditionType: int32(model.QuestMissionConditionTypeSpecifiedCostumeIsInDeck), ConditionValue: 1}
+-
+-	got := judgeMission(def, nil, missionDeck{Known: true}, battleOf(store.QuestBattleFacts{}))
+-
+-	if !got.Met {
+-		t.Errorf("unevaluated type: not met")
+-	}
+-}
+-
+-func TestSettleMissions(t *testing.T) {
+-	met := missionVerdict{Met: true}
+-	failed := missionVerdict{}
+-
+-	cases := []struct {
+-		name         string
+-		entries      []missionEntry
+-		wantCleared  []int32
+-		wantComplete []int32
+-	}{
+-		{
+-			"all met clears everything",
+-			[]missionEntry{{MissionId: 1, Verdict: met}, {MissionId: 2, Verdict: met}, {MissionId: 9, Complete: true}},
+-			[]int32{1, 2}, []int32{9},
+-		},
+-		{
+-			"a failed mission blocks the completion bonus",
+-			[]missionEntry{{MissionId: 1, Verdict: met}, {MissionId: 2, Verdict: failed}, {MissionId: 9, Complete: true}},
+-			[]int32{1}, nil,
+-		},
+-		{
+-			"an earlier clear stays cleared and is not paid again",
+-			[]missionEntry{{MissionId: 1, WasClear: true, Verdict: failed}, {MissionId: 2, Verdict: met}, {MissionId: 9, Complete: true}},
+-			[]int32{2}, []int32{9},
+-		},
+-		{
+-			"completion pays when the last mission is cleared on a later run",
+-			[]missionEntry{{MissionId: 1, WasClear: true, Verdict: failed}, {MissionId: 2, WasClear: true, Verdict: failed}, {MissionId: 9, Complete: true}},
+-			nil, []int32{9},
+-		},
+-		{
+-			"completion already cleared is not paid again",
+-			[]missionEntry{{MissionId: 1, Verdict: met}, {MissionId: 9, Complete: true, WasClear: true}},
+-			[]int32{1}, nil,
+-		},
+-		{
+-			"no regular missions pays nothing",
+-			[]missionEntry{{MissionId: 9, Complete: true}},
+-			nil, nil,
+-		},
+-	}
+-
+-	for _, c := range cases {
+-		got := settleMissions(c.entries)
+-
+-		if !slices.Equal(got.Cleared, c.wantCleared) || !slices.Equal(got.Complete, c.wantComplete) {
+-			t.Errorf("%s: got %+v, want cleared=%v complete=%v", c.name, got, c.wantCleared, c.wantComplete)
+-		}
+-	}
+-}
+-
+-func TestSettleInvisibleMissions(t *testing.T) {
+-	entries := []missionEntry{
+-		{MissionId: 50001, Verdict: missionVerdict{Met: true}},
+-		{MissionId: 50002, Verdict: missionVerdict{Met: false}},
+-		{MissionId: 50003, WasClear: true, Verdict: missionVerdict{Met: false}},
+-		{MissionId: 50004, WasClear: true, Verdict: missionVerdict{Met: true}},
+-	}
+-
+-	got := settleInvisibleMissions(entries)
+-
+-	if !slices.Equal(got, []int32{50001}) {
+-		t.Errorf("cleared = %v, want [50001]", got)
+-	}
+-}
+diff --git a/server/internal/questflow/partsdrop.go b/server/internal/questflow/partsdrop.go
+deleted file mode 100644
+index 1895ba3be90208e8b03d297c3bdd71848dafab44..0000000000000000000000000000000000000000
+--- a/server/internal/questflow/partsdrop.go
++++ /dev/null
+@@ -1,43 +0,0 @@
+-package questflow
+-
+-import (
+-	"math/rand"
+-
+-	"lunar-tear/server/internal/model"
+-)
+-
+-// SS-rare parts counted on each dungeon floor in a community sample of 51 runs per floor.
+-const dungeonSampleRuns = 51
+-
+-var dungeonSSRarePartsByFloor = map[int32]int32{
+-	8:  3,
+-	9:  8,
+-	10: 19,
+-}
+-
+-func (h *QuestHandler) rollDropPartsId(questId, dropRewardId int32, ssRareRows int) int32 {
+-	run := h.PartsRunByDropRewardId[dropRewardId]
+-	partsId := run[rand.Intn(len(run))]
+-
+-	if h.PartsById[partsId].RarityType != model.RaritySSRare {
+-		return partsId
+-	}
+-
+-	measured, ok := dungeonSSRarePartsByFloor[h.DungeonFloorByQuestId[questId]]
+-	if !ok || rand.Intn(dungeonSampleRuns*ssRareRows) < int(measured) {
+-		return partsId
+-	}
+-
+-	return h.PartsIdAtRarity(partsId, model.RaritySRare)
+-}
+-
+-func (h *QuestHandler) countSSRarePartsRows(dropRewardIds []int32) int {
+-	count := 0
+-	for _, id := range dropRewardIds {
+-		if run := h.PartsRunByDropRewardId[id]; len(run) > 0 && h.PartsById[run[0]].RarityType == model.RaritySSRare {
+-			count++
+-		}
+-	}
+-
+-	return count
+-}
+diff --git a/server/internal/service/arena.go b/server/internal/service/arena.go
+index 43ccdbf775519cf4167fe9638a409693298bed43..c39e17353a162408b659049120776480e848b8ab 100644
+--- a/server/internal/service/arena.go
++++ b/server/internal/service/arena.go
+@@ -64,7 +64,11 @@ func (c arenaClock) openArena() (arenaState, error) {
+ 
+ 	state.season, state.active = pvp.SeasonAt(state.cat.Pvp.Seasons, state.nowMillis)
+ 	if state.active {
+-		if err := c.arena.OpenPvpSeason(state.season.PvpSeasonId, state.season.PvpInitialPointAdditionGroupId == 0, state.nowMillis); err != nil {
++		if err := c.startTurn(state); err != nil { // Bunker: bunker_arena_turns.go
++			return state, err
++		}
++		// Bunker: no season carried points over (pvp/bunker_start_points.go).
++		if err := c.arena.OpenPvpSeason(state.season.PvpSeasonId, false, state.nowMillis); err != nil {
+ 			return state, fmt.Errorf("open pvp season: %w", err)
+ 		}
+ 	}
+@@ -121,6 +125,15 @@ func (c arenaClock) ensureBotLadder(state arenaState) error {
+ 	if err != nil {
+ 		return fmt.Errorf("check pvp bot ladder: %w", err)
+ 	}
++	// Bunker: Deck Builder wrote new lineups since the ladder was built
++	// (pvp/bunker_decktable.go): build it again from them.
++	if rebuilder, ok := c.arena.(store.PvpLadderRebuilder); ok && created && pvp.LadderStale(seasonId) {
++		if err := rebuilder.RetirePvpBotLadder(seasonId); err != nil {
++			return err
++		}
++		log.Printf("[Arena] Deck Builder's lineups changed: building season %d's ladder again", seasonId)
++		created = false
++	}
+ 	if created {
+ 		return nil
+ 	}
+@@ -149,6 +162,7 @@ func (c arenaClock) ensureBotLadder(state arenaState) error {
+ 	if err := c.arena.CreatePvpBotLadder(seasonId, bots); err != nil {
+ 		return fmt.Errorf("create pvp bot ladder: %w", err)
+ 	}
++	pvp.MarkLadderBuilt(seasonId)
+ 
+ 	return nil
+ }
+@@ -160,8 +174,8 @@ func (c arenaClock) closeEndedSeasons(state arenaState) error {
+ 	}
+ 
+ 	for _, seasonId := range openIds {
+-		season, known := pvp.SeasonById(state.cat.Pvp.Seasons, seasonId)
+-		if !known || state.nowMillis <= season.SeasonEndDatetime {
++		// Bunker: a season also ends when its turn does (pvp/bunker_season.go).
++		if !pvp.SeasonOver(state.cat.Pvp.Seasons, seasonId, state.nowMillis) {
+ 			continue
+ 		}
+ 		if err := c.arena.ClosePvpSeason(seasonId, state.nowMillis); err != nil {
+@@ -176,9 +190,12 @@ func ArenaLoginStep(users store.UserRepository, holder *runtime.Holder, arena st
+ 	clock := newArenaClock(users, holder, arena)
+ 
+ 	return func(userId int64) error {
+-		_, err := clock.refreshWeeklyRows(userId)
++		state, err := clock.refreshWeeklyRows(userId)
++		if err != nil {
++			return err
++		}
+ 
+-		return err
++		return clock.upgradeArena(userId, state) // Bunker: bunker_arena_upgrade.go
+ 	}
+ }
+ 
+diff --git a/server/internal/service/individualpop.go b/server/internal/service/individualpop.go
+deleted file mode 100644
+index 58db4b5ec66b5501ff22fa5d23a3ab9a00ccb048..0000000000000000000000000000000000000000
+--- a/server/internal/service/individualpop.go
++++ /dev/null
+@@ -1,24 +0,0 @@
+-package service
+-
+-import (
+-	"context"
+-	"log"
+-
+-	pb "lunar-tear/server/gen/proto"
+-
+-	"google.golang.org/protobuf/types/known/emptypb"
+-)
+-
+-type IndividualpopServiceServer struct {
+-	pb.UnimplementedIndividualpopServiceServer
+-}
+-
+-func NewIndividualpopServiceServer() *IndividualpopServiceServer {
+-	return &IndividualpopServiceServer{}
+-}
+-
+-func (s *IndividualpopServiceServer) GetUnreadPop(ctx context.Context, req *emptypb.Empty) (*pb.GetUnreadPopResponse, error) {
+-	log.Printf("[IndividualpopService] GetUnreadPop")
+-
+-	return &pb.GetUnreadPopResponse{UnreadPop: []string{}}, nil
+-}
+diff --git a/server/internal/service/mission.go b/server/internal/service/mission.go
+index b10c8e5cfa8650cb816e114cc1fa59982dd0c4cc..e68a47b6039f8d4782e1a57e6c46be976dafa47c 100644
+--- a/server/internal/service/mission.go
++++ b/server/internal/service/mission.go
+@@ -5,9 +5,7 @@ import (
+ 	"log"
+ 
+ 	pb "lunar-tear/server/gen/proto"
+-	"lunar-tear/server/internal/gametime"
+ 	"lunar-tear/server/internal/masterdata"
+-	"lunar-tear/server/internal/missionflow"
+ 	"lunar-tear/server/internal/model"
+ 	"lunar-tear/server/internal/runtime"
+ 	"lunar-tear/server/internal/store"
+@@ -24,38 +22,6 @@ func NewMissionServiceServer(users store.UserRepository, sessions store.SessionR
+ 	return &MissionServiceServer{users: users, sessions: sessions, holder: holder}
+ }
+ 
+-func (s *MissionServiceServer) ReceiveMissionRewardsById(ctx context.Context, req *pb.ReceiveMissionRewardsByIdRequest) (*pb.ReceiveMissionRewardsResponse, error) {
+-	log.Printf("[MissionService] ReceiveMissionRewardsById: missionIds=%v", req.MissionId)
+-
+-	cat := s.holder.Get()
+-	userId := CurrentUserId(ctx, s.users, s.sessions)
+-	now := gametime.Now()
+-	nowMillis := now.UnixMilli()
+-
+-	resp := &pb.ReceiveMissionRewardsResponse{}
+-
+-	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+-		for _, claim := range cat.Mission.PlanClaims(user, req.MissionId, now) {
+-			for _, reward := range claim.Rewards {
+-				received, overflow := receiveMissionReward(cat, user, reward, nowMillis)
+-				if received > 0 {
+-					resp.ReceivedPossession = append(resp.ReceivedPossession, toMissionReward(reward, received))
+-				}
+-				if overflow > 0 {
+-					resp.OverflowPossession = append(resp.OverflowPossession, toMissionReward(reward, overflow))
+-				}
+-			}
+-
+-			missionflow.MarkReceived(user, claim.MissionId, now)
+-		}
+-	})
+-	if err != nil {
+-		return nil, err
+-	}
+-
+-	return resp, nil
+-}
+-
+ func receiveMissionReward(cat *runtime.Catalogs, user *store.UserState, reward masterdata.EntityMMissionReward, nowMillis int64) (received, overflow int32) {
+ 	if model.PossessionType(reward.PossessionType) == model.PossessionTypeMissionPassPoint {
+ 		return cat.Mission.AddPassPoints(user, reward.PossessionId, reward.Count, cat.GameConfig.PossessionCountLimitMissionPassPoint, nowMillis), 0
+@@ -95,33 +61,6 @@ func splitByRoom(count, room int32) (received, overflow int32) {
+ 	return received, count - received
+ }
+ 
+-func (s *MissionServiceServer) ReceiveMissionPassRewards(ctx context.Context, req *pb.ReceiveMissionPassRewardsRequest) (*pb.ReceiveMissionPassRewardsResponse, error) {
+-	log.Printf("[MissionService] ReceiveMissionPassRewards: missionPassId=%d", req.MissionPassId)
+-
+-	cat := s.holder.Get()
+-	userId := CurrentUserId(ctx, s.users, s.sessions)
+-	nowMillis := gametime.NowMillis()
+-
+-	resp := &pb.ReceiveMissionPassRewardsResponse{}
+-
+-	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+-		for _, reward := range cat.Mission.ReceivePassRewards(user, req.MissionPassId, nowMillis) {
+-			received, overflow := grantMissionReward(cat, user, reward, nowMillis)
+-			if received > 0 {
+-				resp.ReceivedPossession = append(resp.ReceivedPossession, toMissionPassReward(reward, received))
+-			}
+-			if overflow > 0 {
+-				resp.OverflowPossession = append(resp.OverflowPossession, toMissionPassReward(reward, overflow))
+-			}
+-		}
+-	})
+-	if err != nil {
+-		return nil, err
+-	}
+-
+-	return resp, nil
+-}
+-
+ func toMissionPassReward(reward masterdata.EntityMMissionReward, count int32) *pb.MissionPassReward {
+ 	return &pb.MissionPassReward{
+ 		PossessionType: reward.PossessionType,
+diff --git a/server/internal/service/pvp.go b/server/internal/service/pvp.go
+index 321270b4e25449fd7b5eead8de62166882e6d2fc..36bb396bf41b70d6890907f98b4e90553666f32c 100644
+--- a/server/internal/service/pvp.go
++++ b/server/internal/service/pvp.go
+@@ -32,7 +32,7 @@ type PvpServiceServer struct {
+ }
+ 
+ func NewPvpServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder, arena store.PvpRepository) *PvpServiceServer {
+-	return &PvpServiceServer{users: users, sessions: sessions, arena: arena, clock: newArenaClock(users, holder, arena)}
++	return &PvpServiceServer{users: users, sessions: sessions, arena: withStoryFriends(arena, holder), clock: newArenaClock(users, holder, arena)}
+ }
+ 
+ func arenaClosed(ctx context.Context) error {
+@@ -40,16 +40,13 @@ func arenaClosed(ctx context.Context) error {
+ }
+ 
+ func (s *PvpServiceServer) initialPoints(state arenaState, userId int64) (int32, error) {
+-	if state.season.PvpInitialPointAdditionGroupId == 0 {
+-		return pvp.InitialPoints, nil
+-	}
+-
+ 	user, err := s.users.LoadUser(userId)
+ 	if err != nil {
+ 		return 0, fmt.Errorf("load user for starting points: %w", err)
+ 	}
+ 
+-	return pvp.SeasonStartPoints(pvp.BestDeckPower(user, opponentCatalogs(state.cat))), nil
++	// Bunker: the notices' starting points (pvp/bunker_start_points.go).
++	return pvp.StartPoints(state.cat.Pvp.Seasons, state.season, pvp.BestDeckPower(user, opponentCatalogs(state.cat)), state.nowMillis), nil
+ }
+ 
+ func (s *PvpServiceServer) ensureEntry(state arenaState, userId int64) (store.PvpSeasonEntry, error) {
+@@ -112,10 +109,21 @@ func (s *PvpServiceServer) GetTopData(ctx context.Context, _ *emptypb.Empty) (*p
+ 		return &pb.GetTopDataResponse{}, nil
+ 	}
+ 
++	// Bunker: an Arena deck for a player without one (bunker_arena_deck.go).
++	if err := s.ensureArenaDeck(userId); err != nil {
++		return nil, err
++	}
+ 	entry, err := s.ensureEntry(state, userId)
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	// Bunker: the bots' attacks since the last visit (bunker_arena_defense.go).
++	if err := s.botAttacks(userId, state); err != nil {
++		return nil, err
++	}
++	if entry, err = s.ensureEntry(state, userId); err != nil {
++		return nil, err
++	}
+ 
+ 	return &pb.GetTopDataResponse{
+ 		CurrentSeasonId: state.season.PvpSeasonId,
+@@ -268,6 +276,9 @@ func (s *PvpServiceServer) GetDefenseLogList(ctx context.Context, _ *emptypb.Emp
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	if logs, err = s.withBotAttacks(logs, userId, state); err != nil { // Bunker
++		return nil, err
++	}
+ 
+ 	return &pb.GetDefenseLogListResponse{DefenseLog: logs}, nil
+ }
+diff --git a/server/internal/service/pvp_battle.go b/server/internal/service/pvp_battle.go
+index 865c1009b9fa2b82d4185c52f6b1e42736bdc346..f5b433e5456db016873a77ac7dc983adf8c46017 100644
+--- a/server/internal/service/pvp_battle.go
++++ b/server/internal/service/pvp_battle.go
+@@ -196,12 +196,13 @@ func (s *PvpServiceServer) concludeBattle(userId int64, battle store.PvpBattle,
+ 
+ 	var rewardId int32
+ 	_, err = s.users.UpdateUser(userId, func(user *store.UserState) {
+-		user.PvpStatus.WinStreakCount = pvp.NextWinStreak(user.PvpStatus.WinStreakCount, user.PvpStatus.WinStreakCountUpdateDatetime, state.season.SeasonStartDatetime, attackerWon)
++		user.PvpStatus.WinStreakCount = pvp.NextWinStreak(user.PvpStatus.WinStreakCount, user.PvpStatus.WinStreakCountUpdateDatetime, pvp.SeasonTurnStart(state.cat.Pvp.Seasons, state.nowMillis), attackerWon)
+ 		user.PvpStatus.BestWinStreakCount = max(user.PvpStatus.BestWinStreakCount, user.PvpStatus.WinStreakCount)
+ 		user.PvpStatus.WinStreakCountUpdateDatetime = state.nowMillis
+ 		user.PvpStatus.LatestMatchRank = result.AttackerAfterRank
+ 		user.PvpStatus.LatestVersion = state.nowMillis
+ 		store.RecordPlayActivity(user, model.PlayHistoryTypeArenaMatches, state.nowMillis)
++		bunkerArenaCounters(user, battle, result, attackerWon, state) // Bunker: its missions' counters
+ 
+ 		if attackerWon {
+ 			rewardId = grantOneMatchReward(user, state, result.AttackerAfterPoint)
+diff --git a/server/internal/service/quest_daily_group.go b/server/internal/service/quest_daily_group.go
+index e1329eaa19c03427cd5d881ae92ab20fb7e563a1..8ba228010aa80ab64d2abbb0e80153cafc91cafe 100644
+--- a/server/internal/service/quest_daily_group.go
++++ b/server/internal/service/quest_daily_group.go
+@@ -44,6 +44,13 @@ func (s *QuestServiceServer) ReceiveDailyQuestGroupCompleteReward(ctx context.Co
+ 	nowMillis := gametime.NowMillis()
+ 
+ 	group, ok := daily.GroupAt(nowMillis)
++	// Bunker: in game data patched by 2.7.0 or earlier every set is open
++	// (masterdata/bunker_daily_quest.go); pay the latest one, as 2.7.0 did.
++	extended := false
++	if !ok {
++		group, ok = daily.LatestOpenGroup(nowMillis)
++		extended = ok
++	}
+ 	if !ok {
+ 		log.Printf("[QuestService] ReceiveDailyQuestGroupCompleteReward: no single daily group within its period")
+ 		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+@@ -52,7 +59,14 @@ func (s *QuestServiceServer) ReceiveDailyQuestGroupCompleteReward(ctx context.Co
+ 
+ 	rejected := false
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+-		if !dailyGroupRewardClaimable(user, questIds, nowMillis) {
++		// Bunker: with every quest schedule extended the set's quests can't be told
++		// apart; the game asks only once the set is done, so pay once a day as 2.7.0 did.
++		if extended && len(questIds) == 0 {
++			if user.DailyGroupReward.LastRewardReceiveDatetime >= gametime.StartOfDayMillisAt(nowMillis) {
++				rejected = true
++				return
++			}
++		} else if !dailyGroupRewardClaimable(user, questIds, nowMillis) {
+ 			rejected = true
+ 			return
+ 		}
+diff --git a/server/internal/store/sqlite/keyedmutex.go b/server/internal/store/sqlite/keyedmutex.go
+index d901d5b7efadd2c3f638cf15c88115137b6c2080..74daeec7ff0b2d247f3452ecd6e923be318e2d70 100644
+--- a/server/internal/store/sqlite/keyedmutex.go
++++ b/server/internal/store/sqlite/keyedmutex.go
+@@ -1,6 +1,10 @@
+ package sqlite
+ 
+-import "sync"
++import (
++	"log"
++	"sync"
++	"time"
++)
+ 
+ // An entry lives only while someone holds or waits for it.
+ type keyedMutex struct {
+@@ -26,10 +30,18 @@ func (k *keyedMutex) lock(key int64) func() {
+ 	entry.refs++
+ 	k.mu.Unlock()
+ 
+-	entry.mu.Lock()
++	// Bunker: an update that waits this long goes ahead without the lock (and
++	// says so) rather than hang the player: a mutate that re-entered
++	// UpdateUser for its own user would otherwise wait forever.
++	held := lockWithin(&entry.mu, userLockWait)
++	if !held {
++		log.Printf("[store] user %d: update still waiting after %v, going ahead without the lock", key, userLockWait)
++	}
+ 
+ 	return func() {
+-		entry.mu.Unlock()
++		if held {
++			entry.mu.Unlock()
++		}
+ 
+ 		k.mu.Lock()
+ 		entry.refs--
+@@ -39,3 +51,21 @@ func (k *keyedMutex) lock(key int64) func() {
+ 		k.mu.Unlock()
+ 	}
+ }
++
++// userLockWait is how long an update waits for its user's lock (Bunker).
++const userLockWait = 10 * time.Second
++
++// lockWithin locks mu, giving up after wait.
++func lockWithin(mu *sync.Mutex, wait time.Duration) bool {
++	if mu.TryLock() {
++		return true
++	}
++	deadline := time.Now().Add(wait)
++	for delay := time.Millisecond; time.Now().Before(deadline); delay = min(delay*2, 50*time.Millisecond) {
++		time.Sleep(delay)
++		if mu.TryLock() {
++			return true
++		}
++	}
++	return false
++}
+diff --git a/server/internal/userdata/proj_costume_bonus.go b/server/internal/userdata/proj_costume_bonus.go
+deleted file mode 100644
+index ae4794de21f56c36cac6877addafcca850333478..0000000000000000000000000000000000000000
+--- a/server/internal/userdata/proj_costume_bonus.go
++++ /dev/null
+@@ -1,139 +0,0 @@
+-package userdata
+-
+-import (
+-	"sort"
+-
+-	"lunar-tear/server/internal/costumebonus"
+-	"lunar-tear/server/internal/model"
+-	"lunar-tear/server/internal/store"
+-	"lunar-tear/server/internal/utils"
+-)
+-
+-var statusCalculationTypes = []model.StatusCalculationType{
+-	model.StatusCalculationTypeAdd,
+-	model.StatusCalculationTypeMultiply,
+-}
+-
+-func init() {
+-	register("IUserCharacterCostumeLevelBonus", func(user store.UserState) string {
+-		if masterRefs().costumeBonus == nil {
+-			return "[]"
+-		}
+-		s, _ := utils.EncodeJSONMaps(characterCostumeLevelBonusRecords(user)...)
+-		return s
+-	})
+-	register("IUserCostumeLevelBonusReleaseStatus", func(user store.UserState) string {
+-		if masterRefs().costumeBonus == nil {
+-			return "[]"
+-		}
+-		s, _ := utils.EncodeJSONMaps(costumeLevelBonusReleaseStatusRecords(user)...)
+-		return s
+-	})
+-	register("IUserCostumeLotteryEffectStatusUp", func(user store.UserState) string {
+-		if masterRefs().costumeBonus == nil {
+-			return "[]"
+-		}
+-		s, _ := utils.EncodeJSONMaps(costumeLotteryEffectStatusUpRecords(user)...)
+-		return s
+-	})
+-	register("IUserCostumeLotteryEffectAbility", func(user store.UserState) string {
+-		if masterRefs().costumeBonus == nil {
+-			return "[]"
+-		}
+-		s, _ := utils.EncodeJSONMaps(costumeLotteryEffectAbilityRecords(user)...)
+-		return s
+-	})
+-}
+-
+-func statBonusRecord(userId int64, calc model.StatusCalculationType, stats costumebonus.Stats, latestVersion int64) map[string]any {
+-	return map[string]any{
+-		"userId":                userId,
+-		"statusCalculationType": int32(calc),
+-		"hp":                    stats.Hp,
+-		"attack":                stats.Attack,
+-		"vitality":              stats.Vitality,
+-		"agility":               stats.Agility,
+-		"criticalRatio":         stats.CriticalRatio,
+-		"criticalAttack":        stats.CriticalAttack,
+-		"latestVersion":         latestVersion,
+-	}
+-}
+-
+-func characterCostumeLevelBonusRecords(user store.UserState) []map[string]any {
+-	bonuses := costumebonus.LevelBonusesByCharacter(masterRefs().costumeBonus, user.Costumes)
+-	characterIds := make([]int, 0, len(bonuses))
+-	for characterId := range bonuses {
+-		characterIds = append(characterIds, int(characterId))
+-	}
+-	sort.Ints(characterIds)
+-
+-	records := make([]map[string]any, 0, len(characterIds)*len(statusCalculationTypes))
+-	for _, characterId := range characterIds {
+-		bonus := bonuses[int32(characterId)]
+-		for _, calc := range statusCalculationTypes {
+-			record := statBonusRecord(user.UserId, calc, bonus.For(calc), bonus.LatestVersion)
+-			record["characterId"] = int32(characterId)
+-			records = append(records, record)
+-		}
+-	}
+-	return records
+-}
+-
+-func costumeLevelBonusReleaseStatusRecords(user store.UserState) []map[string]any {
+-	released := costumebonus.ReleasedLevelsByCostumeId(masterRefs().costumeBonus, user.Costumes)
+-	costumeIds := make([]int, 0, len(released))
+-	for costumeId := range released {
+-		costumeIds = append(costumeIds, int(costumeId))
+-	}
+-	sort.Ints(costumeIds)
+-
+-	records := make([]map[string]any, 0, len(costumeIds))
+-	for _, costumeId := range costumeIds {
+-		row := released[int32(costumeId)]
+-		confirmed := min(costumebonus.ConfirmedLevel(masterRefs().costumeBonus, int32(costumeId), user.CostumeLevelBonusSeenLevels[int32(costumeId)]), row.Level)
+-		records = append(records, map[string]any{
+-			"userId":                 user.UserId,
+-			"costumeId":              int32(costumeId),
+-			"lastReleasedBonusLevel": row.Level,
+-			"confirmedBonusLevel":    confirmed,
+-			"latestVersion":          row.LatestVersion,
+-		})
+-	}
+-	return records
+-}
+-
+-func costumeLotteryEffectStatusUpRecords(user store.UserState) []map[string]any {
+-	bonuses := costumebonus.LotteryStatusUpsByCostume(masterRefs().costumeBonus, user.Costumes, user.CostumeLotteryEffects)
+-	uuids := make([]string, 0, len(bonuses))
+-	for uuid := range bonuses {
+-		uuids = append(uuids, uuid)
+-	}
+-	sort.Strings(uuids)
+-
+-	records := make([]map[string]any, 0, len(uuids)*len(statusCalculationTypes))
+-	for _, uuid := range uuids {
+-		bonus := bonuses[uuid]
+-		for _, calc := range statusCalculationTypes {
+-			record := statBonusRecord(user.UserId, calc, bonus.For(calc), bonus.LatestVersion)
+-			record["userCostumeUuid"] = uuid
+-			records = append(records, record)
+-		}
+-	}
+-	return records
+-}
+-
+-func costumeLotteryEffectAbilityRecords(user store.UserState) []map[string]any {
+-	abilities := costumebonus.LotteryAbilities(masterRefs().costumeBonus, user.Costumes, user.CostumeLotteryEffects)
+-	records := make([]map[string]any, 0, len(abilities))
+-	for _, ability := range abilities {
+-		records = append(records, map[string]any{
+-			"userId":          user.UserId,
+-			"userCostumeUuid": ability.UserCostumeUuid,
+-			"slotNumber":      ability.SlotNumber,
+-			"abilityId":       ability.AbilityId,
+-			"abilityLevel":    ability.AbilityLevel,
+-			"latestVersion":   ability.LatestVersion,
+-		})
+-	}
+-	return records
+-}
+diff --git a/server/migrations/20261208151232_bighunt_costume_is_alive.sql b/server/migrations/20261208151232_bighunt_costume_is_alive.sql
+index ca63bdb192c32c98e0a9a2c701c3e27816a47037..0be5ce5edfedcdd1ce8aeaefbd09cd1a7eab167b 100644
+--- a/server/migrations/20261208151232_bighunt_costume_is_alive.sql
++++ b/server/migrations/20261208151232_bighunt_costume_is_alive.sql
+@@ -1,5 +1,7 @@
++-- Bunker added this column in 20261108120000_add_bighunt_costume_is_alive.sql before
++-- Lunar Tear did; saves made by Bunker already have it.
+ -- +goose Up
+-ALTER TABLE user_big_hunt_costume_battle_infos ADD COLUMN is_alive INTEGER NOT NULL DEFAULT 1;
++SELECT 1;
+ 
+ -- +goose Down
+-ALTER TABLE user_big_hunt_costume_battle_infos DROP COLUMN is_alive;
++SELECT 1;

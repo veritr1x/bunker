@@ -16,7 +16,10 @@ func TestTierRewardsPaysOnlyHighestTier(t *testing.T) {
 			30: {{PossessionType: 6, PossessionId: 30, Count: 3}},
 		},
 	}
-	for score, want := range map[int64]int32{0: 1, 1999: 1, 2000: 2, 99999: 3} {
+	if got := c.TierRewards(1, 0); got != nil { // no damage dealt: no tier (upstream)
+		t.Errorf("score 0: %+v", got)
+	}
+	for score, want := range map[int64]int32{1: 1, 1999: 1, 2000: 2, 99999: 3} {
 		got := c.TierRewards(1, score)
 		if len(got) != 1 || got[0].Count != want {
 			t.Errorf("score %d: %+v, want count %d", score, got, want)

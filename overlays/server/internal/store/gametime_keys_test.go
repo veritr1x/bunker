@@ -22,7 +22,6 @@ func TestUpgradeTimeKeys(t *testing.T) {
 	u.BigHuntWeeklyMaxScores[BigHuntWeeklyScoreKey{BigHuntWeeklyVersion: newWeek, AttributeType: 2}] = BigHuntWeeklyMaxScore{MaxScore: 400, LatestVersion: 7}
 	u.BigHuntWeeklyMaxScores[BigHuntWeeklyScoreKey{BigHuntWeeklyVersion: oldWeek, AttributeType: 3}] = BigHuntWeeklyMaxScore{MaxScore: 300}
 	u.BigHuntWeeklyStatuses[oldWeek] = BigHuntWeeklyStatus{IsReceivedWeeklyReward: true, LatestVersion: 5}
-	u.BigHuntStatuses[11] = BigHuntStatus{LastDailyRewardReceivedDayVersion: ms("2024-07-03T00:00:00Z"), LatestVersion: 1}
 	u.Ext.Pvp.WeekVersion, u.Ext.Pvp.RewardWeekVersion = oldWeek, oldWeek-7*24*3600*1000
 	u.Ext.Pvp.Weekly = []PvpWeeklyResult{{WeekVersion: oldWeek - 7*24*3600*1000}}
 	u.Ext.Friends.Day = ms("2024-07-03T00:00:00Z")
@@ -37,9 +36,6 @@ func TestUpgradeTimeKeys(t *testing.T) {
 	}
 	if len(u.BigHuntWeeklyStatuses) != 1 || !u.BigHuntWeeklyStatuses[newWeek].IsReceivedWeeklyReward {
 		t.Fatalf("weekly statuses %+v", u.BigHuntWeeklyStatuses)
-	}
-	if got := u.BigHuntStatuses[11].LastDailyRewardReceivedDayVersion; got != ms("2024-07-03T08:00:00Z") {
-		t.Fatalf("daily reward day %d", got)
 	}
 	p := u.Ext.Pvp
 	if p.WeekVersion != newWeek || p.RewardWeekVersion != newWeek-7*24*3600*1000 || p.Weekly[0].WeekVersion != p.RewardWeekVersion {

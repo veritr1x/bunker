@@ -19,7 +19,16 @@ func newMemUsers() *memUsers {
 
 func (m *memUsers) CreateUser(string, model.ClientPlatform) (int64, error) { return 1, nil }
 func (m *memUsers) GetUserByUUID(string) (int64, error)                    { return 1, nil }
-func (m *memUsers) LoadUser(int64) (store.UserState, error)                { return store.CloneUserState(m.user), nil }
+func (m *memUsers) GetUserByPlayerId(int64) (int64, error)                 { return 1, nil }
+func (m *memUsers) GetPlayerIds(ids []int64) (map[int64]int64, error) {
+	out := make(map[int64]int64, len(ids))
+	for _, id := range ids {
+		out[id] = m.user.PlayerId
+	}
+	return out, nil
+}
+func (m *memUsers) LoadUserCards([]int64) (map[int64]store.UserCard, error) { return nil, nil }
+func (m *memUsers) LoadUser(int64) (store.UserState, error)                 { return store.CloneUserState(m.user), nil }
 func (m *memUsers) UpdateUser(_ int64, mutate func(*store.UserState)) (store.UserState, error) {
 	mutate(&m.user)
 	return store.CloneUserState(m.user), nil
@@ -33,7 +42,8 @@ func (m *memUsers) UpdateUUID(int64, string) error           { return nil }
 func (m *memUsers) CreateSession(string, time.Duration) (store.SessionState, error) {
 	return store.SessionState{}, nil
 }
-func (m *memUsers) ResolveUserId(string) (int64, error) { return 1, nil }
+func (m *memUsers) ResolveUserId(string) (int64, error)     { return 1, nil }
+func (m *memUsers) DeleteOtherSessions(int64, string) error { return nil }
 
 // harness is the original master data and one player.
 func harness(t *testing.T) (*runtime.Holder, *memUsers) {

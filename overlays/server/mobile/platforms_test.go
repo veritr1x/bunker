@@ -81,7 +81,7 @@ func TestEachPlatformServedItsOwnFiles(t *testing.T) {
 	root := t.TempDir()
 	zero := filepath.Join(root, "assets/revisions/0")
 	gameFiles(t, filepath.Join(zero, "android"), bundleplatform.Android, "android list")
-	cdn := service.NewOctoHTTPServer("http://127.0.0.1/", root)
+	cdn := service.NewOctoHTTPServer("http://127.0.0.1/", root, nil)
 	get := func(h http.Handler, agent string) (int, string, string) {
 		r := httptest.NewRequest("GET", "/v1/list/300116832/0", nil)
 		r.Header.Set("User-Agent", agent)
@@ -115,7 +115,7 @@ func TestEachPlatformServedItsOwnFiles(t *testing.T) {
 func TestWithoutListenOneTreeServesEveryPlatform(t *testing.T) {
 	root := t.TempDir()
 	gameFiles(t, filepath.Join(root, "assets/revisions/0"), bundleplatform.IOS, "ios list")
-	cdn := service.NewOctoHTTPServer("http://127.0.0.1/", root)
+	cdn := service.NewOctoHTTPServer("http://127.0.0.1/", root, nil)
 	h := startTranslators(root, t.TempDir(), "android", func(*translation.Translator) {}).Wrap(cdn.Handler())
 	r := httptest.NewRequest("GET", "/v1/list/300116832/0", nil)
 	r.Header.Set("User-Agent", appleAgent)

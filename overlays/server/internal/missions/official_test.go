@@ -78,3 +78,46 @@ func TestTrackTakesOfficialMissionsAsTheyAre(t *testing.T) {
 		t.Errorf("a later request counted the lifetime clears: %+v", got)
 	}
 }
+
+// A character quest cleared after its mission's window closed, with the window
+// open again: the mission is done, also on a save already taken over.
+func TestClearedCharacterQuestsCompleteTheirMissions(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		official bool
+		version  int32
+	}{{"official dump", true, 0}, {"taken over before", false, 5}, {"plain save", false, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cat := &Catalog{places: map[int32][]questPlace{}, ById: map[int32]*Mission{}, ByKind: map[string][]*Mission{},
+				chapterChars: map[int32][]int32{50: {1023}}}
+			cat.places[11] = []questPlace{{EventChapter: 50, EventType: 6, Order: 1}}
+			cat.places[12] = []questPlace{{EventChapter: 50, EventType: 6, Order: 2}}
+			add := func(id, order int32) {
+				m := &Mission{EntityMMission: missionDefinition(id, ruleCondition{1}, 1),
+					Rule: Rule{Kind: "quest", Quest: &QuestFilter{EventTypes: []int32{6}, Characters: []int32{1023}, Order: order}}}
+				cat.ById[id] = m
+				cat.Missions = append(cat.Missions, m)
+				cat.ByKind["quest"] = append(cat.ByKind["quest"], m)
+			}
+			add(7209, 1)
+			add(7210, 2)
+			u := store.UserState{
+				Quests: map[int32]store.UserQuestState{11: {QuestId: 11, ClearCount: 1}},
+				Missions: map[int32]store.UserMissionState{
+					7209: {MissionId: 7209, MissionProgressStatusType: StatusInProgress},
+					7210: {MissionId: 7210, MissionProgressStatusType: StatusInProgress},
+				},
+			}
+			u.Ext.EnsureMaps()
+			u.Ext.OfficialMissions, u.Ext.MissionsVersion = tc.official, tc.version
+			before := store.CloneUserState(u)
+			cat.Track(&before, &u, "/apb.api.user.UserService/GetUserData", nil, 1000)
+			if got := u.Missions[7209]; got.MissionProgressStatusType != StatusClear || got.ProgressValue != 1 {
+				t.Errorf("7209 = %+v, want cleared", got)
+			}
+			if got := u.Missions[7210]; got.MissionProgressStatusType != StatusInProgress {
+				t.Errorf("7210 = %+v, want in progress (quest 12 not cleared)", got)
+			}
+		})
+	}
+}

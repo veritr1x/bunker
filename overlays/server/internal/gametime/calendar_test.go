@@ -7,8 +7,8 @@ import (
 )
 
 func TestCalendarSpeedStepsAtDailyReset(t *testing.T) {
-	day := ms(t, "2026-10-13T08:00:00Z") // a game day start (00:00 GMT-8)
-	c := &Calendar{Loop: 1, LoopStart: ms(t, "2026-10-07T02:00:00Z"), Speed: 7, SpeedSince: day}
+	day := rfc(t, "2026-10-13T08:00:00Z") // a game day start (00:00 GMT-8)
+	c := &Calendar{Loop: 1, LoopStart: rfc(t, "2026-10-07T02:00:00Z"), Speed: 7, SpeedSince: day}
 	for _, step := range []struct {
 		at    string
 		weeks int64
@@ -19,16 +19,16 @@ func TestCalendarSpeedStepsAtDailyReset(t *testing.T) {
 		{"2026-10-15T08:00:00Z", 1},
 		{"2026-10-20T08:00:00Z", 6}, // seven days at 7x: six extra weeks
 	} {
-		if got := c.AutoWeeks(ms(t, step.at)); got != step.weeks {
+		if got := c.AutoWeeks(rfc(t, step.at)); got != step.weeks {
 			t.Errorf("7x at %s: %d weeks, want %d", step.at, got, step.weeks)
 		}
 	}
 	c.Speed = 3.5
-	if got := c.AutoWeeks(ms(t, "2026-10-27T08:00:00Z")); got != 5 { // 14 days * 2.5 / 7
+	if got := c.AutoWeeks(rfc(t, "2026-10-27T08:00:00Z")); got != 5 { // 14 days * 2.5 / 7
 		t.Errorf("3.5x after 14 days: %d weeks, want 5", got)
 	}
 	c.Speed = 1
-	if got := c.Shift(ms(t, "2027-10-27T08:00:00Z")); got != 0 {
+	if got := c.Shift(rfc(t, "2027-10-27T08:00:00Z")); got != 0 {
 		t.Errorf("real time shifted by %d", got)
 	}
 }
@@ -52,7 +52,7 @@ func TestStartNextLoopFindsDataBesideTheMaster(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, NextName), []byte("loop2"), 0600)
 	path := filepath.Join(dir, "calendar.json")
 	// iOS moves the app's folder on every install, so a stored full path goes stale.
-	c := &Calendar{Loop: 1, LoopStart: ms(t, "2026-10-07T02:00:00Z"), Speed: 1, Next: "/old/container/calendar-next.bin.e", NextLoop: 2}
+	c := &Calendar{Loop: 1, LoopStart: rfc(t, "2026-10-07T02:00:00Z"), Speed: 1, Next: "/old/container/calendar-next.bin.e", NextLoop: 2}
 	got, err := StartNextLoop(path, master, c, c.End())
 	if err != nil || got.Loop != 2 {
 		t.Fatalf("next loop: %+v %v", got, err)
@@ -69,7 +69,7 @@ func TestStartNextLoop(t *testing.T) {
 	path := filepath.Join(dir, "calendar.json")
 	os.WriteFile(master, []byte("loop1"), 0600)
 	os.WriteFile(next, []byte("loop2"), 0600)
-	start := ms(t, "2026-10-07T02:00:00Z")
+	start := rfc(t, "2026-10-07T02:00:00Z")
 	c := &Calendar{Loop: 1, LoopStart: start, Speed: 1, Next: next, NextLoop: 2}
 	// Before the end nothing changes.
 	got, err := StartNextLoop(path, master, c, c.End()-1)

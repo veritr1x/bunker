@@ -1,6 +1,7 @@
 package missions
 
 import (
+	"sort"
 	"testing"
 
 	pb "lunar-tear/server/gen/proto"
@@ -229,5 +230,63 @@ func TestPagesDoneCountsImportedPages(t *testing.T) {
 	done := p.PagesDone(&u)
 	if len(done) != 3 || done[5] != 300 || done[6] != 400 || done[11] != 100 {
 		t.Fatalf("pages done: %v", done)
+	}
+}
+
+// Every panel takes its target and reward from its category-4 m_mission row
+// (the page's rows in sort order), and none is a stand-in any more.
+func TestPanelsFollowTheirMissionRows(t *testing.T) {
+	cat, _, _, _ := realSave(t)
+	webview := map[int32]bool{}
+	for _, g := range read[masterdata.EntityMMissionGroup]("m_mission_group") {
+		if g.MissionCategoryType == 4 {
+			webview[g.MissionGroupId] = true
+		}
+	}
+	rows := map[int32][]masterdata.EntityMMission{}
+	for _, m := range read[masterdata.EntityMMission]("m_mission") {
+		if webview[m.MissionGroupId] {
+			rows[m.MissionId/100%100] = append(rows[m.MissionId/100%100], m)
+		}
+	}
+	rewards := map[int32]masterdata.EntityMMissionReward{}
+	for _, r := range read[masterdata.EntityMMissionReward]("m_mission_reward") {
+		rewards[r.MissionRewardId] = r
+	}
+	for id, s := range cat.Panels.Sheets {
+		for _, pg := range s.Pages {
+			page := rows[cat.Panels.PageId(id, pg.Page)]
+			sort.Slice(page, func(i, j int) bool { return page[i].SortOrderInMissionGroup < page[j].SortOrderInMissionGroup })
+			if len(page) != len(pg.Panels) {
+				t.Fatalf("Anecdote %d page %d: %d rows for %d panels", id, pg.Page, len(page), len(pg.Panels))
+			}
+			for i, p := range pg.Panels {
+				row, r := page[i], rewards[page[i].MissionRewardId]
+				if p.Standin || p.N != int64(row.ClearConditionValue) || len(p.Rewards) != 1 ||
+					p.Rewards[0] != (PanelReward{Type: r.PossessionType, Id: r.PossessionId, Count: r.Count}) {
+					t.Errorf("Anecdote %d page %d panel %d (mission %d): %+v", id, pg.Page, i+1, row.MissionId, p)
+				}
+			}
+		}
+	}
+	// Stars page 2 (mission 1010201): 30 Hard main quests, not 10 of any quest.
+	if p := cat.Panels.Sheets[1].Pages[1].Panels[0]; p.N != 30 || p.Rule.Quest == nil || !p.Rule.Quest.Main {
+		t.Errorf("Stars page 2 panel 1: %+v", p)
+	}
+}
+
+// A panel that names its party counts a clear only with every one of those
+// characters in the deck.
+func TestPanelNeedsEveryNamedCharacter(t *testing.T) {
+	cat := &Catalog{costumeChar: map[int32]int32{11: 1007, 12: 1008, 13: 1009}}
+	panel := Panel{Rule: Rule{Kind: "quest", Quest: &QuestFilter{Quests: []int32{10001}}}, N: 1, All: []int32{1007, 1008}}
+	c := newCounts()
+	c.clears = []questClear{
+		{questId: 10001, count: 1, costumes: []int32{11, 13}},     // 9S missing
+		{questId: 10001, count: 1, costumes: []int32{13, 12, 11}}, // both
+		{questId: 10002, count: 1, costumes: []int32{11, 12}},     // another quest
+	}
+	if got := cat.panelAmount(panel, &Mission{Rule: panel.Rule}, c); got != 1 {
+		t.Fatalf("counted %d clears, want 1", got)
 	}
 }

@@ -1,91 +1,16 @@
-diff --git a/server/internal/interceptor/diff.go b/server/internal/interceptor/diff.go
---- a/server/internal/interceptor/diff.go
-+++ b/server/internal/interceptor/diff.go
-@@ -54,6 +54,13 @@
- 		if skipDiffForMethod(info.FullMethod) {
- 			return handler(ctx, req)
- 		}
-+		if handlerDiffsItself(info.FullMethod) {
-+			resp, err := handler(ctx, req)
-+			if getter, ok := resp.(diffUserDataGetter); ok && err == nil {
-+				setUpdateNamesTrailer(ctx, getter.GetDiffUserData())
-+			}
-+			return resp, err
-+		}
- 
- 		userId := service.CurrentUserId(ctx, users, sessions)
- 		if userId == 0 {
-@@ -99,6 +106,14 @@
- 	}
- }
- 
-+// handlerDiffsItself lists methods whose handler fills in the whole diff
-+// itself, so the save is not loaded around them. UpdateSequence comes dozens
-+// at a time while a map loads and only adds a gimmick sequence row
-+// (service.ensureGimmickSequence); missions don't count it either.
-+func handlerDiffsItself(method string) bool {
-+	return method == "/apb.api.gimmick.GimmickService/UpdateSequence"
-+}
-+
- func skipDiffForMethod(method string) bool {
- 	switch method {
- 	case "/apb.api.user.UserService/Auth",
-diff --git a/server/internal/questflow/rewards.go b/server/internal/questflow/rewards.go
---- a/server/internal/questflow/rewards.go
-+++ b/server/internal/questflow/rewards.go
-@@ -123,7 +123,15 @@
- 	for i := range drops {
- 		d := drops[i]
- 		if d.PossessionType == model.PossessionTypeParts || d.PossessionType == model.PossessionTypePartsEnhanced {
--			chosenId, sold := h.Granter.GrantOrSellPartsDrop(user, d.PossessionId, raritySet, rankSet, nowMillis)
-+			// Each memoir is its own roll; a drop grants its Count (a drop-rate
-+			// campaign rounds 1 up to 2). From the JCalandre/lunar-tear fork.
-+			var chosenId int32
-+			var sold bool
-+			for k := int32(0); k < max(d.Count, 1); k++ {
-+				if id, s := h.Granter.GrantOrSellPartsDrop(user, d.PossessionId, raritySet, rankSet, nowMillis); s {
-+					chosenId, sold = id, true
-+				}
-+			}
- 			if sold {
- 				// Sold parts have no inventory row, so the popup needs the rolled
- 				// variant id; kept parts read theirs from the parts table diff.
-@@ -154,6 +162,7 @@
- 		}
- 	}
- 	drops = append(drops, slabDrops(target, dropRate.Apply, randInt64n)...)
-+	drops = append(drops, chapterMemoirDrops(questDef.QuestId, dropRate.Apply)...)
- 	drops = h.appendBonusDrops(user, drops, target, nowMillis)
- 	return modScaleDrops(spendableMedals(h.applyImportantItemDropCounts(user, drops, target, nowMillis, randInt64n)), target)
- }
-diff --git a/server/internal/service/data.go b/server/internal/service/data.go
---- a/server/internal/service/data.go
-+++ b/server/internal/service/data.go
-@@ -73,8 +73,10 @@
- 		return nil, fmt.Errorf("snapshot user: %w", err)
- 	}
- 
--	defaults := userdata.FullClientTableMap(user)
--	result := userdata.SelectTables(defaults, req.TableName)
-+	// Project exactly the tables asked for. Selecting from FullClientTableMap
-+	// sent "[]" for any table missing from that hand-kept list (Bunker's
-+	// IUserLimitedOpen and campaign tables among them).
-+	result := userdata.ProjectTables(user, req.TableName)
- 	return &pb.UserDataGetResponse{
- 		UserDataJson: result,
- 	}, nil
 diff --git a/server/internal/service/gimmick.go b/server/internal/service/gimmick.go
+index 2ea998e9e2e870d2623e0ce66243cdd8e8878cbc..095629a1a64ba104a2a89c64a7158a36171e2b83 100644
 --- a/server/internal/service/gimmick.go
 +++ b/server/internal/service/gimmick.go
-@@ -3,6 +3,7 @@
- import (
+@@ -4,6 +4,7 @@ import (
  	"context"
+ 	"fmt"
  	"log"
 +	"slices"
  
  	pb "lunar-tear/server/gen/proto"
  	"lunar-tear/server/internal/gametime"
-@@ -10,6 +11,7 @@
+@@ -11,6 +12,7 @@ import (
  	"lunar-tear/server/internal/model"
  	"lunar-tear/server/internal/runtime"
  	"lunar-tear/server/internal/store"
@@ -93,11 +18,11 @@ diff --git a/server/internal/service/gimmick.go b/server/internal/service/gimmic
  
  	emptypb "google.golang.org/protobuf/types/known/emptypb"
  )
-@@ -29,16 +31,62 @@
+@@ -30,19 +32,62 @@ func (s *GimmickServiceServer) UpdateSequence(ctx context.Context, req *pb.Updat
  	log.Printf("[GimmickService] UpdateSequence: scheduleId=%d sequenceId=%d",
  		req.GimmickSequenceScheduleId, req.GimmickSequenceId)
  	userId := CurrentUserId(ctx, s.users, s.sessions)
--	s.users.UpdateUser(userId, func(user *store.UserState) {
+-	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 -		key := store.GimmickSequenceKey{
 -			GimmickSequenceScheduleId: req.GimmickSequenceScheduleId,
 -			GimmickSequenceId:         req.GimmickSequenceId,
@@ -107,7 +32,7 @@ diff --git a/server/internal/service/gimmick.go b/server/internal/service/gimmic
 +	}
 +	diff, err := ensureGimmickSequence(s.users, userId, key)
 +	if err != nil {
-+		return nil, err
++		return nil, fmt.Errorf("gimmick update sequence: %w", err)
 +	}
 +	return &pb.UpdateSequenceResponse{DiffUserData: diff}, nil
 +}
@@ -150,14 +75,181 @@ diff --git a/server/internal/service/gimmick.go b/server/internal/service/gimmic
  		sequence.Key = key
  		user.Gimmick.Sequences[key] = sequence
  	})
--	return &pb.UpdateSequenceResponse{}, nil
-+	if err != nil {
+ 	if err != nil {
+-		return nil, fmt.Errorf("gimmick update sequence: %w", err)
 +		return nil, err
 +	}
 +	if !slices.Contains(userdata.ChangedTables(&before, &after), table) {
 +		return nil, nil
-+	}
+ 	}
+-	return &pb.UpdateSequenceResponse{}, nil
 +	return userdata.ComputeDelta(&before, &after, []string{table}), nil
  }
  
  func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *pb.UpdateGimmickProgressRequest) (*pb.UpdateGimmickProgressResponse, error) {
+@@ -54,13 +99,20 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 	var ornamentRewards []*pb.GimmickReward
+ 	var sequenceCleared bool
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
++		// The game offers a gimmick only once its own release condition holds
++		// (the 28 Lost Archives, released by finding another), so a claim is
++		// granted. Refusing when this server's reading of the condition
++		// disagreed left Lost Archives in the Cage that could not be claimed.
++		if !cat.Gimmick.GimmickReleased(*user, req.GimmickId) {
++			log.Printf("[GimmickService] UpdateGimmickProgress: gimmick %d claimed before its release condition holds here; granted, as the game offered it", req.GimmickId)
++		}
+ 		nowMillis := gametime.NowMillis()
+ 		progressKey := store.GimmickKey{
+ 			GimmickSequenceScheduleId: req.GimmickSequenceScheduleId,
+ 			GimmickSequenceId:         req.GimmickSequenceId,
+ 			GimmickId:                 req.GimmickId,
+ 		}
+-		progress, progressSeen := user.Gimmick.Progress[progressKey]
++		progress := user.Gimmick.Progress[progressKey]
+ 		progress.Key = progressKey
+ 		progress.StartDatetime = nowMillis
+ 
+@@ -70,7 +122,8 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 			GimmickId:                 req.GimmickId,
+ 			GimmickOrnamentIndex:      req.GimmickOrnamentIndex,
+ 		}
+-		ornament, ornamentSeen := user.Gimmick.OrnamentProgress[ornamentKey]
++		ornament, tapped := user.Gimmick.OrnamentProgress[ornamentKey]
++		before := ornament // Bunker: the pile's last tap (bunker_lost_items.go)
+ 		ornament.Key = ornamentKey
+ 		ornament.ProgressValueBit = req.ProgressValueBit
+ 		ornament.BaseDatetime = nowMillis
+@@ -85,8 +138,8 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 		//   * CageMemory (type 10, "Lost Archives")        — resolve an ImportantItem
+ 		//     (type 4) from the gimmick's monitor texture and grant it. IsGimmickCleared
+ 		//     stays false (matches original userdata; only ornament progress flips).
+-		//   * CageTreasureHunt / CageIntervalDropItem*     — stub material on a gimmick's
+-		//     first progress so the client's reward popup fires; real reward source still unmapped.
++		//   * CageTreasureHunt / CageIntervalDropItem*     — a Cage ornament reward
++		//     per tap (cageDrop); the real per-gimmick source is not in master data.
+ 		switch cat.Gimmick.GimmickType(req.GimmickId) {
+ 		case model.GimmickTypeReport:
+ 			progress.IsGimmickCleared = true
+@@ -99,7 +152,9 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 					req.GimmickId, req.GimmickOrnamentIndex)
+ 				break
+ 			}
+-			if !ornamentSeen {
++			// Each hidden Black Bird pays once: a repeated tap of a found one
++			// only re-marks it (Lunar Tear 3bea489).
++			if !tapped {
+ 				cat.QuestHandler.Granter.GrantFull(user, model.PossessionType(r.PossessionType), r.PossessionId, r.Count, nowMillis)
+ 				ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
+ 					PossessionType: r.PossessionType,
+@@ -134,21 +189,11 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
+ 			//   * type 1 — "Fickle Black Birds" in the cage
+ 			//   * type 2 — "Lost Items" in the cage
+ 			//   * type 8 — Lost Items (map variant)
+-			// Stub: grant 1 of Material 100004 (the most-common reward across
+-			// m_cage_ornament_reward — 15 occurrences — likely a low-tier shard) once
+-			// per gimmick so the client's reward-popup path fires and the player accumulates
+-			// something. Replace once a real per-gimmick mapping surfaces.
+-			const stubMaterialId = int32(100004)
+-			const stubMaterialCount = int32(1)
+-			if progressSeen {
+-				break
+-			}
+-			cat.QuestHandler.Granter.GrantFull(user, model.PossessionTypeMaterial, stubMaterialId, stubMaterialCount, nowMillis)
+-			ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
+-				PossessionType: int32(model.PossessionTypeMaterial),
+-				PossessionId:   stubMaterialId,
+-				Count:          stubMaterialCount,
+-			})
++			// cageDrop draws from the Cage's ornament rewards instead.
++			// Bunker: a Lost Items pile pays each item it holds (bunker_lost_items.go).
++			interval, piled := gimmickIntervals()[req.GimmickId]
++			draws := lostItemPile(interval, piled, before, tapped, nowMillis)
++			ornamentRewards = append(ornamentRewards, lostItemDraws(user, cat.QuestHandler.Granter, cat.Gimmick.GimmickType(req.GimmickId), draws, nowMillis)...)
+ 		}
+ 		user.Gimmick.Progress[progressKey] = progress
+ 	})
+@@ -199,32 +244,7 @@ func (s *GimmickServiceServer) InitSequenceSchedule(ctx context.Context, _ *empt
+ 	now := gametime.NowMillis()
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+ 		eligible := s.holder.Get().Gimmick.ActiveScheduleKeys(*user, now)
+-		eligibleSet := make(map[store.GimmickSequenceKey]struct{}, len(eligible))
+-		for _, key := range eligible {
+-			eligibleSet[key] = struct{}{}
+-		}
+-		pruned := 0
+-		for key, entry := range user.Gimmick.Sequences {
+-			if _, ok := eligibleSet[key]; ok {
+-				continue
+-			}
+-			if entry.IsGimmickSequenceCleared {
+-				continue
+-			}
+-			delete(user.Gimmick.Sequences, key)
+-			pruned++
+-		}
+-
+-		added := 0
+-		for _, key := range eligible {
+-			if len(user.Gimmick.Sequences) >= masterdata.MaxUserGimmickRows {
+-				break
+-			}
+-			if _, exists := user.Gimmick.Sequences[key]; !exists {
+-				user.Gimmick.Sequences[key] = store.GimmickSequenceState{Key: key}
+-				added++
+-			}
+-		}
++		pruned, added := syncSequenceSchedules(user, eligible)
+ 		if pruned > 0 || added > 0 {
+ 			log.Printf("[GimmickService] InitSequenceSchedule: pruned %d stale, added %d sequences (total %d, eligible %d, cap %d)",
+ 				pruned, added, len(user.Gimmick.Sequences), len(eligible), masterdata.MaxUserGimmickRows)
+@@ -257,3 +277,50 @@ func (s *GimmickServiceServer) Unlock(ctx context.Context, req *pb.UnlockRequest
+ 	}
+ 	return &pb.UnlockResponse{}, nil
+ }
++
++// syncSequenceSchedules gives each eligible schedule its first sequence when
++// the save has none of the schedule's sequences, and drops the uncleared rows
++// of schedules no longer eligible. Bunker: a schedule is one row at the step
++// the player has reached, as the live game kept it (an official dump has one
++// row per schedule, a Hidden Story at its last, cleared step). Matching the
++// first step exactly re-added it beside the cleared step and reopened every
++// Hidden Story on cleared maps (tester report, re[in]comp 1.6); a schedule's
++// later, uncleared step was dropped as not eligible.
++func syncSequenceSchedules(user *store.UserState, eligible []store.GimmickSequenceKey) (pruned, added int) {
++	first := make(map[int32]int32, len(eligible))
++	for _, key := range eligible {
++		first[key.GimmickSequenceScheduleId] = key.GimmickSequenceId
++	}
++	later := map[int32]bool{} // schedules with a row past their first step
++	for key := range user.Gimmick.Sequences {
++		if f, ok := first[key.GimmickSequenceScheduleId]; ok && key.GimmickSequenceId != f {
++			later[key.GimmickSequenceScheduleId] = true
++		}
++	}
++	for key, entry := range user.Gimmick.Sequences {
++		if entry.IsGimmickSequenceCleared {
++			continue
++		}
++		f, ok := first[key.GimmickSequenceScheduleId]
++		if ok && (key.GimmickSequenceId != f || !later[key.GimmickSequenceScheduleId]) {
++			continue
++		}
++		delete(user.Gimmick.Sequences, key)
++		pruned++
++	}
++	have := make(map[int32]bool, len(user.Gimmick.Sequences))
++	for key := range user.Gimmick.Sequences {
++		have[key.GimmickSequenceScheduleId] = true
++	}
++	for _, key := range eligible {
++		if len(user.Gimmick.Sequences) >= masterdata.MaxUserGimmickRows {
++			break
++		}
++		if !have[key.GimmickSequenceScheduleId] {
++			user.Gimmick.Sequences[key] = store.GimmickSequenceState{Key: key}
++			have[key.GimmickSequenceScheduleId] = true
++			added++
++		}
++	}
++	return pruned, added
++}

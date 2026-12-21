@@ -69,7 +69,7 @@ func bigHuntAttributes(cat *masterdata.BigHuntCatalog) []int32 {
 func TestBigHuntWeeklyRewardPaysLastWeekOnce(t *testing.T) {
 	holder, users, _, _ := bigHuntSetup(t)
 	cat := holder.Get().BigHunt
-	srv := NewRewardServiceServer(users, users, holder)
+	srv := NewRewardServiceServer(users, users, holder, nil)
 	ctx := context.Background()
 	week := gametime.WeeklyVersion(gametime.NowMillis())
 	lastWeek := gametime.WeeklyVersion(week - 1)
@@ -311,7 +311,7 @@ func TestBigHuntRetireDoesNotPay(t *testing.T) {
 func TestBigHuntLoginPaysNoScoreTier(t *testing.T) {
 	holder, users, bq, _ := bigHuntSetup(t)
 	cat := holder.Get().BigHunt
-	srv := NewRewardServiceServer(users, users, holder)
+	srv := NewRewardServiceServer(users, users, holder, nil)
 	users.user.BigHuntScheduleMaxScores[store.BigHuntScheduleScoreKey{BigHuntScheduleId: cat.ScheduleAt(gametime.NowMillis()), BigHuntBossId: bq.BigHuntBossId}] = store.BigHuntScheduleMaxScore{MaxScore: 1_000_000_000_000}
 	before := store.CloneUserState(users.user)
 	resp, err := srv.ReceiveBigHuntReward(context.Background(), &emptypb.Empty{})

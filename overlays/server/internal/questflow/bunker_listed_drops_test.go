@@ -186,3 +186,18 @@ func TestListedDungeonStepsUpFromItsOwnDrops(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
+
+// Polycrystal and Supreme Adoration are rarer than other rarity-40 materials.
+func TestListedRarePurplesRollOneInAThousand(t *testing.T) {
+	c := masterdata.ListedDropCatalog{Materials: map[int32][]masterdata.ListedMaterial{
+		20: {{MaterialId: 312101, Rarity: 40}, {MaterialId: 302113, Rarity: 40}, {MaterialId: 300040, Rarity: 40}},
+	}}
+	var ranges []int64
+	miss := func(n int64) int64 { ranges = append(ranges, n); return n - 1 }
+	if got := listedDrops(c, 20, nil, nil, func(n int32) int32 { return n }, miss, nil); len(got) != 0 {
+		t.Fatalf("all missed, got %+v", got)
+	}
+	if !reflect.DeepEqual(ranges, []int64{1000, 1000, 10}) {
+		t.Fatalf("roll ranges %v, want 1 in 1000 for the two and 1 in 10 for the other", ranges)
+	}
+}

@@ -2,17 +2,22 @@ package lunarbase
 
 import (
 	"errors"
+	"fmt"
 
+	"lunar-tear/server/internal/missions"
 	"lunar-tear/server/internal/pvp"
 	"lunar-tear/server/internal/runtime"
-	"lunar-tear/server/internal/store"
 )
 
 // Bunker: Pod Programs › Players › Arena points (android_arena.py).
 // "set_arena_points" gives a player arena_points Arena points in the season
-// open now, through the server's own Arena sync (pvp.Catalog.SetPoint), so
-// the points survive the next Arena visit. It answers with the points, the
-// season and the rank.
+// open now: their season entry (upstream's pvp_season_entries) is made if
+// it is missing, then set. It answers with the points, the season and the
+// rank.
+
+// MaxPlayerPoint is the most Arena points a player can be given: far above
+// the top bot's, as points past it are reached in normal play.
+const MaxPlayerPoint int32 = 999999
 
 type arenaPointsData struct {
 	Point    int32 `json:"point"`
@@ -20,38 +25,57 @@ type arenaPointsData struct {
 	Rank     int32 `json:"rank"`
 }
 
+// arenaCatalogs is the running server's master data, else the one at
+// master_data_path.
+func arenaCatalogs(req *request, command string) (*runtime.Catalogs, error) {
+	if h := missions.RunningHolder(); h != nil {
+		return h.Get(), nil
+	}
+	if req.MasterDataPath == "" {
+		return nil, fmt.Errorf("master_data_path required for %s", command)
+	}
+	h, err := runtime.NewHolder(req.MasterDataPath)
+	if err != nil {
+		return nil, err
+	}
+	return h.Get(), nil
+}
+
 func runSetArenaPoints(req *request) (int, error) {
 	if req.ArenaPoints == nil {
 		return 0, errors.New("arena_points required")
 	}
-	// The running server's catalogue when there is one, as arena_matching.
-	c := pvp.Current()
-	if c == nil {
-		if req.MasterDataPath == "" {
-			return 0, errors.New("master_data_path required for set_arena_points")
-		}
-		h, err := runtime.NewHolder(req.MasterDataPath)
-		if err != nil {
-			return 0, err
-		}
-		c = pvp.CatalogFor(h.Get())
+	point := *req.ArenaPoints
+	if point < 0 || point > MaxPlayerPoint {
+		return 0, fmt.Errorf("arena points must be 0–%d", MaxPlayerPoint)
+	}
+	cats, err := arenaCatalogs(req, "set_arena_points")
+	if err != nil {
+		return 0, err
+	}
+	now := giftNow()
+	season, ok := pvp.SeasonAt(cats.Pvp.Seasons, now)
+	if !ok {
+		return 0, errors.New("no Arena season is open")
 	}
 	db, st, err := openDB(req.DBPath)
 	if err != nil {
 		return 0, err
 	}
 	defer db.Close()
-	var out arenaPointsData
-	var setErr error
-	if _, err := st.UpdateUser(req.UserID, func(u *store.UserState) {
-		out.SeasonID, out.Rank, setErr = c.SetPoint(u, *req.ArenaPoints, giftNow())
-		out.Point = u.Ext.Pvp.Point
-	}); err != nil {
+	if err := st.OpenPvpSeason(season.PvpSeasonId, false, now); err != nil {
 		return 0, err
 	}
-	if setErr != nil {
-		return 0, setErr
+	if _, err := st.EnsurePvpEntry(season.PvpSeasonId, req.UserID, point, now); err != nil {
+		return 0, err
 	}
-	readData = out
+	if err := st.SetPvpEntryPoint(season.PvpSeasonId, req.UserID, point, now); err != nil {
+		return 0, err
+	}
+	rank, err := st.PvpRankForPoint(season.PvpSeasonId, point)
+	if err != nil {
+		return 0, err
+	}
+	readData = arenaPointsData{Point: point, SeasonID: season.PvpSeasonId, Rank: rank}
 	return 1, nil
 }

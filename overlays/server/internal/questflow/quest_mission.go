@@ -378,3 +378,27 @@ func (h *QuestHandler) markMissionsCleared(user *store.UserState, questId int32,
 		user.QuestMissions[key] = mission
 	}
 }
+
+// recordQuestMissions settles a finished battle's invisible missions (the
+// conditions a quest's hidden story or lost archive waits for), judged like
+// its visible ones (upstream Lunar Tear 1ef90d1, 5f504b9). The visible
+// missions are settled with the rewards (judgeQuestMissions).
+func (h *QuestHandler) recordQuestMissions(user *store.UserState, questId int32, isVictory bool, nowMillis int64) {
+	ids := h.InvisibleMissionIdsByQuestId[questId]
+	if !isVictory || len(ids) == 0 {
+		return
+	}
+	deck := h.missionDeckFor(user, questId)
+	battle := user.Ext.Quest.Battle
+	var met []int32
+	for _, id := range ids {
+		def, ok := h.MissionById[id]
+		if !ok || user.QuestMissions[store.QuestMissionKey{QuestId: questId, QuestMissionId: id}].IsClear {
+			continue
+		}
+		if h.missionConditionMet(def, deck, battle) {
+			met = append(met, id)
+		}
+	}
+	h.markMissionsCleared(user, questId, met, nowMillis)
+}

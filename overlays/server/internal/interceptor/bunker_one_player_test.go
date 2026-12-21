@@ -31,7 +31,7 @@ func TestOnePlayerOnEveryDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := sqlite.New(db, time.Now)
-	users := service.NewUserServiceServer(store, store, nil, "", false)
+	users := service.NewUserServiceServer(store, store, nil, store, store, "", false)
 	one := OnePlayer(store)
 	call := func(method, session string, req any, handler grpc.UnaryHandler) (any, error) {
 		ctx := grpc.NewContextWithServerTransportStream(context.Background(), &trailers{})

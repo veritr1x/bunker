@@ -1,113 +1,118 @@
 package service
 
-// Enhancement stops at the level cap: only the materials (or fodder weapons)
-// that the cap needs are used and charged for, and the rest go back to the
-// player (Lunar Tear 06bedc8, "Return excess enhancement materials at the
-// level cap", ported to Bunker). Bunker rolls its great success first, so the
-// plan is made with the great success's EXP and a great success uses fewer.
-
 import (
 	"cmp"
 	"slices"
 
 	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/store"
 )
 
-// enhanceExpCeiling is far above any level's EXP, and small enough that a
-// great success and the target's own EXP still fit an int32. It is the room
-// left when the target has no EXP table.
-const enhanceExpCeiling = 1 << 28
+type upgradeCost struct {
+	materials map[int32]int32
+	gold      int32
+}
 
-// enhanceExpPermil is how much of the materials' EXP lands: half again on a
-// great success.
-func enhanceExpPermil(great bool) int64 {
-	if great {
-		return greatSuccessExpPermil
+func newUpgradeCost() *upgradeCost {
+	return &upgradeCost{materials: map[int32]int32{}}
+}
+
+func (c *upgradeCost) addMaterial(materialId, count int32) {
+	c.materials[materialId] += count
+}
+
+func (c *upgradeCost) affordable(user *store.UserState, goldId int32) bool {
+	if !store.HasPossession(user, model.PossessionTypeConsumableItem, goldId, c.gold) {
+		return false
 	}
-	return 1000
-}
 
-// rawExpNeeded is the least material EXP that, scaled by permil, reaches
-// missing EXP; zero when nothing is missing.
-func rawExpNeeded(missing int64, permil int64) int64 {
-	if missing <= 0 {
-		return 0
+	for materialId, count := range c.materials {
+		if !store.HasPossession(user, model.PossessionTypeMaterial, materialId, count) {
+			return false
+		}
 	}
-	return (missing*1000 + permil - 1) / permil
+
+	return true
 }
 
-// unitsUntil is how many of count units of unitExp it takes to reach needed.
-func unitsUntil(needed, unitExp int64, count int32) int32 {
-	if needed <= 0 || unitExp <= 0 {
-		return 0
+func (c *upgradeCost) pay(user *store.UserState, goldId int32) {
+	for materialId, count := range c.materials {
+		user.Materials[materialId] -= count
+		if user.Materials[materialId] <= 0 {
+			delete(user.Materials, materialId)
+		}
 	}
-	return int32(min(int64(count), (needed+unitExp-1)/unitExp))
+	user.ConsumableItems[goldId] -= c.gold
 }
 
-// materialUnitExp is one material's EXP for a target of targetWeaponType.
-func materialUnitExp(mat masterdata.EntityMMaterial, targetWeaponType, sameWeaponExpPermil int32) int64 {
-	exp := int64(mat.EffectValue)
-	if mat.WeaponType != 0 && mat.WeaponType == targetWeaponType {
-		exp = exp * int64(sameWeaponExpPermil) / 1000
-	}
-	return exp
+type enhanceMaterialSpend struct {
+	exp     int32
+	count   int32
+	used    map[int32]int32
+	surplus map[int32]int32
 }
 
-// enhanceMaterialPlan is the part of a material enhancement that is used.
-type enhanceMaterialPlan struct {
-	used    map[int32]int32 // material id -> count used
-	surplus map[int32]int32 // material id -> count given back
-	count   int32           // materials used, for the gold cost
-	rawExp  int64           // their EXP before a great success
-}
-
-// planEnhanceMaterials uses the requested materials, in the client's list
-// order (rarity, weapon type, attribute, id), until neededRaw EXP is reached.
-// Every requested id must be in materials and every count non-negative.
-func planEnhanceMaterials(requested map[int32]int32, materials map[int32]masterdata.EntityMMaterial, targetWeaponType, sameWeaponExpPermil int32, neededRaw int64) enhanceMaterialPlan {
-	plan := enhanceMaterialPlan{used: map[int32]int32{}, surplus: map[int32]int32{}}
+func planEnhanceMaterials(user *store.UserState, requested map[int32]int32, materials map[int32]masterdata.EntityMMaterial, targetWeaponType, sameWeaponExpPermil, expMultiplier, missingExp int32) (enhanceMaterialSpend, bool) {
+	spend := enhanceMaterialSpend{used: map[int32]int32{}, surplus: map[int32]int32{}}
 
 	ids := make([]int32, 0, len(requested))
-	for id := range requested {
-		ids = append(ids, id)
+	for materialId, count := range requested {
+		if count < 0 {
+			return spend, false
+		}
+		if _, ok := materials[materialId]; !ok {
+			return spend, false
+		}
+		if !store.HasPossession(user, model.PossessionTypeMaterial, materialId, count) {
+			return spend, false
+		}
+		if count == 0 {
+			continue
+		}
+
+		ids = append(ids, materialId)
 	}
+
+	// The order of the client's material list, which is the order it sends them in.
 	slices.SortFunc(ids, func(a, b int32) int {
 		ma, mb := materials[a], materials[b]
+
 		return cmp.Or(
 			cmp.Compare(ma.RarityType, mb.RarityType),
 			cmp.Compare(ma.WeaponType, mb.WeaponType),
 			cmp.Compare(ma.AttributeType, mb.AttributeType),
-			cmp.Compare(a, b),
+			cmp.Compare(ma.MaterialId, mb.MaterialId),
 		)
 	})
 
-	for _, id := range ids {
-		count := requested[id]
-		unitExp := materialUnitExp(materials[id], targetWeaponType, sameWeaponExpPermil)
-		used := unitsUntil(neededRaw, unitExp, count)
-		if used > 0 {
-			plan.used[id] = used
-			plan.count += used
-			plan.rawExp += unitExp * int64(used)
-			neededRaw -= unitExp * int64(used)
+	for _, materialId := range ids {
+		mat := materials[materialId]
+		count := requested[materialId]
+
+		unitExp := mat.EffectValue
+		if mat.WeaponType != 0 && mat.WeaponType == targetWeaponType {
+			unitExp = unitExp * sameWeaponExpPermil / 1000
 		}
+		unitExp *= expMultiplier
+
+		used := gameutil.UnitsUntilExp(missingExp, unitExp, count)
+		spend.used[materialId] = used
+		spend.exp += unitExp * used
+		spend.count += used
+		missingExp -= unitExp * used
+
 		if count > used {
-			plan.surplus[id] = count - used
+			spend.surplus[materialId] = count - used
 		}
 	}
-	return plan
+
+	return spend, true
 }
 
-// gainedExp is the EXP the used materials give, a great success included.
-func gainedExp(rawExp, permil int64) int32 {
-	return int32(min(rawExp*permil/1000, enhanceExpCeiling*greatSuccessExpPermil/1000))
-}
-
-// missingExp is how much EXP is left to the max level's EXP.
-func missingExp(thresholds []int32, hasThresholds bool, maxLevel, exp int32) int64 {
-	if !hasThresholds {
-		return enhanceExpCeiling
+func (s enhanceMaterialSpend) apply(user *store.UserState) {
+	for materialId, used := range s.used {
+		user.Materials[materialId] -= used
 	}
-	return int64(gameutil.MaxLevelExp(thresholds, maxLevel)) - int64(exp)
 }

@@ -9,12 +9,7 @@ import (
 // midnight to the game's GMT-8 boundaries (see gametime). Timestamps need no
 // change; only values that name a day or a week do. It is idempotent.
 func UpgradeTimeKeys(u *UserState, now int64) {
-	for id, st := range u.BigHuntStatuses {
-		if v := gametime.UpgradeDayVersion(st.LastDailyRewardReceivedDayVersion, now); v != st.LastDailyRewardReceivedDayVersion {
-			st.LastDailyRewardReceivedDayVersion = v
-			u.BigHuntStatuses[id] = st
-		}
-	}
+	upgradeToUpstreamFields(u) // Bunker: bunker_upstream_fields.go
 	for k, v := range u.BigHuntWeeklyMaxScores {
 		if !gametime.IsLegacyWeekVersion(k.BigHuntWeeklyVersion) {
 			continue
@@ -74,7 +69,7 @@ func pullBackFutureDays(u *UserState, now int64) {
 	fix(&u.Gacha.LastRewardDrawDate)
 	fix(&u.GuerrillaFreeOpen.StartDatetime)
 	fix(&u.ShopReplaceable.LatestLineupUpdateDatetime)
-	fix(&u.Ext.DailyGroupReward.LastRewardReceiveDatetime)
+	fix(&u.DailyGroupReward.LastRewardReceiveDatetime)
 	for id, st := range u.Ext.EventLoginBonuses {
 		if st.LatestRewardReceiveDatetime >= nextDay {
 			fix(&st.LatestRewardReceiveDatetime)
@@ -82,11 +77,8 @@ func pullBackFutureDays(u *UserState, now int64) {
 		}
 	}
 	for id, st := range u.BigHuntStatuses {
-		if st.LatestChallengeDatetime >= nextDay || st.LastDailyRewardReceivedDayVersion >= nextDay {
+		if st.LatestChallengeDatetime >= nextDay {
 			fix(&st.LatestChallengeDatetime)
-			if st.LastDailyRewardReceivedDayVersion >= nextDay {
-				st.LastDailyRewardReceivedDayVersion = gametime.BaseStartOfDay(yesterday)
-			}
 			u.BigHuntStatuses[id] = st
 		}
 	}
@@ -151,7 +143,7 @@ func upgradeDailyTimestamps(u *UserState, now int64) {
 	fix(&u.LoginBonus.LatestRewardReceiveDatetime)
 	fix(&u.Login.LastLoginDatetime)
 	fix(&u.Gacha.LastRewardDrawDate)
-	fix(&u.Ext.DailyGroupReward.LastRewardReceiveDatetime)
+	fix(&u.DailyGroupReward.LastRewardReceiveDatetime)
 	for id, st := range u.BigHuntStatuses {
 		fix(&st.LatestChallengeDatetime)
 		u.BigHuntStatuses[id] = st

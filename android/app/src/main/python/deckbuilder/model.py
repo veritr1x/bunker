@@ -660,7 +660,10 @@ def slots(save: Save, tables) -> list:
     """The decks the page can write to, with the player's lineup in each: the Arena decks, then the Loadout decks;
     named in the chosen language."""
     defense = None
-    if save.has("user_bunker_ext"):
+    if save.has("user_pvp_defense_deck"):  # upstream's Arena tables (Bunker 2.8.0 on)
+        r = save.one("select user_deck_number from user_pvp_defense_deck where user_id=?")
+        defense = int(r["user_deck_number"]) if r and r["user_deck_number"] else None
+    if defense is None and save.has("user_bunker_ext"):  # a save from Bunker 2.7.0 or earlier
         r = save.one("select data from user_bunker_ext where user_id=?")
         if r and r["data"]:
             try:

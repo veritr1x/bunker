@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/userdata"
 )
 
@@ -13,11 +14,10 @@ import (
 // own included (they were sent empty at sign-in when missing from a second,
 // hand-kept list).
 func TestGetUserDataSendsEveryNamedTable(t *testing.T) {
-	_, users := harness(t)
-	users.user.Ext.Beginner.CampaignId = 1
-	users.user.Ext.Beginner.Datetime = users.user.RegisterDatetime
+	holder, users := harness(t)
+	users.user.BeginnerCampaign = store.BeginnerCampaignState{BeginnerCampaignId: 1, CampaignRegisterDatetime: users.user.RegisterDatetime, LatestVersion: users.user.RegisterDatetime}
 	names := defaultTableNames()
-	res, err := NewDataServiceServer(users, users).GetUserData(context.Background(), &pb.UserDataGetRequest{TableName: names})
+	res, err := NewDataServiceServer(users, users, holder).GetUserData(context.Background(), &pb.UserDataGetRequest{TableName: names})
 	if err != nil {
 		t.Fatal(err)
 	}

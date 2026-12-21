@@ -1,29 +1,50 @@
 diff --git a/server/internal/masterdata/memorydb/memorydb.go b/server/internal/masterdata/memorydb/memorydb.go
+index 2b458579bada37ec59aaf7c73280bde30d3a354e..a826fe5d59d28ad51fb2ae3b7457b82b0e45680d 100644
 --- a/server/internal/masterdata/memorydb/memorydb.go
 +++ b/server/internal/masterdata/memorydb/memorydb.go
-@@ -7,25 +7,79 @@
+@@ -8,6 +8,8 @@ import (
  	"encoding/binary"
  	"encoding/hex"
  	"fmt"
 +	"io"
 +	"log"
  	"os"
+ 	"sync/atomic"
  
- 	"github.com/pierrec/lz4/v4"
+@@ -15,12 +17,66 @@ import (
  	"github.com/vmihailenco/msgpack/v5"
  )
  
--var tables map[string][]byte
+-type Data struct {
+-	tables map[string][]byte
+-	stamp  uint64
 +// tables reads master data tables from the file as they are wanted. The server
 +// decodes about 200 of the 607 tables, and keeping the whole file decrypted cost
 +// 7.7 MB for as long as it ran. The source remains a snapshot even when
 +// the launcher replaces the file by renaming another over it.
-+var tables *tableFile
++//
++// A reload swaps the pointer: readers of the earlier snapshot finish with it.
++var tables atomic.Pointer[tableFile]
++
++// Data is master data loaded by Load but not yet, or no longer, the one the
++// server reads: Activate makes it so.
++type Data struct{ t *tableFile }
++
++// TableCount is the number of tables d holds.
++func (d *Data) TableCount() int {
++	if d == nil || d.t == nil {
++		return 0
++	}
++	return len(d.t.toc)
+ }
  
+-var current atomic.Pointer[Data]
 +type tableFile struct {
 +	file io.ReaderAt
 +	base int               // where the tables start in the decrypted file
 +	toc  map[string][2]int // name → offset from base, length
++	// stamp identifies the file the tables came from (upstream's MasterDataStamp).
++	stamp uint64
 +}
 +
 +// read decrypts the bytes [off, off+n) of the decrypted file. In CBC each block
@@ -58,64 +79,109 @@ diff --git a/server/internal/masterdata/memorydb/memorydb.go b/server/internal/m
 +	skip := off - first*aes.BlockSize
 +	return buf[skip : skip+n], nil
 +}
-+
+ 
  const (
  	aesKeyHex  = "36436230313332314545356536624265"
- 	aesIVHex   = "45666341656634434165356536446141"
+@@ -28,8 +84,30 @@ const (
  	lz4ExtCode = int8(99)
  )
  
--func Init(binPath string) error {
+-func Load(binPath string) (*Data, error) {
 -	encrypted, err := os.ReadFile(binPath)
-+func Init(binPath string) (err error) {
++// Init loads the master data at binPath and makes it the active one. On an
++// error the active master data is left as it was.
++func Init(binPath string) error {
++	d, err := Load(binPath)
++	if err != nil {
++		return err
++	}
++	Activate(d)
++	return nil
++}
++
++// Load reads and checks the master data at binPath without changing the
++// active one.
++func Load(binPath string) (_ *Data, err error) {
 +	f, err := os.Open(binPath)
- 	if err != nil {
- 		return fmt.Errorf("read bin.e: %w", err)
- 	}
++	if err != nil {
++		return nil, fmt.Errorf("read bin.e: %w", err)
++	}
 +	defer func() {
 +		if err != nil {
 +			f.Close()
 +		}
 +	}()
 +	encrypted, err := io.ReadAll(f)
-+	if err != nil {
-+		return fmt.Errorf("read bin.e: %w", err)
-+	}
- 
- 	decrypted, err := decrypt(encrypted)
  	if err != nil {
-@@ -37,26 +91,41 @@
- 		return fmt.Errorf("parse header: %w", err)
+ 		return nil, fmt.Errorf("read bin.e: %w", err)
+ 	}
+@@ -46,46 +124,70 @@ func Load(binPath string) (*Data, error) {
+ 		return nil, fmt.Errorf("parse header: %w", err)
  	}
  
--	tables = make(map[string][]byte, len(toc))
+-	tables := make(map[string][]byte, len(toc))
  	for name, offLen := range toc {
  		off := offLen[0]
  		length := offLen[1]
--		if off+length > len(dataBlob) {
-+		if off < 0 || length < 0 || off+length > len(dataBlob) {
- 			return fmt.Errorf("table %q: offset %d + length %d exceeds data blob size %d", name, off, length, len(dataBlob))
+ 		if off < 0 || length < 0 || off+length > len(dataBlob) {
+ 			return nil, fmt.Errorf("table %q: offset %d + length %d exceeds data blob size %d", name, off, length, len(dataBlob))
  		}
 -		tables[name] = dataBlob[off : off+length]
  	}
  
-+	// Readers of an earlier snapshot can finish using it after a reload.
-+	tables = &tableFile{file: masterSource(f, encrypted), base: len(decrypted) - len(dataBlob), toc: toc}
- 	return nil
+-	return &Data{tables: tables, stamp: binary.BigEndian.Uint64(digest[:8])}, nil
++	return &Data{t: &tableFile{
++		file:  masterSource(f, encrypted),
++		base:  len(decrypted) - len(dataBlob),
++		toc:   toc,
++		stamp: binary.BigEndian.Uint64(digest[:8]),
++	}}, nil
+ }
+ 
++// Activate makes d the master data every reader sees, and returns the one
++// it replaces (nil if none) so a failed reload can put it back. Readers of
++// the earlier one can finish using it.
+ func Activate(d *Data) *Data {
+-	return current.Swap(d)
++	var t *tableFile
++	if d != nil {
++		t = d.t
++	}
++	prev := tables.Swap(t)
++	if prev == nil {
++		return nil
++	}
++	return &Data{t: prev}
+ }
+ 
++// Stamp identifies the active master data file (upstream: the first 8 bytes of
++// its SHA-256), 0 when none is active.
+ func Stamp() uint64 {
+-	d := current.Load()
+-	if d == nil {
++	t := tables.Load()
++	if t == nil {
+ 		return 0
+ 	}
+-	return d.stamp
++	return t.stamp
  }
  
  func TableCount() int {
--	return len(tables)
-+	if tables == nil {
-+		return 0
-+	}
-+	return len(tables.toc)
+-	d := current.Load()
+-	if d == nil {
++	t := tables.Load()
++	if t == nil {
+ 		return 0
+ 	}
+-	return len(d.tables)
++	return len(t.toc)
  }
  
  func TableBytes(key string) ([]byte, bool) {
--	b, ok := tables[key]
--	return b, ok
-+	t := tables
+-	d := current.Load()
+-	if d == nil {
++	t := tables.Load()
 +	if t == nil {
 +		return nil, false
 +	}
@@ -126,13 +192,16 @@ diff --git a/server/internal/masterdata/memorydb/memorydb.go b/server/internal/m
 +	b, err := t.read(t.base+offLen[0], offLen[1])
 +	if err != nil {
 +		log.Printf("[memorydb] read table %q: %v", key, err)
-+		return nil, false
-+	}
+ 		return nil, false
+ 	}
+-	b, ok := d.tables[key]
+-	return b, ok
 +	return b, true
  }
  
  func ReadTable[T any](key string) ([]T, error) {
 diff --git a/server/internal/service/listbin.go b/server/internal/service/listbin.go
+index 794d9efa39660f51ad5ab2087a39ed767bdfd75a..cb589e09db4da86fc1494d8aef92584d935897d8 100644
 --- a/server/internal/service/listbin.go
 +++ b/server/internal/service/listbin.go
 @@ -1,9 +1,16 @@
@@ -152,7 +221,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  	"strconv"
  	"strings"
  	"sync"
-@@ -17,9 +24,54 @@
+@@ -17,8 +24,53 @@ type listBinEntry struct {
  	MD5  string
  }
  
@@ -167,7 +236,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
 +	records []listBinRecord          // ids of up to 8 bytes, sorted
 +	long    map[string]listBinRecord // longer ids, or ones with a zero byte (none in the 3.7.1 dump)
 +}
- 
++
 +type listBinRecord struct {
 +	id  [8]byte
 +	off uint32
@@ -205,11 +274,10 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
 +}
 +
 +func (x *listBinIndex) len() int { return len(x.records) + len(x.long) }
-+
+ 
  type infoAlias struct {
  	ToName     string
- 	ToRevision string
-@@ -35,7 +87,7 @@
+@@ -35,7 +87,7 @@ type assetCandidate struct {
  
  type listBinLoad struct {
  	done chan struct{}
@@ -218,7 +286,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  	ok   bool
  }
  
-@@ -45,7 +97,7 @@
+@@ -45,7 +97,7 @@ type infoLoad struct {
  }
  
  var (
@@ -227,7 +295,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  	listBinInflight = make(map[string]*listBinLoad)
  	listBinCacheMu  sync.RWMutex
  	infoCache       = make(map[string]map[string]infoAlias) // revision/platform → from-name → duplicate target
-@@ -178,44 +230,108 @@
+@@ -178,44 +230,108 @@ func parseListBinEntry(data []byte) (objectId string, entry listBinEntry, ok boo
  	return objectId, entry, true
  }
  
@@ -311,12 +379,12 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
 +			start := off
 +			if cap(entry) < int(length) {
 +				entry = make([]byte, length)
- 			}
++			}
 +			entry = entry[:length]
 +			if _, err := io.ReadFull(in, entry); err != nil {
 +				ok = false
 +				break
-+			}
+ 			}
 +			off += int64(length)
 +			if objectId, _, valid := parseListBinEntry(entry); valid {
 +				r := listBinRecord{off: uint32(start), n: uint32(length)}
@@ -361,7 +429,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  	key := cacheKey(revision, platform)
  	listBinCacheMu.RLock()
  	idx, ok := listBinCache[key]
-@@ -239,7 +355,12 @@
+@@ -239,7 +355,12 @@ func loadListBinIndex(baseDir, revision, platform string) (listBinIndex, bool) {
  	listBinCacheMu.Unlock()
  
  	filePath := filepath.Join(baseDir, "assets", "revisions", revision, platform, "list.bin")
@@ -375,7 +443,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  	if err != nil {
  		listBinCacheMu.Lock()
  		delete(listBinInflight, key)
-@@ -247,7 +368,6 @@
+@@ -247,7 +368,6 @@ func loadListBinIndex(baseDir, revision, platform string) (listBinIndex, bool) {
  		listBinCacheMu.Unlock()
  		return nil, false
  	}
@@ -383,7 +451,7 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  	load.idx = idx
  	load.ok = true
  	listBinCacheMu.Lock()
-@@ -471,7 +591,7 @@
+@@ -471,7 +591,7 @@ func objectIdToFilePathCandidates(baseDir, revision, platform, assetType, object
  		if !idxOk || idx == nil {
  			return
  		}
@@ -393,9 +461,69 @@ diff --git a/server/internal/service/listbin.go b/server/internal/service/listbi
  			return
  		}
 diff --git a/server/internal/service/octo.go b/server/internal/service/octo.go
+index e02a104888f648dfaf51f68280b5545adaabf924..d5e13409f7cac7aa82a501a1c50711d4deb7289b 100644
 --- a/server/internal/service/octo.go
 +++ b/server/internal/service/octo.go
-@@ -417,31 +417,67 @@
+@@ -49,6 +49,30 @@ const informationPage = `<!DOCTYPE html>
+ </body>
+ </html>`
+ 
++const panelMissionPage = `<!DOCTYPE html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Panel Missions</title>
++<style>
++  body { margin:0; padding:48px 20px; font-family:"Noto Sans",sans-serif;
++         background:#0a0a0f; color:#d4cfc6; text-align:center; }
++  h1   { font-size:1.3em; letter-spacing:.15em; color:#e8e0d0; margin-bottom:6px; }
++  .sub { font-size:.75em; color:#888; margin-bottom:28px; }
++  .sep { width:60px; border:none; border-top:1px solid #333; margin:24px auto; }
++  p    { font-size:.85em; line-height:1.6; color:#999; max-width:340px; margin:0 auto; }
++</style>
++</head>
++<body>
++  <h1>PANEL MISSIONS</h1>
++  <div class="sub">Card Stories</div>
++  <hr class="sep">
++  <p>All panel missions are cleared.</p>
++  <p>Their Card Stories are available in Library &rsaquo; Extra Stories.</p>
++</body>
++</html>`
++
+ const panelMissionUnbuiltPage = `<!DOCTYPE html>
+ <html lang="en">
+ <head>
+@@ -180,12 +204,10 @@ func NewOctoHTTPServer(resourcesBaseURL, baseDir string, gameWebURL *url.URL) *O
+ 		BaseDir:          baseDir,
+ 		revisions:        newRevisionTracker(),
+ 		resolver:         newAssetResolver(baseDir),
+-		gameWebProxy:     httputil.NewSingleHostReverseProxy(gameWebURL),
+ 		panelMissionFS:   panelMissionFS,
+ 	}
+-	if !PanelMissionAssetsBuilt(baseDir) {
+-		log.Printf("[Octo] Anecdote page assets are missing (%s): place the web/panelmission folder under assets/", panelMissionAssetsDir(baseDir))
+-	}
++	// Bunker: no warning when upstream's Anecdote page assets are missing;
++	// Bunker serves its own Anecdote sheets (handleAll).
+ 
+ 	s.resolver.Prewarm("0", platformAndroid)
+ 	s.resolver.Prewarm("0", platformIOS)
+@@ -260,6 +282,12 @@ func (s *OctoHTTPServer) handleAll(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
++	// The summon rates page the game opens from a banner
++	if strings.Contains(path, "/gacha-rate") {
++		serveGachaRatePage(w, r)
++		return
++	}
++
+ 	// In-game information / news page
+ 	if strings.Contains(path, "/information") {
+ 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+@@ -441,41 +469,77 @@ func (s *OctoHTTPServer) serveUnsoAsset(w http.ResponseWriter, r *http.Request,
  	w.WriteHeader(http.StatusNotFound)
  }
  
@@ -473,3 +601,76 @@ diff --git a/server/internal/service/octo.go b/server/internal/service/octo.go
  }
  
  // serveDatabaseBinE serves the master data binary. The URL's {version} segment
+-// is a cache key (it changes whenever the file's mtime changes, see
++// is a cache key (it changes whenever the file's content changes, see
+ // DataService.GetLatestMasterDataVersion) but does not select a different file —
+ // there's only ever one bin.e on disk.
+ func (s *OctoHTTPServer) serveDatabaseBinE(w http.ResponseWriter, r *http.Request, _ string) {
+-	filePath := filepath.Join(s.BaseDir, "assets", "release", "20240404193219.bin.e")
++	filePath := viewMasterFile(filepath.Join(s.BaseDir, "assets", "release", "20240404193219.bin.e"))
+ 	w.Header().Set("Content-Type", "application/octet-stream")
+-	http.ServeFile(w, r, filePath)
++	serveClientMaster(w, r, filePath)
+ }
+ 
+ func (s *OctoHTTPServer) handleWebAPI(w http.ResponseWriter, r *http.Request, path string) {
+@@ -486,6 +550,21 @@ func (s *OctoHTTPServer) handleWebAPI(w http.ResponseWriter, r *http.Request, pa
+ 		return
+ 	}
+ 
++	if strings.Contains(path, "gacha-rate") {
++		serveGachaRatePage(w, r)
++		return
++	}
++
++	if strings.Contains(path, "/gacha/box") {
++		serveGachaBoxPage(w, r)
++		return
++	}
++
++	if strings.Contains(path, "gacha-detail") {
++		serveGachaDetailsPage(w, r)
++		return
++	}
++
+ 	if strings.Contains(path, "termsofuse") {
+ 		language := staticPageLanguage(path)
+ 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+@@ -510,31 +589,12 @@ func (s *OctoHTTPServer) handleWebAPI(w http.ResponseWriter, r *http.Request, pa
+ 		return
+ 	}
+ 
+-	if strings.HasPrefix(path, "/web/api/panelmission/") {
+-		s.gameWebProxy.ServeHTTP(w, r)
+-		return
+-	}
+-
+-	if strings.HasPrefix(path, "/web/panelmission-static/") {
+-		http.StripPrefix("/web/panelmission-static/", http.FileServerFS(s.panelMissionFS)).ServeHTTP(w, r)
+-		return
+-	}
+-
+-	if strings.HasPrefix(path, "/web/panelmission-assets/") {
+-		root := http.Dir(panelMissionAssetsDir(s.BaseDir))
+-		http.StripPrefix("/web/panelmission-assets/", http.FileServer(root)).ServeHTTP(w, r)
+-		return
+-	}
+-
+-	if strings.Contains(path, "/panelmission/") {
+-		if !PanelMissionAssetsBuilt(s.BaseDir) {
+-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+-			w.WriteHeader(200)
+-			w.Write([]byte(panelMissionUnbuiltPage))
+-			return
+-		}
+-
+-		http.ServeFileFS(w, r, s.panelMissionFS, "index.html")
++	// Bunker serves the original Anecdote sheets (bunker_panel_missions.go),
++	// not upstream's rebuilt page.
++	if strings.Contains(path, "panelmission") {
++		w.Header().Set("Content-Type", "text/html; charset=utf-8")
++		w.WriteHeader(200)
++		w.Write([]byte(panelMissionPage))
+ 		return
+ 	}
+ 

@@ -63,7 +63,11 @@ func (s *Notices) HasWebFile(urlPath string) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.files[name] != nil
+	if s.files[name] != nil {
+		return true
+	}
+	_, ok = webIcon(name)
+	return ok
 }
 
 // ServeWeb serves a web app file from the pack.
@@ -77,6 +81,12 @@ func (s *Notices) ServeWeb(w http.ResponseWriter, r *http.Request) {
 	f := s.files[name]
 	s.mu.Unlock()
 	if f == nil {
+		if b, ok := webIcon(name); ok { // Bunker's copy (bunker_web_icons.go)
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Cache-Control", "max-age=86400")
+			w.Write(b)
+			return
+		}
 		http.NotFound(w, r)
 		return
 	}
@@ -86,6 +96,17 @@ func (s *Notices) ServeWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rc.Close()
+	if panelMissionScript.MatchString(name) {
+		b, err := io.ReadAll(rc)
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store") // the earlier copy went to Notices
+		w.Write(closeAnecdoteOnBack(b))
+		return
+	}
 	ctype := mime.TypeByExtension(path.Ext(name))
 	if ctype == "" { // the cards and pieces are named by hash, without an extension
 		head := make([]byte, 512)
@@ -101,6 +122,19 @@ func (s *Notices) ServeWeb(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "max-age=86400")
 	io.Copy(w, rc)
+}
+
+// The Anecdote page's script. Its header's back arrow went to the Notices
+// list (GOTO_INFORMATION), where the live game opened Anecdotes from; Bunker
+// opens them from the home screen too, so back closes the page, as its other
+// close buttons do (CLOSE_WEBVIEW_WINDOW). Tester report, re[in]comp 1.6.
+var (
+	panelMissionScript = regexp.MustCompile(`^web/d_import/panelmission-[0-9a-f]+\.js$`)
+	anecdoteBack       = regexp.MustCompile(`(onWebviewCloseBtnHandler:function\(\w*\)\{location\.href=\w+\.\w+\.)GOTO_INFORMATION`)
+)
+
+func closeAnecdoteOnBack(script []byte) []byte {
+	return anecdoteBack.ReplaceAll(script, []byte("${1}CLOSE_WEBVIEW_WINDOW"))
 }
 
 // WebPage is the web app's page, which shows the panel mission for the URL.

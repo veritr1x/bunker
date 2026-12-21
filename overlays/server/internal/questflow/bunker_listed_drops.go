@@ -27,6 +27,16 @@ var listedMaterialOdds = map[int32]listedOdds{
 	40: {10, 1, 1},
 }
 
+// Materials rarer than their rarity says. Polycrystal and Supreme Adoration
+// share the purple slot of a daily Dark quest with Zenith's Brilliance
+// (bunker_rare_drops.go): the slot paid about 0.5% of runs, 60% of it Zenith,
+// so each of the two about 1 in 1000 (tester report, re[in]comp 1.6: they
+// dropped far more often than Zenith).
+var listedMaterialOneIn = map[int32]int64{
+	312101: 1000, // Polycrystal
+	302113: 1000, // Supreme Adoration
+}
+
 // Each missing piece of a set the quest shows: a set takes a few runs.
 const listedMemoirOneIn = 3
 
@@ -70,6 +80,9 @@ func listedDrops(c masterdata.ListedDropCatalog, questId int32, shown, granted [
 		odds, ok := listedMaterialOdds[m.Rarity]
 		if !ok || have[item{model.PossessionTypeMaterial, m.MaterialId}] {
 			continue
+		}
+		if oneIn, rare := listedMaterialOneIn[m.MaterialId]; rare {
+			odds = listedOdds{oneIn, 1, 1}
 		}
 		if !boostedHit(odds.OneIn, boost.of(model.PossessionTypeMaterial, m.MaterialId), roll) {
 			continue

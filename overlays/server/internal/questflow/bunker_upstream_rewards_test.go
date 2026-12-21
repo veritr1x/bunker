@@ -86,7 +86,7 @@ func TestDeckBonusDropsAreInTheFinishResult(t *testing.T) {
 	h := bonusQuestHandler()
 	u := bonusQuestUser(h)
 	outcome := FinishOutcome{DropRewards: []RewardGrant{{PossessionType: model.PossessionTypeConsumableItem, PossessionId: bonusItem, Count: 5}}}
-	h.applyQuestVictory(u, testQuest, &outcome, 0, false)
+	h.applyQuestVictory(u, testQuest, campaign.QuestTarget{}, &outcome, 0, false)
 	if len(outcome.DropRewards) != 2 || outcome.DropRewards[0].PossessionId != bonusItem || outcome.DropRewards[0].Count != 7 {
 		t.Fatalf("result %+v, want %d ×7 then %d ×1", outcome.DropRewards, bonusItem, extraItem)
 	}

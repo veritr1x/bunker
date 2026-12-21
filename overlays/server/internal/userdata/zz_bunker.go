@@ -5,6 +5,7 @@ package userdata
 
 import (
 	"log"
+	"maps"
 	"slices"
 	"sort"
 
@@ -48,26 +49,6 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(rows...)
 		return s
 	})
-	register("IUserBeginnerCampaign", func(user store.UserState) string {
-		c := user.Ext.Beginner
-		if c.CampaignId == 0 {
-			return "[]"
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId": user.UserId, "beginnerCampaignId": c.CampaignId, "campaignRegisterDatetime": c.Datetime, "latestVersion": c.Datetime,
-		})
-		return s
-	})
-	register("IUserComebackCampaign", func(user store.UserState) string {
-		c := user.Ext.Comeback
-		if c.CampaignId == 0 {
-			return "[]"
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId": user.UserId, "comebackCampaignId": c.CampaignId, "comebackDatetime": c.Datetime, "latestVersion": c.Datetime,
-		})
-		return s
-	})
 	register("IUserMissionPassPoint", func(user store.UserState) string {
 		ids := sortedKeys(user.Ext.MissionPass)
 		rows := make([]map[string]any, 0, len(ids))
@@ -80,49 +61,6 @@ func init() {
 				"premiumRewardReceivedLevel":   p.PremiumRewardReceivedLevel,
 				"noPremiumRewardReceivedLevel": p.NoPremiumRewardReceivedLevel,
 				"latestVersion":                p.LatestVersion,
-			})
-		}
-		s, _ := utils.EncodeJSONMaps(rows...)
-		return s
-	})
-	register("IUserEventQuestDailyGroupCompleteReward", func(user store.UserState) string {
-		r := user.Ext.DailyGroupReward
-		if r.LastRewardReceiveDatetime == 0 {
-			return "[]"
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId": user.UserId,
-			"lastRewardReceiveEventQuestDailyGroupId": r.LastRewardReceiveEventQuestDailyGroupId,
-			"lastRewardReceiveDatetime":               r.LastRewardReceiveDatetime,
-			"latestVersion":                           r.LatestVersion,
-		})
-		return s
-	})
-	register("IUserQuestSceneChoice", func(user store.UserState) string {
-		ids := sortedKeys(user.Ext.SceneChoices)
-		rows := make([]map[string]any, 0, len(ids))
-		for _, id := range ids {
-			c := user.Ext.SceneChoices[id]
-			rows = append(rows, map[string]any{
-				"userId":                     user.UserId,
-				"questSceneChoiceGroupingId": c.QuestSceneChoiceGroupingId,
-				"questSceneChoiceEffectId":   c.QuestSceneChoiceEffectId,
-				"latestVersion":              c.LatestVersion,
-			})
-		}
-		s, _ := utils.EncodeJSONMaps(rows...)
-		return s
-	})
-	register("IUserQuestReplayFlowRewardGroup", func(user store.UserState) string {
-		ids := sortedKeys(user.Ext.ReplayFlowRewards)
-		rows := make([]map[string]any, 0, len(ids))
-		for _, id := range ids {
-			at := user.Ext.ReplayFlowRewards[id]
-			rows = append(rows, map[string]any{
-				"userId":                       user.UserId,
-				"questReplayFlowRewardGroupId": id,
-				"receiveDatetime":              at,
-				"latestVersion":                at,
 			})
 		}
 		s, _ := utils.EncodeJSONMaps(rows...)
@@ -146,71 +84,12 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(rows...)
 		return s
 	})
-	register("IUserQuestSceneChoiceHistory", func(user store.UserState) string {
-		ids := sortedKeys(user.Ext.SceneChoiceHistory)
-		rows := make([]map[string]any, 0, len(ids))
-		for _, id := range ids {
-			at := user.Ext.SceneChoiceHistory[id]
-			rows = append(rows, map[string]any{
-				"userId":                   user.UserId,
-				"questSceneChoiceEffectId": id,
-				"choiceDatetime":           at,
-				"latestVersion":            at,
-			})
-		}
-		s, _ := utils.EncodeJSONMaps(rows...)
-		return s
-	})
 	register("IUserCostumeLevelBonusReleaseStatus", func(user store.UserState) string {
 		s, _ := utils.EncodeJSONMaps(levelBonusRecords(user)...)
 		return s
 	})
-	register("IUserPvpStatus", func(user store.UserState) string {
-		p := user.Ext.Pvp
-		milli, at := p.BattlePointMilli, p.BattlePointUpdated
-		if at == 0 {
-			milli = 100 * 1000 // never in the Arena: full (PVP_MAX_BATTLE_POINT)
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId":                              user.UserId,
-			"staminaMilliValue":                   milli,
-			"staminaUpdateDatetime":               at,
-			"latestRewardReceivePvpSeasonId":      p.RewardSeasonId,
-			"latestRewardReceivePvpWeeklyVersion": p.RewardWeekVersion,
-			"winStreakCount":                      p.WinStreak,
-			"winStreakCountUpdateDatetime":        p.WinStreakUpdated,
-			"latestVersion":                       p.LatestVersion,
-		})
-		return s
-	})
-	register("IUserPvpDefenseDeck", func(user store.UserState) string {
-		p := user.Ext.Pvp
-		if p.DefenseDeckNumber == 0 {
-			return "[]"
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId":         user.UserId,
-			"userDeckNumber": p.DefenseDeckNumber,
-			"latestVersion":  p.LatestVersion,
-		})
-		return s
-	})
-	register("IUserPvpWeeklyResult", func(user store.UserState) string {
-		rows := make([]map[string]any, 0, len(user.Ext.Pvp.Weekly))
-		for _, w := range user.Ext.Pvp.Weekly {
-			rows = append(rows, map[string]any{
-				"userId":           user.UserId,
-				"pvpWeeklyVersion": w.WeekVersion,
-				"pvpSeasonId":      w.SeasonId,
-				"groupId":          w.GroupId,
-				"finalPoint":       w.FinalPoint,
-				"finalRank":        w.FinalRank,
-				"latestVersion":    w.WeekVersion,
-			})
-		}
-		s, _ := utils.EncodeJSONMaps(rows...)
-		return s
-	})
+	// The Arena's tables are upstream's projections (proj_pvp.go) since Bunker
+	// moved to upstream's Arena.
 }
 
 func sortedKeys[V any](m map[int32]V) []int32 {
@@ -274,7 +153,7 @@ func levelBonusRecords(user store.UserState) []map[string]any {
 		if released == 0 {
 			continue
 		}
-		confirmed, ok := user.Ext.LevelBonusConfirmed[id]
+		confirmed, ok := user.CostumeLevelBonusSeenLevels[id]
 		if !ok {
 			confirmed = LevelBonusReleased(id, 1)
 		}
@@ -313,37 +192,11 @@ func bunkerChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualSimple(before.Ext.LimitedOpens, after.Ext.LimitedOpens) {
 		out = append(out, "IUserLimitedOpen")
 	}
-	if before.Ext.Beginner != after.Ext.Beginner {
-		out = append(out, "IUserBeginnerCampaign")
+	if !slices.Equal(before.Ext.AutoConverts, after.Ext.AutoConverts) {
+		out = append(out, "IUserPossessionAutoConvert")
 	}
-	if before.Ext.Comeback != after.Ext.Comeback {
-		out = append(out, "IUserComebackCampaign")
-	}
-	if before.Ext.DailyGroupReward != after.Ext.DailyGroupReward {
-		out = append(out, "IUserEventQuestDailyGroupCompleteReward")
-	}
-	if !mapsEqualSimple(before.Ext.SceneChoices, after.Ext.SceneChoices) {
-		out = append(out, "IUserQuestSceneChoice")
-	}
-	if !mapsEqualSimple(before.Ext.SceneChoiceHistory, after.Ext.SceneChoiceHistory) {
-		out = append(out, "IUserQuestSceneChoiceHistory")
-	}
-	if !mapsEqualSimple(before.Ext.ReplayFlowRewards, after.Ext.ReplayFlowRewards) {
-		out = append(out, "IUserQuestReplayFlowRewardGroup")
-	}
-	if !mapsEqualSimple(before.Ext.LevelBonusConfirmed, after.Ext.LevelBonusConfirmed) || !costumeLevelsEqual(before, after) {
+	if !maps.Equal(before.CostumeLevelBonusSeenLevels, after.CostumeLevelBonusSeenLevels) || !costumeLevelsEqual(before, after) {
 		out = append(out, "IUserCostumeLevelBonusReleaseStatus")
-	}
-	if b, a := before.Ext.Pvp, after.Ext.Pvp; b.BattlePointMilli != a.BattlePointMilli || b.BattlePointUpdated != a.BattlePointUpdated ||
-		b.RewardSeasonId != a.RewardSeasonId || b.RewardWeekVersion != a.RewardWeekVersion ||
-		b.WinStreak != a.WinStreak || b.WinStreakUpdated != a.WinStreakUpdated {
-		out = append(out, "IUserPvpStatus")
-	}
-	if before.Ext.Pvp.DefenseDeckNumber != after.Ext.Pvp.DefenseDeckNumber {
-		out = append(out, "IUserPvpDefenseDeck")
-	}
-	if !slices.Equal(before.Ext.Pvp.Weekly, after.Ext.Pvp.Weekly) {
-		out = append(out, "IUserPvpWeeklyResult")
 	}
 	out = append(out, costumeChangedTables(before, after)...)
 	out = append(out, viewerChangedTables(before, after)...)
@@ -366,6 +219,8 @@ func bunkerKeyFields(table string) []string {
 	switch table {
 	case "IUserMissionPassPoint":
 		return []string{"userId", "missionPassId"}
+	case "IUserPossessionAutoConvert":
+		return []string{"userId", "possessionType", "possessionId"}
 	case "IUserEventQuestDailyGroupCompleteReward":
 		return []string{"userId"}
 	case "IUserQuestSceneChoice":

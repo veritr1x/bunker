@@ -106,7 +106,7 @@ func checkLimitedOffer(catalog *masterdata.ShopCatalog, user *store.UserState, i
 	if !open {
 		return fmt.Errorf("limited offer %d is not open", item.ShopItemId)
 	}
-	if max, ok := catalog.LimitedStock[item.ShopItemLimitedStockId]; ok && user.ShopItems[item.ShopItemId].BoughtCount >= max {
+	if stock, ok := catalog.LimitedStock[item.ShopItemLimitedStockId]; ok && user.ShopItems[item.ShopItemId].BoughtCount >= stock.MaxCount {
 		return fmt.Errorf("limited offer %d already bought", item.ShopItemId)
 	}
 	return nil

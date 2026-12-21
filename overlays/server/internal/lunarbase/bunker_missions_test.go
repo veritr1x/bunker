@@ -65,7 +65,7 @@ func TestSetMissions(t *testing.T) {
 		{`{"action":"set_missions",` + base + `,"mission_edit":{"status":2,"missions":[{"id":0,"target":1}]}}`, "mission id required"},
 		{`{"action":"set_missions",` + base + `,"mission_edit":{"status":2,"missions":[{"id":35}]}}`, "mission target required"},
 	} {
-		ok, msg := arenaReply(t, tc.raw)
+		ok, msg := actionReply(t, tc.raw)
 		if ok || !strings.Contains(msg, tc.want) {
 			t.Fatalf("%s: ok %v error %q, want %q", tc.raw, ok, msg, tc.want)
 		}

@@ -45,11 +45,21 @@ def current_points(user_id: int, db_path=None, *, connection=None) -> int:
         source = (contextlib.nullcontext(connection) if connection is not None else
                   contextlib.closing(sqlite3.connect(database_uri(path, "mode=ro"), uri=True)))
         with source as db:
+            # The open season's entry (upstream's Arena tables, Bunker 2.8.0 on).
+            try:
+                entry = db.execute("select e.pvp_point from pvp_season_entries e join pvp_seasons s on s.season_id = e.season_id"
+                                   " where e.user_id = ? and s.closed_at = 0 order by s.opened_at desc limit 1", (int(user_id),)).fetchone()
+            except sqlite3.Error:
+                entry = None
+            if entry:
+                return int(entry[0])
+            # A save from Bunker 2.7.0 or earlier not signed in since: its own Arena state.
             row = db.execute("select data from user_bunker_ext where user_id = ?", (int(user_id),)).fetchone()
     except sqlite3.Error:
         return 0
     try:
-        return int(json.loads(row[0]).get("pvp", {}).get("point", 0)) if row else 0
+        data = json.loads(row[0]) if row else {}
+        return 0 if data.get("pvp", {}).get("upgraded") else int(data.get("pvp", {}).get("point", 0))
     except (ValueError, TypeError, AttributeError):
         return 0
 

@@ -29,6 +29,8 @@ func (oneSession) ResolveUserId(key string) (int64, error) {
 	return 0, store.ErrNotFound
 }
 
+func (oneSession) DeleteOtherSessions(int64, string) error { return nil }
+
 // signedIn is a call made with the session key "test".
 func signedIn(ctx context.Context) context.Context {
 	return metadata.NewIncomingContext(ctx, metadata.Pairs("x-apb-session-key", "test"))

@@ -24,7 +24,7 @@ func TestReplayRewardAndConversionTables(t *testing.T) {
 		t.Fatalf("a new player has %s", got)
 	}
 	after := store.CloneUserState(*before)
-	after.Ext.ReplayFlowRewards = map[int32]int64{30002: 2000, 30001: 1000}
+	after.QuestReplayFlowRewardGroups = map[int32]store.QuestReplayFlowRewardGroup{30002: {ReceiveDatetime: 2000, LatestVersion: 2000}, 30001: {ReceiveDatetime: 1000, LatestVersion: 1000}}
 	after.Ext.AutoConverts = []store.AutoConvertState{{PossessionType: 5, PossessionId: 501001, FromCount: 10,
 		ToPossessionType: 5, ToPossessionId: 322002, ToCount: 1, ConvertDatetime: 3000, LatestVersion: 91}}
 	want := `[{"latestVersion":1000,"questReplayFlowRewardGroupId":30001,"receiveDatetime":1000,"userId":7},` +
@@ -36,12 +36,5 @@ func TestReplayRewardAndConversionTables(t *testing.T) {
 		`"toCount":1,"toPossessionId":322002,"toPossessionType":5,"userId":7}]`
 	if got := projectTable("IUserPossessionAutoConvert", after); got != want {
 		t.Errorf("conversions: %s", got)
-	}
-	changed := false
-	for _, table := range bunkerChangedTables(before, &after) {
-		changed = changed || table == "IUserQuestReplayFlowRewardGroup"
-	}
-	if !changed || bunkerKeyFields("IUserQuestReplayFlowRewardGroup") == nil {
-		t.Error("a reward paid in a request is not sent with it")
 	}
 }
