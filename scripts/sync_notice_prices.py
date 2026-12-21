@@ -11,7 +11,7 @@ format (rich_notice_content), and writes a new pack. A row's "Other" cell is
 kept when its step and draws are unchanged (its bonus items and icons), with
 the use limit brought up to date.
 
-    python3 scripts/sync_notice_prices.py --source-pack inputs/bunker-notices.zip --output inputs/bunker-notices-synced.zip
+    uv run python scripts/sync_notice_prices.py --source-pack inputs/bunker-notices.zip --output inputs/bunker-notices-synced.zip
 """
 import argparse
 import html

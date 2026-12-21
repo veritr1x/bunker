@@ -15,7 +15,7 @@ script reads each name and writes a rule the server can evaluate:
 A mission whose name doesn't match a known pattern gets no rule and stays at 0.
 
 Usage:
-  python3.11 scripts/gen_mission_rules.py --master-json DIR --text-db archive.db
+  uv run python scripts/gen_mission_rules.py --master-json DIR --text-db archive.db
     [--output overlays/server/internal/missions/rules.json]
 
 DIR holds the master data as JSON (lunar-base tools/dump_masterdata.py).
@@ -23,7 +23,7 @@ archive.db is the Bunker Archive index, which holds the game's English text.
 
 To bind existing rules to their original definitions and generate the checked
 Japanese variants without rebuilding the English text rules:
-  python scripts/gen_mission_rules.py --master-json GLOBAL_DIR --bind-existing
+  uv run python scripts/gen_mission_rules.py --master-json GLOBAL_DIR --bind-existing
     --regional-master-json JAPANESE_DIR
 """
 import argparse

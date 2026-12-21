@@ -3,13 +3,11 @@ import atexit
 from functools import lru_cache
 import unittest
 
+from playwright.sync_api import Error, sync_playwright
+
 
 @lru_cache(maxsize=1)
 def browser():
-    try:
-        from playwright.sync_api import Error, sync_playwright
-    except ImportError:
-        raise unittest.SkipTest("needs Playwright (scripts/requirements-web-tests.txt)")
     driver = sync_playwright().start()
     for options in ({}, {"channel": "chrome"}):
         try:
@@ -21,7 +19,7 @@ def browser():
         atexit.register(chrome.close)
         return chrome
     driver.stop()
-    raise unittest.SkipTest("no browser: python -m playwright install chromium")
+    raise unittest.SkipTest("no browser: uv run python -m playwright install chromium")
 
 
 def isolated_page(case, **options):

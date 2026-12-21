@@ -11,17 +11,13 @@ if __package__:
 else:
     from web_test_browser import isolated_page
 
-try:
-    from jinja2 import Environment, FileSystemLoader
-except ImportError:
-    Environment = None
+from jinja2 import Environment, FileSystemLoader
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "overlays/python/web"
 FAMILIES = ("summons", "record", "variation", "bonus")
 
 
-@unittest.skipIf(Environment is None, "needs scripts/requirements-web-tests.txt")
 class ContentPicker(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

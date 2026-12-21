@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The Original calendar's "Show original dates" setting (android_calendar.py),
-with the game data build stubbed. Needs the Android Python requirements."""
+with the game data build stubbed. Needs the uv environment."""
 from pathlib import Path
 import sys, tempfile, unittest
 from unittest import mock

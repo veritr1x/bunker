@@ -14,12 +14,13 @@ save. Use it on your own network or a VPN.
 `./Play.sh --server` on Linux. It serves that installation's save and game files and shows the
 computer's name and address.
 
-**Headless (without reincomp, from this repository):** you need Python 3.11, the game's resource
+**Headless (without reincomp, from this repository):** you need
+[`uv`](https://docs.astral.sh/uv/getting-started/installation/), the game's resource
 dump and its master data file. For example, on Linux:
 
 ```sh
-# 1. What Pod Programs needs
-python3.11 -m pip install -r scripts/requirements-test.txt
+# 1. Create the environment (runtime and test dependencies)
+uv sync --locked
 
 # 2. bunker-server for this computer, from the release's downloads
 chmod +x bunker-server-<version>-linux-x86_64
@@ -29,7 +30,7 @@ chmod +x bunker-server-<version>-linux-x86_64
     -master 20240404193219.bin.e -dump resource_dump_android.7z
 
 # 4. Start the server
-python3.11 scripts/serve.py --server ./bunker-server-<version>-linux-x86_64 \
+uv run python scripts/serve.py --server ./bunker-server-<version>-linux-x86_64 \
     --data ~/nier/saves --assets ~/nier/files
 ```
 

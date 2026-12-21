@@ -3,7 +3,7 @@
 item's count. The save is backed up before the editing shim's
 "set_possession_batch" (bunker_set_items.go); amounts out of range are refused
 before either. Every amount row has Set beside Grant. The shim and backups are
-stubbed. Needs the Android Python requirements."""
+stubbed. Needs the uv environment."""
 from pathlib import Path
 import re, sys, tempfile, unittest
 from unittest import mock

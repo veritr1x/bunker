@@ -1,6 +1,0 @@
-# Runtime libraries are installed too so mypy resolves FastAPI/Pydantic
-# types instead of treating them as Any (the strict tier rejects missing
-# imports).
--r requirements-runtime.txt
-mypy==2.4.1
-ruff==0.17.7

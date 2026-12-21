@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The second screen's battle data (second_battle.py): the live values the game writes during a fight, which
-fight the save is in, and the quest's card. Needs the Android Python requirements."""
+fight the save is in, and the quest's card. Needs the uv environment."""
 import json
 from pathlib import Path
 import sqlite3

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Pod Programs › Texture packs, the page.
 
-Needs fastapi, jinja2 and httpx (the Android Python requirements) and the prepared Tools sources
-(scripts/prepare.py), like test_language_page.py; skipped without them.
+Needs the prepared Tools sources (scripts/prepare.py), like test_language_page.py.
 """
 from pathlib import Path
 import re, sys, tempfile, unittest
@@ -11,18 +10,12 @@ from urllib.parse import parse_qs, urlparse
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 
-try:
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-    from web import config
-except ImportError:  # fastapi, or the prepared sources (web/)
-    FastAPI = None
-if FastAPI is not None:
-    import android_runtime
-    import android_textures
-    import bunker_text
-else:
-    android_textures = None
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from web import config
+import android_runtime
+import android_textures
+import bunker_text
 
 GIB = 1 << 30
 
@@ -58,7 +51,6 @@ class Bridge:
         return [r for r in self.requests if r["op"] == op]
 
 
-@unittest.skipIf(android_textures is None, "needs fastapi and the prepared sources")
 class TexturesPageTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -406,7 +398,6 @@ class ProgramsPageTest(unittest.TestCase):
         self.assertIn('program("/textures"', (templates / "index.html").read_text(encoding="utf-8"))
         self.assertIn('href="/textures"', (templates / "base.html").read_text(encoding="utf-8"))
 
-    @unittest.skipIf(android_textures is None, "needs fastapi and the prepared sources")
     def test_the_app_serves_the_page(self):
         import android_runtime
         fields = ("GAME_DB_PATH", "DATA_DIR", "BACKUP_DIR", "MASTERDATA_DIR", "NAMES_DIR", "ASSETS_DIR",

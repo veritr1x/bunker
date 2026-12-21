@@ -35,10 +35,7 @@ class Page(unittest.TestCase):
             self.assertIn(part, script)
 
     def test_close_across_window_sizes(self):
-        try:
-            from jinja2 import Environment, FileSystemLoader
-        except ImportError:
-            self.skipTest("needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
+        from jinja2 import Environment, FileSystemLoader
         template = Environment(loader=FileSystemLoader(ARCHIVE / "templates")).get_template("base.html")
         html = template.render(text_language=lambda: "en", t=lambda key: key, asset=lambda _: "/archive.css",
                                pod_css="/automata.css", sections=[("home", "Home", "/")])

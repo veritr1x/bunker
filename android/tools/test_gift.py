@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pod Programs › Gift (android_gift.py): the catalog by purpose, sending and
-the waiting gifts. Needs the Android Python requirements."""
+the waiting gifts. Needs the uv environment."""
 from pathlib import Path
 import json, sys, tempfile, unittest
 from unittest import mock

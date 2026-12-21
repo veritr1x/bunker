@@ -10,16 +10,12 @@ if __package__:
 else:
     from web_test_browser import isolated_page
 
-try:
-    from jinja2 import Environment, FileSystemLoader
-except ImportError:
-    Environment = None
+from jinja2 import Environment, FileSystemLoader
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "overlays/python/web"
 
 
-@unittest.skipIf(Environment is None, "needs scripts/requirements-web-tests.txt")
 class InventoryFilters(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / "android/app/src/main/python"))

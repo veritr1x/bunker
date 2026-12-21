@@ -6,7 +6,7 @@ screen runtime, served mode, and the game guard before the HTTP layer is
 rewritten. Where the current code has a known quirk (e.g. auth short-circuits
 skipping security/cache headers) the test says so explicitly.
 
-Needs the Android Python requirements and the prepared Tools sources
+Needs the uv environment and the prepared Tools sources
 (scripts/prepare.py), like test_pods_served.py.
 """
 from __future__ import annotations

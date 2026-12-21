@@ -278,7 +278,7 @@ def main():
     if args.windows_kit is None and (local_kit / "kit.json").is_file():
         args.windows_kit = local_kit
     if not args.notices.is_file():
-        p.error("The notice pack is missing. Run python scripts/notices.py before building the site.")
+        p.error("The notice pack is missing. Run uv run python scripts/notices.py before building the site.")
     if (args.windows_runtime or args.linux_release) and not args.windows_kit:
         p.error("--windows-runtime and --linux-release require --windows-kit")
     if (args.windows_jp_runtime or args.linux_jp_release) and not args.windows_jp_kit:
@@ -339,7 +339,7 @@ def main():
         jp_size = check_output(jp_out)
         print(f"Japanese desktop files ready: {jp_out} ({jp_size / 1048576:.0f} MB)")
     base = out.parent if args.jp_output or args.jp_companion else out
-    print(f"Site ready: {out} ({total / 1048576:.0f} MB). Test with: python3 -m http.server -d {base}")
+    print(f"Site ready: {out} ({total / 1048576:.0f} MB). Test with: uv run python -m http.server -d {base}")
 
 
 if __name__ == "__main__":

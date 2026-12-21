@@ -9,7 +9,7 @@ prepared data: no game text bundles (an install's catalogue reads the summon tit
 starts with the calendar off). With --pods, an install's own prepared data (a desktop install's
 .bunker-player/data/pods) is read instead, as it is: nothing is prepared or written there.
 
-Install the Android Python requirements in a host Python 3.11 venv. No input is modified.
+Run with the uv environment (`uv sync --locked`). No input is modified.
 """
 from pathlib import Path
 import argparse, json, shutil, sys, tempfile

@@ -218,7 +218,7 @@ def main():
         env["PATH"] = str(Path(env["JAVA_HOME"]) / "bin") + os.pathsep + env["PATH"]
     if android:
         use_supported_jdk(parser, env)
-    tools = ["git", "go", "make", "protoc", "python3.11"]
+    tools = ["git", "go", "make", "protoc", "uv"]
     tools += ["apktool", "java"] if android else ["xcrun", "codesign", "zip"]
     for command in tools:
         if not shutil.which(command, path=env["PATH"]):
@@ -228,11 +228,13 @@ def main():
         parser.error("Missing the iOS SDK. Install Xcode. See docs/BUILD.md.")
     prepare()
     work = ROOT / ".build"
-    venv = work / "venv"
-    if not (venv / "bin/python").exists():
-        run("python3.11", "-m", "venv", venv, env=env)
-    python = venv / "bin/python"
-    run(python, "-m", "pip", "install", "-r", ROOT / "scripts/requirements-build.txt", env=env)
+    venv = ROOT / ".venv"
+    root_python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if Path(sys.prefix).resolve() != venv.resolve():
+        run("uv", "sync", "--locked", "--project", ROOT, env=env)
+        python = root_python
+    else:
+        python = Path(sys.executable)
     if region:  # A warning, not a refusal: the server takes either master data with either game.
         run(python, ROOT / "android/tools/master_region.py", "--game", region, master, env=env)
     if android:

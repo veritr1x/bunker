@@ -8,8 +8,8 @@
 Write the release's CHANGELOG.md section first ("## 1.10.5 (YYYY-MM-DD)", its
 summary and the dated sections under it); README.md and docs/VALIDATION.md may
 change with it. The release commit takes those three and VERSION; anything else
-changed stops it. The tests are scripts/unit_tests.sh (PYTHON picks the
-interpreter), the ones release.yml runs before it builds.
+changed stops it. The tests are scripts/unit_tests.py in the uv environment, the
+ones release.yml runs before it builds.
 """
 import argparse
 import datetime
@@ -98,10 +98,13 @@ def main(argv=None):
         version_file.write_text(args.version + "\n")
         try:
             print("Running the unit tests…")
-            subprocess.run([str(ROOT / "scripts/unit_tests.sh")], check=True, env={**os.environ})
-        except subprocess.CalledProcessError:
+            command = [sys.executable, str(ROOT / "scripts/unit_tests.py")]
+            if Path(sys.prefix).resolve() != (ROOT / ".venv").resolve():
+                command = ["uv", "run", "--locked", "python", str(ROOT / "scripts/unit_tests.py")]
+            subprocess.run(command, check=True, env={**os.environ}, cwd=ROOT)
+        except (OSError, subprocess.CalledProcessError) as error:
             version_file.write_text(before)
-            raise ReleaseError("The unit tests failed; nothing was committed")
+            raise ReleaseError(f"The unit tests failed ({error}); nothing was committed") from error
         if args.dry_run:
             version_file.write_text(before)
             print(f"{args.version} is ready to release (dry run: nothing written)")

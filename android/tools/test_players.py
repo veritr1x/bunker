@@ -2,7 +2,7 @@
 """Choosing which player the game signs in as: Pod Programs → Users → Use this player.
 
 Runs on a fresh save made from the server's own schema; needs fastapi (the
-Android Python requirements) in the host Python.
+uv environment) in the host Python.
 """
 from pathlib import Path
 import contextlib, sqlite3, sys, tempfile, unittest

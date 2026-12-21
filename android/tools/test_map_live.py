@@ -108,7 +108,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('"GetUserActorManpokei"', reader)
 
     def test_in_the_suite(self):
-        self.assertIn(" test_map_live ", (root / "scripts/unit_tests.sh").read_text())
+        self.assertIn('"test_map_live"', (root / "scripts/unit_tests.py").read_text())
 
 
 if __name__ == "__main__":

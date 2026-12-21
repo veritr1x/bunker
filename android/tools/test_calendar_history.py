@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The Original calendar's restored runs (android_calendar.py, calendar_history.json)
-on small made-up tables. Needs the Android Python requirements (fastapi, msgpack)."""
+on small made-up tables. Needs the uv environment (fastapi, msgpack)."""
 from pathlib import Path
 import json, struct, sys, unittest
 

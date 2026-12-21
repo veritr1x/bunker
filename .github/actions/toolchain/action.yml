@@ -3,7 +3,7 @@
 # release downloads and Google's SDK server answer 504 now and then, and a
 # failed download used to fail the whole release.
 name: Bunker toolchain
-description: Go, Python, protoc and, when asked, Java, the Android SDK parts and uv, with caches.
+description: Go, Python (through uv), protoc and, when asked, Java and the Android SDK parts, with caches.
 
 inputs:
   java:
@@ -11,9 +11,6 @@ inputs:
     default: "false"
   android:
     description: "The Android SDK parts the launcher builds with (platform, build tools, NDK)"
-    default: "false"
-  uv:
-    description: "uv and its Python 3.13 (the iOS Tools runtime)"
     default: "false"
   ios-cache:
     description: "build_python.py's downloads (.build/cache: Python's iOS support, source packages)"
@@ -27,14 +24,6 @@ runs:
         go-version: "1.25.8"
         # server/ is made by scripts/prepare.py; its go.sum is the overlay's.
         cache-dependency-path: overlays/server/go.sum
-
-    - uses: actions/setup-python@v7
-      with:
-        python-version: "3.11"
-        cache: pip
-        cache-dependency-path: |
-          scripts/requirements-notices.txt
-          ios/python/requirements.txt
 
     - name: Install the portable mod interpreter target
       if: inputs.android == 'true' || inputs.ios-cache == 'true'
@@ -57,12 +46,19 @@ runs:
           android/app/*.gradle*
           android/gradle/wrapper/gradle-wrapper.properties
 
-    - if: inputs.uv == 'true'
-      uses: astral-sh/setup-uv@v10.3.3  # it publishes only full version tags
+    - uses: astral-sh/setup-uv@v10.3.3  # it publishes only full version tags
       with:
         enable-cache: true
         cache-python: true
         ignore-nothing-to-cache: true
+
+    - name: Create the Python environment
+      shell: bash
+      run: uv sync --locked
+    # Gradle and Chaquopy run outside `uv run`; make them see the project Python.
+    - name: Put the project Python on PATH
+      shell: bash
+      run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
     # protoc: GitHub's release of it, kept in the cache.
     - id: protoc
@@ -116,4 +112,4 @@ runs:
       uses: actions/cache@v6
       with:
         path: .build/cache
-        key: ios-python-${{ hashFiles('ios/python/native.json', 'ios/python/requirements.txt') }}
+        key: ios-python-${{ hashFiles('ios/python/native.json', 'uv.lock') }}

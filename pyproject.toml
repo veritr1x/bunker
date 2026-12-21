@@ -1,5 +1,68 @@
-# Static-check configuration only; Python runtime dependencies live in the
-# per-platform requirements files and embedded runtimes.
+# Development environment, test-runner and static-check configuration.
+# This is not a packaged Python project (`package = false`); the [project]
+# dependencies hold the runtime libraries mirrored from the embedded platforms'
+# build files. `dev` is uv's default group and includes the other development
+# groups. Create .venv from uv.lock with `uv sync --locked`, using the
+# Python 3.11.18 pinned in .python-version (or let direnv load .envrc).
+
+[project]
+name = "bunker"
+dynamic = ["version"]
+description = "Bunker development environment"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.115.14",
+    "pydantic==1.10.22",
+    "uvicorn==0.34.3",
+    "jinja2==3.1.6",
+    "python-multipart==0.0.20",
+    "pycryptodome==3.21.0",
+    "msgpack==1.1.1",
+    "lz4==4.3.2",
+]
+
+[tool.uv]
+package = false
+# Chaquopy's Android package index has markupsafe 3.0.3 for Python 3.11, not 3.0.4.
+constraint-dependencies = ["markupsafe==3.0.3"]
+
+# VERSION is the single source of truth for the build version; uv reads it only
+# for project metadata, since this project is not packaged.
+[tool.setuptools]
+packages = []
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}
+
+[dependency-groups]
+# uv's default group: include everything the development environment, tests and checks need.
+dev = [
+    {include-group = "build"},
+    {include-group = "notices"},
+    {include-group = "test"},
+    {include-group = "lint"},
+]
+build = [
+    "pycryptodome==3.21.0",
+    "msgpack==1.1.1",
+    "lz4==4.3.2",
+    "fonttools==4.56.0",
+]
+notices = [
+    "Pillow==11.3.0",
+    "beautifulsoup4==4.13.4",
+    "html5lib==1.1",
+]
+test = [
+    "playwright==1.64.1",
+    "httpx==0.28.1",
+    "numpy==2.4.6",
+    "opencv-python==5.1.0.95",
+]
+lint = [
+    "mypy==2.4.1",
+    "ruff==0.17.7",
+]
 
 [tool.ruff]
 target-version = "py311"
@@ -13,15 +76,126 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-# Initial baseline for the legacy runtime. Enable more rules as modules
-# are rewritten/typed; strict modules are checked with ruff-strict.toml and
-# tests with the lighter ruff-tests.toml profile. Import-outside-top-level
-# (PLC0415) stays off here: legacy/migrated routes intentionally lazy-import
-# stateful deckbuilder/sim modules (sim.use reloads table-backed modules) and
-# optional platform/runtime helpers; strict modules enforce it instead.
-select = ["E4", "E7", "E9", "F"]
+# Strict profile folded from the former ruff-strict.toml. Per-file ignores
+# below keep legacy runtime modules on their E4/E7/E9/F baseline and tests on
+# their lighter profile; the check runner clears them for the strict modules.
+select = [
+    "E",
+    "F",
+    "W",
+    "B",
+    "I",
+    "C4",
+    "UP",
+    "SIM",
+    "RUF",
+    "ASYNC",
+    "S",
+    "PIE",
+    "RET",
+    "ARG",
+    "ANN",
+    "FA",
+    "PTH",
+    "N",
+    "A",
+    "BLE",
+    "TRY",
+    "PERF",
+    "FURB",
+    "ISC",
+    "LOG",
+    "G",
+    "RSE",
+    "SLF",
+    "T20",
+    "TID",
+    "TC",
+    "EM",
+    "COM",
+    "Q",
+    "FAST",
+    "PLC0415",
+]
 ignore = [
-    "E731",  # lambda assignment
+    "COM812",  # trailing comma conflicts with formatter output
+    "COM819",  # prohibited trailing comma conflicts with formatter output
+    "ISC001",  # single-line implicit string concat conflicts with formatter
+    "Q000",    # quote style is owned by the formatter
+    "E731",    # lambda assignment allowed
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Legacy runtime baseline: only E4/E7/E9/F (E731 ignored above).
+"android/app/src/main/python/**" = [
+    "W",
+    "B",
+    "I",
+    "C4",
+    "UP",
+    "SIM",
+    "RUF",
+    "ASYNC",
+    "S",
+    "PIE",
+    "RET",
+    "ARG",
+    "ANN",
+    "FA",
+    "PTH",
+    "N",
+    "A",
+    "BLE",
+    "TRY",
+    "PERF",
+    "FURB",
+    "ISC",
+    "LOG",
+    "G",
+    "RSE",
+    "SLF",
+    "T20",
+    "TID",
+    "TC",
+    "EM",
+    "COM",
+    "Q",
+    "FAST",
+    "PLC0415",
+    "E1",
+    "E2",
+    "E3",
+    "E5",
+]
+# Lighter test profile for test_*.py and *_testlib.py helpers.
+"**/*test*.py" = [
+    "C4",
+    "ASYNC",
+    "S",
+    "ARG",
+    "ANN",
+    "FA",
+    "PTH",
+    "N",
+    "A",
+    "BLE",
+    "TRY",
+    "PERF",
+    "FURB",
+    "ISC",
+    "LOG",
+    "G",
+    "RSE",
+    "SLF",
+    "T20",
+    "TID",
+    "TC",
+    "EM",
+    "COM",
+    "Q",
+    "FAST",
+    "PLC0415",
+    "E402",  # tests adjust sys.path before importing runtime modules
 ]
 
 [tool.mypy]
@@ -38,7 +212,18 @@ exclude_gitignore = true
 # web.config lives in gitignored android/app/src/main/python/web. Without this,
 # mypy resolves `web` to the wrong package in a clean checkout (CI) and fails.
 namespace_packages = false
-ignore_missing_imports = true
+# Resolve sibling runtime modules and test helpers from every checked directory.
+mypy_path = [
+    "android/app/src/main/python",
+    "android/tools",
+    "ios/tools",
+    "ios/python",
+    "scripts",
+    "web",
+]
+# Strict modules must fail on missing imports (see the override below); optional
+# or unstubbed modules are allowed through the missing-imports override.
+ignore_missing_imports = false
 follow_imports = "silent"
 show_error_codes = true
 # Global because mypy 2.4.1 rejects this flag in per-module overrides; baseline
@@ -94,6 +279,46 @@ module = [
 ]
 ignore_errors = true
 
-# Strict typing for owned/rewritten modules (pod_static, bunker_http) lives in
-# mypy-strict.toml because mypy 2.4.1 cannot override missing-import checking
-# per module. Legacy modules above stay ratcheted until migrated.
+# Optional or embedded modules without stubs/in every environment: Android's
+# Java bridge, vendor packages, optional image tools and generated helpers.
+[[tool.mypy.overrides]]
+module = [
+    "web",
+    "web.*",
+    "tools",
+    "tools.*",
+    "patcher",
+    "patcher.*",
+    "bunker_tools",
+    "bunker_tools.*",
+    "dump_masterdata",
+    "fontTools",
+    "fontTools.*",
+    "java",
+    "java.*",
+    "msgpack",
+    "msgpack.*",
+    "cv2",
+    "numpy",
+    "numpy.*",
+]
+ignore_missing_imports = true
+
+# Strict typing for owned/rewritten modules (pod_static, bunker_http).
+[[tool.mypy.overrides]]
+module = ["pod_static", "bunker_http", "bunker_http.*"]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+no_implicit_optional = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
+disallow_any_explicit = true
+warn_unreachable = true

@@ -1,16 +1,13 @@
 """Validate base selection without carrying over unrelated run facts."""
 import copy,json,unittest,zipfile
 from pathlib import Path
-try:
-    import build_notice_templates as templates
-except ModuleNotFoundError:
-    templates=None
+import build_notice_templates as templates
 
 ROOT=Path(__file__).resolve().parents[1]
 PACK=ROOT/'inputs/bunker-notices-complete-generated.zip'
 
 
-@unittest.skipUnless(templates and PACK.exists(),'Requires local notice/evidence inputs and BeautifulSoup.')
+@unittest.skipUnless(PACK.exists(),'Requires local notice/evidence inputs.')
 class NoticeTemplates(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

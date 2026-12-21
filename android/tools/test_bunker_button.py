@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The in-game Bunker button: its icon (bunker_icon.py) and its row and tap
-rules (bunker_button_layout.c). The icon tests need Pillow; the C tests a host
-C compiler (cc)."""
+rules (bunker_button_layout.c). The C tests need a host C compiler (cc)."""
 from pathlib import Path
 import base64, io, re, shutil, subprocess, sys, tempfile, unittest
 
@@ -10,10 +9,7 @@ HEADER = root / "android/app/src/main/cpp/bunker_icon.h"
 LAYOUT = root / "android/app/src/main/cpp/bunker_button_layout.c"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
+from PIL import Image
 
 
 def header_png(text):
@@ -28,7 +24,6 @@ def same_png_pixels(actual, expected):
         return a.size == b.size and a.convert("RGBA").tobytes() == b.convert("RGBA").tobytes()
 
 
-@unittest.skipUnless(Image, "needs Pillow")
 class Icon(unittest.TestCase):
     def test_icon_header_matches_the_generator(self):
         import bunker_icon
@@ -52,7 +47,6 @@ ASSETS = root / "android/emblem"
 IOS_LAUNCHER = root / "ios/launcher"
 
 
-@unittest.skipUnless(Image, "needs Pillow")
 class EmblemElsewhere(unittest.TestCase):
     """The emblem replaces Bunker's other marks: Android's notification and
     shortcut icons, iOS's quick action and the web builder's tab icon."""

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The second screen's map (second_map.py): where a chapter's start points, obelisks and pickups are on its map
-picture, and which of them the save has reached or found. Needs the Android Python requirements."""
+picture, and which of them the save has reached or found. Needs the uv environment."""
 import contextlib
 from pathlib import Path
 import sqlite3

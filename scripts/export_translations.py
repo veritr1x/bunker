@@ -1,6 +1,6 @@
 """Write the translation templates from a game dump.
 
-    python3 scripts/export_translations.py --dump <revisions/0 folder> --master <bin.e> --out translations
+    uv run python scripts/export_translations.py --dump <revisions/0 folder> --master <bin.e> --out translations
 
 writes translations/game/<area>/{en,ja,ko}.json and translations/master/{en,ja,ko}.json:
 English is the template translators work from; Japanese and Korean (the game's own text)

@@ -3,7 +3,7 @@
 any name without the cookie, a change must still come from the pages themselves, the Archive's links lead to its
 port and the second screen's pages are there.
 
-Needs fastapi and httpx (the Android Python requirements) and the prepared Tools sources (scripts/prepare.py).
+Needs fastapi and httpx (the uv environment) and the prepared Tools sources (scripts/prepare.py).
 """
 from pathlib import Path
 import sys, tempfile, unittest

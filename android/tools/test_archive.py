@@ -298,10 +298,7 @@ class InfoIcon(unittest.TestCase):
     """Explanations sit behind an "i" (templates/_info.html): a details.info that opens without script."""
 
     def render(self, name, **values):
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("needs jinja2")
+        import jinja2
         from archive.content import quoted
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(root / "android/app/src/main/python/archive/templates")),
                                  autoescape=True, undefined=jinja2.StrictUndefined)
@@ -385,10 +382,7 @@ class InfoIcon(unittest.TestCase):
             self.assertEqual("Dates may include Pod Programs changes." in html, not original)
 
     def test_info_takes_markup_from_a_call_block(self):
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("needs jinja2")
+        import jinja2
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(root / "android/app/src/main/python/archive/templates")), autoescape=True)
         import bunker_text
         bunker_text.install(env)

@@ -83,7 +83,7 @@ drag to pan. The 100% button fits the whole image again.
 ## Using the same page on another host
 
 Edit [the overview sources](../overlays/server/mobile/overview/) and run
-`python3 scripts/prepare.py` as part of the usual build. Generated copies
+`uv run --locked python scripts/prepare.py` as part of the usual build. Generated copies
 under `server/` and the generated `web/` files in the Python tree can be
 replaced by the build. Change Pod templates and styles in `overlays/python/web/`.
 Archive views and `bunker_ui.py` live in `android/app/src/main/python/`.
@@ -128,14 +128,14 @@ local. Share the source changes without saves, game files or rendered pages.
 
 ## Verification
 
-Prepare the checkout, generate the server protobuf files and install the
-project's Python test dependencies. From the project root run
+Prepare the checkout, generate the server protobuf files and sync the uv
+environment (`uv sync --locked`). From the project root run
 
 ```sh
 (cd server && go test ./mobile/overview ./internal/masterdata/memorydb ./mobile/unityasset ./internal/bunkertext ./mobile)
-python3 -m unittest discover -s android/tools -p 'test_visual_bunker.py'
-python3 -m unittest discover -s android/tools -p 'test_archive_launcher.py'
-python3 -m unittest discover -s android/tools -p 'test_content_choices.py'
+uv run python -m unittest discover -s android/tools -p 'test_visual_bunker.py'
+uv run python -m unittest discover -s android/tools -p 'test_archive_launcher.py'
+uv run python -m unittest discover -s android/tools -p 'test_content_choices.py'
 ```
 
 For a device check, use a disposable profile. Start with Auto deploy off.

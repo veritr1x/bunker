@@ -77,18 +77,18 @@ get one line per problem: the file, the key, and what is wrong (a placeholder
 missing, a tag left out, a plural form your language needs, a letter the game's
 fonts can't show). Fix those lines and push again; the check runs again.
 
-To check before you send, with Python 3.11 or newer:
+To check before you send, with [`uv`](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```sh
-python3 scripts/check_translations.py
+uv run python scripts/check_translations.py
 ```
 
 ## 5. See it in the game
 
 You can try your translation before it ships:
 
-1. Build a language pack: `python3 scripts/language_packs.py pt-BR` writes
-   `pt-BR-pack.json`. (If you can't run Python, say so in your pull request and
+1. Build a language pack: `uv run python scripts/language_packs.py pt-BR` writes
+   `pt-BR-pack.json`. (If you can't run these commands, say so in your pull request and
    a maintainer will send you the pack.)
 2. Copy the file to your phone.
 3. In Bunker, open **Pod Programs › Language › Load a pack**, then choose it.

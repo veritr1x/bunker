@@ -42,9 +42,11 @@
 *.log
 .env
 .env.*
+.envrc.local
 .venv/
 **/__pycache__/
 *.py[co]
+*.egg-info/
 .DS_Store
 .idea/
 xcuserdata/

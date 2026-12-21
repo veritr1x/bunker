@@ -79,7 +79,7 @@ To reproduce the runtime map, put each original library, metadata file and
 Il2CppDumper `dump/script.json` in separate private directories, then run:
 
 ```sh
-python android/tools/derive_region_rvas.py --global-dir /private/global \
+uv run python android/tools/derive_region_rvas.py --global-dir /private/global \
   --jp-dir /private/jp --output /tmp/game_region.h
 ```
 
@@ -126,10 +126,10 @@ selection does not change those original rewards or their patched dates.
 Run the private-input tests with:
 
 ```sh
+uv sync --locked
 export BUNKER_GLOBAL_APK=/private/global-3.7.1.apk
 export BUNKER_JP_APK=/private/jp-3.7.1.apk
-cd android/tools
-python -m unittest test_game_regions -v
+uv run python -m unittest discover -s android/tools -p 'test_game_regions.py' -v
 ```
 
 For server mission tests against the private master files (neither is modified):
@@ -137,7 +137,7 @@ For server mission tests against the private master files (neither is modified):
 ```sh
 export BUNKER_TEST_JP_MASTER=/private/20240405123139.bin.e
 export BUNKER_TEST_GLOBAL_MASTER=/private/20240404193219.bin.e
-python scripts/prepare.py
+uv run --locked python scripts/prepare.py
 cd server
 go test ./internal/missions ./internal/store ./internal/userdata ./internal/interceptor ./internal/service
 ```
