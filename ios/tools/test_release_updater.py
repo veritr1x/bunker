@@ -30,8 +30,16 @@ def bundle(path, updater=RELEASE_UPDATER, fixes=True):
 
 class ReleaseUpdater(unittest.TestCase):
     def setUp(self):
-        # ios_runtime looks up the launcher's functions in its own process as it loads.
-        with mock.patch.object(ctypes, "CDLL", lambda name: mock.MagicMock()):
+        # Only stub the launcher's symbols. Dependencies cache native libraries
+        # during import, and subsequent tests need the real implementations.
+        cdll = ctypes.CDLL
+
+        def load_library(name, *args, **kwargs):
+            if name is None:
+                return mock.MagicMock()
+            return cdll(name, *args, **kwargs)
+
+        with mock.patch.object(ctypes, "CDLL", load_library):
             import ios_runtime
         self.runtime = ios_runtime
         self.reports = []
