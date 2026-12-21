@@ -31,12 +31,18 @@ def compiles(name: str, target: str) -> subprocess.CompletedProcess:
 
 class RealTimeBattles(unittest.TestCase):
     def check_player(self, name, target):
+        # Xcode 27's libc++ emits a #warning for our iOS 14 deployment target.
+        # Keep testing that target and fail on any other #warning.
         result = subprocess.run(["xcrun", "--sdk", name, "clang++", "-fsyntax-only", "-isysroot",
                                  str(sdk(name)), "-target", target, "-std=c++17", "-fno-exceptions",
-                                 "-fno-rtti", "-Wall", "-Wextra", "-Werror",
+                                 "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-Wno-error=#warnings",
                                  str(ROOT / "android/app/src/main/cpp/real_time.cpp")],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+        for line in result.stderr.splitlines():
+            if "[-W#warnings]" in line:
+                self.assertIn("/__configuration/availability.h:", line)
+                self.assertIn("The selected platform is no longer supported by libc++.", line)
 
     @unittest.skipUnless(sdk("iphonesimulator"), "needs Xcode's simulator SDK")
     def test_simulator(self):

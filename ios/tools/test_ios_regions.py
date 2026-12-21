@@ -34,6 +34,15 @@ ALL_SITES = (text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + gimmick
 UNITY = "Payload/NieR.app/Frameworks/UnityFramework.framework/UnityFramework"
 
 
+def hook_names(source):
+    text = re.sub(rb"//[^\n]*", b"", source.read_bytes())
+    if source.name == "free_cam_ui.c":
+        # Bunker creates these buttons. Their labels (e.g. TURN) can also
+        # appear incidentally in one game's metadata.
+        text = re.sub(rb"\bchoices\[\]\s*=\s*\{.*?\};", b"", text, flags=re.DOTALL)
+    return set(re.findall(rb'"([A-Za-z_<>][A-Za-z0-9_<>.`$|]*)"', text))
+
+
 def sparse_unity(path, region, patched=False):
     """A stand-in UnityFramework holding only the region's site words (zeros elsewhere)."""
     with open(path, "wb") as handle:
@@ -66,6 +75,12 @@ class Chunks(io.RawIOBase):
 
 
 class Map(unittest.TestCase):
+    def test_free_camera_checks_game_names_but_ignores_button_labels(self):
+        names = hook_names(ROOT / "android/app/src/main/cpp/free_cam_ui.c")
+        self.assertIn(b"AutoRunButtonAction", names)
+        self.assertIn(b"_autoRunButton", names)
+        self.assertNotIn(b"TURN", names)
+
     def test_every_site_has_a_japanese_place(self):
         for table in (text_buffer.SITES, scroll_snap.SITES, remain_days.SITES, gimmick_capacity.SITES,
                       guerrilla_unlock.SITES, bunker_ios_update.ADJUST_SITES):
@@ -271,10 +286,8 @@ class RealGames(unittest.TestCase):
                                      "controller_actions", "title_now", "big_hunt_season", "arena_season", "battle_mods",
                                      "battle_mods_ui", "voice_language", "free_cam", "free_cam_ui")]
         for source in sources:
-            text = re.sub(r"//[^\n]*", "", source.read_text())
-            for literal in set(re.findall(r'"([A-Za-z_<>][A-Za-z0-9_<>.`$|]*)"', text)):
-                if literal.encode() in names["global"]:
-                    self.assertIn(literal.encode(), names["jp"], f"{source.name}: {literal}")
+            missing = (hook_names(source) & names["global"]) - names["jp"]
+            self.assertFalse(missing, f"{source.name}: {sorted(missing)}")
         roulette = (cpp / "roulette_ads.c").read_text()
         self.assertIn('"IronSource"', roulette)
         self.assertNotIn(b"IronSourceEvents", names["jp"])

@@ -20,12 +20,16 @@ with open(sys.argv[1],"wb") as f:
         {"UIWindowSceneSessionRoleApplication":[{"UISceneConfigurationName":"Default","UISceneDelegateClassName":"Scene"}]}}),f)
 PY
 codesign -f -s - "$app"
-# Use the runtime and device type of an installed, available iPhone simulator.
+# Prefer general iOS runtimes, as in simulator_smoke.sh. Xcode may also
+# list runtimes limited to a single model (e.g. iOS-27-2-iPhone19-4).
 read -r type runtime < <(xcrun simctl list devices available -j | uv run --locked --project "$root" python -c '
 import json,sys
 pairs=[(d["deviceTypeIdentifier"],r) for r,ds in json.load(sys.stdin)["devices"].items()
        for d in ds if ".iOS-" in r and d["name"].startswith("iPhone")]
-print(*pairs[-1])')
+if not pairs:
+    sys.exit("Install an iPhone simulator in Xcode to run the controller test")
+general = [(t, r) for t, r in pairs if "-iPhone" not in r and "-iPad" not in r]
+print(*(general or pairs)[-1])')
 device="$(xcrun simctl create "Bunker controller test" "$type" "$runtime")"
 trap 'xcrun simctl shutdown "$device" >/dev/null 2>&1 || true; xcrun simctl delete "$device"; rm -rf "$work"' EXIT
 xcrun simctl boot "$device"
