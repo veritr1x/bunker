@@ -4,6 +4,26 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.8.0 (2026-12-21)
+
+### Mods
+
+- **Unlimited packs** in Pod Programs › Mods › Items & shops: packs priced in money can be bought again and again, also ones you could buy only once, and packs already sold out are back in stock. **Unlimited shop stock** still keeps lifetime limits, so the Comfort preset stays the Comfort Mod's. [d2cd192]
+
+### Updates
+
+- The overview's update banner is half the height: the icon sits beside the title, **What's new** is a link beside the installed version, **Later** is the banner's close button and **Skip** is quiet text, so the install or build button is the one solid action. [38c9241]
+
+### Missions and quests
+
+- Character quest missions whose quest is already cleared count as done, for saves imported from an official account and for saves from earlier versions. [6da5358]
+- The 10x summon ticket takes the ten-draw button, merging pieces keeps its pop-up record, the two listed dark materials drop one in a thousand, and a level-up adds the new maximum to stamina. [6da5358]
+- An Anecdote's back arrow closes the page, Hidden Story steps keep their place, and daily and pass windows that a newer one replaced close. [6da5358]
+
+### Server
+
+- Lunar Tear moves to its upstream main (0fa5112): upstream's Arena, campaigns and scene choices, with Bunker's season-start rules, its mission engine and the Anecdotes on upstream's sheets kept on top. [6da5358]
+
 ## 2.7.0 (2026-12-20)
 
 ### Updates
