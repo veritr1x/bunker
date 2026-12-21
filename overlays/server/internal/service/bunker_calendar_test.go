@@ -185,13 +185,19 @@ func TestGachaCatalogEntries(t *testing.T) {
 	seen := map[int32]int{}
 	for _, e := range cats.GachaEntries {
 		seen[e.GachaId]++
+		// Guaranteed summons (confirm_*) and Mama's Dream have their own tickets.
+		_, prizeBox := masterdata.PrizeBoxFor(e.GachaId)
+		if e.GachaLabelType != model.GachaLabelPremium || strings.HasPrefix(e.BannerAssetName, "confirm_") || prizeBox {
+			continue
+		}
 		for _, p := range e.PricePhases {
-			// Premium summons take the Premium Summon Ticket; the ticket summons
-			// (confirm_*: ★★★+ and ★★★★ guaranteed) and Mama's Dream take their own.
-			_, prizeBox := masterdata.PrizeBoxFor(e.GachaId)
-			if e.GachaLabelType == model.GachaLabelPremium && p.PriceType == model.PriceTypeConsumableItem && p.PriceId != 1002 &&
-				!strings.HasPrefix(e.BannerAssetName, "confirm_") && !prizeBox {
-				t.Fatalf("summon %d ticket phase costs item %d", e.GachaId, p.PriceId)
+			if p.PriceType != model.PriceTypeConsumableItem {
+				continue
+			}
+			single := p.PriceId == model.ConsumableIdPremiumTicket && p.DrawCount == 1
+			ten := p.PriceId == model.ConsumableIdPremiumTicketTen && p.DrawCount == model.PremiumMultiPullCount
+			if p.Price != 1 || (!single && !ten) {
+				t.Fatalf("summon %d costs %d of item %d for %d draws", e.GachaId, p.Price, p.PriceId, p.DrawCount)
 			}
 		}
 	}

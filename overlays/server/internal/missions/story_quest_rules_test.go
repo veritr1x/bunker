@@ -4,12 +4,13 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/masterdata/memorydb"
 	"lunar-tear/server/internal/model"
-	"lunar-tear/server/internal/questflow"
+	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
 
@@ -142,29 +143,29 @@ func TestFirstChapterProgress(t *testing.T) {
 			if path == "" {
 				t.Skip("set " + env)
 			}
-			if err := memorydb.Init(path); err != nil {
-				t.Fatal(err)
-			}
-			parts, err := masterdata.LoadPartsCatalog()
+			holder, err := runtime.NewHolder(path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			quests, err := masterdata.LoadQuestCatalog(parts)
+			t.Cleanup(func() { memorydb.Activate(nil) })
+			cats := holder.Get()
+			cat, err := loadCatalog(cats.Quest)
 			if err != nil {
 				t.Fatal(err)
 			}
-			cat, err := loadCatalog(quests)
-			if err != nil {
-				t.Fatal(err)
-			}
-			config, err := masterdata.LoadGameConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
-			engine := questflow.NewQuestHandler(quests, config, nil, nil, nil)
+			engine := cats.QuestHandler
 			// Use the original time window of the five-clear mission.
 			now := cat.ById[103].Start + 1000
 			u := store.SeedUserState(1, "test", now, model.DefaultPlatform)
+			// Mission 1083 belongs to a mission pack. Grant it as the shop does.
+			chapter := cat.ById[1083]
+			if cat.active(chapter, u, now) {
+				t.Fatal("chapter mission active before buying its pack")
+			}
+			cats.Mission.Grant(u, chapter.MissionGroupId, time.UnixMilli(now))
+			if !cat.active(chapter, u, now) {
+				t.Fatal("chapter mission inactive after buying its pack")
+			}
 			step := func(id int32, action string, want int32) {
 				t.Helper()
 				before := store.CloneUserState(*u)

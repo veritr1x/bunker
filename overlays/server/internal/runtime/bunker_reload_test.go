@@ -41,6 +41,19 @@ func reloadHolder(t *testing.T) (*Holder, string, []byte) {
 	return h, path, raw
 }
 
+// Replace the file as the launcher does. Truncating the open file would also
+// destroy the snapshot memorydb needs if the reload fails.
+func replaceMaster(t *testing.T, path string, data []byte) {
+	t.Helper()
+	pending := path + ".new"
+	if err := os.WriteFile(pending, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(pending, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The game's master data key (memorydb).
 const testKey, testIV = "36436230313332314545356536624265", "45666341656634434165356536446141"
 
@@ -107,9 +120,7 @@ func TestReloadOfABrokenFileKeepsTheOldMasterData(t *testing.T) {
 	h, path, _ := reloadHolder(t)
 	old, tables := h.Get(), memorydb.TableCount()
 
-	if err := os.WriteFile(path, []byte("not master data"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	replaceMaster(t, path, []byte("not master data"))
 	if err := h.Reload(); err == nil {
 		t.Fatal("reload of a broken file succeeded")
 	}
@@ -129,9 +140,7 @@ func TestReloadThatCannotBuildCatalogsKeepsTheOldMasterData(t *testing.T) {
 	old, tables := h.Get(), memorydb.TableCount()
 
 	// The file loads, but the omikuji catalog (once a log.Fatalf) cannot be built.
-	if err := os.WriteFile(path, withoutTable(t, raw, "m_omikuji"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	replaceMaster(t, path, withoutTable(t, raw, "m_omikuji"))
 	err := h.Reload()
 	if err == nil || !strings.Contains(err.Error(), "omikuji") {
 		t.Fatalf("reload without m_omikuji: %v, want an omikuji error", err)
@@ -139,9 +148,7 @@ func TestReloadThatCannotBuildCatalogsKeepsTheOldMasterData(t *testing.T) {
 	checkUnchanged(t, h, old, tables)
 
 	// A panic while building is an error too.
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	replaceMaster(t, path, raw)
 	buildCatalogsFunc = func() (*Catalogs, error) { panic("unexpected master data") }
 	t.Cleanup(func() { buildCatalogsFunc = buildCatalogs })
 	if err := h.Reload(); err == nil || !strings.Contains(err.Error(), "unexpected master data") {
