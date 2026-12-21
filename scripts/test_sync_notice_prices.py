@@ -69,10 +69,7 @@ class Sync(unittest.TestCase):
                 self.assertIn('3,000 paid gems', json.loads(z.read('notices.json'))['notices'][0]['body'])
 
     def test_wording_matches_the_pack_builder(self):
-        try:
-            from rich_notice_content import GEM, RichNotices
-        except ImportError:
-            self.skipTest('needs scripts/requirements-notices.txt')
+        from rich_notice_content import GEM, RichNotices
         self.assertEqual(sync.GEM, GEM)
         for s in ({'guar': 'r3w'}, {'guar': 'r4w'}, {'guar': 'r4c:fire'}, {'guar': 'set'}, {'guar': 'r4w', 'guaranteed_count': 2},
                   {'guar': 'r4w', 'guarantee_slot': 10}, {}, {'guar': 'none'}):

@@ -115,7 +115,7 @@ folders, with a few differences:
 3. Check your files before you send them:
 
    ```sh
-   python3 scripts/check_translations.py
+   uv run python scripts/check_translations.py
    ```
 
    It prints one line per problem (file, key, what is wrong), or
@@ -125,7 +125,7 @@ folders, with a few differences:
 To try a translation in the game before it ships, build its language pack:
 
 ```sh
-python3 scripts/language_packs.py pt-BR
+uv run python scripts/language_packs.py pt-BR
 ```
 
 That writes `pt-BR-pack.json`. Copy it to your phone and load it in Bunker's

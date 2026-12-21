@@ -6,14 +6,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-try:
-    import cv2  # noqa: F401
-    import numpy as np
-except ImportError:  # pragma: no cover - the image tools are optional
-    cv2 = None
+import cv2  # noqa: F401
+import numpy as np
 
 
-@unittest.skipIf(cv2 is None, "needs numpy and opencv-python")
 class SwapTitle(unittest.TestCase):
     def picture(self, text_rows):
         image = np.full((365, 720, 4), (40, 35, 30, 255), np.uint8)

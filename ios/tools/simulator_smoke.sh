@@ -198,7 +198,7 @@ SIMCTL_CHILD_LUNAR_IMPORT_FROM="import/dump.7z" SIMCTL_CHILD_LUNAR_IMPORT_DELETE
 wait_for "test -z \"\$(ls '$documents/import')\" && test ! -e '$documents/.assets-importing'" 30 || { echo "FAIL: 7z import" >&2; exit 1; }
 test "$(cat "$documents/assets/revisions/0/assetbundle/ui/one.assetbundle")" = bundle-one && test ! -e "$documents/assets/revisions/5" \
     && test ! -e "$documents/assets/revisions/0/assetbundle/raw" && test -s "$documents/assets/release/20240404193219.bin.e" || { echo "FAIL: 7z import result" >&2; exit 1; }
-python3 - "$documents/import/dump.zip" <<'PY'
+uv run --locked --project "$root_dir" python - "$documents/import/dump.zip" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("dump/revisions/0/list.bin", b"\x08\x01")

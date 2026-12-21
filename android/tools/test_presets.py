@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pod Programs › Content presets (android_patcher.arguments): which event
-chapters a preset keeps. Needs the Android Python requirements."""
+chapters a preset keeps. Needs the uv environment."""
 from pathlib import Path
 import json, sys, tempfile, unittest
 from unittest import mock

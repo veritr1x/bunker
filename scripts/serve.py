@@ -2,7 +2,7 @@
 """The computer the devices play on, in one command (docs/REMOTE.md): bunker-server -listen and Pod Programs
 --listen, with a control token made for this run.
 
-    python3.11 scripts/serve.py --data <saves> --assets <game files> [--tools <Pod Programs' folder>]
+    uv run python scripts/serve.py --data <saves> --assets <game files> [--tools <Pod Programs' folder>]
         [--listen 0.0.0.0] [--port-offset N] [--name <host>] [--server <bunker-server>]
 
 Without --server it runs .build/bunker-server, built with Go if missing. Both programs' output is shown here;
@@ -62,7 +62,7 @@ def main(argv=None):
     missing = [package for module, package in PACKAGES.items() if importlib.util.find_spec(module) is None]
     if missing:
         parser.error(f"Pod Programs needs {', '.join(missing)} in {sys.executable}: "
-                     f"{sys.executable} -m pip install -r scripts/requirements-test.txt")
+                     "run `uv sync --locked` and start with `uv run python scripts/serve.py ...`")
     if not (ROOT / "server").is_dir() or not (RUNTIME.parent / "web").is_dir():
         subprocess.run([sys.executable, str(ROOT / "scripts/prepare.py")], check=True)
     tools, offset = args.tools or str(Path(args.data).resolve().parent / "pod-programs"), str(args.port_offset)

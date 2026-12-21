@@ -14,5 +14,5 @@ Letters the game's own fonts lack, added to them when Bunker is built
     characters Japanese does not use. Characters shared with Japanese keep the
     game's glyphs.
 
-Regenerate them with `python3 scripts/make_noto_subsets.py` (add `--commit SHA`
+Regenerate them with `uv run python scripts/make_noto_subsets.py` (add `--commit SHA`
 to move to another google/fonts commit). No game file is kept here.

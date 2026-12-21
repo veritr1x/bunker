@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pod Programs › Mission Editor (android_missions.py): the list read from the
 game data and the save, and what a change sends to the editing shim, with the
-shim and backups stubbed. Needs the Android Python requirements."""
+shim and backups stubbed. Needs the uv environment."""
 from pathlib import Path
 import json, sqlite3, sys, tempfile, unittest
 from unittest import mock

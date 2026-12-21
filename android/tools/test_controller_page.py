@@ -2,7 +2,7 @@
 """Pod Programs → Controller: the settings file the game's controller code reads
 (tools/controller.conf, controller_rules.c) and the page that shows the layout.
 
-Needs fastapi (the Android Python requirements) and the prepared Tools sources (scripts/prepare.py).
+Needs fastapi (the uv environment) and the prepared Tools sources (scripts/prepare.py).
 """
 from pathlib import Path
 import re, sys, tempfile, unittest

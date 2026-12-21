@@ -28,8 +28,8 @@ needed. Python dependencies include their own package license metadata.
 pure Python distribution, built with:
 
 ```sh
-MSGPACK_PUREPYTHON=1 python3.11 -m pip wheel --no-deps --no-binary msgpack \
-  msgpack==1.1.1 -w android/vendor/wheels
+MSGPACK_PUREPYTHON=1 uv run --with pip python -m pip wheel --no-deps \
+  --no-binary msgpack msgpack==1.1.1 -w android/vendor/wheels
 ```
 
 The native server comes from the pinned

@@ -2,9 +2,9 @@
 """Pod Programs › Deck Builder in a real browser (headless Chromium, via Playwright).
 
 The page is rendered from overlays/python/web/templates with stand-in answers to its
-requests, so neither the server nor game files are needed. Needs playwright and jinja2
-(scripts/requirements-web-tests.txt) and a browser: Playwright's Chromium
-(python -m playwright install chromium), or Google Chrome. Skipped without them.
+requests, so neither the server nor game files are needed. Needs a browser:
+Playwright's Chromium (uv run python -m playwright install chromium), or Google Chrome.
+Skipped without one.
 """
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -22,10 +22,7 @@ if __package__:
 else:
     from web_test_browser import isolated_page
 
-try:
-    from jinja2 import Environment, FileSystemLoader
-except ImportError:  # pragma: no cover - the browser tests are optional
-    Environment = None
+from jinja2 import Environment, FileSystemLoader
 
 
 def deck(i):
@@ -37,7 +34,6 @@ def deck(i):
 COSTUMES = [{"id": 100 + i, "name": f"Name{i} Costume", "character": f"Name{i}", "element": "fire"} for i in range(12)]
 
 
-@unittest.skipIf(Environment is None, "needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
 class DeckBuilderPage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

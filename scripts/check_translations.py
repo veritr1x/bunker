@@ -1,6 +1,6 @@
 """Check the language files in translations/ before they are merged.
 
-    python3 scripts/check_translations.py [translations folder]
+    uv run python scripts/check_translations.py [translations folder]
 
 Language files live at translations/game/<area>/<code>.json and translations/master/<code>.json,
 beside the en.json they translate (en, ja and ko are the game's own). Every language must be listed

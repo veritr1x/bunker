@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Where the Original calendar keeps the next loop's game data (android_calendar.py).
-Needs the Android Python requirements (fastapi, msgpack)."""
+Needs the uv environment (fastapi, msgpack)."""
 from pathlib import Path
 import json, sys, tempfile, unittest
 

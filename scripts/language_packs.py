@@ -63,7 +63,7 @@ def write_shipped(translations: Path, out: Path) -> list[Path]:
 
 
 def main(argv=None) -> int:
-    """python3 scripts/language_packs.py <code> [--out <file>]: one language's pack, to load in
+    """uv run python scripts/language_packs.py <code> [--out <file>]: one language's pack, to load in
     Pod Programs › Language › Load a pack and try before it ships."""
     import argparse
     parser = argparse.ArgumentParser(description=main.__doc__)

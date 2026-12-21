@@ -11,8 +11,7 @@ were being prepared waited on the server, and that reload cancelled it: the
 tap did nothing. A tab tapped first now wins.
 
 Pages are rendered from overlays/python/web/templates with stand-in answers.
-Needs playwright and jinja2 (scripts/requirements-web-tests.txt) and a browser;
-skipped without them.
+Needs a browser; skipped without one.
 """
 from pathlib import Path
 from urllib.parse import urlparse
@@ -31,13 +30,9 @@ if __package__:
 else:
     from web_test_browser import isolated_page
 
-try:
-    from jinja2 import DictLoader, Environment, FileSystemLoader, ChoiceLoader
-except ImportError:  # pragma: no cover - the browser tests are optional
-    Environment = None
+from jinja2 import DictLoader, Environment, FileSystemLoader, ChoiceLoader
 
 
-@unittest.skipIf(Environment is None, "needs playwright and jinja2 (scripts/requirements-web-tests.txt)")
 class TabStrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

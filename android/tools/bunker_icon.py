@@ -10,7 +10,7 @@ device against the game's Notices icon. Also writes the emblem everywhere
 else Bunker shows a mark (asset_files): Android's notification and shortcut
 icons, iOS's quick action (a template image) and the web builder's tab icon.
 
-    python3 android/tools/bunker_icon.py
+    uv run python android/tools/bunker_icon.py
 """
 from pathlib import Path
 import io

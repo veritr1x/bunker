@@ -29,10 +29,11 @@ don't record or a Japanese-only event ("Clear a conditional quest",
 "Record: Garden of Blessing"); they get the nearest rule Bunker can count and
 "standin": true, and keep their own wording.
 
-  python3.11 scripts/gen_panel_missions.py --master-json DIR --text-db archive.db
+  uv run python scripts/gen_panel_missions.py --master-json DIR --text-db archive.db
     [--targets upstream/lunar-tear/server/internal/missionflow/targets.json]
     [--output overlays/server/internal/missions/panel_missions.json]
 """
+
 import argparse
 import json
 import re
@@ -59,13 +60,32 @@ HARD_EXPLORES = [11, 12]
 WEBVIEW_CATEGORY = 4  # MissionCategoryType of the panels' m_mission rows
 
 # MissionClearConditionType -> the engine's counter.
-KINDS = {1: "quest", 15: "pvp_play", 16: "pvp_win", 18: "gacha_draw", 21: "shop_buy", 26: "explore_finish",
-         27: "favorite_character", 31: "mama_tap", 35: "defeat_boss", 56: "user_message", 65: "stamina", 66: "costume_awaken"}
+KINDS = {
+    1: "quest",
+    15: "pvp_play",
+    16: "pvp_win",
+    18: "gacha_draw",
+    21: "shop_buy",
+    26: "explore_finish",
+    27: "favorite_character",
+    31: "mama_tap",
+    35: "defeat_boss",
+    56: "user_message",
+    65: "stamina",
+    66: "costume_awaken",
+}
 # Upstream's quest families (targets.json rule or condition family) -> quest filter.
-FAMILIES = {"generic_main": {"main": True}, "generic_subquest": {"event": True}, "generic_dungeon": {"event_types": [3]},
-            "generic_daily": {"event_types": [4]}, "panel_family_daily": {"event_types": [4]}, "daily": {"event_types": [4]},
-            "generic_guerrilla": {"event_types": [5]}, "generic_dark_memory": {"event_types": [7]},
-            "mainHard": {"main": True, "diff": [2]}}
+FAMILIES = {
+    "generic_main": {"main": True},
+    "generic_subquest": {"event": True},
+    "generic_dungeon": {"event_types": [3]},
+    "generic_daily": {"event_types": [4]},
+    "panel_family_daily": {"event_types": [4]},
+    "daily": {"event_types": [4]},
+    "generic_guerrilla": {"event_types": [5]},
+    "generic_dark_memory": {"event_types": [7]},
+    "mainHard": {"main": True, "diff": [2]},
+}
 # Upstream targets that name their quests.
 NAMED_QUESTS = {"main_ch_difficulty", "main_chapter_plain", "dark_coin_quest", "quest_with_all_characters"}
 
@@ -105,10 +125,16 @@ def rule(text, names):
             r["ex"] = HARD_EXPLORES
         return r, n, False
     simple = [
-        (r"defeat \d+ bosses", "defeat_boss"), (r"use \d+ stamina|using \d+ stamina", "stamina"),
-        (r"item shop", "shop_buy"), (r"chapter summons", "gacha_draw"), (r"win \d+ arena", "pvp_win"),
-        (r"play \d+ arena", "pvp_play"), (r"tap mama", "mama_tap"), (r"favorite character", "favorite_character"),
-        (r"update (?:your )?profile", "user_message"), (r"awaken a character", "costume_awaken"),
+        (r"defeat \d+ bosses", "defeat_boss"),
+        (r"use \d+ stamina|using \d+ stamina", "stamina"),
+        (r"item shop", "shop_buy"),
+        (r"chapter summons", "gacha_draw"),
+        (r"win \d+ arena", "pvp_win"),
+        (r"play \d+ arena", "pvp_play"),
+        (r"tap mama", "mama_tap"),
+        (r"favorite character", "favorite_character"),
+        (r"update (?:your )?profile", "user_message"),
+        (r"awaken a character", "costume_awaken"),
     ]
     for pattern, kind in simple:
         if re.search(pattern, s):
@@ -234,7 +260,12 @@ def build(master, texts, targets):
                 if page_rows:
                     row, paid = page_rows[i]
                     r, chars = master_rule(row, targets)
-                    panel = {"text": wording.get(str(row["MissionId"]), p["condition"]), "rule": r, "n": row["ClearConditionValue"], "rewards": paid}
+                    panel = {
+                        "text": wording.get(str(row["MissionId"]), p["condition"]),
+                        "rule": r,
+                        "n": row["ClearConditionValue"],
+                        "rewards": paid,
+                    }
                     if chars:
                         panel["all"] = chars
                 else:
@@ -243,8 +274,14 @@ def build(master, texts, targets):
                     if standin:
                         panel["standin"] = True
                 panels.append(panel)
-            pages.append({"page": sheet["sheet"], "panels": panels, "complete": [reward(x, items, names) for x in sheet.get("complete", [])],
-                          "words": sheet.get("words", [])})
+            pages.append(
+                {
+                    "page": sheet["sheet"],
+                    "panels": panels,
+                    "complete": [reward(x, items, names) for x in sheet.get("complete", [])],
+                    "words": sheet.get("words", []),
+                }
+            )
         out[str(mission)] = {"name": f"Anecdote: {name}", "source": anecdote.get("source", ""), "pages": pages}
     return out
 
@@ -253,8 +290,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--master-json", type=Path, required=True)
     p.add_argument("--text-db", type=Path, required=True)
-    p.add_argument("--targets", type=Path, default=ROOT / "upstream/lunar-tear/server/internal/missionflow/targets.json",
-                   help="upstream's mission targets (its option-group, detail and panel-condition resolution)")
+    p.add_argument(
+        "--targets",
+        type=Path,
+        default=ROOT / "upstream/lunar-tear/server/internal/missionflow/targets.json",
+        help="upstream's mission targets (its option-group, detail and panel-condition resolution)",
+    )
     p.add_argument("--output", type=Path, default=ROOT / "overlays/server/internal/missions/panel_missions.json")
     args = p.parse_args()
     texts = dict(sqlite3.connect(args.text_db).execute("SELECT key, value FROM text"))

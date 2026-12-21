@@ -66,9 +66,14 @@ copies only revision 0. But it needs about 49 GB free while extracting.
 
 Android and iOS files are different. Use the dump for your platform.
 
-Optional: `python3.11 scripts/prepare_assets.py --source ~/Downloads/android-dump --output
-phone-assets/android/assets` turns the extraction into a ready `assets` folder and checks it. Use
-it when you copy files into the app with Finder, because Finder skips the app's own import.
+Optional: the following turns the extraction into a ready `assets` folder and checks
+it. Use it when you copy files into the app with Finder, because Finder skips the
+app's own import.
+
+```sh
+uv run --locked python scripts/prepare_assets.py --source ~/Downloads/android-dump \
+  --output phone-assets/android/assets
+```
 
 ## Play on Android
 
@@ -117,7 +122,7 @@ For Windows and Linux, see [Play on Windows](#play-on-windows) and [Play on Linu
 2. Build with a port offset. On a Mac, the game shares ports with all other apps.
    Development servers often use port 3000:
    ```sh
-   python3.11 scripts/build.py --ipa ~/Downloads/com.square-enix.NieRSPww_3.7.1.ipa \
+   uv run --locked python scripts/build.py --ipa ~/Downloads/com.square-enix.NieRSPww_3.7.1.ipa \
      --master ~/Downloads/20240404193219.bin.e --port-offset 30000 \
      --bundle-id <your bundle ID> --sign-identity <identity> --profile <profile>
    ```
@@ -217,13 +222,17 @@ If you cloned without `--recurse-submodules`, run `git submodule update --init -
 
 ### Build with the Global files
 
-Always run the build with `python3.11`. It checks its tools first and names anything missing.
-The first build downloads dependencies and takes several minutes.
+Run the build through [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
+with `uv run --locked python scripts/build.py ...` (see
+[BUILD.md](BUILD.md#python-development-environment-uv--direnv)). `uv` uses the
+project's pinned Python 3.11 environment; the build checks its tools first and
+names anything missing. The first build downloads dependencies and takes several
+minutes.
 
 **Android:**
 
 ```sh
-python3.11 scripts/build.py \
+uv run --locked python scripts/build.py \
   --apk ~/Downloads/game.apk \
   --master ~/Downloads/20240404193219.bin.e
 ```
@@ -234,7 +243,7 @@ installs over Bunker builds signed with the same key and keeps their data.
 **iPhone/iPad:**
 
 ```sh
-python3.11 scripts/build.py \
+uv run --locked python scripts/build.py \
   --ipa ~/Downloads/com.square-enix.NieRSPww_3.7.1.ipa \
   --master ~/Downloads/20240404193219.bin.e
 ```
@@ -251,7 +260,7 @@ to the [corresponding Japanese pair](../README.md#what-you-need).
 | Message or symptom | Fix |
 | --- | --- |
 | `Missing <tool>` | Follow the prerequisites for [Android](BUILD.md#2-install-the-build-tools) or [iOS](IOS.md#build). |
-| Errors mentioning `filter` or `tarfile` | Run the build with `python3.11`. |
+| Errors mentioning `filter` or `tarfile` | Run the build with `uv run --locked python scripts/build.py` (Python 3.11). |
 | Gradle or `jlink` fails | Check the [Android build tools](BUILD.md#2-install-the-build-tools) and select JDK 21. |
 | `Missing the iOS SDK` | Install Xcode and open it once. |
 | `Install Python 3.13` | Run `uv python install 3.13`. |

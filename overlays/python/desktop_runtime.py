@@ -1,6 +1,6 @@
 """Pod Programs on a computer: the Android tools runtime, beside bunker-server.
 
-    python desktop_runtime.py --data <save folder> --assets <game files folder>
+    uv run python android/app/src/main/python/desktop_runtime.py --data <save folder> --assets <game files folder>
         --tools <folder for Pod Programs' own files> --control <bunker-server's control URL>
         [--port N] [--original-master <unpatched master data>]
 

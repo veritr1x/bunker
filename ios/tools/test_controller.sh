@@ -10,7 +10,7 @@ sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 xcrun --sdk iphonesimulator clang -isysroot "$sdk" -target "$(uname -m)-apple-ios14.0-simulator" \
     -fobjc-arc -I "$root/android/app/src/main/cpp" "$root/ios/devtools/ControlHost/PadInputTest.m" "$root/android/app/src/main/cpp/controller_rules.c" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework GameController -framework QuartzCore -framework WebKit -o "$app/ControllerTest"
-python3 - "$app/Info.plist" "$bundle" <<'PY'
+uv run --locked --project "$root" python - "$app/Info.plist" "$bundle" <<'PY'
 import plistlib,sys
 with open(sys.argv[1],"wb") as f:
     plistlib.dump(dict(CFBundleExecutable="ControllerTest",CFBundleIdentifier=sys.argv[2],
@@ -21,7 +21,7 @@ with open(sys.argv[1],"wb") as f:
 PY
 codesign -f -s - "$app"
 # Use the runtime and device type of an installed, available iPhone simulator.
-read -r type runtime < <(xcrun simctl list devices available -j | python3 -c '
+read -r type runtime < <(xcrun simctl list devices available -j | uv run --locked --project "$root" python -c '
 import json,sys
 pairs=[(d["deviceTypeIdentifier"],r) for r,ds in json.load(sys.stdin)["devices"].items()
        for d in ds if ".iOS-" in r and d["name"].startswith("iPhone")]

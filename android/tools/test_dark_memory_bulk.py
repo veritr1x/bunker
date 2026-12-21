@@ -1,8 +1,8 @@
 """Grant all missing and Upgrade all weapons leave Dark Memory weapons out
 unless their box is ticked (patches/lunar-base-zzzzzzzzzzzz-dark-memory-bulk.patch).
 
-Run after scripts/prepare.py, with fastapi installed:
-    python3 -m unittest android/tools/test_dark_memory_bulk.py
+Run after scripts/prepare.py:
+    uv run python -m unittest android/tools/test_dark_memory_bulk.py
 """
 import json
 from pathlib import Path
@@ -12,13 +12,10 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app/src/main/python"))
-try:
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-    from web.services import upgrade_service, weapon_service
-    from web.routes import upgrade_manager, weapon_editor
-except ImportError as e:  # not prepared, or no fastapi in this Python
-    raise unittest.SkipTest(f"Pod Programs modules unavailable: {e}")
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from web.services import upgrade_service, weapon_service
+from web.routes import upgrade_manager, weapon_editor
 
 DARK_FINAL = 410031
 

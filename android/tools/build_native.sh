@@ -5,7 +5,7 @@ sdk_dir="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ndk_dir="${ANDROID_NDK_HOME:-$sdk_dir/ndk/27.2.12479018}"
 case "$(uname -s)" in Darwin) host_tag=darwin-x86_64;; Linux) host_tag=linux-x86_64;; *) echo "Use macOS or Linux to build the native library" >&2; exit 1;; esac
 export CC="$ndk_dir/toolchains/llvm/prebuilt/$host_tag/bin/aarch64-linux-android26-clang"
-version="$(python3 "$root_dir/scripts/version.py")"
+version="$(uv run --locked --project "$root_dir" python "$root_dir/scripts/version.py")"
 export GOOS=android GOARCH=arm64 CGO_ENABLED=1
 cd "$root_dir/server"
 test -f gen/proto/user.pb.go || { echo "Generate protobuf first: cd server && make proto" >&2; exit 1; }
@@ -13,7 +13,7 @@ mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
 # Bunker's version for the launcher APK (build_info.py reads it into build.json).
 mkdir -p ../android/app/src/main/assets/lunar
 printf '%s\n' "$version" > ../android/app/src/main/assets/lunar/bunker-version.txt
-python3 "$root_dir/android/tools/build_info.py" > ../android/app/src/main/assets/lunar/game-patch.txt
+uv run --locked --project "$root_dir" python "$root_dir/android/tools/build_info.py" > ../android/app/src/main/assets/lunar/game-patch.txt
 # The Bunker emblem for the notification and the launcher shortcut (Look.java; drawn by bunker_icon.py).
 cp ../android/emblem/bunker-emblem-notification.png ../android/emblem/bunker-emblem-shortcut.png ../android/app/src/main/assets/lunar/
 # Licences of the upscaling shaders (render_scale_shaders.h), shipped with them.

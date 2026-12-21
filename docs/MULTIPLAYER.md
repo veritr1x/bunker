@@ -40,12 +40,12 @@ Choose **Inherit** to remove an override. The page shows the effective source. F
 
 ## Publish portable ZIPs
 
-With the server stopped, run the following from the prepared Bunker checkout using Python 3.11. Supply all selected ZIPs in dependency order every time. Keep a copy of the originals. The optional options file maps pack IDs to option values.
+With the server stopped, run the following from the prepared Bunker checkout using uv. Supply all selected ZIPs in dependency order every time. Keep a copy of the originals. The optional options file maps pack IDs to option values.
 
 ```sh
-python -m pip install -r scripts/requirements-test.txt
-python scripts/shared_mods.py --data ./players --assets ./files --pack ./first.zip --pack ./second.zip
-python scripts/shared_mods.py --data ./players --assets ./files --clear
+uv sync --locked
+uv run python scripts/shared_mods.py --data ./players --assets ./files --pack ./first.zip --pack ./second.zip
+uv run python scripts/shared_mods.py --data ./players --assets ./files --clear
 ```
 
 The last command removes the selection. Restart the server after publishing. Publication compares server edits and gameplay settings across Windows, Linux, Android and iOS. It supports table edits, typed effects, follow cameras and portable stories. The player sees pack names, versions and ZIP hash prefixes. Optional story data, sandboxed camera programs and field controls require device approval for each new media revision. The forwarder checks file hashes before activation. It keeps shared downloads apart from the local mod library.
@@ -54,7 +54,7 @@ Native libraries, bundle replacements, field stages, encounters, campaigns, batt
 
 ## Scripted field controls
 
-An external ZIP may declare one `gameProgram` with a `file` such as `controls.wasm`. It can read logical buttons and combinations, request movement, draw up to eight text or touch controls, and temporarily change loaded animations or compatible costume parts on a specified field actor. The re[in]comp creator kit includes `docs/game-hooks.md`, `sdk/field/game.h` and a sample builder. Run `python build/native_player/tests/run_game_hooks.py --sample field-controls.zip` from that kit to build a two-button movement demo.
+An external ZIP may declare one `gameProgram` with a `file` such as `controls.wasm`. It can read logical buttons and combinations, request movement, draw up to eight text or touch controls, and temporarily change loaded animations or compatible costume parts on a specified field actor. The re[in]comp creator kit includes `docs/game-hooks.md`, `sdk/field/game.h` and a sample builder (`build/native_player/tests/run_game_hooks.py`). Run that script with `--sample field-controls.zip` from the kit to build a two-button movement demo.
 
 Use the same publishing command as for stories. Only one selected pack may provide a field program. Each device must approve the new revision and have an updated game player. The server distributes a hash-checked `game-v1.bin` containing the program and its allowed resources. Devices run the guest locally in the import-free interpreter. The shared server never runs it or synchronizes movement between players. The host restores the actor on exit or a failed frame. Missing clip names and incompatible renderers leave the corresponding selection unavailable. Revoking the download removes the shared program on the next sync.
 

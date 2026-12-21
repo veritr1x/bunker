@@ -6,7 +6,7 @@
 Writes <output-dir>/Frameworks (Python.framework and one framework per
 compiled module, as iOS requires) and <output-dir>/python (standard library,
 Tools code and packages). package_ipa.py merges both into the app.
-Needs a host Python 3.13 (python3.13 on PATH, or uv) to cross-compile lz4
+Needs a host Python 3.13 (`uv python install 3.13`) to cross-compile lz4
 and pycryptodome against the pinned Python for iOS.
 """
 import argparse
@@ -150,7 +150,7 @@ def main():
     platform = "iphonesimulator" if args.simulator else "iphoneos"
     sources = ROOT / "android/app/src/main/python"
     if not (sources / "web/app.py").exists():
-        raise SystemExit("Generate the Tools sources first: python3.11 scripts/prepare.py")
+        raise SystemExit("Generate the Tools sources first: uv run python scripts/prepare.py")
     xcframework = support()
     python = host_python()
     out = args.output.resolve()

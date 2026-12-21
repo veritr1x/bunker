@@ -17,7 +17,7 @@ fi
 sdk="$(xcrun --sdk $platform --show-sdk-path)"
 clang="$(xcrun --sdk $platform -f clang)"
 mkdir -p "$work" "$out"
-version="$(python3 "$root_dir/scripts/version.py")"
+version="$(uv run --locked --project "$root_dir" python "$root_dir/scripts/version.py")"
 test -f "$root_dir/server/gen/proto/user.pb.go" || { echo "Generate protobuf first: cd server && make proto" >&2; exit 1; }
 
 # The bridge is shared with Android. Its JNI file is compiled only for Android.
@@ -52,7 +52,7 @@ cp "$root_dir/ios/launcher/Info.plist" "$framework/Info.plist"
 # The Bunker emblem for the home-screen quick action (package_ipa.py puts it in the app, where iOS looks).
 cp "$root_dir/ios/launcher/BunkerEmblem@2x.png" "$root_dir/ios/launcher/BunkerEmblem@3x.png" "$framework/"
 # Bunker's version, for About, the log and updates (package_ipa.py copies it into the app's Info.plist).
-game_patch="$(python3 -c "import sys; sys.path.insert(0, '$root_dir/android/tools'); import build_info; print(build_info.GAME_PATCH)")"
+game_patch="$(uv run --locked --project "$root_dir" python -c "import sys; sys.path.insert(0, '$root_dir/android/tools'); import build_info; print(build_info.GAME_PATCH)")"
 printf '{"version": "%s", "gamePatch": %s}\n' "$version" "$game_patch" > "$framework/build.json"
 if [ "$master" != none ]; then cp "$master" "$framework/20240404193219.bin.e"; fi
 if [ -n "$original" ]; then cp "$original" "$framework/original-master.bin.e"; fi

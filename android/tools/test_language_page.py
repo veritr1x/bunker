@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Pod Programs › Language, the page.
 
-Needs fastapi, jinja2, python-multipart and httpx (the Android Python requirements) and the prepared
-Tools sources (scripts/prepare.py), like test_display.py; skipped without them.
+Needs the prepared Tools sources (scripts/prepare.py), like test_display.py.
 """
 from pathlib import Path
 import json, sys, tempfile, unittest
@@ -10,23 +9,16 @@ import json, sys, tempfile, unittest
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 
-try:
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-    from web import config
-except ImportError:  # fastapi, or the prepared sources (web/)
-    FastAPI = None
-if FastAPI is not None:
-    import android_language
-else:
-    android_language = None
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from web import config
+import android_language
 
 
 def pack(language="pt-BR", name="Português"):
     return json.dumps({"format": 1, "language": language, "name": name, "version": "1", "game": {"a": "x"}}, ensure_ascii=False).encode()
 
 
-@unittest.skipIf(android_language is None, "needs fastapi and the prepared sources")
 class LanguagePageTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

@@ -14,6 +14,12 @@ on:
       - "patches/**"
       - "android/app/src/main/python/**"
       - "android/app/src/main/cpp/scene_*"
+      - "scripts/unit_tests.py"
+      - "scripts/check_python_static.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".envrc"
+      - ".python-version"
       - ".github/workflows/ios-branch.yml"
       - ".github/actions/**"
   workflow_dispatch:
@@ -30,25 +36,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Check controller gestures in the iOS Simulator
-        run: bash ios/tools/test_controller.sh
       - uses: ./.github/actions/toolchain
         with:
-          uv: "true"
           ios-cache: "true"
+      - name: Check controller gestures in the iOS Simulator
+        run: bash ios/tools/test_controller.sh
       - name: Prepare sources
         run: |
-          python3.11 scripts/prepare.py
+          uv run --locked python scripts/prepare.py
           go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
           go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1
           make -C server proto
           uv python install 3.13
       - name: Check the mobile scene renderer
-        run: python3.11 ios/tools/test_framework_build.py
+        run: uv run --locked python ios/tools/test_framework_build.py
       - name: Build the launcher framework and Python runtime
         run: |
           ios/tools/build_framework.sh none out
-          python3.11 ios/tools/build_python.py out/python-bundle
+          uv run --locked python ios/tools/build_python.py out/python-bundle
       - uses: actions/upload-artifact@v7
         with:
           name: ios-bundles

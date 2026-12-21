@@ -2,7 +2,7 @@
 """The Original calendar on Japan's timeline (android_calendar.JAPAN): a loop on
 Japanese master data replays Japan's dates and runs, and a Japanese calendar
 started before Japan's timeline was added keeps Global's until its loop ends.
-Needs the Android Python requirements (fastapi, msgpack)."""
+Needs the uv environment (fastapi, msgpack)."""
 from datetime import datetime, timezone
 from pathlib import Path
 import json, sys, tempfile, unittest

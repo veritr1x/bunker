@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pod Programs → Display, and the instructions display_patch.c rewrites.
 
-The settings tests need fastapi (the Android Python requirements) and the
+The settings tests need fastapi (the uv environment) and the
 prepared Tools sources (scripts/prepare.py). The binary test runs when
 BUNKER_GAME_LIB points at the original 3.7.1 ARM64 libil2cpp.so.
 """

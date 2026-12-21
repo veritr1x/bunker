@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Bake Deck Builder's All maxed search at build time, in checkpoints.
 
-    python scripts/bake_deckbuilder.py stage      # 1: stage every costume and equippable item, fully raised
-    python scripts/bake_deckbuilder.py gear       # 2: each costume's best loadout, every candidate per slot
-    python scripts/bake_deckbuilder.py fighters   # 3: cached fighters, checked against building decks directly
-    python scripts/bake_deckbuilder.py sample     # 4: a sample of decks, checked against the generator
-    python scripts/bake_deckbuilder.py bake       # 5: every deck, in resumable chunks on every core
+    uv run python scripts/bake_deckbuilder.py stage      # 1: stage every costume and equippable item, fully raised
+    uv run python scripts/bake_deckbuilder.py gear       # 2: each costume's best loadout, every candidate per slot
+    uv run python scripts/bake_deckbuilder.py fighters   # 3: cached fighters, checked against building decks directly
+    uv run python scripts/bake_deckbuilder.py sample     # 4: a sample of decks, checked against the generator
+    uv run python scripts/bake_deckbuilder.py bake       # 5: every deck, in resumable chunks on every core
 
 Each step writes its results and a readable report to .build/deckbuilder/bake/ (BAKE below) and reads the
 earlier steps' results from there. Needs the master data and bunker-edit, as the Deck Builder tests do

@@ -24,9 +24,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
-          python-version: "3.11"
+          enable-cache: true
+          cache-python: true
+      - run: uv sync --locked
       # Only for pull requests from forks: a branch of this repository comes from someone who can
       # push here anyway (a template or coverage refresh goes in that way).
       - name: Templates are not edited
@@ -42,4 +44,4 @@ jobs:
             echo "$changed"
             exit 1
           fi
-      - run: python3 scripts/check_translations.py
+      - run: uv run --locked python scripts/check_translations.py

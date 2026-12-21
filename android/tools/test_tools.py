@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Integration test on copies of private game inputs; requires a save with user 1.
 
-Install the Android Python requirements plus httpx in a host Python 3.11 venv.
+Run with the uv environment (`uv sync --locked`).
 No input save, master or resource bundle is modified. The Go bridge is built
 under server/tmp and the isolated database and catalogs are removed afterwards.
 """

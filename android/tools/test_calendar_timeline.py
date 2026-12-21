@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The Schedule page's timeline (android_calendar.py): what each entry links to
-and shows, with small game tables. Needs the Android Python requirements."""
+and shows, with small game tables. Needs the uv environment."""
 from pathlib import Path
 import sys, unittest
 from unittest import mock

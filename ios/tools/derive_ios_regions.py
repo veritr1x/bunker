@@ -13,7 +13,7 @@ differs, its own original is kept; a branch or call in a replacement is aimed at
 Japanese copy of its target. Native code (Adjust, Unity's manager table) is found by
 Objective-C metadata or by its instructions, il2cpp_init by its export.
 
-    python3 ios/tools/derive_ios_regions.py --global-dir /private/global --jp-dir /private/jp
+    uv run python ios/tools/derive_ios_regions.py --global-dir /private/global --jp-dir /private/jp
 """
 import argparse
 import bisect

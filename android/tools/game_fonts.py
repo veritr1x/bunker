@@ -89,7 +89,7 @@ def noto_cjk_unified(name: str, *, directory: Path | None = None) -> bytes:
     if not path.is_file():
         raise FileNotFoundError(
             f"Missing unified CJK subset {path}; generate it with: "
-            f"python3 scripts/make_noto_subsets.py --cjk-unified"
+            f"uv run python scripts/make_noto_subsets.py --cjk-unified"
         )
     return path.read_bytes()
 

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """The second screen's own page runtime (second_runtime.py, second_tabs.py): pages that only read, behind the
-same private cookie rule as Pod Programs. Needs the Android Python requirements."""
-import fcntl
+same private cookie rule as Pod Programs. Needs the uv environment."""
+try:
+    import fcntl
+except ImportError:  # Windows has no fcntl; the file-locking test is Unix-only.
+    fcntl = None
 from pathlib import Path
 import sys
 import tempfile
@@ -87,6 +90,7 @@ class Private(unittest.TestCase):
 class PrepareTogether(unittest.TestCase):
     """Pod Programs and the second screen each prepare the game's tables in their own process: never at once."""
 
+    @unittest.skipIf(fcntl is None, "needs Unix fcntl file locking")
     def test_waits_for_the_other_process(self):
         folder = Path(tempfile.mkdtemp())
         outcome = []

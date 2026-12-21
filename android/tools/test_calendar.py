@@ -2,7 +2,7 @@
 """Original calendar on copies of private game inputs: switch on, next update,
 speed, jump preview, a loop ending and switching off.
 
-Install the Android Python requirements plus httpx in a host Python 3.11 venv.
+Run with the uv environment (`uv sync --locked`).
 No input is modified; everything runs in a temporary folder.
 """
 from pathlib import Path

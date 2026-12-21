@@ -15,10 +15,7 @@ SCRIPTS = ROOT / "overlays/python/web/static/js"
 
 class Navigation(unittest.TestCase):
     def setUp(self):
-        try:
-            from jinja2 import Environment, FileSystemLoader
-        except ImportError:
-            self.skipTest("needs jinja2")
+        from jinja2 import Environment, FileSystemLoader
         env = Environment(loader=FileSystemLoader(ARCHIVE / "templates"))
         html = env.from_string("""
             {% extends "base.html" %}

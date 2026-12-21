@@ -99,7 +99,7 @@ class Serve(unittest.TestCase):
         out, _ = serve.communicate(timeout=30)
         self.assertEqual(serve.returncode, 2)
         self.assertIn("Pod Programs needs python-multipart, lz4 in", out)
-        self.assertIn("-m pip install -r scripts/requirements-test.txt", out)
+        self.assertIn("uv sync --locked", out)
         self.assertFalse((self.root / "server/fake-server.log").exists())
 
 
