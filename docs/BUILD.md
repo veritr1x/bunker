@@ -67,21 +67,36 @@ configuration and activates the uv project with direnv's built-in `layout uv`:
 - `layout uv` syncs the project with `uv sync --frozen` and activates `.venv`.
 
 After installing direnv, run `direnv allow` once in the checkout. Without
-direnv (or on Windows), source `.env` manually if needed and use `uv run`
-for commands:
+direnv (or on Windows), load `.env` manually if needed.
+
+To change dependencies, edit `[project].dependencies` or the relevant group in
+`[dependency-groups]` (installation goes through `dev`) and run `uv lock`.
+
+### Running the Python tests
+
+Run the full suite from the repository root on Linux or macOS, or in WSL on
+Windows. On a fresh checkout or after updating the sources, initialize the
+submodules and run `scripts/prepare.py` to generate the modules the tests import.
+For browser coverage, install Chromium first with
+`uv run --locked python -m playwright install chromium`. Browser tests skip
+when no supported browser is available.
 
 ```sh
+git submodule update --init --recursive
+uv run --locked python scripts/prepare.py
 uv run --locked python scripts/unit_tests.py
+```
+
+To run the static checks or just the tests under `scripts/`, use the
+corresponding command below.
+
+```sh
 uv run --locked python scripts/check_python_static.py
 uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
 ```
 
 `scripts/unit_tests.sh` and `scripts/check_python_static.sh` are Unix wrappers
-around those two runners. The full test suite is exercised on Unix (Linux and
-macOS); on Windows, run it under WSL. Browser tests additionally need Chromium
-(`uv run --locked python -m playwright install chromium`) and skip without it.
-To change dependencies, edit `[project].dependencies` or the relevant group in
-`[dependency-groups]` (installation goes through `dev`) and run `uv lock`.
+around the Python test and static check runners.
 
 ## 3. Clone and build
 
@@ -299,10 +314,9 @@ uv run --locked python -m unittest discover -s scripts -p 'test_*.py'
 
 ## Releases
 
-`scripts/unit_tests.py` (also available through the Unix wrapper `scripts/unit_tests.sh`)
-runs the release's unit tests, the same ones CI runs before every release and on every
-push to main. The Deck Builder page tests run in a headless browser and are
-skipped without one (`uv run --locked python -m playwright install chromium`).
+Before cutting a release, [prepare the test sources](#running-the-python-tests).
+`scripts/release.py` runs `scripts/unit_tests.py`, the same suite CI runs
+before every release and on every push to main.
 
 To cut a release, write its `CHANGELOG.md` section first (`## 1.10.5 (YYYY-MM-DD)`, a summary,
 and the dated sections under it; README.md and docs/VALIDATION.md may change with it). The release
