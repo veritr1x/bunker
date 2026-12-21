@@ -3,6 +3,14 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
+device=""
+trap '
+    if [ -n "$device" ]; then
+        xcrun simctl shutdown "$device" >/dev/null 2>&1 || true
+        xcrun simctl delete "$device" || echo "Could not delete test simulator $device" >&2
+    fi
+    rm -rf "$work"
+' EXIT
 app="$work/ControllerTest.app"
 bundle=org.veritr1x.bunker.padtest
 mkdir -p "$app"
@@ -31,7 +39,6 @@ if not pairs:
 general = [(t, r) for t, r in pairs if "-iPhone" not in r and "-iPad" not in r]
 print(*(general or pairs)[-1])')
 device="$(xcrun simctl create "Bunker controller test" "$type" "$runtime")"
-trap 'xcrun simctl shutdown "$device" >/dev/null 2>&1 || true; xcrun simctl delete "$device"; rm -rf "$work"' EXIT
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"

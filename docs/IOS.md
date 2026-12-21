@@ -284,14 +284,19 @@ background, so the page can still reach the server. Finish signing in quickly.
 
 ## Checks
 
-Use the uv environment: `uv sync --locked` and `uv run --locked ...`.
+Run these checks from the repository root. The controller test uses a
+temporary iPhone simulator and needs no game files. The launcher smoke
+test uses the master data from an iOS build.
 
 ```sh
+uv sync --locked
+uv run --locked python scripts/prepare.py
 uv run --locked python -m unittest discover -s ios/tools -p 'test_*.py'
+ios/tools/test_controller.sh
 ios/tools/simulator_smoke.sh .build/ios/master/20240404193219.bin.e
 ```
 
-The simulator check runs the real launcher and server in a stand-in app. It
+The smoke test runs the real launcher and server in a stand-in app. It
 covers the setup screen, server start, sign-in page, saves, restart and folder
 import. It cannot run the game itself.
 
