@@ -16,10 +16,15 @@ dependencies = [
     "uvicorn==0.34.3",
     "jinja2==3.1.6",
     "python-multipart==0.0.20",
+    "pycryptodome==3.21.0",
+    "msgpack==1.1.1",
+    "lz4==4.3.2",
 ]
 
 [tool.uv]
 package = false
+# Chaquopy's Android package index has markupsafe 3.0.3 for Python 3.11, not 3.0.4.
+constraint-dependencies = ["markupsafe==3.0.3"]
 
 # VERSION is the single source of truth for the build version; uv reads it only
 # for project metadata, since this project is not packaged.

@@ -24,7 +24,8 @@ Use macOS or Linux with:
   dependencies and the default `dev` group (build, notice tools, browser tests
   and lint checks). On Unix shells, `direnv allow` can do this automatically
   through `.envrc`; CI and Windows use the `uv sync` and `uv run` commands
-  directly.
+  directly. The Android and iOS builds export the same runtime pins from
+  `uv.lock`.
 - A JDK, 17 or newer (the latest works). Java is always compiled with JDK 21:
   Gradle uses an installed JDK 21 or downloads one the first time (newer JDKs
   cannot compile for Android themselves). When the `java` it finds is older

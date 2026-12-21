@@ -112,4 +112,4 @@ runs:
       uses: actions/cache@v6
       with:
         path: .build/cache
-        key: ios-python-${{ hashFiles('ios/python/native.json', 'ios/python/requirements.txt') }}
+        key: ios-python-${{ hashFiles('ios/python/native.json', 'uv.lock') }}

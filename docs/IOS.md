@@ -243,9 +243,10 @@ new device before importing, so that ID exists.
 Tools runs lunar-base's editors and the content patcher with the same code as
 Android, on a Python 3.13 built for iOS
 ([BeeWare Python-Apple-support](https://github.com/beeware/Python-Apple-support),
-pinned in `ios/python/native.json`). `ios/tools/build_python.py` builds it.
-It compiles lz4 and pycryptodome for iOS and turns every compiled module into
-its own framework, as iOS requires.
+pinned in `ios/python/native.json`). `ios/tools/build_python.py` builds it. It
+installs the runtime packages pinned in `uv.lock`, compiles lz4 and
+pycryptodome for iOS, and turns every compiled module into its own framework,
+as iOS requires.
 
 - Python loads only when Tools opens, so normal play is unaffected.
 - Opening Tools stops the game server. Edits go through the server's own
