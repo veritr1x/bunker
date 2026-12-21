@@ -8,6 +8,43 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
+// The initial catalog term still contains character weapons. Both the
+// picker and the activated offer must use the rebuilt general pool.
+func TestRegionalPickupsMatchPreview(t *testing.T) {
+	loadTestMaster(t)
+	pool, err := LoadGachaPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shop, err := LoadShopCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.BuildShopFeatured(shop)
+	defer SetElementsForTest(weaponElement, costumeElement)
+	pool.loadElements()
+	entries := []store.GachaCatalogEntry{
+		{GachaId: 70, GachaLabelType: model.GachaLabelPremium, JapaneseCampaign: true},
+		{GachaId: 85, GachaLabelType: model.GachaLabelPremium, JapaneseCampaign: true},
+	}
+	pool.BuildBannerPools(entries)
+	for i := range entries {
+		entries[i].JapaneseCampaign = false
+		entries[i].JapanesePreview = true
+	}
+	preview := summonDetails(entries, pool)
+	for _, e := range entries {
+		id := e.GachaId
+		var got []int32
+		for _, item := range pool.BannerPools[id].Featured {
+			got = append(got, item.PossessionId)
+		}
+		if want := preview[id].Weapons; len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("summon %d features %v, preview lists %v", id, got, want)
+		}
+	}
+}
+
 func TestJapaneseGlobalIdentity(t *testing.T) {
 	home := func(id, dest int32, asset string) EntityMMomBanner {
 		return EntityMMomBanner{MomBannerId: id, DestinationDomainId: dest, DestinationDomainType: model.MomBannerDomainGacha, BannerAssetName: asset, EndDatetime: patcherExpiry, StartDatetime: parkedBannerStart}

@@ -64,9 +64,8 @@ var regularWeaponsFromGlobal = []int32{
 // automataCharacters are 2B, 9S and A2: their costumes came from crossovers.
 var automataCharacters = map[int32]bool{1001: true, 1002: true, 1003: true}
 
-// buildGeneralPool sets the standard pools to the general pool and drops event
-// costumes (ones only an event exchange sold) from every featured lineup.
-// BuildBannerPools calls it once the featured lineups are known.
+// buildGeneralPool sets the standard pools before regional offers select
+// their featured weapons.
 func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 	if len(pool.TermById) == 0 {
 		return // not from the game data (a test's pool): its standard pools stand
@@ -227,7 +226,15 @@ func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 	}
 	pool.StandardCostumesByRarity = costumesBy
 	pool.StandardWeaponsByRarity = weaponsBy
+	log.Printf("[GachaPool] general pool: %d ★4 and %d ★3 characters, %d weapons",
+		len(costumesBy[model.RaritySSRare]), len(costumesBy[model.RaritySRare]), len(weaponIds))
+}
 
+// Filter every featured lineup, including the regional overrides.
+func (pool *GachaCatalog) dropEventCostumes() {
+	if len(pool.eventCostumes) == 0 {
+		return
+	}
 	dropped := 0
 	for id, fs := range pool.FeaturedByGacha {
 		kept := fs.Costumes[:0:0]
@@ -241,8 +248,7 @@ func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 		fs.Costumes = kept
 		pool.FeaturedByGacha[id] = fs
 	}
-	log.Printf("[GachaPool] general pool: %d ★4 and %d ★3 characters, %d weapons; %d event costumes left out of featured lineups",
-		len(costumesBy[model.RaritySSRare]), len(costumesBy[model.RaritySRare]), len(weaponIds), dropped)
+	log.Printf("[GachaPool] %d event costumes left out of featured lineups", dropped)
 }
 
 // IsCharacterWeapon is whether a weapon is a character's: it comes with its

@@ -100,7 +100,7 @@ func TestRegionalSummonIsolation(t *testing.T) {
 				want := 0
 				if preview {
 					want = 26
-					checkRegionalPickerDetails(t, dir)
+					checkRegionalPickerDetails(t, dir, cat.GachaPool)
 				}
 				if len(listed.Japanese) != want {
 					t.Fatal("optional list size", len(listed.Japanese))
@@ -215,9 +215,30 @@ func checkRegionalNotices(t *testing.T, enabled bool) {
 	}
 }
 
+// These offers include every four-star weapon of their element in the
+// Global general pool, which has grown since launch.
+func regionalPickupWeapons(t *testing.T, pool *masterdata.GachaCatalog, id int32) []int32 {
+	t.Helper()
+	element, ok := masterdata.ElementByName(map[int32]string{70: "light", 85: "fire"}[id])
+	if !ok {
+		t.Fatalf("unknown pickup element for #%d", id)
+	}
+	var want []int32
+	for _, weapon := range pool.StandardWeaponsByRarity[model.RaritySSRare] {
+		if masterdata.ElementOf(weapon) == element {
+			want = append(want, weapon.PossessionId)
+		}
+	}
+	if len(want) == 0 {
+		t.Fatalf("no eligible weapons for #%d", id)
+	}
+	slices.Sort(want)
+	return want
+}
+
 // Content must display the same pickups and guaranteed slot before and
 // after the user opts in. Promotion artwork alone does not imply a pickup.
-func checkRegionalPickerDetails(t *testing.T, dir string) {
+func checkRegionalPickerDetails(t *testing.T, dir string, pool *masterdata.GachaCatalog) {
 	t.Helper()
 	var details map[int32]struct {
 		Costumes, Weapons []int32
@@ -228,10 +249,11 @@ func checkRegionalPickerDetails(t *testing.T, dir string) {
 	if err != nil || json.Unmarshal(data, &details) != nil {
 		t.Fatal("missing summon details", err)
 	}
-	for id, want := range map[int32]int{70: 10, 85: 7} {
+	for _, id := range []int32{70, 85} {
 		p := details[id]
-		if len(p.Costumes) != 0 || len(p.Weapons) != want {
-			t.Fatalf("wrong pickups in the preview for #%d: %+v", id, p)
+		want := regionalPickupWeapons(t, pool, id)
+		if len(p.Costumes) != 0 || !slices.Equal(p.Weapons, want) {
+			t.Fatalf("preview for #%d: costumes %v, weapons %v, want only weapons %v", id, p.Costumes, p.Weapons, want)
 		}
 	}
 	if p := details[160]; len(p.Draws) != 1 || p.Draws[0].Guarantee != "r4:fire" {
@@ -265,13 +287,13 @@ func TestRegionalSummonService(t *testing.T) {
 	t.Cleanup(func() { gacha.SetRatesPath("") })
 	t.Cleanup(func() { masterdata.SetContentDir("") })
 	h, _ := harness(t)
-	checkRegionalPickerDetails(t, dir)
 	saved := bunkerHolder
 	bunkerHolder = h
 	t.Cleanup(func() { bunkerHolder = saved })
 	checkRegionalNotices(t, true)
 	cat := h.Get()
 	pool := cat.GachaPool
+	checkRegionalPickerDetails(t, dir, pool)
 	ctx := context.Background()
 	var choice struct{ Summons struct{ Japanese []int32 } }
 	if err = json.Unmarshal(data, &choice); err != nil || len(choice.Summons.Japanese) != 26 {
@@ -354,15 +376,17 @@ func TestRegionalSummonService(t *testing.T) {
 				}
 			}
 			if id == 70 || id == 85 {
-				attr := map[int32]int32{70: 3, 85: 2}[id]
-				want := map[int32]int{70: 10, 85: 7}[id]
-				if len(bp.Featured) != want {
-					t.Fatalf("expected %d featured weapons for %d, got %d", want, id, len(bp.Featured))
-				}
+				want := regionalPickupWeapons(t, pool, id)
+				var got []int32
 				for _, i := range bp.Featured {
-					if i.PossessionType != int32(model.PossessionTypeWeapon) || masterdata.ElementOf(i) != attr {
+					if i.PossessionType != int32(model.PossessionTypeWeapon) || i.RarityType != model.RaritySSRare {
 						t.Fatal("unexpected pickup", i)
 					}
+					got = append(got, i.PossessionId)
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Fatalf("featured weapons for #%d: got %v, want %v", id, got, want)
 				}
 			}
 			if id == 160 && len(bp.Featured) > 0 {
@@ -506,12 +530,13 @@ func TestRegionalSummonService(t *testing.T) {
 		medal := map[int32]int32{159: 8039, 414: 8092}[id]
 		var phase store.GachaPricePhaseEntry
 		for _, p := range e.PricePhases {
-			if p.DrawCount == 10 {
+			if p.DrawCount == model.PremiumMultiPullCount && p.PriceType == model.PriceTypeGem {
 				phase = p
+				break
 			}
 		}
-		if phase.DrawCount != 10 {
-			t.Fatal("missing ten-pull", id)
+		if phase.DrawCount != model.PremiumMultiPullCount {
+			t.Fatal("missing gem ten-pull", id)
 		}
 		if os.Getenv("REINCOMP_TEST_EXCHANGES_OFF") != "" {
 			_, err := api.Draw(ctx, &pb.DrawRequest{GachaId: id, GachaPricePhaseId: phase.PhaseId, ExecCount: 1})

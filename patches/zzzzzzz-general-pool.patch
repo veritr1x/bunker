@@ -1,5 +1,5 @@
 diff --git a/server/internal/masterdata/gacha_pool.go b/server/internal/masterdata/gacha_pool.go
-index 436278a650413bbb28a4a1f1413c7372e56da626..0941d3f570260269927bd0ca456f752f9432a937 100644
+index 436278a650413bbb28a4a1f1413c7372e56da626..6c2ce84b2110bb8f5e7e168812fae6427248e327 100644
 --- a/server/internal/masterdata/gacha_pool.go
 +++ b/server/internal/masterdata/gacha_pool.go
 @@ -5,6 +5,7 @@ import (
@@ -63,12 +63,13 @@ index 436278a650413bbb28a4a1f1413c7372e56da626..0941d3f570260269927bd0ca456f752f
  					fromShop++
  				}
  			}
-@@ -410,26 +426,37 @@ func (pool *GachaCatalog) featuredFromShop(shopEntries []ShopFeaturedEntry) (cos
+@@ -410,26 +426,38 @@ func (pool *GachaCatalog) featuredFromShop(shopEntries []ShopFeaturedEntry) (cos
  }
  
  func (pool *GachaCatalog) BuildBannerPools(entries []store.GachaCatalogEntry) {
-+	pool.regionalFeatured(entries)
-+	pool.buildGeneralPool(entries) // Bunker: the dated general pool, without event costumes (bunker_general_pool.go)
++	pool.buildGeneralPool(entries)
++	pool.regionalFeatured(entries) // Elemental pickups use the same general pool as the preview.
++	pool.dropEventCostumes()
  	pool.BannerPools = make(map[int32]*BannerPool)
  	for _, entry := range entries {
  		fs, hasFeatured := pool.FeaturedByGacha[entry.GachaId]
@@ -109,7 +110,7 @@ index 436278a650413bbb28a4a1f1413c7372e56da626..0941d3f570260269927bd0ca456f752f
  				bannerWeapons[w.RarityType] = append(bannerWeapons[w.RarityType], w)
  				allFeatured = append(allFeatured, w)
  			}
-@@ -440,6 +467,7 @@ func (pool *GachaCatalog) BuildBannerPools(entries []store.GachaCatalogEntry) {
+@@ -440,6 +468,7 @@ func (pool *GachaCatalog) BuildBannerPools(entries []store.GachaCatalogEntry) {
  			Featured:         allFeatured,
  		}
  	}
@@ -117,7 +118,7 @@ index 436278a650413bbb28a4a1f1413c7372e56da626..0941d3f570260269927bd0ca456f752f
  	log.Printf("[GachaPool] banner pools: %d banners built from standard pool + per-banner featured", len(pool.BannerPools))
  }
  
-@@ -467,3 +495,34 @@ func buildEvolvedWeaponSet(rows []EntityMWeaponEvolutionGroup) map[int32]bool {
+@@ -467,3 +496,34 @@ func buildEvolvedWeaponSet(rows []EntityMWeaponEvolutionGroup) map[int32]bool {
  	}
  	return evolved
  }
