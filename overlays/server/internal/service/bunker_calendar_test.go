@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -217,7 +218,7 @@ func TestGachaCatalogEntries(t *testing.T) {
 	}
 }
 
-// With the calendar's game data the featured items match the original's.
+// Shifting the schedule must preserve the featured items for each summon.
 // BUNKER_TEST_CALENDAR_MASTER is a calendar build of BUNKER_TEST_MASTER and
 // BUNKER_TEST_CALENDAR_START its loop start.
 func TestCalendarFeaturedMatchesOriginal(t *testing.T) {
@@ -225,17 +226,42 @@ func TestCalendarFeaturedMatchesOriginal(t *testing.T) {
 	if path == "" || start == "" {
 		t.Skip("BUNKER_TEST_CALENDAR_MASTER and BUNKER_TEST_CALENDAR_START not set")
 	}
-	original := loadMaster(t).Get().GachaHandler.Pool.FeaturedByGacha
-	loopStart, _ := strconv.ParseInt(start, 10, 64)
-	gametime.SetCalendar(&gametime.Calendar{Loop: 1, LoopStart: loopStart, Speed: 1})
-	defer gametime.SetCalendar(nil)
-	shifted := loadMasterFile(t, path).Get().GachaHandler.Pool.FeaturedByGacha
-	if len(original) == 0 || len(shifted) != len(original) {
-		t.Fatalf("featured summons: original %d, calendar %d", len(original), len(shifted))
+	loopStart, err := strconv.ParseInt(start, 10, 64)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for id, f := range original {
-		g := shifted[id]
-		if len(g.Costumes) != len(f.Costumes) || len(g.Weapons) != len(f.Weapons) {
+	defer gametime.SetCalendar(gametime.CurrentCalendar())
+	gametime.SetCalendar(&gametime.Calendar{Loop: 1, LoopStart: loopStart, Speed: 1})
+	calendar := loadMasterFile(t, path).Get()
+	shifted := calendar.GachaPool.FeaturedByGacha
+
+	// The calendar also restores missing summons and corrects placeholder
+	// dates. Look up that same schedule against the original, unshifted terms.
+	entries := slices.Clone(calendar.GachaEntries)
+	listed := make(map[int32]bool, len(entries))
+	for i := range entries {
+		entries[i].StartDatetime -= loopStart - gametime.Launch
+		entries[i].EndDatetime -= loopStart - gametime.Launch
+		listed[entries[i].GachaId] = true
+	}
+	gametime.SetCalendar(nil)
+	original := loadMaster(t).Get()
+	for _, e := range original.GachaEntries {
+		if !listed[e.GachaId] {
+			t.Errorf("summon %d missing from calendar", e.GachaId)
+		}
+	}
+	pool := original.GachaPool
+	clear(pool.FeaturedByGacha)
+	pool.BuildFeaturedFromTerms(entries)
+	pool.ApplyRuleFeatured()
+	pool.BuildBannerPools(entries)
+	if len(pool.FeaturedByGacha) == 0 || len(shifted) != len(pool.FeaturedByGacha) {
+		t.Fatalf("featured summons: unshifted %d, calendar %d", len(pool.FeaturedByGacha), len(shifted))
+	}
+	for id, f := range pool.FeaturedByGacha {
+		g, ok := shifted[id]
+		if !ok || !slices.Equal(g.Costumes, f.Costumes) || !slices.Equal(g.Weapons, f.Weapons) {
 			t.Errorf("summon %d featured differs under the calendar", id)
 		}
 	}
