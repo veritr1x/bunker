@@ -248,16 +248,15 @@ int main(void) {
 
     def run_frames(self, frames, fps=120, idle=1, heat=1):
         """frames: (current, delta, touching, battle, thermal) per frame; current None follows the last answer."""
-        out, last, lines = [], 1, []
+        out, last = [], 1
         # Each frame's current interval is the one decided the frame before, unless the game sets its own.
-        proc = subprocess.Popen([str(self.binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        for current, delta, touching, battle, thermal in frames:
-            proc.stdin.write(f"{fps} {last if current is None else current} {delta} {touching} {battle} {thermal} {idle} {heat}\n")
-            proc.stdin.flush()
-            last = int(proc.stdout.readline())
-            out.append(last)
-        proc.stdin.close()
-        proc.wait()
+        with subprocess.Popen([str(self.binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+            for current, delta, touching, battle, thermal in frames:
+                proc.stdin.write(f"{fps} {last if current is None else current} {delta} {touching} {battle} {thermal} {idle} {heat}\n")
+                proc.stdin.flush()
+                last = int(proc.stdout.readline())
+                out.append(last)
+        self.assertEqual(proc.returncode, 0)
         return out
 
     def still(self, seconds, fps=120, **kw):
