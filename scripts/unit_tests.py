@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SCRIPTS_SUITE = (
     "test_version",
+    "test_prepare",
     "test_uv_config",
     "test_build_jdk",
     "test_release",

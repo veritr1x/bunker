@@ -1,5 +1,4 @@
 """serve.py starts bunker-server and Pod Programs together, here with stand-ins for both."""
-import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -51,7 +50,8 @@ class Serve(unittest.TestCase):
             (self.packages / module / "__init__.py").touch()
 
     def serve(self, *extra, env=None):
-        return subprocess.Popen([sys.executable, str(self.root / "scripts/serve.py"), "--data", str(self.root / "saves"),
+        # Only the fixture packages on PYTHONPATH should satisfy the dependency check.
+        return subprocess.Popen([sys.executable, "-S", str(self.root / "scripts/serve.py"), "--data", str(self.root / "saves"),
                                  "--assets", "files", "--server", str(self.server), *extra], text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 env=dict(os.environ, PYTHONPATH=str(self.packages), **(env or {})))
@@ -67,7 +67,7 @@ class Serve(unittest.TestCase):
         self.assertEqual(eval(server[0]), ["-data", str(self.root / "saves"), "-assets", "files", "-listen", "0.0.0.0",
                                            "-port-offset", "100", "-control", "127.0.0.1:0", "-stdin"])
         self.assertEqual(eval(runtime[0]), ["--data", str(self.root / "saves"), "--assets", "files", "--tools",
-                                            str(self.root / "pod-programs"), "--control", "http://127.0.0.1:4567",
+                                            str(self.root.resolve() / "pod-programs"), "--control", "http://127.0.0.1:4567",
                                             "--listen", "0.0.0.0", "--port-offset", "100"])
         self.assertEqual(server[1], runtime[1])  # one token for both, made for this run
         self.assertGreaterEqual(len(server[1]), 16)
@@ -93,8 +93,6 @@ class Serve(unittest.TestCase):
     def test_missing_packages_are_named(self):
         shutil.rmtree(self.packages / "multipart")
         shutil.rmtree(self.packages / "lz4")
-        if importlib.util.find_spec("multipart") or importlib.util.find_spec("lz4"):
-            self.skipTest("installed here")
         serve = self.serve()
         out, _ = serve.communicate(timeout=30)
         self.assertEqual(serve.returncode, 2)

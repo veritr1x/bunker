@@ -24,6 +24,20 @@ def export(name, target, *paths):
         source.extractall(target, filter="data")
 
 
+def validate_update(root: Path, previous: dict[str, str], files: dict[str, str]) -> None:
+    # A checkout can update a tracked copy (desktop_runtime.py) along with
+    # its overlay. It is safe if it matches either side of the update.
+    for name in previous.keys() | files.keys():
+        target = root / name
+        if not target.exists() or digest(target) in (previous.get(name), files.get(name)):
+            continue
+        if name in previous:
+            message = f"Generated file was edited: {name}. Save that edit in overlays/ before rebuilding."
+        else:
+            message = f"Will not replace {name}: prepare.py did not make it"
+        raise RuntimeError(message)
+
+
 def prepare():
     pins = json.loads((ROOT / "upstream.lock.json").read_text())
     for name, expected in pins.items():
@@ -41,10 +55,6 @@ def prepare():
     work.mkdir(exist_ok=True)
     marker = work / "prepared.json"
     previous = json.loads(marker.read_text()) if marker.exists() else {}
-    for name, expected in previous.items():
-        path = ROOT / name
-        if path.exists() and digest(path) != expected:
-            raise RuntimeError(f"Generated file was edited: {name}. Save that edit in overlays/ before rebuilding.")
 
     with tempfile.TemporaryDirectory(prefix="prepare-", dir=work) as temp:
         stage = Path(temp)
@@ -91,10 +101,7 @@ def prepare():
 
         files = {str(path.relative_to(output)): digest(path) for path in output.rglob("*") if path.is_file()}
         # Validate the entire update before replacing any generated source.
-        for name, expected in files.items():
-            target = ROOT / name
-            if target.exists() and name not in previous and digest(target) != expected:
-                raise RuntimeError(f"Will not replace {name}: prepare.py did not make it")
+        validate_update(ROOT, previous, files)
         for name in previous.keys() - files.keys():
             (ROOT / name).unlink(missing_ok=True)
         for name in files:

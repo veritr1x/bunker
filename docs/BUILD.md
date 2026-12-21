@@ -57,6 +57,10 @@ if needed and gives you the pinned tools and dependencies. `dev` is uv's
 default group, so `uv sync` and `uv run` install the project dependencies and
 included groups automatically.
 
+If `uv sync --locked` reports `No interpreter found for Python 3.11.18`,
+update `uv` with the tool you used to install it (for example, `brew upgrade uv`
+on macOS) and retry. Older versions can lack the download for the pinned Python.
+
 On Unix you can let [direnv](https://direnv.net/) (2.38 or newer) do this
 automatically whenever you enter the checkout. The tracked `.envrc` loads local
 configuration and activates the uv project with direnv's built-in `layout uv`:
