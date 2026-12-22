@@ -16,6 +16,26 @@ under its heading, down to the previous release.
 
 - **Frame rate overlay** in Pod Programs › Display › Frame rate shows two slim lines in the corner you choose: frames per second, frame time, the slowest 1% and a graph of the last 10 seconds, then the resolution the game draws at, the one the screen gets, the upscaler in use and the frame rate cap. The graph turns yellow or red where frames were missed. It is off by default, touches pass through it, and it works on Android, iOS and, with a player built from this version, Windows and Linux.
 
+## 2.9.0 (2026-12-22)
+
+### Summons and quests
+
+- Daily Summons now appears at the top of Premium, below All in One when enabled. It shares one free five-pull with Mama’s Room and returns at the daily reset. The renewed offer includes its three advertised materials. [46a12a9]
+- Filter Summons and Subquests in the game. Choose a character, costume series or preferred weapon on Premium, with separate options on Chapter and Event. [5a0be9e, 46a12a9]
+- Restored Global and Japanese summons, reruns, Record events and artwork. Additional Japanese campaigns can be enabled individually. Corrected elemental weapon lists and premium ticket payments. [6b878aa, 46a12a9]
+- Enable Bunker’s All in One in Pod Programs for unlimited free singles and ten-pulls. All 280 costumes and 528 eligible weapons have equal odds. The mod leaves the FREE indicator available for limited offers. [5a0be9e]
+
+### Players, Archive and gameplay
+
+- Import players alongside your current saves. The Players page also has a delete action. [5a0be9e]
+- Explore the Archive studio and timeline, inspect costumes and equipment, and find related summons. [5a0be9e]
+- Fixed friend support, lost items in Mama’s Room, Arena matchmaking, opponent equipment, Hidden Story conditions and monthly pass rewards. [5a0be9e, 0c294d6, 73cfad4]
+
+### Builders and storage
+
+- Share Bunker gameplay, Archive and player tools across mobile and desktop builds. Windows can compile on first launch. [5a0be9e, e18b8cb]
+- Android packages use the Bunker version to order updates. Improved archive validation, Linux storage sync and recovery after a failed master data reload. [5a0be9e, e3d45b5, e594651, 012de77]
+
 ## 2.8.1 (2026-12-21)
 
 ### Builders
