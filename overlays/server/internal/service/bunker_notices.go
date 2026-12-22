@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"lunar-tear/server/internal/bunkertext"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/store"
 )
 
@@ -81,7 +82,152 @@ type notice struct {
 	Asset      string `json:"asset"`
 }
 
-// Correct only reconstructed pages in the pinned pack. The old exchange
+// The archive kept a single article per campaign. Give each
+// restored volume its own terms and Details link, using the original date.
+func (s *Notices) addFestivalVolumes(links map[string]int32) {
+	if links == nil {
+		return
+	}
+	const feb = "Each volume includes one free ten-draw. Further draws cost 300 gems for one or 3,000 gems for ten. Premium summon tickets are accepted. All three volumes share the same medals."
+	const aug = "Only the listed limited-time costumes can appear as four-star characters. Use premium summon tickets or spend 300 gems for one draw or 3,000 gems for ten. Exchange 150 medals from any of the three volumes for a limited costume."
+	const rates = " The four-star rate is doubled. Each ten-draw guarantees at least one three-star or higher result."
+	if first := s.byID[1509000082]; first != nil {
+		first.Body = strings.Replace(first.Body, "Can be used 1 time per day.", feb+rates, 1)
+	}
+	if first := s.byID[1500000195]; first != nil {
+		first.Body = "<section><h3>Four-star characters</h3><p>Levania, Noelle and Argo</p><p>" + aug + rates + "</p></section>" + first.Body
+	}
+	for _, v := range []struct {
+		id, first           int32
+		asset, group, terms string
+	}{
+		{140, 1509000082, "limited_140", "Noelle, Fio, Lars and 063y", feb + rates},
+		{141, 1509000082, "limited_141", "Akeha, Griff, Argo and F66x", feb + rates},
+		{196, 1500000195, "limited_196", "Yuletide Girl, Celebratory Witch, Celebratory Captain and New Year's Prisoner", aug + rates},
+		{197, 1500000195, "limited_197", "New Year's Exile, Celebratory Exile, Celebratory Hunter, Yuletide Assassin and Celebratory Gunman", aug + rates},
+		{512001, 1500513001, "step_up_513001", "2P, Fio and Akeha in their crossover costumes",
+			"Each step costs 3,000 paid gems for ten draws. Every four-star result is one of these three costumes. Step five guarantees one. Complete the five steps once per volume. Each step awards ten Automata Crossover shards and two Zenith’s Brilliance pieces."},
+	} {
+		first := s.byID[v.first]
+		id := 1500000000 + v.id
+		key := strconv.Itoa(int(v.id))
+		if first == nil || s.byID[id] != nil || links[key] != 0 {
+			continue
+		}
+		n := &notice{Id: id, Type: 3, Title: masterdata.SummonTitle(v.asset), Publish: first.Publish}
+		n.Body = "<section><h3>Four-star characters</h3><p>" + html.EscapeString(v.group) + "</p><h3>Summons details</h3><p>" + html.EscapeString(v.terms) + "</p></section>"
+		s.list = append(s.list, n)
+		s.byID[id] = n
+		links[key] = id
+	}
+}
+
+// The two home articles cover all five elements. Give each restored
+// banner its own detail link, without duplicating the campaign in News.
+func (s *Notices) addElementalDetails(links map[string]int32) {
+	if links == nil {
+		return
+	}
+	for _, v := range []struct {
+		id, campaign int32
+		weapons      string
+	}{
+		{72, 1500000071, "Silversnow Fang and Bloodroot Vase"},
+		{73, 1500000071, "Three-Wing Sword and Blade of Judgment"},
+		{74, 1500000071, "Type-4O Fists and Cryptolith Staff"},
+		{75, 1500000071, "Outlaw's Gun and Cruel Adoration"},
+		{87, 1509000011, "Si'F-06 and Woundcloak Gun"},
+		{88, 1509000011, "Three-Wing Sword and Iron Abandonment"},
+		{89, 1509000011, "Type-4O Fists and Cryptolith Staff"},
+		{90, 1509000011, "Aloof Gauntlets and Cruel Adoration"},
+	} {
+		base := s.byID[v.campaign]
+		key := strconv.Itoa(int(v.id))
+		id := 1500000000 + v.id
+		if base == nil || s.byID[id] != nil || links[key] != 0 {
+			continue
+		}
+		title := masterdata.SummonTitle("limited_" + key)
+		body := "<section><h3>Featured character weapons</h3><p>" + html.EscapeString(v.weapons) +
+			"</p><h3>Summons details</h3><p>Spend 300 gems for one draw or 3,000 gems for ten. Each ten guarantees at least one three-star or higher weapon. Other elements can also appear.</p></section>"
+		s.byID[id] = &notice{Id: id, Type: 3, Title: title, Publish: base.Publish, Body: body}
+		links[key] = id
+	}
+}
+
+// Recovered panels have no independent Global articles in the notice pack.
+func (s *Notices) addDailyPanelDetails(links map[string]int32) {
+	if links == nil {
+		return
+	}
+	for _, row := range []struct {
+		id   int32
+		body string
+	}{
+		{162, "One free standalone weapon per day, three stars or higher. No character weapons or individual rate-ups. Resets at midnight PST."},
+		{499, "Volume 1 covers The Girl and the Monster for four-star character results. Volume 2 begins May 14."},
+		{500, "Volume 2 covers The Sun and the Moon for four-star character results."},
+	} {
+		key := fmt.Sprint(row.id)
+		id := 1500000000 + row.id
+		if links[key] != 0 || s.byID[id] != nil {
+			continue
+		}
+		body := row.body
+		published := int64(1647331200000)
+		if row.id != 162 {
+			published = 1683684000000
+			body += " One free ten-draw per day, up to 110 draws shared by both volumes. A four-star character is not guaranteed. The last draw is three stars or higher."
+		}
+		s.byID[id] = &notice{Id: id, Type: 3, Title: masterdata.SummonTitle("limited_" + key), Publish: published, Body: "<section><p>" + body + "</p></section>"}
+		links[key] = id
+	}
+}
+
+// The free festival has a distinct stock counter and no surviving article.
+func (s *Notices) addFreeFestivalDetails(links map[string]int32) {
+	const id = 1500000065
+	if links == nil || links["65"] != 0 || s.byID[id] != nil {
+		return
+	}
+	s.byID[id] = &notice{Id: id, Type: 3, Title: masterdata.SummonTitle("limited_65"), Publish: 1629338400000,
+		Body: "<section><h3>Half-Year Anniversary</h3><p>One free ten-draw per save. Four-star results have double their usual rate. Celebratory Argo, Gayle, Griff and Noelle each have the same chance as any other four-star character.</p>" +
+			"<p>Receive ten Half-Year Anniversary shards for the shared exchange. This free draw does not use the gem summons.</p>" +
+			"<p>The tenth draw is three stars or higher. See Rates for the selection.</p></section>"}
+	links["65"] = id
+}
+
+// #411 has its own art and activation text but no surviving Global
+// article. Keep the purchase terms on the summon's info page.
+func (s *Notices) addEarlyJumpstartDetails(links map[string]int32) {
+	const id = 1500000411
+	if links == nil || links["411"] != 0 || s.byID[id] != nil {
+		return
+	}
+	s.byID[id] = &notice{Id: id, Type: 3, Title: masterdata.SummonTitle("limited_411"), Publish: 1662688800000,
+		Body: "<section><h3>48-hour summons</h3><p>One ten-draw for 3,000 paid gems. The tenth slot guarantees a four-star character with their weapon. You also receive 50 Skip Tickets. No character or weapon has a featured rate.</p>" +
+			"<p>Summer Witch Saryu can appear in the tenth slot. See Rates for the full selection.</p></section>"}
+	links["411"] = id
+}
+
+// The original limited_9017 panel names four-star Gayle and shows both
+// costumes. An earlier version advertised the event reward.
+func correctHunterNotice(n *notice) {
+	if n.Id != 1509000059 || n.Title != "Guardian Hunter Summons" {
+		return
+	}
+	head, rest, found := strings.Cut(n.Body, "<h4>Characters</h4>")
+	_, tail, end := strings.Cut(rest, "</section>")
+	if !found || !end || !strings.Contains(rest, "Gayle (Guardian Hunter)") {
+		return
+	}
+	n.Title = "Hunter Summons"
+	n.Body = strings.ReplaceAll(head, "Guardian Hunter Summons", n.Title) +
+		`<h4>Characters</h4><p>★★★★ Gayle (Bloody Hunter) — Three-Wing Sword</p>` +
+		`<p>★★★★ Gayle (Abstract Hunter) — Wretched Blade</p></section>` + tail
+}
+
+// Correct only the affected pages in the pinned pack. The old exchange
 // shortcuts for Pure Hills and Town of Deceit named unrelated currencies.
 // Both July Chamber of Prayer banners inherited March's weapon table.
 func correctEventRewards(n *notice) {
@@ -255,8 +401,14 @@ func (s *Notices) load() bool {
 	s.byID = make(map[int32]*notice, len(index.Notices))
 	for _, n := range index.Notices {
 		correctEventRewards(n)
+		correctHunterNotice(n)
 		s.byID[n.Id] = n
 	}
+	s.addFestivalVolumes(index.Gacha)
+	s.addElementalDetails(index.Gacha)
+	s.addEarlyJumpstartDetails(index.Gacha)
+	s.addFreeFestivalDetails(index.Gacha)
+	s.addDailyPanelDetails(index.Gacha)
 	sort.SliceStable(s.list, func(i, j int) bool { return s.list[i].Publish > s.list[j].Publish })
 	s.gacha, s.summon = map[int32]int32{}, map[int32][]int32{}
 	for k, v := range index.Gacha {
@@ -292,6 +444,10 @@ func (s *Notices) PackFile(name string) ([]byte, error) {
 	f := s.files[name]
 	s.mu.Unlock()
 	if f == nil {
+		_, paths := optionalImageIndex()
+		if path, ok := paths[name]; ok {
+			return optionalArt.ReadFile(path)
+		}
 		return nil, os.ErrNotExist
 	}
 	r, err := f.Open()

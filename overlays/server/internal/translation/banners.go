@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/pierrec/lz4/v4"
+
 	"lunar-tear/server/mobile/unityasset"
 )
 
@@ -67,6 +69,7 @@ type bannerSpec struct {
 	FromBundle     string      // else the image of this bundle (a list path), if any
 	NeedsImage     bool        // built only with an image from the pack
 	Also           [][2]string // further names to replace, of the same length
+	WebP           string      // SHA-256 of a lossless image in the notice pack
 }
 
 func bannerSpecs() []bannerSpec {
@@ -181,15 +184,26 @@ func readNodes(plain []byte) (*nodeBundle, error) {
 
 // writeNodes writes a bundle with its files in one LZ4HC block, in order.
 func writeNodes(b *nodeBundle) ([]byte, error) {
+	return packNodes(b, false)
+}
+
+func packNodes(b *nodeBundle, fast bool) ([]byte, error) {
 	be := binary.BigEndian
 	var data []byte
 	for _, n := range b.nodes {
 		data = append(data, n.data...)
 	}
-	payload, packed := compressHC(data)
+	payload := data
 	blockFlags := uint16(0)
-	if packed {
-		blockFlags = 3
+	if fast {
+		// A full selection has over 150 MB of raw RGBA. Avoid LZ4HC's
+		// deep search while the game waits for the server to start.
+		dst := make([]byte, lz4.CompressBlockBound(len(data)))
+		if n, err := lz4.CompressBlock(data, dst, nil); err == nil && n > 0 && n < len(data) {
+			payload, blockFlags = dst[:n], 2
+		}
+	} else if packed, ok := compressHC(data); ok {
+		payload, blockFlags = packed, 3
 	}
 	var info bytes.Buffer
 	info.Write(b.hash)
@@ -282,13 +296,18 @@ func buildBanner(raw []byte, spec bannerSpec, pixels []byte) (out []byte, crc ui
 	}
 	serialized.data, serialized.name = data, newCAB
 	resS.name = newCAB + ".resS"
-	if pixels != nil {
+	if spec.WebP != "" {
+		resS.data, err = summonPixels(serialized.data, pixels, sum)
+		if err != nil {
+			return nil, 0, err
+		}
+	} else if pixels != nil {
 		if len(pixels) != len(resS.data) {
 			return nil, 0, fmt.Errorf("%s: image of %d bytes, the banner has %d", spec.Path, len(pixels), len(resS.data))
 		}
 		resS.data = pixels
 	}
-	bundle, err := writeNodes(b)
+	bundle, err := packNodes(b, spec.WebP != "")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -296,7 +315,8 @@ func buildBanner(raw []byte, spec bannerSpec, pixels []byte) (out []byte, crc ui
 	if marker != 0x31 && marker != 0x32 {
 		marker = 0x32
 	}
-	return Mask(bundle, spec.Path, marker), crc32.ChecksumIEEE(append(bytes.Clone(serialized.data), resS.data...)), nil
+	crc = crc32.Update(crc32.ChecksumIEEE(serialized.data), crc32.IEEETable, resS.data)
+	return Mask(bundle, spec.Path, marker), crc, nil
 }
 
 // bannerPixels is the image of a banner bundle in the game files (its .resS).
@@ -330,17 +350,18 @@ type Banners struct {
 	ID      string           `json:"id"`
 	Entries map[string]Entry `json:"entries"`
 	Added   [][]byte         `json:"added"`
+	Tags    *Entry           `json:"tags,omitempty"` // replacement resources/tag.txt for the new appeal panels
 }
 
 const entryNumber = 1 // an entry's index field
 
 // newEntry is template (an entry of list.bin, without its list field) for e,
-// numbered number; its other fields are kept.
+// numbered number (zero keeps the original number); its other fields are kept.
 func newEntry(template []byte, e Entry, number uint64) []byte {
 	var out []byte
 	walkFields(template, func(f protoField) bool {
 		switch {
-		case f.number == entryNumber && f.wire == 0:
+		case f.number == entryNumber && f.wire == 0 && number != 0:
 			out = appendVarintField(out, entryNumber, number)
 		case f.number == entryPath && f.wire == 2:
 			out = appendBytesField(out, entryPath, []byte(e.Path))
@@ -365,12 +386,12 @@ func newEntry(template []byte, e Entry, number uint64) []byte {
 func listTemplates(data []byte, paths map[string]bool) (templates map[string][]byte, ids map[string]bool, top uint64, err error) {
 	templates, ids = map[string][]byte{}, map[string]bool{}
 	err = walkFields(data, func(f protoField) bool {
-		if f.number != listBundleField || f.wire != 2 {
+		if (f.number != listBundleField && f.number != listResourceField) || f.wire != 2 {
 			return true
 		}
 		walkFields(f.bytes, func(g protoField) bool {
 			switch {
-			case g.number == entryNumber && g.wire == 0:
+			case f.number == listBundleField && g.number == entryNumber && g.wire == 0:
 				top = max(top, g.varint)
 			case g.number == entryPath && g.wire == 2 && paths[string(g.bytes)]:
 				templates[string(g.bytes)] = f.bytes
@@ -405,12 +426,17 @@ func objectID(content []byte, used map[string]bool) string {
 // buildBanners builds every banner into dir (one folder per build, named by
 // what it was built from) and returns them; nil when the game files lack the
 // templates. A build already on disk is used as it is.
-func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) ([]byte, error)) (*Banners, error) {
-	specs := bannerSpecs()
+func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) ([]byte, error), summons map[string]string) (*Banners, error) {
+	specs := append(bannerSpecs(), summonSpecs(summons)...)
 	images := map[string][]byte{}
 	key := sha256.New()
 	key.Write([]byte(bannerVersion + ":" + listMD5))
 	for _, s := range specs {
+		if s.WebP != "" {
+			// The pack names the images by content. Read one at a time on a cache miss.
+			key.Write([]byte(":" + s.Path + ":" + s.WebP))
+			continue
+		}
 		if packFile == nil {
 			continue
 		}
@@ -439,6 +465,9 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	want := map[string]bool{}
 	for _, s := range specs {
 		want[s.Template] = true
+		if s.WebP != "" {
+			want[s.Path], want["tag.txt"] = true, true
+		}
 	}
 	list, err := os.ReadFile(listPath)
 	if err != nil {
@@ -454,6 +483,9 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	os.RemoveAll(dir)
 	b := &Banners{ID: id, Entries: map[string]Entry{}}
 	for _, s := range specs {
+		if s.WebP != "" && (templates[s.Path] != nil || packFile == nil) {
+			continue // never shadow installed artwork
+		}
 		template, ok := templates[s.Template]
 		if !ok {
 			log.Printf("[Banners] %s: no %s in the game files", s.Path, s.Template)
@@ -465,6 +497,13 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 			continue
 		}
 		pixels := images[s.Path]
+		if s.WebP != "" {
+			pixels, err = packFile("img/" + s.WebP + ".webp")
+			if err != nil || fmt.Sprintf("%x", sha256.Sum256(pixels)) != s.WebP {
+				log.Printf("[Banners] %s: missing or mismatched notice image", s.Path)
+				continue
+			}
+		}
 		if s.NeedsImage && pixels == nil {
 			continue
 		}
@@ -491,6 +530,11 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	if len(b.Entries) == 0 {
 		return nil, nil
 	}
+	if template := templates["tag.txt"]; template != nil {
+		if b.Tags, err = buildSummonTags(assets, folder, template, b.Entries, used); err != nil {
+			log.Printf("[Banners] summon panel tags: %v", err)
+		}
+	}
 	data, err := json.Marshal(b)
 	if err != nil {
 		return nil, err
@@ -500,9 +544,14 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	}
 	names := make([]string, 0, len(b.Entries))
 	for _, e := range b.Entries {
-		names = append(names, e.Path)
+		if !strings.HasPrefix(e.Path, "ui)gacha)") {
+			names = append(names, e.Path)
+		}
 	}
 	sort.Strings(names)
-	log.Printf("[Banners] built %d: %s", len(names), strings.Join(names, ", "))
+	if n := len(b.Entries) - len(names); n > 0 {
+		names = append(names, fmt.Sprintf("%d summon images", n))
+	}
+	log.Printf("[Banners] built %d: %s", len(b.Entries), strings.Join(names, ", "))
 	return b, nil
 }

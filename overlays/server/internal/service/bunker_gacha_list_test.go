@@ -2,15 +2,14 @@ package service
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/model"
 )
 
-// The reruns Bunker added (506's in 2023 and 2024, 124's second chance) run
-// on the calendar with their own dates; with it off they are all open, and
-// the list showed their banner two or three times. It shows each once.
+// The Healer/Support reruns have distinct pools. Aliases still collapse.
 func TestSummonListShowsEachBannerOnce(t *testing.T) {
 	holder, users := harness(t)
 	cat := holder.Get()
@@ -36,11 +35,20 @@ func TestSummonListShowsEachBannerOnce(t *testing.T) {
 			listed[name] = append(listed[name], g.GachaId)
 		}
 	}
-	if len(listed["limited_506"]) != 1 {
-		t.Errorf("limited_506 listed as %v", listed["limited_506"])
+	for _, id := range []int32{506, 507, 9505061, 9505062, 9505071, 9505072} {
+		if !slices.Contains(listed[banner[id]], id) {
+			t.Errorf("missing %d, got %v", id, listed[banner[id]])
+		}
 	}
 	for name, ids := range listed {
-		if len(ids) > 1 {
+		maxRuns := 1
+		switch name {
+		case "limited_506", "limited_507":
+			maxRuns = 3
+		case "limited_410":
+			maxRuns = 2
+		}
+		if len(ids) > maxRuns {
 			t.Errorf("%s listed %d times: %v", name, len(ids), ids)
 		}
 	}

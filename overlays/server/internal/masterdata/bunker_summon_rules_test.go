@@ -849,7 +849,7 @@ func TestEmbeddedSummonsMatchTheirArt(t *testing.T) {
 			t.Errorf("summon %d (10x for 1,500 paid gems): %+v", id, s)
 		}
 	}
-	if s := file.Rules[9000082].Steps; len(s) != 1 || s[0].Cur != "free" || !s[0].Daily || s[0].Limit != 1 {
+	if s := file.Rules[9000082].Steps; len(s) != 5 || s[0].Cur != "free" || s[0].Daily || !s[0].Total || s[0].Limit != 1 {
 		t.Errorf("summon 9000082 (a 10x summon for free): %+v", s)
 	}
 	if s := byId[9002].Steps; len(s) != 2 || s[1].Limit != 10 || len(s[1].Items) != 1 {
@@ -872,6 +872,143 @@ func TestNoSaleWithoutADiscount(t *testing.T) {
 	for i, want := range []int32{0, 0, 0, 0, 3000} {
 		if got[i].RegularPrice != want {
 			t.Errorf("phase %d (price %d): regular price %d, want %d", i, got[i].Price, got[i].RegularPrice, want)
+		}
+	}
+}
+
+func TestElementalWindows(t *testing.T) {
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer SetPhaseRulesForTest(nil)
+	var series []newSummon
+	for _, n := range file.New {
+		if n.Id >= 72 && n.Id <= 75 || n.Id >= 87 && n.Id <= 90 {
+			series = append(series, n)
+		}
+	}
+	if len(series) != 8 {
+		t.Fatalf("got %d elemental banners", len(series))
+	}
+	file.New = series
+	const offset = 86400000
+	for _, replay := range []bool{true, false} {
+		entries := addNewSummonsFor(nil, file, offset, replay)
+		if len(entries) != 8 {
+			t.Fatal("missing elemental window")
+		}
+		for _, e := range entries {
+			start, end := int64(1634090400000), int64(1635148799000)
+			if e.GachaId >= 87 {
+				start, end = 1637546400000, 1638431999000
+			}
+			if e.PoolThrough != start {
+				t.Fatal("pool cutoff shifted", e.GachaId)
+			}
+			if replay {
+				start += offset
+				end += offset
+			} else {
+				start, end = alwaysOpenStart, alwaysOpenEnd
+			}
+			if e.StartDatetime != start || e.EndDatetime != end {
+				t.Fatal("incorrect Global window", e.GachaId, e.StartDatetime, e.EndDatetime)
+			}
+		}
+	}
+	file.omitGlobalOnly()
+	if len(file.New) != 0 {
+		t.Fatal("Global-only offer still present")
+	}
+}
+
+func TestEarlyJumpstartCalendarOffset(t *testing.T) {
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer SetPhaseRulesForTest(nil)
+	var early []newSummon
+	for _, n := range file.New {
+		if n.Id == 42 || n.Id == 411 {
+			early = append(early, n)
+		}
+	}
+	const offset = int64(159 * 7 * 86400000)
+	file.New = early
+	entries := addNewSummonsFor(nil, file, offset, true)
+	if len(entries) != 2 {
+		t.Fatal("early Jumpstart count", len(entries))
+	}
+	for _, e := range entries {
+		want := map[int32][2]int64{42: {1627509600000, 1662688800000}, 411: {1662688800000, 1680487200000}}[e.GachaId]
+		if e.PoolThrough != want[0] || e.StartDatetime != want[0]+offset || e.JumpstartUntil != want[1]+offset || e.EndDatetime != want[1]+offset+48*3600000 {
+			t.Fatal("replay window", e.GachaId)
+		}
+	}
+}
+
+func TestFreeFestivalCalendar(t *testing.T) {
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer SetPhaseRulesForTest(nil)
+	var festival []newSummon
+	for _, n := range file.New {
+		if n.Id == 59 || n.Id == 65 {
+			festival = append(festival, n)
+		}
+	}
+	const offset = int64(159 * 7 * 86400000)
+	file.New = festival
+	entries := addNewSummonsFor(nil, file, offset, true)
+	if len(entries) != 2 {
+		t.Fatal("missing half-year offer")
+	}
+	for _, e := range entries {
+		if e.StartDatetime != 1629338400000+offset || e.EndDatetime != 1629597599000+offset {
+			t.Fatal("replay window", e.GachaId)
+		}
+		if e.GachaId == 65 && e.PoolThrough != 1629338400000 {
+			t.Fatal("shifted pool cutoff", e.PoolThrough)
+		}
+	}
+	file.omitGlobalOnly()
+	if _, exists := file.Rules[65]; exists || len(file.ArtCards[65]) != 0 || len(file.New) != 1 || file.New[0].Id != 59 {
+		t.Fatal("festival regional selection")
+	}
+}
+
+func TestCountdownCalendarWindows(t *testing.T) {
+	const offset = int64(159 * 7 * 86400000)
+	defer SetPhaseRulesForTest(nil)
+	for _, jp := range []bool{false, true} {
+		file, err := loadSummonRulesFile()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var free []newSummon
+		for _, n := range file.New {
+			if n.Id == 162 || n.Id == 499 || n.Id == 500 {
+				if jp {
+					n.Start, n.End = n.JPStart, n.JPEnd
+				}
+				free = append(free, n)
+			}
+		}
+		file.New = free
+		rows := addNewSummonsFor(nil, file, offset, true)
+		if len(rows) != 3 {
+			t.Fatal(len(rows))
+		}
+		if rows[0].EndDatetime-rows[0].StartDatetime+1000 != 12*86400000 ||
+			rows[1].EndDatetime+1000 != rows[2].StartDatetime ||
+			rows[1].PoolThrough != 1683684000000 || rows[2].PoolThrough != rows[1].PoolThrough ||
+			rows[2].EndDatetime-rows[1].StartDatetime+1000 != 10*86400000 ||
+			rows[1].SharedDrawId != 500 || rows[2].SharedDrawId != 499 {
+			t.Fatal("regional dates or shared stock", jp)
 		}
 	}
 }

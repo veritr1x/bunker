@@ -1,0 +1,153 @@
+diff --git a/server/internal/store/types.go b/server/internal/store/types.go
+--- a/server/internal/store/types.go
++++ b/server/internal/store/types.go
+@@ -1246,6 +1246,13 @@
+ }
+ 
+ type GachaCatalogEntry struct {
++	JumpstartUntil             int64             `json:"-"` // last eligible tutorial time, exclusive
++	JumpstartHours             int64             `json:"-"`
++	JapanDaily                 bool              `json:"-"`
++	SharedDrawId               int32             `json:"-"` // other volume of a daily campaign
++	MaxDraws                   int32             `json:"-"` // individual draws across the campaign
++	PoolThrough                int64             `json:"-"` // original catalog time, zero for a growing pool
++	WeaponsOnlyThree           bool              `json:"-"`
+ 	JapanesePreview            bool              `json:"-"` // first-run picker only, never affects native draws
+ 	JapaneseCampaign           bool              `json:"-"` // Global Content only, never derived from the ID alone
+ 	BoxContents                []GachaBoxContent // box summons: what one box holds
+diff --git a/server/internal/masterdata/gacha_pool.go b/server/internal/masterdata/gacha_pool.go
+--- a/server/internal/masterdata/gacha_pool.go
++++ b/server/internal/masterdata/gacha_pool.go
+@@ -27,6 +27,7 @@
+ type BannerPool struct {
+ 	// The Water campaigns have no 4-star character tier. Weapon groups
+ 	// for one guaranteed slot are independent of the rest of the pool.
++	WeaponsOnlyThree bool
+ 	WeaponsOnlyFour bool
+ 	FixedWeapons    []GachaPoolItem
+ 	CostumesByRarity map[int32][]GachaPoolItem
+diff --git a/server/internal/gacha/draw.go b/server/internal/gacha/draw.go
+--- a/server/internal/gacha/draw.go
++++ b/server/internal/gacha/draw.go
+@@ -106,11 +106,10 @@
+ // Transfer the character share instead of rolling from an empty tier.
+ func BannerTiers(bp *masterdata.BannerPool, multiplier float64) []RateTier {
+ 	tiers := adjustRates(Rates().Tiers(), multiplier)
+-	if bp.WeaponsOnlyFour {
+-		for i := range tiers {
+-			if tiers[i].RarityType == model.RaritySSRare {
+-				tiers[i].PossessionType = int32(model.PossessionTypeWeapon)
+-			}
++	for i := range tiers {
++		if (bp.WeaponsOnlyFour && tiers[i].RarityType == model.RaritySSRare) ||
++			(bp.WeaponsOnlyThree && tiers[i].RarityType == model.RaritySRare) {
++			tiers[i].PossessionType = int32(model.PossessionTypeWeapon)
+ 		}
+ 	}
+ 	return tiers
+diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -62,6 +62,17 @@
+ 		return nil, err
+ 	}
+ 
++	if entry.JumpstartHours > 0 {
++		if _, _, open := masterdata.JumpstartWindow(entry, user, gametime.NowMillis()); !open {
++			return nil, fmt.Errorf("gacha %d: Jumpstart is closed", entry.GachaId)
++		}
++	}
++	// Capped campaigns price one execution at a time. A batch would
++	// otherwise give only one guaranteed last slot across multiple tens.
++	if (entry.MaxDraws > 0 || entry.BannerAssetName == "limited_162") && (phase.PhaseId != phaseId || execCount != 1 || entry.DrawLimitReached(user, phase.DrawCount)) {
++		return nil, fmt.Errorf("gacha %d: invalid execution or campaign limit reached", entry.GachaId)
++	}
++
+ 	// Each Japanese option prices one execution with its own guarantee,
+ 	// extras and cycle limit. Reject batch requests before charging gems.
+ 	if entry.JapaneseCampaign {
+@@ -85,8 +96,9 @@
+ 	// Options with a limit (free once a day, one-time guaranteed). Multi-step
+ 	// summons limit each step through their step number instead.
+ 	limited := phase.LimitExecCount > 0 && entry.GachaModeType != model.GachaModeStepup
++	var used int32
+ 	if limited {
+-		used := ExecCount(user, entry, phase.PhaseId)
++		used = ExecCount(user, entry, phase.PhaseId)
+ 		if used+execCount > phase.LimitExecCount {
+ 			return nil, fmt.Errorf("gacha %d phase %d: limit of %d reached", entry.GachaId, phase.PhaseId, phase.LimitExecCount)
+ 		}
+@@ -158,5 +170,5 @@
+ 	}
+ 	if !prizeBox && !isEventBox {
+-		if entry.JapaneseCampaign && ruled && phase.FixedCount > 0 {
++		if (entry.JapaneseCampaign || entry.JumpstartHours > 0) && ruled && phase.FixedCount > 0 {
+ 			h.applyJapaneseNoDuplicateFourStar(user, entry, items, rule, int(phase.FixedCount))
+ 		} else {
+@@ -185,7 +197,7 @@
+ 			user.Ext.GachaExec = map[int32]store.GachaExecState{}
+ 		}
+ 		user.Ext.GachaExec[phase.PhaseId] = store.GachaExecState{
+-			Count: ExecCount(user, entry, phase.PhaseId) + execCount, Day: gametime.StartOfDay(nowMillis),
++			Count: used + execCount, Day: gametime.SummonDay(nowMillis, entry.JapanDaily),
+ 			Total: masterdata.TotalLimit(phase.PhaseId), // Bunker: bunker_summon_rules.go
+ 		}
+ 	}
+@@ -464,11 +476,22 @@
+ // ExecCount is how many times the user has drawn a limited price option; a
+ // daily summon's count is for the current game day only.
+ func ExecCount(user *store.UserState, entry store.GachaCatalogEntry, phaseId int32) int32 {
++	if entry.MaxDraws > 0 {
++		for _, p := range entry.PricePhases {
++			if p.PhaseId == phaseId && entry.DrawLimitReached(user, p.DrawCount) {
++				return p.LimitExecCount
++			}
++		}
++	}
++	if entry.SharedDrawId != 0 || entry.JapanDaily {
++		return entry.DailyDrawUses(user, phaseId, gametime.SummonDay(gametime.NowMillis(), entry.JapanDaily))
++	}
+ 	st := user.Ext.GachaExec[phaseId]
+ 	if entry.GachaAutoResetType == model.GachaAutoResetDaily && st.Day != gametime.StartOfDay(gametime.NowMillis()) {
+ 		return 0
+ 	}
+-	if masterdata.TotalLimit(phaseId) && !st.Total {
++	// Keep an existing free pull from the older daily version of festival Vol. 1.
++	if masterdata.TotalLimit(phaseId) && !st.Total && entry.GachaId != 9000082 {
+ 		return 0 // Bunker: a count from when the limit was per day (bunker_summon_rules.go)
+ 	}
+ 	return st.Count
+diff --git a/server/internal/service/gacha.go b/server/internal/service/gacha.go
+--- a/server/internal/service/gacha.go
++++ b/server/internal/service/gacha.go
+@@ -161,7 +161,7 @@
+ 	byId := make(map[int32]*pb.Gacha, len(req.GachaId))
+ 	for _, wantedId := range req.GachaId {
+ 		entry, step := resolveGachaId(catalog, wantedId)
+-		if entry == nil || !gachaActiveAt(*entry, nowMillis) {
++		if entry == nil || !gachaActiveAt(*entry, nowMillis) || (entry.JumpstartHours > 0 && !gachaUnlockedFor(*entry, &user)) {
+ 			continue
+ 		}
+ 		bs := user.Gacha.BannerStates[entry.GachaId]
+@@ -476,6 +476,11 @@
+ }
+ 
+ func toProtoGachaFor(entry store.GachaCatalogEntry, bs *store.GachaBannerState, user store.UserState) *pb.Gacha {
++	if entry.JumpstartHours > 0 {
++		if start, end, ok := masterdata.JumpstartWindow(entry, &user, gachaNow()); ok {
++			entry.StartDatetime, entry.EndDatetime = start, end
++		}
++	}
+ 	g := toProtoGacha(entry, bs)
+ 	g.IsUserGachaUnlock = gachaUnlockedFor(entry, &user)
+ 	g.GachaPricePhase = buildProtoPricePhases(entry, bs, &user)
+@@ -497,6 +502,9 @@
+ 	nextAutoReset := entry.NextAutoResetDatetime
+ 	if entry.GachaAutoResetType == model.GachaAutoResetDaily {
+ 		nextAutoReset = gametime.StartOfDayMillis() + (24 * time.Hour).Milliseconds()
++		if entry.JapanDaily {
++			nextAutoReset = gametime.SummonMidnight(gametime.NowMillis(), true) + (24 * time.Hour).Milliseconds()
++		}
+ 	}
+ 
+ 	g := &pb.Gacha{

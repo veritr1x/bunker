@@ -25,15 +25,20 @@ func freeSummonBadges(catalog []store.GachaCatalogEntry, user *store.UserState, 
 		if !gachaActiveAt(entry, now) || entry.GachaModeType == model.GachaModeStepup || entry.GachaAutoResetType != model.GachaAutoResetDaily {
 			continue
 		}
+		today, tomorrow := today, tomorrow
+		if entry.JapanDaily {
+			today = gametime.SummonDay(now, true)
+			tomorrow = gametime.SummonMidnight(now, true) + (24 * time.Hour).Milliseconds()
+		}
 		for _, p := range entry.PricePhases {
 			if p.Price != 0 || p.LimitExecCount <= 0 {
 				continue
 			}
 			from := today
-			if user == nil {
+			if user == nil || entry.DrawLimitReached(user, p.DrawCount) {
 				continue
 			}
-			if st := user.Ext.GachaExec[p.PhaseId]; st.Day == today && st.Count >= p.LimitExecCount {
+			if entry.DailyDrawUses(user, p.PhaseId, today) >= p.LimitExecCount {
 				from = tomorrow
 			}
 			until := entry.EndDatetime

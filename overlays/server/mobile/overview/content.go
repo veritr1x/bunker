@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"lunar-tear/server/internal/masterdata"
 )
 
 // The four lists the Content editor counts. Configuration entries are explicit
@@ -75,9 +77,12 @@ func (c *catalog) supplement(data string, home map[int]int) map[int]string {
 func (c *catalog) supplementSelection(data string, home map[int]int, selection choice) map[int]string {
 	const extraKey = 100000000
 	var listed struct {
-		Japanese []struct{ ID, Home int }
-		Homes    []int
-		Summons  []struct {
+		Japanese []struct {
+			ID, Home int
+			Archive  bool
+		}
+		Homes   []int
+		Summons []struct {
 			ID, Follows int
 			Asset       string
 		}
@@ -103,8 +108,8 @@ func (c *catalog) supplementSelection(data string, home map[int]int, selection c
 			break
 		}
 	}
-	if global {
-		for _, offer := range listed.Japanese {
+	for _, offer := range listed.Japanese {
+		if global || offer.Archive {
 			if offer.Home != 0 {
 				optionalHome[offer.Home] = true
 			}
@@ -136,11 +141,11 @@ func (c *catalog) supplementSelection(data string, home map[int]int, selection c
 		}
 		base[link] = true
 		if b.BannerAssetName != "" {
-			arts[b.BannerAssetName] = true
+			arts[masterdata.SummonRunKey(b.DestinationDomainId, b.BannerAssetName)] = true
 		}
 	}
 	// A live home may be absent from all five legacy presets. Keep one
-	// per banner, preferring a configured slot, then the earliest run.
+	// per playable run, preferring a configured slot, then the earliest home.
 	var candidates []int
 	for i, b := range c.banners {
 		if b.DestinationDomainType == 1 && offered[int(b.DestinationDomainId)] &&
@@ -158,14 +163,15 @@ func (c *catalog) supplementSelection(data string, home map[int]int, selection c
 	for _, i := range candidates {
 		b := c.banners[i]
 		link := int(b.DestinationDomainId)
-		if !base[link] && !arts[b.BannerAssetName] {
+		key := masterdata.SummonRunKey(b.DestinationDomainId, b.BannerAssetName)
+		if !base[link] && !arts[key] {
 			home[int(b.MomBannerId)] = -1
-			base[link], arts[b.BannerAssetName] = true, true
+			base[link], arts[key] = true, true
 		}
 	}
 	extra := map[int]string{}
 	for _, s := range listed.Summons {
-		if optional[s.ID] || s.ID < 1 || s.ID >= extraKey || base[s.ID] || arts[s.Asset] || s.Follows != 0 && !base[s.Follows] {
+		if optional[s.ID] || s.ID < 1 || s.ID >= extraKey || base[s.ID] || arts[masterdata.SummonRunKey(int32(s.ID), s.Asset)] || s.Follows != 0 && !base[s.Follows] {
 			continue
 		}
 		key := extraKey + s.ID

@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"lunar-tear/server/internal/model"
@@ -26,8 +27,8 @@ import (
 // So the server and Pod Programs share files beside the save:
 //
 //   - summon-list.json, written here as the catalog is built with the calendar
-//     off: the summons beyond the home banners, one per banner art (the summon
-//     list shows one per art), for Content to list beside the home banners,
+//     off: the summons beyond the home banners, grouped by playable run,
+//     for Content to list beside the home banners,
 //     which home banners' summons the server can show ("homes") and which
 //     summons take paid gems only ("paid").
 //   - summon-details.json, the read-only draw options and lineups after
@@ -35,7 +36,7 @@ import (
 //   - content.json, written by Content as its choices make the game data:
 //     {"summons": {"mode": "all" | "none" | "choose", "open": [summon ids]}}.
 //     With None or Choose, a summon beyond the home banners is open only when
-//     it is listed in "open" or has the banner art of one that is. Home banner
+//     it is listed in "open" or aliases that run. Home banner
 //     summons keep what the patcher gave them, and so do the event summons
 //     (their own tab, which follows the events); the ticket summons always
 //     stay open (beyondHomeBanners).
@@ -198,7 +199,18 @@ func firstRuns(entries []store.GachaCatalogEntry, file summonRulesFile) map[int3
 	return out
 }
 
-// summonList is the governed summons in catalog order, one per banner art.
+// SummonRunKey groups aliases while keeping different pools selectable.
+// Only the list key changes. Clients still load the original banner asset,
+// and draws, notices and counters continue to use the actual summon ID.
+func SummonRunKey(id int32, asset string) string {
+	switch id {
+	case 433, 9505061, 9505062, 9505071, 9505072:
+		return asset + "#" + strconv.Itoa(int(id))
+	}
+	return asset
+}
+
+// summonList is the governed summons in catalog order, one per playable run.
 func summonList(entries []store.GachaCatalogEntry, governed map[int32]bool, follows map[int32]int32, starts map[int32]int64) []summonListItem {
 	seen := map[string]bool{}
 	out := []summonListItem{}
@@ -206,11 +218,11 @@ func summonList(entries []store.GachaCatalogEntry, governed map[int32]bool, foll
 		if !governed[e.GachaId] {
 			continue
 		}
-		if e.BannerAssetName != "" {
-			if seen[e.BannerAssetName] {
+		if key := SummonRunKey(e.GachaId, e.BannerAssetName); key != "" {
+			if seen[key] {
 				continue
 			}
-			seen[e.BannerAssetName] = true
+			seen[key] = true
 		}
 		out = append(out, summonListItem{Id: e.GachaId, Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId, Start: starts[e.GachaId], Follows: follows[e.GachaId]})
 	}
@@ -232,7 +244,7 @@ func applyContentSummons(entries []store.GachaCatalogEntry, governed map[int32]b
 	arts := map[string]bool{}
 	for _, e := range entries {
 		if governed[e.GachaId] && open[e.GachaId] && e.BannerAssetName != "" {
-			arts[e.BannerAssetName] = true
+			arts[SummonRunKey(e.GachaId, e.BannerAssetName)] = true
 		}
 	}
 	closed := 0
@@ -241,7 +253,7 @@ func applyContentSummons(entries []store.GachaCatalogEntry, governed map[int32]b
 		if !governed[e.GachaId] {
 			continue
 		}
-		if !open[e.GachaId] && !arts[e.BannerAssetName] {
+		if !open[e.GachaId] && !arts[SummonRunKey(e.GachaId, e.BannerAssetName)] {
 			e.EndDatetime = patcherExpiry
 			closed++
 			continue
@@ -314,6 +326,7 @@ func writeContentJSON(path string, value any) error {
 }
 
 type summonDetail struct {
+	Japan    bool            `json:"japan,omitempty"`
 	Asset    string          `json:"asset"`
 	Medal    int32           `json:"medal,omitempty"`
 	Costumes []int32         `json:"costumes,omitempty"`
@@ -341,12 +354,26 @@ type summonDraw struct {
 // exchange shop. Two paid banners can share a shop but have different pools.
 func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[int32]summonDetail {
 	out := map[int32]summonDetail{}
+	japan := isJapaneseMaster()
 	for _, e := range entries {
 		if e.GachaLabelType != model.GachaLabelPremium || ticketOnly(e) {
 			continue
 		}
-		d := summonDetail{Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId}
+		d := summonDetail{Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId, Japan: japan}
 		fs := pool.FeaturedByGacha[e.GachaId]
+		freeFestival := e.BannerAssetName == "limited_65" && e.PoolThrough > 0
+		countdown := e.SharedDrawId != 0
+		if bp := pool.BannerPools[e.GachaId]; (freeFestival || countdown) && bp != nil {
+			d.Only = true
+			fs.Costumes = bp.CostumesByRarity[model.RaritySSRare]
+		}
+		if e.JumpstartHours > 0 && len(e.PricePhases) == 1 {
+			if bp := pool.BannerPools[e.GachaId]; bp != nil {
+				rule, _ := PhaseRuleFor(e.PricePhases[0].PhaseId)
+				d.Only = true
+				fs.Costumes = JumpstartLineup(bp, pool, rule)
+			}
+		}
 		if e.JapaneseCampaign && pool.BannerPools[e.GachaId] != nil && len(japaneseById[e.GachaId].Selection) != 0 {
 			d.Only = true
 			fs.Costumes = pool.BannerPools[e.GachaId].CostumesByRarity[model.RaritySSRare]
@@ -367,7 +394,9 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 		}
 		// Include the actual draw pairings for notice artwork. A featured
 		// weapon on the same banner need not belong to its featured costume.
-		if e.JapaneseCampaign && len(d.Costumes) != 0 {
+		// Without a medal exchange, the Archive also needs these pairings
+		// to show every featured weapon beside its character.
+		if (e.JapaneseCampaign || e.JumpstartHours > 0 || freeFestival || countdown || d.Medal == 0 && len(fs.Weapons) > 0) && len(d.Costumes) != 0 {
 			d.Pairs = make(map[int32]int32, len(d.Costumes))
 			for _, id := range d.Costumes {
 				if weapon := pool.CostumeWeaponMap[id]; weapon != 0 {
@@ -377,6 +406,14 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 		}
 		for _, it := range fs.Weapons {
 			d.Weapons = append(d.Weapons, it.PossessionId)
+		}
+		if bp := pool.BannerPools[e.GachaId]; e.BannerAssetName == "limited_162" && bp != nil {
+			// Show the actual unpaired weapons, including the three-star tier.
+			for _, rarity := range []int32{model.RaritySSRare, model.RaritySRare} {
+				for _, w := range bp.WeaponsByRarity[rarity] {
+					d.Weapons = append(d.Weapons, w.PossessionId)
+				}
+			}
 		}
 		for _, p := range e.PricePhases {
 			s := summonDraw{Step: p.StepNumber, Draws: p.DrawCount, Price: p.Price, Currency: p.PriceType,
@@ -457,4 +494,16 @@ func applyContent(entries []store.GachaCatalogEntry, file summonRulesFile, dataI
 		checkRerunExchanges(entries, now)
 	}
 	return entries
+}
+
+// JumpstartLineup contains the dated regular four-stars, plus the limited
+// costumes supported by the tenth-slot panel. Never change the other nine.
+func JumpstartLineup(bp *BannerPool, pool *GachaCatalog, rule PhaseRule) []GachaPoolItem {
+	list := append([]GachaPoolItem(nil), bp.CostumesByRarity[model.RaritySSRare]...)
+	for _, id := range rule.Set {
+		if it, ok := pool.CostumeById[id]; ok && it.RarityType == model.RaritySSRare {
+			list = append(list, it)
+		}
+	}
+	return list
 }

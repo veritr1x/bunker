@@ -219,7 +219,7 @@ type itemRate struct {
 // items, a featured item FeaturedPercent of the time (each featured entry
 // alike); otherwise any item of the tier's pool alike.
 func bannerRates(bp *masterdata.BannerPool) []itemRate {
-	return tierRates(bp, gacha.Rates().Tiers())
+	return tierRates(bp, gacha.BannerTiers(bp, 1))
 }
 
 // slotRates are the rates of a guaranteed slot, the way gacha.DrawPremium and
@@ -228,7 +228,7 @@ func bannerRates(bp *masterdata.BannerPool) []itemRate {
 // guarantee names what the slot may give (candidates), anything else is
 // replaced by one of those, each alike.
 func slotRates(bp *masterdata.BannerPool, minRarity int32, candidates []masterdata.GachaPoolItem) []itemRate {
-	return slotRatesFrom(bp, minRarity, candidates, gacha.Rates().Tiers())
+	return slotRatesFrom(bp, minRarity, candidates, gacha.BannerTiers(bp, 1))
 }
 
 func slotRatesFrom(bp *masterdata.BannerPool, minRarity int32, candidates []masterdata.GachaPoolItem, tiers []gacha.RateTier) []itemRate {
@@ -429,6 +429,31 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		period = eventPeriodHTML(words, masterdata.EventSummonRuns(entry.GachaId), gametime.NowMillis())
 	}
 	var names campaignNames
+	freeFestival := entry.BannerAssetName == "limited_65" && entry.PoolThrough > 0
+	dailyWeapon := entry.BannerAssetName == "limited_162"
+	if dailyWeapon {
+		period += "<p>One free weapon per day, three stars or higher. No characters, paired weapons or featured rates.</p>"
+	}
+	if entry.SharedDrawId != 0 {
+		period += "<p>One free ten per day across both volumes, up to 110 draws combined. Only four-star character results are restricted by story. The tenth draw is three stars or higher.</p>"
+	}
+	if freeFestival {
+		period += "<p>One free ten-draw per save. Double the usual four-star rate, with equal odds among four-star characters. Ten Half-Year Anniversary shards. The tenth draw is three stars or higher.</p>"
+	}
+	if entry.JumpstartHours > 0 {
+		names = campaignNames{}
+		period = fmt.Sprintf("<p>Original Calendar · %d hours from the Chapter 2 Loadout tutorial. One paid purchase per save. No featured items.</p>", entry.JumpstartHours)
+		switch entry.GachaId {
+		case 42:
+			if entry.PoolThrough == 1623031200000 {
+				period += "<p>Japanese launch selection with Abstract Monster Levania from July 21, 2021.</p>"
+			} else {
+				period += "<p>Launch selection with the November 18, 2021 update in Original Calendar. The update keeps the same purchase limit.</p>"
+			}
+		case 411:
+			period += "<p>The tenth slot can award Summer Witch Saryu.</p>"
+		}
+	}
 	if entry.JapaneseCampaign {
 		period = "" // permanent Content windows are not historical start dates
 		names = campaignNames{}
@@ -457,7 +482,7 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 			if p.FixedCount > 0 && p.FixedRarityMin > 0 {
 				note = "<br><span class=k>" + escText.Replace(words.Count("ingame.summons.guaranteed", int64(p.FixedCount), map[string]string{"rarity": stars(p.FixedRarityMin)})) + "</span>"
 			}
-			if entry.JapaneseCampaign {
+			if entry.JapaneseCampaign || entry.JumpstartHours > 0 {
 				note += japaneseBonuses(t, p, names)
 			}
 			if p.LimitExecCount > 0 {
@@ -531,7 +556,12 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		writeHTML(w, b.String())
 		return
 	}
-	if entry.JapaneseCampaign {
+	paidTwin := false
+	if entry.PoolThrough > 0 && len(entry.PricePhases) == 1 {
+		r, _ := masterdata.PhaseRuleFor(entry.PricePhases[0].PhaseId)
+		paidTwin = r.Feat4 && r.Guar == "r3w"
+	}
+	if paidTwin || entry.JapaneseCampaign || entry.JumpstartHours > 0 || freeFestival || dailyWeapon || entry.SharedDrawId != 0 || (entry.GachaId == 59 && entry.PoolThrough == 1629252000000) {
 		writeJapaneseRates(&b, t, entry, bp, pool, names)
 		b.WriteString("</body></html>")
 		writeHTML(w, b.String())

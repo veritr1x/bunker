@@ -16,6 +16,20 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
+func TestHunterNotice(t *testing.T) {
+	n := notice{Id: 1509000059, Title: "Guardian Hunter Summons",
+		Body: "<section>Guardian Hunter Summons</section><section>panel<h4>Characters</h4>Gayle (Guardian Hunter)<h4>Weapons</h4>Desolate Loss</section><section>prices</section>"}
+	correctHunterNotice(&n)
+	if n.Title != "Hunter Summons" || strings.Contains(n.Body, "Guardian Hunter") || strings.Contains(n.Body, "Desolate Loss") {
+		t.Fatalf("wrong Hunter notice: %+v", n)
+	}
+	for _, text := range []string{"panel", "★★★★ Gayle (Bloody Hunter)", "Three-Wing Sword", "★★★★ Gayle (Abstract Hunter)", "Wretched Blade", "<section>prices</section>"} {
+		if !strings.Contains(n.Body, text) {
+			t.Errorf("Hunter notice missing %q", text)
+		}
+	}
+}
+
 func TestReconstructedEventNoticeRewards(t *testing.T) {
 	for _, tc := range []struct {
 		id        int32

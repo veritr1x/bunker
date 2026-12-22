@@ -46,6 +46,45 @@ class Tables(unittest.TestCase):
 
 
 class Choices(Tables):
+    def test_record_editions_keep_exchanges_and_respect_regional_and_edited_slots(self):
+        pairs = {ch: shop for group in ap.RECORD_EDITIONS.values() for ch, shop in group}
+        rows = [{"EventQuestChapterId": i, "EventQuestType": 1, "StartDatetime": 1620000000000} for i in pairs]
+        (self.dir / "EntityMEventQuestChapterTable.json").write_text(json.dumps(rows))
+        shops = set(pairs.values())
+        cage = next(r for r in rows if r["EventQuestChapterId"] == 500)
+        cage.update(BannerAssetId=500, EventQuestLinkId=1, EventQuestSequenceGroupId=200001)
+        path = self.dir / "EntityMEventQuestChapterTable.json"
+        for start in (4070937600000, 1613617200000):
+            cage["StartDatetime"] = start
+            path.write_text(json.dumps(rows))
+            cfg = ap._record_editions(CONFIG, CONFIG, shops)
+            self.assertEqual(ap._record_editions(cfg, CONFIG, shops), cfg)
+            for chapter, shop in pairs.items():
+                self.assertEqual(content.paired_shops(cfg, "record", "SHOPS_EVENT", [chapter]), [shop])
+            self.assertEqual(content.paired_shops(cfg, "record", "SHOPS_EVENT", [510]), [6064])
+            missing = ap._record_editions(CONFIG, CONFIG, shops - {6001})
+            self.assertNotIn(500, content.ids(missing, "EVENTS_REC_1"))
+        cage.update(StartDatetime=4070937600000, EventQuestLinkId=84)
+        path.write_text(json.dumps(rows))
+        self.assertNotIn(500, content.ids(ap._record_editions(CONFIG, CONFIG, shops), "EVENTS_REC_1"))
+        custom = dict(CONFIG, SHOPS_EVENT_2="6100")
+        changed = ap._record_editions(custom, CONFIG, shops)
+        self.assertEqual(changed["EVENTS_REC_2"], CONFIG["EVENTS_REC_2"])
+        self.assertEqual(changed["SHOPS_EVENT_2"], "6100")
+
+    def test_two_unacquired_runs_have_separate_homes_and_choices(self):
+        rows = [{"MomBannerId": h, "DestinationDomainType": 1, "DestinationDomainId": g,
+                 "BannerAssetName": "limited_410", "StartDatetime": start}
+                for h, g, start in [(470, 410, 1662688800000), (539, 433, 1668132000000)]]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
+        (self.save / content.LIST_FILE).write_text(json.dumps({"homes": [410, 433], "summons": []}))
+        self.assertTrue({470, 539} <= set(content.keys(CONFIG, "summons")))
+        with mock.patch.object(ap, "original_banners", return_value=({"limited_410": 539}, [470, 891])):
+            self.assertEqual(parse_id_list(content.all_home_ids(CONFIG)), [470, 539])
+        choice = {"summons": {"mode": "choose", "ids": [539]}}
+        self.assertEqual(content.server_choice(choice, CONFIG)["summons"]["open"], [433])
+        self.assertEqual(self.build(choice)["--banners"], {539, *content.ids(CONFIG, "GACHA_EVENT")})
+
     def test_jp_stock_uses_the_summon_home_and_keeps_exchanges_aligned(self):
         rows = [
             (32, 23, 134, "main_quest_vh_mom_banner_916"),

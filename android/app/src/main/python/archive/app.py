@@ -814,7 +814,8 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
                                 prev=gallery[i-1]["href"] + "?art=1" if i else "",
                                 next=gallery[i+1]["href"] + "?art=1" if i+1 < len(gallery) else "", related="")
             detail = almanac.entry(stock(version), archive, found, rows, tab,
-                                    story_index(version) if tab == "events" else None, summons(version, stamp))
+                                    story_index(version) if tab == "events" else None, summons(version, stamp),
+                                    summon_list=getattr(app.state, "summon_list", None))
             return page(request, "occasion.html", "schedule", tabs=dict(resolve(SCHEDULE_TABS)), **detail)
         return page(request, f"schedule_{kind}.html", "schedule", item=found, tabs=dict(resolve(SCHEDULE_TABS)), tab=tabs[kind])
 

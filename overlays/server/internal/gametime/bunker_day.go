@@ -87,3 +87,25 @@ func NewDayPausesBonus(now int64) bool {
 	p := pressedGameMillis()
 	return p > 0 && p >= BaseStartOfDay(now) && p <= now
 }
+
+// SummonMidnight uses JST only for recovered Japan daily offers. Inventory,
+// missions and pre-existing daily summons keep their normal game clock.
+func SummonMidnight(now int64, japan bool) int64 {
+	if !japan {
+		return BaseStartOfDay(now)
+	}
+	const offset = int64(9 * time.Hour / time.Millisecond)
+	const duration = int64(24 * time.Hour / time.Millisecond)
+	return (now+offset)/duration*duration - offset
+}
+
+func SummonDay(now int64, japan bool) int64 {
+	if !japan {
+		return StartOfDay(now)
+	}
+	start := SummonMidnight(now, true)
+	if p := pressedGameMillis(); p > start && p <= now {
+		return p
+	}
+	return start
+}

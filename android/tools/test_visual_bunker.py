@@ -258,6 +258,101 @@ class ArchiveDiscovery(unittest.TestCase):
         self.assertEqual(_window({"start": LAUNCH, "end": LAST + 1}), [0, 100])
         self.assertEqual(_window({"start": LAUNCH}), [0, 0])
 
+    def test_shared_exchange_preserves_shop_and_limits_featured_items(self):
+        from archive.almanac import entry
+        rows = [{"key": "summon-512001", "art": "banner"}]
+        sales = [{"gets": [{"link": f"/costume/{i}", "type": 1, "possession_id": i},
+                           {"link": f"/weapon/{i}", "type": 2, "possession_id": i * 10}]} for i in (34000, 34010)]
+        item = {"id": 512001, "asset": "step_up_513001", "shops": [{"id": 8033, "name": "Shop", "items": sales}]}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "summon-list.json"
+
+            def details():
+                return entry(SimpleNamespace(lineup=lambda shop: shop), None, item, rows, "summons", None, None, path)
+
+            self.assertEqual(len(details()["features"]), 4)
+            for asset, count in (("step_up_512001", 4), ("step_up_513001", 2)):
+                path.with_name("summon-details.json").write_text(json.dumps({
+                    "512001": {"asset": asset, "only": True, "costumes": [34010]}}), encoding="utf-8")
+                result = details()
+                self.assertEqual(len(result["features"]), count)
+                self.assertEqual(result["shops"][0]["items"], sales)
+            self.assertEqual([p["possession_id"] for p in details()["features"]], [34010, 340100])
+
+    def test_early_summons_use_original_pst_in_archive(self):
+        from archive.almanac import entry
+        for ident, start, expected in [(42, 1627509600000, "2021-07-28 14:00 PST"),
+                                       (162, 1647331200000, "2022-03-15 00:00 PST"),
+                                       (499, 1683684000000, "2023-05-09 18:00 PST"),
+                                       (500, 1684051200000, "2023-05-14 00:00 PST"),
+                                       (65, 1629338400000, "2021-08-18 18:00 PST"),
+                                       (411, 1662688800000, "2022-09-08 18:00 PST")]:
+            item = {"id": ident, "asset": f"limited_{ident}", "shops": [], "additional": True, "first": start}
+            rows = [{"key": f"summon-{ident}", "art": "banner"}]
+            result = entry(None, None, item, rows, "summons", None, None)
+            self.assertEqual(result["item"]["opening"], expected)
+            self.assertNotIn("opening", item)
+
+    def test_free_daily_summons_show_lineups_without_an_exchange(self):
+        from archive.almanac import entry
+        archive = SimpleNamespace(master=lambda _: [{"CostumeId": 31010, "ActorSkeletonId": 13, "AssetVariationId": 5}],
+                                  weapon_name=lambda asset: asset, text=lambda _: "Character")
+        stock = SimpleNamespace(archive=archive, inventory={(2, i): ("weapon", str(i), "") for i in (310001, 310021)},
+                                reward=lambda key, row, promo: dict(row, link=str(key[1])))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "summon-list.json"
+            for ident in (162, 499, 500):
+                asset = f"limited_{ident}"
+                item = {"id": ident, "asset": asset, "shops": [], "additional": True, "first": 1683684000000}
+                rows = [{"key": f"summon-{ident}", "art": "banner"}]
+                detail = {"asset": asset, "japan": True}
+                if ident == 162:
+                    detail.update(weapons=[310001])
+                else:
+                    detail.update(only=True, costumes=[31010], pairs={"31010": 310021})
+                path.with_name("summon-details.json").write_text(json.dumps({str(ident): detail}), encoding="utf-8")
+                result = entry(stock, archive, item, rows, "summons", None, None, path)
+                self.assertEqual(result["item"]["opening"], "2023-05-10 11:00 JST")
+                self.assertEqual([r["name"] for r in result["features"]],
+                                 ["310001"] if ident == 162 else ["Character", "310021"])
+                self.assertEqual(result["guaranteed_pool"], 0 if ident == 162 else 1)
+
+    def test_jumpstart_guaranteed_pool_has_character_pairs_without_an_exchange(self):
+        from archive.almanac import entry
+        rows = [{"key": "summon-492", "art": "banner"}]
+        item = {"id": 492, "asset": "limited_492", "shops": [], "additional": True, "first": 1680487200000}
+        archive = SimpleNamespace(master=lambda _: [{"CostumeId": 34027, "ActorSkeletonId": 13, "AssetVariationId": 5}],
+                                  weapon_name=lambda _: "Sinless Breeze", text=lambda _: "Summer Witch")
+        stock = SimpleNamespace(archive=archive, inventory={(2, 340491): ("weapon", "340491", "")},
+                                reward=lambda key, row, promo: dict(row, link=str(key[1])))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "summon-list.json"
+            detail = {"asset": "limited_492", "only": True, "costumes": [34027], "pairs": {"34027": 340491}}
+            path.with_name("summon-details.json").write_text(json.dumps({"492": detail}), encoding="utf-8")
+            result = entry(stock, archive, item, rows, "summons", None, None, path)
+            self.assertEqual(result["guaranteed_pool"], 1)
+            self.assertEqual(result["item"]["opening"], "2023-04-02 18:00 PST")
+            self.assertNotIn("opening", item)
+            self.assertEqual([p["name"] for p in result["features"]], ["Summer Witch", "Sinless Breeze"])
+
+    def test_elemental_features_keep_both_weapon_types_without_a_shop(self):
+        from archive.almanac import entry
+        rows = [{"key": "summon-88", "art": "banner"}]
+        item = {"id": 88, "asset": "limited_88", "shops": [], "additional": True}
+        archive = SimpleNamespace(master=lambda _: [{"CostumeId": 33009, "ActorSkeletonId": 13, "AssetVariationId": 5}],
+                                  weapon_name=lambda asset: asset, text=lambda _: r"Fractured Soldier\n")
+        stock = SimpleNamespace(archive=archive, inventory={(2, i): ("weapon", str(i), "") for i in (330211, 330031)},
+                                reward=lambda key, row, promo: dict(row, link=str(key[1])))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "summon-list.json"
+            detail = {"asset": "limited_88", "costumes": [33009], "pairs": {"33009": 330211}, "weapons": [330031]}
+            path.with_name("summon-details.json").write_text(json.dumps({"88": detail}), encoding="utf-8")
+            result = entry(stock, archive, item, rows, "summons", None, None, path)
+            self.assertEqual([p["name"] for p in result["features"]], ["Fractured Soldier", "330211", "330031"])
+            self.assertFalse(result["shops"])
+            item["asset"] = "limited_73"
+            self.assertFalse(entry(stock, archive, item, rows, "summons", None, None, path)["features"])
+
     def test_shop_rewards_require_the_same_cell_order_and_counts(self):
         from archive.almanac import Stock
         tables = {

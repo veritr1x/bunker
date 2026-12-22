@@ -163,7 +163,7 @@ func TestRealMotionsAtTheModelsSize(t *testing.T) {
 	if len(m.Added) != 90 || len(m.Deps) < 80 || len(m.Entries) != len(m.Added)+len(m.Deps) {
 		t.Fatalf("%d clips added, %d bundles changed, %d entries", len(m.Added), len(m.Deps), len(m.Entries))
 	}
-	out, err := patchList(list, 2000, m.Entries, m.Deps, m.Added)
+	out, err := patchList(list, 2000, m.Entries, m.Deps, m.Added, nil)
 	if err == nil {
 		t.Fatal("entries that are only added must not be asked for as changes")
 	}
@@ -171,7 +171,7 @@ func TestRealMotionsAtTheModelsSize(t *testing.T) {
 	for id := range m.Deps {
 		changes[id] = m.Entries[id]
 	}
-	if out, err = patchList(list, 2000, changes, m.Deps, m.Added); err != nil {
+	if out, err = patchList(list, 2000, changes, m.Deps, m.Added, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, entries, err := ParseList(out)

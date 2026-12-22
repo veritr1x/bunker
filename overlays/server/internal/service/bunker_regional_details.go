@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,56 @@ import (
 // the optional offers so a reused destination never opens an unrelated notice.
 // Resolve against the current catalog again before serving a cached link.
 const japaneseInfoBase int32 = 1_900_000_000
+
+var (
+	imageHash     = regexp.MustCompile("^[0-9a-f]{64}$")
+	campaignImage = regexp.MustCompile(`<img class="(scene|headline)"[^>]* src="img/([0-9a-f]{64})\.webp"`)
+	panelImage    = regexp.MustCompile(`<img [^>]*src="img/([0-9a-f]{64})\.webp"`)
+)
+
+// SummonImages maps Unity image names to the lossless WebPs in notice pack 9.
+// Only the matching, open Global offers need copies. The other images in the
+// article (icons, featured characters, etc.) are not carousel panels.
+func (s *Notices) SummonImages(entries []store.GachaCatalogEntry) map[string]string {
+	images := map[string]string{}
+	if !s.load() {
+		return images
+	}
+	for _, e := range entries {
+		s.optionalJapaneseImages(e, images)
+		n := s.japaneseNotice(e)
+		if n == nil || !imageHash.MatchString(n.Thumb) {
+			continue
+		}
+		prefix := n.Asset + ")"
+		images[prefix+"banner"] = n.Thumb
+		for _, m := range campaignImage.FindAllStringSubmatch(n.Body, -1) {
+			part := "mom_banner"
+			if m[1] == "headline" {
+				part = "title_logo"
+			}
+			images[prefix+part] = m[2]
+		}
+		_, panels, ok := strings.Cut(n.Body, `<details class="summon-panels">`)
+		if !ok {
+			continue
+		}
+		panels, _, _ = strings.Cut(panels, "</details>")
+		// Multi-step articles put the overview before the numbered steps.
+		for i, m := range panelImage.FindAllStringSubmatch(panels, 6) {
+			step := i + 1
+			if strings.HasPrefix(n.Asset, "step_up_") {
+				step = i
+			}
+			part := fmt.Sprintf("%04d", step)
+			if step == 0 {
+				part = "step_up"
+			}
+			images[prefix+"appeal)"+part] = m[1]
+		}
+	}
+	return images
+}
 
 // The pack's optional section is never part of the historical notice or
 // gacha indexes. Match the live identity even if an old pack is installed.
@@ -248,7 +299,52 @@ func japaneseBonuses(t *gameText, phase store.GachaPricePhaseEntry, names campai
 func japaneseRates(p store.GachaPricePhaseEntry, bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, fixed bool) []itemRate {
 	rule, _ := masterdata.PhaseRuleFor(p.PhaseId)
 	tiers := gacha.BannerTiers(bp, rule.Rate)
+	if rule.Feat4 && rule.Guar == "r3w" {
+		// Paid twins keep existing featured rolls and redistribute the
+		// remaining four stars uniformly within their own result type,
+		// just like featureEveryFourStar. Both types have a pickup here.
+		minimum := int32(0)
+		if fixed {
+			minimum = slotMin(p)
+		}
+		rates := slotRatesFrom(bp, minimum, nil, tiers)
+		for _, kind := range []int32{int32(model.PossessionTypeWeapon), int32(model.PossessionTypeCostume)} {
+			var moved float64
+			n := 0
+			for _, r := range rates {
+				if r.item.PossessionType == kind && r.item.RarityType == model.RaritySSRare {
+					if r.featured {
+						n++
+					} else {
+						moved += r.percent
+					}
+				}
+			}
+			if n == 0 {
+				continue
+			}
+			rates = slices.DeleteFunc(rates, func(r itemRate) bool {
+				return r.item.PossessionType == kind && r.item.RarityType == model.RaritySSRare && !r.featured
+			})
+			for i, r := range rates {
+				if r.item.PossessionType == kind && r.item.RarityType == model.RaritySSRare {
+					rates[i].percent += moved / float64(n)
+				}
+			}
+		}
+		sortRates(rates)
+		return rates
+	}
 	if fixed {
+		if rule.Guar == "r4c:jumpstart" {
+			lineup := gacha.GuaranteeCandidates(bp, pool, rule)
+			rates := make([]itemRate, 0, len(lineup))
+			for _, it := range lineup {
+				rates = append(rates, itemRate{item: it, percent: 100 / float64(len(lineup))})
+			}
+			sortRates(rates)
+			return rates
+		}
 		return slotRatesFrom(bp, slotMin(p), gacha.GuaranteeCandidates(bp, pool, rule), tiers)
 	}
 	return slotRatesFrom(bp, 0, nil, tiers)

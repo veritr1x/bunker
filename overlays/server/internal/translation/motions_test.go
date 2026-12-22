@@ -155,7 +155,7 @@ func TestPatchListReplacesDependencies(t *testing.T) {
 	list := bytes.Join([][]byte{protoVarint(1, 817), entry("none", false), entry("some", false, 4, 5), entry("same", false, 7), entry("kept", false, 6)}, nil)
 	change := func(id string) Entry { return Entry{ObjectID: id, Size: 20, CRC: 21, MD5: "new"} }
 	out, err := patchList(list, 900, map[string]Entry{"none": change("none"), "some": change("some"), "same": change("same")},
-		map[string][]uint64{"none": {1, 2, 3}, "some": {9}}, nil)
+		map[string][]uint64{"none": {1, 2, 3}, "some": {9}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

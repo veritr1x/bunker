@@ -106,9 +106,10 @@ func SetPhaseRulesForTest(rules map[int32]PhaseRule) {
 }
 
 type summonRule struct {
-	Src      string        `json:"src"`
-	Steps    []ruleStep    `json:"steps"`
-	Featured *ruleFeatured `json:"featured"`
+	PoolThrough int64         `json:"pool_through"` // unshifted cutoff for a historical volume
+	Src         string        `json:"src"`
+	Steps       []ruleStep    `json:"steps"`
+	Featured    *ruleFeatured `json:"featured"`
 	// The notice's window (original game time), for a summon the game data
 	// dates by its home banner, which showed for 3 days of a longer run.
 	Start int64 `json:"start"`
@@ -159,19 +160,35 @@ var weaponLineups = map[int32]weaponLineup{}
 // recover: the paid-only twins. Its window is the notice's (original game
 // time); its pool and medal are its regular summon's (Pair).
 type newSummon struct {
-	Id     int32      `json:"id"`
-	Asset  string     `json:"asset"`
-	Pair   int32      `json:"pair"`
-	Start  int64      `json:"start"`
-	End    int64      `json:"end"`
-	Notice int32      `json:"notice"`
-	Src    string     `json:"src"`
-	Steps  []ruleStep `json:"steps"`
-	Prizes []Prize    `json:"prizes"` // a prize box summon
-	Plain  bool       `json:"plain"`  // its art has no appeal/ panel: drawn in the normal (not festival) style
-	Lineup int32      `json:"lineup"` // an earlier summon it reran: that summon's shards and lineup, its own dates
-	Cards  []int32    `json:"cards"`  // the costumes its banner art shows, for its panel's cards
-	Event  int32      `json:"event"`  // the event chapter its To Quests opens (a prize box: the daily quest that gave its tickets)
+	JPPair           int32         `json:"jp_pair"`
+	JPFeatured       *ruleFeatured `json:"jp_featured"`
+	regional         bool
+	japanDaily       bool
+	JPStart          int64 `json:"jp_start"`
+	JPEnd            int64 `json:"jp_end"`
+	SharedDrawId     int32 `json:"shared_draw_id"`
+	PoolThrough      int64 `json:"pool_through"`
+	RetiredJumpstart bool  `json:"retired_jumpstart"`
+	JumpstartHours   int64 `json:"jumpstart_hours"`
+	// Global artwork can show different weapon pairs from its Japanese counterpart.
+	GlobalOnly bool `json:"global_only"`
+	// Single-phase offers can also cap individual draws across daily resets.
+	MaxDraws         int32      `json:"max_draws"`
+	PoolAtStart      bool       `json:"pool_at_start"`
+	WeaponsOnlyThree bool       `json:"weapons_only_three"`
+	Id               int32      `json:"id"`
+	Asset            string     `json:"asset"`
+	Pair             int32      `json:"pair"`
+	Start            int64      `json:"start"`
+	End              int64      `json:"end"`
+	Notice           int32      `json:"notice"`
+	Src              string     `json:"src"`
+	Steps            []ruleStep `json:"steps"`
+	Prizes           []Prize    `json:"prizes"` // a prize box summon
+	Plain            bool       `json:"plain"`  // its art has no appeal/ panel: drawn in the normal (not festival) style
+	Lineup           int32      `json:"lineup"` // an earlier summon it reran: that summon's shards and lineup, its own dates
+	Cards            []int32    `json:"cards"`  // the costumes its banner art shows, for its panel's cards
+	Event            int32      `json:"event"`  // the event chapter its To Quests opens (a prize box: the daily quest that gave its tickets)
 	// W4Ability: as summonRule's, for an added summon.
 	W4Ability int32 `json:"w4ability"`
 	// Medal: the medal (its consumable item) its art or notice names, when it
@@ -226,6 +243,44 @@ var artCards = map[int32][]int32{}
 // panelCards is how many promotion cards a plain summon's panel shows.
 const panelCostumeCards, panelWeaponCards = 3, 2
 
+// Notice 175 describes an update to the same paid ten. AsOf filters
+// these additions at the unshifted replay date on every draw and Rates
+// request, so crossing the update neither resets stock nor needs a reload.
+const jumpstartRefresh = int64(1637285400000) // 2021-11-18 around 17:30 PST
+
+func applyLaunchJumpstart(pool *GachaCatalog, bp *BannerPool) {
+	addPoolCostume(pool, bp, 34001, 0) // Mechanical Girl, shown on the banner
+	for _, id := range []int32{32004, 35006, 31004, 22002, 21000} {
+		addPoolCostume(pool, bp, id, jumpstartRefresh)
+	}
+}
+
+// Add a costume at regular weight, without creating a featured rate.
+func addPoolCostume(pool *GachaCatalog, bp *BannerPool, id int32, since int64) {
+	it, ok := pool.CostumeById[id]
+	if !ok || pool.CostumeWeaponMap[id] == 0 {
+		return
+	}
+	tier := bp.CostumesByRarity[it.RarityType]
+	for _, current := range tier {
+		if current.PossessionId == id {
+			return
+		}
+	}
+	it.Since = since
+	bp.CostumesByRarity[it.RarityType] = append(tier, it)
+}
+
+func countdownCharacter(id, character int32) bool {
+	switch id {
+	case 499: // The Girl and the Monster
+		return character == 1004 || character >= 1006 && character <= 1015 || character == 1019
+	case 500: // The Sun and the Moon
+		return character >= 1020 && character <= 1027
+	}
+	return false
+}
+
 // ApplyPanelPromotions gives each plain summon promotion cards, its panel's
 // only content (the client has no appeal images for it): the characters its
 // banner art shows when known, else ★4s its guaranteed slot can give, of its
@@ -234,6 +289,61 @@ const panelCostumeCards, panelWeaponCards = 3, 2
 // ApplyRuleFeatured, which runs first.
 func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog) {
 	pool.applyOnlyLineups()
+	for _, e := range entries {
+		bp := pool.BannerPools[e.GachaId]
+		if bp == nil {
+			continue
+		}
+		if e.PoolThrough > 0 {
+			bp = bp.AsOf(e.PoolThrough)
+			// The regional Water guarantee is built before the calendar cutoff.
+			// Filter the separate final-slot list as well as the regular pool.
+			if len(bp.FixedWeapons) != 0 {
+				filtered := *bp
+				filtered.FixedWeapons = slices.DeleteFunc(slices.Clone(bp.FixedWeapons), func(w GachaPoolItem) bool {
+					return w.Since > e.PoolThrough
+				})
+				bp = &filtered
+			}
+			if e.GachaId == 42 && e.JumpstartHours != 0 {
+				if e.PoolThrough == 1623031200000 {
+					// JP has its own debut dates. Levania arrived in July.
+					addPoolCostume(pool, bp, 34001, 0)
+					addPoolCostume(pool, bp, 35006, 1626832800000)
+				} else {
+					applyLaunchJumpstart(pool, bp)
+				}
+			}
+			if e.BannerAssetName == "limited_65" || (e.BannerAssetName == "limited_59" && e.PoolThrough == 1629252000000) {
+				// Half-year shard shop groups 800701 through 800704.
+				for _, id := range []int32{34013, 32007, 34014, 33007} {
+					addPoolCostume(pool, bp, id, e.PoolThrough)
+				}
+			}
+			switch e.BannerAssetName {
+			case "limited_162":
+				delete(bp.CostumesByRarity, model.RaritySSRare)
+				bp.WeaponsOnlyFour = true
+			case "limited_499", "limited_500":
+				// Only four-star character results are story-specific.
+				// Filter a copy so one volume never edits another pool.
+				var selection []GachaPoolItem
+				for _, c := range bp.CostumesByRarity[model.RaritySSRare] {
+					if countdownCharacter(e.GachaId, c.CharacterId) {
+						selection = append(selection, c)
+					}
+				}
+				bp.CostumesByRarity[model.RaritySSRare] = selection
+			}
+			pool.BannerPools[e.GachaId] = bp
+		}
+		if e.WeaponsOnlyThree {
+			// No summonable three-star Sun and Moon costumes exist. Keep
+			// the three-star weight on weapons, without upgrading the tier.
+			delete(bp.CostumesByRarity, model.RaritySRare)
+			bp.WeaponsOnlyThree = true
+		}
+	}
 	pool.applyWeaponLineups(weaponLineups, weaponAbilities())
 	// Released items: those some summon featured. The data also holds
 	// costumes that never came out, with placeholder names.
@@ -460,6 +570,18 @@ func loadSummonRules() (map[int32]summonRule, error) {
 	return file.Rules, err
 }
 
+// Filter both the schedule and its pickups. ApplyRuleFeatured reads a fresh
+// rules file, independently of the catalog builder.
+func (file *summonRulesFile) omitGlobalOnly() {
+	file.New = slices.DeleteFunc(file.New, func(n newSummon) bool {
+		if n.GlobalOnly {
+			delete(file.Rules, n.Id)
+			delete(file.ArtCards, n.Id)
+		}
+		return n.GlobalOnly
+	})
+}
+
 // ApplySummonRules prices the catalog's summons by their recovered rules and
 // adds the summons only the notices and banner art recover. Pod Programs ›
 // Content's choice comes last (bunker_content_summons.go).
@@ -468,6 +590,9 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	if err != nil {
 		log.Printf("summon rules off: %v", err)
 		return entries
+	}
+	if isJapaneseMaster() {
+		file.prepareJapanSummons()
 	}
 	entries = addJapaneseLaunchSummons(entries) // bunker_japanese_launch.go
 	dataIds := make(map[int32]bool, len(entries))
@@ -555,7 +680,7 @@ func withoutGlobalWindows(file summonRulesFile) summonRulesFile {
 	added := make([]newSummon, 0, len(file.New))
 	for _, n := range file.New {
 		switch {
-		case n.Pair != 0 || n.Start == 0:
+		case n.JPStart > 0 || n.Pair != 0 || n.Start == 0:
 			added = append(added, n)
 		case n.End >= afterService:
 			n.Start = gametime.JapanLaunch
@@ -634,6 +759,25 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 			UnlockConditionType: model.GachaUnlockNone,
 			InformationId:       n.Notice,
 		}
+		if n.PoolAtStart {
+			// General pool dates are unshifted, even in calendar replay.
+			e.PoolThrough = n.Start
+		}
+		if n.PoolThrough > 0 {
+			e.PoolThrough = n.PoolThrough
+		}
+		e.JapaneseCampaign = n.regional
+		e.JapanDaily = n.japanDaily
+		e.SharedDrawId = n.SharedDrawId
+		e.MaxDraws = n.MaxDraws
+		e.JumpstartHours = n.JumpstartHours
+		// The handover selects the version at tutorial completion. An
+		// already-open offer retains the remainder of its 48 hours.
+		if calendarOn && n.RetiredJumpstart && n.JumpstartHours > 0 {
+			e.JumpstartUntil = e.EndDatetime
+			e.EndDatetime += e.JumpstartHours * 3600000
+		}
+		e.WeaponsOnlyThree = n.WeaponsOnlyThree
 		if n.Plain {
 			e.GachaDecorationType = model.GachaDecorationNormal
 			plainSummons[n.Id] = true
@@ -657,6 +801,10 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 			}
 		}
 		pair, paired := byId[n.Pair]
+		// Japan retained the original festival ID. Global moved it to 9000082.
+		if !paired && n.Pair == 9000082 && byId[139].BannerAssetName == "limited_139" {
+			pair, paired = byId[139], true
+		}
 		if paired {
 			e.GachaMedalId, e.MedalConsumableItemId, e.CeilingCount = pair.GachaMedalId, pair.MedalConsumableItemId, pair.CeilingCount
 			e.SortOrder, e.GachaDecorationType = pair.SortOrder, pair.GachaDecorationType
@@ -687,7 +835,12 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 			e.GachaModeType = model.GachaModeStepup
 			e.GachaDecorationType = model.GachaDecorationFestival
 		}
-		rules[n.Id] = summonRule{Src: n.Src, Steps: n.Steps, Notice: file.Rules[n.Id].Notice}
+		rule := file.Rules[n.Id]
+		rule.Src, rule.Steps = n.Src, n.Steps
+		if paired && n.Pair == 9000082 && pair.GachaId == 139 {
+			rule.PoolThrough = file.Rules[139].PoolThrough
+		}
+		rules[n.Id] = rule
 		if len(n.Prizes) > 0 {
 			prizeBoxes[n.Id] = n.Prizes
 		}
@@ -733,6 +886,9 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 		}
 		if !ok || len(rule.Steps) == 0 {
 			continue
+		}
+		if rule.PoolThrough > 0 {
+			e.PoolThrough = rule.PoolThrough
 		}
 		stepped := rule.Steps[0].Step > 0
 		if stepped != (e.GachaModeType == model.GachaModeStepup) {
@@ -785,7 +941,19 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 			phases = append(phases, p)
 			recorded[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W, Total: s.Total}
 		}
+		// Explicit ticket steps carry the same festival multiplier as gems.
+		// Only inherit tickets whose currency is absent from the rule.
 		for _, t := range ticket {
+			explicit := false
+			for _, s := range rule.Steps {
+				if s.Cur == "ticket" && s.Ticket == t.PriceId {
+					explicit = true
+					break
+				}
+			}
+			if explicit {
+				continue
+			}
 			if len(phases) == int(model.PhaseIdMultiplier)-1 {
 				break
 			}
@@ -822,6 +990,9 @@ func (pool *GachaCatalog) ApplyRuleFeatured() {
 	if err != nil {
 		log.Printf("summon rules off: %v", err)
 		return
+	}
+	if isJapaneseMaster() {
+		file.prepareJapanSummons()
 	}
 	pool.applyRuleFeatured(file.Rules)
 	pool.applyNewFeatured(file)

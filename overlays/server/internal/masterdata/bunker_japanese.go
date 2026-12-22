@@ -18,11 +18,14 @@ type japaneseOffer struct {
 	Home     int32  `json:"home,omitempty"`
 	Id       int32  `json:"id"`
 	Asset    string `json:"asset"`
+	Archive  bool   `json:"archive,omitempty"`
 	homeOpen bool
 }
 
 type japaneseCampaign struct {
 	newSummon
+	ArchiveHome        int32 `json:"archive_home"`
+	PairedWeapon       int32 `json:"paired_weapon"`
 	Home               int32
 	Record, RecordShop int32
 	Native             bool
@@ -96,6 +99,9 @@ func globalOffers(rows []EntityMMomBanner, entries []store.GachaCatalogEntry, ex
 	}
 	var offers []japaneseOffer
 	for _, r := range japaneseRules {
+		if r.ArchiveHome != 0 {
+			continue // verified independently for both regions
+		}
 		o := japaneseOffer{Home: r.Home, Id: r.Id, Asset: r.Asset}
 		if slices.ContainsFunc(rows, func(b EntityMMomBanner) bool {
 			return b.DestinationDomainType == model.MomBannerDomainGacha && b.MomBannerId != o.Home &&
@@ -139,6 +145,25 @@ func prepareJapanese(file *summonRulesFile, entries []store.GachaCatalogEntry, c
 		return
 	}
 	file.Japanese = globalOffers(rows, entries, file.New)
+	// A separate picker key avoids opening a native home or introducing an
+	// estimated offer into either historical calendar. Require the original
+	// ID and artwork key even when Global parks the window in 2099.
+	homes := make(map[int32]EntityMMomBanner)
+	for _, row := range rows {
+		homes[row.MomBannerId] = row
+	}
+	if matchesHome(homes[27], japaneseOffer{Home: 27, Id: 34, Asset: "limited_34"}) ||
+		matchesHome(homes[32], japaneseOffer{Home: 32, Id: 34, Asset: "limited_34"}) {
+		for _, r := range japaneseRules {
+			if r.ArchiveHome == 0 || r.JPStart <= 0 || r.JPEnd <= r.JPStart ||
+				!matchesHome(homes[r.ArchiveHome], japaneseOffer{Home: r.ArchiveHome, Id: r.Id, Asset: r.Asset}) ||
+				slices.ContainsFunc(entries, func(e store.GachaCatalogEntry) bool { return e.GachaId == r.Id || e.BannerAssetName == r.Asset }) ||
+				slices.ContainsFunc(file.New, func(n newSummon) bool { return n.Id == r.Id || n.Asset == r.Asset }) {
+				continue
+			}
+			file.Japanese = append(file.Japanese, japaneseOffer{Id: r.Id, Asset: r.Asset, Archive: true})
+		}
+	}
 	for _, o := range file.Japanese {
 		rule := japaneseById[o.Id]
 		if rule.Native {
@@ -148,6 +173,14 @@ func prepareJapanese(file *summonRulesFile, entries []store.GachaCatalogEntry, c
 		// into Global history. selectJapanese requires explicit consent to open.
 		n := rule.newSummon
 		n.Start, n.End = alwaysOpenStart, alwaysOpenEnd
+		if o.Archive {
+			n.Start, n.End, n.PoolAtStart = n.JPStart, n.JPEnd, true
+			if rule.Cycles > 0 {
+				term := file.Rules[o.Id]
+				term.Loops = rule.Cycles
+				file.Rules[o.Id] = term
+			}
+		}
 		file.New = append(file.New, n)
 	}
 }
@@ -325,6 +358,22 @@ func (pool *GachaCatalog) regionalPools(entries []store.GachaCatalogEntry) {
 				continue
 			}
 			bp.CostumesByRarity[four] = cs
+			if r.PairedWeapon != 0 {
+				// The Global master dates some costumes later than their JP debut.
+				// Preserve the two advertised 4★ outcomes across the historical cutoff.
+				if len(cs) != 1 || pool.CostumeWeaponMap[cs[0].PossessionId] != r.PairedWeapon ||
+					r.Featured == nil || len(r.Featured.Weapons) != 1 {
+					e.EndDatetime = patcherExpiry
+					continue
+				}
+				weapon, ok := pool.WeaponById[r.Featured.Weapons[0]]
+				if !ok || weapon.RarityType != four || weapon.PossessionId == r.PairedWeapon {
+					e.EndDatetime = patcherExpiry
+					continue
+				}
+				cs[0].Since, weapon.Since = 0, 0
+				bp.WeaponsByRarity[four] = []GachaPoolItem{weapon}
+			}
 		}
 		if len(r.GuaranteedTypes)+len(r.AllFourStarTypes) == 0 {
 			continue

@@ -14,6 +14,10 @@ var gachaNow = gametime.NowMillis
 // bunkerGachaUnlockedFor evaluates Bunker's own unlock conditions; handled is
 // false for the game's.
 func bunkerGachaUnlockedFor(entry store.GachaCatalogEntry, user *store.UserState) (unlocked, handled bool) {
+	if entry.JumpstartHours > 0 {
+		_, _, open := masterdata.JumpstartWindow(entry, user, gachaNow())
+		return open, true
+	}
 	switch entry.UnlockConditionType {
 	case model.GachaUnlockDarkMemories:
 		return user.Tutorials[int32(model.TutorialTypeEndContents)].ProgressPhase >= model.TutorialPhaseEndContentsFirst, true

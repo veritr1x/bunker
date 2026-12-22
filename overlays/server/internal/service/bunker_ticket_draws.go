@@ -32,6 +32,12 @@ func ticketDraws(entry store.GachaCatalogEntry, phases []*pb.GachaPricePhase, us
 	if entry.GachaLabelType != model.GachaLabelPremium || entry.GachaModeType != model.GachaModeBasic || entry.JapaneseCampaign {
 		return phases
 	}
+	// The festival's first ten are free once. On the next refresh the
+	// native client needs the regular single and ten in the first slots.
+	if len(phases) > 1 && entry.GachaAutoResetType == model.GachaAutoResetNone &&
+		phases[0].Price == 0 && !phases[0].IsEnabled && phases[1].Price > 0 {
+		phases = phases[1:]
+	}
 	ticket, tenTicket, single, multi := -1, -1, -1, -1
 	held := func(p *pb.GachaPricePhase) bool {
 		return p.IsEnabled && user != nil && user.ConsumableItems[p.PriceId] >= p.Price

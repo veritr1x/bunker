@@ -83,7 +83,8 @@ def japanese_campaigns():
         return (row.get("DestinationDomainType") == GACHA_DOMAIN and
                 row.get("DestinationDomainId") == destination and row.get("BannerAssetName") == asset)
 
-    if not matches(32, 34, "limited_34"):
+    global_master = matches(32, 34, "limited_34")
+    if not global_master and not matches(27, 34, "limited_34"):
         return {}
     rules = runtime.read_json(Path(__file__).with_name("japanese_campaigns.json"))
     if not rules:
@@ -93,6 +94,12 @@ def japanese_campaigns():
     result = {}
     for offer in rules:
         home, dest, asset = offer.get("home"), offer["id"], offer["asset"]
+        archive = offer.get("archive_home")
+        if archive:
+            if not matches(archive, dest, asset):
+                continue
+        elif not global_master:
+            continue
         if listed is not None and not any(isinstance(r, dict) and
                 (r.get("home"), r.get("id"), r.get("asset")) == (home, dest, asset)
                 for r in (offers if isinstance(offers, list) else [])):
@@ -103,11 +110,11 @@ def japanese_campaigns():
 
 
 def home_summons(cfg, *, opening_all=False):
-    """One selectable home per live banner. Preserve the original preset slots for paired shops.
+    """One selectable home per playable run. Preserve the original preset slots for paired shops.
 
     The presets predate some of the game's banners. Omitting those rows from a custom selection
     expires them, even if the player changed just one unrelated summon. Group reruns by the same
-    art as the game's Premium tab, preferring the configured home, then the first real run.
+    art as the game's Premium tab, except the November unacquired pool.
     """
     found = members(cfg, "summons")
     listed = _server_list()
@@ -128,17 +135,21 @@ def home_summons(cfg, *, opening_all=False):
     permanent = set(ids(cfg, "GACHA_EVENT"))
     known = [banners[item] for item, _, _ in found if item in banners]
     links = {r.get("DestinationDomainId") for r in known}
-    arts = {r.get("BannerAssetName") for r in known}
+    def run(row):
+        art = row.get("BannerAssetName")
+        return (art, row.get("DestinationDomainId") == 433)
+
+    arts = {run(r) for r in known}
     for row in sorted(banners.values(), key=lambda r: (r.get("StartDatetime") or 0, r.get("MomBannerId") or 0)):
         item, link, art = row.get("MomBannerId"), row.get("DestinationDomainId"), row.get("BannerAssetName")
         if (row.get("DestinationDomainType") != GACHA_DOMAIN or link not in offered or link in links or item in permanent
-                or not art or art in arts or not isinstance(item, int) or not 0 < item < SUMMON_KEY
+                or not art or run(row) in arts or not isinstance(item, int) or not 0 < item < SUMMON_KEY
                 or (item in japanese and opening_all)
                 or ((row.get("StartDatetime") or 0) >= FAR_FUTURE and item not in japanese)):
             continue
         found.append((item, 0, 0))
         links.add(link)
-        arts.add(art)
+        arts.add(run(row))
     return found
 
 
@@ -153,7 +164,12 @@ def all_home_ids(cfg):
     if original:
         stock = _regional_banners(runtime.read_json(Path(patcher.__file__).with_name("config.json")))
         if all(ids(cfg, key) == ids(stock, key) for key in ("GACHA_PREM_ALL", "GACHA_EVENT")):
-            return ", ".join(map(str, original[1][:-len(ids(stock, "GACHA_EVENT"))]))
+            homes = original[1][:-len(ids(stock, "GACHA_EVENT"))]
+            # Both verified originals point home 539 at #433. The earlier
+            # builder only included #410, which uses the same artwork.
+            if 470 in homes and 539 not in homes and "limited_410" in original[0]:
+                homes = [*homes, 539]
+            return ", ".join(map(str, homes))
     extra = [str(item) for item, group, _ in home_summons(cfg, opening_all=True) if not group]
     return ", ".join([expand(cfg, "GACHA_PREM_ALL"), *extra])
 
@@ -183,7 +199,8 @@ def extra_summons(cfg):
         seen.add(gacha)
         asset = item.get("asset") if isinstance(item.get("asset"), str) else ""
         follows = item.get("follows")
-        if gacha in gachas or asset in arts or (follows and follows not in gachas):
+        separate = gacha in (9505061, 9505062, 9505071, 9505072)
+        if gacha in gachas or (asset in arts and not separate) or (follows and follows not in gachas):
             continue
         medal = item.get("medal") if isinstance(item.get("medal"), int) else 0
         start = item.get("start") if isinstance(item.get("start"), int) else None
@@ -505,6 +522,12 @@ def catalogue(cfg, *, browse=False):
         runs[extra["key"]] = (gacha, extra.get("start"))
         out["summons"].append({"id": extra["key"], "name": _plain(name), "ref": f"/schedule/summon/{gacha}" if gacha else "",
                                "art": f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""})
+    # A home banner can advertise the entire campaign. Use the individual
+    # thumbnail for festival volumes and elemental summons.
+    volume_art = set(titles.get("volume_art", ()))
+    for tile in out["summons"]:
+        if tile["art"] and tile["art"].split("/")[-2] in volume_art:
+            tile["art"] = tile["art"].removesuffix("mom_banner.assetbundle") + "banner.assetbundle"
     listed = _server_list() or {}
     paid = {i for i in listed.get("paid") or [] if isinstance(i, int)}
     _told_apart(out["summons"], runs, paid)
@@ -529,9 +552,11 @@ def catalogue(cfg, *, browse=False):
                 if browse and row["art"] and not available(row["art"]) and not campaign_thumb(row["art"]):
                     # Keep the asset name for matching draw details even without a thumbnail.
                     row["artMissing"] = True
-                runs[row["id"]] = (dest, None)
+                runs[row["id"]] = (dest, terms[dest].get("jp_start"))
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
     event_names = _names("event_quests")
+    from android_patcher import RECORD_EDITIONS
+    earlier = {chapter for pairs in RECORD_EDITIONS.values() for chapter, _ in pairs}
     for family in EVENTS:
         out[family] = []
         for item, _, _ in members(cfg, family):
@@ -539,6 +564,8 @@ def catalogue(cfg, *, browse=False):
             name = _plain(event_names.get(item)) or t("pods.patcher.kind.event") + f" #{item}"
             row = {"id": item, "ref": f"/schedule/event/{item}", "name": event_title(name),
                    "art": f"ui/quest/en/banner/event_banner_{banner:03d}.assetbundle" if banner else ""}
+            if family == "record" and item in earlier:
+                row["name"] += f" · #{item}"
             if browse and row["name"] != name:
                 row["alias"] = name
             out[family].append(row)
@@ -562,11 +589,11 @@ def _cards(possessions):
         seen.add((kind, pid))
         if kind == COSTUME and pid in costumes:
             asset, row = costumes[pid].get("costume_actor_asset_id"), costume_rows.get(pid, {})
-            cards.append({"kind": "costume", "id": pid, "name": costumes[pid]["name"], "sub": characters.get(row.get("CharacterId"), ""),
+            cards.append({"kind": "costume", "id": pid, "name": _plain(costumes[pid]["name"]), "sub": characters.get(row.get("CharacterId"), ""),
                           "art": f"/decks/portrait/{pid}.png", "link": f"/costume/{asset}" if asset else "", "stars": (row.get("RarityType") or 0) // 10})
         elif kind == WEAPON and pid in weapons:
             row = weapon_rows.get(pid, {})
-            cards.append({"kind": "weapon", "id": pid, "name": weapons[pid]["name"], "sub": t("pods.patcher.kind.weapon"),
+            cards.append({"kind": "weapon", "id": pid, "name": _plain(weapons[pid]["name"]), "sub": t("pods.patcher.kind.weapon"),
                           "art": f"/decks/icon/weapon/{pid}.png", "link": entry("weapon", weapons[pid]),
                           "stars": (row.get("RarityType") or 0) // 10})
     return cards

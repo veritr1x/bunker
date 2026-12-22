@@ -13,6 +13,7 @@ import (
 const (
 	listRevisionField = 1
 	listBundleField   = 2
+	listResourceField = 4
 	entryPath         = 3
 	entrySize         = 4
 	entryCRC          = 5
@@ -149,12 +150,12 @@ func appendBytesField(b []byte, number int, v []byte) []byte {
 // It walks the list once without collecting its 200,000 entries: only the
 // object id of each entry is read, and only the changed ones are decoded.
 func PatchList(data []byte, revision uint64, changes map[string]Entry, added [][]byte) ([]byte, error) {
-	return patchList(data, revision, changes, nil, added)
+	return patchList(data, revision, changes, nil, added, nil)
 }
 
-// patchList is PatchList that also replaces the dependencies (entry numbers)
-// of the changed entries deps names, by object id.
-func patchList(data []byte, revision uint64, changes map[string]Entry, deps map[string][]uint64, added [][]byte) ([]byte, error) {
+// patchList also replaces dependencies by object id and, for added summon
+// panels, the tag.txt resource. Keep the resource's original entry number.
+func patchList(data []byte, revision uint64, changes map[string]Entry, deps map[string][]uint64, added [][]byte, tags *Entry) ([]byte, error) {
 	out := make([]byte, 0, len(data)+64)
 	found := map[string]bool{}
 	err := walkFields(data, func(f protoField) bool {
@@ -162,6 +163,12 @@ func patchList(data []byte, revision uint64, changes map[string]Entry, deps map[
 		case f.number == listRevisionField && f.wire == 0:
 			out = appendVarintField(out, listRevisionField, revision)
 			return true
+		case f.number == listResourceField && f.wire == 2 && tags != nil:
+			if e, ok := parseEntry(f.bytes); ok && e.Path == tags.Path {
+				out = appendBytesField(out, listResourceField, newEntry(f.bytes, *tags, 0))
+				tags = nil
+				return true
+			}
 		case f.number == listBundleField && f.wire == 2 && len(changes) > 0:
 			id := entryIDBytes(f.bytes)
 			change, wanted := changes[string(id)]
@@ -203,6 +210,9 @@ func patchList(data []byte, revision uint64, changes map[string]Entry, deps map[
 	})
 	if err != nil {
 		return nil, err
+	}
+	if tags != nil {
+		return nil, errors.New("list.bin has no tag.txt resource")
 	}
 	var missing []string
 	for id := range changes {

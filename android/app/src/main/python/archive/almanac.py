@@ -158,7 +158,7 @@ class Stock:
                 art = self.image(family, asset)
                 if url and (family != "weapon" or art or self.archive.weapon_name(asset)):
                     link = url
-        return dict(item, art=art, link=link, type=kind)
+        return dict(item, art=art, link=link, type=kind, possession_id=ident)
 
     def lineup(self, shop):
         keys = self.stock.get(shop["id"], [])
@@ -270,7 +270,57 @@ def shelf(tab, items, groups):
     return dict(rows=items, groups=sections, years=years, tab=tab, mode=KINDS.get(tab, tab))
 
 
-def entry(stock, archive, item, rows, tab, story, summons):
+def _summon_detail(item, summon_list):
+    """Read only the server row that matches this entry and its artwork."""
+    if not summon_list or not item.get("asset"):
+        return {}
+    try:
+        data = json.loads(Path(summon_list).with_name("summon-details.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    row = data.get(str(item["id"])) if isinstance(data, dict) else None
+    if not isinstance(row, dict) or row.get("asset") != item["asset"]:
+        return {}
+    return row
+
+
+def _ids(values):
+    return values if isinstance(values, list) and all(type(i) is int and i > 0 for i in values) else []
+
+
+def _featured_without_shop(stock, detail):
+    """Show server lineups and their paired weapons even without an exchange."""
+    owners = _ids(detail.get("costumes"))
+    weapons = _ids(detail.get("weapons"))
+    pairs = detail.get("pairs")
+    if detail.get("asset") == "limited_162" and weapons:
+        owners, pairs = [], {}
+    elif not owners or (not weapons and not detail.get("only")) or not isinstance(pairs, dict):
+        return
+    assets = {r["CostumeId"]: f"ch{r['ActorSkeletonId']:03d}{r['AssetVariationId']:03d}"
+              for r in stock.archive.master("m_costume") if r["CostumeId"] in owners}
+
+    def weapon(ident):
+        row = stock.inventory.get((2, ident))
+        if row:
+            name = stock.archive.weapon_name(row[1])
+            if name:
+                yield stock.reward((2, ident, 1), {"name": name, "count": 1}, "")
+
+    for ident in owners:
+        asset = assets.get(ident)
+        name = stock.archive.text("costume.name." + asset) if asset else ""
+        if name:
+            item = {"name": " ".join(name.replace("\\n", " ").split()), "count": 1, "link": "/costume/" + asset}
+            yield stock.reward((1, ident, 1), item, "")
+        paired = pairs.get(str(ident))
+        if type(paired) is int and paired > 0:
+            yield from weapon(paired)
+    for ident in weapons:
+        yield from weapon(ident)
+
+
+def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
     """Enhance one resolved entry. Never mutate the cached historical rows."""
     kind = KINDS[tab]
     key = f"{kind}-{item['id']}"
@@ -306,14 +356,38 @@ def entry(stock, archive, item, rows, tab, story, summons):
             found = archive.schedule("shops").find("shops", exchange)
             if found:
                 shops = [stock.lineup(found)]
+    # Multiple volumes use the same medal. Keep the full exchange below the
+    # featured section, but only feature sales for this volume and their paired weapons.
+    detail = _summon_detail(item, summon_list) if tab == "summons" else {}
+    roster = set(_ids(detail.get("costumes"))) if detail.get("only") is True else None
+    # The source notices use fixed PST. Count costumes once, even though
+    # each has a separate weapon card. Leave the archive's UTC sort key alone.
+    jumpstart = tab == "summons" and item.get("asset") in ("limited_42", "limited_411", "limited_491", "limited_492")
+    free_festival = tab == "summons" and item.get("asset") == "limited_65"
+    countdown = tab == "summons" and item.get("asset") in ("limited_499", "limited_500")
+    daily_weapon = tab == "summons" and item.get("asset") == "limited_162"
+    japan = detail.get("japan") is True
+    if (jumpstart or free_festival or countdown or daily_weapon) and type(item.get("first")) is int and item["first"] < FOREVER and (japan or item["first"] >= LAUNCH):
+        hours, zone = (9, "JST") if japan else (-8, "PST")
+        local = datetime.fromtimestamp((item["first"] + hours * 3600000) / 1000, timezone.utc)
+        item = dict(item, opening=local.strftime("%Y-%m-%d %H:%M ") + zone)
+    if free_festival or countdown or (not shops and item.get("additional") and not item.get("medal")
+                         and (jumpstart or detail.get("weapons"))):
+        for product in _featured_without_shop(stock, detail):
+            if product.get("link"):
+                features.setdefault(product["link"], product)
     for shop in shops:
         if tab != "shops":
             links.append((shop["name"], "/schedule/shop/" + str(shop["id"])))
             for sale in shop["items"]:
+                if roster and not any(p.get("type") == 1 and p.get("possession_id") in roster for p in sale["gets"]):
+                    continue
                 for product in sale["gets"]:
                     if product.get("link"):
                         features.setdefault(product["link"], product)
     return dict(tab=tab, lead=lead, item=item, shops=shops, features=list(features.values()), links=links,
+                guaranteed_pool=len(roster) if (jumpstart or free_festival or countdown) and roster else 0,
+                daily_weapon=daily_weapon, countdown=countdown, japan=japan,
                 art=item.get("hero") or lead["art"], position=at+1, total=len(rows),
                 before=rows[at-1]["href"] if at else "",
                 after=rows[at+1]["href"] if at+1 < len(rows) else "",

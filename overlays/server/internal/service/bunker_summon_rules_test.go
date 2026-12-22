@@ -42,6 +42,13 @@ func TestFeaturedCharacterGuaranteeOnTheGameData(t *testing.T) {
 		u.Gem.PaidGem, u.Gem.FreeGem = 10_000_000, 10_000_000
 		checked := 0
 		for round := 0; round < 10; round++ {
+			// Keep testing ten guarantees even for a single-cycle banner.
+			// Each new user starts at step one, with the same budget.
+			if round > 0 && masterdata.StepLoopsDone(e.GachaId, u.Gacha.BannerStates[e.GachaId].LoopCount) {
+				u = store.UserState{}
+				u.EnsureMaps()
+				u.Gem.PaidGem, u.Gem.FreeGem = 10_000_000, 10_000_000
+			}
 			for _, p := range e.PricePhases {
 				res, err := handler.HandleDraw(&u, e, p.PhaseId, 1)
 				if err != nil {

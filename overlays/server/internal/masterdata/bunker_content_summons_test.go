@@ -230,7 +230,7 @@ func TestContentClosedSummonStaysClosedUnderNoticeWindows(t *testing.T) {
 	}
 }
 
-// The list Content shows: one summon per banner art beyond the home
+// The list Content shows: one summon per playable run beyond the home
 // banners, a twin naming the home banner summon it runs with, when each first
 // ran (an added summon's own window, not its calendar-off 1999) and which
 // summons take paid gems only, so Content tells apart summons of one name.
@@ -260,13 +260,19 @@ func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	}
 	byId, arts := map[int32]summonListItem{}, map[string]bool{}
 	for _, s := range list.Summons {
-		if arts[s.Asset] {
-			t.Errorf("art %s listed twice", s.Asset)
+		key := SummonRunKey(s.Id, s.Asset)
+		if arts[key] {
+			t.Errorf("run %s listed twice", key)
 		}
-		byId[s.Id], arts[s.Asset] = s, true
+		byId[s.Id], arts[key] = s, true
 	}
 	if _, ok := byId[34]; ok {
 		t.Error("a home banner summon is listed")
+	}
+	for _, id := range []int32{506, 507, 9505061, 9505062, 9505071, 9505072} {
+		if byId[id].Id != id || byId[id].Start == 0 {
+			t.Errorf("missing Healer/Support run %d: %+v", id, byId[id])
+		}
 	}
 	if byId[10001].Asset != "limited_10001" || byId[123].Id != 123 || byId[35].Follows != 34 || byId[59].Follows != 0 {
 		t.Errorf("list: 10001 %+v, 123 %+v, 35 %+v, 59 %+v", byId[10001], byId[123], byId[35], byId[59])
@@ -286,5 +292,22 @@ func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	}
 	if _, ok := byId[970001]; ok {
 		t.Error("a ticket summon is listed")
+	}
+}
+
+func TestContentSeparatesHealerSupportRuns(t *testing.T) {
+	for _, chosen := range []int32{506, 9505061, 9505062, 507, 9505071, 9505072} {
+		entries, _, dataIds, bannered := contentCatalog(t)
+		var choice contentChoice
+		choice.Summons.Mode = "choose"
+		choice.Summons.Open = []int32{chosen}
+		governed := beyondHomeBanners(entries, dataIds, bannered)
+		for _, e := range applyContentSummons(entries, governed, choice, false, contentNow) {
+			if e.BannerAssetName == "limited_506" || e.BannerAssetName == "limited_507" {
+				if (e.EndDatetime > contentNow) != (e.GachaId == chosen) {
+					t.Errorf("selected %d, wrong availability for %d", chosen, e.GachaId)
+				}
+			}
+		}
 	}
 }

@@ -351,6 +351,22 @@ func TestContentTotals(t *testing.T) {
 	verify(p, 2, 1, "other")
 }
 
+func TestOverviewIncludesDistinctReruns(t *testing.T) {
+	dir := t.TempDir()
+	cat := catalog{banners: []md.EntityMMomBanner{
+		{MomBannerId: 470, DestinationDomainType: 1, DestinationDomainId: 410, BannerAssetName: "limited_410"},
+		{MomBannerId: 539, DestinationDomainType: 1, DestinationDomainId: 433, BannerAssetName: "limited_410"},
+	}}
+	write(t, filepath.Join(dir, "summon-list.json"), `{"homes":[410,433],"summons":[{"id":506,"asset":"limited_506"},{"id":9505061,"asset":"limited_506"},{"id":9505062,"asset":"limited_506"}]}`)
+	home := map[int]int{}
+	cat.supplement(dir, home)
+	for _, id := range []int{470, 539, 100000506, 109505061, 109505062} {
+		if home[id] == 0 {
+			t.Errorf("launcher omitted %d", id)
+		}
+	}
+}
+
 func TestStaminaSnapshot(t *testing.T) {
 	cat := catalog{levels: []md.EntityMUserLevel{{UserLevel: 74, MaxStamina: 123}}}
 	if cat.stamina(nil, 74, 0) != nil {

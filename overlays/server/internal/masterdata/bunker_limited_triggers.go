@@ -4,6 +4,8 @@ import (
 	"log"
 
 	"lunar-tear/server/internal/bunkercache"
+	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -117,3 +119,22 @@ var ChapterQuests = bunkercache.Value(func() map[[2]int32][]int32 {
 	}
 	return out
 })
+
+// JumpstartWindow is shared by listing, direct lookup and payment. As with
+// Jumpstart packs, only Original Calendar narrows the global window to the
+// saved tutorial completion. A missing timestamp never starts a fresh timer.
+func JumpstartWindow(e store.GachaCatalogEntry, u *store.UserState, now int64) (int64, int64, bool) {
+	start, end := e.StartDatetime, e.EndDatetime
+	if e.JumpstartHours <= 0 || u == nil || !e.IsUserGachaUnlock || now < start || now >= end {
+		return 0, 0, false
+	}
+	if gametime.CurrentCalendar() != nil {
+		t := u.Tutorials[LoadoutTutorial]
+		at := t.LatestVersion
+		if t.ProgressPhase < LoadoutTutorialDone || at <= 0 || at < start || at > now || (e.JumpstartUntil != 0 && at >= e.JumpstartUntil) {
+			return 0, 0, false
+		}
+		start, end = at, min(end, at+e.JumpstartHours*3600000)
+	}
+	return start, end, now < end
+}

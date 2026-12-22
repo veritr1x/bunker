@@ -344,6 +344,52 @@
   "970124": [
    33003,
    34015
+  ],
+  "575": [
+   33013
+  ],
+  "491": [
+   34031,
+   35020,
+   31015,
+   31004
+  ],
+  "492": [
+   34027,
+   34026,
+   33013
+  ],
+  "42": [
+   35006,
+   34001,
+   33000
+  ],
+  "411": [
+   34027,
+   34026,
+   33013
+  ],
+  "65": [
+   33007,
+   34014,
+   32007,
+   34013
+  ],
+  "162": [
+   330181,
+   310271,
+   340311,
+   320061
+  ],
+  "499": [
+   34022,
+   33013,
+   31015
+  ],
+  "500": [
+   31010,
+   33014,
+   34031
   ]
  },
  "new": [
@@ -501,7 +547,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_pair": 55
   },
   {
    "asset": "limited_59",
@@ -524,7 +571,9 @@
      "guar": "r3w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1629252000000,
+   "jp_end": 1629511199000
   },
   {
    "asset": "limited_62",
@@ -562,7 +611,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_pair": 67
   },
   {
    "asset": "limited_71",
@@ -584,7 +634,9 @@
      "guar": "r3w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1632535200000,
+   "jp_end": 1633100399000
   },
   {
    "asset": "limited_77",
@@ -603,7 +655,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_pair": 76
   },
   {
    "asset": "limited_79",
@@ -622,7 +675,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_pair": 78
   },
   {
    "asset": "limited_92",
@@ -641,7 +695,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_pair": 91
   },
   {
    "asset": "limited_100",
@@ -698,7 +753,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_pair": 109
   },
   {
    "asset": "limited_120",
@@ -717,7 +773,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_pair": 119
   },
   {
    "asset": "limited_122",
@@ -8084,7 +8141,9 @@
      "guar": "r3w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1633917600000,
+   "jp_end": 1634655599000
   },
   {
    "asset": "step_up_501001",
@@ -9198,6 +9257,1021 @@
      "price": 3000
     }
    ]
+  },
+  {
+   "id": 431,
+   "asset": "limited_431",
+   "pair": 430,
+   "notice": 833,
+   "steps": [
+    {
+     "bonus": [
+      "Piece: Zenith's Brilliance x2"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "r3w",
+     "items": [
+      {
+       "id": 501001,
+       "n": 2,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "rate": 2,
+     "feat4": true
+    }
+   ],
+   "src": "Notice 833, group B"
+  },
+  {
+   "id": 432,
+   "asset": "limited_432",
+   "pair": 430,
+   "notice": 833,
+   "steps": [
+    {
+     "bonus": [
+      "Piece: Zenith's Brilliance x2"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "r3w",
+     "items": [
+      {
+       "id": 501001,
+       "n": 2,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "rate": 2,
+     "feat4": true
+    }
+   ],
+   "src": "Notice 833, group C"
+  },
+  {
+   "id": 463,
+   "asset": "limited_463",
+   "pair": 0,
+   "start": 1675648800000,
+   "end": 1680335999999,
+   "notice": 960,
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "none",
+     "price": 0,
+     "limit": 7,
+     "total": true
+    }
+   ],
+   "src": "Notice 960 and limited_463 panel. Abstract by opening date, inferred from Global catalog."
+  },
+  {
+   "id": 464,
+   "asset": "limited_464",
+   "pair": 0,
+   "start": 1676275200000,
+   "end": 1680335999999,
+   "notice": 960,
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "none",
+     "price": 0,
+     "limit": 7,
+     "total": true
+    }
+   ],
+   "src": "Notice 960 and limited_464 panel. Bloody by opening date, inferred from Global catalog."
+  },
+  {
+   "id": 465,
+   "asset": "limited_465",
+   "pair": 0,
+   "start": 1676880000000,
+   "end": 1680335999999,
+   "notice": 960,
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "none",
+     "price": 0,
+     "limit": 7,
+     "total": true
+    }
+   ],
+   "src": "Notice 960 and limited_465 panel. Bloodless by opening date, inferred from Global catalog."
+  },
+  {
+   "id": 466,
+   "asset": "limited_466",
+   "pair": 0,
+   "start": 1677484800000,
+   "end": 1680335999999,
+   "notice": 960,
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "none",
+     "price": 0,
+     "limit": 7,
+     "total": true
+    }
+   ],
+   "src": "Notice 960 and limited_466 panel. Lacrima by opening date, inferred from Global catalog."
+  },
+  {
+   "id": 502,
+   "asset": "limited_502",
+   "notice": 1125,
+   "start": 1684375200000,
+   "end": 1685325599999,
+   "pair": 0,
+   "steps": [
+    {
+     "cur": "paid",
+     "draws": 10,
+     "guar": "r4c",
+     "price": 3000,
+     "limit": 3,
+     "total": true
+    }
+   ],
+   "src": "Global notice 1125 and limited_502. Three paid ten-draws with a Sun and Moon character in slot ten.",
+   "pool_at_start": true,
+   "weapons_only_three": true,
+   "max_draws": 30
+  },
+  {
+   "id": 575,
+   "asset": "limited_575",
+   "notice": 1427,
+   "start": 1698825600000,
+   "end": 1707465599999,
+   "pair": 0,
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 0,
+     "limit": 1,
+     "daily": true
+    }
+   ],
+   "src": "Global notice 1427 and limited_575. One free ten-draw a day for 100 days. General pool at opening, standard ten-draw minimum inferred.",
+   "pool_at_start": true,
+   "max_draws": 1000
+  },
+  {
+   "id": 140,
+   "asset": "limited_140",
+   "pair": 9000082,
+   "notice": 1500000140,
+   "start": 0,
+   "end": 0,
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "price": 0,
+     "guar": "r3w",
+     "rate": 2,
+     "limit": 1,
+     "total": true
+    },
+    {
+     "cur": "gems",
+     "price": 300,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "gems",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1002,
+     "price": 1,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1003,
+     "price": 1,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    }
+   ],
+   "src": "notice pack and limited_140 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates."
+  },
+  {
+   "id": 141,
+   "asset": "limited_141",
+   "pair": 9000082,
+   "notice": 1500000141,
+   "start": 0,
+   "end": 0,
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "price": 0,
+     "guar": "r3w",
+     "rate": 2,
+     "limit": 1,
+     "total": true
+    },
+    {
+     "cur": "gems",
+     "price": 300,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "gems",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1002,
+     "price": 1,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1003,
+     "price": 1,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    }
+   ],
+   "src": "notice pack and limited_141 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates."
+  },
+  {
+   "id": 196,
+   "asset": "limited_196",
+   "pair": 195,
+   "notice": 1500000196,
+   "start": 0,
+   "end": 0,
+   "steps": [
+    {
+     "cur": "gems",
+     "price": 300,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "gems",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1002,
+     "price": 1,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1003,
+     "price": 1,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    }
+   ],
+   "src": "notice pack and limited_196 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates."
+  },
+  {
+   "id": 197,
+   "asset": "limited_197",
+   "pair": 195,
+   "notice": 1500000197,
+   "start": 0,
+   "end": 0,
+   "steps": [
+    {
+     "cur": "gems",
+     "price": 300,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "gems",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1002,
+     "price": 1,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1003,
+     "price": 1,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    }
+   ],
+   "src": "notice pack and limited_197 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates."
+  },
+  {
+   "id": 512001,
+   "asset": "step_up_513001",
+   "notice": 1500512001,
+   "pair": 513001,
+   "steps": [
+    {
+     "step": 1,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 30
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 2,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 3,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      },
+      {
+       "t": 5,
+       "id": 300024,
+       "n": 1
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 4,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      },
+      {
+       "t": 5,
+       "id": 300023,
+       "n": 1
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 5,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r4c_feat",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      }
+     ],
+     "feat4": true
+    }
+   ],
+   "src": "notice 1500513001, step_up_513001 overview and five step panels. One paid cycle per volume, shared shard 8033."
+  },
+  {
+   "id": 72,
+   "asset": "limited_72",
+   "global_only": true,
+   "start": 1634090400000,
+   "end": 1635148799000,
+   "notice": 1500000072,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_72 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "jp_start": 1632535200000,
+   "jp_end": 1633100399000,
+   "jp_featured": {
+    "c": [
+     32000,
+     32004
+    ],
+    "w": [
+     320001,
+     320031,
+     320061,
+     320091,
+     320101,
+     320121,
+     320131
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 73,
+   "asset": "limited_73",
+   "global_only": true,
+   "start": 1634090400000,
+   "end": 1635148799000,
+   "notice": 1500000073,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_73 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "jp_start": 1632535200000,
+   "jp_end": 1633100399000,
+   "jp_featured": {
+    "c": [
+     33003,
+     33009
+    ],
+    "w": [
+     330031,
+     330041,
+     330071,
+     330081,
+     330101,
+     330111,
+     330151,
+     330181,
+     330221
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 74,
+   "asset": "limited_74",
+   "global_only": true,
+   "start": 1634090400000,
+   "end": 1635148799000,
+   "notice": 1500000074,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_74 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "jp_start": 1632535200000,
+   "jp_end": 1633100399000,
+   "jp_featured": {
+    "c": [
+     34001,
+     34002
+    ],
+    "w": [
+     340001,
+     340051,
+     340061,
+     340081,
+     340111,
+     340141,
+     340201,
+     340211
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 75,
+   "asset": "limited_75",
+   "global_only": true,
+   "start": 1634090400000,
+   "end": 1635148799000,
+   "notice": 1500000075,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_75 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "jp_start": 1632535200000,
+   "jp_end": 1633100399000,
+   "jp_featured": {
+    "c": [
+     35001,
+     35000
+    ],
+    "w": [
+     350001,
+     350021,
+     350031,
+     350041,
+     350051,
+     350101,
+     350131,
+     350151
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 87,
+   "asset": "limited_87",
+   "global_only": true,
+   "start": 1637546400000,
+   "end": 1638431999000,
+   "notice": 1500000087,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_87 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "jp_start": 1633917600000,
+   "jp_end": 1634655599000,
+   "jp_featured": {
+    "c": [
+     32003,
+     32005
+    ],
+    "w": [
+     320001,
+     320031,
+     320061,
+     320091,
+     320101,
+     320121,
+     320131
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 88,
+   "asset": "limited_88",
+   "global_only": true,
+   "start": 1637546400000,
+   "end": 1638431999000,
+   "notice": 1500000088,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_88 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "jp_start": 1633917600000,
+   "jp_end": 1634655599000,
+   "jp_featured": {
+    "c": [
+     33003,
+     33009
+    ],
+    "w": [
+     330031,
+     330041,
+     330071,
+     330081,
+     330101,
+     330111,
+     330151,
+     330181,
+     330221
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 89,
+   "asset": "limited_89",
+   "global_only": true,
+   "start": 1637546400000,
+   "end": 1638431999000,
+   "notice": 1500000089,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_89 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "jp_start": 1633917600000,
+   "jp_end": 1634655599000,
+   "jp_featured": {
+    "c": [
+     34002,
+     34015
+    ],
+    "w": [
+     340001,
+     340051,
+     340061,
+     340081,
+     340111,
+     340141,
+     340201,
+     340211
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 90,
+   "asset": "limited_90",
+   "global_only": true,
+   "start": 1637546400000,
+   "end": 1638431999000,
+   "notice": 1500000090,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "gems",
+     "draws": 1,
+     "price": 300
+    },
+    {
+     "cur": "gems",
+     "draws": 10,
+     "guar": "r3w",
+     "price": 3000
+    }
+   ],
+   "src": "Global elemental series. EN limited_90 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "jp_start": 1633917600000,
+   "jp_end": 1634655599000,
+   "jp_featured": {
+    "c": [
+     35006,
+     35000
+    ],
+    "w": [
+     350001,
+     350021,
+     350031,
+     350041,
+     350051,
+     350101,
+     350131,
+     350151
+    ],
+    "src": "notice: Japanese panel portraits and same-element standalone weapons through JP opening."
+   }
+  },
+  {
+   "id": 491,
+   "asset": "limited_491",
+   "global_only": true,
+   "start": 1680228000000,
+   "end": 1714456800000,
+   "notice": 1064,
+   "pool_at_start": true,
+   "max_draws": 1,
+   "jumpstart_hours": 24,
+   "steps": [
+    {
+     "cur": "paid",
+     "price": 300,
+     "draws": 1,
+     "guar": "r4c",
+     "limit": 1,
+     "total": true
+    }
+   ],
+   "src": "Global Jumpstart notice 1064 and limited_491 panel. Loadout tutorial plus 24 hours. General pool at launch. No announced end, bounded by service closure.",
+   "jp_start": 1680228000000,
+   "jp_end": 1714456800000
+  },
+  {
+   "id": 492,
+   "asset": "limited_492",
+   "global_only": true,
+   "start": 1680487200000,
+   "end": 1714456800000,
+   "notice": 1072,
+   "pool_at_start": true,
+   "max_draws": 10,
+   "jumpstart_hours": 48,
+   "steps": [
+    {
+     "cur": "paid",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r4c:jumpstart",
+     "limit": 1,
+     "total": true,
+     "set": [
+      34027
+     ],
+     "items": [
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      }
+     ],
+     "bonus": [
+      "Skip Ticket x50"
+     ]
+    }
+   ],
+   "src": "Global Jumpstart notice 1072 and limited_492 panel. Loadout tutorial plus 48 hours. General pool at launch. No announced end, bounded by service closure. Slot ten includes Summer Witch Saryu from the illustration. Other limited costumes unconfirmed.",
+   "jp_start": 1680487200000,
+   "jp_end": 1714456800000
+  },
+  {
+   "id": 42,
+   "asset": "limited_42",
+   "global_only": true,
+   "start": 1627509600000,
+   "end": 1662688800000,
+   "notice": 175,
+   "pool_at_start": true,
+   "max_draws": 10,
+   "jumpstart_hours": 48,
+   "steps": [
+    {
+     "cur": "paid",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r4c",
+     "limit": 1,
+     "total": true
+    }
+   ],
+   "src": "Global Launch Jumpstart. Notice 175 confirms one paid ten for 3000, 48 hours and five additions around Nov 18 17:30 PST. Global release and replacement dates inferred from trigger groups 1002 and 1019. Opening pool includes Mechanical Girl from the panel.",
+   "retired_jumpstart": true,
+   "jp_start": 1623031200000,
+   "jp_end": 1662688800000
+  },
+  {
+   "id": 411,
+   "asset": "limited_411",
+   "global_only": true,
+   "start": 1662688800000,
+   "end": 1680487200000,
+   "notice": 1500000411,
+   "pool_at_start": true,
+   "max_draws": 10,
+   "jumpstart_hours": 48,
+   "steps": [
+    {
+     "cur": "paid",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r4c:jumpstart",
+     "limit": 1,
+     "total": true,
+     "set": [
+      34027
+     ],
+     "items": [
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      }
+     ],
+     "bonus": [
+      "Skip Ticket x50"
+     ]
+    }
+   ],
+   "src": "Global 48-hour offer 411. Text group 1019, same release as 410. Native panel confirms one paid ten, slot ten, no pickups and 50 Skip Tickets. Price and tutorial inferred from 42 and 492. Dates inferred from 410 and 492. Only illustrated Summer Witch added to slot ten.",
+   "retired_jumpstart": true,
+   "jp_start": 1662688800000,
+   "jp_end": 1680487200000
+  },
+  {
+   "id": 65,
+   "asset": "limited_65",
+   "start": 1629338400000,
+   "end": 1629597599000,
+   "global_only": true,
+   "medal": 8007,
+   "max_draws": 10,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "free",
+     "price": 0,
+     "draws": 10,
+     "guar": "r3w",
+     "limit": 1,
+     "total": true,
+     "rate": 2
+    }
+   ],
+   "src": "Half-year festival free ten. EN free thumbnail and shard panel. GL home row 26 dates #59, shared window inferred for #65. Japanese launch announcement and Global player reports confirm one free ten and double four-star rate. Slot ten minimum follows #59.",
+   "notice": 1500000065,
+   "jp_start": 1629252000000,
+   "jp_end": 1629511199000
+  },
+  {
+   "id": 162,
+   "asset": "limited_162",
+   "start": 1647331200000,
+   "end": 1648367999000,
+   "jp_start": 1646924400000,
+   "jp_end": 1647961199000,
+   "notice": 1500000162,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "free",
+     "price": 0,
+     "draws": 1,
+     "guar": "r3w",
+     "limit": 1,
+     "daily": true
+    }
+   ],
+   "src": "Daily weapon Vol. 2. Both panels exclude characters. Regional dates inferred from portal group 1304, 3+ conditional weights.",
+   "weapons_only_three": true
+  },
+  {
+   "id": 499,
+   "asset": "limited_499",
+   "start": 1683684000000,
+   "end": 1684051199000,
+   "jp_start": 1683684000000,
+   "jp_end": 1683989999000,
+   "notice": 1500000499,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "free",
+     "price": 0,
+     "draws": 10,
+     "guar": "r3w",
+     "limit": 1,
+     "daily": true
+    }
+   ],
+   "src": "110 free draws shared across both countdown volumes. May 14 switch on both panels. Window and 3★ minimum inferred. Standard pool frozen at campaign opening.",
+   "max_draws": 110,
+   "shared_draw_id": 500
+  },
+  {
+   "id": 500,
+   "asset": "limited_500",
+   "start": 1684051200000,
+   "end": 1684547999000,
+   "jp_start": 1683990000000,
+   "jp_end": 1684547999000,
+   "notice": 1500000500,
+   "pool_at_start": true,
+   "steps": [
+    {
+     "cur": "free",
+     "price": 0,
+     "draws": 10,
+     "guar": "r3w",
+     "limit": 1,
+     "daily": true
+    }
+   ],
+   "src": "110 free draws shared across both countdown volumes. May 14 switch on both panels. Window and 3★ minimum inferred. Standard pool frozen at campaign opening.",
+   "max_draws": 110,
+   "shared_draw_id": 499,
+   "pool_through": 1683684000000
   }
  ],
  "rules": {
@@ -10108,9 +11182,20 @@
       }
      ],
      "price": 3000,
-     "rate": 2
+     "rate": 2,
+     "feat4": true
     }
-   ]
+   ],
+   "featured": {
+    "c": [
+     33003,
+     34015,
+     32016
+    ],
+    "w": [],
+    "src": "notice 833, group A",
+    "only": true
+   }
   },
   "433": {
    "src": "notice 809",
@@ -16434,9 +17519,10 @@
   "9000059": {
    "featured": {
     "c": [
-     25002
+     33000,
+     33003
     ],
-    "src": "web: social post",
+    "src": "Android en limited_9017 appeal 0001",
     "w": []
    },
    "steps": []
@@ -16533,17 +17619,67 @@
    "steps": []
   },
   "9000082": {
-   "src": "notice 1509000082 (10x summon Free, Mama's Exciting Festival Medal x10) and art: Perform a 10x summon for free; once a day, as this art's free 10x summons elsewhere (64, 581)",
+   "src": "notice pack and limited_139 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates.",
    "steps": [
     {
      "cur": "free",
-     "daily": true,
+     "draws": 10,
+     "price": 0,
+     "guar": "r3w",
+     "rate": 2,
+     "limit": 1,
+     "total": true
+    },
+    {
+     "cur": "gems",
+     "price": 300,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "gems",
+     "price": 3000,
      "draws": 10,
      "guar": "r3w",
-     "limit": 1,
-     "price": 0
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1002,
+     "price": 1,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1003,
+     "price": 1,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
     }
-   ]
+   ],
+   "featured": {
+    "c": [
+     31008,
+     31010,
+     32005,
+     33000,
+     33003,
+     33011,
+     34003,
+     34009,
+     34014,
+     34017,
+     35001,
+     35002,
+     35006
+    ],
+    "w": [],
+    "only": true,
+    "src": "notice pack and limited_139 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates."
+   },
+   "pool_through": 1644480000000
   },
   "9100001": {
    "featured": {
@@ -16997,6 +18133,738 @@
     "w": []
    },
    "steps": []
+  },
+  "431": {
+   "src": "notice 833",
+   "steps": [
+    {
+     "bonus": [
+      "Piece: Zenith's Brilliance x2"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "r3w",
+     "items": [
+      {
+       "id": 501001,
+       "n": 2,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "rate": 2,
+     "feat4": true
+    }
+   ],
+   "featured": {
+    "c": [
+     32014,
+     33015,
+     35011
+    ],
+    "w": [],
+    "src": "notice 833, group B",
+    "only": true
+   }
+  },
+  "432": {
+   "src": "notice 833",
+   "steps": [
+    {
+     "bonus": [
+      "Piece: Zenith's Brilliance x2"
+     ],
+     "cur": "paid",
+     "draws": 10,
+     "guar": "r3w",
+     "items": [
+      {
+       "id": 501001,
+       "n": 2,
+       "t": 5
+      }
+     ],
+     "price": 3000,
+     "rate": 2,
+     "feat4": true
+    }
+   ],
+   "featured": {
+    "c": [
+     33010,
+     32005,
+     34028,
+     35013
+    ],
+    "w": [],
+    "src": "notice 833, group C",
+    "only": true
+   }
+  },
+  "463": {
+   "featured": {
+    "c": [
+     31004,
+     31010,
+     32000,
+     32003,
+     32004,
+     32012,
+     33000,
+     33002,
+     33014,
+     33018,
+     34002,
+     34003,
+     34005,
+     34031,
+     35001,
+     35003,
+     35006
+    ],
+    "only": true,
+    "w": [],
+    "src": "notice 960 and limited_463 panel. Abstract by opening date, inferred from Global catalog."
+   },
+   "steps": [],
+   "src": "notice 960"
+  },
+  "464": {
+   "featured": {
+    "c": [
+     32005,
+     32014,
+     32016,
+     33003,
+     33010,
+     33015,
+     34015,
+     34028,
+     35011,
+     35013
+    ],
+    "only": true,
+    "w": [],
+    "src": "notice 960 and limited_464 panel. Bloody by opening date, inferred from Global catalog."
+   },
+   "steps": [],
+   "src": "notice 960"
+  },
+  "465": {
+   "featured": {
+    "c": [
+     31008,
+     31014,
+     33012,
+     33021,
+     35009
+    ],
+    "only": true,
+    "w": [],
+    "src": "notice 960 and limited_465 panel. Bloodless by opening date, inferred from Global catalog."
+   },
+   "steps": [],
+   "src": "notice 960"
+  },
+  "466": {
+   "featured": {
+    "c": [
+     31009,
+     33006,
+     33016,
+     34016,
+     35014
+    ],
+    "only": true,
+    "w": [],
+    "src": "notice 960 and limited_466 panel. Lacrima by opening date, inferred from Global catalog."
+   },
+   "steps": [],
+   "src": "notice 960"
+  },
+  "502": {
+   "featured": {
+    "only": true,
+    "c": [
+     31010,
+     31018,
+     31026,
+     32012,
+     32014,
+     32017,
+     32021,
+     33014,
+     33018,
+     33020,
+     33022,
+     33024,
+     34021,
+     34027,
+     34031,
+     34034,
+     34036,
+     34038,
+     35021,
+     35022,
+     35025,
+     35026,
+     35027,
+     35028
+    ],
+    "w": [],
+    "src": "notice 1125. Sun and Moon summonable costumes by Global opening date, excluding event rewards (notice 646)."
+   },
+   "steps": [],
+   "src": "notice 1125"
+  },
+  "575": {
+   "featured": {
+    "none": true,
+    "src": "notice 1427, no rate-up confirmed"
+   },
+   "steps": [],
+   "src": "notice 1427"
+  },
+  "140": {
+   "src": "notice pack and limited_140 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates.",
+   "steps": [],
+   "featured": {
+    "c": [
+     31005,
+     32003,
+     32004,
+     32009,
+     33002,
+     33005,
+     33009,
+     34001,
+     34013,
+     34016,
+     35003,
+     35009,
+     35011
+    ],
+    "w": [],
+    "only": true,
+    "src": "notice pack and limited_140 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates."
+   },
+   "pool_through": 1644480000000
+  },
+  "141": {
+   "src": "notice pack and limited_141 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates.",
+   "steps": [],
+   "featured": {
+    "c": [
+     31004,
+     31009,
+     32000,
+     32006,
+     32007,
+     32008,
+     33006,
+     33007,
+     33010,
+     34002,
+     34005,
+     34015,
+     34018
+    ],
+    "w": [],
+    "only": true,
+    "src": "notice pack and limited_141 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates."
+   },
+   "pool_through": 1644480000000
+  },
+  "195": {
+   "src": "notice pack and limited_195 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates.",
+   "steps": [
+    {
+     "cur": "gems",
+     "price": 300,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "gems",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1002,
+     "price": 1,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1003,
+     "price": 1,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    }
+   ],
+   "featured": {
+    "c": [
+     31011,
+     33007,
+     34013,
+     34017
+    ],
+    "w": [],
+    "only": true,
+    "src": "notice pack and limited_195 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates."
+   },
+   "pool_through": 1659924000000
+  },
+  "196": {
+   "src": "notice pack and limited_196 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates.",
+   "steps": [],
+   "featured": {
+    "c": [
+     32007,
+     32009,
+     32011,
+     34021
+    ],
+    "w": [],
+    "only": true,
+    "src": "notice pack and limited_196 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates."
+   },
+   "pool_through": 1659924000000
+  },
+  "197": {
+   "src": "notice pack and limited_197 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates.",
+   "steps": [],
+   "featured": {
+    "c": [
+     32013,
+     34014,
+     34018,
+     34019,
+     34020
+    ],
+    "w": [],
+    "only": true,
+    "src": "notice pack and limited_197 JP panel, medal 8088. Limited costumes only. August 2022 player reports confirm double four-star rates."
+   },
+   "pool_through": 1659924000000
+  },
+  "513001": {
+   "loops": 1,
+   "src": "notice 1500513001, step_up_512001 overview and five step panels. One paid cycle per volume, shared shard 8033.",
+   "steps": [
+    {
+     "step": 1,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 30
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 2,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 3,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      },
+      {
+       "t": 5,
+       "id": 300024,
+       "n": 1
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 4,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r3w",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      },
+      {
+       "t": 6,
+       "id": 2003,
+       "n": 50
+      },
+      {
+       "t": 5,
+       "id": 300023,
+       "n": 1
+      }
+     ],
+     "feat4": true
+    },
+    {
+     "step": 5,
+     "cur": "paid",
+     "draws": 10,
+     "price": 3000,
+     "guar": "r4c_feat",
+     "items": [
+      {
+       "t": 5,
+       "id": 501001,
+       "n": 2
+      }
+     ],
+     "feat4": true
+    }
+   ],
+   "featured": {
+    "only": true,
+    "c": [
+     31000,
+     34000,
+     35000
+    ],
+    "w": [],
+    "src": "notice 1500513001, step_up_512001 overview and five step panels. One paid cycle per volume, shared shard 8033."
+   },
+   "pool_through": 1645581600000
+  },
+  "512001": {
+   "loops": 1,
+   "src": "notice 1500513001, step_up_513001 overview and five step panels. One paid cycle per volume, shared shard 8033.",
+   "steps": [],
+   "featured": {
+    "only": true,
+    "c": [
+     34010,
+     34011,
+     34012
+    ],
+    "w": [],
+    "src": "notice 1500513001, step_up_513001 overview and five step panels. One paid cycle per volume, shared shard 8033."
+   },
+   "pool_through": 1645581600000
+  },
+  "139": {
+   "src": "notice pack and limited_139 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates.",
+   "steps": [
+    {
+     "cur": "free",
+     "draws": 10,
+     "price": 0,
+     "guar": "r3w",
+     "rate": 2,
+     "limit": 1,
+     "total": true
+    },
+    {
+     "cur": "gems",
+     "price": 300,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "gems",
+     "price": 3000,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1002,
+     "price": 1,
+     "draws": 1,
+     "rate": 2
+    },
+    {
+     "cur": "ticket",
+     "ticket": 1003,
+     "price": 1,
+     "draws": 10,
+     "guar": "r3w",
+     "rate": 2
+    }
+   ],
+   "featured": {
+    "c": [
+     31008,
+     31010,
+     32005,
+     33000,
+     33003,
+     33011,
+     34003,
+     34009,
+     34014,
+     34017,
+     35001,
+     35002,
+     35006
+    ],
+    "w": [],
+    "only": true,
+    "src": "notice pack and limited_139 JP panel, medal 8029. First ten free once per volume. February 2022 player reports confirm double four-star rates."
+   },
+   "pool_through": 1643940000000
+  },
+  "72": {
+   "src": "Global elemental series. EN limited_72 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "featured": {
+    "c": [
+     32000,
+     32003
+    ],
+    "w": [
+     320001,
+     320031,
+     320091,
+     320101,
+     320121,
+     320131
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "73": {
+   "src": "Global elemental series. EN limited_73 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "featured": {
+    "c": [
+     33003,
+     33002
+    ],
+    "w": [
+     330031,
+     330041,
+     330071,
+     330081,
+     330101,
+     330111,
+     330151
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "74": {
+   "src": "Global elemental series. EN limited_74 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "featured": {
+    "c": [
+     34001,
+     34002
+    ],
+    "w": [
+     340001,
+     340051,
+     340061,
+     340081,
+     340111,
+     340141,
+     340201,
+     340211
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "75": {
+   "src": "Global elemental series. EN limited_75 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "featured": {
+    "c": [
+     35001,
+     35002
+    ],
+    "w": [
+     350001,
+     350031,
+     350041,
+     350051,
+     350101,
+     350131,
+     350151
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "87": {
+   "src": "Global elemental series. EN limited_87 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "featured": {
+    "c": [
+     32004,
+     32005
+    ],
+    "w": [
+     320001,
+     320031,
+     320061,
+     320091,
+     320101,
+     320121,
+     320131
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "88": {
+   "src": "Global elemental series. EN limited_88 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "featured": {
+    "c": [
+     33003,
+     33009
+    ],
+    "w": [
+     330031,
+     330041,
+     330071,
+     330081,
+     330101,
+     330111,
+     330151,
+     330181,
+     330221
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "89": {
+   "src": "Global elemental series. EN limited_89 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "featured": {
+    "c": [
+     34001,
+     34002
+    ],
+    "w": [
+     340001,
+     340051,
+     340061,
+     340081,
+     340111,
+     340141,
+     340201,
+     340211
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "90": {
+   "src": "Global elemental series. EN limited_90 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "featured": {
+    "c": [
+     35006,
+     35002
+    ],
+    "w": [
+     350001,
+     350021,
+     350031,
+     350041,
+     350051,
+     350101,
+     350131,
+     350151
+    ],
+    "src": "Global art, exchange pairs and dated standard weapons"
+   }
+  },
+  "491": {
+   "src": "notice 1064",
+   "featured": {
+    "none": true,
+    "src": "notice 1064 specifies no featured characters or weapons"
+   }
+  },
+  "492": {
+   "src": "notice 1072",
+   "featured": {
+    "none": true,
+    "src": "notice 1072 specifies no featured characters or weapons"
+   }
+  },
+  "42": {
+   "src": "Global Launch Jumpstart. Notice 175 confirms one paid ten for 3000, 48 hours and five additions around Nov 18 17:30 PST. Global release and replacement dates inferred from trigger groups 1002 and 1019. Opening pool includes Mechanical Girl from the panel.",
+   "featured": {
+    "none": true,
+    "src": "No rate-up documented in notice 175"
+   }
+  },
+  "411": {
+   "src": "Global 48-hour offer 411. Text group 1019, same release as 410. Native panel confirms one paid ten, slot ten, no pickups and 50 Skip Tickets. Price and tutorial inferred from 42 and 492. Dates inferred from 410 and 492. Only illustrated Summer Witch added to slot ten.",
+   "featured": {
+    "none": true,
+    "src": "No featured items per limited_411 panel"
+   }
+  },
+  "65": {
+   "src": "Global half-year free ten. Four Celebratory costumes at normal character weights.",
+   "featured": {
+    "none": true,
+    "src": "The festival doubles the whole four-star tier. No separate pickup rate."
+   }
+  },
+  "162": {
+   "src": "3★+ unpaired weapon only. Regional windows inferred from daily group 1304. Bunker conditional 3★+ weights.",
+   "featured": {
+    "none": true,
+    "src": "No individual pickup weights on these free campaigns."
+   }
+  },
+  "499": {
+   "src": "110 free draws shared across both countdown volumes. May 14 switch on both panels. Window and 3★ minimum inferred. Standard pool frozen at campaign opening.",
+   "featured": {
+    "none": true,
+    "src": "No individual pickup weights on these free campaigns."
+   }
+  },
+  "500": {
+   "src": "110 free draws shared across both countdown volumes. May 14 switch on both panels. Window and 3★ minimum inferred. Standard pool frozen at campaign opening.",
+   "featured": {
+    "none": true,
+    "src": "No individual pickup weights on these free campaigns."
+   }
   }
  },
  "titles": {
@@ -17018,7 +18886,7 @@
   "limited_424": "Paid Only: Abyssal Weapon Summons",
   "limited_425": "Paid Only: Abyssal Prisoner Summons",
   "limited_428": "Subjugation Conquest Summons",
-  "limited_430": "Paid Only: Black Friday Awakening Summons",
+  "limited_430": "Paid Only: Black Friday Awakening Summons (Group A)",
   "limited_438": "Paid Only: Yuletide Snowfall Summons",
   "limited_443": "Mama's Exciting Festival Summons Vol. 1",
   "limited_444": "Mama's Exciting Festival Summons Vol. 2",
@@ -17109,7 +18977,39 @@
   "step_up_610001": "Paid Only: Hallowed Winter's Night Multi-Step Summons",
   "step_up_611001": "Paid Only: Divine Girl Multi-Step Summons",
   "step_up_612001": "Paid Only: Japanese 3rd Anniversary Multi-Step Summons",
-  "step_up_900003": "Paid Only: Lacrima Soldier Multi-Step Summons"
+  "step_up_900003": "Paid Only: Lacrima Soldier Multi-Step Summons",
+  "limited_463": "Japanese 2nd Anniversary Free 10x Summons (Abstract)",
+  "limited_464": "Japanese 2nd Anniversary Free 10x Summons (Bloody)",
+  "limited_465": "Japanese 2nd Anniversary Free 10x Summons (Bloodless)",
+  "limited_466": "Japanese 2nd Anniversary Free 10x Summons (Lacrima)",
+  "limited_431": "Paid Only: Black Friday Awakening Summons (Group B)",
+  "limited_432": "Paid Only: Black Friday Awakening Summons (Group C)",
+  "limited_502": "The People and the World Release Commemoration Paid-Only Summons Vol.2",
+  "limited_575": "Japanese 1000-Day Anniversary Daily Free 10x Summons",
+  "limited_140": "Japanese 1st Anniversary Mama's Exciting Festival Summons Vol. 2",
+  "limited_141": "Japanese 1st Anniversary Mama's Exciting Festival Summons Vol. 3",
+  "limited_196": "Japanese 1.5-Year Anniversary Mama's Exciting Festival Summons Vol. 2",
+  "limited_197": "Japanese 1.5-Year Anniversary Mama's Exciting Festival Summons Vol. 3",
+  "step_up_512001": "NieR:Automata Paid Only: Crossover Multi-Step Summons Vol. 1",
+  "step_up_513001": "NieR:Automata Paid Only: Crossover Multi-Step Summons Vol. 2",
+  "limited_139": "Japanese 1st Anniversary Mama's Exciting Festival Summons Vol. 1",
+  "limited_195": "Japanese 1.5-Year Anniversary Mama's Exciting Festival Summons Vol. 1",
+  "limited_72": "Water-Elemental Summons",
+  "limited_73": "Wind-Elemental Summons",
+  "limited_74": "Light-Elemental Summons",
+  "limited_75": "Dark-Elemental Summons",
+  "limited_87": "Water-Elemental Summons",
+  "limited_88": "Wind-Elemental Summons",
+  "limited_89": "Light-Elemental Summons",
+  "limited_90": "Dark-Elemental Summons",
+  "limited_491": "24-Hour Only Jumpstart Summons",
+  "limited_492": "48-Hour Only Jumpstart Summons",
+  "limited_42": "48-Hour ★★★★ Guaranteed Jumpstart Summons",
+  "limited_411": "48-Hour ★★★★ Guaranteed Summons",
+  "limited_65": "Mama's Exciting Festival Free Summons",
+  "limited_162": "Mama's Anniversary Celebration Vol. 2 Daily Summons",
+  "limited_499": "The People and the World Release Countdown Free Summons Vol. 1",
+  "limited_500": "The People and the World Release Countdown Free Summons Vol. 2"
  },
  "version": 1
 }

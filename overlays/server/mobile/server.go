@@ -281,7 +281,8 @@ func Start(dataRoot, assetRoot string) (err error) {
 	mods.SetPath(filepath.Join(dataRoot, "mods.json")) // Pod Programs > Mods
 	// One translator, or one for each platform with -listen (platforms.go).
 	translator := startTranslators(assetRoot, dataRoot, platform, func(t *translation.Translator) {
-		t.UseNoticePack(notices.PackFile)    // the recreated banners (translation/banners.go)
+		t.UseNoticePack(notices.PackFile) // the recreated banners (translation/banners.go)
+		t.UseSummonImages(notices.SummonImages(holder.Get().GachaEntries))
 		t.UseMotions(service.StoryMotions()) // Mods > World > Story characters
 		// Before a build is deleted, the game's cached copies of its bundles are pointed at the copies that stay, or removed.
 		t.UseCache(func(bundles map[string]string, dir string) { service.Forget(octoRoot, bundles, dir, t.File) })

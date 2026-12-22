@@ -2524,8 +2524,8 @@ index 620500a4b8c594a9a528a938f9592483ad780154..b38f06aaf68017361d4dfd7546ed7510
 +		if !gachaUnlockedFor(entry, &user) {
 +			continue
 +		}
-+		// One summon per banner: Bunker's added reruns all open with the calendar off.
-+		if !seen.first(entry.BannerAssetName) {
++		// Match the Content picker while keeping the original asset for the client.
++		if !seen.first(masterdata.SummonRunKey(entry.GachaId, entry.BannerAssetName)) {
 +			continue
 +		}
  		bs := user.Gacha.BannerStates[entry.GachaId]

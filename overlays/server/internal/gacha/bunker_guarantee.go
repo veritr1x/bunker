@@ -41,7 +41,9 @@ func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterda
 		in[a.PossessionId] = true
 	}
 	for i := max(len(items)-fixedCount, 0); i < len(items); i++ {
-		if in[items[i].PossessionId] {
+		// The limited inclusion is exclusive to slot ten. Draw uniformly
+		// from its own pool, including when the regular roll was a costume.
+		if rule.Guar != "r4c:jumpstart" && in[items[i].PossessionId] {
 			continue
 		}
 		pick := allowed[rand.Intn(len(allowed))]
@@ -51,6 +53,9 @@ func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterda
 
 func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, rule masterdata.PhaseRule) []masterdata.GachaPoolItem {
 	g := rule.Guar
+	if g == "r4c:jumpstart" {
+		return masterdata.JumpstartLineup(bp, pool, rule)
+	}
 	if len(bp.FixedWeapons) > 0 && strings.HasPrefix(g, "r4w") {
 		if _, name, ok := strings.Cut(g, ":"); ok {
 			if elem, ok := masterdata.ElementByName(name); ok {

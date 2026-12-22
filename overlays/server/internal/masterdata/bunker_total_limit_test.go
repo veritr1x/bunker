@@ -28,15 +28,15 @@ func TestSummon199LimitIsForTheWholeRun(t *testing.T) {
 	}
 }
 
-// Every other free summon keeps its daily reset.
-func TestOnlySummon199HasATotalLimit(t *testing.T) {
+// These catalog offers count the free option over the whole run.
+func TestCatalogTotalLimits(t *testing.T) {
 	file, err := loadSummonRulesFile()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for id, rule := range file.Rules {
 		for _, s := range rule.Steps {
-			if s.Total && id != 199 {
+			if s.Total && id != 199 && id != 139 && id != 9000082 {
 				t.Errorf("summon %d: total limit", id)
 			}
 		}

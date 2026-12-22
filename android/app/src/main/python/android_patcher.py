@@ -165,11 +165,49 @@ def monthly_mama_shops(shops):
     return [*range(101, 110), april, *range(111, 119)]
 
 
+# The earlier editions have separate quest IDs and medal currencies. Keep
+# each chapter paired with its own exchange in the chronological split.
+RECORD_EDITIONS = {
+    1: ((500, 6001),),
+    2: ((512, 6037), (522, 6038)),
+    3: ((542, 6058), (549, 6049)),
+    4: ((556, 6060), (572, 6083), (573, 6084)),
+}
+
+
+def _record_editions(cfg, stock, shops):
+    import android_content as content
+
+    records = [r for r in content._table("EventQuestChapter")
+               if r.get("EventQuestType") == 1 and r.get("EventQuestChapterId")]
+    chapters = {r["EventQuestChapterId"] for r in records
+                if 0 < (r.get("StartDatetime") or 0) < content.FAR_FUTURE}
+    # Global parked the first Cage run in 2099. Only opt in the original
+    # sequence and exchange link. The later run uses chapter 510 and link 84.
+    if any((r["EventQuestChapterId"], r.get("BannerAssetId"), r.get("EventQuestLinkId"),
+            r.get("EventQuestSequenceGroupId")) == (500, 500, 1, 200001) for r in records):
+        chapters.add(500)
+    if not chapters:
+        return cfg
+    updated = cfg.copy()
+    for n, pairs in RECORD_EDITIONS.items():
+        events, exchanges = f"EVENTS_REC_{n}", f"SHOPS_EVENT_{n}"
+        if cfg.get(events) != stock.get(events) or cfg.get(exchanges) != stock.get(exchanges):
+            continue
+        for chapter, exchange in pairs:
+            if chapter not in chapters or exchange not in shops:
+                continue
+            updated[events] += f", {chapter}"
+            updated[exchanges] += f", {exchange}"
+    return updated
+
+
 def _content_defaults(cfg, stock):
     """Migrate the shipped presets and the previous monthly-only defaults."""
     import android_content as content
 
     shops = {row.get("ShopId") for row in content._table("Shop") if row.get("ShopGroupType") == 4}
+    cfg = _record_editions(cfg, stock, shops)
     monthly = monthly_mama_shops(shops)
     if not shops.issuperset(monthly):
         return cfg  # Retry after catalogue extraction.
@@ -181,7 +219,7 @@ def _content_defaults(cfg, stock):
         return cfg
     updated = dict(cfg)
     # Independent currencies, including the Afterparty -> Mama's Character
-    # exchange chain. Keep the single configured shop per Record rerun.
+    # exchange chain. Record editions already carry their own shops.
     extra = [5007, 6052, 6055, 6062, 6073, 6077, 6081, 6082, 6105]
     updated["SHOPS_EXTRA"] = monthly_only + ", " + ", ".join(str(k) for k in extra if k in shops)
     if cfg.get("CONSUMABLES_TERM_MAMA") == stock["CONSUMABLES_TERM_MAMA"]:

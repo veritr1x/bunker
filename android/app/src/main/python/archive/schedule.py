@@ -207,6 +207,9 @@ def with_additional_summons(archive, stored: Stored, path: Path) -> Stored:
         folder = f"ui/gacha/en/{asset}"
         art = names.art(folder + "/mom_banner.assetbundle", folder + "/banner.assetbundle")
         hero = names.art(folder + "/banner.assetbundle") or art
+        if asset in _TITLES.get("volume_art", ()):
+            # The home panel advertises the entire festival across volumes.
+            art = hero
         title = names.summon_title(ident, asset) or t("archive.schedule.numbered", kind=SUMMON_WORD, n=ident)
         exchange = indexed.get(medals.get(row["medal"])) if type(row.get("medal")) is int else None
         follows = indexed.get(row["follows"]) if type(row.get("follows")) is int else None

@@ -26,6 +26,7 @@ type Translator struct {
 	wantMotions                                []Motion                          // the Story characters mod's (motions.go)
 	wantStill                                  []int32                           // its replaced walkers' actor objects (runswitches.go)
 	packFile                                   func(name string) ([]byte, error) // a file of the notice pack
+	summonImages                               map[string]string
 	rebuild                                    Rebuilder
 	build                                      buildFunc
 	forget                                     func(bundles map[string]string, dir string) // the game's cache, before copies are deleted (UseCache)
@@ -133,7 +134,7 @@ func (t *Translator) Start() {
 	}
 	t.original, t.entries, t.listMD5 = info.Revision, info.Entries, info.MD5
 	t.ready = true
-	if b, err := buildBanners(t.assetsRevision, t.listPath, t.listMD5, t.bannersDir, t.packFile); err != nil {
+	if b, err := buildBanners(t.assetsRevision, t.listPath, t.listMD5, t.bannersDir, t.packFile, t.summonImages); err != nil {
 		log.Printf("[Banners] off: %v", err)
 	} else {
 		t.banners = b
@@ -233,6 +234,9 @@ const bannerMark = "+banners:"
 
 // UseNoticePack gives the notice pack's files to the banners (before Start).
 func (t *Translator) UseNoticePack(file func(name string) ([]byte, error)) { t.packFile = file }
+
+// UseSummonImages supplies the open JP-only summons' notice artwork before Start.
+func (t *Translator) UseSummonImages(images map[string]string) { t.summonImages = images }
 
 // wait returns once Start's build, if any, has finished.
 func (t *Translator) wait() { <-t.done }
@@ -366,12 +370,17 @@ func requestedRevision(path string) uint64 {
 	return n
 }
 
-// assetObject is the object id of an asset bundle request (…/unso-<v>-assetbundle/<id>).
-func assetObject(path string) (string, bool) {
+// octoObject reads the id from …/unso-<v>-{assetbundle|resources}/<id>.
+func octoObject(path string) (id string, resource bool) {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	for i, p := range parts {
-		if strings.HasPrefix(p, "unso-") && strings.HasSuffix(p, "-assetbundle") && i+1 < len(parts) && parts[i+1] != "" {
-			return parts[i+1], true
+		if strings.HasPrefix(p, "unso-") && i+1 < len(parts) {
+			if strings.HasSuffix(p, "-assetbundle") {
+				return parts[i+1], false
+			}
+			if strings.HasSuffix(p, "-resources") {
+				return parts[i+1], true
+			}
 		}
 	}
 	return "", false
@@ -397,8 +406,15 @@ func (t *Translator) Wrap(next http.Handler) http.Handler {
 			t.dropRemovedPacks() // nor a removed pack the list just given does not name
 			return
 		}
-		if id, ok := assetObject(r.URL.Path); ok && t.serveAsset(w, r, id) {
-			return
+		if id, resource := octoObject(r.URL.Path); id != "" {
+			if resource {
+				if b := t.banners; b != nil && b.Tags != nil && b.Tags.ObjectID == id {
+					http.ServeFile(w, r, filepath.Join(t.bannersDir, b.ID, "tag.txt"))
+					return
+				}
+			} else if t.serveAsset(w, r, id) {
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -440,10 +456,12 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 		if m != nil {
 			fingerprint, changes = m.ID, m.Entries
 		}
+		var tags *Entry
 		if t.banners != nil {
 			// Never "none:": a list with banners must go above the game's.
 			fingerprint = strings.TrimPrefix(fingerprint, "none:") + bannerMark + t.banners.ID
 			added = t.banners.Added
+			tags = t.banners.Tags
 		}
 		if t.textures != nil {
 			fingerprint = strings.TrimPrefix(fingerprint, "none:") + textureMark + t.textures.ID
@@ -474,7 +492,7 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 		revision, err := ServedRevision(t.statePath, t.original, requested, fingerprint)
 		if err == nil {
 			var out []byte
-			if out, err = patchList(body, revision, changes, deps, added); err == nil {
+			if out, err = patchList(body, revision, changes, deps, added, tags); err == nil {
 				body = out
 				changed = t.served != m
 				t.served = m
