@@ -6,8 +6,9 @@ prepared Tools sources (scripts/prepare.py). The binary test runs when
 BUNKER_GAME_LIB points at the original 3.7.1 ARM64 libil2cpp.so.
 """
 from pathlib import Path
-import os, re, struct, subprocess, sys, tempfile, unittest
+import os, re, shutil, struct, subprocess, sys, tempfile, unittest
 
+CC = shutil.which("cc") or shutil.which("gcc") or "cc"
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "android/app/src/main/python"))
 
@@ -186,15 +187,17 @@ class BadgePace(unittest.TestCase):
 #include "badge_pace.h"
 static BadgePace pace;
 int main(void) {
-    unsigned long self, label; long long second;
-    while (scanf("%lx %lx %lld", &self, &label, &second) == 3) printf("%d\n", badge_pace_due(&pace, (void *)self, (void *)label, second));
+    unsigned long long self, label; long long second;
+    while (scanf("%llx %llx %lld", &self, &label, &second) == 3) printf("%d\n", badge_pace_due(&pace, (void *)self, (void *)label, second));
     return 0;
 }
 """)
             binary = Path(temp) / "harness"
             cpp = root / "android/app/src/main/cpp"
-            subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary),
-                            str(harness), str(cpp / "badge_pace.c")], check=True)
+            # Avoid loading another toolchain's libwinpthread from PATH.
+            link = ["-static"] if os.name == "nt" else ["-pthread"]
+            subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary),
+                            str(harness), str(cpp / "badge_pace.c"), *link], check=True)
             text = "".join(f"{badge:x} {label:x} {second}\n" for badge, label, second in calls)
             return [int(x) for x in subprocess.run([str(binary)], input=text, capture_output=True, text=True, check=True).stdout.split()]
 
@@ -239,7 +242,7 @@ int main(void) {
 """)
         cls.binary = Path(cls.dir.name) / "harness"
         cpp = root / "android/app/src/main/cpp"
-        subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary),
+        subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary),
                         str(harness), str(cpp / "render_pace.c")], check=True)
 
     @classmethod
@@ -341,7 +344,7 @@ int main(int argc, char **argv) {
 """)
         cls.binary = Path(cls.dir.name) / "harness"
         cpp = root / "android/app/src/main/cpp"
-        subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary), str(harness),
+        subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary), str(harness),
                         str(cpp / "render_supersample.c")], check=True)
 
     @classmethod
@@ -430,7 +433,7 @@ int main(int argc, char **argv) {
 """)
         cls.binary = Path(cls.dir.name) / "harness"
         cpp = root / "android/app/src/main/cpp"
-        subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary), str(harness),
+        subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary), str(harness),
                         str(cpp / "render_effects.c")], check=True)
 
     @classmethod
@@ -497,7 +500,7 @@ int main(int argc, char **argv) {
 """)
         cls.binary = Path(cls.dir.name) / "harness"
         cpp = root / "android/app/src/main/cpp"
-        subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary), str(harness),
+        subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(cls.binary), str(harness),
                         str(cpp / "flying_mom.c")], check=True)
 
     @classmethod

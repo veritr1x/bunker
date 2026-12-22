@@ -52,6 +52,7 @@ GROUPS = [
         ("lostItemGems", "bool", "pods.mods.mod.lost_item_gems", "pods.mods.mod.lost_item_gems_info"),
     ]),
     ("summons", [
+        ("allInOne", "bool", "pods.mods.mod.all_in_one", "pods.mods.mod.all_in_one_info"),
         ("noDuplicateFourStar", "bool", "pods.mods.mod.no_duplicate_four_star", "pods.mods.mod.no_duplicate_four_star_info"),
         ("pityRewards", "bool", "pods.mods.mod.pity_rewards", "pods.mods.mod.pity_rewards_info"),
     ]),

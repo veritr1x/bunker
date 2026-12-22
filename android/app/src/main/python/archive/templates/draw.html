@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="af-context au-read-bar ad-top">
+  <a class="af-back" href="/costume/{{ costume.asset }}?tab=summons" data-icon="back">
+    {{ costume.name }} · {{ t("archive.schedule.summons") }}
+  </a>
+</div>
+<div class="au-split ad-detail ad-summons">
+  <section class="au-lead ad-summary">
+    {% if images and banner.art %}
+    <a href="{{ img('full',banner.art) }}" class="au-art ad-hero" aria-label="{{ t('archive.visual.view_art') }}">
+      <img src="{{ img('view',banner.art) }}" alt="{{ banner.title }}">
+      <span data-icon="fit"></span>
+    </a>
+    {% endif %}
+    <div class="au-titles">
+      <small>
+        {{ t("archive.costume.ticket", "Ticket") if banner.ticket else t("archive.schedule.summons") }}
+        {% if banner.paid %} · {{ t("archive.costume.paid","Paid") }}{% endif %}
+        {% if banner.optional %} · {{ t("archive.costume.optional","JP option") }}{% endif %}
+        · #{{ banner.number }}
+      </small>
+      <h1>{{ banner.title }}</h1>
+    </div>
+    <p class="note">{{ banner.date or t("archive.schedule.no_date") }}</p>
+  </section>
+  <section class="au-body ad-content">
+    {% include "_draw_costumes.html" %}
+  </section>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

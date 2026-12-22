@@ -616,7 +616,7 @@ public final class MainActivity extends ControllerActivity {
             case 5: startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;
             case 6: help();break;
             case 7: about();break;
-            case 9: confirmSaveImport();break;
+            case 9: openPicker(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),SAVE);break;
             case 10: query(3);break;
             case 11: {Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"lunar-tear-log-"+new SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(new Date())+".zip");openPicker(i,LOGS);break;}
             case 17: chooseServer();break;
@@ -629,13 +629,6 @@ public final class MainActivity extends ControllerActivity {
             +"\n\n"+Texts.upper(this,Texts.t(this,"launcher.about.credits"))+"\n"+String.join("\n",Texts.t(this,"launcher.about.credit_lunar_tear"),"MIT License · Copyright 2026 Ilya Groshev.",Texts.t(this,"launcher.about.credit_lunar_scripts"),Texts.t(this,"launcher.about.credit_lunar_base"),Texts.t(this,"launcher.about.credit_patcher"),Texts.t(this,"launcher.about.credit_threejs"),Texts.t(this,"launcher.about.credit_chaquopy"),Texts.t(this,"launcher.about.credit_upscaling"))
             +"\n\n"+Texts.t(this,"launcher.about.disclaimer");
         dialog().setTitle("Bunker").setMessage(text).setNeutralButton(Texts.t(this,"launcher.about.open_github"),(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/veritr1x/bunker")))).setPositiveButton(Texts.t(this,"common.close"),null).show();
-    }
-    private void confirmSaveImport(){
-        dialog().setTitle(Texts.t(this,"launcher.save_import.title"))
-            .setMessage(Texts.t(this,"launcher.save_import.message"))
-            .setNegativeButton(Texts.t(this,"common.cancel"),null)
-            .setPositiveButton(Texts.t(this,"launcher.save_import.choose"),(dialog,which)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);openPicker(i,SAVE);})
-            .show();
     }
     private void run(String action,Uri uri){
         Intent intent=new Intent(this,ServerService.class).setAction(action);if(uri!=null)intent.setData(uri);

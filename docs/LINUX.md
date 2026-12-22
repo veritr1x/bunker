@@ -69,7 +69,7 @@ Open NieR from Waydroid, or run the program again: it opens the game. It install
 ### Saves
 
 The save is in the Bunker's storage in Waydroid, as on Android. Use ⋮ → **Export save backup**
-in the Bunker to back it up and **Import save backup** to restore it. Backups also move between
+in the Bunker to back it up and **Import save backup** to append its players after starting the game once. Existing players stay in place. Backups also move between
 Linux, Windows and phones.
 
 ### Options

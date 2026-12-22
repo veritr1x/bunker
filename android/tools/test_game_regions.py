@@ -67,8 +67,10 @@ class Regions(unittest.TestCase):
                 with self.subTest(package=package, launcher=launcher):
                     original = manifest(package, launcher)
                     for _ in range(2):  # update() patches the preserved original manifest too.
-                        result, activity = assemble_apk.patch_manifest(original, companion, 30000)
+                        result, activity = assemble_apk.patch_manifest(original, companion, 30000, version_code=2_008_001)
                         doc = axml.parse(result).root
+                        self.assertEqual(doc.get("versionCode").data, 2_008_001)
+                        self.assertEqual(doc.get("versionName").raw, "3.7.1")
                         self.assertEqual(doc.get("package", ns=None).raw, package)
                         expected = launcher if "." in launcher and not launcher.startswith(".") else package + "." + launcher.lstrip(".")
                         self.assertEqual(activity, expected)
@@ -203,7 +205,7 @@ class OriginalApks(unittest.TestCase):
             with zipfile.ZipFile(companion, "w") as apk:
                 apk.writestr("AndroidManifest.xml", manifest("org.veritr1x.bunker", "org.veritr1x.bunker.MainActivity", companion=True))
                 apk.writestr("classes.dex", b"launcher dex")
-                apk.writestr("assets/lunar/bunker-version.txt", b"dev")
+                apk.writestr("assets/lunar/bunker-version.txt", b"2.8.1+dev")
                 apk.writestr("assets/lunar/game-patch.txt", str(assemble_apk.build_info.GAME_PATCH))
             for region, path in self.apks():
                 out, updated = tmp / (region + ".apk"), tmp / (region + "-updated.apk")
@@ -215,6 +217,8 @@ class OriginalApks(unittest.TestCase):
                     self.assertIsNone(built.testzip())
                     for apk in (built, new):
                         root = axml.parse(apk.read("AndroidManifest.xml")).root
+                        self.assertEqual(root.get("versionCode").data, 2_008_001)
+                        self.assertEqual(root.get("versionName").raw, "3.7.1")
                         self.assertEqual(root.get("package", ns=None).raw, game_patch.PROFILES[region]["package"])
                         app = root.find_all("application")[0]
                         self.assertNotEqual(app.get("label").raw, "Bunker")  # the game keeps its own name and icon

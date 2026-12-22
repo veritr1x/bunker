@@ -3,9 +3,9 @@ import re
 import sys
 from typing import Literal, Union, get_args
 
-from pydantic.v1 import StrictBool, StrictFloat, StrictInt, StrictStr, conint, constr, root_validator
+from pydantic.v1 import StrictBool, StrictFloat, StrictInt, StrictStr, conint, constr, root_validator, validator
 
-from . import effects, encounters as chapter_format, fields as field_format
+from . import bundles as bundle_format, effects, encounters as chapter_format, fields as field_format
 from .game import GameProgram
 from .workshop import Campaign, Id, Label, Level, Model, Tactic, Technique, Text, Timer, Widget
 
@@ -230,11 +230,22 @@ class Manifest(Model):
     stage: Union[field_format.Stage, field_format.Legacy, None] = None
     variants: dict[Platform, dict[StrictStr, StrictStr]] = {}
     native: dict[Literal["windows", "linux"], str] = {}
-    bundles: dict[Literal["windows", "linux"], dict[constr(regex=r"^[a-f0-9]{64}\Z"), Label]] = {}
+    # Desktop keys are converted source bundle digests. Phone keys are the game's asset paths.
+    bundles: dict[Platform, dict[StrictStr, Label]] = {}
 
     @root_validator(pre=True)
     def link_encounters(cls, fields):
         return chapter_format.link(fields)
+
+    @validator("bundles")
+    def bundle_keys(cls, value):
+        for target, bundles in value.items():
+            for key in bundles:
+                if target in MOBILE:
+                    bundle_format.asset_path(key)
+                elif not re.fullmatch(r"[a-f0-9]{64}", key):
+                    raise ValueError(f"Invalid source bundle digest {key}")
+        return value
 
     def resources(self, platform=PLATFORM):
         """Map logical names to files in the ZIP, including this player's media variants."""
@@ -350,6 +361,15 @@ class Manifest(Model):
                 raise ValueError("Use a separate main game program")
             files.add(program)
             result[program] = program
+            for image in self.gameProgram.images:
+                files.add(filename(image, (".png",)))
+                result[image] = image
+            if any(a.pack for a in self.gameProgram.animations) and not self.gameProgram.clipBundle:
+                raise ValueError('Animations with "pack": true need a clipBundle')
+            for target, path in self.gameProgram.clipBundle.items():
+                files.add(filename(path, (".bundle",)))
+                if platform == target:
+                    result[path] = path
         if self.cameraProgram is not None:
             if not self.camera:
                 raise ValueError("A cameraProgram needs a follow camera profile")
@@ -419,7 +439,17 @@ class Manifest(Model):
             patches.append(row)
         extended = {}
         if self.gameProgram:
-            extended["gameProgram"] = self.gameProgram.dict()
+            # Records of packs without "abi": 2 stay as older players wrote them,
+            # and records of packs without pack clips keep their earlier shape.
+            program = self.gameProgram.dict(
+                exclude={"abi", "images"} if self.gameProgram.abi == 1 else set())
+            for animation in program["animations"]:
+                if not animation["pack"]:
+                    del animation["pack"]
+            clips = program.pop("clipBundle")
+            if platform in clips:
+                program["clipBundle"] = {platform: clips[platform]}
+            extended["gameProgram"] = program
         if self.cameraProgram:
             extended["cameraProgram"] = self.cameraProgram
         menu = [m.dict(exclude=({"slot"} if m.slot == "both" else set()) |

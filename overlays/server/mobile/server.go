@@ -42,6 +42,7 @@ import (
 	"lunar-tear/server/migrations"
 	"lunar-tear/server/mobile/overview"
 
+	"github.com/klauspost/compress/gzhttp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/grpc"
@@ -293,10 +294,15 @@ func Start(dataRoot, assetRoot string) (err error) {
 	notices.UseCalendar(gametime.CalendarOffset, gametime.ViewOffset)
 	service.SetNotices(notices)
 	service.SetPanelWeb(notices) // the Anecdotes' official page, from the pack's web app
+	compressNotice, e := gzhttp.NewWrapper(gzhttp.ContentTypes([]string{"text/html"}))
+	if e != nil {
+		return fmt.Errorf("configure notice compression: %w", e)
+	}
+	noticeHandler := compressNotice(notices)
 	octo := links.Wrap(translator.Wrap(cdn.Handler()))
 	cdnMux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if service.IsNoticePath(r.URL.Path) {
-			notices.ServeHTTP(w, r)
+			noticeHandler.ServeHTTP(w, r)
 			return
 		}
 		if service.IsPanelMissionPath(r.URL.Path) {

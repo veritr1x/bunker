@@ -1,0 +1,175 @@
+--- a/server/internal/service/listbin.go
++++ b/server/internal/service/listbin.go
+@@ -3,6 +3,7 @@
+ import (
+ 	"bufio"
+ 	"bytes"
++	"cmp"
+ 	"encoding/json"
+ 	"fmt"
+ 	"io"
+@@ -161,73 +162,73 @@
+ 	}
+ }
+ 
+-func parseListBinEntry(data []byte) (objectId string, entry listBinEntry, ok bool) {
+-	i := 0
+-	for i < len(data) {
++type listBinFields struct {
++	id, path, md5 []byte
++	size          int64
++}
++
++func parseListBinEntry(data []byte) (string, listBinEntry, bool) {
++	fields, ok := readListBinFields(data)
++	return string(fields.id), listBinEntry{Path: string(fields.path), MD5: string(fields.md5), Size: fields.size}, ok
++}
++
++// The returned fields borrow data until the caller reuses the entry buffer.
++func readListBinFields(data []byte) (listBinFields, bool) {
++	var fields listBinFields
++	for i := 0; i < len(data); {
+ 		tag, n := readVarint(data[i:])
+ 		if n == 0 {
+-			return "", listBinEntry{}, false
++			return listBinFields{}, false
+ 		}
+ 		i += n
+-		fieldNum := tag >> 3
+-		wireType := tag & 0x7
+-
+-		switch fieldNum {
+-		case 3: // path
+-			if wireType != 2 {
+-				return "", listBinEntry{}, false
+-			}
+-			length, vn := readVarint(data[i:])
+-			if vn == 0 || length < 0 || i+vn+length > len(data) {
+-				return "", listBinEntry{}, false
+-			}
+-			entry.Path = string(data[i+vn : i+vn+length])
+-			i += vn + length
++		field, wire := tag>>3, tag&7
++		switch field {
++		case 3, 10, 11: // path, md5, object_id
++			if wire != 2 {
++				return listBinFields{}, false
++			}
++			length, n := readVarint(data[i:])
++			if n == 0 || length < 0 || length > len(data)-i-n {
++				return listBinFields{}, false
++			}
++			i += n
++			value := data[i : i+length]
++			i += length
++			switch field {
++			case 3:
++				fields.path = value
++			case 10:
++				fields.md5 = value
++			case 11:
++				if len(value) == 0 {
++					return listBinFields{}, false
++				}
++				fields.id = value
++			}
+ 		case 4: // size
+-			if wireType != 0 {
+-				return "", listBinEntry{}, false
+-			}
+-			size, vn := readVarint(data[i:])
+-			if vn == 0 {
+-				return "", listBinEntry{}, false
++			if wire != 0 {
++				return listBinFields{}, false
++			}
++			size, n := readVarint(data[i:])
++			if n == 0 {
++				return listBinFields{}, false
+ 			}
+ 			if size >= 256 {
+-				entry.Size = int64(size)
+-			}
+-			i += vn
+-		case 10: // md5
+-			if wireType != 2 {
+-				return "", listBinEntry{}, false
+-			}
+-			length, vn := readVarint(data[i:])
+-			if vn == 0 || length < 0 || i+vn+length > len(data) {
+-				return "", listBinEntry{}, false
+-			}
+-			entry.MD5 = string(data[i+vn : i+vn+length])
+-			i += vn + length
+-		case 11: // object_id
+-			if wireType != 2 {
+-				return "", listBinEntry{}, false
+-			}
+-			length, vn := readVarint(data[i:])
+-			if vn == 0 || length <= 0 || i+vn+length > len(data) {
+-				return "", listBinEntry{}, false
+-			}
+-			objectId = string(data[i+vn : i+vn+length])
+-			i += vn + length
++				fields.size = int64(size)
++			}
++			i += n
+ 		default:
+-			next, ok := skipProtoField(wireType, data, i)
++			next, ok := skipProtoField(wire, data, i)
+ 			if !ok {
+-				return "", listBinEntry{}, false
++				return listBinFields{}, false
+ 			}
+ 			i = next
+ 		}
+ 	}
+-
+-	if objectId == "" || entry.Path == "" {
+-		return "", listBinEntry{}, false
+-	}
+-	return objectId, entry, true
++	if len(fields.id) == 0 || len(fields.path) == 0 {
++		return listBinFields{}, false
++	}
++	return fields, true
+ }
+ 
+ // indexListBin indexes list.bin by object_id (6-byte string) → where the entry is.
+@@ -297,16 +298,16 @@
+ 				break
+ 			}
+ 			off += int64(length)
+-			if objectId, _, valid := parseListBinEntry(entry); valid {
++			if fields, valid := readListBinFields(entry); valid {
+ 				r := listBinRecord{off: uint32(start), n: uint32(length)}
+-				if key, short := shortListBinID(objectId); short {
++				if key, short := shortListBinID(string(fields.id)); short {
+ 					r.id = key
+ 					idx.records = append(idx.records, r)
+ 				} else {
+ 					if idx.long == nil {
+ 						idx.long = map[string]listBinRecord{}
+ 					}
+-					idx.long[objectId] = r
++					idx.long[string(fields.id)] = r
+ 				}
+ 			}
+ 		default:
+@@ -316,9 +317,13 @@
+ 			break
+ 		}
+ 	}
+-	// Sort by id, keeping each id's last entry (its records stay in file order).
+-	sort.SliceStable(idx.records, func(i, j int) bool {
+-		return bytes.Compare(idx.records[i].id[:], idx.records[j].id[:]) < 0
++	// An ID can occur more than once. Put its last file offset last so
++	// compaction retains the same entry as the original resource list.
++	slices.SortFunc(idx.records, func(a, b listBinRecord) int {
++		if order := bytes.Compare(a.id[:], b.id[:]); order != 0 {
++			return order
++		}
++		return cmp.Compare(a.off, b.off)
+ 	})
+ 	kept := idx.records[:0]
+ 	for i, r := range idx.records {

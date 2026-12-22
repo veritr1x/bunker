@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/image/webp"
 
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/translation"
 	"lunar-tear/server/mobile/unityasset"
@@ -91,6 +92,16 @@ func TestOptionalJapaneseImages(t *testing.T) {
 	checkSummonBundles(t, s, dump, images, []string{"en", "ja", "ko"})
 }
 
+func TestAllInOneSummonImages(t *testing.T) {
+	dump := os.Getenv("ARCHIVE_DUMP")
+	if dump == "" {
+		t.Skip("set ARCHIVE_DUMP for the Android resource check")
+	}
+	s := &Notices{loaded: true}
+	images := s.SummonImages([]store.GachaCatalogEntry{{GachaId: masterdata.AllInOneID}})
+	checkSummonBundles(t, s, dump, images, []string{"en", "ja", "ko"})
+}
+
 func checkSummonBundles(t *testing.T, s *Notices, dump string, images map[string]string, languages []string) {
 	t.Helper()
 	root := t.TempDir()
@@ -140,8 +151,15 @@ func checkSummonBundles(t *testing.T, s *Notices, dump string, images map[string
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, lang := range languages {
-			path := "ui)gacha)" + lang + ")" + part
+		paths := []string{}
+		if part == "bunker_all)ch031001_gacha" {
+			paths = append(paths, "ui)costume)ch031001)ch031001_gacha")
+		} else {
+			for _, lang := range languages {
+				paths = append(paths, "ui)gacha)"+lang+")"+part)
+			}
+		}
+		for _, path := range paths {
 			e, ok := byPath[path]
 			if !ok {
 				t.Fatalf("missing %s", path)
@@ -159,8 +177,25 @@ func checkSummonBundles(t *testing.T, s *Notices, dump string, images map[string
 				t.Fatal(err)
 			}
 			textures, err := b.Textures()
-			if err != nil || len(textures) != 1 || !bytes.Equal(textures[0].RGBA, img.(*image.NRGBA).Pix) {
-				t.Fatalf("%s differs from the notice: %v", path, err)
+			if err != nil || len(textures) != 1 {
+				t.Fatalf("bad texture for %s: %v", path, err)
+			}
+			got, want := textures[0].RGBA, img.(*image.NRGBA).Pix
+			switch part {
+			case "step_up_500001)appeal)0003", "step_up_504001)appeal)0001", "step_up_504001)appeal)0002":
+				if textures[0].Width != 700 || textures[0].Height != 370 || bytes.Equal(got, want) {
+					t.Fatalf("missing translated reward art on %s", path)
+				}
+				for y := range 370 {
+					start := y * 700 * 4
+					if !bytes.Equal(got[start:start+390*4], want[start:start+390*4]) {
+						t.Fatalf("changed translated text on %s", path)
+					}
+				}
+			default:
+				if !bytes.Equal(got, want) {
+					t.Fatalf("%s differs from the notice", path)
+				}
 			}
 		}
 	}

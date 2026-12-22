@@ -362,46 +362,16 @@ func CostumeToGLB(actorFolder, target string, opt ModelOptions) error {
 		return err
 	}
 	skeleton := a.byCABOfBundle(filepath.Join(actorFolder, "mesh", "sk_"+asset+".assetbundle"))
+	prefab := a.byCABOfBundle(filepath.Join(actorFolder, "mesh", asset+".assetbundle"))
+	// The oa051 doors keep an unpainted placeholder rig and reuse oa019 in the prefab.
+	if skeleton == nil || (prefab != nil && strings.HasPrefix(asset, "oa051")) {
+		skeleton = prefab
+	}
 	if skeleton == nil {
-		// Some weapon variants carry only their prefab, with the mesh in a sibling's skeleton
-		// bundle (wp005528 draws wp005505's): load the family's skeletons so it resolves.
-		skeleton = a.byCABOfBundle(filepath.Join(actorFolder, "mesh", asset+".assetbundle"))
-		if skeleton == nil || len(asset) < 6 {
-			return errors.New("this costume has no skeleton bundle")
-		}
-		// The family first (wp0055*); a few borrow from another series of the same type (wp006011
-		// draws wp006520's), so widen to the type (wp006*) while anything is still missing.
-		for _, prefix := range []string{asset[:6], asset[:5]} {
-			if a.hasAll(skeleton.sf.Externals) {
-				break
-			}
-			siblings, _ := filepath.Glob(filepath.Join(filepath.Dir(actorFolder), prefix+"*", "mesh", "sk_*.assetbundle"))
-			for _, f := range siblings {
-				if a.byCABOfBundle(f) == nil {
-					_ = a.add(f) // a sibling that will not open only matters if this model needed it
-				}
-			}
-		}
+		return errors.New("this costume has no skeleton bundle")
 	}
-	// An enemy's other looks keep their own material but draw its textures from the family's first
-	// look (mt008101's fire body uses mt008001's): load the family's textures, one at a time, while
-	// anything a loaded bundle points to is still missing.
-	if len(asset) >= 6 {
-		for _, prefix := range []string{asset[:6], asset[:5]} {
-			if a.complete() {
-				break
-			}
-			files, _ := filepath.Glob(filepath.Join(filepath.Dir(actorFolder), prefix+"*", "texture", "*.assetbundle"))
-			for _, f := range files {
-				if a.byCABOfBundle(f) == nil {
-					_ = a.add(f)
-					if a.complete() {
-						break
-					}
-				}
-			}
-		}
-	}
+	sources := actorSources{a, actorFolder, map[string][]string{}}
+	parts := a.prefabParts(prefab)
 	g := &gltfBuilder{doc: map[string]any{"asset": map[string]any{"version": "2.0", "generator": "Bunker Archive"}}}
 
 	// Nodes: every Transform, named by its GameObject.
@@ -449,12 +419,12 @@ func CostumeToGLB(actorFolder, target string, opt ModelOptions) error {
 		return err
 	}
 	var meshes, skins, materials, textures, images []any
-	materialOf := map[int64]int{}
+	materialOf := map[objectKey]int{}
 	for _, r := range renderers {
 		if enabled, _ := r.Fields["m_Enabled"].(bool); !enabled {
 			continue
 		}
-		_, meshObj, ok := a.resolve(skeleton, r.Fields["m_Mesh"])
+		meshFile, meshObj, ok := sources.find(skeleton, r.Fields["m_Mesh"], "mesh/sk_*.assetbundle")
 		if !ok {
 			continue
 		}
@@ -473,13 +443,40 @@ func CostumeToGLB(actorFolder, target string, opt ModelOptions) error {
 		}
 		// Material and its colour texture.
 		mat := -1
+		part := parts[objectKey{meshFile, meshObj.PathID}]
 		if list, ok := r.Fields["m_Materials"].([]any); ok && len(list) > 0 {
-			if matFile, matObj, ok := a.resolve(skeleton, list[0]); ok {
-				if i, seen := materialOf[matObj.PathID]; seen {
+			// A prefab may override its skeleton's material (pe029002).
+			matFile, matObj, found := a.resolve(skeleton, list[0])
+			if (!found || matFile == skeleton) && part.material != nil {
+				if override, material, ok := sources.find(prefab, part.material, "material/*.assetbundle"); ok {
+					matFile, matObj, found = override, material, true
+				}
+			}
+			if !found {
+				matFile, matObj, found = sources.find(skeleton, list[0], "material/*.assetbundle")
+			}
+			// This paper figure has two unassigned body planes. Its only body material
+			// points to the same atlas used by the story's Spine materials.
+			if !found && asset == "sp005001" && meshObj.Fields["m_Name"] == "body_geo" {
+				file := a.byCABOfBundle(filepath.Join(actorFolder, "material", "mt_body_ch02_02_sp005001.assetbundle"))
+				if file != nil {
+					if mats, _ := file.sf.Objects(classIDs["Material"]); len(mats) == 1 {
+						matFile, matObj, found = file, mats[0], true
+					}
+				}
+			}
+			if found {
+				// The Cursed Gods use invisible particle anchors with no colour map.
+				if meshName, _ := meshObj.Fields["m_Name"].(string); matObj.Fields["m_Name"] == "mt_dummy" && strings.HasSuffix(meshName, "_effect") {
+					continue
+				}
+				key := objectKey{matFile, matObj.PathID}
+				if i, seen := materialOf[key]; seen {
 					mat = i
 				} else {
 					mat = len(materials)
-					materialOf[matObj.PathID] = mat
+					materialOf[key] = mat
+					sources.colourMap(matFile, matObj)
 					materials = append(materials, g.material(a, matFile, matObj, &textures, &images, opt))
 				}
 			}
@@ -526,7 +523,11 @@ func CostumeToGLB(actorFolder, target string, opt ModelOptions) error {
 			skin["skeleton"] = roots[0]
 		}
 		skins = append(skins, skin)
-		nodes = append(nodes, map[string]any{"name": name, "mesh": len(meshes) - 1, "skin": len(skins) - 1})
+		node := map[string]any{"name": name, "mesh": len(meshes) - 1, "skin": len(skins) - 1}
+		if part.group != 0 {
+			node["extras"] = map[string]any{"rendererGroup": part.group}
+		}
+		nodes = append(nodes, node)
 		roots = append(roots, len(nodes)-1)
 	}
 	if len(meshes) == 0 {
@@ -547,27 +548,6 @@ func CostumeToGLB(actorFolder, target string, opt ModelOptions) error {
 		g.doc["samplers"] = []any{map[string]any{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}}
 	}
 	return g.writeGLB(target)
-}
-
-// hasAll reports whether every external bundle file (archive:/CAB-…/CAB-…) is loaded;
-// Unity's built-in resources never are and do not count.
-func (a *assets) hasAll(externals []string) bool {
-	for _, e := range externals {
-		if name := path.Base(e); strings.HasPrefix(name, "CAB-") && a.byCAB[name] == nil {
-			return false
-		}
-	}
-	return true
-}
-
-// complete reports whether every loaded file's external bundles are loaded too.
-func (a *assets) complete() bool {
-	for _, f := range a.byCAB {
-		if !a.hasAll(f.sf.Externals) {
-			return false
-		}
-	}
-	return true
 }
 
 func (a *assets) byCABOfBundle(bundlePath string) *loadedFile {
@@ -600,7 +580,7 @@ func (g *gltfBuilder) material(a *assets, file *loadedFile, mat Object, textures
 		}
 	}
 	refs := []any{}
-	for _, slot := range []string{"_MainTex", "_BaseMap"} {
+	for _, slot := range []string{"_MainTex", "_BaseMap", "_MainTex3"} {
 		if env, _ := slots[slot].(map[string]any); env != nil {
 			refs = append(refs, env["m_Texture"])
 		}

@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "3"
+const bannerVersion = "7"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -69,6 +69,7 @@ type bannerSpec struct {
 	FromBundle     string      // else the image of this bundle (a list path), if any
 	NeedsImage     bool        // built only with an image from the pack
 	Also           [][2]string // further names to replace, of the same length
+	Items          []int       // original step panel with local reward icons
 	WebP           string      // SHA-256 of a lossless image in the notice pack
 }
 
@@ -259,7 +260,14 @@ func bannerFiles(b *nodeBundle) (serialized, resS *node, err error) {
 // pixels (nil keeps the template's). crc is list.bin's: the CRC-32 of the
 // bundle's files together.
 func buildBanner(raw []byte, spec bannerSpec, pixels []byte) (out []byte, crc uint32, err error) {
-	renames := append([][2]string{{spec.Old, spec.New}}, spec.Also...)
+	return buildBannerIn("", raw, spec, pixels)
+}
+
+func buildBannerIn(assets string, raw []byte, spec bannerSpec, pixels []byte) (out []byte, crc uint32, err error) {
+	renames := spec.Also
+	if spec.Old != "" {
+		renames = append([][2]string{{spec.Old, spec.New}}, spec.Also...)
+	}
 	for _, r := range renames {
 		if len(r[0]) != len(r[1]) || len(spec.Path) != len(spec.Template) {
 			return nil, 0, fmt.Errorf("%s: names must keep their length", spec.Path)
@@ -296,8 +304,17 @@ func buildBanner(raw []byte, spec bannerSpec, pixels []byte) (out []byte, crc ui
 	}
 	serialized.data, serialized.name = data, newCAB
 	resS.name = newCAB + ".resS"
-	if spec.WebP != "" {
-		resS.data, err = summonPixels(serialized.data, pixels, sum)
+	if len(spec.Items) > 0 {
+		panel, err := renderStepPanel(assets, spec)
+		if err != nil {
+			return nil, 0, err
+		}
+		resS.data, err = summonTexture(serialized.data, panel, sum)
+		if err != nil {
+			return nil, 0, err
+		}
+	} else if spec.WebP != "" {
+		resS.data, err = summonPixels(assets, spec.Path, serialized.data, pixels, sum)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -307,7 +324,7 @@ func buildBanner(raw []byte, spec bannerSpec, pixels []byte) (out []byte, crc ui
 		}
 		resS.data = pixels
 	}
-	bundle, err := packNodes(b, spec.WebP != "")
+	bundle, err := packNodes(b, spec.WebP != "" || len(spec.Items) > 0)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -347,6 +364,7 @@ func bannerBundlePath(assets, path string) string {
 // Banners are the built bundles: their list entries by object id and the
 // entries to add to the list (whole entries, in order).
 type Banners struct {
+	Rewards map[string]Entry `json:"rewards,omitempty"` // replacements keep their existing list index and object id
 	ID      string           `json:"id"`
 	Entries map[string]Entry `json:"entries"`
 	Added   [][]byte         `json:"added"`
@@ -428,6 +446,9 @@ func objectID(content []byte, used map[string]bool) string {
 // templates. A build already on disk is used as it is.
 func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) ([]byte, error), summons map[string]string) (*Banners, error) {
 	specs := append(bannerSpecs(), summonSpecs(summons)...)
+	specs = append(specs, mapNewsTemplate)
+	specs = append(specs, japaneseSummonArt()...)
+	specs = append(specs, stepPanelSpecs()...)
 	images := map[string][]byte{}
 	key := sha256.New()
 	key.Write([]byte(bannerVersion + ":" + listMD5))
@@ -462,9 +483,12 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 			return &b, nil
 		}
 	}
-	want := map[string]bool{}
+	want := map[string]bool{mapNewsPath: true}
 	for _, s := range specs {
 		want[s.Template] = true
+		if strings.HasPrefix(s.Path, "ui)gacha)ja)") {
+			want[s.Path] = true
+		}
 		if s.WebP != "" {
 			want[s.Path], want["tag.txt"] = true, true
 		}
@@ -481,12 +505,16 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 		return nil, nil
 	}
 	os.RemoveAll(dir)
-	b := &Banners{ID: id, Entries: map[string]Entry{}}
+	b := &Banners{ID: id, Entries: map[string]Entry{}, Rewards: map[string]Entry{}}
 	for _, s := range specs {
-		if s.WebP != "" && (templates[s.Path] != nil || packFile == nil) {
+		fallback := s.Path == mapNewsPath || strings.HasPrefix(s.Path, "ui)gacha)ja)")
+		if (fallback && templates[s.Path] != nil) || s.WebP != "" && (templates[s.Path] != nil || packFile == nil) {
 			continue // never shadow installed artwork
 		}
 		template, ok := templates[s.Template]
+		if !ok && (fallback || len(s.Items) > 0) {
+			continue
+		}
 		if !ok {
 			log.Printf("[Banners] %s: no %s in the game files", s.Path, s.Template)
 			continue
@@ -497,6 +525,9 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 			continue
 		}
 		pixels := images[s.Path]
+		if s.Path == mapNewsPath {
+			pixels = mapNewsPixels()
+		}
 		if s.WebP != "" {
 			pixels, err = packFile("img/" + s.WebP + ".webp")
 			if err != nil || fmt.Sprintf("%x", sha256.Sum256(pixels)) != s.WebP {
@@ -513,21 +544,36 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 				pixels = nil
 			}
 		}
-		out, crc, err := buildBanner(raw, s, pixels)
+		var original Entry
+		if len(s.Items) > 0 {
+			original, ok = parseEntry(template)
+			if !ok || original.Size != uint64(len(raw)) || original.MD5 != fmt.Sprintf("%x", md5.Sum(raw)) {
+				continue
+			}
+		}
+		out, crc, err := buildBannerIn(assets, raw, s, pixels)
 		if err != nil {
 			log.Printf("[Banners] %s: %v", s.Path, err)
 			continue
 		}
 		sum := md5.Sum(out)
-		e := Entry{ObjectID: objectID(out, used), Path: s.Path, Size: uint64(len(out)), CRC: crc, MD5: hex.EncodeToString(sum[:])}
+		object := original.ObjectID
+		if object == "" {
+			object = objectID(out, used)
+		}
+		e := Entry{ObjectID: object, Path: s.Path, Size: uint64(len(out)), CRC: crc, MD5: hex.EncodeToString(sum[:])}
 		if err := writeFileAtomic(filepath.Join(folder, e.ObjectID+".assetbundle"), out, 0644); err != nil {
 			return nil, err
+		}
+		if len(s.Items) > 0 {
+			b.Rewards[e.ObjectID] = e
+			continue
 		}
 		top++
 		b.Entries[e.ObjectID] = e
 		b.Added = append(b.Added, newEntry(template, e, top))
 	}
-	if len(b.Entries) == 0 {
+	if len(b.Entries) == 0 && len(b.Rewards) == 0 {
 		return nil, nil
 	}
 	if template := templates["tag.txt"]; template != nil {
@@ -552,6 +598,6 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	if n := len(b.Entries) - len(names); n > 0 {
 		names = append(names, fmt.Sprintf("%d summon images", n))
 	}
-	log.Printf("[Banners] built %d: %s", len(b.Entries), strings.Join(names, ", "))
+	log.Printf("[Banners] built %d: %s, %d step reward panels", len(b.Entries), strings.Join(names, ", "), len(b.Rewards))
 	return b, nil
 }

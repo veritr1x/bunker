@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Pod Programs > Mods: mods.json, its presets and the page. Every mod is off
 without the file. Needs fastapi and jinja2."""
+from html import unescape
 from pathlib import Path
 import json, sys, tempfile, unittest, unittest.mock
 
@@ -58,6 +59,17 @@ class Settings(unittest.TestCase):
         self.assertEqual(s["expMultiplier"], 1)
         self.assertEqual(s["hardEnemies"], 1)
 
+    def test_all_in_one_is_opt_in_and_saved_independently(self):
+        android_mods.write_settings({"freeSkips": True}, self.path)
+        prior = json.loads(self.path.read_text())
+        prior.pop("allInOne")
+        self.path.write_text(json.dumps(prior))
+        settings = android_mods.read_settings(self.path)
+        self.assertFalse(settings["allInOne"])
+        android_mods.write_settings({**settings, "allInOne": True}, self.path)
+        self.assertEqual(android_mods.read_settings(self.path), {**settings, "allInOne": True})
+        self.assertTrue(android_mods.comfort_on({**android_mods.OFF, "allInOne": True}))
+
     def test_everything_preset(self):
         _, _, values = android_mods.PRESETS["everything"]
         android_mods.write_settings(values, self.path)
@@ -76,7 +88,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(list(groups), ["Quests", "Items & shops", "Summons", "World", "Challenges"])
         self.assertEqual(groups["Quests"], ["staminaFree", "unlimitedDailyPlays", "freeSkips", "rewardMultiplier", "expMultiplier"])
         self.assertEqual(groups["Items & shops"], ["staminaItemsToGold", "ticketsToGems", "shopUnlimited", "shopPacksUnlimited", "lostItemGems"])
-        self.assertEqual(groups["Summons"], ["noDuplicateFourStar", "pityRewards"])
+        self.assertEqual(groups["Summons"], ["allInOne", "noDuplicateFourStar", "pityRewards"])
         self.assertEqual(groups["World"], ["freeHiddenStories", "storyFriends", "storyCharacter", "storyCharacters"])
         self.assertEqual(groups["Challenges"], ["hardEnemies", "hardEnemiesSubjugation", "weaknessOnly", "slowSkills"])
         self.assertEqual(android_mods.CHALLENGE_KEYS, tuple(groups["Challenges"]))
@@ -194,10 +206,11 @@ class Settings(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_the_page_renders_every_mod_and_credits_the_comfort_mod(self):
         html = self.render()
+        rendered = unescape(html)
         for _, mods in android_mods.GROUPS:
             for key, kind, title, *_ in mods:
                 self.assertIn(f'name="{key}.10113"' if kind == "story" else f'name="{key}"', html)
-                self.assertIn(bunker_text.t(title), html)
+                self.assertIn(bunker_text.t(title), rendered)
         self.assertIn("NavHobbyDev", html)
         self.assertIn(android_mods.COMFORT_MOD, html)
         # The credit is in the Comfort preset's info, not a line on the page.

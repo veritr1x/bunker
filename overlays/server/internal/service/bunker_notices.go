@@ -862,7 +862,7 @@ func (s *Notices) Title(id int32) string {
 
 // summonNotice is the notice id the game opens from a summon's page.
 func summonNotice(entry store.GachaCatalogEntry) int32 {
-	if entry.JapaneseCampaign {
+	if entry.JapaneseCampaign || entry.GachaId == masterdata.AllInOneID {
 		return japaneseInfoBase + entry.GachaId
 	}
 	if entry.InformationId != 0 {

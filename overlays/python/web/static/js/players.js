@@ -127,13 +127,15 @@
       const [current,identity,money,inv,stacks]=panels;
       const arena=$("form",identity);
       const keys=$$("dt",identity).filter(dt=>!$("form",dt.nextElementSibling)).map(dt=>[clean(dt),clean(dt.nextElementSibling)]);
-      const devices=$$("form",current).reverse().map(f=>confirmForm(f,profile(u)));
+      const removal=$('form[action$="/delete"]',current);
+      const devices=$$("form",current).filter(f=>f!==removal).map(f=>confirmForm(f,profile(u)));
+      const remove=removal?confirmForm(removal,profile(u)):null;
       const details=box("pl-detail",...keys.map(([k,v])=>metric(k,v)));
       const balance=$$("dt",money).map(dt=>[clean(dt),clean(dt.nextElementSibling)]);
       const links=$$(".actions a",money);
       const statusLine=clean($("p",current)||$("div",current));
       const status=box("pl-state",note(statusLine||w.separate),$("div>details.info",current)?.cloneNode(true));
-      return {details,balance,links,status,devices,keys,arena:arena&&confirmForm(arena,profile(u)),
+      return {details,balance,links,status,devices,remove,keys,arena:arena&&confirmForm(arena,profile(u)),
         inventory:[labels[3],inv,labels[4],stacks]};
     }
     function identity(u,d){
@@ -145,6 +147,14 @@
       top.classList.add("pl-pair");
       view.append(portrait,...keys.map(([k,v])=>metric(k,v)),top);
       if(d.arena)view.append(box("pl-arena",note(w.arena),d.arena));
+      const action=box("pl-removal");
+      if(d.remove)action.append(d.remove);
+      else{
+        const locked=make("button","p-outline pl-danger",w.deletePlayer);
+        locked.disabled=true;
+        action.append(locked,note(w.deleteInUse));
+      }
+      view.append(action);
     }
     function currencies(u,d){
       const amounts=box("pl-values");

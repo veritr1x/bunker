@@ -128,7 +128,7 @@ static void report(P actor,const char *what,const float *dir,int level){
 // REINCOMP_PAD_MOVE_SCRIPT: a fixed 14-second left-stick timeline in place of a controller, for checks
 // with no pad. It runs while movement-script.on exists beside the player; the input side then treats it
 // as a connected pad, so the field, battles and menus all see it. Returns 1 while it runs.
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(PAD_RESOLVER_BUILD)
 PAD_EXPORT int DesktopPadScript(float *x,float *y,int *walk){
     static bool playing=false;
     static ULONGLONG checkAt=0,start=0;

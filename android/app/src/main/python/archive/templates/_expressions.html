@@ -1,0 +1,16 @@
+<div class="face-tools">
+  <button type="button" class="chip" id="face-focus" aria-pressed="false">{{ t("archive.viewer.close_up", "Close-up") }}</button>
+  <button type="button" class="chip" id="face-clear">{{ t("archive.viewer.clear_face", "Reset expression") }}</button>
+</div>
+{% for key, title, options in expressions %}
+<section class="face-choices" data-layer="{{ key }}">
+  <h3 class="v-label">{{ title }}</h3>
+  <div class="chips">
+    <button type="button" class="chip on" data-face="" aria-pressed="true">{{ t('archive.viewer.natural', 'Auto') }}</button>
+    {% for clip, label in options %}
+    <button type="button" class="chip" data-face="{{ mtn(subject, clip) }}" aria-pressed="false">{{ label }}</button>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+<p id="face-error" role="status" class="note" hidden>{{ t('archive.characters.motion_failed') }}</p>

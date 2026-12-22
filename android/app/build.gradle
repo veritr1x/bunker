@@ -36,11 +36,13 @@ android {
         minSdk = 28
         targetSdk = 36
         // Bunker's version (scripts/version.py), shown in About and the exported log.
-        // The installed app keeps the game's own version, 3.7.1.
+        // The merged game keeps its own versionName, with Bunker's versionCode.
         def bunkerVersion = providers.exec {
             commandLine 'uv', 'run', '--locked', '--project', "${rootDir}/..", 'python', "${rootDir}/../scripts/version.py"
         }.standardOutput.asText.get().trim()
-        versionCode = 1
+        versionCode = providers.exec {
+            commandLine 'uv', 'run', '--locked', '--project', "${rootDir}/..", 'python', "${rootDir}/tools/build_info.py", '--version-code', bunkerVersion
+        }.standardOutput.asText.get().trim().toInteger()
         versionName = bunkerVersion
         buildConfigField 'String', 'BUNKER_VERSION', "\"${bunkerVersion}\""
         ndk { abiFilters 'arm64-v8a' }

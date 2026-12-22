@@ -61,7 +61,11 @@
     };
     const heading=(name,fn,...extra)=>bar(button("p-icon co-back",name,fn,"back"),...extra);
     const pickerViews=new Map(), firstCovers=new Map();
+    const compactCalendar=matchMedia("(max-width:900px), (max-height:599px)");
+    let runChart;
     function paint(state,...parts) {
+      runChart?.disconnect();runChart=null;
+      compactCalendar.onchange=null;
       compactPicker.onchange=null;
       if(state!=="custom"){pickerViews.clear();firstCovers.clear()}
       work.dataset.view=state;
@@ -1176,57 +1180,48 @@
       draw();
     }
     const hidden=new Set(fromData?.hidden||[]);
-    let zoom=42, selectedEvent=null, timelineSave=Promise.resolve();
-    const zoomText=$$("#tl-zoom button",original).map(clean);
+    const timelineState={};
+    let timelineSave=Promise.resolve();
     function timeline(){
-      const controls=group(), list=box("p-list co-list"), detail=box("co-section"), labels=box("co-scale");
-      const range=optionList(w.range,[14,42,92].map((n,i)=>[n,zoomText[i]||n+"d"]),n=>{zoom=+n;draw()});
-      range.value=String(zoom);
-      const lo=C.now-7*C.day;
-      function inspectEvent(e){
-        selectedEvent=e;
-        [...list.children].forEach(node=>selected($("button",node),node.entry===e));
-        const full=e.end-e.start;
-        const fill=Math.min(full,Math.max(0,C.now-e.start));
-        const until=e.end<=C.end?date(shift(e.end-1)):w.open;
-        detail.replaceChildren(title(kindLabel(e.kind)),poster(e,"co-feature "+e.kind),
-          bar(label(e.name),book(e.ref,e.name)),meter(fill,full,e.name),
-          metric(w.dateStart,date(shift(e.start))),metric(w.dateEnd,until));
-        animate(detail);
-      }
-      function draw(){
-        const hi=Math.min(C.end,C.now+(zoom===92?92:zoom-7)*C.day);
-        const span=hi-lo;
-        const shown=events.filter(e=>calKinds.includes(e.kind)&&e.start<hi&&e.end>lo&&!hidden.has(e.kind)).sort((a,b)=>a.start-b.start);
-        labels.replaceChildren(...[0,.5,1].map(x=>note(month(lo+x*span))));
-        list.replaceChildren();
-        controls.replaceChildren(...calKinds.map((k,i)=>{
-          const items=fromData.rows.find(r=>r.kind===k).items;
-          const b=plain(kindLabel(k)+" · "+items.length,()=>{
-            if(hidden.has(k))hidden.delete(k);else hidden.add(k);
-            const body=new URLSearchParams({hidden:[...hidden].join(",")});
-            timelineSave=timelineSave.then(()=>fetch(calURL("timeline"),{method:"POST",body})).then(r=>{if(!r.ok)throw Error()}).catch(()=>V.notify(w.failed,"error"));
-            draw();
-          });
-          b.style.setProperty("--kind",colors[i]);return selected(b,!hidden.has(k));
-        }));
-        for (const e of shown) {
-          const row=button("p-row",e.name,()=>inspectEvent(e));
-          const line=box("co-span",make("i"));
-          line.style.setProperty("--left",100*(Math.max(e.start,lo)-lo)/span+"%");
-          line.style.setProperty("--length",100*(Math.min(e.end,hi)-Math.max(e.start,lo))/span+"%");
-          line.style.setProperty("--today",100*(C.now-lo)/span+"%");
-          line.style.setProperty("--kind",colors[calKinds.indexOf(e.kind)]);
-          row.append(line);const node=box("co-linked co-period",row,book(e.ref,e.name));node.entry=e;list.append(node);
+      // Use the same local day as the date and week pages, even when a range
+      // crosses a daylight-saving change. Never feed display times to calJump.
+      const wall=ms=>{
+        const local=new Date(shift(ms));
+        return local.getTime()-local.getTimezoneOffset()*60000;
+      };
+      const host=box("co-calendar");
+      const header=calHeader(1), footer=calFoot(note(t.today+" · "+date(shift(C.now))),plain(w.weekMap,map));
+      const off=header.lastElementChild;
+      off.classList.add("rt-mode");
+      paint("timeline",header,host,footer);
+      const placeMode=()=>(compactCalendar.matches?footer:header).append(off);
+      compactCalendar.onchange=placeMode;
+      placeMode();
+      const words=M.timelineWords;
+      const duration=ms=>{
+        const minutes=Math.max(1,Math.floor(ms/60000));
+        const hours=Math.floor(minutes/60);
+        if(hours>=24)return words.days.replace("{n}",Math.floor(hours/24))+
+          (hours%24?" "+words.hours.replace("{n}",hours%24):"");
+        return (hours?words.hours.replace("{n}",hours)+" ":"")+words.minutes.replace("{n}",minutes%60);
+      };
+      const status=e=>e.end<=C.now?words.ended:e.start>C.now?words.opens.replace("{time}",duration(e.start-C.now)):
+        e.end>C.end?w.open:words.left.replace("{time}",duration(e.end-C.now));
+      const runs=events.filter(e=>calKinds.includes(e.kind)).map((e,i)=>({
+        ...e,key:"calendar-"+i,start:wall(e.start),end:wall(e.end),art:e.art?banner(e.art):"",
+        status:status(e),soon:e.start<=C.now&&e.end>C.now&&e.end<=C.now+7*C.day,
+        date:date(shift(e.start))+" – "+(e.end<=C.end?date(shift(e.end-1)):w.open)
+      }));
+      runChart=window.BunkerTimeline(host,{
+        events:runs,kinds:calKinds.map(k=>[k,kindLabel(k)]),words:M.timelineWords,hidden,
+        state:timelineState,now:wall(C.now),start:wall(C.start),end:wall(C.end),allowList:true,
+        link:e=>book(e.ref,e.name,false),
+        onHidden:()=>{
+          const body=new URLSearchParams({hidden:[...hidden].join(",")});
+          timelineSave=timelineSave.then(()=>fetch(calURL("timeline"),{method:"POST",body}))
+            .then(r=>{if(!r.ok)throw Error()}).catch(()=>V.notify(w.failed,"error"));
         }
-        if(!shown.length)detail.replaceChildren(note(w.noMatches));
-        else inspectEvent(shown.includes(selectedEvent)?selectedEvent:shown.find(e=>e.art&&e.kind==="summon"&&e.end>C.now)||shown.find(e=>e.art&&e.end>C.now)||shown[0]);
-      }
-      keyRows(list,".p-row",b=>inspectEvent(b.parentElement.entry));
-      controls.classList.add("co-kinds");
-      paint("timeline",calHeader(1),split(section(bar(controls,range),labels,list),detail),
-        calFoot(note(t.today+" · "+date(shift(C.now))),plain(w.weekMap,map)));
-      draw();
+      });
     }
 
     function preflight(){
@@ -1288,7 +1283,7 @@
     // Keep in-progress work on this page's history entry. An Archive visit
     // may reload the page instead of restoring the original WebView document.
     const saved=!page&&V.archiveTrail(()=>({
-      view:work.dataset.view,initial:data.choices,originalConfig,start:C?.start,launchIndex,
+      view:work.dataset.view,initial:data.choices,originalConfig,start:C?.start,launchIndex,timelineState,
       ...snapshot(),undo,redo,drafts,family,scroll:scrollY,
       detail:$(".co-detail",work)?.scrollTop||0,diff:$(".co-diff",work)?.scrollTop||0,
       exchange:!!$('.co-dtabs .p-tab:nth-child(2)[aria-pressed=true]',work)
@@ -1304,11 +1299,12 @@
       else if(saved.view==="review"){showReview();$(".co-diff",work).scrollTop=saved.diff}
       else if(!C&&saved.view==="follow"){launchIndex=saved.launchIndex||0;follow()}
       else if(C&&saved.view==="schedule")schedule();
-      else if(C&&saved.view==="timeline")timeline();
+      else if(C&&saved.view==="timeline"){Object.assign(timelineState,saved.timelineState);timeline()}
       else if(C&&saved.view==="map")map();
       else showHome();
       window.scrollTo(0,saved.scroll);
     }
+    else if(C&&location.hash==="#timeline")timeline();
     else if(C&&location.hash==="#schedule")schedule();
     else showHome();
   };

@@ -41,6 +41,10 @@
   {% endif %}
   {% if active == "schedule" %}
   <link rel="stylesheet" href="{{ asset('programme.css') }}">
+  {% if tab|default("") == "timeline" %}
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/run-timeline.css">
+  <script defer blocking="render" src="{{ static_prefix }}/static/js/run-timeline.js"></script>
+  {% endif %}
   <script defer blocking="render" src="{{ asset('programme.js') }}"></script>
   {% endif %}
   {% if active == "music" %}

@@ -13,6 +13,13 @@ import package_game  # noqa: E402
 
 
 class Signing(unittest.TestCase):
+    def test_decoded_game_version_matches_binary_manifest(self):
+        for q in ("", "'", '"'):
+            src = f"  minSdkVersion: {q}24{q}\n  targetSdkVersion: 33\n  versionCode: {q}152{q}\n  versionName: 3.7.1\n"
+            expected = src.replace("24", "28").replace("152", "2008001")
+            self.assertEqual(package_game.apktool_versions(src, 2_008_001), expected)
+            self.assertEqual(package_game.apktool_versions(expected, 2_008_001), expected)
+
     def test_signs_with_the_public_bunker_key(self):
         args = [str(a) for a in package_game.signing_args(Path("tools"), Path("out.apk"))]
         self.assertEqual(args[:2], [str(Path("tools") / "apksigner"), "sign"])

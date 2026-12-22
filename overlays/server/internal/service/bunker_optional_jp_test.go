@@ -140,7 +140,8 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 					if len(e.PricePhases) != 1 || first.Price != 3000 || first.DrawCount != 10 || first.LimitExecCount != 1 || len(first.Bonuses) != 2 || first.Bonuses[0].PossessionId != 312003 || first.Bonuses[0].Count != 1 || first.Bonuses[1].PossessionId != 300024 || first.Bonuses[1].Count != 2 {
 						t.Fatal("wrong bonus offer", id)
 					}
-				} else if len(e.PricePhases) != 2 || first.Price != 300 || first.DrawCount != 1 || e.PricePhases[1].Price != 3000 || e.PricePhases[1].DrawCount != 10 {
+				} else if len(e.PricePhases) != 4 || e.PricePhases[2].PriceId != 1002 || e.PricePhases[3].PriceId != 1003 ||
+					first.PriceType == model.PriceTypeConsumableItem || first.Price != 300 || first.DrawCount != 1 || e.PricePhases[1].Price != 3000 || e.PricePhases[1].DrawCount != 10 {
 					t.Fatal("wrong showcase", id)
 				}
 				for _, p := range e.PricePhases {
@@ -201,12 +202,20 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 						t.Logf("%d step %d, %dx, fixed=%v, 4-star %.4f%% across %d outcomes", id, p.StepNumber, p.DrawCount, fixed, four, high)
 					}
 					before := u.user.Gem
-					if p.PriceType == model.PriceTypePaidGem {
+					if p.PriceType == model.PriceTypeConsumableItem {
+						if p.Price != 1 || p.DrawCount != map[int32]int32{1002: 1, 1003: 10}[p.PriceId] {
+							t.Fatal("wrong premium ticket terms", id, p)
+						}
+						u.user.ConsumableItems[p.PriceId] = 2
+					} else if p.PriceType == model.PriceTypePaidGem {
 						before.PaidGem -= p.Price
 					} else {
 						before.FreeGem -= p.Price
 					}
 					res, err := draw(p)
+					if p.PriceType == model.PriceTypeConsumableItem && u.user.ConsumableItems[p.PriceId] != 1 {
+						t.Fatal("first draw must use one ticket", id, err)
+					}
 					if err != nil || len(res.GachaResult) != int(p.DrawCount) || before != u.user.Gem {
 						t.Fatal("charge", id, err)
 					}
@@ -227,6 +236,9 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 					if pairs[id][0] != 0 {
 						if _, err := draw(p); err != nil {
 							t.Fatal("unexpected cap", id, err)
+						}
+						if p.PriceType == model.PriceTypeConsumableItem && u.user.ConsumableItems[p.PriceId] != 0 {
+							t.Fatal("second draw must use the remaining ticket", id)
 						}
 					}
 				}

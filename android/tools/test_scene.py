@@ -1,10 +1,12 @@
 """Native mobile display tests. The EGL test uses offscreen Mesa when present."""
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
 
+CC = shutil.which("cc") or shutil.which("gcc") or "cc"
 TOOLS = Path(__file__).resolve().parent
 CPP = TOOLS.parent / "app/src/main/cpp"
 
@@ -17,7 +19,7 @@ class Scene(unittest.TestCase):
 
     def build(self, test, *extra):
         binary = self.dir / test
-        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP),
+        subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP),
                         str(TOOLS / (test + ".c")), *extra, "-o", str(binary), "-lm"], check=True)
         return binary
 

@@ -1,0 +1,73 @@
+{% from "_studio_icons.html" import glyph %}
+{% macro slot() %}
+<div class="weapon-slot">
+  <button type="button" class="chip" id="choose-weapon" disabled>
+    <img alt="" width="40" height="40" hidden>
+    <span><small hidden>{{ t("archive.schedule.weapon") }}</small>
+      <strong>{{ t("archive.viewer.equip", "Equip weapon") }}</strong>
+    </span>
+    <span class="weapon-go" aria-hidden="true">›</span>
+  </button>
+  <button type="button" class="chip" id="remove-weapon" hidden
+          aria-label="{{ t('archive.viewer.remove', 'Unequip weapon') }}"
+          title="{{ t('archive.viewer.remove', 'Unequip weapon') }}">{{ glyph("close") }}</button>
+</div>
+<button type="button" class="chip" id="weapon-return" hidden>{{ t("archive.viewer.show_battle", "Show in battle stance") }}</button>
+{% endmacro %}
+{% if not actor|default(false) %}
+{{ slot() }}
+<div class="battle-stepper" hidden>
+  <button type="button" class="chip" id="battle-prev" aria-label="{{ t('archive.menu.prev') }}">‹</button>
+  <select id="battle-motion" aria-label="{{ t('archive.characters.motion') }}"></select>
+  <button type="button" class="chip" id="battle-next" aria-label="{{ t('archive.menu.next') }}">›</button>
+</div>
+{% endif %}
+<section id="weapon-picker" aria-label="{{ t('archive.records.weapons') }}" hidden
+         data-list="/viewer/{{ subject }}/weapons" data-model="{{ mdl('wp000000') }}"
+         data-photo="{{ img('thumb','ui/weapon/wp000000/wp000000_standard.assetbundle') if images else '' }}"
+         data-view-list="{{ t('archive.viewer.list_view','Show list') }}" data-view-grid="{{ t('archive.viewer.grid_view','Show grid') }}"
+         data-find="{{ t('archive.viewer.locate','Find equipped weapon') }}"
+         data-equip="{{ t('archive.viewer.equip_now','Equip') }}"
+         data-paired="{{ t('archive.viewer.paired', 'Paired weapon') }}"
+         data-current="{{ t('archive.viewer.equipped', 'Equipped') }}"
+         data-loading="{{ t('archive.characters.preparing_model') }}"
+         data-failed="{{ t('archive.viewer.failed_weapon','Weapon unavailable. Try another or reload the list.') }}"
+         data-other="{{ t('archive.viewer.off_type','Uses the costume’s original battle motions.') }}">
+  {% if actor|default(false) %}
+  <div class="weapon-toolbar">
+    {{ slot() }}
+    <div class="weapon-filter">
+      <label class="weapon-query">
+        {{ glyph("search") }}
+        <input type="search" id="weapon-search" autocomplete="off" placeholder="{{ t('archive.menu.search', 'Search') }}"
+               aria-label="{{ t('archive.viewer.find_weapon', 'Name or ID') }}">
+      </label>
+      <select id="weapon-type" aria-label="{{ t('archive.viewer.weapon_type', 'Weapon type') }}">
+        <option value="">{{ t("pods.decks.allow_all") }}</option>
+      </select>
+      <button id="weapon-layout" type="button" aria-label="{{ t('archive.viewer.list_view','Show list') }}">
+        {{ glyph("grid") }}{{ glyph("list") }}
+      </button>
+    </div>
+    <output id="weapon-count" role="status"></output>
+  </div>
+  {% else %}
+  <div class="weapon-head">
+    <button type="button" class="chip" id="weapon-back">‹ {{ t("archive.characters.motion") }}</button>
+    <span>{{ t("archive.records.weapons") }} <output id="weapon-count"></output></span>
+  </div>
+  <div class="weapon-filter">
+    <select id="weapon-type" aria-label="{{ t('archive.viewer.weapon_type', 'Weapon type') }}">
+      <option value="">{{ t("archive.visual.all_events") }}</option>
+    </select>
+    <input id="weapon-search" type="search" autocomplete="off" placeholder="{{ t('archive.viewer.find_weapon', 'Name or ID') }}"
+           aria-label="{{ t('archive.viewer.find_weapon', 'Name or ID') }}">
+  </div>
+  {% endif %}
+  <p class="note" id="weapon-status" role="status" hidden></p>
+  <p class="note" id="weapon-empty" hidden>{{ t("common.visual.empty") }}</p>
+  <div id="weapon-results">
+  <div id="weapon-options"></div>
+  <button type="button" class="chip" id="weapon-more" hidden>{{ t("archive.viewer.more_weapons", "Show more weapons") }}</button>
+  </div>
+</section>

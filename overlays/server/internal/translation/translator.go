@@ -32,18 +32,19 @@ type Translator struct {
 	forget                                     func(bundles map[string]string, dir string) // the game's cache, before copies are deleted (UseCache)
 	retryDelays                                []time.Duration                             // waits before each retry of a failed build
 
-	mu       sync.Mutex
-	ready    bool   // list.bin was read
-	listMD5  string // of the original list.bin
-	original uint64 // its revision
-	entries  []Entry
-	active   bool      // a pack is active
-	target   *Manifest // the active pack's finished build
-	pending  *Status   // ready, but the game still has the previous list
-	served   *Manifest // the build named by the last list served (nil: the originals)
-	done     chan struct{}
-	banners  *Banners // Bunker's own banners (banners.go), added to every list served
-	motions  *Motions // field motions for the Story characters mod (motions.go), in every list served
+	mu            sync.Mutex
+	ready         bool   // list.bin was read
+	listMD5       string // of the original list.bin
+	original      uint64 // its revision
+	entries       []Entry
+	active        bool      // a pack is active
+	target        *Manifest // the active pack's finished build
+	pending       *Status   // ready, but the game still has the previous list
+	served        *Manifest // the build named by the last list served (nil: the originals)
+	done          chan struct{}
+	rewardsServed bool     // existing object IDs only after serving the patched list
+	banners       *Banners // Bunker's own banners (banners.go), added to every list served
+	motions       *Motions // field motions for the Story characters mod (motions.go), in every list served
 	// The list the game holds names the motions: until then their object ids
 	// mean the game files' own bundles, which is what an asset request gets.
 	motionsServed bool
@@ -138,6 +139,7 @@ func (t *Translator) Start() {
 		log.Printf("[Banners] off: %v", err)
 	} else {
 		t.banners = b
+		t.rewardsServed = b != nil && strings.Contains(t.storedState(), bannerMark+b.ID)
 	}
 	if m, err := buildMotions(t.assetsRevision, t.listPath, t.listMD5, t.motionsDir, t.wantMotions, t.wantStill); err != nil {
 		log.Printf("[Motions] off: %v", err)
@@ -476,6 +478,17 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 			}
 			changes = all
 		}
+		if b := t.banners; b != nil && len(b.Rewards) > 0 {
+			// Custom packs have priority over built-in item art.
+			all := make(map[string]Entry, len(changes)+len(b.Rewards))
+			for id, e := range b.Rewards {
+				all[id] = e
+			}
+			for id, e := range changes {
+				all[id] = e
+			}
+			changes = all
+		}
 		var deps map[string][]uint64
 		if t.motions != nil {
 			fingerprint = strings.TrimPrefix(fingerprint, "none:") + motionMark + t.motions.ID
@@ -501,6 +514,7 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 					t.setStatus(*t.pending)
 					t.pending = nil
 				}
+				t.rewardsServed = t.banners != nil
 				t.motionsServed = t.motions != nil
 				t.texturesServed = t.textures != nil
 				t.heldTextures = nil // the game holds this list now
@@ -553,6 +567,11 @@ func (t *Translator) File(objectID string) (path, md5 string, ok bool) {
 			return x.Files[objectID], e.MD5, true
 		}
 	}
+	if b := t.banners; b != nil && t.rewardsServed {
+		if e, ok := b.Rewards[objectID]; ok {
+			return filepath.Join(t.bannersDir, b.ID, objectID+".assetbundle"), e.MD5, true
+		}
+	}
 	return "", "", false
 }
 
@@ -583,6 +602,11 @@ func (t *Translator) serveAsset(w http.ResponseWriter, r *http.Request, id strin
 	// A texture pack's file, where the list names none of the above for the object.
 	if x := t.servedTextures(); dir == "" && x != nil {
 		file = x.Files[id]
+	}
+	if b := t.banners; dir == "" && file == "" && b != nil && t.rewardsServed {
+		if _, ok := b.Rewards[id]; ok {
+			dir = filepath.Join(t.bannersDir, b.ID)
+		}
 	}
 	t.mu.Unlock()
 	if file == "" {

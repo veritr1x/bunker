@@ -467,7 +467,14 @@ static void hook_roulette_ads(uint8_t *base) {
 // The in-game Bunker button opens the launcher through GameProcessProvider.openBunker(),
 // called on Unity's thread with the class found here (on the app's own class loader).
 static JavaVM *java;
-static jclass game_process;
+static jclass game_process, game_filter;
+
+JNIEnv *bunker_filter_env(jclass *filter) {
+    JNIEnv *env = NULL;
+    *filter = game_filter;
+    if (!java || (*java)->GetEnv(java, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return NULL;
+    return env;
+}
 
 static void open_bunker(void) {
     JNIEnv *env = NULL;
@@ -644,6 +651,9 @@ JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *en
     if (!java && (*env)->GetJavaVM(env, &java) == JNI_OK) {
         jclass found = (*env)->FindClass(env, "org/veritr1x/bunker/GameProcessProvider");
         if (found) game_process = (*env)->NewGlobalRef(env, found);
+        else (*env)->ExceptionClear(env);
+        found = (*env)->FindClass(env, "org/veritr1x/bunker/GameFilter");
+        if (found) game_filter = (*env)->NewGlobalRef(env, found);
         else (*env)->ExceptionClear(env);
     }
     if ((fps && (fps < 30 || fps > 240)) || (size && (size < H540 || size > DeviceMax || size == 5))

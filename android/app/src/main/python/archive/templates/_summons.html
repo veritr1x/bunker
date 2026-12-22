@@ -1,0 +1,55 @@
+{% from "_draw_labels.html" import groups, conditions, explanation with context %}
+{% set label = t("archive.schedule.summons") %}
+<section class="draw-list" aria-label="{{ label }}">
+  <div class="draw-title">
+    <h2>{{ label }} <small>{{ summon_count }}</small></h2>
+    {% if appearances.rows %}{{ explanation() }}{% endif %}
+  </div>
+  {% if not appearances.rows %}
+    <p class="note">{{ t("archive.costume.no_draws", "No summon in this edition lists this costume as a possible draw.") }}</p>
+  {% else %}
+    <div class="draw-tools">
+      {% if appearances.counts.values()|select|list|length > 1 %}
+      <div class="draw-tabs" role="group" aria-label="{{ label }}">
+        <button type="button" class="chip" data-group="" aria-pressed="true">{{ t("pods.decks.allow_all") }}</button>
+        {% for key, name in groups.items() if appearances.counts[key] %}
+        <button type="button" class="chip" data-group="{{ key }}" aria-pressed="false">{{ name }} <span>{{ appearances.counts[key] }}</span></button>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <input type="search" id="draw-search" autocomplete="off" aria-label="{{ t('archive.costume.find', 'Find a summon or date') }}"
+             placeholder="{{ t('archive.costume.find', 'Find a summon or date') }}">
+    </div>
+    {% if appearances.counts.pool %}
+    <p class="draw-joined" data-pool>
+      {% if appearances.since %}{{ t("archive.costume.since", "Joined the general pool on") }} {{ appearances.since }}.
+      {% endif %}{{ t("archive.costume.general", "General pool matches assume calendar replay is off.") }}
+    </p>
+    {% endif %}
+    <div class="draw-results">
+    {% for row in appearances.rows %}
+      {% set picture = img("thumb",row.art) if images and row.art else "" %}
+      {% set dest = row.href ~ "?costume=" ~ costume.asset if row.href else "/costume/" ~ costume.asset ~ "?tab=summons&summon=" ~ row.number %}
+      <a class="draw-result" data-kind="{{ row.group }}" data-banner="{{ row.number }}" data-art="{{ row.asset }}"
+         href="{{ dest }}" data-icon="next">
+        {% if picture %}<img src="{{ picture }}" loading="lazy" decoding="async" alt="">
+        {% else %}<span class="draw-symbol" aria-hidden="true">◆</span>{% endif %}
+        <span class="draw-copy">
+          <small>
+            {{ groups[row.group] }}
+            {% if row.paid %} · {{ t("archive.costume.paid", "Paid") }}{% endif %}
+            {% if row.ticket %} · {{ t("archive.costume.ticket", "Ticket") }}{% endif %}
+            {% if row.optional %} · {{ t("archive.costume.optional", "JP option") }}{% endif %}
+            {{ conditions(row) }}
+          </small>
+          <strong>{{ row.title }}</strong>
+          <span>{% if row.date %}{{ row.date }} · {% endif %}#{{ row.number }}</span>
+        </span>
+      </a>
+    {% endfor %}
+    </div>
+    <p class="note draw-empty" role="status" hidden>{{ t("common.visual.empty") }}</p>
+    <button type="button" class="chip draw-more" hidden>{{ t("archive.costume.more", "Show more summons") }}</button>
+    <script defer src="{{ asset('draws.js') }}"></script>
+  {% endif %}
+</section>

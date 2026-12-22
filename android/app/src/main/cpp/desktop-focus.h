@@ -318,7 +318,7 @@ static bool probePointerId(int &){return false;}
 // nothing on Missions' Close, its tabs or Receive until the press used finger 0 (BlueStacks, 2026-12-19).
 static bool pressPointerId(int &id){
     if(probePointerId(id))return true;
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(PAD_RESOLVER_BUILD)
     return false;
 #else
     id=0;

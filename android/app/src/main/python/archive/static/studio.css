@@ -1,0 +1,253 @@
+/* The model and the active library use the same height. Only the choices
+   scroll, leaving the tab row, filters and current equipment in view. */
+.af-actor {
+  grid-template-columns:minmax(0,1fr) clamp(16px,1.65vw,32px) clamp(max(330px,27%),var(--tray,min(39%,600px)),53%);
+  column-gap:0;--ctl:40px;--gap:10px;
+}
+.actor-split {cursor:col-resize;touch-action:none;user-select:none;display:grid;place-items:center}
+.actor-split::before {content:"";height:45px;width:3px;border-inline:1px solid var(--line)}
+.actor-split:is(:hover,:focus-visible,.dragging)::before {border-color:var(--brass);background:var(--soft)}
+.actor-split:focus-visible {outline:1px solid var(--line)}
+.actor-context .actor-jump {flex:0 1 260px;min-width:0;margin-left:auto}
+:root[data-design] main .actor-context .actor-jump select {width:100%;max-width:none}
+.actor-jump .studio-icon {display:none}
+.af-actor .af-controls {gap:var(--gap);min-height:0}
+.af-actor .af-controls>div:not(.figure-switch),.af-actor #weapon-picker {flex:1;min-height:0;min-width:0}
+.af-actor .af-tabs {display:flex;border-bottom:1px solid var(--line);gap:0}
+:root[data-design] main .af-actor .af-controls .af-tabs button[aria-controls] {
+  position:relative;flex:1 1 0;display:flex;flex-direction:column;gap:5px;
+  color:var(--muted);background:transparent;min-height:56px;border:0;
+  padding:4px 2px 8px;text-align:center;white-space:normal;font:500 clamp(12px,1vw,14px)/1.18 var(--mono);
+}
+:root[data-design] main .af-actor .af-controls .af-tabs button:hover {color:var(--ink);background:var(--tint)}
+:root[data-design] main .af-actor .af-controls .af-tabs button[aria-pressed=true] {color:var(--ink);font-weight:600}
+.af-actor .af-tabs button[aria-pressed=true] .studio-icon {color:var(--brass)}
+.af-actor .af-tabs button::after {content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;background:var(--brass);transform:scaleX(0)}
+.af-actor .af-tabs button[aria-pressed=true]::after {transform:scaleX(1)}
+.af-actor .af-tabs #weapon-launch.armed::before {content:"";position:absolute;left:calc(50% + 12px);top:6px;
+  width:5px;height:5px;background:var(--brass);transform:rotate(45deg)}
+:root:not([data-motion=off]) .af-actor .af-tabs button::after {transition:transform .18s ease-out}
+.af-actor .studio-icon {display:block;flex:none}
+.af-actor .af-tabs .studio-icon {width:22px;height:22px}
+.af-actor #weapon-picker:not([hidden]),.af-actor #af-poses:not([hidden]) {
+  display:flex;flex-direction:column;overflow:hidden;min-height:0;
+}
+.af-actor .weapon-toolbar {flex:none;position:relative}
+.af-actor .weapon-slot {min-height:52px;margin:0 0 var(--gap);background:var(--tint);
+  box-shadow:inset 3px 0 var(--brass);padding-right:6px}
+:root[data-design] main .af-actor .weapon-slot #choose-weapon {
+  border:0;padding:6px 6px 6px 12px;gap:10px;background:none;color:var(--ink)
+}
+:root[data-design] main .af-actor .weapon-slot strong {font-size:14px;display:block}
+:root[data-design] main .af-actor .weapon-slot #choose-weapon:hover strong {text-decoration:underline;text-underline-offset:3px}
+:root[data-design] main .af-actor .weapon-slot #remove-weapon {background:none;border:0;color:var(--muted)}
+:root[data-design] main .af-actor .weapon-slot #remove-weapon:hover {color:var(--ink);background:var(--soft)}
+.af-actor .weapon-go {color:var(--brass);font-weight:600;padding:6px}
+.af-actor #weapon-count {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.af-actor .weapon-filter {margin-bottom:var(--gap);display:grid;gap:7px;grid-template-columns:minmax(0,1fr) minmax(116px,36%) var(--ctl)}
+.af-actor .weapon-query {display:flex;position:relative;align-items:center;width:100%;margin:0;min-width:0}
+.af-actor .weapon-query svg {width:17px;height:17px;color:var(--muted);position:absolute;left:10px;pointer-events:none}
+:root[data-design] main .af-actor .weapon-query input,
+:root[data-design] main .af-actor .weapon-filter select,
+:root[data-design] main .af-actor #weapon-layout {
+  height:var(--ctl);min-height:var(--ctl);min-width:0;width:100%;padding:6px 9px;font-size:13px;margin:0;box-sizing:border-box
+}
+:root[data-design] main .af-actor .weapon-query input {padding-left:34px}
+:root[data-design] main .af-actor #weapon-layout {justify-content:center;padding:4px}
+#weapon-picker[data-layout="grid"] .icon-grid,#weapon-picker[data-layout="list"] .icon-list {display:none}
+.af-actor #weapon-results,.af-actor #af-poses :is(#battle-clips,#field-clips,#story-clips) {
+  flex:1;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;align-content:start;
+}
+.af-actor #weapon-results {border-top:1px solid var(--line)}
+.af-actor #weapon-options {
+  container-type:inline-size;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,162px),1fr));gap:0 7px;
+}
+:root[data-design] main .af-actor #weapon-options button {
+  min-width:0;padding:6px 5px;gap:3px 7px;grid-template-columns:56px minmax(0,1fr);
+  min-height:74px;font-size:13px;line-height:1.25;
+}
+.af-actor #weapon-options img {width:100%;height:54px}
+:root[data-theme="dark"] .af-actor #weapon-options button:not([aria-pressed=true]) img,
+:root[data-theme="dark"] .af-actor .weapon-slot img,
+:root:not([data-theme="dark"]) .af-actor #weapon-options button[aria-pressed=true] img {
+  filter:drop-shadow(0 0 1px #fff2caad) drop-shadow(0 1px 4px #ffe4a32e)
+}
+.af-actor #weapon-options button[aria-pressed=true]::after {top:6px;right:auto;left:7px;width:5px;height:9px}
+.af-actor #weapon-options button.paired:not([aria-pressed=true])::before {
+  content:"";position:absolute;top:7px;left:7px;width:7px;height:7px;background:var(--brass);transform:rotate(45deg)
+}
+.af-actor #weapon-options .weapon-id {font-size:10px;letter-spacing:0}
+.af-actor [data-layout=grid] #weapon-options {
+  grid-template-columns:repeat(auto-fill,minmax(min(calc((100% - 10px) / 3),116px),1fr));gap:5px;padding-top:6px;
+}
+:root[data-design] main .af-actor [data-layout=grid] #weapon-options button {
+  display:flex;flex-direction:column;min-height:0;gap:3px;padding:6px 4px;
+  background:var(--tint);border:1px solid var(--line);text-align:center;justify-content:flex-start
+}
+:root[data-design] main .af-actor #weapon-options button:hover {background:var(--soft)}
+:root[data-design] main .af-actor #weapon-options button[aria-pressed=true] {color:var(--paper);background:var(--ink)}
+.af-actor [data-layout=grid] #weapon-options img {height:clamp(45px,15cqi,74px)}
+.af-actor [data-layout=grid] #weapon-options button[aria-pressed=true]::after {right:9px;left:auto}
+.af-actor [data-layout=grid] #weapon-options strong {
+  display:block;align-self:center;width:100%;text-align:center;text-wrap:balance;
+  font-size:clamp(11px,3.5cqi,13px);line-height:1.22;overflow-wrap:anywhere;
+}
+.af-actor [data-layout=grid] #weapon-options small {margin-top:auto;align-self:center;justify-content:center}
+.af-actor [data-layout=grid] #weapon-options small span:first-child {display:none}
+.af-actor [data-layout=grid] #weapon-options .weapon-id {font-size:10px;width:100%}
+.af-actor #weapon-options button:hover img {transform:scale(1.045)}
+:root:not([data-motion=off]) .af-actor #weapon-options img {transition:transform .18s ease-out}
+@container (min-width:330px) and (max-width:420px) {
+  .af-actor [data-layout=list] #weapon-options small span:first-child {display:none}
+  :root[data-design] main .af-actor [data-layout=list] #weapon-options button {grid-template-columns:46px minmax(0,1fr);font-size:12px;gap:3px 5px}
+}
+.af-actor .motion-groups {display:flex;margin-bottom:var(--gap)}
+:root[data-design] main .af-actor .motion-groups button {
+  flex:1;border:1px solid var(--line);background:var(--tint);color:var(--ink);min-height:var(--ctl);
+  padding:4px 2px;cursor:pointer;font:500 13px/1.28 var(--mono);letter-spacing:0;
+}
+:root[data-design] main .af-actor .motion-groups button+button {border-left:0}
+:root[data-design] main .af-actor .motion-groups button[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+.af-actor .motion-query {margin-bottom:var(--gap)}
+.af-actor #af-poses .clip-parts:not([hidden]) {position:static}
+.af-actor .af-controls .chips {gap:6px;margin-bottom:0}
+:root[data-design] main .af-actor #af-poses .chip[hidden] {display:none!important}
+:root[data-design] main .af-actor #af-poses .chips button {gap:6px;min-height:44px;font-weight:500;text-align:left;justify-content:flex-start;padding:9px 12px}
+:root[data-design] main .af-actor #af-poses .chips button.on::before {
+  content:"";flex:none;width:0;height:0;border:5px solid transparent;border-left:7px solid currentColor;border-right:0
+}
+.af-actor #af-siblings .chips {grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
+:root[data-design] main .af-actor #af-siblings a.chip {display:flex;align-items:center;gap:8px;text-align:left;
+  padding:5px;justify-content:flex-start;font-weight:500;text-transform:none;letter-spacing:0}
+.af-actor #af-siblings img {object-fit:contain;flex:none;max-width:33%}
+.af-actor .af-controls #af-backgrounds .af-scenes {grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
+.af-actor #af-backgrounds .af-scenes span {font-size:12px;line-height:1.22}
+.af-actor .face-choices .chips {grid-template-columns:repeat(auto-fit,minmax(min(100%,122px),1fr))}
+.af-actor .face-choices[data-layer=mouth] .chips {grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}
+/* Camera actions stay outside the saved canvas. */
+.af-actor .af-model-stage {position:relative;gap:0}
+.af-actor .actor-camera {position:absolute;top:10px;right:10px;display:flex;gap:0;z-index:2;
+  background:#22221edb;color:#fff8de;border:1px solid #fff8de50}
+:root[data-design] main .af-actor .af-model-tools.actor-camera button:is(#spin,#reset,#snapshot) {
+  position:relative;color:inherit;background:none;border:0;font-size:12px;padding:7px 11px;gap:7px;
+  min-width:40px;min-height:39px;flex:auto;transition:none
+}
+:root[data-design] main .af-actor .actor-camera button#spin::before {display:none}
+:root[data-design] main .af-actor .af-model-tools.actor-camera button:is(#spin.on,#reset:hover,#snapshot:hover,#spin:hover) {
+  background:#efe7cc;color:#302e26
+}
+.af-actor .actor-camera svg {width:18px;height:18px}
+.af-actor .actor-player {height:60px;flex:none;display:grid;align-items:center}
+.af-actor .actor-player small {color:var(--muted);text-align:center}
+.af-actor .actor-player .af-scrub:not([hidden])+small {display:none}
+.af-actor .actor-player .af-scrub:not([hidden]) {
+  position:static;display:grid;align-items:center;padding:0;margin:0;border:0;gap:0 12px;min-width:0;
+  background:none;grid-template-columns:40px minmax(0,1fr) auto auto;grid-template-rows:28px 18px
+}
+.af-actor .actor-player .af-scrub:has(.battle-stepper:not([hidden])) {
+  grid-template-columns:34px 40px 34px minmax(0,1fr) auto auto
+}
+.af-actor .actor-player .battle-stepper:not([hidden]) {display:contents}
+:root[data-design] main .af-actor .actor-player :is(button,select) {
+  min-width:0;cursor:pointer;text-align:left;min-height:0;width:auto;padding:0;border:0;margin:0;
+  font:500 14px/1.25 var(--mono);letter-spacing:0;color:var(--ink);background-color:transparent
+}
+:root[data-design] main .af-actor .actor-player button {height:40px;display:flex;align-items:center;justify-content:center}
+:root[data-design] main .af-actor .actor-player button:hover {color:var(--brass);background:var(--tint)}
+.af-actor #af-pause,.af-actor #battle-prev,.af-actor #battle-next,.af-actor #battle-speed {grid-row:1/3}
+:root[data-design] main .af-actor .actor-player #af-pause {
+  grid-column:1;width:40px;height:40px;background:var(--ink);color:var(--paper);font-size:0;gap:0
+}
+:root[data-design] main .af-actor .actor-player #af-pause:hover {background:var(--brass);color:var(--paper)}
+.af-actor .actor-player #af-pause::before {content:"";width:6px;height:15px;box-sizing:content-box;border:solid currentColor;border-width:0 4px}
+.af-actor .actor-player #af-pause.paused::before {width:0;height:0;margin-left:3px;border:8px solid transparent;border-left:13px solid currentColor;border-right:0}
+:root[data-design] main .af-actor .actor-player .af-scrub:has(.battle-stepper:not([hidden])) #af-pause {grid-column:2}
+.af-actor #battle-prev {grid-column:1}
+.af-actor #battle-next {grid-column:3}
+.af-actor .actor-player :is(#clip-name,#battle-motion) {grid-area:1/-4/2/-3;justify-self:start}
+:root[data-design] main .af-actor .actor-player :is(#clip-name,#battle-motion) {
+  max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;display:block;height:30px;font-weight:600
+}
+:root[data-design] main .af-actor .actor-player #battle-motion {padding:3px 27px 3px 0!important;width:100%;max-width:260px}
+:root[data-design] main .af-actor .actor-player #battle-speed {grid-column:-2;height:38px;
+  width:58px;padding:0 20px 0 7px!important;border:1px solid var(--line);
+  background-position:right 10px center,right 4px center!important}
+.af-actor .actor-player output {grid-column:-3;grid-row:1;font-size:12px;color:var(--brass);white-space:nowrap}
+.af-actor .actor-player output::after {content:" / " attr(data-duration);color:var(--muted)}
+:root[data-design] main .af-actor .actor-player .af-scrub input[type=range] {
+  appearance:none;grid-column:-4/-2;grid-row:2;width:100%;height:20px;min-height:18px;
+  background:linear-gradient(to right,var(--brass) var(--played,0%),var(--line) var(--played,0%)) center/100% 3px no-repeat;
+  cursor:pointer;touch-action:pan-y
+}
+.af-actor .af-scrub input::-webkit-slider-thumb {appearance:none;width:11px;height:11px;background:var(--brass);transform:rotate(45deg)}
+.af-actor .af-scrub input::-moz-range-thumb {border:0;border-radius:0;width:11px;height:11px;background:var(--brass);transform:rotate(45deg)}
+.af-actor .actor-player :is(button,select,input):focus-visible,.af-actor .actor-camera button:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+@media(max-width:1100px) {
+  .af-actor .actor-player .af-scrub:not([hidden]) {column-gap:5px}
+  .af-actor .actor-camera button span {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  :root[data-design] main .af-actor .af-model-tools.actor-camera button:is(#spin,#reset,#snapshot) {padding:7px}
+}
+@media(max-width:960px) {
+  .af-actor {grid-template-columns:minmax(0,1fr) max(290px,37vw);--gap:7px;column-gap:12px}
+  .actor-split {display:none}
+  .af-actor .actor-player output::after {display:none}
+  :root[data-design] main .af-actor .actor-player #battle-speed {width:47px;padding-left:4px!important;font-size:13px}
+  :root[data-design] main .af-actor .actor-player :is(#clip-name,#battle-motion) {font-size:13px}
+  .af-actor .actor-player .af-scrub:has(.battle-stepper:not([hidden])) {grid-template-columns:30px 40px 30px minmax(0,1fr) auto auto}
+  :root[data-design] main .af-actor .af-controls .af-tabs button[aria-controls] {font-size:11px;min-height:51px}
+  .af-actor .weapon-filter {gap:5px;grid-template-columns:minmax(0,1fr) minmax(105px,36%) var(--ctl)}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  .af-actor {--floor:clamp(248px,44svh,515px);display:block}
+  .af-actor .af-model-stage {height:var(--floor)}
+  .af-actor .af-controls {
+    margin-top:0;height:max(376px,calc(100svh - var(--head) - var(--floor) - 12px - env(safe-area-inset-bottom)));
+  }
+  .af-actor .af-controls #af-backgrounds .af-scenes {flex:1;min-height:0;height:auto}
+  .af-actor .actor-player {height:55px;border-bottom:1px solid var(--line)}
+  .af-view-context.actor-context {flex-wrap:nowrap;min-height:48px;margin:0 0 8px;padding:4px 0;gap:5px}
+  .actor-context .actor-jump {flex:0 0 38px;height:38px;position:relative;display:grid;place-items:center}
+  .actor-jump .studio-icon {display:block}
+  .actor-context .actor-jump:focus-within {outline:1px solid var(--brass)}
+  :root[data-design] main .actor-context .actor-jump select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+  :root[data-design] main .af-view-context.actor-context h1 {font-size:14px;line-height:1.2;padding-left:9px}
+  :root[data-design] main .af-view-context.actor-context .af-back {font-size:13px;padding-right:4px;flex-shrink:1}
+  .af-actor .actor-camera {top:6px;right:6px}
+  .af-actor .weapon-slot {min-height:46px}
+  .af-actor #af-siblings .chips {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .af-actor #weapon-picker[data-layout=grid] #weapon-options {padding-top:4px}
+  .af-actor #weapon-picker[data-layout=grid] #weapon-options img {height:clamp(38px,4.7svh,62px)}
+  .af-actor #weapon-picker[data-layout=grid] #weapon-options strong {font-size:clamp(11px,3.1vw,13px)}
+  :root[data-design] main .af-actor [data-layout=grid] #weapon-options button {padding:3px 5px}
+  .af-actor #af-backgrounds .af-scenes button img,.af-actor #af-backgrounds .af-scenes button i {aspect-ratio:2.2}
+  :root[data-design] main .af-actor #af-siblings a.chip {font-size:12px}
+}
+@media(max-height:535px) and (orientation:landscape) {
+  .af-actor {--gap:5px;--ctl:33px}
+  .af-actor .actor-player {height:48px}
+  .af-actor .actor-camera {top:4px;right:4px}
+  :root[data-design] main .af-actor .af-model-tools.actor-camera button:is(#spin,#reset,#snapshot) {min-height:33px;min-width:34px}
+  :root[data-design] main .af-actor .af-controls .af-tabs button[aria-controls] {min-height:33px;padding:4px 1px}
+  .af-actor .af-tabs .studio-icon,.af-actor .af-tabs #weapon-launch.armed::before {display:none}
+  .af-actor .weapon-slot {min-height:34px}
+  :root[data-design] main .af-actor .weapon-slot #choose-weapon {padding:0 8px;min-height:34px}
+  :root[data-design] main .af-actor .weapon-slot #remove-weapon {min-height:34px}
+  :root[data-design] main .af-actor .weapon-slot strong {font-size:12px}
+  :root[data-design] main .af-actor .weapon-slot small:not(:has(.variant-kind)) {display:none}
+  :root[data-design] main .af-actor .weapon-slot img {width:28px;height:28px}
+  :root[data-design] main .af-actor [data-layout=grid] #weapon-options button {padding:3px}
+  .af-actor [data-layout=grid] #weapon-options img {height:39px}
+}
+@media(max-width:960px) and (max-height:535px) and (orientation:landscape) {
+  .af-actor {grid-template-columns:minmax(0,1fr) max(252px,39vw)}
+}
+@media(max-width:379px),(max-width:725px) and (orientation:landscape) {
+  .af-actor .actor-player output {display:none}
+  .af-actor .actor-player :is(#clip-name,#battle-motion) {grid-column:-4/-2}
+  :root[data-design] main .af-actor .af-controls .af-tabs button[aria-controls] {font-size:10px}
+  :root[data-design] main .af-actor .weapon-filter :is(select,input) {font-size:12px}
+  .af-actor .weapon-query svg {display:none}
+  :root[data-design] main .af-actor .weapon-query input {padding-left:8px}
+  :root[data-design] main .af-actor .actor-player #battle-motion {padding-right:20px!important;
+    background-position:right 10px center,right 4px center!important}
+}

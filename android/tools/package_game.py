@@ -26,6 +26,16 @@ ET.register_namespace("android", NS)
 def attr(name): return "{" + NS + "}" + name
 def run(*args): subprocess.run([str(x) for x in args], check=True)
 
+def apktool_versions(text, version_code):
+    """Apktool can override manifest values from its decoded SDK and version info."""
+    def replace(match):
+        key = match["key"]
+        value = 28 if key == "minSdkVersion" else version_code
+        return f'{match["prefix"]}{match["quote"]}{value}{match["quote"]}'
+    return re.sub(r"""^(?P<prefix>[ \t]*(?P<key>minSdkVersion|versionCode):[ \t]*)(?P<quote>['"]?)\d+(?P=quote)(?=[ \t]*(?:#.*)?$)""",
+                  replace, text, flags=re.MULTILINE)
+
+
 def patch_local_reachability(game):
     """Let this local-only 3.7.1 client load assets with all radios disabled.
 
@@ -73,7 +83,9 @@ def main():
     args=p.parse_args()
     args.notices=args.notices.resolve(strict=True)
     root=Path(__file__).resolve().parents[2]
-    with zipfile.ZipFile(args.companion_apk) as bundle:build_info.check_companion(bundle)
+    with zipfile.ZipFile(args.companion_apk) as bundle:
+        build_info.check_companion(bundle)
+        version_code = build_info.companion_version_code(bundle)
     game=args.decoded_dir.resolve();output=args.output.resolve();output.parent.mkdir(parents=True,exist_ok=True)
     settings=game/"assets/bin/Data/globalgamemanagers";settings.write_bytes(patch_unity_connect(settings.read_bytes()))
     # Letters the game's fonts lack (Polish, Vietnamese, Greek, Simplified Chinese…), from fonts/noto/.
@@ -85,6 +97,7 @@ def main():
     region = game_patch.profile_for_manifest(identity.get("package", ns=None).raw, identity.get("versionName").raw)
     privacy.patch_library_file(library, profile=region)
     manifest=game/"AndroidManifest.xml";tree=ET.parse(manifest);doc=tree.getroot();app=doc.find("application")
+    doc.set(attr("versionCode"), str(version_code))
     if app is None: raise RuntimeError("Game manifest has no application")
     package=doc.attrib["package"]
     old=app.find("meta-data[@"+attr("name")+"='org.veritr1x.bunker.GAME_ACTIVITY']")
@@ -128,7 +141,8 @@ def main():
     ET.indent(tree,space="    ");tree.write(manifest,encoding="utf-8",xml_declaration=True)
     # The wrapper uses Android 9+ file APIs. Preserve the game's target SDK to
     # avoid changing Unity's behavior; raise only its minimum supported version.
-    yml=game/"apktool.yml";yml.write_text(re.sub(r"minSdkVersion: \d+","minSdkVersion: 28",yml.read_text()))
+    yml = game / "apktool.yml"
+    yml.write_text(apktool_versions(yml.read_text(), version_code))
     with zipfile.ZipFile(args.companion_apk) as source:
         for name in source.namelist():
             if name.startswith(("assets/lunar/", "assets/chaquopy/", "lib/arm64-v8a/")):

@@ -20,6 +20,15 @@
   "yes": t("pods.patcher.medal_shops_open"), "no": t("pods.patcher.medal_shops_closed"),
   "previous": t("pods.patcher.previous_versions"), "source": t("pods.patcher.original_file"),
   "schedule": t("pods.patcher.schedule"), "timeline": t("pods.patcher.timeline"),
+  "timelineWords": {"zoom": [t("pods.patcher.zoom_2_weeks"),t("pods.patcher.zoom_6_weeks"),t("pods.patcher.zoom_3_months")],
+    "timeline": t("pods.patcher.timeline"), "list": t("archive.schedule.list", "List"), "month": t("archive.visual.by_month"),
+    "prev": t("common.visual.previous"), "next": t("common.visual.next"), "origin": t("pods.patcher.tl_today"),
+    "ended": t("pods.patcher.tl_ended"), "opens": t("pods.patcher.tl_opens_in", time="{time}"),
+    "left": t("pods.patcher.tl_left", time="{time}"), "soon": t("pods.patcher.tl_ending_soon", n="{n}"),
+    "days": t("pods.patcher.tl_days", n="{n}"), "hours": t("pods.patcher.tl_hours", n="{n}"),
+    "minutes": t("pods.patcher.tl_minutes", n="{n}"), "range": t("pods.visual.common.range","Time range"),
+    "filters": t("archive.visual.filters","Filters"),
+    "empty": t("common.visual.empty"), "all": t("pods.visual.common.all")},
   "off": t("pods.patcher.calendar_off"), "offInfo": t("pods.patcher.calendar_off_info"),
   "soon": t("pods.patcher.tl_ending_soon", n="{n}"), "next": t("pods.calendar.next_update"),
   "jump": t("pods.patcher.jump_to"), "notYet": t("pods.patcher.summons_pending")
@@ -124,6 +133,7 @@
 <script type="application/json" id="timeline-data">{{ calendar.timeline|tojson }}</script>
 <script>
 (() => {
+  if (document.getElementById("content-meta")) return;
   const data = JSON.parse(document.getElementById("timeline-data").textContent);
   // The timeline's words, from Bunker's catalogue; {time}, {day}, {n} are filled in here.
   const MSG = {{ {"zoom2w": t("pods.patcher.zoom_2_weeks"), "zoom6w": t("pods.patcher.zoom_6_weeks"), "zoom3m": t("pods.patcher.zoom_3_months"),

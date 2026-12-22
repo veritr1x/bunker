@@ -1,0 +1,26 @@
+{% from "_draw_labels.html" import groups, conditions, explanation with context %}
+<link rel="stylesheet" href="{{ asset('draws.css') }}">
+<section class="draw-lineup">
+  <div class="draw-title">
+    <h2 class="v-label">{{ t("archive.costume.draws", "Costume drops") }}</h2>
+    {{ explanation() }}
+  </div>
+  {% for key, label in groups.items() if drops.get(key) %}
+  {% set items = drops[key] %}
+  <details class="draw-group" data-lineup="{{ key }}"{% if items[0].selected or (loop.first and items|length <= 6) %} open{% endif %}>
+    <summary>{{ label }} · {{ items|length }}</summary>
+    {% if key == "pool" %}
+      <p class="note">{{ t("archive.costume.general", "General pool matches assume calendar replay is off.") }}</p>
+    {% endif %}
+    <div class="draw-costumes">
+    {% for row in items %}
+      {% set c = row.costume %}
+      <a href="/costume/{{ c.asset }}" class="draw-outfit{% if row.selected %} draw-origin{% endif %}" data-icon="next">
+        {% if images %}<img loading="lazy" decoding="async" alt="" src="{{ img('thumb', c.portrait|replace('_portrait.', '_standard.')) }}">{% endif %}
+        <span><small>{{ row.person }}{{ conditions(row) }}</small>{{ c.name }}</span>
+      </a>
+    {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</section>

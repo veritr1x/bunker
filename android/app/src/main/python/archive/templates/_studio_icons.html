@@ -1,0 +1,21 @@
+{% macro glyph(name) -%}
+  {% set paths = {
+    "scene": "M3 4h18v16H3zM3 16l5-6 4 5 3-3 6 7M16 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0",
+    "motion": "M7 3v18l14-9zM3 7v10",
+    "sword": "M6 15 17.8 3.2 22 2l-1.2 4.2L9 18zM4 13l7 7M7.5 16.5l-5 5M2 19l3 3",
+    "face": "M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8.5 9v1m7-1v1M8 14q4 4 8 0",
+    "outfit": "M8 3a4 4 0 0 0 8 0l6 3-2 6-3-1v10H7V11l-3 1-2-6Z",
+    "spin": "M7 18c-3-1-5-3-5-6C2 8 6 5 12 5s10 3 10 7-4 7-10 7l3 3m-3-3 3-3M12 9v4",
+    "fit": "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0",
+    "camera": "M2 7h5l2-3h6l2 3h5v13H2zM8 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+    "swap": "M3 8h17l-4-4m5 12H4l4 4",
+    "prev": "m15 5-7 7 7 7",
+    "next": "m9 5 7 7-7 7",
+    "grid": "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z",
+    "list": "M3 5h1M3 12h1M3 19h1M8 5h13M8 12h13M8 19h13",
+    "close": "M5 5l14 14M5 19 19 5",
+    "search": "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6"
+  } %}
+  <svg class="studio-icon icon-{{ name }}" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"
+       fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}

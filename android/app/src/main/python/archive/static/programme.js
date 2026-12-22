@@ -34,11 +34,68 @@
   const prev=$("[data-prev]"),next=$("[data-next]"),sidebar=$(".ad-sidebar");
   const names={summon:"diamond",shop:"case",event:"story",banner:"photo",other:"time"};
   const url=new URL(location.href),params=url.searchParams,labels=new Map(groups.map(g=>[g.key,g.label]));
-  const indices=rows.map(row=>normal([row.key,row.title,row.date,row.tag,labels.get(row.group),...row.badges].join(" ")));
+  const indices=rows.map(row=>normal([row.key,row.title,row.date,row.tag,row.href?.split("/").pop(),labels.get(row.group),...row.badges].join(" ")));
+  const chart=$(".ad-chart"),chartButton=$("[data-chart]"),listButton=$("[data-cards]");
+  let timeline, chartState, hidden, term="";
+  function showChart(on){
+    if(!chart)return;
+    chart.hidden=!on;browser.hidden=on;select.hidden=on;
+    if(year)year.hidden=on;
+    chartButton.setAttribute("aria-pressed",String(on));listButton.setAttribute("aria-pressed",String(!on));
+    params.set("layout",on?"chart":"list");
+    if(!on)return;
+    term=normal(field.value).replace(/^#(?=[0-9])/,"");
+    const first=rows.find(r=>r.start!=null&&(select.value?r.group===select.value:year?.value&&r.group.startsWith(year.value+"-")));
+    select.value="";
+    if(year)year.value="";
+    if(timeline){
+      if(first)timeline.goTo(first.start);
+      else timeline.refresh(true);
+      return;
+    }
+    const {kinds,words}=JSON.parse($("#ad-calendar").textContent);
+    const events=rows.map((r,index)=>({...r,kind:r.lane,name:r.title,index,
+      art:r.art&&browser.dataset.art?browser.dataset.art.replace("__asset__",r.art):""}));
+    const anchor=Date.parse((params.get("on")||"")+"T00:00:00Z");
+    const requested=rows.find(r=>r.key===(focus||params.get("run")));
+    chartState={days:Number(params.get("days")),active:requested?.key,picked:!!requested,
+      filters:!!field.value,anchor:first?.start??(Number.isFinite(anchor)?anchor:requested?.start)};
+    hidden=new Set((params.get("hide")||"").split(",").filter(k=>kinds.some(([key])=>key===k)));
+    timeline=window.BunkerTimeline(chart,{
+      events,kinds,words,hidden,state:chartState,matches:e=>indices[e.index].includes(term),
+      link:e=>{
+        if(!e.href)return null;
+        const a=make("a","",words.open);
+        a.href=e.href;a.append(icon("forward"));a.setAttribute("aria-label",words.open+" · "+e.name);
+        return a;
+      },
+      onChange:()=>{
+        params.set("on",new Date(chartState.anchor).toISOString().slice(0,10));
+        params.set("days",chartState.days);
+        if(hidden.size)params.set("hide",[...hidden].join(","));else params.delete("hide");
+        if(chartState.active)params.set("run",chartState.active);else params.delete("run");
+        remember();
+      }
+    });
+  }
+  if(chart){
+    chartButton.onclick=()=>{if(chart.hidden)showChart(true)};
+    listButton.onclick=()=>{
+      if(chart.hidden)return;
+      showChart(false);
+      focus=chartState?.active||"";
+      if(focus){
+        select.value="";
+        if(year)year.value="";
+      }
+      filter(true);
+    };
+  }
   const pad=n=>String(n).padStart(2,"0"),size=12;
   let at=0,match=[],focus="";
   function remember(){
-    const data={year:year?.value,group:select.value,find:field.value,p:at?at+1:"",focus};
+    const data=chart&&!chart.hidden?{year:"",group:"",find:field.value,p:"",focus:""}:
+      {year:year?.value,group:select.value,find:field.value,p:at?at+1:"",focus};
     for(const [k,v] of Object.entries(data))if(v)params.set(k,v);else params.delete(k);
     url.hash="";params.delete("q");
     try{history.replaceState(history.state,"",url)}catch(_){}
@@ -120,7 +177,12 @@
   for(const b of $$("button",sidebar))b.addEventListener("click",()=>{select.value=b.dataset.key;filter()});
   select.addEventListener("change",()=>filter());
   if(year)year.addEventListener("change",()=>{select.value="";filter()});
-  field.addEventListener("input",()=>filter());
+  field.addEventListener("input",()=>{
+    if(timeline&&!chart.hidden){
+      term=normal(field.value).replace(/^#(?=[0-9])/,"");
+      timeline.refresh(true);
+    }else filter();
+  });
   prev.addEventListener("click",()=>{focus="";paint(at-1)});
   next.addEventListener("click",()=>{focus="";paint(at+1)});
   function start(){
@@ -135,6 +197,11 @@
       select.value=requested.group;
       if(year)year.value="";
       field.value="";
+    }
+    if(chart){
+      const on=!id&&params.get("layout")!=="list"&&(params.get("layout")==="chart"||!(group||focus||params.get("year")||params.get("p")));
+      showChart(on);
+      if(on)return;
     }
     filter(true);
     const chosen=$("[aria-pressed=true]",sidebar);

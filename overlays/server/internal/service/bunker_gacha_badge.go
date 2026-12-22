@@ -5,6 +5,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 
@@ -22,6 +23,10 @@ func freeSummonBadges(catalog []store.GachaCatalogEntry, user *store.UserState, 
 	tomorrow := gametime.BaseStartOfDay(now) + int64(24*time.Hour/time.Millisecond)
 	var out []*pb.MenuGachaBadgeInfo
 	for _, entry := range catalog {
+		// The permanent mod never advertises a time-limited free draw.
+		if entry.GachaId == masterdata.AllInOneID {
+			continue
+		}
 		if !gachaActiveAt(entry, now) || entry.GachaModeType == model.GachaModeStepup || entry.GachaAutoResetType != model.GachaAutoResetDaily {
 			continue
 		}

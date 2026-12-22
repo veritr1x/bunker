@@ -1,0 +1,239 @@
+/* One scale for both programs. Inherit the player's paper, ink and focus
+   colours so the chart works with every appearance and motion setting. */
+:root[data-design] main :is(.ad-browser,.ad-chart,.ad-year,.ad-group)[hidden] {display:none}
+.ad-layout,.rt-toolbar,.rt-steps,.rt-scale,.rt-filters,.rt-detail {display:flex;align-items:center;min-width:0}
+.ad-layout,.rt-steps,.rt-scale {flex:none}
+.ad-layout {margin-right:auto}
+:root[data-design] main :is(.rt .rt-button,.ad-layout button,.rt .rt-open) {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;width:auto;
+  border:1px solid var(--line);background:none;color:var(--ink);margin:0;padding:5px 11px;cursor:pointer;
+  font:500 var(--fs-small)/1.2 var(--sans);letter-spacing:0;text-transform:none;text-decoration:none;
+  white-space:nowrap;transition:background-color .14s,color .14s
+}
+:root[data-design] main .ad-tools .ad-layout button {min-height:40px}
+:root[data-design] main :is(.ad-layout,.rt-steps,.rt-scale)>button+button,
+:root[data-design] main .rt-steps>select+button {margin-left:-1px}
+:root[data-design] main :is(.rt .rt-button,.ad-layout button,.rt .rt-open):hover {background:var(--soft)}
+:root[data-design] main :is(.rt .rt-button,.ad-layout button)[aria-pressed=true] {background:var(--ink);color:var(--paper);border-color:var(--ink)}
+:root[data-design] main .rt-button:disabled {opacity:.48;cursor:default;background:none}
+:root[data-design] main :is(.rt,.ad-layout) .v-icon {width:17px;height:17px;flex:none}
+.rt {--row:clamp(38px,4.8vh,56px);--scale:45px;display:flex;flex-direction:column;flex:1;
+  min-height:0;min-width:0;gap:8px;container:run-time / inline-size}
+.rt-toolbar {gap:10px;justify-content:space-between;flex:none}
+.rt-interval {font:500 var(--fs-ui)/1.3 var(--mono);color:var(--ink);text-align:center;white-space:nowrap}
+:root[data-design] main .rt-steps .rt-button:has(svg),:root[data-design] main .rt .rt-switch {padding:4px;width:36px}
+:root[data-design] main .rt-steps .rt-button:last-child {margin-left:9px}
+:root[data-design] main .rt-steps select.rt-month {width:132px;min-height:36px;height:36px;padding-block:2px;
+  margin:0 0 0 -1px;--select-end:30px;--select-start:10px;font:500 14px var(--sans);
+  letter-spacing:0;text-transform:none;border:1px solid var(--line)}
+.rt-filters {gap:clamp(6px,1.2vw,24px);flex:none;overflow:auto;scrollbar-width:thin}
+:root[data-design] main .rt:not(.rt-phone) .rt-refine {display:none}
+:root[data-design] main .rt-filters .rt-button {font-size:13px;border:0;gap:7px;padding:4px 3px;min-height:30px;flex:none}
+:root[data-design] main .rt-filters .rt-button[aria-pressed] {color:var(--muted);background:none}
+:root[data-design] main .rt-filters .rt-button:hover {background:var(--tint)}
+:root[data-design] main .rt-filters .rt-button[aria-pressed=true] {color:var(--ink)}
+.rt-filters button i {width:11px;height:11px;border:1px solid var(--tone)}
+.rt-filters button[aria-pressed=true] i {background:var(--tone)}
+.rt-filters button[aria-pressed=false] span {text-decoration:line-through}
+.rt-tally,.rt-filters button small {font:400 var(--fs-label)/1.2 var(--mono);color:var(--muted)}
+.rt-tally {margin-left:auto;white-space:nowrap;padding-right:3px}
+:root[data-design] main .rt .rt-filters .rt-soon {padding-inline:8px;border:1px solid var(--line);font-size:12px}
+:root[data-design] main .rt .rt-filters .rt-soon[aria-pressed=true] {color:var(--paper);background:var(--danger)}
+.rt-run small {flex:none;margin-left:auto;padding:3px 11px;font:400 var(--fs-label)/1.2 var(--mono)}
+.rt .rt-urgent {color:var(--danger)}
+.rt .rt-run[aria-pressed=true] small {color:var(--paper)}
+.rt-board {position:relative;overflow:auto;scrollbar-width:thin;flex:1;min-height:0;isolation:isolate;
+  background:var(--tint);border-top:1px solid var(--rule);border-bottom:1px solid var(--line);
+  overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom;scroll-padding-top:var(--scale)}
+.rt-canvas {min-height:100%;display:flex;flex-direction:column}
+.rt-canvas>.rt-axis {flex:none}
+.rt-canvas>.rt-sheet {flex:1}
+.rt-viewport:not([hidden]) {height:4px;flex:none;position:relative;background:var(--soft);margin-bottom:-5px}
+.rt-viewport i {position:absolute;top:0;bottom:0;background:var(--brass)}
+.rt-label {display:flex;align-items:center;flex:1;min-width:0;height:100%;max-width:100%}
+.rt-axis {height:var(--scale);position:sticky;top:0;background:var(--surface);overflow:clip;
+  border-bottom:1px solid var(--line);z-index:4;font:500 var(--fs-label)/1.1 var(--mono);color:var(--muted)}
+.rt-axis span,.rt-guide,.rt-now {position:absolute;pointer-events:none}
+.rt-month-name {top:6px;white-space:nowrap;text-transform:uppercase;color:var(--brass);letter-spacing:.05em;overflow:clip}
+.rt-month-name b {position:sticky;left:6px;padding-left:6px;font-weight:500}
+.rt-tick {bottom:0;min-height:19px;border-left:1px solid var(--rule);padding:0 0 0 6px;font-size:12px}
+.rt-tick::after {content:"";position:absolute;bottom:0;left:0;height:3px;width:1px;background:var(--line)}
+.rt-sheet {position:relative;min-height:calc(100% - var(--scale))}
+.rt-guide {top:0;bottom:0;width:1px;background:var(--soft)}
+.rt-guide.rt-edge {background:var(--line)}
+.rt-guide.rt-single {opacity:.65}
+.rt-pin,.rt-now {top:0;bottom:0;z-index:3;width:2px;background:var(--danger)}
+.rt-pin::before {content:"";position:absolute;top:1px;width:9px;height:9px;background:var(--danger);transform:translateX(-40%) rotate(45deg)}
+.rt-group {padding:6px 0}
+.rt-group+.rt-group {border-top:1px solid var(--line)}
+.rt-group:not(:has(.rt-line:not([hidden]))) {display:none}
+.rt-line {position:relative;height:var(--row);margin:0}
+:root[data-design] main .rt button.rt-run {
+  position:absolute;top:2px;bottom:2px;display:flex;justify-content:flex-start;align-items:center;gap:0;
+  min-height:0;min-width:0;overflow:hidden;cursor:pointer;text-align:left;color:var(--ink);background:var(--surface);
+  background:color-mix(in srgb,var(--tone) 12%,var(--sheet));font:500 var(--fs-small)/1.3 var(--sans);
+  text-transform:none;letter-spacing:0;margin:0;padding:0 0 2px;border:0;box-shadow:inset 0 0 0 1px var(--soft);
+  transition:background-color .14s,color .14s;scroll-margin-block:5px
+}
+:root[data-design] main .rt .rt-run:hover {background:var(--sheet);box-shadow:inset 0 0 0 1px var(--tone)}
+:root[data-design] main .rt .rt-run[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+:root[data-design] main .rt .rt-run:focus-visible {outline:2px solid var(--brass);outline-offset:-2px}
+.rt-stripe {position:absolute;bottom:0;left:0;height:3px;background:var(--tone);z-index:1;min-width:2px}
+.rt-run[aria-pressed=true] .rt-stripe {background:var(--atk)}
+.rt-point .rt-stripe {height:100%;min-width:4px}
+.rt-point .rt-stripe::after {content:"";display:block;width:9px;height:9px;background:inherit;transform:rotate(45deg);margin-top:10px}
+.rt-run.rt-before::before,.rt-run.rt-after::after {content:"";position:absolute;top:0;bottom:0;width:6px;
+  background:repeating-linear-gradient(135deg,currentColor 0 1px,transparent 1px 4px);opacity:.55;z-index:2}
+.rt-before::before {left:0}
+.rt-after::after {right:0}
+.rt-name {min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;padding:3px 10px}
+.rt-run :is(.rt-thumb,.rt-fill) {height:100%;width:auto;max-width:50%;object-fit:cover;flex:none}
+.rt-run[data-art=summon] .rt-thumb {width:calc(var(--row)*1.65)}
+.rt-run .rt-fill {width:100%;max-width:100%}
+.rt-run .rt-fill+.rt-name {display:none}
+.rt-detail {flex:none;gap:clamp(9px,1.2vw,22px);height:clamp(71px,10.5vh,112px);padding:1px 0 2px}
+.rt-poster {height:100%;max-width:min(25%,245px);object-fit:contain;object-position:left center}
+.rt-detail[data-art=summon] .rt-poster {aspect-ratio:1.9;object-fit:cover;object-position:center}
+.rt-copy {display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.35}
+.rt-copy small {font:600 var(--fs-label)/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--tone)}
+.rt-copy strong {font:600 var(--fs-lead)/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-copy span {font:400 var(--fs-small)/1.4 var(--mono);color:var(--muted)}
+:root[data-design] main .rt .rt-open {margin-left:auto;min-height:39px}
+.rt-blank {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;padding:20px 5px;gap:12px}
+:is(.rt-empty,.rt-as-list) .rt-axis {display:none}
+:is(.rt-empty,.rt-as-list) .rt-sheet {min-height:100%}
+.rt-as-list .rt-board {scroll-padding-top:0}
+:root[data-design] main .rt-as-list button.rt-run {position:relative;top:auto;bottom:auto;display:grid;grid-template-columns:65% 1fr;
+  width:100%;min-height:53px;margin-bottom:4px;gap:10px;padding:4px 15px 4px 0}
+.rt-as-list .rt-name small {display:block;font-size:12px;white-space:normal;margin-top:3px}
+.rt-period {height:5px;position:relative;background:var(--soft)}
+.rt-period i {height:100%;position:absolute;background:var(--tone);min-width:2px}
+.co-work[data-view=timeline] {gap:10px}
+.co-work .co-calendar {height:max(396px,calc(100dvh - var(--head) - 200px));flex:none}
+@container run-time (max-width:830px) {
+  .rt-interval,.rt-tally {display:none}
+  .rt-toolbar {gap:5px}
+  .rt-filters {gap:7px}
+  :root[data-design] main .rt .rt-button {font-size:12px;padding-inline:7px}
+  .rt-copy strong {font-size:15px}
+}
+/* Keep the ruler and the selected record fixed vertically. Give the tracks
+   a wider, horizontally pannable canvas on phones instead of shrinking art. */
+.rt-phone {--row:52px;gap:7px}
+.rt-phone .rt-toolbar {flex-wrap:wrap;gap:6px}
+.rt-phone .rt-steps {flex:1;min-width:0}
+.rt-phone :is(.rt-interval,.rt-tally),.rt-phone.rt-as-list .rt-detail {display:none}
+.rt-phone .rt-scale {order:4;flex:1 0 100%}
+:root[data-design] main .rt-phone .rt-scale .rt-button {flex:1;min-height:37px}
+:root[data-design] main .rt-phone .rt-toolbar select.rt-month {flex:1;width:105px;height:39px;min-height:39px;min-width:0;
+  --select-end:25px;--select-start:7px;font:500 13px var(--sans);letter-spacing:0;text-transform:none;padding-block:2px;
+  background-position:calc(100% - 13px) center,calc(100% - 7px) center}
+:root[data-design] main .rt-phone .rt-toolbar .rt-steps button:last-child {min-height:39px;margin-left:6px}
+:root[data-design] main .rt-phone .rt-toolbar button.rt-button:has(svg) {padding:4px;min-width:35px;min-height:39px;width:35px;flex:none}
+:root[data-design] main .rt-phone .rt-toolbar button.rt-soon {width:auto;gap:4px;order:1}
+:root[data-design] main .rt-phone .rt-toolbar button.rt-switch {order:2}
+:root[data-design] main .rt-phone .rt-toolbar .rt-refine {position:relative}
+.rt-filtered::after {content:"";position:absolute;right:3px;top:3px;width:6px;height:6px;background:var(--atk)}
+.rt-phone .rt-filters {gap:5px;justify-content:space-between}
+:root[data-design] main .rt-phone .rt-filters .rt-button {padding:2px 1px;gap:4px;font-size:12px;min-height:31px}
+.rt-phone .rt-filters button i {width:9px;height:9px}
+.rt-phone .rt-filters button small {font-size:11px}
+.rt-phone .rt-board {scrollbar-width:thin}
+.rt-phone .rt-label {position:relative;left:0;flex:none;max-width:100%;width:100%;container:run-label / inline-size;overflow:hidden}
+:root[data-design] main .rt-phone .rt-line .rt-run {overflow:clip;top:3px;bottom:3px}
+.rt-phone .rt-line .rt-name {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  padding:0 9px;max-height:36px;font-size:13px;line-height:17px;overflow-wrap:anywhere}
+.rt-phone .rt-line .rt-fill+.rt-name {display:none}
+@container run-label (max-width:158px) {
+  .rt-phone .rt-run .rt-label img.rt-thumb {max-width:100%;width:100%;object-fit:cover}
+  .rt-phone .rt-line .rt-thumb+.rt-name {display:none}
+  .rt-phone .rt-line .rt-name {padding-inline:6px;font-size:12px}
+}
+@container run-label (max-width:52px) {
+  .rt-phone .rt-line .rt-name {display:none}
+}
+.rt-phone .rt-detail {height:104px;gap:10px;padding:3px 0}
+.rt-phone .rt-copy small {font-size:11px;letter-spacing:.025em}
+.rt-phone .rt-copy strong {font-size:14px;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.rt-phone .rt-copy span {font-size:12px}
+.rt-phone .rt-poster {width:23%;height:auto;max-height:82px;flex:none}
+:root[data-design] main .rt-phone .rt-open {min-width:39px;width:39px;max-width:39px;font-size:0;gap:0;padding:4px}
+.rt-phone .rt-open>span {display:none}
+.rt-phone .rt-now {opacity:.8;width:1px}
+:root[data-design] main .rt-phone .rt-entry {min-height:84px;min-width:0;width:100%;margin:0;display:flex;
+  align-items:center;gap:11px;position:relative;padding:15px 1px 17px;background:none;color:var(--ink);
+  text-transform:none;letter-spacing:0;text-decoration:none;white-space:normal;font:400 14px/1.4 var(--sans);text-align:left}
+:root[data-design] main .rt-phone a.rt-entry:is(:hover,:focus-visible) {background:var(--tint)}
+.rt-entry>.v-icon {margin-left:auto;color:var(--muted)}
+.rt-caption {display:grid;gap:5px;overflow-wrap:anywhere;min-width:0}
+.rt-caption strong {font-weight:600}
+.rt-caption span {color:var(--muted);font:400 12px/1.35 var(--mono)}
+.rt-card-art {width:clamp(63px,23%,110px);max-height:60px;object-fit:contain;flex:none}
+.rt-entry[data-art=summon] .rt-card-art {aspect-ratio:1.9;object-fit:cover}
+.rt-as-list .rt-entry {border-bottom:1px solid var(--line)}
+@container run-time (max-width:425px) {
+  .ad-chart .rt-filters button small {display:none}
+  .rt-filters {gap:4px}
+}
+@container run-time (max-width:349px) {
+  .rt-filters button small {display:none}
+  .rt-phone .rt-toolbar {gap:4px}
+  :root[data-design] main .rt-phone .rt-toolbar button.rt-button:has(svg) {min-width:31px;width:31px}
+  :root[data-design] main .rt-phone .rt-toolbar button.rt-soon {width:39px;gap:1px}
+  :root[data-design] main .rt-phone .rt-toolbar select.rt-month {font-size:12px;--select-start:4px;--select-end:20px}
+  :root[data-design] main .rt-phone .rt-toolbar .rt-steps button:last-child {padding-inline:5px;margin-left:4px}
+  .rt-phone .rt-copy span {font-size:11px}
+  .rt-phone .rt-copy strong {font-size:13px}
+  :root[data-design] main .rt-phone .rt-filters .rt-button {font-size:11px;gap:3px}
+  .rt-phone .rt-filters button i {width:8px;height:8px}
+}
+@media(max-width:1100px) {
+  :root[data-design] main .ad-tools .ad-layout button {font-size:0;gap:0;width:39px;min-width:0;padding-inline:5px}
+}
+@media(max-width:900px),(max-height:599px) {
+  :root[data-design] main .co-work[data-view=timeline] .co-foot .rt-mode {flex:1 0 100%;width:100%;grid-column:1/-1}
+  :root[data-design] main .co-work[data-view=timeline] .co-foot {gap:8px}
+  .co-work[data-view=timeline] .co-calendar {height:max(370px,calc(100dvh - var(--head) - 88px))}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar {flex-wrap:nowrap;gap:7px;padding:0 0 4px;min-height:40px}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar .co-back {padding:4px;width:29px;min-width:29px}
+  .co-work[data-view=timeline]>.co-bar .co-back span {display:none}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar .p-tabs {order:0;flex:1;justify-content:space-around;gap:4px}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar .p-tabs .p-tab {padding:6px 3px;font-size:13px}
+  .co-work[data-view=timeline]>.co-bar .info {order:1}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-design] main .ad-tools:has(.ad-layout) {
+    grid-template-columns:79px minmax(0,.65fr) minmax(0,1fr) 32px;
+    grid-template-areas:"back back mode info" "year year group group" "layout find find find"}
+  :root[data-design] main:has(.rt-phone) .ad-tools:has([data-chart][aria-pressed=true]) {
+    grid-template-columns:34px minmax(0,1fr) 33px 78px;grid-template-areas:"back mode info layout"}
+  :root[data-design] main:has(.rt-phone) .ad-tools:has([data-chart][aria-pressed=true]) .af-back {font-size:0;gap:0}
+  :root[data-design] main:has(.rt-phone .rt-refine[aria-pressed=false]) .ad-tools:has([data-chart][aria-pressed=true]) .ad-search {display:none}
+  :root[data-design] main:has(.rt-phone .rt-refine[aria-pressed=true]) .ad-tools:has([data-chart][aria-pressed=true]) .ad-search {grid-area:2 / 1 / auto / -1}
+  .ad-layout {grid-area:layout}
+  .rt {gap:6px;--scale:43px}
+}
+@media(max-height:599px) and (orientation:landscape) {
+  .co-work[data-view=timeline] {gap:5px}
+  .co-work[data-view=timeline] .co-calendar {height:max(200px,calc(100dvh - var(--head) - 73px))}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar {min-height:32px;padding-bottom:2px}
+  .rt,.rt-phone {gap:3px;--row:33px;--scale:36px}
+  .rt-month-name {top:2px;font-size:10px}
+  .rt-tick {min-height:16px}
+  .rt .rt-detail {height:50px}
+  .rt .rt-poster {width:auto;height:43px;max-width:22%}
+  .rt .rt-copy strong {font-size:13px;display:block;white-space:nowrap}
+  .rt .rt-copy small {display:none}
+  .rt-phone .rt-toolbar {flex-wrap:nowrap;gap:5px}
+  .rt-phone .rt-steps {flex:0 1 245px}
+  .rt-phone .rt-scale {order:0;flex:1 1 auto}
+  :root[data-design] main .rt-phone .rt-toolbar .rt-scale .rt-button {padding-inline:3px;min-height:30px}
+  :root[data-design] main .rt-phone .rt-toolbar :is(button.rt-button:has(svg),.rt-steps button:last-child,select.rt-month) {min-height:30px;height:30px}
+  :root[data-design] main .rt-phone .rt-refine {display:none}
+  :root[data-design] main :is(.rt .rt-button,.ad-tools .ad-layout button,.rt-steps select.rt-month) {min-height:30px;height:30px}
+  :root[data-design] main .rt-filters .rt-button {min-height:23px;height:23px;padding-block:2px}
+}
+@media(prefers-reduced-motion:reduce) {
+  :root[data-design] main .rt * {transition:none!important}
+}
+:root[data-design][data-motion=off] main .rt * {transition:none!important}

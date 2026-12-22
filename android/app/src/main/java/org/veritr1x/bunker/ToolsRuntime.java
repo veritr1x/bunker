@@ -26,6 +26,9 @@ public final class ToolsRuntime {
     }
     static void start(Context context,Reporter reporter) throws Exception {
         ensureOriginal(context);
+        // Updating Android moves base.apk. Content can open before the first
+        // Deploy and needs the current APK for closed campaign thumbnails.
+        FilesStore.noticeSource(context);
         File directory=directory(context);
         if(!Python.isStarted())Python.start(new AndroidPlatform(context));
         String result=Python.getInstance().getModule("android_runtime").callAttr("start",FilesStore.data(context).getAbsolutePath(),FilesStore.root(context).getAbsolutePath(),directory.getAbsolutePath(),reporter).toString();

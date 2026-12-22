@@ -589,6 +589,7 @@ void LTDisplayStart(NSString *toolsRoot) {
     NSString *voiceMarker = [documents stringByAppendingPathComponent:@"saves/voice_language.asked"];
     if (!bunker_game_japanese && voice_language_init(IL2CPPSymbol, GameLog, voiceMarker.fileSystemRepresentation, 1))
         NSLog(@"[LunarTear] Voice language: the game's IL2CPP API is missing; no voice step for a new player");
+    bunker_filter_directory([documents stringByAppendingPathComponent:@"saves"].fileSystemRepresentation);
     if (bunker_button_init(IL2CPPSymbol, GameLog, LTOpenBunker))
         NSLog(@"[LunarTear] Bunker button: the game's IL2CPP API is missing; no button in the top row");
     if (gFps && (gFlyingMom = flying_mom_init(IL2CPPSymbol, GameLog)))

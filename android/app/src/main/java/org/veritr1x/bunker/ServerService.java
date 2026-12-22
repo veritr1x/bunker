@@ -178,8 +178,9 @@ public final class ServerService extends Service {
                 :"The server's process was ended and the game has closed; not starting the server again");
             if(!game) { stopAfterRestart(); return START_NOT_STICKY; }
         }
+        final boolean addPlayers=SAVE.equals(action);
         busy=true; cancelled=false; permille=-1;
-        state=START.equals(action)?"starting":BACKUP.equals(action)?"exporting_saves":SAVE.equals(action)?"importing_save":"importing_files";
+        state=START.equals(action)?"starting":BACKUP.equals(action)?"exporting_saves":addPlayers?"importing_save":"importing_files";
         detail=START.equals(action)?Said.text("launcher.detail.loading"):Said.text("launcher.detail.keep_source");
         try {
             if(Build.VERSION.SDK_INT>=34) startForeground(1,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -224,6 +225,10 @@ public final class ServerService extends Service {
                     detail=sync==null||!sync.isEmpty()?Said.text("launcher.detail.not_synced","host",host,"error",String.valueOf(sync)):Said.text("launcher.detail.ready");
                     if(sync==null||!sync.isEmpty()) android.util.Log.w("LunarTear","Settings from "+host+" not synced: "+sync);
                     main.post(monitor);
+                    if (host.isEmpty()) {
+                        try { FilterPortraits.prepare(this); }
+                        catch (Exception e) { android.util.Log.w("LunarTear","Filter portraits unavailable",e); }
+                    }
                 } else {
                     FilesStore.Progress progress=new FilesStore.Progress(){
                         public void update(String text){ServerService.this.update(text);}
@@ -238,10 +243,13 @@ public final class ServerService extends Service {
                     else if(LINK.equals(action)) FilesStore.linkAssets(this,uri,progress);
                     else if(MASTER.equals(action)) { FilesStore.importMaster(this,uri,progress); ToolsRuntime.layerGameData(this); }
                     else if(BACKUP.equals(action)) FilesStore.backup(this,uri);
-                    else if(SAVE.equals(action)) { FilesStore.importSave(this,uri); closeGame(); }
+                    else if(addPlayers) {
+                        FilesStore.importSave(this,uri);
+                        closeGame();
+                    }
                     else throw new IllegalArgumentException(Said.text("launcher.error.unknown_operation"));
-                    state=BACKUP.equals(action)?"saves_exported":SAVE.equals(action)?"save_imported":"import_complete";
-                    detail=BACKUP.equals(action)?Said.text("launcher.detail.backup_saved"):SAVE.equals(action)?Said.text("launcher.detail.save_imported"):"";
+                    state=BACKUP.equals(action)?"saves_exported":addPlayers?"save_imported":"import_complete";
+                    detail=BACKUP.equals(action)?Said.text("launcher.detail.backup_saved"):addPlayers?Said.text("launcher.detail.players_added"):"";
                 }
             } catch(Exception|LinkageError error) {
                 running=false;state=cancelled?"cancelled":"needs_attention";

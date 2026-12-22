@@ -69,38 +69,63 @@ func TestFeaturedCharacterGuaranteeOnTheGameData(t *testing.T) {
 	t.Skip("no step-up with a featured-character guarantee in this game data")
 }
 
-// A step's bonus items (here from its notice) reach the player.
+// Run each multi-step banner with an isolated player. Compare the actual
+// inventory delta on each step, including repeated rewards in later steps.
 func TestStepBonusItemsAreGranted(t *testing.T) {
-	byId, handler := catalogById(t)
+	byId, h := catalogById(t)
+	defer gametime.SetCalendar(nil)
+	banners, steps, bonuses := 0, 0, 0
 	for _, e := range byId {
-		if e.GachaModeType != model.GachaModeStepup || len(e.PricePhases) == 0 || len(e.PricePhases[0].Bonuses) == 0 {
+		if e.GachaModeType != model.GachaModeStepup || len(e.PricePhases) == 0 {
 			continue
 		}
-		defer gametime.SetCalendar(nil)
+		gametime.SetCalendar(nil)
 		at := e.StartDatetime + 3600_000
 		gametime.SetCalendar(&gametime.Calendar{Loop: 1, LoopStart: 1, JumpMillis: at - gametime.Now().UnixMilli(), Speed: 1})
 		u := store.UserState{}
 		u.EnsureMaps()
 		u.Gem.PaidGem, u.Gem.FreeGem = 1_000_000, 1_000_000
-		if _, err := handler.HandleDraw(&u, e, e.PricePhases[0].PhaseId, 1); err != nil {
-			t.Fatalf("summon %d step 1: %v", e.GachaId, err)
-		}
-		for _, b := range e.PricePhases[0].Bonuses {
-			var have int32
+		held := func(b store.GachaBonusEntry) int32 {
 			switch model.PossessionType(b.PossessionType) {
 			case model.PossessionTypeMaterial:
-				have = u.Materials[b.PossessionId]
+				// Every ten pieces convert into one whole item on receipt.
+				if whole, ok := store.PieceWhole(b.PossessionId); ok {
+					return u.Materials[b.PossessionId] + 10*u.Materials[whole]
+				}
+				return u.Materials[b.PossessionId]
 			case model.PossessionTypeConsumableItem:
-				have = u.ConsumableItems[b.PossessionId]
+				return u.ConsumableItems[b.PossessionId]
 			}
-			if have < b.Count {
-				t.Fatalf("summon %d step 1 bonus %+v: player has %d", e.GachaId, b, have)
+			t.Fatalf("unexpected step bonus %+v", b)
+			return 0
+		}
+		banners++
+		for _, p := range e.PricePhases {
+			before := make([]int32, len(p.Bonuses))
+			for i, b := range p.Bonuses {
+				before[i] = held(b)
+			}
+			result, err := h.HandleDraw(&u, e, p.PhaseId, 1)
+			if err != nil {
+				t.Errorf("summon %d step %d: %v", e.GachaId, p.StepNumber, err)
+				break
+			}
+			if len(result.Bonuses) != len(p.Bonuses) {
+				t.Errorf("%d step %d returned %d bonuses, want %d", e.GachaId, p.StepNumber, len(result.Bonuses), len(p.Bonuses))
+			}
+			steps++
+			for i, b := range p.Bonuses {
+				if delta := held(b) - before[i]; delta < b.Count {
+					t.Errorf("%d step %d bonus %+v: received %d", e.GachaId, p.StepNumber, b, delta)
+				}
+				bonuses++
 			}
 		}
-		t.Logf("summon %d step 1 gave %+v", e.GachaId, e.PricePhases[0].Bonuses)
-		return
 	}
-	t.Skip("no step-up with bonus items in this game data")
+	if bonuses == 0 {
+		t.Skip("no step bonuses in this catalog")
+	}
+	t.Logf("%d summons, %d steps, %d bonus grants", banners, steps, bonuses)
 }
 
 // With the original game data: the paid-only twins are summons, with their

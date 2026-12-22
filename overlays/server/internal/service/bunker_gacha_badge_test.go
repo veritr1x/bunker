@@ -8,9 +8,33 @@ import (
 	"time"
 
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
+
+func TestFreeSummonBadgeIgnoresAllInOne(t *testing.T) {
+	useServiceMods(t, `{"allInOne":true}`)
+	now := int64(1_800_000_000_000)
+	user := &store.UserState{}
+	entries := masterdata.WithAllInOne(nil, &masterdata.GachaCatalog{AllInOne: []masterdata.GachaPoolItem{{PossessionId: 1}}})
+	if len(freeSummonBadges(entries, user, now)) != 0 {
+		t.Fatal("permanent draws triggered FREE")
+	}
+	// Even if draw metadata changes, only the regular daily may set the badge.
+	entries[0].GachaAutoResetType = model.GachaAutoResetDaily
+	entries[0].PricePhases[0].LimitExecCount = 1
+	daily := store.GachaCatalogEntry{GachaId: 9, GachaAutoResetType: model.GachaAutoResetDaily,
+		PricePhases: []store.GachaPricePhaseEntry{{PhaseId: 901, LimitExecCount: 1}}}
+	entries = append(entries, daily)
+	if badges := freeSummonBadges(entries, user, now); len(badges) != 1 || badges[0].DisplayStartDatetime.AsTime().UnixMilli() > now {
+		t.Fatalf("unused daily with mod: %v", badges)
+	}
+	user.Ext.GachaExec = map[int32]store.GachaExecState{901: {Day: gametime.StartOfDay(now), Count: 1}}
+	if badges := freeSummonBadges(entries, user, now); len(badges) != 1 || badges[0].DisplayStartDatetime.AsTime().UnixMilli() <= now {
+		t.Fatalf("FREE stayed active after the daily draw: %v", badges)
+	}
+}
 
 func TestFreeSummonBadge(t *testing.T) {
 	now := int64(1_800_000_000_000)

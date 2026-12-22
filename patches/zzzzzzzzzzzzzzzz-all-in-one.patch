@@ -1,0 +1,111 @@
+--- a/server/internal/masterdata/gacha_pool.go
++++ b/server/internal/masterdata/gacha_pool.go
+@@ -52,6 +52,8 @@
+ const StandardPoolTermId int32 = 1
+ 
+ type GachaCatalog struct {
++	AllInOne                 []GachaPoolItem
++	allInOneWeapons          map[int32]int32
+ 	CostumesByRarity         map[int32][]GachaPoolItem
+ 	WeaponsByRarity          map[int32][]GachaPoolItem
+ 	StandardCostumesByRarity map[int32][]GachaPoolItem
+--- a/server/internal/runtime/build.go
++++ b/server/internal/runtime/build.go
+@@ -81,6 +81,11 @@
+ 	gachaPool.BuildBannerPools(gachaEntries)
+ 	masterdata.EnrichCatalogPromotions(gachaEntries, gachaPool)
+ 	masterdata.ApplyPanelPromotions(gachaEntries, gachaPool)
++	err = gachaPool.LoadAllInOnePool(questCatalog)
++	if err != nil {
++		return nil, fmt.Errorf("load All in One pool: %w", err)
++	}
++	gachaEntries = masterdata.WithAllInOne(gachaEntries, gachaPool)
+ 
+ 	dupExchange, err := masterdata.LoadDupExchange()
+ 	if err != nil {
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -62,6 +62,9 @@
+ 		return nil, err
+ 	}
+ 
++	if entry.GachaId == masterdata.AllInOneID && (phase.PhaseId != phaseId || execCount != 1 || len(h.Pool.AllInOne) == 0) {
++		return nil, fmt.Errorf("invalid All in One draw")
++	}
+ 	if entry.JumpstartHours > 0 {
+ 		if _, _, open := masterdata.JumpstartWindow(entry, user, gametime.NowMillis()); !open {
+ 			return nil, fmt.Errorf("gacha %d: Jumpstart is closed", entry.GachaId)
+@@ -143,6 +146,8 @@
+ 	prizes, prizeBox := masterdata.PrizeBoxFor(entry.GachaId)
+ 	eventBox, _, isEventBox := masterdata.EventSummonFor(entry.GachaId)
+ 	switch {
++	case entry.GachaId == masterdata.AllInOneID:
++		items = drawAllInOne(h.Pool.AllInOne, drawCount)
+ 	case isEventBox:
+ 		items = drawEventBox(&bs, eventBox, masterdata.EventSummonUnlimited(), drawCount) // an event's summon
+ 	case prizeBox:
+@@ -168,7 +173,7 @@
+ 			applyOwnedRules(user, items, bp, h.Pool, rule, int(phase.FixedCount))
+ 		}
+ 	}
+-	if !prizeBox && !isEventBox {
++	if !prizeBox && !isEventBox && entry.GachaId != masterdata.AllInOneID {
+ 		if (entry.JapaneseCampaign || entry.JumpstartHours > 0) && ruled && phase.FixedCount > 0 {
+ 			h.applyJapaneseNoDuplicateFourStar(user, entry, items, rule, int(phase.FixedCount))
+ 		} else {
+@@ -207,7 +212,10 @@
+ 		awakenGranted(user, items, rule)
+ 	}
+ 
+-	bonusMap := h.generateBonusItems(entry, items)
++	var bonusMap map[int]DrawnItem
++	if entry.GachaId != masterdata.AllInOneID {
++		bonusMap = h.generateBonusItems(entry, items)
++	}
+ 	bonusSlice := make([]DrawnItem, 0, len(bonusMap))
+ 	for _, b := range bonusMap {
+ 		bonusSlice = append(bonusSlice, b)
+--- a/server/internal/service/gacha.go
++++ b/server/internal/service/gacha.go
+@@ -12,6 +12,7 @@
+ 	"lunar-tear/server/internal/gametime"
+ 	"lunar-tear/server/internal/masterdata"
+ 	"lunar-tear/server/internal/model"
++	"lunar-tear/server/internal/mods"
+ 	"lunar-tear/server/internal/runtime"
+ 	"lunar-tear/server/internal/store"
+ 
+@@ -181,8 +182,8 @@
+ 	if entry == nil {
+ 		return nil, fmt.Errorf("gacha %d not found", req.GachaId)
+ 	}
+-	// Do not allow a cached draw button to bypass a closed Content window.
+-	if masterdata.RegionalSummonWindow(*entry) && !gachaActiveAt(*entry, gametime.NowMillis()) {
++	// Do not allow a cached draw button to bypass a disabled mod or a closed Content window.
++	if (entry.GachaId == masterdata.AllInOneID || masterdata.RegionalSummonWindow(*entry)) && !gachaActiveAt(*entry, gametime.NowMillis()) {
+ 		return nil, status.Error(codes.FailedPrecondition, "summon is closed")
+ 	}
+ 	handler := cat.GachaHandler
+@@ -296,6 +297,12 @@
+ 			}
+ 		}
+ 
++		// Unity needs a weapon reference to construct the costume reveal.
++		// Count stays zero. No bonus grant is made for this summon.
++		if entry.GachaId == masterdata.AllInOneID && item.PossessionType == costumePT {
++			oddsItem.GachaItemBonus = &pb.GachaItem{PossessionType: weaponPT, PossessionId: cat.GachaPool.AllInOneDisplayWeapon(item.PossessionId)}
++		}
++
+ 		// The client reads the medal bonus of every result; without one its result screen never opens.
+ 		oddsItem.MedalBonus = &pb.GachaBonus{}
+ 		if drawResult.MedalBonus > 0 && entry.MedalConsumableItemId != 0 {
+@@ -438,6 +445,9 @@
+ }
+ 
+ func gachaActiveAt(entry store.GachaCatalogEntry, nowMillis int64) bool {
++	if entry.GachaId == masterdata.AllInOneID {
++		return mods.Get().AllInOne
++	}
+ 	if entry.StartDatetime != 0 && nowMillis < entry.StartDatetime {
+ 		return false
+ 	}

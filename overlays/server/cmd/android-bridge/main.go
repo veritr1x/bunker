@@ -116,7 +116,7 @@ func LunarWorldMap(bundle, target *C.char) *C.char {
 
 //export LunarImportSaves
 func LunarImportSaves(data, source *C.char) *C.char {
-	return C.CString(mobile.ImportSaves(C.GoString(data), C.GoString(source)))
+	return C.CString(mobile.AddPlayers(C.GoString(data), C.GoString(source)))
 }
 
 //export LunarCheckMaster

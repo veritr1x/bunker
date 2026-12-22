@@ -61,6 +61,7 @@ SETTINGS = "assets/bin/Data/globalgamemanagers"
 # Android attribute resource IDs (stable across platform versions).
 NAME, VALUE, THEME, AUTHORITIES = 0x01010003, 0x01010024, 0x01010000, 0x01010018
 LABEL = 0x01010001
+VERSION_CODE = 0x0101021B
 MIN_SDK, EXTRACT_NATIVE, CLEARTEXT, PAGE_SIZE_COMPAT = 0x0101020C, 0x010104EA, 0x010104EC, 0x010106AB
 APP_CATEGORY, APP_CATEGORY_GAME = 0x01010545, 0
 THEME_MATERIAL_LIGHT_NO_ACTION_BAR = 0x01030241
@@ -220,10 +221,12 @@ def set_label(app, name):
             activity.set(Attr.string("label", name, LABEL))
 
 
-def patch_manifest(game_manifest, companion_manifest, port_offset=0, app_id=None, app_name=None):
+def patch_manifest(game_manifest, companion_manifest, port_offset=0, app_id=None, app_name=None, *, version_code=None):
     doc = axml.parse(game_manifest)
     companion = axml.parse(companion_manifest).root
     manifest = doc.root
+    if version_code is not None:
+        manifest.set(Attr.integer("versionCode", version_code, VERSION_CODE))
     package = manifest.get("package", ns=None).raw
     app = manifest.find_all("application")[0]
     for sdk in manifest.find_all("uses-sdk"):
@@ -395,7 +398,8 @@ def assemble(apk, master, companion_apk, output, log=print, port_offset=0, notic
             lib, metadata = patch_game_files(game, patched_files, port_offset)
             log("Updating the manifest…")
             manifest, game_activity = patch_manifest(game.read("AndroidManifest.xml"), companion.read("AndroidManifest.xml"), port_offset,
-                                                     app_id=app_id, app_name=app_name)
+                                                     app_id=app_id, app_name=app_name,
+                                                     version_code=build_info.companion_version_code(companion))
             log("Patching master data…")
             original_master = Path(master).read_bytes()
             patched_master = patch_master(original_master)
@@ -476,7 +480,8 @@ def update(installed_apk, companion_apk, output, log=print, notices=None):
         identity = axml.parse(game.read("assets/lunar/game-manifest.xml")).root
         profile = game_patch.profile_for_manifest(identity.get("package", ns=None).raw, identity.get("versionName").raw)
         manifest, _ = patch_manifest(game.read("assets/lunar/game-manifest.xml"), companion.read("AndroidManifest.xml"),
-                                     old["portOffset"], app_id=old.get("appId"), app_name=old.get("appName"))
+                                     old["portOffset"], app_id=old.get("appId"), app_name=old.get("appName"),
+                                     version_code=build_info.companion_version_code(companion))
         # The game's fonts stay as built, so does the licence of the letters added to them.
         kept = {"assets/lunar/" + MASTER, "assets/lunar/original-master.bin.e",
                 "assets/lunar/game-manifest.xml", "assets/lunar/NOTO_OFL.txt"}

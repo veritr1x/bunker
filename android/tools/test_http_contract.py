@@ -18,7 +18,7 @@ import sys
 import tempfile
 import unittest
 import wave
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -412,7 +412,7 @@ class ArchiveHTTP(unittest.TestCase):
         self.archive.mkdir(parents=True)
         revision = self.assets / "assets/revisions/0"
         master = self.assets / "assets/release/20240404193219.bin.e"
-        with sqlite3.connect(self.archive / "archive.db") as db:
+        with closing(sqlite3.connect(self.archive / "archive.db")) as db, db:
             db.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
             db.execute("INSERT INTO meta VALUES ('signature', ?)",
                        (json.dumps(index.signature(revision, master)),))

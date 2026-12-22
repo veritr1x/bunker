@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
+<link rel="stylesheet" href="{{ asset('viewer.css') }}">
+{% set can_equip = equipment|default(false) and motions|selectattr("group", "equalto", "battle")|list|length > 0 %}
+{% if can_equip %}<link rel="stylesheet" href="{{ asset('weapons.css') }}">{% endif %}
 {% if visual|default(false) %}
+{% set actor = can_equip %}
+{% if actor %}<link rel="stylesheet" href="{{ asset('studio.css') }}">{% endif %}
 {% include "_studio.html" %}
 {% else %}
 <p class="crumb"><a href="/">{{ t("archive.menu.archive") }}</a>{% for href, label in crumbs %} › <a href="{{ href }}">{{ label }}</a>{% endfor %} › {{ t("archive.characters.three_d") }}</p>
@@ -15,17 +20,17 @@
 </div>
 <div class="voicebar"><button type="button" class="chip on" id="spin" aria-pressed="true">{{ t("archive.characters.turning") }}</button></div>
 {% if motions %}
+{% include "_persona.html" %}
 <h2 class="bracket-header">{{ t("archive.characters.motion") }}</h2>
-<div class="chips">
-  <button type="button" class="chip" data-motion="">{{ t("archive.characters.rest_pose") }}</button>
-  {% for m in motions if m.group == "field" %}<button type="button" class="chip{% if loop.first %} on{% endif %}" data-motion="{{ mtn(subject, m.clip) }}">{{ m.label }}</button>{% endfor %}
+<div id="af-poses">
+{% include "_motions.html" %}
 </div>
-{% set battle = motions|selectattr("group", "equalto", "battle")|list %}
-{% if battle %}
-<details class="panel fold"><summary>{{ t("archive.characters.battle_motions", n=battle|length) }}</summary>
-<div class="chips">{% for m in battle %}<button type="button" class="chip" data-motion="{{ mtn(subject, m.clip) }}">{{ m.label }}</button>{% endfor %}</div>
-</details>
 {% endif %}
+{% if expressions %}
+<div id="af-face">
+<h2 class="bracket-header">{{ face_title }}</h2>
+{% include "_expressions.html" %}
+</div>
 {% endif %}
 {% if siblings|length > 1 %}
 <h2 class="bracket-header">{{ sibling_title or t("archive.characters.costume") }}</h2>

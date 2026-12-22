@@ -1,0 +1,7 @@
+{% if summon_count %}
+<a class="button draw-open" href="/costume/{{ costume.asset }}?tab=summons" data-icon="next">
+  <span>{{ t("archive.schedule.summons") }} <b>{{ summon_count }}</b></span>
+</a>
+{% else %}
+<span class="draw-none">{{ t("archive.costume.no_summons", "No summons listed") }}</span>
+{% endif %}

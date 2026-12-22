@@ -84,6 +84,9 @@ def prepare():
         shutil.copy2(base / "LICENSE", grant / "LICENSE")
         shutil.copytree(ROOT / "overlays/server", output / "server", dirs_exist_ok=True)
         shutil.copytree(ROOT / "overlays/python", python, dirs_exist_ok=True)
+        # The non-JNI Unity UI uses the same labels and traits as the Android view.
+        from filter_catalog import generate
+        generate(ROOT / "android/summon-search.json", output / "android/app/src/main/cpp/filter_catalog.h")
         # The picker and the server must agree on the same opt-in campaigns.
         shutil.copyfile(output / "server/internal/masterdata/japanese_campaigns.json",
                         python / "japanese_campaigns.json")

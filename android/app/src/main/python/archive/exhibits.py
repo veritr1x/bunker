@@ -8,6 +8,7 @@ from urllib.parse import quote, urlencode
 from bunker_text import number, t, t_count
 
 from .content import kind_name
+from .objects import object_rows, object_tabs
 from .schedule import TABS
 from .words import resolve
 
@@ -154,6 +155,15 @@ def collection(archive, section, title, art, available, summons=None):
                     add(group["family"], group["name"], len(group["models"]),
                         direct=f"/models/{tab}/" + quote(group["family"]),
                         detail=archive.model_section(group["section"]))
+        for tab, label in object_tabs():
+            objects = object_rows(tab, available)
+            if objects:
+                bucket(tab, label)
+                bodies = {o["asset"] for o in objects}
+                favorite = "prop-oa001001" if tab == "props" else "scenery-oa013001"
+                buckets[-1]["preview"] = favorite if favorite in bodies else objects[0]["asset"]
+                for group, items in _buckets(objects, lambda obj: obj["group"]).items():
+                    add(group, group, len(items))
         facts = [t_count("archive.story.character_count", len(people)),
                  t_count("archive.characters.costume_count", sum(p["costumes"] for p in people)),
                  t_count("common.visual.companion_count", len(buddies))]

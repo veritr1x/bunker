@@ -32,18 +32,14 @@ func ticketDraws(entry store.GachaCatalogEntry, phases []*pb.GachaPricePhase, us
 	if entry.GachaLabelType != model.GachaLabelPremium || entry.GachaModeType != model.GachaModeBasic || entry.JapaneseCampaign {
 		return phases
 	}
-	// The festival's first ten are free once. On the next refresh the
-	// native client needs the regular single and ten in the first slots.
-	if len(phases) > 1 && entry.GachaAutoResetType == model.GachaAutoResetNone &&
-		phases[0].Price == 0 && !phases[0].IsEnabled && phases[1].Price > 0 {
-		phases = phases[1:]
-	}
-	ticket, tenTicket, single, multi := -1, -1, -1, -1
+	ticket, tenTicket, single, multi, freeTen := -1, -1, -1, -1, -1
 	held := func(p *pb.GachaPricePhase) bool {
 		return p.IsEnabled && user != nil && user.ConsumableItems[p.PriceId] >= p.Price
 	}
 	for i, p := range phases {
 		switch {
+		case p.Price == 0 && p.DrawCount == model.PremiumMultiPullCount && freeTen < 0:
+			freeTen = i
 		case p.PriceType == model.PriceTypeConsumableItem:
 			if p.DrawCount > 1 && p.Price > 0 && tenTicket < 0 && held(p) {
 				tenTicket = i
@@ -62,6 +58,20 @@ func ticketDraws(entry store.GachaCatalogEntry, phases []*pb.GachaPricePhase, us
 		case p.Price > 0 && p.DrawCount > 1 && multi < 0:
 			multi = i
 		}
+	}
+	// A leading free ten becomes a separate "Once per day" button under
+	// Exchange. For mixed offers send only the single and the best ten in
+	// the normal slots. Keep the original phase IDs for pricing and limits.
+	if freeTen >= 0 && single >= 0 && multi >= 0 && phases[multi].DrawCount == model.PremiumMultiPullCount {
+		if ticket >= 0 {
+			single = ticket
+		}
+		if phases[freeTen].IsEnabled {
+			multi = freeTen
+		} else if tenTicket >= 0 {
+			multi = tenTicket
+		}
+		return []*pb.GachaPricePhase{phases[single], phases[multi]}
 	}
 	if tenTicket >= 0 && multi >= 0 && multi < tenTicket {
 		// In place of the ten-draw gem option.

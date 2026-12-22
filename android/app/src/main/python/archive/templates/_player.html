@@ -1,0 +1,20 @@
+<div class="actor-player">
+  <div class="af-scrub" hidden>
+    <button type="button" id="af-pause" data-pause="{{ t('archive.visual.motion_pause') }}"
+            data-play="{{ t('archive.visual.motion_play') }}">{{ t("archive.visual.motion_pause") }}</button>
+    <button type="button" id="clip-name" title="{{ t('archive.characters.motion') }}">{{ t("archive.characters.motion") }}</button>
+    <div class="battle-stepper" hidden>
+      <button id="battle-prev" type="button" aria-label="{{ t('archive.menu.prev') }}">{{ glyph("prev") }}</button>
+      <select id="battle-motion" aria-label="{{ t('archive.characters.battle_motions', n=motions|selectattr('group','equalto','battle')|list|length) }}"></select>
+      <button id="battle-next" type="button" aria-label="{{ t('archive.menu.next') }}">{{ glyph("next") }}</button>
+    </div>
+    <input id="af-time" type="range" min="0" max="1" step=".01" value="0" aria-label="{{ t('archive.visual.frame') }}">
+    <output for="af-time" aria-live="off"></output>
+    <select id="battle-speed" aria-label="{{ t('archive.viewer.speed', 'Playback speed') }}">
+      <option value="1">1×</option>
+      <option value="0.5">½×</option>
+      <option value="0.25">¼×</option>
+    </select>
+  </div>
+  <small>{{ t("archive.visual.drag") }}</small>
+</div>

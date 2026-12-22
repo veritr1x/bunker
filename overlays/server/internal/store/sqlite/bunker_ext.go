@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"lunar-tear/server/internal/pvp"
 	"lunar-tear/server/internal/store"
 )
 
@@ -25,6 +26,9 @@ func loadExt(db extReader, uid int64, u *store.UserState) error {
 	case !errors.Is(err, sql.ErrNoRows):
 		return fmt.Errorf("load user_bunker_ext: %w", err)
 	}
+	// Apply to old backups too. A read does not write the save. The next
+	// extension update persists the same mapping used by the friend list.
+	pvp.RestoreBotFriends(&u.Ext.Friends)
 	u.Ext.EnsureMaps()
 	return nil
 }

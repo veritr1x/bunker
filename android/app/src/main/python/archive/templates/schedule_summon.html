@@ -5,6 +5,7 @@
 <p class="crumb"><a href="/">{{ t("archive.menu.archive") }}</a> › <a href="/schedule?tab=summons">{{ t("archive.schedule.summons") }}</a></p>
 <h1>{{ item.title }}</h1>
 {{ s.banner(item.hero, item.title) }}
+{% if drops|default(none) %}{% include "_draw_costumes.html" %}{% endif %}
 <div class="panel">
   {% if item.get("additional") %}
   <article class="record">

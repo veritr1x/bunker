@@ -4,7 +4,7 @@ was jumped to (android_calendar.py) and the page (android_story.py), with the
 editing shim, backups and game data builds stubbed. Needs the Android Python
 requirements."""
 from pathlib import Path
-import sqlite3, sys, tempfile, unittest
+import json, sqlite3, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "android/app/src/main/python"))
@@ -100,7 +100,11 @@ class Page(unittest.TestCase):
     def setUp(self):
         import android_story as story
         self.story = story
-        self.dir = Path(tempfile.mkdtemp())
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        # _position reads the scene index directly from the installed catalog.
+        (self.dir / "EntityMQuestSceneTable.json").write_text(json.dumps(PAGE_TABLES["QuestScene"]))
         self.calls = []
         self.shim_reply = {"ok": True, "applied": 2, "data": {"cleared": [305, 306], "grants": [
             {"possession_type": 3, "possession_id": 4, "count": 1}], "gems": 300, "dry_run": False}}
@@ -122,6 +126,7 @@ class Page(unittest.TestCase):
             return self.reopen
         self.reopen = True
         self.patches = [mock.patch.object(config, "GAME_DB_PATH", self.dir / "game.db"),
+                        mock.patch.object(config, "MASTERDATA_DIR", self.dir),
                         mock.patch.object(cal, "table", lambda name: PAGE_TABLES.get(name, [])),
                         mock.patch.object(story, "_shim", shim),
                         mock.patch.object(story, "_backup", backup),

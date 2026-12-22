@@ -16,6 +16,24 @@ VERSION_ENTRY = "assets/lunar/bunker-version.txt"
 COMPANION_PATCH_ENTRY = "assets/lunar/game-patch.txt"
 
 
+def android_version_code(version):
+    """Order Android updates by Bunker release while Unity keeps its game version."""
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?", version)
+    if not match:
+        raise ValueError(f"Invalid Bunker version: {version!r}")
+    major, minor, patch = map(int, match.groups())
+    code = major * 1_000_000 + minor * 1_000 + patch
+    if minor >= 1000 or patch >= 1000 or not 1 <= code <= 2_100_000_000:
+        raise ValueError(f"Bunker version outside Android versionCode range: {version!r}")
+    return code
+
+
+def companion_version_code(companion):
+    if VERSION_ENTRY not in companion.namelist():
+        raise ValueError("The launcher bundle is missing its Bunker version")
+    return android_version_code(companion.read(VERSION_ENTRY).decode().strip())
+
+
 def check_companion(companion):
     """A newer web patcher must not package an older on-device updater."""
     names = companion.namelist()
@@ -77,4 +95,8 @@ def is_bunker_entry(name, info):
 
 
 if __name__ == "__main__":
-    print(GAME_PATCH)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--version-code", metavar="BUNKER_VERSION")
+    version = parser.parse_args().version_code
+    print(android_version_code(version) if version is not None else GAME_PATCH)

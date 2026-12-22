@@ -17,7 +17,7 @@ CC = shutil.which("cc") or shutil.which("gcc")
 
 class Loadout(unittest.TestCase):
     @unittest.skipUnless(CC, "needs a C compiler")
-    def test_only_exact_screen_paths_use_one_typed_lookup(self):
+    def test_only_exact_top_screen_uses_one_typed_lookup(self):
         program = r'''
 #include <assert.h>
 #include <string.h>
@@ -43,9 +43,11 @@ int main(void) {
         path.text[path.length] = 'X';  // IL2CPP length is authoritative.
         calls = 0;
         result = &prefab;
-        assert(lookup() == &prefab && calls == 1);
+        // Detail must stay asynchronous, including from the field Loadout.
+        assert(lookup() == (i == 0 ? &prefab : NULL));
+        assert(calls == (i == 0 ? 1 : 0));
         result = NULL;
-        assert(!lookup() && calls == 2);  // fall back to the original request
+        assert(!lookup() && calls == (i == 0 ? 2 : 0));  // original request
         assert(!loadout_try_prefab(NULL, &type, load));
         assert(!loadout_try_prefab((uint8_t *)&path, NULL, load));
         path.length++;
@@ -59,7 +61,7 @@ int main(void) {
         path.text[0] |= 0x100;
         assert(!lookup());
         path.length = -1;
-        assert(!lookup() && calls == 2);
+        assert(!lookup() && calls == (i == 0 ? 2 : 0));
     }
 }
 '''

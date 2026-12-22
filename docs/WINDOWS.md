@@ -117,7 +117,7 @@ phone is already running, `Bunker.exe` just opens the game again.
 ## Saves
 
 The save is inside the phone, as on Android. In the Bunker, use ⋮ → **Export save backup** to
-back it up and **Import save backup** to restore it. Backups also move between Windows and a
+back it up and **Import save backup** to append its players after starting the game once. Existing players stay in place. Backups also move between Windows and a
 phone.
 
 ## The folder

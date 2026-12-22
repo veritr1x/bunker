@@ -240,7 +240,7 @@ input[type="text"] {
   background:var(--panel);box-shadow:0 3px 12px #0003;line-height:1.45;overflow-wrap:anywhere;
 }
 #classic-notice:not([hidden]) {display:flex;align-items:center;gap:12px;justify-content:space-between}
-#classic-notice button {padding:0;width:38px;min-height:38px;margin:0;flex:none;background:none;border:0;color:inherit;font-size:22px}
+#classic-notice button {padding:0;width:38px;min-height:38px;margin:0;flex:none;background:none;border:0;color:inherit;font-size:var(--fs-display)}
 
 /* Tables */
 table {

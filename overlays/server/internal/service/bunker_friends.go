@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
-	"log"
+	"slices"
 	"time"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/friend"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/pvp"
 	"lunar-tear/server/internal/store"
 
@@ -74,19 +76,19 @@ func (w botFriendWorld) user(botId int64) (*pb.User, bool) {
 		MaxDeckPower: bot.DeckPower, FavoriteCostumeId: bot.MostPowerfulCostumeId, Level: bot.Level}, true
 }
 
-// botFriendState is the player's bot friends, with room left under the friend limit.
-func (s *FriendServiceServer) botFriendState(userId int64) (store.FriendState, []int64, int, error) {
+// botFriendState includes story friends up to the remaining friend limit.
+func (s *FriendServiceServer) botFriendState(userId int64) (store.FriendState, []int64, error) {
 	user, err := s.users.LoadUser(userId)
 	if err != nil {
-		return store.FriendState{}, nil, 0, err
+		return store.FriendState{}, nil, err
 	}
 	list, err := s.friends.FriendList(userId, gametime.StartOfDayMillis())
 	if err != nil {
-		return store.FriendState{}, nil, 0, err
+		return store.FriendState{}, nil, err
 	}
 	room := s.limits().MaxFriends - len(list.Friends)
 	f := user.Ext.Friends
-	return f, pvp.BotFriends(&f, room), room - len(f.Friends), nil
+	return f, pvp.BotFriends(&f, room), nil
 }
 
 // appendBotFriends adds the bot friends to a friend list.
@@ -95,7 +97,7 @@ func (s *FriendServiceServer) appendBotFriends(resp *pb.GetFriendListResponse, u
 	if !ok {
 		return
 	}
-	f, friends, _, err := s.botFriendState(userId)
+	f, friends, err := s.botFriendState(userId)
 	if err != nil {
 		return
 	}
@@ -127,7 +129,7 @@ func (s *FriendServiceServer) appendBotRecommendations(users []*pb.User, userId 
 	if !ok || len(users) >= recommendedUsersMax {
 		return users
 	}
-	_, friends, _, err := s.botFriendState(userId)
+	_, friends, err := s.botFriendState(userId)
 	if err != nil {
 		return users
 	}
@@ -157,23 +159,41 @@ func (s *FriendServiceServer) appendBotRecommendations(users []*pb.User, userId 
 }
 
 // botFriendRequest makes a bot a friend at once.
-func (s *FriendServiceServer) botFriendRequest(ctx context.Context, botId int64) {
+func (s *FriendServiceServer) botFriendRequest(ctx context.Context, botId int64) error {
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	w, ok := s.botWorld(userId)
 	if !ok {
-		return
+		return s.rejection(ctx, friend.TargetNotFound)
 	}
 	id, ok := w.friendId(botId)
 	if !ok {
-		return
+		return s.rejection(ctx, friend.TargetNotFound)
 	}
-	_, _, room, err := s.botFriendState(userId)
+	current, ok := w.botId(id)
+	if !ok || current != botId {
+		return s.rejection(ctx, friend.TargetNotFound)
+	}
+	list, err := s.friends.FriendList(userId, gametime.StartOfDayMillis())
 	if err != nil {
-		return
+		return err
 	}
-	added := false
-	s.users.UpdateUser(userId, func(u *store.UserState) { added = pvp.AddBotFriend(&u.Ext.Friends, id, room) })
-	log.Printf("[FriendService] SendFriendRequest: bot %d accepted=%v", botId, added)
+	capacity := s.limits().MaxFriends - len(list.Friends)
+	reason := friend.Allowed
+	_, err = s.users.UpdateUser(userId, func(u *store.UserState) {
+		f := &u.Ext.Friends
+		if slices.Contains(pvp.BotFriends(f, capacity), id) {
+			reason = friend.AlreadyFriends
+		} else if !pvp.AddBotFriend(f, id, capacity-len(f.Friends)) {
+			reason = friend.OwnFriendListFull
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if reason != friend.Allowed {
+		return s.rejection(ctx, reason)
+	}
+	return nil
 }
 
 func (s *FriendServiceServer) deleteBotFriend(ctx context.Context, botId int64) {
@@ -187,19 +207,23 @@ func (s *FriendServiceServer) deleteBotFriend(ctx context.Context, botId int64) 
 
 // cheerBots sends (send) or takes support with the bot friends named, or all
 // of them when botIds is nil; it answers the bots it did.
-func (s *FriendServiceServer) cheerBots(userId int64, botIds []int64, send bool) []int64 {
+func (s *FriendServiceServer) cheerBots(userId int64, botIds []int64, send bool) ([]int64, error) {
 	w, ok := s.botWorld(userId)
 	if !ok {
-		return nil
+		return nil, nil
 	}
-	list, err := s.friends.FriendList(userId, gametime.StartOfDayMillis())
+	day := gametime.StartOfDayMillis()
+	list, err := s.friends.FriendList(userId, day)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	_, friends, _, err := s.botFriendState(userId)
+	user, err := s.users.LoadUser(userId)
 	if err != nil {
-		return nil
+		return nil, err
 	}
+	limits := s.limits()
+	capacity := limits.MaxFriends - len(list.Friends)
+	friends := pvp.BotFriends(&user.Ext.Friends, capacity)
 	ids := map[int64]int64{} // friend id -> bot id
 	if botIds == nil {
 		for _, id := range friends {
@@ -214,11 +238,10 @@ func (s *FriendServiceServer) cheerBots(userId int64, botIds []int64, send bool)
 			}
 		}
 	}
-	limits := s.limits()
-	day := gametime.StartOfDayMillis()
 	var done []int64
-	s.users.UpdateUser(userId, func(u *store.UserState) {
+	_, err = s.users.UpdateUser(userId, func(u *store.UserState) {
 		f := &u.Ext.Friends
+		friends := pvp.BotFriends(f, capacity)
 		for _, id := range friends {
 			botId, ok := ids[id]
 			if !ok {
@@ -232,12 +255,19 @@ func (s *FriendServiceServer) cheerBots(userId int64, botIds []int64, send bool)
 				done = append(done, botId)
 			}
 		}
-	})
-	if len(done) > 0 {
-		if send {
-			s.recordCheersSent(userId, len(done))
+		// Commit the daily flags, mission credit and stamina together.
+		if len(done) == 0 {
+			return
 		}
-		s.grantCheerStamina(userId, len(done))
+		now := gametime.NowMillis()
+		if send {
+			store.AddPlayHistory(u, model.PlayHistoryTypeCheersSent, int64(len(done)), now)
+			f.TotalSent += int64(len(done))
+		}
+		store.RecoverStamina(u, int32(len(done))*friend.StaminaMilliPerCheer, s.holder.Get().Shop.MaxStaminaMillis[u.Status.Level], now)
+	})
+	if err != nil {
+		return nil, err
 	}
-	return done
+	return done, nil
 }

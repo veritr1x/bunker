@@ -21,8 +21,8 @@ import (
 //	bunker-server saves import -data <save directory> -from <backup.zip, game.db or dump.zip>
 //	bunker-server saves convert -from <dump.zip> -out <game.db>
 //
-// Run them while the server is stopped. An import keeps the saves it replaces
-// in <save directory>.before-import. A dump is a ZIP of an official account's
+// Run them while the server is stopped. Import adds players, preserving
+// existing players and sign-in. A dump is a ZIP of an official account's
 // user tables (EntityIUser...Table.json; internal/userdump): import takes one
 // like a backup, and convert only writes the game.db it would import and says
 // what each table became.
@@ -39,7 +39,7 @@ func savesCommand(arguments []string) {
 	flags := flag.NewFlagSet("saves "+arguments[0], flag.ExitOnError)
 	data := flags.String("data", "", "the save directory the server is started with")
 	out := flags.String("out", "", "the backup to write")
-	from := flags.String("from", "", "the backup to restore")
+	from := flags.String("from", "", "the save whose players to add")
 	flags.Parse(arguments[1:])
 	if *data != "" {
 		if _, err := os.Stat(filepath.Join(*data, "multiplayer.enabled")); !os.IsNotExist(err) {
@@ -55,7 +55,7 @@ func savesCommand(arguments []string) {
 		if e := os.MkdirAll(*data, 0o755); e != nil {
 			fail(e.Error())
 		}
-		if problem := mobile.ImportSaves(*data, *from); problem != "" {
+		if problem := mobile.AddPlayers(*data, *from); problem != "" {
 			fail(problem)
 		}
 	case arguments[0] == "convert" && *data == "" && *from != "" && *out != "":

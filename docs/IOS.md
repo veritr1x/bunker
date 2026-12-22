@@ -222,8 +222,9 @@ content presets, as on Android) is on the Bunker itself. Tap **⋮** for:
   and apply from its next start.
 - **Import master data** replaces the bundled master-data file.
 - **Export save backup** saves `game.db`, `auth.db` and `auth.key` in a ZIP.
-- **Import save backup** restores such a ZIP, from iOS or Android, or a bare
-  `game.db`. The current save is kept in `saves.before-import`.
+- **Import save backup** adds the players from an iOS or Android backup ZIP
+  or a bare `game.db`. Start the game once first. Existing players and the
+  current player selection are preserved. Repeating an import adds copies.
 - **Lunar Tear log** shows the latest server lines. **Export logs** saves a ZIP with
   the server, crash, upscaler, Pod Programs and other available app log files and the iOS version.
   The server history is also visible in Files under `Documents/logs`.

@@ -15,6 +15,7 @@ mkdir -p ../android/app/src/main/assets/lunar
 printf '%s\n' "$version" > ../android/app/src/main/assets/lunar/bunker-version.txt
 uv run --locked --project "$root_dir" python "$root_dir/android/tools/build_info.py" > ../android/app/src/main/assets/lunar/game-patch.txt
 # The Bunker emblem for the notification and the launcher shortcut (Look.java; drawn by bunker_icon.py).
+cp ../android/summon-search.json ../android/app/src/main/assets/lunar/
 cp ../android/emblem/bunker-emblem-notification.png ../android/emblem/bunker-emblem-shortcut.png ../android/app/src/main/assets/lunar/
 # Licences of the upscaling shaders (render_scale_shaders.h), shipped with them.
 mkdir -p ../android/app/src/main/assets/lunar/licenses

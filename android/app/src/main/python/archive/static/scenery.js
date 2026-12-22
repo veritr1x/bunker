@@ -38,6 +38,28 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     bg007005:[0.53, 0xffc4ab, 0x664570, 0xffcdbd, 55, 1.95],
     studio:[0, 0xeee5cb, 0xc4b89e, 0xfff6e1, 36, 1.2],
   };
+  const lightSets = {
+    sun:      [0xf5debc, 0x6b92ac, 0xfff0dd,  95, 1.86],
+    ivory:    [0xede3ce, 0x8b9b9d, 0xffedd5, 195, 2.1],
+    snow:     [0xd8e4ef, 0x7282a4, 0xd8e4fa,  89, 1.8],
+    sea:      [0xfbe1ad, 0x427ea0, 0xffebce, 122, 2.5],
+    silver:   [0xb1bdc0, 0x6f869d, 0xd1dfdc, 310, 1.3],
+    dust:     [0xdbc49b, 0x987b68, 0xffebcd,  90, 1.85],
+    cool:     [0x81969f, 0x35496c, 0xd5f3ff,  83, 2.05],
+    forest:   [0xc3d5ba, 0x607f85, 0xd8f1d8,  74, 1.8],
+    dusk:     [0xd89872, 0x5f405c, 0xffcfbd,  82, 1.64],
+    mist:     [0xbfc3c0, 0x696f7c, 0xd8e6ec,  67, 1.86],
+    interior: [0x786451, 0x4b4351, 0xffdbc4,  96, 2.3],
+    night:    [0x4b506b, 0x080b23, 0x93a9ed,  68, 1.36],
+    moon:     [0x797baa, 0x171b47, 0xc0c9fd, 112, 2.85]
+  };
+  const places = new Map();
+  for (const button of presets) {
+    if (!button.dataset.place) continue;
+    const [light,x,y,z,yaw] = JSON.parse(button.dataset.place);
+    places.set(button.dataset.setting, new THREE.Vector3(-x,-y,-z));
+    looks[button.dataset.setting] = [yaw,...lightSets[light]];
+  }
   function activate(tab) {
     tabs.forEach(b => {
       b.setAttribute("aria-pressed",String(tab===b));
@@ -230,10 +252,16 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     // The Cage's platform is 1000 world units from the scene origin.
     geometry.position.x = id === "bg002001" ? 1000 : 0;
     if (id === "fd026001") geometry.position.set(-12.3,7.1,5.6);
-    geometry.updateMatrixWorld(true);
-    const ray = new THREE.Raycaster(new THREE.Vector3(0,2,0),new THREE.Vector3(0,-1,0),0,4);
-    const floor = ray.intersectObjects(meshes,false)[0];
-    if (floor) geometry.position.y -= floor.point.y;
+    if (places.has(id)) {
+      // The nearest surface from above may be a canopy, a ceiling, or another
+      // floor of the same tower. Use the measured height at the route point.
+      geometry.position.copy(places.get(id));
+    } else {
+      geometry.updateMatrixWorld(true);
+      const ray = new THREE.Raycaster(new THREE.Vector3(0,2,0),new THREE.Vector3(0,-1,0),0,4);
+      const floor = ray.intersectObjects(meshes,false)[0];
+      if (floor) geometry.position.y -= floor.point.y;
+    }
     for (const mesh of meshes) {
       const mat = mesh.material;
       if (!replaces.has(mat)) replaces.set(mat,surface(mat,look));
@@ -290,17 +318,39 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     // Leave room for the lower edge of the frustum before the floor ends.
     const reach = current?.id === "fd005003" ? 11.5 : current?.id === "studio" ? 14 : Infinity;
     limitZoom(reach * scale.value);
-    camera.far = Math.max(distance*20, scale.value * (current?.id === 'fd900002' ? 2100 : 300));
+    camera.far = Math.max(distance*20, scale.value * (current?.id === 'fd900002' || current?.id.startsWith("tw") ? 2100 : 300));
     camera.updateProjectionMatrix();
   }
   // Render each visible choice once, using the same WebGL context and
   // shaders as the main stage. Never keep a second gallery of rooms in RAM.
-  const shots = $("#af-sets"), photos = $("#af-photos"), sources = $$(".af-sources button");
+  const shots = $("#af-sets"), photos = $("#af-photos"), sources = $$("button[data-source]");
+  const filters = $(".set-filter"), group = $("#set-group"), search = $("#set-search");
+  const choices = $$("button", shots);
+  function filter() {
+    const text = search.value.trim().toLocaleLowerCase();
+    let count = 0;
+    for (const b of choices) {
+      const full = b.textContent + " " + b.dataset.setting;
+      b.hidden = (!!group.value && group.value !== b.dataset.group) || !full.toLocaleLowerCase().includes(text);
+      if (!b.hidden) count++;
+    }
+    shots.scrollTop = 0;
+    $("#no-sets").hidden = count > 0;
+  }
+  if (filters) {
+    for (const opt of Array.from(group.options)) {
+      const count = choices.filter(b => !opt.value || b.dataset.group === opt.value).length;
+      opt.textContent += " · " + count;
+      opt.disabled = !count;
+    }
+    group.addEventListener("change",filter);
+    search.addEventListener("input",filter);
+  }
   const angle = $("#af-angle"), zoom = $("#af-zoom"), front = $(".af-angle"), crop = $(".af-zoom");
   // Fit complete thumbnail rows, including the captions, in both orientations.
   const layout = new ResizeObserver(entries => {
     for (const {target,contentRect} of entries) {
-      const tile = $("button",target);
+      const tile = $("button:not([hidden])",target);
       if (!tile || !contentRect.height || !tile.offsetWidth) continue;
       const gap = parseFloat(getComputedStyle(target).rowGap);
       const ideal = Math.max(tile.offsetWidth / 2.2 + 29,67);
@@ -321,7 +371,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
   const brush = picture.getContext("2d");
   const pixels = new Uint8Array(width * panelHeight * 4);
   const miniature = brush.createImageData(width,panelHeight);
-  const cacheKey = b => "set-preview-1-" + b.dataset.setting;
+  const cacheKey = b => "set-preview-2-" + b.dataset.setting;
   function showPreview(button,data) {
     const holder = $("i",button);
     const image = new Image();
@@ -422,6 +472,10 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
 
   function showSource(photo) {
     shots.hidden = photo;
+    if (filters) {
+      filters.hidden = photo;
+      $("#no-sets").hidden = photo || choices.some(b => !b.hidden);
+    }
     if (photos) photos.hidden = !photo;
     front.hidden = photo;
     if (crop) crop.hidden = !photo;

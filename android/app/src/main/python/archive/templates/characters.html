@@ -52,6 +52,22 @@
   </a>
   {% endfor %}
 </div>
+{% elif tab in ("props", "scenery") %}
+<link rel="stylesheet" href="{{ asset('viewer.css') }}">
+<div class="cards object-grid">
+  {% for item in objects %}
+  <a class="card" href="/viewer/{{ item.asset }}" data-section="{{ item.group }}" id="{{ item.asset }}">
+    <span class="art square object-art">
+      {% set idle = idle_motion(item.asset) %}
+      <span class="af-mini" aria-hidden="true" data-model="{{ mdl(item.asset) }}"
+            {% if idle %}data-pose="{{ mtn(item.asset,idle) }}"{% endif %}></span>
+    </span>
+    <strong>{{ item.name }}</strong>
+    <span class="note">{{ item.group }} · {{ item.code }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% include "_models.html" %}
 {% elif visual|default(false) %}
   <div class="af-columns af-families">
     <section class="af-portrait">

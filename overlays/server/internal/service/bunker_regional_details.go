@@ -36,6 +36,17 @@ var (
 // article (icons, featured characters, etc.) are not carousel panels.
 func (s *Notices) SummonImages(entries []store.GachaCatalogEntry) map[string]string {
 	images := map[string]string{}
+	for _, entry := range entries {
+		if entry.GachaId == masterdata.AllInOneID {
+			parts, _ := optionalImageIndex()
+			for key, value := range parts {
+				if strings.HasPrefix(key, masterdata.AllInOneAsset+")") {
+					images[key] = value
+				}
+			}
+			break
+		}
+	}
 	if !s.load() {
 		return images
 	}
@@ -174,6 +185,12 @@ func serveJapanesePage(w http.ResponseWriter, r *http.Request, pack *Notices) bo
 		id -= japaneseInfoBase
 	}
 	e, _ := resolveGachaId(bunkerHolder.Get().GachaEntries, id)
+	if e != nil && e.GachaId == masterdata.AllInOneID {
+		page := r.Clone(r.Context())
+		page.URL.RawQuery = "gachaId=" + strconv.Itoa(int(e.GachaId))
+		serveGachaDetailsPage(w, page)
+		return true
+	}
 	if e == nil || !e.JapaneseCampaign || !gachaActiveAt(*e, gametime.NowMillis()) {
 		return false
 	}

@@ -53,12 +53,39 @@ func resolveGachaId(catalog []store.GachaCatalogEntry, gachaId int32) (*store.Ga
 	return nil, 0
 }
 
+// The client draws promotion items on top of the supplied appeal texture.
+// Only these panels have a weapon slot after the item art is applied. Use it
+// once, keyed by artwork so that reruns inherit the original layout.
+// Leave other (including custom or unknown) artwork unobscured.
+var stepShowcase = map[string]int32{
+	"step_up_505001": 2,
+	"step_up_506001": 1,
+	"step_up_509001": 2,
+	"step_up_510001": 1,
+	"step_up_517001": 2,
+	"step_up_524001": 1,
+	"step_up_530001": 1,
+	"step_up_531001": 1,
+	"step_up_532001": 2,
+	"step_up_535001": 2,
+	"step_up_540001": 2,
+	"step_up_553001": 2,
+	"step_up_554001": 2,
+	"step_up_555001": 2,
+	"step_up_556001": 2,
+	"step_up_567001": 2,
+	"step_up_900002": 4,
+}
+
 // stepUpGacha is the Gacha for one step: its own id, step number and price.
 func stepUpGacha(entry store.GachaCatalogEntry, bs *store.GachaBannerState, user store.UserState, step int32) *pb.Gacha {
 	g := toProtoGachaFor(entry, bs, user)
 	g.GachaId = stepUpGachaId(entry, step)
 	if mode, ok := g.GachaMode.(*pb.Gacha_GachaModeStepupComposition); ok {
 		mode.GachaModeStepupComposition.StepNumber = step
+		if stepShowcase[entry.BannerAssetName] != step {
+			mode.GachaModeStepupComposition.PromotionGachaOddsItem = nil
+		}
 	}
 	phases := g.GachaPricePhase[:0]
 	for i, p := range g.GachaPricePhase {

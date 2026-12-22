@@ -32,6 +32,7 @@ var builderProfiles = map[string]builderProfile{
 }
 
 var builderSelections = map[string]string{
+	"9045d023113d7ba9d1430c9875c9f03714b21d5a231abcb59f1218b7024eea26": "{\"choices\":{\"summons\":{\"mode\":\"all\",\"ids\":[]},\"record\":{\"mode\":\"all\",\"ids\":[]},\"variation\":{\"mode\":\"all\",\"ids\":[]},\"bonus\":{\"mode\":\"all\",\"ids\":[]},\"shops\":{\"summons\":true,\"record\":true}},\"server\":{\"summons\":{\"mode\":\"all\",\"open\":[200003]}}}",
 	"4a77afcdb6fd0c59a0fcf08d091359dd7483cfaf2099373a320fe290e1beec9e": "{\"choices\":{\"summons\":{\"mode\":\"all\",\"ids\":[]},\"record\":{\"mode\":\"all\",\"ids\":[]},\"variation\":{\"mode\":\"all\",\"ids\":[]},\"bonus\":{\"mode\":\"all\",\"ids\":[]},\"shops\":{\"summons\":true,\"record\":true}},\"server\":{\"summons\":{\"mode\":\"all\",\"open\":[200003]}}}",
 	"00f00bd0f119d0c91ce7c9b34a57856f16b68912ead0f7b864e566623b0bbce8": "{\"choices\":{\"summons\":{\"mode\":\"all\",\"ids\":[]},\"record\":{\"mode\":\"all\",\"ids\":[]},\"variation\":{\"mode\":\"all\",\"ids\":[]},\"bonus\":{\"mode\":\"all\",\"ids\":[]},\"shops\":{\"summons\":true,\"record\":true}},\"server\":{\"summons\":{\"mode\":\"all\",\"open\":[200003]}}}",
 	"1b54f24904e84fe7c3b88795ede5fb788ef76ca773981f167ee2719b0da3744f": "{\"choices\":{\"summons\":{\"mode\":\"all\",\"ids\":[]},\"record\":{\"mode\":\"all\",\"ids\":[]},\"variation\":{\"mode\":\"all\",\"ids\":[]},\"bonus\":{\"mode\":\"all\",\"ids\":[]},\"shops\":{\"summons\":true,\"record\":true}},\"server\":{\"summons\":{\"mode\":\"all\",\"open\":[200003]}}}",

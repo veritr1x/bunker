@@ -12,6 +12,8 @@ import time
 from collections import Counter
 from functools import lru_cache
 from .media import MEDIA_FILES, MEDIA_WORKERS, catalog_root
+from .performances import SHARED_CLIPS, SHARED_RIGS, playable, story_label
+from .objects import model_id
 from pod_database import database_uri
 from pod_file_cache import version
 from .memo import memo
@@ -663,18 +665,18 @@ class Archive:
         owners = {}
         with self.db() as db:
             rows = db.execute("""
-                SELECT c.character, c.asset, c.rarity, n.value AS name,
+                SELECT c.character, c.asset, c.rarity, c.costume, n.value AS name,
                        CASE WHEN d.key IS NULL THEN '' ELSE d.value END AS story
                 FROM costume c
                 LEFT JOIN text n ON n.key = 'costume.name.' || c.asset
                 LEFT JOIN text d ON d.key = 'costume.description.' || c.asset
                 ORDER BY c.character, c.costume
             """)
-            for character_id, asset, rarity, name, story in rows:
+            for character_id, asset, rarity, costume_id, name, story in rows:
                 outfits = costumes.setdefault(character_id, [])
                 owners[asset] = character_id, len(outfits)
                 outfits.append({
-                    "asset": asset, "name": name, "rarity": rarity, "story": story,
+                    "asset": asset, "costume_id": costume_id, "name": name, "rarity": rarity, "story": story,
                     "portrait": f"ui/costume/{asset}/{asset}_portrait.assetbundle",
                 })
 
@@ -1002,7 +1004,7 @@ class Archive:
                                           self.weapon_names(), costumes, [c["asset"] for c in self.companions()]))
 
     # ---- 3D motions -------------------------------------------------------------
-    MOTION_GROUPS = {"tw": "field", "bt": "battle"}
+    MOTION_GROUPS = {"tw": "field", "bt": "battle", "pb": "story", "fc": "face"}
 
     @staticmethod
     @lru_cache(maxsize=256)
@@ -1014,7 +1016,7 @@ class Archive:
         labels = []
         for filename in filenames:
             clip = filename[:-len(".assetbundle")]
-            m = re.fullmatch(rf"anim_(tw|bt)_{family}_(.+)", clip)
+            m = re.fullmatch(rf"anim_(tw|bt|pb|fc)_{family}_(.+)", clip)
             if not m:
                 continue
             parts = m.group(2).split("_")
@@ -1029,23 +1031,31 @@ class Archive:
             ending = [phases[w] for w in parts[-2:] if w in phases]
             if ending:
                 label += f" ({', '.join(ending)})"
+            if m.group(1) == "pb":
+                label = story_label(parts, phases)
             labels.append((clip, m.group(1), label, costumes))
         return tuple(labels)
 
     def motions(self, asset: str) -> list[dict]:
-        """Body motions for this costume, with field motions first and battle motions next."""
-        family = asset[:5]
-        folder = self.revision / "assetbundle" / "3d" / "motion" / family / "general"
-        try:
-            filenames = fnmatch.filter(os.listdir(folder), "anim_*.assetbundle")
-        except (FileNotFoundError, NotADirectoryError, PermissionError):
-            return []
-        if not filenames:
-            return []
-        filenames.sort(key=os.path.normcase)
-        out = [{"clip": clip, "group": self.MOTION_GROUPS[group], "label": label}
-               for clip, group, label, costumes in self._motion_labels(family, tuple(filenames), text_revision())
-               if not costumes or all(costume == asset for costume in costumes)]
+        """Body and expression clips for a single installed look."""
+        family = model_id(asset)[:5]
+        root = self.revision / "assetbundle" / "3d" / "motion"
+        out, own = [], set()
+        for source in (family, SHARED_RIGS.get(family)):
+            if not source:
+                continue
+            try:
+                filenames = fnmatch.filter(os.listdir(root / source / "general"), "anim_*.assetbundle")
+            except (FileNotFoundError, NotADirectoryError, PermissionError):
+                continue
+            filenames.sort(key=os.path.normcase)
+            for clip, group, label, costumes in self._motion_labels(source, tuple(filenames), text_revision()):
+                if source != family and (clip not in SHARED_CLIPS[family] or clip.replace(source, family, 1) in own):
+                    continue
+                if any(c != model_id(asset) for c in costumes) or not playable(asset, clip):
+                    continue
+                own.add(clip)
+                out.append({"clip": clip, "group": self.MOTION_GROUPS[group], "label": label})
         # Names that still collide (rare spellings of one move) get a number each.
         seen = {}
         for m in out:
@@ -1053,4 +1063,5 @@ class Archive:
             seen[key] = seen.get(key, 0) + 1
             if seen[key] > 1:
                 m["label"] += f" · {seen[key]}"
-        return sorted(out, key=lambda m: (m["group"] != "field", not m["label"].lower().startswith("idle"), m["label"]))
+        return sorted(out, key=lambda m: (("field", "battle", "story", "face").index(m["group"]),
+                                          "_idle_" not in m["clip"], m["label"]))

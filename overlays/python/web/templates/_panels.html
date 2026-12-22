@@ -5,6 +5,10 @@
   "mods": "mods", "textures": "textures", "display": "display", "language": "language", "backups": "backups"
 }.get(active) %}
 {% if panel %}
+  {% if panel == "content" %}
+  <link rel="stylesheet" href="{{ static_prefix }}/static/css/run-timeline.css">
+  <script defer src="{{ static_prefix }}/static/js/run-timeline.js"></script>
+  {% endif %}
   <link rel="stylesheet" href="{{ static_prefix }}/static/css/{{ panel }}.css">
   <script defer src="{{ static_prefix }}/static/js/{{ panel }}.js"></script>
 {% endif %}

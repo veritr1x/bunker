@@ -3,7 +3,7 @@
 
   test_apk_sign.py [--apk ANY.apk]
 
-Rebuilds the given APK (default: the launcher's debug build) without its
+Rebuilds the given APK (default: the launcher's debug or unsigned release build) without its
 signature, signs it with the public Bunker key and verifies it with apksigner
 from the Android SDK. Needs pycryptodome.
 """
@@ -22,9 +22,14 @@ import apk_sign  # noqa: E402
 from assemble_apk import ApkWriter  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-SDK = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk"))
-APKSIGNER = SDK / "build-tools/36.0.0/apksigner"
-SOURCE = ROOT / "android/app/build/outputs/apk/debug/app-debug.apk"
+DEFAULT_SDK = Path.home() / ("AppData/Local/Android/Sdk" if os.name == "nt" else
+                             "Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
+SDK = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or DEFAULT_SDK)
+APKSIGNER = SDK / "build-tools/36.0.0" / ("apksigner.bat" if os.name == "nt" else "apksigner")
+OUTPUT = ROOT / "android/app/build/outputs/apk"
+SOURCE = OUTPUT / "debug/app-debug.apk"
+if not SOURCE.is_file():
+    SOURCE = OUTPUT / "release/app-release-unsigned.apk"
 
 
 def unsigned_copy(source, target):

@@ -67,9 +67,12 @@ inline bool il2cpp_class_is_subclass_of(P cls,P parent,bool interfaces) {
 }
 inline uint32_t il2cpp_array_object_header_size() { return uint32_t(invoke("il2cpp_array_object_header_size")); }
 
+// Resolver builds also run in the Windows test harness, without the desktop player.
+#define PAD_RESOLVER_BUILD
 #include "desktop-skip.h"
 #include "desktop-move.h"
 #include "desktop-focus.h"
+#undef PAD_RESOLVER_BUILD
 
 inline void start(Resolve resolve) { if (!resolveApi) resolveApi=resolve; }
 inline const pad_native::Game &game() {

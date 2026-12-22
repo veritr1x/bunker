@@ -285,6 +285,26 @@ func TestFestivalVolumes(t *testing.T) {
 			if p.Price != 0 || p.DrawCount != 10 || !masterdata.TotalLimit(p.PhaseId) || p.LimitExecCount != 1 {
 				t.Fatal("free ten", v.id, p)
 			}
+			// Exercise both menu creation and the refreshed banner returned by Draw.
+			checkButtons := func(used bool) {
+				t.Helper()
+				for _, tc := range []struct{ singles, tens, single, ten int32 }{
+					{0, 0, 1, 2}, {1, 0, 3, 2}, {0, 1, 1, 4}, {17, 96, 3, 4},
+				} {
+					u.ConsumableItems[1002], u.ConsumableItems[1003] = tc.singles, tc.tens
+					ten := tc.ten
+					if !used {
+						ten = 0
+					}
+					menu := toProtoGachaFor(e, nil, u).GachaPricePhase
+					if len(menu) != 2 || !menu[0].IsEnabled || !menu[1].IsEnabled ||
+						menu[0].GachaPricePhaseId != phases[tc.single].PhaseId || menu[1].GachaPricePhaseId != phases[ten].PhaseId {
+						t.Fatalf("festival %d, used=%v, tickets=%+v: %v", v.id, used, tc, menu)
+					}
+				}
+				u.ConsumableItems[1002], u.ConsumableItems[1003] = 0, 0
+			}
+			checkButtons(false)
 			if v.id == 9000082 {
 				var prior store.UserState
 				prior.EnsureMaps()
@@ -297,12 +317,14 @@ func TestFestivalVolumes(t *testing.T) {
 				t.Fatal("free batch accepted", v.id)
 			}
 			draw(p)
+			checkButtons(true)
 			st := u.Ext.GachaExec[p.PhaseId]
 			st.Day -= 86400000
 			u.Ext.GachaExec[p.PhaseId] = st
 			if _, err := h.HandleDraw(&u, e, p.PhaseId, 1); err == nil {
 				t.Fatal("free draw reset overnight", v.id)
 			}
+			checkButtons(true)
 			phases = phases[1:]
 		}
 		if len(phases) != 4 {

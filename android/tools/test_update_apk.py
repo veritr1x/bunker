@@ -138,6 +138,8 @@ class UpdateTests(unittest.TestCase):
             self.assertIn("org.veritr1x.bunker".encode("utf-16-le"), manifest)
             self.assertEqual(z.read(assemble_apk.SETTINGS), assemble_apk.patch_unity_connect(SETTINGS))
             root = axml.parse(manifest).root
+            self.assertEqual(root.get("versionCode").data, 1_001_000)
+            self.assertEqual(root.get("versionName").raw, "3.7.1")
             self.assertFalse(privacy.AD_PERMISSIONS.intersection(x.get("name").raw for x in root.find_all("uses-permission")))
             app = root.find_all("application")[0]
             self.assertFalse(privacy.TRACKING_RECEIVERS.intersection(x.get("name").raw for x in app.find_all("receiver")))

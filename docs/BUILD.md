@@ -256,11 +256,11 @@ own server directly. Everything else still uses the phone's proxy.
 Stop the server and use **⋮ → Export save backup** before uninstalling or clearing
 app storage. It exports `game.db`, `auth.db`, and `auth.key` in a ZIP.
 
-To restore, stop the server and use **⋮ → Import save backup**. It accepts such
-a ZIP from Android or iOS, or a bare `game.db`. It checks the file before it
-replaces anything, and it keeps the current save as a safety copy. A save from
-another device takes over this device's player. On a new device, open the game
-once first, so it has a player to take over.
+To add players, stop the server and choose **Options → Import save backup**.
+Select a backup ZIP or a bare `game.db` to add every player in it immediately.
+Your current player stays signed in. Switch profiles in **Pod Programs → Players**.
+Importing the same file again adds another copy of each player. On a new device,
+open the game once first to create a local player.
 
 Tools keeps the latest 50 game-database snapshots and can restore them on the
 phone. Those snapshots stay inside the app. Uninstalling the app deletes them.

@@ -311,3 +311,27 @@ func TestContentSeparatesHealerSupportRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterCostumesByRun(t *testing.T) {
+	dir := t.TempDir()
+	SetContentDir(dir)
+	t.Cleanup(func() { SetContentDir("") })
+	entries := []store.GachaCatalogEntry{
+		{GachaId: 1, BannerAssetName: "shared", PromotionItems: []store.GachaPromotionItem{{PossessionType: 1, PossessionId: 99}}},
+		{GachaId: 2, BannerAssetName: "shared"},
+	}
+	hero := GachaPoolItem{PossessionType: 1, PossessionId: 44}
+	pool := &GachaCatalog{
+		FeaturedByGacha: map[int32]FeaturedSet{2: {Costumes: []GachaPoolItem{hero}}},
+		BannerPools:     map[int32]*BannerPool{2: {Featured: []GachaPoolItem{hero, {PossessionType: 2, PossessionId: 33}}}},
+	}
+	writeFilterCostumes(entries, pool)
+	raw, err := os.ReadFile(filepath.Join(dir, "summon-filter.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var index map[string][]int32
+	if json.Unmarshal(raw, &index) != nil || index["1:shared"] == nil || len(index["1:shared"]) != 0 || len(index["2:shared"]) != 1 || index["2:shared"][0] != 44 {
+		t.Fatal(string(raw))
+	}
+}

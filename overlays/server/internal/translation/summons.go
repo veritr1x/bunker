@@ -22,6 +22,15 @@ func summonSpecs(images map[string]string) []bannerSpec {
 	var specs []bannerSpec
 	for _, name := range slices.Sorted(maps.Keys(images)) {
 		asset, part, _ := strings.Cut(name, ")")
+		// Progenitor Sister has full illustration art but no summon portrait.
+		// Reuse the other Zero costume's sprite geometry for the missing slot.
+		if name == "bunker_all)ch031001_gacha" {
+			specs = append(specs, bannerSpec{
+				Path: "ui)costume)ch031001)ch031001_gacha", Template: "ui)costume)ch031002)ch031002_gacha",
+				Old: "ch031002", New: "ch031001", WebP: images[name],
+			})
+			continue
+		}
 		donor := "limited_43"
 		switch {
 		case strings.HasPrefix(asset, "step_up_"):
@@ -32,7 +41,7 @@ func summonSpecs(images map[string]string) []bannerSpec {
 		template := "ui)gacha)en)" + donor + ")" + part
 		languages := []string{"en", "ko"}
 		switch asset {
-		case "limited_30", "limited_69", "limited_81", "limited_101", "limited_102",
+		case "bunker_all", "limited_30", "limited_69", "limited_81", "limited_101", "limited_102",
 			"limited_103", "limited_104", "limited_105", "step_up_518001",
 			"limited_54", "limited_131", "step_up_508001", "step_up_520001", "step_up_521001":
 			// These entries lack the original Japanese bundles.
@@ -51,11 +60,43 @@ func summonSpecs(images map[string]string) []bannerSpec {
 
 // The notice images are lossless WebPs. Store bottom-first RGBA32 in
 // the existing .resS stream and give each sprite its own render key.
-func summonPixels(serialized, data []byte, guid [16]byte) ([]byte, error) {
+func summonPixels(assets, path string, serialized, data []byte, guid [16]byte) ([]byte, error) {
 	config, err := webp.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width > 700 || config.Height > 512 {
 		return nil, errors.New("invalid summon WebP")
 	}
+	img, err := webp.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	rgba, ok := img.(*image.NRGBA)
+	if !ok {
+		return nil, errors.New("expected lossless summon artwork")
+	}
+	if items := noticeStepItems(path); len(items) > 0 {
+		// Preserve the original if the art is occupied or icons are unavailable.
+		if panel, err := addStepIcons(assets, rgba, items); err == nil {
+			rgba = panel
+		}
+	}
+	return summonTexture(serialized, rgba, guid)
+}
+
+// Global uses translated copies of these JP campaigns from the notice pack.
+func noticeStepItems(path string) []int {
+	_, part, ok := strings.Cut(path, ")step_up_")
+	if !ok {
+		return nil
+	}
+	var asset, step int
+	if n, _ := fmt.Sscanf(part, "%d)appeal)%d", &asset, &step); n != 2 || (asset != 500001 && asset != 504001) {
+		return nil
+	}
+	return stepPanels[asset][step]
+}
+
+func summonTexture(serialized []byte, rgba *image.NRGBA, guid [16]byte) ([]byte, error) {
+	config := image.Config{Width: rgba.Bounds().Dx(), Height: rgba.Bounds().Dy()}
 	objects, order, err := readObjects(serialized)
 	if err != nil {
 		return nil, err
@@ -105,14 +146,6 @@ func summonPixels(serialized, data []byte, guid [16]byte) ([]byte, error) {
 	}
 	if !sprite || !texture {
 		return nil, errors.New("missing summon sprite or texture")
-	}
-	img, err := webp.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	rgba, ok := img.(*image.NRGBA)
-	if !ok {
-		return nil, errors.New("expected lossless summon artwork")
 	}
 	pixels := make([]byte, size)
 	row := config.Width * 4

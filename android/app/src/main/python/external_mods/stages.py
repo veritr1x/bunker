@@ -7,7 +7,7 @@ import re
 import struct
 import tempfile
 
-from . import fields
+from . import bundles as bundle_format, fields
 from .manifest import MOBILE
 
 INDEX = "external-fields.bin"
@@ -84,19 +84,30 @@ def index(packs):
     return bytes(data)
 
 
-def game_object(list_path, expected):
-    # Use the phone's own object ID. Android and iOS catalogs differ.
+def game_objects(list_path, expected):
+    # Use the phone's own object IDs. Android and iOS catalogs differ.
     from octo_cache import fields
+    wanted, found = {p.encode() for p in expected}, {}
     with list_path.open("rb") as src, mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_READ) as listing:
         digest = hashlib.md5(listing).hexdigest()
-        name = expected.encode()
         for kind, row in fields(listing):
-            if kind != 2 or name not in row:
+            if kind != 2 or not any(name in row for name in wanted):
                 continue
             values = dict(fields(row))
-            if values.get(3) == name and re.fullmatch(rb"[a-zA-Z0-9_-]{1,64}", values.get(11, b"")):
-                return digest, values[11].decode("ascii")
-    raise ValueError(f"The game files lack the required scene slot {expected}.")
+            name = values.get(3)
+            if name in wanted and re.fullmatch(rb"[a-zA-Z0-9_-]{1,64}", values.get(11, b"")):
+                found[name.decode()] = values[11].decode("ascii")
+                wanted.discard(name)
+                if not wanted:
+                    break
+    return digest, found
+
+
+def game_object(list_path, expected):
+    digest, found = game_objects(list_path, [expected])
+    if expected not in found:
+        raise ValueError(f"The game files lack the required scene slot {expected}.")
+    return digest, found[expected]
 
 
 def install_room(root, listing, platform, room, cache):
@@ -125,26 +136,38 @@ def install_room(root, listing, platform, room, cache):
 
 
 def prepare(tools, platform, active, previous):
-    if not any(m.get("stage") for m in active + previous):
+    """The one writer of external-mod-scenes/<platform>/enabled.json: field rooms, then bundle replacements."""
+    fielded = any(m.get("stage") for m in active + previous)
+    replaced = platform in MOBILE and any(m.get("bundles") for m in active + previous)
+    if not (fielded or replaced):
         return []
     packs = [m for m in active if m.get("stage")]
-    changes = [(tools / INDEX, index(packs) if packs else None)]
+    changes = [(tools / INDEX, index(packs) if packs else None)] if fielded else []
     if platform not in MOBILE:
         return changes
     from web import config
     root = config.ASSETS_DIR.parent / "external-mod-scenes" / platform
     root.mkdir(parents=True, exist_ok=True)
+    listing = config.REVISIONS_DIR / "0" / platform / "list.bin"
+    if not listing.is_file():
+        listing = config.REVISIONS_DIR / "0" / "list.bin"
     rooms = []
     if packs:
         if config.find_master_data_bin().name != "20240404193219.bin.e":
             raise ValueError("These scenes require the Global 3.7.1 player.")
-        listing = config.REVISIONS_DIR / "0" / platform / "list.bin"
-        if not listing.is_file():
-            listing = config.REVISIONS_DIR / "0" / "list.bin"
         # The same idle map is shared by all enabled story packs. A pack
         # cannot nominate a different resource dump path or supply a timeline.
         rooms.append(install_room(root, listing, platform, templates()[platform]["room"], tools/"external-files"))
+    replacing = [m for m in active if m.get("bundles")]
+    if replacing:
+        digest, objects = game_objects(listing, {p for m in replacing for p in m["bundles"]})
+        for mod in replacing:
+            missing = sorted(mod["bundles"].keys() - objects.keys())
+            if missing:
+                raise ValueError(f"{mod['name']} replaces {missing[0]}, which these game files lack.")
+            # Later packs apply over earlier ones, as Bunker orders enabled texture packs.
+            rooms.append(bundle_format.install(root, platform, digest, objects, mod, tools/"external-files"))
     changes.append((root / "enabled.json", json.dumps(dict(format=1, enabled=rooms)).encode()))
-    if (tools / LEGACY).exists():
+    if fielded and (tools / LEGACY).exists():
         changes.append((tools / LEGACY, None))
     return changes

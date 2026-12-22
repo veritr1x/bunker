@@ -3,10 +3,12 @@ package masterdata
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -506,4 +508,34 @@ func JumpstartLineup(bp *BannerPool, pool *GachaCatalog, rule PhaseRule) []Gacha
 		}
 	}
 	return list
+}
+
+// Keep the in-game filter in sync with the active master, including reruns
+// which share artwork. Promotion cards may just be examples from the general
+// pool. Only explicit featured costumes belong here. All in One is handled
+// in the client because its complete pool is built after panel promotions.
+func writeFilterCostumes(entries []store.GachaCatalogEntry, pool *GachaCatalog) {
+	dir := contentFolder()
+	if dir == "" {
+		return
+	}
+	index := make(map[string][]int32, len(entries))
+	for _, e := range entries {
+		ids := make([]int32, 0)
+		for _, c := range pool.FeaturedByGacha[e.GachaId].Costumes {
+			ids = append(ids, c.PossessionId)
+		}
+		if bp := pool.BannerPools[e.GachaId]; bp != nil {
+			for _, c := range bp.Featured {
+				if c.PossessionType == int32(model.PossessionTypeCostume) && !slices.Contains(ids, c.PossessionId) {
+					ids = append(ids, c.PossessionId)
+				}
+			}
+		}
+		slices.Sort(ids)
+		index[fmt.Sprintf("%d:%s", e.GachaId, e.BannerAssetName)] = ids
+	}
+	if err := writeContentJSON(filepath.Join(dir, "summon-filter.json"), index); err != nil {
+		log.Printf("content: summon filter: %v", err)
+	}
 }

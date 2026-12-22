@@ -113,19 +113,30 @@ def delete_player(user_id: int, path=None, backup=None) -> None:
     device signs in as: its sign-in is how Pod Programs knows this device's ID
     (start a new player or use another one first)."""
     path = path or config.GAME_DB_PATH
-    with contextlib.closing(sqlite3.connect(path)) as db:
+
+    def check_player(db):
         if db.execute("SELECT 1 FROM users WHERE user_id = ?", (user_id,)).fetchone() is None:
             raise ValueError(bunker_text.t("pods.users.player_not_found", id=user_id))
         if device_selection(db)[1] == user_id:
             raise ValueError(bunker_text.t("pods.users.delete_in_use"))
-        tables = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-                  if name != "users" and any(col[1] == "user_id" for col in db.execute(f'PRAGMA table_info("{name}")'))]
-    if backup:
-        backup(DELETE_REASON)
+
     with contextlib.closing(sqlite3.connect(path)) as db:
-        with db:  # one transaction: every table of the player, then the player
-            for name in tables:
-                db.execute(f'DELETE FROM "{name}" WHERE user_id = ?', (user_id,))
+        check_player(db)
+        if backup:
+            backup(DELETE_REASON)
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            check_player(db)  # A switch during backup must never delete the active player.
+            tables = db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'users'").fetchall()
+            for (name,) in tables:
+                table = name.replace('"', '""')
+                # Friend and Arena records can reference a player on either side.
+                columns = [col[1] for col in db.execute(f'PRAGMA table_info("{table}")')
+                           if col[1] in {"user_id", "friend_user_id", "from_user_id", "to_user_id",
+                                         "attacker_user_id", "defender_user_id", "opponent_user_id"}]
+                if columns:
+                    where = " OR ".join(f'"{key}" = ?' for key in columns)
+                    db.execute(f'DELETE FROM "{table}" WHERE {where}', [user_id] * len(columns))
             db.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
 
 

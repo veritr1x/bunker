@@ -1,0 +1,109 @@
+--- a/server/internal/masterdata/portal_cage_fruit.go
++++ b/server/internal/masterdata/portal_cage_fruit.go
+@@ -89,7 +89,7 @@
+ }
+ 
+ func (f *PortalCageFruit) Stock(user store.UserState, nowMillis int64) int32 {
+-	return FruitStock(nowMillis, f.StartMillis(user.PortalCageStatus, user.RegisterDatetime), f.IntervalMinutes, f.MaxStock)
++	return FruitStock(nowMillis, RoomDropStart(user), f.IntervalMinutes, f.MaxStock)
+ }
+ 
+ func (f *PortalCageFruit) Pick(stock int32, intn func(int) int) []FruitDrop {
+--- a/server/internal/userdata/proj_user.go
++++ b/server/internal/userdata/proj_user.go
+@@ -4,6 +4,7 @@
+ 	"sort"
+ 
+ 	"lunar-tear/server/internal/gametime"
++	"lunar-tear/server/internal/masterdata"
+ 	"lunar-tear/server/internal/store"
+ 	"lunar-tear/server/internal/utils"
+ )
+@@ -136,7 +137,9 @@
++		version := user.PortalCageStatus.LatestVersion
+ 		startDatetime := user.PortalCageStatus.DropItemStartDatetime
+ 		dropItemCount := user.PortalCageStatus.CurrentDropItemCount
+ 		if fruit := masterRefs().portalCageFruit; fruit != nil {
+-			startDatetime = fruit.StartMillis(user.PortalCageStatus, user.RegisterDatetime)
++			startDatetime = masterdata.RoomDropStart(user)
+ 			dropItemCount = fruit.Stock(user, gametime.NowMillis())
++			version = max(version, startDatetime+int64(dropItemCount)*int64(fruit.IntervalMinutes)*60000)
+ 		}
+ 
+@@ -145,7 +148,7 @@
+ 			"isCurrentProgress":     user.PortalCageStatus.IsCurrentProgress,
+ 			"dropItemStartDatetime": startDatetime,
+ 			"currentDropItemCount":  dropItemCount,
+-			"latestVersion":         user.PortalCageStatus.LatestVersion,
++			"latestVersion":         version,
+ 		})
+ 		return s
+ 	})
+--- a/server/internal/userdata/proj_gimmick.go
++++ b/server/internal/userdata/proj_gimmick.go
+@@ -103,6 +103,11 @@
+ 			isGimmickCleared = row.IsGimmickCleared
+ 			startDatetime = row.StartDatetime
+ 			latestVersion = row.LatestVersion
++		}
++		if key.GimmickId == masterdata.RoomDropID {
++			startDatetime = masterdata.RoomDropStart(user)
++			isGimmickCleared = false
++			latestVersion = max(latestVersion, startDatetime)
+ 		}
+ 		records = append(records, map[string]any{
+ 			"userId":                    user.UserId,
+@@ -158,6 +163,11 @@
+ 		} else if birdG[key.GimmickId] {
+ 			baseDatetime = birdDefaultBaseDatetime
+ 		}
++		if key == masterdata.RoomDropKey {
++			progressValueBit = 0
++			baseDatetime = masterdata.RoomDropStart(user)
++			latestVersion = max(latestVersion, baseDatetime)
++		}
+ 		records = append(records, map[string]any{
+ 			"userId":                    user.UserId,
+ 			"gimmickSequenceScheduleId": key.GimmickSequenceScheduleId,
+--- a/server/internal/service/portalcage.go
++++ b/server/internal/service/portalcage.go
+@@ -8,6 +8,7 @@
+ 
+ 	pb "lunar-tear/server/gen/proto"
+ 	"lunar-tear/server/internal/gametime"
++	"lunar-tear/server/internal/masterdata"
+ 	"lunar-tear/server/internal/model"
+ 	"lunar-tear/server/internal/runtime"
+ 	"lunar-tear/server/internal/store"
+@@ -76,9 +77,7 @@
+ 			})
+ 		}
+ 
+-		user.PortalCageStatus.DropItemStartDatetime = now
+-		user.PortalCageStatus.CurrentDropItemCount = 0
+-		user.PortalCageStatus.LatestVersion = now
++		masterdata.CollectRoomDrop(user, now)
+ 	})
+ 	if err != nil {
+ 		return nil, fmt.Errorf("portal cage get drop item: %w", err)
+--- a/server/internal/service/gimmick.go
++++ b/server/internal/service/gimmick.go
+@@ -113,6 +113,18 @@
+ 			log.Printf("[GimmickService] UpdateGimmickProgress: gimmick %d claimed before its release condition holds here; granted, as the game offered it", req.GimmickId)
+ 		}
+ 		nowMillis := gametime.NowMillis()
++		if req.GimmickId == masterdata.RoomDropID {
++			key := masterdata.RoomDropKey
++			if req.GimmickSequenceScheduleId != key.GimmickSequenceScheduleId || req.GimmickSequenceId != key.GimmickSequenceId ||
++				req.GimmickOrnamentIndex != key.GimmickOrnamentIndex || cat.PortalCageFruit == nil {
++				return
++			}
++			if n := cat.PortalCageFruit.Stock(*user, nowMillis); n > 0 {
++				ornamentRewards = lostItemDraws(user, cat.QuestHandler.Granter, cat.Gimmick.GimmickType(req.GimmickId), n, nowMillis)
++				masterdata.CollectRoomDrop(user, nowMillis)
++			}
++			return
++		}
+ 		progressKey := store.GimmickKey{
+ 			GimmickSequenceScheduleId: req.GimmickSequenceScheduleId,
+ 			GimmickSequenceId:         req.GimmickSequenceId,

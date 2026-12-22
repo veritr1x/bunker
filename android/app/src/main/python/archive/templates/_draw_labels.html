@@ -1,0 +1,16 @@
+{% set groups = {"featured": t("ingame.summons.featured"),
+                 "selection": t("pods.visual.patcher.selection"),
+                 "pool": t("archive.costume.pool", "General pool")} %}
+{% macro conditions(row) -%}
+  {% if row.unowned %} · {{ t("archive.costume.unowned", "Unowned first") }}{% endif %}
+  {% for step in row.steps %} · {{ t("archive.setup.step") }} {{ step }}{% endfor %}
+{%- endmacro %}
+{% macro explanation() -%}
+  {% from "_info.html" import info %}
+  <div class="has-info">
+    {% call info() %}
+      {{ t("archive.costume.how_draws", "Featured costumes have a pickup rate. Selection covers restricted lineups and special draw slots. A step number marks where the costume can drop.") }}
+      <br>{{ t("archive.costume.draw_scope", "These are the player’s default draw pools. Dates refer to banner runs. Calendar replay, ownership and custom rates may change availability.") }}
+    {% endcall %}
+  </div>
+{%- endmacro %}

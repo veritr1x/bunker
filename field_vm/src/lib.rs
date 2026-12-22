@@ -174,6 +174,21 @@ mod tests {
     }
 
     #[test]
+    fn output_size_is_the_hosts_choice() {
+        // game-v1 copies 864 output bytes and game-v2 copies 928. The host picks
+        // the size from the package tag: an RGH1 frame ending at the top of
+        // memory reads cleanly at its own size and fails at the larger one.
+        let top = program(
+            "local.get 0 i32.const 2 i32.eq if (result i32) i32.const 64672 else i32.const 0 end",
+        );
+        let mut vm = Vm::load(&top, &[]).unwrap();
+        assert!(vm.tick(&[0; 144], &mut [0; 864]).is_some());
+        assert!(vm.tick(&[0; 144], &mut [0; 928]).is_none());
+        let mut low = Vm::load(&program("i32.const 0"), &[]).unwrap();
+        assert!(low.tick(&[0; 152], &mut [0; 928]).is_some());
+    }
+
+    #[test]
     fn rejects_imports_traps_and_oversized_allocations() {
         for wat in [
             r#"(module (import "wasi_snapshot_preview1" "fd_read" (func))

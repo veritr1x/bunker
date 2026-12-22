@@ -1,0 +1,52 @@
+{% if actor|default(false) %}
+<div class="motion-groups">
+  {% for group, title in [("battle",t("archive.viewer.battle","Battle")), ("field",t("archive.viewer.field","Field")), ("story",t("archive.menu.story"))] %}
+    {% set count = motions|selectattr("group","equalto",group)|list|length %}
+    {% if count or group == "field" %}
+      <button type="button" data-clips="{{ group }}" aria-pressed="{{ 'true' if group == 'field' else 'false' }}">{{ title }} <small>{{ count + (1 if group == 'field' else 0) }}</small></button>
+    {% endif %}
+  {% endfor %}
+</div>
+<label class="weapon-query motion-query">
+  {{ glyph("search") }}
+  <input type="search" id="motion-search" autocomplete="off" placeholder="{{ t('archive.viewer.find_motion', 'Find a motion or scene') }}" aria-label="{{ t('archive.viewer.find_motion','Find a motion or scene') }}">
+</label>
+<p class="note" id="motion-empty" hidden>{{ t('common.visual.empty') }}</p>
+{% else %}
+{% if can_equip %}{% include "_weapons.html" %}{% endif %}
+{% include "_scrub.html" %}
+{% endif %}
+<label class="clip-parts" hidden>
+  <span>{{ t("archive.viewer.phase", "Part") }}</span>
+  <select id="clip-part" data-full="{{ t('archive.viewer.sequence', 'Full sequence') }}"
+          data-st="{{ t('archive.characters.motion_start') }}" data-lp="{{ t('archive.characters.motion_loop') }}"
+          data-en="{{ t('archive.characters.motion_end') }}" data-take="{{ t('archive.viewer.take', 'Take') }}"></select>
+</label>
+<div class="chips" id="field-clips">
+  <button type="button" class="chip" data-motion="">{{ t("archive.characters.rest_pose") }}</button>
+  {% for m in motions if m.group == "field" %}<button type="button" class="chip{% if m.clip == idle %} on{% endif %}" data-motion="{{ mtn(subject, m.clip) }}">{{ m.label }}</button>{% endfor %}
+</div>
+{% set story = motions|selectattr("group", "equalto", "story")|list %}
+{% if story %}
+<section class="story-clips" id="story-clips"{% if actor|default(false) %} hidden{% endif %}>
+  {% if not actor|default(false) %}
+  <h3 class="v-label">{{ t("archive.viewer.story_motions", "Story motions") }} · {{ story|length }}</h3>
+  {% if story|length > 10 %}
+  <input type="search" id="story-search" autocomplete="off" placeholder="{{ t('archive.viewer.find_motion', 'Find a motion or scene') }}" aria-label="{{ t('archive.viewer.find_motion', 'Find a motion or scene') }}">
+  <p class="note" id="no-clips" role="status" hidden>{{ t("common.visual.empty") }}</p>
+  {% endif %}
+  {% endif %}
+  <div class="chips">
+    {% for m in story %}
+    <button type="button" class="chip{% if m.clip == idle %} on{% endif %}" data-motion="{{ mtn(subject, m.clip) }}" title="{{ m.clip }}">{{ m.label }}</button>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% set battle = motions|selectattr("group", "equalto", "battle")|list %}
+{% if battle %}
+{% if actor|default(false) %}<section id="battle-clips" hidden>
+{% else %}<details class="panel fold" id="battle-clips"><summary>{{ t("archive.characters.battle_motions", n=battle|length) }}</summary>{% endif %}
+  <div class="chips">{% for m in battle %}<button type="button" class="chip{% if m.clip == idle %} on{% endif %}" data-motion="{{ mtn(subject, m.clip) }}">{{ m.label }}</button>{% endfor %}</div>
+{% if actor|default(false) %}</section>{% else %}</details>{% endif %}
+{% endif %}

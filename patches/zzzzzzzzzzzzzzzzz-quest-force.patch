@@ -1,0 +1,159 @@
+diff --git a/server/internal/masterdata/config.go b/server/internal/masterdata/config.go
+index 3f0123b..3912aa3 100644
+--- a/server/internal/masterdata/config.go
++++ b/server/internal/masterdata/config.go
+@@ -29,9 +29,10 @@ type GameConfig struct {
+ 
+ 	MaterialSameWeaponExpCoefficientPermil int32
+ 
+-	UserStaminaRecoverySecond int32
+-	RewardGachaDailyMaxCount  int32
+-	QuestSkipMaxCountAtOnce   int32
++	UserStaminaRecoverySecond    int32
++	RewardGachaDailyMaxCount     int32
++	QuestSkipMaxCountAtOnce      int32
++	QuestMissionBigWinBonusPower int32
+ 
+ 	PvpMaxBattlePoint                    int32
+ 	PossessionCountLimitBp               int32
+@@ -100,6 +101,7 @@ func LoadGameConfig() (*GameConfig, error) {
+ 	cfg.UserStaminaRecoverySecond = parseInt32(kv, "USER_STAMINA_RECOVERY_SECOND")
+ 	cfg.RewardGachaDailyMaxCount = parseInt32(kv, "REWARD_GACHA_DAILY_MAX_COUNT")
+ 	cfg.QuestSkipMaxCountAtOnce = parseInt32(kv, "QUEST_SKIP_MAX_COUNT_AT_ONCE")
++	cfg.QuestMissionBigWinBonusPower = parseInt32(kv, "QUEST_MISSION_BIG_WIN_BONUS_POWER")
+ 
+ 	cfg.PvpMaxBattlePoint = parseInt32(kv, "PVP_MAX_BATTLE_POINT")
+ 	cfg.PossessionCountLimitBp = parseInt32(kv, "POSSESSION_COUNT_LIMIT_BP")
+diff --git a/server/internal/masterdata/quest.go b/server/internal/masterdata/quest.go
+index 0b04a1c..189e968 100644
+--- a/server/internal/masterdata/quest.go
++++ b/server/internal/masterdata/quest.go
+@@ -47,6 +47,7 @@ type QuestCatalog struct {
+ 	SceneChoiceEffectIdByKey           map[SceneChoiceKey]int32
+ 	SceneChoiceGroupingIdByEffectId    map[int32]int32
+ 	RentalQuestIds                     map[int32]bool
++	RentalDeckPowerByQuestId           map[int32]int32
+ 	TutorialUnlockConditions           []EntityMTutorialUnlockCondition
+ 	ChapterLastSceneByQuestId          map[int32]int32
+ 	SeasonIdByRouteId                  map[int32]int32
+@@ -705,6 +706,13 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
+ 		rentalBattleGroups[rd.BattleGroupId] = true
+ 	}
+ 	rentalQuestIds := rentalQuestIdsByFirstFieldScene(scenes, battleGroupBySceneId, rentalBattleGroups)
++	// The result screen's deck is the first field scene's rental deck; its
++	// power is the one a big win is measured against.
++	rentalPowerByGroup := make(map[int32]int32, len(rentalDecks))
++	for _, rd := range rentalDecks {
++		rentalPowerByGroup[rd.BattleGroupId] = npcDeckByKey[npcDeckKey{rd.BattleNpcId, rd.DeckType, rd.BattleNpcDeckNumber}].Power
++	}
++	rentalDeckPowerByQuestId := rentalDeckPowerByFirstFieldScene(scenes, battleGroupBySceneId, rentalPowerByGroup)
+ 
+ 	questBonus, err := LoadQuestBonusCatalog()
+ 	if err != nil {
+@@ -758,6 +766,7 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
+ 		SceneChoiceEffectIdByKey:           sceneChoiceEffectIdByKey,
+ 		SceneChoiceGroupingIdByEffectId:    sceneChoiceGroupingIdByEffectId,
+ 		RentalQuestIds:                     rentalQuestIds,
++		RentalDeckPowerByQuestId:           rentalDeckPowerByQuestId,
+ 		TutorialUnlockConditions:           tutorialUnlockConds,
+ 		ChapterLastSceneByQuestId:          chapterLastSceneByQuestId,
+ 		SeasonIdByRouteId:                  seasonIdByRouteId,
+@@ -831,6 +840,29 @@ func rentalQuestIdsByFirstFieldScene(scenes []EntityMQuestScene, battleGroupBySc
+ 	return rentalQuestIds
+ }
+ 
++// rentalDeckPowerByFirstFieldScene gives the power of the rental deck in each
++// quest's first field scene, the scene rentalQuestIdsByFirstFieldScene looks at.
++func rentalDeckPowerByFirstFieldScene(scenes []EntityMQuestScene, battleGroupBySceneId map[int32]int32, powerByGroup map[int32]int32) map[int32]int32 {
++	firstFieldSceneId := make(map[int32]int32)
++	for _, scene := range scenes {
++		if model.QuestSceneType(scene.QuestSceneType) != model.QuestSceneTypeField {
++			continue
++		}
++		if first, ok := firstFieldSceneId[scene.QuestId]; !ok || scene.QuestSceneId < first {
++			firstFieldSceneId[scene.QuestId] = scene.QuestSceneId
++		}
++	}
++	powers := make(map[int32]int32)
++	for questId, sceneId := range firstFieldSceneId {
++		if groupId, ok := battleGroupBySceneId[sceneId]; ok {
++			if power, rental := powerByGroup[groupId]; rental {
++				powers[questId] = power
++			}
++		}
++	}
++	return powers
++}
++
+ // countQuestBosses indexes the boss enemies in each quest for mission progress.
+ func countQuestBosses(
+ 	decks []EntityMBattleNpcDeck, battles []EntityMBattle, groups []EntityMBattleGroup,
+diff --git a/server/internal/questflow/quest_mission.go b/server/internal/questflow/quest_mission.go
+index 33a6d35..f8d3171 100644
+--- a/server/internal/questflow/quest_mission.go
++++ b/server/internal/questflow/quest_mission.go
+@@ -318,9 +318,8 @@ func (h *QuestHandler) missionConditionMet(m masterdata.EntityMQuestMission, dec
+ 	}
+ }
+ 
+-// judgeQuestMissions fills the outcome's mission rewards after a win: each
+-// regular mission not cleared before whose condition this run met pays its
+-// reward, and the COMPLETE mission pays once every regular mission is cleared.
++// A winning party with Force Bonus clears any outstanding missions it
++// missed. Only those IDs need the client's delayed bonus animation.
+ func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32, outcome *FinishOutcome) {
+ 	missionIds := h.MissionIdsByQuestId[questId]
+ 	if len(missionIds) == 0 {
+@@ -328,6 +327,13 @@ func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32,
+ 	}
+ 	deck := h.missionDeckFor(user, questId)
+ 	battle := user.Ext.Quest.Battle
++	quest := h.QuestById[questId]
++	power, rental := h.RentalDeckPowerByQuestId[questId]
++	if !rental {
++		power = deck.power
++	}
++	outcome.IsBigWin = quest.IsBigWinTarget && h.Config != nil && h.Config.QuestMissionBigWinBonusPower > 0 &&
++		int64(power) >= int64(quest.RecommendedDeckPower)+int64(h.Config.QuestMissionBigWinBonusPower)
+ 
+ 	regular, cleared := 0, 0
+ 	for _, id := range missionIds {
+@@ -341,7 +347,10 @@ func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32,
+ 			continue
+ 		}
+ 		if !h.missionConditionMet(def, deck, battle) {
+-			continue
++			if !outcome.IsBigWin {
++				continue
++			}
++			outcome.BigWinClearedQuestMissionIds = append(outcome.BigWinClearedQuestMissionIds, id)
+ 		}
+ 		cleared++
+ 		outcome.clearedMissionIds = append(outcome.clearedMissionIds, id)
+@@ -360,9 +369,11 @@ func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32,
+ 		}
+ 		outcome.clearedMissionIds = append(outcome.clearedMissionIds, id)
+ 		outcome.MissionClearCompleteRewards = appendMissionRewards(outcome.MissionClearCompleteRewards, h.MissionRewardsByMissionId[def.QuestMissionRewardId])
+-		outcome.BigWinClearedQuestMissionIds = append(outcome.BigWinClearedQuestMissionIds, id)
++		// COMPLETE follows the last regular mission, including a bonus clear.
++		if len(outcome.BigWinClearedQuestMissionIds) > 0 {
++			outcome.BigWinClearedQuestMissionIds = append(outcome.BigWinClearedQuestMissionIds, id)
++		}
+ 	}
+-	outcome.IsBigWin = len(outcome.BigWinClearedQuestMissionIds) > 0
+ }
+ 
+ // markMissionsCleared records the missions a win cleared.
+diff --git a/server/internal/questflow/quest_mission_test.go b/server/internal/questflow/quest_mission_test.go
+index 5ecdd76..9c54856 100644
+--- a/server/internal/questflow/quest_mission_test.go
++++ b/server/internal/questflow/quest_mission_test.go
+@@ -146,7 +146,7 @@ func TestQuestMissionsClearOnlyOnWinAndPayOnce(t *testing.T) {
+ 	if len(out.MissionClearRewards) != 1 || out.MissionClearRewards[0].PossessionId != 1 {
+ 		t.Fatalf("replay rewards %+v", out.MissionClearRewards)
+ 	}
+-	if !out.IsBigWin || len(out.MissionClearCompleteRewards) != 1 || out.BigWinClearedQuestMissionIds[0] != 3 {
++	if out.IsBigWin || len(out.MissionClearCompleteRewards) != 1 || len(out.BigWinClearedQuestMissionIds) != 0 {
+ 		t.Fatalf("complete reward %+v bigwin %v", out.MissionClearCompleteRewards, out.IsBigWin)
+ 	}
+ 

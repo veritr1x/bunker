@@ -2434,8 +2434,8 @@ index ef987a59575ce0e0cdb78ad2117e40a95db23cdc..ad09361abcbfe70cd3643c4d67a2bcb0
  func (s *FriendServiceServer) SendFriendRequest(ctx context.Context, req *pb.SendFriendRequestRequest) (*pb.SendFriendRequestResponse, error) {
  	log.Printf("[FriendService] SendFriendRequest: playerId=%d", req.PlayerId)
 +	if store.IsPvpBotId(req.PlayerId) { // Bunker: bots accept at once
-+		s.botFriendRequest(ctx, req.PlayerId)
-+		return &pb.SendFriendRequestResponse{}, nil
++		err := s.botFriendRequest(ctx, req.PlayerId)
++		return &pb.SendFriendRequestResponse{}, err
 +	}
  
  	userId := CurrentUserId(ctx, s.users, s.sessions)
@@ -2456,8 +2456,8 @@ index ef987a59575ce0e0cdb78ad2117e40a95db23cdc..ad09361abcbfe70cd3643c4d67a2bcb0
  func (s *FriendServiceServer) CheerFriend(ctx context.Context, req *pb.CheerFriendRequest) (*pb.CheerFriendResponse, error) {
  	log.Printf("[FriendService] CheerFriend: playerId=%d", req.PlayerId)
 +	if store.IsPvpBotId(req.PlayerId) { // Bunker
-+		s.cheerBots(CurrentUserId(ctx, s.users, s.sessions), []int64{req.PlayerId}, true)
-+		return &pb.CheerFriendResponse{}, nil
++		_, err := s.cheerBots(CurrentUserId(ctx, s.users, s.sessions), []int64{req.PlayerId}, true)
++		return &pb.CheerFriendResponse{}, err
 +	}
  
  	userId := CurrentUserId(ctx, s.users, s.sessions)
@@ -2466,16 +2466,17 @@ index ef987a59575ce0e0cdb78ad2117e40a95db23cdc..ad09361abcbfe70cd3643c4d67a2bcb0
  		return nil, fmt.Errorf("grant cheer stamina: %w", err)
  	}
  
-+	playerIds = append(playerIds, s.cheerBots(userId, nil, true)...) // Bunker
-+
- 	return &pb.BulkCheerFriendResponse{PlayerId: playerIds}, nil
++	bots, err := s.cheerBots(userId, nil, true) // Bunker
++	playerIds = append(playerIds, bots...)
+-	return &pb.BulkCheerFriendResponse{PlayerId: playerIds}, nil
++	return &pb.BulkCheerFriendResponse{PlayerId: playerIds}, err
  }
  
  func (s *FriendServiceServer) ReceiveCheer(ctx context.Context, req *pb.ReceiveCheerRequest) (*pb.ReceiveCheerResponse, error) {
  	log.Printf("[FriendService] ReceiveCheer: playerId=%d", req.PlayerId)
 +	if store.IsPvpBotId(req.PlayerId) { // Bunker
-+		s.cheerBots(CurrentUserId(ctx, s.users, s.sessions), []int64{req.PlayerId}, false)
-+		return &pb.ReceiveCheerResponse{}, nil
++		_, err := s.cheerBots(CurrentUserId(ctx, s.users, s.sessions), []int64{req.PlayerId}, false)
++		return &pb.ReceiveCheerResponse{}, err
 +	}
  
  	userId := CurrentUserId(ctx, s.users, s.sessions)
@@ -2484,9 +2485,10 @@ index ef987a59575ce0e0cdb78ad2117e40a95db23cdc..ad09361abcbfe70cd3643c4d67a2bcb0
  		return nil, fmt.Errorf("grant cheer stamina: %w", err)
  	}
  
-+	playerIds = append(playerIds, s.cheerBots(userId, nil, false)...) // Bunker
-+
- 	return &pb.BulkReceiveCheerResponse{PlayerId: playerIds}, nil
++	bots, err := s.cheerBots(userId, nil, false) // Bunker
++	playerIds = append(playerIds, bots...)
+-	return &pb.BulkReceiveCheerResponse{PlayerId: playerIds}, nil
++	return &pb.BulkReceiveCheerResponse{PlayerId: playerIds}, err
  }
 diff --git a/server/internal/service/gacha.go b/server/internal/service/gacha.go
 index 620500a4b8c594a9a528a938f9592483ad780154..b38f06aaf68017361d4dfd7546ed7510a7e3a021 100644

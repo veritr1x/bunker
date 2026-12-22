@@ -32,6 +32,7 @@ var archivePaths []string
 
 // SetArchiveRoot finds the Archive database from the save folder.
 func SetArchiveRoot(dataRoot string) {
+	desktopConsumablesPath = filepath.Join(dataRoot, "..", "pods", "names", "consumables.json")
 	archivePaths = []string{
 		filepath.Join(dataRoot, "..", "archive", "archive.db"),
 		filepath.Join(dataRoot, "..", "..", "Library", "Application Support", "LunarArchive", "archive.db"),
@@ -45,6 +46,8 @@ type gameText struct {
 	words *bunkertext.Texts // Bunker's own words on the page: the pack's language on an English client
 
 	missions []missionName // mission names in English and lang, read once for missionText
+
+	desktopConsumables map[string]string
 }
 
 func openGameText() *gameText { return openGameTextIn("en") }
@@ -55,7 +58,11 @@ func openGameTextIn(lang string) *gameText {
 		if _, err := os.Stat(p); err != nil {
 			continue
 		}
-		db, err := sql.Open("sqlite", "file:"+p+"?mode=ro")
+		uri, err := archiveReadOnlyURI(p)
+		if err != nil {
+			continue
+		}
+		db, err := sql.Open("sqlite", uri)
 		if err == nil {
 			return &gameText{db: db, lang: lang, words: bunkertext.For(lang)}
 		}
@@ -73,12 +80,14 @@ func (t *gameText) text(key string) string {
 	if v := t.local(key); v != "" {
 		return v
 	}
-	if t.db == nil {
-		return ""
+	if t.db != nil {
+		var v string
+		t.db.QueryRow(`SELECT value FROM text WHERE key = ?`, key).Scan(&v)
+		if v != "" {
+			return v
+		}
 	}
-	var v string
-	t.db.QueryRow(`SELECT value FROM text WHERE key = ?`, key).Scan(&v)
-	return v
+	return t.desktopConsumableName(key)
 }
 
 func (t *gameText) costumeName(id int32) string {
@@ -93,12 +102,19 @@ func (t *gameText) costumeName(id int32) string {
 	return t.words.T("ingame.summons.costume_id", map[string]string{"id": strconv.Itoa(int(id))})
 }
 
-// weaponAssets maps a weapon id to its asset (wp001060), for its name.
+// The suffix of a weapon name is its evolution order. The catalog includes
+// separate Dark weapons at stages 5, 8 and 11, not just the first stage.
 var weaponAssets = bunkercache.Value(func() map[int32]string {
 	assets := map[int32]string{}
+	stages := map[int32]int32{}
+	if rows, err := utils.ReadTable[masterdata.EntityMWeaponEvolutionGroup]("m_weapon_evolution_group"); err == nil {
+		for _, row := range rows {
+			stages[row.WeaponId] = row.EvolutionOrder
+		}
+	}
 	if rows, err := utils.ReadTable[masterdata.EntityMWeapon]("m_weapon"); err == nil {
 		for _, w := range rows {
-			assets[w.WeaponId] = fmt.Sprintf("wp%03d%03d", w.WeaponType, w.AssetVariationId)
+			assets[w.WeaponId] = fmt.Sprintf("wp%03d%03d.%d", w.WeaponType, w.AssetVariationId, max(1, stages[w.WeaponId]))
 		}
 	}
 	return assets
@@ -106,7 +122,7 @@ var weaponAssets = bunkercache.Value(func() map[int32]string {
 
 func (t *gameText) weaponName(id int32) string {
 	if a, ok := weaponAssets()[id]; ok {
-		if name := t.text("weapon.name." + a + ".1"); name != "" {
+		if name := t.text("weapon.name." + a); name != "" {
 			return name
 		}
 	}
@@ -122,6 +138,8 @@ func (t *gameText) itemName(it masterdata.GachaPoolItem) string {
 
 func stars(rarity int32) string {
 	switch rarity {
+	case model.RarityLegend:
+		return "★5"
 	case model.RaritySSRare:
 		return "★4"
 	case model.RaritySRare:
@@ -143,6 +161,9 @@ const openEnded = int64(4070908800000) // 2099/01/01
 // periodHTML is the summon's period line. A summon that never ends says so
 // rather than showing a 2099 date; a ticket summon is open while you have one.
 func periodHTML(w *bunkertext.Texts, e store.GachaCatalogEntry, ticket bool) string {
+	if e.GachaId == masterdata.AllInOneID {
+		return ""
+	}
 	key := "ingame.summons.period"
 	if e.EndDatetime >= openEnded {
 		key = "ingame.summons.period_open"
@@ -387,7 +408,7 @@ func serveGachaDetailsPage(w http.ResponseWriter, r *http.Request) {
 	if bunkerHolder != nil {
 		c := bunkerHolder.Get()
 		entry, _ = resolveGachaId(c.GachaEntries, int32(id))
-		if entry != nil && entry.JapaneseCampaign {
+		if entry != nil && (entry.JapaneseCampaign || entry.GachaId == masterdata.AllInOneID) {
 			w.Header().Set("Cache-Control", "no-store")
 			if !gachaActiveAt(*entry, gametime.NowMillis()) {
 				entry = nil
@@ -551,7 +572,8 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		return
 	}
 
-	if bp == nil {
+	allInOne := entry.GachaId == masterdata.AllInOneID && pool != nil && len(pool.AllInOne) > 0
+	if bp == nil && !allInOne {
 		b.WriteString("<p>" + say("ingame.summons.own_list", nil) + "</p></body></html>")
 		writeHTML(w, b.String())
 		return
@@ -567,10 +589,18 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		writeHTML(w, b.String())
 		return
 	}
-	rates := bannerRates(bp)
-	slot, everySlot := guaranteedSlot(entry, bp, pool)
-	if everySlot {
-		rates = slot
+	var rates []itemRate
+	var everySlot bool
+	if allInOne {
+		for _, item := range pool.AllInOne {
+			rates = append(rates, itemRate{item: item, percent: 100 / float64(len(pool.AllInOne))})
+		}
+		sortRates(rates)
+	} else {
+		rates, everySlot = guaranteedSlot(entry, bp, pool)
+		if !everySlot {
+			rates = bannerRates(bp)
+		}
 	}
 	var featured []string
 	for _, r := range rates {
@@ -585,7 +615,9 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 	}
 	cfg := gacha.Rates()
 	b.WriteString("<h2>" + say("ingame.summons.all_items", nil) + "</h2><p class=k>")
-	if everySlot {
+	if allInOne {
+		b.WriteString(say("ingame.summons.all_in_one", map[string]string{"count": words.Number(int64(len(rates)))}))
+	} else if everySlot {
 		b.WriteString(say("ingame.summons.rates_guaranteed", map[string]string{"rarity": stars(slotMin(entry.PricePhases[0]))}))
 	} else {
 		sig := func(x float64) string { return words.Significant(x, 3) }
@@ -728,6 +760,9 @@ func localizedSummonTitleKey(asset string) string {
 // normally through game text (active pack first on English clients), notice
 // title, and numeric fallback.
 func resolveSummonTitle(t *gameText, entry store.GachaCatalogEntry) string {
+	if entry.GachaId == masterdata.AllInOneID {
+		return masterdata.AllInOneTitle
+	}
 	var title string
 	asset := summonTitleRuleAsset(entry)
 	if entry.JapaneseCampaign {

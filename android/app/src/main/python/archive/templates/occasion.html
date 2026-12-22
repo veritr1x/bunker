@@ -77,20 +77,21 @@
     {% endif %}
   </section>
   <section class="au-body ad-content">
+    {% if drops|default(none) %}{% include "_draw_costumes.html" %}{% endif %}
     {% if features %}
       {% if daily_weapon %}
-      <h2 class="v-label">3★ and 4★ weapons · {{ features|length }}</h2>
-      <p class="note">One free standalone weapon per day. Resets at midnight {{ "JST" if japan else "PST" }}.</p>
+      <h2 class="v-label">{{ t("archive.summons.daily_weapons") }} · {{ features|length }}</h2>
+      <p class="note">{% set zone = t("archive.summons.jst") if japan else t("archive.summons.pst") %}{{ t("archive.summons.daily_reset",zone=zone) }}</p>
       {% else %}
-      <h2 class="v-label">{{ t("pods.visual.patcher.character_pool" if guaranteed_pool else "archive.visual.featured") }} · {{ guaranteed_pool or features|length }}</h2>
+      <h2 class="v-label">{{ t("pods.visual.patcher.character_pool") if guaranteed_pool else t("archive.costume.exchange", "Exchange items") if drops and shops else t("archive.visual.featured") }} · {{ guaranteed_pool or features|length }}</h2>
       {% if guaranteed_pool %}
       <p class="note">
-        {% if countdown %}One free ten per day and 110 draws total across both volumes. Volume 2 starts May 14. The story restriction applies only when a 4★ character appears. Slot 10 guarantees a 3★ or higher.
-        {% elif item.id == 65 %}One free ten-draw per save. Double 4★ rate, no featured rate and ten Half-Year Anniversary shards. Slot 10 guarantees a 3★ or higher.
-        {% elif item.id == 42 and japan %}Abstract Monster Levania joins July 21, 2021. One paid ten guarantees a 4★ character.
-        {% elif item.id == 42 %}The pool below includes the November 18, 2021 additions. One paid ten guarantees a 4★ character.
-        {% elif item.id in (411, 492) %}Slot 10 guarantees a 4★ character. Summer Witch Saryu is available in that slot only.
-        {% else %}One guaranteed 4★ character.{% endif %}
+        {% if countdown %}{{ t("archive.summons.countdown") }}
+        {% elif item.id == 65 %}{{ t("archive.summons.half_year") }}
+        {% elif item.id == 42 and japan %}{{ t("archive.summons.jumpstart_jp") }}
+        {% elif item.id == 42 %}{{ t("archive.summons.jumpstart_global") }}
+        {% elif item.id in (411, 492) %}{{ t("archive.summons.summer") }}
+        {% else %}{{ t("archive.summons.guarantee") }}{% endif %}
       </p>
       {% endif %}
       {% endif %}
@@ -140,7 +141,7 @@
       <p class="note" data-blank hidden>{{ t("common.visual.empty") }}</p>
     </div>
     {% endif %}
-    {% if not features and not shops and not item.levels and not item.seasons and not item.medal %}
+    {% if not drops|default(none) and not features and not shops and not item.levels and not item.seasons and not item.medal %}
       <p class="note">{{ t("archive.visual.only_dates") }}</p>
     {% endif %}
   </section>

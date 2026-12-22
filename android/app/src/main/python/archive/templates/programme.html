@@ -10,6 +10,12 @@
   {% for key,label in tabs %}<option value="/schedule?tab={{ key }}"{% if key == tab %} selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
   <span class="ad-help has-info">{{ info(t("archive.schedule.original_info") if original else t("archive.schedule.patched_info")) }}</span>
+  {% if tab == "timeline" %}
+  <div class="ad-layout" role="group" aria-label="{{ t('archive.schedule.view_label') }}">
+    <button type="button" data-chart aria-pressed="true" data-icon="time" title="{{ t('archive.schedule.chart', 'Chart') }}">{{ t("archive.schedule.chart", "Chart") }}</button>
+    <button type="button" data-cards aria-pressed="false" data-icon="records" title="{{ t('archive.schedule.list', 'List') }}">{{ t("archive.schedule.list", "List") }}</button>
+  </div>
+  {% endif %}
   {% if years|length > 1 %}
   <select class="ad-year" aria-label="{{ t('archive.visual.filter_date') }}">
     <option value="">{{ t("archive.visual.filter_date") }}</option>
@@ -23,6 +29,19 @@
   <label class="v-search ad-search" data-icon="search"><input type="search" aria-label="{{ t('archive.visual.filter_calendar') }}" placeholder="{{ t('archive.visual.filter_calendar') }}" autocomplete="off"></label>
 </div>
 {% if not original %}<p class="ad-notice">{{ t("archive.schedule.patched_note") }}</p>{% endif %}
+{% if tab == "timeline" %}
+<div class="ad-chart"></div>
+<script type="application/json" id="ad-calendar">{{ {
+  "kinds":[["summon",t("archive.schedule.summons")],["event",t("archive.schedule.events")],
+           ["shop",t("archive.schedule.shops")],["arena",t("pods.calendar.kind_arena")],
+           ["other",t("archive.schedule.other")]],
+  "words":{"zoom":[t("pods.patcher.zoom_2_weeks"),t("pods.patcher.zoom_6_weeks"),t("pods.patcher.zoom_3_months")],
+           "month":t("archive.visual.by_month"),"origin":t("archive.schedule.launch"),"timeline":t("archive.schedule.timeline"),
+           "prev":t("common.visual.previous"),"next":t("common.visual.next"),"empty":t("common.visual.empty"),
+           "range":t("pods.visual.common.range","Time range"),"filters":t("archive.visual.filter_calendar"),
+           "open":t("common.visual.view_details"),"all":t("pods.visual.common.all")}
+}|tojson }}</script>
+{% endif %}
 <div class="ad-browser ad-{{ mode }}" data-art="{% if images %}{{ img('thumb','__asset__') }}{% endif %}">
   <nav class="ad-side" aria-label="{{ directory_name }}">
     <h2 class="v-label">{{ directory_name }}</h2>

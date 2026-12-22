@@ -92,5 +92,25 @@ func installOnce(path string, contents []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Link(f.Name(), path)
+	err = os.Link(f.Name(), path)
+	if err == nil || os.IsExist(err) {
+		return err
+	}
+	// exFAT and FAT32 have no hard links. Claim the name with an exclusive
+	// create instead; a failed write removes it so the next start retries.
+	out, createErr := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if createErr != nil {
+		if os.IsExist(createErr) {
+			return createErr
+		}
+		return err
+	}
+	_, err = out.Write(contents)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return err
 }

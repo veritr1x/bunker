@@ -1,0 +1,7 @@
+{% if subject in ("ch044001", "ch045001", "ch046001", "ch047001") and motions %}
+<div class="figure-switch af-sources" role="group" aria-label="{{ t('archive.viewer.figure', 'Figure') }}" hidden>
+  <button type="button" class="chip" data-figure="character" aria-pressed="true">{{ t('archive.viewer.character', 'Character') }}</button>
+  <button type="button" class="chip" data-figure="persona" aria-pressed="false">{{ t('archive.viewer.persona', 'Persona') }}</button>
+  <button type="button" class="chip" data-figure="pair" aria-pressed="false">{{ t('archive.viewer.together', 'Together') }}</button>
+</div>
+{% endif %}

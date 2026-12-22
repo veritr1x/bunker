@@ -39,7 +39,10 @@
 .pl-arena input[type=number] {width:116px;margin:0}
 .pl-state {flex:1;min-width:min(195px,100%)}
 .pl-foot .pl-form {flex:none}
-:root[data-design] .pl-foot .pl-danger {border-color:var(--danger);color:var(--danger)}
+.pl-removal {display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.pl-removal .pl-note {flex:1;min-width:min(220px,100%)}
+.pl-removal button:disabled {opacity:.6;cursor:default}
+:root[data-design] .pl-removal .pl-danger {border-color:var(--danger);color:var(--danger)}
 .pl-detail .p-metric {gap:16px}
 .pl-detail .p-metric>span {flex:none;max-width:41%}
 .pl-inventory :is(h1,.bracket-header) {font-size:15px}

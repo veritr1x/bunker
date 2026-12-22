@@ -97,6 +97,21 @@ class UsePlayer(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM user_gem WHERE user_id = 1").fetchone()[0], 1)  # the other player is untouched
         self.assertEqual(self.owners(), ({"phone": 1}, {"phone": 1}))
 
+    def test_delete_removes_friend_links_in_both_directions(self):
+        with contextlib.closing(sqlite3.connect(self.save)) as db, db:
+            db.executescript("""
+                CREATE TABLE test_links(from_user_id INTEGER, to_user_id INTEGER);
+                INSERT INTO test_links VALUES (1,2),(2,1),(1,3);
+            """)
+        android_players.delete_player(2, self.save)
+        with contextlib.closing(sqlite3.connect(self.save)) as db:
+            self.assertEqual(db.execute("SELECT * FROM test_links").fetchall(), [(1, 3)])
+
+    def test_delete_rechecks_selection_after_backup(self):
+        with self.assertRaisesRegex(ValueError, "signs in as"):
+            android_players.delete_player(2, self.save, lambda reason: android_players.use_player(2, self.save))
+        self.assertEqual(sorted(self.owners()[0].values()), [1, 2])
+
     def test_the_player_in_use_and_unknown_players_are_not_deleted(self):
         with self.assertRaisesRegex(ValueError, "signs in as"):
             android_players.delete_player(1, self.save, self.backups.append)

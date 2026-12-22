@@ -1,5 +1,9 @@
 // The Archive's 3D viewer: one costume as glTF, lit like a studio, turned by touch.
 import * as THREE from "three";
+import { expressions, loadMotion, motionParts } from "./poses.js";
+import { figures, objectView, poseBox } from "./figures.js";
+import { weapons } from "./weapons.js";
+import { battleFrame } from "./battle.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "./vendor/three/addons/controls/OrbitControls.js";
 
@@ -49,13 +53,16 @@ document.addEventListener("visibilitychange", () => {
   dragging = false;
 });
 // A bounded set must still fit the entire model after rotating a phone.
-let fitDistance = 4, roomLimit = Infinity;
+let fitDistance = 4, roomLimit = Infinity, nearFace = false;
 function zoomRange(distance, limit = roomLimit) {
   fitDistance = distance;
   roomLimit = limit;
-  controls.minDistance = distance * .1;
-  controls.maxDistance = Math.max(distance * 1.01, Math.min(distance * 4, limit));
-  cameraMoving = true;
+  controls.minDistance = nearFace ? Math.min(.18,distance*.1) : distance*.1;
+  const range = current?.userData.cabinHeight ? 10 : 4;
+  controls.maxDistance = Math.max(distance * 1.01, Math.min(distance * range, limit));
+  // A bounds change within the current zoom must not restart orbit damping.
+  const radius = camera.position.distanceTo(controls.target);
+  if (radius < controls.minDistance || radius > controls.maxDistance) cameraMoving = true;
 }
 const studio = window.archiveStudio?.(THREE,scene,grid,stage,renderer,TEXT,camera,key,GLTFLoader,
   limit => zoomRange(fitDistance, limit),redraw);
@@ -81,7 +88,8 @@ function resize() {
   const before = fitAngle();
   camera.aspect = width / height;
   if (studio && current) {
-    const factor = Math.sin(before) / Math.sin(fitAngle());
+    const factor = home.battle ? home.battle.distance(camera, home.pitch) / fitDistance
+                               : Math.sin(before) / Math.sin(fitAngle());
     camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
     home.position.sub(home.target).multiplyScalar(factor).add(home.target);
     zoomRange(fitDistance * factor);
@@ -108,21 +116,13 @@ function capture() {
 }
 new ResizeObserver(resize).observe(stage);
 
-function frameModel(object) {
-  frameBox(new THREE.Box3().setFromObject(object));
-}
-
-// The box the model fills in its current pose: skinned vertices, where the motion has put the bones.
-function poseBox(object) {
-  const box = new THREE.Box3();
-  object.updateMatrixWorld(true);
-  object.traverse((o) => {
-    if (!o.isSkinnedMesh) return;
-    o.skeleton.update();
-    o.computeBoundingBox();
-    box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));
-  });
-  return box;
+function frameModel(object, keepView = false) {
+  if (gear?.showing && action && !figure?.paired) {
+    const battle = battleFrame(object, action.getClip());
+    if (battle) return frameBox(battle.box, battle, keepView);
+  }
+  const box = poseBox(object);
+  if (!box.isEmpty()) frameBox(box, null, keepView);
 }
 
 // A few enemies' motions carry them far from where they were modelled (mt043001 hovers 60 units up);
@@ -136,22 +136,44 @@ function followPose(object) {
   if (sphere.center.distanceTo(home.target) + sphere.radius > reach * 1.05) frameBox(box);
 }
 
-function frameBox(box) {
+function frameBox(box, battle, keepView = false) {
+  // While comparing weapons, keep a hand-composed shot fixed. The default
+  // view still fits the new reach without turning the model back to front.
+  const view = keepView && !nearFace ? camera.position.clone().sub(controls.target) : null;
+  const refit = view && Math.abs(view.length() / fitDistance - 1) < .001 &&
+    controls.target.distanceToSquared(home.target) < 1e-8;
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   // Fit the whole bounding sphere into the narrower view angle (a phone's width), so the model
   // stays in frame as it turns, with a margin; then allow zooming well in and well out.
-  const distance = (size.length() / 2) / Math.sin(fitAngle()) * 1.15;
-  home = { position: new THREE.Vector3(center.x, center.y + (studio ? distance*.093 : 0), center.z + distance), target: center };
+  const pitch = current.userData.pitch || (studio ? .093 : 0);
+  const distance = battle ? battle.distance(camera, pitch)
+                          : (size.length() / 2) / Math.sin(fitAngle()) * (figure ? 1.05 : 1.15);
+  const yaw = figure?.angle || 0;
+  const offset = new THREE.Vector3().setFromSphericalCoords(distance, Math.PI/2-pitch, yaw);
+  // Changing a blade's reach can change the camera fit, but it shouldn't
+  // move the floor, resize the set or shift the lights under a paused pose.
+  const sceneBox = keepView && home.sceneBox ? home.sceneBox : box;
+  home = {position:offset.add(center), target:center, battle, pitch, sceneBox};
   // Models come in very different units (mt043001 is 85 tall, a costume about 2): clip planes and
   // floor follow the model's size.
   camera.near = distance / 1000;
   camera.far = distance * 20;
   camera.updateProjectionMatrix();
+  sceneBox.getSize(size);
   grid.scale.setScalar(Math.max(1, Math.max(size.x, size.y, size.z) / 2));
   zoomRange(distance);
-  studio?.frame(box, distance);
-  resetCamera();
+  studio?.frame(sceneBox, distance);
+  if (nearFace) focusFace(face.center());
+  else if (!view) resetCamera();
+  else {
+    if (refit) {
+      controls.target.copy(center);
+      camera.position.copy(center).add(view.setLength(distance));
+      controls.update(0);
+    }
+    redraw();
+  }
 }
 
 // Weapons are modelled lying along their length; stand anything much longer than it is tall
@@ -169,8 +191,7 @@ function standUp(object) {
 
 // Everything else stands as modelled: rest it on the grid, centred.
 function ground(object) {
-  object.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(object);
+  const box = poseBox(object);
   object.position.y -= box.min.y;
   object.position.x -= (box.min.x + box.max.x) / 2;
   object.position.z -= (box.min.z + box.max.z) / 2;
@@ -183,8 +204,36 @@ function resetCamera() {
   redraw();
 }
 
-let current = null, mixer = null, action = null, rest = [];
+let current = null, mixer = null, action = null, rest = [], figure = null, gear = null;
 const motionCache = new Map();
+let face, turnBeforeFocus = false;
+const lastCenter = new THREE.Vector3(), displacement = new THREE.Vector3();
+function focusFace(target) {
+  face?.close.setAttribute("aria-pressed", String(!!target));
+  if (!target) {
+    if (nearFace) controls.autoRotate = turnBeforeFocus;
+    nearFace = false;
+    zoomRange(fitDistance);
+    resetCamera();
+  } else {
+    const inspect = !nearFace && action?.paused && gear?.showing;
+    if (!nearFace) turnBeforeFocus = controls.autoRotate;
+    nearFace = true;
+    zoomRange(fitDistance);
+    controls.autoRotate = false;
+    controls.target.copy(target);
+    lastCenter.copy(target);
+    // A long coat, weapon or second figure can dwarf the face. Size this
+    // shot from the eye spacing instead of the bounds of the entire model.
+    const {direction,gap} = face.view();
+    const range = gap ? gap * 3.35 / Math.tan(fitAngle()) : Math.min(fitDistance*.17,1.1);
+    const angle = inspect && gap ? face.portraitAngle(target,direction,gap,range) : direction;
+    camera.position.copy(target).addScaledVector(angle,range);
+    controls.update(0);
+    redraw();
+  }
+  spinState();
+}
 
 let following = null; // a motion just started, to be framed once it has faded in
 let wanted = null; // the latest choice: a slower, earlier fetch must not replace it
@@ -197,16 +246,36 @@ const scrub = document.querySelector(".af-scrub");
 const pause = document.getElementById("af-pause");
 const timeBar = document.getElementById("af-time");
 const timeLabel = scrub?.querySelector("output");
+const speed = document.getElementById("battle-speed");
+const transport = document.querySelector(".actor-player");
+let timedClip;
+speed?.addEventListener("change", () => {
+  if (action) action.timeScale = Number(speed.value);
+});
 function showTime() {
   if (!scrub || !action || scrub.hidden || scrub.parentElement.hidden) return;
-  timeBar.value = action.time;
   const stamp = action.time.toFixed(2);
+  const clip = action.getClip();
+  if (timeLabel.value === stamp && timedClip === clip) return;
+  timedClip = clip;
+  timeBar.value = action.time;
+  if (transport) {
+    const percent = Math.min(100, action.time / +timeBar.max * 100);
+    timeBar.style.setProperty("--played", percent.toFixed(2) + "%");
+    const duration = clip.duration.toFixed(2);
+    if (timeLabel.dataset.duration !== duration) timeLabel.dataset.duration = duration;
+    timeBar.setAttribute("aria-valuetext", stamp + " / " + duration);
+  }
   if (timeLabel.value !== stamp) timeLabel.value = stamp;
 }
 function paused(value) {
-  if (!action || !pause) return;
+  if (!action) return;
   action.paused = value;
-  pause.textContent = value ? pause.dataset.play : pause.dataset.pause;
+  if (pause) {
+    pause.textContent = value ? pause.dataset.play : pause.dataset.pause;
+    pause.title = pause.textContent;
+    pause.classList.toggle("paused", value);
+  }
   showTime();
   redraw();
 }
@@ -216,48 +285,71 @@ timeBar?.addEventListener("input", () => {
   // A loop ends at the duration. Keep its last individual frame selectable.
   action.time = Math.min(action.getClip().duration - .00001, +timeBar.value);
   paused(true);
+  face?.restore();
   mixer.update(0);
+  face?.apply();
+  if (figure?.update(action.time)) frameModel(current);
 });
 
-async function playMotion(button) {
-  wanted = button;
+async function playMotion(button, {mode, time} = {}) {
+  const request = wanted = {};
   motionButtons.forEach((b) => b.classList.toggle("on", b === button));
   if (!current) return;
   try {
-    let clip = null;
-    if (button.dataset.motion) {
-      clip = motionCache.get(button.dataset.motion);
-      if (!clip) {
-        status.textContent = TEXT.preparingMotion; status.hidden = false;
-        const response = await fetch(button.dataset.motion);
-        if (!response.ok) throw new Error(await response.text());
-        clip = THREE.AnimationClip.parse(await response.json());
-        // parse() copies json.uuid, which these clips lack; the mixer keys actions by uuid.
-        clip.uuid = THREE.MathUtils.generateUUID();
-        motionCache.set(button.dataset.motion, clip);
+    const url = button.dataset.motion;
+    let options = motionCache.get(url) || [];
+    if (url && !options.length) {
+      status.textContent = TEXT.preparingMotion; status.hidden = false;
+      options = await loadMotion(url);
+      if (wanted !== request) return;
+      motionCache.set(url, options);
+      if (motionCache.size > 16) {
+        const oldest = motionCache.keys().next().value;
+        for (const part of motionCache.get(oldest)) mixer.uncacheClip(part.clip);
+        motionCache.delete(oldest);
       }
     }
-    if (wanted !== button) return;
+    if (wanted !== request) return;
     status.hidden = true;
-    redraw();
-    if (action) { action.fadeOut(0.25); action = null; }
-    if (scrub) scrub.hidden = !clip || !clip.duration;
-    if (!clip) {
-      mixer.stopAllAction(); restPose();
-      following = null;
-      if (studio) frameModel(current);
-      return;
-    }
-    action = mixer.clipAction(clip);
-    action.reset().fadeIn(0.25).play();
-    following = action;
-    if (scrub && clip.duration) {
-      timeBar.max = Math.max(.01,clip.duration);
-      paused(false);
-    }
+    motionParts(options, part => startMotion(part));
+    startMotion(options[0]?.clip, mode, time);
   } catch (error) {
-    if (wanted === button) { status.textContent = TEXT.motionFailed; status.hidden = false; }
+    if (wanted === request) { status.textContent = TEXT.motionFailed; status.hidden = false; }
   }
+}
+
+function startMotion(clip, mode, time) {
+  redraw();
+  face?.restore();
+  if (figure) {
+    if (nearFace && mode === "persona") focusFace(null);
+    mixer.stopAllAction();
+    figure.select(clip, mode);
+    figure.update(time || 0);
+  } else if (gear?.equipped) {
+    // The old clip may leave the next grip at the feet during a crossfade.
+    mixer.stopAllAction();
+  } else if (action) action.fadeOut(.25);
+  gear?.pose(clip, figure?.solo);
+  action = null;
+  if (scrub) scrub.hidden = !clip || !clip.duration;
+  if (!clip) {
+    mixer.stopAllAction();
+    restPose();
+    face?.apply();
+    following = null;
+    if (studio || figure) frameModel(current);
+    return;
+  }
+  action = mixer.clipAction(clip);
+  action.reset();
+  if (speed) action.timeScale = Number(speed.value);
+  if (!figure && !gear?.equipped && clip.duration > .25) action.fadeIn(.25);
+  action.play();
+  if (time != null) action.time = time;
+  following = action;
+  if (scrub && clip.duration) timeBar.max = Math.max(.01,clip.duration);
+  paused(time != null);
 }
 motionButtons.forEach((b) => b.addEventListener("click", () => playMotion(b)));
 
@@ -282,9 +374,13 @@ function load(url) {
     rest = [];
     current.traverse((o) => { if (o.isBone) rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
     scene.add(current);
-    if ((stage.dataset.name || "").startsWith("wp")) standUp(current); else ground(current);
+    objectView(current, stage.dataset.name);
+    figure = figures(current, stage.dataset.name, motionButtons, playMotion);
+    face = expressions(current, redraw, focusFace);
+    if (/^(wp|scenery-to)/.test(stage.dataset.name || "")) standUp(current); else ground(current);
     frameModel(current);
     mixer = new THREE.AnimationMixer(current);
+    gear = weapons(current, loader, playMotion, () => frameModel(current, true));
     status.hidden = true;
     // The first field motion; a family with only battle motions starts with its first of those.
     const first = motionButtons.find(b => b.classList.contains("on")) ||
@@ -293,10 +389,10 @@ function load(url) {
   }, undefined, () => { status.textContent = TEXT.modelFailed; });
 }
 
-document.getElementById("reset").addEventListener("click", resetCamera);
+document.getElementById("reset").addEventListener("click", () => focusFace(null));
 const spin = document.getElementById("spin");
 function spinState() {
-  spin.textContent = controls.autoRotate ? TEXT.turning : TEXT.still;
+  (spin.querySelector("span") || spin).textContent = controls.autoRotate ? TEXT.turning : TEXT.still;
   spin.classList.toggle("on", controls.autoRotate);
   spin.setAttribute("aria-pressed", controls.autoRotate);
 }
@@ -327,7 +423,10 @@ document.getElementById("snapshot").addEventListener("click", () => {
 });
 
 // For checking the viewer from a debugger: the model, its mixer and the playing action.
-window.archiveViewer = { get environment() { return studio?.environment; }, get model() { return current; }, get mixer() { return mixer; }, get action() { return action; } };
+window.archiveViewer = {
+  get environment() { return studio?.environment; }, get model() { return current; },
+  get mixer() { return mixer; }, get action() { return action; }, get weapon() { return gear?.equipped?.asset; }
+};
 
 function draw(now) {
   frame = null;
@@ -335,15 +434,25 @@ function draw(now) {
   // independently of refresh rate, without a timer on a stationary model.
   if (!dragging && now + 1 < nextPreview) return redraw();
   const delta = previousTime === null ? 0 : (now - previousTime) / 1000;
-  if (mixer && action) mixer.update(delta);
+  face?.restore();
+  if (mixer && action) {
+    mixer.update(delta);
+    if (figure?.update(action.time)) frameModel(current);
+  }
+  face?.apply();
+  if (nearFace) {
+    const center = face.center();
+    displacement.subVectors(center,lastCenter);
+    camera.position.add(displacement);
+    controls.target.add(displacement);
+    lastCenter.copy(center);
+  }
   showTime();
   // Once a new motion is fully faded in (later on a slow phone), see whether it left the view.
   if (following && following === action && action.getEffectiveWeight() >= 1 && current) {
     following = null;
-    if (studio) {
-      const bounds = poseBox(current);
-      if (!bounds.isEmpty()) frameBox(bounds);
-    } else followPose(current);
+    if (studio || figure || gear?.showing) frameModel(current);
+    else followPose(current);
   }
   // OrbitControls emits change until damping settles. Scrubbing a paused
   // clip must not advance the residual camera motion on every input.

@@ -3,7 +3,7 @@
 #ifndef PAD_EXPORT
 #define PAD_EXPORT extern "C" __declspec(dllexport)
 #endif
-#ifdef _WIN32  // the Windows player's shortcuts (press below, screen-route.h)
+#if defined(_WIN32) && !defined(PAD_RESOLVER_BUILD)  // the Windows player's shortcuts (press below, screen-route.h)
 static P findScreenComponent(const char *ns,const char *name,P &type){
     size_t count=0;
     auto assemblies=static_cast<P *>(il2cpp_domain_get_assemblies(il2cpp_domain_get(),&count));
@@ -96,7 +96,7 @@ struct HitTest {
         static P utility=type("UnityEngine","RectTransformUtility");
         if(!call(utility,nullptr,"WorldToScreenPoint",{camera,world},&box) || !value(box,position))return false;
         if(!(position[0]>=0 && position[0]<width && position[1]>=0 && position[1]<height))return false;
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(PAD_RESOLVER_BUILD)
         using bunker::windows::BunkerView;
         if(BunkerView::HasControllerArea()){
             auto window=player_window::attached.load();
@@ -144,7 +144,7 @@ static int openDialogs(){
     }
     return open;
 }
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(PAD_RESOLVER_BUILD)
 enum class Action { Skip, AutoRun };
 static void press(Action action,int width,int height){
     struct Binding {const char *ns,*owner,*field;};

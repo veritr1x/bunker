@@ -161,6 +161,12 @@ func resetProgress() {
 // fails or is cancelled: the next import from the same link skips those
 // blocks. A stage from another link is cleared first.
 func ImportLink(link, stage string, freeBytes int64) string {
+	return ImportLinkChecked(link, stage, freeBytes, nil)
+}
+
+// ImportLinkChecked lets launchers track completed entries. Parallel workers
+// may report concurrently. A missing 7z checksum is never reported as verified.
+func ImportLinkChecked(link, stage string, freeBytes int64, checked func(string, int64, uint32)) string {
 	importRunning.Store(true) // a texture pack is not added meanwhile (packs_import.go)
 	defer importRunning.Store(false)
 	defer releaseMemory()
@@ -206,7 +212,7 @@ func ImportLink(link, stage string, freeBytes int64) string {
 	if f.Host() == "mega" {
 		workers = 1 // Mega's limit is per account; one block finishes soonest
 	}
-	e = extractArchive(f, f.Size(), stage, extractOptions{free: freeBytes, link: record, workers: workers})
+	e = extractArchive(f, f.Size(), stage, extractOptions{free: freeBytes, link: record, workers: workers, checked: checked})
 	// Another platform's files are of no use to resume: they go.
 	var other wrongPlatform
 	if errors.As(e, &other) {
@@ -307,6 +313,7 @@ func (r *linkRecord) save() error {
 // stage's file system; link is set for a link import; workers caps the
 // blocks unpacked at once (0: up to 4).
 type extractOptions struct {
+	checked func(string, int64, uint32)
 	free    int64
 	link    *linkRecord
 	workers int
@@ -419,12 +426,12 @@ func extractArchive(f io.ReaderAt, size int64, stage string, opt extractOptions)
 }
 
 // writeEntry copies one entry into stage, counting progress and honouring cancel.
-func writeEntry(stage, rel string, open func() (io.ReadCloser, error), link bool) error {
+func (w *resourceWriter) writeEntry(stage, rel string, open func() (io.ReadCloser, error), link bool, crc uint32) error {
 	if importCancelled.Load() {
 		return errCancelled
 	}
 	target := filepath.Join(stage, filepath.FromSlash(rel))
-	if e := os.MkdirAll(filepath.Dir(target), 0700); e != nil {
+	if e := w.ensureParent(target); e != nil {
 		return e
 	}
 	in, e := open()
@@ -439,7 +446,7 @@ func writeEntry(stage, rel string, open func() (io.ReadCloser, error), link bool
 	if e != nil {
 		return e
 	}
-	buf := make([]byte, 1<<20)
+	buf := w.buffer
 	var written int64
 	for {
 		if importCancelled.Load() {
@@ -472,8 +479,14 @@ func writeEntry(stage, rel string, open func() (io.ReadCloser, error), link bool
 	if e = out.Close(); e != nil {
 		return e
 	}
+	if err := checkPlatform(target, written); err != nil {
+		return err
+	}
 	importFiles.Add(1)
-	return checkPlatform(target, written)
+	if w.checked != nil && crc != 0 {
+		w.checked(rel, written, crc)
+	}
+	return nil
 }
 
 func extract7z(source io.ReaderAt, size int64, stage string, opt extractOptions) error {
@@ -535,10 +548,7 @@ func extract7z(source io.ReaderAt, size int64, stage string, opt extractOptions)
 		work <- s
 	}
 	close(work)
-	workers := runtime.NumCPU()
-	if workers > 4 {
-		workers = 4 // each LZMA2 decoder holds its dictionary (64 MB for the dump)
-	}
+	workers := solidBlockWorkers()
 	if opt.workers > 0 && workers > opt.workers {
 		workers = opt.workers
 	}
@@ -555,6 +565,7 @@ func extract7z(source io.ReaderAt, size int64, stage string, opt extractOptions)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			writer := newResourceWriter(opt.checked)
 			// Each worker reads its blocks in archive order with its own reader.
 			reader, err := sevenzip.NewReader(source, size)
 			if err != nil {
@@ -567,7 +578,7 @@ func extract7z(source io.ReaderAt, size int64, stage string, opt extractOptions)
 					file := reader.File[i]
 					rel, _ := revisionPath(file.Name)
 					entry := checked7zEntry{file: file, index: i}
-					if err := writeEntry(stage, rel, entry.open, opt.link != nil); err != nil {
+					if err := writer.writeEntry(stage, rel, entry.open, opt.link != nil, file.CRC32); err != nil {
 						fail(err)
 						return
 					}
@@ -593,11 +604,7 @@ func extractZip(source io.ReaderAt, size int64, stage string, opt extractOptions
 	if e != nil {
 		return fmt.Errorf("Cannot read the archive: %w", e)
 	}
-	type entry struct {
-		rel  string
-		file *zip.File
-	}
-	var entries []entry
+	var entries []resourceZipEntry
 	var totalBytes, skippedBytes, skippedFiles int64
 	for _, file := range archive.File {
 		rel, err := revisionPath(file.Name)
@@ -616,7 +623,7 @@ func extractZip(source io.ReaderAt, size int64, stage string, opt extractOptions
 				continue
 			}
 		}
-		entries = append(entries, entry{rel, file})
+		entries = append(entries, resourceZipEntry{rel, file})
 	}
 	if e := checkSpace(stage, totalBytes-skippedBytes, opt); e != nil {
 		return e
@@ -624,10 +631,5 @@ func extractZip(source io.ReaderAt, size int64, stage string, opt extractOptions
 	importDone.Add(skippedBytes)
 	importFiles.Add(skippedFiles)
 	publishTotals(totalBytes, int64(len(entries))+skippedFiles)
-	for _, en := range entries {
-		if e := writeEntry(stage, en.rel, en.file.Open, opt.link != nil); e != nil {
-			return e
-		}
-	}
-	return nil
+	return writeResourceZip(stage, entries, opt)
 }

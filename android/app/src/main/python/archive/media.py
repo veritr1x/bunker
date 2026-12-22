@@ -11,6 +11,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
+from .locations import LOCATIONS
+from .objects import OBJECTS, actor_folder
+from .performances import playable
+
 # Bound concurrent filesystem probes across Archive requests.
 MEDIA_WORKERS = 16
 MEDIA_FILES = ThreadPoolExecutor(max_workers=MEDIA_WORKERS, thread_name_prefix="archive-media")
@@ -20,6 +24,13 @@ SIZES = {"thumb": 360, "view": 1400, "full": 0}
 MODEL = r"(ch|wp|cm|ma|np|pc|pe|sp|um|mt)\d{6}"
 # Bump when conversion changes: older files are deleted and browsers fetch the new ones.
 VERSION = 4
+# Only expire converted 3D files. Audio and artwork are unchanged.
+MODEL_VERSION = 5
+MOTION_VERSION = 6
+BORROWED_RIGS = {
+    "ch019001": "ch004001", "ch050001": "ch027001", "ma003001": "ma001001",
+    "pc004002": "pc004001", "pc005001": "ch005001", "pc021001": "ma001001",
+}
 
 
 class Converted:
@@ -27,8 +38,8 @@ class Converted:
 
     suffix = ""
 
-    def __init__(self, assetbundle: Path, cache: Path, convert):
-        self.assetbundle, self.cache, self.convert = Path(assetbundle), Path(cache) / f"v{VERSION}", convert
+    def __init__(self, assetbundle: Path, cache: Path, convert, *, version=VERSION):
+        self.assetbundle, self.cache, self.convert = Path(assetbundle), Path(cache) / f"v{version}", convert
         if Path(cache).is_dir():
             for old in Path(cache).glob("v*"):
                 if old != self.cache:
@@ -132,19 +143,19 @@ class Models:
         self.actors = Path(assetbundle) / "3d" / "actor"
         self.environments = self.actors.parent / "background" / "unique"
         self.scenery_lock = threading.Lock()
-        self.files = Converted(assetbundle, cache, convert)  # versioned folder and per-file locks
+        self.files = Converted(assetbundle, cache, convert, version=MODEL_VERSION)
 
     def glb(self, asset: str) -> Path:
         if not self.files.convert or not self.has(asset):
             raise FileNotFoundError(asset)
-        return self._convert(self.actors / asset, self.files.cache / f"{asset}.glb")
+        return self._convert(actor_folder(self.actors, asset), self.files.cache / f"{asset}.glb")
 
     # Only these self-contained sets have validated meshes, floor placement and lighting.
     STAGES = (
         "bg007001", "fd002003", "bg002001", "fd007004",
         "bg007004", "fd004002", "fd005003", "fd900002",
         "bg007002", "fd007007", "bg005001", "bg007003",
-        "fd026001", "bg007005",
+        "fd026001", "bg007005", *LOCATIONS,
     )
 
     def stages(self):
@@ -153,9 +164,11 @@ class Models:
         return [key for key in self.STAGES if (self.environments / key / f"{key}.assetbundle").is_file()]
 
     def environment(self, asset: str) -> Path:
-        if asset not in self.stages():
+        if not self.files.convert or asset not in self.STAGES:
             raise FileNotFoundError(asset)
         folder = self.environments / asset
+        if not (folder / f"{asset}.assetbundle").is_file():
+            raise FileNotFoundError(asset)
         target = self.files.cache / "stages" / f"{asset}.glb"
         # A phone should only have to decode one full set of textures at a time.
         with self.scenery_lock:
@@ -177,6 +190,9 @@ class Models:
     def has(self, asset: str) -> bool:
         """A costume (ch008001), companion (cm001001), other figure or enemy with a skeleton; a weapon (wp001002)
         with one or its own prefab; an enemy whose look borrows its family's skeleton (mt002004 uses mt002001's)."""
+        if asset in OBJECTS:
+            folder = actor_folder(self.actors, asset)
+            return any(os.path.isfile(path) for path in _model_paths(folder.parent, folder.name))
         if not re.fullmatch(MODEL, asset):
             return False
         own, mesh = self._model_files(asset)
@@ -195,9 +211,14 @@ class Models:
                 return False, True
             return os.path.isfile(skeleton), False
         own = os.path.isfile(skeleton)
+        if not own and asset in BORROWED_RIGS:
+            source = self.actors if actors is None else actors
+            return os.path.isfile(mesh) and os.path.isfile(_model_paths(source, BORROWED_RIGS[asset])[0]), False
         return own, not own and asset.startswith(("wp", "mt")) and os.path.isfile(mesh)
 
     def available(self, assets) -> set[str]:
+        assets = list(assets)
+        objects = {asset for asset in assets if asset in OBJECTS and self.has(asset)}
         assets = [asset for asset in assets if re.fullmatch(MODEL, asset)]
         actors = Path(catalog_root(self.actors))
         counts = Counter(asset[:5] for asset in assets if asset.startswith("mt"))
@@ -211,7 +232,7 @@ class Models:
 
         # Probe in batches so checking each variant does not schedule a separate task.
         groups = [assets[i::MEDIA_WORKERS] for i in range(min(MEDIA_WORKERS, len(assets)))]
-        present, skeletons, borrowed = set(), set(shared), {}
+        present, skeletons, borrowed = objects, set(shared), {}
         for group in MEDIA_FILES.map(check_group, groups):
             for asset, (own, mesh) in group:
                 if own:
@@ -232,20 +253,26 @@ class Motions:
 
     def __init__(self, assetbundle: Path, cache: Path, convert):
         self.root = Path(assetbundle)
-        self.files = Converted(assetbundle, cache, convert)
+        self.files = Converted(assetbundle, cache, convert, version=MOTION_VERSION)
 
     def ready(self, asset: str) -> bool:
-        """Motions play on a model with its own skeleton."""
-        return bool(self.files.convert) and (self.root / "3d" / "actor" / asset / "mesh" / f"sk_{asset}.assetbundle").is_file()
+        """The prefab itself carries the binding paths on shared rigs."""
+        if not self.files.convert or (asset not in OBJECTS and not re.fullmatch(MODEL, asset)) or asset.startswith("wp"):
+            return False
+        folder = actor_folder(self.root / "3d" / "actor", asset)
+        skeleton, prefab = _model_paths(folder.parent, folder.name)
+        borrowed = asset.startswith("mt") or asset in BORROWED_RIGS or asset in OBJECTS
+        return os.path.isfile(skeleton) or (borrowed and os.path.isfile(prefab))
 
     def json(self, asset: str, clip: str) -> Path:
-        family = asset[:5]
-        if not self.files.convert or not re.fullmatch(MODEL, asset) or asset.startswith("wp") \
-                or not re.fullmatch(rf"anim_(tw|bt)_{family}_[a-z0-9_]+", clip):
+        if not self.ready(asset) or not playable(asset, clip):
             raise FileNotFoundError(clip)
+        # playable restricts the source to the rig or an explicit controller
+        # reference. Always bind to the requested actor's own skeleton.
+        family = clip.split("_", 3)[2]
         bundle = self.root / "3d" / "motion" / family / "general" / f"{clip}.assetbundle"
-        actor = self.root / "3d" / "actor" / asset
-        if not bundle.is_file() or not (actor / "mesh" / f"sk_{asset}.assetbundle").is_file():
+        actor = actor_folder(self.root / "3d" / "actor", asset)
+        if not bundle.is_file():
             raise FileNotFoundError(clip)
         target = self.files.cache / asset / f"{clip}.json"
         if target.is_file():

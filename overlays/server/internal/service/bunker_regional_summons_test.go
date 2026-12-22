@@ -84,7 +84,10 @@ func TestRegionalSummonIsolation(t *testing.T) {
 						t.Fatal("wrong Lars preview", e.GachaId)
 					}
 				}
-				if e.JapaneseCampaign && (!preview || gachaActiveAt(e, 1800000000000)) {
+				// These archived offers are opt-in on either edition. Neither
+				// edition should inject them into the historical calendar.
+				optional := slices.Contains([]int32{54, 69, 81, 101, 102, 103, 104, 105, 131, 508001, 518001, 520001, 521001}, e.GachaId)
+				if e.JapaneseCampaign && (calendar || (!preview && !optional) || gachaActiveAt(e, 1800000000000)) {
 					t.Fatalf("unexpected campaign %d", e.GachaId)
 				}
 			}
@@ -97,9 +100,9 @@ func TestRegionalSummonIsolation(t *testing.T) {
 				if err != nil || json.Unmarshal(data, &listed) != nil {
 					t.Fatal("missing list", err)
 				}
-				want := 0
+				want := 13
 				if preview {
-					want = 26
+					want += 26
 					checkRegionalPickerDetails(t, dir, cat.GachaPool)
 				}
 				if len(listed.Japanese) != want {

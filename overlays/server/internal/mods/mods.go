@@ -42,6 +42,8 @@ type Settings struct {
 	LostItemGems bool `json:"lostItemGems"`
 	// RewardMultiplier multiplies a quest's drops, gold and gems (1 = off).
 	RewardMultiplier int32 `json:"rewardMultiplier"`
+	// AllInOne opens the permanent free banner in any content mode.
+	AllInOne bool `json:"allInOne"`
 	// NoDuplicateFourStar: a ★4 costume or weapon you already own is swapped
 	// for one you don't from the same summon, until you own them all.
 	NoDuplicateFourStar bool `json:"noDuplicateFourStar"`
@@ -158,7 +160,7 @@ func (s Settings) ExpFactor() int32 {
 // World mods and challenges don't count.
 func (s Settings) Comfort() bool {
 	return s.hasExternalGrants() || s.StaminaFree || s.StaminaItemsToGold || s.TicketsToGems || s.ShopUnlimited || s.ShopPacksUnlimited || s.LostItemGems ||
-		s.Multiplier() > 1 || s.NoDuplicateFourStar || s.PityRewards ||
+		s.Multiplier() > 1 || s.AllInOne || s.NoDuplicateFourStar || s.PityRewards ||
 		s.UnlimitedDailyPlays || s.FreeSkips || s.ExpFactor() > 1
 }
 

@@ -17,6 +17,20 @@ def zip_of(entries):
 
 
 class BuildInfoTests(unittest.TestCase):
+    def test_android_version_code_follows_bunker_releases(self):
+        code = build_info.android_version_code
+        self.assertEqual(code("2.8.1+dev.807d750"), 2_008_001)
+        self.assertEqual(code("2.8.1+dev"), code("2.8.1"))
+        self.assertLess(152, code("2.8.1"))
+        self.assertLess(code("2.8.1"), code("2.8.2"))
+        self.assertLess(code("2.8.999"), code("2.9.0"))
+        self.assertLess(code("2.999.999"), code("3.0.0"))
+        for bad in ("dev", "2.8", "0.0.0", "2.1000.0", "2.8.1000", "2100.0.1"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                code(bad)
+        with self.assertRaises(ValueError):
+            build_info.companion_version_code(zip_of({}))
+
     def test_describe(self):
         companion = zip_of({"classes.dex": "d", "lib/arm64-v8a/liblunar.so": "l", "lib/arm64-v8a/libbunkerdisplay.so": "b",
                             "assets/lunar/bunker-version.txt": "1.2.3\n"})

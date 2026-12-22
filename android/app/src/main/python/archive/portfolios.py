@@ -134,6 +134,9 @@ def plates(archive, collection, art, people=None, written=False, *, available=No
                                 image=launch["full"], background=launch["backdrop"] or ""))
         row(t("archive.visual.casts"), cast_tiles)
         row(t("archive.visual.models"), models)
+        row(t("archive.viewer.objects", "Objects"), [
+            plate(contents[tab], total(count(tab)), model=contents[tab]["preview"], background="")
+            for tab in ("props", "scenery") if tab in contents])
     elif key == "records":
         row(t("archive.visual.docs"), [
             plate(contents["reports"], total(count("reports")), image=first("reports")),
@@ -191,7 +194,7 @@ def plates(archive, collection, art, people=None, written=False, *, available=No
         row(t("archive.visual.battle"),other)
     elif key == "schedule":
         row(t("archive.visual.timeline"),[plate(contents[k],total(count(k)),image=photo(scene) or first(k))
-                                         for k,scene in (("events",3022304),("summons",3026201),("shops",3022302))])
+                                         for k,scene in (("timeline",3024202),("events",3022304),("summons",3026201),("shops",3022302))])
         event_pictures = {"Record": photo(3022301), "Variation": art.get(("library", "content")),
                           "Remnant": photo(3026204), "Daily": photo(3022301), "Guerrilla": photo(3026201),
                           "Character Quest": art.get(("library","event_quest_type_06")), "Hidden": photo(3018103),
@@ -213,7 +216,7 @@ def plates(archive, collection, art, people=None, written=False, *, available=No
                 tiles.append(plate(dict(label=year,href=contents[k]["href"]+"&year="+year),total(sum(months)),
                                    months=[dict(value=n,height=round(n*100/peak)) for n in months]))
             row(heading,tiles+other)
-        row(t("archive.visual.more"),[plate(contents[k],total(count(k)),image=first(k)) for k in ("timeline","banners","other")])
+        row(t("archive.visual.more"),[plate(contents[k],total(count(k)),image=first(k)) for k in ("banners","other")])
     return rows
 
 
@@ -236,11 +239,13 @@ def photographs(art, report):
     return choices
 
 
-def backgrounds(installed):
+def backgrounds(installed, titles=None):
     """Offer only full 3D scenes from this installation, plus the built-in sets."""
+    from .locations import LOCATIONS
+    titles = titles or {}
     names = {
         "bg007001": t("archive.visual.courtyard"),
-        "fd002003": t("archive.visual.palace"),
+        "fd002003": titles.get("character.viewer.field.title.002") or t("archive.visual.palace"),
         "bg002001": t("archive.visual.aqueduct"),
         "fd007004": t("archive.visual.caldera"),
         "bg007004": t("archive.visual.snow"),
@@ -254,6 +259,8 @@ def backgrounds(installed):
         "fd026001": t("archive.visual.network"),
         "bg007005": t("archive.visual.ruins"),
     }
+    for key, (fallback, number, *_) in LOCATIONS.items():
+        names[key] = (titles.get(f"character.viewer.field.title.{number:03}") if number else None) or fallback
     choices = [(key, names[key], True) for key in installed]
     choices.extend([("studio", t("archive.visual.studio"), False),
                     ("plain", t("archive.visual.plain"), False)])

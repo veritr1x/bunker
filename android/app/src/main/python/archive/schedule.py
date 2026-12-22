@@ -110,16 +110,16 @@ def month_short(ms: int) -> str:
     return t("archive.date.month", month=_month_name(at.month, True), year=at.year)
 
 
-def when(start: int, end: int) -> dict:
+def when(start: int, end: int, launch: int = LAUNCH) -> dict:
     """A date range as the pages show it, its label a reference. Content from before global launch is there
     from launch and an end past the service is none. A start past it is the game data's placeholder (most
     are 19 Aug to 16 Sep 2099): the row's real dates are not in the data, which does not mean it never ran."""
     if start >= FOREVER:
         label = t("archive.schedule.no_date")
     elif end >= FOREVER:
-        label = t("archive.schedule.from_launch_no_end") if start < LAUNCH else t("archive.schedule.from_no_end", start=day(start))
+        label = t("archive.schedule.from_launch_no_end") if start < launch else t("archive.schedule.from_no_end", start=day(start))
     else:
-        label = t("archive.schedule.range", start=LAUNCH_DAY if start < LAUNCH else day(start), end=day(end))
+        label = t("archive.schedule.range", start=LAUNCH_DAY if start < launch else day(start), end=day(end))
     return {"start": start, "end": end, "label": label, "ran": start < FOREVER,
             "limited": start < FOREVER and end < FOREVER}
 

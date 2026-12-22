@@ -27,6 +27,11 @@
   {% set scene = profile.backdrop or main_art %}
 {% endif %}
 {% set alternate = focus.card if is_pet else (profile.icon if is_person else costume.portrait) %}
+{% set show_draws = view == "costume" and appearances|default(none) is not none %}
+{% if show_draws %}
+  {% set parent = "/costume/" ~ focus.asset %}
+  {% set parent_label = t("archive.characters.costume") %}
+{% endif %}
 <div class="af-context">
   <a class="af-back" href="{{ parent }}" data-icon="back">{{ parent_label }}</a>
   {% if not is_pet and not is_person %}<span class="af-context-note">{{ focus.name }}</span>{% endif %}
@@ -35,14 +40,14 @@
       <a href="/viewer/{{ focus.asset }}" class="af-model af-show" data-icon="cube" aria-label="{{ t('archive.characters.view_3d') }}"><span>{{ t("archive.characters.view_3d") }}</span><small aria-hidden="true">{{ t("archive.characters.three_d") }}</small></a>
     {% endif %}
   <div class="af-step" role="group" aria-label="{{ t('archive.menu.characters') }}">
-    <a href="{% if position.previous %}{{ path }}{{ position.previous }}{% else %}{{ parent }}{% endif %}" data-icon="back" rel="prev"
+    <a href="{% if position.previous %}{{ path }}{{ position.previous }}{% if show_draws %}?tab=summons{% endif %}{% else %}{{ parent }}{% endif %}" data-icon="back" rel="prev"
        aria-label="{{ t('archive.menu.prev') if position.previous else t('common.back') }}"></a>
     <span>{{ position.position }} / {{ position.count }}</span>
-    <a href="{% if position.next %}{{ path }}{{ position.next }}{% else %}{{ parent }}{% endif %}" data-icon="next" rel="next"
+    <a href="{% if position.next %}{{ path }}{{ position.next }}{% if show_draws %}?tab=summons{% endif %}{% else %}{{ parent }}{% endif %}" data-icon="next" rel="next"
        aria-label="{{ t('archive.menu.next') if position.next else t('common.done') }}"></a>
   </div></div>
 </div>
-<div class="af-columns af-profile">
+<div class="af-columns af-profile{% if show_draws %} af-draws{% endif %}">
   <section class="af-portrait"{% if scene == main_art %} data-echo{% endif %}>
     {% if images and scene %}<img class="af-scene" src="{{ img('view', scene) }}" alt="">{% endif %}
     <div class="af-orbit" aria-hidden="true"></div>
@@ -55,15 +60,23 @@
     {% endif %}
     <span class="af-unavailable" data-icon="photo" role="img" aria-label="{{ t('archive.visual.no_art') }}"{% if images and main_art %} hidden{% endif %}></span>
     <div class="af-caption">
-      <small>{{ parent_label if not is_person else t("archive.menu.characters") }}</small>
+      <small>{{ character.name if show_draws else parent_label if not is_person else t("archive.menu.characters") }}</small>
       <h1>{{ character.name if is_person else focus.name }}</h1>
       {% if is_person %}
         <span>{{ t_count("archive.characters.costume_count", character.costumes|length) }}
           {% if sounds and character.voices %} · {{ character.voices|length }} {{ t("archive.visual.samples") }}{% endif %}</span>
+      {% elif view == "costume" and summon_count|default(none) is not none and not show_draws %}
+        <div class="draw-link">
+          <span class="af-stars">{{ "★" * ((focus.rarity or 0) // 10) }}</span>
+          {% include "_summon_link.html" %}
+        </div>
       {% elif focus.rarity is defined and focus.rarity %}<span class="af-stars">{{ "★" * (focus.rarity // 10) }}</span>{% endif %}
     </div>
   </section>
   <section class="af-dossier">
+    {% if show_draws %}
+    {% include "_summons.html" %}
+    {% else %}
     {% if not is_pet %}
     <div class="af-subject-tabs" role="group" aria-label="{{ t('archive.menu.characters') }}" hidden>
       {% if not is_person and costume.story %}<button type="button" data-pane="story">{{ t("archive.menu.story") }}</button>{% endif %}
@@ -116,6 +129,7 @@
         </a>
         {% endfor %}
       </div>
+    {% endif %}
     {% endif %}
   </section>
 </div>

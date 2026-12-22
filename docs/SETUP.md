@@ -12,8 +12,11 @@ The builder checks the edition. Keep the resource dump for the first launch.
 
 ### Android signing
 
-- **The Android APK is signed with a public key**, so you can install it directly. Every web build
-  installs over the previous one. The key ([`web/signing/bunker-key.p12`](../web/signing/bunker-key.p12),
+- **The Android APK is signed with a public key**, so you can install it directly. The game still
+  displays 3.7.1. Android uses Bunker's release number to order updates. For example, Bunker 2.8.1
+  uses version code 2008001. Keep the same App ID and signing key for updates. Android rejects
+  older APKs with lower version codes, including earlier builds that kept the game's original code.
+  The key ([`web/signing/bunker-key.p12`](../web/signing/bunker-key.p12),
   password and alias `bunker`) is public: anyone can sign a build that installs over yours. To
   avoid that, re-sign with your own key, and keep using that key for updates. To switch to a
   different key, you must uninstall the app first, and that deletes its data.
@@ -167,9 +170,13 @@ device's content calendar, speed and custom banners. On a fresh installation,
 or if an earlier import reset your calendar, choose the schedule again in
 **Pod Programs → Content**.
 
-It also accepts a dump of an official account's user tables: a ZIP of
+On Android, choosing a file immediately adds all its players to the existing
+list. Your active player stays signed in. Choose **Pod Programs → Players**
+to switch. Importing the same file again adds another copy of each player.
+
+You can also import a dump of an official account's user tables in a ZIP of
 `EntityIUser…Table.json` files, as the save tools written before the end of
-service made. The player in it becomes this device's player, with its level,
+service made. The imported player keeps their level,
 costumes, weapons, memoirs, decks and progress. Missions keep the progress the
 game counted. A dump has no gift box, friends or summon pity counts, so those
 start empty, and the player gets a new ID. It has no play history either: the
@@ -237,8 +244,8 @@ uv run --locked python scripts/build.py \
   --master ~/Downloads/20240404193219.bin.e
 ```
 
-Result: `artifacts/bunker.apk`, signed with the public Bunker key, as the web builder signs: it
-installs over Bunker builds signed with the same key and keeps their data.
+The result is `artifacts/bunker.apk`, signed with the same public key as the web builder.
+Updates with the same App ID and an equal or higher version code keep the installed build's data.
 
 **iPhone/iPad:**
 
@@ -264,7 +271,7 @@ to the [corresponding Japanese pair](../README.md#what-you-need).
 | Gradle or `jlink` fails | Check the [Android build tools](BUILD.md#2-install-the-build-tools) and select JDK 21. |
 | `Missing the iOS SDK` | Install Xcode and open it once. |
 | `Install Python 3.13` | Run `uv python install 3.13`. |
-| The new APK will not install over the old one | The installed app was signed with another key (command-line builds before this change made a local key, `inputs/lunar-local.keystore`). Export a save backup from **⋮**, uninstall, install the new APK and import the backup. |
+| The new APK will not install over the old one | Check the version code and signing key. For a downgrade error, use a current build. Earlier command-line builds used `inputs/lunar-local.keystore`. Reuse the original key where possible. Export and verify a backup before uninstalling, as uninstalling deletes local data. |
 | Game files stop unpacking, fail an integrity check or show `sevenzip: error seeking: EOF` | [Test the copy on your device](#check-a-7z-import) before downloading it again. |
 | Android: loading waits for minutes (for example at 20% or 60%) or shows "Failed to connect", but works in airplane mode | A VPN, proxy or "network accelerator" app was intercepting the game's requests to its own server on the phone. Builds from 2026-10-03 on send those requests directly. Rebuild, or turn the app off while playing. |
 | "Port 8080 is already used by another app on this device…" (or 8003, 3000) | Another app holds one of the game's local ports. Close or uninstall it, or build with `--port-offset 30000` (or the web builder's experimental port offset) and keep using that offset for updates. ⋮ → **Check Lunar Tear** shows whether the game can reach its server. |

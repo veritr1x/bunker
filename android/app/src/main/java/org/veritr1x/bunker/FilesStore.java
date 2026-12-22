@@ -402,7 +402,6 @@ final class FilesStore {
             stream.getFD().sync();
         }
     }
-    /** Replaces the saves with a chosen backup; the Go server checks and swaps it. */
     static void importSave(Context c, Uri source) throws Exception {
         File temp = new File(c.getCacheDir(), "save-import.tmp");
         try {

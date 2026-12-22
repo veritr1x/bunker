@@ -1,0 +1,15 @@
+<div class="af-scrub" hidden>
+  <button type="button" id="af-pause" class="v-subtle"
+          data-pause="{{ t('archive.visual.motion_pause') }}"
+          data-play="{{ t('archive.visual.motion_play') }}">{{ t("archive.visual.motion_pause") }}</button>
+  <input id="af-time" type="range" min="0" max="1" step=".01" value="0"
+         aria-label="{{ t('archive.visual.frame') }}">
+  <output for="af-time" aria-live="off"></output>
+  {% if can_equip %}
+  <select id="battle-speed" aria-label="{{ t('archive.viewer.speed', 'Playback speed') }}">
+    <option value="1">1×</option>
+    <option value="0.5">½×</option>
+    <option value="0.25">¼×</option>
+  </select>
+  {% endif %}
+</div>

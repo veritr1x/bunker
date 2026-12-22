@@ -1,5 +1,6 @@
 // Display real local models in the directory with one shared, short-lived renderer.
 import * as THREE from "three";
+import { figures, objectView, poseBox } from "./figures.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 
 let gpu, queue = Promise.resolve(), available = true;
@@ -14,6 +15,8 @@ async function preview(tile, url) {
   }
   const gltf = await new GLTFLoader().loadAsync(url);
   const model = gltf.scene;
+  objectView(model, url.match(/\/(scenery-\w+)\.glb/)?.[1]);
+  figures(model, url.match(/\/(ch\d{6})\.glb/)?.[1]);
   const scene = new THREE.Scene();
   try {
     if (!tile.isConnected || tile.dataset.model !== url) return;
@@ -30,9 +33,8 @@ async function preview(tile, url) {
     }
     if (tile.dataset.model !== url) return;
     model.rotation.y = -.42;
-    model.updateMatrixWorld(true);
-    model.traverse(o => o.skeleton?.update());
-    const bounds = new THREE.Box3().setFromObject(model,true);
+    model.rotation.x = url.includes("/scenery-to") ? -Math.PI / 2 : (model.userData.pitch || 0);
+    const bounds = poseBox(model);
     const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
     const half = Math.max(size.x, size.y) * .54;
     if (!half) return;

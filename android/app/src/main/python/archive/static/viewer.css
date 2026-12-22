@@ -1,0 +1,55 @@
+.figure-switch:not([hidden]) {display:flex; margin:0; gap:6px; flex:none}
+.figure-switch button {flex:1; white-space:normal}
+.figure-switch button[aria-pressed=true] {background:var(--accent); color:var(--bg-cream)}
+:root[data-design] main .af-studio .figure-switch.af-sources button[aria-pressed=true] {
+  color:var(--paper); background:var(--ink); border-color:var(--ink)
+}
+:root:not([data-design]) .af-scrub:not([hidden]) {display:flex; align-items:center; gap:10px; margin:0 0 12px}
+:root:not([data-design]) .af-scrub input {flex:1; accent-color:var(--accent)}
+:root:not([data-design]) .af-scrub output {min-width:5ch; font-variant-numeric:tabular-nums}
+.set-filter:not([hidden]) {display:grid; grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); gap:8px}
+:root[data-design] main .af-studio .set-filter :is(select,input) {
+  width:100%; min-width:0; min-height:34px; padding:5px 6px; font-size:12px
+}
+.af-scenes button[hidden] {display:none!important}
+:root[data-design] main .af-controls .af-tabs:has(button:nth-child(4)) {flex-wrap:wrap}
+:root[data-design] main .af-controls .af-tabs:has(button:nth-child(4)) button {
+  flex:1 1 auto; padding:5px 3px; font-size:clamp(10px,1vw,12px); white-space:nowrap
+}
+#no-sets {margin:4px 0; text-align:center}
+.face-tools,.clip-parts:not([hidden]) {display:flex; align-items:center; gap:8px; margin-bottom:10px}
+.face-tools .chip,.clip-parts select {flex:1; min-width:0; white-space:normal}
+.face-tools .chip {justify-content:center; text-align:center; line-height:1.35}
+:root:not([data-design]) .face-tools button[aria-pressed=true] {background:var(--accent);color:var(--bg-cream)}
+.face-choices h3,.story-clips h3 {font-size:12px; margin:12px 0 8px}
+.face-choices .chips {gap:6px}
+.face-choices[data-layer="mouth"] .chips {grid-template-columns:repeat(3,minmax(0,1fr))}
+.face-choices[aria-busy=true] .chips {opacity:.65}
+:root[data-design] main .af-studio .face-choices button.chip {min-height:35px}
+:root[data-design] main .af-studio .face-tools button {
+  font-size:12px; min-height:36px; padding:5px 6px; transition:none; color:var(--ink); background:var(--tint)
+}
+:root[data-design] main .af-studio .face-tools button:hover {color:var(--ink); background:var(--soft)}
+:root[data-design] main .af-studio .face-tools button:focus-visible {outline:2px solid currentColor;outline-offset:-4px}
+:root[data-design] main .af-studio .af-tabs button:disabled {opacity:.45; cursor:default}
+:root[data-design] main .af-studio .face-tools button[aria-pressed=true],
+:root[data-design] main .af-studio .figure-switch button[aria-pressed=true]:hover {
+  background:var(--ink); color:var(--paper)
+}
+:root[data-design] main .af-studio .clip-parts select {min-height:34px; width:auto; padding:6px}
+#story-search {width:100%; margin:0 0 10px; min-height:35px}
+.story-clips .chips .chip[hidden] {display:none!important}
+.story-clips .chip {overflow-wrap:anywhere}
+.object-grid .art.object-art {display:block; position:relative; aspect-ratio:1; overflow:hidden}
+:root[data-design] main .object-grid .card>.object-art {background:var(--soft)}
+.object-grid .card strong {overflow-wrap:anywhere}
+.object-grid .object-art .af-mini {
+  display:block; position:absolute; inset:5%; z-index:0; width:90%; height:90%
+}
+.object-grid .object-art canvas {width:100%;height:100%;object-fit:contain}
+.object-grid .note {font-size:11px; overflow-wrap:anywhere}
+#af-poses>.af-scrub {margin-bottom:8px}
+#af-poses:has(.clip-parts:not([hidden])) .clip-parts {position:sticky; top:44px; z-index:1; background:var(--paper)}
+@media (max-width:500px) {
+  :root[data-design] main .af-studio .af-tabs button {font-size:11px; padding:5px 2px}
+}

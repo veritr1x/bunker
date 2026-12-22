@@ -173,7 +173,14 @@ static void *child_named(void *transform, const char *name) {
     return NULL;
 }
 
+#ifndef __ANDROID__
+static int unity_filter_tap(void *target);
+#endif
+
 static void tap(void *self, Method *method) {
+#ifndef __ANDROID__
+    if (unity_filter_tap(self)) return;
+#endif
     (void)method;
     void *notice = FIELD(self, f_notice, void *);
     int enabled = notice && unboxed_bool(call(m_is_enable, notice, NULL));
@@ -307,8 +314,11 @@ static float row_gap(Row *seen) {
     return bunker_row_gap_keep(seen->gap, own, button, 0);
 }
 
+#include "in_game_filter.h"
+
 static void update_hook(void *self, Method *method) {
     update_original(self, method);
+    filter_tick(self);
     bunker_startup_header(self);
     title_now_tick();  // a change in Pod Programs: back to the title screen now
     notice_dots_tick();
@@ -547,6 +557,13 @@ int bunker_button_init(void *(*resolve)(const char *name), void (*log)(const cha
     LOAD(class_get_field_from_name) LOAD(field_get_offset) LOAD(class_get_type) LOAD(type_get_object) LOAD(runtime_invoke)
     LOAD(object_new) LOAD(string_new) LOAD(array_new) LOAD(string_length) LOAD(string_chars) LOAD(thread_attach) LOAD(get_corlib)
 #undef LOAD
+    search_ui.object_class = resolve("il2cpp_object_get_class");
+    search_ui.class_name = resolve("il2cpp_class_get_name");
+    search_ui.element_class = resolve("il2cpp_class_get_element_class");
+    search_ui.assign = resolve("il2cpp_gc_wbarrier_set_field");
+    search_ui.hold = resolve("il2cpp_gchandle_new");
+    search_ui.release = resolve("il2cpp_gchandle_free");
+    search_ui.target = resolve("il2cpp_gchandle_get_target");
     big_hunt_season_init(resolve, log);
     arena_season_init(resolve, log);
     notice_dots_init(resolve, log);

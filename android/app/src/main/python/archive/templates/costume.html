@@ -1,25 +1,34 @@
 {% extends "base.html" %}
+{% set summon_count = summon_count|default(none) %}
+{% set appearances = appearances|default(none) %}
 {% block content %}
+{% if summon_count is not none %}<link rel="stylesheet" href="{{ asset('draws.css') }}">{% endif %}
 {% if visual|default(false) %}
 {% include "_subject.html" %}
 {% else %}
 <p class="crumb"><a href="/">{{ t("archive.menu.archive") }}</a> › <a href="/characters">{{ t("archive.menu.characters") }}</a> › <a href="/characters/{{ costume.character.id }}">{{ costume.character.name }}</a></p>
 <h1>{{ costume.name }}</h1>
+{% if appearances %}
+<a class="button ghost" href="/costume/{{ costume.asset }}">‹ {{ t("archive.characters.costume") }}</a>
+{% include "_summons.html" %}
+{% else %}
 {% if images and costume.full %}
 <a class="art full" href="{{ img("full", costume.full) }}"><img src="{{ img("view", costume.full) }}" alt="{{ t("archive.characters.full_art", name=costume.name) }}"></a>
 {% endif %}
 {% if has_model(costume.asset) %}<a class="button" href="/viewer/{{ costume.asset }}">{{ t("archive.characters.view_3d") }}</a>{% endif %}
+{% if summon_count is not none %}{% include "_summon_link.html" %}{% endif %}
 {% if costume.story %}
 <div class="panel"><article class="record"><h3>{{ t("archive.characters.costume_story") }}</h3><p>{{ costume.story|prose|safe }}</p></article></div>
+{% endif %}
 {% endif %}
 {% endif %}
 {% endblock %}
 {% block footer %}
 {% if not visual|default(false) %}
 <footer class="pager">
-  {% if costume.previous %}<a class="button ghost" href="/costume/{{ costume.previous }}">‹ {{ t("archive.menu.prev") }}</a>{% else %}<a class="button ghost" href="/characters/{{ costume.character.id }}">‹ {{ t("common.back") }}</a>{% endif %}
+  {% if costume.previous %}<a class="button ghost" href="/costume/{{ costume.previous }}{% if appearances %}?tab=summons{% endif %}">‹ {{ t("archive.menu.prev") }}</a>{% else %}<a class="button ghost" href="/characters/{{ costume.character.id }}">‹ {{ t("common.back") }}</a>{% endif %}
   <span>{{ costume.position }} / {{ costume.count }}</span>
-  {% if costume.next %}<a class="button" href="/costume/{{ costume.next }}">{{ t("archive.menu.next") }} ›</a>{% else %}<a class="button" href="/characters/{{ costume.character.id }}">{{ t("common.done") }}</a>{% endif %}
+  {% if costume.next %}<a class="button" href="/costume/{{ costume.next }}{% if appearances %}?tab=summons{% endif %}">{{ t("archive.menu.next") }} ›</a>{% else %}<a class="button" href="/characters/{{ costume.character.id }}">{{ t("common.done") }}</a>{% endif %}
 </footer>
 {% endif %}
 {% endblock %}

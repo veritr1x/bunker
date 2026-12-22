@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from functools import lru_cache
 import json
 import os
+import re
+import zipfile
 from pathlib import Path
 import struct
 from typing import NamedTuple
@@ -2145,19 +2147,59 @@ def calendar_speed(speed: str = Form(...)):
 _art = {}
 
 
+def _notice_thumbs(stream):
+    """Read only the JP campaign thumbnails from the installed notice pack.
+
+    Their Unity bundles are made on demand for open summons. The picker also
+    needs them while closed. Keep the small WebPs, never the APK handle.
+    """
+    images = {}
+    try:
+        with zipfile.ZipFile(stream) as pack:
+            # Android uses the notices inside the APK. An updated pack is a standalone zip.
+            prefix = "assets/notices/" if "assets/notices/notices.json" in pack.NameToInfo else ""
+            index = pack.getinfo(prefix + "notices.json")
+            if index.file_size > 32 * 1024 * 1024:
+                return {}
+            with pack.open(index) as source:
+                offers = json.load(source).get("jpOnly") or []
+            for offer in offers:
+                key, thumb = offer.get("asset"), offer.get("thumb")
+                if not isinstance(key, str) or not isinstance(thumb, str) or not re.fullmatch("[0-9a-f]{64}", thumb):
+                    continue
+                name = prefix + "img/" + thumb + ".webp"
+                if name in pack.NameToInfo and pack.getinfo(name).file_size <= 256 * 1024:
+                    data = pack.read(name)
+                    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+                        images[key] = data
+    except (KeyError, ValueError, AttributeError, TypeError, zipfile.BadZipFile):
+        pass
+    return images
+
+
 def campaign_thumb(path):
-    """Optional picker thumbnails for regional banners missing from the installed assets."""
-    import re
-    match = re.fullmatch(r"ui/gacha/en/((?:limited|step_up)_[0-9]{1,8})/mom_banner[.]assetbundle", path)
-    if match:
-        file = Path(__file__).with_name("campaign_art") / (match[1] + ".png")
-        if file.is_file():
-            return file
-    return None
+    """A bundled thumbnail path or matching notice WebP for an absent regional asset."""
+    match = re.fullmatch(r"ui/gacha/en/((?:limited|step_up)_[0-9]{1,8})/(?:mom_)?banner[.]assetbundle", path)
+    if not match:
+        return None
+    file = Path(__file__).with_name("campaign_art") / (match[1] + ".png")
+    if file.is_file():
+        return file
+    directory = config.ASSETS_DIR.parent / "notices"
+    pack = directory / "notices.zip"
+    if not pack.is_file():
+        try:
+            lines = (directory / "source.txt").read_text("utf-8").splitlines()
+        except (OSError, UnicodeError):
+            return None
+        if not lines or lines[1:] not in ([], ["assets/notices/"]):
+            return None
+        pack = Path(lines[0])
+    return (pod_file_cache.read(pack, _notice_thumbs) or {}).get(match[1])
 
 
 def art_file(path):
-    """The banner art PNG for a bundle path; FileNotFoundError when there is none."""
+    """The banner PNG path or notice WebP bytes, raising FileNotFoundError if absent."""
     from archive.media import Textures
     from android_archive import revision_root
     if not runtime.TEXTURE:
@@ -2175,8 +2217,8 @@ def art_file(path):
             return _art[key].png(candidate, "thumb")
         except FileNotFoundError:
             continue
-        except ValueError as exc:
-            raise FileNotFoundError(path) from exc
+        except ValueError:
+            continue  # A damaged regional bundle can still have a usable alternative.
     thumb = campaign_thumb(path)
     if thumb:
         return thumb
@@ -2197,9 +2239,13 @@ def launch_week():
 @router.get("/patcher/calendar/art")
 def calendar_art(path: str):
     from fastapi import HTTPException
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
     try:
-        return FileResponse(art_file(path), media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+        image = art_file(path)
+        headers = {"Cache-Control": "private, max-age=86400"}
+        if isinstance(image, bytes):
+            return Response(image, media_type="image/webp", headers=headers)
+        return FileResponse(image, media_type="image/png", headers=headers)
     except FileNotFoundError:
         raise HTTPException(404)
 

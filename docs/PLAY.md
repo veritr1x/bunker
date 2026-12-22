@@ -57,8 +57,8 @@ depend on your score, and fixed-party story fights keep their original difficult
 - **Mods**: optional changes to how the game plays, all off by default, in nine groups.
   Quests: free stamina, unlimited daily plays, free skips, quest rewards and EXP ×2 to
   ×10. Items & shops: stamina items and premium tickets that arrive as gold and gems, unlimited
-  restocking shop items, Lost Items that give gems. Summons: no duplicate ★4, summon medals
-  traded for gems. World: friends from the story, and story characters, which lets you walk
+  restocking shop items, Lost Items that give gems. Summons offers **Bunker's All in One**,
+  no duplicate ★4 and summon medals traded for gems. World: friends from the story, and story characters, which lets you walk
   the main story and the Cage as any costume in place of a protagonist. Challenges: hard
   enemies, weakness only and slow skills, for a reward bonus up to ×10. Camera: the [free camera](#battles-and-camera). Under **Startup**, turn on **Skip splash screens and startup videos**
   and save. From the next launch the game skips the opening notice, logos, sound reminder
@@ -71,6 +71,12 @@ depend on your score, and fixed-party story fights keep their original difficult
   "Comfort" turns on the Comfort Mod's set and "Everything" turns on the gameplay mods
   except challenges. Presets leave Battle, Startup, Interface and Camera alone. Most of the Comfort set comes from the
   [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
+
+- **Bunker's All in One** starts off. Turn it on under **Pod Programs › Mods › Summons**,
+  save, then reopen Summons. It appears first in Premium in every content mode, including
+  the original calendar. Single and 10× draws are free and unlimited. The banner leaves
+  the menu's FREE badge to daily summons. Like other Summons mods, it pauses challenge
+  bonuses while enabled.
 
 ## Battles and camera
 

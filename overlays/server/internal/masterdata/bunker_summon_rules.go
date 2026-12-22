@@ -406,6 +406,7 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 	}
 	applyArtCards(entries, artCards, pool)
 	pool.regionalPanels(entries)
+	writeFilterCostumes(entries, pool)
 	if gametime.CurrentCalendar() == nil {
 		writeSummonDetails(entries, pool)
 	}
@@ -632,6 +633,7 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	for i := range entries {
 		applyPremiumTickets(&entries[i])
 	}
+	addMissingStepItems(entries, file)
 	entries = withoutFalseSales(AddEventSummons(entries))
 	return applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())
 }

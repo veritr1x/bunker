@@ -11,7 +11,7 @@ import time
 import zipfile
 
 from .manifest import Manifest, MOBILE, PLATFORM
-from . import effects, fields, game, stages, stories, tables, updates, workshop
+from . import bundles, effects, fields, game, stages, stories, tables, updates, workshop
 
 ROOT = Path(__file__).parent
 MAX_MANIFEST = 1024 * 1024
@@ -60,6 +60,8 @@ def read_pack(folder, stage=None, *, platform=PLATFORM, existing=False):
     total = pixels = 0
     textures = ({resources[p.texture] for parts in mod.campaign.models.values()
                  for p in parts if p.texture} if mod.campaign else set())
+    overlay = set(mod.gameProgram.images) if mod.gameProgram else set()
+    pictures = []
     for name in sorted(set(resources.values())):
         path = regular(folder / name)
         total += path.stat().st_size
@@ -69,6 +71,10 @@ def read_pack(folder, stage=None, *, platform=PLATFORM, existing=False):
             if name == mod.cameraProgram or (mod.gameProgram and name == mod.gameProgram.file):
                 fields.program(stream.read(512 * 1024 + 1))
                 stream.seek(0)
+            if name in overlay:
+                pictures.append((name, stream.read(game.MAX_IMAGE_BYTES + 1)))
+                game.images(pictures)
+                stream.seek(0)
             if name in textures:
                 if path.stat().st_size > 8 * 1024 * 1024:
                     raise ValueError(f"Texture {name} exceeds 8 MiB")
@@ -76,7 +82,10 @@ def read_pack(folder, stage=None, *, platform=PLATFORM, existing=False):
                 if pixels > 4 * 1024 * 1024:
                     raise ValueError("Total model textures exceed four megapixels")
                 stream.seek(0)
-            if name.lower().endswith(".bundle"):
+            if name.lower().endswith(".bundle") and platform in MOBILE:
+                bundles.read(stream, platform, name)
+                stream.seek(0)
+            elif name.lower().endswith(".bundle"):
                 if stream.read(8) != b"UnityFS\0":
                     raise ValueError(f"{name} is not a UnityFS desktop bundle")
                 stream.seek(0)

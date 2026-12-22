@@ -6,7 +6,7 @@ art and links without guessing from names. The older index remains readable.
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from importlib.resources import files
 import json
@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from bunker_text import t, t_count
-from .schedule import LAUNCH, FOREVER, month_short
+from .schedule import LAUNCH, FOREVER, DAY, day, month_label, month_short, when
 from .words import resolve
 
 
@@ -22,15 +22,35 @@ LAST = int(datetime(2024, 5, 1, tzinfo=timezone.utc).timestamp() * 1000)
 KINDS = {"summons": "summon", "shops": "shop", "events": "event", "banners": "banner"}
 
 
-def _window(dates):
-    """A date range on the Global service calendar. Never graph placeholder years."""
+def _launch(archive):
+    # Match the original calendar's first week. Older Archive indexes have
+    # no region field. Japan has completed arena seasons before Global opened.
+    japan = LAUNCH - 23 * 7 * DAY
+    if archive and any(japan < r.get("SeasonEndDatetime", 0) < LAUNCH
+                       for r in archive.master("m_pvp_season") if not r.get("IsInvalid")):
+        return japan
+    return LAUNCH
+
+
+def _regional(dates, launch):
+    if dates and launch != LAUNCH and dates["start"] < LAUNCH:
+        return dict(dates, label=resolve(when(dates["start"], dates["end"], launch)["label"]))
+    return dates
+
+
+def _month(ms, launch):
+    return datetime.fromtimestamp(max(launch, ms) / 1000, timezone.utc).strftime("%Y-%m")
+
+
+def _window(dates, launch=LAUNCH):
+    """A date range on the service calendar. Never graph placeholder years."""
     start, end = dates.get("start"), dates.get("end")
     if not isinstance(start, int) or not start or start >= LAST:
         return None
     end = end if isinstance(end, int) else start
-    if end < LAUNCH:
+    if end < launch:
         return None
-    percent = lambda ms: round((max(LAUNCH, min(ms, LAST)) - LAUNCH) * 100 / (LAST - LAUNCH), 3)
+    percent = lambda ms: round((max(launch, min(ms, LAST)) - launch) * 100 / (LAST - launch), 3)
     return [percent(start), percent(max(start, end))]
 
 
@@ -52,6 +72,7 @@ class Stock:
 
     def __init__(self, archive):
         self.archive = archive
+        self.launch = _launch(archive)
         self.root = Path(archive.art_root)
         master = archive.master
         self.inventory = {}
@@ -179,14 +200,15 @@ def _row(tab, item, group, stock):
     kind = KINDS.get(tab, tab)
     ident = item.get("id", "")
     href = f"/schedule/{kind}/{ident}" if tab in ("events", "summons", "shops") else ""
-    dates = item.get("when") or {}
+    launch = stock.launch
+    dates = _regional(item.get("when"), launch) or {}
     label = dates.get("label") or ""
     windows = [dates]
     tag = item.get("kind", group["label"])
     title = item.get("title") or item.get("name") or ""
     art, tags = item.get("art", ""), []
     if tab == "summons":
-        windows = [d for d in item["runs"] if d["ran"] or not item["ran"]]
+        windows = [_regional(d, launch) for d in item["runs"] if d["ran"] or not item["ran"]]
         if item.get("additional"):
             label = item["opening"] or t("archive.schedule.no_date")
             if item["paid"]:
@@ -218,10 +240,13 @@ def _row(tab, item, group, stock):
             tags.append(t("archive.schedule.dated_elsewhere"))
         elif not dates["ran"] and not art:
             tags.append(t("archive.schedule.no_english_art"))
-    bars = [window for d in windows if (window := _window(d))]
-    years = sorted({str(datetime.fromtimestamp(max(LAUNCH, d["start"]) / 1000, timezone.utc).year)
+    bars = [window for d in windows if (window := _window(d, launch))]
+    years = sorted({str(datetime.fromtimestamp(max(launch, d["start"]) / 1000, timezone.utc).year)
                     for d in windows if d.get("start") and d["start"] < FOREVER})
-    return dict(key=f"{kind}-{ident}", group=str(group["key"]), tag=tag, title=title, art=art,
+    month = str(group["key"])
+    if launch != LAUNCH and month == _month(LAUNCH, launch):
+        month = _month(item.get("first", dates.get("start", LAUNCH)), launch)
+    return dict(key=f"{kind}-{ident}", group=month, tag=tag, title=title, art=art,
                 date=label, href=href, badges=tags, years=years, spans=bars, icon=kind)
 
 
@@ -232,17 +257,44 @@ def cards(groups, tab, stock):
             row = _row(tab, item, group, stock)
             if tab == "other":
                 row["key"] = f"{group['key']}-{item.get('id', '')}-{len(rows)}"
+                if row["date"] != item["when"]["label"]:
+                    row["original_date"] = item["when"]["label"]
             rows.append(row)
     return rows
 
 
-def timeline(groups, by_tab):
+def _run_dates(archive):
+    """Join legacy timeline entries back to their indexed windows without parsing localized dates.
+
+    Old databases only store a target, title and date label on the combined
+    timeline. Read the precise times from the same source tabs that built it.
+    Two distinct runs can share a day label. Consume them in start order.
+    """
+    dates = defaultdict(list)
+    if archive:
+        for tab in ("summons", "events", "shops", "other"):
+            for group in archive.schedule(tab).tabs[tab]:
+                for item in group["items"]:
+                    if tab == "other":
+                        target = group["key"], resolve(item["title"])
+                    else:
+                        target = f"{KINDS[tab]}-{item['id']}", ""
+                    periods = item["runs"] if tab == "summons" else [item["when"], *item.get("seasons", ())]
+                    for period in periods:
+                        if period["limited"]:
+                            dates[(*target, resolve(period["label"]))].append((period["start"], period["end"]))
+    return {key: deque(sorted(values)) for key, values in dates.items()}
+
+
+def timeline(groups, by_tab, archive=None):
     """Use the *specific* run on the timeline, not the first run of a banner."""
     by_key, by_date = {}, {}
+    dates = _run_dates(archive)
+    launch = _launch(archive)
     for tab, rows in by_tab.items():
         if tab == "other":
             for row in rows:
-                by_date[row["group"], row["title"], row["date"]] = row
+                by_date[row["group"], row["title"], row.get("original_date", row["date"])] = row
         else:
             by_key.update((row["key"], row) for row in rows)
     rows = []
@@ -253,15 +305,29 @@ def timeline(groups, by_tab):
             href = entry.get("href") or item["link"]
             if entry.get("icon") == "other":
                 href = "/schedule?tab=other#" + entry["key"]
-            rows.append(dict(key="run-" + str(len(rows)), group=group["key"], tag=item["kind"],
-                             title=item["title"], date=item["label"], art=entry.get("art", ""),
-                             icon=entry.get("icon", "other"), href=href, badges=[], years=[group["key"][:4]],
-                             spans=entry.get("spans", []) if item["label"] == entry.get("date") else []))
+            target = (fragment, item["title"] if entry.get("icon") == "other" else "", item["label"])
+            periods = dates.get(target)
+            start, end = periods.popleft() if periods else (0, 0)
+            span = _window(dict(start=start, end=end), launch)
+            month = _month(start, launch) if span else group["key"]
+            label = _regional(dict(start=start, end=end, label=item["label"]), launch)["label"] if span else item["label"]
+            if span and start == end:
+                label = resolve(day(start)) + " · " + t("archive.schedule.date_only", "Date only")
+            rows.append(dict(key="run-" + str(len(rows)), group=month, tag=item["kind"],
+                             start=max(start, launch) if span else None, end=min(end, LAST) if span else None,
+                             lane="arena" if fragment == "arena" else entry.get("icon", "other"),
+                             title=item["title"], date=label, art=entry.get("art", ""),
+                             icon=entry.get("icon", "other"), href=href, badges=[], years=[month[:4]],
+                             spans=[span] if span else entry.get("spans", []) if item["label"] == entry.get("date") else []))
     return rows
 
 
 def shelf(tab, items, groups):
     sections = []
+    # A Japanese legacy index buckets the first five months under July.
+    missing = {row["group"] for row in items} - {str(g["key"]) for g in groups}
+    if missing:
+        groups = [dict(key=k, label=resolve(month_label(k))) for k in sorted(missing)] + groups
     for g in groups:
         entries = [r for r in items if r["group"] == str(g["key"])]
         sections.append(dict(key=str(g["key"]), label=g["label"], count=len(entries),
@@ -322,6 +388,13 @@ def _featured_without_shop(stock, detail):
 
 def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
     """Enhance one resolved entry. Never mutate the cached historical rows."""
+    if stock.launch != LAUNCH:
+        item = item.copy()
+        if "when" in item:
+            item["when"] = _regional(item["when"], stock.launch)
+        for name in ("runs", "seasons"):
+            if name in item:
+                item[name] = [_regional(d, stock.launch) for d in item[name]]
     kind = KINDS[tab]
     key = f"{kind}-{item['id']}"
     at = next(i for i, r in enumerate(rows) if r["key"] == key)
@@ -392,4 +465,4 @@ def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
                 before=rows[at-1]["href"] if at else "",
                 after=rows[at+1]["href"] if at+1 < len(rows) else "",
                 back="/schedule?" + urlencode(dict(tab=tab, focus=key)),
-                axis=[resolve(month_short(LAUNCH)), "2022", "2023", resolve(month_short(LAST-1))])
+                axis=[resolve(month_short(stock.launch)), "2022", "2023", resolve(month_short(LAST-1))])

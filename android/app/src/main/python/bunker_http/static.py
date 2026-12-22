@@ -114,6 +114,9 @@ def apply_cache_headers(
             response.headers["Cache-Control"] = policy.versioned_cache_control if versioned else policy.legacy_cache_control
             if path.endswith(".woff2") and response.status_code != 304:
                 response.headers["Content-Type"] = policy.woff2_content_type
+            elif path.endswith((".js", ".mjs")) and response.status_code != 304:
+                # Windows can supply a different MIME type through its registry.
+                response.headers["Content-Type"] = "text/javascript; charset=utf-8"
             return
         if (path.startswith(policy.media_prefixes) or path in policy.media_exact_paths) and response.headers.get(
             "Cache-Control", ""
