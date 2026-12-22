@@ -1,31 +1,16 @@
 package memorydb
 
 import (
-	"bytes"
 	"crypto/aes"
 	"fmt"
-	"io"
 	"os"
-	"runtime"
 )
-
-// Windows blocks renaming a replacement master over a file held open by
-// the server. Retain the encrypted bytes Init already read on that platform.
-// Other platforms keep their existing lazy file-backed reads.
-func masterSource(f *os.File, encrypted []byte) io.ReaderAt {
-	if runtime.GOOS == "windows" {
-		f.Close()
-		return bytes.NewReader(encrypted)
-	}
-	return f
-}
 
 // Reader is a private view of an installed master file. Unlike Init, it
 // never changes the server's live tables. Use it for short, read-only work
 // such as the launcher, which can run before or alongside the server.
 type Reader struct {
 	tableFile
-	// The desktop server can use an in-memory ReaderAt for tableFile.
 	// Keep ownership of the launcher's short-lived handle separate.
 	source *os.File
 }

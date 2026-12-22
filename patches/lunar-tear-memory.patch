@@ -18,10 +18,10 @@ index 2b458579bada37ec59aaf7c73280bde30d3a354e..a826fe5d59d28ad51fb2ae3b7457b82b
 -type Data struct {
 -	tables map[string][]byte
 -	stamp  uint64
-+// tables reads master data tables from the file as they are wanted. The server
-+// decodes about 200 of the 607 tables, and keeping the whole file decrypted cost
-+// 7.7 MB for as long as it ran. The source remains a snapshot even when
-+// the launcher replaces the file by renaming another over it.
++// Tables decode on demand from one immutable snapshot. A file handle
++// survives atomic replacement on Unix, but truncating the file in place
++// would destroy the previous catalog's tables before reload validates
++// the candidate. Use the same snapshot for the digest, index and reads.
 +//
 +// A reload swaps the pointer: readers of the earlier snapshot finish with it.
 +var tables atomic.Pointer[tableFile]
@@ -82,7 +82,7 @@ index 2b458579bada37ec59aaf7c73280bde30d3a354e..a826fe5d59d28ad51fb2ae3b7457b82b
  
  const (
  	aesKeyHex  = "36436230313332314545356536624265"
-@@ -28,8 +84,30 @@ const (
+@@ -28,8 +84,21 @@ const (
  	lz4ExtCode = int8(99)
  )
  
@@ -101,21 +101,12 @@ index 2b458579bada37ec59aaf7c73280bde30d3a354e..a826fe5d59d28ad51fb2ae3b7457b82b
 +
 +// Load reads and checks the master data at binPath without changing the
 +// active one.
-+func Load(binPath string) (_ *Data, err error) {
-+	f, err := os.Open(binPath)
-+	if err != nil {
-+		return nil, fmt.Errorf("read bin.e: %w", err)
-+	}
-+	defer func() {
-+		if err != nil {
-+			f.Close()
-+		}
-+	}()
-+	encrypted, err := io.ReadAll(f)
++func Load(binPath string) (*Data, error) {
++	encrypted, err := os.ReadFile(binPath)
  	if err != nil {
  		return nil, fmt.Errorf("read bin.e: %w", err)
  	}
-@@ -46,46 +124,70 @@ func Load(binPath string) (*Data, error) {
+@@ -46,46 +115,70 @@ func Load(binPath string) (*Data, error) {
  		return nil, fmt.Errorf("parse header: %w", err)
  	}
  
@@ -131,7 +122,7 @@ index 2b458579bada37ec59aaf7c73280bde30d3a354e..a826fe5d59d28ad51fb2ae3b7457b82b
  
 -	return &Data{tables: tables, stamp: binary.BigEndian.Uint64(digest[:8])}, nil
 +	return &Data{t: &tableFile{
-+		file:  masterSource(f, encrypted),
++		file:  bytes.NewReader(encrypted),
 +		base:  len(decrypted) - len(dataBlob),
 +		toc:   toc,
 +		stamp: binary.BigEndian.Uint64(digest[:8]),

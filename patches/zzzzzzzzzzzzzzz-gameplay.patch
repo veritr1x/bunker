@@ -113,12 +113,12 @@
 +		return nil, fmt.Errorf("monthly pass: %w", err)
 +	}
  	return &Data{t: &tableFile{
--		file:  masterSource(f, encrypted),
+-		file:  bytes.NewReader(encrypted),
 -		base:  len(decrypted) - len(dataBlob),
 -		toc:   toc,
 -		stamp: binary.BigEndian.Uint64(digest[:8]),
 +		overrides: overrides,
-+		file:      masterSource(f, encrypted),
++		file:      bytes.NewReader(encrypted),
 +		base:      len(decrypted) - len(dataBlob),
 +		toc:       toc,
 +		stamp:     binary.BigEndian.Uint64(digest[:8]),
