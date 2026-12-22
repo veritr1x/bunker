@@ -56,6 +56,8 @@ type Settings struct {
 	// ExpMultiplier multiplies the EXP a quest gives you, your characters and
 	// their costumes (1 = off).
 	ExpMultiplier int32 `json:"expMultiplier"`
+	// FreeHiddenStories opens the Library without writing to the save.
+	FreeHiddenStories bool `json:"freeHiddenStories"`
 	// StoryFriends: characters from the story join your friends and the Arena.
 	StoryFriends bool `json:"storyFriends"`
 	// StoryCharacters: another costume in place of a main-story protagonist,

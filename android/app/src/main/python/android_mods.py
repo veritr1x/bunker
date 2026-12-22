@@ -56,6 +56,7 @@ GROUPS = [
         ("pityRewards", "bool", "pods.mods.mod.pity_rewards", "pods.mods.mod.pity_rewards_info"),
     ]),
     ("world", [
+        ("freeHiddenStories", "bool", "pods.mods.mod.free_hidden_stories", "pods.mods.mod.free_hidden_stories_info"),
         ("storyFriends", "bool", "pods.mods.mod.story_friends", "pods.mods.mod.story_friends_info"),
         ("storyCharacter", "storyall", "pods.mods.mod.story_character", "pods.mods.mod.story_character_info"),
         ("storyCharacters", "story", "pods.mods.mod.story_characters", "pods.mods.mod.story_characters_info"),

@@ -55,19 +55,25 @@ func ClientMaster(data []byte) ([]byte, error) {
 			}
 		}
 	}
-	if !changed {
-		return data, nil
-	}
-
-	table, err := msgpack.Marshal(rows)
+	replacements, err := monthlyPassTables(toc, blob)
 	if err != nil {
 		return nil, err
 	}
-	if code, _, err := msgpack.NewDecoder(bytes.NewReader(blob[start : start+size])).DecodeExtHeader(); err == nil && code == lz4ExtCode {
-		table, err = compressConfig(table)
+	if changed {
+		table, err := msgpack.Marshal(rows)
 		if err != nil {
 			return nil, err
 		}
+		if replacements == nil {
+			replacements = map[string][]byte{}
+		}
+		replacements["m_config"], err = encodeLike(blob[start:start+size], table)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(replacements) == 0 {
+		return data, nil
 	}
 
 	// As in android_calendar.write_master, keep the directory in physical
@@ -89,13 +95,14 @@ func ClientMaster(data []byte) ([]byte, error) {
 	if err := encoder.EncodeMapLen(len(toc)); err != nil {
 		return nil, err
 	}
+	offset := 0
 	for _, name := range names {
 		entry := toc[name]
-		if name == "m_config" {
+		entry[0] = offset
+		if table, ok := replacements[name]; ok {
 			entry[1] = len(table)
-		} else if entry[0] >= start+size {
-			entry[0] += len(table) - size
 		}
+		offset += entry[1]
 		if err := encoder.EncodeString(name); err != nil {
 			return nil, err
 		}
@@ -103,13 +110,21 @@ func ClientMaster(data []byte) ([]byte, error) {
 			return nil, err
 		}
 	}
-	n := header.Len() + len(blob) + len(table) - size
+	n := header.Len() + offset
 	pad := aes.BlockSize - n%aes.BlockSize
 	out := make([]byte, 0, n+pad)
 	out = append(out, header.Bytes()...)
-	out = append(out, blob[:start]...)
-	out = append(out, table...)
-	out = append(out, blob[start+size:]...)
+	for _, name := range names {
+		table, ok := replacements[name]
+		if !ok {
+			p := toc[name]
+			if p[0] < 0 || p[1] < 0 || p[0] > len(blob)-p[1] {
+				return nil, fmt.Errorf("%s outside master data", name)
+			}
+			table = blob[p[0] : p[0]+p[1]]
+		}
+		out = append(out, table...)
+	}
 	out = append(out, bytes.Repeat([]byte{byte(pad)}, pad)...)
 	key, _ := hex.DecodeString(aesKeyHex)
 	iv, _ := hex.DecodeString(aesIVHex)

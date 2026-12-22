@@ -32,12 +32,12 @@ func viewMasterFile(masterPath string) string {
 
 // viewMasterSuffix marks the version of the view copy, so a switch makes the
 // client download the other file. Both versions also invalidate the
-// cached 999-weapon master on existing installations.
+// cached master without the premium pass on existing installations.
 func viewMasterSuffix(masterPath string) string {
 	if viewMasterFile(masterPath) != masterPath {
-		return "_w2_view"
+		return "_w3_view"
 	}
-	return "_w2"
+	return "_w3"
 }
 
 // Serve the config the server uses, even if this installation still has

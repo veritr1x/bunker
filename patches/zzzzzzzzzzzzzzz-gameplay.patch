@@ -1,0 +1,137 @@
+--- a/server/internal/masterdata/gimmick.go
++++ b/server/internal/masterdata/gimmick.go
+@@ -125,6 +125,8 @@
+ }
+ 
+ type GimmickCatalog struct {
++	stories           map[int32]hiddenStory
++	reportItems       []int32
+ 	schedules         []gimmickScheduleEntry
+ 	sequenceRewards   map[int32][]SequenceReward // GimmickSequenceId -> clear rewards
+ 	gimmickTypes      map[int32]model.GimmickType
+@@ -201,13 +203,17 @@
+ 
+ 	log.Printf("gimmick catalog loaded: %d schedules (%d duplicates dropped), %d reward sequences, %d cage-memory items, %d hidden-bird rewards",
+ 		len(entries), dedupedCount, len(sequenceRewards), len(cageMemoryItems), len(hiddenBirdRewards))
++	clear := map[int32]*gimmickCondition{}
++	release := loadGimmickConditions(clear)
++	stories, items := hiddenStories(entries, types.bySequence, clear, sequenceRewards)
+ 	return &GimmickCatalog{
++		stories: stories, reportItems: items,
+ 		schedules:         entries,
+ 		sequenceRewards:   sequenceRewards,
+ 		gimmickTypes:      types.byGimmick,
+ 		cageMemoryItems:   cageMemoryItems,
+ 		hiddenBirdRewards: hiddenBirdRewards,
+-		releaseConditions: loadGimmickReleaseConditions(),
++		releaseConditions: release,
+ 	}, nil
+ }
+ 
+--- a/server/internal/masterdata/gimmick_release.go
++++ b/server/internal/masterdata/gimmick_release.go
+@@ -30,10 +30,10 @@
+ 	subs     []*gimmickCondition
+ }
+ 
+-// loadGimmickReleaseConditions parses each gimmick's ReleaseEvaluateConditionId.
++// loadGimmickConditions parses both report clear conditions and release conditions.
+ // In 3.7.1 these are the 28 Lost Archives (type 10) gated on RECURSION OR of
+ // OTHER_GIMMICK_BIT_COUNT GE: finding one of four other Lost Archives.
+-func loadGimmickReleaseConditions() map[int32]*gimmickCondition {
++func loadGimmickConditions(clear map[int32]*gimmickCondition) map[int32]*gimmickCondition {
+ 	out := map[int32]*gimmickCondition{}
+ 	gimmicks, ok := readGimmickTable[EntityMGimmick]("m_gimmick", "release conditions")
+ 	if !ok {
+@@ -79,6 +79,9 @@
+ 		return gc
+ 	}
+ 	for _, g := range gimmicks {
++		if model.GimmickType(g.GimmickType) == model.GimmickTypeReport {
++			clear[g.GimmickId] = parse(g.ClearEvaluateConditionId, 0)
++		}
+ 		if g.ReleaseEvaluateConditionId == 0 {
+ 			continue
+ 		}
+--- a/server/internal/service/data.go
++++ b/server/internal/service/data.go
+@@ -8,6 +8,7 @@
+ 	"io"
+ 	"log"
+ 	"os"
++	"slices"
+ 	"sync"
+ 
+ 	pb "lunar-tear/server/gen/proto"
+@@ -142,6 +143,9 @@
+ 	// sent "[]" for any table missing from that hand-kept list (Bunker's
+ 	// IUserLimitedOpen and campaign tables among them).
+ 	mods.ExternalStory(user.UserId, user.RegisterDatetime, 0, 0)
++	if mods.Get().FreeHiddenStories && slices.Contains(req.TableName, "IUserImportantItem") {
++		s.holder.Get().Gimmick.ShowHiddenStories(&user)
++	}
+ 	result := userdata.ProjectTables(user, req.TableName)
+ 	return &pb.UserDataGetResponse{
+ 		UserDataJson: result,
+--- a/server/internal/service/gimmick.go
++++ b/server/internal/service/gimmick.go
+@@ -99,6 +99,12 @@
+ 	var ornamentRewards []*pb.GimmickReward
+ 	var sequenceCleared bool
+ 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
++		// Unlock starts tracking a report. A tap can pay it only once all
++		// its conditions hold, before changing even the ornament's bit.
++		if !cat.Gimmick.CanClaimStory(user, req.GimmickSequenceScheduleId, req.GimmickSequenceId,
++			req.GimmickId, req.GimmickOrnamentIndex, gametime.NowMillis()) {
++			return
++		}
+ 		// The game offers a gimmick only once its own release condition holds
+ 		// (the 28 Lost Archives, released by finding another), so a claim is
+ 		// granted. Refusing when this server's reading of the condition
+--- a/server/internal/masterdata/memorydb/memorydb.go
++++ b/server/internal/masterdata/memorydb/memorydb.go
+@@ -38,9 +38,10 @@
+ }
+ 
+ type tableFile struct {
+-	file io.ReaderAt
+-	base int               // where the tables start in the decrypted file
+-	toc  map[string][2]int // name → offset from base, length
++	overrides map[string][]byte
++	file      io.ReaderAt
++	base      int               // where the tables start in the decrypted file
++	toc       map[string][2]int // name → offset from base, length
+ 	// stamp identifies the file the tables came from (upstream's MasterDataStamp).
+ 	stamp uint64
+ }
+@@ -132,11 +133,16 @@
+ 		}
+ 	}
+ 
++	overrides, err := monthlyPassTables(toc, dataBlob)
++	if err != nil {
++		return nil, fmt.Errorf("monthly pass: %w", err)
++	}
+ 	return &Data{t: &tableFile{
+-		file:  masterSource(f, encrypted),
+-		base:  len(decrypted) - len(dataBlob),
+-		toc:   toc,
+-		stamp: binary.BigEndian.Uint64(digest[:8]),
++		overrides: overrides,
++		file:      masterSource(f, encrypted),
++		base:      len(decrypted) - len(dataBlob),
++		toc:       toc,
++		stamp:     binary.BigEndian.Uint64(digest[:8]),
+ 	}}, nil
+ }
+ 
+@@ -178,6 +184,9 @@
+ 	if t == nil {
+ 		return nil, false
+ 	}
++	if data, ok := t.overrides[key]; ok {
++		return data, true
++	}
+ 	offLen, ok := t.toc[key]
+ 	if !ok {
+ 		return nil, false

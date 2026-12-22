@@ -504,6 +504,9 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	}
 	entries = applyNoticeWindows(entries, file.Rules, gametime.CalendarOffset(), calendarOn)
 	entries = addNewSummonsFor(entries, file, gametime.CalendarOffset(), calendarOn)
+	for i := range entries {
+		applyPremiumTickets(&entries[i])
+	}
 	entries = withoutFalseSales(AddEventSummons(entries))
 	return applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())
 }

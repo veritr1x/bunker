@@ -125,7 +125,18 @@ func TestClientMasterAgainstGameData(t *testing.T) {
 	if len(orig) != len(toc) {
 		t.Fatal("table count changed")
 	}
+	overrides, err := monthlyPassTables(orig, tables)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, p := range orig {
+		if replacement, ok := overrides[name]; ok {
+			q := toc[name]
+			if !bytes.Equal(replacement, blob[q[0]:q[0]+q[1]]) {
+				t.Fatalf("client and server disagree for %s", name)
+			}
+			continue
+		}
 		if name == "m_config" {
 			continue
 		}

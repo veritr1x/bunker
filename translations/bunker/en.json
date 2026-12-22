@@ -2059,6 +2059,8 @@
   "pods.mods.mod.exp_multiplier_info": "Multiplies the EXP a quest gives you, your characters and their costumes.",
   "pods.mods.mod.free_camera": "Free camera",
   "pods.mods.mod.free_camera_info": "In a 3D story scene or the game’s 3D Viewer, tap CAM, press F6 or press both sticks. TURN and FIXED appear next to CAM. Tap the scene to bring them back after they fade. Drag on the left to move and on the right to look, use the sticks and triggers, or use WASD, E/Q and the right mouse button. TURN (X or F7) follows the character’s turns. FIXED (Y or F8) follows at a constant angle. Tap CAM to detach, then again to exit.",
+  "pods.mods.mod.free_hidden_stories": "Unlock Hidden Stories",
+  "pods.mods.mod.free_hidden_stories_info": "Read all Hidden Stories for free in the Library. Restart the game after changing this setting. Turning it off keeps the stories you earned and your mission progress.",
   "pods.mods.mod.free_skips": "Free skips",
   "pods.mods.mod.free_skips_info": "Skipping a quest uses no skip tickets.",
   "pods.mods.mod.hard_enemies": "Hard enemies",

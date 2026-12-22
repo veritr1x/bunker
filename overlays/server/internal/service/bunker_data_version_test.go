@@ -30,7 +30,7 @@ func TestVersionFollowsMasterContent(t *testing.T) {
 	setOriginalDates(t, false)
 	master := viewMasterDir(t, false)
 	first := masterVersion(t, master)
-	if !regexp.MustCompile(`^20240404193219_\d+_w2$`).MatchString(first) {
+	if !regexp.MustCompile(`^20240404193219_\d+_w3$`).MatchString(first) {
 		t.Fatalf("unexpected version format %q", first)
 	}
 
@@ -60,7 +60,7 @@ func TestVersionFollowsMasterContent(t *testing.T) {
 	if changed == first {
 		t.Fatalf("changed bytes kept version %s", first)
 	}
-	if !regexp.MustCompile(`^20240404193219_\d+_w2$`).MatchString(changed) {
+	if !regexp.MustCompile(`^20240404193219_\d+_w3$`).MatchString(changed) {
 		t.Fatalf("unexpected version format %q", changed)
 	}
 }
@@ -71,7 +71,7 @@ func TestViewVersionStampsTheViewFile(t *testing.T) {
 	master := viewMasterDir(t, true)
 	setOriginalDates(t, true)
 	on := masterVersion(t, master)
-	if !regexp.MustCompile(`^20240404193219_\d+_w2_view$`).MatchString(on) {
+	if !regexp.MustCompile(`^20240404193219_\d+_w3_view$`).MatchString(on) {
 		t.Fatalf("unexpected view version %q", on)
 	}
 	view := filepath.Join(filepath.Dir(master), ViewMasterName)

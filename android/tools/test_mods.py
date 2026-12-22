@@ -77,7 +77,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(groups["Quests"], ["staminaFree", "unlimitedDailyPlays", "freeSkips", "rewardMultiplier", "expMultiplier"])
         self.assertEqual(groups["Items & shops"], ["staminaItemsToGold", "ticketsToGems", "shopUnlimited", "shopPacksUnlimited", "lostItemGems"])
         self.assertEqual(groups["Summons"], ["noDuplicateFourStar", "pityRewards"])
-        self.assertEqual(groups["World"], ["storyFriends", "storyCharacter", "storyCharacters"])
+        self.assertEqual(groups["World"], ["freeHiddenStories", "storyFriends", "storyCharacter", "storyCharacters"])
         self.assertEqual(groups["Challenges"], ["hardEnemies", "hardEnemiesSubjugation", "weaknessOnly", "slowSkills"])
         self.assertEqual(android_mods.CHALLENGE_KEYS, tuple(groups["Challenges"]))
 
@@ -253,6 +253,8 @@ class Page(unittest.TestCase):
         self.assertIn('<details class="story-each">', self.render())
         # A costume choice is neither a comfort mod nor a challenge to the live bonus line.
         self.assertIn('data-group="world" open>', html)
+        self.assertIn('name="freeHiddenStories"', html)
+        self.assertIn("Unlock Hidden Stories", html)
         self.assertIn('form.querySelectorAll("[data-comfort] input[type=checkbox], [data-comfort] select")', html)
         # Before the game's names were read there is nothing to choose from, and the page says why.
         empty = self.render(main=[], costumes=[], others=[])
