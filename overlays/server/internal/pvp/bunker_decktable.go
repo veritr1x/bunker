@@ -4,7 +4,7 @@ package pvp
 // (bunker_arena_decks.json beside the save, written by deckbuilder/ladder.py):
 // real lineups with full loadouts, each rated by quality (its win rate
 // against the meta decks). When the season's ladder is generated with the
-// file present, every bot fields a lineup from it instead of a dealt deck:
+// file present, bots above the introductory grades field a lineup from it:
 // the top metaRanks bots the strongest lineups, the rest a lineup whose
 // quality matches their force band through the table's power-to-quality
 // curve, so quality rises up the ladder with force. Levels are set as for
@@ -214,6 +214,11 @@ func (p botPool) costume(costumeId int32, cat OpponentCatalogs) (poolCostume, bo
 // buildTableDeck is the bot at rank's lineup, levelled into [low, high) as
 // buildTargetedDeck does for a dealt deck.
 func buildTableDeck(t *DeckTable, rank int, pool botPool, cat OpponentCatalogs, calibration strengthCalibration, low, high int32, rng *rand.Rand) ([]*pb.PvpDeckCharacter, OpponentCard, int64, bool) {
+	// Table lineups keep endgame passives and fully rolled memoirs even
+	// at level one. Deal ordinary gear in the introductory Force band.
+	if low == ladderWeakestForce {
+		return nil, OpponentCard{}, 0, false
+	}
 	lineup := t.Decks[t.pickIndex(rank, low, high, rng)]
 	margin := (high - low) / botTargetMarginDivisor
 	target := low + margin + rng.Int31n(max(1, high-low-2*margin))

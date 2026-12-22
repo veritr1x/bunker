@@ -232,23 +232,33 @@ def gear_abilities(actor):
     return out
 
 
-def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_level=15, extra_abilities=()):
+def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_level=15, extra_abilities=(), actor=None):
     """A unit: the costume's character skill and passives, its main weapon's
     skills and abilities, its companion's skill, the sub weapons', memoir set's
     and debris' abilities (extra_abilities), and its real stats."""
     c = COSTUME[cid]
     g = sorted(CASG[c["CostumeActiveSkillGroupId"]], key=lambda x: x["CostumeLimitBreakCountLowerLimit"])[-1]
-    csd = skill_detail_at(g["CostumeActiveSkillId"], cs_level)
-    abil = ability_list(cid)
+    active = actor.costume["active_skill"] if actor else None
+    csd = skill_detail_at(active[0], active[1]) if active else skill_detail_at(g["CostumeActiveSkillId"], cs_level)
+    if actor:
+        abilities = actor.costume["abilities"] + actor.costume["lottery_abilities"] + actor.char_abilities
+        abil = [(a.ability_id, a.level) for a in abilities if not a.locked]
+    else:
+        abil = ability_list(cid)
     pops, team, mods = passive_ops(abil, elem)
     wskills = []
     if main_weapon_id and main_weapon_id in WEAPON:
         w = WEAPON[main_weapon_id]
-        for s in sorted(WSG.get(w["WeaponSkillGroupId"], []), key=lambda x: x["SlotNumber"]):
-            d = skill_detail_at(s["SkillId"], 15)
+        if actor:
+            skills = [(sid, level) for sid, level, _ in actor.main["skills"]]
+            wab = [(a.ability_id, a.level) for a in actor.main["abilities"] if not a.locked]
+        else:
+            skills = [(s["SkillId"], 15) for s in sorted(WSG.get(w["WeaponSkillGroupId"], []), key=lambda x: x["SlotNumber"])]
+            wab = [(a["AbilityId"], max_ability_level(a["AbilityId"])) for a in WAG.get(w["WeaponAbilityGroupId"], [])]
+        for sid, level in skills:
+            d = skill_detail_at(sid, level)
             if d:
                 wskills.append(dict(name=skill_name(d), cd=d["SkillCooltimeValue"] or 600, ops=compile_skill(d, elem), hits=d["SkillHitCount"], combo=d["IsComboCalculationTarget"]))
-        wab = [(a["AbilityId"], max_ability_level(a["AbilityId"])) for a in WAG.get(w["WeaponAbilityGroupId"], [])]
         o2, t2, m2 = passive_ops(wab, elem)
         pops += o2
         team += t2
@@ -260,7 +270,8 @@ def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_leve
         mods = merge_mods([mods, m3])
     comp = None
     if companion_id and companion_id in COMP:
-        d = skill_detail_at(COMP[companion_id]["SkillId"], 15)
+        skill = actor.companion["skill"] if actor else None
+        d = skill_detail_at(COMP[companion_id]["SkillId"], skill[1] if skill else 15)
         if d:
             comp = dict(cd=d["SkillCooltimeValue"] or 1110, ops=compile_skill(d, elem), atk=float(stats.get("comp_atk") or 800))
     na_pow, na_hits = default_attack(cid, elem)
@@ -286,20 +297,23 @@ def with_stats(t, stats):
 SLOTS = ("L", "M", "R")
 
 
-def units_for(deck, tables):
+def units_for(deck, tables, *, actual_levels=False):
     """(slot, unit template or None) for the deck's left, middle and right characters."""
     from deckbuilder import power
+    from deckbuilder.opponent import ArenaDeck
+    if isinstance(deck, ArenaDeck):
+        return deck.units
     _, actors, _ = power.actors_for(deck, tables)
-    out = []
-    for slot, a in zip(SLOTS, actors):
-        if a is None or a.empty:
-            out.append((slot, None))
-            continue
-        cid = a.costume["id"]
-        elem = ELEMN.get(a.main["attr"]) if a.main else None
-        elem = elem or tables.costume_element(cid) or "dark"
-        stats = power.character_stats(a, tables)
-        out.append((slot, build_unit(cid, elem, stats, a.main["id"] if a.main else None,
-                                     a.companion["id"] if a.companion else None, cs_level=(a.costume["active_skill"][1] if a.costume.get("active_skill") else 15),
-                                     extra_abilities=gear_abilities(a))))
-    return out
+    return [(slot, unit_for_actor(a, tables, actual_levels) if a and not a.empty else None)
+            for slot, a in zip(SLOTS, actors)]
+
+
+def unit_for_actor(a, tables, actual_levels):
+    from deckbuilder import power
+    cid = a.costume["id"]
+    elem = ELEMN.get(a.main["attr"]) if a.main else None
+    elem = elem or tables.costume_element(cid) or "dark"
+    active = a.costume.get("active_skill")
+    return build_unit(cid, elem, power.character_stats(a, tables), a.main["id"] if a.main else None,
+                      a.companion["id"] if a.companion else None, cs_level=active[1] if active else 15,
+                      extra_abilities=gear_abilities(a), actor=a if actual_levels else None)

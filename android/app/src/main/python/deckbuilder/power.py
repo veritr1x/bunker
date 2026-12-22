@@ -299,16 +299,19 @@ def build_companion(m, s, uuid):
     uc = s.one("select * from user_companions where user_id=? and user_companion_uuid=?", uuid)
     if not uc:
         return None
-    c = m.idx("Companion", "CompanionId")[uc["companion_id"]]
-    lv = uc["level"]
+    return companion_at(m, uc["companion_id"], uc["level"], uuid)
+
+
+def companion_at(m, companion_id, lv, uuid=""):
+    c = m.idx("Companion", "CompanionId")[companion_id]
     sl = closest_lower(m.T("CompanionSkillLevel"), "CompanionLevelLowerLimit", lv)
     al = closest_lower(m.T("CompanionAbilityLevel"), "CompanionLevelLowerLimit", lv)
     skill_lv = sl["SkillLevel"] if sl else 0
     ab_lv = al["AbilityLevel"] if al else 0
     d = skill_detail_id(m, c["SkillId"], skill_lv)
     ag = sorted(m.grp("CompanionAbilityGroup", "CompanionAbilityGroupId").get(c["CompanionAbilityGroupId"], []), key=lambda r: r["SlotNumber"])
-    ability = Ability(m, ag[0]["AbilityId"], ab_lv, "companion %d" % uc["companion_id"]) if ag else None
-    return {"uuid": uuid, "id": uc["companion_id"], "level": lv, "attr": c["AttributeType"],
+    ability = Ability(m, ag[0]["AbilityId"], ab_lv, "companion %d" % companion_id) if ag else None
+    return {"uuid": uuid, "id": companion_id, "level": lv, "attr": c["AttributeType"],
             "skill": (c["SkillId"], skill_lv, d) if d is not None else None, "ability": ability}
 
 
@@ -340,15 +343,10 @@ def memory_series_bonus(m, memories):
     return out
 
 
-def build_costume(m, s, uuid):
-    uc = s.one("select * from user_costumes where user_id=? and user_costume_uuid=?", uuid)
-    c = m.idx("Costume", "CostumeId")[uc["costume_id"]]
-    lb, aw = uc["limit_break_count"], uc["awaken_count"]
+def costume_skills(m, c, lb, sk_lv):
     # active skill: CostumeActiveSkillGroup closest LB lower limit, level from IUserCostumeActiveSkill
     asg = closest_lower(m.grp("CostumeActiveSkillGroup", "CostumeActiveSkillGroupId").get(c["CostumeActiveSkillGroupId"], []),
                         "CostumeLimitBreakCountLowerLimit", lb)
-    sk = s.one("select * from user_costume_active_skills where user_id=? and user_costume_uuid=?", uuid)
-    sk_lv = sk["level"] if sk else 1
     active = None
     if asg:
         d = skill_detail_id(m, asg["CostumeActiveSkillId"], sk_lv)
@@ -360,6 +358,15 @@ def build_costume(m, s, uuid):
         lvr = closest_lower(m.grp("CostumeAbilityLevelGroup", "CostumeAbilityLevelGroupId").get(r["CostumeAbilityLevelGroupId"], []),
                             "CostumeLimitBreakCountLowerLimit", lb)
         abilities.append(Ability(m, r["AbilityId"], lvr["AbilityLevel"] if lvr else 0, "costume slot %d" % r["SlotNumber"]))
+    return active, abilities
+
+
+def build_costume(m, s, uuid):
+    uc = s.one("select * from user_costumes where user_id=? and user_costume_uuid=?", uuid)
+    c = m.idx("Costume", "CostumeId")[uc["costume_id"]]
+    lb, aw = uc["limit_break_count"], uc["awaken_count"]
+    sk = s.one("select * from user_costume_active_skills where user_id=? and user_costume_uuid=?", uuid)
+    active, abilities = costume_skills(m, c, lb, sk["level"] if sk else 1)
     eff = m.grp("CostumeAwakenEffectGroup", "CostumeAwakenEffectGroupId")
     aw_row = m.idx("CostumeAwaken", "CostumeId").get(uc["costume_id"])
     if aw_row:
@@ -439,17 +446,20 @@ def stained_glass_status(m, s, character_id, skillful):
     return [(ADD, total)]
 
 
-def character_abilities(m, s, character_id):
-    """CollectCharacterAbility 0x2A19240: rank abilities (CharacterLevelBonusAbilityGroup up to the
-    character's rank = IUserCharacter.level) + character board abilities."""
+def rank_abilities(m, character_id, rank):
     out = []
     ch = m.idx("Character", "CharacterId").get(character_id)
-    uc = s.one("select * from user_characters where user_id=? and character_id=?", character_id)
-    rank = uc["level"] if uc else 0
     if ch:
         for r in m.grp("CharacterLevelBonusAbilityGroup", "CharacterLevelBonusAbilityGroupId").get(ch["CharacterLevelBonusAbilityGroupId"], []):
             if r["ActivationCharacterLevel"] <= rank:
                 out.append(Ability(m, r["AbilityId"], r["AbilityLevel"], "rank %d" % r["ActivationCharacterLevel"]))
+    return out
+
+
+def character_abilities(m, s, character_id):
+    """CollectCharacterAbility 0x2A19240: rank and character board abilities."""
+    uc = s.one("select * from user_characters where user_id=? and character_id=?", character_id)
+    out = rank_abilities(m, character_id, uc["level"] if uc else 0)
     for r in s.q("select * from user_character_board_abilities where user_id=? and character_id=?", character_id):
         out.append(Ability(m, r["ability_id"], r["level"], "board"))
     return out
@@ -502,6 +512,9 @@ class Actor:
         self.level_bonus = character_level_bonus(m, s, cid)
         self.awaken_status = awaken_status(s, self.costume["uuid"])
         self.stained = stained_glass_status(m, s, cid, self.costume["skillful"])
+        self.collect_status()
+
+    def collect_status(self):
         # CollectAbilityStatus 0x2A19060
         st = []
         for a in self.costume["abilities"] + self.costume["lottery_abilities"]:
@@ -737,12 +750,16 @@ def actors_for(deck, tables):
     actors = [Actor(m, s, d["user_deck_character_uuid%02d" % i]) if d["user_deck_character_uuid%02d" % i] else None
               for i in (1, 2, 3)]
     live = [a for a in actors if a is not None and not a.empty]
+    apply_party_statuses(live, m)
+    return d, actors, live
+
+
+def apply_party_statuses(live, m):
     # ApplyDeckAbilityStatusList 0x2A1039C: every PARTY-scope status of another actor reaches this one
     for dst in live:
         dst.other_status = [st for src in live if src is not dst for st in src.ability_status if st["scope"] == 2]
     for a in live:
         a.base_power(m)
-    return d, actors, live
 
 
 def deck_power(deck, tables) -> PowerResult:

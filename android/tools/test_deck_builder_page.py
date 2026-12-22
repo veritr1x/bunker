@@ -43,7 +43,8 @@ class DeckBuilderPage(unittest.TestCase):
         sys.path.insert(0, str(root / "android/app/src/main/python"))
         import bunker_text
         bunker_text.install(env)
-        cls.html = env.get_template("deck_builder.html").render(
+        cls.template = env.get_template("deck_builder.html")
+        cls.html = cls.template.render(
             players=[(1, "P")], user=1, preparing=False, bosses=[], opponents=[], slots=[], request=None)
 
     def page(self, width, height):
@@ -75,6 +76,21 @@ class DeckBuilderPage(unittest.TestCase):
 
     def decks(self, page):
         return page.locator("#cards .rc").count()
+
+    def test_owned_decks_default_to_a_match_and_respect_manual_choice(self):
+        self.html = self.template.render(players=[(1, "P")], user=1, preparing=False, bosses=[], slots=[], request=None,
+                                         opponents=[{"id": 42, "name": "Rival", "points": 8000, "names": []}])
+        page = self.page(960, 640)
+        page.wait_for_selector("#cards .rc", state="attached")
+        target = page.locator("#against")
+        self.assertEqual(target.input_value(), "general")
+        with page.expect_request("**/decks/results?*") as request:
+            page.locator('[data-name="mode"] [data-v="owned"]').click()
+        self.assertEqual(parse_qs(urlparse(request.value.url).query)["against"], ["42"])
+        target.select_option("general")
+        page.locator('[data-name="mode"] [data-v="best"]').click()
+        page.locator('[data-name="mode"] [data-v="owned"]').click()
+        self.assertEqual(target.input_value(), "general")
 
     def scroll_to_the_end(self, page):
         for _ in range(12):

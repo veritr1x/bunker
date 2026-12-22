@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from deckbuilder_testlib import BUILD, FIX, MASTER, MASTER_BIN, NAMES, cli_invoke, needs_stage
+from deckbuilder_testlib import BUILD, FIX, MASTER, MASTER_BIN, NAMES, cli_invoke, needs_master, needs_stage, tables
 from web import config  # noqa: E402
 import android_deckbuilder as db  # noqa: E402
 from deckbuilder import generate, model  # noqa: E402
@@ -30,6 +30,33 @@ def save_file(path: Path):
                             [tuple(r[c] for c in cols) for r in t["rows"]])
     out.commit()
     out.close()
+
+
+@needs_master
+class MatchingTest(unittest.TestCase):
+    def test_live_levels_instead_of_staging_every_opponent_at_max(self):
+        from deckbuilder import sim
+        s = db.Session.__new__(db.Session)
+        s.user_id, s.tables, s.lock = 4, tables(), threading.RLock()
+        s._matches, s._against = {}, {}
+        sim.use(s.tables)
+        base = model.Save(model.rows_to_db(json.loads((FIX / "saves/70bd0bc8cd2e.json").read_text())), s.user_id)
+        self.addCleanup(base.db.close)
+        starter = model.Deck(base, 2, 1)
+        costumes, weapons = [34021, 10113, 34002], [340391, 340011, 340341]
+        for level, expected in ((1, 1.0), (70, 0.0)):
+            # Same opponent ID, different gear levels on the next visit.
+            rows = [{"costume": {"costumeId": c, "level": level, "activeSkillLevel": 1},
+                     "mainWeapon": {"weaponId": w, "level": level}} for c, w in zip(costumes, weapons, strict=True)]
+            match = {"id": 42, "costumes": costumes, "weapons": weapons, "deck": rows}
+            with mock.patch.object(db, "_shim", return_value={"data": [match]}) as shim:
+                self.assertNotIn("deck", s.opponents()[0])
+                deck = s.against("42")
+                self.assertIs(s.against(42), deck)
+                shim.assert_called_once()
+            self.assertEqual([c.main_weapon.id for c in deck.characters()], weapons)
+            self.assertEqual(sim.win_rate(starter, deck, s.tables, runs=4), expected)
+        self.assertIsNone(s.against("general"))
 
 
 @needs_stage

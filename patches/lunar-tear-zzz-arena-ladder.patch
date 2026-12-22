@@ -1,0 +1,54 @@
+--- a/server/internal/pvp/bot_test.go
++++ b/server/internal/pvp/bot_test.go
+@@ -41,12 +41,17 @@
+ 	}
+ 
+ 	points := ladderPoints(LadderSize, rand.New(rand.NewSource(1)))
+-	for position, want := range map[int]int32{951: 36000, 2000: 36000, 2001: 29000, 2800: 29000, 2801: 22000, 3500: 22000, 3501: 18000, 4000: 18000} {
++	for position, want := range map[int]int32{951: 36150, 2000: 29000, 2800: 22000, 3500: 18000, 3750: 9000, 4000: 0} {
+ 		if got := points[position-1]; got != want {
+ 			t.Errorf("position %d: points %d, want %d", position, got, want)
+ 		}
+ 	}
+ 
++	for i := int(ladderCurveLimit); i < len(points); i++ {
++		if gap := points[i-1] - points[i]; gap <= 0 || (i > int(ladderCurveLimit) && gap > 36) {
++			t.Fatalf("positions %d and %d: gap %d", i, i+1, gap)
++		}
++	}
+ 	for i := 0; i < int(ladderCurveLimit); i++ {
+ 		curve := curvePoints(int32(i + 1))
+ 		if points[i]%ladderCurveStep != 0 || points[i] > curve || points[i] < curve-ladderCurveStep*ladderJitterMax || (i > 0 && points[i] > points[i-1]) {
+--- a/server/internal/pvp/ladder.go
++++ b/server/internal/pvp/ladder.go
+@@ -63,7 +63,7 @@
+ 	for i := range points {
+ 		position := int32(i + 1)
+ 		if position > ladderCurveLimit {
+-			points[i] = blockPoints(position)
++			points[i] = lowerLadderPoints(position)
+ 			continue
+ 		}
+ 
+@@ -74,6 +74,21 @@
+ 	}
+ 
+ 	return points
++}
++
++// Keep deck strength and player start tiers separate from bot ranking.
++// The last jittered bot at 950 has at least 36,156. Interpolate below
++// it down to zero for saves carried over from zero-start seasons.
++// Keep the existing-ladder migration in sync with these endpoints.
++func lowerLadderPoints(position int32) int32 {
++	from := ladderAnchor{950, 36156}
++	for _, to := range [...]ladderAnchor{{2000, 29000}, {2800, 22000}, {3500, 18000}, {4000, 0}} {
++		if position <= to.position {
++			return from.points - (from.points-to.points)*(position-from.position)/(to.position-from.position)
++		}
++		from = to
++	}
++	return from.points
+ }
+ 
+ func blockPoints(position int32) int32 {

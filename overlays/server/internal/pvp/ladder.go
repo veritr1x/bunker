@@ -91,13 +91,23 @@ func ladderForceRange(position int32) (low, high int32) {
 		return ladderClimbMinForce, ladderClimbMaxForce
 	}
 
+	// A migrated starter deck and a new 16,500-AP player both need
+	// low-Force matches. Widen the range from 10–30k to 10–120k as
+	// players approach the next tier, keeping starter opponents in it.
+	last := ladderBlocks[len(ladderBlocks)-1]
+	first := ladderBlocks[len(ladderBlocks)-2].lastPosition
+	if position > first {
+		progress := int64(max(0, last.lastPosition-position))
+		span := int64(last.lastPosition - first)
+		const starterCeiling = 30000
+		return last.minForce, starterCeiling + int32(int64(last.maxForce-starterCeiling)*progress*progress/(span*span))
+	}
+
 	for _, block := range ladderBlocks {
 		if position <= block.lastPosition {
 			return block.minForce, block.maxForce
 		}
 	}
-
-	last := ladderBlocks[len(ladderBlocks)-1]
 
 	return last.minForce, last.maxForce
 }

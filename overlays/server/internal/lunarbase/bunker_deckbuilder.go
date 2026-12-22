@@ -37,7 +37,7 @@ func takeReadData() any {
 
 // runArenaMatching: "arena_matching" answers with the player's current
 // matching list (upstream's pvp_matchings), reading the save only: each
-// opponent's id, name, points, and costumes and main weapons left to right.
+// opponent's preview and the actual battle loadout, left to right.
 func runArenaMatching(req *request) (int, error) {
 	cats, err := arenaCatalogs(req, "arena_matching")
 	if err != nil {
@@ -107,6 +107,7 @@ func runArenaMatching(req *request) (int, error) {
 			op.Costumes[i] = c.GetCostume().GetCostumeId()
 			op.Weapons[i] = c.GetMainWeapon().GetWeaponId()
 		}
+		op.Deck = deck
 		ops = append(ops, op)
 	}
 	readData = ops
@@ -115,11 +116,12 @@ func runArenaMatching(req *request) (int, error) {
 
 // arenaOpponent is one opponent of arena_matching's answer.
 type arenaOpponent struct {
-	PlayerId int64    `json:"id"`
-	Name     string   `json:"name"`
-	Point    int32    `json:"points"`
-	Costumes [3]int32 `json:"costumes"` // left, middle, right
-	Weapons  [3]int32 `json:"weapons"`
+	PlayerId int64                  `json:"id"`
+	Name     string                 `json:"name"`
+	Point    int32                  `json:"points"`
+	Costumes [3]int32               `json:"costumes"` // left, middle, right
+	Weapons  [3]int32               `json:"weapons"`
+	Deck     []*pb.PvpDeckCharacter `json:"deck,omitempty"`
 }
 
 // NewStage creates an empty save at path holding only player 1, replacing

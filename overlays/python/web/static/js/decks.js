@@ -127,7 +127,11 @@
     focus.append(box("rk-top",back,label,extras),extra,focusFoot);
     const details=$("#detail");
     const rankMode=()=>state.deck_for+"|"+state.mode+"|"+aim.value+"|"+bossPick.value+"|"+level.value;
-    const setUp=()=>[source(),boss()?asText("#boss"):w.scoreNote].join(" · ");
+    function setUp(){
+      if(boss())return [source(),asText("#boss")].join(" · ");
+      const target=api.opponents.find(o=>String(o.id)===aim.value);
+      return [source(),w.scoreNote,target?.name||w.general].join(" · ");
+    }
     const showChart=(dir=state.deck_for)=>{graphDir=dir==="defense"?dir:"attack";navigate("chart")};
     let selectedBucket=10,graphDir="attack",second=null;
     function navigate(name,save=true,detail=false){

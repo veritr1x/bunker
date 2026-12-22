@@ -355,11 +355,17 @@ const state = {deck_for: "attack", mode: "best", strategy: "any", el_l: "", el_m
 let offset = 0, busy = false, done = false, chosen = null, detailData = null, pending = false;
 const cards = {};   // the listed decks by key, for the deck view's header and numbers
 const $ = id => document.getElementById(id);
+let pickedOpponent = false;
 
 document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
   state[seg.dataset.name] = b.dataset.v;
+  // Compare an early roster with a real match when one is available.
+  // Respect an explicit choice, including a return to the meta benchmark.
+  if (seg.dataset.name === "mode" && !pickedOpponent && $("against").options.length > 1) {
+    $("against").selectedIndex = state.mode === "owned" ? 1 : 0;
+  }
   document.body.classList.toggle("subj", state.deck_for === "subjugation");
   document.body.classList.toggle("owned", state.mode === "owned");
   load(true);
@@ -375,7 +381,7 @@ document.querySelectorAll("input[data-min]").forEach(r => r.addEventListener("in
   document.querySelector(`[data-show="${r.dataset.min}"]`).textContent = +r.value ? num(+r.value) : "—";
   dirty = true; countFilters();
 }));
-$("against").addEventListener("change", () => load(true));
+$("against").addEventListener("change", () => { pickedOpponent = true; load(true); });
 $("boss").addEventListener("change", () => load(true));
 $("difficulty").addEventListener("change", () => load(true));
 const SUBJ = () => state.deck_for === "subjugation";

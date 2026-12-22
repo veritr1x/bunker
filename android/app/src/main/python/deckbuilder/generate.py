@@ -357,7 +357,9 @@ class Generator:
             theirs = [c for c in criteria.against.characters() if c]
             for mine in els:
                 for c in theirs:
-                    te = equip.element_of(c.costume.id, self.tables)
+                    weapon = self.tables.idx("Weapon", "WeaponId").get(c.main_weapon.id) if c.main_weapon else None
+                    te = next((e for e, attr in equip.ELEM_ATTR.items() if weapon and weapon["AttributeType"] == attr), None)
+                    te = te or equip.element_of(c.costume.id, self.tables)
                     if (mine, te) in ADVANTAGE and len(tags) < 3:
                         tags.append(advantage(mine, te))
                         break

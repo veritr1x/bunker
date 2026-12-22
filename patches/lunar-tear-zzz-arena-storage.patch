@@ -1,0 +1,48 @@
+--- a/server/internal/database/database.go
++++ b/server/internal/database/database.go
+@@ -13,7 +13,10 @@
+ // Connection settings go in the DSN so that every pooled connection gets them.
+ // _txlock=immediate makes a transaction take the write lock at BEGIN, so concurrent
+ // read-then-write transactions queue up instead of failing when they try to write.
+-const connectionSettings = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
++// Android may have no writable system temp directory. Keep statement journals
++// and temporary indexes in memory, including during save migrations and Arena
++// ladder updates. The save itself and its WAL stay on disk.
++const connectionSettings = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=temp_store(MEMORY)&_txlock=immediate"
+ 
+ func Open(path string) (*sql.DB, error) {
+ 	if dir := filepath.Dir(path); dir != "." && dir != "" {
+--- a/server/internal/database/database_test.go
++++ b/server/internal/database/database_test.go
+@@ -21,7 +21,7 @@
+ 			t.Fatal(err)
+ 		}
+ 		conns = append(conns, c)
+-		var fk, busy int
++		var fk, busy, temp int
+ 		var mode string
+ 		if err := c.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk); err != nil {
+ 			t.Fatal(err)
+@@ -32,6 +32,12 @@
+ 		if err := c.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+ 			t.Fatal(err)
+ 		}
++		if err := c.QueryRowContext(ctx, "PRAGMA temp_store").Scan(&temp); err != nil {
++			t.Fatal(err)
++		}
++		if temp != 2 {
++			t.Errorf("connection %d: temp_store=%d, want MEMORY", i, temp)
++		}
+ 		if fk != 1 || busy != 5000 || mode != "wal" {
+ 			t.Errorf("connection %d: foreign_keys=%d busy_timeout=%d journal_mode=%s", i, fk, busy, mode)
+ 		}
+--- a/server/internal/store/sqlite/pvp.go
++++ b/server/internal/store/sqlite/pvp.go
+@@ -514,6 +514,7 @@
+ 
+ 		if _, err := tx.Exec(`DELETE FROM pvp_bots WHERE season_id != ?
+ 			AND NOT EXISTS (SELECT 1 FROM pvp_matchings m WHERE m.bot_id = pvp_bots.bot_id)
++			AND NOT EXISTS (SELECT 1 FROM bunker_pvp_bot_attacks a WHERE a.bot_id = pvp_bots.bot_id)
+ 			AND NOT EXISTS (SELECT 1 FROM pvp_battles b WHERE b.defender_bot_id = pvp_bots.bot_id)`, seasonId); err != nil {
+ 			return fmt.Errorf("delete old pvp bots: %w", err)
+ 		}

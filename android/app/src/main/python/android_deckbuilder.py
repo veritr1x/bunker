@@ -98,19 +98,26 @@ class Session:
                                       baked=_baked() if _stage_baked_ok() else None)
         self.results = {}
         self._against = {}
+        self._matches = {}
         self.loadouts = {}          # Subjugation loadouts by key
         self._subjugation = {}
 
     def against(self, opponent):
-        """The deck to build against: an opponent from the matching list
-        (their lineup, equipped as the data would), or None for General best."""
+        """Use the loadout from the matching list. Only older bridges omit it."""
         if not opponent or opponent == "general":
             return None
         from deckbuilder import equip
+        from deckbuilder.opponent import ArenaDeck
+        opponent = str(opponent)
         if opponent not in self._against:
-            o = next((x for x in self.opponents() if str(x["id"]) == str(opponent)), None)
+            if opponent not in self._matches:
+                self.opponents()
+            o = self._matches.get(opponent)
             if not o:
                 return None
+            if o.get("deck"):
+                self._against[opponent] = ArenaDeck(o["deck"], self.tables)
+                return self._against[opponent]
             lineup = tuple(c for c in o["costumes"] if c and c in self.tables.idx("Costume", "CostumeId"))
             staged = {r["costume_id"] for r in self.stage.q("select costume_id from user_costumes where user_id=?")}
             if not set(lineup) <= staged:     # an opponent outside the stage: prepare stages their costumes
@@ -293,8 +300,15 @@ class Session:
         try:
             data = _shim({"action": "arena_matching", "user_id": self.user_id}).get("data") or []
         except DeckBuilderError:
-            return []
-        return [dict(o, names=[self.tables.character_name(c) for c in o["costumes"] if c]) for o in data]
+            data = []
+        # Keep the battle data local. A new visit can have new matches or
+        # the same player with a different defence deck.
+        matches = {str(o["id"]): o for o in data}
+        if matches != self._matches:
+            self._matches = matches
+            self._against.clear()
+        return [dict({k: v for k, v in o.items() if k != "deck"},
+                     names=[self.tables.character_name(c) for c in o["costumes"] if c]) for o in data]
 
     def slots(self):
         from deckbuilder import model

@@ -851,14 +851,23 @@ def mirror(r):
     return dict(r, win="D" if r["win"] == "A" else "A", hpA=r["hpD"], hpD=r["hpA"])
 
 
-def _side(deck, tables):
+def _side(deck, tables, *, actual_levels=False):
     from deckbuilder.sim import units
-    return {slot: t for slot, t in units.units_for(deck, tables) if t is not None}
+    return {slot: t for slot, t in units.units_for(deck, tables, actual_levels=actual_levels) if t is not None}
+
+
+def _arena_sides(attacker, defender, tables):
+    # Compare a live match at both teams' actual skill levels. General
+    # rankings use the same skill assumptions as the shipped simulations.
+    from deckbuilder.opponent import ArenaDeck
+    if isinstance(attacker, ArenaDeck) or isinstance(defender, ArenaDeck):
+        return _side(attacker, tables, actual_levels=True), _side(defender, tables, actual_levels=True)
+    return _side(attacker, tables), _side(defender, tables)
 
 
 def simulate(attacker, defender, tables, seed=0, attacker_manual=True):
     """One fight; the dict the prototype returned (win "A"/"D", how, t, ...) plus the log."""
-    b = Battle(_side(attacker, tables), _side(defender, tables), random.Random(seed), attacker_manual)
+    b = Battle(*_arena_sides(attacker, defender, tables), random.Random(seed), attacker_manual)
     r = b.run()
     r["log"] = b.log
     return r
@@ -873,7 +882,7 @@ def score(attacker, defender, tables, runs=None):
     """(win share, margin) for the attacker over `runs` seeds and both openings. margin: the attacker's remaining
     HP share minus the defender's, averaged over the fights (-1..1); it tells apart decks with the same win share."""
     n = runs or P["runs"]
-    att, dfn = _side(attacker, tables), _side(defender, tables)
+    att, dfn = _arena_sides(attacker, defender, tables)
     wins = margin = 0.0
     for manual in OPENINGS:
         once = None              # seed 0's fight, when no draw in it could change anything: every seed plays it
