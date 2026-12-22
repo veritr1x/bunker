@@ -2,5 +2,5 @@
 
 package mobile
 
-// syncStorage: there is no system-wide sync here; the files are synced as they close.
-func syncStorage() {}
+// Files are synced as they close on these platforms.
+func syncStorage(_ string) error { return nil }

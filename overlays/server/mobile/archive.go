@@ -280,7 +280,9 @@ func (r *linkRecord) done(stream int) bool {
 
 // finish records a block once its files are written through to storage.
 func (r *linkRecord) finish(stream int, bytes int64) error {
-	syncStorage()
+	if err := syncStorage(filepath.Dir(r.path)); err != nil {
+		return fmt.Errorf("sync archive staging directory: %w", err)
+	}
 	r.mu.Lock()
 	r.Done = append(r.Done, stream)
 	r.Kept += bytes
