@@ -43,18 +43,18 @@
   </section>
   {% if actor %}
   <div class="actor-split" role="separator" tabindex="0" aria-orientation="vertical"
-       aria-label="{{ t('archive.viewer.width','Controls width') }}" aria-controls="actor-library"
-       title="{{ t('archive.viewer.resize','Drag to resize or double-click to reset') }}"></div>
+       aria-label="{{ t('archive.viewer.width') }}" aria-controls="actor-library"
+       title="{{ t('archive.viewer.resize') }}"></div>
   {% endif %}
   <section class="af-controls"{% if actor %} id="actor-library"{% endif %}>
     {% include "_persona.html" %}
     <nav class="af-tabs" aria-label="{{ t('archive.visual.adjust') }}">
       {% if actor %}
-      <button type="button" aria-controls="af-backgrounds" aria-pressed="true" title="{{ t('archive.visual.background') }}">{{ glyph("scene") }}{{ t("archive.viewer.scene","Scene") }}</button>
+      <button type="button" aria-controls="af-backgrounds" aria-pressed="true" title="{{ t('archive.visual.background') }}">{{ glyph("scene") }}{{ t("archive.viewer.scene") }}</button>
       <button type="button" aria-controls="af-poses" aria-pressed="false">{{ glyph("motion") }}{{ t("archive.characters.motion") }}</button>
       <button type="button" id="weapon-launch" aria-controls="weapon-picker" aria-pressed="false" disabled>{{ glyph("sword") }}{{ t("archive.schedule.weapon") }}</button>
-      {% if expressions %}<button type="button" aria-controls="af-face" aria-pressed="false" title="{{ face_title }}">{{ glyph("face") }}{{ t("archive.viewer.face","Face") }}</button>{% endif %}
-      {% if siblings|length > 1 %}<button type="button" aria-controls="af-siblings" aria-pressed="false" title="{{ t('archive.characters.costume') }}">{{ glyph("outfit") }}{{ t("archive.viewer.outfit","Outfit") }}</button>{% endif %}
+      {% if expressions %}<button type="button" aria-controls="af-face" aria-pressed="false" title="{{ face_title }}">{{ glyph("face") }}{{ t("archive.viewer.face") }}</button>{% endif %}
+      {% if siblings|length > 1 %}<button type="button" aria-controls="af-siblings" aria-pressed="false" title="{{ t('archive.characters.costume') }}">{{ glyph("outfit") }}{{ t("archive.viewer.outfit") }}</button>{% endif %}
       {% else %}
       <button type="button" aria-controls="af-backgrounds" aria-pressed="true">{{ t("archive.visual.background") }}</button>
       {% if motions %}<button type="button" aria-controls="af-poses" aria-pressed="false">{{ t("archive.characters.motion") }}</button>{% endif %}
@@ -91,14 +91,14 @@
       </div>
       {% if backgrounds|length > 16 %}
       <div class="set-filter">
-        <select id="set-group" aria-label="{{ t('archive.viewer.location_group', 'Location group') }}">
-          <option value="">{{ t('archive.viewer.all_sets', 'All sets') }}</option>
-          {% for group, title in [('viewer',t('archive.viewer.locations','Character Viewer')), ('field',t('archive.viewer.fields','Fields')), ('tower',t('archive.viewer.tower','Tower')), ('studio',t('archive.viewer.classics','Studio & classics'))] %}
+        <select id="set-group" aria-label="{{ t('archive.viewer.location_group') }}">
+          <option value="">{{ t('archive.viewer.all_sets') }}</option>
+          {% for group, title in [('viewer',t('archive.viewer.locations')), ('field',t('archive.viewer.fields')), ('tower',t('archive.viewer.tower')), ('studio',t('archive.viewer.classics'))] %}
           <option value="{{ group }}">{{ title }}</option>
           {% endfor %}
         </select>
-        <input type="search" id="set-search" placeholder="{{ t('archive.viewer.find_set', 'Find a set') }}"
-               aria-label="{{ t('archive.viewer.find_set', 'Find a set') }}" autocomplete="off">
+        <input type="search" id="set-search" placeholder="{{ t('archive.viewer.find_set') }}"
+               aria-label="{{ t('archive.viewer.find_set') }}" autocomplete="off">
       </div>
       <p class="note" id="no-sets" role="status" hidden>{{ t('common.visual.empty') }}</p>
       {% endif %}

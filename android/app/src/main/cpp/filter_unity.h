@@ -1,22 +1,42 @@
 // Native Unity adapter for iOS and desktop. Reuse the game's header delegate
 // and message dialog, including its touch handler, focus and close animation.
+#define BUNKER_FILTER_UNITY
 #include "filter_options.h"
 #ifndef FILTER_TAP_ADDRESS
 #define FILTER_TAP_ADDRESS ((void *)tap)
 #endif
 
-static char filter_index_path[4096];
+static char filter_index_path[4096], filter_faces[4096];
 
 void bunker_filter_directory(const char *path) {
-    if (path) snprintf(filter_index_path, sizeof filter_index_path, "%s/summon-filter.json", path);
+    if (!path) return;
+    snprintf(filter_index_path, sizeof filter_index_path, "%s/summon-filter.json", path);
+    snprintf(filter_faces, sizeof filter_faces, "%s/filter-faces", path);
 }
 
-enum { FILTER_CELLS=12, FILTER_PREVIOUS=12, FILTER_CLEAR=13, FILTER_NEXT=14, FILTER_BUTTONS=15 };
+enum { FILTER_BUTTONS=46 };
+enum FilterPage { OFFERS, CHARACTERS, SORTING, HEROES, SERIES, SEARCH };
+enum FilterAction { NONE, PAGE, TAG, WEAPON, HERO, FAMILY, CLEAR_TAG,
+                    CLEAR_WEAPON, ALPHA, DESCENDING, RESET, LETTER, NEXT, PREVIOUS };
+typedef struct {
+    void *go, *text, *fill, *mark, *symbol;
+    enum FilterAction action;
+    int value;
+} FilterControl;
 static struct {
-    Method *show, *title, *size, *pos, *scale, *destroy, *color;
+    Method *show, *size, *pos, *scale, *destroy, *color, *alignment, *wrap, *pivot;
+    Method *safe, *screen_width, *font, *auto_size, *result;
+    Method *keyboard_open, *keyboard_text, *keyboard_status, *keyboard_active;
+    uint32_t keyboard;
+    char previous_query[sizeof ((FilterChoice *)0)->query];
     void *presenter, *canvas;
-    uint32_t trigger, dialog;
-    void *buttons[FILTER_BUTTONS], *texts[FILTER_BUTTONS], *frame;
+    uint32_t trigger, dialog, textures[SKIN_COUNT], portraits[FILTER_SIZE(filter_portraits)];
+    FilterControl opener, controls[FILTER_BUTTONS];
+    void *frame, *parent, *notice, *rates_frame;
+    uint8_t heroes[FILTER_SIZE(filter_heroes)], series[FILTER_SIZE(filter_series)];
+    int has_costumes;
+    float scale_ui;
+    int used, offset, available, applied_mark;
     int generation, shown, open, waiting, tab, page, total, matches, ready;
     FilterRow *rows;
     char *index;
@@ -46,6 +66,7 @@ static void filter_place(void *go, float x, float y, float width, float height, 
     float mid[2]={.5f,.5f}, at[2]={x,y}, size[2]={width,height}, zoom[3]={scale,scale,1};
     void *tr = filter_invoke(m_go_tr,go,NULL);
     if (!tr) return;
+    filter_invoke(panel.pivot,tr,(void *[]){mid});
     filter_invoke(m_anchor_min,tr,(void *[]){mid});
     filter_invoke(m_anchor_max,tr,(void *[]){mid});
     filter_invoke(panel.size,tr,(void *[]){size});
@@ -82,13 +103,29 @@ static int filter_init_panel(void) {
     panel.presenter = find_class(ns,"MessageDialogPresenter");
     panel.canvas = find_class("UnityEngine","Canvas");
     panel.show = find_method(find_class(ns,"DialogManager"),"ShowMessageWithoutLocalizeAsync",6,NULL);
-    panel.title = find_method(find_class(ns,"DialogFrame"),"SetTitle",1,NULL);
+    void *tmp=find_class("TMPro","TMP_Text");
+    void *screen=find_class("UnityEngine","Screen");
+    panel.pivot=find_method(k_rect,"set_pivot",1,NULL);
+    panel.wrap=find_method(tmp,"set_enableWordWrapping",1,NULL);
+    panel.alignment=find_method(tmp,"set_alignment",1,NULL);
+    panel.font=find_method(tmp,"set_fontSize",1,NULL);
+    panel.auto_size=find_method(tmp,"set_enableAutoSizing",1,NULL);
+    panel.color=find_method(tmp,"set_color",1,NULL);
+    panel.safe=find_method(screen,"get_safeArea",0,NULL);
+    panel.screen_width=find_method(screen,"get_width",0,NULL);
+    void *keyboard=find_class("UnityEngine","TouchScreenKeyboard");
+    if (unboxed_bool(filter_invoke(find_method(keyboard,"get_isSupported",0,NULL),NULL,NULL))) {
+        panel.keyboard_open=find_method(keyboard,"Open",8,NULL);
+        panel.keyboard_text=find_method(keyboard,"get_text",0,NULL);
+        panel.keyboard_status=find_method(keyboard,"get_status",0,NULL);
+        panel.keyboard_active=find_method(keyboard,"set_active",1,NULL);
+    }
+    panel.result=find_method(panel.presenter,"get_Result",0,NULL);
     panel.size = find_method(k_rect,"set_sizeDelta",1,NULL);
     panel.pos = find_method(k_rect,"set_anchoredPosition",1,NULL);
     panel.scale = find_method(k_transform,"set_localScale",1,NULL);
     panel.destroy = find_method(k_object,"Destroy",1,NULL);
-    panel.color = find_method(find_class("UnityEngine.UI","Graphic"),"set_color",1,NULL);
-    if (!panel.presenter || !panel.canvas || !panel.show || !panel.title || !panel.size || !panel.pos ||
+    if (!panel.presenter || !panel.canvas || !panel.show || !panel.result || !panel.size || !panel.pos ||
         !panel.scale || !panel.destroy || !panel.color || !search_ui.assign || !search_ui.target ||
         !search_ui.release || !search_ui.hold) {
         say("Filter: this player lacks a required Unity UI method");
@@ -98,18 +135,178 @@ static int filter_init_panel(void) {
     return 1;
 }
 
-// The trigger stays outside the header's horizontal layout. Anchor to the
-// canvas so the original top row keeps its size on wide and compact screens.
+static void *filter_load(uint32_t *handle, const unsigned char *png, size_t length) {
+    if (*handle) search_ui.release(*handle);
+    *handle=0;
+    uint8_t no=0;
+    int side=2;
+    void *tex=il2cpp.object_new(k_texture);
+    if (!tex) return NULL;
+    filter_invoke(m_tex_ctor,tex,(void *[]){&side,&side});
+    void *bytes=il2cpp.array_new(k_byte,length);
+    if (bytes) memcpy((uint8_t *)bytes+32,png,length);
+    if (!bytes || !unboxed_bool(filter_invoke(m_load_image,NULL,(void *[]){tex,bytes,&no}))) {
+        filter_invoke(panel.destroy,NULL,(void *[]){tex});
+        return NULL;
+    }
+    *handle=search_ui.hold(tex,0);
+    return tex;
+}
+
+static void filter_paint(void *image, int style) {
+    if (!image) return;
+    uint32_t *handle=panel.textures+style;
+    void *tex=filter_object(*handle);
+    if (!tex) tex=filter_load(handle,filter_skin[style].png,filter_skin[style].size);
+    if (tex) filter_invoke(m_set_texture,image,(void *[]){tex});
+}
+
+static int filter_portrait(void *image, int index) {
+    if (!image || !filter_faces[0] || index<0 || index>=FILTER_SIZE(filter_portraits)) return 0;
+    uint32_t *handle=panel.portraits+index;
+    void *tex=filter_object(*handle);
+    if (!tex) {
+        char path[sizeof filter_faces+20];
+        snprintf(path,sizeof path,"%s/face-%d.png",filter_faces,filter_portraits[index]);
+        FILE *f=fopen(path,"rb");
+        if (!f) return 0;
+        // 64x64 RGBA plus PNG framing. Never load full-size game resources here.
+        unsigned char png[24576];
+        size_t size=fread(png,1,sizeof png,f);
+        fclose(f);
+        if (size<32 || size==sizeof png || memcmp(png,"\x89PNG\r\n\x1a\n",8)) return 0;
+        tex=filter_load(handle,png,size);
+        if (!tex) return 0;
+    }
+    filter_invoke(m_set_texture,image,(void *[]){tex});
+    return 1;
+}
+
+static void *filter_image(void *root) {
+    uint8_t no=0;
+    void *go=il2cpp.object_new(k_gameobject);
+    filter_invoke(m_go_ctor,go,(void *[]){il2cpp.string_new("filter_surface")});
+    void *raw=filter_invoke(m_add_component,go,(void *[]){type_of(k_rawimage)});
+    void *tr=filter_invoke(m_go_tr,go,NULL);
+    filter_invoke(m_set_parent,tr,(void *[]){root,&no});
+    return raw;
+}
+
+static void *filter_go(void *component) {
+    return component ? filter_invoke(m_component_go,component,NULL) : NULL;
+}
+
+// Keep the native tap handler and press animation. Rates owns other controls
+// (including Collection), so only reuse the independent header button.
+static int filter_make(FilterControl *cell, void *original, void *parent) {
+    uint8_t no=0;
+    void *go=filter_copy(original,parent,"bunker_filter");
+    if (!go) return 0;
+    void *root=filter_invoke(m_go_tr,go,NULL);
+    void *texts=components(go,k_text);
+    void *title=NULL;
+    for (size_t i=0;i<array_length(texts);i++) {
+        void *part=array_item(texts,i);
+        if (named(filter_go(part),"button_title")) title=part;
+    }
+    if (!title) {
+        filter_invoke(panel.destroy,NULL,(void *[]){go});
+        return 0;
+    }
+    void *count=filter_invoke(m_child_count,root,NULL);
+    int n=count ? FIELD(count,16,int) : 0;
+    for (int j=0;j<n;j++) {
+        void *child=filter_invoke(m_child,root,(void *[]){&j});
+        if (child) filter_visible(filter_go(child),0);
+    }
+    cell->go=go;
+    cell->fill=filter_image(root);
+    cell->mark=filter_image(root);
+    cell->symbol=filter_image(root);
+    filter_visible(filter_go(cell->symbol),0);
+    cell->text=title;
+    void *tr=filter_invoke(m_component_tr,title,NULL);
+    filter_invoke(m_set_parent,tr,(void *[]){root,&no});
+    int last=n+1;
+    filter_invoke(m_sibling,tr,(void *[]){&last});
+    filter_visible(filter_go(title),1);
+    filter_invoke(panel.wrap,title,(void *[]){&no});
+    filter_invoke(panel.auto_size,title,(void *[]){&no});
+    return 1;
+}
+
+static void filter_caption(FilterControl *c, const char *name, float x, float width, float font, int left, int dark) {
+    float sand[]={.795f,.765f,.64f,1}, ink[]={.16f,.14f,.13f,1};
+    int align=left ? 4097 : 4098;
+    filter_text(c->text,name);
+    filter_invoke(panel.alignment,c->text,(void *[]){&align});
+    filter_invoke(panel.color,c->text,(void *[]){dark ? ink : sand});
+    float base=20, zoom=font/base;
+    filter_invoke(panel.font,c->text,(void *[]){&base});
+    filter_place(filter_go(c->text),x,0,width/zoom,30,zoom);
+}
+
+// Borrow the sprite, slicing and tint of Rates. Cloning the whole Rates
+// object would also duplicate other controls and their input handlers.
+static void *filter_rates_frame(void *parent) {
+    void *screen=filter_screen(search_ui.summons);
+    void *rates=filter_ref(filter_ref(screen,"_view"),"_rateInfoButton");
+    void *source=filter_go(rates);
+    if (!source) return NULL;
+    void *image=find_class("UnityEngine.UI","Image");
+    void *graphic=find_class("UnityEngine.UI","Graphic");
+    Method *sprite=find_method(image,"get_sprite",0,NULL);
+    Method *assign=find_method(image,"set_sprite",1,NULL);
+    Method *tint=find_method(graphic,"get_color",0,NULL);
+    Method *color=find_method(graphic,"set_color",1,NULL);
+    Method *type=find_method(image,"get_type",0,NULL);
+    Method *slice=find_method(image,"set_type",1,NULL);
+    if (!sprite || !assign || !tint || !color || !type || !slice) return NULL;
+    void *images=components(source,image);
+    for (size_t i=0;i<array_length(images);i++) {
+        void *part=array_item(images,i);
+        if (!filter_active(part)) continue;
+        void *tr=filter_invoke(m_component_tr,part,NULL);
+        void *rect=filter_invoke(m_rect,tr,NULL);
+        if (!rect) continue;
+        float w=FIELD(rect,24,float), h=FIELD(rect,28,float);
+        if (h<=0 || w<2*h || w>3.5f*h) continue;
+        void *art=filter_invoke(sprite,part,NULL);
+        void *rgba=filter_invoke(tint,part,NULL);
+        void *mode=filter_invoke(type,part,NULL);
+        if (!art || !rgba || !mode || FIELD(rgba,28,float)<.1f) continue;
+        uint8_t no=0;
+        int first=0;
+        void *go=il2cpp.object_new(k_gameobject);
+        filter_invoke(m_go_ctor,go,(void *[]){il2cpp.string_new("filter_frame")});
+        void *frame=filter_invoke(m_add_component,go,(void *[]){type_of(image)});
+        if (!frame) {
+            filter_invoke(panel.destroy,NULL,(void *[]){go});
+            return NULL;
+        }
+        void *root=filter_invoke(m_go_tr,go,NULL);
+        filter_invoke(m_set_parent,root,(void *[]){parent,&no});
+        filter_invoke(m_sibling,root,(void *[]){&first});
+        filter_invoke(assign,frame,(void *[]){art});
+        filter_invoke(color,frame,(void *[]){(uint8_t *)rgba+16});
+        filter_invoke(slice,frame,(void *[]){(uint8_t *)mode+16});
+        return go;
+    }
+    return NULL;
+}
+
 static void filter_trigger(void *header, int shown) {
-    void *go = filter_object(panel.trigger);
-    if (shown == panel.shown && (go || !shown)) return;
+    void *go=filter_object(panel.trigger);
+    int active=search_ui.applied!=0;
+    if (shown==panel.shown && panel.applied_mark==active && (go || !shown)) return;
     panel.shown=shown;
+    panel.applied_mark=active;
     if (!shown) { filter_visible(go,0); return; }
-    void *notice = FIELD(header,f_notice,void *);
+    void *notice=FIELD(header,f_notice,void *);
     if (!notice) return;
-    void *tr = filter_invoke(m_component_tr,notice,NULL), *canvas=NULL;
-    for (int i=0; tr && i<16; i++,tr=filter_invoke(m_parent,tr,NULL)) {
-        void *parent=filter_invoke(m_component_go,tr,NULL);
+    void *tr=filter_invoke(m_component_tr,notice,NULL), *canvas=NULL;
+    for (int i=0;tr && i<16;i++,tr=filter_invoke(m_parent,tr,NULL)) {
+        void *parent=filter_go(tr);
         if (parent && filter_invoke(m_get_component,parent,(void *[]){type_of(panel.canvas)})) canvas=tr;
     }
     void *rect=canvas ? filter_invoke(m_rect,canvas,NULL) : NULL;
@@ -119,43 +316,44 @@ static void filter_trigger(void *header, int shown) {
     if (!go) {
         if (panel.trigger) search_ui.release(panel.trigger);
         panel.trigger=0;
-        go=filter_copy(filter_invoke(m_component_go,notice,NULL),canvas,"bunker_filter");
-        if (!go) return;
+        if (!filter_make(&panel.opener,filter_go(notice),canvas)) return;
+        go=panel.opener.go;
+        panel.rates_frame=shown==1 ? filter_rates_frame(filter_invoke(m_go_tr,go,NULL)) : NULL;
         panel.trigger=search_ui.hold(go,0);
-        void *texts=components(go,k_text);
-        void *label=NULL;
-        for (size_t i=0;i<array_length(texts);i++) {
-            void *part=array_item(texts,i);
-            if (named(filter_invoke(m_component_go,part,NULL),"button_title")) label=part;
-        }
-        if (!label) { filter_visible(go,0); panel.ready=-1; return; }
-        void *root=filter_invoke(m_go_tr,go,NULL);
-        uint8_t no=0;
-        void *title=filter_invoke(m_component_tr,label,NULL);
-        filter_invoke(m_set_parent,title,(void *[]){root,&no});
-        void *count=filter_invoke(m_child_count,root,NULL);
-        int children=count ? FIELD(count,16,int) : 0;
-        for (int j=0;j<children;j++) {
-            void *child=filter_invoke(m_child,root,(void *[]){&j});
-            if (child && child!=title) filter_visible(filter_invoke(m_component_go,child,NULL),0);
-        }
-        void *bg=il2cpp.object_new(k_gameobject);
-        filter_invoke(m_go_ctor,bg,(void *[]){il2cpp.string_new("filter_background")});
-        void *raw=filter_invoke(m_add_component,bg,(void *[]){type_of(k_rawimage)});
-        void *back=filter_invoke(m_go_tr,bg,NULL);
-        int first=0;
-        filter_invoke(m_set_parent,back,(void *[]){root,&no});
-        filter_invoke(m_sibling,back,(void *[]){&first});
-        float tint[]={.17f,.16f,.15f,.85f};
-        if (raw) filter_invoke(panel.color,raw,(void *[]){tint});
-        filter_place(bg,0,0,152,54,1);
-        filter_place(filter_invoke(m_component_go,label,NULL),0,0,150,54,1);
-        filter_text(label,"Filter");
     }
     float unit=fminf(w/960,h/540);
-    float x=shown==3 ? 252*unit-w/2 : w/2-(shown==1 ? 153 : 354)*unit;
-    float y=h/2-(shown==3 ? 31 : shown==1 ? 88 : 95)*unit;
-    filter_place(go,x,y,152,54,unit*.53f);
+    float inset=0;
+    void *safe=filter_invoke(panel.safe,NULL,NULL);
+    void *screen=filter_invoke(panel.screen_width,NULL,NULL);
+    if (safe && screen && FIELD(screen,16,int)>0) {
+        float safeWidth=FIELD(safe,24,float);
+        if (safeWidth>0) inset=fmaxf(0,(1-safeWidth/FIELD(screen,16,int))*w*.5f);
+    }
+    // On wide phones the HUD extends ten units into the horizontal safe
+    // margin. The base 16:9 and tablet layouts have no such margin.
+    inset=fmaxf(0,inset-10*unit);
+    float x=shown==3 ? inset+252*unit-w/2 : w/2-inset-(shown==1 ? 153 : 354)*unit;
+    int tablet=shown==1 && w*9<h*16;
+    float y=h/2-(shown==3 ? 31 : shown==1 ? (tablet ? 88.5f : 85) : 95)*unit;
+    float width=shown==3 ? 56 : shown==1 ? (tablet ? 84 : 78) : 122;
+    FilterControl *c=&panel.opener;
+    float height=shown==1 && !tablet ? 26 : 28;
+    filter_place(go,x,y,width,height,unit);
+    if (panel.rates_frame) {
+        filter_visible(filter_go(c->fill),0);
+        filter_place(panel.rates_frame,0,0,width,height,1);
+    } else {
+        filter_place(filter_go(c->fill),0,0,width,height,1);
+        filter_paint(c->fill,SKIN_FRAME);
+    }
+    filter_visible(filter_go(c->mark),active);
+    if (active) {
+        filter_place(filter_go(c->mark),width/2-8,8,14,14,1);
+        filter_paint(c->mark,SKIN_BADGE);
+    }
+    filter_caption(c,"Filter",0,width,shown==3 ? 13 : tablet ? 15 : 14.5f,0,0);
+    float paper[]={.902f,.886f,.816f,1};
+    filter_invoke(panel.color,c->text,(void *[]){paper});
     filter_visible(go,1);
 }
 
@@ -204,7 +402,10 @@ static void unity_filter_rows(int kind, void *items, int count) {
     panel.tab=tab>=0 && tab<=3 ? tab : PREMIUM_TAB;
     panel.total=count;
     panel.draft=panel.applied;
-    panel.page=0;
+    panel.page=panel.draft.hero || panel.draft.weapon || panel.draft.series ? CHARACTERS : OFFERS;
+    panel.offset=panel.available=panel.has_costumes=0;
+    memset(panel.heroes,0,sizeof panel.heroes);
+    memset(panel.series,0,sizeof panel.series);
     if (panel.tab==PREMIUM_TAB) filter_read_index();
     for (int i=0;i<count;i++) {
         FilterRow *r=panel.rows+i;
@@ -225,138 +426,335 @@ static void unity_filter_rows(int kind, void *items, int count) {
             char *hit=strstr(panel.index,id);
             if (hit) r->costumes=hit+len;
         }
+        panel.available|=r->tags;
+        for (const char *p=r->costumes;p && isdigit((unsigned char)*p);) {
+            char *end;
+            long id=strtol(p,&end,10);
+            for (int j=0;j<FILTER_SIZE(filter_traits);j++) {
+                const FilterTrait *trait=&filter_traits[j];
+                if (trait->id!=id) continue;
+                panel.heroes[trait->hero]=panel.series[trait->series]=1;
+                panel.has_costumes=1;
+                break;
+            }
+            if (*end!=',') break;
+            p=end+1;
+        }
     }
     int size=1;
     uint8_t outside=0;
     panel.waiting=25;
-    filter_invoke(panel.show,manager,(void *[]){&size,il2cpp.string_new("Filter"),il2cpp.string_new(" "),
-                                               il2cpp.string_new("Apply"),NULL,&outside});
+    static const char *const titles[]={"Filter Subquests","Filter Summons","Event Summons","Chapter Summons"};
+    filter_invoke(panel.show,manager,(void *[]){&size,il2cpp.string_new(titles[panel.tab]),il2cpp.string_new(" "),
+                                               il2cpp.string_new("OK"),il2cpp.string_new("Cancel"),&outside});
 }
 
-// A page holds three rows of four controls. The last row is always navigation.
-enum { PICK_TAG, PICK_RARITY, PICK_WEAPON, PICK_HERO, PICK_SERIES, PICK_ALPHA, PICK_REVERSE, PICK_PAGE, PICK_KEY };
-typedef struct { const char *name; int action, value; } FilterOption;
-static FilterOption filter_cells[FILTER_CELLS];
-static int filter_pages;
-
-static const char *filter_page(void) {
-    static const char *const premium[]={"Free","Paid gems","Multi-step","Crossover","Festival","Anniversary","Guaranteed","Gems","Tickets","Elemental"};
-    static const char *const quests[]={"Daily","Record","Variation","Tower","Board","Dungeon","Other","Character","Guerrilla","Once a day","Crossover","Anniversary"};
-    static const char *const event[]={"Blazing","Cascading","Tempestuous","Aurora","Gloomy","Crossover","Standard","Bronze","Silver","Gold","Vol. 1","Vol. 2","Vol. 3"};
-    static const char *const chapter[]={"Girl","Sun","Moon","World","Memories","Ch. 1","Ch. 2","Ch. 3","Ch. 4","Ch. 5","Ch. 6","Ch. 7","Ch. 8","Ch. 9","Ch. 10","Ch. 11","Ch. 12"};
-    static const char *const weapons[]={"1H Sword","Spear","2H Sword","Fists","Staff","Gun"};
-    static const char *const stars[]={"2 stars","3 stars","4 stars"};
-    static const char *const labels[]={"Subquests","Premium","Event","Chapter"};
-    static const char *const *const by_tab[]={quests,premium,event,chapter};
-    static const int lengths[]={FILTER_SIZE(quests),FILTER_SIZE(premium),FILTER_SIZE(event),FILTER_SIZE(chapter)};
-    static char keys[36][2];
-    memset(filter_cells,0,sizeof filter_cells);
-    int tag_pages=(lengths[panel.tab]+11)/12;
-    int heroes=(FILTER_SIZE(filter_heroes)+11)/12, series=(FILTER_SIZE(filter_series)+11)/12;
-    int hero_page=2+tag_pages, series_page=hero_page+heroes;
-    int search=panel.tab==PREMIUM_TAB ? series_page+series : 1+tag_pages;
-    filter_pages=search+3;
-    if (!panel.page) {
-        filter_cells[0]=(FilterOption){labels[panel.tab],PICK_PAGE,1};
-        filter_cells[1]=(FilterOption){"A to Z",PICK_ALPHA,0};
-        filter_cells[2]=(FilterOption){"Reverse",PICK_REVERSE,0};
-        filter_cells[3]=(FilterOption){"Search",PICK_PAGE,search};
-        if (panel.tab==PREMIUM_TAB) {
-            filter_cells[4]=(FilterOption){"Character",PICK_PAGE,hero_page};
-            filter_cells[5]=(FilterOption){"Series",PICK_PAGE,series_page};
-            filter_cells[6]=(FilterOption){"Weapon",PICK_PAGE,tag_pages+1};
-            for (int i=0;i<3;i++) filter_cells[8+i]=(FilterOption){stars[i],PICK_RARITY,1<<(i+2)};
-        }
-        filter_cells[11]=(FilterOption){"Erase",PICK_KEY,-1};
-        return "Filter";
+// Coordinates match the 432-unit content area of the Android filter.
+// Reuse controls across tabs so the dialog owns their lifetime and animation.
+static void filter_cell(enum FilterAction action, int value, const char *name, float left, float y,
+                        float width, float height, int fill, int icon, int centered) {
+    if (panel.used>=FILTER_BUTTONS) return;
+    FilterControl *c=panel.controls+panel.used++;
+    float u=panel.scale_ui;
+    if (!c->go && !filter_make(c,filter_go(panel.notice),panel.parent)) return;
+    c->action=action;
+    c->value=value;
+    filter_visible(c->go,1);
+    filter_place(c->go,(left+width*.5f-216)*u,(y+21)*u,width,height,u);
+    filter_place(filter_go(c->fill),0,0,width,fill==SKIN_CLEAR ? height : height-1,1);
+    filter_paint(c->fill,fill);
+    filter_visible(filter_go(c->mark),icon>=0);
+    if (icon>=0) {
+        float side=icon==SKIN_SEARCH ? 16 : 24;
+        filter_place(filter_go(c->mark),17-width*.5f,0,side,side,1);
+        filter_paint(c->mark,icon);
     }
-    for (int i=0;i<FILTER_CELLS;i++) {
-        FilterOption *o=filter_cells+i;
-        if (panel.page<=tag_pages) {
-            int bit=(panel.page-1)*12+i;
-            if (bit<lengths[panel.tab]) *o=(FilterOption){by_tab[panel.tab][bit],PICK_TAG,1<<bit};
-        } else if (panel.page>=search) {
-            int key=(panel.page-search)*12+i;
-            keys[key][0]="abcdefghijklmnopqrstuvwxyz0123456789"[key];
-            *o=(FilterOption){keys[key],PICK_KEY,keys[key][0]};
-        } else if (panel.page<hero_page) {
-            if (i<6) *o=(FilterOption){weapons[i],PICK_WEAPON,1<<(i+1)};
-        } else if (panel.page<series_page) {
-            int j=(panel.page-hero_page)*12+i;
-            if (j<FILTER_SIZE(filter_heroes)) *o=(FilterOption){filter_heroes[j],PICK_HERO,j+1};
-        } else {
-            int j=(panel.page-series_page)*12+i;
-            if (j<FILTER_SIZE(filter_series)) *o=(FilterOption){filter_series[j],PICK_SERIES,j+1};
-        }
+    int portrait=action==HERO && value>0 && filter_portrait(c->symbol,value-1);
+    int extra=action==WEAPON;
+    filter_visible(filter_go(c->symbol),extra || portrait);
+    if (portrait) {
+        filter_place(filter_go(c->symbol),44-width*.5f,0,28,28,1);
+    } else if (extra) {
+        int bit=0;
+        while ((1<<bit)<value) bit++;
+        filter_place(filter_go(c->symbol),44-width*.5f,0,24,24,1);
+        filter_paint(c->symbol,SKIN_WEAPON1+bit-1);
     }
-    return panel.page<=tag_pages ? labels[panel.tab] : panel.page>=search ? "Search" :
-        panel.page<hero_page ? "Preferred weapon" : panel.page<series_page ? "Character" : "Series";
+    float inset=action==WEAPON || portrait ? 61 : icon<0 ? 11 : 34;
+    float space=width-(centered ? 12 : inset+2);
+    float font=fill==SKIN_FRAME ? 16 : 14;
+    if (*name) font=fminf(font,space*1.9f/strlen(name));
+    filter_caption(c,name,centered ? 0 : (inset-2)*.5f,space,font,!centered,fill==SKIN_BAR || fill==SKIN_TAB1 ||
+                   fill==SKIN_TABLEFT1 || fill==SKIN_TABRIGHT1);
 }
 
-static int filter_choice(FilterOption option, int change) {
+static void filter_group(const char *name, float y, enum FilterAction clear, int mask, int bits) {
+    filter_cell(NONE,0,name,0,y,432,27,SKIN_BAR,-1,0);
+    if (clear!=NONE)
+        filter_cell(clear,mask,"All",355,y,77,27,SKIN_BAR,bits&mask ? SKIN_CHECK0 : SKIN_CHECK1,0);
+}
+
+static void filter_check(enum FilterAction action, int value, const char *label, int on,
+                         float x, float y, float width) {
+    int radio=action==ALPHA || action==DESCENDING || action==HERO || action==FAMILY;
+    int icon=radio ? (on ? SKIN_RADIO1 : SKIN_RADIO0) : (on ? SKIN_CHECK1 : SKIN_CHECK0);
+    filter_cell(action,value,label,x,y,width,32,SKIN_CLEAR,icon,0);
+}
+
+typedef struct { int bit; const char *label; } FilterTag;
+
+static float filter_group_tags(const char *name, const FilterTag *tags, int columns, float y, float step) {
+    int mask=0, n=0;
+    for (const FilterTag *t=tags;t->bit;t++) mask|=t->bit;
+    if (!(panel.available&mask)) return y;
+    filter_group(name,y,CLEAR_TAG,mask,panel.draft.tags);
+    float width=432.f/columns;
+    float left=0;
+    for (const FilterTag *t=tags;t->bit;t++) {
+        if (!(t->bit&panel.available)) continue;
+        if (!(n%columns)) left=0;
+        float span=width;
+        // Match GameFilter.options when all four cost choices share a row.
+        if (panel.tab==PREMIUM_TAB && columns==4 && (panel.available&mask)==mask)
+            span*=t->bit==2 ? 1.14f : t->bit==256 ? 1.f : .93f;
+        filter_check(TAG,t->bit,t->label,panel.draft.tags&t->bit,left,y-39-n/columns*step,span);
+        left+=span;
+        n++;
+    }
+    return y-49-step*((n+columns-1)/columns);
+}
+
+#define FILTER_END {0,NULL}
+static void filter_offers(void) {
+    static const FilterTag cost[]={{1,"Free"},{128,"Gems"},{2,"Paid Gems"},{256,"Tickets"},FILTER_END};
+    static const FilterTag format[]={{4,"Multi-Step"},{64,"Guaranteed"},FILTER_END};
+    static const FilterTag campaign[]={{8,"Crossover"},{16,"Festival"},{32,"Anniversary"},{512,"Elemental"},FILTER_END};
+    static const FilterTag quests[]={{2,"Record"},{4,"Variation"},{1,"Daily"},{256,"Guerrilla"},
+        {128,"Character"},{8,"Abyss Towers"},{16,"Fate Board"},{32,"Dungeon"},{64,"Other"},FILTER_END};
+    static const FilterTag event[]={{512,"Once per Day"},{1024,"Crossover"},{2048,"Anniversary"},FILTER_END};
+    static const FilterTag series[]={{1,"Blazing"},{2,"Cascading"},{4,"Tempestuous"},{8,"Aurora"},
+        {16,"Gloomy"},{32,"Crossover"},FILTER_END};
+    static const FilterTag tier[]={{64,"Standard"},{128,"Bronze"},{256,"Silver"},{512,"Gold"},FILTER_END};
+    static const FilterTag volume[]={{1024,"Vol. 1"},{2048,"Vol. 2"},{4096,"Vol. 3"},FILTER_END};
+    static const FilterTag story[]={{1,"The Girl and the Monster"},{16,"Dark Memories"},{2,"The Sun"},
+        {4,"The Moon"},{8,"The People and the World"},FILTER_END};
+    float y=119;
+    if (panel.tab==PREMIUM_TAB) {
+        y=filter_group_tags("Cost",cost,4,y,37);
+        y=filter_group_tags("Summon Type",format,2,y,37);
+        filter_group_tags("Campaign",campaign,2,y,37);
+    } else if (panel.tab==QUEST_TAB) {
+        y=filter_group_tags("Quest Type",quests,3,y,37);
+        filter_group_tags("Campaign",event,2,y,37);
+    } else if (panel.tab==EVENT_TAB) {
+        y=filter_group_tags("Event Series",series,3,y,37);
+        y=filter_group_tags("Summon Tier",tier,4,y,37);
+        filter_group_tags("Volume",volume,3,y,37);
+    } else {
+        int arc=panel.available&31;
+        const char *heading="Chapter";
+        if (arc && !(arc&(arc-1)) && (panel.available&131040)) {
+            for (const FilterTag *t=story;t->bit;t++) if (arc==t->bit) heading=t->label;
+        } else y=filter_group_tags("Story",story,2,y,31);
+        FilterTag chapters[13]={0};
+        for (int i=0;i<panel.total;i++) {
+            int bit=panel.rows[i].tags&131040;
+            for (int j=0;j<12;j++) if (bit==(32<<j))
+                chapters[j]=(FilterTag){bit,panel.rows[i].info ? panel.rows[i].info->title : panel.rows[i].key};
+        }
+        int count=0;
+        for (int i=0;i<12;i++) if (chapters[i].bit) chapters[count++]=chapters[i];
+        chapters[count]=(FilterTag)FILTER_END;
+        filter_group_tags(heading,chapters,y<80 ? 3 : 2,y,32);
+    }
+}
+#undef FILTER_END
+
+static void filter_selector(int page, const char *title, const char *value, float y) {
+    filter_cell(PAGE,page,title,0,y,432,47,SKIN_PICKER,-1,0);
+    // Both halves open the same picker, including the text of the current choice.
+    filter_cell(PAGE,page,value,170,y,230,44,SKIN_CLEAR,-1,1);
+    FilterControl *selected=panel.controls+panel.used-1;
+    int right=4100; // TextAlignmentOptions.Right
+    filter_invoke(panel.alignment,selected->text,(void *[]){&right});
+}
+
+static void filter_characters(void) {
     FilterChoice *d=&panel.draft;
-    int *field=NULL;
-    switch (option.action) {
-        case PICK_TAG: field=&d->tags; break;
-        case PICK_RARITY: field=&d->rarity; break;
-        case PICK_WEAPON: field=&d->weapon; break;
-        case PICK_HERO: field=&d->hero; break;
-        case PICK_SERIES: field=&d->series; break;
-        case PICK_ALPHA: if (change) d->alpha^=1; return d->alpha;
-        case PICK_REVERSE: if (change) d->reverse^=1; return d->reverse;
-        case PICK_PAGE: if (change) panel.page=option.value; return 0;
-        case PICK_KEY:
-            if (change) {
-                size_t n=strlen(d->query);
-                if (option.value<0) { if (n) d->query[n-1]=0; }
-                else if (n+1<sizeof d->query) { d->query[n]=(char)option.value; d->query[n+1]=0; }
-            }
-            return 0;
-        default: return 0;
+    static const char *const weapons[]={"1H Sword","2H Sword","Gun","Staff","Spear","Fists"};
+    static const int type[]={1,3,6,5,2,4};
+    filter_group("Preferred Weapon",119,CLEAR_WEAPON,126,d->weapon);
+    for (int i=0;i<6;i++) {
+        int bit=1<<type[i];
+        filter_check(WEAPON,bit,weapons[i],d->weapon&bit,144*(i%3),73-48*(i/3),144);
     }
-    if (option.action==PICK_HERO || option.action==PICK_SERIES) {
-        if (change) *field=(*field==option.value ? 0 : option.value);
-        return *field==option.value;
+    filter_selector(HEROES,"Character",d->hero ? filter_heroes[d->hero-1] : "All",-40);
+    filter_selector(SERIES,"Costume Series",d->series ? filter_series[d->series-1] : "All",-98);
+}
+
+static void filter_order(void) {
+    FilterChoice *d=&panel.draft;
+    filter_group("Display Order",119,NONE,0,0);
+    filter_check(ALPHA,0,"Game Order",!d->alpha,0,77,216);
+    filter_check(ALPHA,1,"Name",d->alpha,216,77,216);
+    filter_group("Ascending/Descending",32,NONE,0,0);
+    filter_check(DESCENDING,0,"Asc.",!d->reverse,0,-10,216);
+    filter_check(DESCENDING,1,"Desc.",d->reverse,216,-10,216);
+}
+
+static void filter_picker(void) {
+    int hero=panel.page==HEROES;
+    int n=hero ? FILTER_SIZE(filter_heroes) : FILTER_SIZE(filter_series);
+    int selected=hero ? panel.draft.hero : panel.draft.series;
+    int found=0;
+    filter_group(hero ? "Character" : "Costume Series",119,NONE,0,0);
+    for (int j=0;j<=n;j++) {
+        if (j && !(hero ? panel.heroes[j-1] : panel.series[j-1])) continue;
+        int i=found++-panel.offset;
+        if (i<0 || i>=18) continue;
+        const char *label=j ? (hero ? filter_heroes[j-1] : filter_series[j-1]) : "All";
+        filter_check(hero ? HERO : FAMILY,j,label,j==selected,144*(i%3),82-34*(i/3),144);
     }
-    if (change) *field^=option.value;
-    return (*field&option.value)!=0;
+    if (panel.offset) filter_cell(PREVIOUS,0,"Prev",0,-130,104,30,SKIN_FRAME,-1,1);
+    if (found>panel.offset+18) filter_cell(NEXT,0,"Next",328,-130,104,30,SKIN_FRAME,-1,1);
+    filter_cell(PAGE,CHARACTERS,"Back",164,-130,104,30,SKIN_FRAME,-1,1);
+}
+
+static void filter_keyboard(void) {
+    static const char *const lines[]={"1234567890","qwertyuiop","asdfghjkl","zxcvbnm"};
+    for (int r=0;r<4;r++) {
+        int n=(int)strlen(lines[r]);
+        for (int i=0;i<n;i++) {
+            char letter[]={lines[r][i],0};
+            filter_cell(LETTER,letter[0],letter,216-21*n+i*42,100-48*r,40,42,SKIN_TAB0,-1,1);
+        }
+    }
+    filter_cell(LETTER,' ',"Space",8,-110,130,36,SKIN_FRAME,-1,1);
+    filter_cell(LETTER,-1,"Erase",151,-110,130,36,SKIN_FRAME,-1,1);
+    filter_cell(PAGE,OFFERS,"Done",294,-110,130,36,SKIN_FRAME,-1,1);
+}
+
+static void filter_tab(int page, const char *name, float left, float width, int selected, int marked) {
+    int fill=page==OFFERS ? (selected ? SKIN_TABLEFT1 : SKIN_TABLEFT0) :
+             page==SORTING ? (selected ? SKIN_TABRIGHT1 : SKIN_TABRIGHT0) :
+             selected ? SKIN_TAB1 : SKIN_TAB0;
+    filter_cell(PAGE,page,name,left,159,width,29,fill,-1,1);
+    if (!marked) return;
+    FilterControl *c=panel.controls+panel.used-1;
+    filter_place(filter_go(c->mark),width*.5f-15,0,9,9,1);
+    filter_paint(c->mark,selected ? SKIN_DOT1 : SKIN_DOT0);
+    filter_visible(filter_go(c->mark),1);
 }
 
 static void filter_render(void) {
-    const char *page=filter_page();
-    char title[164];
+    char label[88];
     int indices[FILTER_MAX];
     panel.matches=filter_indices(&panel.draft,panel.tab,panel.rows,panel.total,indices);
-    snprintf(title,sizeof title,"%s  %s  %d / %d",page,panel.draft.query,panel.matches,panel.total);
-    filter_invoke(panel.title,panel.frame,(void *[]){il2cpp.string_new(title)});
-    for (int i=0;i<FILTER_CELLS;i++) {
-        FilterOption o=filter_cells[i];
-        filter_visible(panel.buttons[i],o.name!=NULL);
-        if (o.name) {
-            char label[150];
-            snprintf(label,sizeof label,"%s%s",filter_choice(o,0) ? "+ " : "",o.name);
-            filter_text(panel.texts[i],label);
+    panel.used=0;
+    int tab=panel.page==HEROES || panel.page==SERIES ? CHARACTERS : panel.page;
+    int third=panel.tab==PREMIUM_TAB && panel.has_costumes;
+    float width=third ? 144 : 216;
+    FilterChoice *d=&panel.draft;
+    filter_tab(OFFERS,panel.tab==PREMIUM_TAB ? "Banners" : "Filter",0,width,tab==OFFERS,d->tags);
+    if (third) filter_tab(CHARACTERS,"Characters",144,width,tab==CHARACTERS,
+                         d->hero || d->series || d->weapon);
+    filter_tab(SORTING,"Sort",432-width,width,tab==SORTING,d->alpha || d->reverse);
+    switch (panel.page) {
+        case CHARACTERS: filter_characters(); break;
+        case SORTING: filter_order(); break;
+        case HEROES: case SERIES: filter_picker(); break;
+        case SEARCH: filter_keyboard(); break;
+        default: filter_offers(); break;
+    }
+    static const char *const hints[]={"Subquest name or ID","Banner, character or ID","Event name or ID","Story, chapter or ID"};
+    const char *query=panel.draft.query;
+    filter_cell(PAGE,SEARCH,*query ? query : hints[panel.tab],0,-177,241,31,SKIN_FIELD,SKIN_SEARCH,0);
+    snprintf(label,sizeof label,"%d / %d",panel.matches,panel.total);
+    filter_cell(NONE,0,label,241,-177,91,31,SKIN_CLEAR,-1,1);
+    filter_cell(RESET,0,"Reset",332,-177,100,31,SKIN_FRAME,-1,1);
+    for (int i=panel.used;i<FILTER_BUTTONS;i++) filter_visible(panel.controls[i].go,0);
+    uint8_t enabled=panel.matches!=0;
+    void *ok=filter_ref(panel.frame,"_okButton");
+    if (ok) filter_invoke(m_set_is_enable,ok,(void *[]){&enabled});
+}
+
+// Mobile uses the OS keyboard. The on-screen keys remain usable with a
+// mouse or controller on players that strip TouchScreenKeyboard.
+static int filter_input(void) {
+    if (!panel.keyboard_open || !panel.keyboard_status || !panel.keyboard_text) return 0;
+    if (panel.keyboard) return 1;
+    int type=0, limit=sizeof panel.draft.query-1;
+    uint8_t no=0;
+    void *keyboard=filter_invoke(panel.keyboard_open,NULL,(void *[]){
+        il2cpp.string_new(panel.draft.query),&type,&no,&no,&no,&no,il2cpp.string_new("Search"),&limit});
+    if (!keyboard) return 0;
+    memcpy(panel.previous_query,panel.draft.query,sizeof panel.previous_query);
+    panel.keyboard=search_ui.hold(keyboard,0);
+    return panel.keyboard!=0;
+}
+
+static void filter_input_tick(int close) {
+    if (!panel.keyboard) return;
+    void *k=search_ui.target(panel.keyboard);
+    void *state=k ? filter_invoke(panel.keyboard_status,k,NULL) : NULL;
+    int status=state ? FIELD(state,16,int) : 2;
+    if (!close && k) {
+        char query[sizeof panel.draft.query]={0};
+        if (status==2) memcpy(query,panel.previous_query,sizeof query);
+        else filter_utf8(filter_invoke(panel.keyboard_text,k,NULL),query,sizeof query);
+        if (strcmp(query,panel.draft.query)) {
+            memcpy(panel.draft.query,query,sizeof query);
+            filter_render();
         }
     }
-    filter_text(panel.texts[FILTER_PREVIOUS],panel.page ? "< Prev" : "Last");
-    filter_text(panel.texts[FILTER_CLEAR],panel.page ? "Menu" : "Reset");
-    filter_text(panel.texts[FILTER_NEXT],panel.page+1<filter_pages ? "Next >" : "Menu");
-    filter_text(filter_ref(panel.frame,"_okButtonText"),panel.matches ? "Apply" : "Close");
+    if (status || close) {
+        uint8_t no=0;
+        if (k && !status) filter_invoke(panel.keyboard_active,k,(void *[]){&no});
+        search_ui.release(panel.keyboard);
+        panel.keyboard=0;
+    }
+}
+
+static void filter_select(FilterControl c) {
+    FilterChoice *d=&panel.draft;
+    int v=c.value;
+    switch (c.action) {
+        case PAGE:
+            if (v==SEARCH && filter_input()) return;
+            panel.page=v;
+            panel.offset=0;
+            break;
+        case TAG: d->tags^=v; break;
+        case WEAPON: d->weapon^=v; break;
+        case ALPHA: d->alpha=v; break;
+        case DESCENDING: d->reverse=v; break;
+        case CLEAR_TAG: d->tags&=~v; break;
+        case CLEAR_WEAPON: d->weapon=0; break;
+        case HERO: d->hero=v; panel.page=CHARACTERS; break;
+        case FAMILY: d->series=v; panel.page=CHARACTERS; break;
+        case PREVIOUS: panel.offset-=18; break;
+        case NEXT: panel.offset+=18; break;
+        case RESET:
+            *d=(FilterChoice){0};
+            if (panel.page==HEROES || panel.page==SERIES) panel.page=CHARACTERS;
+            break;
+        case LETTER: {
+            size_t n=strlen(d->query);
+            if (v<0) { if (n) d->query[n-1]=0; }
+            else if (n+1<sizeof d->query) { d->query[n]=(char)v; d->query[n+1]=0; }
+            break;
+        }
+        default: return;
+    }
+    filter_render();
 }
 
 static int unity_filter_tap(void *target) {
-    // A late tap on a destroyed control must never be treated as HeaderButtons.
     if (!target || !search_ui.object_class || search_ui.object_class(target)!=k_gameobject) return 0;
     if (target==filter_object(panel.trigger) && !panel.dialog && !panel.waiting) panel.open=1;
     else if (filter_object(panel.dialog)) {
-        for (int i=0;i<FILTER_BUTTONS;i++) if (panel.buttons[i]==target) {
-            if (i==FILTER_PREVIOUS) panel.page=(panel.page+filter_pages-1)%filter_pages;
-            else if (i==FILTER_NEXT) panel.page=(panel.page+1)%filter_pages;
-            else if (i==FILTER_CLEAR) {
-                if (!panel.page) panel.draft=(FilterChoice){0};
-                panel.page=0;
-            } else filter_choice(filter_cells[i],1);
-            filter_render();
+        for (int i=0;i<panel.used;i++) if (panel.controls[i].go==target) {
+            filter_select(panel.controls[i]);
             break;
         }
     }
@@ -367,25 +765,20 @@ static int filter_dialog(void *presenter) {
     void *view=filter_ref(presenter,"_view");
     void *parent=filter_ref(view,"_dialogContent");
     void *frame=filter_ref(presenter,"_frame");
-    void *ok=filter_ref(frame,"_okButton");
-    if (!parent || !ok || !frame) return 0;
-    void *original=filter_invoke(m_component_go,ok,NULL);
+    if (!parent || !frame || !panel.notice) return 0;
     void *size=filter_invoke(m_rect,parent,NULL);
-    float width=size ? FIELD(size,24,float) : 0, height=size ? FIELD(size,28,float) : 0;
-    if (width<=0 || height<=0) return 0;
+    float width=size ? FIELD(size,24,float) : 0;
+    if (width<=0) return 0;
     panel.frame=frame;
+    panel.parent=parent;
+    panel.scale_ui=width/432.f;
     filter_text(filter_ref(view,"_message"),"");
-    for (int i=0;i<FILTER_BUTTONS;i++) {
-        void *button=filter_copy(original,parent,"bunker_filter_choice");
-        if (!button) return -1;
-        panel.buttons[i]=button;
-        panel.texts[i]=filter_first(button,k_text);
-        int columns=i<FILTER_CELLS ? 4 : 3;
-        float x=((i%columns+.5f)/columns-.5f)*width;
-        float y=(1.5f-(i<FILTER_CELLS ? i/4 : 3))*height/4;
-        float scale=fminf(height/346.f,width/(columns*248.f));
-        filter_place(button,x,y,width*.96f/(columns*scale),height*.22f/scale,scale);
-    }
+    filter_text(filter_ref(frame,"_okButtonText"),"OK");
+    filter_text(filter_ref(frame,"_cancelButtonText"),"Cancel");
+    void *surface=filter_image(parent);
+    filter_paint(surface,SKIN_BODY);
+    filter_place(filter_go(surface),0,10*panel.scale_ui,475,385,panel.scale_ui);
+    memset(panel.controls,0,sizeof panel.controls);
     panel.dialog=search_ui.hold(presenter,0);
     filter_render();
     return 1;
@@ -404,6 +797,7 @@ static int unity_filter_selection(int *out, int count) {
 
 static int unity_filter_poll(void *header, int shown) {
     if (!filter_init_panel()) return 0;
+    if (panel.keyboard) filter_input_tick(shown || panel.generation!=search_ui.generation || !filter_object(panel.dialog));
     if (panel.generation!=search_ui.generation) {
         if (panel.dialog) search_ui.release(panel.dialog);
         panel.generation=search_ui.generation;
@@ -419,7 +813,10 @@ static int unity_filter_poll(void *header, int shown) {
         }
         panel.shown=0;
     }
-    filter_trigger(header,shown);
+    panel.notice=FIELD(header,f_notice,void *);
+    // Keep the opener under our modal scrim. The underlying page still
+    // reports shown=0, so taps and list changes stay blocked until close.
+    if (shown || !(panel.waiting || filter_object(panel.dialog))) filter_trigger(header,shown);
     if (panel.waiting) {
         --panel.waiting;
         void *dialog=filter_screen(panel.presenter);
@@ -427,9 +824,11 @@ static int unity_filter_poll(void *header, int shown) {
     } else if (panel.dialog && shown) {
         void *dialog=filter_object(panel.dialog);
         if (dialog && filter_active(dialog)) return 0;
+        void *presenter=search_ui.target(panel.dialog);
+        int accepted=presenter && unboxed_bool(filter_invoke(panel.result,presenter,NULL));
         search_ui.release(panel.dialog);
         panel.dialog=0;
-        if (panel.matches) {
+        if (accepted && panel.matches) {
             panel.applied=panel.draft;
             return -2;
         }

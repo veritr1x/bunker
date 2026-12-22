@@ -447,16 +447,34 @@ func TestRegionalSummonService(t *testing.T) {
 					if cycles == 0 {
 						times = max(times, p.LimitExecCount)
 					}
+					if p.PriceType == model.PriceTypeConsumableItem {
+						if p.Price <= 0 || p.PriceId <= 0 {
+							t.Fatal("missing ticket price", p)
+						}
+						u.user.ConsumableItems[p.PriceId] = 0
+						reject(p, 1)
+						u.user.ConsumableItems[p.PriceId] = p.Price * (times + 1)
+					}
 					for count := int32(0); count < times; count++ {
 						want := u.user.Gem
-						if p.PriceType == model.PriceTypePaidGem {
+						switch p.PriceType {
+						case model.PriceTypePaidGem:
 							want.PaidGem -= p.Price
-						} else {
+						case model.PriceTypeGem:
 							want.FreeGem -= p.Price
+						case model.PriceTypeConsumableItem:
+							// Ticket draws must leave both gem balances intact.
+						default:
+							if p.Price != 0 {
+								t.Fatal("unknown price type", p)
+							}
 						}
 						got, err := draw(p, 1)
 						if err != nil || len(got.GachaResult) != int(p.DrawCount) || u.user.Gem != want {
 							t.Fatal("wrong draw or charge", p.PhaseId, err, u.user.Gem, want)
+						}
+						if p.PriceType == model.PriceTypeConsumableItem && u.user.ConsumableItems[p.PriceId] != p.Price*(times-count) {
+							t.Fatal("wrong ticket deduction", p.PhaseId, u.user.ConsumableItems[p.PriceId])
 						}
 						for i, r := range got.GachaResult {
 							fixed := i >= int(p.DrawCount-p.FixedCount)
@@ -533,7 +551,7 @@ func TestRegionalSummonService(t *testing.T) {
 		medal := map[int32]int32{159: 8039, 414: 8092}[id]
 		var phase store.GachaPricePhaseEntry
 		for _, p := range e.PricePhases {
-			if p.DrawCount == model.PremiumMultiPullCount && p.PriceType == model.PriceTypeGem {
+			if p.DrawCount == model.PremiumMultiPullCount && p.PriceType == model.PriceTypeGem && p.Price == 3000 {
 				phase = p
 				break
 			}

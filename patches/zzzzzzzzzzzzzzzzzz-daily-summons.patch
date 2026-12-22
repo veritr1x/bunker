@@ -1,0 +1,11 @@
+--- a/server/internal/service/gacha.go
++++ b/server/internal/service/gacha.go
+@@ -85,7 +85,7 @@
+ 	}
+ 
+ 	return &pb.GetGachaListResponse{
+-		Gacha: gachaList,
++		Gacha: dailySummonList(gachaList, catalog, req.GachaLabelType, &user, nowMillis),
+ 		// The game shows the conversion only when Summons is opened, not when
+ 		// it returns there from a draw or the exchange, and never says it was
+ 		// seen; so it is sent until the next game start (see GameStart).

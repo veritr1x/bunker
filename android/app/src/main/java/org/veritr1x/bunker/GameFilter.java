@@ -319,7 +319,7 @@ final class GameFilter {
                         for (int pos=0; pos<list.length(); pos++) {
                             JSONArray a = traits.optJSONArray(list.optString(pos));
                             if (a == null || a.length()<4) continue;
-                            Costume c = new Costume(a.optString(0),a.optString(1),a.optInt(2),a.optInt(3));
+                            Costume c = new Costume(a.optString(0),a.optString(1),a.optInt(3));
                             characters.add(c.character);
                             series.add(c.series);
                             lineup.add(c);
@@ -482,31 +482,23 @@ final class GameFilter {
         }
 
         void costumes() {
-            group(Texts.t(game,"ingame.filter.rarity"),() -> draft.stars==0,() -> draft.stars=0);
-            LinearLayout row=line(ROW);
-            for (int n=2;n<=4;n++) {
-                int bit=1<<n;
-                TextView option=choice("",CHECK,() -> (draft.stars & bit)!=0,() -> draft.stars ^= bit);
-                option.setContentDescription(n+"★");
-                ((FilterFrame)option.getBackground()).stars(n);
-                add(row,option);
-            }
+            LinearLayout row=null;
             group(Texts.t(game,"ingame.filter.preference"),() -> draft.weapons==0,() -> draft.weapons=0);
             int[] ids={1,3,6,5,2,4};
             String[] labels={Texts.t(game,"ingame.filter.short_sword"),Texts.t(game,"ingame.filter.long_sword"),
                     Texts.t(game,"ingame.filter.gun"),Texts.t(game,"ingame.filter.staff"),
                     Texts.t(game,"ingame.filter.spear"),Texts.t(game,"ingame.filter.fists")};
             for (int i=0;i<ids.length;i++) {
-                if (i%3==0) row=line(ROW);
+                if (i%3==0) row=line(48);
                 int bit=1<<ids[i];
                 TextView option=choice(labels[i],CHECK,() -> (draft.weapons & bit)!=0,() -> draft.weapons ^= bit);
                 option.setPadding(unit(61),0,unit(2),0);
                 ((FilterFrame)option.getBackground()).weapon(ids[i]);
                 add(row,option);
             }
-            gap(9);
+            gap(18);
             selector(HERO,draft.character);
-            gap(5);
+            gap(12);
             selector(SERIES,draft.series);
         }
 
@@ -515,7 +507,7 @@ final class GameFilter {
         }
 
         void selector(int target,String selected) {
-            LinearLayout row=line(34);
+            LinearLayout row=line(46);
             row.setBackground(new FilterFrame(scale(),PICKER));
             row.setPadding(unit(12),0,unit(32),0);
             TextView title=label(selectorLabel(target),SAND,15);

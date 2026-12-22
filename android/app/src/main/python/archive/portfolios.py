@@ -134,7 +134,7 @@ def plates(archive, collection, art, people=None, written=False, *, available=No
                                 image=launch["full"], background=launch["backdrop"] or ""))
         row(t("archive.visual.casts"), cast_tiles)
         row(t("archive.visual.models"), models)
-        row(t("archive.viewer.objects", "Objects"), [
+        row(t("archive.viewer.objects"), [
             plate(contents[tab], total(count(tab)), model=contents[tab]["preview"], background="")
             for tab in ("props", "scenery") if tab in contents])
     elif key == "records":

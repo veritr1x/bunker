@@ -111,8 +111,8 @@ OBJECTS = {
 
 
 def object_tabs():
-    return (("props", t("archive.viewer.props", "Props & birds")),
-            ("scenery", t("archive.viewer.scenery", "Scenery")))
+    return (("props", t("archive.viewer.props")),
+            ("scenery", t("archive.viewer.scenery")))
 
 
 def object_tab(asset):

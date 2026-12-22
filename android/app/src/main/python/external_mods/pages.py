@@ -32,7 +32,7 @@ def local(request):
 
 
 def install(app, tools, platform=PLATFORM):
-    import android_runtime
+    import bunker_text
     if getattr(app.state, "served", False):
         return
     if platform not in PLATFORMS:
@@ -41,10 +41,11 @@ def install(app, tools, platform=PLATFORM):
     safe = {"/external-mods/import", "/external-mods/restore"}
     if platform in MOBILE:
         safe.add("/external-mods/remove")
-    android_runtime.LIVE_SAFE = android_runtime.LIVE_SAFE.union(safe)
-    # Resolve base.html and its includes from the same installation as the other
-    # Pod Programs. android_runtime installs the language helpers on each env.
+    guard = getattr(app.state, "game_guard", None)
+    if guard is not None:
+        guard.register_safe_paths(*safe)
     templates = Jinja2Templates(directory=[str(ROOT), str(SHARED_TEMPLATES)])
+    bunker_text.install(templates)
     # Match the manifest order on both first render and Refresh.
     templates.env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 

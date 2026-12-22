@@ -20,7 +20,7 @@ final class FilterFrame extends Drawable {
     private final Path path = new Path();
     private final RectF rect = new RectF();
     private boolean active, pressed;
-    private int edges, weapon, stars;
+    private int edges, weapon;
     private Bitmap face;
 
     FilterFrame(float scale, Shape shape) {
@@ -30,7 +30,6 @@ final class FilterFrame extends Drawable {
 
     void edges(int value) { edges = value; invalidateSelf(); }
     void weapon(int value) { weapon = value; }
-    void stars(int value) { stars = value; }
     void face(Bitmap value) { face = value; invalidateSelf(); }
 
     @Override public boolean isStateful() { return true; }
@@ -195,16 +194,6 @@ final class FilterFrame extends Drawable {
                     c.skew(.3f,0);
                     c.drawRect(1,0,5,6,paint);
                     break;
-            }
-        } else if (stars>0) {
-            int tint=stars==2?0xffbcbcb9:stars==3?0xffd6c478:0xff83b3c1;
-            for (int n=0;n<stars;n++) {
-                color(tint,1.6f);
-                c.drawLine(-5,-2,4,5,paint);
-                c.drawLine(5,-2,-4,5,paint);
-                diamond(c,0,-2,2.1f,tint,0);
-                c.drawRect(-.65f,-6,.65f,-2,paint);
-                c.translate(15,0);
             }
         }
         c.restore();

@@ -55,14 +55,14 @@ class Check {
         expect(o.filter(PREMIUM,names,text,offers,null));
 
         o = new GameFilterOptions();
-        Costume hunter = new Costume("Gayle","Abstract",4,1);
-        Costume android = new Costume("2B","Shattered",3,1);
-        Costume oddity = new Costume("Emil","Puzzling",3,5);
+        Costume hunter = new Costume("Gayle","Abstract",1);
+        Costume android = new Costume("2B","Shattered",1);
+        Costume oddity = new Costume("Emil","Puzzling",5);
         Costume[][] rows = {{hunter,android,oddity},{hunter,oddity},{android},null};
         o.character = "Gayle";
-        o.stars = 1 << 3;
+        o.series = "Shattered";
         expect(o.filter(PREMIUM,names,text,offers,rows));
-        o.stars |= 1 << 4;
+        o.series = "";
         expect(o.filter(PREMIUM,names,text,offers,rows),0,1);
         o.weapons = 1 << 5;
         expect(o.filter(PREMIUM,names,text,offers,rows));

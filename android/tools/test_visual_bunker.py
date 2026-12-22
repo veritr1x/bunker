@@ -268,7 +268,7 @@ class ArchiveDiscovery(unittest.TestCase):
             path = Path(folder) / "summon-list.json"
 
             def details():
-                return entry(SimpleNamespace(lineup=lambda shop: shop), None, item, rows, "summons", None, None, path)
+                return entry(SimpleNamespace(launch=LAUNCH, lineup=lambda shop: shop), None, item, rows, "summons", None, None, path)
 
             self.assertEqual(len(details()["features"]), 4)
             for asset, count in (("step_up_512001", 4), ("step_up_513001", 2)):
@@ -289,7 +289,7 @@ class ArchiveDiscovery(unittest.TestCase):
                                        (411, 1662688800000, "2022-09-08 18:00 PST")]:
             item = {"id": ident, "asset": f"limited_{ident}", "shops": [], "additional": True, "first": start}
             rows = [{"key": f"summon-{ident}", "art": "banner"}]
-            result = entry(None, None, item, rows, "summons", None, None)
+            result = entry(SimpleNamespace(launch=LAUNCH), None, item, rows, "summons", None, None)
             self.assertEqual(result["item"]["opening"], expected)
             self.assertNotIn("opening", item)
 
@@ -297,7 +297,7 @@ class ArchiveDiscovery(unittest.TestCase):
         from archive.almanac import entry
         archive = SimpleNamespace(master=lambda _: [{"CostumeId": 31010, "ActorSkeletonId": 13, "AssetVariationId": 5}],
                                   weapon_name=lambda asset: asset, text=lambda _: "Character")
-        stock = SimpleNamespace(archive=archive, inventory={(2, i): ("weapon", str(i), "") for i in (310001, 310021)},
+        stock = SimpleNamespace(launch=LAUNCH, archive=archive, inventory={(2, i): ("weapon", str(i), "") for i in (310001, 310021)},
                                 reward=lambda key, row, promo: dict(row, link=str(key[1])))
         with TemporaryDirectory() as folder:
             path = Path(folder) / "summon-list.json"
@@ -323,7 +323,7 @@ class ArchiveDiscovery(unittest.TestCase):
         item = {"id": 492, "asset": "limited_492", "shops": [], "additional": True, "first": 1680487200000}
         archive = SimpleNamespace(master=lambda _: [{"CostumeId": 34027, "ActorSkeletonId": 13, "AssetVariationId": 5}],
                                   weapon_name=lambda _: "Sinless Breeze", text=lambda _: "Summer Witch")
-        stock = SimpleNamespace(archive=archive, inventory={(2, 340491): ("weapon", "340491", "")},
+        stock = SimpleNamespace(launch=LAUNCH, archive=archive, inventory={(2, 340491): ("weapon", "340491", "")},
                                 reward=lambda key, row, promo: dict(row, link=str(key[1])))
         with TemporaryDirectory() as folder:
             path = Path(folder) / "summon-list.json"
@@ -341,7 +341,7 @@ class ArchiveDiscovery(unittest.TestCase):
         item = {"id": 88, "asset": "limited_88", "shops": [], "additional": True}
         archive = SimpleNamespace(master=lambda _: [{"CostumeId": 33009, "ActorSkeletonId": 13, "AssetVariationId": 5}],
                                   weapon_name=lambda asset: asset, text=lambda _: r"Fractured Soldier\n")
-        stock = SimpleNamespace(archive=archive, inventory={(2, i): ("weapon", str(i), "") for i in (330211, 330031)},
+        stock = SimpleNamespace(launch=LAUNCH, archive=archive, inventory={(2, i): ("weapon", str(i), "") for i in (330211, 330031)},
                                 reward=lambda key, row, promo: dict(row, link=str(key[1])))
         with TemporaryDirectory() as folder:
             path = Path(folder) / "summon-list.json"

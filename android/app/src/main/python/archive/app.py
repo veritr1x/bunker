@@ -215,7 +215,7 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
             values["idle"] = idle_motion(values["subject"])
             words = archive.texts("bt.characterViewer.") if faces else {}
             values["expressions"] = expressions(faces, words)
-            values["face_title"] = words.get("bt.characterViewer.create.facial") or t("archive.viewer.face", "Expression")
+            values["face_title"] = words.get("bt.characterViewer.create.facial") or t("archive.viewer.expression")
         if visual and view == "viewer":
             version = archive.localized_index_version()
             person = cast(version).get(values.get("character_id")) if values.get("character_id") else None
@@ -624,7 +624,7 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
             return page(request, "viewer.html", "characters", subject=asset, heading=title,
                         crumbs=[(f"/characters?tab={tab}", label)],
                         siblings=[(row["asset"], row["name"]) for row in rows if row["group"] == group],
-                        sibling_title=t("archive.viewer.objects", "Objects"), motions=own_motions(),
+                        sibling_title=t("archive.viewer.objects"), motions=own_motions(),
                         **viewer_menu(request, label, [(row["asset"], row["name"], row["asset"] == asset)
                                                        for row in rows], check=False))
 

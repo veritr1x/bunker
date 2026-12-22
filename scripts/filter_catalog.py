@@ -1,11 +1,117 @@
 """Compile the shared Summons search catalog for players without Android assets."""
 import json
+import struct
+import zlib
+
+
+def _skin():
+    """Draw the portable versions of FilterFrame's controls at 2x resolution."""
+    def png(w, h, pixel):
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        rows = bytearray()
+        for y in range(h):
+            rows.append(0)
+            for x in range(w):
+                rows.extend(pixel(x, y))
+        header = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+        return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+
+    clear, black, sand = (0, 0, 0, 0), (9, 7, 7, 255), (202, 194, 159, 255)
+    edge, ink, shade = (138, 130, 105, 255), (41, 35, 33, 255), (44, 38, 36, 255)
+
+    def outline(x, y, w, h, slope=0):
+        return min(y, h-1-y, min(x, w-1-x) - abs(y-(h-1)/2) * slope)
+
+    def button(x, y):
+        d = outline(x, y, 182, 56, .47)
+        if d < 0:
+            return clear
+        if d < 3 or 8 <= d < 11:
+            return (220, 216, 201, 168)
+        return (34, 29, 28, 167)
+
+    def check(x, y, tick):
+        d = outline(x, y, 50, 50)
+        if tick and 11 <= x <= 39 and abs(y - (34-abs(x-20))) < 5:
+            return sand
+        return edge if d < 2 or 7 <= d < 9 else black
+
+    def radio(x, y, tick):
+        d = abs(x-24.5) + abs(y-24.5)
+        if d > 25:
+            return clear
+        return sand if d >= 22 or tick and d < 12 else black
+
+    def glass(x, y):
+        if 13 < ((x-20)**2 + (y-20)**2)**.5 < 18 or (30 < x < 48 and abs(y-x) < 3):
+            return sand
+        return clear
+
+    def insignia(x, y, kind):
+        x, y = (x-24.5)/2, (y-24.5)/2
+        if abs(x)+abs(y) > 12:
+            return clear
+        if kind in (1, 3):
+            r = 1.45 if kind == 1 else 3.7
+            lit = (abs(x) < r*min(1, (y+8)/4) and y <= 3 or abs(x) <= 4.5 and 3 <= y <= 4.5
+                   or abs(x) <= 1 and 4 <= y <= 8)
+        elif kind == 2:
+            lit = abs(x)+abs(y+4) < 3.7 or abs(x) < 1 and -3 <= y <= 8
+        elif kind == 4:
+            lit = abs(x) < 4 and -4 < y < 2 or -5 < x < -3 and 0 < y < 3 or -3 < x < 4 and 3 < y < 5
+        elif kind == 5:
+            lit = (4 < (x*x+(y+5)**2)**.5 < 6 and y > -4 or abs(x)+abs(y+6) < 2.4
+                   or abs(x) < 1 and -2 < y < 8)
+        else:
+            lit = -7 < x < 6 and -3 < y < 1 or 3 < x < 6 and -4 < y < 0 or 1 < x-.3*y < 5 and 0 < y < 6
+        return sand if lit else ink
+
+    def picker(x, y):
+        if outline(x, y, 864, 92) < 2:
+            return edge
+        if 819 <= x <= 845 and abs(y - (54-abs(x-832))) < 2:
+            return sand
+        return (19, 16, 15, 255)
+
+    def tab(x, y, side, selected):
+        if side == "RIGHT":
+            x = 287-x
+        left = x - (abs(y-27.5)*.31 if side else 0)
+        distance = min(y, 55-y, left, 287-x)
+        if distance < 1:
+            return clear
+        if 2 <= distance <= 5 or side and 8 <= left <= 10:
+            return shade if selected else (115, 108, 88, 255)
+        return (196, 188, 154, 255) if selected else shade
+
+    def badge(x, y):
+        r = abs(x-13.5)+abs(y-13.5)
+        return clear if r > 14 else ink if r > 10.5 else (186, 131, 121, 255)
+
+    yield "BADGE", png(28, 28, badge)
+    yield "BODY", png(1, 1, lambda x, y: (9, 7, 7, 242))
+    yield "FRAME", png(182, 56, button)
+    yield "SEARCH", png(50, 50, glass)
+    for kind in range(1, 7):
+        yield f"WEAPON{kind}", png(50, 50, lambda x, y: insignia(x, y, kind))
+    yield "PICKER", png(864, 92, picker)
+    yield "BAR", png(1, 1, lambda x, y: (129, 122, 101, 255))
+    yield "FIELD", png(256, 60, lambda x, y: edge if outline(x, y, 256, 60) < 2 else (19, 16, 15, 255))
+    yield "CLEAR", png(1, 1, lambda x, y: clear)
+    for flag in (0, 1):
+        yield f"CHECK{flag}", png(50, 50, lambda x, y: check(x, y, flag))
+        yield f"RADIO{flag}", png(50, 50, lambda x, y: radio(x, y, flag))
+        for side in ("", "LEFT", "RIGHT"):
+            yield f"TAB{side}{flag}", png(288, 56, lambda x, y: tab(x, y, side, flag))
+        yield f"DOT{flag}", png(18, 18, lambda x, y: (ink if flag else sand)
+                                 if abs(x-8.5)+abs(y-8.5) < 8 else clear)
 
 
 def generate(source, target):
     data = json.loads(source.read_text(encoding="utf-8"))
     traits = data.pop("_traits")
-    data.pop("_portraits")
+    portraits = data.pop("_portraits")
     heroes = sorted({c[0] for c in traits.values()})
     series = sorted({c[1] for c in traits.values()})
 
@@ -17,12 +123,23 @@ def generate(source, target):
     lines.append("};\nstatic const char *const filter_series[] = {")
     lines.extend(quote(n) + "," for n in series)
     lines.append("};\nstatic const FilterTrait filter_traits[] = {")
-    for key, (hero, costume, stars, weapon) in sorted(traits.items(), key=lambda row: int(row[0])):
-        lines.append(f"{{{int(key)},{heroes.index(hero)},{series.index(costume)},{stars},{weapon}}},")
+    for key, (hero, costume, _, weapon) in sorted(traits.items(), key=lambda row: int(row[0])):
+        lines.append(f"{{{int(key)},{heroes.index(hero)},{series.index(costume)},{weapon}}},")
     lines.append("};\nstatic const FilterTitle filter_titles[] = {")
     for asset, row in sorted(data.items()):
         ids = ",".join(str(int(i)) for i in row[2]) if len(row) > 2 else ""
         lines.append("{" + ",".join(map(quote, (asset, row[0], row[1], ids))) + "},")
     lines.append("};")
+    lines.append("#ifdef BUNKER_FILTER_UNITY")
+    lines.append("static const int filter_portraits[] = {" +
+                 ",".join(str(int(portraits[hero])) for hero in heroes) + "};")
+    names = []
+    for name, image in _skin():
+        names.append(name)
+        lines.append(f"static const unsigned char skin_{name}[]={{" + ",".join(map(str, image)) + "};")
+    lines.append("enum { " + ", ".join("SKIN_"+n for n in names) + ", SKIN_COUNT };")
+    lines.append("static const struct { const unsigned char *png; size_t size; } filter_skin[] = {")
+    lines.extend(f"{{skin_{n},sizeof skin_{n}}}," for n in names)
+    lines.append("};\n#endif")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")

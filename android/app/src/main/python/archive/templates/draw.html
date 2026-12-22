@@ -15,9 +15,9 @@
     {% endif %}
     <div class="au-titles">
       <small>
-        {{ t("archive.costume.ticket", "Ticket") if banner.ticket else t("archive.schedule.summons") }}
-        {% if banner.paid %} · {{ t("archive.costume.paid","Paid") }}{% endif %}
-        {% if banner.optional %} · {{ t("archive.costume.optional","JP option") }}{% endif %}
+        {{ t("archive.costume.ticket") if banner.ticket else t("archive.schedule.summons") }}
+        {% if banner.paid %} · {{ t("archive.costume.paid") }}{% endif %}
+        {% if banner.optional %} · {{ t("archive.costume.optional") }}{% endif %}
         · #{{ banner.number }}
       </small>
       <h1>{{ banner.title }}</h1>

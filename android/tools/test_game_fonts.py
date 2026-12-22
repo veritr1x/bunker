@@ -718,6 +718,7 @@ class AndroidBuild(unittest.TestCase):
         with zipfile.ZipFile(companion, "w") as z:
             z.writestr("classes.dex", b"dex")
             z.writestr("AndroidManifest.xml", b"m")
+            z.writestr(a.build_info.VERSION_ENTRY, "2.8.1")
         work = self.dir / "patched"
         work.mkdir()
         (work / "lib").write_bytes(b"lib"); (work / "meta").write_bytes(b"meta")

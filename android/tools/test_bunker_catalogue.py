@@ -349,6 +349,9 @@ def template_english(path: Path) -> list[str]:
         inside = CALL.sub(lambda m: m.group(0).replace(m.group(2), ""), block)  # a key is not text
         for a, b in STRING.findall(inside):
             text = a or b
+            # SVG path data in a Jinja icon table starts with a move command.
+            if re.fullmatch(r"[Mm][-+.\d][MmLlHhVvCcSsQqTtAaZz0-9., +\-]*", text):
+                continue
             # Words people read: a space between letters, or a capital first (not a key, path, class or value).
             if has_letter(text) and (" " in text.strip() or text[:1].isupper()) and not text.endswith(".html"):
                 found.append(text)

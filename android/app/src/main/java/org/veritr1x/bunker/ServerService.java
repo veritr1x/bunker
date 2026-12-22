@@ -225,10 +225,6 @@ public final class ServerService extends Service {
                     detail=sync==null||!sync.isEmpty()?Said.text("launcher.detail.not_synced","host",host,"error",String.valueOf(sync)):Said.text("launcher.detail.ready");
                     if(sync==null||!sync.isEmpty()) android.util.Log.w("LunarTear","Settings from "+host+" not synced: "+sync);
                     main.post(monitor);
-                    if (host.isEmpty()) {
-                        try { FilterPortraits.prepare(this); }
-                        catch (Exception e) { android.util.Log.w("LunarTear","Filter portraits unavailable",e); }
-                    }
                 } else {
                     FilesStore.Progress progress=new FilesStore.Progress(){
                         public void update(String text){ServerService.this.update(text);}

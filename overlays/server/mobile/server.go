@@ -406,6 +406,7 @@ func Start(dataRoot, assetRoot string) (err error) {
 	healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
 	grpc_health_v1.RegisterHealthServer(s.grpc, healthServer)
 	s.granter = func() *gamestore.PossessionGranter { return holder.Get().QuestHandler.Granter }
+	prepareFilterPortraits(dataRoot, assetRoot)
 	active = s
 	serveError := func(e error) {
 		if e != nil && !errors.Is(e, http.ErrServerClosed) && !errors.Is(e, grpc.ErrServerStopped) && !errors.Is(e, net.ErrClosed) {

@@ -587,6 +587,21 @@ func (file *summonRulesFile) omitGlobalOnly() {
 // adds the summons only the notices and banner art recover. Pod Programs ›
 // Content's choice comes last (bunker_content_summons.go).
 func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEntry {
+	// Daily Summons Renewal (notice 1259). Both regions use phase 308
+	// from August 2023. Earlier schedules retain their own art and terms.
+	for i := range entries {
+		e := &entries[i]
+		if e.GachaLabelType != model.GachaLabelPortalCage || len(e.PricePhases) != 1 || e.PricePhases[0].PhaseId != 308 {
+			continue
+		}
+		e.BannerAssetName = "daily_3"
+		const material = int32(model.PossessionTypeMaterial)
+		e.PricePhases[0].Bonuses = []store.GachaBonusEntry{
+			{PossessionType: material, PossessionId: 501001, Count: 1}, // Piece: Zenith's Brilliance
+			{PossessionType: material, PossessionId: 501002, Count: 1}, // Piece: Black Pearl
+			{PossessionType: material, PossessionId: 311003, Count: 1}, // Advanced Handbook
+		}
+	}
 	file, err := loadSummonRulesFile()
 	if err != nil {
 		log.Printf("summon rules off: %v", err)

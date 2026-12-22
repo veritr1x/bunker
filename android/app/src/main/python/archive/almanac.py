@@ -312,7 +312,7 @@ def timeline(groups, by_tab, archive=None):
             month = _month(start, launch) if span else group["key"]
             label = _regional(dict(start=start, end=end, label=item["label"]), launch)["label"] if span else item["label"]
             if span and start == end:
-                label = resolve(day(start)) + " · " + t("archive.schedule.date_only", "Date only")
+                label = resolve(day(start)) + " · " + t("archive.schedule.date_only")
             rows.append(dict(key="run-" + str(len(rows)), group=month, tag=item["kind"],
                              start=max(start, launch) if span else None, end=min(end, LAST) if span else None,
                              lane="arena" if fragment == "arena" else entry.get("icon", "other"),

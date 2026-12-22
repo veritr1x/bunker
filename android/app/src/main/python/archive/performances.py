@@ -67,7 +67,7 @@ def story_label(parts, phases):
     phases_in_clip = [p for p in parts if p in phases]
     actions = [p for p in parts if p not in phases]
     if actions and actions[0].isdigit():
-        label = t("archive.viewer.scene", "Scene") + " " + " · ".join(actions)
+        label = t("archive.viewer.scene") + " " + " · ".join(actions)
     else:
         label = " ".join(words.get(p, p) for p in actions).capitalize()
     if len(phases_in_clip) == 1:
@@ -86,13 +86,13 @@ def expressions(items, texts):
     groups = [
         ("face", facial("face", "Face"), [
             ("twdefault", facial("default", "Neutral")),
-            ("btdefault", t("archive.viewer.battle", "Battle")),
+            ("btdefault", t("archive.viewer.battle")),
             ("happy", facial("happy", "Happy")), ("joy", facial("joy", "Cheerful")),
             ("anger", facial("anger", "Angry")), ("sad", facial("sad", "Sad")),
-            ("damage", facial("damage", "Hurt")), ("shout", t("archive.viewer.shout", "Shout")),
+            ("damage", facial("damage", "Hurt")), ("shout", t("archive.viewer.shout")),
         ]),
         ("eyes", facial("eye", "Eyes"), [("close_eye", facial("eye.close", "Closed"))]),
-        ("mouth", t("archive.viewer.mouth", "Mouth"), [(v, v.upper()) for v in "aiueo"]),
+        ("mouth", t("archive.viewer.mouth"), [(v, v.upper()) for v in "aiueo"]),
     ]
     result = []
     for key, label, choices in groups:

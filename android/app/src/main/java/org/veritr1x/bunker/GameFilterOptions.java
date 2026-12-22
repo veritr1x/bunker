@@ -36,18 +36,17 @@ final class GameFilterOptions {
     private static final Pattern SPACES = Pattern.compile("\\s+");
     static final class Costume {
         final String character, series;
-        final int stars, weapon;
+        final int weapon;
 
-        Costume(String character, String series, int stars, int weapon) {
+        Costume(String character, String series, int weapon) {
             this.character = character;
             this.series = series;
-            this.stars = stars;
             this.weapon = weapon;
         }
     }
 
     String character = "", series = "";
-    int stars, weapons;
+    int weapons;
     int selected;
     boolean alphabetical, descending;
     String query = "";
@@ -56,7 +55,6 @@ final class GameFilterOptions {
     GameFilterOptions(GameFilterOptions other) {
         character = other.character;
         series = other.series;
-        stars = other.stars;
         weapons = other.weapons;
         selected = other.selected;
         alphabetical = other.alphabetical;
@@ -65,14 +63,14 @@ final class GameFilterOptions {
     }
 
     boolean characterFilter() {
-        return !character.isEmpty() || !series.isEmpty() || stars != 0 || weapons != 0;
+        return !character.isEmpty() || !series.isEmpty() || weapons != 0;
     }
 
     boolean active() { return selected != 0 || alphabetical || descending || characterFilter() || !query.trim().isEmpty(); }
 
     void reset() {
         character = series = query = "";
-        stars = weapons = selected = 0;
+        weapons = selected = 0;
         alphabetical = descending = false;
     }
 
@@ -82,7 +80,6 @@ final class GameFilterOptions {
         for (Costume c : lineup) {
             if (!character.isEmpty() && !character.equals(c.character)) continue;
             if (!series.isEmpty() && !series.equals(c.series)) continue;
-            if (stars != 0 && (stars & (1 << c.stars)) == 0) continue;
             if (weapons != 0 && (weapons & (1 << c.weapon)) == 0) continue;
             return true;
         }

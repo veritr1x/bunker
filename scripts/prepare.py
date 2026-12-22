@@ -87,6 +87,10 @@ def prepare():
         # The non-JNI Unity UI uses the same labels and traits as the Android view.
         from filter_catalog import generate
         generate(ROOT / "android/summon-search.json", output / "android/app/src/main/cpp/filter_catalog.h")
+        # Keep the desktop and iOS portrait cache restricted to the same roster.
+        portraits = json.loads((ROOT / "android/summon-search.json").read_bytes())["_portraits"]
+        (output / "server/mobile/filter_portraits.json").write_text(
+            json.dumps(sorted(set(portraits.values()))), encoding="ascii")
         # The picker and the server must agree on the same opt-in campaigns.
         shutil.copyfile(output / "server/internal/masterdata/japanese_campaigns.json",
                         python / "japanese_campaigns.json")

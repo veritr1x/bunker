@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { int id, hero, series, stars, weapon; } FilterTrait;
+typedef struct { int id, hero, series, weapon; } FilterTrait;
 typedef struct { const char *key, *title, *extra, *costumes; } FilterTitle;
 #include "filter_catalog.h"
 
@@ -20,7 +20,7 @@ typedef struct {
 } FilterRow;
 
 typedef struct {
-    int tags, rarity, weapon, hero, series, alpha, reverse;
+    int tags, weapon, hero, series, alpha, reverse;
     char query[41];
 } FilterChoice;
 
@@ -82,7 +82,7 @@ static int filter_tags(int tab, const FilterRow *r, int live) {
 }
 
 static int filter_costume(const FilterChoice *c, const char *ids) {
-    if (!(c->hero || c->series || c->rarity || c->weapon)) return 1;
+    if (!(c->hero || c->series || c->weapon)) return 1;
     while (ids && isdigit((unsigned char)*ids)) {
         char *end;
         long id = strtol(ids, &end, 10);
@@ -90,7 +90,6 @@ static int filter_costume(const FilterChoice *c, const char *ids) {
             const FilterTrait *t = filter_traits+j;
             if (t->id != id) continue;
             if ((!c->hero || c->hero == t->hero+1) && (!c->series || c->series == t->series+1)
-                && (!c->rarity || c->rarity & (1 << t->stars))
                 && (!c->weapon || c->weapon & (1 << t->weapon))) return 1;
             break;
         }
@@ -112,6 +111,7 @@ static int filter_matches(const FilterChoice *c, int tab, const FilterRow *row) 
     snprintf(search,sizeof search,"%s %s #%d %s",row->name,row->key,row->id,row->info ? row->info->extra : "");
     filter_lower(search);
     memcpy(query,c->query,sizeof query);
+    filter_lower(query);
     for (char *word=query; word && *word;) {
         char *next = strchr(word,' ');
         if (next) *next++ = 0;

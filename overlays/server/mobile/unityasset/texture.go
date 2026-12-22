@@ -253,7 +253,12 @@ func TextureToPNG(bundlePath, target string, maxSide int) error {
 	if maxSide > 0 {
 		best = best.Trim().Shrink(maxSide)
 	}
-	data, err := best.PNG()
+	return best.WritePNG(target)
+}
+
+// WritePNG publishes a decoded texture atomically for readers in the game.
+func (t Texture) WritePNG(target string) error {
+	data, err := t.PNG()
 	if err != nil {
 		return err
 	}

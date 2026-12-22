@@ -83,7 +83,7 @@
       <h2 class="v-label">{{ t("archive.summons.daily_weapons") }} · {{ features|length }}</h2>
       <p class="note">{% set zone = t("archive.summons.jst") if japan else t("archive.summons.pst") %}{{ t("archive.summons.daily_reset",zone=zone) }}</p>
       {% else %}
-      <h2 class="v-label">{{ t("pods.visual.patcher.character_pool") if guaranteed_pool else t("archive.costume.exchange", "Exchange items") if drops and shops else t("archive.visual.featured") }} · {{ guaranteed_pool or features|length }}</h2>
+      <h2 class="v-label">{{ t("pods.visual.patcher.character_pool") if guaranteed_pool else t("archive.costume.exchange") if drops and shops else t("archive.visual.featured") }} · {{ guaranteed_pool or features|length }}</h2>
       {% if guaranteed_pool %}
       <p class="note">
         {% if countdown %}{{ t("archive.summons.countdown") }}
