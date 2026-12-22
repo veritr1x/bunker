@@ -16,7 +16,7 @@ import webbuild
 def added_paths(source):
     """Folders a file puts on sys.path as Path(__file__).resolve().parents[N] / "name"."""
     folders = []
-    for node in ast.walk(ast.parse(source.read_text())):
+    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
         if (
             isinstance(node, ast.BinOp)
             and isinstance(node.op, ast.Div)
@@ -249,7 +249,7 @@ class TestSiteFiles:
         for limit in (64, source.stat().st_size):
             out = tmp_path / str(limit)
             build_site.notice_bundle(source, out, part_size=limit)
-            manifest = json.loads((out / "notices.json").read_text())
+            manifest = json.loads((out / "notices.json").read_text(encoding="utf-8"))
             chunks = [(out / name).read_bytes() for name in manifest["parts"]]
             assert all(len(chunk) <= limit for chunk in chunks)
             assert b"".join(chunks) == source.read_bytes()
@@ -270,7 +270,7 @@ class TestSiteFiles:
         missing = []
         for path in sorted(published):
             folders = [(build_site.ROOT / path).parent, *added_paths(build_site.ROOT / path)]
-            for node in ast.walk(ast.parse((build_site.ROOT / path).read_text())):
+            for node in ast.walk(ast.parse((build_site.ROOT / path).read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Import):
                     names = [alias.name for alias in node.names]
                 elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
@@ -306,7 +306,7 @@ class TestFonts:
         assert [p for p in noto if p not in published] == []
 
     def test_worker_loads_fonttools(self):
-        worker = (build_site.ROOT / "web/worker.js").read_text()
+        worker = (build_site.ROOT / "web/worker.js").read_text(encoding="utf-8")
         load = next(line for line in worker.splitlines() if "loadPackage(" in line)
         assert '"fonttools"' in load
 
@@ -314,7 +314,7 @@ class TestFonts:
 class TestWorkerFetch:
     def test_worker_revalidates_what_it_downloads(self):
         # A release must not run with Python files or bundles a browser cached from the last one.
-        worker = (build_site.ROOT / "web/worker.js").read_text()
+        worker = (build_site.ROOT / "web/worker.js").read_text(encoding="utf-8")
         fetches = [line for line in worker.splitlines() if "await fetch(" in line]
         assert fetches
         assert [line for line in fetches if 'cache: "no-cache"' not in line] == []
@@ -336,7 +336,7 @@ PORT_WARNING = (
     "copy's server before opening this one, or give this copy its own offset (for example 10000)."
 )
 HERE = Path(__file__).resolve().parent
-IDENTITY_CASES = json.loads((HERE / "app_identity_cases.json").read_text())
+IDENTITY_CASES = json.loads((HERE / "app_identity_cases.json").read_text(encoding="utf-8"))
 
 
 def _identity_case_id(index, case):
@@ -443,7 +443,7 @@ class TestAppIdentity:
             assert result["errors"][case["field"]] in expected_messages(case)
 
     def test_app_identity_messages_are_the_same_in_both(self):
-        python, js = (HERE / "webbuild.py").read_text(), (HERE / "app_identity.js").read_text()
+        python, js = (HERE / "webbuild.py").read_text(encoding="utf-8"), (HERE / "app_identity.js").read_text(encoding="utf-8")
         for message in MESSAGES.values():
             assert message in python
             assert message in js
@@ -451,7 +451,7 @@ class TestAppIdentity:
         assert PORT_WARNING in js
 
     def test_page_has_second_copy_fields(self):
-        page = (HERE / "index.html").read_text()
+        page = (HERE / "index.html").read_text(encoding="utf-8")
         for needle in (
             'id="app-id"',
             'id="app-name"',
@@ -464,18 +464,18 @@ class TestAppIdentity:
             assert needle in page
 
     def test_field_messages_are_announced_politely_and_only_when_they_change(self):
-        page, app = (HERE / "index.html").read_text(), (HERE / "app.js").read_text()
+        page, app = (HERE / "index.html").read_text(encoding="utf-8"), (HERE / "app.js").read_text(encoding="utf-8")
         assert 'class="field-error" id="app-id-error" role="alert"' not in page
         for field in ("app-id", "app-name", "port-offset"):
             assert re.search(f'class="field-error" id="{field}-error" aria-live="polite"', page)
         assert "if (box.textContent !== message) box.textContent = message;" in app
 
     def test_worker_passes_app_identity(self):
-        worker = (HERE / "worker.js").read_text()
+        worker = (HERE / "worker.js").read_text(encoding="utf-8")
         assert re.search(r"const \{[^}]*appId = null, appName = null[^}]*\} = data", worker)
         assert "handOver, log, portOffset, notices, appId, appName);" in worker
         assert worker.count("portOffset, notices, appId, appName") == 2
-        app = (HERE / "app.js").read_text()
+        app = (HERE / "app.js").read_text(encoding="utf-8")
         assert "checkAppIdentity(" in app
         assert re.search(r"worker\.postMessage\(\{[^}]*appId[^}]*appName", app)
 
@@ -488,12 +488,12 @@ class TestAppIdentity:
         assert "(iOS)" in str(caught.value)
 
     def test_app_identity_js_is_published(self):
-        assert '"app_identity.js"' in (HERE / "build_site.py").read_text()
-        page = (HERE / "index.html").read_text()
+        assert '"app_identity.js"' in (HERE / "build_site.py").read_text(encoding="utf-8")
+        page = (HERE / "index.html").read_text(encoding="utf-8")
         assert page.index('<script src="app_identity.js"></script>') < page.index('<script type="module" src="app.js"></script>')
 
     def test_linux_play_script_starts_the_launcher(self):
-        script = (HERE / "linux-play.sh").read_text()
+        script = (HERE / "linux-play.sh").read_text(encoding="utf-8")
         # The launcher's update fills in the same three marks and checks the same lines.
         for mark in ("@ASSET@", "@VERSION@", "@SHA256@"):
             assert script.count(mark) == 1
@@ -504,9 +504,9 @@ class TestAppIdentity:
             subprocess.run([bash, "-n"], input=script.encode(), check=True)
 
     def test_linux_download_keeps_the_original_master(self):
-        worker = (HERE / "linux-worker.js").read_text()
+        worker = (HERE / "linux-worker.js").read_text(encoding="utf-8")
         assert '["original-master.bin.e", data.master, 0o644]' in worker
         assert "[masterName, master, 0o644]" in worker
-        profiles = (HERE / "desktop-inputs.js").read_text()
+        profiles = (HERE / "desktop-inputs.js").read_text(encoding="utf-8")
         for name in ("20240404193219.bin.e", "20240405123139.bin.e"):
             assert f'masterName: "{name}"' in profiles

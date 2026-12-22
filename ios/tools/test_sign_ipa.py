@@ -1,6 +1,7 @@
 """sign_ipa on a tiny IPA; codesign itself is replaced, so no certificate is needed."""
 
 import io
+import os
 import plistlib
 import sys
 import zipfile
@@ -45,13 +46,17 @@ class TestSign:
         archive = self._stack.enter_context(zipfile.ZipFile(path))
         return plistlib.loads(archive.read(APP + "Info.plist")), archive
 
-    def test_signs_with_a_new_bundle_id_and_keeps_everything_else(self):
+    def test_signs_with_a_new_bundle_id_and_keeps_everything_else(self, warn_partial_windows):
         self.run_tool("--bundle-id", "org.example.nier", "--output", str(self.root / "out.ipa"))
         assert self.signed == [("NieR.app", "Apple Development: Me (TEAM)", "team.mobileprovision")]
         info, archive = self.info(self.root / "out.ipa")
         assert info["CFBundleIdentifier"] == "org.example.nier"
         assert info["LunarPortOffset"] == 30000  # The builder's settings stay.
-        assert archive.getinfo(APP + "NieR").external_attr >> 16 & 0o777 == 0o755
+        # Windows chmod/stat cannot represent POSIX execute bits; the mode round-trip is POSIX-only.
+        if os.name != "nt":
+            assert archive.getinfo(APP + "NieR").external_attr >> 16 & 0o777 == 0o755
+        else:
+            warn_partial_windows("skipped the POSIX executable-bit check on the signed IPA")
         assert archive.read(APP + "Data/level.bin") == b"data"
 
     def test_keeps_the_bundle_id_and_names_the_output_after_the_input(self):

@@ -41,6 +41,7 @@ def unsigned_copy(source, target):
         writer.close()
 
 
+@pytest.mark.skipif(not APKSIGNER.is_file() or not SOURCE.is_file(), reason="needs the built debug APK and Android SDK apksigner")
 class TestSign:
     def test_signed_apk_verifies_with_bunker_key(self):
         with tempfile.TemporaryDirectory() as work:

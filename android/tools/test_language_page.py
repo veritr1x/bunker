@@ -289,8 +289,8 @@ class TestLanguagePage:
 
 class TestProgramsPage:
     def test_programs_page_links_language(self):
-        index = (ROOT / "overlays/python/web/templates/index.html").read_text()
+        index = (ROOT / "overlays/python/web/templates/index.html").read_text(encoding="utf-8")
         assert 'program("/language"' in index
 
     def test_side_menu_links_language(self):
-        assert 'href="/language"' in (ROOT / "overlays/python/web/templates/base.html").read_text()
+        assert 'href="/language"' in (ROOT / "overlays/python/web/templates/base.html").read_text(encoding="utf-8")

@@ -209,7 +209,7 @@ class TestPluralForms:
     def test_reload_takes_the_packs_language(self):
         folder = Path(self._stack.enter_context(tempfile.TemporaryDirectory()))
         active = folder / "active.json"
-        active.write_text(json.dumps({"format": 1, "language": "ru", "bunker": {"common.close": "Закрыть"}}))
+        active.write_text(json.dumps({"format": 1, "language": "ru", "bunker": {"common.close": "Закрыть"}}), encoding="utf-8")
         bunker_text.reload(active)
         assert bunker_text.language() == "ru"
 
@@ -230,7 +230,7 @@ class TestReload:
                 bunker_text.use(None)
 
     def test_reads_the_active_packs_bunker_texts(self):
-        self.active.write_text(json.dumps({"format": 1, "language": "pt", "bunker": {"common.close": "Fechar"}}))
+        self.active.write_text(json.dumps({"format": 1, "language": "pt", "bunker": {"common.close": "Fechar"}}), encoding="utf-8")
         bunker_text.reload(self.active)
         assert bunker_text.t("common.close") == "Fechar"
 
@@ -238,10 +238,10 @@ class TestReload:
         bunker_text.use({"common.close": "Fechar"})
         bunker_text.reload(self.active)  # missing
         assert bunker_text.t("common.close") == "Close"
-        self.active.write_text("{not json")
+        self.active.write_text("{not json", encoding="utf-8")
         bunker_text.reload(self.active)
         assert bunker_text.t("common.close") == "Close"
-        self.active.write_text(json.dumps({"format": 1, "language": "pt", "bunker": ["x"]}))
+        self.active.write_text(json.dumps({"format": 1, "language": "pt", "bunker": ["x"]}), encoding="utf-8")
         bunker_text.reload(self.active)
         assert bunker_text.t("common.close") == "Close"
 
@@ -308,7 +308,12 @@ class TestTemplates:
         assert "t" in calendar_templates.env.globals
 
     def _run_script(self, script):
-        done = subprocess.run([sys.executable, "-c", script, str(ROOT / "android/app/src/main/python")], capture_output=True, text=True)
+        done = subprocess.run(
+            [sys.executable, "-c", script, str(ROOT / "android/app/src/main/python")],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
         assert done.returncode == 0, done.stderr or done.stdout
 
     def test_importing_route_modules_constructs_no_templates(self):
@@ -454,7 +459,9 @@ class TestTemplates:
         # the step it shows must be in the pack's language, not English capitalised the pack's way.
         server = self.dir / "server"
         (server / "translation").mkdir(parents=True)
-        (server / "translation/active.json").write_text(json.dumps({"language": "de", "bunker": {"common.close": "Schließen"}}))
+        (server / "translation/active.json").write_text(
+            json.dumps({"language": "de", "bunker": {"common.close": "Schließen"}}), encoding="utf-8"
+        )
         bunker_text.use(None)
         android_archive.index_status(str(server), str(self.dir / "archive"))
         assert bunker_text.language() == "de"
@@ -551,7 +558,7 @@ class TestNumbers:
         node = shutil.which("node")
         if not node:
             pytest.skip("no node")
-        cldr = subprocess.run([node, "-p", "process.versions.cldr || 0"], capture_output=True, text=True).stdout
+        cldr = subprocess.run([node, "-p", "process.versions.cldr || 0"], capture_output=True, text=True, encoding="utf-8").stdout
         if float(cldr.split(".")[0] or 0) < 48:
             pytest.skip(f"the table follows CLDR 48; this node has {cldr.strip()}")  # older CLDR differs a little
         languages = sorted(set(bunker_numbers.GROUPS) | set(bunker_numbers.REGIONS))
@@ -561,7 +568,13 @@ class TestNumbers:
             "ns.map(n => new Intl.NumberFormat(l, {numberingSystem: 'latn'}).format(n)))))"
         )
         browser = json.loads(
-            subprocess.run([node, "-e", script, json.dumps([languages, samples])], capture_output=True, text=True, check=True).stdout
+            subprocess.run(
+                [node, "-e", script, json.dumps([languages, samples])],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=True,
+            ).stdout
         )
         for language, written in zip(languages, browser, strict=False):
             bunker_text.use({"x": "y"}, language)

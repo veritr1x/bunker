@@ -180,15 +180,15 @@ int main(void) { @autoreleasepool {
 
     def test_the_same_references_as_java(self):
         # One encoding everywhere (Said.java): a reference made on one side reads on the other.
-        java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/Said.java").read_text()
+        java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/Said.java").read_text(encoding="utf-8")
         assert "START = '\\u001f', END = '\\u001e', SEP = '\\u001d'" in java
-        source = (LAUNCHER / "LTText.m").read_text()
+        source = (LAUNCHER / "LTText.m").read_text(encoding="utf-8")
         for mark in ("0x1f", "0x1e", "0x1d"):
             assert mark in source
 
     def test_no_uikit_inside(self):
         for name in ("LTText.m", "LTText.h", "LTPlurals.c"):
-            assert "UIKit" not in (LAUNCHER / name).read_text(), name
+            assert "UIKit" not in (LAUNCHER / name).read_text(encoding="utf-8"), name
 
 
 WRAPPER = (*CORE, LAUNCHER / "LTTexts.m")
@@ -300,11 +300,11 @@ class TestWrapper:
             assert run(main, *WRAPPER) == ["Close", "Schließen"]
 
     def test_the_framework_carries_the_catalogue(self):
-        build = (ROOT / "ios/tools/build_framework.sh").read_text()
+        build = (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
         assert 'cp "$root_dir/translations/bunker/en.json" "$framework/bunker_en.json"' in build
         for source in ("LTText.m", "LTTexts.m", "LTPlurals.c"):
             assert f'"$root_dir/ios/launcher/{source}"' in build
-        launcher = (LAUNCHER / "LunarLauncher.m").read_text()
+        launcher = (LAUNCHER / "LunarLauncher.m").read_text(encoding="utf-8")
         assert re.search(
             r'LTTextsUse\(\[\[NSBundle bundleForClass:\[LTText class\]\] pathForResource:@"bunker_en" ofType:@"json"\], gServerRoot\)',
             launcher,
@@ -312,7 +312,7 @@ class TestWrapper:
 
     def test_the_phones_language_is_never_used(self):
         for name in ("LTTexts.m", "LTText.m", "LunarLauncher.m", "LunarTools.m"):
-            text = (LAUNCHER / name).read_text()
+            text = (LAUNCHER / name).read_text(encoding="utf-8")
             for phone in ("currentLocale", "preferredLanguages", "autoupdatingCurrentLocale"):
                 assert phone not in text, name
 
@@ -320,7 +320,7 @@ class TestWrapper:
 class TestLauncherWords:
     """LunarLauncher.m keeps references and draws words: a language chosen later shows in what was kept."""
 
-    SOURCE = (LAUNCHER / "LunarLauncher.m").read_text()
+    SOURCE = (LAUNCHER / "LunarLauncher.m").read_text(encoding="utf-8")
 
     def test_kept_messages_are_references(self):
         assert re.findall(r'gMessage = @"[^"]+"', self.SOURCE) == []
@@ -373,11 +373,11 @@ class TestLauncherWords:
 
     def test_pod_programs_closing_reads_the_pack_now(self):
         assert "LTTextsRecheck();" in self.SOURCE
-        assert "LTTextsRecheck();" in (LAUNCHER / "LunarTools.m").read_text()
+        assert "LTTextsRecheck();" in (LAUNCHER / "LunarTools.m").read_text(encoding="utf-8")
         assert "[self.view setNeedsLayout];" in self.SOURCE
 
     def test_the_pack_is_read_no_further_than_the_limit(self):
-        assert "readDataUpToLength:kMaxPack + 1" in (LAUNCHER / "LTTexts.m").read_text()
+        assert "readDataUpToLength:kMaxPack + 1" in (LAUNCHER / "LTTexts.m").read_text(encoding="utf-8")
 
     def test_longer_words_shrink_to_fit_their_buttons(self):
         # A translation longer than the English ("SPÄTER", "AUSWÄHLEN") is made smaller, not cut to "L…ER".
@@ -389,6 +389,6 @@ class TestLauncherWords:
 
     def test_capitals_follow_the_pack(self):
         for name in ("LunarLauncher.m", "LunarTools.m"):
-            text = (LAUNCHER / name).read_text()
+            text = (LAUNCHER / name).read_text(encoding="utf-8")
             assert "uppercaseString" not in text, name
             assert "capitalizedString" not in text, name

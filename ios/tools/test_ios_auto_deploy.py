@@ -5,7 +5,7 @@ tapped. Lunar Tear starts before the game either way: it must, before Unity boot
 import re
 from pathlib import Path
 
-LAUNCHER = (Path(__file__).resolve().parents[2] / "ios/launcher/LunarLauncher.m").read_text()
+LAUNCHER = (Path(__file__).resolve().parents[2] / "ios/launcher/LunarLauncher.m").read_text(encoding="utf-8")
 
 
 class TestAutoDeploy:

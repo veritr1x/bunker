@@ -30,7 +30,7 @@ PAGES = {
 
 
 def read(p):
-    return (WEB / p).read_text()
+    return (WEB / p).read_text(encoding="utf-8")
 
 
 class TestBase:
@@ -84,14 +84,14 @@ class TestHoleOverlap:
         # A tab's padding reaching a few pixels into the hole's band moved it (Language, under the hole).
         pages = [ROOT / "overlays/python/web/templates/base.html", ROOT / "android/app/src/main/python/archive/templates/base.html"]
         for page in pages:
-            script = page.read_text()
+            script = page.read_text(encoding="utf-8")
             assert "const pad = parseFloat(getComputedStyle(a).paddingTop) || 0;" in script, page
             assert "b.bottom - pad > cut.top && b.top + pad < cut.bottom" in script, page
 
 
 class TestApps:
     def test_android_hides_its_bar_and_gives_the_hole(self):
-        java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/ToolsActivity.java").read_text()
+        java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/ToolsActivity.java").read_text(encoding="utf-8")
         for part in (
             "/bunker/close",
             "LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES",
@@ -102,12 +102,12 @@ class TestApps:
         ):
             assert part in java
         # The hole's JSON is shared with the Archive (test_archive_landscape.py).
-        look = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/Look.java").read_text()
+        look = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/Look.java").read_text(encoding="utf-8")
         assert "getBoundingRects" in look
         # The tabs hug the hole itself (its shape, Android 12+), not the wider band around it.
         assert "getCutoutPath()" in look
 
     def test_ios_hides_its_bar_and_gives_the_hole(self):
-        m = (ROOT / "ios/launcher/LunarTools.m").read_text()
+        m = (ROOT / "ios/launcher/LunarTools.m").read_text(encoding="utf-8")
         for part in ("/bunker/close", "prefersStatusBarHidden", "prefersHomeIndicatorAutoHidden", "bunkerCutout", "bunkerHoleChanged"):
             assert part in m

@@ -56,10 +56,10 @@ class TestStream:
             entry(z, APP + "_CodeSignature/CodeResources", b"publisher signature")
             entry(z, APP + "embedded.mobileprovision", b"publisher profile")
 
-    def test_extracts_only_the_files_the_patches_change(self):
+    def test_extracts_only_the_files_the_patches_change(self, warn_partial_windows):
         dest = self.root / "edit"
         ipa_stream.extract_for_patching(self.source, dest)
-        found = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
+        found = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
         assert found == sorted(
             APP + n
             for n in (
@@ -70,9 +70,13 @@ class TestStream:
                 "Frameworks/UnityFramework.framework/UnityFramework",
             )
         )
-        assert (dest / APP / "Game").stat().st_mode & 0o777 == 0o755
+        # Windows cannot represent POSIX execute bits on disk.
+        if os.name != "nt":
+            assert (dest / APP / "Game").stat().st_mode & 0o777 == 0o755
+        else:
+            warn_partial_windows("skipped the POSIX executable-bit check on the extracted executable")
 
-    def test_writes_edited_files_new_files_and_copies_the_rest(self):
+    def test_writes_edited_files_new_files_and_copies_the_rest(self, warn_partial_windows):
         edit = self.root / "edit"
         ipa_stream.extract_for_patching(self.source, edit)
         (edit / APP / "Data/globalgamemanagers").write_bytes(b"settings, analytics off")
@@ -109,7 +113,11 @@ class TestStream:
             # Unchanged entries keep their compression; the executable keeps its mode.
             assert after.getinfo(APP + "Data/level.bin").compress_type == zipfile.ZIP_STORED
             assert after.getinfo(APP + "Game").external_attr >> 16 == 0o100755
-            assert after.getinfo(APP + "Frameworks/LunarTear.framework/LunarTear").external_attr >> 16 == 0o100755
+            # Windows lstat() lacks the POSIX execute bits used for new zip entries.
+            if os.name != "nt":
+                assert after.getinfo(APP + "Frameworks/LunarTear.framework/LunarTear").external_attr >> 16 == 0o100755
+            else:
+                warn_partial_windows("skipped the POSIX executable-bit check on the newly added LunarTear")
 
     def test_an_ipa_without_one_app_is_refused(self):
         with zipfile.ZipFile(self.source, "w") as z:
@@ -168,7 +176,7 @@ class TestUpstreamPatcher:
         patcher.main()
         assert sorted(name for name, _ in patched) == sorted(stubs)
         assert dict(patched)["patch_unity_framework"] == "UnityFramework"
-        kept = sorted(str(p.relative_to(edited)) for p in edited.rglob("*") if p.is_file())
+        kept = sorted(p.relative_to(edited).as_posix() for p in edited.rglob("*") if p.is_file())
         assert kept == sorted(
             app + n
             for n in (

@@ -125,7 +125,7 @@ class TestMap:
 
     def test_the_launcher_uses_the_maps_native_addresses(self):
         # LunarDisplay.m tells the games apart by il2cpp_init and reads Unity's manager table.
-        source = (ROOT / "ios/launcher/LunarDisplay.m").read_text().lower()
+        source = (ROOT / "ios/launcher/LunarDisplay.m").read_text(encoding="utf-8").lower()
         assert f"== {ios_region_map.IL2CPP_INIT['jp']:#x}" in source
         for region in ("global", "jp"):
             load, table = ios_region_map.UNITY_MANAGERS[region]
@@ -134,12 +134,12 @@ class TestMap:
 
     def test_the_japanese_game_is_left_alone_where_android_leaves_it(self):
         # Roulette ads (no IronSource in the Japanese game) and the voice step, as display_patch.c does.
-        source = (ROOT / "ios/launcher/LunarDisplay.m").read_text()
+        source = (ROOT / "ios/launcher/LunarDisplay.m").read_text(encoding="utf-8")
         assert "!bunker_game_japanese && roulette_ads_init(" in source
         assert "!bunker_game_japanese && voice_language_init(" in source
-        assert "-DBUNKER_GAME_REGION" in (ROOT / "ios/tools/build_framework.sh").read_text()
+        assert "-DBUNKER_GAME_REGION" in (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
         for name in ("bunker_button.c", "battle_mods_ui.c"):
-            c = (ROOT / "android/app/src/main/cpp" / name).read_text()
+            c = (ROOT / "android/app/src/main/cpp" / name).read_text(encoding="utf-8")
             assert re.search(r"#if defined\(__ANDROID__\) \|\| defined\(BUNKER_GAME_REGION\)\n\s+if \(bunker_game_japanese\)", c)
 
 
@@ -257,11 +257,11 @@ class TestUpdate:
             bunker_ios_update.patch_unity(source, io.BytesIO(), region="global")
 
     def test_the_updater_carries_the_region_modules(self):
-        runtime = (ROOT / "ios/python/ios_runtime.py").read_text()
+        runtime = (ROOT / "ios/python/ios_runtime.py").read_text(encoding="utf-8")
         (modules,) = re.findall(r"^UPDATER_MODULES = \(([^)]*)\)", runtime, re.M)
         for name in ("ios_regions", "ios_region_map"):
             assert f'"{name}"' in modules
-        site = (ROOT / "web/build_site.py").read_text()
+        site = (ROOT / "web/build_site.py").read_text(encoding="utf-8")
         for path in (
             "ios/python/ios_regions.py",
             "ios/python/ios_region_map.py",
@@ -341,7 +341,7 @@ class TestRealGames:
         for source in sources:
             missing = (hook_names(source) & names["global"]) - names["jp"]
             assert not missing, f"{source.name}: {sorted(missing)}"
-        roulette = (cpp / "roulette_ads.c").read_text()
+        roulette = (cpp / "roulette_ads.c").read_text(encoding="utf-8")
         assert '"IronSource"' in roulette
         assert b"IronSourceEvents" not in names["jp"]
 

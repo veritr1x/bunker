@@ -153,8 +153,11 @@ class TestPage:
                 return self.reopen
 
             self.reopen = True
+            masterdata = self.dir / "masterdata"
+            masterdata.mkdir()
+            (masterdata / "EntityMQuestSceneTable.json").write_text(json.dumps(PAGE_TABLES["QuestScene"]), encoding="utf-8")
             monkeypatch.setattr(config, "GAME_DB_PATH", self.dir / "game.db")
-            monkeypatch.setattr(config, "MASTERDATA_DIR", self.dir)
+            monkeypatch.setattr(config, "MASTERDATA_DIR", masterdata)
             monkeypatch.setattr(cal, "table", lambda name: PAGE_TABLES.get(name, []))
             monkeypatch.setattr(story, "_shim", shim)
             monkeypatch.setattr(story, "_backup", backup)

@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = shutil.which("cc") or shutil.which("gcc") or "cc"
+HAVE_CC = bool(shutil.which("cc"))
 
 
 class TestSettings:
@@ -295,6 +296,7 @@ def hook_sites():
     return [(int(rva, 16), words[name]) for rva, name in re.findall(r"\{(0x[0-9A-F]+), (k\w+)\}", source)]
 
 
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
 class TestBadgePace:
     """badge_pace.c's choice of when a campaign badge updates, built for this computer."""
 
@@ -313,7 +315,7 @@ int main(void) {
     return 0;
 }
 """)
-            binary = Path(temp) / "harness"
+            binary = Path(temp) / ("harness.exe" if os.name == "nt" else "harness")
             cpp = ROOT / "android/app/src/main/cpp"
             # Avoid loading another toolchain's libwinpthread from PATH.
             link = ["-static"] if os.name == "nt" else ["-pthread"]
@@ -364,7 +366,7 @@ int main(void) {
     return 0;
 }
 """)
-        binary = Path(tmp) / "harness"
+        binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
         subprocess.run(
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_pace.c")],
@@ -373,6 +375,7 @@ int main(void) {
         yield binary
 
 
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
 class TestRenderPace:
     """render_pace.c's choice of how often to draw, built for this computer."""
 
@@ -466,7 +469,7 @@ int main(int argc, char **argv) {
     return 0;
 }
 """)
-        binary = Path(tmp) / "harness"
+        binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
         subprocess.run(
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_supersample.c")],
@@ -475,6 +478,7 @@ int main(int argc, char **argv) {
         yield binary
 
 
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
 class TestSupersampling:
     """render_supersample.c's size above the screen's own, built for this computer."""
 
@@ -555,7 +559,7 @@ int main(int argc, char **argv) {
     return 0;
 }
 """)
-        binary = Path(tmp) / "harness"
+        binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
         subprocess.run(
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_effects.c")],
@@ -564,6 +568,7 @@ int main(int argc, char **argv) {
         yield binary
 
 
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
 class TestRenderEffects:
     """render_effects.c's flag clearing on Config.LevelConfig entries, built for this computer."""
 
@@ -624,7 +629,7 @@ int main(int argc, char **argv) {
     return 0;
 }
 """)
-        binary = Path(tmp) / "harness"
+        binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
         subprocess.run(
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "flying_mom.c")], check=True
@@ -632,6 +637,7 @@ int main(int argc, char **argv) {
         yield binary
 
 
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
 class TestFlyingMom:
     """flying_mom.c's step clock and internal-call decoding, built for this computer."""
 

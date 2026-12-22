@@ -8,8 +8,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LAUNCHER = (ROOT / "ios/launcher/LunarLauncher.m").read_text()
-REMOTE = (ROOT / "ios/launcher/LunarRemote.m").read_text()
+LAUNCHER = (ROOT / "ios/launcher/LunarLauncher.m").read_text(encoding="utf-8")
+REMOTE = (ROOT / "ios/launcher/LunarRemote.m").read_text(encoding="utf-8")
 
 
 def body(text, signature):
@@ -71,6 +71,6 @@ class TestServerSetting:
             assert re.search(rf'T\(@"launcher\.menu\.{action}"\), @"[a-z.]+", idle && [^,]*!host', menu)
 
     def test_built_into_the_framework(self):
-        assert '"$root_dir/ios/launcher/LunarRemote.m"' in (ROOT / "ios/tools/build_framework.sh").read_text()
+        assert '"$root_dir/ios/launcher/LunarRemote.m"' in (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
         for name in ("LunarForward", "LunarSync"):
-            assert re.search(rf"//export {name}\n", (ROOT / "overlays/server/cmd/android-bridge/main.go").read_text())
+            assert re.search(rf"//export {name}\n", (ROOT / "overlays/server/cmd/android-bridge/main.go").read_text(encoding="utf-8"))

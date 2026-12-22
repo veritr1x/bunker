@@ -1,8 +1,10 @@
 """Packaging checks on tiny generated binaries; no game files are needed."""
 
 import os
+import platform
 import plistlib
 import re
+import shutil
 import subprocess
 import zipfile
 from pathlib import Path
@@ -47,6 +49,10 @@ def build_executable(directory, *flags):
     return output
 
 
+HAVE_XCODE_TOOLS = platform.system() == "Darwin" and bool(shutil.which("xcrun") and shutil.which("otool"))
+
+
+@pytest.mark.skipif(not HAVE_XCODE_TOOLS, reason="needs macOS Xcode tools (xcrun, otool)")
 class TestInsertDylib:
     def test_adds_launcher_once_and_keeps_existing_libraries(self, tmp_path):
         executable = build_executable(tmp_path, "-Wl,-headerpad,0x1000")
@@ -316,10 +322,10 @@ class TestGimmickCapacity:
     def test_new_builds_and_updates_apply_it(self):
         for site in gimmick_capacity.SITES:
             assert site in bunker_ios_update.unity_sites()
-        runtime = (Path(__file__).parents[1] / "python/ios_runtime.py").read_text()
+        runtime = (Path(__file__).parents[1] / "python/ios_runtime.py").read_text(encoding="utf-8")
         (modules,) = re.findall(r"^UPDATER_MODULES = \(([^)]*)\)", runtime, re.M)
         assert '"gimmick_capacity"' in modules
-        assert "gimmick_capacity.SITES" in (Path(__file__).parent / "package_ipa.py").read_text()
+        assert "gimmick_capacity.SITES" in (Path(__file__).parent / "package_ipa.py").read_text(encoding="utf-8")
 
 
 class TestAddLetters:

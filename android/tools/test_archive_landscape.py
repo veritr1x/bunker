@@ -15,7 +15,7 @@ QUERY = "(orientation: landscape) and (max-height: 599px) and (min-width: 560px)
 
 @pytest.fixture(scope="module")
 def base_html():
-    return (ARCHIVE / "templates/base.html").read_text()
+    return (ARCHIVE / "templates/base.html").read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -100,21 +100,21 @@ class TestPage:
     def test_bottom_bars_start_beside_the_tab_column(self):
         # The music player and the pager are fixed to the bottom; from the left edge, the 148px tab column
         # covered their play button and title.
-        css = (ARCHIVE / "static/archive.css").read_text()
+        css = (ARCHIVE / "static/archive.css").read_text(encoding="utf-8")
         landscape = css[css.index("@media (orientation: landscape) and (max-height: 599px) and (min-width: 560px) {") :]
         assert "footer.player-bar, footer.pager { left: 148px; }" in landscape
 
     def test_pod_programs_styles_apply(self, base_html):
         # The Archive loads automata.css, whose landscape rules lay out the column and the hole.
         assert "{{ pod_css }}" in base_html
-        css = (ROOT / "overlays/python/web/static/css/automata.css").read_text()
+        css = (ROOT / "overlays/python/web/static/css/automata.css").read_text(encoding="utf-8")
         for rule in ("@media " + QUERY, ".shell-head", ".by-hole", "--hole-right"):
             assert rule in css
 
 
 class TestAndroid:
     def test_archive_hides_its_bar_and_gives_the_hole(self):
-        java = (JAVA / "ArchiveActivity.java").read_text()
+        java = (JAVA / "ArchiveActivity.java").read_text(encoding="utf-8")
         for part in (
             "/bunker/close",
             "LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES",
@@ -129,10 +129,10 @@ class TestAndroid:
             assert part in java
 
     def test_both_apps_share_the_hole_json(self):
-        look = (JAVA / "Look.java").read_text()
+        look = (JAVA / "Look.java").read_text(encoding="utf-8")
         # Both activities expose their current cutout through the same JavaScript bridge.
         assert '"BunkerShell"' in look
         assert "@JavascriptInterface public String cutout(){return hole.get();}" in look
         assert "static String cutout(android.view.WindowInsets insets,float density)" in look
         assert "getBoundingRects" in look
-        assert "Look.cutout(insets" in (JAVA / "ToolsActivity.java").read_text()
+        assert "Look.cutout(insets" in (JAVA / "ToolsActivity.java").read_text(encoding="utf-8")

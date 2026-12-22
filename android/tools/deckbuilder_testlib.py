@@ -27,7 +27,7 @@ BUILD = ROOT / ".build/deckbuilder"
 MASTER = Path(os.environ.get("DECKBUILDER_MASTER") or BUILD / "master")
 MASTER_BIN = Path(os.environ.get("DECKBUILDER_MASTER_BIN") or BUILD / "master.bin.e")
 NAMES = Path(os.environ.get("DECKBUILDER_NAMES") or BUILD / "names")
-EDIT = BUILD / "bunker-edit"
+EDIT = BUILD / ("bunker-edit.exe" if os.name == "nt" else "bunker-edit")
 HAVE_MASTER = (MASTER / "EntityMCostumeTable.json").exists()
 needs_master = pytest.mark.skipif(
     not HAVE_MASTER, reason=f"no master data in {MASTER} (run scripts/build_deckbuilder_fixtures.py --master)"
@@ -50,7 +50,9 @@ def _edit_tool():
     return EDIT if EDIT.exists() else None
 
 
-HAVE_STAGE = HAVE_MASTER and MASTER_BIN.exists()
+HAVE_STAGE = (
+    HAVE_MASTER and MASTER_BIN.exists() and (EDIT.exists() or ((ROOT / "server/cmd/bunker-edit").exists() and bool(shutil.which("go"))))
+)
 needs_stage = pytest.mark.skipif(
     not HAVE_STAGE,
     reason="no master.bin.e or server tree for bunker-edit (run scripts/prepare.py and build_deckbuilder_fixtures.py --master-bin)",
@@ -91,7 +93,7 @@ def stage_dir():
 
 def open_save(path: Path, user_id=1):
     """Read-only model.Save for a stage database."""
-    return model.Save(sqlite3.connect(f"file:{path}?mode=ro", uri=True), user_id)
+    return model.Save(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True), user_id)
 
 
 @contextmanager

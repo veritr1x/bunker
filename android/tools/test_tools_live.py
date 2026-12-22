@@ -277,7 +277,7 @@ class TestGameGuard:
         assert not backup_service.detect_lunar_tear_running()
 
     def test_every_page_says_whether_the_game_runs(self):
-        page = (ROOT / "overlays/python/web/templates/base.html").read_text()
+        page = (ROOT / "overlays/python/web/templates/base.html").read_text(encoding="utf-8")
         assert "/bunker/state" in page
         assert "/bunker/close-game" not in page  # nothing to confirm
         # Summon Rates names its buttons "action", which hides a form's action property.

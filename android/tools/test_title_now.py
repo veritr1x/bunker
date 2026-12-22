@@ -3,6 +3,7 @@
 stand-in for the game's IL2CPP API: the dialog only for a game that has signed in, never for
 a marker from before the game started. Needs a host C compiler (cc)."""
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -156,7 +157,7 @@ def title_game(title_host):
         marker.unlink(missing_ok=True)
 
 
-@pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")
+@pytest.mark.skipif(not shutil.which("cc") or os.name == "nt", reason="needs a POSIX C toolchain")
 class TestTitleNow:
     def run_game(self, game, *steps):
         """Runs the game's steps; "mark" and "unmark" write and remove the marker as Lunar Tear does.

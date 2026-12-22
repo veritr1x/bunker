@@ -5,11 +5,11 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-POD = (ROOT / "overlays/python/web/templates/base.html").read_text()
-POD_CSS = (ROOT / "overlays/python/web/static/css/automata.css").read_text()
-ARCHIVE = (ROOT / "android/app/src/main/python/archive/static/archive.css").read_text()
-LOOK = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/Look.java").read_text()
-IOS = (ROOT / "ios/launcher/LunarLauncher.m").read_text()
+POD = (ROOT / "overlays/python/web/templates/base.html").read_text(encoding="utf-8")
+POD_CSS = (ROOT / "overlays/python/web/static/css/automata.css").read_text(encoding="utf-8")
+ARCHIVE = (ROOT / "android/app/src/main/python/archive/static/archive.css").read_text(encoding="utf-8")
+LOOK = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/Look.java").read_text(encoding="utf-8")
+IOS = (ROOT / "ios/launcher/LunarLauncher.m").read_text(encoding="utf-8")
 
 
 def rule(css: str, selector: str) -> str:

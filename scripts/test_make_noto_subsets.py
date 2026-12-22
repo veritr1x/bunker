@@ -61,7 +61,7 @@ class TestCommittedFiles:
             for tag in ("CFF ", "fvar", "GSUB"):
                 assert tag not in font, f"{name} {tag}"
             assert font["head"].unitsPerEm == 1000, name
-        sources = json.loads((NOTO / "sources.json").read_text())
+        sources = json.loads((NOTO / "sources.json").read_text(encoding="utf-8"))
         assert re.search(r"^[0-9a-f]{40}$", sources["commit"])
         for entry in sources["files"].values():
             assert re.search(r"^[0-9a-f]{64}$", entry["sha256"])
@@ -85,7 +85,7 @@ class TestCommittedFiles:
             assert path.stat().st_size < 1_500_000, path.name
             total += path.stat().st_size
         assert total < 4_000_000
-        assert "SIL OPEN FONT LICENSE" in (NOTO / "OFL.txt").read_text().upper()
+        assert "SIL OPEN FONT LICENSE" in (NOTO / "OFL.txt").read_text(encoding="utf-8").upper()
 
 
 def _fake_ttf(codepoints: set[int]) -> bytes:
@@ -137,13 +137,13 @@ class TestUnifiedSubsets:
             assert size < 5_000_000, name
             total += size
         assert total < 16_000_000
-        sources = json.loads((folder / "sources.json").read_text())
+        sources = json.loads((folder / "sources.json").read_text(encoding="utf-8"))
         assert sources.get("mode") == "cjk-unified"
         assert re.search(r"^[0-9a-f]{40}$", sources["commit"])
         assert set(sources["files"]) == set(subsets.CJK_UNIFIED_UPSTREAM)
         for entry in sources["files"].values():
             assert re.search(r"^[0-9a-f]{64}$", entry["sha256"])
-        assert "SIL OPEN FONT LICENSE" in (folder / "OFL.txt").read_text().upper()
+        assert "SIL OPEN FONT LICENSE" in (folder / "OFL.txt").read_text(encoding="utf-8").upper()
 
     def test_cjk_unified_cli_isolates_output_and_preserves_default_sources(self, tmp_path, monkeypatch):
         default_sources_before = (NOTO / "sources.json").read_bytes()

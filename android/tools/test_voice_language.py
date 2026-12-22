@@ -2,6 +2,7 @@
 """The new player's voice language step: the rules voice_language.c follows each
 check (voice_language_step.c). Needs a host C compiler (cc)."""
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -39,7 +40,7 @@ def run(checks):
     with tempfile.TemporaryDirectory() as tmp:
         main = Path(tmp) / "main.c"
         main.write_text(MAIN)
-        exe = Path(tmp) / "step"
+        exe = Path(tmp) / ("step.exe" if os.name == "nt" else "step")
         subprocess.run(
             ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(SOURCE)], check=True
         )
@@ -74,7 +75,7 @@ int main(int argc, char **argv) {
 """
 
 
-@pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")
+@pytest.mark.skipif(not shutil.which("cc") or os.name == "nt", reason="needs a POSIX C toolchain")
 class TestDesktopHost:
     """A desktop player calls init, prepare and frame itself (start 0), as Windows' frame hook does."""
 

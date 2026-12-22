@@ -169,8 +169,11 @@ class TestCheck:
 
     def test_symlinks_refused(self, translations):
         translations.write("languages.json", {"pl": {"name": "Polski", "ship": False}})
-        (translations.root / "game/ui/pl.json").symlink_to(translations.root / "game/ui/en.json")
-        (translations.root / "game/ui/de.json").symlink_to(translations.root / "missing.json")
+        try:
+            (translations.root / "game/ui/pl.json").symlink_to(translations.root / "game/ui/en.json")
+            (translations.root / "game/ui/de.json").symlink_to(translations.root / "missing.json")
+        except OSError:
+            pytest.skip("symlinks are not available on this host")
         found = check_tree(translations.root)
         assert len([p for p in found if "link" in p]) == 2
 

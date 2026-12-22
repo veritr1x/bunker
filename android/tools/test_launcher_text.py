@@ -15,6 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker"
 GRADLE = (ROOT / "android/app/build.gradle").read_text()
+HAVE_JDK = bool(shutil.which("javac") and shutil.which("java"))
 
 
 def source(name: str) -> str:
@@ -104,7 +105,7 @@ class TestLanguageChange:
 class TestSizes:
     """One way to write a size, everywhere the launcher shows one (the save, imports, updates)."""
 
-    @pytest.mark.skipif(not shutil.which("javac"), reason="needs a JDK")
+    @pytest.mark.skipif(not HAVE_JDK, reason="needs a JDK")
     def test_sizes_are_1000_based_with_one_decimal_under_100(self):
         english = json.loads((ROOT / "translations/bunker/en.json").read_text())
         puts = "".join(f"en.put({json.dumps(k)}, {json.dumps(v)});" for k, v in english.items() if k.startswith("launcher.size."))
@@ -212,7 +213,7 @@ public class Main { public static void main(String[] a) {
 class TestSaidLater:
     """Said.java: words the service sets now and the launcher shows later, in the language of that moment."""
 
-    @pytest.mark.skipif(not shutil.which("javac"), reason="needs a JDK")
+    @pytest.mark.skipif(not HAVE_JDK, reason="needs a JDK")
     def test_put_in_words_when_shown(self):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "Main.java").write_text(SAID_MAIN, encoding="utf-8")
@@ -237,7 +238,7 @@ class TestSaidLater:
             )
         assert out == ["Ready to play", "Bereit", "3 files left in Köln", "Port 7777 refused", "||broken"]
 
-    @pytest.mark.skipif(not shutil.which("javac"), reason="needs a JDK")
+    @pytest.mark.skipif(not HAVE_JDK, reason="needs a JDK")
     def test_logged_failures_read_in_english(self):
         # An exception carrying a Said reference is logged as English, with its stack trace and cause kept.
         main = r"""package org.veritr1x.bunker;

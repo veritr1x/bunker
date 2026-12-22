@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-BUILD = (ROOT / "ios/tools/build_framework.sh").read_text()
+BUILD = (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
 
 
 def sdk(name: str) -> Path | None:
@@ -95,7 +95,7 @@ def scene_shader():
     """Use the same three C strings, in the same order as newLibraryWithSource."""
 
     def part(path, name):
-        initializer = (ROOT / path).read_text().split(f"static const char {name}[] =", 1)[1].split(";\n", 1)[0]
+        initializer = (ROOT / path).read_text(encoding="utf-8").split(f"static const char {name}[] =", 1)[1].split(";\n", 1)[0]
         return ast.literal_eval("(" + initializer + ")")
 
     source = "ios/launcher/LunarScene.m"
