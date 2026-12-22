@@ -153,7 +153,7 @@ def windows_bundle(source, target, bunker_version, region="global"):
     return reincomp
 
 
-def desktop_release(out, version, kit, runtime=None, linux=None, region="global"):
+def desktop_release(out, version, kit, runtime=None, linux=None, region="global", *, first_launch=False):
     target = out / ("windows-jp" if region == "jp" else "windows")
     release = {"windows": True}
     reincomp = windows_bundle(kit, target, version, region)
@@ -161,6 +161,14 @@ def desktop_release(out, version, kit, runtime=None, linux=None, region="global"
         release["reincompVersion"] = reincomp
     if runtime:
         release["windowsRuntime"] = prepared_windows_runtime(runtime, kit, target)
+    else:
+        offline = json.loads((target / "kit.json").read_bytes()).get("firstLaunchCompiler")
+        if first_launch and not offline:
+            raise ValueError("First-launch compilation requires a Windows kit with the offline compiler")
+        if offline and not first_launch:
+            raise ValueError("Supply the matching Windows runtime or explicitly select first-launch compilation")
+        if first_launch:
+            release["windowsFirstLaunch"] = True
     if linux:
         release["linuxRelease"] = linux_release(linux, {**release, "version": version}, region)
     return release
@@ -266,9 +274,11 @@ def main():
     p.add_argument("--output", type=Path, help="Defaults to .build/site or .build/private-site for a prepared runtime")
     p.add_argument("--windows-kit", type=Path, help="Public Windows browser compiler bundle from re[in]comp")
     p.add_argument("--windows-runtime", type=Path, help="Include a matching precompiled game runtime in the output site")
+    p.add_argument("--windows-first-launch", action="store_true", help="Explicitly build a Global site for compilation by the downloaded EXE")
     p.add_argument("--linux-release", type=Path, help="Enable the Linux build using a verified native release pin")
     p.add_argument("--windows-jp-kit", type=Path, help="Japanese 3.7.1 desktop kit from re[in]comp")
     p.add_argument("--windows-jp-runtime", type=Path, help="Prepared Windows runtime for the Japanese kit")
+    p.add_argument("--windows-jp-first-launch", action="store_true", help="Explicitly build a Japanese site for compilation by the downloaded EXE")
     p.add_argument("--linux-jp-release", type=Path, help="Native Japanese Linux release pin")
     p.add_argument("--jp-output", type=Path, help="Stage JP separately for the same-origin /reincomp/ project site")
     p.add_argument("--jp-companion", type=Path, help="Verified desktop-jp.json of the published /reincomp/ site")
@@ -279,6 +289,10 @@ def main():
         args.windows_kit = local_kit
     if not args.notices.is_file():
         p.error("The notice pack is missing. Run uv run python scripts/notices.py before building the site.")
+    if args.windows_first_launch and (not args.windows_kit or args.windows_runtime):
+        p.error("--windows-first-launch requires --windows-kit and cannot be combined with --windows-runtime")
+    if args.windows_jp_first_launch and (not args.windows_jp_kit or args.windows_jp_runtime):
+        p.error("--windows-jp-first-launch requires --windows-jp-kit and cannot be combined with --windows-jp-runtime")
     if (args.windows_runtime or args.linux_release) and not args.windows_kit:
         p.error("--windows-runtime and --linux-release require --windows-kit")
     if (args.windows_jp_runtime or args.linux_jp_release) and not args.windows_jp_kit:
@@ -317,12 +331,13 @@ def main():
     metadata = {"version": version, "windows": bool(args.windows_kit)}
     try:
         if args.windows_kit:
-            metadata.update(desktop_release(out, version, args.windows_kit, args.windows_runtime, args.linux_release))
+            metadata.update(desktop_release(out, version, args.windows_kit, args.windows_runtime, args.linux_release,
+                                            first_launch=args.windows_first_launch))
         if args.jp_companion:
             metadata["jp"] = published_jp(json.loads(args.jp_companion.read_bytes()), metadata)
         if args.windows_jp_kit:
             metadata["jp"] = desktop_release(jp_out, version, args.windows_jp_kit, args.windows_jp_runtime,
-                                             args.linux_jp_release, "jp")
+                                             args.linux_jp_release, "jp", first_launch=args.windows_jp_first_launch)
             if args.windows_kit and metadata.get("reincompVersion") != metadata["jp"].get("reincompVersion"):
                 raise ValueError("Global and Japanese kits must match the same re[in]comp release")
             if args.jp_output:

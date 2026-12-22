@@ -68,7 +68,7 @@ function update() {
   const desktop = windows || linux;
   const selection = desktop ? desktopSelection() : {};
   const {profile, error, pending} = selection;
-  const {windows: windowsAvailable, windowsRuntime, linuxRelease, reincompVersion} = selection.release || {};
+  const {windows: windowsAvailable, windowsRuntime, windowsFirstLaunch, linuxRelease, reincompVersion} = selection.release || {};
   const bunkerVersion = site?.version;
   if (bunkerVersion) $("bunker-version").textContent = desktop && reincompVersion
     ? "BUILDS REINCOMP " + reincompVersion + " · BUNKER " + bunkerVersion : "BUILDS BUNKER " + bunkerVersion;
@@ -90,7 +90,9 @@ function update() {
   $("build-help").textContent = linux
     ? `Builds a Linux TAR from your two files. The first start downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Choose your resource dump when you play.`
     : windows
-    ? (windowsRuntime ? "Builds the Windows game in your browser. The first build downloads about 630 MB. Choose your game resources in the launcher." : windowsAvailable ? "The first Windows build can take hours. Keep this tab open. To resume, choose the same files in this browser. Choose your game resources in the launcher." : "The Windows compiler is not included in this build of the site.")
+    ? (windowsRuntime ? "Builds the Windows game in your browser. The first build downloads about 630 MB. Choose your game resources in the launcher."
+      : windowsFirstLaunch ? "Save the EXE and PAK in the same folder. You can then close this tab. The EXE compiles the game on your PC the first time you run it. If interrupted, run the EXE again to resume."
+      : windowsAvailable ? "The first Windows build can take hours. Keep this tab open. To resume, choose the same files in this browser. Choose your game resources in the launcher." : "The Windows compiler is not included in this build of the site.")
     : "Takes a few minutes and needs about 2 GB of free memory. A desktop browser works best.";
   const status = $("file-status");
   const message = error || (pending ? "Checking your files on this device…" : "");
@@ -147,7 +149,7 @@ $("build").addEventListener("click", () => {
   const desktop = ["windows", "linux"].includes(platform());
   const selection = desktop ? desktopSelection() : {};
   if (desktop && !selection.ready) return;
-  const {windowsRuntime, linuxRelease} = selection.release || {};
+  const {windowsRuntime, windowsFirstLaunch, linuxRelease} = selection.release || {};
   const expected = platform() === "ios" ? ".ipa" : ".apk";
   if (!desktop && !game.name.toLowerCase().endsWith(expected)) { log(`Choose the game ${expected} file.`); return; }
   if (!desktop && game.name === master.name) { log("Choose two different files."); return; }
@@ -169,7 +171,7 @@ $("build").addEventListener("click", () => {
   });
   worker.onerror = (event) => endBuild("Build failed: " + event.message);
   worker.onmessage = handleMessage;
-  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, linuxRelease,
+  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, windowsFirstLaunch, linuxRelease,
     separateSite: selection.release?.separateSite === true, appId: identity.appId, appName: identity.appName });
 });
 

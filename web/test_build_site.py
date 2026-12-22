@@ -81,6 +81,20 @@ class SiteFilesTest(unittest.TestCase):
             manifest.write_text(json.dumps(info))
             self.assertEqual(build_site.windows_bundle(kit, target, "1.2.3"), "0.2.6")
             self.assertEqual((target / "coff.wasm").read_bytes(), b"coff.wasm")
+            release = build_site.desktop_release(root / "legacy", "1.2.3", kit)
+            self.assertNotIn("windowsFirstLaunch", release)
+            with self.assertRaisesRegex(ValueError, "offline compiler"):
+                build_site.desktop_release(root / "missing", "1.2.3", kit, first_launch=True)
+            info["firstLaunchCompiler"] = {"parts": ["compiler.part01"], "members": ["game/compiler/node.exe"]}
+            (kit / "compiler.part01").write_bytes(b"compiler")
+            info["files"]["compiler.part01"] = hashlib.sha256(b"compiler").hexdigest()
+            manifest.write_text(json.dumps(info))
+            with self.assertRaisesRegex(ValueError, "explicitly select"):
+                build_site.desktop_release(root / "implicit", "1.2.3", kit)
+            release = build_site.desktop_release(root / "local", "1.2.3", kit, first_launch=True)
+            self.assertTrue(release["windowsFirstLaunch"])
+            self.assertNotIn("windowsRuntime", release)
+            self.assertEqual((root / "local/windows/compiler.part01").read_bytes(), b"compiler")
             (kit / "coff.wasm").write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "does not match"):
                 build_site.windows_bundle(kit, target, "1.2.3")
