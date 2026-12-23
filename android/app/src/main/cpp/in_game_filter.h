@@ -76,10 +76,45 @@ static void *filter_screen(void *klass) {
     return filter_active(result) ? result : NULL;
 }
 
+// The game can open a page over Subquests or Summons and leave the old one
+// enabled underneath. Pages are siblings, and the last active one is on top.
+static int filter_covered(void *page) {
+    void *own = filter_invoke(m_component_tr, page, NULL);
+    void *pages = own ? filter_invoke(m_parent, own, NULL) : NULL;
+    void *count = pages ? filter_invoke(m_child_count, pages, NULL) : NULL;
+    for (int i = count ? FIELD(count,16,int)-1 : -1; i >= 0; i--) {
+        void *other = filter_invoke(m_child, pages, (void *[]){&i});
+        if (!other || other == own) return 0;
+        void *go = filter_invoke(m_component_go, other, NULL);
+        if (go && unboxed_bool(filter_invoke(m_active_self, go, NULL))) return 1;
+    }
+    return 0;
+}
+
 #ifdef __ANDROID__
+// Mission and limited-sale messages slide over the page title. Unity draws them
+// above its own Filter button, but Android's button is a view above the game.
+// The message is an active child of the headupdisplay object while it plays.
+// Only Subquests puts the button there; the one on Summons is on the right.
+static int filter_notified(void *header) {
+    static void *klass;
+    if (!klass) klass = find_class("Dark.View.HeadUpDisplay.Mission", "MissionAchievementNotificationAction");
+    void *hud = klass ? filter_invoke(m_component_tr, header, NULL) : NULL;
+    for (int i = 0; hud && i < 8 && !named(filter_invoke(m_component_go, hud, NULL), "headupdisplay"); i++)
+        hud = filter_invoke(m_parent, hud, NULL);
+    void *count = hud ? filter_invoke(m_child_count, hud, NULL) : NULL;
+    for (int i = count ? FIELD(count,16,int)-1 : -1; i >= 0; i--) {
+        void *child = filter_invoke(m_child, hud, (void *[]){&i});
+        void *go = child ? filter_invoke(m_component_go, child, NULL) : NULL;
+        if (go && unboxed_bool(filter_invoke(m_active_self, go, NULL)) &&
+            filter_invoke(m_get_component, go, (void *[]){type_of(klass)})) return 1;
+    }
+    return 0;
+}
+
 static void filter_setup(JNIEnv *env, jclass cls) {
     search_ui.ready = -1;
-    search_ui.poll = (*env)->GetStaticMethodID(env, cls, "poll", "(II)I");
+    search_ui.poll = (*env)->GetStaticMethodID(env, cls, "poll", "(IIZ)I");
     if (!search_ui.poll) { (*env)->ExceptionClear(env); return; }
     search_ui.results = (*env)->GetStaticMethodID(env, cls, "results", "(III[Ljava/lang/String;[I[I)V");
     if (!search_ui.results) { (*env)->ExceptionClear(env); return; }
@@ -367,7 +402,6 @@ static void filter_apply(
 
 static void filter_tick(void *header) {
 #ifdef __ANDROID__
-    (void)header;
 #define FILTER_ENV env, cls,
 #else
 #define FILTER_ENV
@@ -445,12 +479,14 @@ static void filter_tick(void *header) {
 #endif
     // Keep the button beside the Subquests title when the selected quest changes.
     int shown = kind;
-    if (kind) {
+    if (kind && filter_covered(page)) shown = 0;
+    else if (kind) {
         void *dialogs = filter_invoke(search_ui.dialogs, NULL, NULL);
         if (dialogs && unboxed_bool(filter_invoke(search_ui.dialog_open, dialogs, NULL))) shown = 0;
     }
 #ifdef __ANDROID__
-    int request = (*env)->CallStaticIntMethod(env, cls, search_ui.poll, shown, search_ui.generation);
+    int request = (*env)->CallStaticIntMethod(env, cls, search_ui.poll, shown, search_ui.generation,
+                                                (jboolean)(shown == 2 && filter_notified(header)));
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
 #else
     int request = unity_filter_poll(header, shown);

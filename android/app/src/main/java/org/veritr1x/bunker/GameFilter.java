@@ -53,6 +53,7 @@ final class GameFilter {
     private volatile int generation;
     private volatile long ping;
     private volatile int kind;
+    private volatile boolean covered;
     private GameFilterOptions applied = new GameFilterOptions();
     private volatile int[] indices;
     private int pending, requestedGeneration;
@@ -123,10 +124,16 @@ final class GameFilter {
     }
 
     // Called by Unity to request the catalog (-1) or apply matching indices (-2).
-    static int poll(int kind, int generation) {
+    // Covered: a game message is passing where the button sits, and this view
+    // would otherwise stay on top of it.
+    static int poll(int kind, int generation, boolean covered) {
         GameFilter f = current.get();
         if (f == null) return 0;
         f.ping = SystemClock.uptimeMillis();
+        if (covered != f.covered) {
+            f.covered = covered;
+            main.post(f::uncover);
+        }
         if (generation != f.generation || kind != f.kind) {
             main.post(() -> {
                 // Several Unity frames can arrive before Android finishes laying out
@@ -155,6 +162,12 @@ final class GameFilter {
         }
     };
 
+    // Leaves an open Filter dialog and the current choices alone. GONE, not
+    // INVISIBLE: only a new layout makes Unity's SurfaceView show the button again.
+    private void uncover() {
+        if (kind != 0) open.setVisibility(covered ? View.GONE : View.VISIBLE);
+    }
+
     private void show(int page, int token) {
         if (game.isDestroyed() || game.isFinishing()) return;
         if (open.getParent() == null) addButton();
@@ -168,7 +181,7 @@ final class GameFilter {
         kind = page;
         generation = token;
         boolean entering = open.getVisibility() != View.VISIBLE;
-        open.setVisibility(page == 0 ? View.GONE : View.VISIBLE);
+        open.setVisibility(page == 0 || covered ? View.GONE : View.VISIBLE);
         if (page == 0) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)open.getLayoutParams();
         // Subquests stays beside its title. Summons sits between Collection and Rates.
