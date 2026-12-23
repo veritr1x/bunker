@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -292,7 +294,7 @@ func TestSummonLineupsFromArtAndNotices(t *testing.T) {
 	}
 	for _, e := range c.GachaEntries {
 		if e.GachaId == 9505061 {
-			if r, _ := masterdata.PhaseRuleFor(e.PricePhases[0].PhaseId); r.Guar != "r4w" || e.GachaAutoResetType == 0 {
+			if r, _ := masterdata.PhaseRuleFor(e.PricePhases[0].PhaseId); r.Guar != "r4" || e.GachaAutoResetType == 0 {
 				t.Errorf("9505061: guarantee %q reset %d", r.Guar, e.GachaAutoResetType)
 			}
 		}
@@ -317,7 +319,7 @@ func TestStepUpsFromArt(t *testing.T) {
 		}
 		if e.GachaId == 514001 {
 			first := e.PricePhases[0]
-			if r, _ := masterdata.PhaseRuleFor(first.PhaseId); r.Guar != "r4w" || len(first.Bonuses) != 2 || first.Price != 3000 {
+			if r, _ := masterdata.PhaseRuleFor(first.PhaseId); r.Guar != "r4" || len(first.Bonuses) != 2 || first.Price != 3000 {
 				t.Errorf("514001 step 1: %+v %q", first, r.Guar)
 			}
 		}
@@ -1543,6 +1545,61 @@ func TestBoxRedirectLanguageAndNoticeTitleSuffixes(t *testing.T) {
 	for in, want := range map[string]string{"X Summons On Now": "X Summons", "X Summons Updated": "X Summons", "X Summons": "X Summons"} {
 		if got := trimNoticeTitle(in); got != want {
 			t.Errorf("%q -> %q", in, got)
+		}
+	}
+}
+
+// A guaranteed ★4 weapon may bring its character. Japan's Rates pages give
+// that slot 40% with a character and 60% without, with or without an element.
+func TestGuaranteedWeaponKeepsTheUsualSplit(t *testing.T) {
+	holder, _ := harness(t)
+	c := holder.Get()
+	elements := []string{"fire", "water", "wind", "light", "dark"}
+	want := map[int32][]int32{506: {0}, 507: {0}, 9505061: {0}, 9505062: {0}, 9505071: {0}, 9505072: {0},
+		514001: {1}, 519001: {1}, 522001: {1}, 525001: {1}, 527001: {1}, 533001: {1}, 532001: {5}, 539001: {1, 2, 3, 4, 5},
+		9000025: nil, 9000026: nil, 9000027: nil, 9000028: nil, 9000029: nil}
+	seen := map[int32]int{}
+	for _, e := range c.GachaEntries {
+		steps, ok := want[e.GachaId]
+		if !ok || e.JapaneseCampaign {
+			continue
+		}
+		for _, p := range e.PricePhases {
+			if len(steps) > 0 && steps[0] > 0 && !slices.Contains(steps, p.StepNumber) {
+				continue
+			}
+			r, _ := masterdata.PhaseRuleFor(p.PhaseId)
+			if p.FixedCount == 0 {
+				continue
+			}
+			kind, element, narrow := strings.Cut(r.Guar, ":")
+			if kind != "r4" && kind != "r4any" || narrow && !slices.Contains(elements, element) {
+				t.Errorf("%d step %d: guarantee %q", e.GachaId, p.StepNumber, r.Guar)
+				continue
+			}
+			attr, _ := masterdata.ElementByName(element)
+			characters, total := 0.0, 0.0
+			for _, v := range japaneseRates(p, c.GachaPool.BannerPools[e.GachaId], c.GachaPool, true) {
+				if v.percent == 0 {
+					continue
+				}
+				if v.item.RarityType != model.RaritySSRare || narrow && masterdata.ElementOf(v.item) != attr {
+					t.Errorf("%d step %d can give %+v", e.GachaId, p.StepNumber, v.item)
+				}
+				total += v.percent
+				if v.item.PossessionType == int32(model.PossessionTypeCostume) {
+					characters += v.percent
+				}
+			}
+			if math.Abs(total-100) > 1e-3 || math.Abs(characters-40) > 1e-3 {
+				t.Errorf("%d step %d (%s): %.4f%% characters of %.4f%%", e.GachaId, p.StepNumber, r.Guar, characters, total)
+			}
+			seen[e.GachaId]++
+		}
+	}
+	for id, steps := range want {
+		if seen[id] < max(1, len(steps)) {
+			t.Errorf("%d: checked %d phases", id, seen[id])
 		}
 	}
 }

@@ -339,7 +339,7 @@ func japaneseRates(p store.GachaPricePhaseEntry, bp *masterdata.BannerPool, pool
 		if fixed {
 			minimum = slotMin(p)
 		}
-		rates := slotRatesFrom(bp, minimum, nil, tiers)
+		rates := slotRatesFrom(bp, minimum, nil, tiers, false)
 		for _, kind := range []int32{int32(model.PossessionTypeWeapon), int32(model.PossessionTypeCostume)} {
 			var moved float64
 			n := 0
@@ -377,9 +377,9 @@ func japaneseRates(p store.GachaPricePhaseEntry, bp *masterdata.BannerPool, pool
 			sortRates(rates)
 			return rates
 		}
-		return slotRatesFrom(bp, slotMin(p), gacha.GuaranteeCandidates(bp, pool, rule), tiers)
+		return slotRatesFrom(bp, slotMin(p), gacha.GuaranteeCandidates(bp, pool, rule), tiers, gacha.KeepsKind(rule))
 	}
-	return slotRatesFrom(bp, 0, nil, tiers)
+	return slotRatesFrom(bp, 0, nil, tiers, false)
 }
 
 func writeJapaneseRates(b *strings.Builder, t *gameText, e *store.GachaCatalogEntry, bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, names campaignNames) {

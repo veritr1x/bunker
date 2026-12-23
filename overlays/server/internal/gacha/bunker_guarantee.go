@@ -66,9 +66,33 @@ func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterda
 		if rule.Guar != "r4c:jumpstart" && rule.Guar != "set_unowned_equal" && in[items[i].PossessionId] {
 			continue
 		}
-		pick := allowed[rand.Intn(len(allowed))]
+		from := allowed
+		if KeepsKind(rule) {
+			if same := ofKind(allowed, items[i].PossessionType); len(same) > 0 {
+				from = same
+			}
+		}
+		pick := from[rand.Intn(len(from))]
 		items[i] = DrawnItem{PossessionType: pick.PossessionType, PossessionId: pick.PossessionId, RarityType: pick.RarityType, CharacterId: pick.CharacterId}
 	}
+}
+
+// KeepsKind reports an "r4any" guarantee: a ★4 weapon, alone or with its
+// character. Japan's Rates pages split that slot 40/60, the same as every
+// other ★4 (WkSXFrs3HQY 0:06, 1Ql2mY8PbDU 0:03). A replaced slot therefore
+// keeps the kind it rolled. Plain "r4" needs no replacement.
+func KeepsKind(rule masterdata.PhaseRule) bool {
+	return strings.HasPrefix(rule.Guar, "r4any")
+}
+
+func ofKind(items []masterdata.GachaPoolItem, kind int32) []masterdata.GachaPoolItem {
+	var out []masterdata.GachaPoolItem
+	for _, it := range items {
+		if it.PossessionType == kind {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, rule masterdata.PhaseRule) []masterdata.GachaPoolItem {
@@ -76,7 +100,7 @@ func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalo
 	if g == "r4c:jumpstart" {
 		return masterdata.JumpstartLineup(bp, pool, rule)
 	}
-	if len(bp.FixedWeapons) > 0 && strings.HasPrefix(g, "r4w") {
+	if len(bp.FixedWeapons) > 0 && (strings.HasPrefix(g, "r4w") || strings.HasPrefix(g, "r4any")) {
 		if _, name, ok := strings.Cut(g, ":"); ok {
 			if elem, ok := masterdata.ElementByName(name); ok {
 				return ofElement(bp.FixedWeapons, elem)
@@ -112,17 +136,17 @@ func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalo
 	if kind, elem, ok := strings.Cut(g, ":"); ok {
 		if e, isElement := masterdata.ElementByName(strings.ToLower(elem)); isElement {
 			var out []masterdata.GachaPoolItem
-			if kind == "r4" || kind == "r4c" {
+			if kind == "r4" || kind == "r4any" || kind == "r4c" {
 				out = append(out, ofElement(ssrCostumes, e)...)
 			}
-			if kind == "r4" || kind == "r4w" {
+			if kind == "r4" || kind == "r4any" || kind == "r4w" {
 				out = append(out, ofElement(bp.WeaponsByRarity[model.RaritySSRare], e)...)
 			}
 			return out // none of that element: the rarity roll decides
 		}
 	}
 	switch {
-	case g == "" || g == "none" || strings.HasPrefix(g, "r3") || g == "r4" || strings.HasPrefix(g, "r4:"):
+	case g == "" || g == "none" || strings.HasPrefix(g, "r3") || g == "r4" || strings.HasPrefix(g, "r4:") || strings.HasPrefix(g, "r4any"):
 		return nil
 	case strings.HasPrefix(g, "r4w"):
 		return bp.WeaponsByRarity[model.RaritySSRare]

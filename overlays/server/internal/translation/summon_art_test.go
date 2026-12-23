@@ -2,7 +2,13 @@ package translation
 
 import (
 	"bytes"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"lunar-tear/server/mobile/unityasset"
 )
 
 func TestJapaneseSummonArt(t *testing.T) {
@@ -41,5 +47,115 @@ func TestJapaneseSummonArt(t *testing.T) {
 				t.Fatalf("got %d fallback and %d original entries", found, kept)
 			}
 		})
+	}
+}
+
+// Summons 11, 12 and 9100016 open with their own first panel. Each is the
+// approved PNG pixel for pixel, under the tag the game finds panels by.
+func TestLaunchSummonPanels(t *testing.T) {
+	specs, err := launchSummonArt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panels, titles := map[string]bannerSpec{}, map[string]bannerSpec{}
+	for _, s := range specs {
+		if strings.HasSuffix(s.Path, ")appeal)0001") {
+			panels[s.Path] = s
+		}
+		if strings.HasSuffix(s.Path, ")title_logo") {
+			titles[s.Path] = s
+		}
+	}
+	if len(panels) != 9 || len(titles) != 6 || len(specs) != 27 {
+		t.Fatalf("%d panels in %d images", len(panels), len(specs))
+	}
+	plates := map[string]bool{}
+	for path, s := range titles {
+		img, err := launchPanel(path, s.QuestPNG)
+		if err != nil || img.Rect.Dx() != 465 || img.Rect.Dy() != 110 {
+			t.Fatal(path, err)
+		}
+		plates[string(s.QuestPNG)] = true
+	}
+	if len(plates) != 2 {
+		t.Fatalf("%d different title plates", len(plates))
+	}
+	seen := map[string]bool{}
+	for path, s := range panels {
+		img, err := launchPanel(path, s.QuestPNG)
+		if err != nil || img.Rect.Dx() != 700 || img.Rect.Dy() != 370 {
+			t.Fatal(path, err)
+		}
+		seen[string(s.QuestPNG)] = true
+	}
+	if len(seen) != 3 {
+		t.Fatalf("%d different panels", len(seen))
+	}
+
+	assets := dumpRevision(t)
+	cache := t.TempDir()
+	built, err := buildBanners(assets, filepath.Join(assets, "list.bin"), "launch-panels", cache, nil, nil)
+	if err != nil || built == nil || built.Tags == nil {
+		t.Fatal("no build or panel tags", err)
+	}
+	added := map[string]Entry{}
+	for _, e := range built.Entries {
+		added[e.Path] = e
+	}
+	tags, err := os.ReadFile(filepath.Join(cache, built.ID, "tag.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, s := range panels {
+		body, err := os.ReadFile(filepath.Join(cache, built.ID, added[path].ObjectID+".assetbundle"))
+		if err != nil {
+			t.Fatal(path, err)
+		}
+		plain, err := unityasset.Unmask(body, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bundle, err := unityasset.ParseBundle(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tex, err := bundle.Textures()
+		if err != nil || len(tex) != 1 {
+			t.Fatal(path, len(tex), err)
+		}
+		src, err := png.Decode(bytes.NewReader(s.QuestPNG))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range [][2]int{{0, 0}, {350, 130}, {490, 110}, {120, 300}, {699, 369}} {
+			r, g, b, _ := src.At(at[0], at[1]).RGBA()
+			i := (at[1]*700 + at[0]) * 4
+			if tex[0].Width != 700 || tex[0].Height != 370 || !bytes.Equal(tex[0].RGBA[i:i+4], []byte{byte(r >> 8), byte(g >> 8), byte(b >> 8), 255}) {
+				t.Fatal("wrong pixels", path, at)
+			}
+		}
+		if title, ok := titles[strings.Replace(path, "appeal)0001", "title_logo", 1)]; ok {
+			body, err := os.ReadFile(filepath.Join(cache, built.ID, added[title.Path].ObjectID+".assetbundle"))
+			if err != nil {
+				t.Fatal(title.Path, err)
+			}
+			plain, err := unityasset.Unmask(body, title.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bundle, err := unityasset.ParseBundle(plain)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tex, err := bundle.Textures()
+			want, _ := launchPanel(title.Path, title.QuestPNG)
+			if err != nil || len(tex) != 1 || !bytes.Equal(tex[0].RGBA, want.Pix) {
+				t.Fatal("built title plate differs", title.Path, err)
+			}
+		}
+		tag := strings.ReplaceAll(strings.TrimSuffix(path, ")0001"), ")", "/")
+		if !bytes.Contains(tags, []byte(tag+",")) {
+			t.Fatal("untagged panel", tag)
+		}
 	}
 }

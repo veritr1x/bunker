@@ -120,19 +120,19 @@ class Entries(unittest.TestCase):
         self.assertTrue({42, 411, 491, 492}.issubset(jp))
 
     def test_jp_campaign_placements_replace_inactive_home_and_follow_the_loop(self):
-        new_year = 1640962800000
         changeover = 1662688800000
         windows = {
             93: ("limited_93", 1634695200000, changeover),
             9100015: ("limited_15", 1616209200000, 1617159599000),
-            9604001: ("step_up_504001", new_year, changeover),
-            **{9100000 + i: (f"limited_{i}", new_year, 1642384799000) for i in (125, 126, 127)},
+            9604001: ("step_up_504001", 1639965600000, changeover),
         }
         for offset in (0, 260 * WEEK):
             native = {93: ("limited_93", T0 + offset, T0 + offset)}
             jp = cal.calendar_runs.schedule(native, [], True, offset, {})
             for ident, (asset, start, end) in windows.items():
                 self.assertEqual(jp[ident], (asset, start + offset, end + offset))
+            # The Lucky Bags have no dated sighting: Everything Open only.
+            self.assertFalse({9100125, 9100126, 9100127} & jp.keys())
             gl = cal.calendar_runs.schedule({}, [], False, offset, {})
             self.assertFalse(windows.keys() & gl.keys())
 
@@ -325,14 +325,14 @@ class Art(unittest.TestCase):
         import android_runtime
         pattern = "ui/quest/en/banner/event_banner_{}.assetbundle"
         available = cal.available_banners()
-        for i in range(91101, 91108):
+        for i in (*range(91101, 91108), 993, 996, 997, 998):
             path = pattern.format(i)
             self.assertTrue(available(path))
             response = cal.calendar_art(path)
             self.assertEqual(response.media_type, "image/png")
             self.assertEqual(response.path.name, f"event_banner_{i}.png")
             self.assertTrue(response.path.read_bytes().startswith(b"\x89PNG"))
-        for i in (91100, 91108, 929, 931):
+        for i in (91100, 91108, 929, 931, 992, 994, 995, 999):
             self.assertFalse(available(pattern.format(i)))
         self.assertFalse(self.calls)
         native = self.dir / "assets/revisions/0/assetbundle" / pattern.format(91101).replace("/en/", "/ja/")

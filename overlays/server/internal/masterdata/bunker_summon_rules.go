@@ -35,15 +35,16 @@ type ruleStep struct {
 	Cur              string     `json:"cur"` // gems, paid, free, ticket
 	Limit            int32      `json:"limit"`
 	Daily            bool       `json:"daily"`
-	Total            bool       `json:"total"`  // the limit is for the whole run, not each game day
-	Guar             string     `json:"guar"`   // r3w, r4c, set10:feat, ... (see guaranteeRarity)
-	Rate             float64    `json:"rate"`   // ★4 rate multiplier
-	Set              []int32    `json:"set"`    // the costumes a set guarantee draws from
-	Feat4            bool       `json:"feat4"`  // every ★4 drawn is a featured one
-	Feat4W           bool       `json:"feat4w"` // every ★4 weapon drawn is a featured weapon
-	Ticket           int32      `json:"ticket"` // the ticket item a ticket draw takes (default: Premium Summon Ticket)
-	Bonus            []string   `json:"bonus"`  // "Skip Ticket x100", as the notice says
-	Items            []ruleItem `json:"items"`  // the same, as items
+	Total            bool       `json:"total"`           // the limit is for the whole run, not each game day
+	Guar             string     `json:"guar"`            // r3w, r4w (weapon alone), r4any (with or without a character), r4c, set10:feat, ... (see guaranteeRarity)
+	Rate             float64    `json:"rate"`            // ★4 rate multiplier
+	Set              []int32    `json:"set"`             // the costumes a set guarantee draws from
+	Feat4            bool       `json:"feat4"`           // every ★4 drawn is a featured one
+	Feat4W           bool       `json:"feat4w"`          // every ★4 weapon drawn is a featured weapon
+	CharactersOnly   bool       `json:"characters_only"` // no ★4 weapon comes without its character
+	Ticket           int32      `json:"ticket"`          // the ticket item a ticket draw takes (default: Premium Summon Ticket)
+	Bonus            []string   `json:"bonus"`           // "Skip Ticket x100", as the notice says
+	Items            []ruleItem `json:"items"`           // the same, as items
 }
 
 // ruleItem is a bonus item a draw gives: possession type, id and count.
@@ -220,8 +221,17 @@ type Prize struct {
 
 var prizeBoxes = map[int32][]Prize{}
 
-// plainSummons are the added summons whose art has no appeal images.
+// plainSummons are the added summons whose art came without appeal images.
 var plainSummons = map[int32]bool{}
+
+// panelDecoration is a plain summon's screen: the normal one, or the one
+// with the panel where Bunker rebuilt it (translation/summon_art.go).
+func panelDecoration(asset string) int32 {
+	if asset == "limited_05" || asset == "limited_12" {
+		return model.GachaDecorationFestival
+	}
+	return model.GachaDecorationNormal
+}
 
 // bannerCards are the costumes a plain summon's banner art shows.
 var bannerCards = map[int32][]int32{}
@@ -831,7 +841,7 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 		}
 		e.WeaponsOnlyThree = n.WeaponsOnlyThree
 		if n.Plain {
-			e.GachaDecorationType = model.GachaDecorationNormal
+			e.GachaDecorationType = panelDecoration(e.BannerAssetName)
 			plainSummons[n.Id] = true
 			if len(n.Cards) > 0 {
 				bannerCards[n.Id] = n.Cards
@@ -991,7 +1001,7 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 				}
 			}
 			phases = append(phases, p)
-			recorded[p.PhaseId] = PhaseRule{fourStarCostumes: s.fourStarCostumes, CostumesOnlyFour: s.costumesOnlyFour, Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W, Total: s.Total}
+			recorded[p.PhaseId] = PhaseRule{fourStarCostumes: s.fourStarCostumes, CostumesOnlyFour: s.costumesOnlyFour || s.CharactersOnly, Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W, Total: s.Total}
 		}
 		// Explicit ticket steps carry the same festival multiplier as gems.
 		// Only inherit tickets whose currency is absent from the rule.

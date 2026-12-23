@@ -52,10 +52,10 @@
     "id": 9100015,
     "jp_calendar": {"start": 1616209200000, "end": 1617159599000},
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "total": true}
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4", "limit": 1, "total": true}
     ],
     "cards": [320081, 330001],
-    "note": "One paid 10× summon per player. Guarantees a 4★ weapon."
+    "note": "One paid 10× summon per player. Guarantees a 4★ weapon, which may come with a character."
   },
   {
     "asset": "limited_30",
@@ -159,39 +159,39 @@
   },
   {
     "asset": "limited_125",
-    "title": "Paid-Only New Year's Grab Bag Summons Vol. 1",
+    "title": "Paid-Only New Year's Lucky Bag Summons Vol. 1",
     "id": 9100125,
-    "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
+    "jp_pool_through": 1640962800000,
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "total": true, "items": [{"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}]}
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4any", "limit": 1, "total": true, "items": [{"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}]}
     ],
     "guaranteedTypes": [1, 6, 2],
     "cards": [310001, 350151, 320031],
-    "note": "Guaranteed 4★ 1H sword, gun or spear. Includes weapon skill enhancement materials."
+    "note": "Guaranteed 4★ 1H sword, gun or spear, which may come with a character. Includes weapon skill enhancement materials."
   },
   {
     "asset": "limited_126",
-    "title": "Paid-Only New Year's Grab Bag Summons Vol. 2",
+    "title": "Paid-Only New Year's Lucky Bag Summons Vol. 2",
     "id": 9100126,
-    "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
+    "jp_pool_through": 1640962800000,
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "total": true, "items": [{"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}]}
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4any", "limit": 1, "total": true, "items": [{"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}]}
     ],
     "guaranteedTypes": [3, 5, 4],
     "cards": [330031, 320121, 340111],
-    "note": "Guaranteed 4★ 2H sword, staff or fist. Includes weapon skill enhancement materials."
+    "note": "Guaranteed 4★ 2H sword, staff or fist, which may come with a character. Includes weapon skill enhancement materials."
   },
   {
     "asset": "limited_127",
-    "title": "Paid-Only New Year's Grab Bag Summons Vol. 3",
+    "title": "Paid-Only New Year's Lucky Bag Summons Vol. 3",
     "id": 9100127,
     "medalBonus": 10,
-    "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
+    "jp_pool_through": 1640962800000,
     "steps": [
       {"cur": "paid", "draws": 10, "price": 3000, "guar": "r3w", "limit": 1, "total": true}
     ],
     "cards": [32000],
-    "note": "Includes 10 New Year's Grab Bag Medals. The exchange for character ascension materials is unavailable."
+    "note": "Includes 10 New Year's Lucky Bag Medals. The exchange for character ascension materials is unavailable."
   },
   {
     "asset": "limited_136",
@@ -276,29 +276,29 @@
     "id": 502001,
     "home": 205,
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "step": 1, "guar": "r4w:fire", "items": [{"t": 5, "id": 501001, "n": 1}]},
-      {"cur": "paid", "draws": 10, "price": 3000, "step": 2, "guar": "r4w:water", "items": [{"t": 5, "id": 501001, "n": 1}]},
-      {"cur": "paid", "draws": 10, "price": 3000, "step": 3, "guar": "r4w:wind", "items": [{"t": 5, "id": 501001, "n": 1}]},
-      {"cur": "paid", "draws": 10, "price": 3000, "step": 4, "guar": "r4w:light", "items": [{"t": 5, "id": 501001, "n": 1}]},
-      {"cur": "paid", "draws": 10, "price": 3000, "step": 5, "guar": "r4w:dark", "items": [{"t": 5, "id": 501001, "n": 1}]}
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 1, "guar": "r4any:fire", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 2, "guar": "r4any:water", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 3, "guar": "r4any:wind", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 4, "guar": "r4any:light", "items": [{"t": 5, "id": 501001, "n": 1}]},
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 5, "guar": "r4any:dark", "items": [{"t": 5, "id": 501001, "n": 1}]}
     ],
     "cycles": 1,
-    "note": "Each step guarantees a 4★ weapon of its element and includes one Piece of Zenith’s Brilliance. One cycle."
+    "note": "Each step guarantees a 4★ weapon of its element, which may come with a character, and includes one Piece of Zenith’s Brilliance. One cycle."
   },
   {
     "asset": "step_up_504001",
     "title": "Jumpstart Multi-Step Summons",
     "id": 9604001,
     "jumpstart_hours": 48,
-    "jp_calendar": {"start": 1640962800000, "end": 1662688800000},
+    "jp_calendar": {"start": 1639965600000, "end": 1662688800000},
     "steps": [
       {"cur": "paid", "draws": 3, "price": 500, "step": 1, "items": [{"t": 5, "id": 200004, "n": 100}]},
       {"cur": "paid", "draws": 5, "price": 1500, "step": 2, "items": [{"t": 5, "id": 100004, "n": 300}, {"t": 5, "id": 200004, "n": 300}, {"t": 6, "id": 1, "n": 40000}]},
-      {"cur": "paid", "draws": 10, "price": 3000, "step": 3, "guar": "r4c"}
+      {"cur": "paid", "draws": 10, "price": 3000, "step": 3, "guar": "r4c", "characters_only": true}
     ],
     "cycles": 1,
-    "selection": [34015, 34016, 31009],
-    "note": "Original Calendar · 48 hours from the Chapter 2 Loadout tutorial. All 4★ character results come from the three shown. Step 3 guarantees one. No rate-ups."
+    "selection": [31009, 31010, 32004, 33006, 33009, 34015, 34016, 35009],
+    "note": "Original Calendar · 48 hours from the Chapter 2 Loadout tutorial. All 4★ character results come from the eight selected. Any 4★ in step 3 comes with one, and the last slot guarantees it. No rate-ups."
   },
   {
     "asset": "step_up_506001",
@@ -306,12 +306,12 @@
     "id": 506001,
     "home": 234,
     "steps": [
-      {"cur": "gems", "draws": 10, "price": 5000, "step": 1, "guar": "r4w"},
-      {"cur": "gems", "draws": 10, "price": 5000, "step": 2, "guar": "r4w"},
+      {"cur": "gems", "draws": 10, "price": 5000, "step": 1, "guar": "r4"},
+      {"cur": "gems", "draws": 10, "price": 5000, "step": 2, "guar": "r4"},
       {"cur": "gems", "draws": 10, "price": 5000, "step": 3, "guar": "r4c"}
     ],
     "cycles": 1,
-    "note": "Steps 1 and 2 guarantee a 4★ weapon. Step 3 guarantees a 4★ character. No rate-ups. One cycle."
+    "note": "Steps 1 and 2 guarantee a 4★ weapon, which may come with a character. Step 3 guarantees a 4★ character. No rate-ups. One cycle."
   },
   {
     "asset": "limited_69",
@@ -428,10 +428,10 @@
     "archive_home": 245,
     "jp_start": 1641520800000,
     "jp_end": 1642471199000,
-    "title": "Bonus Summons · January 2022",
-    "steps": [{"cur": "gems", "draws": 10, "price": 3000, "guar": "r3w", "limit": 5, "items": [{"t": 5, "id": 311003, "n": 2}], "total": true}],
+    "title": "Paid Only: New Year's Luck of the Draw Summons Vol. 2",
+    "steps": [{"cur": "paid", "draws": 10, "price": 3000, "guar": "r3w", "rate": 2, "limit": 5, "items": [{"t": 5, "id": 402002, "n": 100}, {"t": 5, "id": 402001, "n": 250}], "total": true}],
     "cards": [33000],
-    "note": "Up to five uses. Each 10x summon includes Advanced Handbook ×2. 07 Jan 2022, 11:00 – 18 Jan 2022, 10:59 JST."
+    "note": "Paid gems only, up to five uses. Double the standard 4★ rate, with no featured characters or weapons. Each 10x summon includes Medium Cursed-God Antler Bit ×100 and Small Cursed-God Antler Bit ×250. 07 Jan 2022, 11:00 – 18 Jan 2022, 10:59 JST."
   },
   {
     "asset": "step_up_508001",
@@ -461,9 +461,10 @@
     "archive_home": 381,
     "jp_start": 1653444000000,
     "jp_end": 1654048799000,
-    "title": "Paid Only: Crossover Quest Support Multi-Step Summons · May 2022",
-    "steps": [{"cur": "paid", "draws": 10, "guar": "r4w", "items": [{"id": 2003, "n": 100, "t": 6}, {"id": 200004, "n": 1000, "t": 5}], "price": 3000, "step": 1}, {"cur": "paid", "draws": 10, "items": [{"id": 300023, "n": 1, "t": 5}, {"id": 300024, "n": 1, "t": 5}, {"id": 200004, "n": 1000, "t": 5}], "price": 3000, "step": 2}, {"cur": "paid", "draws": 10, "guar": "r4c", "items": [{"id": 311003, "n": 10, "t": 5}, {"id": 312003, "n": 1, "t": 5}, {"id": 501001, "n": 5, "t": 5}], "price": 3000, "step": 3}],
-    "cycles": 1,
-    "note": "One cycle of three paid steps. The tenth slot guarantees a 4★ weapon on step 1 and a 4★ character on step 3. 25 May 2022, 11:00 – 01 Jun 2022, 10:59 JST."
+    "title": "Month-End Multi-Step Summons · May 2022",
+    "steps": [{"cur": "gems", "draws": 10, "guar": "r4", "items": [{"id": 2003, "n": 100, "t": 6}, {"id": 3001, "n": 50, "t": 6}], "price": 3000, "step": 1}, {"cur": "gems", "draws": 10, "guar": "r3w", "items": [{"id": 300023, "n": 1, "t": 5}, {"id": 300024, "n": 2, "t": 5}, {"id": 501002, "n": 5, "t": 5}], "price": 3000, "step": 2}, {"cur": "gems", "draws": 10, "guar": "r3w", "items": [{"id": 501002, "n": 5, "t": 5}, {"id": 311003, "n": 5, "t": 5}], "price": 3000, "step": 3}, {"characters_only": true, "cur": "gems", "draws": 10, "guar": "r4c", "items": [{"id": 311003, "n": 5, "t": 5}], "price": 3000, "step": 4}],
+    "cycles": 4,
+    "selection": [33010, 34002, 31014, 34015, 32000, 34022, 34023, 32004, 35011, 32012],
+    "note": "Up to four cycles of four steps. All 4★ character results come from ten selected characters. Step 1 guarantees a 4★ weapon, which may come with a character. Steps 2 and 3 guarantee a 3★ or higher weapon. Step 4 guarantees a 4★ character and has no 4★ weapons without one. 25 May 2022, 11:00 – 01 Jun 2022, 10:59 JST."
   }
 ]

@@ -26,9 +26,11 @@ type japaneseCampaign struct {
 	newSummon
 	// Calendar-only placements for panels without a usable home window.
 	// Keep them separate from the archive dates used by the Content picker.
-	JPCalendar         *struct{ Start, End int64 } `json:"jp_calendar"`
-	ArchiveHome        int32                       `json:"archive_home"`
-	PairedWeapon       int32                       `json:"paired_weapon"`
+	JPCalendar *struct{ Start, End int64 } `json:"jp_calendar"`
+	// Release cutoff on Japanese data for a panel no calendar places.
+	JPPoolThrough      int64 `json:"jp_pool_through"`
+	ArchiveHome        int32 `json:"archive_home"`
+	PairedWeapon       int32 `json:"paired_weapon"`
 	Home               int32
 	Record, RecordShop int32
 	Native             bool
@@ -60,7 +62,8 @@ var japaneseRules, japaneseById = func() ([]japaneseCampaign, map[int32]japanese
 		if r.Id <= 0 || r.Id >= 100000000 || ids[r.Id].Id != 0 || r.Asset == "" || assets[r.Asset] ||
 			r.Home != 0 && homes[r.Home] || r.Title == "" || r.Note == "" || r.Native != (len(r.Steps) == 0) ||
 			(r.Record == 0) != (r.RecordShop == 0) || r.Start != 0 || r.End != 0 ||
-			r.JPCalendar != nil && (r.Native || r.ArchiveHome != 0 || r.JPCalendar.Start <= 0 || r.JPCalendar.End <= r.JPCalendar.Start) {
+			r.JPCalendar != nil && (r.Native || r.ArchiveHome != 0 || r.JPCalendar.Start <= 0 || r.JPCalendar.End <= r.JPCalendar.Start) ||
+			r.JPPoolThrough != 0 && r.JPCalendar != nil {
 			panic(fmt.Sprintf("invalid JP only summon %q", r.Asset))
 		}
 		ids[r.Id], assets[r.Asset], homes[r.Home] = r, true, true
@@ -237,7 +240,7 @@ func selectJapanese(entries []store.GachaCatalogEntry, offers []japaneseOffer, c
 	}
 }
 
-// JapaneseMedalBonus keeps the advertised Grab Bag award on the banner
+// JapaneseMedalBonus keeps the advertised Lucky Bag award on the banner
 // until the original currency and exchange can be identified. Never expose
 // an unrelated consumable or an Exchange button without a working shop.
 func JapaneseMedalBonus(e store.GachaCatalogEntry) int32 {
@@ -426,6 +429,15 @@ func (pool *GachaCatalog) regionalPools(entries []store.GachaCatalogEntry) {
 				if slices.Contains(r.GuaranteedTypes, kinds[it.PossessionId]) &&
 					(!constrained || known && ElementOf(it) == attr) {
 					bp.FixedWeapons = append(bp.FixedWeapons, it)
+				}
+			}
+			if strings.HasPrefix(r.Steps[0].Guar, "r4any") {
+				// The weapon may bring its character.
+				for _, it := range bp.CostumesByRarity[four] {
+					if slices.Contains(r.GuaranteedTypes, kinds[pool.CostumeWeaponMap[it.PossessionId]]) &&
+						(!constrained || known && ElementOf(it) == attr) {
+						bp.FixedWeapons = append(bp.FixedWeapons, it)
+					}
 				}
 			}
 			for _, kind := range r.GuaranteedTypes {

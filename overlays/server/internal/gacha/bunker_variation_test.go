@@ -3,6 +3,7 @@ package gacha
 import (
 	"maps"
 	"os"
+	"slices"
 	"testing"
 
 	"lunar-tear/server/internal/masterdata"
@@ -343,8 +344,55 @@ func checkVariationTiers(t *testing.T, catalog map[int32]store.GachaCatalogEntry
 	if boxes != 66 || levels != 417 {
 		t.Fatalf("%d boxes %d levels", boxes, levels)
 	}
+	checkEarlyPanels(t)
 	t.Logf("Verified %d Variation tiers and %d levels", boxes, levels)
 	checkVariationUpgrade(t, japanese)
+}
+
+// Bronze levels 3 to 6 of the 2021-22 volumes and the first Silver box, as
+// stack size and winning draws in the order of the recorded panels.
+func checkEarlyPanels(t *testing.T) {
+	t.Helper()
+	type panel [][2]int32
+	slabs := panel{{1, 1}, {1, 1}, {10, 1}, {10, 5}, {10, 10}}
+	middle := panel{{1, 1}, {1, 2}, {10, 10}, {1, 1}, {1, 5}}
+	single := []panel{slabs, middle, middle, {{1, 5}, {10, 10}, {1, 1}, {1, 5}, {1, 100}}}
+	// From 312 one draw costs five tickets and pays the stacks together.
+	slabs = panel{{1, 1}, {1, 1}, {10, 1}, {50, 1}, {50, 2}}
+	middle5 := panel{{1, 1}, {1, 2}, {50, 2}, {1, 1}, {5, 1}}
+	stacked := []panel{slabs, middle5, middle5, {{1, 5}, {50, 2}, {1, 1}, {5, 1}, {5, 20}}}
+	want := map[int32]panel{
+		306003: {{1, 1}, {1, 1}, {10, 10}, {1, 1}, {1, 5}}, 306004: middle, 306005: middle,
+		306006: {{1, 5}, {1, 10}, {10, 10}, {1, 1}, {1, 5}},
+		311011: {{10, 5}, {10, 7}, {10, 3}}, 311012: {{10, 5}, {10, 10}, {15, 10}},
+		311013: {{10, 5}, {10, 10}, {20, 10}}, 311014: {{10, 5}, {10, 10}, {20, 10}, {1, 1}},
+		311015: {{10, 5}, {10, 13}, {20, 10}, {1, 2}}, 311016: {{5, 5}, {5000, 10}},
+	}
+	for set := int32(307); set <= 315; set++ {
+		row := single
+		if set >= 312 {
+			row = stacked
+		}
+		for i, p := range row {
+			want[set*1000+3+int32(i)] = p
+		}
+	}
+	for id, p := range want {
+		box, n, _ := masterdata.EventSummonFor(id)
+		var got panel
+		for _, item := range box.Levels[n-1].Items {
+			if item.Main {
+				got = append(got, [2]int32{item.Count, item.Stock})
+				required := item.Type == 2 || item.Id == 311003 || item.Id == 401003 || id > 311010 && id < 311020
+				if item.Target != required {
+					t.Fatalf("level %d badge on %d", id, item.Id)
+				}
+			}
+		}
+		if !slices.Equal(got, p) {
+			t.Fatalf("level %d shows %v, want %v", id, got, p)
+		}
+	}
 }
 
 func checkVariationUpgrade(t *testing.T, japanese bool) {

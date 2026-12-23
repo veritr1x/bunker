@@ -137,10 +137,14 @@ func TestOpenJPExchangeAndDrawLimits(t *testing.T) {
 	u.user.Gem.PaidGem = 50000
 	u.user.Gem.FreeGem = 90000
 	gacha := NewGachaServiceServer(u, u, h)
-	for _, x := range []struct{ id, phase, uses int32 }{{136, 0, 1}, {12, 0, 5}, {9100016, 0, 1}, {10016, 1, 15}} {
+	for _, x := range []struct{ id, phase, uses int32 }{{136, 0, 1}, {12, 0, 3}, {9100016, 0, 1}, {10016, 1, 15}} {
 		e := findCatalogEntry(h.Get().GachaEntries, x.id)
 		if e == nil || len(e.PricePhases) <= int(x.phase) {
 			t.Fatal("missing draw", x.id)
+		}
+		// With the panel as its only page, the arrows leave the stage empty.
+		if len(e.PromotionItems) == 0 && x.id != 10016 {
+			t.Fatal("no second page", x.id)
 		}
 		p := e.PricePhases[x.phase]
 		if p.DrawCount != 10 {
@@ -164,7 +168,7 @@ func TestOpenJPExchangeAndDrawLimits(t *testing.T) {
 			}
 		}
 	}
-	if u.user.Gem.PaidGem != 32000 || u.user.Gem.FreeGem != 45000 || u.user.ConsumableItems[8063] != 150 {
+	if u.user.Gem.PaidGem != 38000 || u.user.Gem.FreeGem != 45000 || u.user.ConsumableItems[8063] != 150 {
 		t.Fatal("incorrect currency or shard balance")
 	}
 	shop := NewShopServiceServer(u, u, h)

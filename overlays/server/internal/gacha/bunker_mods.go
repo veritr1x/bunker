@@ -30,8 +30,9 @@ func (h *GachaHandler) applyNoDuplicateFourStar(user *store.UserState, entry sto
 }
 
 // Keep the guarantee when swapping duplicates. A Holiday Fire slot can
-// only swap for another eligible Fire weapon. If the player already owns
-// all of those weapons the original result is left alone.
+// only swap for another eligible Fire weapon, or a Fire character for a
+// character. If the player already owns all of those the original result
+// is left alone.
 func (h *GachaHandler) applyJapaneseNoDuplicateFourStar(user *store.UserState, entry store.GachaCatalogEntry, items []DrawnItem, rule masterdata.PhaseRule, fixed int) {
 	if entry.GachaLabelType != model.GachaLabelPremium || !mods.Get().NoDuplicateFourStar {
 		return

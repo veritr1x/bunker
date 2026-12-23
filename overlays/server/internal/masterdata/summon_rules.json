@@ -1,5 +1,9 @@
 {
  "art_cards": {
+  "9100016": [
+   33002,
+   24002
+  ],
   "124": [
    33003,
    34015
@@ -403,7 +407,7 @@
    "notice": 0,
    "pair": 11,
    "plain": true,
-   "src": "YouTube qGiS62FtyKA (Japanese client, 29 April 2021): 形而上の少女ガチャ 有償限定, 04/20 to 04/30, ten draws for 3,000 paid gems, a 4-star (with character) is Fio 形而上の少女; Dengeki Online 76810 (2021-04-20: with paid gems a 4-star weapon is the featured one). Art rebuilt from limited_05 and limited_35 (its own is lost); limit as the other paid twins",
+   "src": "YouTube qGiS62FtyKA (Japanese client, 29 April 2021): 形而上の少女ガチャ 有償限定, 04/20 to 04/30, ten draws for 3,000 paid gems, a 4-star (with character) is Fio 形而上の少女; Dengeki Online 76810 (2021-04-20: with paid gems a 4-star weapon is the featured one). Banner rebuilt from limited_05 and limited_35, panel from sE7Jyy1IrwM (its own are lost); sE7Jyy1IrwM (21 April 2021, 0:23 and 3:02): 3 uses, then 2 left after one draw",
    "start": 0,
    "steps": [
     {
@@ -411,7 +415,7 @@
      "draws": 10,
      "feat4": true,
      "guar": "r3w",
-     "limit": 5,
+     "limit": 3,
      "price": 3000
     }
    ]
@@ -2527,7 +2531,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ],
@@ -2551,7 +2555,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ],
@@ -2695,7 +2699,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "limit": 4,
      "price": 0
     }
@@ -2716,7 +2720,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "limit": 4,
      "price": 0
     }
@@ -2737,7 +2741,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "limit": 4,
      "price": 0
     }
@@ -2758,7 +2762,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "limit": 4,
      "price": 0
     }
@@ -2863,7 +2867,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "limit": 4,
      "price": 0
     }
@@ -2884,7 +2888,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "limit": 4,
      "price": 0
     }
@@ -2905,7 +2909,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "limit": 4,
      "price": 0
     }
@@ -3999,7 +4003,7 @@
      ],
      "cur": "gems",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 2003,
@@ -4104,7 +4108,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 321010,
@@ -4193,7 +4197,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 2003,
@@ -4430,7 +4434,7 @@
      ],
      "cur": "gems",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 2003,
@@ -4538,7 +4542,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 2003,
@@ -4691,7 +4695,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 2003,
@@ -4886,7 +4890,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:dark",
+     "guar": "r4any:dark",
      "items": [
       {
        "id": 501002,
@@ -4904,7 +4908,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:water",
+     "guar": "r4any:water",
      "items": [
       {
        "id": 501002,
@@ -4922,7 +4926,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:fire",
+     "guar": "r4any:fire",
      "items": [
       {
        "id": 501002,
@@ -4940,7 +4944,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:wind",
+     "guar": "r4any:wind",
      "items": [
       {
        "id": 501002,
@@ -4958,7 +4962,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:light",
+     "guar": "r4any:light",
      "items": [
       {
        "id": 501002,
@@ -8520,7 +8524,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:fire",
+     "guar": "r4any:fire",
      "items": [
       {
        "id": 501001,
@@ -8548,7 +8552,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:light",
+     "guar": "r4any:light",
      "items": [
       {
        "id": 501001,
@@ -8576,7 +8580,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:wind",
+     "guar": "r4any:wind",
      "items": [
       {
        "id": 501001,
@@ -8604,7 +8608,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:water",
+     "guar": "r4any:water",
      "items": [
       {
        "id": 501001,
@@ -8632,7 +8636,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:dark",
+     "guar": "r4any:dark",
      "items": [
       {
        "id": 501001,
@@ -9425,7 +9429,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ],
@@ -9448,7 +9452,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ],
@@ -9471,7 +9475,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ],
@@ -9494,7 +9498,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ],
@@ -9567,7 +9571,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "price": 0,
      "limit": 7,
      "total": true
@@ -9589,7 +9593,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "price": 0,
      "limit": 7,
      "total": true
@@ -9611,7 +9615,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "price": 0,
      "limit": 7,
      "total": true
@@ -9633,7 +9637,7 @@
     {
      "cur": "free",
      "draws": 10,
-     "guar": "none",
+     "guar": "r3w",
      "price": 0,
      "limit": 7,
      "total": true
@@ -10002,7 +10006,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_72 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_72 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "jp_start": 1632535200000,
    "jp_end": 1633100399000,
    "jp_featured": {
@@ -10043,7 +10047,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_73 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_73 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "jp_start": 1632535200000,
    "jp_end": 1633100399000,
    "jp_featured": {
@@ -10086,7 +10090,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_74 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_74 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "jp_start": 1632535200000,
    "jp_end": 1633100399000,
    "jp_featured": {
@@ -10128,7 +10132,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_75 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_75 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "jp_start": 1632535200000,
    "jp_end": 1633100399000,
    "jp_featured": {
@@ -10170,7 +10174,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_87 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_87 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "jp_start": 1633917600000,
    "jp_end": 1634655599000,
    "jp_featured": {
@@ -10211,7 +10215,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_88 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_88 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "jp_start": 1633917600000,
    "jp_end": 1634655599000,
    "jp_featured": {
@@ -10254,7 +10258,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_89 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_89 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "jp_start": 1633917600000,
    "jp_end": 1634655599000,
    "jp_featured": {
@@ -10296,7 +10300,7 @@
      "price": 3000
     }
    ],
-   "src": "Global elemental series. EN limited_90 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_90 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "jp_start": 1633917600000,
    "jp_end": 1634655599000,
    "jp_featured": {
@@ -12851,7 +12855,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ]
@@ -12896,7 +12900,7 @@
      "daily": true,
      "draws": 10,
      "feat4": true,
-     "guar": "r4w",
+     "guar": "r4",
      "price": 3000
     }
    ]
@@ -13305,7 +13309,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 2003,
@@ -13386,7 +13390,6 @@
     "c": [
      31004,
      31010,
-     31026,
      32000,
      32003,
      32004,
@@ -13399,13 +13402,12 @@
      34003,
      34005,
      34031,
-     34038,
      35001,
      35003,
      35006
     ],
     "only": true,
-    "src": "notice 1239 + appeal art: Abstract costumes released by the banner's start",
+    "src": "notice 1239 + appeal art: Abstract costumes released by December 26, 2022, the pool of the other five JP rate tables (inferred: 53 characters in all less their 36)",
     "w": []
    },
    "src": "notice 1239",
@@ -13438,11 +13440,10 @@
      31008,
      31014,
      33012,
-     33021,
      35009
     ],
     "only": true,
-    "src": "notice 1239 + appeal art: Bloodless costumes released by the banner's start",
+    "src": "notice 1239 + JP rate table 0BfiWBj62Ts: four Bloodless costumes, released by December 26, 2022",
     "w": []
    },
    "src": "notice 1239",
@@ -13570,7 +13571,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 311003,
@@ -13652,7 +13653,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w",
+     "guar": "r4",
      "items": [
       {
        "id": 2003,
@@ -13875,22 +13876,17 @@
    "featured": {
     "c": [
      31019,
-     31028,
      32015,
      32019,
      32020,
-     32027,
      33017,
      33019,
      34026,
      34032,
-     34037,
-     35017,
-     35024,
-     35029
+     35017
     ],
     "only": true,
-    "src": "notice 1239 + appeal art: Abyssal costumes released by the banner's start",
+    "src": "notice 1239 + JP rate table POoQL0bc8uA: nine Abyssal costumes, released by December 26, 2022",
     "w": []
    },
    "src": "notice 1239",
@@ -13976,11 +13972,10 @@
      33011,
      33013,
      34022,
-     34023,
-     35027
+     34023
     ],
     "only": true,
-    "src": "notice 1239 + appeal art: Fractured costumes released by the banner's start",
+    "src": "notice 1239 + JP rate table gN4-hl8ynfM: eight Fractured costumes, released by December 26, 2022",
     "w": []
    },
    "src": "notice 1239",
@@ -14067,8 +14062,6 @@
      31014,
      31015,
      31019,
-     31026,
-     31028,
      32000,
      32003,
      32004,
@@ -14080,8 +14073,6 @@
      32016,
      32019,
      32020,
-     32027,
-     32031,
      33000,
      33002,
      33003,
@@ -14097,7 +14088,6 @@
      33017,
      33018,
      33019,
-     33021,
      34002,
      34003,
      34005,
@@ -14109,8 +14099,6 @@
      34028,
      34031,
      34032,
-     34037,
-     34038,
      35001,
      35003,
      35006,
@@ -14118,13 +14106,10 @@
      35011,
      35013,
      35014,
-     35017,
-     35024,
-     35027,
-     35029
+     35017
     ],
     "only": true,
-    "src": "notice 1239 + appeal art: All costumes released by the banner's start",
+    "src": "notice 1239 + JP rate table HqhWeBqkGP0: 53 costumes, released by December 26, 2022",
     "w": []
    },
    "src": "notice 1239",
@@ -14139,7 +14124,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:dark",
+     "guar": "r4any:dark",
      "items": [
       {
        "id": 501002,
@@ -14157,7 +14142,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:water",
+     "guar": "r4any:water",
      "items": [
       {
        "id": 501002,
@@ -14175,7 +14160,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:fire",
+     "guar": "r4any:fire",
      "items": [
       {
        "id": 501002,
@@ -14193,7 +14178,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:wind",
+     "guar": "r4any:wind",
      "items": [
       {
        "id": 501002,
@@ -14211,7 +14196,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:light",
+     "guar": "r4any:light",
      "items": [
       {
        "id": 501002,
@@ -17501,7 +17486,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:fire",
+     "guar": "r4any:fire",
      "items": [
       {
        "id": 501001,
@@ -17533,7 +17518,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:light",
+     "guar": "r4any:light",
      "items": [
       {
        "id": 501001,
@@ -17566,7 +17551,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:wind",
+     "guar": "r4any:wind",
      "items": [
       {
        "id": 501001,
@@ -17598,7 +17583,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:water",
+     "guar": "r4any:water",
      "items": [
       {
        "id": 501001,
@@ -17630,7 +17615,7 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "guar": "r4w:dark",
+     "guar": "r4any:dark",
      "items": [
       {
        "id": 501001,
@@ -18518,12 +18503,11 @@
      31008,
      31014,
      33012,
-     33021,
      35009
     ],
     "only": true,
     "w": [],
-    "src": "notice 960 and limited_465 panel. Bloodless by opening date, inferred from Global catalog."
+    "src": "notice 960 and limited_465 panel. Bloodless costumes released by December 26, 2022, the pool the July 2023 JP rate tables still use (inferred)"
    },
    "steps": [],
    "src": "notice 960"
@@ -18917,7 +18901,7 @@
    "pool_through": 1643940000000
   },
   "72": {
-   "src": "Global elemental series. EN limited_72 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_72 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "featured": {
     "c": [
      32000,
@@ -18935,11 +18919,12 @@
    }
   },
   "73": {
-   "src": "Global elemental series. EN limited_73 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_73 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "featured": {
     "c": [
      33003,
-     33002
+     33002,
+     33000
     ],
     "w": [
      330031,
@@ -18954,11 +18939,13 @@
    }
   },
   "74": {
-   "src": "Global elemental series. EN limited_74 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_74 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "featured": {
     "c": [
      34001,
-     34002
+     34002,
+     34003,
+     34005
     ],
     "w": [
      340001,
@@ -18974,11 +18961,12 @@
    }
   },
   "75": {
-   "src": "Global elemental series. EN limited_75 portraits and three-star minimum per ten. Window from m_mom_banner 64 (limited_71), standard prices and repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
+   "src": "Global elemental series. EN limited_75 portraits and three-star minimum per ten. OIm9g3DV904 (GL client, 17 October 2021, 11:10-12:50): the in-game Summons Details list the characters, 300 / 3,000 gems and the three-star minimum per ten. Window from m_mom_banner 64 (limited_71), repeatability inferred from #71. Standalone pickups based on GL 20211012174628.",
    "featured": {
     "c": [
      35001,
-     35002
+     35002,
+     35003
     ],
     "w": [
      350001,
@@ -18993,11 +18981,13 @@
    }
   },
   "87": {
-   "src": "Global elemental series. EN limited_87 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_87 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "featured": {
     "c": [
      32004,
-     32005
+     32005,
+     32003,
+     32000
     ],
     "w": [
      320001,
@@ -19008,15 +18998,17 @@
      320121,
      320131
     ],
-    "src": "Global art, exchange pairs and dated standard weapons"
+    "src": "Notice; Dimos is on the panel only. Global art, exchange pairs and dated standard weapons"
    }
   },
   "88": {
-   "src": "Global elemental series. EN limited_88 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_88 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "featured": {
     "c": [
      33003,
-     33009
+     33009,
+     33002,
+     33000
     ],
     "w": [
      330031,
@@ -19033,11 +19025,13 @@
    }
   },
   "89": {
-   "src": "Global elemental series. EN limited_89 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_89 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "featured": {
     "c": [
      34001,
-     34002
+     34002,
+     34003,
+     34005
     ],
     "w": [
      340001,
@@ -19053,11 +19047,13 @@
    }
   },
   "90": {
-   "src": "Global elemental series. EN limited_90 portraits and three-star minimum per ten. Window from m_mom_banner 149 (limited_86), standard prices and repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
+   "src": "Global elemental series. EN limited_90 portraits and three-star minimum per ten. V0jEbYC9QAE (GL client, 22 November 2021, 8:16-9:20): the in-game Elemental Summons notice gives Nov. 21 18:00 to Dec. 1 23:59 PST, the characters, 300 / 3,000 gems and the three-star minimum per ten. Repeatability inferred from #9000011. Standalone pickups based on GL 20211121220006.",
    "featured": {
     "c": [
      35006,
-     35002
+     35002,
+     35003,
+     35001
     ],
     "w": [
      350001,

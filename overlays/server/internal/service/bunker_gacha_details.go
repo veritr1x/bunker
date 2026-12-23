@@ -247,12 +247,13 @@ func bannerRates(bp *masterdata.BannerPool) []itemRate {
 // applyGuarantee fill it: a normal roll of minRarity or better stands, a lower
 // one is rolled again among the tiers of minRarity or better; then, when the
 // guarantee names what the slot may give (candidates), anything else is
-// replaced by one of those, each alike.
+// replaced by one of those, each alike. slotRatesFrom's keepKind replaces a
+// weapon with a weapon and a character with a character (gacha.KeepsKind).
 func slotRates(bp *masterdata.BannerPool, minRarity int32, candidates []masterdata.GachaPoolItem) []itemRate {
-	return slotRatesFrom(bp, minRarity, candidates, gacha.BannerTiers(bp, 1))
+	return slotRatesFrom(bp, minRarity, candidates, gacha.BannerTiers(bp, 1), false)
 }
 
-func slotRatesFrom(bp *masterdata.BannerPool, minRarity int32, candidates []masterdata.GachaPoolItem, tiers []gacha.RateTier) []itemRate {
+func slotRatesFrom(bp *masterdata.BannerPool, minRarity int32, candidates []masterdata.GachaPoolItem, tiers []gacha.RateTier, keepKind bool) []itemRate {
 	type key struct{ t, id int32 }
 	var high []gacha.RateTier
 	for _, t := range tiers {
@@ -278,11 +279,17 @@ func slotRatesFrom(bp *masterdata.BannerPool, minRarity int32, candidates []mast
 	for _, c := range candidates {
 		in[key{c.PossessionType, c.PossessionId}] = true
 	}
+	kinds := map[int32]int{}
+	for _, c := range candidates {
+		kinds[c.PossessionType]++
+	}
 	out := rates[:0]
-	moved := 0.0
+	moved, movedKind := 0.0, map[int32]float64{}
 	for _, r := range rates {
 		if in[key{r.item.PossessionType, r.item.PossessionId}] {
 			out = append(out, r)
+		} else if keepKind && kinds[r.item.PossessionType] > 0 {
+			movedKind[r.item.PossessionType] += r.percent
 		} else {
 			moved += r.percent
 		}
@@ -299,7 +306,7 @@ func slotRatesFrom(bp *masterdata.BannerPool, minRarity int32, candidates []mast
 			i = len(out) - 1
 			have[k] = i
 		}
-		out[i].percent += moved / float64(len(candidates))
+		out[i].percent += moved/float64(len(candidates)) + movedKind[c.PossessionType]/float64(kinds[c.PossessionType])
 	}
 	sortRates(out)
 	return out
@@ -328,10 +335,11 @@ func guaranteedSlot(e *store.GachaCatalogEntry, bp *masterdata.BannerPool, pool 
 		}
 	}
 	var candidates []masterdata.GachaPoolItem
+	keepKind := false
 	if rule, ok := masterdata.PhaseRuleFor(first.PhaseId); ok && pool != nil {
-		candidates = gacha.GuaranteeCandidates(bp, pool, rule)
+		candidates, keepKind = gacha.GuaranteeCandidates(bp, pool, rule), gacha.KeepsKind(rule)
 	}
-	rates := slotRates(bp, slotMin(first), candidates)
+	rates := slotRatesFrom(bp, slotMin(first), candidates, gacha.BannerTiers(bp, 1), keepKind)
 	return rates, len(rates) > 0
 }
 

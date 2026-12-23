@@ -25,9 +25,11 @@ func questBannerSpecs() ([]bannerSpec, error) {
 		if err != nil {
 			return err
 		}
-		door, err := questArt.ReadFile("quest_art/event_mom_banner_" + id + ".png")
-		if err != nil {
-			return err
+		var door []byte
+		if doorTemplate != "" {
+			if door, err = questArt.ReadFile("quest_art/event_mom_banner_" + id + ".png"); err != nil {
+				return err
+			}
 		}
 		for _, lang := range bannerLanguages {
 			slot := func(folder, prefix, template string, image []byte) {
@@ -35,6 +37,9 @@ func questBannerSpecs() ([]bannerSpec, error) {
 				specs = append(specs, bannerSpec{Path: folder + current, Template: folder + old, Old: old, New: current, QuestPNG: image})
 			}
 			slot("ui)quest)"+lang+")banner)", "event_banner_", posterTemplate, poster)
+			if door == nil {
+				continue
+			}
 			slot("ui)quest)"+lang+")mom_banner)", "event_mom_banner_", doorTemplate, door)
 			if home {
 				slot("ui)mom_banner)"+lang+")", "mom_banner_event_mom_banner_", doorTemplate, door)
@@ -50,6 +55,13 @@ func questBannerSpecs() ([]bannerSpec, error) {
 	// The JP home schedule links only the first banner to notice 103.
 	for n := 91101; n <= 91107; n++ {
 		if err := add(strconv.Itoa(n), "001", "80201", n == 91101); err != nil {
+			return nil, err
+		}
+	}
+	// Golden Week 2022 used the 2023 rerun art without its volume numbers.
+	// No door strips were found for it.
+	for _, id := range []string{"993", "996", "997", "998"} {
+		if err := add(id, "001", "", false); err != nil {
 			return nil, err
 		}
 	}

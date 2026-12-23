@@ -87,7 +87,7 @@ func creditRemovedLevels(level *EventLevel, old []EventLevel) {
 	}
 }
 
-// Guide tables and recorded stock are listed in docs/variation-audit.md.
+// Guide tables and recorded stock are listed in docs/variation-stock.md.
 // The route takes precedence over a copied guide label. In particular, some
 // Silver levels award weapon enhancement and others character enhancement.
 func variationPickups(id int32, items []BoxPrize, rows []EntityMPossessionAcquisitionRoute) []BoxPrize {
@@ -102,13 +102,17 @@ func variationPickups(id int32, items []BoxPrize, rows []EntityMPossessionAcquis
 	pearl := mat(312002, 1, 1)
 	if n >= 11 {
 		switch id {
-		// The first Silver box has only six levels. For panels without
-		// counters use the nearest matching Silver layout, only for items
-		// actually listed by this master.
+		// The first Silver box has only six levels, with its own counters.
+		case 311011:
+			return []BoxPrize{mat(401003, 10, 5), mat(401002, 10, 7), mat(100004, 10, 3)}
+		case 311012:
+			return []BoxPrize{mat(401003, 10, 5), mat(401002, 10, 10), mat(100004, 15, 10)}
 		case 311013:
-			return []BoxPrize{mat(401003, 10, 5), mat(401002, 10, 5), mat(100004, 10, 5)}
-		case 311014, 311015:
+			return []BoxPrize{mat(401003, 10, 5), mat(401002, 10, 10), mat(100004, 20, 10)}
+		case 311014:
 			return []BoxPrize{mat(401003, 10, 5), mat(401002, 10, 10), mat(100004, 20, 10), pearl}
+		case 311015:
+			return []BoxPrize{mat(401003, 10, 5), mat(401002, 10, 13), mat(100004, 20, 10), mat(312002, 1, 2)}
 		case 311016:
 			return []BoxPrize{item(3001, 5, 5), item(1, 5000, 10)}
 		// The resurrected Witch re-bundled several stacks.
@@ -272,9 +276,33 @@ func earlyVariationPickups(set, n int32, rows []EntityMPossessionAcquisitionRout
 		return row
 	}
 	if n > 2 {
-		// Retain the estimated stock for panels without a guide or a
-		// recorded counter. Only prizes listed in this region can appear.
-		return featured
+		// Every Japanese panel in this range was recorded. Volumes from
+		// 312 on hold the same quantities in fewer, larger stacks.
+		gems, stones := [2]int32{10, 10}, [2]int32{1, 5}
+		enhancement, slabs := [2]int32{1, 100}, [2]int32{10, 5}
+		if set >= 312 {
+			gems, stones = [2]int32{50, 2}, [2]int32{5, 1}
+			enhancement, slabs = [2]int32{5, 20}, [2]int32{50, 1}
+		}
+		add(5, 311003, 1, []int32{1, 2, 2, 5}[n-3], true)
+		if n == 3 && set != 306 {
+			add(5, 401003, 10, 1, true)
+			add(5, 401002, slabs[0], slabs[1], false)
+			add(12, 0, gems[0], gems[1], false)
+			return row
+		}
+		if n == 6 && set == 306 {
+			add(6, 3002, 1, 10, false)
+		}
+		add(12, 0, gems[0], gems[1], false)
+		add(6, 2001, 1, 1, false)
+		if stone != 0 {
+			add(5, stone, stones[0], stones[1], false)
+		}
+		if n == 6 && set != 306 {
+			add(5, 200004, enhancement[0], enhancement[1], false)
+		}
+		return row
 	}
 	if set == 306 {
 		add(6, medal, 20, 5, false)

@@ -82,8 +82,8 @@ var japaneseLaunchPeriod = func() []launchSummon {
 // japaneseBannerArt stands in for home banner art the client lacks: the
 // client has no limited_11, and summon 11 (形而上の少女, Fio, 20 to 30 April
 // 2021) showed limited_05's art, as a player's video of 29 April 2021 shows
-// (YouTube qGiS62FtyKA). limited_05 has no appeal panels, so the summon is
-// drawn plain, with Fio's card.
+// (YouTube qGiS62FtyKA). limited_05 has no appeal panels: Bunker adds
+// the one its recordings show, with Fio's card.
 var japaneseBannerArt = map[string]struct {
 	asset string
 	cards []int32
@@ -163,7 +163,7 @@ func japaneseLaunchSummons(entries []store.GachaCatalogEntry, banners []EntityMM
 			PricePhases:         buildPremiumBasicPricePhases(id),
 		}
 		if art, ok := japaneseBannerArt[b.BannerAssetName]; ok {
-			e.BannerAssetName, e.GachaDecorationType = art.asset, model.GachaDecorationNormal
+			e.BannerAssetName, e.GachaDecorationType = art.asset, panelDecoration(art.asset)
 			plainSummons[id], bannerCards[id] = true, art.cards
 		}
 		entries = append(entries, e)
@@ -329,9 +329,8 @@ func (file *summonRulesFile) addJapaneseCampaigns(calendar bool) {
 			continue
 		}
 		w := windows[r.Id]
-		// The paid 10M banner follows its free counterpart. The three grab
-		// bags follow the New Year festival. The two introductory offers
-		// end at the September 2022 Jumpstart changeover.
+		// The paid 10M banner follows its free counterpart. The two
+		// introductory offers end at the September 2022 Jumpstart changeover.
 		if calendar && w[0] == 0 && r.JPCalendar != nil {
 			w = [2]int64{r.JPCalendar.Start, r.JPCalendar.End}
 		}
@@ -347,6 +346,8 @@ func (file *summonRulesFile) addJapaneseCampaigns(calendar bool) {
 			n.Start, n.End = alwaysOpenStart, alwaysOpenEnd
 			if r.JPCalendar != nil {
 				n.PoolThrough = r.JPCalendar.Start
+			} else if r.JPPoolThrough != 0 {
+				n.PoolThrough = r.JPPoolThrough // the Lucky Bags: art only, no dated sighting
 			}
 		}
 		n.Steps = append([]ruleStep(nil), n.Steps...)

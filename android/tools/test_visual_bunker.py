@@ -12,7 +12,7 @@ sys.path.insert(0, str(root / "android/app/src/main/python"))
 import bunker_ui  # noqa: E402
 from archive import catalogue  # noqa: E402
 from archive.content import Archive  # noqa: E402
-from archive.regions import art_variants, event_bundles, language_root  # noqa: E402
+from archive.regions import CAMPAIGN_DOORS, art_variants, event_bundles, event_campaign, language_root  # noqa: E402
 from archive.schedule import LAUNCH, Stored, with_additional_summons  # noqa: E402
 
 
@@ -62,14 +62,11 @@ class VisualDesign(unittest.TestCase):
             self.assertLess(choices.index(base.format(rerun)), choices.index(base.format(original)))
         self.assertEqual(len(event_bundles(575)), 2)
 
-    def test_golden_week_falls_back_to_the_same_challenge_volume(self):
-        for banner, replay in ((993, 1028), (997, 1030), (996, 1029), (998, 1031)):
-            for lang in ("ja", "en", "ko"):
-                paths = [p for p in art_variants(*event_bundles(banner)) if f"/{lang}/banner/" in p]
-                self.assertEqual(paths, [f"ui/quest/{lang}/banner/event_banner_{i}.assetbundle"
-                                         for i in (banner, replay)])
-        for banner in range(91101, 91108):
-            self.assertEqual(len(event_bundles(banner)), 2)
+    def test_golden_week_uses_its_own_posters(self):
+        for banner in (993, 996, 997, 998, *range(91101, 91108)):
+            self.assertEqual(len(event_bundles(banner)), 2)  # never the 2023 "Vol. N" posters
+            self.assertEqual(event_campaign(banner).name, f"event_banner_{banner}.png")
+            self.assertEqual(f"event_mom_banner_{banner}" in CAMPAIGN_DOORS, banner > 91100)
 
     def test_countdown_only_tries_its_own_poster_bundles(self):
         self.assertEqual(event_bundles(930), (
@@ -79,14 +76,14 @@ class VisualDesign(unittest.TestCase):
 
     def test_programs_campaign_previews_use_posters_without_bundles(self):
         from unittest.mock import patch
-        banners = dict(enumerate([*range(91101, 91108), 930], start=400003))
+        banners = dict(enumerate([*range(91101, 91108), 930, 993, 996, 997, 998], start=400003))
         names = {k: {"BannerAssetId": v} for k, v in banners.items()}
         with patch.object(bunker_ui, "_textures", return_value=None), patch.object(bunker_ui, "names", return_value=names):
             for event, asset in banners.items():
                 image = bunker_ui.picture("event", str(event), "thumb")
                 self.assertEqual((image.path.name, image.media_type), (f"event_banner_{asset}.png", "image/png"))
             with self.assertRaises(bunker_ui.HTTPException):
-                bunker_ui.picture("event", "400011", "thumb")
+                bunker_ui.picture("event", "400099", "thumb")
 
     def test_language_selected_from_the_installed_resources(self):
         with TemporaryDirectory() as d:

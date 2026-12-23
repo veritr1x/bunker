@@ -48,7 +48,7 @@ func TestRestoredSummons(t *testing.T) {
 		432: {32005, 33010, 34028, 35013},
 		463: {31004, 31010, 32000, 32003, 32004, 32012, 33000, 33002, 33014, 33018, 34002, 34003, 34005, 34031, 35001, 35003, 35006},
 		464: {32005, 32014, 32016, 33003, 33010, 33015, 34015, 34028, 35011, 35013},
-		465: {31008, 31014, 33012, 33021, 35009},
+		465: {31008, 31014, 33012, 35009},
 		466: {31009, 33006, 33016, 34016, 35014},
 	} {
 		e := entries[id]
@@ -75,6 +75,9 @@ func TestRestoredSummons(t *testing.T) {
 			}
 			continue
 		}
+		if rule.Guar != "r3w" {
+			t.Fatalf("anniversary %d: no 3★ in the last slot: %+v", id, rule)
+		}
 		if p.Price != 0 || p.LimitExecCount != 7 || !rule.Total || e.GachaAutoResetType != model.GachaAutoResetNone || e.InformationId != 960 {
 			t.Fatalf("anniversary %d: phase %+v, rule %+v", id, p, rule)
 		}
@@ -94,6 +97,34 @@ func TestRestoredSummons(t *testing.T) {
 		if _, err := handler.HandleDraw(&user, e, p.PhaseId, 1); err == nil {
 			t.Fatalf("anniversary %d allowed eight draws", id)
 		}
+	}
+}
+
+// The 280-free gala. Six JP rate tables give a ★★★ or better last slot and a
+// pool that stops at December 2022: 53 characters in all.
+func TestAppreciationGala(t *testing.T) {
+	entries, h := catalogById(t)
+	total := 0
+	for id, want := range map[int32]int{528: 17, 529: 10, 530: 4, 531: 5, 536: 9, 537: 8, 538: 53} {
+		e, bp := entries[id], h.Pool.BannerPools[id]
+		if bp == nil || len(e.PricePhases) != 1 {
+			t.Fatalf("summon %d: missing pool or price", id)
+		}
+		p := e.PricePhases[0]
+		rule, ok := masterdata.PhaseRuleFor(p.PhaseId)
+		if !ok || rule.Guar != "r3w" || p.DrawCount != 10 || p.Price != 0 || p.LimitExecCount != 4 {
+			t.Fatalf("summon %d: phase %+v, rule %+v", id, p, rule)
+		}
+		got := len(bp.CostumesByRarity[model.RaritySSRare])
+		if got != want {
+			t.Fatalf("summon %d: %d four-star characters, want %d", id, got, want)
+		}
+		if id != 538 {
+			total += got
+		}
+	}
+	if total != 53 {
+		t.Fatalf("%d characters over the six weeks", total)
 	}
 }
 
@@ -435,7 +466,7 @@ func TestVolumeNotices(t *testing.T) {
 	}
 }
 
-// English panels show the two weapon owners. Standalone weapons must
+// The notice lists every weapon owner; the panels show two. Standalone weapons must
 // also match the affinity and have been released by the campaign start.
 func TestElementalSummons(t *testing.T) {
 	es, h := catalogById(t)
@@ -443,17 +474,17 @@ func TestElementalSummons(t *testing.T) {
 	for _, v := range []struct {
 		id, affinity     int32
 		start, end       int64
-		costumes, paired [2]int32
+		costumes, paired []int32
 		weapons          []int32
 	}{
-		{72, 5, 1634090400000, 1635148799000, [2]int32{32000, 32003}, [2]int32{320081, 320111}, []int32{320001, 320031, 320091, 320101, 320121, 320131}},
-		{73, 6, 1634090400000, 1635148799000, [2]int32{33003, 33002}, [2]int32{330021, 330011}, []int32{330031, 330041, 330071, 330081, 330101, 330111, 330151}},
-		{74, 3, 1634090400000, 1635148799000, [2]int32{34001, 34002}, [2]int32{340121, 340151}, []int32{340001, 340051, 340061, 340081, 340111, 340141, 340201, 340211}},
-		{75, 1, 1634090400000, 1635148799000, [2]int32{35001, 35002}, [2]int32{350161, 350141}, []int32{350001, 350031, 350041, 350051, 350101, 350131, 350151}},
-		{87, 5, 1637546400000, 1638431999000, [2]int32{32004, 32005}, [2]int32{320051, 320141}, []int32{320001, 320031, 320061, 320091, 320101, 320121, 320131}},
-		{88, 6, 1637546400000, 1638431999000, [2]int32{33003, 33009}, [2]int32{330021, 330211}, []int32{330031, 330041, 330071, 330081, 330101, 330111, 330151, 330181, 330221}},
-		{89, 3, 1637546400000, 1638431999000, [2]int32{34001, 34002}, [2]int32{340121, 340151}, []int32{340001, 340051, 340061, 340081, 340111, 340141, 340201, 340211}},
-		{90, 1, 1637546400000, 1638431999000, [2]int32{35006, 35002}, [2]int32{350121, 350141}, []int32{350001, 350021, 350031, 350041, 350051, 350101, 350131, 350151}},
+		{72, 5, 1634090400000, 1635148799000, []int32{32000, 32003}, []int32{320081, 320111}, []int32{320001, 320031, 320091, 320101, 320121, 320131}},
+		{73, 6, 1634090400000, 1635148799000, []int32{33003, 33002, 33000}, []int32{330021, 330011, 330001}, []int32{330031, 330041, 330071, 330081, 330101, 330111, 330151}},
+		{74, 3, 1634090400000, 1635148799000, []int32{34001, 34002, 34003, 34005}, []int32{340121, 340151, 340161, 340071}, []int32{340001, 340051, 340061, 340081, 340111, 340141, 340201, 340211}},
+		{75, 1, 1634090400000, 1635148799000, []int32{35001, 35002, 35003}, []int32{350161, 350141, 350061}, []int32{350001, 350031, 350041, 350051, 350101, 350131, 350151}},
+		{87, 5, 1637546400000, 1638431999000, []int32{32004, 32005, 32003, 32000}, []int32{320051, 320141, 320111, 320081}, []int32{320001, 320031, 320061, 320091, 320101, 320121, 320131}},
+		{88, 6, 1637546400000, 1638431999000, []int32{33003, 33009, 33002, 33000}, []int32{330021, 330211, 330011, 330001}, []int32{330031, 330041, 330071, 330081, 330101, 330111, 330151, 330181, 330221}},
+		{89, 3, 1637546400000, 1638431999000, []int32{34001, 34002, 34003, 34005}, []int32{340121, 340151, 340161, 340071}, []int32{340001, 340051, 340061, 340081, 340111, 340141, 340201, 340211}},
+		{90, 1, 1637546400000, 1638431999000, []int32{35006, 35002, 35003, 35001}, []int32{350121, 350141, 350061, 350161}, []int32{350001, 350021, 350031, 350041, 350051, 350101, 350131, 350151}},
 	} {
 		e, exists := es[v.id]
 		if jp {
@@ -462,7 +493,7 @@ func TestElementalSummons(t *testing.T) {
 				if v.id >= 87 {
 					start = 1633917600000
 				}
-				if !exists || e.InformationId != 0 || e.PoolThrough != start || len(e.PricePhases) < 2 || len(h.Pool.FeaturedByGacha[v.id].Costumes) != 2 {
+				if !exists || e.InformationId != 0 || e.PoolThrough != start || len(e.PricePhases) < 2 || len(h.Pool.FeaturedByGacha[v.id].Costumes) != len(v.costumes) {
 					t.Fatal("JP elemental lineup", v.id)
 				}
 			} else if exists || len(h.Pool.FeaturedByGacha[v.id].Costumes) > 0 {
@@ -475,7 +506,7 @@ func TestElementalSummons(t *testing.T) {
 			t.Fatal("invalid elemental banner", v.id)
 		}
 		fs := h.Pool.FeaturedByGacha[v.id]
-		if len(fs.Costumes) != 2 || len(fs.Weapons) != len(v.weapons) || len(bp.Featured) != 2+len(v.weapons) {
+		if len(fs.Costumes) != len(v.costumes) || len(fs.Weapons) != len(v.weapons) || len(bp.Featured) != len(v.costumes)+len(v.weapons) {
 			t.Fatal("missing pickups", v.id)
 		}
 		for i, c := range fs.Costumes {

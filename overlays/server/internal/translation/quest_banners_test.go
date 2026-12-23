@@ -20,8 +20,8 @@ func TestQuestBannerImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(specs) != 54 {
-		t.Fatalf("expected 18 slots for 3 UI languages, got %d", len(specs))
+	if len(specs) != 66 {
+		t.Fatalf("expected 22 slots for 3 UI languages, got %d", len(specs))
 	}
 	paths := map[string]bool{}
 	for _, s := range specs {

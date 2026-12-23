@@ -5,6 +5,8 @@ import (
 	"crypto/md5"
 	"fmt"
 	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -86,7 +88,7 @@ func TestOptionalJapaneseImages(t *testing.T) {
 		}
 	}
 	images := s.SummonImages(entries)
-	if len(images) != 70 {
+	if len(images) != 71 {
 		t.Fatal("incomplete optional art", len(images))
 	}
 	checkSummonBundles(t, s, dump, images, []string{"en", "ja", "ko"})
@@ -221,5 +223,45 @@ func checkSummonBundles(t *testing.T, s *Notices, dump string, images map[string
 				}
 			}
 		}
+	}
+}
+
+// Calendar and Content show campaign_art's card where the game shows the
+// embedded banner. Remaking one without the other leaves the old summon there.
+func TestCampaignCardsMatchBanners(t *testing.T) {
+	cards, _ := filepath.Glob("../../../android/app/src/main/python/campaign_art/*.png")
+	if len(cards) == 0 {
+		t.Skip("requires the repository's campaign art")
+	}
+	matched := 0
+	for _, path := range cards {
+		name := strings.TrimSuffix(filepath.Base(path), ".png")
+		data, err := optionalArt.ReadFile("optional_art/" + name + "-banner.webp")
+		if err != nil {
+			continue // another folder supplies this banner
+		}
+		banner, err := webp.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		file, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		card, err := png.Decode(bytes.NewReader(file))
+		if err != nil || card.Bounds() != banner.Bounds() {
+			t.Fatal(name, err, "size")
+		}
+		for y := range card.Bounds().Dy() {
+			for x := range card.Bounds().Dx() {
+				if color.NRGBAModel.Convert(card.At(x, y)) != color.NRGBAModel.Convert(banner.At(x, y)) {
+					t.Fatalf("%s: the card differs from the banner at %d,%d", name, x, y)
+				}
+			}
+		}
+		matched++
+	}
+	if matched < 7 {
+		t.Fatal("cards checked", matched)
 	}
 }

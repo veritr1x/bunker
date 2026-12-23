@@ -6,6 +6,17 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Guaranteed 4★ weapons.** On summons that guarantee a 4★ weapon, that slot now gives the weapon with its character 40% of the time, as in Japan’s rate tables. Before, it never brought a character. This covers 10 Million Downloads, the Arena, crossover and Holiday multi-step summons, New Year’s Lucky Bag Vols. 1 and 2, and others whose wording allows a character. Summons that say weapon only are unchanged.
+- **Month-End Multi-Step Summons (May 2022)** replaces the paid crossover summon that stood in its place. It takes any gems, has four steps, repeats up to four times, and draws its 4★ characters from ten selected ones. It has new artwork made from the game’s own.
+- **2nd Anniversary and Appreciation Gala free summons.** The tenth draw now always gives 3★ or better, as in Japan’s rate tables. Their character lists now leave out the recent costumes Japan’s did.
+- **JP Jumpstart** opens on December 20, 2021, as it did in Japan. Its last step now picks from all eight selected characters, and always gives one of them.
+- **JP Mama’s Dream** now has Japan’s gem prize stock at all three runs: August 2023, December 2023 and February 2024.
+- **Golden Week posters.** The 2021 weekday quests and the 2022 challenge quests now match the posters seen in Japanese recordings. The 2022 ones also appear in the game, where they were missing.
+- **Elemental Summons (October and November 2021)** now feature every character in the original notices. Wind, Light and Dark were missing some in both months, and Water in November.
+- **JP Paid Only: Abstract Girl Summons** can be used three times, as in Japan, instead of five.
+- **Abstract Girl, its paid-only twin and the Golden Week free summon** now open with a full first panel, rebuilt from the game's own art to match Japanese recordings. The panels show without the notice pack too. Turning the page on the Golden Week summon no longer leaves the stage empty. The titles above the stage for the paid-only Abstract Girl and Golden Week summons are no longer cut off.
+- **JP New Year’s Lucky Bags** is the new English name for the three Grab Bag summons. They are now only in Everything Open, because no record shows them running in Japan. The Original calendar no longer opens them in January 2022.
+- **Event summon boxes** from 2021 and 2022 use the prize counts seen in Japanese recordings, for Bronze levels 3 to 6 and the first Silver box.
 - **Archive 3D viewer.** Skirts, sashes, scarves and hair no longer flicker as the model turns. Models convert again the first time you open them.
 - **Hair and cloth physics in the Archive.** Hair, skirts, sleeves and ribbons now swing with each motion, using the game's own spring settings for every costume, enemy and equipped weapon that has them. Pausing holds them still for a photo. On a weapon's own page, its tassels and chains hang down.
 - **Weapon grips in the Archive.** When you equip a weapon, characters whose battle pose leaves the hand open now close their fingers around it.

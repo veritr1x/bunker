@@ -161,3 +161,27 @@ func TestEveryFourStarFromTheSet(t *testing.T) {
 		t.Fatalf("r4 with a set gave %+v", items)
 	}
 }
+
+// "r4any" keeps what the slot rolled, a weapon alone or with its character,
+// so an element's guaranteed ★4 splits 40/60 like any other.
+func TestGuaranteedWeaponWithOrWithoutCharacter(t *testing.T) {
+	item := func(kind model.PossessionType, id int32) masterdata.GachaPoolItem {
+		return masterdata.GachaPoolItem{PossessionType: int32(kind), PossessionId: id, RarityType: model.RaritySSRare}
+	}
+	costume, weapon := item(model.PossessionTypeCostume, 1001), item(model.PossessionTypeWeapon, 2002)
+	bp, pool := guaranteePool()
+	bp.FixedWeapons = []masterdata.GachaPoolItem{costume, weapon}
+	rule := masterdata.PhaseRule{Guar: "r4any"}
+	if len(GuaranteeCandidates(bp, pool, rule)) != 2 || !KeepsKind(rule) || KeepsKind(masterdata.PhaseRule{Guar: "r4:fire"}) {
+		t.Fatal("wrong candidates")
+	}
+	for _, c := range []struct{ from, want masterdata.GachaPoolItem }{{ssrCostumeB, costume}, {ssrWeapon, weapon}, {costume, costume}, {weapon, weapon}} {
+		for range 20 {
+			items := []DrawnItem{drawn(c.from)}
+			applyGuarantee(items, bp, pool, rule, 1)
+			if items[0].PossessionId != c.want.PossessionId || items[0].PossessionType != c.want.PossessionType {
+				t.Fatalf("%d became %+v", c.from.PossessionId, items[0])
+			}
+		}
+	}
+}

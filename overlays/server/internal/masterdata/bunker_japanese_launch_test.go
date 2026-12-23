@@ -85,7 +85,7 @@ func TestJapaneseFreeLaunchSummonHasNoDefaultDraws(t *testing.T) {
 }
 
 // Summon 11's banner row names limited_11, which the client lacks: it shows
-// limited_05's Fio art, drawn plain with her card. Its paid-only twin 12
+// limited_05's Fio art and the rebuilt panel, with her card. Its paid-only twin 12
 // runs with it: ten draws for 3,000 paid gems, every 4-star featured.
 func TestJapaneseAbstractGirlSummons(t *testing.T) {
 	t.Cleanup(func() {
@@ -99,7 +99,7 @@ func TestJapaneseAbstractGirlSummons(t *testing.T) {
 		BannerAssetName: "limited_11", StartDatetime: start, EndDatetime: end, SortOrderDesc: 700}}
 	terms := []EntityMCatalogTerm{{CatalogTermId: 3030, StartDatetime: start}}
 	got := japaneseLaunchSummons(nil, banners, terms, 0)
-	if len(got) != 1 || got[0].BannerAssetName != "limited_05" || got[0].GachaDecorationType != model.GachaDecorationNormal ||
+	if len(got) != 1 || got[0].BannerAssetName != "limited_05" || got[0].GachaDecorationType != model.GachaDecorationFestival ||
 		!plainSummons[11] || len(bannerCards[11]) != 1 || bannerCards[11][0] != 32003 {
 		t.Fatalf("summon 11: %+v", got)
 	}
@@ -125,7 +125,7 @@ func TestJapaneseAbstractGirlSummons(t *testing.T) {
 	}
 	e := all[1]
 	if e.GachaId != 12 || e.BannerAssetName != "limited_12" || e.StartDatetime != start || e.EndDatetime != end ||
-		e.GachaDecorationType != model.GachaDecorationNormal || e.SortOrder != 700 || !plainSummons[12] || len(e.PricePhases) != 1 {
+		e.GachaDecorationType != model.GachaDecorationFestival || e.SortOrder != 700 || !plainSummons[12] || len(e.PricePhases) != 1 {
 		t.Fatalf("summon 12: %+v", e)
 	}
 	p := e.PricePhases[0]

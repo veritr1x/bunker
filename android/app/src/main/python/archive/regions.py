@@ -45,10 +45,6 @@ def art_variants(*paths):
 _POSTER_FALLBACKS = {
     # Record reruns whose original posters match the chapter title.
     518: 503, 525: 507, 529: 508, 533: 513,
-    # 2022 Golden Week -> 2023 rerun, in volume order. Each rerun repeats
-    # the same nine battles before adding one difficulty. Vol. 2 precedes
-    # Vol. 3 in the schedule despite having the higher chapter ID.
-    993: 1028, 997: 1030, 996: 1029, 998: 1031,
 }
 
 # These daily quests have their own folder. Other numbers may identify
@@ -66,8 +62,11 @@ GOLDEN_WEEK_2021 = _STATIC / "nier-day-gw-2021.jpg"
 # https://www.youtube.com/watch?v=RLgjYCHhw3g&t=119s
 COUNTDOWN_NOTICE = _STATIC / "half-anniversary-countdown-2021.jpg"
 _QUEST_ART = _STATIC / "quest_art"
-_CAMPAIGNS = {n: _QUEST_ART / f"event_banner_{n}.png" for n in (930, *range(91101, 91108))}
-CAMPAIGN_DOORS = {f"event_mom_banner_{n}": _QUEST_ART / f"event_mom_banner_{n}.png" for n in _CAMPAIGNS}
+_DOORS = (930, *range(91101, 91108))
+# 993 and 996-998 are Golden Week 2022: the 2023 rerun art (1028, 1029, 1030,
+# 1031) without "Vol. N", as recorded that week. No door strips were found.
+_CAMPAIGNS = {n: _QUEST_ART / f"event_banner_{n}.png" for n in (*_DOORS, 993, 996, 997, 998)}
+CAMPAIGN_DOORS = {f"event_mom_banner_{n}": _QUEST_ART / f"event_mom_banner_{n}.png" for n in _DOORS}
 CAMPAIGN_IMAGES = {image.name: image for image in (
     GOLDEN_WEEK_2021, COUNTDOWN_NOTICE, *_CAMPAIGNS.values(), *CAMPAIGN_DOORS.values(),
 )}
@@ -76,7 +75,7 @@ CAMPAIGN_IMAGES = {image.name: image for image in (
 def event_campaign(banner):
     image = _CAMPAIGNS.get(banner)
     if image and not image.is_file():
-        image = COUNTDOWN_NOTICE if banner == 930 else GOLDEN_WEEK_2021
+        image = COUNTDOWN_NOTICE if banner == 930 else GOLDEN_WEEK_2021 if banner > 91100 else None
     return image if image and image.is_file() else None
 
 

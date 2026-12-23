@@ -143,8 +143,8 @@ func checkRegionalNotices(t *testing.T, enabled bool) {
 		"jpOnly": []notice{
 			{Id: japaneseInfoBase + 85, Title: title, Asset: "limited_85", Type: 3, Body: "fire article", Thumb: "banner"},
 			{Id: japaneseInfoBase + 9100010, Title: "Abstract Soldier Summons", Asset: "limited_10", Type: 3, Body: "Lars article"},
-			{Id: japaneseInfoBase + 9100125, Title: "Paid-Only New Year's Grab Bag Summons Vol. 1", Asset: "limited_125", Type: 3, Body: "<!--related-summons-->"},
-			{Id: japaneseInfoBase + 9100126, Title: "Paid-Only New Year's Grab Bag Summons Vol. 2", Asset: "limited_126", Type: 3, Body: "<!--related-summons-->"},
+			{Id: japaneseInfoBase + 9100125, Title: "Paid-Only New Year's Lucky Bag Summons Vol. 1", Asset: "limited_125", Type: 3, Body: "<!--related-summons-->"},
+			{Id: japaneseInfoBase + 9100126, Title: "Paid-Only New Year's Lucky Bag Summons Vol. 2", Asset: "limited_126", Type: 3, Body: "<!--related-summons-->"},
 			{Id: japaneseInfoBase + 70, Title: "Paid Only: Light-Elemental Featured Summons", Asset: "limited_85", Type: 3, Body: "wrong asset"},
 		},
 	}
@@ -683,8 +683,8 @@ func checkRecordExchanges(t *testing.T, h *runtime.Holder, open bool) {
 
 func checkRegionalRates(t *testing.T, id int32, p store.GachaPricePhaseEntry, rates []itemRate, fixed bool, kinds, pairs map[int32]int32) {
 	t.Helper()
-	var total, four float64
-	// Light constrains every 4★ result. Water and Grab Bag only limit
+	var total, four, characters float64
+	// Light constrains every 4★ result. Water and Lucky Bag only limit
 	// the category of the guaranteed slot.
 	allowed := map[int32][]int32{146: {1, 2, 4}, 9100147: {3, 5, 6}}[id]
 	if fixed && allowed == nil {
@@ -721,7 +721,7 @@ func checkRegionalRates(t *testing.T, id int32, p store.GachaPricePhaseEntry, ra
 		if allowed != nil {
 			wid := item.PossessionId
 			if !weapon {
-				if id != 146 && id != 9100147 {
+				if id == 136 || id == 9100137 {
 					t.Fatal("expected a guaranteed weapon", r)
 				}
 				wid = pairs[wid]
@@ -739,14 +739,14 @@ func checkRegionalRates(t *testing.T, id int32, p store.GachaPricePhaseEntry, ra
 		if (id == 136 || id == 9100137) && masterdata.ElementOf(item) != 5 || id == 160 && masterdata.ElementOf(item) != 2 {
 			t.Fatal("wrong Abyss element", r)
 		}
-		if id == 502001 && (!weapon || masterdata.ElementOf(item) != []int32{0, 2, 5, 6, 3, 1}[p.StepNumber]) {
+		if id == 502001 && masterdata.ElementOf(item) != []int32{0, 2, 5, 6, 3, 1}[p.StepNumber] {
 			t.Fatal("wrong Holiday step element", p.StepNumber, r)
 		}
 		if (id == 93 || id == 500001 && p.StepNumber == 4 || (id == 9604001 || id == 506001) && p.StepNumber == 3) && weapon {
 			t.Fatal("missing character guarantee")
 		}
-		if (id == 9100015 || id == 506001 && p.StepNumber < 3) && !weapon {
-			t.Fatal("missing weapon guarantee")
+		if !weapon {
+			characters += r.percent
 		}
 	}
 	for _, kind := range allowed {
@@ -756,6 +756,11 @@ func checkRegionalRates(t *testing.T, id int32, p store.GachaPricePhaseEntry, ra
 	}
 	if math.Abs(total-100) > 1e-6 {
 		t.Fatal("rate total", total)
+	}
+	// A guaranteed 4★ weapon may bring its character, in the usual 40/60 split.
+	mixed := id == 502001 || id == 506001 && p.StepNumber < 3 || id == 9100015 || id == 9100125 || id == 9100126
+	if fixed && mixed && math.Abs(characters-40) > 1e-3 {
+		t.Fatal("4★ character share of the guaranteed slot", id, p.StepNumber, characters)
 	}
 	if !fixed {
 		expected := 5.0

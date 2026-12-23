@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,6 +61,12 @@ func TestHistoricalJPOffers(t *testing.T) {
 				t.Run(fmt.Sprint(id), func(t *testing.T) {
 					ctx := context.Background()
 					e := findCatalogEntry(cat.GachaEntries, id)
+					if calendar && id >= 9100125 && id <= 9100127 {
+						if e != nil {
+							t.Fatal("the calendar offers a Lucky Bag")
+						}
+						return // Everything Open only
+					}
 					pool := cat.GachaPool
 					bp := pool.BannerPools[id]
 					if e == nil || !e.JapaneseCampaign || bp == nil || len(bp.Featured) > 0 || len(e.PricePhases) == 0 {
@@ -82,7 +89,7 @@ func TestHistoricalJPOffers(t *testing.T) {
 						}
 					}
 					if id == 9604001 {
-						if len(e.PricePhases) != 3 || len(bp.CostumesByRarity[model.RaritySSRare]) != 3 {
+						if len(e.PricePhases) != 3 || len(bp.CostumesByRarity[model.RaritySSRare]) != 8 {
 							t.Fatal("wrong Jumpstart steps or selection")
 						}
 						if calendar {
@@ -123,7 +130,23 @@ func TestHistoricalJPOffers(t *testing.T) {
 							if fixed && p.FixedCount == 0 || !fixed && p.FixedCount == p.DrawCount {
 								continue
 							}
-							checkRegionalRates(t, id, p, japaneseRates(p, bp, pool, fixed), fixed, kinds, pool.CostumeWeaponMap)
+							rates := japaneseRates(p, bp, pool, fixed)
+							checkRegionalRates(t, id, p, rates, fixed, kinds, pool.CostumeWeaponMap)
+							if id == 9100015 {
+								// The in-game rate table: 4★ with a character is 2%, and 40% of the guaranteed slot.
+								want, characters := 2.0, 0.0
+								if fixed {
+									want = 40
+								}
+								for _, r := range rates {
+									if r.item.PossessionType == int32(model.PossessionTypeCostume) && r.item.RarityType == model.RaritySSRare {
+										characters += r.percent
+									}
+								}
+								if math.Abs(characters-want) > 1e-3 {
+									t.Fatalf("4★ character share is %.4f%%, want %.4f%%", characters, want)
+								}
+							}
 						}
 						before := u.user.Gem.PaidGem
 						got, err := api.Draw(ctx, &pb.DrawRequest{GachaId: stepUpGachaId(*e, p.StepNumber), GachaPricePhaseId: p.PhaseId, ExecCount: 1})
@@ -138,7 +161,7 @@ func TestHistoricalJPOffers(t *testing.T) {
 						t.Fatal("missing skill materials")
 					}
 					if id == 9100127 && u.user.Gacha.BannerStates[id].MedalCount != 10 {
-						t.Fatal("missing Grab Bag medals")
+						t.Fatal("missing Lucky Bag medals")
 					}
 					clock(at + day)
 					reject()

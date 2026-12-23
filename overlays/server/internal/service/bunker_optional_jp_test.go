@@ -121,20 +121,21 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 						t.Fatal("wrong daily offer")
 					}
 				} else if id == 131 {
-					if len(e.PricePhases) != 1 || first.Price != 3000 || first.DrawCount != 10 || first.LimitExecCount != 5 || len(first.Bonuses) != 1 || first.Bonuses[0].PossessionId != 311003 || first.Bonuses[0].Count != 2 || e.GachaAutoResetType != model.GachaAutoResetNone {
-						t.Fatal("wrong January bonus")
+					if len(e.PricePhases) != 1 || first.Price != 3000 || first.DrawCount != 10 || first.LimitExecCount != 5 || first.PriceType != model.PriceTypePaidGem || first.FixedRarityMin != model.RaritySRare || e.GachaAutoResetType != model.GachaAutoResetNone ||
+						len(first.Bonuses) != 2 || first.Bonuses[0].PossessionId != 402002 || first.Bonuses[0].Count != 100 || first.Bonuses[1].PossessionId != 402001 || first.Bonuses[1].Count != 250 {
+						t.Fatal("wrong Luck of the Draw Vol. 2 terms")
 					}
+					reject(first) // free gems do not count
+					u.user.Gem.PaidGem = 15000
 				} else if id == 508001 {
 					if cycles != 2 || len(e.PricePhases) != 5 {
 						t.Fatal("wrong Subjugation cycle")
 					}
 					reject(e.PricePhases[1])
 				} else if id == 521001 {
-					if cycles != 1 || len(e.PricePhases) != 3 {
-						t.Fatal("wrong crossover cycle")
+					if cycles != 4 || len(e.PricePhases) != 4 {
+						t.Fatal("wrong Month-End cycle")
 					}
-					reject(first)
-					u.user.Gem.PaidGem = 9000
 					reject(e.PricePhases[1])
 				} else if id == 69 || id == 81 {
 					if len(e.PricePhases) != 1 || first.Price != 3000 || first.DrawCount != 10 || first.LimitExecCount != 1 || len(first.Bonuses) != 2 || first.Bonuses[0].PossessionId != 312003 || first.Bonuses[0].Count != 1 || first.Bonuses[1].PossessionId != 300024 || first.Bonuses[1].Count != 2 {
@@ -150,8 +151,8 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 							t.Fatal("wrong Subjugation step", p)
 						}
 					}
-					if id == 521001 && (p.PriceType != model.PriceTypePaidGem || p.Price != 3000 || p.DrawCount != 10 || (p.FixedRarityMin == 40) != (p.StepNumber != 2)) {
-						t.Fatal("wrong crossover step", p)
+					if id == 521001 && (p.PriceType == model.PriceTypePaidGem || p.Price != 3000 || p.DrawCount != 10 || p.FixedCount != 1 || (p.FixedRarityMin == 40) != (p.StepNumber == 1 || p.StepNumber == 4)) {
+						t.Fatal("wrong Month-End step", p)
 					}
 					if tower && (p.PriceType != model.PriceTypePaidGem || p.Price != 3000 || p.DrawCount != 10 || p.FixedRarityMin != 40) {
 						t.Fatal("invalid step", p)
@@ -164,7 +165,7 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 						rates := japaneseRates(p, bp, pool, fixed)
 						slots[fixed] = rates
 						total, four := 0., 0.
-						high := 0
+						high, characters, lineup := 0, 0., 0
 						for _, v := range rates {
 							i := v.item
 							if v.percent < 0 || math.IsNaN(v.percent) || fixed && i.RarityType < p.FixedRarityMin {
@@ -184,8 +185,18 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 								if pair, ok := pairs[id]; ok && !((i.PossessionId == pair[0] && paired == pair[1]) || i.PossessionId == pair[2]) {
 									t.Fatal("wrong pickup", id, i)
 								}
-								if fixed && id == 521001 && (i.PossessionType == int32(model.PossessionTypeCostume)) != (p.StepNumber == 3) {
-									t.Fatal("wrong crossover guarantee", p.StepNumber, i)
+								if id == 521001 {
+									costume := i.PossessionType == int32(model.PossessionTypeCostume)
+									if costume && !slices.Contains([]int32{31014, 32000, 32004, 32012, 33010, 34002, 34015, 34022, 34023, 35011}, i.PossessionId) {
+										t.Fatal("character outside the Month-End selection", i)
+									}
+									if !costume && p.StepNumber == 4 {
+										t.Fatal("step 4 has a weapon without a character", i)
+									}
+									if costume {
+										characters += v.percent
+										lineup++
+									}
 								}
 								if fixed && tower {
 									element, _ := masterdata.ElementByName([]string{"fire", "water", "wind", "light", "dark"}[p.StepNumber-1])
@@ -198,6 +209,21 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 						}
 						if math.Abs(total-100) > 1e-6 || four <= 0 || pairs[id][0] != 0 && high != 2 {
 							t.Fatal("bad rates", id, total, four, high)
+						}
+						if id == 521001 {
+							// The in-game rate table: 2% of 5%, and 40% of step 1's guaranteed slot.
+							want := map[bool]float64{true: 40, false: 2}[fixed]
+							if p.StepNumber == 4 {
+								want = map[bool]float64{true: 100, false: four}[fixed]
+							} else if fixed && p.StepNumber != 1 {
+								want = characters
+							}
+							if lineup != 10 || math.Abs(characters-want) > 1e-3 {
+								t.Fatal("wrong Month-End character share", p.StepNumber, fixed, characters, lineup)
+							}
+						}
+						if id == 131 && !fixed && math.Abs(four-10) > 1e-3 { // integer draw weights
+							t.Fatal("4-star rate is not doubled", four)
 						}
 						t.Logf("%d step %d, %dx, fixed=%v, 4-star %.4f%% across %d outcomes", id, p.StepNumber, p.DrawCount, fixed, four, high)
 					}
@@ -248,7 +274,7 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 							t.Fatal("bonus cap reached early", err)
 						}
 					}
-					if u.user.Gem.FreeGem != 75000 {
+					if u.user.Gem.PaidGem != 0 || u.user.Gem.FreeGem != 90000 {
 						t.Fatal("wrong bonus spend")
 					}
 				}
@@ -260,6 +286,18 @@ func TestOptionalJapaneseSummons(t *testing.T) {
 					}
 					if u.user.Gem.FreeGem != 64000 {
 						t.Fatal("wrong two-cycle spend")
+					}
+				}
+				if id == 521001 {
+					for range 3 {
+						for _, p := range e.PricePhases {
+							if _, err := draw(p); err != nil {
+								t.Fatal("later Month-End cycle", err)
+							}
+						}
+					}
+					if u.user.Gem.FreeGem != 42000 {
+						t.Fatal("wrong four-cycle spend", u.user.Gem.FreeGem)
 					}
 				}
 				if pairs[id][0] == 0 {

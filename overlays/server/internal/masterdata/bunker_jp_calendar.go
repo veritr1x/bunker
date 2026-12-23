@@ -315,6 +315,36 @@ func (pool *GachaCatalog) restrictDatedJPSummons(entries []store.GachaCatalogEnt
 	}
 }
 
+// jpDreamStock is the gem stock on the JP Mama's Dream screens, largest prize
+// first (3_1fc5L1xtE, 2 September 2023; _pAGpmygXLg, 29 December 2023;
+// 9ABKv3frPl4, 18 February 2024). It is about five times Global's.
+var jpDreamStock = map[int32][]int32{
+	200001: {3, 30, 500, 3000, 5000},
+	200002: {3, 30, 500, 3000, 30000},
+	200003: {3, 30, 300, 3000, 30000}, // third prize is 300 here
+}
+
+// jpDreamPrizes puts the JP stock in a Mama's Dream box. A gem prize is drawn
+// by how many are left, so the unlimited prizes weigh five times as much too:
+// the screens show the stock, not the odds, and the odds stay as they were.
+func jpDreamPrizes(id int32, prizes []Prize) []Prize {
+	stock := jpDreamStock[id]
+	if stock == nil {
+		return prizes
+	}
+	prizes = slices.Clone(prizes)
+	k := 0
+	for i := range prizes {
+		if p := &prizes[i]; p.Stock == 0 {
+			p.Weight *= 5
+		} else if k < len(stock) {
+			p.Stock = stock[k]
+			k++
+		}
+	}
+	return prizes
+}
+
 // Keep a single draw destination per home. Global gave these campaigns
 // different IDs. Copy the price and pickup rules, never the Global window.
 var jpHomeIDs = map[int32]int32{9002: 84, 9000016: 501001, 9000086: 511001}
@@ -344,6 +374,7 @@ func (file *summonRulesFile) restoreJPHomes(homes map[int32]EntityMMomBanner, of
 		}
 		n.JPStart, n.JPEnd = b.StartDatetime-offset, b.EndDatetime-offset
 		n.PoolAtStart = len(n.Prizes) == 0
+		n.Prizes = jpDreamPrizes(id, n.Prizes)
 		switch id {
 		case 501001:
 			// JP Black Friday panels 1–5 specify paid prices and Rush (躍進).
@@ -366,7 +397,7 @@ func (file *summonRulesFile) restoreJPHomes(homes map[int32]EntityMMomBanner, of
 			for k := range n.Steps {
 				s := &n.Steps[k]
 				if s.Step >= 1 && int(s.Step) <= len(elements) {
-					s.Guar = "r4w:" + elements[s.Step-1]
+					s.Guar = "r4any:" + elements[s.Step-1]
 					s.Rate = 2
 				}
 			}

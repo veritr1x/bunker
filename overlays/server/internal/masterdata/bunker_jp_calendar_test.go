@@ -294,12 +294,14 @@ func TestJPSeriesFollowsEachWeeksCutoff(t *testing.T) {
 }
 
 func TestJPCalendarPlacements(t *testing.T) {
-	const newYear, festivalEnd, changeover = 1640962800000, 1642384799000, 1662688800000
+	const newYear, changeover = 1640962800000, 1662688800000
 	windows := map[int32][2]int64{
 		9100015: {1616209200000, 1617159599000},
 		93:      {1634695200000, changeover},
-		9100125: {newYear, festivalEnd}, 9100126: {newYear, festivalEnd}, 9100127: {newYear, festivalEnd},
-		9604001: {newYear, changeover},
+		// No recording or post shows the Lucky Bags, so only Everything Open
+		// has them, with the pool of New Year 2022.
+		9100125: {newYear}, 9100126: {newYear}, 9100127: {newYear},
+		9604001: {1639965600000, changeover},
 	}
 	for _, calendar := range []bool{true, false} {
 		file, err := loadSummonRulesFile()
@@ -312,6 +314,9 @@ func TestJPCalendarPlacements(t *testing.T) {
 			want, ok := windows[n.Id]
 			if !ok {
 				continue
+			}
+			if calendar && want[1] == 0 {
+				t.Fatal("the calendar opened a Lucky Bag", n.Id)
 			}
 			if !calendar {
 				if n.PoolThrough != want[0] {
@@ -331,10 +336,19 @@ func TestJPCalendarPlacements(t *testing.T) {
 				t.Fatalf("expected one draw per run for %d", n.Id)
 			}
 		}
-		if len(seen) != len(windows) {
+		if want := map[bool]int{true: len(windows) - 3, false: len(windows)}[calendar]; len(seen) != want {
 			t.Fatalf("calendar=%t, missing campaigns in %v", calendar, seen)
 		}
 	}
+}
+
+func summonRulesNew(t *testing.T) []newSummon {
+	t.Helper()
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return file.New
 }
 
 func TestCalendarHomeRestorations(t *testing.T) {
@@ -388,6 +402,25 @@ func TestCalendarHomeRestorations(t *testing.T) {
 			t.Fatal("unexpected window", id)
 		}
 	}
+	// The JP Mama's Dream screens show their own gem stock. The other prizes
+	// weigh as much more, so the odds stay as Global's.
+	base := map[int32]newSummon{}
+	for _, n := range summonRulesNew(t) {
+		base[n.Id] = n
+	}
+	for id, want := range map[int32][]int32{200001: {3, 30, 500, 3000, 5000}, 200002: {3, 30, 500, 3000, 30000}, 200003: {3, 30, 300, 3000, 30000}} {
+		var stock []int32
+		for i, p := range found[id].Prizes {
+			if p.Stock > 0 {
+				stock = append(stock, p.Stock)
+			} else if p.Weight != base[id].Prizes[i].Weight*5 {
+				t.Fatal("prize weight", id, p)
+			}
+		}
+		if !slices.Equal(stock, want) || base[id].Prizes[0].Stock != 1 {
+			t.Fatal("gem stock", id, stock)
+		}
+	}
 	black := found[501001].Steps
 	for k, s := range black {
 		if s.Cur != "paid" || s.Price != []int32{1500, 3000, 3000, 3000, 3000}[k] || s.Draws != 10 {
@@ -406,7 +439,7 @@ func TestCalendarHomeRestorations(t *testing.T) {
 		t.Fatal("anniversary loop")
 	}
 	for k, s := range found[511001].Steps {
-		if s.Guar != "r4w:"+[]string{"fire", "wind", "dark", "water", "light"}[k] || s.Rate != 2 {
+		if s.Guar != "r4any:"+[]string{"fire", "wind", "dark", "water", "light"}[k] || s.Rate != 2 {
 			t.Fatal("anniversary guarantee", k)
 		}
 	}

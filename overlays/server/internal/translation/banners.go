@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "11"
+const bannerVersion = "13"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -528,6 +528,9 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 		}
 		if s.WebP != "" {
 			want[s.Path], want["tag.txt"] = true, true
+		}
+		if strings.Contains(s.Path, ")appeal)") {
+			want["tag.txt"] = true // the game finds panels by tag
 		}
 	}
 	list, err := os.ReadFile(listPath)

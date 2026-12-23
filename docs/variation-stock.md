@@ -45,6 +45,29 @@ The Japanese [Aurora recording](https://www.youtube.com/watch?v=p9BDc-qwoK4) and
 
 The Global events ran later with different item lists. [March 1, 2022 player reports](https://www.reddit.com/r/NieRReincarnation/comments/t3x15s) identify March Mama Medals as optional two-star prizes in stacks of 25, with 125 per level in levels 1 and 2. The code uses five such prizes per level. This is player testimony. The April reports do not establish an equivalent split for Witch. Its Global stock estimates remain unchanged.
 
+## The other first-run boxes, 302 to 321
+
+One channel, 姫乃りる, recorded the Japanese summon screens for each run and tier. The panels give the draw price and the counters on the featured prizes.
+
+- **Price.** Runs 302 to 309 cost one ticket per draw. Runs 314, 316, 318 and 321 cost five. Runs 312, 313 and 315 share the later layout.
+- **Bronze levels 3 to 6.** The counters for 306 to 315 were read from the panels. From 312 on, each prize holds the same quantity in fewer, larger stacks.
+- **Silver box 311.** Its six levels have their own counters, so it no longer borrows the 313 layout.
+- **Still open.** No Japanese recording shows the summon screen for boxes 322 to 331, the 2023 runs. Only 324, 329 and 331 are reruns (of 317, 300 and 301). The rest are new events. Their ticket drops match the five-ticket runs from 314 on, which hints at five tickets in Japan too, but does not prove it. Bunker keeps one ticket on JP and five on Global.
+
+The Global lists contain the same prizes, so Global uses the same counters. That is an inference.
+
+| Run | Recording | Run | Recording |
+| --- | --- | --- | --- |
+| 302 | [video](https://www.youtube.com/watch?v=0nMBCy33sy8) | 303 | [video](https://www.youtube.com/watch?v=v7q9cbby_OQ) |
+| 304 | [video](https://www.youtube.com/watch?v=XZoupkJruqk) | 305 | [video](https://www.youtube.com/watch?v=R3NmOxFhXuw) |
+| 306 | [video](https://www.youtube.com/watch?v=QZZzAvzPwBM) | 307 | [video](https://www.youtube.com/watch?v=-B6paKIusJw) |
+| 308 | [video](https://www.youtube.com/watch?v=C25jmQed-W8) | 309 | [video](https://www.youtube.com/watch?v=eJWdveg5yco) |
+| 310 | [video](https://www.youtube.com/watch?v=aTm7RXdWGWU) | 311 | [video](https://www.youtube.com/watch?v=jfF5WFn5cq8) |
+| 312 | [video](https://www.youtube.com/watch?v=xgPm-Dnmvk8) | 313 | [video](https://www.youtube.com/watch?v=D1zVlt9NCu4) |
+| 314 | [video](https://www.youtube.com/watch?v=TME735a-ros) | 315 | [video](https://www.youtube.com/watch?v=Xz8Gt0P28EQ) |
+| 316 | [video](https://www.youtube.com/watch?v=qznuYK6t68A) | 318 | [video](https://www.youtube.com/watch?v=emq8SR9lzrI) |
+| 321 | [video](https://www.youtube.com/watch?v=dc04iEJu6Wg) |  |  |
+
 ## Draw probabilities
 
 The launch-day JP Aurora guide shows the untouched [level 7 pickups](https://www.youtube.com/watch?v=iIStYSgbiXM&t=145s) and the full finite prize table at [2:10](https://www.youtube.com/watch?v=iIStYSgbiXM&t=130s), [2:35](https://www.youtube.com/watch?v=iIStYSgbiXM&t=155s) and [2:54](https://www.youtube.com/watch?v=iIStYSgbiXM&t=174s). The [in-game explanation](https://www.youtube.com/watch?v=PYmZYut1ZzU&t=14s) permits replenishing after collecting the marked prizes.
@@ -71,4 +94,4 @@ Two [partly depleted](https://www.youtube.com/watch?v=PYmZYut1ZzU&t=28s) [detail
 
 ## Existing progress
 
-Current-level counters from previous builds are credited by quantity when the new prize replaces one or more old stacks. A previous 100-medal payout leaves one draw of 25. One previously awarded Black Pearl piece leaves four in that stack. Existing inventory stays intact. Already completed levels are not reopened. Only the eight first-run calendar boxes are in scope.
+Current-level counters from previous builds are credited by quantity when the new prize replaces one or more old stacks. A previous 100-medal payout leaves one draw of 25. One previously awarded Black Pearl piece leaves four in that stack. Existing inventory stays intact. Already completed levels are not reopened. This credit applies only to the eight first-run calendar boxes.

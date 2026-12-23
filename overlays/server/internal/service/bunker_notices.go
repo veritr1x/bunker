@@ -133,13 +133,13 @@ func (s *Notices) addElementalDetails(links map[string]int32) {
 		weapons      string
 	}{
 		{72, 1500000071, "Silversnow Fang and Bloodroot Vase"},
-		{73, 1500000071, "Three-Wing Sword and Blade of Judgment"},
-		{74, 1500000071, "Type-4O Fists and Cryptolith Staff"},
-		{75, 1500000071, "Outlaw's Gun and Cruel Adoration"},
-		{87, 1509000011, "Si'F-06 and Woundcloak Gun"},
-		{88, 1509000011, "Three-Wing Sword and Iron Abandonment"},
-		{89, 1509000011, "Type-4O Fists and Cryptolith Staff"},
-		{90, 1509000011, "Aloof Gauntlets and Cruel Adoration"},
+		{73, 1500000071, "Three-Wing Sword, Blade of Judgment and Wretched Blade"},
+		{74, 1500000071, "Cryptolith Staff, Stratocratic Providence, Type-4O Fists and Core Half-Pike"},
+		{75, 1500000071, "Antinomy Sword, Cruel Adoration and Outlaw's Gun"},
+		{87, 1509000011, "Si'F-06, Bloodroot Vase, Silversnow Fang and Woundcloak Gun"},
+		{88, 1509000011, "Iron Abandonment, Three-Wing Sword, Blade of Judgment and Wretched Blade"},
+		{89, 1509000011, "Cryptolith Staff, Stratocratic Providence, Type-4O Fists and Core Half-Pike"},
+		{90, 1509000011, "Aloof Gauntlets, Antinomy Sword, Cruel Adoration and Outlaw's Gun"},
 	} {
 		base := s.byID[v.campaign]
 		key := strconv.Itoa(int(v.id))

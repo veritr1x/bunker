@@ -47,7 +47,7 @@ func japaneseSummonArt() []bannerSpec {
 		for _, lang := range []string{"en", "ko"} {
 			for _, part := range []string{"banner", "title_logo", "mom_banner", "appeal)0001"} {
 				if asset == "limited_05" && part == "appeal)0001" {
-					continue // plain Fio banner has no carousel panel
+					continue // launchSummonArt supplies the missing panel
 				}
 				suffix := ")" + asset + ")" + part
 				specs = append(specs, bannerSpec{
@@ -60,22 +60,46 @@ func japaneseSummonArt() []bannerSpec {
 	return specs
 }
 
-// The same two reviewed Archive cards cover the lost JP launch bundles.
-// The title is the lettering strip at the foot of each card. The client
+// The same two reviewed Archive cards cover the lost JP launch bundles,
+// and panel_NN.png is the first carousel panel, matched to recordings.
+// Summon 11 shows limited_05, which the client has without a panel.
+// title_NN.png is the title plate, from the lettering of the game's own
+// plates, as the recordings show it. The client
 // uses a centered, transparent 512-square sprite for the home carousel.
 func launchSummonArt() ([]bannerSpec, error) {
 	var specs []bannerSpec
-	for _, name := range []string{"limited_12", "limited_16"} {
-		data, err := questArt.ReadFile("quest_art/" + name + ".png")
+	panels := map[string]string{"limited_05": "panel_11", "limited_12": "panel_12", "limited_16": "panel_16"}
+	for _, name := range []string{"limited_05", "limited_12", "limited_16"} {
+		card, err := questArt.ReadFile("quest_art/" + name + ".png")
+		if name == "limited_05" {
+			card, err = nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}
-		parts := []string{"banner", "mom_banner", "title_logo"}
-		if name == "limited_16" {
-			parts = append(parts, "appeal)0001")
+		panel, err := questArt.ReadFile("quest_art/" + panels[name] + ".png")
+		if err != nil {
+			return nil, err
+		}
+		var title []byte
+		if card != nil {
+			title, err = questArt.ReadFile("quest_art/" + strings.Replace(panels[name], "panel", "title", 1) + ".png")
+			if err != nil {
+				return nil, err
+			}
 		}
 		for _, lang := range bannerLanguages {
-			for _, part := range parts {
+			for _, part := range []string{"banner", "mom_banner", "title_logo", "appeal)0001"} {
+				data := card
+				switch part {
+				case "appeal)0001":
+					data = panel
+				case "title_logo":
+					data = title
+				}
+				if data == nil {
+					continue
+				}
 				path := "ui)gacha)" + lang + ")" + name + ")" + part
 				template := "ui)gacha)en)limited_43)" + part
 				specs = append(specs, bannerSpec{
@@ -94,21 +118,29 @@ func launchPanel(path string, data []byte) (*image.NRGBA, error) {
 		return nil, err
 	}
 	src := card.Bounds()
+	// The panel and the title plate are full size.
+	full := image.Rectangle{}
+	switch {
+	case strings.HasSuffix(path, ")appeal)0001"):
+		full = image.Rect(0, 0, 700, 370)
+	case strings.HasSuffix(path, ")title_logo"):
+		full = image.Rect(0, 0, 465, 110)
+	}
+	if !full.Empty() {
+		if src != full {
+			return nil, fmt.Errorf("unexpected dimensions %v for %s", src, path)
+		}
+		out := image.NewNRGBA(src)
+		draw.Draw(out, src, card, image.Point{}, draw.Src)
+		return out, nil
+	}
 	if src != image.Rect(0, 0, 234, 118) {
 		return nil, fmt.Errorf("unexpected Archive card dimensions %v", src)
 	}
 	bounds, dst := src, src
-	switch {
-	case strings.HasSuffix(path, ")title_logo"):
-		src = image.Rect(0, 63, 234, 118)
-		bounds = image.Rect(0, 0, 465, 110)
-		dst = bounds
-	case strings.HasSuffix(path, ")mom_banner"):
+	if strings.HasSuffix(path, ")mom_banner") {
 		bounds = image.Rect(0, 0, 512, 512)
 		dst = image.Rect(30, 141, 483, 370)
-	case strings.HasSuffix(path, ")appeal)0001"):
-		bounds = image.Rect(0, 0, 700, 370)
-		dst = image.Rect(0, 8, 700, 361)
 	}
 	out := image.NewNRGBA(bounds)
 	draw.CatmullRom.Scale(out, dst, card, src, draw.Src, nil)
