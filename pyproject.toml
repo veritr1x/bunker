@@ -296,6 +296,8 @@ module = [
     "fontTools.*",
     "java",
     "java.*",
+    "lz4",
+    "lz4.block",
     "msgpack",
     "msgpack.*",
     "cv2",

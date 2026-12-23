@@ -27,12 +27,12 @@ SHOW = 'printf("%.1f %.2f %.1f %.1f %d", n.fps, n.ms, n.low, n.bars[FRAME_STATS_
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
 class Numbers(unittest.TestCase):
     def test_a_steady_rate(self):
-        out = run("for (int i = 0; i <= 600; i++, t += 1 / 60.0) texts += frame_stats_add(&s, t, 1, &n);" + SHOW).split()
+        out = run("for (int i = 0; i <= 600; i++, t += 1 / 60.0) { texts += frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
         self.assertEqual(out[:4], ["60.0", "16.67", "60.0", "16.7"])
         self.assertIn(int(out[4]), (19, 20))  # twice a second
 
     def test_one_slow_frame_shows_in_the_low_for_ten_seconds(self):
-        slow = "for (int i = 0; i <= LAST; i++, t += i == 100 ? 0.1 : 1 / 60.0) frame_stats_add(&s, t, 1, &n);" + SHOW
+        slow = "for (int i = 0; i <= LAST; i++, t += i == 100 ? 0.1 : 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }" + SHOW
         out = run(slow.replace("LAST", "300")).split()
         self.assertEqual(out[0], "60.0")   # the last half second is smooth again
         self.assertLess(float(out[2]), 30)
@@ -40,31 +40,31 @@ class Numbers(unittest.TestCase):
 
     def test_a_late_update_made_up_by_the_next_is_no_missed_frame(self):
         # 120 a second in pairs of 15.7 and 1 ms, as a 120 Hz iPad gives them; the screen misses none
-        out = run("for (int i = 0; i <= 2400; i++, t += i % 2 ? 0.001 : 1 / 60.0 - 0.001) frame_stats_add(&s, t, 1, &n);" + SHOW).split()
+        out = run("for (int i = 0; i <= 2400; i++, t += i % 2 ? 0.001 : 1 / 60.0 - 0.001) { frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
         for got, want in zip(map(float, out), (120, 8.33, 120, 8.3)):
             self.assertAlmostEqual(got, want, delta=want * .03)  # the half second can end inside a pair
 
     def test_a_missed_frame_is_not_evened_out(self):
-        out = run("for (int i = 0; i <= 1200; i++, t += i == 1190 ? 1 / 60.0 : 1 / 120.0) frame_stats_add(&s, t, 1, &n);"
-                  "for (int i = 0; i < 60; i++, t += 1 / 120.0) frame_stats_add(&s, t, 1, &n);"
+        out = run("for (int i = 0; i <= 1200; i++, t += i == 1190 ? 1 / 60.0 : 1 / 120.0) { frame_stats_add(&s, t, 1, &n); }"
+                  "for (int i = 0; i < 60; i++, t += 1 / 120.0) { frame_stats_add(&s, t, 1, &n); }"
                   'float most = 0; for (int i = 0; i < FRAME_STATS_BARS; i++) if (n.bars[i] > most) most = n.bars[i]; printf("%.1f", most);')
         self.assertEqual(out, "16.7")
 
     def test_counts_drawn_frames_only(self):
         # 120 updates a second, one in four drawn: 30 fps
-        out = run("for (int i = 0; i <= 600; i++, t += 1 / 120.0) frame_stats_add(&s, t, 4, &n);" + SHOW).split()
+        out = run("for (int i = 0; i <= 600; i++, t += 1 / 120.0) { frame_stats_add(&s, t, 4, &n); }" + SHOW).split()
         self.assertEqual(out[:2], ["30.0", "33.33"])
 
     def test_the_background_is_not_a_slow_frame(self):
-        out = run("for (int i = 0; i <= 300; i++, t += i == 150 ? 60 : 1 / 60.0) frame_stats_add(&s, t, 1, &n);" + SHOW).split()
+        out = run("for (int i = 0; i <= 300; i++, t += i == 150 ? 60 : 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
         self.assertEqual(out[:4], ["60.0", "16.67", "60.0", "16.7"])
 
     def test_more_frames_than_are_kept(self):
-        out = run("for (int i = 0; i <= 9000; i++, t += 1 / 1000.0) frame_stats_add(&s, t, 1, &n);" + SHOW).split()
+        out = run("for (int i = 0; i <= 9000; i++, t += 1 / 1000.0) { frame_stats_add(&s, t, 1, &n); }" + SHOW).split()
         self.assertEqual(out[:4], ["1000.0", "1.00", "1000.0", "1.0"])
 
     def test_the_graph_has_the_longest_frame_of_each_half_second(self):
-        out = run("for (int i = 0; i <= 700; i++, t += i == 640 ? 0.1 : 1 / 60.0) frame_stats_add(&s, t, 1, &n);"
+        out = run("for (int i = 0; i <= 700; i++, t += i == 640 ? 0.1 : 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }"
                   'for (int i = 0; i < FRAME_STATS_BARS; i++) printf("%.0f ", n.bars[i]);').split()
         self.assertEqual(len(out), 20)
         self.assertEqual(out.count("100"), 1)
@@ -72,7 +72,7 @@ class Numbers(unittest.TestCase):
         self.assertEqual(set(out), {"17", "100"})
 
     def test_a_graph_just_begun_is_empty_on_the_left(self):
-        out = run("for (int i = 0; i <= 61; i++, t += 1 / 60.0) frame_stats_add(&s, t, 1, &n);"
+        out = run("for (int i = 0; i <= 61; i++, t += 1 / 60.0) { frame_stats_add(&s, t, 1, &n); }"
                   'for (int i = 0; i < FRAME_STATS_BARS; i++) printf("%.0f ", n.bars[i]);').split()
         self.assertEqual(out[:15], ["0"] * 15)
         self.assertEqual(out[-1], "17")
