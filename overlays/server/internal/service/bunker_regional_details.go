@@ -53,6 +53,20 @@ func (s *Notices) SummonImages(entries []store.GachaCatalogEntry) map[string]str
 	for _, e := range entries {
 		s.optionalJapaneseImages(e, images)
 		n := s.japaneseNotice(e)
+		// Native JP rows don't have the optional Global flag or, for Rion,
+		// even the same ID. Artwork is independent of availability and draw
+		// rules. Stage it before a Calendar change without adding a notice.
+		if n == nil {
+			switch e.BannerAssetName {
+			case "limited_30", "limited_70", "limited_160", "limited_85", "limited_136":
+				for _, article := range s.jpOnly {
+					if article != nil && article.Asset == e.BannerAssetName {
+						n = article
+						break
+					}
+				}
+			}
+		}
 		if n == nil || !imageHash.MatchString(n.Thumb) {
 			continue
 		}

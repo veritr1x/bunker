@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
@@ -29,7 +30,7 @@ const ticketDrawBatch int32 = 10
 // The same goes for the Premium Summon Ticket x10: while the player holds
 // one, its ten-draw takes the place of the ten-draw gem option.
 func ticketDraws(entry store.GachaCatalogEntry, phases []*pb.GachaPricePhase, user *store.UserState) []*pb.GachaPricePhase {
-	if entry.GachaLabelType != model.GachaLabelPremium || entry.GachaModeType != model.GachaModeBasic || entry.JapaneseCampaign {
+	if !masterdata.UsesPremiumTickets(&entry) {
 		return phases
 	}
 	ticket, tenTicket, single, multi, freeTen := -1, -1, -1, -1, -1

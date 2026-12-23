@@ -60,7 +60,7 @@ func TestSummonPanelTags(t *testing.T) {
 func TestSummonSpecsKeepPartNames(t *testing.T) {
 	images := map[string]string{"limited_80)banner": "a", "limited_160)title_logo": "b", "step_up_502001)appeal)0005": "c"}
 	specs := summonSpecs(images)
-	if len(specs) != 6 {
+	if len(specs) != 7 {
 		t.Fatal(len(specs))
 	}
 	for _, s := range specs {

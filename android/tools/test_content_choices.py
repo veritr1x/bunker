@@ -46,6 +46,77 @@ class Tables(unittest.TestCase):
 
 
 class Choices(Tables):
+    def test_full_premium_catalogue_is_scoped_to_everything(self):
+        self.assertIn("--all-premium-shops", ap.arguments("Full", CONFIG))
+        self.assertIn("--all-premium-shops", content.arguments(content.everything(), CONFIG))
+        explicit = ap.arguments("Full", dict(CONFIG, SHOP_PREM="1080"))
+        self.assertNotIn("--all-premium-shops", explicit)
+        self.assertEqual(lists(explicit)["--premium-shops"], {1080})
+        custom = content.everything()
+        custom["shops"]["record"] = False
+        for args in (ap.arguments("Clear", CONFIG), content.arguments(content.story_only(), CONFIG),
+                     content.arguments(custom, CONFIG)):
+            self.assertNotIn("--all-premium-shops", args)
+            self.assertEqual(lists(args)["--premium-shops"], set(content.ids(CONFIG, "SHOP_PREM")))
+
+    def test_premium_shops_use_local_dates_group_and_order(self):
+        from patcher.patch_masterdata import open_premium_shops
+        def shop(key, group, rank, start=1, end=2):
+            return [key, group, rank, 0, 0, 0, 0, 0, 0, start, end]
+        rows = [shop(3, 1, 40), shop(1, 1, 10), shop(2, 1, 10), shop(4, 4, 1),
+                shop(5, 1, 1, 4070937600000, 4086576000000), shop(6, 1, 1, 3, 3)]
+        self.assertEqual(open_premium_shops(rows, [3, 5, 9, 3]), [3, 1, 2])
+        self.assertEqual(open_premium_shops(rows, []), [1, 2, 3])
+
+    def test_tower_payment_rows_preserve_existing_products(self):
+        import msgpack
+        from patcher.patch_masterdata import tower_payments
+        for prices in (False, True):
+            prior = [9001, 1, 1, "10.00"] if prices else [9001, 1, "other"]
+            new = tower_payments(msgpack.packb([prior]), prices=prices)
+            self.assertEqual(new, tower_payments(new, prices=prices))
+            rows = msgpack.unpackb(new, raw=False)
+            self.assertEqual(len(rows), 6)
+            self.assertEqual(rows[0], prior)
+            self.assertEqual(rows[-1], [9003, 2, 1, "9000.00"] if prices else [9003, 2, "item9003"])
+
+    def test_record_exchanges_follow_selected_run_and_region(self):
+        homes = self.dir / "EntityMMomBannerTable.json"
+        shops = [3001, 4001, 5003, 5008, 11001, 8001, 6013, 6025, 6027, 6030]
+        (self.dir / "EntityMShopTable.json").write_text(json.dumps(
+            [dict(ShopId=i, ShopGroupType=4) for i in shops]))
+        selection = content.everything()
+        selection["record"] = {"mode": "choose", "ids": [501, 508]}
+        for home, jp in ((32, False), (27, True)):
+            homes.write_text(json.dumps([dict(MomBannerId=home, DestinationDomainType=1,
+                                               DestinationDomainId=34, BannerAssetName="limited_34")]))
+            result = self.build(selection)["--exchange-shops"]
+            self.assertTrue({3001, 4001, 5003, 5008, 11001, 6013, 6076, 6005} <= result)
+            self.assertEqual({8001, 6025, 6027, 6030} & result, {8001, 6025} if jp else set())
+        selection["shops"]["record"] = False
+        self.assertFalse({6013, 8001, 6025, 6076, 6005} & self.build(selection)["--exchange-shops"])
+
+    def test_parked_bonus_quests_require_explicit_selection_on_global(self):
+        original = dict(MomBannerId=32, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")
+        homes = self.dir / "EntityMMomBannerTable.json"
+        homes.write_text(json.dumps([original]))
+        chapters = self.dir / "EntityMEventQuestChapterTable.json"
+        rows = [dict(EventQuestChapterId=i, EventQuestType=9, StartDatetime=4070937600000) for i in content.JP_BONUS]
+        chapters.write_text(json.dumps(rows))
+        self.assertEqual(len(content.optional_bonus()), 14)
+        everything = content.everything()
+        self.assertFalse(content.JP_BONUS & self.build(everything)["--event-quests"])
+        all_ids = content.keys(CONFIG, "bonus")
+        self.assertTrue(content.JP_BONUS <= set(all_ids))
+        everything["bonus"] = {"mode": "choose", "ids": all_ids}
+        self.assertEqual(content.normal(everything, CONFIG)["bonus"]["mode"], "choose")
+        self.assertTrue(content.JP_BONUS <= self.build(everything)["--event-quests"])
+        rows[0]["StartDatetime"] = 0
+        chapters.write_text(json.dumps(rows))
+        self.assertEqual(content.optional_bonus(), content.JP_BONUS)
+        homes.write_text(json.dumps([dict(original, MomBannerId=27)]))
+        self.assertFalse(content.optional_bonus())
+
     def test_record_editions_keep_exchanges_and_respect_regional_and_edited_slots(self):
         pairs = {ch: shop for group in ap.RECORD_EDITIONS.values() for ch, shop in group}
         rows = [{"EventQuestChapterId": i, "EventQuestType": 1, "StartDatetime": 1620000000000} for i in pairs]
@@ -462,7 +533,12 @@ class SummonTiles(Tables):
             self.assertEqual(tiles[i]["paid"], i != 423)
 
     def test_summons_of_one_name_are_told_apart(self):
-        tiles, key = self.tiles(), content.SUMMON_KEY
+        # Exercise the shard fallback explicitly. The current archive has
+        # a paid title for #100, which otherwise bypasses this branch.
+        titles = content._summon_titles()
+        titles = dict(titles, art={k: v for k, v in titles["art"].items() if k != "limited_100"})
+        with mock.patch.object(content, "_summon_titles", return_value=titles):
+            tiles, key = self.tiles(), content.SUMMON_KEY
         self.assertEqual(tiles[self.witch], "Abstract Witch Summons")
         self.assertEqual(tiles[key + 100], "Abstract Witch Summons · Paid gems")  # a paid-only twin of the same month
         self.assertEqual((tiles[key + 10001], tiles[key + 10004]), ("Weekly Summons A · Mar 2022", "Weekly Summons A · Apr 2022"))

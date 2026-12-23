@@ -52,7 +52,11 @@ func (h *QuestHandler) eventRun(chapterId int32) *masterdata.EventRun {
 	if chapterId == 0 {
 		return nil
 	}
-	return eventRunsOf().For(chapterId, chapterLinkOf(h, chapterId))
+	link := chapterLinkOf(h, chapterId)
+	if link < masterdata.RunIds*10_000_000 {
+		return nil // no archived payouts on a native chapter link
+	}
+	return eventRunsOf().For(chapterId, link)
 }
 
 // pickupDrops is a clear's pickup drops: an earlier run's own, else the quest's

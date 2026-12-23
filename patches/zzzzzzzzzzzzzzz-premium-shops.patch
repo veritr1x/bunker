@@ -1,0 +1,62 @@
+diff --git a/android/app/src/main/python/patcher/patch_masterdata.py b/android/app/src/main/python/patcher/patch_masterdata.py
+--- a/android/app/src/main/python/patcher/patch_masterdata.py
++++ b/android/app/src/main/python/patcher/patch_masterdata.py
+@@ -446,4 +446,26 @@
+         return ('extend' if row_id in selection else 'expire'), 'banners'
+     return classify
++
++
++def open_premium_shops(rows, pinned):
++    """Use original regional windows. A 2099 start parks an unused storefront."""
++    shops = {r[0]: r[2] for r in rows if r[1] == SHOP_GROUP_PREMIUM
++             and r[9] < r[10] and r[9] < 4_000_000_000_000}
++    ordered = sorted(shops, key=lambda i: (shops[i], i))
++    return list(dict.fromkeys([i for i in pinned or () if i in shops] + ordered))
++
++
++def tower_payments(blob, *, prices):
++    # Global 20210923172337, Abyss Tower Release. These two tables alone
++    # lost the product rows for shop items 9100001-3 in the final master.
++    rows = msgpack.unpackb(blob, raw=False)
++    keys = {tuple(r[:2]) for r in rows}
++    for payment, price in ((9001, "490.00"), (9002, "3060.00"), (9003, "9000.00")):
++        for platform in (1, 2):
++            if (payment, platform) not in keys:
++                tail = [1, price] if prices else [f"item{payment}"]
++                rows.append([payment, platform, *tail])
++    rows.sort(key=lambda r: (r[0], r[1]))
++    return msgpack.packb(rows, use_bin_type=True)
+ 
+ 
+@@ -1106,4 +1128,6 @@
+     parser.add_argument("--banners", nargs="?", const="", default=None, metavar="IDS",
+                         help="Gacha banner (MomBannerId) ids to keep visible, in display order; empty string hides all; overrides SELECTED_IDS")
++    parser.add_argument("--all-premium-shops", action="store_true",
++                        help="Open the regional premium catalogue after the preferred shop IDs")
+     parser.add_argument("--premium-shops", nargs="?", const="", default=None, metavar="IDS",
+                         help="Premium shop ids (ShopGroupType=1) to keep visible, in display order; empty string hides all; overrides SELECTED_IDS")
+@@ -1144,4 +1168,5 @@
+     if defaults and all(getattr(args, key) is None for key in defaults):
+         vars(args).update(defaults)
++        args.all_premium_shops = True
+     print(f"  Encrypted size: {len(encrypted)} bytes")
+ 
+@@ -1177,4 +1202,8 @@
+         raw = parse_id_list(cli_val) if cli_val is not None else SELECTED_IDS[cat]
+         ordered = as_ordered_ids(raw)
++        if cat == 'premium_shops' and args.all_premium_shops:
++            rows = _load_decoded_table(toc, data_blob, 'm_shop')
++            if rows:
++                ordered = open_premium_shops(rows, ordered)
+         selection_order[cat] = ordered
+         selections[cat] = None if ordered is None else set(ordered)
+@@ -1237,4 +1266,9 @@
+ 
+     new_blobs = {}
++    if args.all_premium_shops and 91001 in (selections['premium_shops'] or ()):
++        apply_to_table(toc, data_blob, new_blobs, 'm_platform_payment',
++                       lambda b: tower_payments(b, prices=False))
++        apply_to_table(toc, data_blob, new_blobs, 'm_platform_payment_price',
++                       lambda b: tower_payments(b, prices=True))
+     stats = {}
+     total_patched = 0

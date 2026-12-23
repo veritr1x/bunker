@@ -225,9 +225,7 @@ def _content_defaults(cfg, stock):
     if cfg.get("CONSUMABLES_TERM_MAMA") == stock["CONSUMABLES_TERM_MAMA"]:
         updated["CONSUMABLES_ALL"] = exclusions
     if cfg.get("CONSUMABLES_EVENT_TICKET") == stock["CONSUMABLES_EVENT_TICKET"]:
-        # Bunker now handles the event boxes and all three Mama's Dream
-        # tickets. Only these retired tickets have no matching summon.
-        updated["CONSUMABLES_EVENT_TICKET"] = "1007, 6001, 6029-6031"
+        updated["CONSUMABLES_EVENT_TICKET"] = ""
     if cfg.get("SHOPCONTENT_MEDAL") == stock["SHOPCONTENT_MEDAL"]:
         # Keep the Medals shop's Countdown/Mama Points routes. Restore the
         # six monthly medal drops and the Mama's Dream ticket in Record shops.
@@ -254,6 +252,10 @@ def get_config():
     stock = json.loads((Path(patcher.__file__).parent / "config.json").read_text())
     regional = cfg if isinstance(cfg, dict) and cfg != stock else _regional_banners(stock)
     regional = _content_defaults(regional, stock)
+    # Include all Variation tickets. Do this outside the shop migration
+    # because existing installs have already received the new shop lists.
+    if regional.get("CONSUMABLES_EVENT_TICKET") == "1007, 6001, 6029-6031":
+        regional = dict(regional, CONSUMABLES_EVENT_TICKET="")
     if regional != cfg:
         runtime.write_json(path, regional, indent=2)
     return regional
@@ -299,7 +301,7 @@ def medal_exchanges():
 
 
 def arguments(preset, cfg):
-    from android_content import all_home_ids
+    from android_content import all_home_ids, earlier_main_shops, record_exchanges, ids
 
     if preset not in dict(PRESETS + SPLITS):
         raise ValueError(t("common.unknown_preset"))
@@ -336,6 +338,11 @@ def arguments(preset, cfg):
             exchanges = medal_exchanges()
         if exchanges:
             shops = ", ".join(filter(None, [shops, ", ".join(str(s) for s in exchanges)]))
+    extra = earlier_main_shops(cfg)
+    if preset == "Rec" or preset.startswith("Rec_"):
+        extra += record_exchanges(ids(cfg, "EVENTS_REC_" + (preset.partition("_")[2] or "ALL")))
+    if extra:
+        shops = ", ".join(filter(None, [shops, *map(str, extra)]))
     permanent = permanent_chapters()
     if permanent:
         events = ", ".join(filter(None, [events, ", ".join(str(c) for c in permanent)]))
@@ -610,6 +617,8 @@ def _build(args, label, choices=None):
         patch_masterdata = importlib.reload(patch_masterdata)
         log = runtime.cli(patch_masterdata, ["--input", origin, "--output", candidate, *args])
         (folder() / "last-patch.log").write_text(log)
+        from android_calendar import expand_open_runs
+        expand_open_runs(candidate)
         activate(candidate, label, choices)
     finally:
         candidate.unlink(missing_ok=True)
@@ -629,19 +638,7 @@ def apply_preset(preset, cfg):
         import android_content
         apply_choices(android_content.everything(), cfg)
         return
-    candidate = folder() / "candidate.bin.e"
-    try:
-        args = arguments(preset, cfg)
-        origin = folder() / "origin.bin.e"
-        if not origin.exists():
-            raise ValueError(t("pods.patcher.load_original"))
-        from patcher import patch_masterdata
-        patch_masterdata = importlib.reload(patch_masterdata)
-        log = runtime.cli(patch_masterdata, ["--input", origin, "--output", candidate, *args])
-        (folder() / "last-patch.log").write_text(log)
-        activate(candidate, preset)  # its key: active.json
-    finally:
-        candidate.unlink(missing_ok=True)
+    _build(arguments(preset, cfg), preset)
 
 
 def reapply_preset():

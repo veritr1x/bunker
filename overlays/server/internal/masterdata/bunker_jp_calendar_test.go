@@ -314,6 +314,9 @@ func TestJPCalendarPlacements(t *testing.T) {
 				continue
 			}
 			if !calendar {
+				if n.PoolThrough != want[0] {
+					t.Fatalf("Content release cutoff for %d = %d, want %d", n.Id, n.PoolThrough, want[0])
+				}
 				want = [2]int64{alwaysOpenStart, alwaysOpenEnd}
 			}
 			if seen[n.Id] || !n.regional || n.PoolAtStart != calendar || [2]int64{n.Start, n.End} != want {
@@ -321,7 +324,7 @@ func TestJPCalendarPlacements(t *testing.T) {
 			}
 			seen[n.Id] = true
 			if n.Id == 9604001 {
-				if len(n.Steps) != 3 || file.Rules[n.Id].Loops != 1 || n.Steps[2].Guar != "r4c" {
+				if n.JumpstartHours != 48 || len(n.Steps) != 3 || file.Rules[n.Id].Loops != 1 || n.Steps[2].Guar != "r4c" {
 					t.Fatal("wrong Jumpstart cycle")
 				}
 			} else if len(n.Steps) != 1 || !n.Steps[0].Total || n.Steps[0].Limit != 1 || n.Steps[0].Daily {
@@ -437,5 +440,64 @@ func TestJPWeeklyExchangeWindows(t *testing.T) {
 	}
 	if count != 3 {
 		t.Fatalf("expected 3 weekly campaigns, got %d", count)
+	}
+}
+
+func TestJPContentUsesArchivedRulesWithoutMovingWindows(t *testing.T) {
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.applyJPHomeRules(nil, 0)
+	seen := 0
+	for _, n := range file.New {
+		if !matchesDatedJPSummon(n.Id, n.Asset) {
+			continue
+		}
+		seen++
+		e := store.GachaCatalogEntry{GachaId: n.Id, BannerAssetName: n.Asset, PoolThrough: n.PoolThrough, JapanTerms: n.jpTerms}
+		if !e.JapanTerms || !IsDatedJPSummon(e) || n.JPHomeStart <= 0 || n.PoolThrough > n.JPHomeStart {
+			t.Errorf("missing or late JP cutoff for %d", n.Id)
+		}
+		switch n.Id {
+		case 514001:
+			if !n.Steps[3].costumesOnlyFour || file.Rules[n.Id].Loops != 4 {
+				t.Fatal("missing Arena rules")
+			}
+		case 456, 457:
+			if !n.japanDaily {
+				t.Fatal("wrong reset")
+			}
+		}
+	}
+	if seen != len(datedJPSummons) {
+		t.Fatal("incomplete Content rule coverage", seen)
+	}
+}
+
+func TestJPCampaignWindowsDoNotImportGlobalOnlyDraws(t *testing.T) {
+	file, err := loadSummonRulesFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[int32]newSummon{}
+	for _, n := range withoutGlobalWindows(file).New {
+		rows[n.Id] = n
+	}
+	for _, id := range []int32{9001, 900003, 9000008, 9000025, 9000073, 9000104} {
+		if _, ok := rows[id]; ok {
+			t.Errorf("Global-only campaign %d entered JP Calendar", id)
+		}
+	}
+	for _, id := range []int32{506, 507} {
+		first, second, third := rows[id], rows[9500001+10*id], rows[9500002+10*id]
+		if first.JPStart != 1684720800000 || first.JPEnd+1000 != second.JPStart ||
+			second.JPStart != 1692284400000 || second.JPEnd+1000 != third.JPStart ||
+			third.JPStart != 1708182000000 || third.JPEnd != 1714456799000 {
+			t.Errorf("shop 8170 inventory windows for %d", id)
+		}
+	}
+	if n := rows[575]; n.JPEnd+1000-n.JPStart != 100*86400000 || n.MaxDraws != 1000 {
+		t.Fatal("expected 100 JP daily tens")
 	}
 }

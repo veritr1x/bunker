@@ -834,7 +834,10 @@
      "limit": 1,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1640962800000,
+   "jp_end": 1642384799000,
+   "jp_source": "JP limited_124 artwork, matching JP campaign #128 (limited_128). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_130",
@@ -909,7 +912,10 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1644804000000,
+   "jp_end": 1646445599000,
+   "jp_source": "JP first anniversary, 218 + 2 draws. https://www.gamer.ne.jp/news/202202140029/"
   },
   {
    "asset": "limited_149",
@@ -1331,7 +1337,8 @@
       }
      ]
     }
-   ]
+   ],
+   "jp_home_start": 1659578400000
   },
   {
    "asset": "limited_404",
@@ -1533,7 +1540,8 @@
      "limit": 1,
      "price": 3000
     }
-   ]
+   ],
+   "jp_home_start": 1666058400000
   },
   {
    "asset": "limited_417",
@@ -1563,7 +1571,10 @@
      "limit": 10,
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1664503200000,
+   "jp_end": 1665626399000,
+   "jp_source": "JP limited_417 artwork, matching JP campaign #416 (limited_416). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_421",
@@ -1621,7 +1632,10 @@
      "price": 3000,
      "rate": 1.5
     }
-   ]
+   ],
+   "jp_start": 1666317600000,
+   "jp_end": 1667786399000,
+   "jp_source": "JP limited_424 artwork, matching JP campaign #423 (limited_423). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_425",
@@ -1651,7 +1665,10 @@
      "price": 3000,
      "rate": 1.5
     }
-   ]
+   ],
+   "jp_start": 1666317600000,
+   "jp_end": 1667786399000,
+   "jp_source": "JP limited_425 artwork, matching JP campaign #423 (limited_423). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_427",
@@ -1737,7 +1754,10 @@
      ],
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1669773600000,
+   "jp_end": 1672019999000,
+   "jp_source": "JP limited_438 artwork, matching JP campaign #437 (limited_437). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_440",
@@ -1792,7 +1812,10 @@
      "price": 3000,
      "rate": 2.5
     }
-   ]
+   ],
+   "jp_start": 1671760800000,
+   "jp_end": 1672019999000,
+   "jp_source": "JP limited_444 artwork, matching JP campaign #443 (limited_443). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_445",
@@ -1819,7 +1842,10 @@
      "price": 3000,
      "rate": 2.5
     }
-   ]
+   ],
+   "jp_start": 1671760800000,
+   "jp_end": 1672019999000,
+   "jp_source": "JP limited_445 artwork, matching JP campaign #443 (limited_443). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_447",
@@ -1868,7 +1894,10 @@
      "price": 3000,
      "rate": 1.5
     }
-   ]
+   ],
+   "jp_start": 1672192800000,
+   "jp_end": 1672498799000,
+   "jp_source": "JP limited_450 artwork, matching JP campaign #449 (limited_449). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_451",
@@ -1888,7 +1917,10 @@
      "price": 3000,
      "rate": 1.5
     }
-   ]
+   ],
+   "jp_start": 1672192800000,
+   "jp_end": 1672498799000,
+   "jp_source": "JP limited_451 artwork, matching JP campaign #449 (limited_449). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_455",
@@ -1934,7 +1966,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1673017200000
   },
   {
    "asset": "limited_457",
@@ -1952,7 +1985,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1673622000000
   },
   {
    "asset": "limited_459",
@@ -2032,7 +2066,10 @@
      "guar": "r3w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1676685600000,
+   "jp_end": 1679450399000,
+   "jp_source": "JP limited_467 artwork, matching JP campaign #554001 (step_up_554001). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_469",
@@ -2049,7 +2086,10 @@
      "price": 1500
     }
    ],
-   "w4ability": 9150014
+   "w4ability": 9150014,
+   "jp_start": 1675994400000,
+   "jp_end": 1676858399000,
+   "jp_source": "JP limited_469 artwork, matching JP campaign #468 (limited_468). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_470",
@@ -2066,7 +2106,10 @@
      "price": 1500
     }
    ],
-   "w4ability": 9150024
+   "w4ability": 9150024,
+   "jp_start": 1675994400000,
+   "jp_end": 1676858399000,
+   "jp_source": "JP limited_470 artwork, matching JP campaign #468 (limited_468). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_471",
@@ -2089,7 +2132,10 @@
      "guar": "r3w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1677549600000,
+   "jp_end": 1679450399000,
+   "jp_source": "JP limited_471 artwork, matching JP campaign #556001 (step_up_556001). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_473",
@@ -2118,7 +2164,10 @@
      ],
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1677204000000,
+   "jp_end": 1678067999000,
+   "jp_source": "JP limited_473 artwork, matching JP campaign #472 (limited_472). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_474",
@@ -2147,7 +2196,10 @@
      ],
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1677204000000,
+   "jp_end": 1678067999000,
+   "jp_source": "JP limited_474 artwork, matching JP campaign #472 (limited_472). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_476",
@@ -2170,7 +2222,10 @@
      "guar": "r3w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1680228000000,
+   "jp_end": 1683511199000,
+   "jp_source": "JP limited_476 artwork, matching JP campaign #475 (limited_475). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_478",
@@ -2295,7 +2350,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_home_start": 1679623200000
   },
   {
    "asset": "limited_488",
@@ -2331,7 +2387,10 @@
      "price": 3000,
      "rate": 1.5
     }
-   ]
+   ],
+   "jp_start": 1682042400000,
+   "jp_end": 1683511199000,
+   "jp_source": "JP limited_488 artwork, matching JP campaign #487 (limited_487). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_490",
@@ -2393,7 +2452,8 @@
      "limit": 5,
      "price": 3000
     }
-   ]
+   ],
+   "jp_home_start": 1681696800000
   },
   {
    "asset": "limited_497",
@@ -2470,7 +2530,11 @@
      "guar": "r4w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_home_start": 1684720800000,
+   "jp_start": 1684720800000,
+   "jp_end": 1692284399000,
+   "jp_source": "JP home 683, exchange 8170. Split on JP shop cell terms 3001 and 3002, final stock until service close. Parallel 506 artwork."
   },
   {
    "asset": "limited_507",
@@ -2490,7 +2554,10 @@
      "guar": "r4w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1684720800000,
+   "jp_end": 1692284399000,
+   "jp_source": "JP home 683, exchange 8170. Split on JP shop cell terms 3001 and 3002, final stock until service close. Parallel 507 artwork."
   },
   {
    "asset": "limited_516",
@@ -2611,7 +2678,10 @@
       31027
      ]
     }
-   ]
+   ],
+   "jp_start": 1689818400000,
+   "jp_end": 1690077599000,
+   "jp_source": "JP limited_525 artwork, matching JP campaign #524 (limited_524). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_528",
@@ -2629,7 +2699,10 @@
      "limit": 4,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1690106400000,
+   "jp_end": 1694397599000,
+   "jp_source": "JP Appreciation Gala, seven weekly groups of 40. https://www.gamer.ne.jp/news/202308180065/ Individual openings follow the shared campaign (notice 1239)."
   },
   {
    "asset": "limited_529",
@@ -2647,7 +2720,10 @@
      "limit": 4,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1690768800000,
+   "jp_end": 1694397599000,
+   "jp_source": "JP Appreciation Gala, seven weekly groups of 40. https://www.gamer.ne.jp/news/202308180065/ Individual openings follow the shared campaign (notice 1239)."
   },
   {
    "asset": "limited_530",
@@ -2665,7 +2741,10 @@
      "limit": 4,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1691373600000,
+   "jp_end": 1694397599000,
+   "jp_source": "JP Appreciation Gala, seven weekly groups of 40. https://www.gamer.ne.jp/news/202308180065/ Individual openings follow the shared campaign (notice 1239)."
   },
   {
    "asset": "limited_531",
@@ -2683,7 +2762,10 @@
      "limit": 4,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1692583200000,
+   "jp_end": 1694397599000,
+   "jp_source": "JP Appreciation Gala, seven weekly groups of 40. https://www.gamer.ne.jp/news/202308180065/ Individual openings follow the shared campaign (notice 1239)."
   },
   {
    "asset": "limited_534",
@@ -2766,7 +2848,8 @@
       35030
      ]
     }
-   ]
+   ],
+   "jp_home_start": 1690815600000
   },
   {
    "asset": "limited_536",
@@ -2784,7 +2867,10 @@
      "limit": 4,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1691978400000,
+   "jp_end": 1694397599000,
+   "jp_source": "JP Appreciation Gala, seven weekly groups of 40. https://www.gamer.ne.jp/news/202308180065/ Individual openings follow the shared campaign (notice 1239)."
   },
   {
    "asset": "limited_537",
@@ -2802,7 +2888,10 @@
      "limit": 4,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1693188000000,
+   "jp_end": 1694397599000,
+   "jp_source": "JP Appreciation Gala, seven weekly groups of 40. https://www.gamer.ne.jp/news/202308180065/ Individual openings follow the shared campaign (notice 1239)."
   },
   {
    "asset": "limited_538",
@@ -2820,7 +2909,10 @@
      "limit": 4,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1693792800000,
+   "jp_end": 1694397599000,
+   "jp_source": "JP Appreciation Gala, seven weekly groups of 40. https://www.gamer.ne.jp/news/202308180065/ Individual openings follow the shared campaign (notice 1239)."
   },
   {
    "asset": "limited_546",
@@ -2839,7 +2931,10 @@
      "limit": 1,
      "price": 0
     }
-   ]
+   ],
+   "jp_start": 1695952800000,
+   "jp_end": 1696557599000,
+   "jp_source": "JP limited_546 artwork, matching JP campaign #551 (limited_551). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "limited_554",
@@ -2858,7 +2953,8 @@
      "limit": 1,
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1698372000000
   },
   {
    "asset": "limited_576",
@@ -2887,7 +2983,8 @@
       31024
      ]
     }
-   ]
+   ],
+   "jp_home_start": 1698764400000
   },
   {
    "asset": "limited_586",
@@ -2909,7 +3006,8 @@
       32022
      ]
     }
-   ]
+   ],
+   "jp_home_start": 1703037600000
   },
   {
    "asset": "limited_587",
@@ -2933,7 +3031,8 @@
       34036
      ]
     }
-   ]
+   ],
+   "jp_home_start": 1703037600000
   },
   {
    "asset": "limited_589",
@@ -2996,7 +3095,8 @@
       34041
      ]
     }
-   ]
+   ],
+   "jp_home_start": 1703728800000
   },
   {
    "asset": "limited_596",
@@ -3018,7 +3118,8 @@
       33020
      ]
     }
-   ]
+   ],
+   "jp_home_start": 1703728800000
   },
   {
    "asset": "limited_600",
@@ -3036,7 +3137,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1705975200000
   },
   {
    "asset": "limited_601",
@@ -3054,7 +3156,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1706799600000
   },
   {
    "asset": "limited_602",
@@ -3072,7 +3175,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1707404400000
   },
   {
    "asset": "limited_603",
@@ -3090,7 +3194,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1708009200000
   },
   {
    "asset": "limited_604",
@@ -3108,7 +3213,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1708614000000
   },
   {
    "asset": "limited_605",
@@ -3126,7 +3232,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1709218800000
   },
   {
    "asset": "limited_607",
@@ -3176,7 +3283,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1709823600000
   },
   {
    "asset": "limited_610",
@@ -3194,7 +3302,8 @@
      "guar": "r3w",
      "price": 0
     }
-   ]
+   ],
+   "jp_home_start": 1710428400000
   },
   {
    "asset": "limited_615",
@@ -3975,7 +4084,8 @@
      "price": 3000,
      "step": 4
     }
-   ]
+   ],
+   "jp_home_start": 1648432800000
   },
   {
    "asset": "step_up_519001",
@@ -4064,7 +4174,8 @@
      ],
      "step": 3
     }
-   ]
+   ],
+   "jp_home_start": 1652407200000
   },
   {
    "asset": "step_up_522001",
@@ -4155,7 +4266,8 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_home_start": 1654221600000
   },
   {
    "asset": "step_up_523001",
@@ -4297,7 +4409,10 @@
      "rate": 2,
      "step": 5
     }
-   ]
+   ],
+   "jp_start": 1655085600000,
+   "jp_end": 1657504799000,
+   "jp_source": "JP step_up_523001 artwork, matching JP campaign #180 (limited_180). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_525001",
@@ -4404,7 +4519,8 @@
      "price": 3000,
      "step": 4
     }
-   ]
+   ],
+   "jp_home_start": 1657850400000
   },
   {
    "asset": "step_up_527001",
@@ -4496,7 +4612,8 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_home_start": 1662948000000
   },
   {
    "asset": "step_up_531001",
@@ -4554,7 +4671,10 @@
      "price": 3000,
      "step": 5
     }
-   ]
+   ],
+   "jp_start": 1660788000000,
+   "jp_end": 1662688799000,
+   "jp_source": "JP step_up_531001 artwork, matching JP campaign #402 (limited_402). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_533001",
@@ -4616,7 +4736,8 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_home_start": 1661133600000
   },
   {
    "asset": "step_up_534001",
@@ -4682,7 +4803,8 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_home_start": 1664157600000
   },
   {
    "asset": "step_up_538001",
@@ -4848,7 +4970,8 @@
      "rate": 2,
      "step": 5
     }
-   ]
+   ],
+   "jp_home_start": 1670205600000
   },
   {
    "asset": "step_up_551001",
@@ -4914,7 +5037,10 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1674784800000,
+   "jp_end": 1675648799000,
+   "jp_source": "JP step_up_551001 artwork, matching JP campaign #462 (limited_462). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_557001",
@@ -4975,7 +5101,10 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1680228000000,
+   "jp_end": 1683511199000,
+   "jp_source": "JP step_up_557001 artwork, matching JP campaign #475 (limited_475). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_558001",
@@ -5035,7 +5164,10 @@
      "rate": 2,
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1680228000000,
+   "jp_end": 1683511199000,
+   "jp_source": "JP step_up_558001 artwork, matching JP campaign #475 (limited_475). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_560001",
@@ -5096,7 +5228,10 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1680228000000,
+   "jp_end": 1683511199000,
+   "jp_source": "JP step_up_560001 artwork, matching JP campaign #477 (limited_477). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_561001",
@@ -5209,7 +5344,10 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1683511200000,
+   "jp_end": 1686275999000,
+   "jp_source": "JP step_up_563001 artwork, matching JP campaign #495 (limited_495). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_565001",
@@ -5947,7 +6085,8 @@
      ],
      "step": 5
     }
-   ]
+   ],
+   "jp_home_start": 1692324000000
   },
   {
    "asset": "step_up_577001",
@@ -6231,7 +6370,10 @@
      ],
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1694743200000,
+   "jp_end": 1695347999000,
+   "jp_source": "JP step_up_581001 artwork, matching JP campaign #549 (limited_549). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_582001",
@@ -6292,7 +6434,10 @@
      ],
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1695348000000,
+   "jp_end": 1695952799000,
+   "jp_source": "JP step_up_582001 artwork, matching JP campaign #550 (limited_550). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_584001",
@@ -6609,7 +6754,10 @@
      ],
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1697162400000,
+   "jp_end": 1697767199000,
+   "jp_source": "JP step_up_586001 artwork, matching JP campaign #555 (limited_555). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_587001",
@@ -6768,7 +6916,10 @@
      ],
      "step": 3
     }
-   ]
+   ],
+   "jp_start": 1697767200000,
+   "jp_end": 1698371999000,
+   "jp_source": "JP step_up_587001 artwork, matching JP campaign #556 (limited_556). Campaign window, individual hours unconfirmed."
   },
   {
    "asset": "step_up_590001",
@@ -9277,7 +9428,10 @@
      "guar": "r4w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1692284400000,
+   "jp_end": 1708181999000,
+   "jp_source": "JP home 683, exchange 8170. Split on JP shop cell terms 3001 and 3002, final stock until service close. Parallel 506 artwork."
   },
   {
    "asset": "limited_506",
@@ -9297,7 +9451,10 @@
      "guar": "r4w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1708182000000,
+   "jp_end": 1714456799000,
+   "jp_source": "JP home 683, exchange 8170. Split on JP shop cell terms 3001 and 3002, final stock until service close. Parallel 506 artwork."
   },
   {
    "asset": "limited_507",
@@ -9317,7 +9474,10 @@
      "guar": "r4w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1692284400000,
+   "jp_end": 1708181999000,
+   "jp_source": "JP home 683, exchange 8170. Split on JP shop cell terms 3001 and 3002, final stock until service close. Parallel 507 artwork."
   },
   {
    "asset": "limited_507",
@@ -9337,7 +9497,10 @@
      "guar": "r4w",
      "price": 3000
     }
-   ]
+   ],
+   "jp_start": 1708182000000,
+   "jp_end": 1714456799000,
+   "jp_source": "JP home 683, exchange 8170. Split on JP shop cell terms 3001 and 3002, final stock until service close. Parallel 507 artwork."
   },
   {
    "id": 431,
@@ -9410,7 +9573,10 @@
      "total": true
     }
    ],
-   "src": "Notice 960 and limited_463 panel. Abstract by opening date, inferred from Global catalog."
+   "src": "Notice 960 and limited_463 panel. Abstract by opening date, inferred from Global catalog.",
+   "jp_start": 1675648800000,
+   "jp_end": 1680274799000,
+   "jp_source": "JP second anniversary, four groups of 70. https://gamebiz.jp/news/364669"
   },
   {
    "id": 464,
@@ -9429,7 +9595,10 @@
      "total": true
     }
    ],
-   "src": "Notice 960 and limited_464 panel. Bloody by opening date, inferred from Global catalog."
+   "src": "Notice 960 and limited_464 panel. Bloody by opening date, inferred from Global catalog.",
+   "jp_start": 1676214000000,
+   "jp_end": 1680274799000,
+   "jp_source": "JP second anniversary, four groups of 70. https://gamebiz.jp/news/364669"
   },
   {
    "id": 465,
@@ -9448,7 +9617,10 @@
      "total": true
     }
    ],
-   "src": "Notice 960 and limited_465 panel. Bloodless by opening date, inferred from Global catalog."
+   "src": "Notice 960 and limited_465 panel. Bloodless by opening date, inferred from Global catalog.",
+   "jp_start": 1676818800000,
+   "jp_end": 1680274799000,
+   "jp_source": "JP second anniversary, four groups of 70. https://gamebiz.jp/news/364669"
   },
   {
    "id": 466,
@@ -9467,7 +9639,10 @@
      "total": true
     }
    ],
-   "src": "Notice 960 and limited_466 panel. Lacrima by opening date, inferred from Global catalog."
+   "src": "Notice 960 and limited_466 panel. Lacrima by opening date, inferred from Global catalog.",
+   "jp_start": 1677423600000,
+   "jp_end": 1680274799000,
+   "jp_source": "JP second anniversary, four groups of 70. https://gamebiz.jp/news/364669"
   },
   {
    "id": 502,
@@ -9489,7 +9664,10 @@
    "src": "Global notice 1125 and limited_502. Three paid ten-draws with a Sun and Moon character in slot ten.",
    "pool_at_start": true,
    "weapons_only_three": true,
-   "max_draws": 30
+   "max_draws": 30,
+   "jp_start": 1684375200000,
+   "jp_end": 1685325599000,
+   "jp_source": "JP limited_502 artwork, matching JP campaign #501 (limited_501). Campaign window, individual hours unconfirmed."
   },
   {
    "id": 575,
@@ -9510,7 +9688,10 @@
    ],
    "src": "Global notice 1427 and limited_575. One free ten-draw a day for 100 days. General pool at opening, standard ten-draw minimum inferred.",
    "pool_at_start": true,
-   "max_draws": 1000
+   "max_draws": 1000,
+   "jp_start": 1698764400000,
+   "jp_end": 1707404399000,
+   "jp_source": "JP daily 10 draws for 100 days. https://gamebiz.jp/news/376789"
   },
   {
    "id": 140,

@@ -1,0 +1,21 @@
+diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -193,4 +193,8 @@
+ 	if entry.GachaMedalId != 0 {
+ 		medalBonus = int32(drawCount)
++	} else if entry.JapaneseCampaign {
++		medalBonus = masterdata.JapaneseMedalBonus(entry)
++	}
++	if medalBonus > 0 {
+ 		bs.MedalCount = min(bs.MedalCount+medalBonus, h.medalCountCap())
+ 	}
+@@ -500,5 +504,7 @@
+ 	}
+ 	// Keep an existing free pull from the older daily version of festival Vol. 1.
+-	if masterdata.TotalLimit(phaseId) && !st.Total && entry.GachaId != 9000082 {
++	// Optional JP campaigns already counted the whole run before their
++	// phase metadata was shared with JP Calendar. Keep those used draws.
++	if masterdata.TotalLimit(phaseId) && !st.Total && entry.GachaId != 9000082 && !entry.JapaneseCampaign {
+ 		return 0 // Bunker: a count from when the limit was per day (bunker_summon_rules.go)
+ 	}

@@ -47,6 +47,8 @@ class ContentPicker(unittest.TestCase):
         cls.html = template.render(**model)
         choices["summons"] = {"mode": "all", "ids": []}
         cls.first_run_html = template.render(**model, summons_pending=True)
+        catalogue["bonus"].append(dict(row(400010, "Countdown Quest", False), jpBonus=True))
+        cls.bonus_html = template.render(**model)
 
     def page(self, width=1280, height=720, first_run=False):
         page = isolated_page(self, viewport={"width": width, "height": height})
@@ -87,6 +89,22 @@ class ContentPicker(unittest.TestCase):
     def tearDown(self):
         self.assertFalse(getattr(self, "posts", []))
         self.assertFalse(getattr(self, "errors", []))
+
+    def test_global_bonus_requires_opt_in_and_survives_navigation(self):
+        self.html = self.bonus_html
+        page = self.page()
+        tabs = page.locator(".co-browse-head .p-tab")
+        tabs.nth(3).click()
+        option = page.locator(".co-entry").filter(has_text="Countdown Quest")
+        self.assertIn("JP only", option.inner_text())
+        check = option.locator("input")
+        self.assertFalse(check.is_checked())
+        check.check()
+        tabs.first.click()
+        tabs.nth(3).click()
+        self.assertTrue(check.is_checked())
+        check.uncheck()
+        self.assertFalse(check.is_checked())
 
     def test_only_the_dial_keeps_moving_and_honours_pause(self):
         page = self.page()

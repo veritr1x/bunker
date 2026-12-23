@@ -167,13 +167,16 @@ type newSummon struct {
 	JPPair           int32         `json:"jp_pair"`
 	JPFeatured       *ruleFeatured `json:"jp_featured"`
 	regional         bool
+	jpTerms          bool
 	japanDaily       bool
-	JPStart          int64 `json:"jp_start"`
-	JPEnd            int64 `json:"jp_end"`
-	SharedDrawId     int32 `json:"shared_draw_id"`
-	PoolThrough      int64 `json:"pool_through"`
-	RetiredJumpstart bool  `json:"retired_jumpstart"`
-	JumpstartHours   int64 `json:"jumpstart_hours"`
+	JPSource         string `json:"jp_source"`
+	JPHomeStart      int64  `json:"jp_home_start"` // original release cutoff when Content has widened the home
+	JPStart          int64  `json:"jp_start"`
+	JPEnd            int64  `json:"jp_end"`
+	SharedDrawId     int32  `json:"shared_draw_id"`
+	PoolThrough      int64  `json:"pool_through"`
+	RetiredJumpstart bool   `json:"retired_jumpstart"`
+	JumpstartHours   int64  `json:"jumpstart_hours"`
 	// Global artwork can show different weapon pairs from its Japanese counterpart.
 	GlobalOnly bool `json:"global_only"`
 	// Single-phase offers can also cap individual draws across daily resets.
@@ -631,6 +634,17 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 		file.prepareJapanSummons()
 	}
 	entries = addJapaneseLaunchSummons(entries) // bunker_japanese_launch.go
+	if japaneseTimeline() {
+		// These home rows otherwise win with generic pricing and no medal.
+		// Only replace a matching asset with a complete regional rule.
+		for _, n := range file.New {
+			if (n.Id == 59 || (n.Id == 136 && n.regional)) && n.JPStart > 0 && len(n.Steps) != 0 {
+				entries = slices.DeleteFunc(entries, func(e store.GachaCatalogEntry) bool {
+					return e.GachaId == n.Id && e.BannerAssetName == n.Asset
+				})
+			}
+		}
+	}
 	dataIds := make(map[int32]bool, len(entries))
 	for _, e := range entries {
 		dataIds[e.GachaId] = true
@@ -805,6 +819,7 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 		}
 		e.JapaneseCampaign = n.regional
 		e.JapanDaily = n.japanDaily
+		e.JapanTerms = n.jpTerms
 		e.SharedDrawId = n.SharedDrawId
 		e.MaxDraws = n.MaxDraws
 		e.JumpstartHours = n.JumpstartHours

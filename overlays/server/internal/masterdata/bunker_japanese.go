@@ -36,6 +36,7 @@ type japaneseCampaign struct {
 	Featured           *ruleFeatured
 	Pickup, Guarantee  string
 	Cycles             int32
+	MedalBonus         int32
 	GuaranteedTypes    []int32
 	NoFourStarCostumes bool
 	AllFourStarTypes   []int32
@@ -236,8 +237,18 @@ func selectJapanese(entries []store.GachaCatalogEntry, offers []japaneseOffer, c
 	}
 }
 
-// JapaneseTerms returns text and a cycle limit only for a validated Global
-// entry. The same numeric IDs have ordinary, separate behavior on JP.
+// JapaneseMedalBonus keeps the advertised Grab Bag award on the banner
+// until the original currency and exchange can be identified. Never expose
+// an unrelated consumable or an Exchange button without a working shop.
+func JapaneseMedalBonus(e store.GachaCatalogEntry) int32 {
+	r, ok := japaneseById[e.GachaId]
+	if !ok || !e.JapaneseCampaign || e.BannerAssetName != r.Asset || e.GachaMedalId != 0 || e.MedalConsumableItemId != 0 {
+		return 0
+	}
+	return r.MedalBonus
+}
+
+// JapaneseTerms applies only to a validated JP campaign in either region.
 func JapaneseTerms(e store.GachaCatalogEntry) (title, note string, cycles int32) {
 	r := japaneseById[e.GachaId]
 	if !e.JapaneseCampaign || e.BannerAssetName != r.Asset {

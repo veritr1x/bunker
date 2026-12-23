@@ -1,12 +1,13 @@
 diff --git a/server/internal/store/types.go b/server/internal/store/types.go
 --- a/server/internal/store/types.go
 +++ b/server/internal/store/types.go
-@@ -1246,6 +1246,13 @@
+@@ -1246,6 +1246,14 @@
  }
  
  type GachaCatalogEntry struct {
 +	JumpstartUntil             int64             `json:"-"` // last eligible tutorial time, exclusive
 +	JumpstartHours             int64             `json:"-"`
++	JapanTerms                 bool              `json:"-"` // JP home rules in Content mode
 +	JapanDaily                 bool              `json:"-"`
 +	SharedDrawId               int32             `json:"-"` // other volume of a daily campaign
 +	MaxDraws                   int32             `json:"-"` // individual draws across the campaign

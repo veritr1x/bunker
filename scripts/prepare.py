@@ -133,6 +133,9 @@ def prepare():
         # The server embeds the approved quest art from the same files the Archive serves.
         shutil.copytree(ROOT / "android/app/src/main/python/archive/static/quest_art",
                         output / "server/internal/translation/quest_art")
+        for asset in ("limited_12.png", "limited_16.png"):
+            shutil.copyfile(ROOT / "android/app/src/main/python/campaign_art" / asset,
+                            output / "server/internal/translation/quest_art" / asset)
         # The offline launcher embeds exactly the same font files used by Pod Programs and Archive.
         shutil.copytree(python / "web/static/fonts", output / "server/mobile/overview/fonts", dirs_exist_ok=True)
         # The language packs Bunker ships, from the reviewed translations (Pod Programs › Language).

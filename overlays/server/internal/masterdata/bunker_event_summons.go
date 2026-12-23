@@ -21,8 +21,8 @@ import (
 // from the game's web API. summon_events.json holds each level's main prizes
 // as an event guide lists them where it does, else the event's weapons and
 // Advanced Handbooks, and filler and odds after the one box on record (the
-// JP Variation: Aurora Dynast, 2021). The original calendar replaces these
-// shared templates with the dated levels and independent ticket tiers.
+// JP Variation: Aurora Dynast, 2021). Calendar and Content masters with
+// first-run quests use the dated levels and independent ticket tiers.
 //
 //go:embed summon_events.json
 var eventSummonsJSON []byte
@@ -203,8 +203,19 @@ func eventRuns(chapters map[int32]EntityMEventQuestChapter, chapter int32) (runs
 		}
 		ok = true
 	}
-	sort.Slice(runs, func(i, j int) bool { return runs[i].start < runs[j].start })
+	sortEventRuns(runs)
 	return runs, start, end, ok
+}
+
+// Content mode opens the original and rerun together. Map iteration order
+// must never decide which run receives the first set of tickets.
+func sortEventRuns(runs []eventRun) {
+	sort.Slice(runs, func(i, j int) bool {
+		if runs[i].start == runs[j].start {
+			return runs[i].chapter < runs[j].chapter
+		}
+		return runs[i].start < runs[j].start
+	})
 }
 
 // summonRuns is the runs an event summon is open in: its chapters' runs, only
@@ -215,7 +226,7 @@ func summonRuns(chapters map[int32]EntityMEventQuestChapter, ev EventSummon) (ru
 		more, _, _, _ := eventRuns(chapters, chapter)
 		runs = append(runs, more...)
 	}
-	sort.Slice(runs, func(i, j int) bool { return runs[i].start < runs[j].start })
+	sortEventRuns(runs)
 	if ev.Run > 0 {
 		if int(ev.Run) > len(runs) {
 			return nil, 0, 0, false

@@ -6,6 +6,8 @@ import (
 	"log"
 	"strconv"
 	"sync"
+
+	"lunar-tear/server/internal/gametime"
 )
 
 // Bunker: a rerun event's earlier runs as they were (scripts/event_runs.py,
@@ -15,8 +17,8 @@ import (
 // (chapter + n * COPY_STEP) and gives the copy of an earlier run its own link
 // (the run's link + (RunIds + n) * COPY_STEP, android_calendar.event_runs), so
 // a chapter carrying that link is that run: the server pays the run's drops and
-// bonuses. With the calendar off the chapter keeps the final link and nothing
-// changes.
+// bonuses. Content uses the same run IDs. Unexpanded masters retain
+// the original final link and do not get earlier-run payouts.
 
 //go:embed event_runs.json
 var eventRunsJSON []byte
@@ -141,10 +143,10 @@ var (
 	eventRunsJapanTable *EventRunTable
 )
 
-// EventRuns is the shipped run data of the loop in use: Japan's
-// (event_runs_jp.json) on Japan's timeline, else Global's (event_runs.json).
+// JP Content uses its own editions. Old JP saves that are still replaying
+// a Global loop keep that loop's editions until the next rollover.
 func EventRuns() *EventRunTable {
-	if japaneseTimeline() {
+	if (gametime.CurrentCalendar() == nil || gametime.JapaneseCalendar()) && isJapaneseMaster() {
 		eventRunsJapanOnce.Do(func() {
 			t, err := ParseEventRuns(eventRunsJapanJSON)
 			if err != nil {

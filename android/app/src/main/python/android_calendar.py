@@ -792,9 +792,64 @@ def variation_routes(toc, blob, changed, schemas, variations, jp):
     pm.apply_to_table(toc, blob, changed, table, restore)
 
 
+def record_runs(jp):
+    """Only Records that ran more than once in this region have extra exchanges."""
+    rows = event_run_data((JAPAN if jp else GLOBAL).event_runs)
+    return {key: editions for key, editions in rows.items() if len(editions) > 1}
+
+
+def expand_open_runs(path):
+    """Give each Record and Variation edition its own quests and currency.
+    Copies inherit the selected chapter's window, including closed chapters.
+    Keep Calendar's run indices so clears and reward sources survive switches.
+    """
+    import msgpack
+    from patcher import patch_masterdata as pm
+    from tools import dump_masterdata
+
+    toc, blob = read_master(path)
+    schemas = dump_masterdata.load_schemas()
+    table = "m_event_quest_chapter"
+    if table not in toc or "m_possession_acquisition_route" not in toc:
+        return
+    jp = is_japanese(toc, blob, schemas)
+    variations = variation_runs(jp)
+    runs = {**record_runs(jp), **variations}
+    copies = {int(ch): [int(ch) + n * COPY_STEP for n in range(1, len(versions))]
+              for ch, versions in runs.items()}
+    chapters = {r["EventQuestChapterId"]: r for r in table_rows(toc, blob, {}, schemas, table)}
+    if not copies.keys() <= chapters.keys() or any(ch + COPY_STEP in chapters for ch in copies):
+        return
+    changed = {}
+    for name, (_, columns) in schemas.items():
+        if name in toc and any(i == 0 and col == "EventQuestChapterId" for i, _, col in columns):
+            pm.apply_to_table(toc, blob, changed, name, lambda b: copy_chapter_rows(b, copies))
+
+    # Keep editions together in order, without colliding with the next chapter.
+    stride = max(map(len, runs.values()))
+    cols = {name: i for i, _, name in schemas[table][1]}
+    def posters(data):
+        rows = []
+        for header, cells in _rows(data):
+            ch = msgpack.unpackb(cells[0])
+            if str(ch) in variations:
+                cells[cols["BannerAssetId"]] = msgpack.packb(ch)
+            edition, base = divmod(ch, COPY_STEP)
+            for name in ("SortOrder", "DisplaySortOrder"):
+                i = cols[name]
+                order = msgpack.unpackb(cells[i]) * stride
+                cells[i] = msgpack.packb(order + len(copies.get(base, ())) - edition)
+            rows.append(header + b"".join(cells))
+        return _table(rows)
+    pm.apply_to_table(toc, blob, changed, table, posters)
+    apply_run_tables(toc, blob, changed, schemas, runs)
+    variation_routes(toc, blob, changed, schemas, variations, jp)
+    sort_like_origin(toc, blob, changed, schemas)
+    write_master(toc, blob, changed, path)
+
+
 def apply_event_runs(toc, blob, changed, schemas, timeline=None):
     """Gives each restored run of a rerun event its own exchange, medal and quests (event_runs)."""
-    from patcher import patch_masterdata as pm
     timeline = timeline or GLOBAL
     runs = event_run_data(timeline.event_runs)
     names = ("m_event_quest_chapter", "m_event_quest_link", "m_event_quest_sequence_group", "m_event_quest_sequence")
@@ -808,6 +863,13 @@ def apply_event_runs(toc, blob, changed, schemas, timeline=None):
     jp = by_link.get(7) == (LINK_SHOP, 10001, CONSUMABLE_ITEM, 11)
     variations = variation_runs(jp)
     runs.update(variations)
+    apply_run_tables(toc, blob, changed, schemas, runs)
+    return variations, jp
+
+
+def apply_run_tables(toc, blob, changed, schemas, runs):
+    from patcher import patch_masterdata as pm
+    names = ("m_event_quest_chapter", "m_event_quest_link", "m_event_quest_sequence_group", "m_event_quest_sequence")
     index = {name: i for i, _, name in schemas["m_event_quest_chapter"][1]}
     cols = {"link": index["EventQuestLinkId"], "display": index["EventQuestDisplayItemGroupId"], "group": index["EventQuestSequenceGroupId"]}
     tables = {}
@@ -817,7 +879,6 @@ def apply_event_runs(toc, blob, changed, schemas, timeline=None):
     for n, new in zip(names, built):
         pm.apply_to_table(toc, blob, changed, n, lambda b, new=new: new)
     apply_run_quests(toc, blob, changed, schemas, runs)
-    return variations, jp
 
 
 def table_rows(toc, blob, changed, schemas, name):
@@ -1062,13 +1123,31 @@ def jp_october_daily(blob):
     return _table(out)
 
 
+def jp_daily_schedule(blob):
+    """Use half-open windows for the room door and the Premium tab alike."""
+    import msgpack
+    rows = [(h, list(c)) for h, c in _rows(jp_october_daily(blob))]
+    windows = sorted((msgpack.unpackb(c[4]), msgpack.unpackb(c[5]), msgpack.unpackb(c[3]), i)
+                     for i, (_, c) in enumerate(rows) if len(c) >= 6 and msgpack.unpackb(c[2]) == 5)
+    for (_, end, group, i), (start, _, following, _) in zip(windows, windows[1:]):
+        # Some rows for the very same draw split across a maintenance break.
+        if start - end == 1000 or (following == group and start - end == 11 * 3600000 + 1000):
+            rows[i][1][5] = b"\xd3" + struct.pack(">q", start)
+    if windows:
+        _, end, group, i = windows[-1]
+        if group == 2284 and end == 1714456799000:
+            # Repeat the last daily until the loop resets. No extra phase.
+            rows[i][1][5] = b"\xd3" + struct.pack(">q", JAPAN.launch + JAPAN.weeks * WEEK)
+    return _table([head + b"".join(cells) for head, cells in rows])
+
+
 def restore_history(toc, blob, changed, schemas, timeline=None):
     """Puts the runs the final game data lost back, before the loop's shift."""
     from patcher import patch_masterdata as pm
     timeline = timeline or GLOBAL
     daily = "m_portal_cage_access_point_function_group_schedule"
     if timeline is JAPAN and daily in toc:
-        pm.apply_to_table(toc, blob, changed, daily, jp_october_daily)
+        pm.apply_to_table(toc, blob, changed, daily, jp_daily_schedule)
     copies, other = {}, {}
     for table, spec in history(timeline.history).items():
         spec = history_spec(table, spec, timeline)
@@ -1557,7 +1636,7 @@ def view_file():
 # 8 opens rebuilt notices from home banners whose notice was lost; 9 gives each earlier event run
 # its own copies of its quests; 10 has daily quests from launch (chapters 1-6 and 8 and their schedules).
 # 11 follows monthly Mama Medal terms.
-VIEW_VERSION = "16"  # Global Record 507 extension and JP October daily handover.
+VIEW_VERSION = "18"  # JP campaigns and the two Healer/Support rotations.
 # Bumped when a loop's game data changes, so the loop in use is rebuilt
 # (read_state): 1 opens story chapters on their dates; 2 keeps every table in key order (auto-repeat);
 # 4 replays each event run with its own exchange, medal and quests (event_runs.json);
@@ -1568,7 +1647,7 @@ VIEW_VERSION = "16"  # Global Record 507 extension and JP October daily handover
 # 1-6 and 8 and their weekday schedules were dated from 2020 until 13 October 2021, calendar_history.json).
 # 10 follows monthly Mama Medal terms. 15 builds the next loop of a calendar on Japanese master data on
 # Japan's own timeline (JAPAN): the loop in use keeps the timeline it started with.
-DATA_VERSION = 16  # Rebuild saved loops with the corrected Record and daily windows.
+DATA_VERSION = 17  # Rebuild saved loops with the continuous JP daily schedule.
 
 
 def view_version_file():

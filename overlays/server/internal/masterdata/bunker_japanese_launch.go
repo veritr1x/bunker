@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 
@@ -191,7 +192,9 @@ func (file *summonRulesFile) prepareJapanSummons() {
 		file.omitGlobalOnly()
 		return
 	}
-	if calendar {
+	if !calendar {
+		file.applyJPHomeRules(nil, 0)
+	} else {
 		file.prepareDatedJPSummons()
 		// #86 already runs natively. Keep its JP ID and its curated Fire
 		// weapon pool without adding the Global twin to the same window.
@@ -214,6 +217,9 @@ func (file *summonRulesFile) prepareJapanSummons() {
 	}
 	for i := range file.New {
 		n := &file.New[i]
+		if n.Id == 12 && n.Pair == 11 {
+			n.PoolThrough = 1618884000000 // original JP Fio release, even when paired
+		}
 		if n.JPPair != 0 {
 			n.Pair = n.JPPair
 			// Anchor paid variants to the original regular JP home rows, even
@@ -231,6 +237,30 @@ func (file *summonRulesFile) prepareJapanSummons() {
 			continue
 		}
 		n.Start, n.End, n.GlobalOnly = n.JPStart, n.JPEnd, false
+		// Imported JP windows keep their original cutoff even when the
+		// Content preset opens the campaign permanently.
+		if n.JPSource != "" {
+			n.PoolAtStart, n.jpTerms = true, true
+			n.Steps = slices.Clone(n.Steps)
+			if n.Id == 144 {
+				// 218 + 2, available throughout the first anniversary.
+				n.Steps = []ruleStep{{Cur: "free", Draws: 10, Guar: "r3w", Limit: 22}}
+				file.Rules[n.Id] = summonRule{Featured: &ruleFeatured{None: true}}
+			}
+			if n.Id == 546 {
+				// The JP panel names the All shard (YoRHa 皆), exchanged
+				// alongside #551. The individual volumes use 8197.
+				n.Medal = 8199
+			}
+			for j := range n.Steps {
+				s := &n.Steps[j]
+				if s.Daily {
+					n.japanDaily = true
+				} else if s.Limit > 0 && s.Step == 0 {
+					s.Total = true
+				}
+			}
+		}
 		// No Global article or Global campaign dates on the JP timeline.
 		n.Notice = 0
 		switch n.Id {
@@ -270,11 +300,32 @@ func (file *summonRulesFile) addJapaneseCampaigns(calendar bool) {
 		9100005: {1618884000000, 1619747999000},
 		9100030: {1619748000000, 1621043999000},
 	}
+	// Use the original terms for both the dated entries and the picker.
+	// Do not attach the Global optional flag to regular JP launch offers.
 	for _, launch := range japaneseLaunchPeriod {
-		windows[launch.Id] = [2]int64{launch.Start, launch.End}
+		rule := file.Rules[launch.Id]
+		rule.PoolThrough = launch.Start
+		if !launch.Free {
+			rule.Steps = []ruleStep{{Cur: "gems", Price: 300, Draws: 1}, {Cur: "gems", Price: 3000, Draws: 10, Guar: "r3w"}}
+		} else {
+			rule.Steps = slices.Clone(rule.Steps)
+			for j := range rule.Steps {
+				rule.Steps[j].Total = true
+			}
+		}
+		switch launch.Id {
+		case 9100003: // JP catalog term 1020
+			rule.Featured = &ruleFeatured{Costumes: []int32{24002, 34002}, Weapons: []int32{340211}}
+		case 9100004: // JP catalog term 2030
+			rule.Featured = &ruleFeatured{Costumes: []int32{25001, 35003}, Weapons: []int32{250141, 340031, 350041}}
+		}
+		file.Rules[launch.Id] = rule
+		if !calendar {
+			file.New = append(file.New, newSummon{Id: launch.Id, Asset: launch.Asset, Start: launch.Start, End: launch.End, Steps: rule.Steps, PoolAtStart: true})
+		}
 	}
 	for _, r := range japaneseRules {
-		if r.Native || r.ArchiveHome != 0 {
+		if r.Native || r.ArchiveHome != 0 || slices.ContainsFunc(japaneseLaunchPeriod, func(s launchSummon) bool { return s.Id == r.Id }) {
 			continue
 		}
 		w := windows[r.Id]
@@ -294,6 +345,9 @@ func (file *summonRulesFile) addJapaneseCampaigns(calendar bool) {
 		n.PoolAtStart = n.Start != 0
 		if n.Start == 0 {
 			n.Start, n.End = alwaysOpenStart, alwaysOpenEnd
+			if r.JPCalendar != nil {
+				n.PoolThrough = r.JPCalendar.Start
+			}
 		}
 		n.Steps = append([]ruleStep(nil), n.Steps...)
 		for j := range n.Steps {
@@ -311,20 +365,19 @@ func (file *summonRulesFile) addJapaneseCampaigns(calendar bool) {
 	if calendar {
 		return
 	}
-	// These are normally generated only in Japan's Original Calendar.
-	for _, launch := range japaneseLaunchPeriod {
-		// The March-April #16 artwork requires a separate legacy overlay.
-		if _, handled := japaneseById[launch.Id]; handled || launch.Id == 9100016 {
-			continue
+	// The widened Content master parks #11 and exposes its identical Fio
+	// offer as #9100005. Give the paid twin its own selectable window even
+	// when the regular version is hidden.
+	for i := range file.New {
+		if n := &file.New[i]; n.Id == 12 && n.Pair == 11 {
+			n.Pair, n.Start, n.End, n.PoolAtStart = 0, 1618884000000, 1619747999000, true
+			// The JP #11 term includes Fio and these four weapons. Use the
+			// same pickup set as the paired Calendar row when #11 is closed.
+			file.Rules[12] = summonRule{Featured: &ruleFeatured{
+				Costumes: []int32{32003}, Weapons: []int32{220041, 220071, 310131, 320121},
+			}}
 		}
-		rule := file.Rules[launch.Id]
-		steps := rule.Steps
-		if !launch.Free {
-			steps = []ruleStep{{Cur: "gems", Price: 300, Draws: 1}, {Cur: "gems", Price: 3000, Draws: 10, Guar: "r3w"}}
-		}
-		if launch.Id == 9100003 {
-			file.Rules[launch.Id] = summonRule{Featured: &ruleFeatured{Costumes: []int32{34002}}}
-		}
-		file.New = append(file.New, newSummon{Id: launch.Id, Asset: launch.Asset, Start: launch.Start, End: launch.End, PoolAtStart: true, Steps: steps})
 	}
+	// Same 7-day interval as the archived #8064 exchange minus its grace.
+	file.addWeeklyD(1656295200000, 1657072799000-rerunEndBeforeConvert)
 }

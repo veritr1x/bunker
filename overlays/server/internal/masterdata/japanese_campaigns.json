@@ -52,10 +52,10 @@
     "id": 9100015,
     "jp_calendar": {"start": 1616209200000, "end": 1617159599000},
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1}
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "total": true}
     ],
     "cards": [320081, 330001],
-    "note": "One paid ten-pull with a guaranteed 4★ weapon."
+    "note": "One paid 10× summon per player. Guarantees a 4★ weapon."
   },
   {
     "asset": "limited_30",
@@ -108,10 +108,10 @@
     "jp_calendar": {"start": 1634695200000, "end": 1662688800000},
     "home": 154,
     "steps": [
-      {"cur": "free", "draws": 1, "price": 0, "guar": "r4c", "limit": 1}
+      {"cur": "free", "draws": 1, "price": 0, "guar": "r4c", "limit": 1, "total": true}
     ],
     "cards": [32000],
-    "note": "One free draw guarantees a 4★ character. No rate-ups."
+    "note": "One free summon per player. Guarantees a 4★ character. No rate-ups."
   },
   {
     "asset": "limited_95",
@@ -163,11 +163,11 @@
     "id": 9100125,
     "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "items": [{"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}]}
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "total": true, "items": [{"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}]}
     ],
     "guaranteedTypes": [1, 6, 2],
     "cards": [310001, 350151, 320031],
-    "note": "Guaranteed 4★ 1H sword, gun or spear."
+    "note": "Guaranteed 4★ 1H sword, gun or spear. Includes weapon skill enhancement materials."
   },
   {
     "asset": "limited_126",
@@ -175,22 +175,23 @@
     "id": 9100126,
     "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "items": [{"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}]}
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "total": true, "items": [{"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}]}
     ],
     "guaranteedTypes": [3, 5, 4],
     "cards": [330031, 320121, 340111],
-    "note": "Guaranteed 4★ 2H sword, staff or fist."
+    "note": "Guaranteed 4★ 2H sword, staff or fist. Includes weapon skill enhancement materials."
   },
   {
     "asset": "limited_127",
     "title": "Paid-Only New Year's Grab Bag Summons Vol. 3",
     "id": 9100127,
+    "medalBonus": 10,
     "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
     "steps": [
-      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r3w", "limit": 1}
+      {"cur": "paid", "draws": 10, "price": 3000, "guar": "r3w", "limit": 1, "total": true}
     ],
     "cards": [32000],
-    "note": "One paid ten-pull. No medals or exchange."
+    "note": "Includes 10 New Year's Grab Bag Medals. The exchange for character ascension materials is unavailable."
   },
   {
     "asset": "limited_136",
@@ -288,6 +289,7 @@
     "asset": "step_up_504001",
     "title": "Jumpstart Multi-Step Summons",
     "id": 9604001,
+    "jumpstart_hours": 48,
     "jp_calendar": {"start": 1640962800000, "end": 1662688800000},
     "steps": [
       {"cur": "paid", "draws": 3, "price": 500, "step": 1, "items": [{"t": 5, "id": 200004, "n": 100}]},
@@ -296,7 +298,7 @@
     ],
     "cycles": 1,
     "selection": [34015, 34016, 31009],
-    "note": "Step 3 guarantees one of the three 4★ characters shown. No rate-ups. One cycle."
+    "note": "Original Calendar · 48 hours from the Chapter 2 Loadout tutorial. All 4★ character results come from the three shown. Step 3 guarantees one. No rate-ups."
   },
   {
     "asset": "step_up_506001",

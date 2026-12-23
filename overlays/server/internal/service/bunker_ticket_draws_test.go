@@ -1,9 +1,16 @@
 package service
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
@@ -129,5 +136,115 @@ func TestTenTicketTakesTheTenDrawButton(t *testing.T) {
 				t.Fatalf("%d singles, %d tens: %v, want %v", c.singles, c.tens, got, c.want)
 			}
 		}
+	}
+}
+
+func TestShowcaseTicketEligibility(t *testing.T) {
+	e := store.GachaCatalogEntry{GachaId: 101, BannerAssetName: "limited_101", JapaneseCampaign: true, GachaLabelType: model.GachaLabelPremium, GachaModeType: model.GachaModeBasic}
+	if !masterdata.UsesPremiumTickets(&e) {
+		t.Fatal("missing Daily Showcase ticket options")
+	}
+	e.BannerAssetName = "unrelated"
+	if masterdata.UsesPremiumTickets(&e) {
+		t.Fatal("reused ID accepted tickets")
+	}
+	e.GachaId, e.BannerAssetName = 93, "limited_93"
+	if masterdata.UsesPremiumTickets(&e) {
+		t.Fatal("free JP offer accepted tickets")
+	}
+}
+
+// Use the same patched masters as the Calendar and Content integration tests.
+// Exercise the actual wire order before and after each ticket is spent.
+func TestJPDailyShowcaseTickets(t *testing.T) {
+	for _, tc := range []struct{ name, env string }{
+		{"Calendar", "BUNKER_TEST_JP_CALENDAR"},
+		{"Content", "BUNKER_TEST_JP_CHOICE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := os.Getenv(tc.env)
+			if path == "" {
+				t.Skip("requires " + tc.env)
+			}
+			useServiceMods(t, "{}")
+			dir := t.TempDir()
+			masterdata.SetContentDir(dir)
+			defer masterdata.SetContentDir("")
+			defer gametime.SetCalendar(nil)
+			clock := func(at int64) {
+				c := gametime.Calendar{Loop: 1, LoopStart: gametime.JapanLaunch + 260*7*86400000, Speed: 1, LaunchMillis: gametime.JapanLaunch, LoopWeekCount: gametime.JapanLoopWeeks, JumpMillis: at - time.Now().UnixMilli()}
+				gametime.SetCalendar(&c)
+			}
+			if tc.name == "Calendar" {
+				clock(gametime.JapanLaunch + 260*7*86400000 + 2*86400000)
+			} else {
+				gametime.SetCalendar(nil)
+				const choices = `{"summons":{"mode":"choose","open":[101,102,103,104,105],"japanese":[101,102,103,104,105]}}`
+				if err := os.WriteFile(filepath.Join(dir, "content.json"), []byte(choices), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h := loadMasterFile(t, path)
+			ctx := context.Background()
+			for id := int32(101); id <= 105; id++ {
+				t.Run(fmt.Sprint(id), func(t *testing.T) {
+					e := findCatalogEntry(h.Get().GachaEntries, id)
+					if e == nil || !e.JapaneseCampaign || len(e.PricePhases) != 4 {
+						t.Fatal("missing Daily Showcase prices")
+					}
+					if tc.name == "Calendar" {
+						clock(e.StartDatetime + 60000)
+					}
+					u := newMemUsers()
+					u.user.EnsureMaps()
+					u.user.Gem.FreeGem = 6000
+					api := NewGachaServiceServer(u, u, h)
+					const single, ten = model.ConsumableIdPremiumTicket, model.ConsumableIdPremiumTicketTen
+					buttons := func(want1, want10 int32) []*pb.GachaPricePhase {
+						t.Helper()
+						res, err := api.GetGacha(ctx, &pb.GetGachaRequest{GachaId: []int32{id}})
+						if err != nil || res.Gacha[id] == nil {
+							t.Fatalf("missing offer: %v", err)
+						}
+						ps := res.Gacha[id].GachaPricePhase
+						if len(ps) < 2 {
+							t.Fatal("missing buttons")
+						}
+						for i, item := range []int32{want1, want10} {
+							p := ps[i]
+							count := []int32{1, 10}[i]
+							kind, price := int32(model.PriceTypeGem), 300*count
+							if item != 0 {
+								kind, price = model.PriceTypeConsumableItem, 1
+							}
+							if !p.IsEnabled || p.PriceType != kind || p.PriceId != item || p.Price != price || p.DrawCount != count {
+								t.Fatalf("button %d: %v", i, p)
+							}
+							if i == 1 && (p.GachaOddsFixedRarity.GetFixedCount() != 1 || p.GachaOddsFixedRarity.GetFixedRarityTypeLowerLimit() != int32(model.RaritySRare)) {
+								t.Fatal("lost 3-star guarantee")
+							}
+						}
+						return ps
+					}
+					buttons(0, 0)
+					u.user.ConsumableItems[single] = 1
+					buttons(single, 0)
+					u.user.ConsumableItems[ten] = 1
+					both := buttons(single, ten)
+					spend := func(p *pb.GachaPricePhase) {
+						t.Helper()
+						if _, err := api.Draw(ctx, &pb.DrawRequest{GachaId: id, GachaPricePhaseId: p.GachaPricePhaseId, ExecCount: 1}); err != nil {
+							t.Fatal(err)
+						}
+						if u.user.ConsumableItems[p.PriceId] != 0 || u.user.Gem.FreeGem != 6000 || u.user.Gem.PaidGem != 0 {
+							t.Fatal("wrong ticket or gem debit")
+						}
+					}
+					spend(both[0])
+					spend(buttons(0, ten)[1])
+					buttons(0, 0)
+				})
+			}
+		})
 	}
 }

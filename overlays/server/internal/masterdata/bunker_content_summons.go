@@ -206,7 +206,9 @@ func firstRuns(entries []store.GachaCatalogEntry, file summonRulesFile) map[int3
 // and draws, notices and counters continue to use the actual summon ID.
 func SummonRunKey(id int32, asset string) string {
 	switch id {
-	case 433, 9505061, 9505062, 9505071, 9505072:
+	// The 324 rerun uses the 317 art, but spends different tickets and
+	// has independent levels. Both are open together outside Calendar.
+	case 324001, 324011, 324021, 433, 9505061, 9505062, 9505071, 9505072:
 		return asset + "#" + strconv.Itoa(int(id))
 	}
 	return asset

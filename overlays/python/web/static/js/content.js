@@ -79,7 +79,7 @@
       const reference=()=>{
         const id=item?.campaign||item?.ref?.match(/\/(?:summon|event)\/(\d+)/)?.[1];
         const stamp=box("co-reference",icon("diamond"));
-        if(item?.japanese)stamp.append(make("b","",w.jpOnly));
+        if(item?.japanese||item?.jpBonus)stamp.append(make("b","",w.jpOnly));
         if(item?.start)stamp.append(make("b","",date(item.start)));
         if(id)stamp.append(make("small","","#"+id));
         wrap.append(stamp);
@@ -118,13 +118,14 @@
     const shopKeys=["summons","record"];
     const cat=data?.catalogue||Object.fromEntries(families.map(f=>[f,[]]));
     const japanese=(cat.summons||[]).filter(r=>r.japanese).sort((a,b)=>a.campaign-b.campaign);
-    const optional=new Set(japanese.map(r=>r.id));
+    const bonusJP=(cat.bonus||[]).filter(r=>r.jpBonus);
+    const optional={summons:new Set(japanese.map(r=>r.id)),bonus:new Set(bonusJP.map(r=>r.id))};
     const records=new Map((cat.record||[]).map(r=>[r.id,r]));
     const paired=japanese.filter(r=>r.record&&records.has(r.record));
     // Only a Record added by this draft can be removed along with a summon.
     // A player's own Record and Shops choices always take precedence.
     let addedRecords=new Set();
-    const standard=k=>k==="summons"?cat[k].filter(r=>!r.japanese):cat[k];
+    const standard=k=>cat[k].filter(r=>!optional[k]?.has(r.id));
     const compactPicker=matchMedia("(max-height:510px) and (orientation:landscape) and (min-width:360px)");
     let draft=clone(data?.choices||{}), family=0;
     const preset=mode=>({...Object.fromEntries(families.map(k=>[k,{mode,ids:[]}])),shops:{summons:true,record:true}});
@@ -224,7 +225,7 @@
       return d[k].ids.length;
     };
     const total=d=>sum(families.map(k=>size(d,k)));
-    const includes=(d,k,id)=>d[k].mode==="all"&&(k!=="summons"||!optional.has(id)) || d[k].mode==="choose"&&d[k].ids.includes(id);
+    const includes=(d,k,id)=>d[k].mode==="all"&&!optional[k]?.has(id) || d[k].mode==="choose"&&d[k].ids.includes(id);
     const every=d=>families.every(f=>d[f].mode==="all")&&shopKeys.every(k=>d.shops[k]);
     const modeName=d=>every(d)?M.all:M.custom;
     const results=d=>{
@@ -345,7 +346,7 @@
       const hero=button("co-enlarge",w.inspect+" · "+r.name,()=>dialog(r.name,
         poster(r,"co-feature co-large "+(summon?"summon":"event"))));
       hero.replaceChildren(pic);
-      const hint=note([r.japanese?w.jpOnly:release(r),"#"+itemNumber(r)].filter(Boolean).join(" · "));
+      const hint=note([(r.japanese||r.jpBonus)?w.jpOnly:release(r),"#"+itemNumber(r)].filter(Boolean).join(" · "));
       const badge=make("small","co-state");
       const stamps=bar(badge,hint,book(r.ref,r.name));stamps.classList.add("co-stamps");
       const record=summon&&r.japanese&&records.get(r.record), pairing=record&&note("");
@@ -546,14 +547,14 @@
       function matching(filters,text,isOpen=hasItem){
         // Treat the label as a phrase. A paid JP anniversary banner can
         // match the two words separately without belonging to this set.
-        const query=fold(text), jpOnly=summon&&japanese.length&&/\bjp[\s-]+only\b/.test(query);
+        const query=fold(text), jpOnly=((summon&&japanese.length)||(f==="bonus"&&bonusJP.length))&&/\bjp[\s-]+only\b/.test(query);
         const terms=(jpOnly?query.replace(/\bjp[\s-]+only\b/g," "):query).split(/\s+/).filter(Boolean);
         const {pick,year,series,paid,cast,featured,kind,exchange,level,quests}=filters;
         const exact=terms.length&&terms.every(t=>/^#\d+$/.test(t))?new Set(terms.map(t=>Number(t.slice(1)))):null;
         return items.filter(r=>{
           if(pick&&(pick==="yes")!==isOpen(r))return false;
-          if(jpOnly&&!r.japanese)return false;
-          if(filters.japanese&&(filters.japanese==="only")!==!!r.japanese)return false;
+          if(jpOnly&&!r.japanese&&!r.jpBonus)return false;
+          if(filters.japanese&&(filters.japanese==="only")!==!!(r.japanese||r.jpBonus))return false;
           if(year&&year!==yearOf(r))return false;
           if(series&&groups.get(r)!==series)return false;
           if(paid&&r.paid!==(paid==="yes"))return false;
@@ -661,6 +662,7 @@
         }
         const any=["",w.allChoices];
         if(years.length)field("year",w.year,[any,...years]);
+        if(f==="bonus"&&bonusJP.length)field("japanese",w.jpOnly,[any,["only",w.jpShow],["hide",w.hide]]);
         if(summon){
           if(items.some(r=>typeof r.paid==="boolean"))field("paid",w.payment,[any,["yes",w.paidOnly],["no",w.notPaidOnly]]);
           if(series.length)field("series",w.series,[any,...series.map(v=>[v,v]),["?",w.otherSeries]]);
@@ -724,7 +726,7 @@
       }
       function batch(on){
         // Use this rendered result set even if a later search returns more rows.
-        const matched=rows.map(o=>o.r).filter(r=>(!on||!r.japanese)&&hasItem(r)!==on);
+        const matched=rows.map(o=>o.r).filter(r=>(!on||(!r.japanese&&!r.jpBonus))&&hasItem(r)!==on);
         if(!matched.length)return;
         edit(()=>setOpen(f,matched,on));draw();
       }
@@ -746,7 +748,7 @@
         const n=changes().length;
         tally.textContent=n?w.changes+" · "+count(n):w.emptyDraft;
         history.replaceChildren(historyButtons());
-        openAll.disabled=!rows.some(o=>!o.r.japanese&&!hasItem(o.r));
+        openAll.disabled=!rows.some(o=>!o.r.japanese&&!o.r.jpBonus&&!hasItem(o.r));
         closeAll.disabled=!rows.some(o=>hasItem(o.r));
         empty.hidden=!!items.length;
         panel.updateState?.();
@@ -798,7 +800,7 @@
         const n=labels.length;
         const limited=n||st.text.trim()||st.filters.pick||(summon&&M.pending);
         describe(openAll,limited?w.openShown:w.openAll);
-        if(matches.some(r=>r.japanese)){
+        if(matches.some(r=>r.japanese||r.jpBonus)){
           openAll.title+=" · "+w.jpIndividual;
           openAll.setAttribute("aria-label",openAll.title);
         }
@@ -821,7 +823,7 @@
           const tick=make("label","co-tick");tick.append(cb);
           const copy=b.firstElementChild;
           copy.textContent=shortTitle(r,f,true);
-          if(r.japanese){
+          if(r.japanese||r.jpBonus){
             const tag=note(w.jpOnly+" · "+(r.paid?w.paidShort:"#"+itemNumber(r)));
             if(r.paid)tag.title=w.paidOnly;
             copy.append(tag);

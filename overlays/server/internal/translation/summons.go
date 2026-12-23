@@ -41,7 +41,7 @@ func summonSpecs(images map[string]string) []bannerSpec {
 		template := "ui)gacha)en)" + donor + ")" + part
 		languages := []string{"en", "ko"}
 		switch asset {
-		case "bunker_all", "limited_30", "limited_69", "limited_81", "limited_101", "limited_102",
+		case "bunker_all", "limited_30", "limited_70", "limited_160", "limited_69", "limited_81", "limited_101", "limited_102",
 			"limited_103", "limited_104", "limited_105", "step_up_518001",
 			"limited_54", "limited_131", "step_up_508001", "step_up_520001", "step_up_521001":
 			// These entries lack the original Japanese bundles.

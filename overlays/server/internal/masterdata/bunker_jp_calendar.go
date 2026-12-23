@@ -30,9 +30,19 @@ func matchesDatedJPSummon(id int32, asset string) bool {
 	return asset != "" && datedJPSummons[id] == asset
 }
 
+func jpSupport(id int32, asset string) bool {
+	switch id {
+	case 506, 9505061, 9505062:
+		return asset == "limited_506"
+	case 507, 9505071, 9505072:
+		return asset == "limited_507"
+	}
+	return false
+}
+
 func IsDatedJPSummon(e store.GachaCatalogEntry) bool {
-	return gametime.JapaneseCalendar() && e.PoolThrough > 0 &&
-		(matchesDatedJPSummon(e.GachaId, e.BannerAssetName) ||
+	return (e.JapanTerms || gametime.JapaneseCalendar()) && e.PoolThrough > 0 &&
+		(matchesDatedJPSummon(e.GachaId, e.BannerAssetName) || jpSupport(e.GachaId, e.BannerAssetName) ||
 			(e.GachaId == 501001 && e.BannerAssetName == "step_up_501001") || (e.GachaId == 511001 && e.BannerAssetName == "step_up_511001"))
 }
 
@@ -59,15 +69,35 @@ func (file *summonRulesFile) matchDatedJPSummons(rows []EntityMMomBanner, offset
 		}
 	}
 	file.restoreJPHomes(homes, offset)
+	file.applyJPHomeRules(homes, offset)
+}
+
+// The preset replaces all dates in its master. Use the JP first appearance
+// for the pool there, and only accept a matched live row in Calendar.
+func (file *summonRulesFile) applyJPHomeRules(homes map[int32]EntityMMomBanner, offset int64) {
 	for i := range file.New {
 		n := &file.New[i]
-		b, ok := homes[n.Id]
-		if !ok || !matchesDatedJPSummon(n.Id, n.Asset) || n.Asset != b.BannerAssetName || len(n.Steps) == 0 {
+		if !matchesDatedJPSummon(n.Id, n.Asset) || len(n.Steps) == 0 {
 			continue
 		}
-		// The installed rows are already shifted. Pricing adds the offset once.
-		n.JPStart, n.JPEnd = b.StartDatetime-offset, b.EndDatetime-offset
-		n.PoolAtStart = true
+		if homes == nil {
+			if n.JPHomeStart < gametime.JapanLaunch || n.JPHomeStart >= afterService {
+				continue
+			}
+			n.PoolThrough, n.jpTerms, n.Notice = n.JPHomeStart, true, 0
+		} else {
+			b, ok := homes[n.Id]
+			if !ok || n.Asset != b.BannerAssetName {
+				continue
+			}
+			// The installed rows are already shifted. Pricing adds the offset once.
+			// The JP home only advertises the first three days of #506.
+			// Its medal inventory supplies the handover to the next pool.
+			if n.Id != 506 || n.JPStart != b.StartDatetime-offset || n.JPEnd <= n.JPStart {
+				n.JPStart, n.JPEnd = b.StartDatetime-offset, b.EndDatetime-offset
+			}
+			n.PoolAtStart = true
+		}
 		n.Steps = slices.Clone(n.Steps)
 		for j := range n.Steps {
 			p := &n.Steps[j]
@@ -258,7 +288,7 @@ func (pool *GachaCatalog) restrictDatedJPSummons(entries []store.GachaCatalogEnt
 			// No pickup boost. Only the four-star character band changes.
 			bp.CostumesByRarity[model.RaritySSRare] = pool.FeaturedByGacha[e.GachaId].Costumes
 			bp.Featured = nil
-		} else if e.GachaId == 506 || e.GachaId == 533001 || e.GachaId == 534001 {
+		} else if jpSupport(e.GachaId, e.BannerAssetName) || e.GachaId == 533001 || e.GachaId == 534001 {
 			// The same restriction applies to ordinary and guaranteed slots.
 			var costumes, weapons []GachaPoolItem
 			for _, it := range bp.Featured {
@@ -376,6 +406,18 @@ func (file *summonRulesFile) restoreJPHomes(homes map[int32]EntityMMomBanner, of
 	}
 }
 
+// The regular Content master widens the shop, so use the original JP
+// dates there as the pool cutoff. Calendar derives them from the exchange.
+func (file *summonRulesFile) addWeeklyD(start, end int64) {
+	const id = 10016
+	// Weekly D guarantees Fio or Levania on a four-star costume,
+	// without a pickup bonus. Shop 8064 names the six costumes.
+	file.Rules[id] = summonRule{Featured: &ruleFeatured{Only: true, Costumes: []int32{35014, 32003, 34001, 35013, 31008, 35006}}}
+	file.New = append(file.New, newSummon{Id: id, Asset: "limited_10016", Medal: 8063,
+		Start: start, End: end, JPStart: start, JPEnd: end, PoolAtStart: true,
+		Steps: []ruleStep{{Cur: "gems", Draws: 1, Price: 300}, {Cur: "gems", Draws: 10, Price: 3000, Guar: "r3w"}}})
+}
+
 // The JP shops date these three weekly draws independently of the home ads.
 // Use the reruns' own shards and the same two-day grace period as the other
 // weekly summons. A parked or missing exchange cannot create a draw.
@@ -391,12 +433,7 @@ func (file *summonRulesFile) restoreJPWeeks(medals []EntityMGachaMedal, opens ma
 			continue
 		}
 		if id == 10016 && medal.ConsumableItemId == 8063 {
-			// Weekly D guarantees Fio or Levania on a four-star costume,
-			// without a pickup bonus. Shop 8064 names the six costumes.
-			file.Rules[id] = summonRule{Featured: &ruleFeatured{Only: true, Costumes: []int32{35014, 32003, 34001, 35013, 31008, 35006}}}
-			file.New = append(file.New, newSummon{Id: id, Asset: "limited_10016", Medal: 8063,
-				JPStart: start, JPEnd: end, PoolAtStart: true,
-				Steps: []ruleStep{{Cur: "gems", Draws: 1, Price: 300}, {Cur: "gems", Draws: 10, Price: 3000, Guar: "r3w"}}})
+			file.addWeeklyD(start, end)
 			continue
 		}
 		for i := range file.New {

@@ -26,3 +26,17 @@ func TestSpendableMedals(t *testing.T) {
 		t.Errorf("counts changed: %+v", drops)
 	}
 }
+
+func TestMedalsFollowTheQuestEdition(t *testing.T) {
+	for _, tc := range []struct{ chapter, link, medal, want int32 }{
+		{508, 13, 53, 22}, {513, 21, 64, 29},
+		{10000508, 43, 53, 53}, {10000508, 43, 54, 54},
+		{10000513, 50, 63, 63}, {10000513, 50, 64, 64}, {10000513, 50, 65, 65},
+	} {
+		h := eventRunHandler(t, tc.link)
+		got := h.chapterMedals(tc.chapter, []RewardGrant{{PossessionType: model.PossessionTypeConsumableItem, PossessionId: tc.medal, Count: 2}})
+		if got[0].PossessionId != tc.want || got[0].Count != 2 {
+			t.Errorf("chapter %d link %d: got %v, want %d", tc.chapter, tc.link, got, tc.want)
+		}
+	}
+}

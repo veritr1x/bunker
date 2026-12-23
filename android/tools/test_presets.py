@@ -58,6 +58,12 @@ class Presets(unittest.TestCase):
         for preset, _ in ap.PRESETS + ap.SPLITS:
             self.assertLessEqual({901, 99001, 300001, 701, 500001, 900001}, kept(ap.arguments(preset, CONFIG)), preset)
 
+    def test_variation_presets_use_the_same_ticket_builder_as_content_choices(self):
+        for preset in ("Var", "Var_1", "Var_2", "Var_3", "Var_4"):
+            with self.subTest(preset=preset), mock.patch.object(ap, "_build") as build:
+                ap.apply_preset(preset, CONFIG)
+                build.assert_called_once_with(ap.arguments(preset, CONFIG), preset)
+
     def test_limited_events_follow_the_preset(self):
         self.assertNotIn(572, kept(ap.arguments("Clear", CONFIG)))
 
@@ -139,8 +145,10 @@ class Update(unittest.TestCase):
         origin.write_bytes(b"original")
         activated = []
         with mock.patch.object(ap.runtime, "cli", lambda module, args: ""), \
-                mock.patch.object(ap, "activate", lambda candidate, label: activated.append(label)):
+                mock.patch("android_calendar.expand_open_runs") as expand, \
+                mock.patch.object(ap, "activate", lambda candidate, label, choices=None: activated.append(label)):
             APPLY_PRESET("Rec_2", CONFIG)
+            expand.assert_called_once_with(ap.folder() / "candidate.bin.e")
         self.assertEqual(activated, ["Rec_2"])
         self.made_by("Rec_2")
         ap.update_for("1.6.3")

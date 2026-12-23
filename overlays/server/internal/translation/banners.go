@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "10"
+const bannerVersion = "11"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -321,6 +321,15 @@ func buildBannerIn(assets string, raw []byte, spec bannerSpec, pixels []byte) (o
 		if err != nil {
 			return nil, 0, err
 		}
+	} else if spec.QuestPNG != nil && strings.HasPrefix(spec.Path, "ui)gacha)") {
+		panel, err := launchPanel(spec.Path, spec.QuestPNG)
+		if err != nil {
+			return nil, 0, err
+		}
+		resS.data, err = summonTexture(serialized.data, panel, sum)
+		if err != nil {
+			return nil, 0, err
+		}
 	} else if spec.QuestPNG != nil {
 		resS.data, err = questPixels(serialized.data, spec.QuestPNG, sum)
 		if err != nil {
@@ -466,6 +475,11 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	}
 	specs = append(specs, quests...)
 	specs = append(specs, japaneseSummonArt()...)
+	launch, err := launchSummonArt()
+	if err != nil {
+		return nil, err
+	}
+	specs = append(specs, launch...)
 	specs = append(specs, stepPanelSpecs()...)
 	images := map[string][]byte{}
 	key := sha256.New()
@@ -509,7 +523,7 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	want := map[string]bool{mapNewsPath: true}
 	for _, s := range specs {
 		want[s.Template] = true
-		if s.QuestPNG != nil || strings.HasPrefix(s.Path, "ui)gacha)ja)") {
+		if s.QuestPNG != nil || strings.HasPrefix(s.Path, "ui)gacha)") {
 			want[s.Path] = true
 		}
 		if s.WebP != "" {
@@ -530,10 +544,10 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	os.RemoveAll(dir)
 	b := &Banners{ID: id, Entries: map[string]Entry{}, Rewards: map[string]Entry{}}
 	for _, s := range specs {
-		// Reward panels need their original bundle, including on JP. Only
-		// missing-art fallbacks should skip an existing Japanese banner.
-		japaneseFallback := len(s.Items) == 0 && strings.HasPrefix(s.Path, "ui)gacha)ja)")
-		fallback := s.QuestPNG != nil || s.Path == mapNewsPath || japaneseFallback
+		// Reward panels need their original bundle. Missing-art fallbacks
+		// must never replace existing localized files in either direction.
+		summonFallback := len(s.Items) == 0 && strings.HasPrefix(s.Path, "ui)gacha)")
+		fallback := s.QuestPNG != nil || s.Path == mapNewsPath || summonFallback
 		if (fallback && templates[s.Path] != nil) || s.WebP != "" && (templates[s.Path] != nil || packFile == nil) {
 			continue // never shadow installed artwork
 		}

@@ -144,6 +144,18 @@ class Entries(unittest.TestCase):
         self.assertEqual(msgpack.unpackb(result), [[*first[:5], 1635173999000], other])
         self.assertEqual(cal.jp_october_daily(result), result)
 
+    def test_jp_daily_windows_end_at_next_start_and_loop_reset(self):
+        import msgpack
+        rows = [[2, 1, 5, 2274, 1692284400000, 1708181999000],
+                [2, 2, 5, 2284, 1708182000000, 1714456799000],
+                [1, 3, 4, 2284, 1708182000000, 1714456799000]]
+        data = cal.jp_daily_schedule(msgpack.packb(rows))
+        expected = [r[:] for r in rows]
+        expected[0][-1] = rows[1][-2]
+        expected[1][-1] = cal.JAPAN.launch + cal.JAPAN.weeks * cal.WEEK
+        self.assertEqual(msgpack.unpackb(data), expected)
+        self.assertEqual(cal.jp_daily_schedule(data), data)
+
     def test_event_rerun_and_golden_week_titles(self):
         rows = [dict(TABLES["EventQuestChapter"][0], EventQuestChapterId=400015, NameEventQuestTextId=993),
                 TABLES["EventQuestChapter"][1]]

@@ -2,7 +2,7 @@ package masterdata
 
 import "strings"
 
-// withVariationBoxes restores the original ticket boxes only on calendars
+// withVariationBoxes restores the original ticket boxes on masters
 // with the corresponding first-run quests. The live master's acquisition
 // routes identify each level, its art and every prize, including materials
 // absent from the final master. The two volumes do not share stock.

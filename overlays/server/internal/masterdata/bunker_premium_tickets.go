@@ -7,11 +7,26 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
+// UsesPremiumTickets controls both catalog pricing and the client's two
+// draw buttons. The five Daily Showcase offers use standard gem and
+// ticket options in both JP Calendar and Content Select. Keep all other
+// regional offers on their explicit prices, including reused IDs.
+func UsesPremiumTickets(e *store.GachaCatalogEntry) bool {
+	if e.GachaLabelType != model.GachaLabelPremium || e.GachaModeType != model.GachaModeBasic {
+		return false
+	}
+	if !e.JapaneseCampaign {
+		return true
+	}
+	r, ok := japaneseById[e.GachaId]
+	return ok && e.GachaId >= 101 && e.GachaId <= 105 && r.Asset == e.BannerAssetName
+}
+
 // Price the completed catalog, after both the original banners and the
 // reconstructed ones have received their notice prices. The original basic
 // template always has tickets, while a reconstructed banner starts empty.
 func applyPremiumTickets(e *store.GachaCatalogEntry) {
-	if e.GachaLabelType != model.GachaLabelPremium || e.GachaModeType != model.GachaModeBasic || e.JapaneseCampaign {
+	if !UsesPremiumTickets(e) {
 		return
 	}
 	const single, ten = model.ConsumableIdPremiumTicket, model.ConsumableIdPremiumTicketTen

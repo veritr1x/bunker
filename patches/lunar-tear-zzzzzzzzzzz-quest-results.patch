@@ -375,7 +375,7 @@ index c5ffd568c87338d714c5166d9d77b9d8f62d0c40..3b7c74466a436bf0399b915899afe7b4
 +	if ownedItemsBoostDrops(target) {
 +		drops = h.applyImportantItemDropCounts(user, drops, target, nowMillis, randInt64n)
 +	}
-+	drops = modScaleDrops(spendableMedals(drops), target)
++	drops = modScaleDrops(h.chapterMedals(target.ChapterId, drops), target)
 +	return h.rollPartsDrops(questDef, target, drops, unlisted) // memoir pieces and ranks (bunker_parts_drops.go)
  }
  
