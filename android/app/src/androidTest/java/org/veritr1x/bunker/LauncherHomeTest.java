@@ -63,14 +63,18 @@ public final class LauncherHomeTest extends InstrumentationTestCase {
         assertEquals(View.VISIBLE, classic.getVisibility());
 
         // Hold the UI thread for this turn so the snapshot cannot finish mounting.
-        home.refresh(true, false, false, false, false, true, false, false, false, "", "", "", "", "");
+        home.refresh(true, "", "", false, false, false, false, true, false, false, false, "", "", "", "", "");
         assertEquals("while loading", View.GONE, classic.getVisibility());
         View rotated = new View(host);
         home.replaceClassicPage(rotated);
         assertEquals("after rotation", View.GONE, rotated.getVisibility());
         home.clear();
         assertEquals("while stopped", View.GONE, rotated.getVisibility());
-        home.refresh(false, false, false, false, false, true, false, false, false, "", "", "", "", "");
+        home.refresh(true, "Starting", "", true, true, false, false, false, false, false, false, "", "", "", "", "");
+        assertEquals("while the server starts", View.GONE, rotated.getVisibility());
+        home.reload();
+        assertEquals("after an import", View.GONE, rotated.getVisibility());
+        home.refresh(false, "", "", false, false, false, false, true, false, false, false, "", "", "", "", "");
         assertEquals("native fallback", View.VISIBLE, rotated.getVisibility());
     }
 }

@@ -639,8 +639,6 @@
   "launcher.ios.python.not_included": "Questa build non include Pod Programs.",
   "launcher.ios.save_import.message": "Sostituisce il salvataggio. Quello attuale viene conservato in File › NieR › saves.before-import.",
   "launcher.ios.tools.closed_with_error": "Pod Programs si è chiuso con un errore: {error}",
-  "launcher.ios.tools.confirm_message": "Il gioco torna alla schermata del titolo dopo ogni modifica.",
-  "launcher.ios.tools.confirm_title": "Aprire Pod Programs?",
   "launcher.ios.tools.could_not_open": "Impossibile aprire Pod Programs: {error}",
   "launcher.ios.tools.could_not_start": "Impossibile avviare Pod Programs",
   "launcher.ios.tools.file_not_prepared": "Impossibile preparare il file.",

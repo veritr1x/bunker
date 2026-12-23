@@ -898,8 +898,6 @@
   "launcher.ios.python.not_included": "This build doesn't include Pod Programs.",
   "launcher.ios.save_import.message": "This replaces your save. The current one is kept in Files › NieR › saves.before-import.",
   "launcher.ios.tools.closed_with_error": "Pod Programs closed with an error: {error}",
-  "launcher.ios.tools.confirm_message": "The game returns to its title screen after each change.",
-  "launcher.ios.tools.confirm_title": "Open Pod Programs?",
   "launcher.ios.tools.could_not_open": "Pod Programs couldn't open: {error}",
   "launcher.ios.tools.could_not_start": "Pod Programs couldn't start",
   "launcher.ios.tools.file_not_prepared": "Couldn't prepare the file.",

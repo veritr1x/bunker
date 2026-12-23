@@ -14,8 +14,13 @@ action opens the native game file picker. Once resources are ready, a guest
 can reach Deploy, Pod Programs and Archive. Missing player values use
 dashes. Game art can illustrate a shortcut without marking anything owned.
 Signing in replaces these placeholders with the current player's data.
-The host still presents its native controls for import progress, updates,
-connection errors, remote play and unavailable views. Auto deploy can
+On Android and iOS the overview stays in place while Lunar Tear starts or
+stops, a program opens or closes, files are imported and the game must
+restart. An import shows its progress and **Cancel** in the banner at the
+top, errors appear as a notice, and Deploy changes to **Close game** when a
+restart is needed. On a computer's server the overview shows no local
+player and keeps the programs available. The original layout appears only
+when it is chosen, or when the overview cannot load. Auto deploy can
 skip the launcher. On desktop use `-launcher` on Windows or
 `./Play.sh --launcher` on Linux to bring it up explicitly.
 
@@ -101,15 +106,22 @@ frontend build or hosted web service is needed.
 2. When enabled, call `mobile.LauncherHome(data, assets, tools)` off the UI thread for a local
    installation, including the initial empty state. Supply the directory containing `game.db`,
    the server root containing `assets/`, and the Pod Programs data directory.
-   Keep the native controls if the returned string is empty.
+   Pass an empty data folder while playing on another computer: the page then
+   shows no local player. Do not wait for the server first; the page can be
+   read while it starts. Keep the native controls if the returned string is empty.
 3. Load the returned HTML in an isolated view. On phones the shared bridge
    exports `LunarLauncherHome`. On desktop the Archive helper has a
    `launcher-home` command and the host uses a sandboxed frame.
 4. Send the current availability, translated status lines, appearance and
    motion preference to `window.bunkerStatus`. A desktop frame posts
    `bunker-home` with the `ready` action and receives `bunker-status` from
-   its parent. Show the page once it has started. Update status without
+   its parent. Show the page once `window.bunkerDrawn` is true, which means its
+   pictures, font and first status are on screen. Update status without
    reloading the document or moving keyboard focus.
+   Set `busy` during a step: the page dims and shows `notice` only if it takes
+   longer than about a second, so turn taps away yourself. `play` replaces
+   Deploy's words, `remote` names the computer played on, and `update` holds
+   the banner for an update or an import.
 5. Dispatch only known actions. Phones intercept `bunker-home://tap/<action>`
    in the main frame. Desktop verifies the sender is the active frame.
    The host checks the corresponding native control before opening a page

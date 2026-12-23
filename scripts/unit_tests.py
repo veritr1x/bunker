@@ -120,6 +120,7 @@ ANDROID_BROWSER = (
     "test_archive_landscape",
     "test_archive_viewer",
     "test_launcher_navigation",
+    "test_launcher_overview",
     "test_content_picker",
     "test_inventory_filters",
     "test_summon_scroll",

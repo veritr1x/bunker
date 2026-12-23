@@ -40,11 +40,13 @@ final class LauncherHome {
     private boolean loaded, requested, pending, eligible, lastReady;
     private int generation;
     private String status, sent;
-    private JSONObject update;
+    private JSONObject update, task;
+    private long ended; // when the page's process last ended by itself
     // Told when the overview appears or goes, so the host can move its update panel.
     Runnable visibilityChanged = () -> {};
     private long revision;
     private static final String BASE = "https://bunker.invalid/";
+    private static final int LOAD_LIMIT = 20_000; // a starting server and the page share a slow phone
     private final Runnable loadTimeout = this::fallback;
 
     LauncherHome(MainActivity activity, FrameLayout frame, View nativePage, Look look, Consumer<String> dispatch) {
@@ -91,6 +93,12 @@ final class LauncherHome {
         }
     }
 
+    /** The save or the game files changed: the next refresh draws the overview again. */
+    void reload() {
+        clear();
+        revision = 0;
+    }
+
     void showClassic() {
         if (eligible || requested) clear();
         nativePage.setVisibility(View.VISIBLE);
@@ -101,7 +109,8 @@ final class LauncherHome {
         requested = true; // Wait for a new save or a fresh visit before retrying.
     }
 
-    void refresh(boolean show, boolean ready, boolean busy, boolean inGame, boolean second, boolean choose,
+    /** play: Deploy's words when it does something else, or "". remote: the computer whose server is used, or "". */
+    void refresh(boolean show, String play, String remote, boolean ready, boolean busy, boolean inGame, boolean second, boolean choose,
                  boolean canPlay, boolean canEdit, boolean canArchive,
                  CharSequence files, CharSequence server, CharSequence save, CharSequence index, CharSequence notice) {
         if (!show) {
@@ -113,11 +122,11 @@ final class LauncherHome {
         eligible = true;
         try {
             status = new JSONObject().put("platform",Texts.t(host,"pods.platform.android")).put("dark",look.dark)
-                .put("ready",ready).put("busy",busy).put("canClose",second).put("inGame",inGame)
+                .put("play",play).put("remote",remote).put("ready",ready).put("busy",busy).put("canClose",second).put("inGame",inGame)
                 .put("canChoose",choose).put("canPlay",canPlay).put("canEdit",canEdit).put("canArchive",canArchive)
                 .put("files",files.toString()).put("server",server.toString()).put("save",save.toString())
                 .put("index",index.toString()).put("notice",notice.toString())
-                .put("reducedMotion",!ValueAnimator.areAnimatorsEnabled()).put("update",update==null?JSONObject.NULL:update).toString();
+                .put("reducedMotion",!ValueAnimator.areAnimatorsEnabled()).put("update",banner()).toString();
         } catch (JSONException invalid) { showClassic(); return; }
         if (loaded && lastReady == ready) { sync(); return; }
         if (loaded) { String next = status; clear(); status = next; eligible = true; }
@@ -132,10 +141,11 @@ final class LauncherHome {
         int request = ++generation;
         nativePage.setVisibility(View.GONE);
         // Bound the wait for both the local snapshot and the WebView's first status.
-        frame.postDelayed(loadTimeout, 10_000);
-        final String data = dir.getAbsolutePath();
+        frame.postDelayed(loadTimeout, LOAD_LIMIT);
+        // On a computer's server the player is there: the page shows no player of this device.
+        final String data = remote.isEmpty() ? dir.getAbsolutePath() : "";
         final String assets = FilesStore.root(host).getAbsolutePath();
-        final String tools = ToolsRuntime.directory(host).getAbsolutePath();
+        final String tools = remote.isEmpty() ? ToolsRuntime.directory(host).getAbsolutePath() : "";
         new Thread(() -> {
             try {
                 String html = NativeBridge.launcherHome(data, assets, tools);
@@ -158,10 +168,14 @@ final class LauncherHome {
         if (next == null ? update == null : update != null && next.toString().equals(update.toString())) return;
         update = next;
         if (status == null) return;
-        try { status = new JSONObject(status).put("update", next == null ? JSONObject.NULL : next).toString(); }
+        try { status = new JSONObject(status).put("update", banner()).toString(); }
         catch (JSONException invalid) { return; }
         sync();
     }
+
+    /** A running import, shown in the same banner before any update; null for none. Set before refresh. */
+    void task(JSONObject next) { task = next; }
+    private Object banner() { return task != null ? task : update != null ? update : JSONObject.NULL; }
 
     private void sync() {
         if (!loaded || web == null || status == null || status.equals(sent)) return;
@@ -171,6 +185,16 @@ final class LauncherHome {
             if (web != current || !eligible) return;
             if (!"true".equals(applied)) { fallback(); return; }
             if (visible()) return;
+            show(current);
+        });
+    }
+
+    /** Shows the page once its pictures and font are in; the load limit covers one that never gets there. */
+    private void show(WebView current) {
+        if (web != current || !eligible || visible()) return;
+        current.evaluateJavascript("window.bunkerDrawn===true", drawn -> {
+            if (web != current || !eligible || visible()) return;
+            if (!"true".equals(drawn)) { frame.postDelayed(() -> show(current), 50); return; }
             // JavaScript can finish before the first frame with the selected theme is drawn.
             current.postVisualStateCallback(generation, new WebView.VisualStateCallback() {
                 @Override public void onComplete(long request) {
@@ -214,7 +238,12 @@ final class LauncherHome {
                     if (view == web && request.isForMainFrame()) fallback();
                 }
                 @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                    if (view == web) fallback();
+                    if (view != web) return true;
+                    // Android ends a page's process for memory. Load again; one that keeps ending gives way.
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    boolean again = ended != 0 && now - ended < 10_000;
+                    ended = now;
+                    if (again) fallback(); else reload();
                     return true;
                 }
             });

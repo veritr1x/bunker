@@ -29,6 +29,8 @@ public final class MainActivity extends ControllerActivity {
     private boolean pickingFile;
     private Look look;
     private LauncherHome home;
+    private boolean homeStale;  // an import or data update has changed what the overview shows
+    private String homeState="stopped";
     private final Handler handler=new Handler(Looper.getMainLooper());
     private TextView status,detail,files,save,archiveLine,progressText;
     // The Archive's index, checked once per launcher process (and built then if missing or out of date):
@@ -346,20 +348,36 @@ public final class MainActivity extends ControllerActivity {
         detail.setText(warning?"> "+message:message);detail.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);detail.setTextColor(warning?look.alert:look.ink);
         refreshHome(ready);
     }
+    /** The overview stays through every state, showing an import in its banner and the rest as a notice. */
     private void refreshHome(boolean ready) {
         if (home == null || !foreground) return;
-        // Exporting a backup leaves the current snapshot valid. Show its progress
-        // in place, without starting a new database read during the export.
-        boolean exporting = "exporting_saves".equals(serverState) && home.visible();
-        boolean show = newDesign(this) && !remote && (!busy || exporting) && !tools && (!ready || !launchWhenReady)
-            && !"needs_attention".equals(serverState);
-        home.refresh(show, ready, busy, running && getIntent().getBooleanExtra("fromGame",false), fromSecond(),
-            assetButton.isEnabled(),play.isEnabled(),pods.isEnabled(),archive.isEnabled(),
-            files.getText(),status.getText(),save.getText(),archiveLine.getText(),detail.getText());
+        boolean importing = busy && "importing_files".equals(serverState);
+        // What these change is drawn once they end; the page shown until then stays.
+        if (importing || busy && ("importing_save".equals(serverState) || Said.text("launcher.detail.updating_data").equals(serverDetail))) homeStale = true;
+        // A short import can begin and end between two status messages.
+        if (!serverState.equals(homeState) && ("import_complete".equals(serverState) || "save_imported".equals(serverState))) homeStale = true;
+        homeState = serverState;
+        if (!busy && homeStale) { homeStale = false; home.reload(); }
+        home.task(importing ? importBanner() : null);
+        home.refresh(newDesign(this), busy && "starting".equals(serverState) ? Texts.t(this,"launcher.chip.starting") : "",
+            RemoteServer.host(this), ready, busy, running && getIntent().getBooleanExtra("fromGame",false), fromSecond(),
+            assetButton.isEnabled() && !remote,play.isEnabled(),pods.isEnabled(),archive.isEnabled(),
+            remote ? "" : files.getText(),status.getText(),save.getText(),remote ? "" : archiveLine.getText(),importing ? "" : detail.getText());
+    }
+    /** The import's progress as the overview banner's text, with Cancel (as ⋮ offers). */
+    private JSONObject importBanner() {
+        try {
+            JSONObject banner = new JSONObject().put("title",Texts.t(this,"launcher.chip.importing")).put("working",true)
+                .put("detail",Texts.said(this,serverDetail)+"\n"+Texts.t(this,"launcher.main.keep_open"))
+                .put("actions",new JSONObject().put("cancel",Texts.t(this,"common.cancel")));
+            if (permille >= 0) banner.put("progress",permille/10);
+            return banner;
+        } catch (org.json.JSONException e) { return null; }
     }
 
     private void openFromHome(String action) {
-        if (!foreground || remote || tools || !home.visible()) return;
+        if (!foreground || !home.visible()) return;
+        if ("update-cancel".equals(action) && busy && "importing_files".equals(serverState)) { onOption(1); return; }
         if (action.startsWith("update-")) { updateFromHome(action.substring(7)); return; }
         if (busy && !"options".equals(action)) return; // Options still offers Cancel.
         switch (action) {
@@ -856,8 +874,6 @@ public final class MainActivity extends ControllerActivity {
         super.onActivityResult(code,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
         if(code==LOGS){exportLogs(uri);return;}
-        // Imports can replace the save or the artwork behind the overview.
-        if(code!=BACKUP&&home!=null)home.clear();
         if(code==ASSETS||code==MASTER||code==LINK){try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}}
         if(code==ASSETS)run(ServerService.ASSETS,uri);else if(code==MASTER)run(ServerService.MASTER,uri);else if(code==BACKUP)run(ServerService.BACKUP,uri);else if(code==SAVE)run(ServerService.SAVE,uri);else if(code==ARCHIVE)run(ServerService.ARCHIVE,uri);else if(code==LINK)run(ServerService.LINK,uri);
     }

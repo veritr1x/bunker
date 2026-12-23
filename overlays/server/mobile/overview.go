@@ -1,22 +1,22 @@
 package mobile
 
-import "lunar-tear/server/mobile/overview"
+import (
+	"database/sql"
+	"errors"
+
+	"lunar-tear/server/mobile/overview"
+)
 
 // LauncherHome renders local navigation even before the first player signs in.
-// Native import, update and connection controls remain with their hosts.
+// A host playing on another computer passes no data folder: the save is there,
+// so the page shows navigation only, without this device's player.
 func LauncherHome(data, assets, tools string) string {
-	// All hosts call from a worker. A concurrent database check during
-	// startup must not be mistaken for a missing local player.
-	lifecycle.Lock()
-	if forwarding != nil {
-		lifecycle.Unlock()
-		return ""
-	}
-	snapshot, err := overview.Read(data)
-	lifecycle.Unlock()
-	if err != nil {
-		// Never borrow a previous player when this device has no session.
-		snapshot = overview.Guest()
+	snapshot := overview.Guest()
+	if data != "" {
+		var ok bool
+		if snapshot, ok = localPlayer(data); !ok {
+			return ""
+		}
 	}
 	defer releaseMemorySoon()
 	html, err := snapshot.Render(data, assets, tools)
@@ -24,4 +24,32 @@ func LauncherHome(data, assets, tools string) string {
 		return ""
 	}
 	return html
+}
+
+// localPlayer reads this device's player, or a guest before the first sign-in.
+// It is false while the device plays on a server elsewhere.
+func localPlayer(data string) (*overview.Snapshot, bool) {
+	// Start holds lifecycle until the server answers. The save can be read beside
+	// it (a short read-only transaction), so the launcher need not wait to show.
+	if !lifecycle.TryLock() {
+		snapshot, err := overview.Read(data)
+		if err == nil {
+			return snapshot, true
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			return overview.Guest(), true
+		}
+		// A database check during startup must not be mistaken for a missing player.
+		lifecycle.Lock()
+	}
+	defer lifecycle.Unlock()
+	if forwarding != nil {
+		return nil, false
+	}
+	snapshot, err := overview.Read(data)
+	if err != nil {
+		// Never borrow a previous player when this device has no session.
+		return overview.Guest(), true
+	}
+	return snapshot, true
 }

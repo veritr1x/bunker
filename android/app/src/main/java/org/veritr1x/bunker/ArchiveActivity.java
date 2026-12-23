@@ -24,6 +24,8 @@ public final class ArchiveActivity extends ControllerActivity {
     private LinearLayout body,bar;
     /** A phone on its side (as Pod Programs, ToolsActivity): no top bar or system bars, and the page runs under the camera hole. */
     private boolean compact, pageFailed, pageHasClose;
+    /** As in ToolsActivity: no bar while the new design's page loads. */
+    private boolean waiting;
     /** Where the camera hole is, for the page (BunkerShell.cutout(), base.html): JSON, or null. */
     private volatile String cutout="null";
     private View fullscreen;
@@ -40,6 +42,7 @@ public final class ArchiveActivity extends ControllerActivity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         look=Look.of(this);look.apply(this);
+        waiting=MainActivity.newDesign(this);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         initWebView();
         stage=new FrameLayout(this);
@@ -84,6 +87,7 @@ public final class ArchiveActivity extends ControllerActivity {
                 view.evaluateJavascript(LauncherHome.HAS_CLOSE, value->{
                     if(!isDestroyed()&&!pageFailed&&url.equals(view.getUrl())){
                         pageHasClose="true".equals(value);
+                        waiting=false;
                         updateBar();
                     }
                 });
@@ -169,9 +173,9 @@ public final class ArchiveActivity extends ControllerActivity {
     private void updateBar(){
         boolean fullPage=compact&&web.getVisibility()==View.VISIBLE;
         boolean ownBar=pageHasClose&&web.getVisibility()==View.VISIBLE;
-        bar.setVisibility(fullPage||ownBar?View.GONE:View.VISIBLE);
+        bar.setVisibility(waiting||fullPage||ownBar?View.GONE:View.VISIBLE);
     }
-    private void show(String text){pageFailed=true;message.setText(text);message.setVisibility(View.VISIBLE);web.setVisibility(View.GONE);updateBar();}
+    private void show(String text){pageFailed=true;waiting=false;message.setText(text);message.setVisibility(View.VISIBLE);web.setVisibility(View.GONE);updateBar();}
     private boolean local(String url){return !origin.isEmpty()&&(url.equals(origin)||url.startsWith(origin+"/"));}
     private void leaveFullscreen(){
         if(fullscreen==null)return;

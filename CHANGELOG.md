@@ -4,6 +4,14 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+### Launcher
+
+- On Android and iOS the overview no longer gives way to the classic page while Lunar Tear starts or stops, Pod Programs or the Archive opens or closes, files are imported, an error is shown, the game must restart, or you play on a computer's server. An import shows its progress and **Cancel** in the overview's banner, and Deploy becomes **Close game** when a restart is needed.
+- iOS opens Pod Programs without asking first, also from the Archive.
+- Pod Programs and the Archive open without the classic title bar, and the overview appears with its pictures already in place, also on the way back.
+
 ## 2.8.1 (2026-12-21)
 
 ### Builders

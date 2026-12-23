@@ -1140,7 +1140,13 @@ static void SetShortcut(void);
 @interface LTLauncherViewController : UIViewController <UIDocumentPickerDelegate, WKNavigationDelegate>
 @property(nonatomic, strong) WKWebView *homeWeb;
 @property(nonatomic) NSInteger homeGeneration;
-@property(nonatomic) BOOL homeRequested, homeLoaded;
+@property(nonatomic) BOOL homeRequested, homeLoaded, homeShown, homeFailed;
+/** Paper over the classic page while the overview loads: the classic page shows only when chosen, or without an overview. */
+@property(nonatomic, strong) UIView *homeCover;
+/** The overview being replaced (reloadOverview): it stays on screen until the new one has drawn. */
+@property(nonatomic, strong) WKWebView *homePrevious;
+@property(nonatomic, copy) NSString *homeHTML;
+@property(nonatomic, strong) NSDate *homeEnded;  // when iOS last ended the page's process in the foreground
 /** The words this screen was built with (TGeneration): another language builds a new screen. */
 @property(nonatomic) NSInteger builtGeneration;
 @property(nonatomic, strong) UILabel *save, *archiveLine, *detail, *sign;
@@ -1537,7 +1543,7 @@ static const CGFloat kInfoSize = 18;
     // What it does is behind the header's "i"; the panel says only when it is missing.
     UILabel *about = [self mono:T(@"launcher.ios.main.not_in_build") size:12 color:Ink()];
     about.hidden = LTToolsAvailable();
-    self.pods = [self outline:[TUpper(T(@"launcher.ios.main.open_pods")) stringByAppendingString:@"  ›"] size:13 action:@selector(confirmTools)];
+    self.pods = [self outline:[TUpper(T(@"launcher.ios.main.open_pods")) stringByAppendingString:@"  ›"] size:13 action:@selector(openTools)];
     self.pods.accessibilityLabel = T(@"launcher.main.open_pods_hint");
     UIView *programs = [self panel:@[about, self.pods]];
     // [ ARCHIVE ]: story, records, characters, pictures, movies and music, read from the game files. The game keeps running.
@@ -1567,7 +1573,7 @@ static const CGFloat kInfoSize = 18;
     self.footer = footer;
     [self updatePanelView];
     // On its side, Pod Programs and the Archive are rows in one panel; what they hold is behind the header's "i".
-    self.podsLink = [self link:TUpper(T(@"launcher.main.pod_programs")) what:LTToolsAvailable() ? nil : T(@"launcher.ios.main.not_in_build_short") action:@selector(confirmTools)];
+    self.podsLink = [self link:TUpper(T(@"launcher.main.pod_programs")) what:LTToolsAvailable() ? nil : T(@"launcher.ios.main.not_in_build_short") action:@selector(openTools)];
     self.podsLink.accessibilityLabel = T(@"launcher.main.open_pods_hint");
     self.archiveLink = [self link:TUpper(T(@"launcher.main.archive")) what:LTToolsAvailable() ? nil : T(@"launcher.ios.main.not_in_build_short") action:@selector(openArchive)];
     self.archiveLink.accessibilityLabel = T(@"launcher.main.open_archive_hint");
@@ -1584,6 +1590,11 @@ static const CGFloat kInfoSize = 18;
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:scroll];
     [scroll addSubview:stack];
+    self.homeCover = [[UIView alloc] initWithFrame:self.view.bounds];
+    self.homeCover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.homeCover.backgroundColor = GridPaper();
+    self.homeCover.hidden = YES;
+    [self.view addSubview:self.homeCover];
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     // Fill the screen up to a readable maximum. This must beat the labels'
     // compression resistance, or the panels collapse to a narrow column.
@@ -1708,7 +1719,7 @@ static const CGFloat kInfoSize = 18;
     // On a computer's server they are its pages, open while this device plays there (openTools).
     self.pods.enabled = LTToolsAvailable() && !gImporting && !gToolsOpen && (host ? running : catalog) && !self.spinner.isAnimating;
     self.pods.alpha = self.pods.enabled ? 1 : .45;
-    self.archive.enabled = LTToolsAvailable() && ![host containsString:@"~"] && !gImporting && (host ? running : catalog && FileSize(MasterPath()) > 0);
+    self.archive.enabled = LTToolsAvailable() && ![host containsString:@"~"] && !gImporting && (host ? running : catalog && FileSize(MasterPath()) > 0) && !self.spinner.isAnimating;
     self.archive.alpha = self.archive.enabled ? 1 : .45;
     for (NSArray<UIButton *> *pair in @[@[self.pods, self.podsLink], @[self.archive, self.archiveLink]]) {
         pair[1].enabled = pair[0].enabled;
@@ -1723,19 +1734,41 @@ static const CGFloat kInfoSize = 18;
     self.importLine.attributedText = Tracked(gImporting ? text : @"", Mono(12), Ink(), .7);
     self.detail.hidden = gImporting;
     self.detail.attributedText = Tracked(gImporting ? @"" : text, Mono(12), Ink(), .7);
-    // The overview shows the update offer and its progress in its own banner (homeUpdate).
-    [self refreshOverview:LTNewDesignEnabled() && !unavailable && !self.spinner.isAnimating &&
-        ![state isEqual:@"error"] && ![state isEqual:@"starting"]];
+    // The overview stays through every state: it shows an import or update in its banner (homeUpdate),
+    // and what else is going on as a notice.
+    [self refreshOverview:LTNewDesignEnabled()];
 }
 // The shared page also shows navigation with no save. Imports, updates and all
 // privileged actions still go through the native launcher.
+- (void)coverClassic:(BOOL)cover {
+    self.homeCover.hidden = !cover;
+    self.stack.superview.accessibilityElementsHidden = cover;
+}
+- (void)removeWeb:(WKWebView *)web {
+    web.navigationDelegate = nil;
+    [web removeFromSuperview];
+}
 - (void)clearOverview {
     self.homeGeneration++;
-    self.homeRequested = self.homeLoaded = NO;
-    self.homeWeb.navigationDelegate = nil;
-    [self.homeWeb removeFromSuperview];
-    self.homeWeb = nil;
-    self.stack.superview.accessibilityElementsHidden = NO;
+    self.homeRequested = self.homeLoaded = self.homeShown = NO;
+    self.homeHTML = nil;
+    [self removeWeb:self.homeWeb];
+    [self removeWeb:self.homePrevious];
+    self.homeWeb = self.homePrevious = nil;
+}
+/** The classic page, when the overview cannot load; the next opening of the launcher tries again. */
+- (void)failOverview {
+    NSLog(@"[LunarTear] launcher overview unavailable");
+    [self clearOverview];
+    self.homeFailed = YES;
+    [self coverClassic:NO];
+}
+/** The save, the game files or the server changed: draws the overview again, keeping the one shown until then. */
+- (void)reloadOverview {
+    if (!LTNewDesignEnabled()) return;
+    self.homeFailed = NO;
+    if (self.homeWeb) [self loadOverview];
+    else { [self clearOverview]; [self refresh]; }
 }
 - (void)syncOverview {
     WKWebView *web = self.homeWeb;
@@ -1744,13 +1777,22 @@ static const CGFloat kInfoSize = 18;
     // Objective-C comparisons produce integers. Box BOOLs so JavaScript sees
     // true and false when choosing the setup action and appearance.
     BOOL dark = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
-    BOOL ready = HasCatalog() && FileSize(MasterPath()) > 0;
-    BOOL canPlay = running ? self.back.enabled : self.check.enabled;
+    NSString *host = LTServerHost();
+    BOOL ready = host || (HasCatalog() && FileSize(MasterPath()) > 0);
+    BOOL busy = gImporting || self.spinner.isAnimating;
+    BOOL canPlay = !busy && (gRestartNeeded || (running ? self.back.enabled : self.check.enabled));
+    BOOL starting = busy && [Status()[@"state"] isEqual:@"starting"];
+    // Pod Programs covers this page while it is open, so nothing here is dimmed for it: it would show dim as
+    // Pod Programs closes. Taps are refused meanwhile (decidePolicyForNavigationAction).
+    BOOL covered = gToolsOpen && LTToolsAvailable();
+    // Deploy's words when it does something else (nil: the page's own).
+    NSString *play = gRestartNeeded ? T(@"launcher.ios.main.close_game") : starting ? T(@"launcher.chip.starting") : nil;
     NSDictionary *status = @{
+        @"busy": @(busy), @"play": play ?: @"", @"remote": host ?: @"",
         @"platform": @"iOS", @"dark": @(dark),
         @"reducedMotion": @(UIAccessibilityIsReduceMotionEnabled()), @"inGame": @(running),
-        @"ready": @(ready), @"canPlay": @(canPlay), @"canEdit": @(self.pods.enabled),
-        @"canArchive": @(self.archive.enabled), @"canChoose": @(self.choose.enabled),
+        @"ready": @(ready), @"canPlay": @(canPlay), @"canEdit": @(self.pods.enabled || covered),
+        @"canArchive": @(self.archive.enabled || covered), @"canChoose": @(self.choose.enabled),
         @"files": self.files.text ?: @"", @"server": self.server.text ?: @"",
         @"save": self.save.text ?: @"", @"index": self.archiveLine.text ?: @"", @"notice": self.detail.text ?: @"",
         @"update": [self homeUpdate] ?: NSNull.null
@@ -1759,13 +1801,40 @@ static const CGFloat kInfoSize = 18;
     if (!json) return;
     NSString *text = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
     [web evaluateJavaScript:[NSString stringWithFormat:@"window.bunkerStatus(%@)", text] completionHandler:^(id result, NSError *error) {
-        if (self.homeWeb != web || error || ![result boolValue]) return;
-        self.stack.superview.accessibilityElementsHidden = YES;
-        web.hidden = NO;
+        // loadOverview's time limit covers a page that never answers.
+        if (self.homeWeb == web && !self.homeShown && !error && [result boolValue]) [self showOverview:web];
+    }];
+}
+/** Brings the page forward once its pictures and font are in; until then it draws behind what is on screen. */
+- (void)showOverview:(WKWebView *)web {
+    if (self.homeWeb != web || self.homeShown) return;
+    __weak typeof(self) weakSelf = self;
+    // bunker-text: code
+    NSString *probe = @"window.bunkerDrawn === true";
+    // bunker-text: end
+    [web evaluateJavaScript:probe completionHandler:^(id drawn, NSError *error) {
+        // Two frames more, for the drawn page to reach the screen's layers.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) owner = weakSelf;
+            if (!owner || owner.homeWeb != web || owner.homeShown) return;
+            if (error || ![drawn boolValue]) { [owner showOverview:web]; return; }
+            owner.homeShown = YES;
+            [owner coverClassic:YES];
+            [owner.view bringSubviewToFront:web];
+            [owner removeWeb:owner.homePrevious];
+            owner.homePrevious = nil;
+        });
     }];
 }
 /** The update panel as the overview banner's text: {title, detail, progress, working, actions}, or nil. */
 - (NSDictionary *)homeUpdate {
+    if (gImporting) {
+        // An import uses the banner too: its progress and time left, and Cancel.
+        NSMutableDictionary *task = [@{@"title": T(@"launcher.chip.importing"), @"detail": self.importLine.text ?: @"", @"working": @YES} mutableCopy];
+        if (gImportFraction >= 0) task[@"progress"] = @((NSInteger)(gImportFraction * 100));
+        if (!gCancelImport) task[@"actions"] = @{@"cancel": T(@"launcher.ios.main.cancel_import")};
+        return task;
+    }
     if (!self.available) return nil;
     // After Later the overview keeps its Update icon, which brings the offer back (update-show).
     if (self.updatePanel.hidden && !self.updating)
@@ -1792,33 +1861,60 @@ static const CGFloat kInfoSize = 18;
     update[@"available"] = @YES;
     return update;
 }
-- (void)refreshOverview:(BOOL)available {
-    if (!available) {
-        if (self.homeRequested) [self clearOverview];
+- (void)refreshOverview:(BOOL)chosen {
+    if (!chosen) {
+        [self clearOverview];
+        self.homeFailed = NO;
+        [self coverClassic:NO];
         return;
     }
+    if (self.homeFailed) return;
     if (self.homeRequested) { [self syncOverview]; return; }
+    [self coverClassic:YES];
+    [self loadOverview];
+}
+- (void)loadOverview {
     self.homeRequested = YES;
     NSInteger generation = ++self.homeGeneration;
+    // On a computer's server the player is there: the page shows no player of this device.
+    BOOL remote = LTServerHost() != nil;
     __weak typeof(self) weakSelf = self;
-    dispatch_async(gQueue, ^{
-        NSString *html = TakeString(LunarLauncherHome((char *)gSaves.fileSystemRepresentation,
-            (char *)gServerRoot.fileSystemRepresentation, (char *)ToolsRoot().fileSystemRepresentation));
-        if (!html.length) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) owner = weakSelf;
+        if (owner && owner.homeGeneration == generation && !owner.homeShown) [owner failOverview];
+    });
+    // Not on gQueue, which a starting server or an import holds until it ends.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *html = TakeString(LunarLauncherHome((char *)(remote ? "" : gSaves.fileSystemRepresentation),
+            (char *)gServerRoot.fileSystemRepresentation, (char *)(remote ? "" : ToolsRoot().fileSystemRepresentation)));
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) owner = weakSelf;
             if (!owner || owner.homeGeneration != generation) return;
+            if (!html.length) {
+                if (!owner.homeWeb) [owner failOverview];  // else the one shown stays
+                return;
+            }
+            // Loading again: nothing changed, or what is on screen stays there until the new page has drawn.
+            if (owner.homeWeb && [html isEqual:owner.homeHTML]) return;
+            owner.homeHTML = html;
+            if (!owner.homeShown) [owner removeWeb:owner.homeWeb];
+            else if (owner.homeWeb) {
+                [owner removeWeb:owner.homePrevious];
+                owner.homePrevious = owner.homeWeb;
+                owner.homePrevious.navigationDelegate = nil;
+                owner.homePrevious.userInteractionEnabled = NO;
+            }
+            owner.homeLoaded = owner.homeShown = NO;
             WKWebViewConfiguration *config = [WKWebViewConfiguration new];
             config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
             WKWebView *web = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
             owner.homeWeb = web;
             web.navigationDelegate = owner;
-            web.hidden = YES;
             web.opaque = NO;
             web.backgroundColor = Paper();
             web.translatesAutoresizingMaskIntoConstraints = NO;
             web.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
-            [owner.view addSubview:web];
+            [owner.view insertSubview:web belowSubview:owner.homeCover];
             UILayoutGuide *safe = owner.view.safeAreaLayoutGuide;
             [NSLayoutConstraint activateConstraints:@[
                 [web.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor], [web.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
@@ -1833,8 +1929,16 @@ static const CGFloat kInfoSize = 18;
     self.homeLoaded = YES;
     [self syncOverview];
 }
+// iOS ends a page's process for memory, often behind the game or in the background. The overview loads again,
+// at once or as the app comes back (BecameActive); only one that keeps ending gives way to the classic page.
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)web {
-    if (web == self.homeWeb) [self clearOverview];
+    if (web != self.homeWeb) return;
+    [self clearOverview];
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    BOOL again = self.homeEnded && -self.homeEnded.timeIntervalSinceNow < 10;
+    self.homeEnded = NSDate.date;
+    if (again) [self failOverview];
+    else [self refresh];
 }
 - (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)action
     decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
@@ -1844,10 +1948,12 @@ static const CGFloat kInfoSize = 18;
         return;
     }
     decide(WKNavigationActionPolicyCancel);
-    if (web != self.homeWeb || web.hidden || !action.targetFrame.mainFrame || self.presentedViewController ||
-        gToolsOpen || gRestartNeeded || gImporting || self.spinner.isAnimating || LTServerHost() ||
+    if (web != self.homeWeb || !self.homeShown || !action.targetFrame.mainFrame || self.presentedViewController ||
         ![url.scheme isEqual:@"bunker-home"] || ![url.host isEqual:@"tap"] || url.pathComponents.count != 2) return;
     NSString *name = url.lastPathComponent;
+    if (gImporting && [name isEqual:@"update-cancel"]) { [self chooseOrCancel]; return; }
+    // While something runs, only what the classic page also allows then.
+    if ((gImporting || gToolsOpen || self.spinner.isAnimating) && ![name isEqual:@"options"] && ![name isEqual:@"theme"]) return;
     if ([name isEqual:@"update-show"]) {
         if (self.available && !self.updating && gUpdateLater) {
             gUpdateLater = NO;
@@ -1867,28 +1973,29 @@ static const CGFloat kInfoSize = 18;
         return;
     }
     if ([name isEqual:@"deploy"]) {
-        if (!self.back.hidden && self.back.enabled) [self close];
+        if (gRestartNeeded) [self quitGame];
+        else if (!self.back.hidden && self.back.enabled) [self close];
         else if (!self.check.hidden && self.check.enabled) [self retry];
     } else if ([name isEqual:@"theme"]) {
         NSString *mode = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @"light" : @"dark";
         LTSetDisplayMode(mode);
     } else if ([name isEqual:@"options"]) {
         if (@available(iOS 17.4,*)) [self.more performPrimaryAction];
-        else if (![self.more accessibilityActivate]) [self clearOverview];
+        else if (![self.more accessibilityActivate]) [self failOverview];  // its ⋮ opens the menu
     } else if ([name isEqual:@"files"] && self.choose.enabled) [self chooseOrCancel];
     else if ([name isEqual:@"server"]) [self chooseServer];
     else if ([name isEqual:@"archive"] && self.archive.enabled) [self openArchive];
     else if (self.pods.enabled) {
-        if ([name isEqual:@"programs"]) [self confirmTools];
+        if ([name isEqual:@"programs"]) [self openTools];
         else if ([@[@"users", @"items", @"story", @"patcher", @"missions", @"decks", @"costumes", @"weapons", @"display", @"backups"] containsObject:name])
-            [self confirmToolsAt:[@"/" stringByAppendingString:name]];
+            [self openToolsAt:[@"/" stringByAppendingString:name]];
     }
 }
 - (void)chooseServer {
     __weak typeof(self) weakSelf = self;
     // Another server serves the game from its next start, as an imported save.
     LTAskServer(weakSelf, ^{
-        [weakSelf busy:Said(@"launcher.ios.busy.stopping") work:^NSString *{ LunarStop(); return @""; } done:^(NSString *error) { gRestartNeeded = YES; [weakSelf refresh]; }];
+        [weakSelf busy:Said(@"launcher.ios.busy.stopping") work:^NSString *{ LunarStop(); return @""; } done:^(NSString *error) { gRestartNeeded = YES; [weakSelf refresh]; [weakSelf reloadOverview]; }];
     });
 }
 - (UIMenu *)optionsMenu:(BOOL)running {
@@ -1907,7 +2014,7 @@ static const CGFloat kInfoSize = 18;
     if (@available(iOS 15.0, *)) design.subtitle = T(@"launcher.menu.new_design_info");
     UIAction *server = gRestartNeeded ? item(T(@"launcher.ios.menu.start"), @"play.circle", NO, ^{}) : running
         ? item(T(@"launcher.menu.stop"), @"stop.circle", idle, ^{ [weakSelf stopServer]; })
-        : item(T(@"launcher.ios.menu.start"), @"play.circle", idle && (HasCatalog() || LTServerHost()), ^{ [weakSelf retry]; });
+        : item(T(@"launcher.ios.menu.start"), @"play.circle", idle && (HasCatalog() || LTServerHost() || [NSUserDefaults.standardUserDefaults dataForKey:kInPlaceBookmark]), ^{ [weakSelf retry]; });
     // The server: this device, or a computer's (LunarRemote.m), which keeps the master data and the save.
     NSString *host = LTServerHost();
     UIAction *where = item(T(@"launcher.menu.server", @"server", host ?: T(@"launcher.server.this_device")), @"desktopcomputer", idle, ^{
@@ -2205,22 +2312,16 @@ static const CGFloat kInfoSize = 18;
         });
     });
 }
-- (void)confirmTools { [self confirmToolsAt:@"/"]; }
-- (void)confirmToolsAt:(NSString *)destination {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:T(@"launcher.ios.tools.confirm_title")
-        message:T(@"launcher.ios.tools.confirm_message")
-        preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:T(@"common.cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:T(@"launcher.main.open_pods_hint") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self openToolsAt:destination]; }]];
-    [self presentViewController:alert animated:YES completion:nil];
-}
+- (void)openTools { [self openToolsAt:@"/"]; }
 - (void)openToolsAt:(NSString *)destination {
-    if (LTServerHost()) {
+    NSString *host = LTServerHost();
+    if (host) {
+        if ([host containsString:@"~"]) destination = nil;  // a shared server's page asks for the player first
         // The computer's Pod Programs, through the forwarder: nothing here stops, and no Python starts. Its pages
         // take no cookie (desktop_runtime.py --listen), so any token will do.
         __weak typeof(self) weakSelf = self;
         __block __weak UIViewController *tools = nil;
-        UIViewController *browser = LTToolsBrowser(LTServerPage(8090), @"-", nil, ^{ [weakSelf dismissViewControllerAnimated:YES completion:nil]; }, ^(NSString *path) {
+        UIViewController *browser = LTToolsBrowser(LTServerPage(8090), @"-", destination, ^{ [weakSelf dismissViewControllerAnimated:YES completion:nil]; }, ^(NSString *path) {
             if (tools) [weakSelf openArchiveAt:path from:tools];
         });
         tools = browser;
@@ -2277,7 +2378,7 @@ static const CGFloat kInfoSize = 18;
         __weak typeof(self) weakSelf = self;
         [presenter presentViewController:LTArchiveBrowser(LTServerPage(8091), @"-", path, ^(BOOL programs) {
             [from dismissViewControllerAnimated:YES completion:^{
-                if (programs && from == weakSelf && weakSelf.pods.enabled) [weakSelf confirmTools];
+                if (programs && from == weakSelf && weakSelf.pods.enabled) [weakSelf openTools];
             }];
         }) animated:YES completion:nil];
         return;
@@ -2303,7 +2404,7 @@ static const CGFloat kInfoSize = 18;
             [from dismissViewControllerAnimated:YES completion:^{
                 [weakSelf busy:Said(@"launcher.ios.busy.closing_archive") work:^NSString *{ return LTArchiveStop(); } done:^(NSString *error) {
                     [weakSelf refresh];
-                    if (programs && from == weakSelf && !error.length && weakSelf.pods.enabled) [weakSelf confirmTools];
+                    if (programs && from == weakSelf && !error.length && weakSelf.pods.enabled) [weakSelf openTools];
                 }];
             }];
         }) animated:YES completion:nil];
@@ -2319,6 +2420,7 @@ static const CGFloat kInfoSize = 18;
         gToolsBesideGame = NO;
         gMessage = error.length ? Said(@"launcher.ios.tools.closed_with_error", @"error", TSaid(error)) : @"";
         [self refresh];
+        [self reloadOverview];
     }];
 }
 - (void)quitGame {
@@ -2379,7 +2481,7 @@ static UTType *MasterType(void) {
         LayerImportedMaster();
         return StartServer();
     } done:^(NSString *error) {
-        if (!error.length) { gMessage = Said(@"launcher.ios.main.master_imported"); [self refresh]; }
+        if (!error.length) { gMessage = Said(@"launcher.ios.main.master_imported"); [self refresh]; [self reloadOverview]; }
     }];
 }
 - (void)confirmSaveImport {
@@ -2416,6 +2518,7 @@ static UTType *MasterType(void) {
         gRestartNeeded = YES;
         gMessage = Said(@"launcher.ios.main.save_imported");
         [self refresh];
+        [self reloadOverview];
     }];
 }
 - (void)exportSaves {
@@ -2609,6 +2712,7 @@ static UTType *MasterType(void) {
             // A link download's problem goes in a popup, not in the line under Deploy.
             gMessage = url && error.length ? @"" : error;
             [self refresh];
+            if (!error.length) [self reloadOverview];
             if (url && error.length) [self alert:T(@"launcher.files_dialog.link_title") message:TSaid(error)];
             else if (!error.length) [self dismiss];
         });
@@ -2749,7 +2853,7 @@ void LTPadBack(void) {
     }
     LTLauncherViewController *launcher = (LTLauncherViewController *)gWindow.rootViewController;
     WKWebView *web = launcher.homeWeb;
-    if (web && !web.hidden) {
+    if (web && launcher.homeShown) {
         [web evaluateJavaScript:@"window.bunkerBack()" completionHandler:^(id handled, NSError *error) {
             if (![handled boolValue] && gWindow.rootViewController == launcher && launcher.homeWeb == web &&
                 gGameWindow && !gToolsOpen && !gRestartNeeded && !PadPresented() && Running()) HideLauncher();
@@ -2912,6 +3016,7 @@ static void BecameActive(void) {
         NSString *error = (HasCatalog() || host) ? StartServer() : @"";
         dispatch_async(dispatch_get_main_queue(), ^{
             if (error.length || !(HasCatalog() || host)) { gMessage = error; ShowLauncher(); }
+            else if (gWindow) [(LTLauncherViewController *)gWindow.rootViewController refresh];
         });
     });
 }
@@ -2950,7 +3055,11 @@ __attribute__((constructor)) static void LunarTearLoad(void) {
                     for (NSString *part in ArchiveParts(source) ?: (IsGoArchive(source) ? @[source] : @[])) [NSFileManager.defaultManager removeItemAtPath:part error:nil];
                 gImporting = NO;
                 gMessage = error.length ? error : @"";
-                dispatch_async(dispatch_get_main_queue(), ^{ if (gWindow) [(LTLauncherViewController *)gWindow.rootViewController refresh]; });
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!gWindow) return;
+                    [(LTLauncherViewController *)gWindow.rootViewController refresh];
+                    [(LTLauncherViewController *)gWindow.rootViewController reloadOverview];
+                });
             });
         }
         lt_rebind_image_symbols("UnityFramework.framework/UnityFramework", kReachability, sizeof(kReachability) / sizeof(kReachability[0]));
@@ -2999,7 +3108,11 @@ __attribute__((constructor)) static void LunarTearLoad(void) {
                 dispatch_async(dispatch_get_main_queue(), ^{ ShowLauncher(); });
             }
             // An import at launch may have left the launcher open; show the result.
-            dispatch_async(dispatch_get_main_queue(), ^{ if (gWindow) [(LTLauncherViewController *)gWindow.rootViewController refresh]; });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!gWindow) return;
+                [(LTLauncherViewController *)gWindow.rootViewController refresh];
+                if (updateData || saveSource || masterSource) [(LTLauncherViewController *)gWindow.rootViewController reloadOverview];
+            });
         });
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         [center addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { InstallShortcut(n.userInfo); }];

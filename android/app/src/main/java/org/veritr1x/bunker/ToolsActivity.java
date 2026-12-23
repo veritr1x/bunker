@@ -29,13 +29,15 @@ public final class ToolsActivity extends ControllerActivity {
     private String startPath="/";
     /** A phone on its side: no top bar or system bars, and the page runs under the camera hole. */
     private boolean compact, pageHasClose;
+    /** The new design's page brings its own bar: none shows while it loads or closes, only when it cannot open. */
+    private boolean waiting;
     private LinearLayout body, bar;
     /** Where the camera hole is, for the page (BunkerShell.cutout(), base.html): JSON, or null. */
     private volatile String cutout="null";
     private ValueCallback<Uri[]> upload;
     private final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName name,IBinder binder){}
-        public void onServiceDisconnected(ComponentName name){message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.stopped"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();}
+        public void onServiceDisconnected(ComponentName name){waiting=false;message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.stopped"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();}
     };
     private final Runnable poll=new Runnable(){public void run(){
         if(closing&&!ServerService.busy&&!ServerService.tools){returnToLauncher();return;}
@@ -45,7 +47,7 @@ public final class ToolsActivity extends ControllerActivity {
             CookieManager.getInstance().setCookie(origin,"lunar_tools="+ToolsRuntime.token+"; Path=/; HttpOnly; SameSite=Strict",ok->web.loadUrl(origin+startPath));
         }
         if(!loaded||closing)message.setText(Texts.said(ToolsActivity.this,ServerService.detail));
-        if(loaded&&!ServerService.tools&&!ServerService.busy&&!closing){loaded=false;web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.closed"));}
+        if(loaded&&!ServerService.tools&&!ServerService.busy&&!closing){loaded=false;waiting=false;web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.closed"));}
         handler.postDelayed(this,300);
     }};
     private Look look;
@@ -61,6 +63,7 @@ public final class ToolsActivity extends ControllerActivity {
         super.onCreate(state);
         startPath=LauncherHome.path(getIntent().getStringExtra(LauncherHome.DESTINATION));
         look=Look.of(this);look.apply(this);
+        waiting=MainActivity.newDesign(this);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         initWebView();
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackground(look.paper());
@@ -97,13 +100,14 @@ public final class ToolsActivity extends ControllerActivity {
                 view.evaluateJavascript(LauncherHome.HAS_CLOSE, value->{
                     if(!closing&&!isDestroyed()&&url.equals(view.getUrl())){
                         pageHasClose="true".equals(value);
+                        waiting=false;
                         updateBar();
                     }
                 });
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
                 if(!request.isForMainFrame())return;
-                pageHasClose=false;
+                pageHasClose=waiting=false;
                 web.setVisibility(View.GONE);
                 message.setText("> "+Texts.t(ToolsActivity.this,"launcher.tools.could_not_open"));
                 message.setVisibility(View.VISIBLE);
@@ -128,7 +132,7 @@ public final class ToolsActivity extends ControllerActivity {
         if(remote){
             loaded=true;origin=RemoteServer.pages(this);
             setAppearance();
-            web.loadUrl(origin+"/");
+            web.loadUrl(origin+(RemoteServer.host(this).contains("~")?"/":startPath));  // a shared server's page asks for the player first
             return;
         }
         bound=bindService(new Intent(this,ServerService.class),connection,BIND_AUTO_CREATE);
@@ -158,7 +162,7 @@ public final class ToolsActivity extends ControllerActivity {
         body.requestApplyInsets();
     }
     private void updateBar(){
-        bar.setVisibility((compact||pageHasClose)&&web.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+        bar.setVisibility(waiting||(compact||pageHasClose)&&web.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
     }
     /** The full-height layout uses transient system bars. Restore them on return to portrait. */
     private void systemBars(){
@@ -182,7 +186,7 @@ public final class ToolsActivity extends ControllerActivity {
     }
     private boolean local(String url){return !origin.isEmpty()&&(url.equals(origin)||url.startsWith(origin+"/"));}
     private void closeTools(){
-        if(closing)return;closing=true;close.setEnabled(false);message.setText("> "+Texts.t(this,"launcher.tools.closing"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();
+        if(closing)return;closing=true;waiting=MainActivity.newDesign(this);close.setEnabled(false);message.setText("> "+Texts.t(this,"launcher.tools.closing"));web.setVisibility(View.GONE);message.setVisibility(View.VISIBLE);updateBar();
         if(remote)returnToLauncher();
         else startService(new Intent(this,ServerService.class).setAction(ServerService.CLOSE_TOOLS));
     }

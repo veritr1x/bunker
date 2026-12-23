@@ -259,6 +259,8 @@ static NSString *ArchivePath(NSString *link) {
 @property(nonatomic, strong) UIStackView *bar;
 @property(nonatomic, strong) NSLayoutConstraint *webBelowBar, *webAtTop, *webAtSafeTop;
 @property(nonatomic) BOOL sideways, pageHasClose;
+// The new design has no bar of its own to wait with: paper until the page shows, the bar if it does not.
+@property(nonatomic) BOOL waiting;
 @property(nonatomic, copy) NSString *cutout;
 // The bar's words, written again when a language is chosen in the page (relabel).
 @property(nonatomic, strong) UIColor *ink;
@@ -269,6 +271,7 @@ static NSString *ArchivePath(NSString *link) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     if (!self.caption) { self.caption = @"BUNKER // POD 042"; self.cookie = @"lunar_tools"; }
+    self.waiting = LTNewDesignEnabled();
     // The Bunker's paper and ink, matching the launcher and the pages' stylesheet.
     UIColor *(^shade)(uint32_t, uint32_t) = ^UIColor *(uint32_t light, uint32_t dark) {
         return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
@@ -358,6 +361,7 @@ static NSString *ArchivePath(NSString *link) {
         NSHTTPCookieName: @"lunar_design", NSHTTPCookieValue: LTNewDesignEnabled() ? @"new" : @"classic",
         NSHTTPCookieDomain: origin.host, NSHTTPCookiePath: @"/", NSHTTPCookieSameSitePolicy: NSHTTPCookieSameSiteStrict}];
     __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [weakSelf stopWaiting]; });
     __weak WKHTTPCookieStore *cookies = configuration.websiteDataStore.httpCookieStore;
     [cookies setCookie:theme completionHandler:^{
         [cookies setCookie:design completionHandler:^{
@@ -390,11 +394,18 @@ static NSString *ArchivePath(NSString *link) {
     [webView evaluateJavaScript:probe completionHandler:^(id value, NSError *error) {
         if (webView != self.web || ![page isEqual:webView.URL]) return;
         BOOL hasClose = !error && [value isKindOfClass:NSNumber.class] && [value boolValue];
-        if (self.pageHasClose != hasClose) {
+        if (self.pageHasClose != hasClose || self.waiting) {
             self.pageHasClose = hasClose;
+            self.waiting = NO;
             [self applyCompact];
         }
     }];
+}
+// Close must be there when the page is not.
+- (void)stopWaiting {
+    if (!self.waiting) return;
+    self.waiting = NO;
+    [self applyCompact];
 }
 // Layer colours do not follow light and dark by themselves.
 - (void)updateBorder {
@@ -421,8 +432,8 @@ static NSString *ArchivePath(NSString *link) {
     [self applyCompact];
 }
 // The visual header includes Close in both orientations. Classic Pod Programs
-// has its own Close on a phone on its side. Keep the native bar during loading
-// and on pages that depend on it, including the classic Archive.
+// has its own Close on a phone on its side. Keep the native bar during a classic
+// page's loading and on pages that depend on it, including the classic Archive.
 - (void)applyCompact {
     if (!self.webAtSafeTop) return;
     BOOL compact = self.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
@@ -431,8 +442,8 @@ static NSString *ArchivePath(NSString *link) {
     self.titleLabel.font = [UIFont boldSystemFontOfSize:compact ? 15 : 22];
     self.closeHeight.constant = compact ? 40 : 44;
     self.barTop.constant = compact ? 4 : 12;
-    self.bar.hidden = self.sideways || self.pageHasClose;
-    NSLayoutConstraint *top = self.sideways ? self.webAtTop : self.pageHasClose ? self.webAtSafeTop : self.webBelowBar;
+    self.bar.hidden = self.sideways || self.pageHasClose || self.waiting;
+    NSLayoutConstraint *top = self.sideways ? self.webAtTop : self.pageHasClose || self.waiting ? self.webAtSafeTop : self.webBelowBar;
     if (!top.active) {
         [NSLayoutConstraint deactivateConstraints:@[self.webBelowBar, self.webAtTop, self.webAtSafeTop]];
         top.active = YES;
@@ -586,6 +597,7 @@ static NSString *ArchivePath(NSString *link) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    [self stopWaiting];
     if (error.code != NSURLErrorCancelled) [self message:nil text:T(self.archive ? @"launcher.archive.could_not_open" : @"launcher.tools.could_not_open")];
 }
 - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))handler {

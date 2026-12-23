@@ -244,7 +244,14 @@
   byId('dismiss').onclick = shade.onclick = dismiss;
   panel.onclick = e => { if (e.target===panel) dismiss(); };
   const notification = byId('notification');
-  let noticeFocus;
+  const BRIEF = 1200;
+  let noticeFocus, noticeTimer;
+  // A step that ends quickly (opening a program) needs no message.
+  function announce(text, working) {
+    clearTimeout(noticeTimer);
+    if (text && working && notification.hidden) noticeTimer = setTimeout(showNotice, BRIEF, text);
+    else showNotice(text);
+  }
   function showNotice(text) {
     if (text && !notification.contains(document.activeElement)) noticeFocus = document.activeElement;
     const restore = !text && notification.contains(document.activeElement);
@@ -351,10 +358,23 @@
 
   // Hosts deliver small status changes independently of the player snapshot.
   // Never replace the page or move focus during the launcher's status poll.
+  // A host shows the page once window.bunkerDrawn is set: its pictures, font and first status are on a
+  // finished frame. A page kept from drawing gets no frames, so the wait for them is limited.
+  window.bunkerDrawn = false;
+  const loaded = Promise.all([document.fonts?.load('1em "Source Code Pro"'),
+    ...Array.from(document.images).filter(i => i.src).map(i => i.decode?.())].map(p => Promise.resolve(p).catch(() => {})));
+  const frames = n => new Promise(done => {
+    const next = () => n-- ? requestAnimationFrame(next) : done();
+    next();
+    setTimeout(done, 500);
+  });
+  const drawn = () => loaded.then(() => frames(3)).then(() => { window.bunkerDrawn = true; });
+  let busySince = null, controlsTimer;
   window.bunkerStatus = function(next) {
     // A dismissed notice must stay dismissed through identical status polls.
-    if (next.notice !== state?.notice) showNotice(next.notice || '');
+    if (next.notice !== state?.notice) announce(next.notice || '', next.busy);
     if (JSON.stringify(next.update || null) !== JSON.stringify(state?.update || null)) showUpdate(next.update);
+    const first = !state;
     state = next;
     visibility();
     const dark = next.dark === true;
@@ -370,29 +390,40 @@
     message('server-state',next.server || '');
     message('save-state',(next.save || '').replace(/(\d) ([^ ]+)$/, '$1\u00a0$2'));
     message('index-state',next.index || '');
-    const setup = !next.inGame && next.canChoose && next.ready === false;
-    root.classList.toggle('setup',setup);
-    label('deploy').textContent=setup ? t.chooseFiles : next.inGame ? t.return : t.deploy;
-    label('change').textContent=setup ? t.choose : t.change;
-    action('deploy').dataset.choose=String(setup);
-    action('deploy').classList.toggle('return',!!next.inGame&&!setup);
-    if (player.Guest) message('name',setup ? t.files : t.guest);
+    // Dimming everything for a moment (a program closing) would only flicker.
+    // The host turns taps away meanwhile.
+    clearTimeout(controlsTimer);
+    busySince = next.busy ? busySince ?? (first ? 0 : Date.now()) : null;
+    const settle = next.busy && !next.play && next.ready !== false ? busySince + BRIEF - Date.now() : 0;
+    if (settle > 0) controlsTimer = setTimeout(controls, settle);
+    else controls();
+    if (first) drawn();
     system.classList.toggle('working',!!next.busy);
-    for (const b of all('[data-go]')) {
-      switch(b.dataset.go) {
-        case 'files': b.disabled=!next.canChoose; break;
-        case 'server': b.disabled=!!next.busy; break;
-        case 'deploy': b.disabled=!setup && !next.canPlay; break;
-        case 'items': case 'costumes': case 'weapons': case 'decks': case 'missions': case 'story':
-          b.disabled=!next.canEdit || player.Guest; break;
-        case 'archive': b.disabled=!next.canArchive; break;
-        case 'options': case 'theme': case 'close': break;
-        default: b.disabled=!next.canEdit;
-      }
-    }
     motion();
     return true;
   };
+  function controls() {
+    const next = state;
+    const setup = !next.inGame && next.ready === false && !next.remote && (next.canChoose || !!next.busy);
+    root.classList.toggle('setup',setup);
+    label('deploy').textContent=next.play || (setup ? t.chooseFiles : next.inGame ? t.return : t.deploy);
+    label('change').textContent=setup ? t.choose : t.change;
+    action('deploy').dataset.choose=String(setup);
+    action('deploy').classList.toggle('return',!!next.inGame&&!setup);
+    if (player.Guest) message('name',setup ? t.files : next.remote || t.guest);
+    for (const b of all('[data-go]')) {
+      switch(b.dataset.go) {
+        case 'files': b.disabled=!next.canChoose || !!next.busy; break;
+        case 'server': b.disabled=!!next.busy; break;
+        case 'deploy': b.disabled=!!next.busy || !(setup ? next.canChoose : next.canPlay); break;
+        case 'items': case 'costumes': case 'weapons': case 'decks': case 'missions': case 'story':
+          b.disabled=!!next.busy || !next.canEdit || player.Guest && !next.remote; break;
+        case 'archive': b.disabled=!!next.busy || !next.canArchive; break;
+        case 'options': case 'theme': case 'close': break;
+        default: b.disabled=!!next.busy || !next.canEdit;
+      }
+    }
+  }
   window.bunkerBack = function() {
     if (isOpen()) dismiss();
     else if (!updateBox.hidden && state?.update?.actions?.later && !state.update.working) send('update-later');
