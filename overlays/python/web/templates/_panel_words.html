@@ -103,6 +103,12 @@
     "viewInventory": t("pods.visual.common.view_inventory"),
     "edit": t("pods.visual.common.edit")
   }|tojson }}</script>
+{% if active == "costumes" %}
+<script type="application/json" class="panel-words">{{ {
+    "karmaGuide": t("pods.visual.common.karma_guide"),
+    "emptySlots": t("pods.visual.upgrades.empty_slots")
+  }|tojson }}</script>
+{% endif %}
 {% if active == "controller" %}
 <script type="application/json" class="panel-words">{{ {
     "forward": t("pods.visual.bindings.forward"),

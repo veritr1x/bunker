@@ -255,7 +255,12 @@
     allButton.textContent=w.reviewMissing;
     allButton.disabled=!rows.some(r=>!owned(r));
     chosenButton.textContent=w.reviewSelected;
-    if(karma)karma.textContent=w.reviewKarma;
+    if(karma){
+      // The visual editor also explains how to start when no slots are unlocked.
+      karma.disabled=false;
+      karma.textContent=w.reviewKarma;
+      karma.setAttribute("aria-haspopup","dialog");
+    }
     if(optional)optional.closest("label").hidden=true;
 
     // The opt-in applies only to the full missing list. Keep the real checkbox
@@ -308,9 +313,25 @@
           make("small","",from+" → "+field.selectedOptions[0].textContent))));
         changes++;
       }
-      if(!changes)return;
+      if(!changes){
+        const editable=r=>r&&$("select[data-karma-select]:enabled",r.form);
+        const row=editable(active())?active():api.visible().find(editable)||rows.find(editable);
+        body.append(make("p","",row?w.karmaGuide:w.emptySlots));
+        if(row){
+          const slot=editable(row);
+          body.append(box("pc-review-row",photo(row),make("b","",tag(row))));
+          dialog(w.reviewKarma,body,{accept:t.karma,close(result){
+            if(result!=="accepted")return;
+            if(api.visible().includes(row))api.inspect(row,true);
+            else reveal(null,"owned",row);
+            openPanel("edit");
+            requestAnimationFrame(()=>{slot.focus();slot.scrollIntoView({block:"nearest"})});
+          }});
+        }else dialog(w.reviewKarma,body);
+        return false;
+      }
       body.prepend(metric(w.changes,count(changes)));
-      return {name:t.karma,body,accept:w.updateKarma};
+      return {name:w.reviewKarma,body,accept:w.updateKarma};
     });
     return portraitShelf(api);
   };

@@ -314,9 +314,11 @@
         showBanner(json.error || MSG.karma_failed, "error");
         return;
       }
-      // Re-baseline so subsequent edits ride off the new state.
+      // Track only the values actually submitted. A different selection made
+      // while the request was in flight still needs review.
       document.querySelectorAll("select[data-karma-select]").forEach(sel => {
-        sel.dataset.baseline = sel.value || "";
+        const sent = byCostume[sel.dataset.costumeId]?.[sel.dataset.karmaSlot];
+        if (sent !== undefined) sel.dataset.baseline = sent;
       });
       showBanner(fmt(plural(MSG.karma_done, json.applied), {n: json.applied}), "success");
     } catch (err) {

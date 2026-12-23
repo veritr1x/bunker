@@ -6,6 +6,14 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+## 2.10.1 (2026-12-23)
+
+- **Pod Programs › Costumes › Review karma** now explains how to edit an unlocked slot and takes you to an eligible costume. If you have no unlocked slots, it explains how to unlock them. Review the old and new effects side by side before you confirm. The button also works on phones.
+- **Bunker’s All in One** has a refreshed large banner with the game’s lettering and a clearer description of the free draws. The 280 costumes and 528 weapons still have equal odds.
+- **Notices** are aligned with re[in]comp 1.9.1. Both editions use the same 1,250 articles, including the three anniversary corrections.
+
+Coming from 2.8.1? See the [2.10.0 release notes](https://github.com/veritr1x/bunker/releases/tag/v2.10.0) for the in-game filters, restored events, Archive studio, save imports and other changes included here.
+
 ## 2.10.0 (2026-12-23)
 
 Since **Bunker 2.8.1**, both Global and JP have gained in-game filters, a 3D Archive studio, an optional free summon with **808 equally likely rewards**, and more ways to play past events. You can also bring in an old save without losing the players you already have.

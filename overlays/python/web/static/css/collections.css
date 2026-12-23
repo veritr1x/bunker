@@ -150,6 +150,7 @@
 :root.v-gear .v-gear-bulk #grant-chosen-btn:disabled {opacity:.57;background:var(--soft)}
 :root.v-gear .v-gear-bulk #grant-missing-btn:enabled:hover,
 :root.v-gear .v-gear-bulk #update-karma-btn:enabled:hover {background:var(--soft);color:var(--ink);border-color:var(--rule)}
+.pc-dirty #update-karma-btn::after {content:" · " attr(data-changes);white-space:pre;color:var(--brass)}
 :root.v-gear .v-gear-bulk #grant-chosen-btn:enabled:hover {box-shadow:inset 0 0 0 2px var(--paper)}
 :root.v-gear .v-gear-bulk {background:var(--paper)}
 :root.v-gear .pc-include {display:flex;align-items:center;gap:12px;padding:12px;color:var(--ink);background:var(--tint);border:1px solid var(--line);cursor:pointer;font:600 var(--fs-ui)/1.4 var(--sans);letter-spacing:0;text-transform:none;margin:0 0 9px}
@@ -470,7 +471,7 @@
   :root.v-gear main .v-gear-bulk .v-subtle {min-height:43px;padding:6px 9px;margin:0;width:100%;
     text-align:center;justify-content:center;justify-self:stretch;font-size:13px}
   :root.v-gear main .v-gear-bulk :is(.v-selected,.pc-clear),
-  :root.v-gear main .v-gear-bulk :is(#grant-chosen-btn,#update-karma-btn) {display:none}
+  :root.v-gear main .v-gear-bulk #grant-chosen-btn {display:none}
   :root.v-gear main .v-gear-bulk .v-subtle::before {display:none}
   :root.v-gear main .v-gear-bulk>.v-subtle:not(.pc-clear) {grid-column:1;grid-row:1;justify-content:flex-start;
     padding:4px 0;font-size:14px}
@@ -482,9 +483,8 @@
   :root.v-gear main .v-gear-bulk.pc-picked .pc-clear .v-icon {width:17px;margin-right:auto}
   :root.v-gear main .v-gear-bulk.pc-picked .v-selected {display:block;grid-column:1;grid-row:2;z-index:2;
     pointer-events:none;text-align:center;padding-left:19px;font-size:13px}
-  :root.v-gear main .v-gear-bulk.pc-dirty #update-karma-btn {display:flex;grid-column:1/-1;align-items:center}
-  .pc-dirty #update-karma-btn::after {content:" · " attr(data-changes);white-space:pre;color:var(--brass)}
-  :root.v-gear.pc-focus main .v-gear-bulk:not(.pc-picked):not(.pc-dirty),
+  :root.v-gear main .v-gear-bulk #update-karma-btn {display:flex;grid-column:1/-1;align-items:center}
+  :root.v-gear.pc-focus[data-page=weapons] main .v-gear-bulk:not(.pc-picked),
   :root.v-gear.pc-focus main .v-gear-bulk :is(#grant-missing-btn,.v-subtle:not(.pc-clear)) {display:none}
   :root.v-gear.pc-focus main .v-gear-bulk.pc-picked :is(.pc-clear,.v-selected,#grant-chosen-btn) {grid-row:1}
 }

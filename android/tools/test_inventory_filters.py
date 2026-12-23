@@ -39,20 +39,38 @@ class InventoryFilters(unittest.TestCase):
                     dict(key="r20", owned_count=0, total_count=1, rows=items[2:])])
         self.errors, self.posts = [], []
 
-    def editor(self, width, height, gifts=0):
+    def editor(self, width, height, gifts=0, *, costumes=False, unlocked=True):
+        path_editor = "/users/1/edit/costumes" if costumes else "/users/1/edit/weapons"
+        if costumes:
+            import bunker_text
+            env = Environment(loader=FileSystemLoader(str(WEB / "templates")))
+            bunker_text.install(env)
+            request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(costume_series={})),
+                                      state=SimpleNamespace(visual=True), cookies={"lunar_theme": "dark"})
+            item = dict(id=10, name="Amber", character_name="Fio", owned=True, rarity=40)
+            self.html = env.get_template("user_costumes.html").render(
+                request=request, active="costumes", user_id=1, user_name="Test", total_owned=1, total_count=1,
+                missing_count=0, unlocked_karma_costume_count=int(unlocked),
+                groups=[dict(key="other_r40", owned_count=1, total_count=1, rows=[item])],
+                karma_pools_json={1: [dict(odds_number=i, value=str(i), rarity=40, label=label)
+                                      for i, label in enumerate(("Attack", "Defense"), 1)]},
+                karma_costume_slots_json={10: {1: 1, 2: 1}}, karma_state_json={10: {1: 1}} if unlocked else {})
         page = isolated_page(self, viewport={"width": width, "height": height})
         page.on("pageerror", lambda error: self.errors.append(str(error)))
 
         def respond(route):
             path = urlparse(route.request.url).path
-            if route.request.method != "GET":
+            if path.endswith("/update_karma_batch") and route.request.method == "POST":
+                self.posts.append(route.request.post_data_json)
+                route.fulfill(json={"ok": True, "applied": 1})
+            elif route.request.method != "GET":
                 self.posts.append(path)
                 route.fulfill(status=204)
-            elif path == "/users/1/edit/weapons":
+            elif path == path_editor:
                 route.fulfill(body=self.html, content_type="text/html")
             elif path.startswith("/static/") and (WEB / path[1:]).is_file():
                 route.fulfill(path=str(WEB / path[1:]))
-            elif path == "/program-catalog/weapon":
+            elif path in ("/program-catalog/weapon", "/program-catalog/costume"):
                 route.fulfill(json={"rows": {}, "collections": {}})
             elif path == "/gift/waiting-count":
                 route.fulfill(json={"count": gifts})
@@ -64,13 +82,43 @@ class InventoryFilters(unittest.TestCase):
 
         page.set_default_timeout(4000)
         page.route("**/*", respond)
-        page.goto("http://bunker.test/users/1/edit/weapons")
+        page.goto("http://bunker.test" + path_editor)
         page.locator(".v-ownership .p-tab").first.wait_for()
         return page
 
     def tearDown(self):
         self.assertFalse(self.errors)
         self.assertFalse(self.posts)
+
+    def test_locked_karma_explains_how_to_unlock_it(self):
+        page = self.editor(1280, 720, costumes=True, unlocked=False)
+        page.locator("#update-karma-btn").click()
+        dialog = page.locator("dialog[open]")
+        self.assertIn("no unlocked Karma slots", dialog.inner_text())
+        self.assertEqual(dialog.locator(".p-main").count(), 0)
+
+    def test_karma_guides_then_reviews_and_only_saves_after_confirmation(self):
+        for size in ((1280, 720), (390, 844)):
+            with self.subTest(size=size):
+                page = self.editor(*size, costumes=True)
+                review = page.locator("#update-karma-btn")
+                dialog = page.locator("dialog[open]")
+                review.click()
+                self.assertIn("Choose a new effect", dialog.inner_text())
+                dialog.locator(".p-main").click()
+                slot = page.locator("select[data-karma-select]:enabled")
+                slot.wait_for()
+                slot.select_option("2")
+                review.click()
+                self.assertIn("Attack → [R40] Defense", dialog.inner_text())
+                dialog.locator(".p-outline").click()
+                self.assertFalse(self.posts)
+                review.click()
+                dialog.locator(".p-main").click()
+                page.wait_for_selector('[data-karma-select][data-baseline="2"]')
+                self.assertEqual(self.posts.pop(), {"costumes": [{"costume_id": 10, "karma": {"1": "2"}}]})
+                review.click()
+                self.assertIn("Choose a new effect", dialog.inner_text())
 
     def test_gift_shortcut_stays_readable_while_hovered_and_pressed(self):
         page = self.editor(1228, 744, gifts=3)
