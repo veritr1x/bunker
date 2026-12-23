@@ -6,6 +6,15 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+## 2.10.0 (2026-12-23)
+
+### Content and display
+
+- Everything Open now includes 95 more Global and 100 more JP premium shops. The shop lists also apply to fresh builds.
+- Restored regional Calendar entries, event summons, tickets, exchanges, quest artwork and step rewards. JP Jumpstart now uses a 48-hour window in Calendar. New Year's Grab Bag Vol. 3 saves the medal award pending identification of its exchange.
+- Improved Subquest filter performance and visibility, and kept Filter off the Quests screen.
+- Enabled native gamepad movement on mobile by default. Display now shows the selected frame rate without a progress bar.
+
 ### Launcher
 
 - On Android and iOS the overview no longer gives way to the classic page while Lunar Tear starts or stops, Pod Programs or the Archive opens or closes, files are imported, an error is shown, the game must restart, or you play on a computer's server. An import shows its progress and **Cancel** in the overview's banner, and Deploy becomes **Close game** when a restart is needed.

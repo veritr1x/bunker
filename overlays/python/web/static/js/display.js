@@ -152,9 +152,6 @@
     if(glow){
       output.append(scale,glow);glow.removeAttribute("style");
     }
-    const fpsLimit=Math.max(...[...field("fps").options].map(o=>Number(o.value)||0));
-    const rate=meter(0,1,w.frameLimit);
-    frame.append(rate);
     const resolutionBar=meter(0,1,w.resolution);
     field("resolution").closest(".setting")?.append(resolutionBar);
     // Keep the high-cost option last, including on players where it is a
@@ -308,8 +305,6 @@
       const edits=w.changes+" · "+dirty.length;
       $("span",changed).textContent=compact.matches?String(dirty.length):edits;
       changed.title=edits;changed.setAttribute("aria-label",edits);
-      const fps=Number(get("fps",0));
-      fill(rate,fps?fps/fpsLimit:1);
       const pixels=get("resolution");
       const base=field("window_mode")&&!field("platform")?900:720;
       const max=Math.max(1,...[...field("resolution").options].map(o=>Number(o.value)||0));
