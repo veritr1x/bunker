@@ -6,6 +6,10 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Archive 3D viewer.** Skirts, sashes, scarves and hair no longer flicker as the model turns. Models convert again the first time you open them.
+- **Hair and cloth physics in the Archive.** Hair, skirts, sleeves and ribbons now swing with each motion, using the game's own spring settings for every costume, enemy and equipped weapon that has them. Pausing holds them still for a photo. On a weapon's own page, its tassels and chains hang down.
+- **Weapon grips in the Archive.** When you equip a weapon, characters whose battle pose leaves the hand open now close their fingers around it.
+
 ## 2.10.2 (2026-12-23)
 
 - **Pod Programs › Costumes › Review karma** now explains how to edit an unlocked slot and takes you to an eligible costume. If you have no unlocked slots, it explains how to unlock them. Review the old and new effects side by side before you confirm. The button also works on phones.

@@ -4,6 +4,7 @@ import { expressions, loadMotion, motionParts } from "./poses.js";
 import { figures, objectView, poseBox } from "./figures.js";
 import { weapons } from "./weapons.js";
 import { battleFrame } from "./battle.js";
+import { springs } from "./springs.js";
 import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "./vendor/three/addons/controls/OrbitControls.js";
 
@@ -225,6 +226,15 @@ function standUp(object) {
   object.position.z -= (box.min.z + box.max.z) / 2;
 }
 
+// A weapon on its own page has no motion. Let its tassels hang from it once, then rest it on the grid again.
+const alone = /^wp/.test(stage.dataset.name || "");
+function hang(object) {
+  if (!cloth) return;
+  cloth.settle(10);
+  cloth.apply(0);
+  object.position.y -= poseBox(object).min.y;
+}
+
 // Everything else stands as modelled: rest it on the grid, centred.
 function ground(object) {
   const box = poseBox(object);
@@ -242,7 +252,7 @@ function resetCamera() {
 
 let current = null, mixer = null, action = null, rest = [], figure = null, gear = null;
 const motionCache = new Map();
-let face, turnBeforeFocus = false;
+let face, cloth, turnBeforeFocus = false;
 const lastCenter = new THREE.Vector3(), displacement = new THREE.Vector3();
 function focusFace(target) {
   face?.close.setAttribute("aria-pressed", String(!!target));
@@ -269,6 +279,12 @@ function focusFace(target) {
     redraw();
   }
   spinState();
+}
+
+// What moves on top of the motion: the model's own cloth, then the weapon's and the hands holding it.
+function swing(step, delta) {
+  cloth?.[step](delta);
+  gear?.held?.[step](delta);
 }
 
 let following = null; // a motion just started, to be framed once it has faded in
@@ -322,7 +338,10 @@ timeBar?.addEventListener("input", () => {
   action.time = Math.min(action.getClip().duration - .00001, +timeBar.value);
   paused(true);
   face?.restore();
+  swing("restore");
   mixer.update(0);
+  swing("settle");
+  swing("apply", 0);
   face?.apply();
   if (figure?.update(action.time)) frameModel(current);
 });
@@ -357,6 +376,8 @@ async function playMotion(button, {mode, time} = {}) {
 function startMotion(clip, mode, time) {
   redraw();
   face?.restore();
+  swing("restore");
+  if (!action || figure || gear?.equipped || time != null) swing("settle");
   if (figure) {
     if (nearFace && mode === "persona") focusFace(null);
     mixer.stopAllAction();
@@ -403,6 +424,7 @@ function load(url) {
   loader.load(url, (gltf) => {
     if (current) scene.remove(current);
     current = gltf.scene;
+    cloth = springs(current, gltf.parser);
     current.traverse((o) => {
       if (o.isSkinnedMesh) o.frustumCulled = false;
       if (studio && o.isMesh) o.castShadow = true;
@@ -414,6 +436,7 @@ function load(url) {
     figure = figures(current, stage.dataset.name, motionButtons, playMotion);
     face = expressions(current, redraw, focusFace);
     if (/^(wp|scenery-to)/.test(stage.dataset.name || "")) standUp(current); else ground(current);
+    if (alone) hang(current);
     frameModel(current);
     mixer = new THREE.AnimationMixer(current);
     gear = weapons(current, loader, playMotion, () => frameModel(current, true));
@@ -473,10 +496,12 @@ function draw(now) {
   if (sliding) reshape();
   const delta = previousTime === null ? 0 : (now - previousTime) / 1000;
   face?.restore();
+  swing("restore");
   if (mixer && action) {
     mixer.update(delta);
+    swing("apply", action.paused ? 0 : delta * action.timeScale);
     if (figure?.update(action.time)) frameModel(current);
-  }
+  } else if (alone) cloth?.apply(0);
   face?.apply();
   if (nearFace) {
     const center = face.center();

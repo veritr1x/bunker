@@ -1,3 +1,61 @@
+import * as THREE from "three";
+import { springs } from "./springs.js";
+
+// The closed right hand that 2B, A2 and others share in the game's own battle clips. The left mirrors it.
+const GRIP = {
+  thumb1: [0.4, 0.075, 0.073, 0.91], thumb2: [0, 0.161, 0, 0.987], thumb3: [0, -0.137, 0, 0.991],
+  index1: [0.038, 0.003, -0.063, 0.997], index2: [-0.017, 0.003, 0.116, 0.993], index3: [0, 0, 0.407, 0.913],
+  index4: [0, 0, 0.089, 0.996], middle1: [0, 0, -0.089, 0.996], middle2: [-0.008, 0.001, 0.161, 0.987],
+  middle3: [0, 0, 0.501, 0.865], middle4: [0, 0, 0.503, 0.864], ring1: [-0.064, -0.003, -0.087, 0.994],
+  ring2: [-0.003, 0.001, 0.205, 0.979], ring3: [0, 0, 0.415, 0.91], ring4: [0, 0, 0.513, 0.858],
+  pinky1: [-0.061, -0.014, -0.036, 0.997], pinky2: [-0.023, -0.003, 0.143, 0.989],
+  pinky3: [0, 0, 0.307, 0.952], pinky4: [0, 0, 0.516, 0.857]
+};
+const REACH = .08; // a weapon's origin is this close to the palm while it is held
+
+// Many battle idles leave the fingers open. If a clip never closes a hand, close it while it holds a weapon.
+function grips(actor, roots) {
+  const here = new THREE.Vector3(), there = new THREE.Vector3();
+  const hands = ["right", "left"].map(side => {
+    const sign = side === "right" ? 1 : -1;
+    const fingers = Object.entries(GRIP).map(([joint, [x, y, z, w]]) => ({
+      bone: actor.getObjectByName(side + "_hand_" + joint), own: new THREE.Quaternion(),
+      closed: new THREE.Quaternion(x, y * sign, z * sign, w).normalize()})).filter(f => f.bone);
+    return {side, fingers, palm: actor.getObjectByName(side + "_hand_weapon"), open: false, shown: false};
+  });
+  return {
+    select(clip) {
+      for (const hand of hands) {
+        let curl = 0;
+        for (const joint of [2, 3, 4]) {
+          const track = clip?.tracks.find(t => t.name === hand.side + "_hand_middle" + joint + ".quaternion");
+          let most = 0;
+          for (let i = 3; i < (track?.values.length || 0); i += 4) {
+            most = Math.max(most, 2 * Math.acos(Math.min(1, Math.abs(track.values[i]))));
+          }
+          curl += most;
+        }
+        hand.open = !!clip && curl < 100 * Math.PI / 180;
+      }
+    },
+    restore() {
+      for (const hand of hands) {
+        if (hand.shown) for (const f of hand.fingers) f.bone.quaternion.copy(f.own);
+        hand.shown = false;
+      }
+    },
+    apply() {
+      for (const hand of hands) {
+        if (!hand.open || !hand.palm) continue;
+        hand.palm.getWorldPosition(here);
+        if (!roots.some(root => root.getWorldPosition(there).distanceTo(here) < REACH)) continue;
+        for (const f of hand.fingers) { f.own.copy(f.bone.quaternion); f.bone.quaternion.copy(f.closed); }
+        hand.shown = true;
+      }
+    },
+  };
+}
+
 // Weapon models already share the character's units and axes. Preserve the
 // authored origin at the grip, including during a throw or a hand change.
 function socket(actor, clip, index) {
@@ -28,7 +86,7 @@ function dispose(scene) {
   }
 }
 
-export function attachWeapon(actor, scene, item) {
+export function attachWeapon(actor, scene, item, parser) {
   // Both gauntlet meshes share a skin. Move the two joint trees, leaving
   // the renderers and their bind matrices together in the scene.
   const right = scene.getObjectByName("root_r"), left = scene.getObjectByName("root_l");
@@ -41,16 +99,24 @@ export function attachWeapon(actor, scene, item) {
     if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; }
   });
   scene.userData.weapon = item.asset;
+  const cloth = springs(scene, parser, actor), hands = grips(actor, pair ? [right, left] : [scene]);
   if (pair) actor.add(scene);
   return {
     item, scene,
+    restore() { cloth?.restore(); hands.restore(); },
+    settle() { cloth?.settle(); },
+    apply(delta) { hands.apply(); cloth?.apply(delta); },
     pose(clip, visible) {
       scene.visible = visible;
+      hands.restore();
       if (!visible) return;
+      hands.select(clip);
       socket(actor, clip, 1).add(pair ? right : scene);
       if (pair) socket(actor, clip, 2).add(left);
+      cloth?.settle();
     },
     release() {
+      hands.restore();
       if (pair) { right.removeFromParent(); left.removeFromParent(); }
       dispose(scene);
     },
@@ -230,11 +296,11 @@ export function weapons(actor, loader, play, reframe) {
     for (const b of options.children) b.classList.toggle("pending", b.dataset.weapon === item.asset);
     try {
       if (item !== active?.item) {
-        const {scene} = await loader.loadAsync(text.model.replace("wp000000", item.asset));
+        const {scene, parser} = await loader.loadAsync(text.model.replace("wp000000", item.asset));
         if (wanted !== request) return dispose(scene);
         let next;
         try {
-          next = attachWeapon(actor, scene, item);
+          next = attachWeapon(actor, scene, item, parser);
           next.pose(motion, visible);
         } catch (error) {
           if (next) next.release(); else dispose(scene);
@@ -427,5 +493,5 @@ export function weapons(actor, loader, play, reframe) {
     if (launch) launch.click();
     else open(original);
   }
-  return {pose, get showing() { return !!active && visible; }, get equipped() { return active?.item; }};
+  return {pose, get held() { return visible ? active : null; }, get showing() { return !!active && visible; }, get equipped() { return active?.item; }};
 }

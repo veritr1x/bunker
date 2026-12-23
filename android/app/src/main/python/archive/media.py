@@ -25,7 +25,7 @@ MODEL = r"(ch|wp|cm|ma|np|pc|pe|sp|um|mt)\d{6}"
 # Bump when conversion changes: older files are deleted and browsers fetch the new ones.
 VERSION = 4
 # Only expire converted 3D files. Audio and artwork are unchanged.
-MODEL_VERSION = 5
+MODEL_VERSION = 6
 MOTION_VERSION = 6
 BORROWED_RIGS = {
     "ch019001": "ch004001", "ch050001": "ch027001", "ma003001": "ma001001",

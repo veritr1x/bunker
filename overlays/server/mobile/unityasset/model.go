@@ -537,6 +537,9 @@ func CostumeToGLB(actorFolder, target string, opt ModelOptions) error {
 	g.doc["scene"] = 0
 	g.doc["scenes"] = []any{map[string]any{"nodes": roots}}
 	g.doc["nodes"] = nodes
+	if springs := a.springs(prefab, nodes); len(springs) > 0 {
+		g.doc["extras"] = map[string]any{"springs": springs}
+	}
 	g.doc["meshes"] = meshes
 	g.doc["skins"] = skins
 	if len(materials) > 0 {
@@ -559,10 +562,25 @@ func (a *assets) byCABOfBundle(bundlePath string) *loadedFile {
 	return nil
 }
 
+// doubleSided reports whether a material draws both faces. Cloth and hair seen from both sides are
+// modelled as two coincident meshes (geo_clothes, geo_clothes_back) with opposite winding, so drawing
+// both faces of each makes them flicker through one another.
+func doubleSided(mat Object) bool {
+	props, _ := mat.Fields["m_SavedProperties"].(map[string]any)
+	floats, _ := props["m_Floats"].([]any)
+	for _, e := range floats {
+		pair, _ := e.(map[string]any)
+		if name, _ := pair["first"].(string); name == "_Cull" {
+			return num(pair["second"]) == 0 // UnityEngine.Rendering.CullMode.Off
+		}
+	}
+	return true
+}
+
 func (g *gltfBuilder) material(a *assets, file *loadedFile, mat Object, textures, images *[]any, opt ModelOptions) map[string]any {
 	name, _ := mat.Fields["m_Name"].(string)
 	keywords, _ := mat.Fields["m_ShaderKeywords"].(string)
-	out := map[string]any{"name": name, "doubleSided": true,
+	out := map[string]any{"name": name, "doubleSided": doubleSided(mat),
 		"pbrMetallicRoughness": map[string]any{"metallicFactor": 0.0, "roughnessFactor": 1.0}}
 	if strings.Contains(keywords, "_ALPHATEST_ON") {
 		out["alphaMode"] = "MASK"

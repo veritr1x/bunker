@@ -206,6 +206,73 @@ func TestStoryCharacterTextures(t *testing.T) {
 	}
 }
 
+// Rion's skirt has a coincident reverse layer: its material must cull back faces, as in the game.
+// A material the game draws from both sides stays double-sided.
+func TestMaterialSides(t *testing.T) {
+	root := dumpRoot(t)
+	for asset, want := range map[string]bool{"ch008018": false, "wp001006": true} {
+		out := filepath.Join(t.TempDir(), asset+".glb")
+		if err := CostumeToGLB(filepath.Join(root, "3d/actor", asset), out, ModelOptions{MaxTexture: 256}); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, m := range readGLB(t, out)["materials"].([]any) {
+			mat := m.(map[string]any)
+			if mat["name"] == "mt_body" {
+				found = true
+				if mat["doubleSided"] != want {
+					t.Errorf("%s: doubleSided is %v", asset, mat["doubleSided"])
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no mt_body", asset)
+		}
+	}
+}
+
+// The prefab's hair and cloth settings reach the model, with every bone and collider placed on a node.
+func TestSprings(t *testing.T) {
+	root := dumpRoot(t)
+	out := filepath.Join(t.TempDir(), "m.glb")
+	if err := CostumeToGLB(filepath.Join(root, "3d/actor/ch008018"), out, ModelOptions{MaxTexture: 256}); err != nil {
+		t.Fatal(err)
+	}
+	doc := readGLB(t, out)
+	nodes := doc["nodes"].([]any)
+	extras, _ := doc["extras"].(map[string]any)
+	list, _ := extras["springs"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("%d spring managers", len(list))
+	}
+	spring := list[0].(map[string]any)
+	for key, want := range map[string]int{"bones": 53, "colliders": 14, "links": 16} {
+		if got := len(spring[key].([]any)); got != want {
+			t.Errorf("%d %s, not %d", got, key, want)
+		}
+	}
+	for _, b := range spring["bones"].([]any) {
+		bone := b.(map[string]any)
+		name := nodes[int(bone["node"].(float64))].(map[string]any)["name"].(string)
+		if !strings.HasPrefix(name, "spring_") {
+			t.Errorf("%s is not a spring bone", name)
+		}
+	}
+	if spring["ratio"] != 0.5 || spring["rate"] != 30.0 {
+		t.Errorf("ratio %v at %v Hz", spring["ratio"], spring["rate"])
+	}
+}
+
+func TestDoubleSided(t *testing.T) {
+	cull := func(v any) Object {
+		return Object{Fields: map[string]any{"m_SavedProperties": map[string]any{
+			"m_Floats": []any{map[string]any{"first": "_Cull", "second": v}}}}}
+	}
+	if doubleSided(cull(2.0)) || !doubleSided(cull(0.0)) || !doubleSided(Object{}) {
+		t.Error("sides do not follow the material's cull mode")
+	}
+}
+
 func TestWeaponToGLB(t *testing.T) {
 	root := dumpRoot(t)
 	for _, w := range []string{"wp001002", "wp005528", "wp006011"} {
