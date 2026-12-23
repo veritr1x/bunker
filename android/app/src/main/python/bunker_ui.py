@@ -262,6 +262,11 @@ def picture(family: str, key: str, size: str):
             except (ValueError, FileNotFoundError):
                 continue
             return FileResponse(png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+    if family == "event" and re.fullmatch(r"[0-9]{1,12}", key):
+        from archive.regions import event_campaign
+        banner = names(family).get(int(key), {}).get("BannerAssetId")
+        if banner and (campaign := event_campaign(int(banner))):
+            return FileResponse(campaign, headers={"Cache-Control": "private, max-age=86400"})
     raise HTTPException(404)
 
 

@@ -50,6 +50,7 @@
     "asset": "limited_15",
     "title": "10 Million Downloads Commemorative 4★ Guaranteed Summons",
     "id": 9100015,
+    "jp_calendar": {"start": 1616209200000, "end": 1617159599000},
     "steps": [
       {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1}
     ],
@@ -104,6 +105,7 @@
     "asset": "limited_93",
     "title": "4★ Character Guaranteed Newcomer Support Free Summons",
     "id": 93,
+    "jp_calendar": {"start": 1634695200000, "end": 1662688800000},
     "home": 154,
     "steps": [
       {"cur": "free", "draws": 1, "price": 0, "guar": "r4c", "limit": 1}
@@ -159,6 +161,7 @@
     "asset": "limited_125",
     "title": "Paid-Only New Year's Grab Bag Summons Vol. 1",
     "id": 9100125,
+    "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
     "steps": [
       {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "items": [{"t": 5, "id": 302002, "n": 1}, {"t": 5, "id": 302014, "n": 1}, {"t": 5, "id": 302012, "n": 1}, {"t": 5, "id": 302024, "n": 1}, {"t": 5, "id": 302006, "n": 1}, {"t": 5, "id": 302018, "n": 1}]}
     ],
@@ -170,6 +173,7 @@
     "asset": "limited_126",
     "title": "Paid-Only New Year's Grab Bag Summons Vol. 2",
     "id": 9100126,
+    "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
     "steps": [
       {"cur": "paid", "draws": 10, "price": 3000, "guar": "r4w", "limit": 1, "items": [{"t": 5, "id": 302004, "n": 1}, {"t": 5, "id": 302016, "n": 1}, {"t": 5, "id": 302010, "n": 1}, {"t": 5, "id": 302022, "n": 1}, {"t": 5, "id": 302008, "n": 1}, {"t": 5, "id": 302020, "n": 1}]}
     ],
@@ -181,6 +185,7 @@
     "asset": "limited_127",
     "title": "Paid-Only New Year's Grab Bag Summons Vol. 3",
     "id": 9100127,
+    "jp_calendar": {"start": 1640962800000, "end": 1642384799000},
     "steps": [
       {"cur": "paid", "draws": 10, "price": 3000, "guar": "r3w", "limit": 1}
     ],
@@ -283,6 +288,7 @@
     "asset": "step_up_504001",
     "title": "Jumpstart Multi-Step Summons",
     "id": 9604001,
+    "jp_calendar": {"start": 1640962800000, "end": 1662688800000},
     "steps": [
       {"cur": "paid", "draws": 3, "price": 500, "step": 1, "items": [{"t": 5, "id": 200004, "n": 100}]},
       {"cur": "paid", "draws": 5, "price": 1500, "step": 2, "items": [{"t": 5, "id": 100004, "n": 300}, {"t": 5, "id": 200004, "n": 300}, {"t": 6, "id": 1, "n": 40000}]},

@@ -42,7 +42,7 @@
       <a class="card" id="event-{{ e.id }}" href="/schedule/event/{{ e.id }}">
         <span class="art promo">{% if images and e.art %}<img src="{{ img("thumb", e.art) }}" alt="" loading="lazy">{% endif %}</span>
         <strong>{{ e.title }}</strong>
-        <span class="note">{{ e.when.label }}{% if e.season_count %} · {{ t_count("archive.schedule.season_count", e.season_count) }}{% endif %}</span>
+        <span class="note">{% for run in e.runs or [e.when] %}{{ run.label }}{% if not loop.last %} · {% endif %}{% endfor %}{% if e.season_count %} · {{ t_count("archive.schedule.season_count", e.season_count) }}{% endif %}</span>
       </a>
     {% endfor %}
     </div>

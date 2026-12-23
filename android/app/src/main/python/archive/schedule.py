@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .memo import memo
-from .regions import art_variants, event_bundles
+from .regions import CAMPAIGN_DOORS, EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign
+from . import calendar_runs
 from .words import number, resolve, t, t_count
 
 LAUNCH = int(datetime(2021, 7, 28, 2, tzinfo=timezone.utc).timestamp() * 1000)  # global launch
@@ -94,8 +95,8 @@ def day(ms: int) -> str:
     return t("archive.date.day", day=at.day, month=_month_name(at.month, True), year=at.year)
 
 
-def month(ms: int) -> str:
-    return datetime.fromtimestamp(max(ms, LAUNCH) / 1000, timezone.utc).strftime("%Y-%m")
+def month(ms: int, launch=LAUNCH) -> str:
+    return datetime.fromtimestamp(max(ms, launch) / 1000, timezone.utc).strftime("%Y-%m")
 
 
 def month_label(key: str) -> str:
@@ -235,6 +236,8 @@ class Schedule:
 
     def __init__(self, master, texts, has, weapon_names=None, costumes=(), companions=()):
         self.m, self.has = master, has
+        self.region = calendar_runs.region(master("m_mom_banner"))
+        self.launch = calendar_runs.JP_LAUNCH if self.region == "jp" else LAUNCH
         self.t = defaultdict(dict)
         for prefix in ("gacha.title.", "quest.event.chapter_title.", "quest.name.", "shop.name.", "shop.item.name.",
                        "consumable_item.name.", "material.name.", "important_item.name.", "costume.name.",
@@ -374,10 +377,15 @@ class Schedule:
     def summons(self) -> list[dict]:
         """Every summon on a home banner, plus summons with shards but no banner, by the month they first ran."""
         runs = defaultdict(list)
-        for b in self.m("m_mom_banner"):
+        homes = self.m("m_mom_banner")
+        region = self.region
+        jp = region == "jp"
+        launch = self.launch
+        for b in homes:
             if b["DestinationDomainType"] == SUMMON:
                 runs[b["DestinationDomainId"]].append(b)
         medals = {r["ShopTransitionGachaId"]: r for r in self.m("m_gacha_medal")}
+        direct = set(medals)
         by_item = {r["ConsumableItemId"]: r for r in self.m("m_gacha_medal")}
         for gacha, owner in SHARED_MEDALS.items():
             if owner in medals:
@@ -395,25 +403,58 @@ class Schedule:
         for shop in self.m("m_shop"):
             for price in items_by_cell_group[shop["ShopItemCellGroupId"]]:
                 sells[price].append(shop)
+        # A Calendar link must work even before the optional catalogue beside
+        # a save has been written. Keep its actual dates apart from the ad.
+        windows = {}
+        if region:
+            native = {}
+            for ident in set(runs) | direct:
+                medal = medals.get(ident)
+                ads = runs.get(ident, ())
+                for row in ads:
+                    if row["StartDatetime"] < row["EndDatetime"] < FOREVER:
+                        native[ident] = row["BannerAssetName"], row["StartDatetime"], row["EndDatetime"]
+                if not medal:
+                    continue
+                convert = medal["AutoConvertDatetime"]
+                if ident in calendar_runs.PARKED_RERUNS and ads:
+                    native[ident] = ads[0]["BannerAssetName"], convert - calendar_runs.PARKED_RERUNS[ident], convert - 2 * DAY
+                elif not ads and (jp or ident not in calendar_runs.JP_WEEKS):
+                    first = min((s["StartDatetime"] for s in sells[medal["ConsumableItemId"]]), default=FOREVER)
+                    if 0 < first < convert - 2 * DAY < FOREVER:
+                        asset = calendar_runs.JP_WEEKS.get(ident, f"step_up_{ident}" if ident >= 500000 else f"limited_{ident}")
+                        native[ident] = asset, first, convert - 2 * DAY
+            windows = calendar_runs.schedule(native, homes, jp, 0, direct)
         found = []
-        for gacha in sorted(set(runs) | set(medals)):
+        for gacha in sorted(set(runs) | set(medals) | set(windows)):
             banners = sorted(runs.get(gacha, []), key=lambda b: b["StartDatetime"])
             asset = next((b["BannerAssetName"] for b in banners if b["BannerAssetName"]), "")
+            window = windows.get(gacha)
+            if window:
+                asset = window[0]
             medal = medals.get(gacha)
             shard = self.item(6, medal["ConsumableItemId"])["name"] if medal else ""
-            title = self.summon_title(gacha, asset)
+            title = calendar_runs.RERUN_TITLES.get(gacha) or self.summon_title(gacha, asset)
+            if window and not title:
+                title = calendar_runs.rules()["titles"].get(asset)
             if not title and shard:
                 label = shard[shard.find("(") + 1:shard.rfind(")")] if "(" in shard else re.sub(r" Medal$", "", shard)
                 title = label if "summon" in label.lower() else t("archive.schedule.summons_named", name=label)
             shops = sorted(sells.get(medal["ConsumableItemId"], []) if medal else [], key=lambda s: s["StartDatetime"])
-            dated = [when(b["StartDatetime"], b["EndDatetime"]) for b in banners]
+            dated = [when(b["StartDatetime"], b["EndDatetime"], launch) for b in banners]
             # No banner, or only placeholder rows: the shard's exchange shop dates the summon, as on the
             # server (bannerlessSummons, parkedReruns): from its opening to two days before the shards convert.
             exchange = bool(shops) and not any(d["ran"] for d in dated) and medal["AutoConvertDatetime"] < FOREVER \
                 and shops[0]["StartDatetime"] < medal["AutoConvertDatetime"]
             if exchange:
                 dated.insert(0, when(shops[0]["StartDatetime"], medal["AutoConvertDatetime"] - 2 * DAY))
-            first = min((d["start"] for d in dated), default=FOREVER)
+            details = ([{"banner": 0, **dated[0]}] if exchange else []) + [
+                {"banner": b["MomBannerId"], **d} for b, d in zip(banners, dated[exchange:])]
+            if window:
+                # The banners tab still lists every individual advertising slot.
+                details = [{"banner": next((d["banner"] for d in details if d["ran"]), 0),
+                            **when(window[1], window[2], launch)}]
+            first = min((d["start"] for d in details), default=FOREVER)
             # mom_banner is the home-screen banner (cards), banner the summon screen's (the summon's page).
             art = self.art(f"ui/gacha/en/{asset}/mom_banner.assetbundle", f"ui/gacha/en/{asset}/banner.assetbundle") if asset else ""
             hero = self.art(f"ui/gacha/en/{asset}/banner.assetbundle") or art if asset else ""
@@ -422,19 +463,19 @@ class Schedule:
                                    else t("archive.schedule.numbered", kind=SUMMON_WORD, n=gacha)), "asset": asset, "banner": not banners,
                 "art": art, "hero": hero, "english": bool(art or self.summon_title(gacha, asset)), "exchange": exchange,
                 "ran": first < FOREVER,
-                "runs": ([{"banner": 0, **dated[0]}] if exchange else []) + [{"banner": b["MomBannerId"], **d} for b, d in zip(banners, dated[exchange:])],
+                "runs": details,
                 "first": first,
                 "medal": {"shard": shard, "ceiling": medal["CeilingCount"], "converts": day(medal["AutoConvertDatetime"])
                           if medal["AutoConvertDatetime"] < FOREVER else "", "id": medal["GachaMedalId"]} if medal else None,
                 "shops": [{"id": s["ShopId"], "name": self.shop_name(s), "when": when(s["StartDatetime"], s["EndDatetime"]),
                            "items": self.shop_lineup(s)} for s in shops],
             })
-        return self.by_month(found, "first")
+        return self.by_month(found, "first", launch)
 
-    def by_month(self, items: list[dict], field: str) -> list[dict]:
+    def by_month(self, items: list[dict], field: str, launch=LAUNCH) -> list[dict]:
         months = defaultdict(list)
         for it in sorted(items, key=lambda i: (i[field], i["id"])):
-            months[month(it[field]) if it[field] < FOREVER else "never"].append(it)
+            months[month(it[field], launch) if it[field] < FOREVER else "never"].append(it)
         return [{"key": k, "label": UNDATED if k == "never" else month_label(k), "items": v}
                 for k, v in sorted(months.items(), key=lambda kv: (kv[0] == "never", kv[0]))]
 
@@ -454,6 +495,7 @@ class Schedule:
         difficulty = {1: t("archive.schedule.normal"), 2: t("archive.schedule.hard"),
                       3: t("archive.schedule.very_hard"), 4: t("archive.schedule.ex_hard")}
         kinds = defaultdict(list)
+        history = calendar_runs.event_history(self.region)
         for c in sorted(self.m("m_event_quest_chapter"), key=lambda r: (r["StartDatetime"], r["DisplaySortOrder"], r["EventQuestChapterId"])):
             ident = c["EventQuestChapterId"]
             levels = []
@@ -464,12 +506,19 @@ class Schedule:
                     quests.append(self.text("quest.name.", q.get("NameQuestTextId", 0)) or t("archive.schedule.numbered", kind=QUEST, n=s["QuestId"]))
                 levels.append({"name": difficulty.get(g["DifficultyType"]) or t("archive.schedule.numbered", kind=DIFFICULTY, n=g["DifficultyType"]), "quests": quests})
             kind = EVENT_TYPES.get(c["EventQuestType"]) or t("archive.schedule.numbered", kind=TYPE, n=c["EventQuestType"])
-            title = event_title(self.text("quest.event.chapter_title.", ident) or "")
+            text_id = c.get("NameEventQuestTextId") or ident
+            title = event_title(self.text("quest.event.chapter_title.", text_id) or EVENT_TITLE_FALLBACKS.get(text_id, ""))
             if not title:
                 title = levels[0]["quests"][0] if levels and levels[0]["quests"] else t("archive.schedule.numbered", kind=kind, n=ident)
             banner = c["BannerAssetId"]
-            kinds[kind].append({"id": ident, "title": title, "kind": kind, "when": when(c["StartDatetime"], c["EndDatetime"]),
-                                "art": self.art(*event_bundles(banner)) if banner else "",
+            art = self.art(*event_bundles(banner)) if banner else ""
+            if banner and not art and (campaign := event_campaign(banner)):
+                art = campaign.name
+            dates = calendar_runs.date_ranges((c["StartDatetime"], c["EndDatetime"]), history.get(str(ident)),
+                                              keep_runs=c["EventQuestType"] == 10)
+            runs = [when(start, end, self.launch) for start, end in dates]
+            kinds[kind].append({"id": ident, "title": title, "kind": kind, "when": runs[0], "runs": runs,
+                                "art": art,
                                 "levels": levels, "seasons": seasons.get(ident, [])})
         order = list(dict.fromkeys(EVENT_TYPES.values()))
         return [{"key": k, "label": k, "items": v} for k, v in sorted(kinds.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)]
@@ -491,6 +540,10 @@ class Schedule:
             asset = b["BannerAssetName"]
             art = self.art(f"ui/gacha/en/{asset}/mom_banner.assetbundle", f"ui/gacha/en/{asset}/banner.assetbundle") if kind == SUMMON \
                 else self.art(f"ui/mom_banner/en/mom_banner_{asset}.assetbundle") if asset else ""
+            if not art and (door := CAMPAIGN_DOORS.get(asset)):
+                art = self.art(f"ui/quest/en/mom_banner/{asset}.assetbundle")
+                if not art and door.is_file():
+                    art = door.name
             found.append({"id": b["MomBannerId"], "first": b["StartDatetime"], "kind": BANNER_TARGETS.get(kind) or t("archive.schedule.numbered", kind=TYPE, n=kind),
                           "domain": kind, "target": target, "name": name, "asset": asset, "art": art, "when": when(b["StartDatetime"], b["EndDatetime"]),
                           "also": b["StartDatetime"] >= FOREVER and (kind, target) in dated})
@@ -563,8 +616,9 @@ class Schedule:
                         entries.append((r["start"], BANNER_TARGETS[SUMMON], s["title"], r["label"], f"/schedule?tab=summons#summon-{s['id']}"))
         for k in self.events():
             for e in k["items"]:
-                if e["when"]["limited"]:
-                    entries.append((e["when"]["start"], e["kind"], e["title"], e["when"]["label"], f"/schedule?tab=events#event-{e['id']}"))
+                for run in e["runs"]:
+                    if run["limited"]:
+                        entries.append((run["start"], e["kind"], e["title"], run["label"], f"/schedule?tab=events#event-{e['id']}"))
                 for season in e["seasons"]:
                     if season["limited"]:
                         entries.append((season["start"], e["kind"], t("archive.schedule.event_season", title=e["title"], n=season["number"]), season["label"],
@@ -581,5 +635,5 @@ class Schedule:
                     entries.append((i["when"]["start"], section["label"], i["title"], i["when"]["label"], f"/schedule?tab=other#{section['key']}"))
         months = defaultdict(list)
         for start, kind, title, label, link in sorted(entries, key=lambda e: (e[0], e[1], e[2])):
-            months[month(start)].append({"kind": kind, "title": title, "label": label, "link": link})
+            months[month(start, self.launch)].append({"kind": kind, "title": title, "label": label, "link": link})
         return [{"key": k, "label": month_label(k), "items": v} for k, v in sorted(months.items())]

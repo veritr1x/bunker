@@ -29,6 +29,7 @@ from .locations import LOCATIONS, stage_group
 from .performances import expressions
 from .objects import OBJECTS, object_rows, object_tab, object_tabs
 from .content import KINDS, Archive, kind_name
+from .regions import CAMPAIGN_IMAGES
 from .schedule import TABS as SCHEDULE_TABS, with_additional_summons
 from .words import resolve
 
@@ -150,6 +151,7 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
     bunker_text.install(templates)  # Bunker's own text, in the chosen language
     prefix = static_prefix
     templates.env.globals.update(kind_name=kind_name, images=decode is not None, sounds=sound is not None,
+                                 campaign_images=CAMPAIGN_IMAGES,
                                  static_prefix=prefix, visual_version=prefix.rsplit("/", 1)[-1], debris_type=exhibits.debris_type,
                                  asset=lambda path: f"{prefix}/archive-static/{path}",
                                  pod_css=f"{prefix}/static/css/automata.css",
@@ -748,6 +750,9 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
     def image_file(size: str, path: str):
         if size not in SIZES:
             raise HTTPException(404)
+        campaign = CAMPAIGN_IMAGES.get(path)
+        if campaign and campaign.is_file():
+            return FileResponse(campaign, headers=CACHED)
         try:
             png = textures.png(path, size)
         except FileNotFoundError:

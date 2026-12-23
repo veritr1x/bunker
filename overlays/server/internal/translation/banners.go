@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "7"
+const bannerVersion = "9"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -71,6 +71,7 @@ type bannerSpec struct {
 	Also           [][2]string // further names to replace, of the same length
 	Items          []int       // original step panel with local reward icons
 	WebP           string      // SHA-256 of a lossless image in the notice pack
+	QuestPNG       []byte      // local quest art, used only when this path is missing
 }
 
 func bannerSpecs() []bannerSpec {
@@ -269,7 +270,7 @@ func buildBannerIn(assets string, raw []byte, spec bannerSpec, pixels []byte) (o
 		renames = append([][2]string{{spec.Old, spec.New}}, spec.Also...)
 	}
 	for _, r := range renames {
-		if len(r[0]) != len(r[1]) || len(spec.Path) != len(spec.Template) {
+		if spec.QuestPNG == nil && (len(r[0]) != len(r[1]) || len(spec.Path) != len(spec.Template)) {
 			return nil, 0, fmt.Errorf("%s: names must keep their length", spec.Path)
 		}
 	}
@@ -300,7 +301,14 @@ func buildBannerIn(assets string, raw []byte, spec bannerSpec, pixels []byte) (o
 		if !bytes.Contains(data, []byte(r[0])) {
 			return nil, 0, fmt.Errorf("%s does not name %s", spec.Template, r[0])
 		}
-		data = bytes.ReplaceAll(data, []byte(r[0]), []byte(r[1]))
+		if len(r[0]) == len(r[1]) {
+			data = bytes.ReplaceAll(data, []byte(r[0]), []byte(r[1]))
+		} else {
+			data, err = renameQuest(data, r[0], r[1])
+			if err != nil {
+				return nil, 0, err
+			}
+		}
 	}
 	serialized.data, serialized.name = data, newCAB
 	resS.name = newCAB + ".resS"
@@ -310,6 +318,11 @@ func buildBannerIn(assets string, raw []byte, spec bannerSpec, pixels []byte) (o
 			return nil, 0, err
 		}
 		resS.data, err = summonTexture(serialized.data, panel, sum)
+		if err != nil {
+			return nil, 0, err
+		}
+	} else if spec.QuestPNG != nil {
+		resS.data, err = questPixels(serialized.data, spec.QuestPNG, sum)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -447,12 +460,22 @@ func objectID(content []byte, used map[string]bool) string {
 func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) ([]byte, error), summons map[string]string) (*Banners, error) {
 	specs := append(bannerSpecs(), summonSpecs(summons)...)
 	specs = append(specs, mapNewsTemplate)
+	quests, err := questBannerSpecs()
+	if err != nil {
+		return nil, err
+	}
+	specs = append(specs, quests...)
 	specs = append(specs, japaneseSummonArt()...)
 	specs = append(specs, stepPanelSpecs()...)
 	images := map[string][]byte{}
 	key := sha256.New()
 	key.Write([]byte(bannerVersion + ":" + listMD5))
 	for _, s := range specs {
+		if s.QuestPNG != nil {
+			sum := sha256.Sum256(s.QuestPNG)
+			key.Write([]byte(":" + s.Path + ":" + hex.EncodeToString(sum[:])))
+			continue
+		}
 		if s.WebP != "" {
 			// The pack names the images by content. Read one at a time on a cache miss.
 			key.Write([]byte(":" + s.Path + ":" + s.WebP))
@@ -486,7 +509,7 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	want := map[string]bool{mapNewsPath: true}
 	for _, s := range specs {
 		want[s.Template] = true
-		if strings.HasPrefix(s.Path, "ui)gacha)ja)") {
+		if s.QuestPNG != nil || strings.HasPrefix(s.Path, "ui)gacha)ja)") {
 			want[s.Path] = true
 		}
 		if s.WebP != "" {
@@ -507,7 +530,7 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	os.RemoveAll(dir)
 	b := &Banners{ID: id, Entries: map[string]Entry{}, Rewards: map[string]Entry{}}
 	for _, s := range specs {
-		fallback := s.Path == mapNewsPath || strings.HasPrefix(s.Path, "ui)gacha)ja)")
+		fallback := s.QuestPNG != nil || s.Path == mapNewsPath || strings.HasPrefix(s.Path, "ui)gacha)ja)")
 		if (fallback && templates[s.Path] != nil) || s.WebP != "" && (templates[s.Path] != nil || packFile == nil) {
 			continue // never shadow installed artwork
 		}

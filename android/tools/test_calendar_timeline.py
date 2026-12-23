@@ -42,6 +42,117 @@ class Entries(unittest.TestCase):
         [summon] = self.of("summon")
         self.assertEqual((summon.ref, summon.art), ("/schedule/summon/46", "ui/gacha/en/limited_46/mom_banner.assetbundle"))
 
+    def test_dated_home_summons_match_region_and_art(self):
+        template = TABLES["MomBanner"][0]
+        rows = [dict(template, MomBannerId=n, DestinationDomainId=gacha, BannerAssetName=asset)
+                for n, (gacha, asset) in enumerate([
+                    (456, "limited_456"), (80, "limited_80"), (71, "limited_71"),
+                    (9000016, "step_up_501001"), (456, "limited_457"),
+                ], 1)]
+        rows.append(dict(rows[2], EndDatetime=T0))  # parked copy
+        rows.append(dict(rows[2], DestinationDomainType=2))
+        links = [{"EventQuestLinkId": 7, "DestinationDomainId": 10001, "PossessionId": 11}]
+        for region, expected in [([], [456, 71, 9000016]), (links, [80, 71])]:
+            with self.subTest(region=region), mock.patch.dict(TABLES, MomBanner=rows, EventQuestLink=region):
+                entries = self.of("summon")
+                self.assertEqual([e.ref for e in entries], [f"/schedule/summon/{i}" for i in expected])
+                self.assertTrue(all((e.start, e.end) == (T0, T0 + 40 * DAY) for e in entries))
+                if not region:
+                    self.assertEqual(entries[-1].art, cal.summon_art("step_up_501001"))
+
+    def test_jp_calendar_includes_all_dated_offers_without_a_setting(self):
+        ids = {194, 415, 456, 457, 486, 494, 506, 534, 554, 576, 586, 587, 595, 596, 600, 601, 602,
+               603, 604, 605, 609, 610, 514001, 519001, 522001, 525001, 527001, 533001,
+               534001, 539001, 576001}
+        rows = [dict(TABLES["MomBanner"][0], DestinationDomainId=i,
+                     BannerAssetName=f"step_up_{i}" if i >= 500000 else f"limited_{i}")
+                for i in sorted(ids)]
+        rows += [dict(rows[0], BannerAssetName="limited_456"), dict(rows[0], EndDatetime=T0),
+                 dict(rows[0], StartDatetime=cal.JAPAN.launch - 1), dict(rows[0], EndDatetime=cal.FOREVER)]
+        links = [{"EventQuestLinkId": 7, "DestinationDomainId": 10001, "PossessionId": 11}]
+        state = {"launch": cal.JAPAN.launch, "loopStart": cal.JAPAN.launch}
+        expected = [f"/schedule/summon/{i}" for i in sorted(ids)]
+        with mock.patch.dict(TABLES, MomBanner=rows, EventQuestLink=links), mock.patch.object(cal, "peek_state", return_value=state):
+            self.assertEqual([e.ref for e in self.of("summon")], expected)
+            for old in (False, True):
+                for special in (False, True):
+                    state.update(extraJpSummons=old, specialJpSummons=special)
+                    self.assertEqual([e.ref for e in self.of("summon")], expected)
+            state.update(launch=cal.GLOBAL.launch, loopStart=cal.GLOBAL.launch)
+            self.assertEqual(self.of("summon"), [])
+
+    def test_newcomer_draw_outlasts_its_home_banner_in_a_later_loop(self):
+        shift = 260 * WEEK
+        row = dict(TABLES["MomBanner"][0], DestinationDomainId=534, BannerAssetName="limited_534",
+                   StartDatetime=1690815600000 + shift, EndDatetime=1691074799000 + shift)
+        links = [{"EventQuestLinkId": 7, "DestinationDomainId": 10001, "PossessionId": 11}]
+        state = {"launch": cal.JAPAN.launch, "loopStart": cal.JAPAN.launch + shift}
+        with mock.patch.dict(TABLES, MomBanner=[row], EventQuestLink=links), mock.patch.object(cal, "peek_state", return_value=state):
+            [draw] = self.of("summon")
+            self.assertEqual((draw.start, draw.end), (1690815600000 + shift, 1694397599000 + shift))
+
+    def test_home_promotion_with_medal_appears_only_once(self):
+        row = dict(TABLES["MomBanner"][0], DestinationDomainId=71, BannerAssetName="limited_71")
+        medal = dict(TABLES["GachaMedal"][0], ShopTransitionGachaId=71)
+        with mock.patch.dict(TABLES, MomBanner=[row], GachaMedal=[medal]):
+            self.assertEqual([e.ref for e in self.of("summon")], ["/schedule/summon/71"])
+
+    def test_shifted_rules_and_regional_aliases(self):
+        shift = 260 * WEEK
+        projection = cal.calendar_runs.rules()
+        self.assertEqual(len(projection["homes"]), 13)
+        ads = [dict(TABLES["MomBanner"][0], MomBannerId=home, BannerAssetName=asset,
+                    DestinationDomainId=int(ident), StartDatetime=T0 + shift, EndDatetime=T0 + DAY + shift)
+               for ident, (home, asset) in projection["homes"].items()]
+        for ident in (200001, 200002, 200003):
+            ads.append(dict(ads[0], BannerAssetName=f"common_{ident}", DestinationDomainId=ident))
+        jp = cal.calendar_runs.schedule({}, ads, True, shift, {})
+        for ad in ads:
+            self.assertEqual(jp[ad["DestinationDomainId"]],
+                             (ad["BannerAssetName"], T0 + shift, T0 + shift + DAY))
+        self.assertNotIn(9000011, jp)
+        gl = cal.calendar_runs.schedule({510: ("limited_510", 1, 2)}, [], False, shift, {})
+        self.assertEqual(gl[510][1:], tuple(ms + shift for ms in projection["notices"]["510"]))
+        # Global's box closes 999 ms after its home promotion. JP uses
+        # its own home row, including its own opening hour.
+        self.assertEqual(gl[200001], ("common_200001", 1692345600000 + shift, 1694419199999 + shift))
+        self.assertTrue({42, 411, 491, 492}.issubset(gl))
+        self.assertTrue({42, 411, 491, 492}.issubset(jp))
+
+    def test_jp_campaign_placements_replace_inactive_home_and_follow_the_loop(self):
+        new_year = 1640962800000
+        changeover = 1662688800000
+        windows = {
+            93: ("limited_93", 1634695200000, changeover),
+            9100015: ("limited_15", 1616209200000, 1617159599000),
+            9604001: ("step_up_504001", new_year, changeover),
+            **{9100000 + i: (f"limited_{i}", new_year, 1642384799000) for i in (125, 126, 127)},
+        }
+        for offset in (0, 260 * WEEK):
+            native = {93: ("limited_93", T0 + offset, T0 + offset)}
+            jp = cal.calendar_runs.schedule(native, [], True, offset, {})
+            for ident, (asset, start, end) in windows.items():
+                self.assertEqual(jp[ident], (asset, start + offset, end + offset))
+            gl = cal.calendar_runs.schedule({}, [], False, offset, {})
+            self.assertFalse(windows.keys() & gl.keys())
+
+    def test_jp_daily_bridge_only_changes_the_known_october_gap(self):
+        import msgpack
+        first = [0, 0, 5, 1054, 1633014000000, 1634569199000]
+        other = [0, 0, 5, 1055, *first[4:]]
+        result = cal.jp_october_daily(msgpack.packb([first, other]))
+        self.assertEqual(msgpack.unpackb(result), [[*first[:5], 1635173999000], other])
+        self.assertEqual(cal.jp_october_daily(result), result)
+
+    def test_event_rerun_and_golden_week_titles(self):
+        rows = [dict(TABLES["EventQuestChapter"][0], EventQuestChapterId=400015, NameEventQuestTextId=993),
+                TABLES["EventQuestChapter"][1]]
+        names = lambda kind: {120: "A returning quest", 400015: "Crossover"} if kind == "event_quests" else {}
+        with mock.patch.dict(TABLES, EventQuestChapter=rows), mock.patch.object(cal, "names", names):
+            self.assertEqual([e.name for e in self.of("event")], ["Golden Week Challenge Quest", "A returning quest"])
+        self.assertIn("ui/quest/en/daily_banner/event_daily_banner_1011.assetbundle",
+                      cal.banner_paths("ui/quest/en/banner/event_banner_1011.assetbundle"))
+
     def test_event_rerun_links_to_the_original_chapter(self):
         runs = [e for e in self.of("event") if e.ref == "/schedule/event/120"]
         self.assertEqual(len(runs), 2)
@@ -198,6 +309,47 @@ class Art(unittest.TestCase):
                 self.assertEqual((response.media_type, response.body), ("image/webp", payload))
             self.assertEqual(self.calls, [])
 
+    def test_golden_week_uses_distinct_posters_when_native_art_is_missing(self):
+        import android_runtime
+        pattern = "ui/quest/en/banner/event_banner_{}.assetbundle"
+        available = cal.available_banners()
+        for i in range(91101, 91108):
+            path = pattern.format(i)
+            self.assertTrue(available(path))
+            response = cal.calendar_art(path)
+            self.assertEqual(response.media_type, "image/png")
+            self.assertEqual(response.path.name, f"event_banner_{i}.png")
+            self.assertTrue(response.path.read_bytes().startswith(b"\x89PNG"))
+        for i in (91100, 91108, 929, 931):
+            self.assertFalse(available(pattern.format(i)))
+        self.assertFalse(self.calls)
+        native = self.dir / "assets/revisions/0/assetbundle" / pattern.format(91101).replace("/en/", "/ja/")
+        native.parent.mkdir(parents=True)
+        native.write_bytes(b"bundle")
+        self.assertEqual(cal.calendar_art(pattern.format(91101)).media_type, "image/png")
+        self.assertEqual(len(self.calls), 1)
+        with mock.patch.object(android_runtime, "TEXTURE", None):
+            self.assertEqual(cal.art_file(pattern.format(91102)).name, "event_banner_91102.png")
+
+    def test_countdown_uses_poster_until_native_art_is_available(self):
+        import android_runtime
+        from archive.regions import event_campaign
+        poster = event_campaign(930)
+        path = "ui/quest/en/banner/event_banner_930.assetbundle"
+        self.assertTrue(cal.available_banners()(path))
+        response = cal.calendar_art(path)
+        self.assertEqual((response.path, response.media_type), (poster, "image/png"))
+        self.assertTrue(response.path.read_bytes().startswith(b"\x89PNG"))
+        self.assertIsNone(cal.campaign_thumb("ui/login_bonus/en/banner/login_bonus_930.assetbundle"))
+        with mock.patch.object(android_runtime, "TEXTURE", None):
+            self.assertEqual(cal.art_file(path), poster)
+        self.assertFalse(self.calls)
+        native = self.dir / "assets/revisions/0/assetbundle" / path.replace("/en/", "/ja/")
+        native.parent.mkdir(parents=True)
+        native.write_bytes(b"bundle")
+        self.assertEqual(cal.calendar_art(path).media_type, "image/png")
+        self.assertEqual(len(self.calls), 1)
+
     def test_no_decoder_means_no_art(self):
         import android_runtime
         with mock.patch.object(android_runtime, "TEXTURE", None):
@@ -259,6 +411,11 @@ class Page(unittest.TestCase):
         self.assertIsNotNone(found)
         self.assertEqual(json.loads(found.group(1)), data)
         self.assertNotIn("Open now", html)
+        for new_design in (True, False):
+            rendered = self.render(calendar, new_design=new_design)
+            self.assertNotIn("/patcher/calendar/jp-summons", rendered)
+            self.assertIn("/patcher/calendar/view", rendered)
+            self.assertIn("/patcher/calendar/speed", rendered)
 
     def test_calendar_off_has_no_timeline(self):
         self.assertNotIn("timeline-data", self.render(None))

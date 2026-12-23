@@ -275,7 +275,7 @@ def _prepare_data():
     revision = config.REVISIONS_DIR / "0" / "android" / "list.bin"
     if not revision.exists():
         revision = config.REVISIONS_DIR / "0" / "list.bin"
-    signature = {"master": fingerprint(master), "catalog": fingerprint(revision) if revision.exists() else None, "format": 5}
+    signature = {"master": fingerprint(master), "catalog": fingerprint(revision) if revision.exists() else None, "format": 6}
     text_root = game_text(config.REVISIONS_DIR, extract_names)
     if text_root.name != "en":
         signature["text"] = text_root.name

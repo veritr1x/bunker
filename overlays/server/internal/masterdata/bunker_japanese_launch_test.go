@@ -72,7 +72,7 @@ func TestJapaneseLaunchPeriodSummons(t *testing.T) {
 func TestJapaneseFreeLaunchSummonHasNoDefaultDraws(t *testing.T) {
 	free := map[int32]bool{}
 	for _, s := range japaneseLaunchPeriod {
-		free[s.id] = s.free
+		free[s.Id] = s.Free
 	}
 	if !free[9100014] || !free[9100016] {
 		t.Fatalf("free summons: %v", free)

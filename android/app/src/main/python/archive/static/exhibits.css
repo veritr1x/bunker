@@ -458,7 +458,7 @@
 }
 :root[data-design][data-view^="schedule_"] main>.art.promo img {object-fit:contain}
 :root[data-design][data-view="schedule_summon"] main>.art.promo img[src*="mom_banner"] {object-fit:cover}
-:root[data-design][data-view="schedule_event"] main>.art.promo {aspect-ratio:402/490;max-width:min(300px,45vh)}
+:root[data-design][data-view="schedule_event"] main>.art.promo:not(.campaign) {aspect-ratio:402/490;max-width:min(300px,45vh)}
 @media (min-width:720px), (min-width:600px) and (orientation:landscape) {
   :root[data-design]:is([data-view="schedule_event"],[data-view="schedule_summon"]) main:has(>.art.promo) {
     display:grid; grid-template-columns:minmax(0,min(38%,480px)) minmax(0,1fr); gap:12px clamp(15px,2.3vw,36px);

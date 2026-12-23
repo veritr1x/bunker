@@ -18,10 +18,12 @@ diff --git a/server/internal/store/types.go b/server/internal/store/types.go
 diff --git a/server/internal/masterdata/gacha_pool.go b/server/internal/masterdata/gacha_pool.go
 --- a/server/internal/masterdata/gacha_pool.go
 +++ b/server/internal/masterdata/gacha_pool.go
-@@ -27,6 +27,7 @@
+@@ -27,6 +27,9 @@
  type BannerPool struct {
  	// The Water campaigns have no 4-star character tier. Weapon groups
  	// for one guaranteed slot are independent of the rest of the pool.
++	ArenaPickups bool
++	CostumesOnlyFour bool
 +	WeaponsOnlyThree bool
  	WeaponsOnlyFour bool
  	FixedWeapons    []GachaPoolItem
@@ -29,7 +31,7 @@ diff --git a/server/internal/masterdata/gacha_pool.go b/server/internal/masterda
 diff --git a/server/internal/gacha/draw.go b/server/internal/gacha/draw.go
 --- a/server/internal/gacha/draw.go
 +++ b/server/internal/gacha/draw.go
-@@ -106,11 +106,10 @@
+@@ -106,11 +106,12 @@
  // Transfer the character share instead of rolling from an empty tier.
  func BannerTiers(bp *masterdata.BannerPool, multiplier float64) []RateTier {
  	tiers := adjustRates(Rates().Tiers(), multiplier)
@@ -39,7 +41,9 @@ diff --git a/server/internal/gacha/draw.go b/server/internal/gacha/draw.go
 -				tiers[i].PossessionType = int32(model.PossessionTypeWeapon)
 -			}
 +	for i := range tiers {
-+		if (bp.WeaponsOnlyFour && tiers[i].RarityType == model.RaritySSRare) ||
++		if bp.CostumesOnlyFour && tiers[i].RarityType == model.RaritySSRare {
++			tiers[i].PossessionType = int32(model.PossessionTypeCostume)
++		} else if (bp.WeaponsOnlyFour && tiers[i].RarityType == model.RaritySSRare) ||
 +			(bp.WeaponsOnlyThree && tiers[i].RarityType == model.RaritySRare) {
 +			tiers[i].PossessionType = int32(model.PossessionTypeWeapon)
  		}
@@ -59,7 +63,7 @@ diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
 +	}
 +	// Capped campaigns price one execution at a time. A batch would
 +	// otherwise give only one guaranteed last slot across multiple tens.
-+	if (entry.MaxDraws > 0 || entry.BannerAssetName == "limited_162") && (phase.PhaseId != phaseId || execCount != 1 || entry.DrawLimitReached(user, phase.DrawCount)) {
++	if (entry.MaxDraws > 0 || entry.BannerAssetName == "limited_162" || masterdata.IsDatedJPSummon(entry)) && (phase.PhaseId != phaseId || execCount != 1 || entry.DrawLimitReached(user, phase.DrawCount)) {
 +		return nil, fmt.Errorf("gacha %d: invalid execution or campaign limit reached", entry.GachaId)
 +	}
 +
@@ -81,7 +85,7 @@ diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
  	}
  	if !prizeBox && !isEventBox {
 -		if entry.JapaneseCampaign && ruled && phase.FixedCount > 0 {
-+		if (entry.JapaneseCampaign || entry.JumpstartHours > 0) && ruled && phase.FixedCount > 0 {
++		if (entry.JapaneseCampaign || entry.JumpstartHours > 0 || masterdata.IsDatedJPSummon(entry)) && ruled && phase.FixedCount > 0 {
  			h.applyJapaneseNoDuplicateFourStar(user, entry, items, rule, int(phase.FixedCount))
  		} else {
 @@ -185,7 +197,7 @@

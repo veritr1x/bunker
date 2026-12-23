@@ -13,7 +13,7 @@ import (
 // slots: one of the listed set (or any ★4 character) the player hasn't got.
 // If the player owns them all, the slot stays as drawn.
 func applyOwnedRules(user *store.UserState, items []DrawnItem, bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, rule masterdata.PhaseRule, fixedCount int) {
-	if !strings.HasPrefix(rule.Guar, "r4c_unowned") && rule.Guar != "set_unowned" {
+	if !strings.HasPrefix(rule.Guar, "r4c_unowned") && rule.Guar != "set_unowned" && rule.Guar != "set_unowned_equal" {
 		return
 	}
 	owned := map[int32]bool{}

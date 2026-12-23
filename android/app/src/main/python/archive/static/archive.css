@@ -150,6 +150,11 @@ body:has(footer.player-bar[hidden]) { padding-bottom: 16px; }
 /* The game keeps most banners as square textures with the banner in a 2:1 band across the middle. */
 .art.promo { aspect-ratio: 2 / 1; }
 .art.promo img { object-fit: cover; }
+.art.promo img[src*="event_banner_930.png"],
+.art.promo img[src*="nier-day-gw-2021.jpg"],
+.art.promo img[src*="half-anniversary-countdown-2021.jpg"] { object-fit: contain; }
+main > .art.promo.campaign { aspect-ratio: auto; }
+main > .art.promo.campaign img { display: block; position: static; width: 100%; height: auto; }
 .art.promo.small { width: 120px; flex: none; }
 .panel > .art.promo, main > .art.promo { margin: 0 0 12px; max-width: 640px; }
 .sched-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--fg-dark); }

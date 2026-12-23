@@ -62,6 +62,32 @@ class VisualDesign(unittest.TestCase):
             self.assertLess(choices.index(base.format(rerun)), choices.index(base.format(original)))
         self.assertEqual(len(event_bundles(575)), 2)
 
+    def test_golden_week_falls_back_to_the_same_challenge_volume(self):
+        for banner, replay in ((993, 1028), (997, 1030), (996, 1029), (998, 1031)):
+            for lang in ("ja", "en", "ko"):
+                paths = [p for p in art_variants(*event_bundles(banner)) if f"/{lang}/banner/" in p]
+                self.assertEqual(paths, [f"ui/quest/{lang}/banner/event_banner_{i}.assetbundle"
+                                         for i in (banner, replay)])
+        for banner in range(91101, 91108):
+            self.assertEqual(len(event_bundles(banner)), 2)
+
+    def test_countdown_only_tries_its_own_poster_bundles(self):
+        self.assertEqual(event_bundles(930), (
+            "ui/quest/en/banner/event_banner_930.assetbundle",
+            "ui/quest/en/list_banner/event_list_banner_930.assetbundle",
+        ))
+
+    def test_programs_campaign_previews_use_posters_without_bundles(self):
+        from unittest.mock import patch
+        banners = dict(enumerate([*range(91101, 91108), 930], start=400003))
+        names = {k: {"BannerAssetId": v} for k, v in banners.items()}
+        with patch.object(bunker_ui, "_textures", return_value=None), patch.object(bunker_ui, "names", return_value=names):
+            for event, asset in banners.items():
+                image = bunker_ui.picture("event", str(event), "thumb")
+                self.assertEqual((image.path.name, image.media_type), (f"event_banner_{asset}.png", "image/png"))
+            with self.assertRaises(bunker_ui.HTTPException):
+                bunker_ui.picture("event", "400011", "thumb")
+
     def test_language_selected_from_the_installed_resources(self):
         with TemporaryDirectory() as d:
             bundles = Path(d)

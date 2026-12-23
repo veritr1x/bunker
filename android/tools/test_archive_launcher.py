@@ -39,8 +39,8 @@ class LauncherIndex(unittest.TestCase):
     def setUp(self):
         app._builders.clear()
 
-    def test_existing_index_adds_record_tables_and_only_refreshes_older_schedules(self):
-        for previous in (19, 20, 21):
+    def test_existing_index_refreshes_schedule_titles_and_record_tables(self):
+        for previous in (19, 20, 21, 22):
             with self.subTest(previous=previous), tempfile.TemporaryDirectory() as d:
                 assets, archive = game_files(Path(d))
                 revision = assets / "assets/revisions/0"
@@ -60,12 +60,11 @@ class LauncherIndex(unittest.TestCase):
                         mock.patch.object(index, "build_search_index") as search:
                     self.assertEqual(index.build(revision, master, path), {"scenes": 123})
                 load.assert_called_once_with(master, index.RECORD_TABLES)
-                self.assertEqual(schedule.call_count, int(previous < 21))
+                schedule.assert_called_once_with(path, revision)
                 self.assertEqual(search.call_count, int(previous == 19))
                 self.assertTrue(index.is_current(path, revision, master))
                 with closing(sqlite3.connect(path)) as db:
-                    expected = dict(tabs) if previous < 21 else {"schedule": "{}", "schedule:summons": "old"}
-                    self.assertEqual(dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")), expected)
+                    self.assertEqual(dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")), dict(tabs))
                     for table in tables:
                         row = db.execute("SELECT value FROM meta WHERE key=?", ("master:" + table,)).fetchone()
                         self.assertEqual(json.loads(row[0]), tables[table])

@@ -44,7 +44,7 @@ GLOBAL_LAUNCH = LAUNCH
 JP_LAUNCH = 1613617200000   # 18 February 2021, 03:00 UTC (12:00 JST): JP launch
 REGION = "global"
 # Whether a run whose end moved while it ran keeps only its last end (JP);
-# the global history keeps every end and corrects 507 by notice instead.
+# Global keeps earlier runs and uses the final extension for chapter 507.
 REVISED_ENDS = False
 
 
@@ -70,12 +70,10 @@ def load(path):
     return toc, blob
 
 
-# Runs an official notice dates otherwise than the weekly masters recorded:
-# (table, key, the run's start) -> its end. Seat of Shadow (Resurrected) ends
-# Dec. 2 17:59 PST (notices 1442, 1445); the last master before it closed moved
-# the end a day later without a notice.
+# (table, key, the run's start) -> final playable end. The last 43 Global
+# snapshots extend Seat of Shadow one day beyond notices 1442 and 1445.
 CORRECTIONS = {
-    ("m_event_quest_chapter", "507", 1700186400000): 1701568799000,
+    ("m_event_quest_chapter", "507", 1700186400000): 1701655199000,
 }
 
 

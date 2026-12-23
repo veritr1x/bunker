@@ -363,7 +363,7 @@ func tierRates(bp *masterdata.BannerPool, tiers []gacha.RateTier) []itemRate {
 		}
 		rest := percent
 		if len(featured) > 0 {
-			share := percent * cfg.FeaturedPercent / 100
+			share := percent * gacha.FeaturedShare(bp, tier, len(featured), cfg.FeaturedPercent) / 100
 			for _, f := range featured {
 				addRate(f, share/float64(len(featured)), true)
 			}
@@ -583,7 +583,7 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		r, _ := masterdata.PhaseRuleFor(entry.PricePhases[0].PhaseId)
 		paidTwin = r.Feat4 && r.Guar == "r3w"
 	}
-	if paidTwin || entry.JapaneseCampaign || entry.JumpstartHours > 0 || freeFestival || dailyWeapon || entry.SharedDrawId != 0 || (entry.GachaId == 59 && entry.PoolThrough == 1629252000000) {
+	if paidTwin || masterdata.IsDatedJPSummon(*entry) || entry.JapaneseCampaign || entry.JumpstartHours > 0 || freeFestival || dailyWeapon || entry.SharedDrawId != 0 || (entry.GachaId == 59 && entry.PoolThrough == 1629252000000) {
 		writeJapaneseRates(&b, t, entry, bp, pool, names)
 		b.WriteString("</body></html>")
 		writeHTML(w, b.String())

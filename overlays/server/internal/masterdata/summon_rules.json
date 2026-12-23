@@ -1175,14 +1175,47 @@
    "id": 186,
    "notice": 0,
    "pair": 0,
-   "src": "banner row; art: Paid Gems Only",
+   "src": "banner row; art: Paid Gems Only, doubled four-star rate and six enhancement bonuses",
    "start": 1656900000000,
    "steps": [
     {
      "cur": "paid",
      "draws": 10,
      "guar": "r3w",
-     "price": 3000
+     "price": 3000,
+     "rate": 2,
+     "items": [
+      {
+       "t": 5,
+       "id": 401003,
+       "n": 20
+      },
+      {
+       "t": 5,
+       "id": 401002,
+       "n": 200
+      },
+      {
+       "t": 5,
+       "id": 401001,
+       "n": 300
+      },
+      {
+       "t": 5,
+       "id": 402003,
+       "n": 20
+      },
+      {
+       "t": 5,
+       "id": 402002,
+       "n": 200
+      },
+      {
+       "t": 5,
+       "id": 402001,
+       "n": 300
+      }
+     ]
     }
    ]
   },
@@ -1249,7 +1282,7 @@
    "id": 194,
    "notice": 0,
    "pair": 0,
-   "src": "banner row; art: Paid Gems Only; art: ★★★★ appearance rate doubled",
+   "src": "banner row; art: Paid Gems Only; art: ★★★★ appearance rate doubled; ten uses and bonuses from matching JP notice HzWiFAc9cJs",
    "start": 1659578400000,
    "steps": [
     {
@@ -1257,7 +1290,46 @@
      "draws": 10,
      "guar": "r3w",
      "price": 3000,
-     "rate": 2
+     "rate": 2,
+     "limit": 10,
+     "total": true,
+     "items": [
+      {
+       "t": 5,
+       "id": 401003,
+       "n": 20
+      },
+      {
+       "t": 5,
+       "id": 401002,
+       "n": 200
+      },
+      {
+       "t": 5,
+       "id": 401001,
+       "n": 300
+      },
+      {
+       "t": 5,
+       "id": 402003,
+       "n": 20
+      },
+      {
+       "t": 5,
+       "id": 402002,
+       "n": 200
+      },
+      {
+       "t": 5,
+       "id": 402001,
+       "n": 300
+      },
+      {
+       "t": 5,
+       "id": 311003,
+       "n": 2
+      }
+     ]
     }
    ]
   },
@@ -1286,7 +1358,7 @@
    "id": 405,
    "notice": 0,
    "pair": 0,
-   "src": "banner row; art: Paid Gems Only; art: ★★★★ appearance rate x1.5",
+   "src": "banner row; art: Paid Gems Only; art: ★★★★ appearance rate x1.5, two Black Pearl pieces",
    "start": 1661479200000,
    "steps": [
     {
@@ -1294,7 +1366,14 @@
      "draws": 10,
      "guar": "r3w",
      "price": 3000,
-     "rate": 1.5
+     "rate": 1.5,
+     "items": [
+      {
+       "t": 5,
+       "id": 501002,
+       "n": 2
+      }
+     ]
     }
    ]
   },
@@ -3853,7 +3932,8 @@
       }
      ],
      "price": 3000,
-     "step": 2
+     "step": 2,
+     "guar": "r3w"
     },
     {
      "bonus": [
@@ -3875,7 +3955,8 @@
       }
      ],
      "price": 3000,
-     "step": 3
+     "step": 3,
+     "guar": "r3w"
     },
     {
      "bonus": [
@@ -18864,6 +18945,60 @@
    "featured": {
     "none": true,
     "src": "No individual pickup weights on these free campaigns."
+   }
+  },
+  "186": {
+   "featured": {
+    "none": true,
+    "src": "art"
+   }
+  },
+  "10094": {
+   "featured": {
+    "c": [
+     33002,
+     33009,
+     34016,
+     32016
+    ],
+    "only": true,
+    "src": "weekly panel and exchange"
+   }
+  },
+  "10095": {
+   "featured": {
+    "c": [
+     31004,
+     31009,
+     34023,
+     34028
+    ],
+    "only": true,
+    "src": "weekly panel and exchange"
+   }
+  },
+  "10107": {
+   "featured": {
+    "c": [
+     33002,
+     33009,
+     34016,
+     32016
+    ],
+    "only": true,
+    "src": "weekly panel and exchange"
+   }
+  },
+  "10108": {
+   "featured": {
+    "c": [
+     31004,
+     31009,
+     34023,
+     34028
+    ],
+    "only": true,
+    "src": "weekly panel and exchange"
    }
   }
  },

@@ -117,6 +117,55 @@ class Parsing(unittest.TestCase):
             comeback = next(x for x in s.other() if x["key"] == "comeback")
             self.assertEqual((resolve(s.price({"PriceType": 2, "Price": n})), resolve(comeback["items"][0]["title"])), words)
 
+    def test_chapter_titles_follow_the_text_id_across_regions(self):
+        from archive.schedule import Schedule
+        chapters = [dict(EventQuestChapterId=i, NameEventQuestTextId=993, BannerAssetId=0,
+                         EventQuestSequenceGroupId=0, StartDatetime=1, EndDatetime=2,
+                         EventQuestType=1, DisplaySortOrder=1) for i in range(400014, 400018)]
+        texts = {"quest.event.chapter_title.400015": "Crossover Commemoration Once Per Day Quest"}
+        for label in ("Golden Week Challenge Quest", "ゴールデンウィークチャレンジクエスト"):
+            if label != "Golden Week Challenge Quest":
+                texts["quest.event.chapter_title.993"] = label
+            schedule = Schedule(lambda name: chapters if name == "m_event_quest_chapter" else [],
+                                lambda prefix: texts, lambda path: False)
+            self.assertEqual([item["title"] for group in schedule.events() for item in group["items"]],
+                             [label] * 4)
+
+    def test_event_images_are_scoped_to_their_campaigns(self):
+        from archive.regions import event_campaign
+        from archive.schedule import Schedule
+        chapters = [dict(EventQuestChapterId=i, NameEventQuestTextId=400003,
+                         BannerAssetId=91101 + i - 400003 if i < 400010 else 930,
+                         EventQuestSequenceGroupId=0, StartDatetime=1, EndDatetime=2,
+                         EventQuestType=9, DisplaySortOrder=1) for i in range(400003, 400011)]
+        native = "ui/quest/ja/banner/event_banner_91103.assetbundle"
+        schedule = Schedule(lambda name: chapters if name == "m_event_quest_chapter" else [],
+                            lambda prefix: {}, lambda path: path == native)
+        events = {row["id"]: row["art"] for group in schedule.events() for row in group["items"]}
+        for ident in range(400003, 400010):
+            self.assertEqual(events[ident], native if ident == 400005 else f"event_banner_{91101 + ident - 400003}.png")
+        self.assertEqual(events[400010], event_campaign(930).name)
+        # A native door alone should never replace the portrait.
+        poster = "ui/quest/ja/banner/event_banner_930.assetbundle"
+        door = "ui/quest/ja/mom_banner/event_mom_banner_930.assetbundle"
+        for files, expected in [({door}, event_campaign(930).name), ({poster, door}, poster)]:
+            schedule = Schedule(lambda name: chapters if name == "m_event_quest_chapter" else [],
+                                lambda prefix: {}, files.__contains__)
+            self.assertEqual(schedule.find("events", 400010)["art"], expected)
+
+    def test_campaign_home_banner_uses_the_door_strip(self):
+        from archive.schedule import Schedule
+        home = dict(MomBannerId=79, DestinationDomainType=23, DestinationDomainId=259,
+                    BannerAssetName="event_mom_banner_930", StartDatetime=1628175600000, EndDatetime=1629298799000)
+        for banner in (930, 91101):
+            asset = home["BannerAssetName"] = f"event_mom_banner_{banner}"
+            local = f"ui/mom_banner/ja/mom_banner_{asset}.assetbundle"
+            door = f"ui/quest/ja/mom_banner/{asset}.assetbundle"
+            for files, expected in [(set(), asset + ".png"), ({door}, door), ({local, door}, local)]:
+                schedule = Schedule(lambda name: [home] if name == "m_mom_banner" else [],
+                                    lambda prefix: {}, files.__contains__)
+                self.assertEqual(schedule.find("banners", 79)["art"], expected)
+
     def test_summon_titles_fix_the_game_text(self):
         from archive.schedule import Schedule
         texts = {"gacha.title.limited_416": "Paid Only: Abstract Ruler Summons", "gacha.title.limited_418": "Automata Cameo Celebration Festival Summons"}

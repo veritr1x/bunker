@@ -27,21 +27,23 @@ import (
 var summonRulesJSON []byte
 
 type ruleStep struct {
-	Step   int32      `json:"step"`
-	Draws  int32      `json:"draws"`
-	Price  int32      `json:"price"`
-	Cur    string     `json:"cur"` // gems, paid, free, ticket
-	Limit  int32      `json:"limit"`
-	Daily  bool       `json:"daily"`
-	Total  bool       `json:"total"`  // the limit is for the whole run, not each game day
-	Guar   string     `json:"guar"`   // r3w, r4c, set10:feat, ... (see guaranteeRarity)
-	Rate   float64    `json:"rate"`   // ★4 rate multiplier
-	Set    []int32    `json:"set"`    // the costumes a set guarantee draws from
-	Feat4  bool       `json:"feat4"`  // every ★4 drawn is a featured one
-	Feat4W bool       `json:"feat4w"` // every ★4 weapon drawn is a featured weapon
-	Ticket int32      `json:"ticket"` // the ticket item a ticket draw takes (default: Premium Summon Ticket)
-	Bonus  []string   `json:"bonus"`  // "Skip Ticket x100", as the notice says
-	Items  []ruleItem `json:"items"`  // the same, as items
+	fourStarCostumes []int32
+	costumesOnlyFour bool
+	Step             int32      `json:"step"`
+	Draws            int32      `json:"draws"`
+	Price            int32      `json:"price"`
+	Cur              string     `json:"cur"` // gems, paid, free, ticket
+	Limit            int32      `json:"limit"`
+	Daily            bool       `json:"daily"`
+	Total            bool       `json:"total"`  // the limit is for the whole run, not each game day
+	Guar             string     `json:"guar"`   // r3w, r4c, set10:feat, ... (see guaranteeRarity)
+	Rate             float64    `json:"rate"`   // ★4 rate multiplier
+	Set              []int32    `json:"set"`    // the costumes a set guarantee draws from
+	Feat4            bool       `json:"feat4"`  // every ★4 drawn is a featured one
+	Feat4W           bool       `json:"feat4w"` // every ★4 weapon drawn is a featured weapon
+	Ticket           int32      `json:"ticket"` // the ticket item a ticket draw takes (default: Premium Summon Ticket)
+	Bonus            []string   `json:"bonus"`  // "Skip Ticket x100", as the notice says
+	Items            []ruleItem `json:"items"`  // the same, as items
 }
 
 // ruleItem is a bonus item a draw gives: possession type, id and count.
@@ -54,12 +56,14 @@ type ruleItem struct {
 // PhaseRule is what a draw's rule adds to its price phase: the guarantee,
 // the set it draws from and the ★4 rate multiplier (0: no rate-up).
 type PhaseRule struct {
-	Guar   string
-	Set    []int32
-	Rate   float64
-	Feat4  bool
-	Feat4W bool // only weapons: a ★4 character stays as drawn
-	Total  bool // the limit counts over the whole run (see TotalLimit)
+	fourStarCostumes []int32
+	CostumesOnlyFour bool
+	Guar             string
+	Set              []int32
+	Rate             float64
+	Feat4            bool
+	Feat4W           bool // only weapons: a ★4 character stays as drawn
+	Total            bool // the limit counts over the whole run (see TotalLimit)
 }
 
 var phaseRules = map[int32]PhaseRule{}
@@ -345,6 +349,7 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 		}
 	}
 	pool.applyWeaponLineups(weaponLineups, weaponAbilities())
+	pool.restrictDatedJPSummons(entries)
 	// Released items: those some summon featured. The data also holds
 	// costumes that never came out, with placeholder names.
 	released := map[int32]bool{}
@@ -452,6 +457,11 @@ func (pool *GachaCatalog) applyOnlyLineups() {
 		}
 		if len(lineup) > 0 {
 			bp.CostumesByRarity[model.RaritySSRare] = lineup
+			// The weekly guarantee narrows the character list without a pickup boost.
+			switch id {
+			case 10016, 10094, 10095, 10107, 10108:
+				bp.Featured = nil
+			}
 		}
 	}
 }
@@ -606,6 +616,16 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	if err != nil {
 		log.Printf("summon rules off: %v", err)
 		return entries
+	}
+	// The medal creates a native step-up before the notice entry is added.
+	// Price it from notice 1164 in both regions, keeping its own dates.
+	for _, n := range file.New {
+		if n.Id == 566001 {
+			rule := file.Rules[n.Id]
+			rule.Steps = n.Steps
+			file.Rules[n.Id] = rule
+			break
+		}
 	}
 	if isJapaneseMaster() {
 		file.prepareJapanSummons()
@@ -956,7 +976,7 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 				}
 			}
 			phases = append(phases, p)
-			recorded[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W, Total: s.Total}
+			recorded[p.PhaseId] = PhaseRule{fourStarCostumes: s.fourStarCostumes, CostumesOnlyFour: s.costumesOnlyFour, Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W, Total: s.Total}
 		}
 		// Explicit ticket steps carry the same festival multiplier as gems.
 		// Only inherit tickets whose currency is absent from the rule.
@@ -996,6 +1016,22 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 	}
 	log.Printf("summon rules: %d summons priced from notices and other sources", applied)
 	return entries
+}
+
+// Box prizes and fixed selections have their own lineups. A regular
+// release on the same day must not add its pickups to those draws. The
+// explicit rules (including Hunter and Abyssal) are still applied below.
+func usesCatalogPickups(e store.GachaCatalogEntry) bool {
+	if e.GachaLabelType == model.GachaLabelChapter || e.GachaLabelType == model.GachaLabelEvent {
+		return false
+	}
+	if e.MedalConsumableItemId == 0 {
+		switch e.BannerAssetName {
+		case "limited_124", "limited_405", "limited_589", "limited_590", "limited_9017", "limited_9018", "step_up_576001":
+			return false
+		}
+	}
+	return true
 }
 
 // ApplyRuleFeatured sets each summon's featured characters and weapons to

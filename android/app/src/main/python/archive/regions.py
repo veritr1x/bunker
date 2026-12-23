@@ -3,6 +3,15 @@ from pathlib import Path
 
 LANGUAGES = ("en", "ja", "ko")
 
+# English translations of JP quest.event.chapter_title entries missing in
+# Global. All four Golden Week chapters refer to a single text key.
+EVENT_TITLE_FALLBACKS = {
+    10: "All Days Unlocked · Enhancement Materials",
+    993: "Golden Week Challenge Quest",
+    400010: "Countdown Quest",
+    400046: "Enemy Academy April Fools’ Quest",
+}
+
 
 def language_root(bundles: Path, family: str, preferred="en") -> Path:
     """Use Global's original English catalogue when present and JP's when it is the only one."""
@@ -32,9 +41,43 @@ def art_variants(*paths):
                 yield path.replace("/en/", "/" + language + "/", 1)
 
 
-# Four JP Record reruns still name posters removed from the final resource
-# dump. The original posters are the same events, verified by chapter title.
-_ORIGINAL_POSTERS = {518: 503, 525: 507, 529: 508, 533: 513}
+# Only try the matching edition when the requested poster is missing.
+_POSTER_FALLBACKS = {
+    # Record reruns whose original posters match the chapter title.
+    518: 503, 525: 507, 529: 508, 533: 513,
+    # 2022 Golden Week -> 2023 rerun, in volume order. Each rerun repeats
+    # the same nine battles before adding one difficulty. Vol. 2 precedes
+    # Vol. 3 in the schedule despite having the higher chapter ID.
+    993: 1028, 997: 1030, 996: 1029, 998: 1031,
+}
+
+# These daily quests have their own folder. Other numbers may identify
+# different content there, so only use the matches confirmed on both masters.
+_DAILY_POSTERS = {1011, 1012, 1014, 1015, 1016, 1017, 1020, 1021, 1023, 1024, 1035, 1036}
+
+
+# Dengeki Online, 5 May 2021, https://dengekionline.com/articles/78422/images/7/
+# Shared campaign illustration for the seven weekday quests. The numbered
+# posters, when installed, take precedence over this schedule illustration.
+_STATIC = Path(__file__).with_name("static")
+GOLDEN_WEEK_2021 = _STATIC / "nier-day-gw-2021.jpg"
+# JP #400010, August 6–18. The quest notice at 1:59 and door at 2:02
+# show the same campaign. The separate login_bonus_930 is unrelated.
+# https://www.youtube.com/watch?v=RLgjYCHhw3g&t=119s
+COUNTDOWN_NOTICE = _STATIC / "half-anniversary-countdown-2021.jpg"
+_QUEST_ART = _STATIC / "quest_art"
+_CAMPAIGNS = {n: _QUEST_ART / f"event_banner_{n}.png" for n in (930, *range(91101, 91108))}
+CAMPAIGN_DOORS = {f"event_mom_banner_{n}": _QUEST_ART / f"event_mom_banner_{n}.png" for n in _CAMPAIGNS}
+CAMPAIGN_IMAGES = {image.name: image for image in (
+    GOLDEN_WEEK_2021, COUNTDOWN_NOTICE, *_CAMPAIGNS.values(), *CAMPAIGN_DOORS.values(),
+)}
+
+
+def event_campaign(banner):
+    image = _CAMPAIGNS.get(banner)
+    if image and not image.is_file():
+        image = COUNTDOWN_NOTICE if banner == 930 else GOLDEN_WEEK_2021
+    return image if image and image.is_file() else None
 
 
 def event_art(banner, language="en"):
@@ -43,8 +86,11 @@ def event_art(banner, language="en"):
         yield f"quest/{language}/list_banner/event_list_banner_{number}"
 
     yield from variants(banner)
-    if banner in _ORIGINAL_POSTERS:
-        yield from variants(_ORIGINAL_POSTERS[banner])
+    if banner in _DAILY_POSTERS:
+        yield f"quest/{language}/daily_banner/event_daily_banner_{banner}"
+        yield f"quest/{language}/mom_banner/event_mom_banner_{banner}"
+    if banner in _POSTER_FALLBACKS:
+        yield from variants(_POSTER_FALLBACKS[banner])
 
 
 def event_bundles(banner):

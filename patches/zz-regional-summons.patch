@@ -48,7 +48,7 @@ index 19cbe0f1123a6d20913a52d15196e27306e25259..8e7e46db48bb752f7cfd49b13973c1d4
  		return DrawnItem{}, false
  	}
 -	if rand.Intn(model.FeaturedRateUpDenom) >= model.FeaturedRateUpPercent {
-+	if rand.Float64()*100 >= Rates().FeaturedPercent {
++	if rand.Float64()*100 >= FeaturedShare(bp, tier, len(matches), Rates().FeaturedPercent) {
  		return DrawnItem{}, false
  	}
  	f := matches[rand.Intn(len(matches))]

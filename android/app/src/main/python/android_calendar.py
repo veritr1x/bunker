@@ -29,7 +29,8 @@ from markupsafe import Markup
 
 import android_patcher as patcher
 import android_runtime as runtime
-from archive.schedule import ART_TITLES
+from archive import calendar_runs
+from archive.schedule import ART_TITLES, FIXED_TITLES
 import bunker_text
 from bunker_text import t, t_count
 from pod_database import database_uri
@@ -57,7 +58,39 @@ DAY_START = 8 * 60 * 60 * 1000
 # Kept in step with server/internal/masterdata/gacha.go and gacha_special.go.
 SHARED_MEDAL = {46, 151} | {401, 501, 535, 541, 542, 543, 549, 550, 555, 556, 582, 583, 585, 510001, 513001, 515001, 536001, 537001, 9000035}
 SPECIAL_SUMMONS = {43, 49, 52, 60, 64, 66, 70, 85, 153, 160, 199, 410, 416, 428, 430, 433, 449, 452, 453, 468, 472, 493, 501, 503, 510, 514, 515, 524, 545, 547, 581, 584, 593, 597, 9000007}
-PARKED_RERUNS = {159: 3110399000, 414: 1123199000}
+# Dated home promotions playable without an individual medal. A destination
+# can be reused in the other region or point to a differently numbered asset.
+# Check both keys and take dates from the active master, including loop shifts.
+GLOBAL_HOME_SUMMONS = {
+    59: "limited_59", 71: "limited_71", 186: "limited_186", 194: "limited_194", 405: "limited_405",
+    456: "limited_456", 457: "limited_457", 554: "limited_554", 600: "limited_600", 601: "limited_601",
+    602: "limited_602", 603: "limited_603", 604: "limited_604", 605: "limited_605", 609: "limited_609",
+    610: "limited_610", 9001: "limited_9001", 9002: "limited_84", 514001: "step_up_514001",
+    519001: "step_up_519001", 522001: "step_up_522001", 525001: "step_up_525001",
+    527001: "step_up_527001", 9000008: "limited_9003", 9000011: "limited_86", 9000016: "step_up_501001",
+    9000021: "limited_9004", 9000025: "limited_9005", 9000026: "limited_9006", 9000027: "limited_9007",
+    9000028: "limited_9008", 9000029: "limited_9009", 9000030: "limited_9010", 9000031: "limited_9011",
+    9000032: "limited_9012", 9000033: "limited_9013", 9000034: "limited_9014", 9000046: "limited_9015",
+    9000054: "step_up_900001", 9000059: "limited_9017", 9000060: "limited_9018", 9000061: "limited_9019",
+    9000062: "limited_9020", 9000063: "limited_9021", 9000064: "limited_9022", 9000065: "limited_9023",
+    9000069: "limited_9025", 9000073: "step_up_900002", 9000086: "step_up_511001",
+    9000091: "limited_9026", 9000100: "limited_9027", 9000104: "limited_9028",
+}
+JAPANESE_HOME_SUMMONS = {
+    71: "limited_71", 80: "limited_80", 146: "limited_146", 500001: "step_up_500001",
+    502001: "step_up_502001", 503001: "step_up_503001", 506001: "step_up_506001",
+}
+# Dated offers whose JP rules require both the original ID and home artwork.
+JP_CALENDAR_SUMMONS = {
+    84: "limited_84", 501001: "step_up_501001", 511001: "step_up_511001",
+    **{i: f"limited_{i}" for i in (194, 415, 456, 457, 486, 494, 506, 534, 554, 576, 586, 587,
+                                    595, 596, 600, 601, 602, 603, 604, 605, 609, 610)},
+    **{i: f"step_up_{i}" for i in (514001, 519001, 522001, 525001, 527001, 533001,
+                                    534001, 539001, 576001)},
+}
+# The draw screen stays open after the August 1–3 home promotion.
+JP_GALA_END = calendar_runs.GALA_END  # September 11, 2023, 10:59:59 JST
+PARKED_RERUNS = calendar_runs.PARKED_RERUNS
 BANNERLESS_SKIPPED = {617, 10016, 10107, 10108, 9000040}
 SPEEDS = ("1", "2", "3.5", "7")  # weeks a week (patcher.html names them)
 
@@ -245,16 +278,7 @@ def history_spec(table, spec, timeline=None):
     return dict(spec, rows={k: v for k, v in spec["rows"].items() if int(k) not in UNRESTORED_BANNERS})
 
 
-def runs(final, lost, keep_runs=False):
-    """The (start, end) ranges a row opens in a loop. One that ends up open for
-    good opens from its first run, unless keep_runs (an Abyss Tower, which
-    reran before it stayed); otherwise every run it had, in order."""
-    start, end = final
-    if keep_runs and lost:
-        return [tuple(run) for run in lost]
-    if EARLIEST <= start < FOREVER <= end:
-        return [(min([start] + [run[0] for run in lost]), end)]
-    return [tuple(run) for run in lost] or [final]
+runs = calendar_runs.date_ranges
 
 
 def _rows(blob):
@@ -1021,10 +1045,30 @@ def sort_like_origin(toc, blob, changed, schemas):
             pm.apply_to_table(toc, blob, changed, table, keep_key_order)
 
 
+def jp_october_daily(blob):
+    """Bridge only the hole between JP daily draws 50006 and 50007.
+
+    The first twelve snapshots scheduled group 1054 for the entire month.
+    Later data stops it on Oct 19. Use that same draw until the replacement
+    starts Oct 26 so the door and the Premium list share a daily counter.
+    """
+    import msgpack
+    out = []
+    for header, cells in _rows(blob):
+        row = list(cells)
+        if len(row) >= 6 and [msgpack.unpackb(v) for v in row[2:6]] == [5, 1054, 1633014000000, 1634569199000]:
+            row[5] = b"\xd3" + struct.pack(">q", 1635173999000)
+        out.append(header + b"".join(row))
+    return _table(out)
+
+
 def restore_history(toc, blob, changed, schemas, timeline=None):
     """Puts the runs the final game data lost back, before the loop's shift."""
     from patcher import patch_masterdata as pm
     timeline = timeline or GLOBAL
+    daily = "m_portal_cage_access_point_function_group_schedule"
+    if timeline is JAPAN and daily in toc:
+        pm.apply_to_table(toc, blob, changed, daily, jp_october_daily)
     copies, other = {}, {}
     for table, spec in history(timeline.history).items():
         spec = history_spec(table, spec, timeline)
@@ -1513,7 +1557,7 @@ def view_file():
 # 8 opens rebuilt notices from home banners whose notice was lost; 9 gives each earlier event run
 # its own copies of its quests; 10 has daily quests from launch (chapters 1-6 and 8 and their schedules).
 # 11 follows monthly Mama Medal terms.
-VIEW_VERSION = "15"  # Independent Variation ticket tiers and historic prize routes.
+VIEW_VERSION = "16"  # Global Record 507 extension and JP October daily handover.
 # Bumped when a loop's game data changes, so the loop in use is rebuilt
 # (read_state): 1 opens story chapters on their dates; 2 keeps every table in key order (auto-repeat);
 # 4 replays each event run with its own exchange, medal and quests (event_runs.json);
@@ -1524,7 +1568,7 @@ VIEW_VERSION = "15"  # Independent Variation ticket tiers and historic prize rou
 # 1-6 and 8 and their weekday schedules were dated from 2020 until 13 October 2021, calendar_history.json).
 # 10 follows monthly Mama Medal terms. 15 builds the next loop of a calendar on Japanese master data on
 # Japan's own timeline (JAPAN): the loop in use keeps the timeline it started with.
-DATA_VERSION = 15  # Japanese timeline from the next loop of a calendar on Japanese master data.
+DATA_VERSION = 16  # Rebuild saved loops with the corrected Record and daily windows.
 
 
 def view_version_file():
@@ -1741,34 +1785,32 @@ _SCHEDULE_NAMES = ("event_quests", "gacha_banners", "consumables", "shops")
 
 def entries():
     """Dated content the Schedule page lists (Entry)."""
+    state = peek_state()
+    jp_calendar = timeline_of(state) is JAPAN
+    offset = state["loopStart"] - launch_of(state) if state else 0
     tables = tuple(config.MASTERDATA_DIR / f"EntityM{name}Table.json" for name in _SCHEDULE_TABLES)
     labels = tuple(config.NAMES_DIR / f"{name}.json" for name in _SCHEDULE_NAMES)
     versions = tuple(pod_file_cache.version(path) for path in tables + labels)
     if None not in versions:
         try:
-            return list(_schedule_entries(tables, labels, versions, bunker_text.revision(), data_offset()))
+            return list(_schedule_entries(tables, labels, versions, bunker_text.revision(), offset, jp_calendar))
         except (OSError, ValueError):
             pass
     # The catalog may still be installing. Keep the original partial view and
     # retry unavailable files the next time the menu is opened.
-    return _build_entries(table, names, data_offset())
-
-
-def data_offset():
-    """How far the installed game data's rotating dates are moved (0 with the calendar off)."""
-    state = peek_state()
-    return state["loopStart"] - launch_of(state) if state else 0
+    return _build_entries(table, names, offset, jp_calendar)
 
 
 @lru_cache(maxsize=2)
-def _schedule_entries(table_paths, name_paths, versions, text_revision, offset=0):
+def _schedule_entries(table_paths, name_paths, versions, text_revision, offset=0, jp_calendar=False):
     tables = {name: json.loads(path.read_text()) or [] for name, path in zip(_SCHEDULE_TABLES, table_paths)}
     labels = {name: _name_index(json.loads(path.read_text()) or {}) for name, path in zip(_SCHEDULE_NAMES, name_paths)}
-    return tuple(_build_entries(tables.__getitem__, labels.__getitem__, offset))
+    return tuple(_build_entries(tables.__getitem__, labels.__getitem__, offset, jp_calendar))
 
 
-def _banner_entries(table, names, offset=0):
+def _banner_entries(table, names, offset=0, jp_calendar=False):
     found = []
+    from archive.regions import EVENT_TITLE_FALLBACKS
     event_names = names("event_quests")
     # The loop's game data already holds every run the history restored, each
     # as its own row with its dates moved into the loop (restore_history,
@@ -1776,14 +1818,22 @@ def _banner_entries(table, names, offset=0):
     for row in table("EventQuestChapter"):
         # A rerun's copy (chapter + n * COPY_STEP) is the same event in the Archive.
         banner = row.get("BannerAssetId", 0)
-        found.append(Entry("event", event_names.get(row["EventQuestChapterId"]), row["StartDatetime"], row["EndDatetime"],
-                           f"/schedule/event/{row['EventQuestChapterId'] % COPY_STEP}",
+        chapter = row["EventQuestChapterId"] % COPY_STEP
+        # Text 993 belongs to Golden Week. Lookup by ID alone resolves
+        # JP chapter 400015 to the unrelated crossover with text key 400015.
+        text_id = row.get("NameEventQuestTextId") or chapter
+        title = EVENT_TITLE_FALLBACKS.get(text_id) or event_names.get(chapter)
+        found.append(Entry("event", title, row["StartDatetime"], row["EndDatetime"],
+                           f"/schedule/event/{chapter}",
                            f"ui/quest/en/banner/event_banner_{banner:03d}.assetbundle" if banner else ""))
+    event_count = len(found)
     banner_names = names("gacha_banners")
     # The summons the server offers (server/internal/masterdata/gacha.go):
     # those with a medal, summons sharing a known medal, and the special
     # free, paid-only and guaranteed summons.
     medals = {row["ShopTransitionGachaId"]: row for row in table("GachaMedal")}
+    japanese = _japanese_master(table)
+    regional = JAPANESE_HOME_SUMMONS if japanese else GLOBAL_HOME_SUMMONS
     offered = set(medals) | SHARED_MEDAL | SPECIAL_SUMMONS | japanese_launch_summons(table, offset)
     parked = set()
     banners = table("MomBanner")
@@ -1796,34 +1846,69 @@ def _banner_entries(table, names, offset=0):
             found.append(Entry("summon", banner_names.get(row["MomBannerId"]) or ART_TITLES.get(row["BannerAssetName"]), convert - PARKED_RERUNS[gacha], convert - 2 * DAY,
                                f"/schedule/summon/{gacha}", summon_art(row["BannerAssetName"])))
     for row in banners:
-        if row["DestinationDomainType"] == 1 and row["DestinationDomainId"] in offered and row["DestinationDomainId"] not in PARKED_RERUNS:
-            # Some titles are only in the banner art (ART_TITLES).
-            found.append(Entry("summon", banner_names.get(row["MomBannerId"]) or ART_TITLES.get(row["BannerAssetName"]), row["StartDatetime"], row["EndDatetime"],
-                               f"/schedule/summon/{row['DestinationDomainId']}", summon_art(row["BannerAssetName"])))
+        gacha = row["DestinationDomainId"]
+        if row["DestinationDomainType"] != 1 or gacha in PARKED_RERUNS:
+            continue
+        asset = row["BannerAssetName"]
+        dated_jp = (jp_calendar and japanese and asset and JP_CALENDAR_SUMMONS.get(gacha) == asset
+                    and JAPAN.launch <= row["StartDatetime"] - offset < row["EndDatetime"] - offset < FOREVER)
+        end = row["EndDatetime"]
+        if dated_jp and gacha == 534 and row["StartDatetime"] - offset == 1690815600000:
+            end = JP_GALA_END + offset
+        if dated_jp or gacha in offered or (asset and regional.get(gacha) == asset):
+            title = banner_names.get(row["MomBannerId"]) or FIXED_TITLES.get(asset) or ART_TITLES.get(asset)
+            found.append(Entry("summon", title, row["StartDatetime"], end,
+                               f"/schedule/summon/{gacha}", summon_art(asset)))
     # Summons with a medal but no banner row (server: bannerlessSummons).
     with_banner = {row["DestinationDomainId"] for row in banners if row["DestinationDomainType"] == 1}
     opens = shop_opens_by_price(table)
     item_names = names("consumables")
+    weekly = calendar_runs.JP_WEEKS if jp_calendar and japanese else {}
     for gacha, medal in medals.items():
         start = opens.get(medal["ConsumableItemId"])
         end = medal["AutoConvertDatetime"] - 2 * DAY
-        if gacha in with_banner or gacha in BANNERLESS_SKIPPED or start is None or not 0 < start < end:
+        if gacha in with_banner or (gacha in BANNERLESS_SKIPPED and gacha not in weekly) or start is None or not 0 < start < end:
             continue
         shard = item_names.get(medal["ConsumableItemId"], "")
         label = shard[shard.find("(") + 1:shard.rfind(")")] if "(" in shard else ""
         if label and "summons" not in label.lower():
             label = t("pods.calendar.shard_summons", name=label)
-        found.append(Entry("summon", label or None, start, end, f"/schedule/summon/{gacha}"))
+        asset = weekly.get(gacha, f"step_up_{gacha}" if gacha >= 500000 else f"limited_{gacha}")
+        found.append(Entry("summon", label or None, start, end, f"/schedule/summon/{gacha}", summon_art(asset)))
+
+    # A partial installation or an older JP save still playing Global's
+    # timeline can use its own tables, without borrowing another region's ads.
+    region = calendar_runs.region(banners)
+    if not region or (region == "jp") != jp_calendar or japanese != jp_calendar:
+        return found
+    native, labels = {}, {}
+    for entry in found[event_count:]:
+        if not entry.start < entry.end < NEVER:
+            continue
+        ident = int(entry.ref.rsplit("/", 1)[1])
+        asset = entry.art.split("/")[-2] if entry.art else ""
+        native[ident] = asset, entry.start, entry.end
+        labels[ident] = entry.name
+    runs = calendar_runs.schedule(native, banners, jp_calendar, offset, medals)
+    titles = calendar_runs.rules()["titles"]
+    found = found[:event_count]
+    for ident, (asset, start, end) in runs.items():
+        title = (calendar_runs.RERUN_TITLES.get(ident) or FIXED_TITLES.get(asset) or labels.get(ident) or ART_TITLES.get(asset) or titles.get(asset)
+                 or t("pods.patcher.summon_numbered", n=ident))
+        found.append(Entry("summon", title, start, end, f"/schedule/summon/{ident}", summon_art(asset)))
     return found
+
+
+def _japanese_master(table):
+    link = next((r for r in table("EventQuestLink") if r["EventQuestLinkId"] == 7), {})
+    return (link.get("DestinationDomainId"), link.get("PossessionId")) == (10001, 11)
 
 
 def japanese_launch_summons(table, offset=0):
     """Japan's limited summons from before medals (server:
     bunker_japanese_launch.go): a banner with a catalog term starting with it.
     offset: how far the banners' dates are moved (catalog terms never are)."""
-    links = {r["EventQuestLinkId"]: r for r in table("EventQuestLink")}
-    link = links.get(7, {})
-    if (link.get("DestinationDomainId"), link.get("PossessionId")) != (10001, 11):
+    if not _japanese_master(table):
         return set()
     starts = {r["StartDatetime"] for r in table("CatalogTerm") if r["CatalogTermId"] != 1}
     return {r["DestinationDomainId"] for r in table("MomBanner")
@@ -1831,8 +1916,8 @@ def japanese_launch_summons(table, offset=0):
             and r["StartDatetime"] - offset in starts and r["StartDatetime"] < r["EndDatetime"]}
 
 
-def _build_entries(table, names, offset=0):
-    found = _banner_entries(table, names, offset)
+def _build_entries(table, names, offset=0, jp_calendar=False):
+    found = _banner_entries(table, names, offset, jp_calendar)
     shop_names = names("shops")
     for row in table("Shop"):
         if row["ShopGroupType"] == 4:
@@ -1882,7 +1967,7 @@ def _original_banners(origin, versions, text_revision):
         table_name = tables[key]
         return table_rows(toc, blob, changed, schemas, table_name) if table_name in toc else []
 
-    return tuple(e for e in _banner_entries(rows, names) if e.start < e.end < NEVER)
+    return tuple(e for e in _banner_entries(rows, names, jp_calendar=data is JAPAN) if e.start < e.end < NEVER)
 
 
 def original_banners():
@@ -2088,7 +2173,7 @@ def available_banners():
 
     @lru_cache(maxsize=256)
     def available(path):
-        return any((root / name).is_file() for name in art_variants(*banner_paths(path)))
+        return any((root / name).is_file() for name in art_variants(*banner_paths(path))) or bool(campaign_thumb(path))
     return available
 
 
@@ -2097,6 +2182,10 @@ def banner_paths(path):
     event = re.fullmatch(r"ui/quest/en/banner/event_banner_(\d{1,8})\.assetbundle", path)
     if event:
         from archive.regions import event_bundles
+        if int(event[1]) == 900:
+            # Garden of Benediction (#512). Use its later Record poster
+            # for the chart thumbnail if the launch poster is absent.
+            return event_bundles(900) + event_bundles(512)
         return event_bundles(int(event[1]))
     if path.startswith("ui/gacha/en/") and path.endswith("/mom_banner.assetbundle"):
         return path, path.removesuffix("mom_banner.assetbundle") + "banner.assetbundle"
@@ -2179,6 +2268,10 @@ def _notice_thumbs(stream):
 
 def campaign_thumb(path):
     """A bundled thumbnail path or matching notice WebP for an absent regional asset."""
+    event = re.fullmatch(r"ui/quest/en/banner/event_banner_(\d{3,8})[.]assetbundle", path)
+    if event:
+        from archive.regions import event_campaign
+        return event_campaign(int(event[1]))
     match = re.fullmatch(r"ui/gacha/en/((?:limited|step_up)_[0-9]{1,8})/(?:mom_)?banner[.]assetbundle", path)
     if not match:
         return None
@@ -2199,7 +2292,7 @@ def campaign_thumb(path):
 
 
 def art_file(path):
-    """The banner PNG path or notice WebP bytes, raising FileNotFoundError if absent."""
+    """The banner image path or notice WebP bytes, raising FileNotFoundError if absent."""
     from archive.media import Textures
     from android_archive import revision_root
     if not runtime.TEXTURE:
@@ -2245,7 +2338,7 @@ def calendar_art(path: str):
         headers = {"Cache-Control": "private, max-age=86400"}
         if isinstance(image, bytes):
             return Response(image, media_type="image/webp", headers=headers)
-        return FileResponse(image, media_type="image/png", headers=headers)
+        return FileResponse(image, media_type="image/jpeg" if image.suffix == ".jpg" else "image/png", headers=headers)
     except FileNotFoundError:
         raise HTTPException(404)
 

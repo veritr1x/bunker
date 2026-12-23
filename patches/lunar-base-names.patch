@@ -10,7 +10,11 @@ diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/sr
  
  
  def parse_text_asset_lines(text: str) -> dict[str, str]:
-@@ -2963,7 +2963,12 @@
+@@ -2961,9 +2961,14 @@
+         sequence_rows_map.setdefault(sequence_id, []).append(row)
+ 
++    from archive.regions import EVENT_TITLE_FALLBACKS
++
      records: list[dict[str, Any]] = []
      for row in sorted(chapter_rows, key=lambda current: int(current["EventQuestChapterId"])):
          chapter_id = int(row["EventQuestChapterId"])
@@ -19,8 +23,7 @@ diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/sr
 +        # chapters (510, the NieR:Automata crossover, uses 500).
 +        text_id = int(row.get("NameEventQuestTextId", 0) or 0) or chapter_id
 +        text_key = f"quest.event.chapter_title.{text_id}"
-+        if text_key not in entries:
-+            text_key = f"quest.event.chapter_title.{chapter_id}"
-         english_name = entries.get(text_key, "")
+-        english_name = entries.get(text_key, "")
++        english_name = entries.get(text_key) or EVENT_TITLE_FALLBACKS.get(text_id, "")
          sequence_group_id = int(row.get("EventQuestSequenceGroupId", 0) or 0)
          difficulties = []

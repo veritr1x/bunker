@@ -142,6 +142,8 @@ func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 		}
 	}
 
+	pool.applyJPSeries(entries, emblem, since)
+
 	general := map[int32]bool{}
 	costumesBy := map[int32][]GachaPoolItem{}
 	for id, c := range pool.CostumeById {

@@ -38,7 +38,11 @@ index 436278a650413bbb28a4a1f1413c7372e56da626..6c2ce84b2110bb8f5e7e168812fae642
  }
  
  func LoadGachaPool() (*GachaCatalog, error) {
-@@ -331,12 +339,20 @@ func (pool *GachaCatalog) BuildFeaturedFromTerms(entries []store.GachaCatalogEnt
+@@ -328,15 +336,23 @@ func (pool *GachaCatalog) BuildFeaturedFromTerms(entries []store.GachaCatalogEnt
+ 	for _, entry := range entries {
+-		if entry.GachaLabelType == model.GachaLabelChapter {
++		if !usesCatalogPickups(entry) {
+ 			continue
  		}
  		gachaEligible++
  

@@ -54,6 +54,11 @@ a.ad-ticket:hover img {transform:scale(1.05)}
 .ad-identity .v-icon {height:42%;width:auto;opacity:.67}
 .ad-shops .ad-hero img {padding:7%}
 .ad-events .ad-hero {height:clamp(147px,43%,350px)}
+/* The countdown notice is a wide strip. Leave room for the zoom control above it. */
+.ad-events .ad-summary .ad-hero:has(img[src*="half-anniversary-countdown-2021.jpg"]) {
+  height:auto;min-height:0;flex:none;padding:42px 0 12px
+}
+.ad-events .ad-hero img[src*="half-anniversary-countdown-2021.jpg"] {position:static;height:auto}
 .ad-summary .au-titles {margin-top:18px}
 .ad-summary .au-titles small {color:var(--brass);font:500 13px/1.35 var(--mono)}
 .ad-summary .ad-dates {display:grid;gap:7px;font:500 14px/1.45 var(--sans);color:var(--muted)}

@@ -1,0 +1,65 @@
+[
+  {
+    "id": 9100001,
+    "asset": "limited_01",
+    "start": 1613617200000,
+    "end": 1617159599000,
+    "sort": 400,
+    "free": false,
+    "source": "Release Commemoration Summons: Mechanical Girl Fio and Mechanical Exile Rion, 18 February to 31 March (Gamerch's gacha guide)."
+  },
+  {
+    "id": 9100002,
+    "asset": "limited_02",
+    "start": 1613617200000,
+    "end": 1617159599000,
+    "sort": 450,
+    "free": false,
+    "source": "NieR:Automata Crossover Summons: 2B, 9S and A2, the same weeks."
+  },
+  {
+    "id": 9100003,
+    "asset": "limited_03",
+    "start": 1614481200000,
+    "end": 1615604399000,
+    "sort": 500,
+    "free": false,
+    "source": "形而上の女囚 (Abstract Captive) Summons: F66x, 28 February to 13 March (GameWith, 3 March 2021), catalog term 1020."
+  },
+  {
+    "id": 9100004,
+    "asset": "limited_04",
+    "start": 1615604400000,
+    "end": 1617159599000,
+    "sort": 500,
+    "free": false,
+    "source": "形而上の男囚 (Abstract Prisoner) Summons: 063y, 13 to 31 March (gamepedia.jp, 13 March 2021), catalog term 2030."
+  },
+  {
+    "id": 9100014,
+    "asset": "limited_14",
+    "start": 1616209200000,
+    "end": 1617159599000,
+    "sort": 350,
+    "free": true,
+    "source": "10 Million Downloads Commemorative Free Summons: one free ten-draw, 20 to 31 March (Famitsu, 17 March 2021); its draw is summon_rules.json's."
+  },
+  {
+    "id": 9100010,
+    "asset": "limited_10",
+    "start": 1618020000000,
+    "end": 1619143199000,
+    "sort": 500,
+    "free": false,
+    "source": "形而上の兵士 (Abstract Soldier) Summons: Lars, 10 to 23 April (GameWith 269103, Altema), catalog term 3020; summon_rules.json names its units as the Japanese campaign does (the term also lists an Argo costume). It ended before any master had banner rows (the first, 26 April)."
+  },
+  {
+    "id": 9100016,
+    "asset": "limited_16",
+    "start": 1619575200000,
+    "end": 1620525599000,
+    "sort": 350,
+    "free": true,
+    "source": "NieR Day: Golden Week Special! Free 10 Summons (28の日 GW特別版 無料ガチャ): one free ten-draw, a ★3 or better weapon guaranteed, 28 April to 9 May (the official notice of 28 April 2021). The client lost its art; the limited_16 bundles are rebuilt from Dengeki Online's notice card and a player's video and ship in a separate asset overlay."
+  }
+]

@@ -38,6 +38,41 @@ def validate_update(root: Path, previous: dict[str, str], files: dict[str, str])
         raise RuntimeError(message)
 
 
+def write_calendar_summons(server, path):
+    """Ship the server's date and pairing rules without its draw tables."""
+    def read(name):
+        return json.loads((server / name).read_bytes())
+
+    rules = read("summon_rules.json")
+    fields = ("id", "asset", "start", "end", "pair", "jp_start", "jp_end", "jp_pair", "global_only")
+    offers = []
+    for row in rules["new"]:
+        if not row.get("prizes") and all(step["cur"] == "ticket" for step in row["steps"]):
+            continue
+        info = {k: row[k] for k in fields if row.get(k)}
+        if row.get("retired_jumpstart"):
+            info["grace"] = row["jumpstart_hours"] * 3600000
+        offers.append(info)
+    search = json.loads((ROOT / "android/summon-search.json").read_bytes())
+    titles = {asset: value[0] for asset, value in search.items()
+              if asset.startswith(("limited_", "step_up_")) and value and value[0]
+              and value[0] != asset.replace("_", " ")}
+    titles.update(rules["titles"])
+    campaigns = read("japanese_campaigns.json")
+    titles.update({row["asset"]: row["title"] for row in campaigns})
+    data = {
+        "titles": titles,
+        "offers": offers,
+        "notices": {k: [r["start"], r["end"]] for k, r in rules["rules"].items()
+                    if r.get("start") and r.get("end", 0) > r["start"]},
+        "launch": [[r["id"], r["asset"], r["start"], r["end"]] for r in read("japanese_launch.json")],
+        "placements": [[r["id"], r["asset"], r["jp_calendar"]["start"], r["jp_calendar"]["end"]]
+                       for r in campaigns if r.get("jp_calendar")],
+        "homes": {str(r["id"]): [r["archive_home"], r["asset"]] for r in campaigns if r.get("archive_home")},
+    }
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def prepare():
     pins = json.loads((ROOT / "upstream.lock.json").read_text())
     for name, expected in pins.items():
@@ -94,6 +129,10 @@ def prepare():
         # The picker and the server must agree on the same opt-in campaigns.
         shutil.copyfile(output / "server/internal/masterdata/japanese_campaigns.json",
                         python / "japanese_campaigns.json")
+        write_calendar_summons(output / "server/internal/masterdata", python / "calendar_summons.json")
+        # The server embeds the approved quest art from the same files the Archive serves.
+        shutil.copytree(ROOT / "android/app/src/main/python/archive/static/quest_art",
+                        output / "server/internal/translation/quest_art")
         # The offline launcher embeds exactly the same font files used by Pod Programs and Archive.
         shutil.copytree(python / "web/static/fonts", output / "server/mobile/overview/fonts", dirs_exist_ok=True)
         # The language packs Bunker ships, from the reviewed translations (Pod Programs › Language).

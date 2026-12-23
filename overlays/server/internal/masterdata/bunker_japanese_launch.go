@@ -1,6 +1,8 @@
 package masterdata
 
 import (
+	_ "embed"
+	"encoding/json"
 	"log"
 	"sort"
 	"strings"
@@ -56,39 +58,25 @@ func addJapaneseLaunchSummons(entries []store.GachaCatalogEntry) []store.GachaCa
 // with their own catalog terms (1020 and 2030), which give their featured
 // units; 01 and 02 start with launch's, so summon_rules.json names theirs.
 // With the calendar off the Japanese campaigns offer this art instead.
-var japaneseLaunchPeriod = []struct {
-	id         int32
-	asset      string
-	start, end int64
-	sortOrder  int32
-	free       bool // its only draw is summon_rules.json's: no gem or ticket draws
-}{
-	// Release Commemoration Summons: Mechanical Girl Fio and Mechanical Exile
-	// Rion, 18 February to 31 March (Gamerch's gacha guide).
-	{9100001, "limited_01", 1613617200000, 1617159599000, 400, false},
-	// NieR:Automata Crossover Summons: 2B, 9S and A2, the same weeks.
-	{9100002, "limited_02", 1613617200000, 1617159599000, 450, false},
-	// 形而上の女囚 (Abstract Captive) Summons: F66x, 28 February to 13 March
-	// (GameWith, 3 March 2021), catalog term 1020.
-	{9100003, "limited_03", 1614481200000, 1615604399000, 500, false},
-	// 形而上の男囚 (Abstract Prisoner) Summons: 063y, 13 to 31 March
-	// (gamepedia.jp, 13 March 2021), catalog term 2030.
-	{9100004, "limited_04", 1615604400000, 1617159599000, 500, false},
-	// 10 Million Downloads Commemorative Free Summons: one free ten-draw,
-	// 20 to 31 March (Famitsu, 17 March 2021); its draw is summon_rules.json's.
-	{9100014, "limited_14", 1616209200000, 1617159599000, 350, true},
-	// 形而上の兵士 (Abstract Soldier) Summons: Lars, 10 to 23 April (GameWith
-	// 269103, Altema), catalog term 3020; summon_rules.json names its units
-	// as the Japanese campaign does (the term also lists an Argo costume).
-	// It ended before any master had banner rows (the first, 26 April).
-	{9100010, "limited_10", 1618020000000, 1619143199000, 500, false},
-	// NieR Day: Golden Week Special! Free 10 Summons (28の日 GW特別版 無料ガチャ):
-	// one free ten-draw, a ★3 or better weapon guaranteed, 28 April to 9 May
-	// (the official notice of 28 April 2021). The client lost its art; the
-	// limited_16 bundles are rebuilt from Dengeki Online's notice card and a
-	// player's video and ship in a separate asset overlay.
-	{9100016, "limited_16", 1619575200000, 1620525599000, 350, true},
+//
+//go:embed japanese_launch.json
+var japaneseLaunchJSON []byte
+
+type launchSummon struct {
+	Id         int32
+	Asset      string
+	Start, End int64
+	Sort       int32
+	Free       bool
 }
+
+var japaneseLaunchPeriod = func() []launchSummon {
+	var rows []launchSummon
+	if err := json.Unmarshal(japaneseLaunchJSON, &rows); err != nil {
+		panic(err)
+	}
+	return rows
+}()
 
 // japaneseBannerArt stands in for home banner art the client lacks: the
 // client has no limited_11, and summon 11 (形而上の少女, Fio, 20 to 30 April
@@ -110,25 +98,25 @@ func japaneseLaunchPeriodSummons(entries []store.GachaCatalogEntry, offset int64
 		have[e.GachaId] = true
 	}
 	for _, s := range japaneseLaunchPeriod {
-		if have[s.id] {
+		if have[s.Id] {
 			continue
 		}
-		phases := buildPremiumBasicPricePhases(s.id)
-		if s.free {
+		phases := buildPremiumBasicPricePhases(s.Id)
+		if s.Free {
 			phases = nil
 		}
 		entries = append(entries, store.GachaCatalogEntry{
-			GachaId:             s.id,
+			GachaId:             s.Id,
 			GachaLabelType:      model.GachaLabelPremium,
 			GachaModeType:       model.GachaModeBasic,
 			GachaAutoResetType:  model.GachaAutoResetNone,
 			IsUserGachaUnlock:   true,
-			StartDatetime:       s.start + offset,
-			EndDatetime:         s.end + offset,
+			StartDatetime:       s.Start + offset,
+			EndDatetime:         s.End + offset,
 			GachaDecorationType: model.GachaDecorationFestival,
-			SortOrder:           s.sortOrder,
-			BannerAssetName:     s.asset,
-			GroupId:             s.id,
+			SortOrder:           s.Sort,
+			BannerAssetName:     s.Asset,
+			GroupId:             s.Id,
 			UnlockConditionType: model.GachaUnlockNone,
 			PricePhases:         phases,
 		})
@@ -203,6 +191,27 @@ func (file *summonRulesFile) prepareJapanSummons() {
 		file.omitGlobalOnly()
 		return
 	}
+	if calendar {
+		file.prepareDatedJPSummons()
+		// #86 already runs natively. Keep its JP ID and its curated Fire
+		// weapon pool without adding the Global twin to the same window.
+		file.Rules[86] = file.Rules[9000011]
+		for i := range file.New {
+			n := &file.New[i]
+			if n.Id == 9000011 {
+				n.JPStart, n.JPEnd = 0, 0
+			}
+			// These rows already exist in the JP master. The generic
+			// launch and medal templates would otherwise win over their
+			// actual paid steps, bonuses and guarantees.
+			switch n.Id {
+			case 186, 405:
+				rule := file.Rules[n.Id]
+				rule.Steps = n.Steps
+				file.Rules[n.Id] = rule
+			}
+		}
+	}
 	for i := range file.New {
 		n := &file.New[i]
 		if n.JPPair != 0 {
@@ -240,8 +249,11 @@ func (file *summonRulesFile) prepareJapanSummons() {
 		}
 	}
 	file.omitGlobalOnly()
-	// Campaigns with original JP home rows have dated windows. The remaining
-	// validated panels are available in Content only, with no invented dates.
+	file.addJapaneseCampaigns(calendar)
+}
+
+func (file *summonRulesFile) addJapaneseCampaigns(calendar bool) {
+	// Prefer the archived JP windows over the calendar-only placements below.
 	windows := map[int32][2]int64{
 		80:      {1632189600000, 1632967199000},
 		9100095: {1634176800000, 1634435999000},
@@ -259,20 +271,26 @@ func (file *summonRulesFile) prepareJapanSummons() {
 		9100030: {1619748000000, 1621043999000},
 	}
 	for _, launch := range japaneseLaunchPeriod {
-		windows[launch.id] = [2]int64{launch.start, launch.end}
+		windows[launch.Id] = [2]int64{launch.Start, launch.End}
 	}
 	for _, r := range japaneseRules {
 		if r.Native || r.ArchiveHome != 0 {
 			continue
 		}
 		w := windows[r.Id]
+		// The paid 10M banner follows its free counterpart. The three grab
+		// bags follow the New Year festival. The two introductory offers
+		// end at the September 2022 Jumpstart changeover.
+		if calendar && w[0] == 0 && r.JPCalendar != nil {
+			w = [2]int64{r.JPCalendar.Start, r.JPCalendar.End}
+		}
 		if calendar && (w[0] == 0 || r.Id == 9100005 || r.Id == 9100030) {
 			continue // the native timeline already supplies Fio and Rion
 		}
 		n := r.newSummon
 		n.regional = true
 		n.Start, n.End = w[0], w[1]
-		n.JPStart = n.Start
+		n.JPStart, n.JPEnd = n.Start, n.End
 		n.PoolAtStart = n.Start != 0
 		if n.Start == 0 {
 			n.Start, n.End = alwaysOpenStart, alwaysOpenEnd
@@ -296,17 +314,17 @@ func (file *summonRulesFile) prepareJapanSummons() {
 	// These are normally generated only in Japan's Original Calendar.
 	for _, launch := range japaneseLaunchPeriod {
 		// The March-April #16 artwork requires a separate legacy overlay.
-		if _, handled := japaneseById[launch.id]; handled || launch.id == 9100016 {
+		if _, handled := japaneseById[launch.Id]; handled || launch.Id == 9100016 {
 			continue
 		}
-		rule := file.Rules[launch.id]
+		rule := file.Rules[launch.Id]
 		steps := rule.Steps
-		if !launch.free {
+		if !launch.Free {
 			steps = []ruleStep{{Cur: "gems", Price: 300, Draws: 1}, {Cur: "gems", Price: 3000, Draws: 10, Guar: "r3w"}}
 		}
-		if launch.id == 9100003 {
-			file.Rules[launch.id] = summonRule{Featured: &ruleFeatured{Costumes: []int32{34002}}}
+		if launch.Id == 9100003 {
+			file.Rules[launch.Id] = summonRule{Featured: &ruleFeatured{Costumes: []int32{34002}}}
 		}
-		file.New = append(file.New, newSummon{Id: launch.id, Asset: launch.asset, Start: launch.start, End: launch.end, PoolAtStart: true, Steps: steps})
+		file.New = append(file.New, newSummon{Id: launch.Id, Asset: launch.Asset, Start: launch.Start, End: launch.End, PoolAtStart: true, Steps: steps})
 	}
 }

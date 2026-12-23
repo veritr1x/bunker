@@ -344,7 +344,7 @@ index bfda9a9f450dd0748894b0195a51f3eb2f1cec34..46597944703d24a3302204bd12efd1d0
 -	return DrawPremium(bp, count, fixedMin, fixedCount, rateMultiplier)
 +	// A summon's recovered rules set its ★4 rate and what its guaranteed slot gives.
 +	rule, ruled := masterdata.PhaseRuleFor(phase.PhaseId)
-+	items := DrawPremium(bp, count, fixedMin, fixedCount, ruleRate(rule, ruled, rateMultiplier))
++	items := DrawPremium(bp.ForPhase(rule), count, fixedMin, fixedCount, ruleRate(rule, ruled, rateMultiplier))
 +	if ruled {
 +		applyGuarantee(items, bp, h.Pool, rule, fixedCount)
 +	}

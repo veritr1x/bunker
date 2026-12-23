@@ -628,9 +628,18 @@ class ViewFromLaunch(unittest.TestCase):
                 if table == "m_possession_acquisition_route":
                     # Only the pre-existing routes are capped. The restored
                     # Variations' ticket quests and summons follow their run.
-                    key = ("PossessionType", "PossessionId", "SortOrder")
-                    previous = set(self.rows(self.original, table, *key))
-                    built = [v for *k, v in self.rows(self.view, table, *key, column) if tuple(k) in previous]
+                    # variation_routes replaces the old box rows and reuses sort
+                    # numbers. Check the full destination of every unchanged row.
+                    import json
+                    specs = json.loads(Path(cal.__file__).with_name("variation_levels.json").read_bytes())
+                    levels = {int(i) for spec in specs["sets"].values() for i in spec["levels"]}
+                    key = ("PossessionType", "PossessionId", "SortOrder", "AcquisitionRouteType",
+                           "RouteId", "RelationValue")
+                    previous = {tuple(k): v for *k, v in self.rows(self.original, table, *key, column)
+                                if not (k[3] == 3 and k[4] in levels and k[5].startswith("2/event_"))}
+                    current = {tuple(k): v for *k, v in self.rows(self.view, table, *key, column)}
+                    original = list(previous.values())
+                    built = [current[k] for k in previous]
                 self.assertEqual(built, [min(v, cal.LAUNCH) for v in original], f"{table}.{column}")
                 self.assertTrue(any(v > cal.LAUNCH for v in original), f"{table}.{column} has nothing to cap")
 

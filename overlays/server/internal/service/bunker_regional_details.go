@@ -315,6 +315,7 @@ func japaneseBonuses(t *gameText, phase store.GachaPricePhaseEntry, names campai
 // The listed slot is conditional on the phase, never an average of steps.
 func japaneseRates(p store.GachaPricePhaseEntry, bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, fixed bool) []itemRate {
 	rule, _ := masterdata.PhaseRuleFor(p.PhaseId)
+	bp = bp.ForPhase(rule)
 	tiers := gacha.BannerTiers(bp, rule.Rate)
 	if rule.Feat4 && rule.Guar == "r3w" {
 		// Paid twins keep existing featured rolls and redistribute the
@@ -353,7 +354,7 @@ func japaneseRates(p store.GachaPricePhaseEntry, bp *masterdata.BannerPool, pool
 		return rates
 	}
 	if fixed {
-		if rule.Guar == "r4c:jumpstart" {
+		if rule.Guar == "r4c:jumpstart" || rule.Guar == "set_unowned_equal" {
 			lineup := gacha.GuaranteeCandidates(bp, pool, rule)
 			rates := make([]itemRate, 0, len(lineup))
 			for _, it := range lineup {

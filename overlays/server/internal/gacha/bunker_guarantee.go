@@ -8,6 +8,26 @@ import (
 	"lunar-tear/server/internal/model"
 )
 
+// FeaturedShare is shared by the picker and Rates. The March 2022 JP
+// Arena table shows 0.25% per character and 0.30% per standalone weapon
+// in ordinary slots (bBwgrQHIBAw, 1:53–2:12). The six and five pickups
+// also occur in the regular roll. Account for that second chance when
+// targeting 75% of the character tier and 50% of the weapon tier.
+// A player's explicit featured-rate adjustment still takes precedence.
+func FeaturedShare(bp *masterdata.BannerPool, tier RateTier, picks int, configured float64) float64 {
+	if !bp.ArenaPickups || tier.RarityType != model.RaritySSRare || configured != DefaultRates.FeaturedPercent {
+		return configured
+	}
+	target, count := 50.0, len(bp.WeaponsByRarity[tier.RarityType])
+	if tier.PossessionType == int32(model.PossessionTypeCostume) {
+		target, count = 75, len(bp.CostumesByRarity[tier.RarityType])
+	}
+	if count <= picks {
+		return configured
+	}
+	return max(0, (target*float64(count)-100*float64(picks))/float64(count-picks))
+}
+
 // ruleRate is a draw's ★4 rate multiplier: its rule's (none if the rule has
 // no rate-up), or the step-up boost for summons without rules.
 func ruleRate(rule masterdata.PhaseRule, ruled bool, fallback float64) float64 {
@@ -43,7 +63,7 @@ func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterda
 	for i := max(len(items)-fixedCount, 0); i < len(items); i++ {
 		// The limited inclusion is exclusive to slot ten. Draw uniformly
 		// from its own pool, including when the regular roll was a costume.
-		if rule.Guar != "r4c:jumpstart" && in[items[i].PossessionId] {
+		if rule.Guar != "r4c:jumpstart" && rule.Guar != "set_unowned_equal" && in[items[i].PossessionId] {
 			continue
 		}
 		pick := allowed[rand.Intn(len(allowed))]

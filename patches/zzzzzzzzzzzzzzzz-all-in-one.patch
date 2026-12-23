@@ -50,7 +50,7 @@
  	}
 -	if !prizeBox && !isEventBox {
 +	if !prizeBox && !isEventBox && entry.GachaId != masterdata.AllInOneID {
- 		if (entry.JapaneseCampaign || entry.JumpstartHours > 0) && ruled && phase.FixedCount > 0 {
+ 		if (entry.JapaneseCampaign || entry.JumpstartHours > 0 || masterdata.IsDatedJPSummon(entry)) && ruled && phase.FixedCount > 0 {
  			h.applyJapaneseNoDuplicateFourStar(user, entry, items, rule, int(phase.FixedCount))
  		} else {
 @@ -207,7 +212,10 @@

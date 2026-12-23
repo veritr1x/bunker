@@ -3,9 +3,13 @@
 {% block content %}
 <p class="crumb"><a href="/">{{ t("archive.menu.archive") }}</a> › <a href="/schedule?tab=events">{{ t("archive.schedule.events") }}</a> › {{ item.kind }}</p>
 <h1>{{ item.title }}</h1>
+{% if item.art in campaign_images %}
+<a class="art promo campaign" href="{{ img('full', item.art) }}"><img src="{{ img('view', item.art) }}" alt="{{ item.title }}"></a>
+{% else %}
 {{ s.banner(item.art, item.title) }}
+{% endif %}
 <div class="panel">
-  <article class="record"><h3>{{ item.kind }}</h3><p>{{ item.when.label }}</p></article>
+  <article class="record"><h3>{{ item.kind }}</h3><p>{% for run in item.runs or [item.when] %}{{ run.label }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p></article>
   {% if item.seasons %}
   <article class="record"><h3>{{ t("archive.schedule.seasons") }}</h3><p>{% for x in item.seasons %}{{ t("archive.schedule.season_dates", n=x.number, dates=x.label) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p></article>
   {% endif %}

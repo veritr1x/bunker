@@ -76,6 +76,20 @@ func TestUnownedCharacterOfASet(t *testing.T) {
 	}
 }
 
+func TestEqualUnownedSelection(t *testing.T) {
+	bp, pool := guaranteePool()
+	rule := masterdata.PhaseRule{Guar: "set_unowned_equal", Set: []int32{1001, 1002}}
+	items := []DrawnItem{drawn(ssrCostumeA)}
+	applyOwnedRules(ownerOf(1001), items, bp, pool, rule, 1)
+	if items[0] != drawn(ssrCostumeB) {
+		t.Fatal("owned costume repeated while an eligible pick remained")
+	}
+	applyOwnedRules(ownerOf(1001, 1002), items, bp, pool, rule, 1)
+	if items[0] != drawn(ssrCostumeB) {
+		t.Fatal("full collection should keep the selection")
+	}
+}
+
 func TestAwakenedFiveGrant(t *testing.T) {
 	u := ownerOf(1001)
 	for k, c := range u.Costumes {

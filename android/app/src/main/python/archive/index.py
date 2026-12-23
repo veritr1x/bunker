@@ -30,7 +30,7 @@ from .words import clean, t
 from .regions import language_root
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
-FORMAT = 22  # Catalogue rarities and the memoirs displayed by Variation events.
+FORMAT = 29  # Refresh Golden Week and Countdown posters and home banners.
 RECORD_TABLES = ("m_catalog_weapon", "m_event_quest_display_item_group")
 SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose names the server's pages can show (the
@@ -678,16 +678,15 @@ def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict):
             db.execute("BEGIN IMMEDIATE")
             meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('signature', 'summary')"))
             old = json.loads(meta["signature"])
-            if old not in ({**expected, "format": v} for v in (19, 20, 21)):
+            if old not in ({**expected, "format": v} for v in (19, 20, 21, 22, 23, 24, 25)):
                 return None
             summary = json.loads(meta["summary"])
             # Read through Archive before writing, while its other connections can still read.
-            if old["format"] < 21:
-                rows = _schedule_rows(path, revision)
-                if old["format"] == 19:
-                    build_search_index(db)
-                db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
-                db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
+            rows = _schedule_rows(path, revision)
+            if old["format"] == 19:
+                build_search_index(db)
+            db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
+            db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
             for table, rows in load_tables(master, RECORD_TABLES).items():
                 db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", ("master:" + table, json.dumps(rows)))
             db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
