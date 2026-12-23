@@ -74,32 +74,66 @@ let home = { position: new THREE.Vector3(0, 1, 4), target: new THREE.Vector3(0, 
 // changes size, even though readPixels still returns the frame. Keep one
 // surface there. CSS fits it to the pane and the camera follows its aspect.
 const stableSurface = studio && navigator.vendor === "Apple Computer, Inc.";
-let surfaceReady = false;
+const upright = matchMedia("(max-width:760px) and (orientation:portrait),(max-width:539px)");
+let surfaceReady = false, clear = 1;
+const moving = () => surfaceReady && !!stage.closest(".af-moving");
 function resize() {
+  // While the phone's drawer slides, draw() follows the stage once per frame.
+  if (moving()) return redraw();
+  if (!reshape()) return;
+  // Resizing clears the canvas. Draw now, or the drawer blinks as it opens.
+  if (studio && current) {
+    studio();
+    renderer.render(scene, camera);
+  }
+  redraw();
+}
+function reshape() {
   const width = stage.clientWidth, height = stage.clientHeight;
-  if (width < 1 || height < 1) return;
-  if (!stableSurface || !surfaceReady) {
+  if (width < 1 || height < 1) return false;
+  if (!moving() && (!stableSurface || !surfaceReady)) {
     const side = Math.min(800,Math.max(innerWidth,innerHeight));
     const w = stableSurface ? Math.max(width,.68*side) : width;
-    const h = stableSurface ? Math.max(height,.47*side) : height;
+    const h = stableSurface ? Math.max(height,.78*side) : height;
     renderer.setSize(Math.round(w),Math.round(h),false);
     surfaceReady = true;
   }
   const before = fitAngle();
   camera.aspect = width / height;
-  if (studio && current) {
-    const factor = home.battle ? home.battle.distance(camera, home.pitch) / fitDistance
-                               : Math.sin(before) / Math.sin(fitAngle());
-    camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
+  // Playback covers the foot of the picture: frame the figure in what is left above it.
+  const covered = upright.matches && document.querySelector(".actor-player") ? 46 : 0;
+  clear = 1 - Math.min(.4, covered / height);
+  if (covered) camera.setViewOffset(width, height, 0, height * (1 - clear) / 2, width, height);
+  else camera.clearViewOffset();
+  if (studio && current && home.reach) {
+    const factor = home.reach() / fitDistance;
+    // A face close-up is sized from the view angle, not from the whole body.
+    const zoom = nearFace ? Math.tan(before) / Math.tan(fitAngle()) : factor;
+    camera.position.sub(controls.target).multiplyScalar(zoom).add(controls.target);
     home.position.sub(home.target).multiplyScalar(factor).add(home.target);
     zoomRange(fitDistance * factor);
   }
   camera.updateProjectionMatrix();
-  redraw();
+  return true;
+}
+// The camera as if it only had the uncovered part of the stage.
+function lens() {
+  const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) * clear;
+  return {slope, fov:THREE.MathUtils.radToDeg(Math.atan(slope))*2, aspect:camera.aspect/clear};
 }
 function fitAngle() {
-  const vertical = THREE.MathUtils.degToRad(camera.fov/2);
-  return Math.min(vertical,Math.atan(Math.tan(vertical)*camera.aspect));
+  const {slope,aspect} = lens();
+  return Math.atan(slope * Math.min(1,aspect));
+}
+
+// On a phone held upright the bounding sphere wastes the height: its width is
+// what must fit. Fit the body's height and its turning circle separately.
+function bodyDistance(size) {
+  const sphere = (size.length() / 2) / Math.sin(fitAngle()) * (figure ? 1.05 : 1.15);
+  if (!studio || !upright.matches || camera.aspect >= 1) return sphere;
+  const {slope,aspect} = lens(), across = Math.atan(slope*aspect);
+  const radius = Math.hypot(size.x, size.z) / 2;
+  return Math.min(sphere, 1.08 * Math.max(size.y/2 / slope + radius, radius / Math.sin(across)));
 }
 
 function capture() {
@@ -115,6 +149,7 @@ function capture() {
   return dest.toDataURL("image/png");
 }
 new ResizeObserver(resize).observe(stage);
+stage.addEventListener("settled",resize);
 
 function frameModel(object, keepView = false) {
   if (gear?.showing && action && !figure?.paired) {
@@ -147,14 +182,15 @@ function frameBox(box, battle, keepView = false) {
   // Fit the whole bounding sphere into the narrower view angle (a phone's width), so the model
   // stays in frame as it turns, with a margin; then allow zooming well in and well out.
   const pitch = current.userData.pitch || (studio ? .093 : 0);
-  const distance = battle ? battle.distance(camera, pitch)
-                          : (size.length() / 2) / Math.sin(fitAngle()) * (figure ? 1.05 : 1.15);
+  const extent = size.clone();
+  const reach = () => battle ? battle.distance(lens(), pitch) : bodyDistance(extent);
+  const distance = reach();
   const yaw = figure?.angle || 0;
   const offset = new THREE.Vector3().setFromSphericalCoords(distance, Math.PI/2-pitch, yaw);
   // Changing a blade's reach can change the camera fit, but it shouldn't
   // move the floor, resize the set or shift the lights under a paused pose.
   const sceneBox = keepView && home.sceneBox ? home.sceneBox : box;
-  home = {position:offset.add(center), target:center, battle, pitch, sceneBox};
+  home = {position:offset.add(center), target:center, reach, pitch, sceneBox};
   // Models come in very different units (mt043001 is 85 tall, a costume about 2): clip planes and
   // floor follow the model's size.
   camera.near = distance / 1000;
@@ -432,7 +468,9 @@ function draw(now) {
   frame = null;
   // Keep direct camera input at display speed. Pace hands-off previews
   // independently of refresh rate, without a timer on a stationary model.
-  if (!dragging && now + 1 < nextPreview) return redraw();
+  const sliding = moving();
+  if (!dragging && !sliding && now + 1 < nextPreview) return redraw();
+  if (sliding) reshape();
   const delta = previousTime === null ? 0 : (now - previousTime) / 1000;
   face?.restore();
   if (mixer && action) {
@@ -462,7 +500,7 @@ function draw(now) {
   }
   const sceneryMoving = studio?.(delta);
   renderer.render(scene, camera);
-  const playing = (action && !action.paused) || following || sceneryMoving;
+  const playing = (action && !action.paused) || following || sceneryMoving || sliding;
   if (playing || (current && controls.autoRotate)) {
     const interval = 1000 / (playing ? 60 : 30);
     if (!nextPreview || now - nextPreview >= interval) nextPreview = now;

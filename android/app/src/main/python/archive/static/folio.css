@@ -66,8 +66,7 @@ span.af-unavailable::after {content:attr(aria-label)}
 }
 .af-thumb::before {content:"";top:50%;border-color:#fff9df82}
 .af-orbit {outline:1px dashed #fff9dfb3;outline-offset:6px;animation:v-orbit 180s linear infinite var(--ambient-play,running)}
-.af-orbit::after,.af-orbit::before {content:"";position:absolute;inset:14.5%;transform:rotate(45deg);border:1px solid #fff9dfac}
-.af-orbit::before {inset:-.65%;border:0;background:linear-gradient(45deg,#fff9df,transparent) 0 0/3% 3% no-repeat;transform:none}
+.af-orbit::after {content:"";position:absolute;inset:14.5%;transform:rotate(45deg);border:1px solid #fff9dfac}
 .af-figure {position:absolute;inset:0;display:block;cursor:zoom-in}
 .af-figure img,:root[data-design] main .art img.af-person {
   width:100%;height:100%;position:relative;object-fit:contain;object-position:center;
@@ -368,6 +367,7 @@ span.af-unavailable::after {content:attr(aria-label)}
 .af-studio-error {inset:auto 0 12px}
 .af-model-tools,.af-brightness {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .af-model-tools small {margin-right:auto;color:var(--muted)}
+.af-model-tools:not(.actor-camera) .studio-icon {display:none}
 :root[data-design] main .af-studio :is(.af-tabs button,.af-model-tools button,.af-scenes button,.af-sources button) {
   display:flex;align-items:center;justify-content:center;gap:7px;
   border:1px solid var(--line);background:var(--tint);color:var(--ink);
@@ -418,6 +418,7 @@ span.af-unavailable::after {content:attr(aria-label)}
 .af-scenes button[aria-busy=true] {opacity:.65}
 .af-scenes button>i,.af-scenes button>img {flex:1;min-height:0}
 .af-scenes button i>img {height:100%}
+@keyframes af-panel {from {opacity:0;transform:translateX(var(--from,0))}}
 @keyframes af-loading {50% {transform:rotate(135deg);opacity:.3}to{transform:rotate(225deg)}}
 :root[data-motion=off] .af-scenes button i::before {animation:none}
 .af-scenes button:hover img {transform:scale(1.04)}
@@ -463,16 +464,43 @@ span.af-unavailable::after {content:attr(aria-label)}
   .af-scenes button img,.af-scenes button i {aspect-ratio:2.1}
 }
 @media(max-width:760px) and (orientation:portrait),(max-width:539px) {
-  .af-studio {display:block}
-  .af-studio .af-controls {height:auto;margin-top:16px}
-  .af-controls .af-tabs {order:0}
-  .af-controls #af-backgrounds .af-scenes {grid-template-columns:repeat(3,minmax(0,1fr));flex:none;height:min(39svh,420px)}
-  .af-model-stage {height:clamp(258px,46svh,496px)}
-  .af-model-tools {gap:6px}
-  :root[data-design] main .af-model-tools button {font-size:12px;padding:5px 8px}
-  .af-view-context {flex-wrap:wrap;gap:6px}
-  :root[data-design] main .af-view-context h1 {font-size:16px;flex:1}
-  :root[data-design] main .af-view-context .af-peers {flex:1 0 100%;width:100%}
+  /* The page is one screen: the model takes whatever the drawer leaves.
+     The tabs stay in view and open or close the choices beneath them. */
+  :root[data-design][data-view="viewer"] body>main {display:flex;flex-direction:column;box-sizing:border-box;min-height:300px;overflow:hidden;
+    height:calc(100vh - var(--head) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height:calc(100svh - var(--head) - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  :root[data-design][data-view="viewer"] body {padding-bottom:0;min-height:0}
+  .af-studio {display:flex;flex-direction:column;gap:0;flex:1;min-height:0}
+  .af-studio>* {height:auto}
+  .af-studio .af-model-stage {flex:1;min-height:0;position:relative;gap:0;
+    margin-inline:calc(-1*var(--edge-l)) calc(-1*var(--edge-r))}
+  :root[data-design] .af-studio #stage {border-width:1px 0}
+  /* The drawer keeps its height and slides below the screen, so its contents
+     are never laid out again while it moves. --bar is what stays in view. */
+  .af-studio .af-controls {flex:none;gap:10px;height:42svh;margin-bottom:calc(var(--bar,64px) - 42svh)}
+  .af-studio.af-open .af-controls {margin-bottom:0}
+  :root:not([data-motion=off]) .af-studio:not(.af-drag) .af-controls {transition:margin-bottom .28s cubic-bezier(.22,.8,.24,1)}
+  .af-studio:not(.af-open,.af-moving) .af-controls>:not(.af-tabs,.figure-switch) {visibility:hidden}
+  :root:not([data-motion=off]) .af-open .af-controls>:not(.af-tabs,.figure-switch,[hidden]) {animation:af-panel .2s ease-out}
+  .af-controls .af-tabs button {-webkit-tap-highlight-color:transparent}
+  :root[data-design] main .af-studio .af-tabs button:active {background:var(--soft)}
+  .af-controls .af-tabs {order:0;position:relative;padding-top:11px;touch-action:none}
+  .af-controls .af-tabs::before {content:"";position:absolute;top:4px;left:calc(50% - 18px);width:36px;height:3px;background:var(--rule)}
+  :root[data-design] main .af-studio:not(.af-open) .af-tabs button[aria-pressed=true] {background:var(--tint);color:var(--ink)}
+  .af-controls #af-backgrounds .af-scenes {grid-template-columns:repeat(3,minmax(0,1fr));flex:1;height:auto}
+  .af-model-tools {position:absolute;top:8px;right:8px;z-index:2;gap:0;background:#22221edb;color:#fff8de;border:1px solid #fff8de50}
+  .af-model-tools:not(.actor-camera) .studio-icon {display:block;width:18px;height:18px}
+  .af-model-tools button>span {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  :root[data-design] main .af-studio .af-model-tools button:is(#spin,#reset,#snapshot) {position:relative;
+    min-width:44px;min-height:44px;padding:7px;border:0;background:none;color:inherit}
+  :root[data-design] main .af-studio .af-model-tools button#spin::before {display:none}
+  :root[data-design] main .af-studio .af-model-tools button#spin.on {background:#efe7cc;color:#302e26}
+  .af-context.af-view-context {flex-wrap:nowrap;gap:6px;flex:none;min-height:48px;margin:0;padding:4px 0;border-bottom:0}
+  :root[data-design] main .af-view-context h1 {font-size:15px;flex:1 1 auto;padding-left:9px}
+  /* The picker already names the model, so the title is only kept for screen readers. */
+  .af-view-context:has(>.af-peers) h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  :root[data-design] main .af-view-context>.af-peers {flex:1 1 0;width:auto;max-width:none}
+  :root[data-design] main .af-view-context:has(>.af-peers) .af-back {flex:none;font-size:0;gap:0;min-width:38px}
   .af-scenes span {font-size:11px}
   .af-studio .chips {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -513,4 +541,14 @@ span.af-unavailable::after {content:attr(aria-label)}
   .af-show small {display:block;font-size:13px}
   .af-actions .af-step {gap:4px;font-size:12px}
   :root[data-design] main .af-context:has(.af-actions) .af-back {min-width:0;overflow-wrap:normal;word-break:normal}
+}
+
+/* Portrait subject pages: the art takes most of the screen and stands clear of its caption. */
+@media(max-width:750px) and (orientation:portrait),(max-width:529px) {
+  .af-columns.af-profile:not(.af-draws) .af-portrait {height:clamp(240px,var(--art,60svh),620px)}
+  :root[data-view=companion] {--art:54svh}
+  .af-columns.af-families {--art:48svh}
+  .af-profile:not(.af-draws) .af-figure {bottom:68px}
+  .af-profile:not(.af-draws) .af-figure img {padding:2% 2% 0}
+  .af-profile:not(.af-draws) .af-caption {padding:34px 16px 12px}
 }

@@ -67,7 +67,105 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     });
     $(".af-controls").scrollTop = 0;
   }
-  for (const tab of tabs) tab.addEventListener("click",() => activate(tab));
+  // On a phone held upright the choices sit in a drawer under the model
+  // (folio.css has the same query). It starts closed, leaving the screen to the art.
+  const phone = matchMedia("(max-width:760px) and (orientation:portrait),(max-width:539px)");
+  const frame = $(".af-studio"), bar = $(".af-controls .af-tabs"), controls = $(".af-controls");
+  const isOpen = () => frame.classList.contains("af-open");
+  let settling, pull = null, dragged = false, quietUntil = 0;
+  // While the drawer moves the viewer keeps its drawing buffer and only follows
+  // the shape. It takes the final size, and thumbnails resume, once this ends.
+  function settle() {
+    clearTimeout(settling);
+    if (!frame.classList.contains("af-moving")) return;
+    frame.classList.remove("af-moving");
+    stage.dispatchEvent(new Event("settled"));
+  }
+  function measure() {
+    const height = bar.getBoundingClientRect().bottom - controls.getBoundingClientRect().top;
+    if (height > 0) frame.style.setProperty("--bar",height + "px");
+  }
+  function drawer(open, moving = open !== isOpen()) {
+    if (moving && phone.matches && root.dataset.motion !== "off") {
+      frame.classList.add("af-moving");
+      clearTimeout(settling);
+      settling = setTimeout(settle,340);
+    } else settle();
+    frame.classList.toggle("af-open",open);
+    for (const tab of tabs) {
+      if (phone.matches) tab.setAttribute("aria-expanded",String(open && tab.getAttribute("aria-pressed") === "true"));
+      else tab.removeAttribute("aria-expanded");
+    }
+    if (open) resumePreviews();
+  }
+  // Drawing thumbnails holds up the page, so let the movement finish first.
+  function resumePreviews() {
+    quietUntil = performance.now() + 380;
+    setTimeout(() => nextPreview(),400);
+  }
+  controls.addEventListener("transitionend",event => {
+    if (event.target === controls && event.propertyName === "margin-bottom") settle();
+  });
+  for (const tab of tabs) tab.addEventListener("click",event => {
+    // Only a person's tap moves the drawer: the viewer also clicks tabs to change panel.
+    const old = tabs.findIndex(b => b.getAttribute("aria-pressed") === "true"), next = tabs.indexOf(tab);
+    controls.style.setProperty("--from",!isOpen() || old === next ? "0" : next > old ? "18px" : "-18px");
+    bar.style.setProperty("--tab",next);
+    activate(tab);
+    drawer(event.isTrusted ? !(old === next && isOpen()) : isOpen());
+  });
+  bar.style.setProperty("--tabs",tabs.length);
+  $("#clip-name")?.addEventListener("click",() => drawer(true));
+  phone.addEventListener("change",() => { pull = null; frame.classList.remove("af-drag"); controls.style.marginBottom = ""; drawer(isOpen(),false); });
+  const heights = new ResizeObserver(measure);
+  for (const part of [bar,$(".figure-switch")]) if (part) heights.observe(part);
+  measure();
+  drawer(false);
+  // The tab row is also the drawer's handle: the drawer follows the finger,
+  // then goes the way it was flicked or to the nearer end.
+  bar.addEventListener("pointerdown",event => {
+    dragged = false;
+    if (!phone.matches || !event.isPrimary || event.button !== 0) return;
+    const travel = controls.offsetHeight - parseFloat(frame.style.getPropertyValue("--bar"));
+    pull = {y:event.clientY, travel, base:isOpen() ? 0 : -travel, at:0, last:event.clientY, time:event.timeStamp, speed:0};
+  });
+  addEventListener("pointermove",event => {
+    if (!pull || !event.isPrimary) return;
+    const moved = event.clientY - pull.y;
+    if (!dragged) {
+      if (Math.abs(moved) < 8) return;
+      dragged = true;
+      settle();
+      frame.classList.add("af-moving","af-drag");
+    }
+    const elapsed = event.timeStamp - pull.time;
+    if (elapsed > 0) pull.speed = (event.clientY - pull.last) / elapsed;
+    pull.last = event.clientY;
+    pull.time = event.timeStamp;
+    pull.at = Math.max(-pull.travel,Math.min(0,pull.base - moved));
+    controls.style.marginBottom = pull.at + "px";
+  });
+  function release(event) {
+    if (!pull || !event.isPrimary) return;
+    const {at,travel,speed,time} = pull, flick = event.timeStamp - time < 90 && Math.abs(speed) > .35;
+    pull = null;
+    if (!dragged) return;
+    const open = event.type === "pointercancel" ? isOpen() : flick ? speed < 0 : at > -travel/2;
+    frame.classList.remove("af-drag");
+    // Apply the resting style from the dragged position, so it glides the rest.
+    void controls.offsetHeight;
+    controls.style.marginBottom = "";
+    drawer(open,true);
+    // The release may also click whatever is now under the pointer. Ignore that one click.
+    setTimeout(() => { dragged = false; });
+  }
+  addEventListener("pointerup",release);
+  addEventListener("pointercancel",release);
+  addEventListener("click",event => {
+    if (!dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+  },true);
 
   function dispose(group) {
     if (!group) return;
@@ -437,6 +535,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
   }
   async function nextPreview() {
     if (producing || pending || shots.hidden || document.hidden || !previews.size) return;
+    if (phone.matches && (!isOpen() || frame.classList.contains("af-moving") || performance.now() < quietUntil)) return;
     const b = previews.values().next().value;
     previews.delete(b);
     producing = true;

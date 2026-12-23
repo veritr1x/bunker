@@ -35,9 +35,9 @@
     {% else %}
     <div class="af-model-tools">
       <small>{{ t("archive.visual.drag") }}</small>
-      <button type="button" id="spin" aria-pressed="true">{{ t("archive.visual.spin") }}</button>
-      <button type="button" id="reset" title="{{ t('archive.characters.reset_camera') }}">{{ t("archive.visual.reframe") }}</button>
-      <button type="button" id="snapshot" data-icon="photo" title="{{ t('archive.characters.save_picture') }}">{{ t("archive.visual.save") }}</button>
+      <button type="button" id="spin" aria-pressed="true">{{ glyph("spin") }}<span>{{ t("archive.visual.spin") }}</span></button>
+      <button type="button" id="reset" title="{{ t('archive.characters.reset_camera') }}">{{ glyph("fit") }}<span>{{ t("archive.visual.reframe") }}</span></button>
+      <button type="button" id="snapshot" data-icon="photo" title="{{ t('archive.characters.save_picture') }}"><span>{{ t("archive.visual.save") }}</span></button>
     </div>
     {% endif %}
   </section>

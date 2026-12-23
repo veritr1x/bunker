@@ -368,12 +368,11 @@
   .ex-reset span {display:none}
 }
 @media (max-width:700px) and (orientation:portrait), (max-width:559px) {
-  /* Two rows of two. Only cells after the first column draw an inline divider. */
-  :root[data-design][data-view=characters] main nav.seg {grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));
-    grid-auto-rows:1fr;margin-bottom:10px}
-  :root[data-design][data-view=characters] main nav.seg>a {font-size:13px;padding:9px 10px}
-  :root[data-design][data-view=characters] main nav.seg>a:nth-child(odd) {border-inline-start:0}
-  :root[data-design][data-view=characters] main nav.seg>a:nth-child(n+3) {border-block-start:1px solid var(--line)}
+  /* One row that swipes; exhibits.js brings the chosen tab into view. */
+  :root[data-design][data-view=characters] main nav.seg {grid-auto-columns:max-content;overflow-x:auto;
+    overscroll-behavior-x:contain;scrollbar-width:none;margin-bottom:8px}
+  :root[data-design][data-view=characters] main nav.seg::-webkit-scrollbar {display:none}
+  :root[data-design][data-view=characters] main nav.seg>a {font-size:13px;padding:9px 13px;white-space:nowrap}
 }
 @media(max-width:640px) {
   .ex-directory-tools,.ex-filter {gap:8px;margin:10px 0 14px}
@@ -417,7 +416,6 @@
 }
 @media(max-width:360px) {
   :root[data-design] main .cards:not(.wide) {grid-template-columns:repeat(2,minmax(0,1fr))}
-  :root[data-design][data-view=characters] main nav.seg>a {font-size:12px;padding:8px 6px}
 }
 @media(max-height:500px) and (min-width:560px) {
   .ex-intro {min-height:76px;padding:12px 20px}
@@ -500,4 +498,25 @@
   :root[data-design] footer.pager span {font-size:10px;letter-spacing:.04em}
   :root[data-design] main .art.full img {max-height:51vh}
   :root[data-design] main .voicebar {flex-wrap:wrap}
+}
+
+/* Portrait character lists: one line each for the title, the tabs and the filters. */
+@media (max-width:700px) and (orientation:portrait), (max-width:559px) {
+  :root[data-design][data-view=characters] .ex-intro {min-height:58px;padding:7px 10px 7px 6px;margin-bottom:8px}
+  :root[data-design][data-view=characters] .ex-intro-text {display:flex;flex-flow:row nowrap;align-items:center;gap:4px}
+  :root[data-design][data-view=characters] .ex-intro h1 {font-size:22px;margin:0}
+  :root[data-design][data-view=characters] .ex-intro a.af-up {order:-1;flex:none;width:44px;height:44px;padding:0;
+    justify-content:center;gap:0;font-size:0;margin:0}
+  :root[data-view=characters] main .ex-filter {flex-wrap:nowrap;margin:0 0 10px}
+  :root[data-design][data-view=characters] main .ex-filter .v-search {flex:1 1 0;width:auto}
+  :root[data-design][data-view=characters] main .ex-filter select {flex:1.15 1 0;width:0}
+  :root[data-design][data-view=characters] main .ex-filter .ex-reset {order:1;flex:none}
+  :root[data-view=characters] main .ex-filter output {position:absolute;width:1px;height:1px;margin:0;
+    overflow:hidden;clip-path:inset(50%)}
+}
+@media(max-width:370px) {
+  :root[data-design][data-view=characters] main nav.seg>a {padding-inline:9px}
+  :root[data-design][data-view=characters] main .ex-filter {gap:6px}
+  :root[data-design][data-view=characters] main .ex-filter .v-search {padding-inline:8px;gap:5px}
+  :root[data-design][data-view=characters] main .ex-filter .v-search input {padding-inline:0}
 }

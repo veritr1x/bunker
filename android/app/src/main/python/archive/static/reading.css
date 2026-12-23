@@ -133,6 +133,10 @@
   .au-tiles {gap:11px}
   .au-split {gap:18px}
   .au-art {height:clamp(135px,44vw,270px)}
+  /* Pictures take the full width at their own shape. */
+  .au-lead>.au-art:not(.ad-hero) {height:auto;min-height:0}
+  .au-lead>.au-art:not(.ad-hero) img {position:static;height:auto;max-height:62svh;aspect-ratio:auto 4/3}
+  .au-lead>.au-art:not(.ad-hero) span {font-size:0;gap:0;padding:8px}
   .au-links {margin-top:10px}
   .au-scene strong {font-size:14px}
   :root[data-design] main .au-scene,.au-line {gap:7px;padding:10px 0}

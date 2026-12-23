@@ -212,3 +212,14 @@ a.ad-ticket:hover img {transform:scale(1.05)}
   .ad-price .ad-offer-art {grid-row:1 / span 2}
   .ad-price:has(.ad-offer-art) span {grid-column:2;max-width:none;text-align:left}
 }
+
+/* Portrait: two rows of filters. The heading above already names the section. */
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  :root[data-design] main .ad-tools {grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 34px;
+    grid-template-areas:"back mode year info" "group group find find"}
+  :root[data-design] main .ad-tools:not(:has(.ad-year)) {grid-template-areas:"back mode mode info" "group group find find"}
+  :root[data-design] main .ad-tools .af-back {font-size:0;gap:0;min-width:34px}
+}
+@media(max-width:370px) {
+  :root[data-design] main .ad-tools .ad-search {padding-inline:8px;gap:5px}
+}

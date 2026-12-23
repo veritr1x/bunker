@@ -198,21 +198,46 @@
   .af-actor .weapon-filter {gap:5px;grid-template-columns:minmax(0,1fr) minmax(105px,36%) var(--ctl)}
 }
 @media(max-width:760px) and (orientation:portrait),(max-width:539px) {
-  .af-actor {--floor:clamp(248px,44svh,515px);display:block}
-  .af-actor .af-model-stage {height:var(--floor)}
-  .af-actor .af-controls {
-    margin-top:0;height:max(376px,calc(100svh - var(--head) - var(--floor) - 12px - env(safe-area-inset-bottom)));
-  }
-  .af-actor .af-controls #af-backgrounds .af-scenes {flex:1;min-height:0;height:auto}
-  .af-actor .actor-player {height:55px;border-bottom:1px solid var(--line)}
-  .af-view-context.actor-context {flex-wrap:nowrap;min-height:48px;margin:0 0 8px;padding:4px 0;gap:5px}
+  .af-actor .af-controls #af-backgrounds .af-scenes {flex:1;min-height:0;height:auto;grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* Playback floats on the foot of the model, like the camera buttons above it.
+     viewer.js keeps the figure clear of it. The timeline is the strip's top edge. */
+  .af-actor .actor-player {position:absolute;inset:auto 0 0;z-index:2;height:46px;background:#22221edb;color:#fff8de}
+  .af-actor .actor-player:not(:has(.af-scrub:not([hidden]))) {display:none}
+  .af-actor .actor-player .af-scrub:not([hidden]),.af-actor .actor-player .af-scrub:has(.battle-stepper:not([hidden])) {
+    display:flex;gap:0;height:100%;padding:0 6px}
+  .af-actor .actor-player .battle-stepper:not([hidden]) {display:contents}
+  :root[data-design] main .af-actor .actor-player :is(button,#battle-motion,#battle-speed) {height:44px;color:inherit}
+  :root[data-design] main .af-actor .actor-player :is(#af-pause,#battle-prev,#battle-next) {width:44px;flex:none;background:none;color:inherit}
+  :root[data-design] main .af-actor .actor-player :is(#af-pause,#battle-prev,#battle-next):active {background:#fff8de2e}
+  .af-actor .actor-player #battle-prev {order:4}
+  .af-actor .actor-player #battle-next {order:5}
+  .af-actor .actor-player #battle-speed {order:6}
+  :root[data-design] main .af-actor .actor-player :is(#clip-name,#battle-motion) {flex:0 1 auto;width:auto;max-width:none;padding-left:4px!important;color:inherit}
+  :root[data-design] main .af-actor .actor-player #clip-name {line-height:44px}
+  :root[data-design] main .af-actor .actor-player :is(#battle-motion,#battle-speed) option {color:var(--ink);background:var(--paper)}
+  .af-actor .actor-player output {order:3;margin:0 auto 0 10px;color:#e2c56f;min-width:4.5ch;text-align:left}
+  :root[data-design] main .af-actor .actor-player #battle-speed {border:0;height:44px;width:52px}
+  :root[data-design] main .af-actor .actor-player .af-scrub input[type=range] {
+    grid-area:auto;position:absolute;inset:-14px 0 auto;width:100%;height:28px;min-height:28px;margin:0;
+    background-image:linear-gradient(to right,#e2c56f var(--played,0%),#fff8de59 var(--played,0%))}
+  .af-actor .af-scrub input::-webkit-slider-thumb {background:#e2c56f}
+  .af-actor .af-scrub input::-moz-range-thumb {background:#e2c56f}
+  .af-actor.af-open .af-controls {gap:8px}
+  .af-actor .figure-switch:not([hidden]) {padding-top:10px}
+  /* One marker slides between the tabs. */
+  .af-actor .af-tabs button::after {display:none}
+  .af-actor .af-tabs::after {content:"";position:absolute;bottom:-1px;left:0;height:3px;width:calc(100%/var(--tabs,5));
+    background:var(--brass);transform:translateX(calc(100%*var(--tab,0)))}
+  .af-actor:not(.af-open) .af-tabs::after {opacity:0}
+  :root:not([data-motion=off]) .af-actor .af-tabs::after {transition:transform .24s cubic-bezier(.22,.8,.24,1),opacity .2s}
+  :root[data-design] main .af-actor:not(.af-open) .af-controls .af-tabs button[aria-pressed=true] {color:var(--muted);background:none;font-weight:500}
+  .af-actor:not(.af-open) .af-tabs button[aria-pressed=true] .studio-icon {color:inherit}
   .actor-context .actor-jump {flex:0 0 38px;height:38px;position:relative;display:grid;place-items:center}
   .actor-jump .studio-icon {display:block}
   .actor-context .actor-jump:focus-within {outline:1px solid var(--brass)}
   :root[data-design] main .actor-context .actor-jump select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
   :root[data-design] main .af-view-context.actor-context h1 {font-size:14px;line-height:1.2;padding-left:9px}
   :root[data-design] main .af-view-context.actor-context .af-back {font-size:13px;padding-right:4px;flex-shrink:1}
-  .af-actor .actor-camera {top:6px;right:6px}
   .af-actor .weapon-slot {min-height:46px}
   .af-actor #af-siblings .chips {grid-template-columns:repeat(2,minmax(0,1fr))}
   .af-actor #weapon-picker[data-layout=grid] #weapon-options {padding-top:4px}
