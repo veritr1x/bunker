@@ -249,6 +249,54 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     }
     vec3 haze(vec3 rgb, float far, float height) { return haze(rgb,far,height,1.); }`;
 
+  const cutaway = `
+          vec3 p = (point - feet) / unit;
+          // Keep the full orbit, including low angles and close-ups. Cut
+          // away only scenery between the camera and the subject.
+          vec3 eye = (cameraPosition - feet) / unit;
+          // The floor and rugs can fill the entire foreground at wide zoom.
+          // Only cut through them when orbiting below the subject.
+          vec3 n = normalize(direction);
+          bool ground = eye.y >= 0. && p.y <= .12 && abs(n.y) > .6;
+          vec3 view = eye - vec3(0.,1.,0.);
+          if (!ground && dot(p - vec3(0.,1.,0.),view) > 1.35 * length(view)) discard;
+          if (eye.y < 0. && p.y < .1 && length(p.xz) < 3.) discard;`;
+
+  // The sets where a weak graphics chip spends much of its time painting surfaces that others then hide.
+  const layered = new Set(["fd007004","fd011014"]);
+  // Draws only how far away each surface is, before the set itself. What is hidden is then never painted, and the
+  // picture stays the same. Set back a little, so that the surface itself always passes. Anything with holes or
+  // sway is left out: it is painted as usual.
+  function distances(meshes) {
+    const made = new Map();
+    for (const mesh of meshes) {
+      const {uniforms:u,defines,transparent,side,userData} = mesh.material;
+      if (transparent || defines.SKY_SURFACE || defines.DITHER || u.cut.value > 0 || userData.sways) continue;
+      if (!made.has(side)) made.set(side,new THREE.ShaderMaterial({side, colorWrite:false, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:2,
+        uniforms:{feet:u.feet, unit:u.unit},
+        vertexShader:`
+          varying vec3 point, direction;
+          void main() {
+            direction = normal;
+            vec4 worldPosition = modelMatrix * vec4(position,1.);
+            point = worldPosition.xyz;
+            gl_Position = projectionMatrix * viewMatrix * worldPosition;
+          }`,
+        fragmentShader:`
+          uniform vec3 feet;
+          uniform float unit;
+          varying vec3 point, direction;
+          void main() {
+            ${cutaway}
+            gl_FragColor = vec4(1.);
+          }`}));
+      const first = new THREE.Mesh(mesh.geometry,made.get(side));
+      first.position.copy(mesh.position); first.quaternion.copy(mesh.quaternion); first.scale.copy(mesh.scale);
+      first.renderOrder = -.5; // after the sky, before the set
+      mesh.parent.add(first);
+    }
+  }
+
   // Combined surfaces carry colour in uv and the original baked lights
   // in uv1. Both sets of coordinates are part of the installed mesh.
   // The rest is the game's own scenery shader (stage_material.go reads its settings): up to two more textures
@@ -360,17 +408,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
           return normalize((t*slope.x + u*slope.y) * inversesqrt(size) + n*sqrt(max(1.-dot(slope,slope),.05)));
         }
         void main() {
-          vec3 p = (point - feet) / unit;
-          // Keep the full orbit, including low angles and close-ups. Cut
-          // away only scenery between the camera and the subject.
-          vec3 eye = (cameraPosition - feet) / unit;
-          // The floor and rugs can fill the entire foreground at wide zoom.
-          // Only cut through them when orbiting below the subject.
-          vec3 n = normalize(direction);
-          bool ground = eye.y >= 0. && p.y <= .12 && abs(n.y) > .6;
-          vec3 view = eye - vec3(0.,1.,0.);
-          if (!ground && dot(p - vec3(0.,1.,0.),view) > 1.35 * length(view)) discard;
-          if (eye.y < 0. && p.y < .1 && length(p.xz) < 3.) discard;
+          ${cutaway}
           vec4 colour = vec4(.56, .52, .46, 1.);
           #if HAS_COLOUR == 1
             colour = sharperTexture(albedo,st);
@@ -428,6 +466,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
           #include <colorspace_fragment>
         }`
     });
+    made.userData.sways = !!cloth;
     made.userData.drifts = !!cloth || maps.some(l => l.drift?.some(Boolean));
     return made;
   }
@@ -547,6 +586,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
       mesh.receiveShadow = true;
     }
     replaces.forEach((_,m) => m.dispose());
+    if (layered.has(id)) distances(meshes);
     const side = quality.high ? 2048 : 1024, shades = sunShadows(renderer,meshes,light.sunWay.value,centre,side);
     for (const name of ["Near","Far"]) {
       light["shade"+name].value = shades["shade"+name].depthTexture;
@@ -1133,7 +1173,7 @@ window.archiveStudio = (THREE, scene, grid, stage, renderer, words, camera, keyL
     const {geometry} = current?.group?.stage || {}, solid = [];
     if (!geometry) return null;
     geometry.updateWorldMatrix(true,true);
-    geometry.traverse(o => { if (o.isMesh && o.visible && !o.material.transparent && !o.material.defines?.SKY_SURFACE) solid.push(o); });
+    geometry.traverse(o => { if (o.isMesh && o.visible && o.material.colorWrite && !o.material.transparent && !o.material.defines?.SKY_SURFACE) solid.push(o); });
     drop.set(new THREE.Vector3(x,feet.y+1.5*scale.value,z),down);
     drop.far = 4.5*scale.value;
     return drop.intersectObjects(solid,false)[0]?.point.y ?? null;
