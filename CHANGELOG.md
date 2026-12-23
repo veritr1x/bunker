@@ -6,7 +6,7 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
-## 2.10.1 (2026-12-23)
+## 2.10.2 (2026-12-23)
 
 - **Pod Programs › Costumes › Review karma** now explains how to edit an unlocked slot and takes you to an eligible costume. If you have no unlocked slots, it explains how to unlock them. Review the old and new effects side by side before you confirm. The button also works on phones.
 - **Bunker’s All in One** has a refreshed large banner with the game’s lettering and a clearer description of the free draws. The 280 costumes and 528 weapons still have equal odds.

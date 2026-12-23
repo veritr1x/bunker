@@ -92,6 +92,29 @@ func TestOptionalJapaneseImages(t *testing.T) {
 	checkSummonBundles(t, s, dump, images, []string{"en", "ja", "ko"})
 }
 
+// The Unity sprite writer requires NRGBA. A lossy WebP can preview correctly
+// in a browser but never reach the carousel. Check this even without a dump.
+func TestEmbeddedSummonArtwork(t *testing.T) {
+	parts, _ := optionalImageIndex()
+	if parts[masterdata.AllInOneAsset+")appeal)0001"] == "" {
+		t.Fatal("missing All in One panel")
+	}
+	s := &Notices{loaded: true}
+	for part, hash := range parts {
+		data, err := s.PackFile("img/" + hash + ".webp")
+		if err != nil {
+			t.Fatalf("%s: %v", part, err)
+		}
+		img, err := webp.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatalf("%s: %v", part, err)
+		}
+		if _, ok := img.(*image.NRGBA); !ok || img.Bounds().Dx() > 700 || img.Bounds().Dy() > 512 {
+			t.Errorf("%s: need lossless artwork within 700x512, got %T %v", part, img, img.Bounds())
+		}
+	}
+}
+
 func TestAllInOneSummonImages(t *testing.T) {
 	dump := os.Getenv("ARCHIVE_DUMP")
 	if dump == "" {
