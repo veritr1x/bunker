@@ -8,24 +8,51 @@ under its heading, down to the previous release.
 
 ## 2.10.0 (2026-12-23)
 
-### Content and display
+Since **Bunker 2.8.1**, both Global and JP have gained in-game filters, a 3D Archive studio, an optional free summon with **808 equally likely rewards**, and more ways to play past events. You can also bring in an old save without losing the players you already have.
 
-- Everything Open now includes 95 more Global and 100 more JP premium shops. The shop lists also apply to fresh builds.
-- Restored regional Calendar entries, event summons, tickets, exchanges, quest artwork and step rewards. JP Jumpstart now uses a 48-hour window in Calendar. New Year's Grab Bag Vol. 3 saves the medal award pending identification of its exchange.
-- Improved Subquest filter performance and visibility, and kept Filter off the Quests screen.
-- Enabled native gamepad movement on mobile by default. Display now shows the selected frame rate without a progress bar.
+### Find the banner or quest you want
 
-### Launcher
+- **Summons › Filter** sits between Collection and Rates. On Premium, narrow the list by cost, summon type, campaign, featured character, costume series or preferred weapon. Combine filters with search, check the match count and sort the results.
+- **Chapter** offers story arc and chapter filters. **Event** offers event series, ticket tier and volume. **Subquests** has its own filters for quest type and character.
+- The Subquests button stays beside the title after you apply a filter. It stays off EX Character Quests and the main Quests screen. Scrolling does less work per frame, and badges reappear as rows return to view.
 
-- On Android and iOS the overview no longer gives way to the classic page while Lunar Tear starts or stops, Pod Programs or the Archive opens or closes, files are imported, an error is shown, the game must restart, or you play on a computer's server. An import shows its progress and **Cancel** in the overview's banner, and Deploy becomes **Close game** when a restart is needed.
-- iOS opens Pod Programs without asking first, also from the Archive.
-- Pod Programs and the Archive open without the classic title bar, and the overview appears with its pictures already in place, also on the way back.
+### Daily Summons and Bunker’s All in One
 
-### Display
+- **Daily Summons** is back at the top of Premium. Take your five free draws there or in Mama’s Room. The renewed offer includes its three bonus materials. Both entrances share one allowance. The banner disappears once you draw and returns at the next daily reset.
+- **Bunker’s All in One** is an optional mod under **Pod Programs › Mods › Summons**. Turn it on in any content mode for unlimited free singles and ten-pulls. It sits above Daily Summons and leaves the FREE badge available for other offers.
+- Each of the **280 costumes and 528 eligible weapons** has the same chance on every draw, regardless of rarity. The pool excludes 25 starter and story weapons and 84 Dark weapon stages. The carousel features Emil’s Puzzling Oddity, 2B’s Shattered Battler and Zero’s Progenitor Sister.
 
-- **Frame rate overlay** in Pod Programs › Display › Frame rate shows two slim lines in the corner you choose: frames per second, frame time, the slowest 1% and a graph of the last 10 seconds, then the resolution the game draws at, the one the screen gets, the upscaler in use and the frame rate cap. The graph turns yellow or red where frames were missed. It is off by default, touches pass through it, and it works on Android, iOS and, with a player built from this version, Windows and Linux.
+### More to play in Global and JP
+
+- **Everything Open** adds **95 Global and 100 JP premium shops**. Each region gains **38 Event summon boxes**, including extra volumes, ticket tiers and reruns. Earn the matching tickets in quests, draw from the corresponding box and use the event exchanges.
+- Five hidden summon reruns and missing Record events return. Under Pod Programs › Content, Global players can also choose **14 additional JP quests** without changing the Global Calendar.
+- **Calendar** restores missing chart entries and corrects dates, daily rotations and exchange windows. JP follows Japanese campaign windows and keeps Global-only offers out of its schedule. JP Jumpstart lasts 48 hours from the Chapter 2 Loadout tutorial.
+- Fixed premium ticket costs, elemental weapon lineups, free ten-pull buttons hidden by the exchange display, missing item icons and weapons that covered rewards on other steps. Countdown Quest and all seven weekday quests have posters and door banners again.
+
+### Explore the Archive
+
+- Find a costume’s summons from its Archive entry, follow campaigns on the timeline, or take a closer look in the **3D studio**. Try weapons and poses, browse locations and inspect scene objects.
+- Portrait layouts give more room to models and artwork. On iOS you can open Pod Programs directly from the Archive.
+
+### Players, Friends and the Cage
+
+- **Import adds every player** from a backup alongside your current players. Importing the same backup again creates copies. The Players page also has a Delete action.
+- Fixed Friends getting stuck at 70/100 and **Take All** giving zero stamina for the remaining friends. Lost items shown on the map can appear in Mama’s Room again.
+- Restored low-AP Arena matchmaking and opponent equipment. Corrected Hidden Story unlock conditions and monthly pass rewards.
+
+### Launcher, controls and display
+
+- The mobile overview stays in place during startup, shutdown and imports. You can follow an import’s progress or cancel it. When a restart is needed, Deploy changes to **Close game**.
+- Native gamepad movement starts enabled on Android and iOS. Android packages now use the Bunker version to order updates. Imports check archive entries and give clearer errors, and a failed master data reload keeps the previous tables available.
+- Turn on **Pod Programs › Display › Frame rate overlay** to see FPS, frame time, 1% lows, a ten-second graph, render and output resolutions, the active upscaler and the cap. Choose a corner on Android, iOS, Windows or Linux. The overlay starts off and lets taps pass through. The FPS selector no longer has a progress bar.
+
+### Historical availability
+
+Some original rates, prices, prize weights and exact campaign hours remain unconfirmed. JP **New Year’s Grab Bag Vol. 3** saves its ten bonus medals per draw. They cannot be spent yet because the original exchange inventory and prices are still unknown.
 
 ## 2.9.0 (2026-12-22)
+
+*Local candidate. These changes first shipped publicly in 2.10.0.*
 
 ### Summons and quests
 
