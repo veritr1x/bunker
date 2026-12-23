@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "9"
+const bannerVersion = "10"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -530,7 +530,10 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	os.RemoveAll(dir)
 	b := &Banners{ID: id, Entries: map[string]Entry{}, Rewards: map[string]Entry{}}
 	for _, s := range specs {
-		fallback := s.QuestPNG != nil || s.Path == mapNewsPath || strings.HasPrefix(s.Path, "ui)gacha)ja)")
+		// Reward panels need their original bundle, including on JP. Only
+		// missing-art fallbacks should skip an existing Japanese banner.
+		japaneseFallback := len(s.Items) == 0 && strings.HasPrefix(s.Path, "ui)gacha)ja)")
+		fallback := s.QuestPNG != nil || s.Path == mapNewsPath || japaneseFallback
 		if (fallback && templates[s.Path] != nil) || s.WebP != "" && (templates[s.Path] != nil || packFile == nil) {
 			continue // never shadow installed artwork
 		}
