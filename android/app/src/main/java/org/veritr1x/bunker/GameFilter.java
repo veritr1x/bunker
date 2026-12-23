@@ -52,7 +52,7 @@ final class GameFilter {
     private final TextView open;
     private volatile int generation;
     private volatile long ping;
-    private volatile int kind, placement;
+    private volatile int kind;
     private GameFilterOptions applied = new GameFilterOptions();
     private volatile int[] indices;
     private int pending, requestedGeneration;
@@ -127,11 +127,11 @@ final class GameFilter {
         GameFilter f = current.get();
         if (f == null) return 0;
         f.ping = SystemClock.uptimeMillis();
-        if (generation != f.generation || kind != f.placement) {
+        if (generation != f.generation || kind != f.kind) {
             main.post(() -> {
                 // Several Unity frames can arrive before Android finishes laying out
                 // the dialog. A second request for this page must leave it open.
-                if (generation != f.generation || kind != f.placement) f.show(kind,generation);
+                if (generation != f.generation || kind != f.kind) f.show(kind,generation);
             });
             return 0;
         }
@@ -165,23 +165,21 @@ final class GameFilter {
             applied = new GameFilterOptions();
             indices = null;
         }
-        placement = page;
-        kind = page == 3 ? 2 : page;
+        kind = page;
         generation = token;
         boolean entering = open.getVisibility() != View.VISIBLE;
         open.setVisibility(page == 0 ? View.GONE : View.VISIBLE);
         if (page == 0) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)open.getLayoutParams();
-        // Match the collection / rates row and the exchange / notices row.
-        // Both are anchored to the right side of the game canvas.
-        // Tower, dungeon and character lists have no row above their content.
-        params.gravity = Gravity.TOP | (page == 3 ? Gravity.LEFT : Gravity.RIGHT);
-        params.leftMargin = page == 3 ? unit(224) : 0;
-        params.width = unit(page == 3 ? 56 : page == 1 ? 84 : 122);
-        params.height = unit(page == 1 ? 28 : 29);
-        params.rightMargin = unit(page == 3 ? 0 : page == 1 ? 111 : 293);
-        params.topMargin = unit(page == 3 ? 16 : page == 1 ? 74 : 81);
-        open.setAutoSizeTextTypeUniformWithConfiguration(unit(10),unit(page==3?13:16),1,TypedValue.COMPLEX_UNIT_PX);
+        // Subquests stays beside its title. Summons sits between Collection and Rates.
+        boolean quests = page == 2;
+        params.gravity = Gravity.TOP | (quests ? Gravity.LEFT : Gravity.RIGHT);
+        params.leftMargin = quests ? unit(224) : 0;
+        params.width = unit(quests ? 56 : 84);
+        params.height = unit(quests ? 29 : 28);
+        params.rightMargin = quests ? 0 : unit(111);
+        params.topMargin = unit(quests ? 16 : 74);
+        open.setAutoSizeTextTypeUniformWithConfiguration(unit(10),unit(quests?13:16),1,TypedValue.COMPLEX_UNIT_PX);
         open.setBackground(new FilterFrame(scale(),BUTTON));
         open.setSelected(applied.active());
         open.bringToFront();

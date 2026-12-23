@@ -63,7 +63,7 @@ static atomic_uint_fast64_t scroll_at;
 static atomic_uint host_backs;
 // Game thread only.
 static struct {
-    int screen, selected, walking, target, walk_applied, walk_level, confirm, popover, direct;
+    int screen, selected, walking, target, walk_applied, walk_level, confirm, popover, direct, park;
     uint64_t scanned_at;
 } now;
 static struct { void *run_pan_level; void (*class_init)(void *); void (*static_get)(void *, void *); void (*static_set)(void *, void *); } walk;
@@ -213,16 +213,17 @@ static void *item(void *array, uintptr_t i) {
     return ((void **)((uint8_t *)array + api.array_object_header_size()))[i];
 }
 // The pop-up that explains an item has no button and no Back of its own: it closes on a tap outside it.
-static void *popover(void) {
-    static const char *const kinds[] = {"PopoverAction", "AttributePopoverAction"};
-    for (size_t i = 0; i < 2; i++) {
-        void *found = instances("Dark.View.HeadUpDisplay.Popover", kinds[i]);
-        for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
-            void *obj = item(found, j);
-            if (enabled(obj, "get_isActiveAndEnabled") && enabled(obj, "get_IsOpenPopOver")) return obj;
-        }
+static void *popover_kind(const char *kind) {
+    void *found = instances("Dark.View.HeadUpDisplay.Popover", kind);
+    for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
+        void *obj = item(found, j);
+        if (enabled(obj, "get_isActiveAndEnabled") && enabled(obj, "get_IsOpenPopOver")) return obj;
     }
     return NULL;
+}
+static void *popover(void) {
+    void *open = popover_kind("PopoverAction");
+    return open ? open : popover_kind("AttributePopoverAction");
 }
 static int close_popover(void) {
     float outside[2] = {0, 0};
@@ -616,29 +617,32 @@ static int next_target(Touch *t) {
     return 0;
 }
 static void *event_system;  // the EventSystem of this frame, for the raycasts
-static void publish(void) {
+// Use the button from this frame's party lookup. Publishing a prompt or
+// popover change must not search the party again or raycast the portrait.
+static void park_on(void *button) {
     float pos[2] = {0, 0};
-    int park = 0;
     Touch t;
-    // With "direct buttons" off a controller is told it is in the field whatever shows: the real screen is the keys' alone.
-    int shown = now.direct ? now.screen : PAD_SCREEN_FIELD;
-    if (shown == PAD_SCREEN_BATTLE && now.selected >= 0 && event_system && touch(&t, event_system)) {
-        void *view = field(own_skill(now.selected), "_battleAllyCostumeSkillView"), *button = field(view, "_skillButton");
+    now.park = 0;
+    if (now.direct && button && event_system && touch(&t, event_system)) {
         void *screen = klass("UnityEngine", "Screen"), *w = NULL, *h = NULL;
         int width = 0, height = 0;
         // Only while the character's portrait is the frontmost thing there: not under the battle menu or the results.
-        park = button && hit(button, &t, pos) &&
+        now.park = hit(button, &t, pos) &&
                invoke(screen, NULL, "get_width", 0, NULL, &w) && invoke(screen, NULL, "get_height", 0, NULL, &h) &&
                unbox(w, &width, sizeof width) && unbox(h, &height, sizeof height) && width > 0 && height > 0;
-        if (park) { pos[0] /= (float)width; pos[1] /= (float)height; }
+        if (now.park) { pos[0] /= (float)width; pos[1] /= (float)height; }
     }
     uint32_t x, y;
     memcpy(&x, &pos[0], sizeof x); memcpy(&y, &pos[1], sizeof y);
     atomic_store(&park_bits, (uint64_t)x << 32 | y);
-    atomic_store(&state_bits, (uint64_t)shown | (park ? 4u : 0) | (now.walking ? 8u : 0) | (now.confirm ? 16u : 0) | (now.popover ? 32u : 0));
+}
+static void publish(void) {
+    // With direct buttons off only the keyboard sees the real screen.
+    int shown = now.direct ? now.screen : PAD_SCREEN_FIELD;
+    atomic_store(&state_bits, (uint64_t)shown | (now.park && shown == PAD_SCREEN_BATTLE ? 4u : 0) | (now.walking ? 8u : 0) | (now.confirm ? 16u : 0) | (now.popover ? 32u : 0));
 }
 // The party as it stands on the screen, left to right: each character's number and whether it lives.
-static int party(int actors[MAX_ALLIES], unsigned char alive[MAX_ALLIES]) {
+static int party(int actors[MAX_ALLIES], unsigned char alive[MAX_ALLIES], void *buttons[MAX_ALLIES]) {
     void *found = instances(HUD, "BattleAllyCostumeSkillPresenter");
     float places[MAX_ALLIES];
     int count = 0;
@@ -649,7 +653,11 @@ static int party(int actors[MAX_ALLIES], unsigned char alive[MAX_ALLIES]) {
         void *view = field(presenter, "_battleAllyCostumeSkillView"), *button = field(view, "_skillButton");
         if (!button || !centre(button, pos)) continue;
         int at = count++;
-        for (; at > 0 && places[at - 1] > pos[0]; --at) { places[at] = places[at - 1]; actors[at] = actors[at - 1]; alive[at] = alive[at - 1]; }
+        for (; at > 0 && places[at - 1] > pos[0]; --at) {
+            places[at] = places[at - 1]; actors[at] = actors[at - 1];
+            alive[at] = alive[at - 1]; buttons[at] = buttons[at - 1];
+        }
+        buttons[at] = button;
         places[at] = pos[0]; actors[at] = number(presenter, "_actorIndex"); alive[at] = (unsigned char)flag(presenter, "_isAlive");
     }
     return count;
@@ -668,14 +676,18 @@ void DesktopBattleSelection(int presenter) {
 static void choose(int step) {
     if (battle_presenter) {
         now.selected = battle_presenter;
+        void *view = now.direct ? field(own_skill(now.selected), "_battleAllyCostumeSkillView") : NULL;
+        park_on(field(view, "_skillButton"));
         return;
     }
     int actors[MAX_ALLIES], at = -1;
     unsigned char alive[MAX_ALLIES];
-    int count = party(actors, alive);
+    void *buttons[MAX_ALLIES];
+    int count = party(actors, alive, buttons);
     for (int i = 0; i < count; i++) if (actors[i] == now.selected) at = i;
     at = pad_next_alive(alive, count, at, step);
     now.selected = at < 0 ? -1 : actors[at];
+    park_on(at < 0 ? NULL : buttons[at]);
 }
 static int any_active(const char *ns, const char *name, const char *shown) {
     void *found = instances(ns, name);
@@ -683,25 +695,56 @@ static int any_active(const char *ns, const char *name, const char *shown) {
         if (enabled(item(found, j), "get_isActiveAndEnabled") && (!shown || flag(item(found, j), shown))) return 1;
     return 0;
 }
-// Which screen the game shows, and who is selected. Searching the scene costs time, so it is
-// done four times a second at most, and only while a controller is asking.
 static int confirmable(Touch *t);
-static void look(uint64_t time, int direct) {
+static void look_screen(int direct) {
     int screen = PAD_SCREEN_FIELD;
     if (direct) {
         if (any_active(HUD, "BattleSystemMenuPresenter", NULL)) screen = PAD_SCREEN_BATTLE;
         else if (any_active("Dark.View.HeadUpDisplay.Footer", "FooterAction", "_isIn")) screen = PAD_SCREEN_MENUS;
     }
-    if (screen == PAD_SCREEN_BATTLE) {
-        if (now.screen != PAD_SCREEN_BATTLE) { now.selected = -1; now.target = 0; }
-        choose(0);
+    if (screen != now.screen) {
+        now.park = 0;
+        if (screen == PAD_SCREEN_BATTLE) { now.selected = -1; now.target = 0; }
     }
     if (screen != PAD_SCREEN_FIELD) now.walking = 0;
     now.screen = screen;
+}
+// Each FindObjectsOfType walks the scene. In a steady battle give each
+// search its own frame: screen, party, confirm, then the two popover kinds.
+// The field and menus use three slots: screen, confirm and popovers.
+static unsigned phase;
+static unsigned slots(void) { return now.screen == PAD_SCREEN_BATTLE ? 5 : 3; }
+static int look_due(uint64_t time) {
+    return !now.scanned_at || time - now.scanned_at >= (phase + 1) * 250 / slots();
+}
+static void look(uint64_t time, int direct, int key_changed) {
+    static int regular_open;
     Touch t = {0};
-    now.confirm = confirmable(event_system && touch(&t, event_system) ? &t : NULL) != 0;
-    now.popover = popover() != NULL;
-    now.scanned_at = time;
+    uint64_t age = time - now.scanned_at;
+    if (key_changed || !now.scanned_at || age >= 250) {
+        int previous = now.screen;
+        look_screen(direct);
+        // Publish a complete snapshot on attach, a change of screen, the
+        // first keyboard shortcut or a gap that skipped part of a cycle.
+        if (key_changed || !now.scanned_at || age >= 500 || previous != now.screen || phase + 1 < slots()) {
+            if (now.screen == PAD_SCREEN_BATTLE) choose(0);
+            now.confirm = confirmable(event_system ? &t : NULL) != 0;
+            now.popover = popover() != NULL;
+        }
+        now.scanned_at = time;
+        phase = 0;
+    } else if (now.screen == PAD_SCREEN_BATTLE) {
+        switch (++phase) {
+        case 1: choose(0); break;
+        case 2: now.confirm = confirmable(event_system ? &t : NULL) != 0; break;
+        case 3: regular_open = popover_kind("PopoverAction") != NULL; break;
+        case 4: now.popover = regular_open || popover_kind("AttributePopoverAction"); break;
+        }
+    } else if (++phase == 1) {
+        now.confirm = confirmable(event_system ? &t : NULL) != 0;
+    } else {
+        now.popover = popover() != NULL;
+    }
     publish();
 }
 static void select_ally(int step) {
@@ -751,15 +794,29 @@ static void *front_dialog(void) {
 }
 // The field's prompt (the mark over something to examine, enter or talk to), when it can be used: not while
 // something lies over its tap area (a fade, the "connecting" blocker, the Yes/No panel).
-static void *field_prompt(Touch *t) {
+static void *field_prompt(Touch *t, int checking) {
+    // Several prompts can overlap. The background scan only needs to know
+    // if any is usable. Try the last successful index first in the fresh
+    // array, rechecking visibility, coverage and permissions. Never retain
+    // a managed reference or change the selection order for a real press.
+    static uintptr_t hint;
     void *found = t ? instances(HUD, "AccessIconAction") : NULL;
-    for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
+    uintptr_t count = found ? api.array_length(found) : 0;
+    uintptr_t first = checking && hint < count ? hint : 0;
+    for (uintptr_t i = 0; i < count; ++i) {
+        uintptr_t j = i == 0 ? first : i <= first ? i - 1 : i;
         void *obj = item(found, j), *parameter = active(obj) && flag(obj, "_isVisible") ? field(obj, "_currentAccessIconParameter") : NULL;
+        // Background checks need a pointer and a raycast list only for a
+        // visible prompt. A real press already supplies its own Touch.
+        if (parameter && !t->system && !touch(t, event_system)) return NULL;
         if (parameter && !uncovered(field(obj, "_tapFieldCanvasGroup"), t)) { PAD_LOG("prompt: covered"); continue; }
         void *refuse = parameter ? get(parameter, "get_OnDisableTouch", 0, NULL) : NULL, *refused = NULL;
         uint8_t no = 0;
         if (refuse && invoke(api.object_get_class(refuse), refuse, "Invoke", 0, NULL, &refused) && unbox(refused, &no, 1) && no) continue;
-        if (parameter && field(parameter, "OnTap")) return parameter;
+        if (parameter && field(parameter, "OnTap")) {
+            if (checking) hint = j;
+            return parameter;
+        }
     }
     return NULL;
 }
@@ -807,7 +864,7 @@ static int confirmable(Touch *t) {
     void *frame = front_dialog();
     if (frame) return active(field(frame, "_okButton")) || active(field(frame, "_closeButton")) || active(field(frame, "_cancelButton")) ? 2 : 0;
     if (choice(3)) return 2;
-    return now.screen == PAD_SCREEN_FIELD && field_prompt(t) ? 1 : 0;
+    return now.screen == PAD_SCREEN_FIELD && field_prompt(t, 1) ? 1 : 0;
 }
 static int confirm(Touch *t) {
 
@@ -824,7 +881,7 @@ static int confirm(Touch *t) {
     }
     void *yes = choice(3);
     if (yes) return answer(yes, t);
-    void *prompt = now.screen == PAD_SCREEN_FIELD ? field_prompt(t) : NULL, *tap = prompt ? field(prompt, "OnTap") : NULL;
+    void *prompt = now.screen == PAD_SCREEN_FIELD ? field_prompt(t, 0) : NULL, *tap = prompt ? field(prompt, "OnTap") : NULL;
     int32_t id = 0;
     return tap && unbox(get(prompt, "get_AccessIconObjectId", 0, NULL), &id, sizeof id) &&
            invoke(api.object_get_class(tap), tap, "Invoke", 1, (void *[]){&id}, NULL);
@@ -1047,7 +1104,10 @@ static int typing(void *system) {
     }
     return 0;
 }
+static void (*each_frame)(void);
+void bunker_pad_each_frame(void (*work)(void)) { each_frame = work; }
 static void frame(void *self, int covered) {
+    if (each_frame) each_frame();
 #ifndef __APPLE__
     bunker_startup_frame();
 #endif
@@ -1058,7 +1118,7 @@ static void frame(void *self, int covered) {
     now.direct = direct;
     if (atomic_exchange(&clear_requested, 0)) {
         atomic_store(&taken, atomic_load(&written));
-        now.walking = 0; now.selected = -1; now.target = 0;
+        now.walking = 0; now.selected = -1; now.target = 0; now.park = 0;
         apply_walk(0);
         publish();
     }
@@ -1074,7 +1134,11 @@ static void frame(void *self, int covered) {
     }
     if (end - at > QUEUE) at = end - QUEUE;
     int watching = time - atomic_load(&asked_at) < 2000;
-    if (!watching && at == end && !scrolled && !lifting.waiting && !menu_wait.waiting) return;
+    static int keys_seen;
+    int keys = atomic_load(&keys_used);
+    int due = keys != keys_seen || look_due(time);
+    // Avoid even resolving the EventSystem on quiet frames between checks.
+    if ((!watching || !due) && at == end && !scrolled && !lifting.waiting && !menu_wait.waiting) return;
     // A host that calls bunker_pad_frame may leave the EventSystem to be found here.
     if (!self) {
         static void *systems;
@@ -1088,9 +1152,7 @@ static void frame(void *self, int covered) {
     menu_after_in();
     // Keys act on the screen that is really showing, so once one is used the screen is watched either way.
     // The first key looks at once: until then, with "direct buttons" off, the screen was not being told apart.
-    static int keys_seen;
-    int keys = atomic_load(&keys_used);
-    if (time - now.scanned_at >= 250 || keys != keys_seen) look(time, direct || keys);
+    if (due) look(time, direct || keys, keys != keys_seen);
     keys_seen = keys;
     Touch t = {0};
     if (scrolled && touch(&t, self)) {

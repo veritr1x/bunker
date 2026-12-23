@@ -134,6 +134,11 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         }
     }
     private boolean hasKeyboard;
+    // Emulators and tablets always report a keyboard, and looking at the game costs
+    // it frames. Look only once a key has been used.
+    private boolean keyboardUsed;
+    private long keysFrom, keysWaiting;
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
     private long nextSettings, settingsStamp;
     private void watchKeyboard() {
         if (!game || !focused) return;
@@ -153,7 +158,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
     // that starts marks its selected character without waiting for a button.
     private final Runnable glance = new Runnable() {
         @Override public void run() {
-            if (!focused || !game || (device < 0 && !hasKeyboard)) { glancing = false; return; }
+            if (!focused || !game || (device < 0 && !(hasKeyboard && keyboardUsed))) { glancing = false; return; }
             schedule();
             root.postDelayed(this, 500);
         }
@@ -414,15 +419,35 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
                     index == 39 || index >= 54)) return true;
             if (index < 0 || index == 50 || index == 52) return false; // F9 and F11 stay with the host
             long bit = 1L << index;
-            if ((keys & bit) == 0 && (!down || e.isCtrlPressed() || e.isAltPressed() || e.isMetaPressed() ||
+            if (((keys | keysWaiting) & bit) == 0 && (!down || e.isCtrlPressed() || e.isAltPressed() || e.isMetaPressed() ||
                 overGamePage() || editingText()))
                 return false;
-            keys = down ? keys | bit : keys & ~bit;
+            if (!keyboardUsed) {
+                // The first key: the game has not said yet which screen it shows. Ask, and act in a few frames.
+                keyboardUsed = true;
+                keysFrom = SystemClock.uptimeMillis() + 100;
+                readState();
+            }
+            // Presses and releases keep their order.
+            if (keysWaiting != 0 || SystemClock.uptimeMillis() < keysFrom) {
+                keysWaiting |= bit;
+                later.postAtTime(() -> { if (!down) keysWaiting &= ~bit; applyKey(bit, down); }, keysFrom);
+                return true;
+            }
+            applyKey(bit, down);
+            return true;
         }
         readState();
         sampleInputs();
         schedule();
         return true;
+    }
+    private void applyKey(long bit, boolean down) {
+        if (!focused) return;
+        keys = down ? keys | bit : keys & ~bit;
+        readState();
+        sampleInputs();
+        schedule();
     }
     private float direction(int positive, int negative) {
         return (bit(logical, positive) ? 1 : 0) - (bit(logical, negative) ? 1 : 0);
@@ -480,6 +505,8 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         }
     }
     private void reset() {
+        later.removeCallbacksAndMessages(null);
+        keysWaiting = 0;
         cancelTouches();
         if (device >= 0 || keys != 0) command(0);
         Choreographer.getInstance().removeFrameCallback(this);
@@ -544,7 +571,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
             return;
         }
         flyFast = false;
-        if (game && (device >= 0 || hasKeyboard) && !glancing) { glancing = true; root.postDelayed(glance, 500); }
+        if (game && (device >= 0 || (hasKeyboard && keyboardUsed)) && !glancing) { glancing = true; root.postDelayed(glance, 500); }
         if (!focused || finger || !bounds()) { lastFrame = 0; return; }
         float dt = lastFrame == 0 ? 1f/60 : Math.min(.05f, (time - lastFrame) * 1e-9f);
         lastFrame = time;

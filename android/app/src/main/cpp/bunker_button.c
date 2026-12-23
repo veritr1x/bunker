@@ -564,10 +564,18 @@ int bunker_button_init(void *(*resolve)(const char *name), void (*log)(const cha
     search_ui.hold = resolve("il2cpp_gchandle_new");
     search_ui.release = resolve("il2cpp_gchandle_free");
     search_ui.target = resolve("il2cpp_gchandle_get_target");
+    ui_lists.class_of = resolve("il2cpp_class_from_system_type");
+    ui_lists.static_get = resolve("il2cpp_field_static_get_value");
+    ui_lists.class_init = resolve("il2cpp_runtime_class_init");
+#ifdef BUNKER_MOBILE_QUEST_ROWS
+    quest_rows.resolve = resolve("il2cpp_resolve_icall");
+    quest_tint.size = resolve("il2cpp_class_instance_size");
+#endif
     big_hunt_season_init(resolve, log);
     arena_season_init(resolve, log);
     notice_dots_init(resolve, log);
     bunker_pad_prepare(resolve);
+    bunker_pad_each_frame(ui_lists_frame);
     pthread_t thread;
     if (pthread_create(&thread, NULL, install, NULL)) return -1;
     pthread_detach(thread);

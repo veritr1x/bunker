@@ -29,6 +29,8 @@ unsigned bunker_pad_host_backs(void);
 // popover: the small window that explains an item is open; Back then closes it and nothing else.
 typedef struct { int screen, park, walking; float park_x, park_y; int confirm, popover; } PadState;
 void bunker_pad_state(PadState *out);
+// Runs work at the start of every frame of the game, in every scene, on Unity's main thread.
+void bunker_pad_each_frame(void (*work)(void));
 void bunker_pad_prepare(void *(*resolve)(const char *));
 // Mods > Startup. Read the setting before Unity starts. The iOS display
 // ticker can drive the first frames before EventSystem.Update is installed.

@@ -1,7 +1,7 @@
 // Campaign badges set their remaining time once a second, for Android and iOS
 // (the iOS launcher builds this file too).
 //
-// CampaignSingleBadge.Update calls UpdateRemainingTime every frame, which
+// CampaignSingleBadge and CampaignSpecialBadge call UpdateRemainingTime every frame, which
 // formats the time left and hands it to its label (DarkTextMeshPro.SetText).
 // TextMeshPro rebuilds the label's mesh and marks its layout dirty on every
 // SetText, even with the same text. Lunar Tear keeps campaigns open, so lists
@@ -22,7 +22,8 @@
 #include <unistd.h>
 
 int badge_pace_due(BadgePace *pace, void *self, void *label, int64_t second) {
-    size_t slot = ((uintptr_t)self >> 4) % BADGE_PACE_SLOTS;
+    uintptr_t key = (uintptr_t)self >> 4;
+    size_t slot = (key ^ (key >> 11)) % BADGE_PACE_SLOTS;
     for (size_t probe = 0; probe < 8; probe++) {
         size_t i = (slot + probe) % BADGE_PACE_SLOTS;
         if (pace->self[i] == self) {
@@ -56,19 +57,27 @@ static struct {
 } il2cpp;
 
 static void (*report)(const char *message);
-static Method *update;
-static void (*update_original)(void *self, Method *method);
 static BadgePace pace;  // Unity's main thread only
-static size_t label_offset;  // CampaignSingleBadge._remainingTimeLabel
+// Both badges show a remaining time. A quest with one campaign, or several of
+// one kind, uses the single badge; the rest use the special badge.
+static struct {
+    const char *name;
+    void (*original)(void *self, Method *method);
+    size_t label;  // _remainingTimeLabel
+} badges[] = {{"CampaignSingleBadge", NULL, 0}, {"CampaignSpecialBadge", NULL, 0}};
+#define BADGES (sizeof badges / sizeof badges[0])
 
 static void say(const char *message) { if (report) report(message); }
 
-static void update_hook(void *self, Method *method) {
+static void update_badge(size_t kind, void *self, Method *method) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    void *label = *(void **)((uint8_t *)self + label_offset);
-    if (badge_pace_due(&pace, self, label, (int64_t)now.tv_sec)) update_original(self, method);
+    void *label = *(void **)((uint8_t *)self + badges[kind].label);
+    if (badge_pace_due(&pace, self, label, (int64_t)now.tv_sec)) badges[kind].original(self, method);
 }
+
+static void update_single(void *self, Method *method) { update_badge(0, self, method); }
+static void update_special(void *self, Method *method) { update_badge(1, self, method); }
 
 static void *find_class(const char *ns, const char *name) {
     size_t count = 0;
@@ -98,13 +107,16 @@ static void *install(void *unused) {
         usleep(100000);
     }
     il2cpp.thread_attach(il2cpp.domain_get());
-    void *badge = find_class("Dark.View.UserInterface.Outgame", "CampaignSingleBadge");
-    update = badge ? il2cpp.class_get_method_from_name(badge, "Update", 0) : NULL;
-    void *label = badge ? il2cpp.class_get_field_from_name(badge, "_remainingTimeLabel") : NULL;
-    if (label) label_offset = il2cpp.field_get_offset(label);
-    if (!update || !update->pointer || !label) { say("Badge pacing: unsupported game; badges update every frame"); return NULL; }
-    update_original = (void (*)(void *, Method *))update->pointer;
-    update->pointer = (void *)update_hook;
+    static void (*const hooks[BADGES])(void *, Method *) = {update_single, update_special};
+    for (size_t i = 0; i < BADGES; i++) {
+        void *badge = find_class("Dark.View.UserInterface.Outgame", badges[i].name);
+        Method *update = badge ? il2cpp.class_get_method_from_name(badge, "Update", 0) : NULL;
+        void *label = badge ? il2cpp.class_get_field_from_name(badge, "_remainingTimeLabel") : NULL;
+        if (!update || !update->pointer || !label) { say("Badge pacing: unsupported game; some badges update every frame"); continue; }
+        badges[i].label = il2cpp.field_get_offset(label);
+        badges[i].original = (void (*)(void *, Method *))update->pointer;
+        update->pointer = (void *)hooks[i];
+    }
     say("Badge pacing: ready");
     return NULL;
 }

@@ -215,6 +215,10 @@ int main(void) {
         # Same address, same second, but a new label: a new badge.
         self.assertEqual(self.run_calls([(0x1000, 0x10, 5), (0x1000, 0x10, 5), (0x1000, 0x20, 5), (0x1000, 0x20, 5)]), [1, 0, 1, 0])
 
+    def test_full_subquests_page_only_updates_each_timer_once(self):
+        timers = [(0x100000 + i * 128, i + 1, 100) for i in range(320)]
+        self.assertEqual(self.run_calls(timers * 2), [1] * 320 + [0] * 320)
+
     def test_many_badges_in_one_slot_still_update(self):
         # Badges whose addresses share a slot: each still updates on its first frame.
         calls = [(0x10 * 256 * n, n, 7) for n in range(1, 12)]

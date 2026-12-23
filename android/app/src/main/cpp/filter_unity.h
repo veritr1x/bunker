@@ -332,12 +332,13 @@ static void filter_trigger(void *header, int shown) {
     // On wide phones the HUD extends ten units into the horizontal safe
     // margin. The base 16:9 and tablet layouts have no such margin.
     inset=fmaxf(0,inset-10*unit);
-    float x=shown==3 ? inset+252*unit-w/2 : w/2-inset-(shown==1 ? 153 : 354)*unit;
-    int tablet=shown==1 && w*9<h*16;
-    float y=h/2-(shown==3 ? 31 : shown==1 ? (tablet ? 88.5f : 85) : 95)*unit;
-    float width=shown==3 ? 56 : shown==1 ? (tablet ? 84 : 78) : 122;
+    int quests=shown==2;
+    int tablet=!quests && w*9<h*16;
+    float x=quests ? inset+252*unit-w/2 : w/2-inset-153*unit;
+    float y=h/2-(quests ? 31 : tablet ? 88.5f : 85)*unit;
+    float width=quests ? 56 : tablet ? 84 : 78;
     FilterControl *c=&panel.opener;
-    float height=shown==1 && !tablet ? 26 : 28;
+    float height=quests || tablet ? 28 : 26;
     filter_place(go,x,y,width,height,unit);
     if (panel.rates_frame) {
         filter_visible(filter_go(c->fill),0);
@@ -351,7 +352,7 @@ static void filter_trigger(void *header, int shown) {
         filter_place(filter_go(c->mark),width/2-8,8,14,14,1);
         filter_paint(c->mark,SKIN_BADGE);
     }
-    filter_caption(c,"Filter",0,width,shown==3 ? 13 : tablet ? 15 : 14.5f,0,0);
+    filter_caption(c,"Filter",0,width,quests ? 13 : tablet ? 15 : 14.5f,0,0);
     float paper[]={.902f,.886f,.816f,1};
     filter_invoke(panel.color,c->text,(void *[]){paper});
     filter_visible(go,1);

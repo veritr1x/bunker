@@ -169,6 +169,34 @@ def run(body, harness=HARNESS):
 
 @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
 class Frame(unittest.TestCase):
+    def test_work_for_each_frame_runs_whatever_the_controller_does(self):
+        out = run(r"""
+            bunker_pad_each_frame(count_frame);
+            bunker_pad_prepare(resolve);
+            bunker_pad_frame(NULL, 0); bunker_pad_frame(NULL, 1); bunker_pad_frame(NULL, 0);
+            printf("%d", frames);""", HARNESS.replace("int main(void)", "static int frames;\nstatic void count_frame(void) { ++frames; }\nint main(void)"))
+        self.assertEqual(out, ["3"])
+
+    def test_watching_the_screen_never_searches_it_all_in_one_frame(self):
+        # Each search walks every object in the scene, so a steady watch spreads them out.
+        peak, total = map(int, run(r"""
+            bunker_pad_prepare(resolve);
+            int peak = 0, total = 0;
+            for (int i = 0; i < 150; ++i) {
+                PadState state;
+                int before = lookups("Object");
+                bunker_pad_state(&state);
+                bunker_pad_frame(NULL, 0);
+                usleep(8000);
+                if (i < 40) continue;  // the first look takes everything at once
+                int searched = lookups("Object") - before;
+                total += searched;
+                if (searched > peak) peak = searched;
+            }
+            printf("%d %d", peak, total);""", WORLD))
+        self.assertLessEqual(peak, 2)
+        self.assertGreater(total, 6)
+
     def test_news_only_leaves_the_intro_movies_and_feature_introductions_alone(self):
         out = run(r'''
             FILE *f = fopen("skip_startup.conf", "w");

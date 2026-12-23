@@ -16,9 +16,10 @@ static struct {
     uint32_t (*hold)(void *, int);
     void *(*target)(uint32_t);
     void (*release)(uint32_t);
-    uint32_t full;
+    uint32_t full, quest_page;
     int applied, order[2048];
-    int64_t finish_quest;
+    int64_t finish_quest, check_title;
+    int quest_index, quest_matches;
     Method *refresh, *rebuild;
 #ifdef __ANDROID__
     jmethodID poll, results, selection;
@@ -242,6 +243,10 @@ static int filter_summons(void *page, void *list, void *source, void *items, int
     return 1;
 }
 
+#include "subquest_rows.h"
+#include "quest_pace.h"
+#include "ui_lists.h"
+
 // VerticalTab registers each click against the original chapter index.
 // Change only visibility and sibling order, preserving the original callbacks.
 static int filter_quests(void *page, void *list, int *indices, int len, int count, int reset) {
@@ -264,9 +269,13 @@ static int filter_quests(void *page, void *list, int *indices, int len, int coun
         if (!objects[slot]) return 0;
     }
     for (int i=0; i<len; i++) visible[indices[i]]=1;
-    int position = 0, current = filter_number(page,"_currentTabIndex");
-    if (reset && current >= 0 && current < n) position = current;
+    int position = 0, current = quest_selected(list, page);
+    // Keep the same chapter when it still matches, including on Reset.
+    for (int i=0; i<len; ++i) if (indices[i] == current) position = i;
     int target = indices[position];
+#ifdef BUNKER_MOBILE_QUEST_ROWS
+    quest_row_restore(target, 1);
+#endif
     if (current != target) {
         filter_invoke(m_set_active,objects[target],(void *[]){&visible[target]});
         filter_invoke(search_ui.change,list,(void *[]){&target});
@@ -278,7 +287,12 @@ static int filter_quests(void *page, void *list, int *indices, int len, int coun
             return 2;
         }
     }
-    for (int i=0; i<n; i++) filter_invoke(m_set_active,objects[i],(void *[]){&visible[i]});
+    for (int i=0; i<n; i++) {
+        int orig = search_ui.applied ? search_ui.order[i] : i;
+        int was_visible = !search_ui.applied || i < search_ui.quest_matches;
+        if (visible[orig] != was_visible)
+            filter_invoke(m_set_active,objects[orig],(void *[]){&visible[orig]});
+    }
     // Move the requested rows to the front. Hidden siblings retain their relative order.
     int next[FILTER_MAX], end = len;
     for (int i=0; i<n; i++) {
@@ -287,9 +301,15 @@ static int filter_quests(void *page, void *list, int *indices, int len, int coun
     }
     for (int i=0; i<len; i++) {
         next[i] = indices[i];
-        filter_invoke(m_sibling, children[indices[i]], (void *[]){&i});
+        if (children[indices[i]] != filter_invoke(m_child,content,(void *[]){&i}))
+            filter_invoke(m_sibling, children[indices[i]], (void *[]){&i});
     }
     memcpy(search_ui.order,next,n*sizeof(int));
+    search_ui.quest_matches = len;
+    search_ui.quest_index = -1;
+#ifdef BUNKER_MOBILE_QUEST_ROWS
+    quest_rows.dirty = 1;
+#endif
     filter_invoke(search_ui.rebuild,NULL,(void *[]){content});
     filter_invoke(search_ui.scroll,list,(void *[]){&position});
     return 1;
@@ -360,6 +380,9 @@ static void filter_tick(void *header) {
     clock_gettime(CLOCK_MONOTONIC, &now);
 #endif
     int64_t ms = now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+#ifdef BUNKER_MOBILE_QUEST_ROWS
+    quest_rows_tick(ms);
+#endif
     if (ms < search_ui.next) return;
     // While a filter is visible, reply within a few frames of a button tap.
     search_ui.next = ms + (search_ui.last_kind ? 80 : 250);
@@ -374,8 +397,13 @@ static void filter_tick(void *header) {
     if (search_ui.ready < 0) return;
 
     // Modal Unity dialogs temporarily cover the page, without changing its filter.
-    void *page = filter_screen(search_ui.summons), *list = NULL, *source = NULL, *items = NULL;
-    int count = 0, kind = 0, compact = 0;
+    // Scanning every Unity object twice per poll is expensive on the full
+    // Subquests page. Reuse its presenter only while Unity keeps it enabled.
+    void *cached = search_ui.quest_page ? search_ui.target(search_ui.quest_page) : NULL;
+    if (!cached || !FIELD(cached,16,void *) || !filter_active(cached)) cached = NULL;
+    void *page = cached ? NULL : filter_screen(search_ui.summons);
+    void *list = NULL, *source = NULL, *items = NULL;
+    int count = 0, kind = 0;
     if (page) {
         list = filter_ref(page, "_gachaButtonScrollRect");
         if (filter_active(list)) {
@@ -383,29 +411,40 @@ static void filter_tick(void *header) {
             items = filter_array(source,&count);
             if (items && source == items) kind = 1;
         }
-    } else if ((page = filter_screen(search_ui.quests))) {
+    } else if ((page = cached ? cached : filter_screen(search_ui.quests)) &&
+               filter_number(page, "_menuCategoryType") != 2) {
+        // CharacterExQuest (2) shares the presenter with Subquests. Its
+        // character grid has no filterable chapter list, even with a live tab.
         list = filter_ref(page, "_eventQuestVerticalTab");
         uint8_t *ready = filter_field(list,"_isEndSetup");
         if (ready && *ready && filter_active(list)) {
             source = filter_ref(page,"_eventQuestChapterDataList");
             items = filter_array(source,&count);
             if (items) kind = 2;
-            int index = filter_number(page,"_currentTabIndex");
-            if (index >= 0 && index < count) {
-                int type = filter_number(array_item(items,index),"<EventQuestType>k__BackingField");
-                compact = type == 3 || type == 6 || type == 7 || type == 10;
-            }
         }
     }
     if (!kind && !search_ui.last_kind) return;
     uintptr_t identity = filter_identity(page,items,count);
     if (identity != search_ui.identity || kind != search_ui.last_kind) {
         filter_release();
+        if (search_ui.quest_page) search_ui.release(search_ui.quest_page);
+        search_ui.quest_page = kind == 2 && search_ui.hold && search_ui.target && search_ui.release
+            ? search_ui.hold(page, 0) : 0;
         search_ui.identity = identity;
         search_ui.generation++;
         search_ui.last_kind = kind;
+        search_ui.quest_index = -1;
+        search_ui.check_title = 0;
+#ifdef BUNKER_MOBILE_QUEST_ROWS
+        quest_rows_bind(kind == 2 ? list : NULL, count, ms);
+        if (quest_rows.list) quest_pace_bind();
+#endif
     }
-    int shown = compact ? 3 : kind;
+#ifndef BUNKER_MOBILE_QUEST_ROWS
+    if (kind == 2) quest_rows_watch(list, count, ms);
+#endif
+    // Keep the button beside the Subquests title when the selected quest changes.
+    int shown = kind;
     if (kind) {
         void *dialogs = filter_invoke(search_ui.dialogs, NULL, NULL);
         if (dialogs && unboxed_bool(filter_invoke(search_ui.dialog_open, dialogs, NULL))) shown = 0;
@@ -416,6 +455,8 @@ static void filter_tick(void *header) {
 #else
     int request = unity_filter_poll(header, shown);
 #endif
+    if (kind == 2 && search_ui.applied && !search_ui.finish_quest)
+        quest_check_title(list, quest_selected(list, page), ms);
     if (kind == 2 && search_ui.finish_quest) {
         if (request) search_ui.finish_quest = 0;
         else if (shown && ms >= search_ui.finish_quest) {
