@@ -100,18 +100,7 @@ inline void runInBackground(bool want) {
     bool on=want || original==1;
     call(application,nullptr,"set_runInBackground",{&on});
 }
-// controller.conf as Pod Programs writes it: native_movement=on gives the stick to the game's own pan listener.
-inline void configure(std::string_view text) {
-    std::string_view value;
-    for (std::string_view rest=text; !rest.empty();) {
-        const auto end=rest.find_first_of("\r\n");
-        const auto line=rest.substr(0,end);
-        if (line.substr(0,16)=="native_movement=") value=line.substr(16);
-        if (end==rest.npos) break;
-        rest.remove_prefix(end+1);
-    }
-    desktop_move::configure(value=="on");
-}
+using desktop_move::configure;
 // Reads the whole file again whenever it changes (a pointer image is one line of tens of kilobytes).
 inline void configureFrom(const char *path) {
     static std::string seen;

@@ -109,7 +109,7 @@ DPAD = {"xbox": "pods.controller.button.dpad.xbox", "playstation": "pods.control
 # Each pad, its name's key; each setting, its label's and its explanation's.
 PADS = {"xbox": "pods.controller.pad.xbox", "playstation": "pods.controller.pad.playstation"}
 OPTIONS["native_movement"] = SWITCH
-DEFAULTS["native_movement"] = "off"
+DEFAULTS["native_movement"] = "on"
 LABELS = {
     "gamepad": ("pods.controller.setting.gamepad", "pods.controller.setting.gamepad_info"),
     "cursor_speed": ("pods.controller.setting.cursor_speed", "pods.controller.setting.cursor_speed_info"),
@@ -148,8 +148,8 @@ def parse_settings(lines):
 def write_settings(path=None, *, bindings=None, device="android", **choices):
     settings = dict(DEFAULTS)
     for key, value in choices.items():
-        if key == "gamepad" and value is None:
-            value = read_settings(path)["gamepad"]
+        if key in ("gamepad", "native_movement") and value is None:
+            value = read_settings(path)[key]
         if key not in OPTIONS or value not in dict(OPTIONS[key]):
             raise ValueError(bunker_text.t("pods.controller.unknown_setting"))
         settings[key] = value
@@ -234,7 +234,7 @@ def view(request: Request, pad: str = "xbox", message: str = "", error: str = ""
 
 @router.post("/controller")
 def save(request: Request, pad: str = Form("xbox"), gamepad: str | None = Form(None), cursor_speed: str = Form("normal"), dead_zone: str = Form("normal"), direct_buttons: str = Form("on"),
-         walk_toggle: str = Form("on"), touchpad: str = Form("on"), ring_fade: str = Form("on"), native_movement: str = Form("off"), bindings: str | None = Form(None)):
+         walk_toggle: str = Form("on"), touchpad: str = Form("on"), ring_fade: str = Form("on"), native_movement: str | None = Form(None), bindings: str | None = Form(None)):
     desktop(request)
     try:
         write_settings(bindings=bindings, device=device(request), cursor_speed=cursor_speed, dead_zone=dead_zone, direct_buttons=direct_buttons, walk_toggle=walk_toggle,

@@ -25,9 +25,20 @@ int main() {
     // Covered or no controller: nothing owned.
     input(0,0,0,.5f,.5f,Connected|Covered,park); frame(nothing,1032);
     assert(input(0,0,0,.5f,.5f,Connected,park)==0);
-    // The field with no question open and no native movement: nothing owned.
+    // No actor in this fake game: touch keeps the stick even with native movement on.
     shownState.screen=PAD_SCREEN_FIELD; frame(nothing,1048);
+    assert(pad_native_game::game().moving());
     assert(input(0,1,0,.5f,.5f,Connected,park)==0);
+    frame(nothing,1064);
+    assert(input(0,0,0,.5f,.5f,Connected,park)==0);
+    frame(nothing,1080);
+    assert(input(0,0,0,.5f,.5f,Connected,park)==0);
+    pad_native_game::configure("native_movement=off");
+    frame(nothing,1096);
+    assert(input(0,1,0,.5f,.5f,Connected,park)==0);
+    pad_native_game::configure("");
+    shownState.screen=PAD_SCREEN_BATTLE; frame(nothing,1112);
+    assert(!(input(0,1,0,.5f,.5f,Connected,park)&Stick));
     // The settings file is read on the game's thread.
     reincomp_pad_settings("/nonexistent/controller.conf");
     frame(nothing,3000);

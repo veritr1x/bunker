@@ -208,7 +208,7 @@ def controller_view(request: Request, platform: str = "", pad: str = "xbox", mes
 @router.post("/controller")
 def controller_save(platform: str = Form(...), pad: str = Form("xbox"), gamepad: str | None = Form(None), cursor_speed: str = Form("normal"),
                     dead_zone: str = Form("normal"), direct_buttons: str = Form("on"), walk_toggle: str = Form("on"),
-                    touchpad: str = Form("on"), ring_fade: str = Form("on"), native_movement: str = Form("off"), bindings: str | None = Form(None)):
+                    touchpad: str = Form("on"), ring_fade: str = Form("on"), native_movement: str | None = Form(None), bindings: str | None = Form(None)):
     pad = pad if pad in android_controller.PADS else "xbox"
     if platform not in PLATFORMS:
         return _redirect("/controller", "android", pad=pad, error=bunker_text.t("pods.platform.unknown"))

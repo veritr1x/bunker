@@ -1,7 +1,6 @@
 // The controller's movement stick, given straight to the field's movement controller
 // (Dark.Animation.ActorControllerWithGesturePan) as the pan a finger would make, without a touch.
-// See docs/gamepad-movement.md. Probe: on only with REINCOMP_PAD_MOVE (=change sends a pan only when
-// it changes; anything else sends one every frame). Writes movement-probe.log beside the player.
+// See docs/gamepad-movement.md. REINCOMP_PAD_MOVE_TRACE=1 enables movement-probe.log.
 namespace desktop_move {
 using namespace desktop_skip;
 struct Handle {
@@ -13,18 +12,38 @@ struct Handle {
     }
 };
 static Handle controller, detector, autoRun, panData;
-static bool panning;
-static P panTarget;  // what the current pan began on: the field's controller or the battle's detector
+static bool panning, panBattle;
 static float lastDir[2];
 static int lastLevel=-1, frames;
 static ULONGLONG nextFind;
 static FILE *probeLog(){
-    static FILE *file=std::fopen("movement-probe.log","w");
+    static FILE *file=[]() -> FILE * {
+        const char *v=std::getenv("REINCOMP_PAD_MOVE_TRACE");
+        return v && !std::strcmp(v,"1") ? std::fopen("movement-probe.log","w") : nullptr;
+    }();
     return file;
 }
-// native_movement=on in controller.conf (configure), or REINCOMP_PAD_MOVE, which overrides it.
-static std::atomic<int> configured{0};
-static void configure(bool on){configured.store(on?1:0,std::memory_order_relaxed);}
+// Match the Controller page: defaults apply to missing settings and the last valid choice wins.
+static std::atomic<int> configured{1};
+static void configure(std::string_view text){
+    auto trim=[](std::string_view s){
+        const auto first=s.find_first_not_of(" \t");
+        return first==s.npos ? std::string_view{} : s.substr(first,s.find_last_not_of(" \t")-first+1);
+    };
+    bool on=true;
+    while(!text.empty()){
+        const auto end=text.find_first_of("\r\n");
+        const auto line=text.substr(0,end);
+        const auto eq=line.find('=');
+        if(eq!=line.npos && trim(line.substr(0,eq))=="native_movement"){
+            const auto value=trim(line.substr(eq+1));
+            if(value=="on" || value=="off")on=value=="on";
+        }
+        if(end==text.npos)break;
+        text.remove_prefix(end+1);
+    }
+    configured.store(on,std::memory_order_relaxed);
+}
 static int mode(){
     static const int variable=[]{
         const char *v=std::getenv("REINCOMP_PAD_MOVE");
@@ -36,7 +55,7 @@ static int count(const char *ns,const char *name,P &first){
     static auto find=reinterpret_cast<P(*)(P)>(registry.at("UnityEngine.Object::FindObjectsOfType"));
     first=nullptr;
     P cls=type(ns,name);
-    P items=cls?find(il2cpp_type_get_object(il2cpp_class_get_type(cls))):nullptr;
+    P items=cls && find?find(il2cpp_type_get_object(il2cpp_class_get_type(cls))):nullptr;
     int n=items?int(invoke("il2cpp_array_length",items)):0;
     if(n)std::memcpy(&first,static_cast<const char *>(items)+il2cpp_array_object_header_size(),sizeof(first));
     return n;
@@ -48,17 +67,20 @@ static bool activeObject(P object){
 static P current(){
     P found=controller.target();
     if(activeObject(found))return found;
+    if(!panBattle)panning=false;
+    controller.set(nullptr,true);
     const auto now=GetTickCount64();
     if(now<nextFind)return nullptr;
     nextFind=now+1000;
-    P first=nullptr,run=nullptr,transition=nullptr;
+    P first=nullptr,run=nullptr;
     const int n=count("Dark.Animation","ActorControllerWithGesturePan",first);
-    const int runs=count("Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction",run);
-    const int transitions=count("Adam.Framework.Gameplay.Paradigm.StateMachine.StateBehaviours","TransitionGesturePan",transition);
     const bool active=activeObject(first);
-    controller.set(active?first:nullptr,true);
+    const int runs=active?count("Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction",run):0;
+    if(active)controller.set(first,true);
     autoRun.set(run,true);
     if(auto f=probeLog()){
+        P transition=nullptr;
+        const int transitions=count("Adam.Framework.Gameplay.Paradigm.StateMachine.StateBehaviours","TransitionGesturePan",transition);
         std::fprintf(f,"find controllers=%d active=%d autoRun=%d transitionGesturePan=%d\n",n,int(active),runs,transitions);
         std::fflush(f);
     }
@@ -68,6 +90,8 @@ static P current(){
 static P battle(){
     P found=detector.target();
     if(activeObject(found))return found;
+    if(panBattle)panning=false;
+    detector.set(nullptr,true);
     static ULONGLONG next=0;
     const auto now=GetTickCount64();
     if(now<next)return nullptr;
@@ -75,7 +99,7 @@ static P battle(){
     P first=nullptr;
     const int n=count("Dark.Game.TurnBattle","TurnBattleGesturePanDetector",first);
     const bool active=activeObject(first);
-    detector.set(active?first:nullptr,true);
+    if(active)detector.set(first,true);
     if(auto f=probeLog()){std::fprintf(f,"find battleDetectors=%d active=%d\n",n,int(active));std::fflush(f);}
     return active?first:nullptr;
 }
@@ -157,36 +181,32 @@ PAD_EXPORT int DesktopPadScript(float *x,float *y,int *walk){
 // Add 2 to walk in a real-time battle: the stick then goes to the battle's pan listener.
 // Returns 1 when the field's controller or the battle took the stick, so the player makes no touch of it.
 PAD_EXPORT int DesktopPadMove(float x,float y,int walk){
-    if(!mode())return 0;
-    ++frames;
+    const int movement=mode();
     const bool inBattle=(walk&2)!=0;
-    walk&=1;
-    P actor=inBattle?battle():current();
-    P pan=data();
-    // A pan that began on the other one (the battle began or ended under it) ends there first.
-    if(panning && panTarget!=actor){
-        const float zero[2]{};
-        if(pan && panTarget && activeObject(panTarget)){
-            call(classOf(pan),pan,"set_Direction",{const_cast<float *>(zero)});
-            send(panTarget,pan,"GestureOnEnd");
-        }
-        panning=false;lastLevel=-1;
-    }
-    if(!actor || !pan)return 0;
-    static float radiusCm=[]{const char *v=std::getenv("REINCOMP_PAD_MOVE_CM");return v?float(std::atof(v)):2.f;}();
-    const float length=std::hypot(x,y);
-    float dir[2]={x*radiusCm*pixelsPerCm(),y*radiusCm*pixelsPerCm()};
-    if(length<=0){
-        if(panning){
-            const float zero[2]{};
-            call(classOf(pan),pan,"set_Direction",{const_cast<float *>(zero)});
+    const bool idle=!movement || (x==0 && y==0);
+    if(panning && (idle || panBattle!=inBattle)){
+        // Release the original listener even on disconnect, a settings change or a scene switch.
+        P actor=(panBattle?detector:controller).target(),pan=panData.target();
+        if(pan && activeObject(actor)){
+            float zero[2]{};
+            call(classOf(pan),pan,"set_Direction",{zero});
             int none=0;call(classOf(pan),pan,"set_PanLevel",{&none});
             send(actor,pan,"GestureOnEnd");
             report(actor,"end",zero,0);
-            panning=false;lastLevel=-1;
         }
-        return 1;
+        panning=false;
     }
+    // Phones only forward an owned stick. Field focus already refreshes the controller
+    // handle, so retain ownership without another Unity lookup on centered samples.
+    if(idle)return movement && (inBattle?detector:controller).id;
+    ++frames;
+    walk&=1;
+    P actor=inBattle?battle():current();
+    if(!actor)return 0;
+    P pan=data();
+    if(!pan)return 0;
+    static float radiusCm=[]{const char *v=std::getenv("REINCOMP_PAD_MOVE_CM");return v?float(std::atof(v)):2.f;}();
+    float dir[2]={x*radiusCm*pixelsPerCm(),y*radiusCm*pixelsPerCm()};
     int level=0;
     P gesture=screenObjectField(actor,inBattle?"_gesturePan":"_gesture");
     P out=nullptr;
@@ -201,10 +221,10 @@ PAD_EXPORT int DesktopPadMove(float x,float y,int walk){
         if(P run=inBattle?nullptr:autoRun.target())call(classOf(run),run,"OnMoveStart",{pan});
         call(classOf(pan),pan,"set_PanLevel",{&level});
         report(actor,"begin",dir,level);
-        panning=true;panTarget=actor;
+        panning=true;panBattle=inBattle;lastLevel=-1;
     }
     const bool changed=level!=lastLevel || std::fabs(dir[0]-lastDir[0])>.5f || std::fabs(dir[1]-lastDir[1])>.5f;
-    if(mode()==1 || changed){
+    if(movement==1 || changed){
         send(actor,pan,"GestureOnRecognize");
         if(changed || frames%30==0)report(actor,"recognize",dir,level);
     }else if(frames%30==0)report(actor,"held",dir,level);
