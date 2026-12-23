@@ -17,8 +17,10 @@ import (
 // the story pointer is put on the quest's first scene. Forward only.
 
 type StoryTarget struct {
-	QuestId      int32
-	Season2Route int32 // 2 or 3; 0 picks the save's own season-2 route, else 2
+	QuestId int32
+	// 2 or 3; 0 picks the save's own season-2 route, else 2. A save still in
+	// season 2 may switch; one already in season 3 keeps the route it finished.
+	Season2Route int32
 }
 
 type StoryStatus struct {
@@ -34,7 +36,6 @@ type JumpResult struct {
 
 var (
 	ErrStoryBehind = errors.New("the save is already at or past that point")
-	ErrOtherRoute  = errors.New("the save is on the other season-2 route")
 	ErrNoOpening   = errors.New("play the game's opening first")
 )
 
@@ -64,12 +65,19 @@ func (h *QuestHandler) StoryStatusOf(user *store.UserState, p *masterdata.StoryP
 	return st
 }
 
-// season2RouteOf is the season-2 route the save has taken: its head's, or
-// the one with a cleared quest; 0 if none.
+// season2RouteOf is the season-2 route the save has taken: its head's, else
+// the one it finished, else one with a cleared quest; 0 if none.
 func season2RouteOf(user *store.UserState, p *masterdata.StoryPath) int32 {
 	head := p.SceneQuest[user.MainQuest.HeadQuestSceneId]
 	if p.SeasonOf(head) == 2 {
 		return p.RouteOf[head]
+	}
+	for _, r := range p.Seasons[2] {
+		if cs := p.Chapters[r]; len(cs) > 0 {
+			if last := cs[len(cs)-1].QuestIds; len(last) > 0 && user.Quests[last[len(last)-1]].ClearCount > 0 {
+				return r
+			}
+		}
 	}
 	for _, r := range p.Seasons[2] {
 		for _, c := range p.Chapters[r] {
@@ -112,8 +120,12 @@ func (h *QuestHandler) JumpMainStory(user *store.UserState, p *masterdata.StoryP
 	if targetSeason == 0 {
 		return res, fmt.Errorf("quest %d is not a main-story quest", t.QuestId)
 	}
+	head := p.SceneQuest[user.MainQuest.HeadQuestSceneId]
 	taken := season2RouteOf(user, p)
 	route := t.Season2Route
+	if targetSeason > 2 && p.SeasonOf(head) > 2 && taken != 0 {
+		route = taken
+	}
 	if route == 0 {
 		switch {
 		case targetSeason == 2:
@@ -128,11 +140,7 @@ func (h *QuestHandler) JumpMainStory(user *store.UserState, p *masterdata.StoryP
 	if err != nil {
 		return res, err
 	}
-	if targetSeason >= 2 && taken != 0 && taken != route {
-		return res, ErrOtherRoute
-	}
 	targetScene := p.FirstScene[t.QuestId]
-	head := p.SceneQuest[user.MainQuest.HeadQuestSceneId]
 	if user.Quests[t.QuestId].ClearCount > 0 || head == t.QuestId ||
 		(head != 0 && (p.SeasonOf(head) > targetSeason ||
 			(p.RouteOf[head] == p.RouteOf[t.QuestId] && p.SceneOrder[user.MainQuest.HeadQuestSceneId] > p.SceneOrder[targetScene]))) {

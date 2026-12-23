@@ -110,6 +110,7 @@ def configure(data_root, asset_root, tools_root, native, reporter=None):
 
 
 def adapt_services():
+    from web import config
     from web.services import backup_service, service_control
     service_control.available = lambda: False
     service_control.unavailable_reason = lambda: t("pods.runtime.cannot_stop_server")
@@ -216,7 +217,7 @@ def adapt_services():
         module = importlib.import_module("web.services." + name + "_service")
         exception = getattr(module, error)
         def invoke(payload, *, timeout=300, exception=exception):
-            result = json.loads(_native(_data_root, _asset_root, json.dumps(payload)))
+            result = json.loads(_native(_data_root, _asset_root, json.dumps(dict(payload, backup_dir=str(config.BACKUP_DIR)))))
             if not result.get("ok"):
                 raise exception(result.get("error", t("pods.runtime.edit_failed")))
             return result

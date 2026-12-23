@@ -187,7 +187,53 @@ func TestJumpRefusesBehind(t *testing.T) {
 	}
 }
 
-func TestJumpRefusesOtherRoute(t *testing.T) {
+// Choosing the other season-2 route moves a save that is still in season 2:
+// what it cleared stays, and the way to season 3 goes through the new route.
+func TestJumpSwitchesRoute(t *testing.T) {
+	h, p := storyFixture()
+	for _, c := range []struct {
+		target int32
+		want   []int32
+	}{{20, nil}, {30, []int32{20}}} {
+		u := storyUser()
+		for _, q := range []int32{1, 2, 3, 10} {
+			clearQuest(u, q)
+		}
+		u.MainQuest.HeadQuestSceneId = storyScene(11)
+		u.MainQuest.CurrentMainQuestRouteId, u.MainQuest.MainQuestSeasonId = 2, 2
+		res, err := h.JumpMainStory(u, p, StoryTarget{QuestId: c.target, Season2Route: 3}, 1000)
+		if err != nil {
+			t.Fatalf("target %d: %v", c.target, err)
+		}
+		if !reflect.DeepEqual(res.Cleared, c.want) || u.Quests[10].ClearCount != 1 || u.Quests[11].ClearCount != 0 {
+			t.Fatalf("target %d: cleared %v, want %v", c.target, res.Cleared, c.want)
+		}
+		if m := u.MainQuest; m.HeadQuestSceneId != storyScene(c.target) || m.CurrentMainQuestRouteId != p.RouteOf[c.target] {
+			t.Fatalf("target %d: %+v", c.target, m)
+		}
+		if got := season2RouteOf(u, p); got != 3 {
+			t.Fatalf("target %d: the save's route is %d after switching to 3", c.target, got)
+		}
+	}
+}
+
+// Back again: the first route goes on after what was cleared on it.
+func TestJumpSwitchesBack(t *testing.T) {
+	h, p := storyFixture()
+	u := storyUser()
+	for _, q := range []int32{1, 2, 3, 10} {
+		clearQuest(u, q)
+	}
+	u.MainQuest.HeadQuestSceneId = storyScene(20)
+	if _, err := h.JumpMainStory(u, p, StoryTarget{QuestId: 10, Season2Route: 2}, 1000); !errors.Is(err, ErrStoryBehind) {
+		t.Fatalf("a cleared quest: %v", err)
+	}
+	if _, err := h.JumpMainStory(u, p, StoryTarget{QuestId: 11, Season2Route: 2}, 1000); err != nil || u.MainQuest.HeadQuestSceneId != storyScene(11) {
+		t.Fatalf("%v, head %d", err, u.MainQuest.HeadQuestSceneId)
+	}
+}
+
+func TestJumpInSeason3KeepsItsRoute(t *testing.T) {
 	h, p := storyFixture()
 	u := storyUser()
 	for _, q := range []int32{1, 2, 3, 20} {
@@ -195,11 +241,13 @@ func TestJumpRefusesOtherRoute(t *testing.T) {
 	}
 	u.MainQuest.HeadQuestSceneId = storyScene(30)
 	u.MainQuest.CurrentMainQuestRouteId = 4
-	if _, err := h.JumpMainStory(u, p, StoryTarget{QuestId: 31, Season2Route: 2}, 1000); !errors.Is(err, ErrOtherRoute) {
-		t.Fatalf("err %v, want ErrOtherRoute", err)
+	if _, err := h.JumpMainStory(u, p, StoryTarget{QuestId: 10, Season2Route: 2}, 1000); !errors.Is(err, ErrStoryBehind) {
+		t.Fatalf("back to season 2: %v, want ErrStoryBehind", err)
 	}
-	if _, err := h.JumpMainStory(u, p, StoryTarget{QuestId: 31, Season2Route: 3}, 1000); err != nil {
-		t.Fatalf("the save's own route: %v", err)
+	// Whichever route the page shows, season 2 is over: nothing of the other route is cleared.
+	res, err := h.JumpMainStory(u, p, StoryTarget{QuestId: 31, Season2Route: 2}, 1000)
+	if err != nil || !reflect.DeepEqual(res.Cleared, []int32{30}) {
+		t.Fatalf("on in season 3: cleared %v, %v", res.Cleared, err)
 	}
 }
 

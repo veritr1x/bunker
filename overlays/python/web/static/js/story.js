@@ -12,7 +12,7 @@
     const data=$("#story-data"),api=window.storyPanel;
     if(!data||!api)return fallback();
     const model=JSON.parse(data.textContent);
-    const {route,taken,seasons}=model.view;
+    const {route,taken,settled,seasons}=model.view;
     if(!seasons.length)return fallback();
     const chapters=await catalog("chapter");
     const {TXT,post,fill}=api;
@@ -61,7 +61,7 @@
     };
     function loadSeason(){
       const rows=season.chapters;
-      picker.hidden=season.season<2||routes.length<2;
+      picker.hidden=!season.routes.length;
       chapterHeading.textContent=w.chapters+" · "+rows.length;
       list.replaceChildren();
       for(const c of rows){
@@ -111,13 +111,12 @@
       const here=c.quests.find(q=>q.state==="here");
       const subtitle=here?w.fromHere+" · "+here.name:model[c.state];
       const line=box("st-jump",note(subtitle),candidates.length&&make("span","",w.goTo)||null,candidates.length?jump:null);
-      const locked=c.state==="other"||season.season>1&&taken&&taken!==route;
       const detail=box("st-destination",title(w.destination),hero,rail,line,previewBody);
       stage.replaceChildren(detail);
       if(candidates.length)chooseQuest(candidates[0]);
       else {
         const next=season.chapters.find(ch=>ch.quests.some(allowed));
-        previewBody.append(note(locked?w.otherRoute:w.noJump));
+        previewBody.append(note(w.noJump));
         if(next)previewBody.append(button("p-outline",w.chooseAnother,()=>selectChapter(next),"forward"));
       }
       animate(stage);
@@ -165,7 +164,9 @@
       if(!preview||review.disabled)return;
       const dest=quest.id,entry=destination(chosen,quest);
       const confirmation=fill(TXT.jumpTo,{label:entry});
-      const routeNote=season.season>=2&&routeText?box("st-route-note",heading(routeName(routeText)),!taken&&note(w.routeLock)):null;
+      // The route is only a choice until the save is past season 2.
+      const change=taken===route?"":taken?w.routeSwitch:w.routeFirst;
+      const routeNote=season.season>=2&&!settled&&routeText?box("st-route-note",heading(routeName(routeText)),change&&note(change)):null;
       const content=box("st-review-body",routeNote,note(model.forward),note(TXT.notPaid),summary(preview));
       const dlg=dialog(confirmation,content,{wide:true,accept:w.confirmJump,onAccept:async()=>{
         dlg.setAttribute("aria-busy","true");

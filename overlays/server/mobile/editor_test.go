@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"lunar-tear/server/internal/store"
+	"lunar-tear/server/migrations"
 )
 
 // Pod Programs › Gift asks how much of a thing can still be claimed on every
@@ -122,5 +124,38 @@ func TestTheShimUsesTheLiveGranter(t *testing.T) {
 	lifecycle.Unlock()
 	if got := liveGranter(); got != nil {
 		t.Fatal("a granter with no server running")
+	}
+}
+
+// After an update Pod Programs can be opened before the game: the first edit
+// brings the save up to date, with the "Before update" snapshot, instead of
+// failing on a table the new version added ("no such table: user_mission_pass_points").
+func TestEditBringsAnOlderSaveUpToDate(t *testing.T) {
+	data, backups := t.TempDir(), t.TempDir()
+	previous := currentBackupDir()
+	SetBackupDir("")
+	t.Cleanup(func() { SetBackupDir(previous) })
+	db := openSave(t, data)
+	if err := migrations.Up(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO users (user_id, uuid) VALUES (1, 'u');
+		DROP TABLE user_mission_pass_points;
+		DELETE FROM goose_db_version WHERE version_id = 20261213022400`); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(data, versionFile), []byte("2.7.0"), 0644)
+	request, _ := json.Marshal(map[string]any{"action": "grant_possession", "user_id": 1, "backup_dir": backups,
+		"possession_type": 5, "possession_id": 100001, "count": 1})
+	for i := 0; i < 2; i++ {
+		if got := Edit(data, data, string(request)); !strings.Contains(got, `"ok":true`) {
+			t.Fatalf("edit %d of a save from an older version: %s", i+1, got)
+		}
+	}
+	if n := len(updateSnapshots(backups)); n != 1 {
+		t.Fatalf("%d snapshots before the update, want 1", n)
+	}
+	if v := savedVersion(t, data); v == "2.7.0" {
+		t.Fatal("the save's version was not recorded")
 	}
 }

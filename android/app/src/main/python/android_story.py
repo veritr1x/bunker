@@ -143,9 +143,12 @@ def _position(user_id):
 
 
 def _taken_route(seasons, chapters, route_of, head, cleared):
-    """The season-2 route the save has taken, or 0."""
+    """The season-2 route the save has taken, or 0: the one it is on, else finished, else began."""
     if route_of.get(head) in seasons.get(SEASON2, []):
         return route_of[head]
+    for r in seasons.get(SEASON2, []):
+        if any(c["quests"] and c["quests"][-1] in cleared for c in chapters.get(r, [])[-1:]):
+            return r
     for r in seasons.get(SEASON2, []):
         if any(q in cleared for c in chapters.get(r, []) for q in c["quests"]):
             return r
@@ -154,8 +157,9 @@ def _taken_route(seasons, chapters, route_of, head, cleared):
 
 def chapters(user_id: int, season2_route: int | None = None) -> dict:
     """The page's list: each season's chapters on the chosen season-2 route,
-    each chapter and quest "cleared", "here", "ahead" (can be jumped to),
-    "passed" (behind the save, not cleared) or "other" (the save took the other route)."""
+    each chapter and quest "cleared", "here", "ahead" (can be jumped to) or
+    "passed" (behind the save, not cleared). A save still in season 2 can switch to
+    the other route; "settled" is one past it, whose route no longer matters."""
     seasons, season_of, chapter_rows = _story()
     route_of = {q: c["route"] for cs in chapter_rows.values() for c in cs for q in c["quests"]}
     head, cleared = _position(user_id)
@@ -163,15 +167,14 @@ def chapters(user_id: int, season2_route: int | None = None) -> dict:
     route = season2_route if season2_route in seasons.get(SEASON2, []) else (taken or (seasons.get(SEASON2) or [0])[0])
     path = [q for s in sorted(seasons) for r in seasons[s] if len(seasons[s]) == 1 or r == route
             for c in chapter_rows.get(r, []) for q in c["quests"]]
-    at = path.index(head) if head in path else -1
-    other = bool(taken) and taken != route
+    # On the other route everything before season 2 is behind the save.
+    season = season_of.get(route_of.get(head), 0)
+    at = path.index(head) if head in path else sum(season_of[route_of[q]] < season for q in path) - 1
     titles = _titles()
 
     def state(q):
         if q in cleared:
             return "cleared"
-        if other and season_of[route_of[q]] >= SEASON2:
-            return "other"
         if q == head:
             return "here"
         return "ahead" if path.index(q) > at else "passed"
@@ -187,8 +190,7 @@ def chapters(user_id: int, season2_route: int | None = None) -> dict:
                 quests = [{"id": q, "name": bunker_text.t("pods.story.quest_n", n=i), "state": state(q)}
                           for i, q in enumerate(c["quests"], 1)]
                 states = {q["state"] for q in quests}
-                cstate = ("cleared" if states == {"cleared"} else "other" if "other" in states else
-                          "here" if "here" in states else quests[0]["state"] if quests else "passed")
+                cstate = ("cleared" if states == {"cleared"} else "here" if "here" in states else quests[0]["state"] if quests else "passed")
                 rows.append({"id": c["id"], "title": t.get("name") or bunker_text.t("pods.story.chapter_n", n=c["id"]),
                              "state": cstate, "quests": quests,
                              "start": quests[0]["id"] if quests and quests[0]["state"] == "ahead" else 0})
@@ -197,7 +199,7 @@ def chapters(user_id: int, season2_route: int | None = None) -> dict:
                     "routes": [{"id": r, "first": chapter_rows[r][0]["id"], "last": chapter_rows[r][-1]["id"],
                                 "character": next((titles[c["id"]].get("character_name") for c in chapter_rows[r] if c["id"] in titles), "")}
                                for r in seasons[s] if len(seasons[s]) > 1 and chapter_rows.get(r)]})
-    return {"route": route, "taken": taken, "head": head, "seasons": out}
+    return {"route": route, "taken": taken, "settled": season > SEASON2, "head": head, "seasons": out}
 
 
 # --- Preview and jump -------------------------------------------------------------

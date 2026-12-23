@@ -31,7 +31,7 @@
 {% if request and request.state and request.state.visual %}
 <script type="application/json" id="story-data">{{ {
   "view": view, "user": user_id, "here": t("pods.story.here"), "route": t("pods.story.route"),
-  "ahead": t("pods.story.state.ahead"), "other": t("pods.story.other_route"),
+  "ahead": t("pods.story.state.ahead"),
   "passed": t("pods.story.state.passed"), "cleared": t("pods.story.state.cleared"),
   "forward": t("pods.story.title_info"), "start": t("pods.story.jump_to_start")
 }|tojson }}</script>
@@ -61,7 +61,6 @@
       <span class="t">{{ t("pods.story.ch_n", n=c.id) }} · {{ c.title }}</span>
       {% if c.start %}<button type="button" data-quest="{{ c.start }}" data-label="{{ t("pods.story.label_start", n=c.id) }}">{{ t("pods.story.jump_to_start") }}</button>
       {% elif c.state == "here" %}<span class="sj-state here">&#9654; {{ t("pods.story.here") }}</span>
-      {% elif c.state == "other" %}<span class="sj-state">{{ t("pods.story.other_route") }}</span>
       {% else %}<span class="sj-state">{% set state_key = "pods.story.state." ~ c.state %}{{ t(state_key) }}</span>{% endif %}
     </summary>
     <div class="sj-quests">

@@ -38,7 +38,8 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
 - **Story Jump**: bring a save forward to the start of a main-story chapter, or a quest in
   one, without playing what comes before. Every quest before it counts as cleared and gives
   its first-clear rewards (the characters, weapons, companions and gems the story gives), the
-  story tutorials before it are done, and the game picks up there. Season 2 asks which route;
+  story tutorials before it are done, and the game picks up there. Season 2 asks which route, and a
+  save still in season 2 can switch to the other one;
   a preview lists what a jump gives, and a snapshot is taken first. Forward only.
 
 - **Mission Editor**: every mission by category, with what the save has done of each. Tick one

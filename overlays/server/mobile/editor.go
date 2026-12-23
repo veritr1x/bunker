@@ -1,11 +1,13 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"lunar-tear/server/internal/bunkerversion"
 	"lunar-tear/server/internal/database"
 	"lunar-tear/server/internal/lunarbase"
 	"lunar-tear/server/internal/store"
@@ -42,9 +44,25 @@ func Edit(dataRoot, assetRoot, raw string) string {
 	if _, err := os.Stat(path); err != nil {
 		return fail("Play the game once before using save editors")
 	}
+	// Pod Programs' own snapshots folder: the app may not have told the server
+	// yet, when nothing was started since it opened.
+	folder, _ := request["backup_dir"].(string)
+	delete(request, "backup_dir")
+	if folder != "" && currentBackupDir() == "" {
+		SetBackupDir(folder)
+	}
 	db, err := database.Open(path)
 	if err != nil {
 		return fail(err.Error())
+	}
+	// Pod Programs can be opened after an update before the game is: bring the
+	// save up to date the way the server's start does, or the edit fails on the
+	// tables the new version added. A running server has done this already.
+	if active == nil {
+		if err := upSaveDatabase(context.Background(), db, dataRoot, bunkerversion.Version); err != nil {
+			db.Close()
+			return fail(err.Error())
+		}
 	}
 	var count int
 	err = db.QueryRow("SELECT COUNT(*) FROM users WHERE user_id = ?", request["user_id"]).Scan(&count)
