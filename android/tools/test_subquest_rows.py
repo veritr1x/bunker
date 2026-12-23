@@ -166,14 +166,11 @@ int main(void) {
     // The player shows row 40 and hides row 3 as the list scrolls.
     scroll=300; art[40].enabled=1; art[3].enabled=0;
     quest_rows_watch(&list,FILTER_MAX,1080);
-    assert(!badges[40][0].replays);  // its Animator has not run a frame yet
     quest_rows_watch(&list,FILTER_MAX,1160);
-    quest_rows_watch(&list,FILTER_MAX,1240);
     assert(badges[40][0].replays==1 && !badges[40][1].replays && !badges[3][0].replays);
     // Back at row 3. Nothing is searched once the list has rested.
     scroll=0; art[3].enabled=1;
     quest_rows_watch(&list,FILTER_MAX,9000);
-    quest_rows_watch(&list,FILTER_MAX,9080);
     assert(badges[3][0].replays==1);
     int idle=visits;
     quest_rows_watch(&list,FILTER_MAX,9600);
@@ -183,7 +180,6 @@ int main(void) {
     for (int i=0;i<FILTER_MAX;i++) search_ui.order[i]=i;
     scroll=10; art[90].enabled=1;
     quest_rows_watch(&list,FILTER_MAX,9700);
-    quest_rows_watch(&list,FILTER_MAX,9780);
     assert(badges[90][0].replays==1 && badges[40][0].replays==1);
 }
 """

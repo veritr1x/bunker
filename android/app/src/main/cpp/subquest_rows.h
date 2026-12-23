@@ -174,7 +174,7 @@ static struct {
     int count;
     float y;
     int64_t until;
-    uint8_t off[FILTER_MAX];  // 1 hidden, 2 shown again at the last check
+    uint8_t off[FILTER_MAX];
 } quest_seen;
 
 static void quest_rows_watch(void *list, int count, int64_t now) {
@@ -206,13 +206,6 @@ static void quest_rows_watch(void *list, int count, int64_t now) {
         void *go = filter_invoke(m_component_go, filter_invoke(m_child, row, (void *[]){&first}), NULL);
         if (!go) continue;
         int on = unboxed_bool(filter_invoke(m_active_self, go, NULL));
-        // A replay as the row appears is sometimes lost, before its Animator
-        // has run a frame. Wait for the next check.
-        if (on && quest_seen.off[slot] == 1) {
-            quest_seen.off[slot] = 2;
-            quest_seen.until = now + 500;
-            continue;
-        }
         if (on && quest_seen.off[slot]) quest_badges_replay(go);
         quest_seen.off[slot] = !on;
     }
