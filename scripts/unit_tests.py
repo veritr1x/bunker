@@ -74,6 +74,7 @@ ANDROID_SUITE = (
     "test_build_signing",
     "test_bunker_language",
     "test_textures_page",
+    "test_frame_stats",
     "test_game_fonts",
     "test_info_icon_size",
     "test_bunker_text",

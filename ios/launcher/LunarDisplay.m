@@ -50,6 +50,9 @@
 //   events at once instead (roulette_ads.c, shared with Android). This one
 //   applies with any settings too.
 //
+// - Frame rate overlay: the rate, the frame times and the resolution on a card
+//   over the game (frame_stats.c, shared with Android and the desktop players).
+//
 // The choices are read from tools/display.conf (android_display.py writes it).
 // The outcome goes to tools/display.status, which Pod Programs shows.
 #import <Metal/Metal.h>
@@ -63,6 +66,7 @@
 #include "badge_pace.h"
 #include "render_effects.h"
 #include "render_supersample.h"
+#include "frame_stats.h"
 #include "scene_lighting.h"
 #import "LunarScene.h"
 #include "bunker_button.h"
@@ -495,6 +499,20 @@ void LTOpenBunker(void);  // LunarLauncher.m
 static void GameLog(const char *message) { NSLog(@"[LunarTear] %s", message); }
 
 void LTUpscaleStart(BOOL upscale);  // LunarUpscale.m
+CGSize LTUpscaleOutput(void);
+/** The frame rate overlay's second line: what MetalFX writes while it runs, else the game's window in pixels. */
+static void PictureShown(FrameStatsPicture *picture) {
+    CGSize size = LTUpscaleOutput();
+    if (size.width > 0) strlcpy(picture->scaler, "MetalFX", sizeof picture->scaler);
+    else for (UIWindow *window in UIApplication.sharedApplication.windows) {
+        CALayer *layer = window.rootViewController.view.layer;
+        if (![layer isKindOfClass:CAMetalLayer.class]) continue;
+        CGFloat scale = window.screen.nativeScale;
+        size = CGSizeMake(round(layer.bounds.size.width * scale), round(layer.bounds.size.height * scale));
+        break;
+    }
+    if (size.width > 0) picture->screen_width = (int)size.width, picture->screen_height = (int)size.height;
+}
 void LTDisplayLog(NSString *line);  // LunarWindow.m
 /** Battle mods' lines: the device log and the Lunar Tear log, so an exported log has them. */
 static void BattleModsLog(const char *message) {
@@ -584,8 +602,15 @@ void LTDisplayStart(NSString *toolsRoot) {
     if (upscale || LTSceneRequested()) LTUpscaleStart(upscale);
     if (effectsOff && !render_effects_init(IL2CPPSymbol, GameLog, effectsOff)) gEffects = 1;
     if (supersample && !render_supersample_init(IL2CPPSymbol, GameLog, supersample)) gSupersample = 1;
-    if (gFps && (idle || heat)) {
-        if (render_pace_init(IL2CPPSymbol, GameLog, gFps, idle, heat, NULL))
+    int overlay = frame_stats_wanted(displayPath.fileSystemRepresentation);
+    if (overlay && frame_stats_init(IL2CPPSymbol, GameLog)) {
+        NSLog(@"[LunarTear] Frame rate overlay: the game's IL2CPP API is missing; no overlay");
+        overlay = FRAME_STATS_OFF;
+    }
+    frame_stats_picture(PictureShown);
+    frame_stats_show(overlay);
+    if ((gFps && (idle || heat)) || overlay) {
+        if (render_pace_init(IL2CPPSymbol, GameLog, gFps, idle, heat, overlay ? frame_stats_frame : NULL))
             NSLog(@"[LunarTear] Frame pacing: the game's IL2CPP API is missing");
         // thermalState: 0 nominal, 1 fair, 2 serious, 3 critical, as render_pace_set_thermal takes it.
         render_pace_set_thermal((int)NSProcessInfo.processInfo.thermalState);

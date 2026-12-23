@@ -59,6 +59,10 @@ drag to pan. The 100% button fits the whole image again.
   idle or hot. Where offered, **When idle** and **When hot** let you
   reduce the rate. Saved choices stay in effect. The operating system
   can still limit performance.
+  **Frame rate overlay** shows the frame rate, frame time, the slowest 1%
+  and a 10-second graph in a corner of the game, with the resolution, the
+  upscaler that is running and the cap under them. Phones take a change the
+  next time the game opens; the desktop players take it at once.
 - **Content** starts with Everything open, Custom banners and Follow the
   calendar. Inspect a banner by selecting the artwork. Use the checkbox
   to change availability. All, Open and Closed only filter the list.

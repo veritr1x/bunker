@@ -131,8 +131,8 @@ def write_display(platform, choices, scene=None):
             raise ValueError(bunker_text.t("pods.display.unknown_setting"))
         settings[key] = value
     path = folder(platform) / "display.conf"
-    # Both desktop players omit this optional line when off.
-    lines = (f"{key}={settings[key]}\n" for key in allowed if key != "supersample" or settings[key] != "off")
+    # These optional lines are left out when off.
+    lines = (f"{key}={settings[key]}\n" for key in allowed if key not in ("supersample", "frame_stats") or settings[key] != "off")
     _write(path, "".join(lines) + android_display.scene_lines(path, scene))
 
 
@@ -169,7 +169,7 @@ def display_view(request: Request, platform: str = "", message: str = "", error:
         "active": "display", "settings": read_display(platform), "fps_options": table["fps"],
         "resolution_options": table["resolution"], "screen_options": table["screen"], "texture_options": table["textures"],
         "idle_options": table["idle"], "heat_options": table["heat"], "effect_options": table["reflections"],
-        "upscale_options": table["upscale"], "window_options": table["window"], "result": None,
+        "upscale_options": table["upscale"], "window_options": table["window"], "frame_stats_options": table["frame_stats"], "result": None,
         "supersample_options": table.get("supersample", []),
         "window_mode_options": table.get("window_mode", []), "fsr_quality_options": table.get("fsr_quality", []),
         "platform": platform, "platforms": names().items(), "message": message, "error": error})
@@ -180,14 +180,14 @@ def display_save(platform: str = Form(...), fps: str = Form(...), resolution: st
                  textures: str = Form(None), idle: str = Form(None), heat: str = Form(None), shadows: str = Form(None),
                  reflections: str = Form(None), bloom: str = Form(None), upscale: str = Form(None), window: str = Form(None),
                  window_mode: str = Form(None), fsr_quality: str = Form(None), fsr_sharpness: str = Form(None),
-                 supersample: str = Form(None), scene: android_display.SceneForm = None):
+                 supersample: str = Form(None), scene: android_display.SceneForm = None, frame_stats: str = Form(None)):
     if platform not in PLATFORMS:
         return _redirect("/display", "android", error=bunker_text.t("pods.platform.unknown"))
     try:
         write_display(platform, dict(fps=fps, resolution=resolution, screen=screen, textures=textures, idle=idle, heat=heat,
                                      shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window,
                                      window_mode=window_mode, fsr_quality=fsr_quality, fsr_sharpness=fsr_sharpness,
-                                     supersample=supersample), scene)
+                                     supersample=supersample, frame_stats=frame_stats), scene)
     except Exception as exc:
         return _redirect("/display", platform, error=str(exc))
     return _redirect("/display", platform, message=_saved(platform))

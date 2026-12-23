@@ -12,6 +12,10 @@ under its heading, down to the previous release.
 - iOS opens Pod Programs without asking first, also from the Archive.
 - Pod Programs and the Archive open without the classic title bar, and the overview appears with its pictures already in place, also on the way back.
 
+### Display
+
+- **Frame rate overlay** in Pod Programs › Display › Frame rate shows two slim lines in the corner you choose: frames per second, frame time, the slowest 1% and a graph of the last 10 seconds, then the resolution the game draws at, the one the screen gets, the upscaler in use and the frame rate cap. The graph turns yellow or red where frames were missed. It is off by default, touches pass through it, and it works on Android, iOS and, with a player built from this version, Windows and Linux.
+
 ## 2.8.1 (2026-12-21)
 
 ### Builders

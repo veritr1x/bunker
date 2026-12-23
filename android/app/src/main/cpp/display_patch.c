@@ -73,6 +73,7 @@
 #include "render_effects.h"
 #include "render_supersample.h"
 #include "render_scale.h"
+#include "frame_stats.h"
 #include "scene_lighting.h"
 #include "egl_sync.h"
 #include "unity_start.h"
@@ -483,6 +484,14 @@ static void apply_effects(void) {
     if (pending_supersample && render_supersample_apply()) pending_supersample = 0;
     scene_lighting_tick();
 }
+static void picture_scaled(FrameStatsPicture *picture) {
+    const char *name = render_scale_running(&picture->screen_width, &picture->screen_height);
+    if (name) snprintf(picture->scaler, sizeof picture->scaler, "%s", name);
+}
+static void every_frame(void) {
+    apply_effects();
+    frame_stats_frame();
+}
 
 static const char *apply(int fps, int size, int idle, int heat, int effects_off, int upscale, int supersample, const char *display_path, char *message, size_t length) {
     Site list[8];
@@ -614,8 +623,15 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
     }
     pending_supersample = supersample;
     disable_effects = effects_off;
-    if ((fps > 30 || effects_off || lighting || supersample) &&
-        render_pace_init(game_symbol, bunker_log, fps, idle, heat, (effects_off || lighting || supersample) ? apply_effects : NULL))
+    int overlay = frame_stats_wanted(display_path);
+    if (overlay && frame_stats_init(game_symbol, bunker_log)) {
+        __android_log_print(ANDROID_LOG_WARN, "Bunker", "Frame rate overlay: the game's IL2CPP API is missing; no overlay");
+        overlay = FRAME_STATS_OFF;
+    }
+    frame_stats_picture(picture_scaled);
+    frame_stats_show(overlay);
+    if ((fps > 30 || effects_off || lighting || supersample || overlay) &&
+        render_pace_init(game_symbol, bunker_log, fps, idle, heat, (effects_off || lighting || supersample || overlay) ? every_frame : NULL))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Frame pacing: the game's IL2CPP API is missing; it draws every frame");
     return "";
 }

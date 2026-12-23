@@ -22,6 +22,10 @@
       <label for="heat">{{ t("pods.display.heat") }}{{ info(t("pods.display.heat_info")) }}</label>
       <select name="heat" id="heat">{% for key, title in heat_options %}<option value="{{ key }}"{% if settings.heat == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
     </div>{% endif %}
+    <div class="setting">
+      <label for="frame_stats">{{ t("pods.display.frame_stats") }}{{ info(t("pods.display.frame_stats_info")) }}</label>
+      <select name="frame_stats" id="frame_stats">{% for key, title in frame_stats_options %}<option value="{{ key }}"{% if settings.frame_stats == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
+    </div>
   </div>
 
   <h2 class="bracket-header" data-toc>{{ t("pods.display.resolution") }}</h2>

@@ -42,13 +42,15 @@ UPSCALE_IOS = [("metalfx", "pods.display.option.upscale_metalfx")]
 # In a window of another shape (an iPad's Stage Manager window, an external display such as a TV)
 # the picture is stretched to it; iPhone and iPad can keep its shape with black bars instead
 # (LunarWindow.m, LunarUpscale.m), which ios_runtime offers.
+# A card with the frame rate, frame times and resolution in a corner of the game (frame_stats.c), on every platform.
+FRAME_STATS = [(corner, "pods.display.option.frame_stats_" + corner) for corner in ("off", "top_left", "top_right", "bottom_left", "bottom_right")]
 WINDOW = [("stretch", "pods.display.option.window_stretch")]
 WINDOW_IOS = [("fit", "pods.display.option.window_fit")]
 DEFAULTS = {"fps": "30", "resolution": "default", "screen": "full", "textures": "full", "idle": "off", "heat": "off",
-            "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch"}
+            "shadows": "on", "reflections": "on", "bloom": "on", "upscale": "off", "window": "stretch", "frame_stats": "off"}
 # As defined here, before ios_runtime or a Windows or Linux player changes them: android_platforms.py's tables.
 ANDROID = {"fps": FPS, "resolution": RESOLUTIONS, "screen": SCREENS, "textures": TEXTURES, "idle": IDLE, "heat": HEAT,
-           **{name: EFFECT for name in EFFECTS}, "upscale": UPSCALE, "window": WINDOW, "defaults": dict(DEFAULTS)}
+           **{name: EFFECT for name in EFFECTS}, "upscale": UPSCALE, "window": WINDOW, "frame_stats": FRAME_STATS, "defaults": dict(DEFAULTS)}
 
 
 # The same keys are used in the local and remote player profiles, including
@@ -131,7 +133,7 @@ def parse_settings(lines):
     """Read the supported choices from one snapshot of display.conf."""
     settings = dict(DEFAULTS)
     allowed = {"fps": dict(FPS), "resolution": dict(RESOLUTIONS), "screen": dict(SCREENS), "textures": dict(TEXTURES), "idle": dict(IDLE), "heat": dict(HEAT),
-               **{name: dict(EFFECT) for name in EFFECTS}, "upscale": dict(UPSCALE), "window": dict(WINDOW)}
+               **{name: dict(EFFECT) for name in EFFECTS}, "upscale": dict(UPSCALE), "window": dict(WINDOW), "frame_stats": dict(FRAME_STATS)}
     for line in lines:
         key, _, value = line.partition("=")
         key, value = key.strip(), value.strip()
@@ -141,14 +143,16 @@ def parse_settings(lines):
 
 
 def write_settings(fps, resolution, screen, path=None, textures="full", idle="off", heat="off", shadows="on", reflections="on", bloom="on",
-                   upscale="off", window="stretch", scene=None):
+                   upscale="off", window="stretch", scene=None, frame_stats="off"):
     if (fps not in dict(FPS) or resolution not in dict(RESOLUTIONS) or screen not in dict(SCREENS) or textures not in dict(TEXTURES)
-            or idle not in dict(IDLE) or heat not in dict(HEAT) or any(v not in dict(EFFECT) for v in (shadows, reflections, bloom)) or upscale not in dict(UPSCALE) or window not in dict(WINDOW)):
+            or idle not in dict(IDLE) or heat not in dict(HEAT) or any(v not in dict(EFFECT) for v in (shadows, reflections, bloom)) or upscale not in dict(UPSCALE) or window not in dict(WINDOW)
+            or frame_stats not in dict(FRAME_STATS)):
         raise ValueError(bunker_text.t("pods.display.unknown_setting"))
     path = path or conf_path()
     pending = path.with_name(path.name + ".tmp")
     pending.write_text(f"fps={fps}\nresolution={resolution}\nscreen={screen}\ntextures={textures}\nidle={idle}\nheat={heat}\n"
                        f"shadows={shadows}\nreflections={reflections}\nbloom={bloom}\nupscale={upscale}\nwindow={window}\n"
+                       + (f"frame_stats={frame_stats}\n" if frame_stats != "off" else "")
                        + scene_lines(path, scene))
     os.replace(pending, path)
 
@@ -173,15 +177,15 @@ KNOWN_FAILURES = {"il2cpp-missing": lambda: bunker_text.t("pods.display.il2cpp_m
 def view(request: Request, message: str = "", error: str = ""):
     # The options' words are catalogue keys: display.html translates them (t(title)).
     return templates.TemplateResponse(request, "display.html", {**scene_options(conf_path()), "active": "display", "settings": read_settings(), "fps_options": FPS,
-        "resolution_options": RESOLUTIONS, "screen_options": SCREENS, "texture_options": TEXTURES, "idle_options": IDLE, "heat_options": HEAT, "effect_options": EFFECT, "upscale_options": UPSCALE, "window_options": WINDOW, "result": last_result(), "message": message, "error": error})
+        "resolution_options": RESOLUTIONS, "screen_options": SCREENS, "texture_options": TEXTURES, "idle_options": IDLE, "heat_options": HEAT, "effect_options": EFFECT, "upscale_options": UPSCALE, "window_options": WINDOW, "frame_stats_options": FRAME_STATS, "result": last_result(), "message": message, "error": error})
 
 
 @router.post("/display")
 def save(fps: str = Form(...), resolution: str = Form(...), screen: str = Form("full"), textures: str = Form("full"), idle: str = Form("off"),
          heat: str = Form("off"), shadows: str = Form("on"), reflections: str = Form("on"), bloom: str = Form("on"),
-         upscale: str = Form("off"), window: str = Form("stretch"), scene: SceneForm = None):
+         upscale: str = Form("off"), window: str = Form("stretch"), scene: SceneForm = None, frame_stats: str = Form("off")):
     try:
-        write_settings(fps, resolution, screen, textures=textures, idle=idle, heat=heat, shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window, scene=scene)
+        write_settings(fps, resolution, screen, textures=textures, idle=idle, heat=heat, shadows=shadows, reflections=reflections, bloom=bloom, upscale=upscale, window=window, scene=scene, frame_stats=frame_stats)
         # The status describes the previous choices until the game opens again.
         (config.DATA_DIR / "display.status").unlink(missing_ok=True)
     except Exception as exc:

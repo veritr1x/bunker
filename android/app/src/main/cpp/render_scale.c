@@ -304,6 +304,12 @@ static EGLBoolean swap(EGLDisplay display, EGLSurface surface) {
     return real_swap(display, surface);
 }
 
+const char *render_scale_running(int *width, int *height) {
+    if (!active() || !frames) return NULL;
+    *width = window_w, *height = window_h;
+    return mode == RENDER_SCALE_FSR ? "FSR 1" : "SGSR 1";
+}
+
 void *render_scale_wrap(const char *name, void *function) {
     if (!function || !name || (!mode && !scene_output_needed())) return function;
     // Unity's frame pacing (Swappy) swaps through a looked-up eglSwapBuffers.
