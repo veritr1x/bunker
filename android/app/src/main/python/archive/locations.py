@@ -7,26 +7,26 @@ Coordinates are in the exported GLB (Unity X mirrored), yaw in radians.
 # key: (English fallback, field title number, lighting, x, floor y, z, yaw)
 LOCATIONS = {
     # Original Character Viewer
-    "fd002008": ("Desolate Town", 1, "sun", -37.33, -0.25, 50.18, -0.405),
-    "fd003001": ("Village Streets", 3, "sun", -0, -0.1, 0, 0),
-    "fd003003": ("Zashiki", 4, "interior", 0.218, 0, -22.91, 0),
+    "fd002008": ("Desolate Town", 1, "sun", -37.33, -0.25, 50.18, 1.323),
+    "fd003001": ("Village Streets", 3, "sun", -0, -0.1, 0, 2.985),
+    "fd003003": ("Zashiki", 4, "interior", -0.175, 0.02, 0.161, 0),
     "fd001001": ("Craggy Peak", 5, "snow", 15.81, 6.774, 39.35, 1.423),
     "fd007006": ("Mirror Swarm", 6, "dusk", -0.35, 0.08, 1.48, 3.109),
-    "fd004001": ("Urban Metropolis", 7, "cool", -0, 0, 7.55, 2.357),
+    "fd004001": ("Urban Metropolis", 7, "cool", -0, 0, 7.55, -3.141),
     "fd005002": ("Battlefield", 8, "dust", 1.41, 0.019, 6.61, 3.029),
-    "fd005001": ("Army Camp (Day)", 9, "dust", -0, -0.479, -13.26, 0),
+    "fd005001": ("Army Camp (Day)", 9, "dust", -0, -0.479, -13.26, -2.906),
     "fd005005": ("Army Camp (Night)", 10, "night", 0.24, -0.481, -13.16, 0),
     "fd006002": ("Research Facility", 11, "cool", -3.83, -0.038, -3.33, -0.796),
-    "fd007010": ("Stagnant City", 12, "mist", -0, -0, 0, -2.37),
+    "fd007010": ("Stagnant City", 12, "mist", -0, -0, 0, -1.585),
     "fd021002": ("Mystic School", 13, "sun", -0, 0, 0, 0),
     "fd022001": ("Misty Forest", 14, "forest", 13.52, 0, 41.58, 1.641),
     "fd022002": ("Forest Ruins", 15, "forest", -0.18, 0, 38.67, -1.742),
-    "fd030002": ("Palace at Night", 16, "night", -48.34, 0, 0, -2.314),
-    "fd027002": ("Starry Village", 18, "night", -37.5, 0, -16.1, 0.276),
-    "fd007008": ("Training Grounds", 21, "sun", 20, 0, -0.16, 1.563),
+    "fd030002": ("Palace at Night", 16, "night", -48.34, 0, 0, 1.613),
+    "fd027002": ("Starry Village", 18, "night", -37.5, 0, -16.1, -2.473),
+    "fd007008": ("Training Grounds", 21, "sun", 20, 0, -0.16, -1.579),
     "fd021001": ("Avowal Plaza", 22, "sun", -20.17, 0, 0.11, 1.276),
-    "fd004003": ("Underground Passage", 23, "cool", -0.53, -0.027, -34.62, -0.004),
-    "fd002004": ("Underground Storeroom", 24, "interior", -0.41, 0.018, 1.06, -0.039),
+    "fd004003": ("Underground Passage", 23, "cool", 0, 0.01, 0, -0.004),
+    "fd002004": ("Underground Storeroom", 24, "interior", -0.41, 0.018, 1.06, 3.103),
     "fd006001": ("Before the Lift", 25, "cool", -0, 0, 90.18, 0),
     "fd007003": ("Dismal Wasteland", 26, "dusk", 0.03, 0.051, -3.2, 0.155),
     "fd001002": ("Frozen Sanctuary", 0, "snow", 25.69, 6.793, 37.59, -2.219),
@@ -79,11 +79,11 @@ LOCATIONS = {
     "fd024001": ("Transit Concourse", 0, "cool", -0, 0, 85.18, 0.96),
     "fd025001": ("Transit Tunnel", 0, "cool", -0, 0, 85.18, -0.349),
     "fd025002": ("Elevated Walkway", 0, "dusk", -0, 0, 85.18, 0.96),
-    "fd026002": ("Network Platforms", 0, "moon", 37.252, -8.861, 65.813, 0.785),
+    "fd026002": ("Network Platforms", 0, "moon", 42.79, -7.14, 67.48, 0.785),
     "fd027001": ("Desert Village", 0, "dust", -29.2, 0, -34.34, -2.235),
     "fd027601": ("Village Market", 0, "sun", -37, 0, -16.5, 1.396),
     "fd028001": ("Stone Passage", 0, "ivory", 133.81, 265.761, 174.173, 1.571),
-    "fd029003": ("Open Sea · Boat", 0, "sea", 7.11, -0.84, -36.05, 0.785),
+    "fd029003": ("Open Sea · Boat", 0, "sea", 22.82, 0.24, -4.56, -0.786),
     "fd030001": ("Sunlit Palace", 0, "sun", -13, 0, 0, 2.499),
     "fd032001": ("Pale City", 0, "mist", 51.22, 9.906, -47.24, 1.378),
     "fd032002": ("Uprooted Buildings", 0, "snow", 33.56, 9.906, -31.26, -0.747),
@@ -137,3 +137,69 @@ def stage_group(key):
     if key.startswith("tw"):
         return "tower"
     return "field" if key in LOCATIONS else "studio"
+
+
+# The different skies among the sets. The sets on one line share a picture and its tint (compared by content).
+SKIES = tuple(line.split() for line in """
+bg002001 bg007001 bg007003 fd012001 tw801002 tw801003
+bg007002 bg007004 bg007005 fd012002 fd012003 fd012004 fd012005
+fd002003
+fd011008 fd011022 fd011023 tw801004
+fd028001 tw801001
+fd021001 fd021002 fd022001 fd022002 bg005001 fd003002 fd021003 fd021602 fd026002 tw801005 fd026001
+fd006002
+fd001001 fd002002
+fd001002
+fd002004 fd007007
+fd002008 fd002006 fd002007
+fd007010 fd007009
+fd002005
+fd002607 fd011026 tw001011 tw001012
+fd004601
+fd011009 fd011010 fd011011 fd011012 tw001004
+fd003001
+fd003003
+fd004001
+fd004005 fd004007
+fd005001
+fd005002
+fd005004 fd005003
+fd025001 fd025002
+fd005005
+fd022003
+fd007003
+fd007004
+fd007005
+fd007006 fd007008 fd011002 fd011004 tw004001 tw004003
+fd011001 tw004002 tw005001
+fd011003 tw002005
+fd011005 tw003003
+fd011007 tw001003
+fd011013 fd011014 fd011015 fd011016 tw001005
+fd011017 fd011018 tw001006
+fd011019 fd011020 fd011021 tw001008
+fd011025 fd032001 fd032002 fd032003 fd032004 fd032005 tw001007 tw002007
+fd024001
+fd027001 fd027601
+fd027002
+fd029003
+fd030001
+fd030002
+fd900001
+fd900004
+tw001009
+tw001001 tw004004
+tw002006 tw002008
+tw004005
+tw001002
+tw001010
+tw002001 tw002002 tw002003 tw002004
+tw003001 tw003002
+tw003004
+""".strip().splitlines())
+
+
+def skies(installed):
+    """One installed set for each sky."""
+    have = set(installed)
+    return [found for line in SKIES if (found := next((key for key in line if key in have), None))]

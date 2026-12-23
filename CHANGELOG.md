@@ -9,9 +9,17 @@ under its heading, down to the previous release.
 - **Archive 3D viewer.** Skirts, sashes, scarves and hair no longer flicker as the model turns. Models convert again the first time you open them.
 - **Hair and cloth physics in the Archive.** Hair, skirts, sleeves and ribbons now swing with each motion, using the game's own spring settings for every costume, enemy and equipped weapon that has them. Pausing holds them still for a photo. On a weapon's own page, its tassels and chains hang down.
 - **Weapon grips in the Archive.** When you equip a weapon, characters whose battle pose leaves the hand open now close their fingers around it.
+- **High detail in the Archive's 3D viewer.** A new button beside Spin and Reset sharpens the scene, the character and the weapon. It draws more pixels and uses the sets' full-size textures, so it needs more graphics power and memory. It is on unless you turn it off, and Bunker remembers your choice.
+- **The game's own skies and scenery in the 3D viewer.** Every set now has its real sky and distance haze instead of invented ones. Pieces that were missing from 48 sets are back, such as towers, screens, clouds and the network world's blocks. Floors and walls mix their textures as in the game, signs and crystals glow, and water and clouds move. The light is the game's too: the sun and its shadows, fine relief, reflections on shiny surfaces, swaying cloth, and particles such as fire, snow and smoke, with heat haze, glass and holograms where the game has them. Each set also has the game's own final colours. Distant scenery that was cut off is back, and a wider view shows more of each set. Sets convert again the first time you open them.
+- **Full screen in the 3D viewer.** A new button lets the model fill the whole screen, without the bars and playback controls. The button, Escape or Back leaves it. The buttons over the model are now icons only, and fade when you leave them alone. A touch, the mouse or a key brings them back.
+- **Swap the sky.** Under Scene › Sky in the 3D viewer, put any set's sky behind another. Bunker remembers your choice for each set.
+- **Group scenes.** The 3D viewer's new Group tab stands more costumes beside the first, as many as your device can handle. Each has its own place, height, size, motion, speed, outfit, weapon and face.
+- **3D viewer tabs** keep their icons when you hold a phone sideways.
 - **Pod Programs › Story Jump: both routes.** You can now switch between Hina's and Yuzuki's routes while your story is in The Sun and the Moon, or reach The People and the World through either. Quests you already cleared stay cleared. Before, picking the other route blocked every jump.
 - **Story Jump's route choice** shows only for The Sun and the Moon, and lines up with the rest of its bar on phones and desktop.
 - **Pod Programs after an update.** Editing your save before starting the game no longer fails with errors such as “no such table: user_mission_pass_points”. The save is backed up and brought up to date first.
+- **MuMu Player.** The Archive and the Bunker server no longer close by themselves at random. MuMu's ARM translation could corrupt them while they worked.
+- **Page footers** in Pod Programs and the Archive now rest at the bottom of the window on short pages.
 
 ## 2.10.2 (2026-12-23)
 

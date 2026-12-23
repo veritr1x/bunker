@@ -409,5 +409,27 @@ class ArchiveDiscovery(unittest.TestCase):
             self.assertNotIn("link", stock.lineup(shop)["items"][0]["gets"][0])
 
 
+class SignOff(unittest.TestCase):
+    def test_rests_on_the_bottom_edge_of_a_short_page_and_follows_a_long_one(self):
+        from web_test_browser import isolated_page
+        css = [(root / "overlays/python/web/static/css" / n).read_text(encoding="utf-8") for n in ("automata.css", "visual.css")]
+        for width, height in ((1920, 1080), (1280, 720), (900, 1100)):
+            page = isolated_page(self, viewport={"width": width, "height": height})
+            for tall in (80, 3000):
+                with self.subTest(window=(width, height), content=tall):
+                    page.set_content("<!DOCTYPE html><html data-design='visual' data-page='backups'><style>" + "</style><style>".join(css) +
+                                     f"</style><body><main><div style='height:{tall}px'></div></main>"
+                                     "<footer><span class='sign-line'>Standing by</span></footer></body></html>")
+                    gap, below, scroll = page.evaluate("""() => {
+                        const f = document.querySelector('footer').getBoundingClientRect(), d = document.scrollingElement;
+                        return [f.top - document.querySelector('main').getBoundingClientRect().bottom, d.scrollHeight - f.bottom, d.scrollHeight - innerHeight];
+                    }""")
+                    self.assertAlmostEqual(below, 28, delta=1)
+                    if tall < height:
+                        self.assertEqual(scroll, 0)
+                    else:
+                        self.assertLess(gap, 45)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -82,14 +82,8 @@ search?.addEventListener("input", () => {
 // A facial file is a one-frame pose. Restore the body's values before the
 // mixer advances and overlay only the requested facial channels afterwards.
 // This keeps expressions independent of the body, including pause and seek.
-export function expressions(model, redraw, focus) {
-  const panel = document.getElementById("af-face");
-  if (!panel) return;
-  const layers = [...panel.querySelectorAll("[data-layer]")];
-  const buttons = panel.querySelectorAll("button[data-face]");
-  const error = document.getElementById("face-error");
-  const values = new Map(), pending = new Map(), cache = new Map();
-  const applied = [];
+export function faceLayers(model) {
+  const values = new Map(), cache = new Map(), applied = [];
   function restore() {
     while (applied.length) {
       const {prop,base} = applied.pop();
@@ -97,14 +91,43 @@ export function expressions(model, redraw, focus) {
     }
   }
   function apply() {
-    for (const layer of layers) {
-      for (const change of values.get(layer) || []) {
+    for (const key of ["face","eyes","mouth"]) {
+      for (const change of values.get(key) || []) {
         change.base.copy(change.prop);
         change.prop.copy(change.pose);
         applied.push(change);
       }
     }
   }
+  async function read(key, url) {
+    if (!url || cache.has(url)) return;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Missing expression");
+    const data = await response.json(), changes = [];
+    for (const track of data.tracks) {
+      const match = /^(fc_[\w]+)\.(position|scale|quaternion)$/.exec(track.name);
+      if (!match) continue;
+      const [,name,kind] = match;
+      if (key === "eyes" && !/_eye(lid)?$/.test(name)) continue;
+      if (key === "mouth" && !/_(lip|jaw)$/.test(name)) continue;
+      const prop = model.getObjectByName(name)?.[kind];
+      if (!prop) continue; // some costumes omit eyelids
+      const pose = prop.clone().fromArray(track.values,track.values.length-(kind === "quaternion" ? 4 : 3));
+      changes.push({prop,base:prop.clone(),pose});
+    }
+    if (!changes.length) throw new Error("No matching facial bones");
+    cache.set(url,changes);
+  }
+  return {restore, apply, read, wear(key, url) { values.set(key,cache.get(url)); }};
+}
+
+export function expressions(model, redraw, focus) {
+  const panel = document.getElementById("af-face");
+  if (!panel) return;
+  const layers = [...panel.querySelectorAll("[data-layer]")];
+  const buttons = panel.querySelectorAll("button[data-face]");
+  const error = document.getElementById("face-error");
+  const pending = new Map(), {restore, apply, read, wear} = faceLayers(model);
   async function choose(button) {
     const layer = button.closest("[data-layer]"), key = layer.dataset.layer;
     const request = {}, url = button.dataset.face;
@@ -112,26 +135,9 @@ export function expressions(model, redraw, focus) {
     layer.setAttribute("aria-busy","true");
     error.hidden = true;
     try {
-      if (url && !cache.has(url)) {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error("Missing expression");
-        const data = await response.json(), changes = [];
-        for (const track of data.tracks) {
-          const match = /^(fc_[\w]+)\.(position|scale|quaternion)$/.exec(track.name);
-          if (!match) continue;
-          const [,name,kind] = match;
-          if (key === "eyes" && !/_eye(lid)?$/.test(name)) continue;
-          if (key === "mouth" && !/_(lip|jaw)$/.test(name)) continue;
-          const prop = model.getObjectByName(name)?.[kind];
-          if (!prop) continue; // some costumes omit eyelids
-          const pose = prop.clone().fromArray(track.values,track.values.length-(kind === "quaternion" ? 4 : 3));
-          changes.push({prop,base:prop.clone(),pose});
-        }
-        if (!changes.length) throw new Error("No matching facial bones");
-        cache.set(url,changes);
-      }
+      await read(key,url);
       if (pending.get(layer) !== request) return;
-      values.set(layer,cache.get(url));
+      wear(key,url);
       for (const b of layer.querySelectorAll("button")) {
         b.classList.toggle("on",b === button);
         b.setAttribute("aria-pressed",b === button);

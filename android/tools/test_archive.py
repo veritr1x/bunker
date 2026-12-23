@@ -321,6 +321,9 @@ class Parsing(unittest.TestCase):
             self.assertEqual(first.read_bytes(), b"glTF")
             self.assertEqual(models.environment("bg007001"), first)
             self.assertEqual(called, [rooms / "bg007001"])
+            # High detail asks for the same set beside it, in the folder the converter reads as full size.
+            full = models.environment("bg007001", True)
+            self.assertEqual((full.parent.name, full.name, full.parent.parent), ("full", first.name, first.parent))
 
     def test_models_cover_costumes_weapons_and_more(self):
         from archive.media import Models
@@ -465,6 +468,18 @@ class RealDump(unittest.TestCase):
                          "/schedule?tab=events", "/schedule?tab=shops", "/schedule?tab=banners", "/schedule?tab=other",
                          "/schedule/summon/45", "/schedule/event/500", "/schedule/shop/1007"):
                 self.assertEqual(client.get(path).status_code, 200, path)
+            # Whom the 3D viewer can stand beside a costume, and what each can do there.
+            with tempfile.TemporaryDirectory() as other:
+                shutil.copy(Path(folder) / "archive.db", other)
+                viewer = TestClient(create_app(revision, master, Path(other), root / "overlays/python/web/static",
+                                               model=lambda *a: "", motion=lambda *a: ""))
+                people = {row["asset"]: row for row in viewer.get("/viewer/company").json()}
+                self.assertGreater(len(people), 250)
+                moves = viewer.get(people["ch008001"]["motions"]).json()
+                self.assertEqual(sum(m["idle"] for group in moves["motions"] for m in group["items"]), 1)
+                self.assertEqual([face["key"] for face in moves["faces"]], ["face", "eyes", "mouth"])
+                self.assertGreater(len(viewer.get(people["ch008001"]["weapons"]).json()["rows"]), 600)
+                self.assertEqual(viewer.get("/viewer/ch999999/motions").status_code, 404)
             self.assertEqual(client.get("/media/movie/../list.bin").status_code, 404)
             self.assertEqual(client.get("/media/image/thumb/../list.bin").status_code, 404)
             self.assertGreater(summary["costumes"], 250)

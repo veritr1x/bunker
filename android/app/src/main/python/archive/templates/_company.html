@@ -1,0 +1,49 @@
+{% from "_studio_icons.html" import glyph %}
+{% macro choice(id, label, hidden=false) %}
+<label{% if hidden %} hidden{% endif %}><span>{{ label }}</span><select id="{{ id }}"></select></label>
+{% endmacro %}
+<div id="af-company" hidden data-list="/viewer/company" data-weapon="{{ mdl('wp000000') }}"
+  data-texts="{{ {"loading": t("archive.characters.preparing_model"), "failed": t("archive.characters.model_failed"), "motionFailed": t("archive.characters.motion_failed"), "weaponFailed": t("archive.viewer.failed_weapon"), "remove": t("archive.viewer.remove_character"), "many": t("archive.viewer.company_many"), "empty": t("common.visual.empty"), "rest": t("archive.characters.rest_pose"), "natural": t("archive.viewer.natural"), "equip": t("archive.viewer.equip"), "unequip": t("archive.viewer.remove"), "paired": t("archive.viewer.paired"), "play": t("archive.visual.motion_play"), "pause": t("archive.visual.motion_pause")}|tojson|forceescape }}">
+  <div class="company-who" hidden>
+    <div class="company-row"></div>
+    <button type="button" class="chip company-more" title="{{ t("archive.viewer.add_character") }}" aria-label="{{ t("archive.viewer.add_character") }}">+</button>
+  </div>
+  <div class="company-tools" hidden>
+    <div class="af-sources">
+      <button type="button" data-part="place" aria-pressed="true">{{ t("archive.viewer.place") }}</button>
+      <button type="button" data-part="motion" aria-pressed="false">{{ t("archive.characters.motion") }}</button>
+      <button type="button" data-part="look" aria-pressed="false">{{ t("archive.viewer.look") }}</button>
+    </div>
+    <div class="company-part" data-panel="place">
+      {% for move, label, low, high, step in [("x", t("archive.viewer.sideways"), -4, 4, 0.05), ("z", t("archive.viewer.depth"), -3, 3, 0.05), ("y", t("archive.viewer.height"), -2, 4, 0.05), ("turn", t("archive.visual.angle"), -180, 180, 5), ("size", t("archive.viewer.size"), 25, 300, 5)] %}
+      <label class="af-brightness"><span>{{ label }}</span>
+        <input type="range" data-move="{{ move }}" min="{{ low }}" max="{{ high }}" step="{{ step }}" value="0"><output></output></label>
+      {% endfor %}
+      <div class="company-view">
+        <button type="button" class="chip" id="company-focus">{{ t("archive.viewer.focus") }}</button>
+      </div>
+    </div>
+    <div class="company-part" data-panel="motion" hidden>
+      {{ choice("company-motion", t("archive.characters.motion")) }}
+      <label><span>{{ t("archive.viewer.speed") }}</span><select id="company-speed">
+        <option value="2">2×</option><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select></label>
+      {{ choice("company-take", t("archive.viewer.phase"), true) }}
+      <div class="company-time af-brightness">
+        <button type="button" class="chip" id="company-pause"></button>
+        <input type="range" id="company-time" min="0" max="1" step=".01" value="0" aria-label="{{ t("archive.visual.frame") }}"><output for="company-time" aria-live="off"></output>
+      </div>
+    </div>
+    <div class="company-part" data-panel="look" hidden>
+      {{ choice("company-outfit", t("archive.viewer.outfit")) }}
+      {{ choice("company-weapon", t("archive.schedule.weapon")) }}
+      <label hidden><span>{{ t("archive.viewer.figure") }}</span><select id="company-figure">
+        <option value="character">{{ t("archive.viewer.character") }}</option><option value="persona">{{ t("archive.viewer.persona") }}</option><option value="pair">{{ t("archive.viewer.together") }}</option></select></label>
+    </div>
+  </div>
+  <label class="weapon-query" id="company-find">
+    {{ glyph("search") }}
+    <input type="search" id="company-search" autocomplete="off" placeholder="{{ t('archive.viewer.find_character') }}" aria-label="{{ t('archive.viewer.find_character') }}">
+  </label>
+  <p class="note" id="company-note" role="status" hidden></p>
+  <div class="chips" id="company-options"></div>
+</div>

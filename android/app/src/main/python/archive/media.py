@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-from .locations import LOCATIONS
+from .locations import LOCATIONS, SKIES
 from .objects import OBJECTS, actor_folder
 from .performances import playable
 
@@ -25,7 +25,7 @@ MODEL = r"(ch|wp|cm|ma|np|pc|pe|sp|um|mt)\d{6}"
 # Bump when conversion changes: older files are deleted and browsers fetch the new ones.
 VERSION = 4
 # Only expire converted 3D files. Audio and artwork are unchanged.
-MODEL_VERSION = 6
+MODEL_VERSION = 9
 MOTION_VERSION = 6
 BORROWED_RIGS = {
     "ch019001": "ch004001", "ch050001": "ch027001", "ma003001": "ma001001",
@@ -163,16 +163,27 @@ class Models:
             return []
         return [key for key in self.STAGES if (self.environments / key / f"{key}.assetbundle").is_file()]
 
-    def environment(self, asset: str) -> Path:
+    def environment(self, asset: str, full: bool = False) -> Path:
+        """A 3D set; full keeps its textures at their own size (the converter knows by the folder, mobile.Model)."""
         if not self.files.convert or asset not in self.STAGES:
             raise FileNotFoundError(asset)
         folder = self.environments / asset
         if not (folder / f"{asset}.assetbundle").is_file():
             raise FileNotFoundError(asset)
-        target = self.files.cache / "stages" / f"{asset}.glb"
+        target = (self.files.cache / "stages").joinpath(*["full"] * full) / f"{asset}.glb"
         # A phone should only have to decode one full set of textures at a time.
         with self.scenery_lock:
             return self._convert(folder, target)
+
+    def sky(self, asset: str) -> Path:
+        """Only the sky of a 3D set, to put behind another."""
+        if not self.files.convert or not any(asset in line for line in SKIES):
+            raise FileNotFoundError(asset)
+        folder = self.environments / asset
+        if not (folder / f"{asset}.assetbundle").is_file():
+            raise FileNotFoundError(asset)
+        with self.scenery_lock:
+            return self._convert(folder, self.files.cache / "stages" / "sky" / f"{asset}.glb")
 
     def _convert(self, folder: Path, target: Path) -> Path:
         if target.is_file():

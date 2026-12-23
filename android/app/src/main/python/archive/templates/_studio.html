@@ -15,7 +15,7 @@
 <div class="af-studio{% if actor %} af-actor{% endif %}">
   <section class="af-model-stage">
     <div class="stage" id="stage" data-model="{{ mdl(subject) }}" data-name="{{ subject }}"
-      data-texts="{{ {"preparingModel": t("archive.characters.preparing_model"), "preparingMotion": t("archive.characters.preparing_motion"), "modelFailed": t("archive.characters.model_failed"), "motionFailed": t("archive.characters.motion_failed"), "turning": t("archive.visual.spin"), "still": t("archive.visual.spin"), "unavailable":t("archive.visual.scene_failed"), "preparingStage":t("archive.visual.preparing_stage")}|tojson|forceescape }}">
+      data-texts="{{ {"preparingModel": t("archive.characters.preparing_model"), "preparingMotion": t("archive.characters.preparing_motion"), "modelFailed": t("archive.characters.model_failed"), "motionFailed": t("archive.characters.motion_failed"), "turning": t("archive.visual.spin"), "still": t("archive.visual.spin"), "unavailable":t("archive.visual.scene_failed"), "preparingStage":t("archive.visual.preparing_stage"), "noSky":t("archive.viewer.sky_failed")}|tojson|forceescape }}">
       <p class="stage-status mono" id="stage-status">{{ t("archive.characters.preparing_model") }}</p>
       <p class="af-studio-error" hidden role="status"></p>
     </div>
@@ -27,17 +27,25 @@
       <button type="button" id="reset" title="{{ t('archive.characters.reset_camera') }}">
         {{ glyph("fit") }}<span>{{ t("archive.visual.reframe") }}</span>
       </button>
+      <button type="button" id="detail" aria-pressed="false" title="{{ t('archive.viewer.detail_info') }}">
+        {{ glyph("detail") }}<span>{{ t("archive.viewer.detail") }}</span>
+      </button>
       <button type="button" id="snapshot" title="{{ t('archive.characters.save_picture') }}">
         {{ glyph("camera") }}<span>{{ t("archive.visual.save") }}</span>
       </button>
+      <button type="button" id="full" aria-pressed="false" title="{{ t('archive.movies.full_screen') }}"
+        data-exit="{{ t('archive.viewer.exit_full_screen') }}">{{ glyph("expand") }}{{ glyph("collapse") }}<span>{{ t("archive.movies.full_screen") }}</span></button>
     </div>
     {% include "_player.html" %}
     {% else %}
     <div class="af-model-tools">
       <small>{{ t("archive.visual.drag") }}</small>
-      <button type="button" id="spin" aria-pressed="true">{{ glyph("spin") }}<span>{{ t("archive.visual.spin") }}</span></button>
+      <button type="button" id="spin" aria-pressed="true" title="{{ t('archive.visual.spin') }}">{{ glyph("spin") }}<span>{{ t("archive.visual.spin") }}</span></button>
       <button type="button" id="reset" title="{{ t('archive.characters.reset_camera') }}">{{ glyph("fit") }}<span>{{ t("archive.visual.reframe") }}</span></button>
-      <button type="button" id="snapshot" data-icon="photo" title="{{ t('archive.characters.save_picture') }}"><span>{{ t("archive.visual.save") }}</span></button>
+      <button type="button" id="detail" aria-pressed="false" title="{{ t('archive.viewer.detail_info') }}">{{ glyph("detail") }}<span>{{ t("archive.viewer.detail") }}</span></button>
+      <button type="button" id="snapshot" title="{{ t('archive.characters.save_picture') }}">{{ glyph("camera") }}<span>{{ t("archive.visual.save") }}</span></button>
+      <button type="button" id="full" aria-pressed="false" title="{{ t('archive.movies.full_screen') }}"
+        data-exit="{{ t('archive.viewer.exit_full_screen') }}">{{ glyph("expand") }}{{ glyph("collapse") }}<span>{{ t("archive.movies.full_screen") }}</span></button>
     </div>
     {% endif %}
   </section>
@@ -55,6 +63,7 @@
       <button type="button" id="weapon-launch" aria-controls="weapon-picker" aria-pressed="false" disabled>{{ glyph("sword") }}{{ t("archive.schedule.weapon") }}</button>
       {% if expressions %}<button type="button" aria-controls="af-face" aria-pressed="false" title="{{ face_title }}">{{ glyph("face") }}{{ t("archive.viewer.face") }}</button>{% endif %}
       {% if siblings|length > 1 %}<button type="button" aria-controls="af-siblings" aria-pressed="false" title="{{ t('archive.characters.costume') }}">{{ glyph("outfit") }}{{ t("archive.viewer.outfit") }}</button>{% endif %}
+      <button type="button" aria-controls="af-company" aria-pressed="false" title="{{ t('archive.viewer.add_characters') }}">{{ glyph("people") }}{{ t("archive.viewer.company") }}</button>
       {% else %}
       <button type="button" aria-controls="af-backgrounds" aria-pressed="true">{{ t("archive.visual.background") }}</button>
       {% if motions %}<button type="button" aria-controls="af-poses" aria-pressed="false">{{ t("archive.characters.motion") }}</button>{% endif %}
@@ -64,10 +73,11 @@
     </nav>
     {% if actor %}{% include "_weapons.html" %}{% endif %}
     <div id="af-backgrounds">
-      {% if photos %}
+      {% if photos or skies|length > 1 %}
       <div class="af-sources">
         <button type="button" data-source="sets" aria-pressed="true" data-icon="cube">{{ t("archive.visual.sets") }}</button>
-        <button type="button" data-source="photos" aria-pressed="false" data-icon="photo">{{ t("archive.visual.photos") }}</button>
+        {% if skies|length > 1 %}<button type="button" data-source="skies" aria-pressed="false" data-icon="light" title="{{ t('archive.viewer.sky_info') }}">{{ t("archive.viewer.sky") }}</button>{% endif %}
+        {% if photos %}<button type="button" data-source="photos" aria-pressed="false" data-icon="photo">{{ t("archive.visual.photos") }}</button>{% endif %}
       </div>
       {% endif %}
       <div class="af-adjustments">
@@ -112,6 +122,14 @@
         </button>
         {% endfor %}
       </div>
+      {% if skies|length > 1 %}
+      <div class="af-scenes" id="af-skies" hidden>
+        <button type="button" data-sky="" aria-pressed="true"><i aria-hidden="true"></i><span>{{ t("archive.viewer.own_sky") }}</span></button>
+        {% for key, label in skies %}
+        <button type="button" data-sky="{{ key }}" data-file="/media/sky/{{ key }}.glb?v={{ visual_version }}" aria-pressed="false"><i aria-hidden="true"></i><span>{{ label }}</span></button>
+        {% endfor %}
+      </div>
+      {% endif %}
       {% if photos %}
       <div class="af-scenes" id="af-photos" hidden>
         {% for key, label, picture in photos %}
@@ -133,6 +151,7 @@
       {% include "_expressions.html" %}
     </div>
     {% endif %}
+    {% if actor %}{% include "_company.html" %}{% endif %}
     {% if siblings|length > 1 %}
     <div id="af-siblings" hidden>
       <div class="chips">
@@ -147,5 +166,6 @@
     {% endif %}
   </section>
 </div>
+<script src="{{ asset('full.js') }}"></script>
 <script src="{{ asset('scenery.js') }}"></script>
 {% if actor %}<script defer src="{{ asset('studio.js') }}"></script>{% endif %}

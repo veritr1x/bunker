@@ -26,12 +26,19 @@ func Audio(bundle, target string) string {
 }
 
 // Model shares the existing native bridge for both figures and installed 3D stages.
+// A stage written to a folder named "full" keeps its textures at their own size; to one named "sky", only its sky.
 func Model(folder, target string) string {
 	defer releaseMemorySoon()
 	convert, limit := unityasset.CostumeToGLB, 1024
 	parent := filepath.Dir(folder)
 	if filepath.Base(parent) == "unique" && filepath.Base(filepath.Dir(parent)) == "background" {
 		convert, limit = unityasset.EnvironmentToGLB, 512
+		switch filepath.Base(filepath.Dir(target)) {
+		case "full":
+			limit = 0
+		case "sky":
+			convert, limit = unityasset.SkyToGLB, 0
+		}
 	}
 	if err := convert(folder, target, unityasset.ModelOptions{MaxTexture: limit}); err != nil {
 		return err.Error()

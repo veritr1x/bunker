@@ -6,11 +6,17 @@ import unittest
 import tempfile
 
 from archive import almanac, draws, media, objects, performances, schedule
-from archive.locations import LOCATIONS, stage_group
+from archive.locations import LOCATIONS, SKIES, skies, stage_group
 from archive.words import resolve
 
 
 class Staged(unittest.TestCase):
+    def test_each_sky_is_offered_once(self):
+        self.assertEqual(max(Counter(key for line in SKIES for key in line).values()), 1)
+        self.assertEqual(len(skies(LOCATIONS)), len({tuple(line) for line in SKIES if set(line) & set(LOCATIONS)}))
+        line = next(line for line in SKIES if len(line) > 1)
+        self.assertEqual(skies(line[1:]), [line[1]])  # the next set with it, where the first is not installed
+
     def test_costume_draws(self):
         for region, expected in (("global", 597), ("jp", 557)):
             by_costume, since = draws.index(region)

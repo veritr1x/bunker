@@ -367,7 +367,10 @@ span.af-unavailable::after {content:attr(aria-label)}
 .af-studio-error {inset:auto 0 12px}
 .af-model-tools,.af-brightness {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .af-model-tools small {margin-right:auto;color:var(--muted)}
-.af-model-tools:not(.actor-camera) .studio-icon {display:none}
+/* The tools are icons; their names stay for screen readers and as tooltips. */
+.af-model-tools button>span {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.af-model-tools:not(.actor-camera) .studio-icon {width:18px;height:18px}
+.af-model-tools #full[aria-pressed=false] .icon-collapse,.af-model-tools #full[aria-pressed=true] .icon-expand {display:none}
 :root[data-design] main .af-studio :is(.af-tabs button,.af-model-tools button,.af-scenes button,.af-sources button) {
   display:flex;align-items:center;justify-content:center;gap:7px;
   border:1px solid var(--line);background:var(--tint);color:var(--ink);
@@ -376,9 +379,25 @@ span.af-unavailable::after {content:attr(aria-label)}
 }
 :root[data-design] main .af-studio :is(.af-tabs button,.af-model-tools button,.af-scenes button,.af-sources button):hover {background:var(--soft);border-color:var(--rule)}
 :root[data-design] main .af-studio button[aria-pressed=true] {background:var(--ink);color:var(--paper)}
-:root[data-design] main .af-model-tools #spin::before {content:"";display:block;width:8px;height:8px;transform:rotate(45deg);border:1px solid currentColor}
-:root[data-design] main .af-model-tools #spin.on::before {background:currentColor}
-:root[data-design] main .af-model-tools #snapshot {border-color:var(--brass);color:var(--brass)}
+:root[data-design] main .af-studio .af-model-tools button {position:relative}
+:root[data-design] main .af-studio .af-model-tools button:is(#spin.on,#detail[aria-pressed=true]) {background:var(--ink);color:var(--paper)}
+/* full.js: the model covers the page. What is behind it keeps its place, but can't be seen or reached. */
+:root.af-full {overflow:hidden}
+:root.af-full :is(body>:not(main),main>:not(.af-studio),.af-studio>:not(.af-model-stage)) {visibility:hidden!important}
+:root.af-full .af-studio>.af-model-stage {position:fixed;inset:0;z-index:60;height:auto;margin:0;gap:0;background:var(--paper)}
+:root[data-design].af-full .af-studio #stage {border:0}
+:root.af-full .af-studio .af-model-tools {position:absolute;z-index:2;gap:0;background:#22221edb;color:#fff8de;border:1px solid #fff8de50;
+  top:calc(10px + env(safe-area-inset-top));right:calc(10px + max(env(safe-area-inset-right),var(--hole-right,0px)))}
+:root.af-full .af-model-tools small {display:none}
+:root[data-design].af-full main .af-studio .af-model-tools button:is(#spin,#reset,#detail,#snapshot,#full) {
+  min-width:44px;min-height:44px;padding:7px;border:0;background:none;color:inherit}
+:root[data-design].af-full main .af-studio .af-model-tools button:is(#spin,#reset,#detail,#snapshot,#full):hover {background:#fff8de2e}
+:root[data-design].af-full main .af-studio .af-model-tools button:is(#spin.on,#detail[aria-pressed=true]) {background:#efe7cc;color:#302e26}
+/* full.js: buttons that lie over the model fade while nothing happens there. */
+.af-model-tools {transition:opacity .35s}
+:root[data-motion=off] .af-model-tools {transition:none}
+:is(:root.af-full,.af-actor) .af-idle .af-model-tools,.af-actor.af-idle .af-model-tools {opacity:0;pointer-events:none}
+:root.af-full .af-idle #stage {cursor:none}
 .af-controls {display:flex;flex-direction:column;gap:12px}
 .af-controls .af-tabs {flex:none;margin:0;gap:4px}
 :root[data-design] main .af-studio .af-tabs button {flex:1;min-width:0;padding:6px;overflow-wrap:anywhere;font-size:12px}
@@ -389,7 +408,9 @@ span.af-unavailable::after {content:attr(aria-label)}
 :root[data-design] main .af-studio .af-sources button {min-height:34px;padding:4px;border-width:0 0 2px;background:none}
 :root[data-design] main .af-studio .af-sources button:hover {background:var(--tint)}
 :root[data-design] main .af-studio .af-sources button[aria-pressed=true] {background:var(--tint);color:var(--brass);border-bottom-color:var(--brass)}
+.af-sources {grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column}
 .af-sources .v-icon {width:16px;height:16px}
+.af-adjustments {column-gap:18px}
 .af-adjustments .af-brightness {display:grid;grid-template-columns:1fr auto;gap:0 3px}
 .af-adjustments .af-brightness input {grid-row:2;grid-column:1/-1;width:100%}
 .af-adjustments .af-brightness output {font-variant-numeric:tabular-nums}
@@ -446,6 +467,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   :root[data-design] main .af-studio .af-tabs button {padding:3px}
   .af-scenes {gap:7px}
   .af-sources,.af-adjustments {gap:7px}
+  .af-adjustments {column-gap:16px}
   :root[data-design] main .af-studio .af-sources button {font-size:11px;min-height:30px;padding:2px}
   :root[data-design] main .af-adjustments .af-brightness input[type=range] {height:25px}
   .af-adjustments .af-brightness {font-size:11px;line-height:1.1}
@@ -454,7 +476,6 @@ span.af-unavailable::after {content:attr(aria-label)}
   .af-view-context {gap:5px}
   :root[data-design] main .af-view-context h1 {font-size:15px;padding-left:8px}
   :root[data-design] main .af-view-context .af-back {font-size:11px}
-  .af-studio .af-model-tools .v-icon {width:15px}
 }
 @media(max-width:740px) and (orientation:landscape) {
   .af-studio {grid-template-columns:minmax(0,1fr) minmax(222px,35%)}
@@ -489,12 +510,10 @@ span.af-unavailable::after {content:attr(aria-label)}
   :root[data-design] main .af-studio:not(.af-open) .af-tabs button[aria-pressed=true] {background:var(--tint);color:var(--ink)}
   .af-controls #af-backgrounds .af-scenes {grid-template-columns:repeat(3,minmax(0,1fr));flex:1;height:auto}
   .af-model-tools {position:absolute;top:8px;right:8px;z-index:2;gap:0;background:#22221edb;color:#fff8de;border:1px solid #fff8de50}
-  .af-model-tools:not(.actor-camera) .studio-icon {display:block;width:18px;height:18px}
-  .af-model-tools button>span {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
-  :root[data-design] main .af-studio .af-model-tools button:is(#spin,#reset,#snapshot) {position:relative;
+  .af-idle .af-model-tools {opacity:0;pointer-events:none}
+  :root[data-design] main .af-studio .af-model-tools button:is(#spin,#reset,#detail,#snapshot,#full) {
     min-width:44px;min-height:44px;padding:7px;border:0;background:none;color:inherit}
-  :root[data-design] main .af-studio .af-model-tools button#spin::before {display:none}
-  :root[data-design] main .af-studio .af-model-tools button#spin.on {background:#efe7cc;color:#302e26}
+  :root[data-design] main .af-studio .af-model-tools button:is(#spin.on,#detail[aria-pressed=true]) {background:#efe7cc;color:#302e26}
   .af-context.af-view-context {flex-wrap:nowrap;gap:6px;flex:none;min-height:48px;margin:0;padding:4px 0;border-bottom:0}
   :root[data-design] main .af-view-context h1 {font-size:15px;flex:1 1 auto;padding-left:9px}
   /* The picker already names the model, so the title is only kept for screen readers. */

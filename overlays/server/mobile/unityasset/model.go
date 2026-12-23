@@ -115,6 +115,8 @@ type meshData struct {
 	weights            [][4]float32
 	triangles          []uint32
 	lightUV            [][2]float32
+	uv2, uv3           [][2]float32
+	colours            [][4]uint8
 	firstIndex         []int // static batch offsets, including the end of the last submesh
 	bindPoses          [][16]float64
 }
@@ -220,6 +222,20 @@ func readMesh(fields map[string]any, scenery bool) (*meshData, error) {
 			u, _ := get(5, v, 0)
 			v2, _ := get(5, v, 1)
 			m.lightUV = append(m.lightUV, [2]float32{u, 1 - v2})
+			var more [2][2]float32
+			for i := range more {
+				more[i][0], _ = get(6+i, v, 0)
+				more[i][1], _ = get(6+i, v, 1)
+				more[i][1] = 1 - more[i][1]
+			}
+			m.uv2, m.uv3 = append(m.uv2, more[0]), append(m.uv3, more[1])
+			colour := [4]uint8{255, 255, 255, 255}
+			for i := range colour {
+				if c, ok := get(3, v, i); ok {
+					colour[i] = uint8(min(max(c, 0), 1)*255 + .5)
+				}
+			}
+			m.colours = append(m.colours, colour)
 			continue
 		}
 		var j [4]uint16
@@ -291,6 +307,9 @@ func readMesh(fields map[string]any, scenery bool) (*meshData, error) {
 		}
 	}
 	if scenery {
+		if len(channels) <= 5 || channels[5].dimension == 0 {
+			m.lightUV = append([][2]float32(nil), m.uvs...) // Unity's own fallback
+		}
 		m.firstIndex = append(m.firstIndex, len(m.triangles))
 		return m, nil
 	}
@@ -643,21 +662,29 @@ func (a *assets) namedTexture(materialBundle, part string) (*loadedFile, Object,
 
 // texturePNG decodes one Texture2D object to PNG.
 func texturePNG(b *Bundle, tex Object, maxSide int) ([]byte, error) {
-	w, h := num(tex.Fields["m_Width"]), num(tex.Fields["m_Height"])
-	data, err := imageData(b, tex.Fields)
+	t, err := decodedTexture(b, tex, maxSide)
 	if err != nil {
 		return nil, err
 	}
+	return t.PNG()
+}
+
+func decodedTexture(b *Bundle, tex Object, maxSide int) (Texture, error) {
+	w, h := num(tex.Fields["m_Width"]), num(tex.Fields["m_Height"])
+	data, err := imageData(b, tex.Fields)
+	if err != nil {
+		return Texture{}, err
+	}
 	pixels, err := decodePixels(num(tex.Fields["m_TextureFormat"]), w, h, data)
 	if err != nil {
-		return nil, err
+		return Texture{}, err
 	}
 	row := w * 4
 	flipped := make([]byte, len(pixels))
 	for y := 0; y < h; y++ {
 		copy(flipped[y*row:(y+1)*row], pixels[(h-1-y)*row:(h-y)*row])
 	}
-	return Texture{Width: w, Height: h, RGBA: flipped}.Shrink(maxSide).PNG()
+	return Texture{Width: w, Height: h, RGBA: flipped}.Shrink(maxSide), nil
 }
 
 func (g *gltfBuilder) writeGLB(target string) error {

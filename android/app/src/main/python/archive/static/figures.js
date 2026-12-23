@@ -36,7 +36,8 @@ export function poseBox(model) {
   return box;
 }
 
-export function figures(model, id, buttons = [], play) {
+// With `beside`, the figure is an extra one: the page's own buttons are not its to change.
+export function figures(model, id, buttons = [], play, beside = false) {
   const cue = summons[id];
   if (!cue) return;
   const persona = [], masks = [], body = [];
@@ -59,9 +60,9 @@ export function figures(model, id, buttons = [], play) {
   const skillName = "anim_bt_" + id.slice(0,5) + "_" + id + "_skill_009";
   const skill = buttons.find(b => b.dataset.motion.includes("/" + skillName + ".json"));
   const idle = buttons.find(b => b.classList.contains("on")) || buttons.find(b => !b.dataset.motion);
-  const row = document.querySelector(".figure-switch");
-  const facePanel = document.getElementById("af-face");
-  const faceTab = document.querySelector('button[aria-controls="af-face"]');
+  const row = beside ? null : document.querySelector(".figure-switch");
+  const facePanel = beside ? null : document.getElementById("af-face");
+  const faceTab = beside ? null : document.querySelector('button[aria-controls="af-face"]');
   const choices = row ? [...row.querySelectorAll("button")] : [];
   if (row && skill && idle) {
     row.hidden = false;
@@ -73,6 +74,8 @@ export function figures(model, id, buttons = [], play) {
   }
   let mode = "character", previous = 0;
   return {
+    skill: skillName, still: cue.pose,
+    get mode() { return mode; },
     get angle() { return mode === "character" ? 0 : cue.angle; },
     get solo() { return mode === "persona"; },
     get paired() { return mode === "pair"; },

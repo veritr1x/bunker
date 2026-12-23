@@ -1,9 +1,13 @@
 """Exercise the real viewer with a triangle, a short clip and a controlled 120 Hz display."""
 import base64
+import json
 from pathlib import Path
 import struct
+import time
 import unittest
 from urllib.parse import urlparse
+
+import jinja2
 
 if __package__:
     from .web_test_browser import isolated_page
@@ -274,3 +278,384 @@ class Viewer(unittest.TestCase):
         page.evaluate("document.getElementById('spin').click(); frames(240)")
         self.assertEqual(page.evaluate("[frames(120), queue.size]"), [0, 0])
         self.assertAlmostEqual(page.evaluate(drop), first, places=6)
+
+    def test_touched_tools_and_full_screen(self):
+        """A touched button only looks on while it is. Full screen covers the page until the button, Escape or Back."""
+        css = ":root {--ink:#222; --paper:#eee; --soft:#ccc; --tint:#ddd}" + "".join(
+            (STATIC / n).read_text(encoding="utf-8") for n in ("folio.css", "studio.css"))
+        script = (STATIC / "full.js").read_text(encoding="utf-8")
+        for kind in ("", " af-actor"):
+            for width, height in ((960, 540), (844, 390), (390, 844)):
+                for app in (True, False):
+                    with self.subTest(kind=kind, window=(width, height), app=app):
+                        page = isolated_page(self, viewport=dict(width=width, height=height), has_touch=True)
+                        page.route("**/*", lambda route: route.fulfill(content_type="text/html", body=f"""<!DOCTYPE html>
+                          <html data-design="visual" data-view="viewer"><style>{css}</style><body><nav>Tabs</nav><main><div class="af-studio{kind}">
+                          <section class="af-model-stage"><div class="stage" id="stage"></div>
+                          <div class="af-model-tools{' actor-camera' if kind else ''}"><button id="detail" aria-pressed="false"
+                            onclick="this.setAttribute('aria-pressed',this.ariaPressed !== 'true')">HD</button>
+                          <button id="full" aria-pressed="false" data-exit="Exit"><span>Full</span></button></div><div class="actor-player">Playback</div></section>
+                          <section class="af-controls">Choices</section></div></main>
+                          <script>window.calls = []; if ({str(app).lower()}) window.bunkerFiles = {{fullScreen: on => calls.push(on)}}</script>
+                          <script>{script}</script>"""))
+                        page.goto("http://viewer.test/before")
+                        page.goto("http://viewer.test/")
+                        look = "getComputedStyle(document.getElementById('detail')).backgroundColor"
+                        page.tap("#detail")
+                        page.wait_for_timeout(250)
+                        on = page.evaluate(look)
+                        page.tap("#detail")
+                        page.wait_for_timeout(250)
+                        self.assertNotEqual(page.evaluate(look), on)
+                        area = """() => { const r = document.querySelector('.af-model-stage').getBoundingClientRect();
+                          return [r.left, r.top, r.width, r.height, innerWidth, innerHeight] }"""
+                        before = page.evaluate(area)
+                        # Without the app the browser's own full screen ends itself on Escape.
+                        exits = {"button": lambda: page.tap("#full"), "back": lambda: page.evaluate("history.back()"),
+                                 "escape": lambda: page.keyboard.press("Escape") if app else page.evaluate("document.exitFullscreen()")}
+                        for way, leave in exits.items():
+                            page.tap("#full")
+                            page.wait_for_function(f"{str(app).lower()} || document.fullscreenElement", timeout=5000)
+                            x, y, w, h, wide, tall = page.evaluate(area)
+                            self.assertEqual((x, y, w, h), (0, 0, wide, tall), way)
+                            self.assertEqual(page.get_attribute("#full", "title"), "Exit")
+                            self.assertFalse(page.is_visible("nav") or page.is_visible(".af-controls") or kind and page.is_visible(".actor-player"))
+                            leave()
+                            page.wait_for_function("!document.querySelector('.af-wide') && !document.fullscreenElement && !history.state?.viewerFull", timeout=5000)
+                            page.wait_for_function("size => innerWidth === size", arg=before[4], timeout=5000)
+                            self.assertEqual(page.evaluate(area), before, way)
+                            self.assertEqual(page.url, "http://viewer.test/")
+                        self.assertEqual(page.evaluate("calls"), [True, False] * 3 if app else [])
+
+    def test_high_detail(self):
+        """On until switched off, which is remembered. It draws twice the pixels, and enlarges a texture with crisper edges but no halo."""
+        page = isolated_page(self)
+        if not page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
+            self.skipTest("WebGL 2 unavailable")
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Shader" in m.text else None)
+
+        def serve(route):
+            path = urlparse(route.request.url).path
+            if path == "/":
+                route.fulfill(body=PAGE.replace('<button id="reset">', '<button id="detail"></button><button id="reset">'),
+                              content_type="text/html")
+            elif path == "/sampling":
+                route.fulfill(body=IMPORTS, content_type="text/html")
+            elif path == "/triangle":
+                route.fulfill(json=triangle())
+            elif path == "/clip":
+                route.fulfill(json=dict(name="move", duration=3, tracks=[]))
+            elif path.startswith("/ui/test/archive-static/"):
+                route.fulfill(path=str(STATIC / path.removeprefix("/ui/test/archive-static/")), content_type="text/javascript")
+            else:
+                route.fulfill(status=404)
+        page.route("**/*", serve)
+        page.goto("http://viewer.test/")
+        page.wait_for_function("window.archiveViewer?.model", polling=25, timeout=8000)
+        size = "() => { frames(8); return document.querySelector('canvas').width }"
+        for width, pressed in ((256, "true"), (128, "false")):
+            self.assertEqual((page.evaluate(size), page.get_attribute("#detail", "aria-pressed")), (width, pressed))
+            page.click("#detail")
+        self.assertEqual(page.evaluate(size), 256)
+        page.click("#detail")
+        # A new session on another port, as after a restart, still has it off.
+        page.goto("http://viewer.test:81/")
+        page.wait_for_function("window.archiveViewer?.model", polling=25, timeout=8000)
+        self.assertEqual((page.evaluate("sessionStorage.length"), page.evaluate(size)), (0, 128))
+        cookie = next(c for c in page.context.cookies() if c["name"] == "archive_detail")
+        self.assertGreater(cookie["expires"], time.time() + 300 * 86400)
+
+        page.goto("http://viewer.test/sampling")
+        rows = page.evaluate("""async () => {
+          const THREE = await import("three"), {detail} = await import("/ui/test/archive-static/detail.js");
+          const renderer = new THREE.WebGLRenderer({preserveDrawingBuffer:true});
+          renderer.setSize(128,8,false);
+          const texels = new Uint8Array(8*4);
+          for (let i=0;i<8;i++) texels.set(i < 4 ? [64,64,64,255] : [192,192,192,255],i*4);
+          const map = new THREE.DataTexture(texels,8,1);
+          map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
+          const quality = detail(renderer);
+          quality.high = false;
+          const quad = new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map}));
+          const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1,1,1,-1,-1,1);
+          scene.add(quad); quality.refine(quad);
+          renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+          const read = () => {
+            renderer.render(scene,camera);
+            const gl = renderer.getContext(), row = new Uint8Array(128*4);
+            gl.readPixels(0,4,128,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+            return [...row].filter((_,i) => i % 4 === 0);
+          };
+          const usual = read(), ratio = quality.ratio(400,300);
+          quality.high = true;
+          return {usual, fine:read(), again:(quality.high = false, read()), ratios:[ratio,(quality.high = true, quality.ratio(400,300)),quality.ratio(5000,4000)]};
+        }""")
+        def steepest(row):
+            return max(b - a for a, b in zip(row, row[1:]))
+        self.assertGreater(steepest(rows["fine"]), steepest(rows["usual"]))
+        self.assertEqual(rows["again"], rows["usual"])
+        self.assertGreaterEqual(min(rows["fine"]), 64 - 17)
+        self.assertLessEqual(max(rows["fine"]), 192 + 17)
+        self.assertEqual(rows["ratios"], [1, 2, 1])
+        self.assertEqual(errors, [])
+
+    def test_buttons_fade(self):
+        """The buttons over the model fade when left alone, and come back with a touch, the mouse or a key."""
+        css = "".join((STATIC / n).read_text(encoding="utf-8") for n in ("folio.css", "studio.css"))
+        script = (STATIC / "full.js").read_text(encoding="utf-8")
+        page = isolated_page(self, viewport=dict(width=960, height=540), has_touch=True)
+        page.route("**/*", lambda route: route.fulfill(content_type="text/html", body=f"""<!DOCTYPE html>
+          <html data-design="visual" data-view="viewer"><style>{css}</style><body><main><div class="af-studio af-actor">
+          <section class="af-model-stage" style="position:relative;height:400px;width:600px"><div class="stage" id="stage"></div>
+          <div class="af-model-tools actor-camera"><button id="detail">HD</button>
+          <button id="full" aria-pressed="false" data-exit="Exit"><span>Full</span></button></div></section>
+          <section class="af-controls"><button id="other">Choices</button></section></div></main><script>{script}</script>"""))
+        page.goto("http://viewer.test/")
+        shown = "() => getComputedStyle(document.querySelector('.af-model-tools')).opacity"
+        faded = lambda: page.wait_for_function(f"({shown})() === '0'", timeout=6000)
+        back = lambda: page.wait_for_function(f"({shown})() === '1'", timeout=1500)
+        faded()
+        page.touchscreen.tap(300, 300)
+        back()
+        faded()
+        page.mouse.move(200, 200)
+        back()
+        page.hover("#detail")
+        page.wait_for_timeout(3600)
+        self.assertEqual(page.evaluate(shown), "1")  # the mouse rests on them
+        page.mouse.move(900, 530)
+        faded()
+        page.focus("#other")
+        page.keyboard.press("Shift+Tab")
+        back()
+        page.wait_for_timeout(3600)
+        self.assertEqual(page.evaluate(shown), "1")  # the keyboard is on them
+
+    def test_company(self):
+        """Others stand clear of the first and of each other, in rows, can be moved, and leave nothing behind."""
+        page = isolated_page(self)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        views = jinja2.Environment(loader=jinja2.FileSystemLoader(STATIC.parent / "templates"), autoescape=True)
+        views.globals.update(t=lambda key, **_: key.rsplit(".", 1)[-1], mdl=lambda asset: "/hands/" + asset)
+        body = IMPORTS + '<button aria-controls="af-company"></button>' + views.get_template("_company.html").render()
+
+        def serve(route):
+            path = urlparse(route.request.url).path
+            if "archive-static" in path:
+                route.fulfill(path=STATIC / path.removeprefix("/ui/test/archive-static/"), content_type="text/javascript")
+            elif path == "/viewer/company":
+                route.fulfill(json=[dict(asset=f"ch00{i}001", name=f"Costume {i}", who="Someone", art=None,
+                                         model="/hands", motions="/motions", weapons="/weapons") for i in range(1, 6)])
+            elif path.startswith("/hands"):
+                model = triangle()
+                if path == "/hands":
+                    # The hands that hold a weapon, and a face with one bone.
+                    model["nodes"] += [dict(name=n) for n in ("right_hand_weapon", "left_hand_weapon", "fc_c_jaw")]
+                    model["scenes"][0]["nodes"] = [0, 1, 2, 3]
+                route.fulfill(json=model)
+            elif path == "/motions":
+                clip = lambda name, idle=False: dict(label=name, url=f"/clip/{name}.json", idle=idle)
+                route.fulfill(json=dict(
+                    motions=[dict(group="Field", items=[clip("anim_tw_ch_idle_lp", True)]),
+                             dict(group="Battle", items=[clip("anim_bt_ch_attack"), clip("anim_bt_ch_idle_lp")])],
+                    faces=[dict(key="mouth", title="Mouth", items=[clip("mouth_a")])]))
+            elif path.startswith("/clip/"):
+                name = path.removeprefix("/clip/").removesuffix(".json")
+                bone = "fc_c_jaw" if name == "mouth_a" else "Triangle"
+                route.fulfill(json=dict(name=name, duration=1, tracks=[
+                    dict(name=bone + ".position", type="vector", times=[0, 1], values=[0, 0, 0, 0, .25, 0])]))
+            elif path == "/weapons":
+                route.fulfill(json=dict(paired=7, preferred=2, types={"1": "Sword", "2": "Spear"}, rows=[
+                    dict(id=7, asset="wp001007", name="Own", kind=1, stars=4), dict(id=8, asset="wp002008", name="Other", kind=2, stars=3)]))
+            else:
+                route.fulfill(body=body, content_type="text/html")
+
+        page.route("**/*", serve)
+        page.goto("http://viewer.test/")
+        page.evaluate("""async () => {
+          const at = "/ui/test/archive-static/", THREE = await import("three");
+          const [{company},{GLTFLoader}] = await Promise.all([import(at+"company.js"),import(at+"vendor/three/addons/loaders/GLTFLoader.js")]);
+          const scene = new THREE.Scene(), main = new THREE.Mesh(new THREE.BoxGeometry(1,2,1));
+          main.position.y = 1; scene.add(main); main.updateMatrixWorld(true);
+          window.scene = scene; window.fits = 0; window.views = 0; window.hill = .5;
+          window.friends = company({scene,loader:new GLTFLoader(),quality:{refine() {}},redraw() {},reframe() { fits++; },
+            focusBody() { views++; }, ground:x => x > 2.5 ? window.hill : null});
+          window.first = new THREE.Box3().setFromObject(main);
+          friends.around(main,first);
+          window.THREE = THREE;
+        }""")
+        page.evaluate("document.getElementById('af-company').hidden = false")
+        page.click("[aria-controls]")
+        page.wait_for_selector("#company-options button")
+        page.fill("#company-search", "costume 2")
+        self.assertEqual(page.locator("#company-options button:visible").count(), 1)
+        page.fill("#company-search", "")
+        for i in range(5):
+            if i:
+                page.click(".company-more")
+            page.locator("#company-options button").nth(i).click()
+            page.wait_for_function("count => friends.size === count", arg=i + 1)
+        spans = page.evaluate("friends.members.map(m => { const b = new THREE.Box3().setFromObject(m.stand); return [b.min.x,b.max.x]; })")
+        middles = [(a + b) / 2 for a, b in spans]
+        self.assertTrue(min(middles) < 0 < max(middles), spans)  # on both sides
+        self.assertTrue(all(abs(m) > .7 for m in page.evaluate("friends.members.slice(0,4).map(m => m.at.x)")))
+        depths = page.evaluate("friends.members.map(m => m.at.z)")
+        self.assertEqual((len(set(depths[:4])), depths[4] < depths[0]), (1, True))  # the fifth starts a row behind
+        self.assertEqual(page.inner_text("#company-note"), "company_many")
+        page.evaluate("""() => { const s = document.querySelector('[data-move=x]'); s.value = 3;
+          s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')) }""")
+        self.assertAlmostEqual(page.evaluate("friends.members.at(-1).stand.position.x"), 3, places=2)
+        self.assertGreater(page.evaluate("friends.extend(first).spread"), 3)
+        # They stand on the ground at their own spot, also after the set under them changes.
+        self.assertEqual(page.evaluate("friends.members.at(-1).stand.position.y"), .5)
+        page.evaluate("hill = .75, friends.settle(), friends.move(0)")
+        self.assertEqual(page.evaluate("friends.members.at(-1).stand.position.y"), .75)
+        slide = """([move,value]) => { const s = document.querySelector(`[data-move=${move}]`); s.value = value;
+          s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')) }"""
+        page.evaluate(slide, ["size", 150])
+        page.evaluate(slide, ["y", 1])
+        self.assertEqual(page.evaluate("[one.stand.scale.x, one.stand.position.y]".replace("one", "friends.members.at(-1)")), [1.5, 1.75])
+        page.click("#company-focus")
+        self.assertEqual(page.evaluate("views"), 1)
+
+        # A weapon is held in battle stance, a face stays on over the motion, and playback is their own.
+        page.evaluate("window.one = friends.members.at(-1)")
+        page.click("[data-part=look]")
+        page.wait_for_selector("#company-weapon:enabled")
+        page.select_option("#company-weapon", "wp001007")
+        page.wait_for_function("one.weapon && one.motion.includes('anim_bt_ch_idle')")
+        self.assertTrue(page.evaluate("one.weapon.scene.visible && !!one.model.getObjectByName('right_hand_weapon').children.length"))
+        page.select_option("[data-face-layer=mouth] select", "/clip/mouth_a.json")
+        page.wait_for_function("one.wears.mouth")
+        page.evaluate("friends.move(.3)")
+        self.assertAlmostEqual(page.evaluate("one.model.getObjectByName('fc_c_jaw').position.y"), .25, places=4)
+        page.click("[data-part=motion]")
+        page.select_option("#company-speed", "2")
+        before = page.evaluate("[one.action.time, friends.members[0].action.time]")
+        after = page.evaluate("friends.move(.1), [one.action.time, friends.members[0].action.time]")
+        self.assertAlmostEqual((after[0] - before[0]) % 1, .2, places=3)
+        self.assertAlmostEqual((after[1] - before[1]) % 1, .1, places=3)
+        page.click("#company-pause")
+        self.assertEqual(page.evaluate("friends.move(.1), one.action.time"), after[0])
+        # The page's own pause holds everyone, and only lets go of those it stopped.
+        page.evaluate("friends.pause(true)")
+        self.assertFalse(page.evaluate("friends.moving"))
+        page.evaluate("friends.pause(false)")
+        self.assertEqual(page.evaluate("friends.members.map(m => m.action.paused)"), [False] * 4 + [True])
+
+        # Another outfit takes the same place and keeps the weapon.
+        page.click("[data-part=look]")
+        page.select_option("#company-outfit", "ch002001")
+        page.wait_for_function("friends.members.at(-1) !== one && friends.members.at(-1).weapon")
+        self.assertEqual(page.evaluate("(m => [m.asset, m.at.size, m.at.y, m.speed, friends.size])(friends.members.at(-1))"),
+                         ["ch002001", 150, 1, 2, 5])
+        for _ in range(5):
+            page.locator('.company-row [aria-label^="remove_character"]').first.click()
+        self.assertEqual(page.evaluate("[friends.size,scene.children.length,friends.extend(first).spread]"), [0, 1, 0])
+        self.assertEqual(errors, [])
+
+    def test_scenery_effects(self):
+        """The game's grading curve, particles that solid things hide, and the shadow a set throws on itself."""
+        page = isolated_page(self)
+        if not page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
+            self.skipTest("WebGL 2 unavailable")
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "404" not in m.text else None)
+        page.route("**/*", lambda route: route.fulfill(
+            path=str(STATIC / urlparse(route.request.url).path.removeprefix("/ui/test/archive-static/")),
+            content_type="text/javascript") if "archive-static" in route.request.url else route.fulfill(
+                body=IMPORTS, content_type="text/html"))
+        page.goto("http://viewer.test/")
+        got = page.evaluate("""async () => {
+          const at = "/ui/test/archive-static/", THREE = await import("three");
+          const [{gradedView,grader},{effects},{sunShadows,sunnyPlaces}] = await Promise.all(["grade","effects","sunlight"].map(n => import(at + n + ".js")));
+          const renderer = new THREE.WebGLRenderer({preserveDrawingBuffer:true}), gl = renderer.getContext();
+          renderer.setSize(64,64,false);
+          const read = (x,y) => { const p = new Uint8Array(4); gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p); return [...p].slice(0,3); };
+          const curve = grader({tonemapper:3,toneCurveToeStrength:1,toneCurveToeLength:.3,toneCurveShoulderStrength:.4,toneCurveShoulderLength:1});
+          const out = {plain:grader({})([.2,.5,.9]), curve:[.1,.5,1,4].map(v => curve([v,v,v])[1]), grey:grader({saturation:-100})([.5,.1,.1])};
+
+          // One still square particle, two units wide, five units ahead.
+          const kind = {duration:1,pace:1,rate:[1,1],life:[10,10],speed:[0,0],colour:[[[1,.2,.2,1]]],weight:[0,0],most:10,turned:0,
+                        size:[[2,2]],turn:[[0,0]],paint:0,mode:0,facing:0,pivot:[0,0,0]};
+          const paint = {colour:[1,1,1,1],bright:1,brightBy:-1,glowBy:-1,cull:0};
+          const data = {kinds:[kind],paints:[paint],shapes:[],places:[[0,1,0,0,0,0,1,0,0,0,0,1,0,1,1,1]]};
+          const view = gradedView(renderer), solid = {value:null}, solidSize = {value:new THREE.Vector2()}, lens = {value:new THREE.Vector4()};
+          const group = await effects({},data,{x:0,y:0,z:0},{time:{value:30.5},exposure:{value:1},solid,solidSize,lens},view.layer,100,"vec3 haze(vec3 c, float a, float b) { return c; }");
+          const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50,1,.1,100);
+          scene.background = new THREE.Color(0,0,.5);
+          camera.position.z = 5; camera.updateMatrixWorld();
+          scene.add(group);
+          const wall = new THREE.Mesh(new THREE.PlaneGeometry(4,4),new THREE.MeshBasicMaterial({color:0x00ff00}));
+          scene.add(wall);
+          const paintIt = (z,settings,size = 1) => {
+            wall.position.set(2,0,z); // the right half
+            view.use(settings);
+            view.render(scene,camera,{size,particles:true,prepare(depth,air) {
+              solid.value = depth; solidSize.value.set(1/air.width,1/air.height);
+              lens.value.set(camera.projectionMatrix.elements[14],camera.projectionMatrix.elements[10],1,0);
+            }});
+            solid.value = null;
+            return [read(26,32),read(38,32),read(4,32)];
+          };
+          out.behind = paintIt(-1,{});
+          out.front = paintIt(1,{});
+          out.dimmed = paintIt(-1,{colour:{postExposure:-2}});
+          out.smaller = paintIt(-1,{},.5); // drawn smaller, it still fills the page
+          out.count = group.userData.count;
+
+          // Glass shows what is beside it, a hologram colours what is behind it. Both cover the left half's edge.
+          const flat8 = (...c) => { const t = new THREE.DataTexture(new Uint8Array(c),1,1); t.needsUpdate = true; return t; };
+          const map = {texture:0,place:[1,1,0,0],u:-1,v:-1,by:-1,clamp:[false,false],picture:false}, seen = {value:null};
+          const extra = async (paint,texel) => {
+            const more = await effects({getDependency:async () => flat8(...texel)},{...data,paints:[{...{colour:[1,1,1,1],bright:1,brightBy:-1,glowBy:-1,cull:0},...paint}]},
+              {x:0,y:0,z:0},{time:{value:30.5},exposure:{value:1},solid,solidSize,lens,view:seen},view.layer,100,"vec3 haze(vec3 c, float a, float b) { return c; }");
+            group.visible = false; scene.add(more);
+            wall.position.set(2,0,-1); view.use({});
+            view.render(scene,camera,{size:1,sharp:more.userData.sharp,particles:true,prepare(depth,air,picture) {
+              solid.value = depth; seen.value = picture; solidSize.value.set(1/air.width,1/air.height);
+              lens.value.set(camera.projectionMatrix.elements[14],camera.projectionMatrix.elements[10],1,0);
+            }});
+            solid.value = seen.value = null; scene.remove(more); group.visible = true;
+            return [more.userData.sharp,read(28,32),read(4,32)];
+          };
+          out.glass = await extra({glass:{...map,power:.2}},[255,128,128,255]);
+          out.holo = await extra({holo:{...map,ink:[1,0,0,1],glow:[1,0,0,1],lines:[10,10,1],depth:[1,50,100,1],tilt:0,swell:0,jump:0,often:1,jumpBy:-1}},[128,128,128,255]);
+
+          // A lid over the right half of the floor, with the sun straight above.
+          const lid = new THREE.Mesh(new THREE.BoxGeometry(4,.2,8),{uuid:"a",uniforms:{cut:{value:0}},defines:{HAS_COLOUR:0},transparent:false});
+          lid.geometry.translate(2,2,0);
+          const shades = sunShadows(renderer,[lid],new THREE.Vector3(0,1,0),new THREE.Vector3(),512);
+          const u = {shadeNear:{value:shades.shadeNear.depthTexture},shadeFar:{value:shades.shadeFar.depthTexture},toNear:{value:shades.toNear},toFar:{value:shades.toFar},shadeSide:{value:512}};
+          const floor = new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,vertexShader:"varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy,0.,1.); }",
+            fragmentShader:sunnyPlaces + "varying vec2 p; void main() { gl_FragColor = vec4(vec3(sunReaches(vec3(p.x*3.,0.,p.y))),1.); }"}));
+          const flat = new THREE.Scene(); flat.add(floor);
+          renderer.setRenderTarget(null);
+          renderer.render(flat,camera);
+          out.sun = [read(8,32)[0],read(56,32)[0]];
+          return out;
+        }""")
+        self.assertEqual(errors, [])
+        for value, want in zip(got["plain"], (.2, .5, .9)):
+            self.assertAlmostEqual(value, want, delta=.02)
+        self.assertEqual(got["curve"], sorted(got["curve"]))
+        self.assertLessEqual(got["curve"][-1], 1.001)
+        self.assertLess(max(got["grey"]) - min(got["grey"]), .01)
+        for left, right, sky in (got["behind"], got["smaller"]):
+            self.assertGreater(left[0], 240)
+            self.assertGreater(right[0], 240)
+            self.assertLess(sky[0], 8)
+        self.assertGreater(got["front"][0][0], 240)
+        self.assertLess(got["front"][1][0], 60)  # the wall hides that half
+        self.assertLess(got["dimmed"][0][0], 160)
+        self.assertEqual(got["count"], 10)
+        self.assertEqual((got["glass"][0], got["holo"][0]), (True, True))
+        self.assertGreater(got["glass"][1][1], 200)  # the green wall from further right
+        self.assertGreater(got["holo"][1][0], 60)
+        for kind in ("glass", "holo"):
+            self.assertLess(got[kind][2][0], 8)
+        self.assertEqual(got["sun"], [255, 0])

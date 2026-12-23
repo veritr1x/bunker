@@ -136,6 +136,11 @@ class Setting(unittest.TestCase):
 
 
 class Builds(unittest.TestCase):
+    def test_android_go_library_is_not_interrupted_by_signals(self):
+        """MuMu's ARM translation corrupts Go's state when a signal interrupts it (build_native.sh)."""
+        self.assertRegex((root / "android/tools/build_native.sh").read_text(encoding="utf-8"),
+                         r"go build -buildmode=c-shared [^\n]*-X runtime\.godebugDefault=asyncpreemptoff=1 ")
+
     def test_both_phone_builds_have_it_and_feed_it(self):
         for script in ("android/tools/build_native.sh", "ios/tools/build_framework.sh"):
             text = (root / script).read_text()

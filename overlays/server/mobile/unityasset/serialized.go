@@ -269,7 +269,8 @@ func hasField(n *typeNode, name string) bool {
 
 // classIDs maps the type names this package reads to Unity class IDs.
 var classIDs = map[string]int32{"GameObject": 1, "Transform": 4, "Material": 21, "MeshRenderer": 23, "Texture2D": 28, "MeshFilter": 33, "Mesh": 43, "TextAsset": 49,
-	"AnimationClip": 74, "AudioClip": 83, "Avatar": 90, "AnimatorController": 91, "Animator": 95, "MonoBehaviour": 114, "SkinnedMeshRenderer": 137, "Sprite": 213}
+	"BoxCollider": 65, "AnimationClip": 74, "AudioClip": 83, "Cubemap": 89, "Avatar": 90, "AnimatorController": 91, "Animator": 95, "RenderSettings": 104, "Light": 108, "MonoBehaviour": 114, "SkinnedMeshRenderer": 137, "AssetBundle": 142,
+	"ParticleSystem": 198, "ParticleSystemRenderer": 199, "Sprite": 213, "ReflectionProbe": 215, "LightProbes": 258}
 
 func readValue(r *reader, n *typeNode) any {
 	var v any

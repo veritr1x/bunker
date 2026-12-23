@@ -191,7 +191,7 @@ function motionBrowser(play) {
   return {idle, display};
 }
 
-export function weapons(actor, loader, play, reframe) {
+export function weapons(actor, loader, play, reframe, refine) {
   const get = id => document.getElementById(id);
   const picker = get("weapon-picker");
   if (!picker || !actor.getObjectByName("right_hand_weapon") || !actor.getObjectByName("left_hand_weapon")) return;
@@ -300,6 +300,7 @@ export function weapons(actor, loader, play, reframe) {
         if (wanted !== request) return dispose(scene);
         let next;
         try {
+          refine?.(scene);
           next = attachWeapon(actor, scene, item, parser);
           next.pose(motion, visible);
         } catch (error) {

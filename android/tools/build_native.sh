@@ -41,7 +41,11 @@ mkdir -p "$noplay/dex"
 cp "$noplay/dex/classes.dex" ../android/app/src/main/assets/lunar/no-play-services.dex
 rm -f ../android/app/src/main/assets/lunar/lilium.dex
 rm -rf "$noplay"
-go build -buildmode=c-shared -trimpath -ldflags="-s -w -X lunar-tear/server/internal/bunkerversion.Version=$version -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384" \
+# Emulators on a PC translate this ARM library, and MuMu's translator corrupts Go when a signal interrupts it
+# (crashes such as "index out of range [3] with length 64" or "casfrom_Gscanstatus failed"). Go then switches
+# goroutines only at function calls, as before Go 1.14. The linker ignores a name it doesn't know, so check it.
+grep -q '^var godebugDefault string' "$(go env GOROOT)/src/runtime/runtime.go" || { echo "Go no longer has runtime.godebugDefault: set asyncpreemptoff=1 another way" >&2; exit 1; }
+go build -buildmode=c-shared -trimpath -ldflags="-s -w -X runtime.godebugDefault=asyncpreemptoff=1 -X lunar-tear/server/internal/bunkerversion.Version=$version -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384" \
   -o ../android/app/src/main/jniLibs/arm64-v8a/liblunar.so ./cmd/android-bridge
 # Frame rate and resolution choices, applied in the game's process (DisplayPatch.java).
 # BUNKER_PAD_TRACE=1 builds a library that logs each controller press (controller_actions.c), for checking by hand.

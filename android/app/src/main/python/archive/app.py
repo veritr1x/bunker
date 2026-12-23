@@ -25,7 +25,7 @@ from bunker_text import t
 
 from . import almanac, catalogue, cinema, discovery, draws, exhibits, index, portfolios, soundtrack, volumes
 from .media import MODEL_VERSION, MOTION_VERSION, SIZES, VERSION, Models, Motions, Sounds, Textures, Waves
-from .locations import LOCATIONS, stage_group
+from .locations import LOCATIONS, skies, stage_group
 from .performances import expressions
 from .objects import OBJECTS, object_rows, object_tab, object_tabs
 from .content import KINDS, Archive, kind_name
@@ -222,7 +222,9 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
             version = archive.localized_index_version()
             person = cast(version).get(values.get("character_id")) if values.get("character_id") else None
             values["backgrounds"] = portfolios.backgrounds(models.stages(), archive.texts("character.viewer.field.title."))
-            values.update(locations=LOCATIONS, stage_group=stage_group)
+            names = {key: label for key, label, _ in values["backgrounds"]}
+            values.update(locations=LOCATIONS, stage_group=stage_group,
+                          skies=[(key, names[key]) for key in skies(models.stages())])
             values["photos"] = portfolios.photographs(image_index(version), person and person["backdrop"]) if decode else []
         if visual and view in ("home", "groups", active):
             version = archive.localized_index_version()
@@ -577,6 +579,36 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
         return page(request, "costume.html", "characters", costume=found, summon_count=count if region else None,
                     appearances=appearances)
 
+    @app.get("/viewer/company")
+    def viewer_company(request: Request):
+        """Every costume the viewer can stand beside another, by character."""
+        need_index(request)
+        if not (model and motion):
+            raise HTTPException(404)
+        rows = [(person["name"], costume) for person in archive.characters()
+                for costume in archive.character(person["id"], full_art=False)["costumes"]]
+        ready = viewable_assets([costume["asset"] for _, costume in rows])
+        urls = templates.env.globals
+        return JSONResponse([dict(asset=c["asset"], name=c["name"], who=who, model=urls["mdl"](c["asset"]),
+                                  art=urls["img"]("thumb", c["portrait"]) if decode and c["portrait"] else None,
+                                  weapons=f"/viewer/{c['asset']}/weapons",
+                                  motions=f"/viewer/{c['asset']}/motions") for who, c in rows if c["asset"] in ready])
+
+    @app.get("/viewer/{asset}/motions")
+    def viewer_motions(request: Request, asset: str):
+        need_index(request)
+        if not (model and motion and re.fullmatch(r"ch\d{6}", asset) and models.has(asset) and motions.ready(asset)):
+            raise HTTPException(404)
+        found, idle, clip = archive.motions(asset), idle_motion(asset), templates.env.globals["mtn"]
+        titles = (("field", t("archive.viewer.field")), ("battle", t("archive.viewer.battle")), ("story", t("archive.menu.story")))
+        faces = expressions([m for m in found if m["group"] == "face"], archive.texts("bt.characterViewer."))
+        return JSONResponse(dict(
+            motions=[dict(group=title, items=[
+                dict(label=m["label"], url=clip(asset, m["clip"]), idle=m["clip"] == idle)
+                for m in found if m["group"] == group]) for group, title in titles if any(m["group"] == group for m in found)],
+            faces=[dict(key=key, title=title, items=[dict(label=label, url=clip(asset, name)) for name, label in options])
+                   for key, title, options in faces]))
+
     @app.get("/viewer/{asset}/weapons")
     def viewer_weapons(request: Request, asset: str):
         need_index(request)
@@ -675,8 +707,12 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
         return geometry(models.glb, asset)
 
     @app.get("/media/environment/{asset}.glb")
-    def environment_file(asset: str):
-        return geometry(models.environment, asset)
+    def environment_file(asset: str, detail: str = ""):
+        return geometry(lambda name: models.environment(name, detail == "full"), asset)
+
+    @app.get("/media/sky/{asset}.glb")
+    def sky_file(asset: str):
+        return geometry(models.sky, asset)
 
     def geometry(convert, asset):
         try:

@@ -24,6 +24,8 @@ public final class ArchiveActivity extends ControllerActivity {
     private LinearLayout body,bar;
     /** A phone on its side (as Pod Programs, ToolsActivity): no top bar or system bars, and the page runs under the camera hole. */
     private boolean compact, pageFailed, pageHasClose;
+    /** The 3D viewer asked for the whole screen (full.js): laid out as on a phone on its side, whichever way it is held. */
+    private boolean pageFull;
     /** As in ToolsActivity: no bar while the new design's page loads. */
     private boolean waiting;
     /** Where the camera hole is, for the page (BunkerShell.cutout(), base.html): JSON, or null. */
@@ -79,7 +81,7 @@ public final class ArchiveActivity extends ControllerActivity {
                 if(local(request.getUrl().toString())&&"/bunker/close".equals(request.getUrl().getPath())){finish();return true;}
                 return !local(request.getUrl().toString());
             }
-            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){pageFailed=false;}
+            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){pageFailed=false;pageFull(false);}
             @Override public void onPageFinished(WebView view,String url){
                 if(!local(url)||pageFailed)return;
                 message.setVisibility(View.GONE);
@@ -108,6 +110,7 @@ public final class ArchiveActivity extends ControllerActivity {
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/png").putExtra(Intent.EXTRA_TITLE,title),SAVE);
                 });
             }
+            @JavascriptInterface public void fullScreen(boolean on){runOnUiThread(()->pageFull(on));}
         },"bunkerFiles");
         // Movies can go full screen.
         web.setWebChromeClient(new WebChromeClient(){
@@ -155,7 +158,7 @@ public final class ArchiveActivity extends ControllerActivity {
     @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);applyCompact(config);}
     /** A phone on its side (the pages' own test: automata.css): the page has the whole screen, under the camera hole. */
     private void applyCompact(android.content.res.Configuration config){
-        compact=config.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&config.screenHeightDp<600&&config.screenWidthDp>=560;
+        compact=pageFull||config.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&config.screenHeightDp<600&&config.screenWidthDp>=560;
         WindowManager.LayoutParams attrs=getWindow().getAttributes();
         attrs.layoutInDisplayCutoutMode=compact?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
         getWindow().setAttributes(attrs);
@@ -164,6 +167,10 @@ public final class ArchiveActivity extends ControllerActivity {
         stage.requestApplyInsets();
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused&&compact&&fullscreen==null)systemBars(false);}
+    private void pageFull(boolean on){
+        if(pageFull==on||isFinishing())return;
+        pageFull=on;applyCompact(getResources().getConfiguration());
+    }
     /** Tells the page where the camera hole is now; a phone turned from one side to the other keeps the page. */
     private void hole(String json){
         if(json.equals(cutout))return;
@@ -210,7 +217,8 @@ public final class ArchiveActivity extends ControllerActivity {
             Toast.makeText(this,Texts.t(this,"launcher.archive.picture_saved"),Toast.LENGTH_SHORT).show();
         }catch(Exception e){Toast.makeText(this,Texts.t(this,"launcher.archive.picture_not_saved"),Toast.LENGTH_LONG).show();}
     }
-    @Override protected void onPause(){super.onPause();web.onPause();}
+    // Closing ends this process at once: write the page's remembered choices (cookies) out first.
+    @Override protected void onPause(){super.onPause();web.onPause();CookieManager.getInstance().flush();}
     private void syncTheme(){
         if(isFinishing()||isDestroyed())return;
         Look next=Look.of(this);

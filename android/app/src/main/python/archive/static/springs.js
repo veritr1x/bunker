@@ -41,6 +41,9 @@ export function springs(model, parser, root = model) {
     if (index !== undefined && !nodes.has(index)) nodes.set(index, o);
   });
   model.updateWorldMatrix(true, true);
+  // Lengths are measured at this size. A model resized or raised later takes its cloth along.
+  const born = model.getWorldScale(V()).x || 1;
+  let grow = 1, base = 0;
   const depth = o => { let n = 0; while ((o = o.parent)) n++; return n; };
   const groups = settings.map(s => {
     const colliders = s.colliders?.map(c => ({...c, bone: nodes.get(c.node), local: new THREE.Matrix4().fromArray(c.matrix),
@@ -80,7 +83,7 @@ export function springs(model, parser, root = model) {
     root.updateWorldMatrix(true, true);
     for (const b of group.bones) {
       b.bone.parent.getWorldQuaternion(world).multiply(b.initial);
-      b.tip.copy(b.axis).applyQuaternion(world).multiplyScalar(b.length).add(b.bone.getWorldPosition(head));
+      b.tip.copy(b.axis).applyQuaternion(world).multiplyScalar(b.length * grow).add(b.bone.getWorldPosition(head));
       b.last.copy(b.tip);
       b.before.copy(b.now.identity());
     }
@@ -129,24 +132,24 @@ export function springs(model, parser, root = model) {
       c.scale = c.matrix.getMaxScaleOnAxis();
     }
     for (const b of group.bones) {
-      const {bone, tip, last} = b;
+      const {bone, tip, last} = b, length = b.length * grow, radius = b.radius * grow;
       head.setFromMatrixPosition(bone.matrixWorld);
       bone.parent.getWorldQuaternion(world).multiply(b.initial);
-      aim.copy(b.axis).applyQuaternion(world).multiplyScalar(b.length).add(head);
+      aim.copy(b.axis).applyQuaternion(world).multiplyScalar(length).add(head);
       force.subVectors(aim, tip).multiplyScalar(b.stiffness);
-      force.x += b.force[0] + group.gravity[0];
-      force.y += b.force[1] + group.gravity[1];
-      force.z += b.force[2] + group.gravity[2];
+      force.x += (b.force[0] + group.gravity[0]) * grow;
+      force.y += (b.force[1] + group.gravity[1]) * grow;
+      force.z += (b.force[2] + group.gravity[2]) * grow;
       force.multiplyScalar(.5 * dt * dt);
       moved.subVectors(tip, last).multiplyScalar(1 - b.drag);
       last.copy(tip);
       tip.add(force).add(moved).sub(head);
       if (tip.lengthSq() < 1e-6) tip.subVectors(aim, head);
-      tip.setLength(b.length).add(head);
+      tip.setLength(length).add(head);
 
       let hit = false;
-      if (group.ground !== undefined && tip.y < group.ground + b.radius) { tip.y = group.ground + b.radius; hit = true; }
-      if (group.collide && !hit) hit = touch(tip, head, b.length, b.radius, b.colliders);
+      if (group.ground !== undefined && tip.y < base + group.ground * grow + radius) { tip.y = base + group.ground * grow + radius; hit = true; }
+      if (group.collide && !hit) hit = touch(tip, head, length, radius, b.colliders);
       if (group.limits && (b.y || b.z)) {
         const e = b.pivot.matrixWorld.elements;
         // Unity's X axis is mirrored in the model, so its "-right" is +X here.
@@ -174,7 +177,7 @@ export function springs(model, parser, root = model) {
       force.addVectors(a.tip, b.tip).multiplyScalar(.5);
       ahead.copy(force);
       a.bone.getWorldPosition(head).add(b.bone.getWorldPosition(side)).multiplyScalar(.5);
-      if (group.collide && touch(force, head, head.distanceTo(force), radius, colliders)) {
+      if (group.collide && touch(force, head, head.distanceTo(force), radius * grow, colliders)) {
         force.sub(ahead).multiplyScalar(.25); // ease out over a few steps, without overshooting
         a.tip.add(force); a.last.add(force);
         b.tip.add(force); b.last.add(force);
@@ -194,6 +197,9 @@ export function springs(model, parser, root = model) {
     // After a cut to another pose, start from cloth that has had this many seconds to come to rest.
     settle(seconds = 1) { fresh = seconds; },
     apply(delta) {
+      root.updateWorldMatrix(true, false);
+      grow = root.getWorldScale(moved).x / born;
+      base = root.parent?.matrixWorld.elements[13] || 0;
       // Two groups can share a bone, so note every pose before moving any.
       for (const {bones} of groups) for (const b of bones) b.animated.copy(b.bone.quaternion);
       for (const group of groups) {

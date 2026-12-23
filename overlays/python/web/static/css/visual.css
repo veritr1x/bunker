@@ -82,7 +82,8 @@
   width:100%; max-width:var(--width); margin:0 auto; padding-left:var(--edge-l); padding-right:var(--edge-r); box-sizing:border-box;
 }
 :root[data-design] body>main { position:relative; padding-block:var(--gap) 0; display:block; min-width:0; }
-:root[data-design] body>footer { position:relative; top:auto; left:auto; bottom:auto; border:0; margin:26px auto 0;
+/* A short page's sign-off rests on the window's bottom edge; a long page's follows the content. */
+:root[data-design] body>footer { position:sticky; top:100vh; top:100dvh; left:auto; bottom:auto; border:0; margin:26px auto 0;
   font:11px var(--mono); color:var(--muted); opacity:.74; background:none; text-align:right; display:block; }
 :root[data-design] .sign-line {display:block; border-top:1px solid var(--line); padding-top:12px}
 :root[data-design] body :focus-visible {outline:2px solid var(--brass); outline-offset:3px}
