@@ -1,11 +1,12 @@
 --- a/server/internal/masterdata/gacha_pool.go
 +++ b/server/internal/masterdata/gacha_pool.go
-@@ -52,6 +52,8 @@
+@@ -52,6 +52,9 @@
  const StandardPoolTermId int32 = 1
  
  type GachaCatalog struct {
 +	AllInOne                 []GachaPoolItem
 +	allInOneWeapons          map[int32]int32
++	allInOneGroups           map[[2]int32]int32
  	CostumesByRarity         map[int32][]GachaPoolItem
  	WeaponsByRarity          map[int32][]GachaPoolItem
  	StandardCostumesByRarity map[int32][]GachaPoolItem
@@ -40,7 +41,7 @@
  	eventBox, _, isEventBox := masterdata.EventSummonFor(entry.GachaId)
  	switch {
 +	case entry.GachaId == masterdata.AllInOneID:
-+		items = drawAllInOne(h.Pool.AllInOne, drawCount)
++		items = drawAllInOne(h.Pool.AllInOneFor(user.Ext.AllInOne), drawCount)
  	case isEventBox:
  		items = drawEventBox(&bs, eventBox, masterdata.EventSummonUnlimited(), drawCount) // an event's summon
  	case prizeBox:

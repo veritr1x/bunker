@@ -672,6 +672,13 @@ JNIEXPORT void JNICALL Java_org_veritr1x_bunker_DisplayPatch_titleMarker(JNIEnv 
     const char *chars = (*env)->GetStringUTFChars(env, path, NULL);
     if (!chars) return;
     snprintf(title_marker, sizeof title_marker, "%s", chars);
+    char folder[sizeof title_marker];  // the save folder: the All in One's choice is there too (summon_select.h)
+    snprintf(folder, sizeof folder, "%s", chars);
+    char *slash = strrchr(folder, '/');
+    if (slash) {
+        *slash = 0;
+        bunker_select_directory(folder);
+    }
     (*env)->ReleaseStringUTFChars(env, path, chars);
 }
 

@@ -7,6 +7,9 @@
 // API is missing (the game then runs as it was).
 int bunker_button_init(void *(*resolve)(const char *name), void (*log)(const char *message), void (*open)(void));
 
+// The save folder, for the All in One's Select box (summon_select.h).
+void bunker_select_directory(const char *folder);
+
 #ifndef __ANDROID__
 // Directory containing the live summon-filter.json produced by Bunker.
 void bunker_filter_directory(const char *path);

@@ -449,6 +449,9 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		return
 	}
 	title := resolveSummonTitle(t, *entry)
+	if entry.GachaId == masterdata.AllInOneID && pool != nil && len(pool.AllInOne) > 0 && serveAllInOne(w, r, t, title, pool, lang) {
+		return
+	}
 	ticket := false
 	for _, p := range entry.PricePhases {
 		ticket = ticket || (p.PriceType == model.PriceTypeConsumableItem && p.Price > 0)

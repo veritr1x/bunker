@@ -85,6 +85,8 @@ type ExtState struct {
 	// Original calendar, by shop item cell: when each opened and closes
 	// (service/bunker_limited_offers.go).
 	LimitedOpens map[int32]LimitedOpenState `json:"limitedOpens,omitempty"`
+	// AllInOne is what the player chose to summon in Bunker's All in One.
+	AllInOne AllInOneChoice `json:"allInOne,omitzero"`
 	// GrantOverflow is what this request's grants sent to the gift box
 	// (see PossessionGranter.GrantFullAs); never saved.
 	GrantOverflow []GrantOverflow `json:"-"`
@@ -294,6 +296,7 @@ func (e ExtState) Clone() ExtState {
 	out.EventLoginBonuses = maps.Clone(e.EventLoginBonuses)
 	out.BoxMonth = maps.Clone(e.BoxMonth)
 	out.GrantOverflow = slices.Clone(e.GrantOverflow)
+	out.AllInOne = e.AllInOne.clone()
 	out.Pvp = e.Pvp.Clone()
 	out.Quest = e.Quest.Clone()
 	out.Friends = e.Friends.Clone()
@@ -309,7 +312,7 @@ func (e ExtState) Equal(o ExtState) bool {
 		maps.Equal(e.LevelBonusConfirmed, o.LevelBonusConfirmed) &&
 		maps.Equal(e.CharacterViewerFields, o.CharacterViewerFields) &&
 		maps.Equal(e.History, o.History) &&
-		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock &&
+		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock && e.AllInOne.equal(o.AllInOne) &&
 		e.Pvp.Equal(o.Pvp) && e.Quest.Equal(o.Quest) &&
 		e.Friends.Equal(o.Friends) && e.LastDeck == o.LastDeck &&
 		maps.EqualFunc(e.PanelMissions, o.PanelMissions, PanelMissionState.equal)

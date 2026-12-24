@@ -176,8 +176,10 @@ static void *child_named(void *transform, const char *name) {
 #ifndef __ANDROID__
 static int unity_filter_tap(void *target);
 #endif
+static int select_tap(void *target);
 
 static void tap(void *self, Method *method) {
+    if (select_tap(self)) return;
 #ifndef __ANDROID__
     if (unity_filter_tap(self)) return;
 #endif

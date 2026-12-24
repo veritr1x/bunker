@@ -33,6 +33,9 @@ func currentDailySummon(catalog []store.GachaCatalogEntry, now int64) *store.Gac
 // Keep the door's ID and phase for Draw, GetGacha and the daily counter.
 // Change only the list presentation, leaving the shared catalog intact.
 func dailySummonList(list []*pb.Gacha, catalog []store.GachaCatalogEntry, labels []int32, user *store.UserState, now int64) []*pb.Gacha {
+	if len(list) > 0 && list[0].GachaId == masterdata.AllInOneID {
+		showAllInOneChoice(user)
+	}
 	if !matchesGachaLabel(labels, model.GachaLabelPremium) {
 		return list
 	}

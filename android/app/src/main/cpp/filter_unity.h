@@ -10,6 +10,7 @@ static char filter_index_path[4096], filter_faces[4096];
 
 void bunker_filter_directory(const char *path) {
     if (!path) return;
+    bunker_select_directory(path);
     snprintf(filter_index_path, sizeof filter_index_path, "%s/summon-filter.json", path);
     snprintf(filter_faces, sizeof filter_faces, "%s/filter-faces", path);
 }

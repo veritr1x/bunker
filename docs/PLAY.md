@@ -76,7 +76,9 @@ depend on your score, and fixed-party story fights keep their original difficult
 - **Bunker's All in One** starts off. Turn it on under **Pod Programs › Mods › Summons**,
   save, then reopen Summons. It appears first in Premium in every content mode, including
   the original calendar. Single and 10× draws are free and unlimited. The banner leaves
-  the menu's FREE badge to daily summons. Like other Summons mods, it pauses challenge
+  the menu's FREE badge to daily summons. Tap **Select**, beside **1 time**, to get only
+  the characters, weapon types and exact costumes or weapons you tick, in any mix.
+  **Reset** goes back to the full list. Like other Summons mods, it pauses challenge
   bonuses while enabled.
 
 ## Battles and camera

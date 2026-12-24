@@ -368,9 +368,12 @@ func Start(dataRoot, assetRoot string) (err error) {
 	if multi == nil {
 		service.SetWebUsers(base) // Summons Details shows the player's prize box
 		service.SetPanelUsers(base)
+		service.SetGameFont(dataRoot, assetRoot)
+		service.SetAllInOnePick(base, assetRoot, filepath.Join(dataRoot, "all-in-one-art"), filepath.Join(dataRoot, "all-in-one.txt")) // summon_select.h
 	} else {
 		service.SetWebUsers(nil)
 		service.SetPanelUsers(nil)
+		service.SetAllInOnePick(store, assetRoot, filepath.Join(dataRoot, "all-in-one-art"), "")
 	} // the Anecdotes' panel sheets read and pay the player's save
 	chain := []grpc.UnaryServerInterceptor{interceptor.Recover, interceptor.Platform, interceptor.Logging}
 	if multi != nil {

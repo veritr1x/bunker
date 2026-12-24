@@ -201,7 +201,8 @@ func serveJapanesePage(w http.ResponseWriter, r *http.Request, pack *Notices) bo
 	e, _ := resolveGachaId(bunkerHolder.Get().GachaEntries, id)
 	if e != nil && e.GachaId == masterdata.AllInOneID {
 		page := r.Clone(r.Context())
-		page.URL.RawQuery = "gachaId=" + strconv.Itoa(int(e.GachaId))
+		q.Set("gachaId", strconv.Itoa(int(e.GachaId))) // beside the player's sessionKey (bunker_all_in_one_pick.go)
+		page.URL.RawQuery = q.Encode()
 		serveGachaDetailsPage(w, page)
 		return true
 	}

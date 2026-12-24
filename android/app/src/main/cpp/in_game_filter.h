@@ -278,6 +278,7 @@ static int filter_summons(void *page, void *list, void *source, void *items, int
     return 1;
 }
 
+#include "summon_select.h"
 #include "subquest_rows.h"
 #include "quest_pace.h"
 #include "ui_lists.h"
@@ -457,6 +458,7 @@ static void filter_tick(void *header) {
             if (items) kind = 2;
         }
     }
+    if (kind == 1) select_tick(page);
     if (!kind && !search_ui.last_kind) return;
     uintptr_t identity = filter_identity(page,items,count);
     if (identity != search_ui.identity || kind != search_ui.last_kind) {

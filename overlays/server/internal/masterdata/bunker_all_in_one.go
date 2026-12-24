@@ -1,6 +1,8 @@
 package masterdata
 
 import (
+	"slices"
+
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
@@ -27,6 +29,7 @@ func (pool *GachaCatalog) LoadAllInOnePool(q *QuestCatalog) error {
 	}
 	excluded := storyWeapons(q, stages)
 	items := make([]GachaPoolItem, 0, len(costumes)+len(weapons))
+	groups := make(map[[2]int32]int32, len(costumes)+len(weapons))
 	seen := make(map[int32]bool)
 	for _, row := range costumes {
 		c, ok := q.CostumeById[row.CostumeId]
@@ -38,6 +41,9 @@ func (pool *GachaCatalog) LoadAllInOnePool(q *QuestCatalog) error {
 			PossessionType: int32(model.PossessionTypeCostume), PossessionId: c.CostumeId,
 			RarityType: c.RarityType, CharacterId: c.CharacterId,
 		})
+		if c.CostumeId == twoPCostume {
+			groups[[2]int32{int32(model.PossessionTypeCostume), c.CostumeId}] = twoPCharacter
+		}
 	}
 	for _, row := range weapons {
 		w, ok := q.WeaponById[row.WeaponId]
@@ -48,10 +54,44 @@ func (pool *GachaCatalog) LoadAllInOnePool(q *QuestCatalog) error {
 		items = append(items, GachaPoolItem{
 			PossessionType: int32(model.PossessionTypeWeapon), PossessionId: w.WeaponId, RarityType: w.RarityType,
 		})
+		groups[[2]int32{int32(model.PossessionTypeWeapon), w.WeaponId}] = w.WeaponType
 	}
 	pool.AllInOne = items
+	pool.allInOneGroups = groups
 	pool.allInOneWeapons = revealWeapons(q, stages)
 	return nil
+}
+
+// 2P shares 2B's character ID, but the game names and pictures 2P on its own.
+const twoPCostume, twoPCharacter int32 = 34010, 100001
+
+// AllInOneGroup is the character of a costume, or the type of a weapon: what
+// the player chooses by before any exact item.
+func (pool *GachaCatalog) AllInOneGroup(item GachaPoolItem) int32 {
+	if group, ok := pool.allInOneGroups[[2]int32{item.PossessionType, item.PossessionId}]; ok {
+		return group
+	}
+	return item.CharacterId
+}
+
+// AllInOneFor is the part of the pool the player chose, each item once. A
+// choice nothing is left of (items missing from this game version) is
+// everything, as no draw may come up empty.
+func (pool *GachaCatalog) AllInOneFor(c store.AllInOneChoice) []GachaPoolItem {
+	var chosen []GachaPoolItem
+	for _, item := range pool.AllInOne {
+		group := pool.AllInOneGroup(item)
+		if slices.ContainsFunc(c.Picks, func(p store.AllInOnePick) bool {
+			return p.Kind == item.PossessionType && p.Group == group &&
+				(len(p.Items) == 0 || slices.Contains(p.Items, item.PossessionId))
+		}) {
+			chosen = append(chosen, item)
+		}
+	}
+	if len(chosen) == 0 {
+		return pool.AllInOne
+	}
+	return chosen
 }
 
 // Follow main-quest rewards on all difficulties, including the opening scene.

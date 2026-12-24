@@ -6,6 +6,7 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Choose what Bunker's All in One gives.** A **Select** box now stands beside **1 time**. Tap it and tick any mix of characters, weapon types and exact costumes or weapons: the free summons then give only those, each with the same chance. The box shows your choice, which stays in your save until you change it. **Reset** brings back the full list.
 - **Guaranteed 4★ weapons.** On summons that guarantee a 4★ weapon, that slot now gives the weapon with its character 40% of the time, as in Japan’s rate tables. Before, it never brought a character. This covers 10 Million Downloads, the Arena, crossover and Holiday multi-step summons, New Year’s Lucky Bag Vols. 1 and 2, and others whose wording allows a character. Summons that say weapon only are unchanged.
 - **Month-End Multi-Step Summons (May 2022)** replaces the paid crossover summon that stood in its place. It takes any gems, has four steps, repeats up to four times, and draws its 4★ characters from ten selected ones. It has new artwork made from the game’s own.
 - **2nd Anniversary and Appreciation Gala free summons.** The tenth draw now always gives 3★ or better, as in Japan’s rate tables. Their character lists now leave out the recent costumes Japan’s did.
