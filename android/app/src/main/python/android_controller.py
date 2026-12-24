@@ -316,7 +316,7 @@ def write_settings(path=None, *, bindings=None, device="android", **choices):
 
 def _key_markup(text):
     """Escape text and mark control-delimited key terms as key spans."""
-    return Markup(str(escape(text)).replace("\x01", '<span class="key">').replace("\x02", "</span>"))  # noqa: S704 - escaped before fixed spans
+    return escape(text).replace("\x01", Markup('<span class="key">')).replace("\x02", Markup("</span>"))
 
 
 def marked(key, names):
