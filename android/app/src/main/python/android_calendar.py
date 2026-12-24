@@ -31,9 +31,9 @@ import android_runtime as runtime
 import bunker_text
 import msgpack
 import pod_file_cache
-from android_archive import revision_root
 from archive import calendar_runs
-from archive.regions import EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign
+from archive.media import Textures
+from archive.regions import EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign, revision_root
 from archive.schedule import ART_TITLES, FIXED_TITLES
 from bunker_text import t, t_count
 from Crypto.Cipher import AES
@@ -2861,8 +2861,6 @@ def campaign_thumb(path):
 
 def art_file(path):
     """The banner image path or notice WebP bytes, raising FileNotFoundError if absent."""
-    from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
-
     if not runtime.TEXTURE:
         thumb = campaign_thumb(path)
         if thumb:

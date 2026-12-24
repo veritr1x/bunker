@@ -21,6 +21,15 @@ def language_root(bundles: Path, family: str, preferred="en") -> Path:
     return next((base / key for key in choices if key in LANGUAGES and (base / key).is_dir()), base / "en")
 
 
+def revision_root(asset_root: Path) -> Path:
+    """Revision 0 of the imported files; some dumps keep it under an android/ or ios/ folder."""
+    revision = asset_root / "assets" / "revisions" / "0"
+    for platform in ("android", "ios"):
+        if (revision / platform / "assetbundle").is_dir():
+            return revision / platform
+    return revision
+
+
 def game_text(revisions: Path, extractor) -> Path:
     """Keep the upstream resolver for its other supported layouts."""
     for platform in ("", "android", "ios"):

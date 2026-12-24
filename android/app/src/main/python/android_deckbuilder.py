@@ -22,10 +22,11 @@ import threading
 from pathlib import Path
 from typing import Annotated
 
-import android_archive
 import android_players
 import android_runtime as runtime
 import bunker_text
+from archive.media import Textures
+from archive.regions import revision_root
 from deckbuilder import baked, bighunt, equip, experts, explain, fighters, generate, ladder, model, power, screen, sim, stage, subjugation
 from deckbuilder import experts as experts_mod
 from deckbuilder.model import ARENA_DECKS, QUEST, QUEST_DECKS
@@ -835,7 +836,7 @@ def _portrait_source():
     Converts like the Archive (the Go library: through Java on Android, in process on iOS, by the server on Windows and
     Linux). None without game files or a converter.
     """
-    revision = android_archive.revision_root(Path(config.ASSETS_DIR).parent)
+    revision = revision_root(Path(config.ASSETS_DIR).parent)
     if not (revision / "assetbundle").is_dir():
         return None
     try:
@@ -844,7 +845,9 @@ def _portrait_source():
         convert = ios_runtime._archive_converters()["decode"]  # noqa: SLF001 - shared runtime converter accessor
     except ImportError:
         try:
-            convert = android_archive.android_converters()["decode"]
+            from android_archive import android_converters  # noqa: PLC0415 - optional Android-only runtime
+
+            convert = android_converters()["decode"]
         except ImportError:
             convert = runtime.TEXTURE  # Windows and Linux: the server converts (desktop_runtime)
             if not convert:
@@ -890,8 +893,6 @@ def game_png(path):
     if source is None or not path:
         raise HTTPException(404)
     revision, convert = source
-    from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
-
     key = (str(revision), str(_portrait_cache()))
     if key not in _portraits:
         _portraits.clear()

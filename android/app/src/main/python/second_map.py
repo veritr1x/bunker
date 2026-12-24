@@ -18,12 +18,13 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-import android_archive
 import android_calendar as calendar
 import android_players
 import android_runtime
 import android_story
 import second_tabs
+from archive.media import Textures
+from archive.regions import revision_root
 from bunker_text import t
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -494,8 +495,6 @@ class Files:
 
     def picture_file(self, chapter: int):
         """The picture as a PNG file, made on first use; None when it cannot be."""
-        from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
-
         bundle = self._picture_bundle(chapter)
         if not bundle or not self.texture:
             return None
@@ -546,7 +545,7 @@ def _save():
 def _files():
     from lunar_base.web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until map files are read
 
-    root = android_archive.revision_root(Path(android_runtime._asset_root or config.ASSETS_DIR.parent))  # noqa: SLF001 - shared runtime path state
+    root = revision_root(Path(android_runtime._asset_root or config.ASSETS_DIR.parent))  # noqa: SLF001 - shared runtime path state
     return Files(root / "assetbundle", config.DATA_DIR / "second", android_runtime.WORLD_MAP, android_runtime.TEXTURE)
 
 

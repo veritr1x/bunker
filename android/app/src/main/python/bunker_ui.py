@@ -18,9 +18,9 @@ from urllib.parse import quote
 
 import android_runtime
 import bunker_text
-from android_archive import revision_root
 from android_deckbuilder import _portrait_source, _tables_for
-from archive.regions import event_art, event_campaign
+from archive.media import Textures
+from archive.regions import event_art, event_campaign, revision_root
 from deckbuilder import power, raise_
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
@@ -258,8 +258,6 @@ def pictures(family, key, large, languages):  # noqa: PLR0911 - candidate genera
 
 @lru_cache(maxsize=2)
 def _textures(revision, cache):
-    from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
-
     source = _portrait_source()
     if source and source[0] == revision:
         return Textures(revision / "assetbundle", cache, source[1])

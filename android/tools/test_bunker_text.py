@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import android_archive
+import archive.app as archive_app
 import bunker_language
 import bunker_numbers
 import bunker_text
@@ -349,10 +350,7 @@ class TestTemplates:
         # use; apps constructing templates directly (Archive, External Mods) install it explicitly;
         # install_everywhere() stays only for generated/lunar-base web routes. Exercise the injected
         # Archive language pack: its templates use the pack's text and follow reloads on every request.
-        android_archive._tools_on_path()
-        # Import after _tools_on_path(): archive.app imports Lunar Base's tools package.
-        from archive import app as archive_app  # noqa: PLC0415 - import after _tools_on_path() sets up tools package
-
+        # The Archive's templates use the pack's text and follow reloads on every request.
         bunker_text.use(None)
         assets, archive_root = self.dir / "server", self.dir / "archive"
         (assets / "assets/revisions/0/assetbundle/text/en").mkdir(parents=True)

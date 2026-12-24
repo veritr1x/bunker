@@ -21,13 +21,12 @@ from functools import lru_cache
 from pathlib import Path
 
 import bunker_text
-import dump_masterdata
-import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 import msgpack
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import unpad
 from pod_database import database_uri
 from pod_file_cache import version
+from tools import dump_masterdata, extract_names  # lunar-base: master data and Unity text bundle readers
 
 from . import schedule
 from .regions import language_root
@@ -765,7 +764,7 @@ def is_current(db_path: Path, revision: Path, master: Path) -> bool:
 
 
 def _schedule_rows(path: Path, revision: Path):
-    from .content import Archive  # noqa: PLC0415 - deferred until schedule rows; avoids archive.media executor
+    from .content import Archive  # noqa: PLC0415 - deferred until schedule rows; avoids Archive content for index-only use
 
     plan = Archive(path, revision).compute_schedule()
     return [("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":"))) for tab, groups in plan.tabs.items()]

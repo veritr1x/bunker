@@ -187,7 +187,6 @@ def serve_others(
             return (origin, True) if origin.is_file() else fallback_original(assets, root)
     else:
         master_provider = original_master_provider
-    android_archive._tools_on_path()  # noqa: SLF001 - shared tools path setup
     # Beside the save folder, where the server reads the game's names from the index (service.SetArchiveRoot).
     root = Path(data_root).resolve().parent / "archive"
     factory = android_archive.create_app if archive_factory is None else archive_factory

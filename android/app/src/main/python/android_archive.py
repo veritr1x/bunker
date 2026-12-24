@@ -14,11 +14,11 @@ import importlib
 import json
 import secrets
 import socket
-import sys
 from pathlib import Path
 
 import bunker_text
-from archive.regions import language_root
+from archive import app as archive_app
+from archive.regions import language_root, revision_root
 from bunker_http import (
     ARCHIVE_CSP,
     AppConfig,
@@ -41,15 +41,6 @@ _token = ""
 def active_pack(asset_root: Path) -> Path:
     """The language pack the server applies (bunker_language: the translation folder beside assets/)."""
     return asset_root / "translation" / "active.json"
-
-
-def revision_root(asset_root: Path) -> Path:
-    """Revision 0 of the imported files; some dumps keep it under an android/ or ios/ folder."""
-    revision = asset_root / "assets" / "revisions" / "0"
-    for platform in ("android", "ios"):
-        if (revision / platform / "assetbundle").is_dir():
-            return revision / platform
-    return revision
 
 
 def packaged(name: str) -> Path:
@@ -84,18 +75,8 @@ def original_master(asset_root: Path, archive_root: Path) -> tuple[Path, bool]:
     return asset_root / "assets" / "release" / "20240404193219.bin.e", False
 
 
-def _tools_on_path():
-    """Lunar Base's extract_names and dump_masterdata, which the Archive's index imports."""
-    tools = str(packaged("tools"))
-    if tools not in sys.path:
-        sys.path.insert(0, tools)
-
-
 def _builder(asset_root: str, archive_root: str, scenario=None):
     """The Archive's index builder for these game files, or None when there is no game text to index."""
-    _tools_on_path()
-    from archive import app as archive_app  # noqa: PLC0415 - imported after _tools_on_path sets up the tools package
-
     master, _ = original_master(Path(asset_root), Path(archive_root))
     revision = revision_root(Path(asset_root))
 
@@ -154,8 +135,6 @@ def create_app(
     language=None,
 ):
     """The Archive. served: for other devices too, as Pod Programs (android_runtime.create_app)."""
-    from archive import app as archive_module  # noqa: PLC0415 - imported after _tools_on_path sets up the tools package
-
     provider = original_master if original_master_provider is None else original_master_provider
     master, original = provider(asset_root, archive_root)
     language_pack = active_pack(asset_root) if language is None else language
@@ -176,12 +155,12 @@ def create_app(
             auth=auth,
             security=SecurityConfig(csp=ARCHIVE_CSP),
             errors=ErrorConfig(t=bunker_text.t, catch_unhandled=False),
-            static=StaticConfig(web_root=web_static, archive_root=archive_module.HERE / "static", mount_legacy=True),
-            inner_middleware=(archive_module.language_reload(language_pack),),
+            static=StaticConfig(web_root=web_static, archive_root=archive_app.HERE / "static", mount_legacy=True),
+            inner_middleware=(archive_app.language_reload(language_pack),),
         )
     )
     factory.set_state("summon_list", summon_list)
-    archive_module.install_archive_app(
+    archive_app.install_archive_app(
         factory.app,
         factory.static_prefix,
         revision_root(asset_root),
@@ -198,7 +177,6 @@ def start(asset_root: str, archive_root: str, converters=None) -> str:
     global _server, _thread, _base_url, _token  # noqa: PLW0603 - module-level server state
     if _thread and _thread.is_alive():
         return json.dumps({"url": _base_url, "token": _token})
-    _tools_on_path()
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
