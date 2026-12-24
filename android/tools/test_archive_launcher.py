@@ -47,7 +47,7 @@ class TestLauncherIndex:
     def _fresh_builders(self):
         app._builders.clear()
 
-    @pytest.mark.parametrize("previous", (19, 20, 21, 22))
+    @pytest.mark.parametrize("previous", (19, 20, 21, 22, 29))
     def test_existing_index_refreshes_schedule_titles_and_record_tables(self, previous, monkeypatch):
         with tempfile.TemporaryDirectory() as d:
             assets, archive = game_files(Path(d))
@@ -58,10 +58,14 @@ class TestLauncherIndex:
             old = {**index.signature(revision, master), "format": previous}
             with closing(sqlite3.connect(path)) as db, db:
                 db.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+                db.execute("CREATE TABLE movie(name TEXT PRIMARY KEY, file TEXT, size INT)")
+                db.execute("INSERT INTO movie VALUES ('gone', 'gone.mp4', 1)")
                 db.executemany(
                     "INSERT INTO meta VALUES (?, ?)",
                     [("signature", json.dumps(old)), ("summary", '{"scenes": 123}'), ("schedule", "{}"), ("schedule:summons", "old")],
                 )
+            (revision / "resources").mkdir()
+            (revision / "resources/mv101.mp4").write_bytes(b"123")
             tabs = [("schedule:summons", "new"), ("schedule:events", "events")]
             tables = {table: [{"id": 7}] for table in index.RECORD_TABLES}
             schedule_calls, search_calls, load_calls = [], [], []
@@ -81,6 +85,13 @@ class TestLauncherIndex:
             monkeypatch.setattr(index, "load_tables", load_tables)
             monkeypatch.setattr(index, "build_search_index", build_search_index)
             assert index.build(revision, master, path) == {"scenes": 123}
+            with closing(sqlite3.connect(path)) as db:
+                assert db.execute("SELECT * FROM movie").fetchall() == [("mv101", "mv101.mp4", 3)]
+                assert db.execute("SELECT * FROM subtitle").fetchall() == []
+            if previous == 29:  # its movies alone were out of date
+                assert load_calls == schedule_calls == search_calls == []
+                assert index.is_current(path, revision, master)
+                return
             assert load_calls == [(master, index.RECORD_TABLES)]
             assert schedule_calls == [(path, revision)]
             assert len(search_calls) == int(previous == 19)

@@ -58,6 +58,7 @@
     "android/app/src/main/python/archive/templates/setup.html",
     "android/app/src/main/python/archive/templates/shelf.html",
     "android/app/src/main/python/archive/templates/soundtrack.html",
+    "android/app/src/main/python/archive/templates/stage.html",
     "android/app/src/main/python/archive/templates/story.html",
     "android/app/src/main/python/archive/templates/viewer.html",
     "android/app/src/main/python/archive/templates/volume.html",

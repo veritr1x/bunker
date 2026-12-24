@@ -51,7 +51,7 @@
       <div class="ax-grid">
         {% for row in rows %}
         <a class="ax-row" data-record-key="{{ row.key }}" data-filter="{{ row.filter }}" href="{{ row.href }}"{% if loop.index > 24 %} hidden{% endif %}>
-          <div class="ax-art"{% if active == 'movies' %} data-movie="{{ row.url }}" data-size="{{ row.size }}"{% endif %}>
+          <div class="ax-art"{% if active == 'movies' %} data-movie="{{ row.url }}" data-size="{{ row.size }}"{% if row.shape %} data-shape{% endif %}{% endif %}>
             {% if active == "movies" %}<span class="ac-play" data-icon="play"></span>{% endif %}
             {% if images and row.art %}<img alt="" src="{{ img('thumb',row.art) }}" loading="lazy" decoding="async">
             {% elif active == "movies" %}<span class="ac-fallback" data-icon="film"></span>

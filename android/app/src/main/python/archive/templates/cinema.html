@@ -8,16 +8,20 @@
 </div>
 <div class="ac-window">
   <section class="ac-theatre">
-    <div class="ac-film">
-      <video src="{{ current.url }}" controls autoplay playsinline preload="metadata"
-             aria-label="{{ current.title }}"{% if images and current.art %} poster="{{ img('view',current.art) }}"{% endif %}></video>
+    <div class="ac-film"{% if current.shape %} data-shape style="--shape:{{ current.shape|round(4) }}"{% endif %}>
+      <video src="{{ current.url }}" controls autoplay playsinline preload="metadata"{% if current.shape %} controlslist="nofullscreen"{% endif %}
+             aria-label="{{ current.title }}"{% if images and current.art %} poster="{{ img('view',current.art) }}"{% endif %}>
+        {% for s in current.subtitles %}<track kind="subtitles" srclang="{{ s.lang }}" label="{{ s.label }}" src="/media/subtitles/{{ s.movie }}/{{ s.lang }}.vtt"{% if loop.first %} default{% endif %}>{% endfor %}
+
+      </video>
     </div>
     <div class="ac-foot">
       <div class="au-titles">
         <h1>{{ current.title }}</h1>
         <p>{{ current.subtitle }}</p>
       </div>
-      <button type="button" data-native-player data-icon="fit" hidden>{{ t("archive.movies.full_screen") }}</button>
+      {% if not current.shape %}<button type="button" data-native-player data-icon="fit" hidden>{{ t("archive.movies.full_screen") }}</button>{% endif %}
+
     </div>
     <p class="ac-error" hidden role="alert">{{ t("archive.visual.movie_error") }} <a href="{{ current.url }}">{{ t("archive.visual.movie_file") }}</a></p>
   </section>
@@ -26,7 +30,7 @@
     <div>
     {% for row in rows %}
       <a class="ac-item" href="{{ row.href }}"{% if current.file == row.file %} aria-current="page"{% endif %}>
-        <div class="ax-art" data-movie="{{ row.url }}" data-size="{{ row.size }}">
+        <div class="ax-art" data-movie="{{ row.url }}" data-size="{{ row.size }}"{% if row.shape %} data-shape{% endif %}>
           {% if images and row.art %}<img alt="" src="{{ img('thumb',row.art) }}" loading="lazy">
           {% else %}<span class="ac-fallback" data-icon="film"></span>{% endif %}
         </div>

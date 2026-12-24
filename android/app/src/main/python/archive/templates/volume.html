@@ -22,6 +22,7 @@
       <h1>{{ chapter.heading }}</h1>
       {% if chapter.subtitle and chapter.subtitle != chapter.heading %}<p>{{ chapter.subtitle }}</p>{% endif %}
       <div class="af-links au-links">
+        {% if live %}<a class="au-live" href="{{ live }}" data-icon="film">{{ t("archive.story.play_story") }}</a>{% endif %}
         {% if chapter.partner %}<a href="{{ chapter.partner }}" data-icon="archive">{{ t("archive.visual.read_dialogue") if written else t("archive.visual.written_entry") }}</a>{% endif %}
         {% if chapter.related %}<a href="{{ chapter.related }}" data-icon="{{ 'time' if chapter.key == 'vid' else 'user' }}">{{ t("archive.visual.event_link") if chapter.key == "vid" else t("archive.visual.character_link") }}</a>{% endif %}
       </div>

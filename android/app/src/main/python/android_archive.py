@@ -131,7 +131,7 @@ def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, co
         ServedAuth,
         StaticConfig,
     )
-    from archive import app as archive_module
+    from archive import app as archive_module, app_movies
     provider = original_master if original_master_provider is None else original_master_provider
     master, original = provider(asset_root, archive_root)
     language_pack = active_pack(asset_root) if language is None else language
@@ -161,6 +161,7 @@ def create_app(asset_root: Path, archive_root: Path, token: str, origin: str, co
         master,
         archive_root,
         original=original,
+        app_movies=app_movies.find(asset_root, archive_root),
         **(converters or android_converters()),
     )
     return factory.build()

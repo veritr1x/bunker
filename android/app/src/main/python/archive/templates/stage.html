@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="af-context au-read-bar">
+  <a class="af-back" href="{{ back }}" data-icon="back">{{ t("archive.story.back_to_scenes") }}</a>
+  <span class="af-context-note">{{ t_count("archive.story.line_count", total) }}</span>
+</div>
+<div class="ac-window">
+  <section class="ac-theatre">
+    <div class="as-stage" data-error="{{ t('archive.visual.sound_error') }}">
+      <div class="as-view">
+        <div class="as-frame">
+          <div class="as-layers" aria-hidden="true"></div>
+          {% if noise %}<div class="as-noise" aria-hidden="true"><img alt="" src="{{ noise }}"><img alt="" src="{{ noise }}"></div>{% endif %}
+          <button type="button" class="as-start" data-icon="play">{{ t("archive.story.play_story") }}</button>
+        </div>
+        <div class="as-words"><strong></strong><p></p></div>
+      </div>
+      <div class="as-bar">
+        <button type="button" data-move="-1" data-icon="prev" aria-label="{{ t('archive.story.previous_line') }}" title="{{ t('archive.story.previous_line') }}"></button>
+        <button type="button" data-toggle data-icon="play" data-play="{{ t('archive.visual.play') }}" data-pause="{{ t('archive.visual.pause') }}" aria-label="{{ t('archive.visual.play') }}" title="{{ t('archive.visual.play') }}"></button>
+        <button type="button" data-move="1" data-icon="forward" aria-label="{{ t('archive.story.next_line') }}" title="{{ t('archive.story.next_line') }}"></button>
+        <input type="range" min="1" max="{{ total }}" value="1" step="1" aria-label="{{ t('archive.story.line_position') }}">
+        <output>1 / {{ total }}</output>
+        <button type="button" data-wide data-icon="fit" data-enter="{{ t('archive.movies.full_screen') }}" data-exit="{{ t('archive.viewer.exit_full_screen') }}" aria-pressed="false" aria-label="{{ t('archive.movies.full_screen') }}" title="{{ t('archive.movies.full_screen') }}"></button>
+      </div>
+    </div>
+    <div class="ac-foot">
+      <div class="au-titles">
+        <h1>{{ chapter.heading }}</h1>
+        <p>{{ chapter.section }}</p>
+      </div>
+    </div>
+  </section>
+  <nav class="ac-list" aria-label="{{ t_count('common.visual.part_count', parts|length) }}">
+    <h2 class="v-label">{{ t_count("common.visual.part_count", parts|length) }}</h2>
+    <div>
+    {% for part in parts %}
+      <button type="button" class="ac-item" data-part="{{ loop.index0 }}"{% if loop.first %} aria-current="true"{% endif %}>
+        <div class="ax-art">{% if part.cover %}<img alt="" src="{{ img('thumb', part.cover) }}">{% endif %}</div>
+        <div><strong>{{ t("archive.music.part", n=part.number) }}</strong><small>{{ t_count("archive.story.line_count", part.count) }}</small></div>
+        <span data-icon="forward"></span>
+      </button>
+    {% endfor %}
+    </div>
+  </nav>
+</div>
+<script type="application/json" id="reel">{{ reel|tojson }}</script>
+{% endblock %}
+{% block footer %}{% endblock %}

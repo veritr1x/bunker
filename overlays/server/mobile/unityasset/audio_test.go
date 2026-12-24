@@ -21,6 +21,38 @@ func TestSetupsMatchTheirCRC(t *testing.T) {
 	}
 }
 
+// TestLastPageHoldsTheLastPacket ends a clip just before, on and just after a page boundary.
+// An Ogg whose last packet filled its page used to close with an empty page, and had no WAV.
+func TestLastPageHoldsTheLastPacket(t *testing.T) {
+	for crc, setup := range vorbisSetups {
+		for _, count := range []int{15, 16, 17} { // eight packets fill a page
+			packet := make([]byte, 2+512) // all zeros: a short block of silence
+			binary.LittleEndian.PutUint16(packet, 512)
+			ogg, err := fsbToOgg(fsbSample{frequency: 44100, channels: 2, crc32: crc, data: bytes.Repeat(packet, count)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(readOgg(t, ogg)); got != 3+count {
+				t.Errorf("setup %d: %d packets, want %d", crc, got, 3+count)
+			}
+			last := ogg[bytes.LastIndex(ogg, []byte("OggS")):]
+			if last[5]&4 == 0 || last[26] == 0 {
+				t.Errorf("setup %d, %d packets: last page has flags %d and %d segments", crc, count, last[5], last[26])
+			}
+			target := filepath.Join(t.TempDir(), "clip.wav")
+			if err := waveFile(target, ogg); err != nil {
+				t.Errorf("setup %d, %d packets: %v", crc, count, err)
+				continue
+			}
+			wave, _ := os.ReadFile(target)
+			// Neighbouring blocks overlap by half; each sample is two channels of 16 bits.
+			if got, want := len(wave), 44+(count-1)*setup.blockShort/2*4; got != want {
+				t.Errorf("setup %d, %d packets: WAV has %d bytes, want %d", crc, count, got, want)
+			}
+		}
+	}
+}
+
 type oggPacket struct {
 	data    []byte
 	granule int64 // of the page the packet ends on, or -1 when another packet ends there later

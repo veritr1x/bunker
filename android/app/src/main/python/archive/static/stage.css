@@ -1,0 +1,61 @@
+/* A story the game draws live (stage.js), in the Movies page's window. */
+.as-stage {color-scheme:dark;flex:1;min-height:0;display:flex;flex-direction:column;background:#11110f;color:#f6f0dc}
+.as-view {flex:1;min-height:0;position:relative;overflow:hidden;container-type:size;display:grid;place-content:center}
+.as-frame {position:relative;overflow:hidden;width:min(100cqw,calc(100cqh*16/9));aspect-ratio:16/9;background:#000;cursor:pointer}
+.as-layers {position:absolute;inset:0;isolation:isolate;transition:opacity .45s}
+.as-frame.as-cut .as-layers {opacity:0}
+:root[data-design] main .as-layers>* {position:absolute;max-width:none;max-height:none;visibility:hidden}
+.as-layers>i {inset:0;background:#000}
+.as-layers>i[data-look=white] {background:#fff}
+.as-layers>[data-look=add] {mix-blend-mode:screen}
+.as-layers>[data-look=multiply] {mix-blend-mode:multiply}
+.as-noise {position:absolute;inset:0;mix-blend-mode:screen;pointer-events:none}
+.as-noise img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.15;animation:as-noise 4s ease-in-out infinite}
+.as-noise img+img {opacity:0;animation-delay:-2s;transform:scaleX(-1)}
+@keyframes as-noise {0%,100% {opacity:.15} 50% {opacity:0}}
+:root[data-motion=off] .as-noise img {animation:none}
+@media(prefers-reduced-motion:reduce) {.as-noise img {animation:none}}
+.as-words {position:absolute;left:0;right:0;bottom:0;pointer-events:none;text-align:center;
+  padding:clamp(34px,9cqh,90px) clamp(16px,9cqw,150px) clamp(12px,4.4cqh,40px);
+  background:linear-gradient(transparent,#0b0b0acc 46%,#0b0b0aeb);transition:opacity .22s}
+.as-words[data-empty] {opacity:0}
+.as-words strong {display:block;font:600 clamp(12px,1.5cqw,19px)/1.4 var(--sans);color:#d8bc74;margin-bottom:3px}
+.as-words strong:empty {display:none}
+:root[data-design] main .as-words p {font:400 clamp(14px,2.05cqw,28px)/1.5 var(--sans);color:#f8f3e2;margin:0;text-wrap:balance;text-shadow:0 1px 3px #000}
+:root[data-design] main .as-start {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;display:flex;gap:11px;align-items:center;
+  background:#171510d9;color:#fcf7e9;border:1px solid #fcf7e9a6;padding:13px 22px;font:600 15px/1.2 var(--sans);letter-spacing:0;text-transform:none;white-space:nowrap}
+:root[data-design] main .as-start:hover {background:#fcf7e9;color:#171510}
+.as-start[hidden] {display:none!important}
+.as-bar {display:flex;align-items:center;gap:4px;padding:5px 9px;border-top:1px solid #ffffff1f}
+:root[data-design] main .as-bar button {flex:none;width:42px;height:40px;min-height:0;padding:0;display:grid;place-items:center;
+  background:none;border:0;color:inherit}
+:root[data-design] main .as-bar button:hover {background:#ffffff1c}
+.as-bar .v-icon {width:18px;height:18px}
+:root[data-design] main .as-bar input {flex:1;min-width:40px;margin:0 8px;padding:0;height:32px;min-height:0;accent-color:#d8bc74;background:none;border:0}
+.as-bar output {font:500 13px var(--mono);white-space:nowrap;min-width:7ch;text-align:right}
+:root[data-design] main button.ac-item {width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);
+  font:inherit;letter-spacing:0;text-transform:none;min-height:0}
+:root[data-design] main button.ac-item:hover {background:var(--soft)}
+:root[data-design] main button.ac-item[aria-current] {background:var(--ink);color:var(--paper)}
+.ac-list .ax-art {position:relative;overflow:hidden}
+.ac-list .ax-art img {width:100%;height:100%}
+/* Full screen covers the page. The phone's own bars go where the app or browser allows it. */
+.as-stage.as-wide {position:fixed;inset:0;z-index:90;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+:root.as-full {overflow:hidden}
+@media(max-height:535px) and (orientation:landscape) {
+  :root[data-design] main .as-bar button {height:34px}
+  .as-bar {padding-block:2px}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:539px) {
+  /* The words go under the picture, where they have room. */
+  .as-stage {flex:none}
+  .as-view {container-type:inline-size;display:block;flex:none;overflow:visible}
+  .as-frame {width:100%}
+  .as-words {position:static;min-height:148px;background:none;padding:14px 16px;display:grid;align-content:center}
+  .as-stage.as-wide {justify-content:center}
+}
+@media(max-width:345px) {
+  .as-bar {gap:0;padding-inline:2px}
+  :root[data-design] main .as-bar button {width:40px}
+  :root[data-design] main .as-bar input {margin-inline:4px}
+}

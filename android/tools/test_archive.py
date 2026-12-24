@@ -7,20 +7,25 @@ build the index from real game files and open every page. Needs lz4,
 pycryptodome and msgpack; the page test also needs fastapi and jinja2.
 """
 
+import contextlib
 import json
 import os
 import re
 import shutil
 import sqlite3
+import struct
 import tempfile
+import zipfile
 from pathlib import Path
 
 import bunker_text
 import jinja2
 import pytest
-from archive import index
+from archive import app_movies, index
 from archive.app import create_app
+from archive.app_movies import AppMovies
 from archive.content import Archive, plain, prose, quoted, rich
+from archive.exhibits import collection
 from archive.media import Models
 from archive.schedule import LAUNCH, Schedule, away, span
 from archive.search_index import build_search_index
@@ -277,6 +282,10 @@ class TestParsing:
         assert rich("<I>Hush.</I> Hey Hina! <3") == "<i>Hush.</i> Hey Hina! &lt;3"
         assert rich("<i>charms.</I. As") == "<i>charms.</i>. As"  # a tag missing its ">"
 
+    def test_a_broken_dash_tag_takes_its_colon_along(self):
+        assert rich('A beat.:<style="Dash>') == plain('A beat.:<style="Dash">') == "A beat."
+        assert rich('metal <style="Dash>――</style>on: metal') == "metal ――on: metal"
+
     def test_story_lines_reflow_but_deliberate_breaks_stay(self):
         # The game breaks lines for its narrow text box; mid-sentence breaks join, so the text fills any screen.
         assert (
@@ -498,6 +507,166 @@ class TestParsing:
     def test_mask_name(self):
         base = Path("/a/assetbundle")
         assert index.mask_name(base / "text/en/main/season01/2000_001.assetbundle", base) == "text)en)main)season01)2000_001"
+
+
+class TestMovies:
+    FILES = (
+        "mm01010101", "mm01010101_en", "mm02010401_en", "mm02010601", "mm02010801_en", "mm02020401_en", "mm02020801_en",
+        "mv102_en", "mv_prm001", "mv_prm007", "mv_prm010", "mv_prm050", "mv_prm099", "mv_prm102_en",
+    )  # fmt: skip
+
+    @pytest.fixture
+    def archive(self, tmp_path):
+        library = ((1, 1001, 1), (7, 1006, 2), (8, 1007, 2), (9, 1008, 2), (10, 1009, 2), (102, 100002, 101))
+        titles = {1001: "So Begins the Journey", 1006: "Repair the Sun", 1007: "Repair the Moon", 1008: "Mom", 1009: "Dad", 100002: "Eve"}
+        announced = {1: "A new area has opened.", 7: "New costumes have arrived.", 10: "Abyssal quests are here.", 102: "Rion returns."}
+        master = {
+            "m_movie": [{"MovieId": n, "AssetId": n} for n, _, _ in library],
+            "m_library_movie": [
+                {"LibraryMovieId": n, "MovieId": n, "TitleLibraryTextId": text, "LibraryMovieCategoryId": category, "SortOrder": n}
+                for n, text, category in library
+            ],
+            "m_dokan": [{"DokanContentGroupId": n, "StartDatetime": 1640995200000 + n} for n in announced],
+            "m_dokan_content_group": [{"DokanContentGroupId": n, "ContentIndex": 1, "MovieId": n, "DokanTextId": n} for n in announced],
+            "m_dokan_text": [{"DokanTextId": n, "Text": text} for n, text in announced.items()],
+        }
+        with contextlib.closing(sqlite3.connect(tmp_path / "archive.db")) as db, db:
+            db.executescript("""
+                CREATE TABLE meta(key PRIMARY KEY, value);
+                CREATE TABLE text(key PRIMARY KEY, value, folder);
+                CREATE TABLE movie(name PRIMARY KEY, file, size);
+                CREATE TABLE subtitle(movie, lang, seq, start, finish, text);
+                INSERT INTO text VALUES ('character.name.1015', 'Akeha', 'character'), ('character.name.1007', 'Dimos', 'character'),
+                    ('character.name.1009', 'Gayle', 'character'), ('costume.name.ch015002', 'Abstract Assassin', 'costume');
+                -- Season 3's opening is only there under its second name, and has its English words in the picture.
+                INSERT INTO movie VALUES ('mm03010101_en', 'mm03010105_en.mp4', 1048576), ('mm03010105_en', 'mm03010105_en.mp4', 1048576);
+                INSERT INTO subtitle VALUES ('mm03010101', 'ja', 0, 1, 2, 'x'),
+                    ('mm02010801', 'ja', 0, 6.9, 9.4, 'x'), ('mm02010801', 'en', 0, 5.8, 9.4, 'So <tell> me' || char(10, 10) || 'kiddo'),
+                    ('mm02010801', 'en', 1, 3661.05, 3662, 'Dad');
+            """)
+            db.executemany("INSERT INTO meta VALUES (?, ?)", [("master:" + table, json.dumps(rows)) for table, rows in master.items()])
+            db.executemany("INSERT INTO text VALUES (?, ?, 'library')", [(f"movie.title.name.{n}", text) for n, text in titles.items()])
+            db.execute("INSERT INTO text VALUES ('quest.main.chapter_number.2.2.4', 'The Moon IV', 'quest')")
+            db.executemany("INSERT INTO movie VALUES (?, ?, 1048576)", [(name, name + ".mp4") for name in self.FILES])
+        (tmp_path / "Movie").mkdir()
+        (tmp_path / "Movie/winaura.mp4").write_bytes(b"win")
+        return Archive(tmp_path / "archive.db", tmp_path, AppMovies([tmp_path / "Movie"]))
+
+    def test_library_titles_play_their_story_movies(self, archive):
+        movies = {m["title"]: m for g in archive.movies() for m in g["items"]}
+        titles = ("So Begins the Journey", "Repair the Sun", "Repair the Moon", "Mom", "Dad", "Eve")
+        assert {title: movies[title]["file"] for title in titles} == {
+            "So Begins the Journey": "mm01010101_en.mp4",
+            "Repair the Sun": "mm02010401_en.mp4",
+            "Repair the Moon": "mm02020401_en.mp4",
+            "Mom": "mm02020801_en.mp4",
+            "Dad": "mm02010801_en.mp4",
+            "Eve": "mv102_en.mp4",
+        }
+        assert movies["Repair the Moon"]["when"] == "The Moon IV"
+
+    def test_announcement_clips_are_filed_as_announcements_and_nothing_is_listed_twice(self, archive):
+        groups = {g["name"]: g["items"] for g in archive.movies()}
+        assert [m["file"] for m in groups["Announcements · 2022"]] == [
+            "mv_prm001.mp4",
+            "mv_prm007.mp4",
+            "mv_prm010.mp4",
+            "mv_prm102_en.mp4",
+        ]
+        files = [m["file"] for items in groups.values() for m in items]
+        # Every movie once, in one cut: the plain mm01010101 gives way to its English one, and the
+        # first release of a Season 2 scene (mm02010601) to the one the Library plays.
+        listed = {name + ".mp4" for name in self.FILES} - {"mm01010101.mp4", "mm02010601.mp4"} | {"mm03010105_en.mp4", "winaura.mp4"}
+        assert sorted(files) == sorted(listed)
+
+    def test_a_clip_without_a_caption_is_named_after_who_is_in_it(self, archive):
+        clips = {m["file"]: m for g in archive.movies() if g["name"] == "Other clips" for m in g["items"]}
+        assert (clips["mv_prm050.mp4"]["title"], clips["mv_prm050.mp4"]["when"]) == ("Akeha · Dimos · Gayle", "Abstract Assassin")
+        assert clips["mv_prm099.mp4"]["title"] == "Untitled clip 99"
+
+    def test_subtitles_only_where_the_words_are_not_in_the_picture(self, archive):
+        movies = {m["file"]: m for g in archive.movies() for m in g["items"]}
+        assert [(s["lang"], s["movie"]) for s in movies["mm02010801_en.mp4"]["subtitles"]] == [("en", "mm02010801"), ("ja", "mm02010801")]
+        assert movies["mm03010105_en.mp4"]["subtitles"] == []
+        archive.game_language = "ja"
+        assert [s["lang"] for s in archive.movie_subtitles("mm03010101")] == ["ja"]
+
+    def test_subtitle_track(self, archive):
+        assert archive.subtitle_track("mm02010801", "en") == (
+            "WEBVTT\n\n00:00:05.800 --> 00:00:09.400\nSo &lt;tell&gt; me\nkiddo\n\n01:01:01.050 --> 01:01:02.000\nDad\n"
+        )
+        assert archive.subtitle_track("mm02010801", "ko") == ""
+
+    def test_movie_path_stays_with_the_movies(self, archive, tmp_path):
+        (tmp_path / "resources").mkdir()
+        for name in ("resources/a.mp4", "resources/a.txt", "secret.mp4"):
+            (tmp_path / name).write_bytes(b"x")
+        assert archive.movie_path("a.mp4") == (tmp_path / "resources/a.mp4").resolve()
+        assert archive.movie_path("winaura.mp4") == tmp_path / "Movie/winaura.mp4"
+        assert [archive.movie_path(n) for n in ("a.txt", "../secret.mp4", "b.mp4")] == [None] * 3
+
+    def test_app_movies_come_out_of_the_apk_when_played(self, tmp_path):
+        with zipfile.ZipFile(tmp_path / "base.apk", "w") as app:
+            app.writestr("assets/Movie/winaura.mp4", b"win")
+            app.writestr("assets/Movie/other.mp4", b"other")
+        (tmp_path / "notices").mkdir()
+        (tmp_path / "notices/source.txt").write_text(f"{tmp_path / 'base.apk'}\nassets/notices/\n", "utf-8")
+        found = app_movies.find(tmp_path, tmp_path / "archive")
+        assert found.files() == {"winaura.mp4": 3}
+        assert not (tmp_path / "archive").exists()
+        assert found.path("winaura.mp4").read_bytes() == b"win"
+        assert found.path("other.mp4") is None and found.path("../base.apk") is None and found.path("picturebook_default.mp4") is None
+        # An iPhone's file names its notices instead, and a server has neither.
+        (tmp_path / "notices/source.txt").write_text("notices.zip\n", "utf-8")
+        assert app_movies.find(tmp_path, tmp_path / "archive").files() == {} == app_movies.find(tmp_path / "none", tmp_path).files()
+
+    def test_every_name_in_the_games_list_finds_its_content(self, tmp_path):
+        def field(number, value):
+            return bytes([number << 3 | 2, len(value)]) + value
+
+        names = {"mm03010101_en": "a", "mm03010105_en": "a", "mm03010101": "b", "gone": "c"}
+        rows = [field(4, field(3, name.encode() + b".mp4") + field(10, letter.encode() * 32)) for name, letter in names.items()]
+        (tmp_path / "resources").mkdir()
+        for name in ("mm03010105_en", "mm03010101", "unlisted"):
+            (tmp_path / "resources" / (name + ".mp4")).write_bytes(b"1234")
+        on_disk = [(name, name + ".mp4", 4) for name in ("mm03010101", "mm03010105_en", "unlisted")]
+        assert index.movie_rows(tmp_path) == on_disk  # no list: the files as they are
+        (tmp_path / "list.bin").write_bytes(b"".join(rows))
+        assert index.movie_rows(tmp_path) == sorted([*on_disk, ("mm03010101_en", "mm03010105_en.mp4", 4)])
+        (tmp_path / "list.bin").write_bytes(b"\x22\xff")
+        assert index.movie_rows(tmp_path) == on_disk
+
+    @pytest.mark.parametrize("name", [b"mm02010801", b"mm02010601", b"mm02010801_en"])
+    def test_read_subtitles(self, monkeypatch, tmp_path, name):
+        def text(value):
+            return struct.pack("<I", len(value)) + value + b"\0" * (-len(value) % 4)
+
+        cues = [(5.8, 9.4, "So tell me, kiddo..."), (12.1, 14.15, "陽那")]
+        stream = text(b"text)en)mv)main)mm02010801") + text(name) + struct.pack("<I", len(cues))
+        stream += b"".join(struct.pack("<ff", a, b) + text(words.encode()) for a, b, words in cues) + text(b"text)en)mv)main)mm02010801")
+        bundle = tmp_path / "text/en/mv/main/mm02010801.assetbundle"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_bytes(b"")
+        monkeypatch.setattr(index.extract_names, "decrypt_text_bundle", lambda raw, mask: raw)
+        monkeypatch.setattr(index.extract_names, "extract_bundle_streams", lambda raw: [stream])
+        assert index.read_subtitles(bundle, tmp_path) == cues
+
+    def test_library_pictures_go_with_library_movies_only(self, archive):
+        art = {f"movie{n:03d}": f"picture {n}" for n in (1, 7, 8, 9, 10, 102)}
+        assert collection(archive, "movies", "Movies", art, lambda assets: set())["pictures"] == {
+            "mm01010101_en.mp4": "picture 1",
+            "mm02010401_en.mp4": "picture 7",
+            "mm02020401_en.mp4": "picture 8",
+            "mm02020801_en.mp4": "picture 9",
+            "mm02010801_en.mp4": "picture 10",
+            "mv102_en.mp4": "picture 102",
+        }
+
+    def test_every_library_movie_has_its_own_file(self):
+        bases = list(Archive.LIBRARY_MOVIES.values())
+        assert len(set(bases)) == len(bases) == 22
+        assert all(re.fullmatch(r"mm0[1-3]\d{6}", base) for base in bases)
+        assert not set(bases) & set(Archive.REPEATED_MOVIES)
 
 
 class TestInfoIcon:
@@ -754,7 +923,20 @@ class TestRealDump:
             # Movies: the seasons' cutscenes and story scenes, the title screen, then announcements by year.
             movies = {g["name"]: g["items"] for g in archive.movies()}
             assert list(movies)[:4] == ["Season 1 · Girl", "Season 2 · Sun/Moon", "Season 3 · People/World", "Title screen"]
-            assert "The Moon IV: The Gloaming · Part 1" in {m["title"] for m in movies["Season 2 · Sun/Moon"]}
+            # A Library cutscene plays its story movie and names its chapter; the other story scenes follow.
+            cutscenes = {m["title"]: m for m in movies["Season 2 · Sun/Moon"]}
+            assert cutscenes["I'll Repair the Moon, and Then..."]["file"].startswith("mm02020401")
+            assert cutscenes["I'll Repair the Moon, and Then..."]["when"] == "The Moon III: Daybreak"
+            assert cutscenes["I want to... my dad."]["file"].startswith("mm02010801")
+            assert [s["lang"] for s in cutscenes["I want to... my dad."]["subtitles"]] == ["en", "ja", "ko"]
+            # Scenes released twice are listed once, and Season 3's openings in English, not Japanese.
+            assert not [m for m in cutscenes.values() if m["file"].startswith(("mm020106", "mm020206"))]
+            opening = next(m for m in movies["Season 3 · People/World"] if m["title"] == "Hello, Everyone")
+            assert (opening["file"], opening["subtitles"]) == ("mm03010105_en.mp4", [])
+            assert client.get("/media/subtitles/mm02010801/en.vtt").text.startswith("WEBVTT")
+            assert not [m for items in movies.values() for m in items if m["title"].startswith("Untitled clip")]
+            files = [m["file"] for items in movies.values() for m in items]
+            assert len(files) == len(set(files))
             assert "2022" in " ".join(movies)
             assert not ([m for items in movies.values() for m in items if re.fullmatch("m[mv]\\w*\\d+", m["title"])])
             # Season 1's chapter 8 scene plays its English-voice cut.

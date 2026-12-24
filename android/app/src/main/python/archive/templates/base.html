@@ -54,6 +54,10 @@
   {% if active == 'movies' %}
   <link rel="stylesheet" href="{{ asset('cinema.css') }}">
   <script defer blocking="render" src="{{ asset('cinema.js') }}"></script>
+  {% elif view == 'stage' %}
+  <link rel="stylesheet" href="{{ asset('cinema.css') }}">
+  <link rel="stylesheet" href="{{ asset('stage.css') }}">
+  <script defer blocking="render" src="{{ asset('stage.js') }}"></script>
   {% endif %}
   {% endif %}
   {% set preview_art = images|default(false) and view|default("") in ("character","costume","companion","record","records","image","volume") %}
@@ -129,7 +133,7 @@
     mark();
   })();
   </script>
-  {% if sounds and view|default("") in ("character", "music", "reader", "volume", "soundtrack") %}
+  {% if sounds and view|default("") in ("character", "music", "reader", "volume", "soundtrack", "stage") %}
   <script>
   // Some WebKit versions cannot play Ogg. Ask the same local converter for PCM.
   window.archiveAudio = (player, url) => player.canPlayType('audio/ogg; codecs="vorbis"') ? url : url + "&pcm=1";

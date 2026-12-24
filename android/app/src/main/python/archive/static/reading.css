@@ -1,5 +1,5 @@
 /* Shared proportions for the illustrated Archive indexes and detail readers. */
-:root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body>main {padding-top:0}
+:root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=stage],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body>main {padding-top:0}
 :root[data-design] {
   --au-height:clamp(370px,calc(100svh - var(--head) - 168px - env(safe-area-inset-bottom)),980px);
   --au-split:39%;
@@ -28,11 +28,11 @@
 .au-thumb img,.au-art img {width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform .46s ease}
 .au-thumb.au-portrait {background:linear-gradient(135deg,#e0d7bf,#9b9582)}
 .au-thumb.au-portrait img {object-fit:contain;object-position:bottom center}
-.au-thumb small {position:absolute;top:6px;left:6px;color:#fff9e3;background:#171613da;padding:2px 4px;font:500 11px var(--mono)}
+.au-thumb small {position:absolute;top:6px;left:6px;color:#fff9e3;background:#171613da;padding:2px 4px;font:500 12px var(--mono)}
 .au-data {display:flex;flex-direction:column;gap:4px;min-width:0;padding:9px 0;overflow-wrap:anywhere;line-height:1.33}
 .au-data strong {font-size:clamp(14px,1.04vw,18px);font-weight:600}
 .au-data span {font-size:13px;color:var(--muted)}
-.au-data small {font:500 clamp(11px,.88vw,14px)/1.4 var(--mono);color:var(--muted)}
+.au-data small {font:500 clamp(12px,.88vw,14px)/1.4 var(--mono);color:var(--muted)}
 .au-chevron {padding-right:6px}
 .au-chevron .v-icon {width:15px}
 .au-level {height:6px;flex:none;margin:2px 0 0;--bar:var(--brass)}
@@ -92,10 +92,10 @@
   .au-data {gap:2px;padding-block:6px}
   .au-data strong {font-size:13px}
   .au-data span {font-size:12px}
-  .au-data small {font-size:11px}
+  .au-data small {font-size:12px}
   .au-split {gap:18px}
   .au-art {min-height:88px;height:46%}
-  .au-art span {font-size:11px;padding:4px;bottom:6px}
+  .au-art span {font-size:12px;padding:4px;bottom:6px}
   .au-titles .v-label {margin-top:9px}
   :root[data-design] main .au-titles h1 {font-size:18px;margin:6px 0}
   .au-links {gap:6px;margin-top:8px}
@@ -111,7 +111,7 @@
   :root[data-design] {--au-height:calc(100svh - var(--head) - 60px - env(safe-area-inset-bottom))}
   :root[data-design] main .au-toolbar .af-back {font-size:0;gap:0;min-width:32px;padding-right:4px}
   .au-formats {gap:2px}
-  :root[data-design] main .au-formats a {padding-inline:5px;font-size:11px}
+  :root[data-design] main .au-formats a {padding-inline:5px;font-size:12px}
   :root[data-design] .au-query {min-width:113px;flex-basis:29vw}
   .au-formats+.au-query {min-width:105px}
   :root[data-design] main .au-tile {grid-template-columns:65px minmax(0,1fr);padding-right:8px}
@@ -147,16 +147,16 @@
 }
 @media(max-width:368px) {
   :root[data-design] main .au-toolbar {grid-template-columns:auto minmax(0,1fr);gap:5px}
-  :root[data-design] main .au-formats a {font-size:11px;padding-inline:3px}
+  :root[data-design] main .au-formats a {font-size:12px;padding-inline:3px}
   :root[data-design] main .au-scene {grid-template-columns:3ch minmax(0,1fr) 16px}
   .au-scene .au-level {display:none}
 }
 
-:root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body {padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+:root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=stage],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body {padding-bottom:calc(9px + env(safe-area-inset-bottom))}
 :root[data-design] main .au-toolbar > .af-back {white-space:nowrap}
 :root[data-design] main .au-toolbar select.au-jump {min-width:0}
 @media(min-width:540px) and (orientation:landscape),(min-width:761px) {
-  :root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body>main {
+  :root[data-design]:is([data-view=shelf],[data-view=volume],[data-view=catalogue],[data-view=record],[data-view=photo],[data-view=cinema],[data-view=stage],[data-view=soundtrack],[data-view=programme],[data-view=occasion]) body>main {
     display:flex;flex-direction:column;min-height:0;height:calc(100vh - var(--head) - 10px - env(safe-area-inset-bottom));
     height:calc(100svh - var(--head) - 10px - env(safe-area-inset-bottom));max-height:1200px
   }
@@ -173,7 +173,7 @@
 }
 @media(max-width:740px) and (orientation:landscape) {
   :root[data-design] main .af-context.au-toolbar a.af-back {font-size:0}
-  :root[data-design] main .au-toolbar .au-formats a {font-size:11px;padding-inline:4px}
+  :root[data-design] main .au-toolbar .au-formats a {font-size:12px;padding-inline:4px}
 }
 @media(max-width:760px) and (orientation:portrait),(max-width:539px) {
   :root[data-design] main .au-toolbar {grid-template-columns:max-content minmax(0,1fr)}

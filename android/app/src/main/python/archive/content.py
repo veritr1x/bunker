@@ -11,6 +11,7 @@ import sqlite3
 import time
 from collections import Counter
 from functools import lru_cache
+from .app_movies import SHAPES
 from .media import MEDIA_FILES, MEDIA_WORKERS, catalog_root
 from .performances import SHARED_CLIPS, SHARED_RIGS, playable, story_label
 from .objects import model_id
@@ -29,6 +30,9 @@ from .words import clean, said
 # The stories outside the main one: Dark Memories (end contents), Recollections of Dusk (limit contents),
 # Character Quests, the "Record" events, and Side Stories.
 KINDS = ("eid", "lid", "cid", "vid", "sid")
+
+
+SUBTITLE_NAMES = {"en": "English", "ja": "日本語", "ko": "한국어"}  # as each language calls itself
 
 
 def _media_rows(read, rows):
@@ -52,9 +56,10 @@ def kind_name(kind: str) -> str:
 
 def season_named(season: int, title: str) -> str:
     return t("archive.story.season_named", n=season, title=title)
-_TAG = re.compile(r"<(?!/?i>)/?[a-z][^<>]*>", re.I)
+# A few lines end in :<style="Dash>, a broken tag. Its colon goes with it.
+_TAG = re.compile(r""":(?=<style="Dash"?>)|<(?!/?i>)/?[a-z][^<>]*>""", re.I)
 _ITALIC = re.compile(r"(&lt;/?i&gt;)", re.I)
-_ANY_TAG = re.compile(r"</?[a-z][^<>]*>", re.I)
+_ANY_TAG = re.compile(r""":(?=<style="Dash"?>)|</?[a-z][^<>]*>""", re.I)
 _OPEN_ITALIC = re.compile(r"</?i(?![a-z>])", re.I)  # "</I." in one summary: a tag missing its ">"
 
 
@@ -135,8 +140,8 @@ def plain(text: str, limit: int | None = None) -> str:
 
 
 class Archive:
-    def __init__(self, db_path: Path, revision: Path):
-        self.db_path, self.revision = Path(db_path), Path(revision)
+    def __init__(self, db_path: Path, revision: Path, app_movies=None):
+        self.db_path, self.revision, self.app_movies = Path(db_path), Path(revision), app_movies
         from .regions import language_root
         self.art_root = os.fspath(self.revision / "assetbundle")
         self.game_language = language_root(self.revision / "assetbundle", "text").name
@@ -523,8 +528,79 @@ class Archive:
         with self.db() as db:
             return {r["name"]: dict(r) for r in db.execute("SELECT * FROM movie")}
 
+    def movie_path(self, name: str) -> Path | None:
+        """The video a page asks for: one of the game files, or one inside the app."""
+        folder = (self.revision / "resources").resolve()
+        target = (folder / name).resolve()
+        if target.parent == folder and target.suffix == ".mp4" and target.is_file():
+            return target
+        return self.app_movies.path(name) if self.app_movies else None
+
+    @memo(version=_index_version)
+    def _subtitled(self) -> dict[str, list[str]]:
+        found = {}
+        with self.db() as db:
+            for r in db.execute("SELECT DISTINCT movie, lang FROM subtitle"):
+                found.setdefault(r["movie"], []).append(r["lang"])
+        return found
+
+    def movie_subtitles(self, name: str) -> list[dict]:
+        """The subtitles of one cut, the game language's first. A cut without any in that language has its words in
+        the picture (mm03010101_en), so it gets none."""
+        have = {}
+        for movie in (name, self.movie_base(name)):
+            for lang in self._subtitled().get(movie, ()):
+                have.setdefault(lang, movie)
+        if self.game_language not in have:
+            return []
+        order = dict.fromkeys((self.game_language, *SUBTITLE_NAMES))
+        return [{"lang": lang, "label": SUBTITLE_NAMES[lang], "movie": have[lang]} for lang in order if lang in have]
+
+    def subtitle_track(self, movie: str, lang: str) -> str:
+        """One movie's subtitles as WebVTT; "" when it has none."""
+        def clock(seconds):
+            hundredths = round(seconds * 100)
+            return f"{hundredths // 360000:02d}:{hundredths // 6000 % 60:02d}:{hundredths // 100 % 60:02d}.{hundredths % 100:02d}0"
+
+        with self.db() as db:
+            rows = db.execute("SELECT start, finish, text FROM subtitle WHERE movie=? AND lang=? ORDER BY seq", (movie, lang)).fetchall()
+        # A blank line ends a cue.
+        cues = [f"{clock(r['start'])} --> {clock(r['finish'])}\n" + html.escape(re.sub(r"\s*\n\s*", "\n", r["text"].strip()), quote=False) for r in rows]
+        return "WEBVTT\n\n" + "\n\n".join(cues) + "\n" if cues else ""
+
     # A movie's files: plain, _en/_ko/_ja cuts, or <voice>voice_<text>text variants. English first.
     MOVIE_CUTS = ("_envoice_entext", "_en", "", "_javoice_entext", "_ja", "_envoice_kotext", "_javoice_kotext", "_ko")
+
+    # The story movie each Library cutscene plays, by its asset number. The game names the file after the
+    # chapter that unlocks the cutscene and its place among that chapter's cutscenes (mm + season + route +
+    # chapter + part). mv_prm001 and up are other clips: the ones its announcements play.
+    LIBRARY_MOVIES = {
+        1: "mm01010101", 2: "mm01010701", 4: "mm01011401", 5: "mm01011402",
+        6: "mm02010101", 7: "mm02010401", 8: "mm02020401", 9: "mm02020801", 10: "mm02010801",
+        11: "mm02010802", 12: "mm02010803", 13: "mm02010804", 14: "mm02010805",
+        15: "mm03010101", 16: "mm03010102", 17: "mm03010103", 18: "mm03010104",
+        19: "mm03010501", 20: "mm03010502", 21: "mm03010503", 22: "mm03010601", 23: "mm03010801",
+    }
+
+    # The same footage under a second name -> the one to list. Season 2's scenes were released again with chapter 8,
+    # and Season 3's have a second copy with the words in the picture.
+    REPEATED_MOVIES = {
+        "mm02010601": "mm02010801", "mm02010602": "mm02010802", "mm02010603": "mm02010803", "mm02010604": "mm02010804",
+        "mm02010605": "mm02010805", "mm02020601": "mm02020801", "mm03010105": "mm03010101", "mm03010106": "mm03010102",
+        "mm03010107": "mm03010103", "mm03010504": "mm03010501", "mm03010505": "mm03010503", "mv_prm055": "mv_prm052",
+    }
+
+    # Clips the game's announcements give no words for -> who shows a skill in them, and in which costume (found by
+    # the skill names in the picture).
+    CLIP_COSTUMES = {
+        "mv_prm010": ((1019, "ch019003"), (1008, "ch008002")),
+        "mv_prm012": ((1012, "ch012002"),),
+        "mv_prm024": ((100001, "ch001003"), (1019, "ch019013"), (1015, "ch015012")),
+        "mv_prm050": ((1015, "ch015002"), (1007, "ch007002"), (1009, "ch009002")),
+        "mv_prm051": ((1022, "ch022004"), (1007, "ch007010"), (1008, "ch008013")),
+        "mv_prm061": ((1016, "ch016002"), (1018, "ch018002"), (1017, "ch017002")),
+        "mv_prm067": ((1031, "ch031002"), (1019, "ch019007"), (1015, "ch015006")),
+    }
 
     def pick_movie(self, base: str, files: dict) -> dict | None:
         """Prefer the installed game language and fall back to the available cuts."""
@@ -533,9 +609,10 @@ class Archive:
             cuts = ("_ja", "", "_javoice_entext", "_javoice_kotext") + cuts
         elif self.game_language == "ko":
             cuts = ("_ko", "_envoice_kotext", "_javoice_kotext") + cuts
-        for cut in cuts:
-            if base + cut in files:
-                return files[base + cut]
+        for name in (base, *(again for again, first in self.REPEATED_MOVIES.items() if first == base)):
+            for cut in cuts:
+                if name + cut in files:
+                    return files[name + cut]
         return None
 
     @staticmethod
@@ -547,14 +624,20 @@ class Archive:
     @memo(version=localized_index_version)
     def movies(self) -> list[dict]:
         """Each season's Library cutscenes and story scenes, the title-screen movies, then the clips the game's
-        announcements played (summons, new areas, anniversaries) by year, titled by their caption."""
+        announcements played (summons, new areas, anniversaries) by year, titled by their caption, and the videos
+        inside the app. Each movie once, in the game's language."""
         files = {}
         for name, f in self.movie_files().items():
             files[name] = f
             base = self.movie_base(name)
             if base != name and name.startswith("mmmm"):  # keep the doubled name findable under its real one
                 files.setdefault("mm" + name[4:], f)
-        bases = sorted({self.movie_base(n) for n in files})
+        names = {self.movie_base(n) for n in files}
+        bases = sorted({self.REPEATED_MOVIES.get(n, n) for n in names})
+
+        def entry(file, title, **more):
+            return {"title": title, "file": file["file"], "size": file["size"], "subtitles": self.movie_subtitles(file["name"]), **more}
+
         season_groups = {}
         season_names = self.texts("quest.main.season_title.")
         movie_titles = self.texts("movie.title.name.")
@@ -566,6 +649,15 @@ class Archive:
                 season_groups[season] = {"name": season_named(season, title), "items": []}
             return season_groups[season]
 
+        def story_place(base):
+            """A story movie's season, chapter name and part; None for any other movie."""
+            m = re.fullmatch(r"mm(\d\d)(\d\d)(\d\d)(\d\d)", base)
+            if not m:
+                return None
+            season, route, order, part = (int(x) for x in m.groups())
+            chapter = chapter_numbers.get(f"quest.main.chapter_number.{season}.{route}.{order}") or t("archive.story.chapter", n=order)
+            return season, chapter, part
+
         assets = {m["MovieId"]: m["AssetId"] for m in self.master("m_movie")}
         used = set()
         # The Library's cutscenes: categories 1-3 are the seasons ("2020", "2021", and an unnamed 2022);
@@ -573,31 +665,31 @@ class Archive:
         title_screen = {"name": t("archive.movies.title_screen"), "items": []}
         for row in sorted(self.master("m_library_movie"), key=lambda r: (r["LibraryMovieCategoryId"], r["SortOrder"])):
             asset = assets.get(row["MovieId"], row["MovieId"])
-            base = f"mv_prm{asset:03d}" if asset < 100 else f"mv{asset}"
-            file = self.pick_movie(base, files)
+            base = f"mv{asset}" if asset >= 100 else self.LIBRARY_MOVIES.get(asset, "")
+            file = self.pick_movie(base, files) if base else None
             if not file:
                 continue
             used.add(base)
             category = row["LibraryMovieCategoryId"]
             title = movie_titles.get(f"movie.title.name.{row['TitleLibraryTextId']}") or (t("archive.movies.untitled_title_screen") if category >= 100 else base)
-            item = {"title": title, "file": file["file"], "size": file["size"]}
+            item = entry(file, title, poster=f"movie{row['LibraryMovieId']:03d}")
+            if place := story_place(base):
+                item["when"] = place[1]
             (title_screen if category >= 100 else season_group(category))["items"].append(item)
         for base in bases:  # title-screen movies the Library does not list (mv103)
             if re.fullmatch(r"mv1\d\d", base) and base not in used and (file := self.pick_movie(base, files)):
                 used.add(base)
                 title = movie_titles.get(f"movie.title.name.{100000 + int(base[2:]) - 100}") or base
-                title_screen["items"].append({"title": title, "file": file["file"], "size": file["size"]})
+                title_screen["items"].append(entry(file, title))
         title_screen["items"].sort(key=lambda m: m["file"])
-        # Story scenes: mm + season + route + chapter order + part, named by the chapter.
+        # The story scenes the Library does not list, named by the chapter.
         for base in bases:
-            m = re.fullmatch(r"mm(\d\d)(\d\d)(\d\d)(\d\d)", base)
-            file = self.pick_movie(base, files)
-            if not m or not file:
+            place = story_place(base)
+            if not place or base in used or not (file := self.pick_movie(base, files)):
                 continue
             used.add(base)
-            season, route, order, part = (int(x) for x in m.groups())
-            chapter = chapter_numbers.get(f"quest.main.chapter_number.{season}.{route}.{order}") or t("archive.story.chapter", n=order)
-            season_group(season)["items"].append({"title": t("archive.movies.part", chapter=chapter, n=part), "file": file["file"], "size": file["size"]})
+            season, chapter, part = place
+            season_group(season)["items"].append(entry(file, t("archive.movies.part", chapter=chapter, n=part)))
         groups = [season_groups[s] for s in sorted(season_groups)] + ([title_screen] if title_screen["items"] else [])
         # Announcements: the clip, its caption, and when it ran.
         captions = {r["DokanTextId"]: r["Text"] for r in self.master("m_dokan_text")}
@@ -606,30 +698,36 @@ class Archive:
         for r in sorted(self.master("m_dokan_content_group"), key=lambda r: (r["DokanContentGroupId"], r["ContentIndex"])):
             rows.setdefault(r["DokanContentGroupId"], []).append(r)
         seen = Counter(plain(captions.get(r["DokanTextId"], "")) for group in rows.values() for r in group)
-        names = {v for k, v in self.texts("character.name.").items() if v and len(v) > 2}
+        characters = self.texts("character.name.")
+        costumes = self.texts("costume.name.")
+        named = {v for v in characters.values() if v and len(v) > 2}
 
         def caption(own, lines):
             # The most telling line: one naming a character ("a new costume for Dimos"), else one this pop-up
             # alone has, else the clip's own; the game reuses lines like "Summons have started" everywhere.
             candidates = [own] + [line for line in lines if line != own]
             candidates = [line for line in candidates if line not in ("", "-")]
-            return max(candidates, key=lambda line: (any(n in line for n in names), seen[line] == 1), default="")
+            return max(candidates, key=lambda line: (any(n in line for n in named), seen[line] == 1), default="")
+
+        def clip(base):
+            """A clip without a caption: its characters, and their costumes."""
+            cast = [(characters.get(f"character.name.{who}"), costumes.get("costume.name." + asset)) for who, asset in self.CLIP_COSTUMES.get(base, ())]
+            return tuple(" · ".join(filter(None, words)) for words in zip(*cast)) or ("", "")
 
         announced = {}
         for group, contents in sorted(rows.items(), key=lambda g: starts.get(g[0], 0)):
             lines = [plain(captions.get(r["DokanTextId"], "")) for r in contents]
             for r in contents:
                 base = f"mv_prm{r['MovieId']:03d}"
+                base = self.REPEATED_MOVIES.get(base, base)
                 if not r["MovieId"] or base in used or base in announced or not (file := self.pick_movie(base, files)):
                     continue
                 title = caption(plain(captions.get(r["DokanTextId"], "")), lines)
                 start = starts.get(group, 0)
                 year = time.gmtime(start / 1000).tm_year if start else 0
                 first = re.match(r"(.+?[.!?])\s", title + " ")  # its first sentence carries it
-                announced[base] = {"title": plain(first.group(1) if first and len(first.group(1)) > 15 else title, 90),
-                                   "file": file["file"], "size": file["size"],
-                                   "when": said(month_short(start)) if start and year < 2090 else "",
-                                   "year": year if year < 2090 else 0}
+                announced[base] = entry(file, plain(first.group(1) if first and len(first.group(1)) > 15 else title, 90) or clip(base)[0],
+                                        when=said(month_short(start)) if start and year < 2090 else clip(base)[1], year=year if year < 2090 else 0)
         by_year, others = {}, []
         for base, item in announced.items():
             if item["year"] and item["title"]:
@@ -639,12 +737,17 @@ class Archive:
         for year in sorted(by_year):
             groups.append({"name": t("archive.movies.announcements", year=year), "items": by_year[year]})
         used.update(announced)
-        others += [(b, {"title": "", "file": f["file"], "size": f["size"]}) for b in bases
+        others += [(b, entry(f, clip(b)[0], when=clip(b)[1])) for b in bases
                    if b not in used and not b.startswith("mmmm") and (f := self.pick_movie(b, files))]
         if others:  # clips no announcement dates or captions
             number = lambda base: int(re.sub(r"\D", "", base) or 0)  # noqa: E731 (no backslashes in f-strings before 3.12)
             groups.append({"name": t("archive.movies.other_clips"), "items": [
-                {**item, "title": item["title"] or t("archive.movies.untitled_clip", n=number(base))} for base, item in sorted(others)]})
+                {**item, "title": item["title"] or t("archive.movies.untitled_clip", n=number(base))} for base, item in sorted(others, key=lambda o: o[0])]})
+        if inside := self.app_movies.files() if self.app_movies else {}:
+            titles = {"picturebook_default.mp4": t("archive.movies.storybook"), "picturebook_student.mp4": t("archive.movies.storybook_student"),
+                      "winaura.mp4": t("archive.movies.victory")}
+            groups.append({"name": t("archive.movies.in_the_app"), "items": [
+                {"title": titles[name], "file": name, "size": size, "subtitles": [], "shape": SHAPES[name]} for name, size in inside.items()]})
         return groups
 
     # ---- Search ---------------------------------------------------------------

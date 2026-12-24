@@ -151,7 +151,7 @@ def plates(archive, collection, art, people=None, written=False, *, available=No
             label = t_count("archive.movies.movie_count",g["count"])
             if n:
                 main.append(plate(g,label,name=archive.season_title(n),image=season_art(n) or g["art"]))
-            elif g["label"] in (t("archive.movies.title_screen"), t("archive.movies.other_clips")):
+            elif g["label"] in (t("archive.movies.title_screen"), t("archive.movies.other_clips"), t("archive.movies.in_the_app")):
                 more.append(plate(g,label,image=g["art"] or photo(3025204)))
             else:
                 announcements.append(plate(g,label,image=g["art"] or photo(3024201)))

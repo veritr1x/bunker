@@ -77,7 +77,9 @@ def reels(archive, section, groups, current, params):
             continue
         for m in shelf["items"]:
             name = m["file"]
-            duration_label = duration(archive.revision / "resources", name, m["size"])
+            # A video inside the app may have to be copied out of it first.
+            inside = archive.movie_path(name) if m.get("shape") else None
+            duration_label = duration(inside.parent if inside else archive.revision / "resources", name, m["size"])
             parts = [duration_label, m.get("when", ""), t("archive.movies.size", mb=round(m["size"]/1048576, 1))]
             items.append(dict(m, art=section["pictures"].get(name, ""), key=name,
                               href="/movies?" + urlencode({"play": name}), group=str(i),

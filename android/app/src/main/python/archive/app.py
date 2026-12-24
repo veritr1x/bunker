@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pod_template_cache import archive_templates
 
@@ -23,7 +23,7 @@ import bunker_text
 import pod_static
 from bunker_text import t
 
-from . import almanac, catalogue, cinema, discovery, draws, exhibits, index, portfolios, soundtrack, volumes
+from . import almanac, catalogue, cinema, discovery, draws, exhibits, index, live_scenes, portfolios, soundtrack, volumes
 from .media import MODEL_VERSION, MOTION_VERSION, SIZES, VERSION, Models, Motions, Sounds, Textures, Waves
 from .locations import LOCATIONS, skies, stage_group
 from .performances import expressions
@@ -131,17 +131,18 @@ def create_app(revision: Path, master: Path, data_dir: Path, static_dir: Path, d
 
 
 def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master: Path, data_dir: Path,
-                        decode=None, sound=None, model=None, motion=None, scenario=None, original=True) -> None:
+                        decode=None, sound=None, model=None, motion=None, scenario=None, original=True, app_movies=None) -> None:
     """Attach the Archive's templates, route closures and error handler to ``app``.
 
     The caller owns static mounting and middleware. Standalone ``create_app`` installs the legacy
     mounts, language reload and response headers; ``android_archive`` uses the core AppFactory's.
-    ``static_prefix`` is the versioned /ui URL already mounted by that owner.
+    ``static_prefix`` is the versioned /ui URL already mounted by that owner. ``app_movies`` finds the videos
+    inside the game's app (app_movies.AppMovies).
     """
     data_dir.mkdir(parents=True, exist_ok=True)
     db_path = data_dir / "archive.db"
     builder = shared_builder(revision, master, db_path, scenario)
-    archive = Archive(db_path, revision)
+    archive = Archive(db_path, revision, app_movies)
     textures = Textures(revision / "assetbundle", data_dir / "images", decode)
     sounds = Sounds(revision / "assetbundle", data_dir / "sounds", sound)
     waves = Waves(revision / "assetbundle", data_dir / "playback", sound)
@@ -326,7 +327,8 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
                         prev=("/scene/" + str(scene["previous"])) if scene["previous"] else "",
                         next=("/scene/" + str(scene["next"])) if scene["next"] else "",
                         at=scene["position"], count=scene["count"])
-        return page(request, "volume.html", "story", chapter=chapter,
+        live = decode is not None and scenes and live_scenes.available(scenes[0]["kind"], scenes[0]["grp"])
+        return page(request, "volume.html", "story", chapter=chapter, live=href + "/play" if live else "",
                     scenes=volumes.chapter_scenes(story, scenes), back=chapter["back"],
                     prev=chapter["prev"], next=chapter["next"], at=chapter["at"], count=chapter["count"])
 
@@ -379,6 +381,32 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
         name = archive.group_title(kind, grp)
         return page(request, "scenes.html", "story", heading=name or t("archive.story.kind_code", kind=kind_name(kind), code=grp.upper()),
                     title=kind_name(kind) if name else "", crumb=kind_name(kind), scenes=scenes)
+
+    @app.get("/story/{kind}/{grp}/play")
+    def live_story(request: Request, kind: str, grp: str):
+        """A story the game draws live, played with its pictures, voices and music."""
+        need_index(request)
+        if kind not in KINDS or decode is None or not live_scenes.available(kind, grp):
+            raise HTTPException(404)
+        back = f"/story/{kind}/{grp}"
+        from bunker_ui import enabled
+        if not enabled(request):
+            return RedirectResponse(back)
+        parts = live_scenes.parts(archive, kind, grp)
+        chapter = story_index(archive.localized_index_version())["paths"].get(back)
+        if not parts or not chapter:
+            raise HTTPException(404)
+        img, snd = templates.env.globals["img"], templates.env.globals["snd"]
+        reel = [{"end": p["end"], "count": p["count"],
+                 "layers": [{**x, "art": x["art"] and img("view", x["art"])} for x in p["layers"]],
+                 "cues": [[time, [{**line, "voice": snd(line["voice"]) if sound and line["voice"] else ""} for line in lines]]
+                          for time, lines in p["cues"]],
+                 "music": [[time, [[snd(path), level] for path, level in heard] if sound else [], fade]
+                           for time, heard, fade in p["music"]],
+                 "sounds": [[time, snd(path), *how] for time, path, *how in p["sounds"]] if sound else [],
+                 "grey": p["grey"]} for p in parts]
+        return page(request, "stage.html", "story", chapter=chapter, parts=parts, reel=reel, back=back,
+                    noise=img("view", live_scenes.NOISE) if kind == "vid" else "", total=sum(p["count"] for p in parts))
 
     @app.get("/scene/{scene_id}")
     def scene(request: Request, scene_id: int):
@@ -478,10 +506,17 @@ def install_archive_app(app: FastAPI, static_prefix: str, revision: Path, master
 
     @app.get("/media/movie/{name}")
     def movie_file(name: str):
-        target = (revision / "resources" / name).resolve()
-        if target.parent != (revision / "resources").resolve() or target.suffix != ".mp4" or not target.is_file():
+        target = archive.movie_path(name)
+        if target is None:
             raise HTTPException(404)
         return FileResponse(target, media_type="video/mp4")
+
+    @app.get("/media/subtitles/{movie}/{lang}.vtt")
+    def movie_subtitles(movie: str, lang: str):
+        track = archive.subtitle_track(movie, lang) if builder.ready() else ""
+        if not track:
+            raise HTTPException(404)
+        return Response(track, media_type="text/vtt")
 
     def viewable_assets(assets):
         return models.available(assets) if model is not None else set()

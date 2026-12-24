@@ -350,8 +350,12 @@ func (w *oggWriter) flush(last bool) {
 	w.body.Reset()
 }
 
-// packet adds one packet; a page ends after it when flushAfter is set or the page is full.
+// packet adds one packet; a page ends after it when flushAfter is set. A full page ends only
+// once another packet follows: the last page must hold a packet, or oggvorbis refuses the stream.
 func (w *oggWriter) packet(p []byte, granule int64, flushAfter bool) {
+	if w.body.Len() >= 4096 {
+		w.flush(false)
+	}
 	for left := p; ; {
 		n := min(len(left), 255)
 		if len(w.segments) == 255 { // page full mid-packet: continue on the next page
@@ -365,7 +369,7 @@ func (w *oggWriter) packet(p []byte, granule int64, flushAfter bool) {
 		}
 	}
 	w.granule = granule
-	if flushAfter || w.body.Len() >= 4096 {
+	if flushAfter {
 		w.flush(false)
 	}
 }

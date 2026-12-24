@@ -211,8 +211,7 @@ def collection(archive, section, title, art, available, summons=None):
             for movie in group["items"]:
                 total += 1
                 size += movie.get("size", 0)
-                match = re.match(r"mv_prm(\d+)", movie["file"])
-                image = art.get("movie" + match.group(1)) if match else None
+                image = art.get(movie.get("poster"))  # the Library's own picture of the movie
                 if image:
                     pictures[movie["file"]] = image
                     poster = poster or image

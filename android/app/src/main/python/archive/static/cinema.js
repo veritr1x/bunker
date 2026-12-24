@@ -5,7 +5,7 @@
   const film=document.querySelector(".ac-film video");
   if (film) {
     const native=document.querySelector("[data-native-player]");
-    if(window.bunkerFiles?.playMovie) {
+    if(native && window.bunkerFiles?.playMovie) {
       native.hidden=false;
       native.addEventListener("click",()=>{
         film.pause();
@@ -49,7 +49,7 @@
       if(cached?.startsWith("data:image/jpeg;base64,")){display(el,cached);return Promise.resolve();}
     } catch (_) {}
     return new Promise(resolve=>{
-      let attempts=0;
+      let attempts=0, height=0;
       const timer=setTimeout(done,9000);
       function done() {
         clearTimeout(timer);
@@ -62,12 +62,14 @@
       thumb.onerror=done;
       thumb.onloadedmetadata=()=>{
         if(!thumb.videoWidth || !Number.isFinite(thumb.duration) || !thumb.duration){done();return;}
-        buffer.width=360;buffer.height=Math.max(1,Math.min(540,Math.round(360*thumb.videoHeight/thumb.videoWidth)));
+        // The videos inside the app keep a mask in their lower half (app_movies.py).
+        height=thumb.videoHeight*("shape" in el.dataset ? .5 : 1);
+        buffer.width=360;buffer.height=Math.max(1,Math.min(540,Math.round(360*height/thumb.videoWidth)));
         thumb.currentTime=thumb.duration*.28;
       };
       thumb.onseeked=()=>{
         try {
-          ctx.drawImage(thumb,0,0,buffer.width,buffer.height);
+          ctx.drawImage(thumb,0,0,thumb.videoWidth,height,0,0,buffer.width,buffer.height);
           const pixels=ctx.getImageData(0,0,buffer.width,buffer.height).data;
           let range=0;
           for(let i=0;i<pixels.length;i+=164) range=Math.max(range,pixels[i],pixels[i+1],pixels[i+2]);

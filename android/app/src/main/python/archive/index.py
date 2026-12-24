@@ -27,10 +27,11 @@ import bunker_text
 from . import schedule
 from .search_index import build_search_index
 from .words import clean, t
-from .regions import language_root
+from .regions import LANGUAGES, language_root
+from octo_cache import fields
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
-FORMAT = 29  # Refresh Golden Week and Countdown posters and home banners.
+FORMAT = 30  # Every movie name of the catalogue, and the subtitles of the cutscenes.
 RECORD_TABLES = ("m_catalog_weapon", "m_event_quest_display_item_group")
 SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose names the server's pages can show (the
@@ -95,6 +96,73 @@ def read_text_bundle(bundle: Path, assetbundle_root: Path) -> list[tuple[str, st
         except ValueError:
             continue  # resource streams (.resS) are not serialized files
     return found
+
+
+def movie_names(catalog: Path) -> dict[str, str]:
+    """Each movie the game's file list names -> the checksum of its content."""
+    names = {}
+    try:
+        for kind, entry in fields(catalog.read_bytes()):
+            if kind == 4 and b".mp4" in entry:
+                row = dict(fields(entry))
+                name = row.get(3, b"").decode()
+                if name.endswith(".mp4") and ")" not in name:
+                    names[name.removesuffix(".mp4")] = row.get(10, b"").decode().lower()
+    except (OSError, ValueError, IndexError):
+        return {}  # the names of the files alone
+    return names
+
+
+def movie_rows(revision: Path) -> list[tuple[str, str, int]]:
+    """(name, file, size) of every movie. The imported files keep one copy of movies with the same content, under
+    any one of their names: mm03010101_en is only there as mm03010105_en. The game's list says which."""
+    files = {f.stem: f for f in sorted((revision / "resources").glob("*.mp4"))}
+    names = movie_names(revision / "list.bin") if files else {}
+    holder = {names[name]: file for name, file in files.items() if name in names}
+    rows = {**{name: holder[content] for name, content in names.items() if content in holder}, **files}
+    return [(name, file.name, file.stat().st_size) for name, file in sorted(rows.items())]
+
+
+def read_subtitles(bundle: Path, assetbundle_root: Path) -> list[tuple[float, float, str]]:
+    """(start, end, text) in seconds, from a DarkMovieSubtitleData: a movie's name, a count, then two floats and a
+    string each. The name can be an earlier copy's (mm02010601 in the Japanese mm02010801)."""
+    raw = extract_names.decrypt_text_bundle(bundle.read_bytes(), mask_name(bundle, assetbundle_root))
+    for stream in extract_names.extract_bundle_streams(raw):
+        for name in re.finditer(rb"mm\d{8}\w*", stream):
+            if stream[max(0, name.start() - 4):name.start()] != len(name.group()).to_bytes(4, "little"):
+                continue  # inside a path
+            reader = extract_names.BinaryReader(stream, "<")
+            reader.pos = name.end()
+            reader.align()
+            cues = []
+            for _ in range(reader.uint32()):
+                start, end = reader.unpack("ff")
+                text = reader.read(reader.uint32()).decode("utf-8")
+                reader.align()
+                if not 0 <= start <= end < 86400:
+                    raise ValueError(bundle.name)
+                cues.append((round(start, 2), round(end, 2), text))
+            return cues
+    raise ValueError(bundle.name)
+
+
+def index_movies(db, revision: Path) -> int:
+    """The movies and their subtitles, replacing what the index had. Returns the bundles it could not read."""
+    db.execute("CREATE TABLE IF NOT EXISTS subtitle(movie TEXT, lang TEXT, seq INT, start REAL, finish REAL, text TEXT)")
+    db.execute("DELETE FROM movie")
+    db.execute("DELETE FROM subtitle")
+    db.executemany("INSERT INTO movie VALUES (?,?,?)", movie_rows(revision))
+    failures, assetbundle = 0, revision / "assetbundle"
+    for lang in LANGUAGES:
+        for bundle in sorted((assetbundle / "text" / lang / "mv").rglob("*.assetbundle")):
+            try:
+                cues = read_subtitles(bundle, assetbundle)
+            except Exception:
+                failures += 1
+                continue
+            db.executemany("INSERT INTO subtitle VALUES (?,?,?,?,?,?)",
+                           [(bundle.stem, lang, i, *cue) for i, cue in enumerate(cues) if cue[2].strip()])
+    return failures
 
 
 def line_number(key: str, name: str) -> tuple[int, str]:
@@ -678,9 +746,13 @@ def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict):
             db.execute("BEGIN IMMEDIATE")
             meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('signature', 'summary')"))
             old = json.loads(meta["signature"])
-            if old not in ({**expected, "format": v} for v in (19, 20, 21, 22, 23, 24, 25)):
+            if old not in ({**expected, "format": v} for v in (19, 20, 21, 22, 23, 24, 25, 29)):
                 return None
             summary = json.loads(meta["summary"])
+            if old["format"] == 29:  # only its movies are out of date
+                index_movies(db, revision)
+                db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
+                return summary
             # Read through Archive before writing, while its other connections can still read.
             rows = _schedule_rows(path, revision)
             if old["format"] == 19:
@@ -689,11 +761,30 @@ def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict):
             db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
             for table, rows in load_tables(master, RECORD_TABLES).items():
                 db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", ("master:" + table, json.dumps(rows)))
+            index_movies(db, revision)
             db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
             return summary
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError):
         # A partial or incompatible cache uses the normal rebuild and atomic replacement.
         return None
+
+TABLES = """
+    CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE text(key TEXT PRIMARY KEY, value TEXT, folder TEXT);
+    CREATE TABLE text_local(lang TEXT, key TEXT, value TEXT, PRIMARY KEY(lang, key));
+    CREATE TABLE scene(id INTEGER PRIMARY KEY, area TEXT, kind TEXT, season INT, chapter INT, grp TEXT,
+                       name TEXT, sort INT, lines INT);
+    CREATE TABLE line(scene INT, seq INT, text TEXT, voice TEXT, key TEXT, speaker TEXT);
+    CREATE TABLE movie(name TEXT PRIMARY KEY, file TEXT, size INT);
+    CREATE TABLE costume(asset TEXT PRIMARY KEY, character INT, costume INT, rarity INT);
+    CREATE TABLE image(category TEXT, grp TEXT, name TEXT, path TEXT PRIMARY KEY, title TEXT, section TEXT, sort INT);
+    CREATE TABLE character_voice(character INT, kind TEXT, seq INT, path TEXT);
+    CREATE TABLE music(track TEXT, part INT, path TEXT PRIMARY KEY);
+    CREATE TABLE story_group(kind TEXT, grp TEXT, title TEXT, PRIMARY KEY(kind, grp));
+    CREATE TABLE library(section INT, heading TEXT, heading_sort INT, title TEXT, sort INT, text TEXT, art TEXT);
+    CREATE TABLE model(asset TEXT PRIMARY KEY, section INT, family TEXT, family_name TEXT, name TEXT);
+    CREATE TABLE music_use(track TEXT, section INT, sort INT, place TEXT);
+"""
 
 
 def build(revision: Path, master: Path, db_path: Path, progress=lambda done, total, step: None, scenario=None) -> dict:
@@ -716,23 +807,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     pending = db_path.with_name(db_path.name + ".pending")
     pending.unlink(missing_ok=True)
     db = sqlite3.connect(pending)
-    db.executescript("""
-        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
-        CREATE TABLE text(key TEXT PRIMARY KEY, value TEXT, folder TEXT);
-        CREATE TABLE text_local(lang TEXT, key TEXT, value TEXT, PRIMARY KEY(lang, key));
-        CREATE TABLE scene(id INTEGER PRIMARY KEY, area TEXT, kind TEXT, season INT, chapter INT, grp TEXT,
-                           name TEXT, sort INT, lines INT);
-        CREATE TABLE line(scene INT, seq INT, text TEXT, voice TEXT, key TEXT, speaker TEXT);
-        CREATE TABLE movie(name TEXT PRIMARY KEY, file TEXT, size INT);
-        CREATE TABLE costume(asset TEXT PRIMARY KEY, character INT, costume INT, rarity INT);
-        CREATE TABLE image(category TEXT, grp TEXT, name TEXT, path TEXT PRIMARY KEY, title TEXT, section TEXT, sort INT);
-        CREATE TABLE character_voice(character INT, kind TEXT, seq INT, path TEXT);
-        CREATE TABLE music(track TEXT, part INT, path TEXT PRIMARY KEY);
-        CREATE TABLE story_group(kind TEXT, grp TEXT, title TEXT, PRIMARY KEY(kind, grp));
-        CREATE TABLE library(section INT, heading TEXT, heading_sort INT, title TEXT, sort INT, text TEXT, art TEXT);
-        CREATE TABLE model(asset TEXT PRIMARY KEY, section INT, family TEXT, family_name TEXT, name TEXT);
-        CREATE TABLE music_use(track TEXT, section INT, sort INT, place TEXT);
-    """)
+    db.executescript(TABLES)
     # Spoken lines are named after their text keys. Use the same language where possible.
     voice_root = language_root(assetbundle, "voice", text_root.name)
     voices = {f.stem.lower(): f.relative_to(assetbundle).as_posix() for f in voice_root.rglob("*.assetbundle")} if voice_root.is_dir() else {}
@@ -843,10 +918,7 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         if not track.isdigit():
             continue  # bgm_delay_settings holds timing data, not music
         db.execute("INSERT INTO music VALUES (?,?,?)", (track, int(part) if part.isdigit() else 0, f.relative_to(assetbundle).as_posix()))
-    resources = revision / "resources"
-    if resources.is_dir():
-        for file in sorted(resources.glob("*.mp4")):
-            db.execute("INSERT INTO movie VALUES (?,?,?)", (file.stem, file.name, file.stat().st_size))
+    failures += index_movies(db, revision)
     build_search_index(db)
     db.execute("CREATE INDEX line_scene ON line(scene, seq)")
     db.execute("CREATE INDEX scene_place ON scene(area, season, chapter, grp)")
