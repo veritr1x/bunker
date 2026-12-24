@@ -13,6 +13,8 @@ import re
 import sys
 import zipfile
 
+from PIL import Image
+
 
 def digest(path):
     with path.open("rb") as stream:
@@ -28,8 +30,7 @@ def main():
     args = parser.parse_args()
     if args.python_deps:
         sys.path.insert(0, str(args.python_deps.resolve()))
-    import UnityPy
-    from PIL import Image
+    import UnityPy  # noqa: PLC0415 - optional dependency for reading APK bundles
 
     apk = args.apk.resolve(strict=True)
     scratch = args.scratch.resolve()

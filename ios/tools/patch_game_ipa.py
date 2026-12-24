@@ -29,6 +29,8 @@ sys.path.insert(0, str(ROOT / "android/tools"))
 import ios_region_map  # noqa: E402
 import ios_regions  # noqa: E402
 
+import game_patch  # noqa: E402
+
 UPSTREAM = ROOT / "upstream/lunar-scripts/ios/patch_ipa.py"
 
 
@@ -87,8 +89,6 @@ def patch_jp_unity(path, port, log=print):
 
 def patch_jp_app(app_root, grpc_port, http_port, log=print):
     """The Japanese game's patches, in an unpacked NieR.app."""
-    import game_patch
-
     app = Path(app_root)
     metadata = app / "Data/Managed/Metadata/global-metadata.dat"
     # The gRPC port is set in code below; the metadata keeps the host only. The web, master data and

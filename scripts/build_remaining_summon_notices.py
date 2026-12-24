@@ -16,6 +16,8 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from PIL import Image
+
 import build_summon_notice_repair_pack as common
 
 LAUNCH = 1627509600000
@@ -280,8 +282,6 @@ def review(folder, pack, source, images, rows):
 
 
 def build(args):
-    from PIL import Image
-
     evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
     assert common.sha(args.source_pack.read_bytes()) == evidence["base_pack_sha256"]
     source = zipfile.ZipFile(args.source_pack)

@@ -7,6 +7,7 @@ global-only, unchecked RVA writer.
 """
 
 import argparse
+import axml
 import hashlib
 from pathlib import Path
 import struct
@@ -259,8 +260,6 @@ def main():
     p.add_argument("--auth-host", help="CLI only: also redirect decompiled Facebook login")
     args = p.parse_args()
     game = args.decoded_dir
-    import axml
-
     with zipfile.ZipFile(args.game_apk) as original:
         manifest = axml.parse(original.read("AndroidManifest.xml")).root
     profile = profile_for_manifest(manifest.get("package", ns=None).raw, manifest.get("versionName").raw)
@@ -270,7 +269,7 @@ def main():
     (game / LIB).write_bytes(lib)
     (game / METADATA).write_bytes(metadata)
     # Keep upstream's decompiler-dependent Facebook patches, never its RVA writer.
-    import assemble_apk
+    import assemble_apk  # noqa: PLC0415 - avoids circular import with assemble_apk
 
     upstream = assemble_apk.load("patch_apk", assemble_apk.SCRIPTS / "android/patch_apk.py")
     upstream.patch_manifest(str(game / "AndroidManifest.xml"))

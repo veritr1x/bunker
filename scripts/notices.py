@@ -21,6 +21,7 @@ import shutil
 import time
 import urllib.error
 import urllib.request
+import sync_notice_prices
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "notices.lock.json"
@@ -82,8 +83,6 @@ def fetch_synced(lock=LOCK, pinned=PINNED, output=OUTPUT, rules=RULES):
     made = {"pinned": pin["sha256"], "rules": _sha256(rules)}
     if output.is_file() and stamp.is_file() and json.loads(stamp.read_text()) == made:
         return output
-    import sync_notice_prices
-
     stamp.unlink(missing_ok=True)
     sync_notice_prices.write(pinned, output, rules)
     stamp.write_text(json.dumps(made))

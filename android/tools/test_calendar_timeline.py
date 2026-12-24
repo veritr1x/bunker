@@ -6,6 +6,7 @@ Needs the uv environment.
 import json
 import re
 import tempfile
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,8 +15,10 @@ import android_content as content
 import android_runtime
 import bunker_text
 import jinja2
+import msgpack
 import pytest
 from android_patcher import new_design
+from archive.regions import event_campaign
 from fastapi import HTTPException
 from lunar_base.web import config
 from starlette.requests import Request
@@ -220,8 +223,6 @@ class TestEntries:
             assert not (windows.keys() & gl.keys())
 
     def test_jp_daily_bridge_only_changes_the_known_october_gap(self):
-        import msgpack  # noqa: PLC0415
-
         first = [0, 0, 5, 1054, 1633014000000, 1634569199000]
         other = [0, 0, 5, 1055, *first[4:]]
         result = cal.jp_october_daily(msgpack.packb([first, other]))
@@ -229,8 +230,6 @@ class TestEntries:
         assert cal.jp_october_daily(result) == result
 
     def test_jp_daily_windows_end_at_next_start_and_loop_reset(self):
-        import msgpack  # noqa: PLC0415
-
         rows = [
             [2, 1, 5, 2274, 1692284400000, 1708181999000],
             [2, 2, 5, 2284, 1708182000000, 1714456799000],
@@ -401,9 +400,6 @@ class TestArt:
         assert self.calls[0][1] == 360
 
     def test_missing_campaign_uses_only_its_notice_thumbnail(self):
-        import json  # noqa: PLC0415
-        import zipfile  # noqa: PLC0415
-
         path = ART.replace("limited_46", "limited_30")
         notices = self.dir / "notices"
         notices.mkdir()
@@ -427,8 +423,6 @@ class TestArt:
             assert self.calls == []
 
     def test_golden_week_uses_distinct_posters_when_native_art_is_missing(self, monkeypatch):
-        import android_runtime  # noqa: PLC0415
-
         pattern = "ui/quest/en/banner/event_banner_{}.assetbundle"
         available = cal.available_banners()
         for i in (*range(91101, 91108), 993, 996, 997, 998):
@@ -451,9 +445,6 @@ class TestArt:
             assert cal.art_file(pattern.format(91102)).name == "event_banner_91102.png"
 
     def test_countdown_uses_poster_until_native_art_is_available(self, monkeypatch):
-        import android_runtime  # noqa: PLC0415
-        from archive.regions import event_campaign  # noqa: PLC0415
-
         poster = event_campaign(930)
         path = "ui/quest/en/banner/event_banner_930.assetbundle"
         assert cal.available_banners()(path)

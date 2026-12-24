@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import android_display as display
+import android_platforms
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -181,8 +183,6 @@ class TestNumbers:
 
 class TestSetting:
     def test_saved_and_read_back_off_by_default(self):
-        import android_display as display  # noqa: PLC0415
-
         with tempfile.TemporaryDirectory() as tmp:
             conf = Path(tmp) / "display.conf"
             assert display.read_settings(conf)["frame_stats"] == "off"
@@ -195,14 +195,10 @@ class TestSetting:
                 display.write_settings("60", "native", "full", conf, frame_stats="yes")
 
     def test_the_page_and_the_game_name_the_corners_alike(self):
-        import android_display as display  # noqa: PLC0415
-
         names = [key for key, _ in display.FRAME_STATS]
         assert ", ".join(f'"{name}"' for name in names) in (CPP / "frame_stats_rules.c").read_text()
 
     def test_offered_on_every_platform(self):
-        import android_platforms  # noqa: PLC0415
-
         for platform in android_platforms.PLATFORMS:
             assert [key for key, _ in android_platforms.options(platform)["frame_stats"]] == [
                 "off",

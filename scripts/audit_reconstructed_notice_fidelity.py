@@ -3,6 +3,8 @@
 import argparse, collections, hashlib, json, re, sys, zipfile
 from pathlib import Path
 
+import build_summon_notice_repair_pack as common
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".build/notice-audit/python"))
 from bs4 import BeautifulSoup
@@ -130,8 +132,6 @@ def main():
         report = audit(pack, mapping, set(z.namelist()), before, promotions)
     report["pack_sha256"] = hashlib.sha256(args.pack.read_bytes()).hexdigest()
     (folder / "fidelity.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    import build_summon_notice_repair_pack as common
-
     content = (
         "<h1>Reconstructed notice fidelity audit</h1><p>"
         + str(report["audited_pages"])

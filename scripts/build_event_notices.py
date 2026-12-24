@@ -24,6 +24,9 @@ UnityPy, Pillow, pycryptodome, msgpack, lz4 and Deck Builder's master data dump.
 """
 
 from __future__ import annotations
+import sys
+import subprocess
+import tempfile
 
 import argparse
 import hashlib
@@ -37,6 +40,7 @@ from pathlib import Path
 
 import calendar_history as ch
 import event_banners as eb
+import event_notice_pages as pages
 
 TRANSLATIONS = ch.ROOT / "translations/game"
 NOT_EVENTS = ("Character Quest", "Dark Memory", "Dungeon")
@@ -94,8 +98,6 @@ def coming(chapter, at, runs):
 def make_notice(row, banner_name, run, facts, art, soon=None):
     """The rebuilt notice for home banner row: its event's (facts), an event coming soon (soon: name,
     start), else what the banner advertised."""
-    import event_notice_pages as pages
-
     start, end = run
     thumb = art[len("img/") : -len(".webp")] if art else None
     if facts:
@@ -123,11 +125,10 @@ def trim(image):
 
 def pages_for(source_pack, masters, assets, deckbuilder):
     """The rebuilt notices and the images they use; the dump bundles still missing from assets."""
-    import sys
 
     sys.path.insert(0, str(ch.PYTHON))
-    import android_calendar as cal
-    import event_notice_facts as F
+    import android_calendar as cal  # noqa: PLC0415 - imported after adding the prepared Tools path
+    import event_notice_facts as F  # noqa: PLC0415 - imported after adding the prepared Tools path
 
     with zipfile.ZipFile(source_pack) as z:
         pack = json.loads(z.read("notices.json"))
@@ -174,8 +175,6 @@ def pages_for(source_pack, masters, assets, deckbuilder):
 
 def extract(dump: Path, assets: Path, wanted):
     """Takes the named bundles out of the resource dump into assets (revisions/0/assetbundle/…)."""
-    import subprocess
-    import tempfile
 
     if not wanted:
         return

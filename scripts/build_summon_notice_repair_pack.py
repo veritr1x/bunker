@@ -17,6 +17,8 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from PIL import Image
+
 PST = timezone(timedelta(hours=-8))
 DAY = 86400000
 SYNTHETIC_BASE = 1500000000
@@ -198,8 +200,6 @@ def write_review(folder, pack, source_zip, new_images, evidence, audit_rows):
 
 
 def build(args):
-    from PIL import Image
-
     evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
     assert sha(args.source_pack.read_bytes()) == evidence["source_pack"]["sha256"]
     source = zipfile.ZipFile(args.source_pack)

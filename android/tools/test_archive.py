@@ -21,6 +21,7 @@ from archive import index
 from archive.app import create_app
 from archive.content import Archive, plain, prose, quoted, rich
 from archive.media import Models
+from archive.regions import event_campaign
 from archive.schedule import LAUNCH, Schedule, away, span
 from archive.search_index import build_search_index
 from archive.words import resolve, said
@@ -156,8 +157,6 @@ class TestParsing:
             assert (resolve(s.price({"PriceType": 2, "Price": n})), resolve(comeback["items"][0]["title"])) == words
 
     def test_chapter_titles_follow_the_text_id_across_regions(self):
-        from archive.schedule import Schedule  # noqa: PLC0415
-
         chapters = [
             {
                 "EventQuestChapterId": i,
@@ -179,8 +178,6 @@ class TestParsing:
             assert [item["title"] for group in schedule.events() for item in group["items"]] == [label] * 4
 
     def test_event_images_are_scoped_to_their_campaigns(self):
-        from archive.regions import event_campaign  # noqa: PLC0415
-        from archive.schedule import Schedule  # noqa: PLC0415
 
         chapters = [
             {
@@ -211,8 +208,6 @@ class TestParsing:
             assert schedule.find("events", 400010)["art"] == expected
 
     def test_campaign_home_banner_uses_the_door_strip(self):
-        from archive.schedule import Schedule  # noqa: PLC0415
-
         home = {
             "MomBannerId": 79,
             "DestinationDomainType": 23,

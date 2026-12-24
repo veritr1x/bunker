@@ -12,6 +12,8 @@ import hashlib
 import importlib.metadata
 import json
 from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
 import re
 import sqlite3
 import sys
@@ -130,8 +132,6 @@ def write_json(path, value):
 
 
 def make_preview(output, rows, Image):
-    from PIL import ImageDraw, ImageFont
-
     groups = ("costumes", "weapons", "companions")
     preferred = {"costumes": "ch001003", "weapons": "wp001001", "companions": "cm005011"}
     if not any(r["family"] in groups for r in rows):
@@ -257,9 +257,7 @@ def link_notice_images(output, rows, mapping_file):
 def export(args):
     if args.python_deps:
         sys.path.insert(0, str(args.python_deps.resolve(strict=True)))
-    import UnityPy
-    from PIL import Image
-
+    import UnityPy  # noqa: PLC0415 - optional dependency for reading asset bundles
     source = bundle_root(args.source)
     output = args.output.resolve()
     if output == source or output.is_relative_to(source):

@@ -3,6 +3,7 @@
 
 Pass --apk to build the Android APK or --ipa to build the iPhone IPA.
 """
+import re
 
 import argparse
 import hashlib
@@ -16,6 +17,7 @@ import tempfile
 import zipfile
 
 from prepare import ROOT, prepare
+from notices import fetch_synced
 
 # Gradle runs on JDK 17 or newer; Java itself is compiled with a JDK 21 toolchain (android/app/build.gradle),
 # which Gradle finds or downloads, so the newest JDK works too.
@@ -38,7 +40,6 @@ JDK_PLACES = [
 
 def java_major(version_output):
     """The major version in `java -version` output ("21.0.5": 21, "1.8.0": 8), or None."""
-    import re
 
     found = re.search(r'version "(\d+)(?:\.(\d+))?', version_output)
     if not found:
@@ -132,8 +133,6 @@ def android_sdk(parser, env):
 
 def notices_args(args):
     if args.notices == ROOT / "inputs/bunker-notices.zip":
-        from notices import fetch_synced
-
         fetch_synced()  # the pinned pack, its prices synced to the summon rules
     elif not args.notices.is_file():
         raise FileNotFoundError(f"Notice pack is missing: {args.notices}")
@@ -277,7 +276,7 @@ def main():
     if not android:
         # The Global or the Japanese game, told by its code (ios/python/ios_regions.py), not the file name.
         sys.path.insert(0, str(ROOT / "ios/python"))
-        import ios_regions
+        import ios_regions  # noqa: PLC0415 - imported after adding ios/python to sys.path
 
         try:
             region = ios_regions.identify_ipa(args.ipa)

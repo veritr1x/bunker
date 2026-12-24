@@ -7,10 +7,15 @@ installed app as they are; Bunker's launcher framework and Python runtime
 come from the release. The old signatures are left out; the tool signs it.
 """
 
+import gimmick_capacity
+import guerrilla_unlock
 import hashlib
 import json
 from pathlib import Path
 import plistlib
+import remain_days
+import scroll_snap
+import text_buffer
 import time
 import zipfile
 
@@ -44,15 +49,13 @@ def unity_sites():
     """Every UnityFramework change Bunker makes, so an update brings the current ones to an
     installed app (package_ipa.prepare_app makes the same changes in a new build). These are
     the Global game's places; ios_regions.for_region moves them to the Japanese game's."""
-    import gimmick_capacity, guerrilla_unlock, remain_days, scroll_snap, text_buffer
-
     return ADJUST_SITES + text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + guerrilla_unlock.SITES + gimmick_capacity.SITES
 
 
 def game_region(path):
     """ "global" or "jp": which game the installed UnityFramework is (ios_regions.py). One that is
     neither is taken for Global, whose changes then refuse it (patch_unity)."""
-    import ios_regions
+    import ios_regions  # noqa: PLC0415 - avoids circular import with ios_regions
 
     try:
         return ios_regions.identify_file(path)
@@ -67,7 +70,7 @@ def patch_unity(source, target, sites=None, region="global"):
     made is fine; any other word at a site stops the update. Without sites, every change
     (unity_sites) at the region's places."""
     if sites is None:
-        import ios_regions
+        import ios_regions  # noqa: PLC0415 - avoids circular import with ios_regions
 
         sites = unity_sites() if region == "global" else ios_regions.for_region(unity_sites(), region)
     sites = {offset: (original, patched) for offset, original, patched in sites}

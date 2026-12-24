@@ -17,8 +17,8 @@ def sha(data):
 
 
 def resolve(paths, options, folder):
-    from external_mods import effects, game, install_pack, read_pack, library, stories, tables
-    from external_mods.manifest import PLATFORMS
+    from external_mods import effects, game, install_pack, read_pack, library, stories, tables  # noqa: PLC0415 - deferred so callers can configure sys.path and stubs
+    from external_mods.manifest import PLATFORMS  # noqa: PLC0415 - deferred with the app modules below
 
     baseline = None
     catalog, files = [], {}
@@ -90,8 +90,8 @@ def resolve(paths, options, folder):
 
 
 def publish(data, assets, paths, options):
-    import android_runtime
-    from external_mods import effects, state, stories, tables, SETTINGS
+    import android_runtime  # noqa: PLC0415 - deferred so tests/callers can substitute the app runtime
+    from external_mods import effects, state, stories, tables, SETTINGS  # noqa: PLC0415 - deferred with the app modules
 
     if not (data / "multiplayer.enabled").is_file():
         raise ValueError("Create an account in a separate multiplayer directory first")

@@ -13,6 +13,13 @@ earlier steps' results from there. Needs the master data and bunker-edit, as the
 """
 
 from __future__ import annotations
+import shutil, subprocess
+import random
+import multiprocessing as mp
+import itertools
+from array import array
+import collections
+import hashlib
 
 import argparse
 import json
@@ -25,7 +32,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "android/tools"))
 sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
 from deckbuilder_testlib import BUILD, cli_invoke, tables  # noqa: E402
-from deckbuilder import equip, experts as experts_mod, model, stage as stage_mod  # noqa: E402
+from deckbuilder import (  # noqa: E402
+    baked,
+    equip,
+    experts as experts_mod,
+    fighters,
+    generate,
+    model,
+    power,
+    screen,
+    sim,
+    stage as stage_mod,
+)
 
 import os as _os
 
@@ -39,7 +57,6 @@ CYTHON = BUILD / "cython"  # the compiled simulator (scripts/bake_cython)
 def compiled(check=True):
     """Swap in the Cython-compiled simulator (after sim.use): built from the current battle.py and
     scripts/bake_cython/battle_c.pxd when they are newer than the module. Needs Cython in the venv."""
-    import shutil, subprocess
 
     src = ROOT / "android/app/src/main/python/deckbuilder/sim/battle.py"
     pxd = ROOT / "scripts/bake_cython/battle_c.pxd"
@@ -55,11 +72,10 @@ def compiled(check=True):
         )
     if str(CYTHON) not in sys.path:
         sys.path.insert(0, str(CYTHON))
-    import battle_c
-    import deckbuilder.sim as simpkg
+    import battle_c  # noqa: PLC0415 - compiled module loaded after sys.path setup
 
     sys.modules["deckbuilder.sim.battle"] = battle_c
-    simpkg.battle = battle_c
+    sim.battle = battle_c
     return battle_c
 
 
@@ -139,7 +155,6 @@ _W = {}  # a worker's state: tables, experts, the stage in memory, the reference
 
 
 def _worker_init(use_compiled=False):
-    from deckbuilder import sim
 
     T = tables()
     sim.use(T)
@@ -157,8 +172,7 @@ def _team_context(T, ex, st):
     """Gear is judged in a team: the candidate with two teammates from each of the experts' top lineups (their own
     gear), against the meta decks (both openings). The deck is composed whole, so team-wide stats (a memoir set's
     team Attack, a support's party buffs) reach the teammates and theirs reach the candidate."""
-    from deckbuilder import generate
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     gen = generate.Generator(T, ex, st, st, meta_size=META)
     meta = [(name, battle._side(d, T)) for d, w, name in gen.meta()]
@@ -180,7 +194,7 @@ def _team_specs(costume_id, spec, pair):
 
 def _references(T, ex, st):
     """The experts' strongest costume of each element, with the default loadout: what every candidate fights."""
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     out = []
     for e in ("fire", "water", "wind", "light", "dark"):
@@ -201,8 +215,7 @@ def _score(spec, costume_id, beat=None):
     """(win share, margin) of the loadout in a team (_team_context): every teammate pair, every meta deck, both
     openings. With beat (the best so far): None as soon as the loadout cannot beat it even by winning every fight
     left (the same choice as running them all: a candidate is kept only when strictly better)."""
-    import random
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     total = len(_W["pairs"]) * len(_W["meta"]) * 2
     wins = margin = 0.0
@@ -327,7 +340,6 @@ def _gear_one(costume_id):
 def _force_score(spec, costume_id) -> int:
     """The Force of the loadout's deck: the costume (left) with the first expert lineup's two teammates (team-wide
     statuses reach them, as in the game's Force)."""
-    from deckbuilder import power
 
     st = _W["st"]
     keep = []
@@ -431,7 +443,6 @@ def _force_gear_one(costume_id):
 
 def cmd_forcegear(args) -> None:
     """Each costume's loadout with the most Force (2f_force_gear.json): for the Force list."""
-    import multiprocessing as mp
 
     T = tables()
     costumes = sorted(c for c in T.idx("Costume", "CostumeId") if T.is_fieldable(c))
@@ -453,7 +464,6 @@ def cmd_forcegear(args) -> None:
 
 
 def cmd_gear(args) -> None:
-    import multiprocessing as mp
 
     T = tables()
     costumes = sorted(c for c in T.idx("Costume", "CostumeId") if T.is_fieldable(c))
@@ -506,8 +516,6 @@ def karma_options(costume_id, T) -> dict:
 def _karma_one(costume_id):
     """The best karma for the costume in its baked loadout: every combination of its slots' top-tier options, scored
     in a team (_score) against the meta, kept only when strictly better (win share, then margin) than the stage's own."""
-    import itertools
-    from deckbuilder import baked
 
     T, st = _W["T"], _W["st"]
     lo = _W["gear"].get(costume_id)
@@ -563,7 +571,6 @@ def _karma_worker_init(use_compiled=False):
 
 def cmd_karma(args) -> None:
     """Each costume's best karma in its baked loadout (2k_karma.json); setkarma writes it into the stage."""
-    import multiprocessing as mp
 
     T = tables()
     costumes = sorted(gear_loadouts(with_karma=False))
@@ -634,7 +641,6 @@ def _with_karma(los: dict) -> dict:
 def fighter_cache(T, st):
     """The fighter cache with every costume's baked fighter, keyed (costume id, debris): a deck that gives a character
     another debris (baked.deck_loadouts) adds its fighter as it comes (deck_keys)."""
-    from deckbuilder import baked, fighters
 
     los = gear_loadouts()
     cache = fighters.FighterCache(T, st)
@@ -646,7 +652,6 @@ def fighter_cache(T, st):
 def deck_keys(lineup):
     """(fighter keys, loadouts) of a deck in slot order: a debris taken twice goes to the next (baked.deck_loadouts),
     as Deck Builder writes the deck."""
-    from deckbuilder import baked
 
     los = baked.deck_loadouts(lineup, _W["los"], _W["order"])
     keys = []
@@ -660,13 +665,11 @@ def deck_keys(lineup):
 
 def cmd_fighters(args) -> None:
     """Cached fighters for every costume, checked on a small sample: equal to decks built whole, and fighting the same."""
-    import random
-    from deckbuilder import baked
 
     t0 = time.time()
     _deck_worker_init()
     fill = time.time() - t0
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     T, st = _W["T"], _W["st"]
     rnd = random.Random(7)
@@ -707,7 +710,6 @@ def cmd_fighters(args) -> None:
 # ---------------------------------------------------------------- 4/5: decks
 def check_compiled(n=20) -> None:
     """The compiled simulator must score these decks exactly as the plain one: else stop."""
-    import random
 
     _deck_worker_init()
     combos = random.Random(3).sample(all_combos(sorted(_W["los"]), _W["char"]), n)
@@ -745,7 +747,7 @@ class _CountingRandom(__import__("random").Random):
 def _matchup(att, dfn):
     """(win share, margin) of att against dfn, as battle.score gives it (RUNS seeds, both openings), running the
     other seeds only when the first drew a random number (else they end the same)."""
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     wins = margin = 0.0
     for manual in battle.OPENINGS:
@@ -768,8 +770,7 @@ def _matchup(att, dfn):
 def _pair(side, opp, prep_d=None, prep_a=None):
     """(_matchup(side, opp), _matchup(opp, side)) with each defense fight taken from its attack fight mirrored when
     nothing in it depended on the roles (Battle.mirror_safe, no chance draws): the same sums, in the same order."""
-    import random
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     k = RUNS * len(battle.OPENINGS)
     first = {}
@@ -822,17 +823,15 @@ def meta_top(ex) -> list:
 
 
 def _deck_worker_init(use_compiled=False):
-    from deckbuilder import generate, sim
 
     T = tables()
     sim.use(T)
     if use_compiled:
         compiled()
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     ex = experts_mod.Experts.load(T)
     st = model.Save(model.snapshot(BAKE / "stage.db"), 1)
-    from deckbuilder import baked
 
     cache, los = fighter_cache(T, st)
     gen = generate.Generator(T, ex, st, st, meta_size=META)
@@ -879,8 +878,6 @@ def bake_deck(combo) -> tuple:
 
 def _app_deck(combo) -> tuple:
     """The same numbers the app's own way: the deck built whole, sim.score, power.deck_power."""
-    from deckbuilder import power, sim
-    from deckbuilder import baked
 
     T, st, gen = _W["T"], _W["st"], _W["gen"]
     lineup = gen.order(combo)
@@ -897,13 +894,11 @@ def _app_deck(combo) -> tuple:
 
 
 def all_combos(costumes, char):
-    import itertools
 
     return [c for c in itertools.combinations(costumes, 3) if len({char[x] for x in c}) == 3]
 
 
 def cmd_sample(args) -> None:
-    import random
 
     _deck_worker_init()  # the plain simulator first: the app's way of scoring
     combos = all_combos(sorted(_W["los"]), _W["char"])
@@ -951,7 +946,6 @@ def _chunk_path(i: int) -> Path:
 def _bake_chunk(job):
     """Every deck whose lowest costume is costumes[i]: 8 int32 per deck (FIELDS; shares and margins x SCALE),
     written whole to its chunk file (a temp file renamed: a stopped bake leaves no half chunk)."""
-    from array import array
 
     i, combos = job
     rows = array("i")
@@ -967,7 +961,6 @@ def _bake_chunk(job):
 
 def read_decks(folder=None):
     """All baked decks as tuples of FIELDS (shares and margins back as fractions)."""
-    from array import array
 
     for path in sorted((folder or DECKS).glob("chunk_*.bin")):
         a = array("i")
@@ -979,8 +972,6 @@ def read_decks(folder=None):
 
 
 def cmd_bake(args) -> None:
-    import collections
-    import multiprocessing as mp
 
     if args.compiled:
         check_compiled(20)
@@ -1046,7 +1037,6 @@ def force_loadouts():
 
 def _force_worker_init():
     """A worker for the Force list: the same state as the decks' (_deck_worker_init), with the Force loadouts."""
-    from deckbuilder import baked, fighters, generate, sim
 
     T = tables()
     sim.use(T)
@@ -1069,7 +1059,6 @@ def _force_worker_init():
 
 
 def _force_chunk(job):
-    from array import array
 
     i, combos = job
     rows = array("i")
@@ -1084,7 +1073,6 @@ def _force_chunk(job):
 
 
 def read_force(folder=None):
-    from array import array
 
     for path in sorted((folder or DECKS_FORCE).glob("chunk_*.bin")):
         a = array("i")
@@ -1096,8 +1084,6 @@ def read_force(folder=None):
 
 def cmd_forcebake(args) -> None:
     """Every deck's Force with each costume's Force loadout (a debris taken twice goes to the next), for the Force list."""
-    import collections
-    import multiprocessing as mp
 
     T = tables()
     los = force_loadouts()
@@ -1128,8 +1114,6 @@ def cmd_forcebake(args) -> None:
 def cmd_ship(args) -> None:
     """The baked results into the app (deckbuilder/data/baked): the top decks per role, every costume's loadout, the
     fighter fingerprint the phone compares after preparing its stage."""
-    from deckbuilder import baked
-    from deckbuilder import fighters
 
     _deck_worker_init()
     los, flos, T, st = _W["los"], force_loadouts(), _W["T"], _W["st"]
@@ -1139,7 +1123,7 @@ def cmd_ship(args) -> None:
         for c, lo in set_.items():
             keys[(label, c)] = (label, c, lo["debris"])
             cache.add(keys[(label, c)], baked.loadout_spec(lo, st, T))
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
 
     # the experts' meta decks in the loadouts the bake equipped them with, shipped so the phone builds the same ones
     # (its stage may hold other pieces); checked to rebuild the opponents the bake fought
@@ -1177,7 +1161,6 @@ def cmd_ship(args) -> None:
 
 def _code_hash() -> str:
     """The simulator and Force code the bake ran (a stale bake shows as a different hash)."""
-    import hashlib
 
     h = hashlib.sha256()
     base = ROOT / "android/app/src/main/python/deckbuilder"
@@ -1207,8 +1190,6 @@ def _rr_one(costume_id):
 
 
 def cmd_roundrobin(args) -> None:
-    import multiprocessing as mp
-    from deckbuilder import screen
 
     T = tables()
     gear = json.loads((BAKE / "2_gear.json").read_text())["loadouts"]

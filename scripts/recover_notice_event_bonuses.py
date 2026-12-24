@@ -151,7 +151,7 @@ def recover(tables, windows, weapons, texts, costumes=None):
 
 
 def main():
-    import build_notice_templates as templates
+    import build_notice_templates as templates  # noqa: PLC0415 - deferred until main runs
 
     spec = importlib.util.spec_from_file_location("notice_decoder", ROOT / ".build/notice-audit/master-decoder/dump_masterdata.py")
     dec = importlib.util.module_from_spec(spec)

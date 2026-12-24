@@ -10,6 +10,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from export_asset_images import unmask
+
 ROOT = Path(__file__).resolve().parents[1]
 WEAPON_TYPES = {1: "sword", 2: "spear", 3: "bigsword", 4: "fist", 5: "staff", 6: "gun"}
 ELEMENTS = {1: "dark", 2: "fire", 3: "light", 5: "water", 6: "wind"}
@@ -92,8 +94,7 @@ class NativeNoticeIcons:
         if cached:
             self.cache[key] = cached
             return cached
-        import UnityPy
-        from export_asset_images import unmask
+        import UnityPy  # noqa: PLC0415 - optional dependency for reading native icons
 
         env = UnityPy.load(unmask(raw, relative))
         textures = [o for o in env.objects if o.type.name == "Texture2D"]

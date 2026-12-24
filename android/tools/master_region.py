@@ -5,6 +5,7 @@ so the name says nothing.
 The rule is the server's (overlays/server/internal/service/bunker_region_test.go): login
 bonus 2 is each game's launch bonus, Japan's ending 2021-03-31, Global's opening in July 2021.
 """
+import argparse
 
 import importlib.util
 from pathlib import Path
@@ -30,9 +31,9 @@ def _patcher():
 def master_region(data):
     """ "global" or "jp" for master data (the .bin.e's bytes); None when it can't be read as master data."""
     try:
-        import msgpack
-        from Crypto.Cipher import AES
-        from Crypto.Util.Padding import unpad
+        import msgpack  # noqa: PLC0415 - optional decoder inside guarded try block
+        from Crypto.Cipher import AES  # noqa: PLC0415 - optional decoder inside guarded try block
+        from Crypto.Util.Padding import unpad  # noqa: PLC0415 - optional decoder inside guarded try block
 
         patcher = _patcher()
         plain = unpad(
@@ -64,7 +65,6 @@ def pairing_warning(game_region, data, game_label):
 
 
 def main(argv=None):
-    import argparse
 
     p = argparse.ArgumentParser(description="Warns when master data is the other game's.")
     p.add_argument("--game", choices=sorted(MASTERS), required=True, help="the game being built")

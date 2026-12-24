@@ -6,6 +6,10 @@ loaded in this process.
 """
 
 from __future__ import annotations
+from Crypto.Util import _raw_api
+import hashlib
+import importlib
+import zipfile
 
 import contextlib
 import ctypes
@@ -25,7 +29,6 @@ from urllib.parse import unquote, urlparse
 def _fix_pycryptodome():
     # iOS keeps each compiled library in Frameworks/ and leaves a .fwork file
     # naming it. pycryptodome loads its libraries by path, so follow that link.
-    from Crypto.Util import _raw_api
 
     original = _raw_api.load_pycryptodome_raw_lib
     packages = Path(_raw_api.__file__).parents[2]
@@ -43,6 +46,8 @@ def _fix_pycryptodome():
 _fix_pycryptodome()
 
 import android_runtime  # noqa: E402  (needs the fix above first)
+import android_archive  # noqa: E402
+from bunker_text import t  # noqa: E402
 
 _process = ctypes.CDLL(None)
 _process.LunarEdit.argtypes = [ctypes.c_char_p] * 3
@@ -109,11 +114,10 @@ def _connect_readable(database, *args, **kwargs):
 
 
 def _adapt_patcher():
-    import android_calendar
-    import android_display
-    import android_mods
-    import android_patcher
-    from bunker_text import t
+    import android_calendar  # noqa: PLC0415 - deferred until Tools runtime adapts modules
+    import android_display  # noqa: PLC0415 - deferred until Tools runtime adapts modules
+    import android_mods  # noqa: PLC0415 - deferred until Tools runtime adapts modules
+    import android_patcher  # noqa: PLC0415 - deferred until Tools runtime adapts modules
 
     for module in (android_patcher, android_display, android_calendar, android_mods):
         redirect = module.redirect
@@ -126,7 +130,7 @@ def _adapt_patcher():
 
         module.redirect = ios_redirect
     # The DualSense touchpad moves the cursor on iPhone and iPad (LunarPad.m).
-    import android_controller
+    import android_controller  # noqa: PLC0415 - deferred until Tools runtime adapts modules
 
     android_controller.TOUCHPAD = True
     # Texture size goes to Unity on the game's command line, which only Android's launcher sets.
@@ -157,7 +161,7 @@ def layer_game_data(data_root, asset_root, tools_root, original_master):
     """After the launcher imported master data by itself (LunarLauncher.m): the game data with its layers (Mods ›
     Challenges, the language pack's texts), as Pod Programs would build it. True when it built them."""
     _prepare(data_root, asset_root, tools_root, original_master)
-    import android_challenges
+    import android_challenges  # noqa: PLC0415 - deferred until game data is updated
 
     return android_challenges.reapply_texts()
 
@@ -167,11 +171,11 @@ def update_data(data_root, asset_root, tools_root, original_master, version):
     for this build, the calendar's or a preset's (android_patcher.update_for)."""
     _prepare(data_root, asset_root, tools_root, original_master)
     android_runtime.refresh_language()
-    import android_patcher
+    import android_patcher  # noqa: PLC0415 - deferred until Tools runtime adapts modules
 
     updated = android_patcher.update_for(version)  # a preset or calendar rebuild brings the texts too
     try:
-        import android_challenges
+        import android_challenges  # noqa: PLC0415 - deferred until game data is updated
 
         android_challenges.reapply_texts()  # a revised shipped pack's game data texts
     except Exception:  # noqa: BLE001 — the update stands; Pod Programs › Language can try again
@@ -235,14 +239,14 @@ def start(data_root, asset_root, tools_root, original_master):
     android_runtime.close_game = _close_game
     android_runtime.pause_game = lambda: _launcher(_process.LunarToolsPauseGame)
     android_runtime.resume_game = lambda title=True: _launcher(_process.LunarToolsResumeGame, 1 if title else 0)
-    import uvicorn
+    import uvicorn  # noqa: PLC0415 - deferred until the local server starts
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     token = secrets.token_urlsafe(32)
     app = android_runtime.create_app(token, url)
-    from external_mods import pages
+    from external_mods import pages  # noqa: PLC0415 - deferred until the app exists
 
     pages.install(app, Path(tools_root), "ios")
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
@@ -298,30 +302,22 @@ def _archive_converters():
 
 def archive_start(asset_root, archive_root):
     """The Archive: read only, so it runs beside Lunar Tear and the game. Returns url and token as JSON."""
-    import android_archive
-
     return android_archive.start(asset_root, archive_root, _archive_converters())
 
 
 def archive_build_index(asset_root, archive_root):
     """As the app starts: builds the Archive's index in the background when it is missing or out of
     date, beside the game. Returns its status as JSON (android_archive.index_status)."""
-    import android_archive
-
     return android_archive.build_index(asset_root, archive_root, scenario=_archive_converters()["scenario"])
 
 
 def archive_index_status(asset_root, archive_root):
-    import android_archive
-
     return android_archive.index_status(asset_root, archive_root)
 
 
 def archive_stop():
     """Stops the Archive's server when it closes: Python shares the game's process, and
     the Archive's tables would otherwise stay in its memory for the rest of the game."""
-    import android_archive
-
     android_archive.stop()
     return ""
 
@@ -352,7 +348,6 @@ UPDATER_MODULES = (
 
 
 def _file_sha256(path):
-    import hashlib
 
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -368,8 +363,6 @@ def _release_updater(python_zip, sha_python):
     the update is built (it imports its game fixes as it goes), then the installed ones come back.
     The bundle is checked against the release's update.json first: code from it runs only when it
     is the release's."""
-    import importlib
-    import zipfile
 
     if _file_sha256(python_zip) != sha_python:
         yield None
@@ -413,7 +406,7 @@ def build_ipa_update(app_dir, framework_zip, python_zip, sha_framework, sha_pyth
     could not update at all. The installed one is kept for a release without its updater."""
     with _release_updater(python_zip, sha_python) as updater:
         if updater is None:
-            import bunker_ios_update as updater
+            import bunker_ios_update as updater  # noqa: PLC0415 - choose the bundled updater at run time
         _report(
             "Building with the new version's updater…" if updater.__file__.startswith(python_zip) else "Building with this app's updater…"
         )

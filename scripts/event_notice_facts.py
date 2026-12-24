@@ -20,6 +20,8 @@ from pathlib import Path
 
 import calendar_history as ch
 import event_runs as er
+from PIL import Image
+from export_asset_images import unmask
 
 ROOT = ch.ROOT
 sys.path.insert(0, str(ch.PYTHON))
@@ -56,8 +58,6 @@ PORTRAIT = (460, 426)  # the official panels' 230 x 213 picture, at twice its si
 
 def fit_portrait(image):
     """Art fitted into the panel's picture: whole, standing on the bottom edge, centred."""
-    from PIL import Image
-
     box = image.getchannel("A").getbbox()
     art = image.crop(box) if box else image
     scale = min(PORTRAIT[0] / art.width, PORTRAIT[1] / art.height)
@@ -81,8 +81,7 @@ class Images:
             self.missing.add(rel + ".assetbundle")
             self._cache[rel] = None
             return None
-        import UnityPy
-        from export_asset_images import unmask
+        import UnityPy  # noqa: PLC0415 - optional dependency for reading native bundled art
 
         env = UnityPy.load(unmask(path.read_bytes(), rel + ".assetbundle"))
         textures = [o.read() for o in env.objects if o.type.name == "Texture2D"]

@@ -8,6 +8,9 @@ game's full-width Cyrillic and Greek, and Rodin and Talking get the Simplified
 Chinese characters Japanese does not use. Only fontTools is used, so this also
 runs in the browser builder (Pyodide).
 """
+import unicodedata
+import zipfile
+import argparse
 
 import io
 import json
@@ -18,6 +21,15 @@ import shutil
 import struct
 import tempfile
 from pathlib import Path
+from fontTools import subset
+from fontTools.merge import Merger
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib.scaleUpem import scale_upem
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -106,7 +118,6 @@ def _replace_ranges(*, keep_cjk_punct: bool = False) -> frozenset[int]:
 
 
 def _open(data: bytes):
-    from fontTools.ttLib import TTFont
 
     return TTFont(io.BytesIO(data))
 
@@ -132,9 +143,6 @@ def _font_marks(font) -> set[str]:
 
 def _to_glyf(font):
     """CFF outlines to TrueType ones (as fontTools' otf2ttf snippet), for fonts the merger can combine."""
-    from fontTools.pens.cu2quPen import Cu2QuPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-    from fontTools.ttLib import newTable
 
     if "glyf" in font:
         return font
@@ -177,7 +185,6 @@ def _to_glyf(font):
 
 def _bounds(font, char: str) -> tuple[float, float, float, float] | None:
     """The bounding box (xMin, yMin, xMax, yMax) of a character's outline, or None if the font lacks it."""
-    from fontTools.pens.boundsPen import BoundsPen
 
     name = font.getBestCmap().get(ord(char))
     if name is None:
@@ -209,9 +216,6 @@ def _match_cjk_metrics(font, game_center: float, *, samples: tuple[str, ...] = C
 
     Returns the vertical shift (dy) applied in font units.
     """
-    from fontTools.pens.recordingPen import DecomposingRecordingPen
-    from fontTools.pens.transformPen import TransformPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
 
     noto_center = _cjk_vertical_center(font, samples)
     if noto_center is None:
@@ -248,10 +252,6 @@ def _match_heights(font, game: tuple[float, float]) -> None:
     Noto's letters differ in size from each game font's (Californian's are smaller, Rodin's larger),
     so added letters would look too big or too small beside the game's own. Accented letters are
     decomposed first, so the accent scales with its letter."""
-    import unicodedata
-    from fontTools.pens.recordingPen import DecomposingRecordingPen
-    from fontTools.pens.transformPen import TransformPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
 
     noto = _letter_heights(font, "Н", "х")  # Cyrillic En and small ha: the subsets have no Latin H, x
     if not noto:
@@ -278,8 +278,6 @@ def _match_heights(font, game: tuple[float, float]) -> None:
 
 def _cut(data: bytes, codepoints: set[int], units_per_em: int, heights: tuple[float, float] | None = None, cjk_center: float | None = None):
     """The Noto font reduced to codepoints and scaled to the game font's units per em (and letter heights)."""
-    from fontTools import subset
-    from fontTools.ttLib.scaleUpem import scale_upem
 
     font = _open(data)
     for tag in DROP:
@@ -318,7 +316,6 @@ def merge_font(
     target mode's marker is returned unchanged; default-marked fonts can still upgrade to
     replace_cjk, while switching between unified faces (e.g. serif <-> sans) is rejected so callers
     rebuild from original unpatched game fonts."""
-    from fontTools.merge import Merger
 
     font = _open(game)
     if replace_cjk is not None:
@@ -689,7 +686,6 @@ def coverage(
     apk: Path, *, keep_cjk_punct: bool = False, cjk_unified: bool = False, story_serif: bool = True, cjk_dir: Path | None = None
 ) -> dict:
     """The characters the game can show once the letters are added: every game font's characters together."""
-    import zipfile
 
     font_specs = _font_plan(keep_cjk_punct=keep_cjk_punct, cjk_unified=cjk_unified, story_serif=story_serif)
     subsets = _load_subsets(font_specs, cjk_dir=cjk_dir)
@@ -733,7 +729,6 @@ def coverage(
 
 
 def main(argv=None):
-    import argparse
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)

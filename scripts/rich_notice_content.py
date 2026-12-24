@@ -2,6 +2,8 @@
 
 Never uses the template's character art, bonus quantities, rates or event effects.
 """
+import zipfile
+import sqlite3
 
 import hashlib, html, io, json, re, sys
 from pathlib import Path
@@ -10,6 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".build/notice-audit/python"))
 from bs4 import BeautifulSoup
 from PIL import Image
+
+from export_asset_images import unmask
+
+import build_summon_notice_repair_pack as common
+from native_notice_icons import NativeNoticeIcons
+from notice_fidelity import NoticeFidelity
 
 BASE = ROOT / "inputs"
 STAR = "img/c_c0591a6ed6321ab9.webp"
@@ -37,7 +45,6 @@ class RichNotices:
         self.bundle_cache = {}
         self.image_cache = {}
         self.prior_sources = {}
-        import zipfile
 
         previous = ROOT / "inputs/bunker-notices-template-based.zip"
         if previous.exists():
@@ -69,7 +76,6 @@ class RichNotices:
         self.event_bonus_evidence = json.loads(bonus_file.read_text(encoding="utf-8")) if bonus_file.exists() else {"entries": []}
         self.event_bonuses = {r["gacha_id"]: r for r in self.event_bonus_evidence["entries"]}
         self.costume_bonus_facts = {}
-        import sqlite3
 
         with sqlite3.connect("file:" + (BASE / "archive.db").as_posix() + "?mode=ro", uri=True) as db:
             self.texts = dict(
@@ -77,11 +83,7 @@ class RichNotices:
                     "SELECT key,value FROM text WHERE key LIKE 'costume.name.%' OR key LIKE 'character.name.%' OR key LIKE 'weapon.name.%' OR key LIKE 'consumable_item.%' OR key LIKE 'material.%'"
                 )
             )
-        from notice_fidelity import NoticeFidelity
-
         self.fidelity = NoticeFidelity(self)
-        from native_notice_icons import NativeNoticeIcons
-
         self.notice_icons = NativeNoticeIcons(self)
 
     def reuse_image(self, key, source_hash):
@@ -135,8 +137,7 @@ class RichNotices:
         if cached:
             self.bundle_cache[relative] = cached
             return cached
-        import UnityPy
-        from export_asset_images import unmask
+        import UnityPy  # noqa: PLC0415 - optional native-bundle dependency, only needed for uncached art
 
         env = UnityPy.load(unmask(raw, relative))
         sprites = [o for o in env.objects if o.type.name == "Sprite"]
@@ -355,8 +356,6 @@ class RichNotices:
         record = self.event_bonuses.get(g, {})
         if not record.get("events"):
             return "", []
-        import build_summon_notice_repair_pack as common
-
         sections = []
         facts = []
         costume_facts = []
@@ -524,7 +523,6 @@ class RichNotices:
                     paired = self.entries.get(pair, {}).get("record", {})
                     periods = paired.get("native_banner_periods", [])
                     if periods:
-                        import build_summon_notice_repair_pack as common
 
                         section.clear()
                         section.append(soup("<h3>Estimated Period</h3>").find("h3"))
@@ -777,7 +775,6 @@ def export_game_previews(folder, pack):
     *{box-sizing:border-box}body{margin:0;padding:20px;background:#111;color:#e6dfcf;font:14px/1.5 system-ui}h1{font-size:20px;margin:0 0 8px}p{max-width:900px} .pages{display:grid;grid-template-columns:1fr 1fr;gap:20px}h2{font-size:15px}iframe{width:100%;height:1500px;border:1px solid #736b68}a{color:#d29797}
     </style><h1>Original and corrected reconstruction</h1><p>Both pages use the game's notice CSS at the same width. Fractured Prisoner uses its own native title, promotion artwork, characters, weapons and summon configuration. The original's later event bonuses are specific to Fractured Songstress.</p><div class="pages"><section><h2>Original: Paid Only Fractured Songstress · 1013</h2><a href="notices/1013.html">Open full original</a><iframe src="notices/1013.html"></iframe></section><section><h2>Corrected: Paid-Only Fractured Prisoner · 1500000039</h2><a href="notices/1500000039.html">Open full reconstruction</a><iframe src="notices/1500000039.html"></iframe></section></div></html>"""
     (folder / "comparison.html").write_text(comparison, encoding="utf-8")
-    import build_summon_notice_repair_pack as common
 
     summons = {}
     for g, nid in pack["gacha"].items():

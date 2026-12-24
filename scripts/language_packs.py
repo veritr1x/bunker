@@ -8,6 +8,7 @@ iOS builds both carry.
 """
 
 from __future__ import annotations
+import argparse
 
 import hashlib
 import json
@@ -65,7 +66,6 @@ def write_shipped(translations: Path, out: Path) -> list[Path]:
 def main(argv=None) -> int:
     """uv run python scripts/language_packs.py <code> [--out <file>]: one language's pack, to load in
     Pod Programs › Language › Load a pack and try before it ships."""
-    import argparse
 
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("code", help="the language, as in translations/languages.json (pt-BR)")

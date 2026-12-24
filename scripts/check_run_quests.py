@@ -247,8 +247,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--master", type=Path, required=True, help="The original 20240404193219.bin.e")
     args = parser.parse_args()
-    import android_calendar as cal
-    from tools import dump_masterdata
+    import android_calendar as cal  # noqa: PLC0415 - deferred until main runs
+    from tools import dump_masterdata  # noqa: PLC0415 - deferred until main runs
 
     schemas = dump_masterdata.load_schemas()
     with tempfile.TemporaryDirectory() as temp:

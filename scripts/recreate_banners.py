@@ -32,6 +32,9 @@ from pathlib import Path
 
 import numpy as np
 
+from PIL import Image
+from export_asset_images import unmask
+
 RECREATED = 900
 # language -> (banner to fix, banner whose subtitle it takes); Japanese 512 was never redrawn.
 RECIPES = {"en": (512, 509), "ko": (512, 509)}
@@ -41,8 +44,7 @@ INNER = (8, 394)  # inside the frame
 
 def banner(assets: Path, lang: str, number: int):
     """A banner's pixels (RGBA, top row first) from the dump."""
-    import UnityPy
-    from export_asset_images import unmask
+    import UnityPy  # noqa: PLC0415 - optional dependency for reading bundled art
 
     rel = f"ui/quest/{lang}/banner/event_banner_{number}.assetbundle"
     env = UnityPy.load(unmask((assets / rel).read_bytes(), rel))
@@ -66,7 +68,7 @@ def text_bands(rgba, inner=INNER, bright=150):
 
 
 def _text_mask(rgb, band, inner, thresh=40, pad=4):
-    import cv2
+    import cv2  # noqa: PLC0415 - optional OpenCV dependency for image inpainting
 
     region = np.zeros(rgb.shape[:2], bool)
     region[band[0] - pad : band[1] + pad, inner[0] : inner[1]] = True
@@ -76,7 +78,7 @@ def _text_mask(rgb, band, inner, thresh=40, pad=4):
 
 
 def _erase(rgb, mask):
-    import cv2
+    import cv2  # noqa: PLC0415 - optional OpenCV dependency for image inpainting
 
     return cv2.inpaint(rgb.astype(np.uint8), mask.astype(np.uint8) * 255, 7, cv2.INPAINT_TELEA).astype(float)
 
@@ -102,7 +104,7 @@ def swap_subtitle(target, donor, inner=INNER):
 
 def encode_astc(rgba) -> bytes:
     """ASTC 6x6 blocks as Unity stores a texture: bottom row first."""
-    from astc_encoder import ASTCConfig, ASTCContext, ASTCImage, ASTCProfile, ASTCSwizzle, ASTCType
+    from astc_encoder import ASTCConfig, ASTCContext, ASTCImage, ASTCProfile, ASTCSwizzle, ASTCType  # noqa: PLC0415 - optional ASTC encoder dependency
 
     flipped = np.ascontiguousarray(rgba[::-1].astype(np.uint8))
     height, width = flipped.shape[:2]
@@ -115,8 +117,6 @@ def astc_size(width=WIDTH, height=HEIGHT):
 
 
 def main():
-    from PIL import Image
-
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--assets", type=Path, required=True, help="The dump's revisions/0/assetbundle folder")
     parser.add_argument("--out", type=Path, required=True)

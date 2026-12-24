@@ -11,8 +11,15 @@ Bunker's sites, before or after Bunker changed them. A bundle ID that is one of
 the two games' own must agree with the code. A changed bundle ID (a second copy,
 or signing with another team's ID) says nothing.
 """
+import plistlib
+import zipfile
 
+import gimmick_capacity
 import ios_region_map
+import remain_days
+import scroll_snap
+import text_buffer
+from bunker_ios_update import ADJUST_SITES
 
 REGIONS = {
     "global": {"label": "Global (English/Korean)", "bundle_id": "com.square-enix.NieRSPww", "master": "20240404193219.bin.e"},
@@ -39,9 +46,6 @@ def for_region(sites, region):
 
 def fingerprint(region):
     """Sites that tell the games apart: each word is its original or Bunker's change in only one game."""
-    import gimmick_capacity, remain_days, scroll_snap, text_buffer
-    from bunker_ios_update import ADJUST_SITES
-
     return for_region(text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + gimmick_capacity.SITES + ADJUST_SITES, region)
 
 
@@ -96,8 +100,6 @@ def check_bundle_id(bundle_id, region):
 
 def identify_ipa(ipa):
     """The game in an IPA: from its UnityFramework, checked against its bundle ID."""
-    import plistlib
-    import zipfile
 
     with zipfile.ZipFile(ipa) as archive:
         apps = {n.split("/")[1] for n in archive.namelist() if n.startswith("Payload/") and n.count("/") >= 2}

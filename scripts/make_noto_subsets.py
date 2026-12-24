@@ -21,6 +21,9 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
 import sys
 import tempfile
 import urllib.request
@@ -127,9 +130,6 @@ def gb2312_unified() -> frozenset[int]:
 
 
 def _subset(source: Path, weight: int, codepoints: frozenset[int], out: Path):
-    from fontTools import subset
-    from fontTools.ttLib import TTFont
-    from fontTools.varLib import instancer
 
     font = TTFont(source)
     axes = {"wght": float(weight)}

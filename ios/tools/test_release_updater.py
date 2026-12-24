@@ -58,7 +58,7 @@ class TestReleaseUpdater:
 
         with monkeypatch.context() as patch:
             patch.setattr(ctypes, "CDLL", load_library)
-            import ios_runtime  # noqa: PLC0415
+            import ios_runtime  # noqa: PLC0415 - imported after patching ctypes.CDLL
 
         self.runtime = ios_runtime
         self.reports = []

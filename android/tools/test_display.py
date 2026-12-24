@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import android_display
 import bunker_text
 import pytest
 from fastapi import FastAPI
@@ -27,9 +28,6 @@ HAVE_CC = bool(shutil.which("cc") or shutil.which("gcc"))
 class TestSettings:
     @pytest.fixture(autouse=True)
     def display_settings(self):
-        # Optional fastapi-backed UI dependency: imported lazily so compiler-only tests run without it.
-        import android_display  # noqa: PLC0415 - optional UI dependency for compiler-only tests
-
         self.display = android_display
         self.dir = tempfile.TemporaryDirectory()
         try:
@@ -547,9 +545,6 @@ class TestSupersampling:
         assert ios.index("if (supersample) upscale = NO;") < ios.index("if (upscale || LTSceneRequested()) LTUpscaleStart(upscale);")
 
     def test_the_page_offers_both_sizes_above_the_screen(self, supersampling_binary, monkeypatch):
-        # Optional UI dependency: keep local so compiler-only tests run without prepared sources.
-        import android_display  # noqa: PLC0415 - optional UI dependency for compiler-only tests
-
         app = FastAPI()
         app.include_router(android_display.router)
         with tempfile.TemporaryDirectory() as folder, monkeypatch.context() as m:

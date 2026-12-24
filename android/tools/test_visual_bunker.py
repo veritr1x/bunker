@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 import bunker_ui
 import pytest
 from archive import catalogue, exhibits, portfolios
-from archive.almanac import LAST, Stock, _window
+from archive.almanac import LAST, Stock, _window, entry
 from archive.content import Archive
 from archive.discovery import Hit, excerpt, search
 from archive.regions import CAMPAIGN_DOORS, art_variants, event_bundles, event_campaign, language_root
@@ -316,8 +316,6 @@ class TestArchiveDiscovery:
         assert _window({"start": LAUNCH}) == [0, 0]
 
     def test_shared_exchange_preserves_shop_and_limits_featured_items(self):
-        from archive.almanac import entry  # noqa: PLC0415
-
         rows = [{"key": "summon-512001", "art": "banner"}]
         sales = [
             {
@@ -346,8 +344,6 @@ class TestArchiveDiscovery:
             assert [p["possession_id"] for p in details()["features"]] == [34010, 340100]
 
     def test_early_summons_use_original_pst_in_archive(self):
-        from archive.almanac import entry  # noqa: PLC0415
-
         for ident, start, expected in [
             (42, 1627509600000, "2021-07-28 14:00 PST"),
             (162, 1647331200000, "2022-03-15 00:00 PST"),
@@ -363,8 +359,6 @@ class TestArchiveDiscovery:
             assert "opening" not in item
 
     def test_free_daily_summons_show_lineups_without_an_exchange(self):
-        from archive.almanac import entry  # noqa: PLC0415
-
         archive = SimpleNamespace(
             master=lambda _: [{"CostumeId": 31010, "ActorSkeletonId": 13, "AssetVariationId": 5}],
             weapon_name=lambda asset: asset,
@@ -394,8 +388,6 @@ class TestArchiveDiscovery:
                 assert result["guaranteed_pool"] == (0 if ident == 162 else 1)
 
     def test_jumpstart_guaranteed_pool_has_character_pairs_without_an_exchange(self):
-        from archive.almanac import entry  # noqa: PLC0415
-
         rows = [{"key": "summon-492", "art": "banner"}]
         item = {"id": 492, "asset": "limited_492", "shops": [], "additional": True, "first": 1680487200000}
         archive = SimpleNamespace(
@@ -420,8 +412,6 @@ class TestArchiveDiscovery:
             assert [p["name"] for p in result["features"]] == ["Summer Witch", "Sinless Breeze"]
 
     def test_elemental_features_keep_both_weapon_types_without_a_shop(self):
-        from archive.almanac import entry  # noqa: PLC0415
-
         rows = [{"key": "summon-88", "art": "banner"}]
         item = {"id": 88, "asset": "limited_88", "shops": [], "additional": True}
         archive = SimpleNamespace(

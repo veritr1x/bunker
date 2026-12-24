@@ -13,9 +13,10 @@ from types import SimpleNamespace
 import android_content as content
 import android_patcher as ap
 import bunker_content as bc
+import msgpack
 import pytest
 from lunar_base.web import config
-from patcher.patch_masterdata import parse_id_list
+from patcher.patch_masterdata import open_premium_shops, parse_id_list, tower_payments
 from test_presets import CHAPTERS, CONFIG, MEDAL_TABLES
 
 
@@ -72,8 +73,6 @@ class TestChoices(TestTables):
             assert lists(args)["--premium-shops"] == set(content.ids(CONFIG, "SHOP_PREM"))
 
     def test_premium_shops_use_local_dates_group_and_order(self):
-        from patcher.patch_masterdata import open_premium_shops  # noqa: PLC0415
-
         def shop(key, group, rank, start=1, end=2):
             return [key, group, rank, 0, 0, 0, 0, 0, 0, start, end]
 
@@ -89,9 +88,6 @@ class TestChoices(TestTables):
         assert open_premium_shops(rows, []) == [1, 2, 3]
 
     def test_tower_payment_rows_preserve_existing_products(self):
-        import msgpack  # noqa: PLC0415
-        from patcher.patch_masterdata import tower_payments  # noqa: PLC0415
-
         for prices in (False, True):
             prior = [9001, 1, 1, "10.00"] if prices else [9001, 1, "other"]
             new = tower_payments(msgpack.packb([prior]), prices=prices)

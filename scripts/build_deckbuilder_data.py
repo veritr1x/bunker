@@ -12,6 +12,7 @@ Usage: build_deckbuilder_data.py --master <JSON dump dir> --texts <texts_en.json
 """
 
 from __future__ import annotations
+import csv
 
 import argparse
 import json
@@ -65,7 +66,6 @@ def rankings(research: Path) -> dict:
     weapons [element, weapon type, main score, sub score], companions
     [element, score], debris [element or null, kind, score], memoir sets score,
     costumes score (the research's arena_score: damage, support, status and timing)."""
-    import csv
 
     rd = lambda f: list(csv.DictReader(open(research / f)))
     num = lambda v: round(float(v or 0), 4)

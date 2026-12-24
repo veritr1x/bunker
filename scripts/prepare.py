@@ -11,6 +11,9 @@ import subprocess
 import tarfile
 import tempfile
 
+from filter_catalog import generate
+from language_packs import write_shipped
+
 ROOT = Path(__file__).resolve().parents[1]
 LUNAR_BASE_NAMESPACE = "lunar_base"
 
@@ -149,7 +152,6 @@ def prepare():
         shutil.copytree(ROOT / "overlays/server", output / "server", dirs_exist_ok=True)
         shutil.copytree(ROOT / "overlays/python", python, dirs_exist_ok=True)
         # The non-JNI Unity UI uses the same labels and traits as the Android view.
-        from filter_catalog import generate
         generate(ROOT / "android/summon-search.json", output / "android/app/src/main/cpp/filter_catalog.h")
         # Keep the desktop and iOS portrait cache restricted to the same roster.
         portraits = json.loads((ROOT / "android/summon-search.json").read_bytes())["_portraits"]
@@ -169,8 +171,6 @@ def prepare():
         # The offline launcher embeds exactly the same font files used by Pod Programs and Archive.
         shutil.copytree(python / "web/static/fonts", output / "server/mobile/overview/fonts", dirs_exist_ok=True)
         # The language packs Bunker ships, from the reviewed translations (Pod Programs › Language).
-        from language_packs import write_shipped
-
         write_shipped(ROOT / "translations", python / "shipped_languages")
         # Bunker's own English text, which Pod Programs and the Archive show (bunker_text.py).
         shutil.copyfile(ROOT / "translations/bunker/en.json", python / "bunker_en.json")

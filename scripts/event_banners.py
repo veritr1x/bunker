@@ -31,6 +31,8 @@ Needs pycryptodome, msgpack and lz4.
 """
 
 from __future__ import annotations
+import zipfile
+import sys
 
 import argparse
 import json
@@ -151,7 +153,6 @@ def home_notices(final, history, pack_ids, unrestored=()):
 
 
 def pack_notice_ids(pack: Path) -> set[int]:
-    import zipfile
 
     with zipfile.ZipFile(pack) as z:
         return {n["id"] for n in json.loads(z.read("notices.json"))["notices"]}
@@ -169,10 +170,9 @@ def with_recreated(chapters):
 
 
 def build(masters, paths, pack_ids=None):
-    import sys
 
     sys.path.insert(0, str(ch.PYTHON))
-    import android_calendar as cal
+    import android_calendar as cal  # noqa: PLC0415 - imported after adding the prepared Tools path
 
     schemas = ch.dm.load_schemas()
     history = json.loads((ch.PYTHON / "calendar_history.json").read_text())["tables"]

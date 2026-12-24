@@ -1,6 +1,8 @@
 """Consistent, useful notice sections with per-field evidence kept externally."""
 
 import copy, html, json, re
+
+import build_summon_notice_repair_pack as common
 from pathlib import Path
 from bs4 import BeautifulSoup
 
@@ -258,8 +260,6 @@ class NoticeFidelity:
         added = r.get("bunker_configuration", {}).get("raw_added_rule", {})
         start, end = added.get("start", 0), added.get("end", 0)
         if date_section and 1600000000000 < start < end < 1750000000000:
-            import build_summon_notice_repair_pack as common
-
             date_section.clear()
             date_section.extend(
                 list(

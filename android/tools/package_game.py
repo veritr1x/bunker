@@ -19,7 +19,9 @@ import zipfile
 
 from assemble_apk import SDK_PROVIDERS, SDK_SWITCHES, patch_unity_connect
 import build_info
+import axml
 import game_fonts
+import game_patch
 import notice_pack
 
 NS = "http://schemas.android.com/apk/res/android"
@@ -120,8 +122,6 @@ def main():
     # Letters the game's fonts lack (Polish, Vietnamese, Greek, Simplified Chinese…), from fonts/noto/.
     game_fonts.patch_game_fonts([game / name for name in game_fonts.ANDROID_FONT_FILES])
     library = game / "lib/arm64-v8a/libil2cpp.so"
-    import game_patch, axml
-
     with zipfile.ZipFile(args.game_apk) as original_apk:
         identity = axml.parse(original_apk.read("AndroidManifest.xml")).root
     region = game_patch.profile_for_manifest(identity.get("package", ns=None).raw, identity.get("versionName").raw)

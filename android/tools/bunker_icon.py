@@ -12,9 +12,12 @@ icons, iOS's quick action (a template image) and the web builder's tab icon.
 
     uv run python android/tools/bunker_icon.py
 """
+import base64
 
 from pathlib import Path
 import io
+
+from PIL import Image, ImageDraw
 
 root = Path(__file__).resolve().parents[2]
 HEADER = root / "android/app/src/main/cpp/bunker_icon.h"
@@ -27,8 +30,6 @@ CREAM = (231, 224, 205, 255)
 def draw(size=SIZE, plate=PLATE, cream=CREAM, scale=1.25):
     """The emblem as an RGBA image; plate None leaves it out. scale sizes the
     glyph (1.25 on its plate; larger alone, so it fills its square)."""
-    from PIL import Image, ImageDraw
-
     big = size * 4  # drawn large, then scaled down for smooth edges
     k = big / 100
     image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
@@ -76,7 +77,6 @@ def asset_files(base=root):
 
 def shortcut(size=192):
     """An adaptive launcher icon: paper edge to edge, the emblem in its safe middle."""
-    from PIL import Image
 
     icon = Image.new("RGBA", (size, size), PAPER)
     emblem = draw(size * 52 // 100)
@@ -102,15 +102,12 @@ def write_assets(base=root):
 
 def favicon_data_uri():
     """The web builder's tab icon: the emblem with its plate, 64 px."""
-    import base64
 
     return "data:image/png;base64," + base64.b64encode(png(draw(64))).decode()
 
 
 def header_icon():
     """Match the in-game Notices sprite's 45 px footprint and translucent plate."""
-    from PIL import Image, ImageDraw
-
     side = 45
     samples = 8
     extent = side * samples

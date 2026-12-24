@@ -21,6 +21,9 @@ Needs pycryptodome, msgpack and lz4.
 """
 
 from __future__ import annotations
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import unpad
+import msgpack
 
 import argparse
 import ast
@@ -59,9 +62,6 @@ def rotating():
 
 
 def load(path):
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import unpad
-    import msgpack
 
     plain = unpad(AES.new(bytes.fromhex(dm.DEFAULT_KEY), AES.MODE_CBC, bytes.fromhex(dm.DEFAULT_IV)).decrypt(Path(path).read_bytes()), 16)
     try:

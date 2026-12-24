@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import android_deckbuilder as db
 import pytest
-from deckbuilder import equip, generate, model, power
+from deckbuilder import equip, generate, model, power, sim
 from deckbuilder_testlib import (
     BUILD,
     FIX,
@@ -50,8 +50,6 @@ def save_file(path: Path):
 @needs_master
 class TestMatching:
     def test_live_levels_instead_of_staging_every_opponent_at_max(self, monkeypatch):
-        from deckbuilder import sim  # noqa: PLC0415
-
         s = db.Session.__new__(db.Session)
         s.user_id, s.tables, s.lock = 4, tables(), threading.RLock()
         s._matches, s._against = {}, {}
