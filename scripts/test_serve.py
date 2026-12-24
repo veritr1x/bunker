@@ -109,17 +109,19 @@ def start_serve(serve_tree, fake_packages):
 
 
 def wait_for_output(process, expected, timeout=WAIT_SECONDS):
-    shown = ""
+    # Read the pipe itself: readline() would move several lines into Python's buffer, where select cannot see them.
+    pipe = process.stdout.fileno()
+    shown = b""
     deadline = time.monotonic() + timeout
-    while expected not in shown:
+    while expected.encode() not in shown:
         remaining = deadline - time.monotonic()
-        if remaining <= 0 or not process.stdout or not select.select([process.stdout], [], [], remaining)[0]:
+        if remaining <= 0 or not select.select([pipe], [], [], remaining)[0]:
             pytest.fail(f"timed out waiting for {expected!r} in output: {shown!r}")
-        line = process.stdout.readline()
-        if not line:
+        chunk = os.read(pipe, 65536)
+        if not chunk:
             pytest.fail(f"serve.py exited before {expected!r} in output: {shown!r}")
-        shown += line
-    return shown
+        shown += chunk
+    return shown.decode(errors="replace")
 
 
 def wait_for_file(process, path, timeout=WAIT_SECONDS):
