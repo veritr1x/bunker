@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = shutil.which("cc") or shutil.which("gcc") or "cc"
-HAVE_CC = bool(shutil.which("cc"))
+HAVE_CC = bool(shutil.which("cc") or shutil.which("gcc"))
 
 
 class TestSettings:

@@ -10,7 +10,7 @@ import pytest
 CC = shutil.which("cc") or shutil.which("gcc") or "cc"
 TOOLS = Path(__file__).resolve().parent
 CPP = TOOLS.parent / "app/src/main/cpp"
-HAVE_CC = bool(shutil.which("cc"))
+HAVE_CC = bool(shutil.which("cc") or shutil.which("gcc"))
 
 
 @pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
