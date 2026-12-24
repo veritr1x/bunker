@@ -1,32 +1,59 @@
+diff --git a/server/internal/service/weapon.go b/server/internal/service/weapon.go
+index a9812f25931ec7e0b0b4c2395c11e7f31757279d..f55cc9e8806305c785ea444f72dfd355bb158848 100644
 --- a/server/internal/service/weapon.go
 +++ b/server/internal/service/weapon.go
-@@ -584,13 +584,16 @@
+@@ -582,20 +582,18 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
+ 			return
+ 		}
  
- 		remaining := config.WeaponLimitBreakAvailableCount - weapon.LimitBreakCount
- 
-+		// Bunker: some weapons take several materials a step (bunker_weapon_ascension.go).
-+		steps, whole := masterdata.WeaponAscensionSteps(wm, weapon.LimitBreakCount, req.Materials)
-+		if !whole || steps > int64(remaining) {
-+			rejected = true
-+			return
-+		}
+-		cost := newUpgradeCost()
+-		if len(req.Materials) != 1 {
++		// Bunker: a request can pay for several ascensions (masterdata/bunker_weapon_ascension.go).
++		steps, paid := catalog.AscensionSteps(wm, weapon.LimitBreakCount, req.Materials)
++		if !paid || steps > int64(config.WeaponLimitBreakAvailableCount-weapon.LimitBreakCount) {
+ 			rejected = true
+ 			return
+ 		}
+-		accepted := catalog.LimitBreakMaterials(wm, weapon.LimitBreakCount)
 +
- 		cost := newUpgradeCost()
++		cost := newUpgradeCost()
  		totalMaterialCount := int32(0)
  		for materialId, count := range req.Materials {
--			if count < 0 || count > remaining-totalMaterialCount {
+-			if count < 1 || count != accepted[materialId] {
 -				rejected = true
 -				return
 -			}
  			cost.addMaterial(materialId, count)
- 			totalMaterialCount += count
+-			totalMaterialCount = count
++			totalMaterialCount += count
  		}
-@@ -605,7 +608,7 @@
+ 		if costFunc, ok := catalog.LimitBreakCostByMaterialByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && totalMaterialCount > 0 {
+ 			cost.gold = costFunc.Evaluate(totalMaterialCount)
+@@ -608,7 +606,7 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
  		cost.pay(user, config.ConsumableItemIdForGold)
  		log.Printf("[WeaponService] LimitBreakByMaterial: gold cost=%d", cost.gold)
  
--		weapon.LimitBreakCount += totalMaterialCount
+-		weapon.LimitBreakCount++
 +		weapon.LimitBreakCount += int32(steps)
  		weapon.LatestVersion = nowMillis
  		user.Weapons[req.UserWeaponUuid] = weapon
  
+diff --git a/server/internal/service/weapon_test.go b/server/internal/service/weapon_test.go
+index 4028a431704f7a6acf8c089b35723bef6a1382a0..555641f83c273327e72b08c44634ce7a08910dc0 100644
+--- a/server/internal/service/weapon_test.go
++++ b/server/internal/service/weapon_test.go
+@@ -58,12 +58,12 @@ func TestWeaponLimitBreakByMaterial(t *testing.T) {
+ 	}{
+ 		{"ineligible owned material", 100001, map[int32]int32{312003: 1}, 0, 0, initialGold, 100, 0},
+ 		{"valid rarity material", 100001, map[int32]int32{312001: 1}, 1, 0, initialGold, 100, 25000},
+-		{"doubled rarity material", 100001, map[int32]int32{312001: 2}, 0, 0, initialGold, 100, 0},
++		{"two ascensions at once", 100001, map[int32]int32{312001: 2}, 2, 0, initialGold, 100, 25000}, // Bunker
+ 		{"valid seed rarity material after evolution", 100002, map[int32]int32{312001: 1}, 1, 0, initialGold, 100, 25000},
+ 		{"wrong evolved rarity material", 100002, map[int32]int32{312002: 1}, 0, 0, initialGold, 100, 0},
+ 		{"valid specific rarity substitute", 210022, map[int32]int32{312002: 1}, 1, 0, initialGold, 100, 25000},
+ 		{"valid specific alternative", 210022, map[int32]int32{312011: 1}, 1, 0, initialGold, 100, 25000},
+-		{"multiple specific alternatives", 210022, map[int32]int32{312002: 1, 312011: 1}, 0, 0, initialGold, 100, 0},
++		{"a step with each specific alternative", 210022, map[int32]int32{312002: 1, 312011: 1}, 2, 0, initialGold, 100, 25000}, // Bunker
+ 		{"specific excludes generic evolved rarity", 210022, map[int32]int32{312003: 1}, 0, 0, initialGold, 100, 0},
+ 		{"incomplete specific material cost", 500011, map[int32]int32{312201: 1}, 0, 0, initialGold, 100, 0},
+ 		{"valid specific material cost", 500011, map[int32]int32{312201: 10}, 1, 0, initialGold, 100, 2500000},

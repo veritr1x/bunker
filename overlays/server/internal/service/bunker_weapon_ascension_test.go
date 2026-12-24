@@ -80,3 +80,57 @@ func ascendAllWeapons(t *testing.T, holder *runtime.Holder) {
 		t.Fatalf("%d weapons take ten materials a step, want 10", tens)
 	}
 }
+
+// A request takes only the weapon's own materials (Lunar Tear 84618c1), and
+// can pay for several steps, also with a different material for each.
+func TestWeaponAscensionMaterials(t *testing.T) {
+	holder := loadMaster(t)
+	gold := holder.Get().GameConfig.ConsumableItemIdForGold
+	const plain, evolved, own, blackhorn int32 = 100001, 100002, 210022, 500011
+	for _, tt := range []struct {
+		name      string
+		weapon    int32
+		materials map[int32]int32
+		steps     int32 // 0: refused, and nothing is spent
+	}{
+		{"its rarity's material", plain, map[int32]int32{312001: 1}, 1},
+		{"every step at once", plain, map[int32]int32{312001: 4}, 4},
+		{"more than there are steps", plain, map[int32]int32{312001: 5}, 0},
+		{"another rarity's material", plain, map[int32]int32{312003: 1}, 0},
+		{"another weapon's material", plain, map[int32]int32{312201: 1}, 0},
+		{"the material it took before evolving", evolved, map[int32]int32{312001: 1}, 1},
+		{"a step with each of its two materials", own, map[int32]int32{312002: 1, 312011: 1}, 2},
+		{"one of its own and one it doesn't take", own, map[int32]int32{312011: 1, 312003: 1}, 0},
+		{"two steps of ten", blackhorn, map[int32]int32{312201: 20}, 2},
+		{"a step and a half", blackhorn, map[int32]int32{312201: 15}, 0},
+		{"none", plain, nil, 0},
+		{"a count of zero", plain, map[int32]int32{312001: 0}, 0},
+		{"a negative count", plain, map[int32]int32{312001: -1}, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			users := newMemUsers()
+			u := &users.user
+			u.Weapons["w1"] = store.WeaponState{UserWeaponUuid: "w1", WeaponId: tt.weapon, Level: 1}
+			u.ConsumableItems[gold] = 100_000_000
+			for id := range tt.materials {
+				u.Materials[id] = 100
+			}
+			_, err := NewWeaponServiceServer(users, users, holder).LimitBreakByMaterial(context.Background(),
+				&pb.LimitBreakByMaterialRequest{UserWeaponUuid: "w1", Materials: tt.materials})
+			if (err == nil) != (tt.steps > 0) || u.Weapons["w1"].LimitBreakCount != tt.steps {
+				t.Fatalf("%d steps, %v, want %d", u.Weapons["w1"].LimitBreakCount, err, tt.steps)
+			}
+			if (u.ConsumableItems[gold] < 100_000_000) != (tt.steps > 0) {
+				t.Errorf("%d gold left", u.ConsumableItems[gold])
+			}
+			for id, count := range tt.materials {
+				if tt.steps == 0 {
+					count = 0
+				}
+				if got := u.Materials[id]; got != 100-count {
+					t.Errorf("%d of material %d left, want %d", got, id, 100-count)
+				}
+			}
+		})
+	}
+}

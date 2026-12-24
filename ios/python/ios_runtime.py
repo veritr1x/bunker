@@ -140,7 +140,7 @@ def _prepare(data_root, asset_root, tools_root, original_master):
         shutil.copyfile(original_master, pending)
         os.replace(pending, origin)
     config = android_runtime.configure(data_root, asset_root, tools_root, _edit, _report)
-    config.SHIM_LUNAR_TEAR_REF = "Bundled iOS server (63df7d7)"
+    config.SHIM_LUNAR_TEAR_REF = "Bundled iOS server (9e88aeb)"
     android_runtime.TEXTURE = lambda bundle, target, size: _go(_process.LunarTexture, bundle, target, int(size))
     android_runtime.PACKS = lambda request: json.loads(_go(_process.LunarPacks, asset_root, json.dumps(request)))
     android_runtime.prepare_data()

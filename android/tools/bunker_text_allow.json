@@ -12,7 +12,7 @@
     "i",
     "RESTORE",
     "private, max-age=86400",
-    "Bundled Android server (63df7d7)",
+    "Bundled Android server (9e88aeb)",
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
     "story jump",
     "deck builder",

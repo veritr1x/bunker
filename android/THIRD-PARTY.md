@@ -13,7 +13,7 @@ Templates and CSS are adapted for the launcher and small screens.
 
 The content patcher is a pinned submodule from
 <https://github.com/NavHobbyDev/lunar-tear-masterdata-patcher>, commit
-`9b6cd167b51dd3b84be200faf92877b4408c1901`.
+`ab64a74403a427749bed6271159ad8cfaf750f8f`.
 The build copies its source, MIT license, config, README and ID reference into
 `app/src/main/python/patcher/`. The launcher exposes all six standard presets
 and all eighteen advanced splits, generating a selected variant on demand.

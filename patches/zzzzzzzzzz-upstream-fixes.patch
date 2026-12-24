@@ -252,64 +252,21 @@ index 56374dfb28189f92d51adabaea16468c08c62906..e6c2d6782dba4857f7cb8c76638ad6e3
  	return &pb.RecordAccessResponse{}, nil
  }
 diff --git a/server/internal/service/costume.go b/server/internal/service/costume.go
-index 07c9f18f529ceec5cfddca32bd2885de6d06bda9..f666e15186de3f2e3c3772df94348b8397394439 100644
+index 099c74a8c690cca4784caafa6519f438d4bec630..1aea61da18e5a5fbfb7657d37362d49580286867 100644
 --- a/server/internal/service/costume.go
 +++ b/server/internal/service/costume.go
-@@ -122,7 +122,7 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
- 
- 	cat := s.holder.Get()
- 	catalog := cat.Costume
--	config := cat.GameConfig
-+	goldID := cat.GameConfig.ConsumableItemIdForGold
- 	userId := CurrentUserId(ctx, s.users, s.sessions)
- 	nowMillis := gametime.NowMillis()
- 
-@@ -134,30 +134,32 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
+@@ -145,8 +145,9 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
  			return
  		}
  
--		if _, ok := catalog.AwakenByCostumeId[costume.CostumeId]; !ok {
--			log.Printf("[CostumeService] Awaken: no awaken data for costumeId=%d", costume.CostumeId)
--			return
--		}
--
-+		// Bunker (purchase-checks): the step's price tier and its material
-+		// group are looked up per step, and the group lists alternatives: the
-+		// player pays with exactly one of them, in the listed count.
- 		nextStep := costume.AwakenCount + 1
--		if nextStep > catalog.AwakenStepCount(costume.CostumeId) {
-+		gold, options, available := catalog.AwakeningCost(costume.CostumeId, nextStep)
-+		if !available || len(req.Materials) != 1 {
+-		gold := catalog.AwakenGold(costume.CostumeId)
+-		if !payCostumeAwakenCost(user, req.Materials, catalog.AwakenStepMaterials(costume.CostumeId, nextStep), config.ConsumableItemIdForGold, gold) {
++		// Bunker: the price is looked up per step (masterdata/bunker_costume.go).
++		gold, priced := catalog.AwakenStepGold(costume.CostumeId, nextStep)
++		if !priced || !payCostumeAwakenCost(user, req.Materials, catalog.AwakenStepMaterials(costume.CostumeId, nextStep), config.ConsumableItemIdForGold, gold) {
  			rejected = true
  			return
  		}
- 
- 		cost := newUpgradeCost()
--		required := map[int32]int32{}
--		for _, mat := range catalog.AwakenStepMaterials(costume.CostumeId, nextStep) {
--			required[mat.MaterialId] += mat.Count
--			cost.addMaterial(mat.MaterialId, mat.Count)
-+		cost.gold = gold
-+		for materialId, count := range req.Materials {
-+			required, allowed := options[materialId]
-+			if !allowed || count != required {
-+				rejected = true
-+				return
-+			}
-+			cost.addMaterial(materialId, count)
- 		}
--		cost.gold = catalog.AwakenGold(costume.CostumeId)
--		if !matchesRequiredMaterials(req.Materials, required) || !cost.affordable(user, config.ConsumableItemIdForGold) {
-+		if !cost.affordable(user, goldID) {
- 			rejected = true
- 			return
- 		}
- 
--		cost.pay(user, config.ConsumableItemIdForGold)
-+		cost.pay(user, goldID)
- 		log.Printf("[CostumeService] Awaken: gold cost=%d", cost.gold)
- 
- 		costume.AwakenCount = nextStep
 diff --git a/server/internal/service/quest_bighunt.go b/server/internal/service/quest_bighunt.go
 index 7465a58619c50a02eb3076a9bf477db4396db38d..4db65bbcc56bc4d056237c5e34ab081304965985 100644
 --- a/server/internal/service/quest_bighunt.go

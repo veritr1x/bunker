@@ -101,7 +101,7 @@ def configure(data_root, asset_root, tools_root, native, reporter=None):
     config.RELEASE_DIR = config.ASSETS_DIR / "release"
     config.REVISIONS_DIR = config.ASSETS_DIR / "revisions"
     config.OTHER_LUNAR_TEAR_DIRS = []
-    config.SHIM_LUNAR_TEAR_REF = "Bundled Android server (63df7d7)"
+    config.SHIM_LUNAR_TEAR_REF = "Bundled Android server (9e88aeb)"
     config.find_master_data_bin = lambda: config.RELEASE_DIR / "20240404193219.bin.e"
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(config.ROOT / "tools"))

@@ -1,0 +1,19 @@
+Leave the Dark Memories (99001-99022) out of EVENTS_MAIN. Bunker adds them to
+every preset itself, after the events (android_patcher.permanent_chapters).
+The patcher numbers chapters by their place in the list, so listing them here
+too gives game data that no longer matches the standalone builder's
+(BUILDER_DEFAULTS in patch_masterdata.py), by which a new install is known.
+
+diff --git a/android/app/src/main/python/patcher/config.json b/android/app/src/main/python/patcher/config.json
+index cc6ee40d515915c8aacd0292a2b3b02791787e67..869b9147ac1de24c6360d4ea0525173f6a37ab99 100644
+--- a/android/app/src/main/python/patcher/config.json
++++ b/android/app/src/main/python/patcher/config.json
+@@ -1,7 +1,7 @@
+ {
+   "INPUT": "origin.bin.e",
+ 
+-  "EVENTS_MAIN": "11, 10, 7, 220001-220007, 901-921, 701-705, 801, 802, 99001-99022",
++  "EVENTS_MAIN": "11, 10, 7, 220001-220007, 901-921, 701-705, 801, 802",
+ 
+   "EVENTS_REC_1": "501, 502, 503, 505, 506, 507, 508, 509, 510",
+   "EVENTS_REC_2": "511, 513, 514, 515, 517, 519, 521, 524, 526",

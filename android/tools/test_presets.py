@@ -9,6 +9,7 @@ from pathlib import Path
 import android_calendar
 import android_patcher as ap
 import pytest
+from patcher import patch_masterdata
 
 from web import config
 
@@ -78,6 +79,13 @@ class TestPresets:
                 patch_build.setattr(ap, "_build", lambda *args, calls=calls, **kwargs: calls.append((args, kwargs)))
                 ap.apply_preset(preset, CONFIG)
             assert calls == [((ap.arguments(preset, CONFIG), preset), {})]
+
+    def test_the_main_events_match_the_standalone_builder(self):
+        # The patcher numbers chapters by their place in the list. A different start gives
+        # other game data than the builder's, and a new install is no longer recognised.
+        main = ap.expand(CONFIG, "EVENTS_MAIN").replace(" ", "") + ","
+        for defaults in patch_masterdata.BUILDER_DEFAULTS.values():
+            assert defaults["event_quests"].startswith(main + "501,")
 
     def test_limited_events_follow_the_preset(self):
         assert 572 not in kept(ap.arguments("Clear", CONFIG))
