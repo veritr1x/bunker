@@ -14,12 +14,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker"
-GRADLE = (ROOT / "android/app/build.gradle").read_text()
+GRADLE = (ROOT / "android/app/build.gradle").read_text(encoding="utf-8")
 HAVE_JDK = bool(shutil.which("javac") and shutil.which("java"))
 
 
 def source(name: str) -> str:
-    return (JAVA / name).read_text()
+    return (JAVA / name).read_text(encoding="utf-8")
 
 
 class TestCatalogue:
@@ -46,7 +46,7 @@ class TestPack:
         # A pack with the game's texts is some 15 MB (Italiano: 15,304,020 bytes); at 8 MB the launcher stayed English.
         text = source("Texts.java")
         assert re.search(r"MAX_PACK\s*=\s*64L\s*\*\s*1024\s*\*\s*1024", text)
-        assert "MAX_PACK_BYTES = 64 << 20" in (ROOT / "android/app/src/main/python/bunker_language.py").read_text()
+        assert "MAX_PACK_BYTES = 64 << 20" in (ROOT / "android/app/src/main/python/bunker_language.py").read_text(encoding="utf-8")
 
     def test_only_the_launchers_words_are_held(self):
         # The file is streamed: the game's and the master data's texts are passed over, and the launcher's own
@@ -107,7 +107,7 @@ class TestSizes:
 
     @pytest.mark.skipif(not HAVE_JDK, reason="needs a JDK")
     def test_sizes_are_1000_based_with_one_decimal_under_100(self):
-        english = json.loads((ROOT / "translations/bunker/en.json").read_text())
+        english = json.loads((ROOT / "translations/bunker/en.json").read_text(encoding="utf-8"))
         puts = "".join(f"en.put({json.dumps(k)}, {json.dumps(v)});" for k, v in english.items() if k.startswith("launcher.size."))
         main = (
             "package org.veritr1x.bunker;\npublic class Main { public static void main(String[] a) {\n"
@@ -133,7 +133,7 @@ class TestSizes:
         assert out == ["1 KB", "1 KB", "1.4 KB", "999 KB", "1.4 MB", "99.9 MB", "350 MB", "8.2 GB", "120 GB"]
 
     def test_one_size_helper(self):
-        english = json.loads((ROOT / "translations/bunker/en.json").read_text())
+        english = json.loads((ROOT / "translations/bunker/en.json").read_text(encoding="utf-8"))
         assert sorted(k for k in english if "size_" in k or k.startswith("launcher.size.")) == [
             "launcher.size.gb",
             "launcher.size.kb",
@@ -189,7 +189,7 @@ class TestStates:
             assert re.findall(r'(?:serverState|state)\s*=\s*"[^"]*[A-Z ][^"]*"', text) == [], name
 
     def test_every_state_has_words(self):
-        english = json.loads((ROOT / "translations/bunker/en.json").read_text())
+        english = json.loads((ROOT / "translations/bunker/en.json").read_text(encoding="utf-8"))
         assert {i for i in self.ids() if f"launcher.state.{i}" not in english} == set()
 
 
@@ -292,7 +292,7 @@ public class Main { public static void main(String[] a) {
         assert "Texts.said(" not in resume
         assert "Texts.t(" not in resume
         assert "public static String inEnglish(String said)" in service
-        runtime = (ROOT / "android/app/src/main/python/android_runtime.py").read_text()
+        runtime = (ROOT / "android/app/src/main/python/android_runtime.py").read_text(encoding="utf-8")
         assert "resume_game = lambda title=True: str(service.inEnglish(service.resumeForTools(bool(title))))" in runtime
 
     def test_the_launcher_shows_the_detail_in_words(self):

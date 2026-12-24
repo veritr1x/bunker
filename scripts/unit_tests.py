@@ -163,7 +163,7 @@ def run_suite() -> int:
             sys.executable,
             "-c",
             "import sys; sys.path.insert(0, 'scripts'); import release_assets; "
-            "release_assets.changelog_section(open('CHANGELOG.md').read(), open('VERSION').read().strip())",
+            "release_assets.changelog_section(open('CHANGELOG.md', encoding='utf-8').read(), open('VERSION').read().strip())",
         ],
         cwd=ROOT,
         check=True,

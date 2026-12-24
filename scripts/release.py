@@ -92,7 +92,7 @@ def main(argv=None):
     try:
         parse(args.version)
         check_repository(args.version)
-        check_changelog((ROOT / "CHANGELOG.md").read_text(), args.version)
+        check_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), args.version)
         version_file = ROOT / "VERSION"
         before = version_file.read_text()
         version_file.write_text(args.version + "\n")

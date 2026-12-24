@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 WEB = Path(__file__).resolve().parents[2] / "overlays/python/web"
-CSS = (WEB / "static/css/automata.css").read_text()
-PAGES = {p.name: p.read_text() for p in (WEB / "templates").glob("*.html")}
+CSS = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
+PAGES = {p.name: p.read_text(encoding="utf-8") for p in (WEB / "templates").glob("*.html")}
 EVERY = {"automata.css": CSS, **PAGES}
 FONT_SIZE_SCALE = re.compile(r"^(var\(--fs-(label|small|body|lead|display|input)\)|inherit|\d*\.?\d+em)(\s*!important)?$")
 

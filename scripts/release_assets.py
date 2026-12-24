@@ -132,7 +132,8 @@ def main():
     args = p.parse_args()
     make(args.version, args.companion_apk, args.framework, args.python, args.out, args.notices)
     notes = args.out / "notes.md"
-    notes.write_text(changelog_section((ROOT / "CHANGELOG.md").read_text(), args.version) + "\n\n" + downloads(args.version) + "\n")
+    changes = changelog_section((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), args.version)
+    notes.write_text(changes + "\n\n" + downloads(args.version) + "\n", encoding="utf-8")
     print(notes)
 
 

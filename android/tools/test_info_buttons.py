@@ -10,9 +10,9 @@ import jinja2
 import pytest
 
 WEB = Path(__file__).resolve().parents[2] / "overlays/python/web"
-BASE = (WEB / "templates/base.html").read_text()
-INFO = (WEB / "templates/_info.html").read_text()
-PAGE = lambda name: (WEB / "templates" / name).read_text()
+BASE = (WEB / "templates/base.html").read_text(encoding="utf-8")
+INFO = (WEB / "templates/_info.html").read_text(encoding="utf-8")
+PAGE = lambda name: (WEB / "templates" / name).read_text(encoding="utf-8")
 
 
 def RENDER(name, **context):
@@ -45,7 +45,7 @@ class TestInfoIcon:
     def test_landscape_text_is_one_size(self):
         # On a phone on its side the right column was a size larger than the left: everything in it, fields
         # included, uses the page title's size. The viewport stops an iPhone zooming in on a small field.
-        css = (WEB / "static/css/automata.css").read_text()
+        css = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
         landscape = css[css.rindex("@media (orientation: landscape) and (max-height: 599px) and (min-width: 560px) {") :]
         assert (
             "main, main label, main p, .bracket-header, summary.bracket-header, .setting label, .setting strong, "
@@ -56,13 +56,13 @@ class TestInfoIcon:
 
     def test_a_choice_name_keeps_its_icon_beside_it(self):
         # A block <strong> pushed the "i" after "Original calendar" onto a line of its own.
-        css = (WEB / "static/css/automata.css").read_text()
+        css = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
         rule = re.search(r"^\.choice strong \{([^}]*)\}", css, re.M).group(1)
         assert "display: block" not in rule
 
     def test_a_button_row_keeps_space_below(self):
         # Without it a panel after Save (Language › Load a pack) sat on the button in landscape.
-        css = (WEB / "static/css/automata.css").read_text()
+        css = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
         rule = re.search(r"^\.actions \{([^}]*)\}", css, re.M).group(1)
         assert re.search(r"margin: 16px 0;", rule)
 

@@ -407,7 +407,7 @@ def js_identity_results():
     out = subprocess.run(
         ["node", "-e", script, str(HERE / "app_identity.js"), str(HERE / "app_identity_cases.json")],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
     return json.loads(out)

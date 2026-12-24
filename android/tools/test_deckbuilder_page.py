@@ -194,13 +194,13 @@ class TestPage:
 
     def test_nav_has_deck_builder(self):
         templates = ROOT / "overlays/python/web/templates"
-        assert 'href="/decks"' in (templates / "base.html").read_text()
+        assert 'href="/decks"' in (templates / "base.html").read_text(encoding="utf-8")
         # the Programs page's grid, as the player sees it (in English)
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(templates)), autoescape=True)
         bunker_text.install(env)
         home = env.get_template("index.html").render(game_db_exists=True, active="home", message="", error="")
         assert '<a href="/decks">Deck Builder <span>' in home
-        assert "android_deckbuilder" in (ROOT / "android/app/src/main/python/android_runtime.py").read_text()
+        assert "android_deckbuilder" in (ROOT / "android/app/src/main/python/android_runtime.py").read_text(encoding="utf-8")
 
     def test_page_renders(self):
         r = self.c.get("/decks", params={"user": 1})
@@ -619,7 +619,7 @@ class TestPage:
             assert self.c.get("/decks/icon/costume/100001.png").status_code == 404
 
     def test_page_shows_portraits(self):
-        page = (ROOT / "overlays/python/web/templates/deck_builder.html").read_text()
+        page = (ROOT / "overlays/python/web/templates/deck_builder.html").read_text(encoding="utf-8")
         assert "/decks/portrait/" in page
 
     def test_detail(self):
@@ -628,7 +628,7 @@ class TestPage:
 
     def test_page_stale_or_missing_piece(self):
         """A save deck naming a costume the player no longer owns: the slot still lists."""
-        con = model.rows_to_db(json.loads((FIX / "saves" / "129f58f58f43.json").read_text()))
+        con = model.rows_to_db(json.loads((FIX / "saves" / "129f58f58f43.json").read_text(encoding="utf-8")))
         con.execute("delete from user_costumes where costume_id=34012")
         tables = SimpleNamespace(character_name=lambda cid: "missing costume" if cid is None else f"costume {cid}")
         slots = model.slots(model.Save(con, 1), tables)

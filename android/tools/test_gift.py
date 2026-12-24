@@ -333,20 +333,20 @@ class TestPage(TestSending):
 
     def test_nav_and_editors_link_to_gift(self):
         templates = ROOT / "overlays/python/web/templates"
-        assert 'href="/gift"' in (templates / "base.html").read_text()
+        assert 'href="/gift"' in (templates / "base.html").read_text(encoding="utf-8")
         # and the Programs page's grid, which needs a save like the editors (as the player sees it, in English)
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(templates)), autoescape=True)
         bunker_text.install(env)
         home = env.get_template("index.html").render(game_db_exists=True, active="home", message="", error="")
         assert re.search(r'<a href="/gift">Gift <span>Send yourself anything', home)
         for name in ("user_items.html", "user_costumes.html", "user_weapons.html"):
-            assert "/gift/waiting-count" in (templates / name).read_text(), name
+            assert "/gift/waiting-count" in (templates / name).read_text(encoding="utf-8"), name
 
 
 class TestCategoryButtons:
     def test_words_are_never_split(self):
         # Six forced columns split "Currency" into CURRE/NCY: the grid fits as many as fit, each a word wide.
-        page = (Path(__file__).resolve().parents[2] / "overlays/python/web/templates/gift.html").read_text()
+        page = (Path(__file__).resolve().parents[2] / "overlays/python/web/templates/gift.html").read_text(encoding="utf-8")
         assert ".gift-cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr))" in page
         card = page[page.index(".gift-card{") :]
         card = card[: card.index("}")]
