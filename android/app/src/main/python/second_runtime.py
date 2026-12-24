@@ -29,7 +29,7 @@ _token = ""
 def create_app(token: str, origin: str):
     """Create the FastAPI app for the second screen's read-only pages."""
     # Second-screen pages use pod_template_cache.LazyTemplates, which installs Bunker's text on first
-    # use; no generated web.routes templates are imported here.
+    # use; no generated lunar_base.web.routes templates are imported here.
     import second_battle  # noqa: PLC0415 - deferred until app creation to avoid loading route modules early
     import second_map  # noqa: PLC0415 - deferred until app creation to avoid loading route modules early
     import second_tabs  # noqa: PLC0415 - deferred until app creation to avoid loading route modules early
@@ -44,8 +44,7 @@ def create_app(token: str, origin: str):
         is_static,
         reload_middleware,
     )
-
-    from web import config  # noqa: PLC0415 - Lunar Base: deferred until app creation after runtime setup
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base: deferred until app creation after runtime setup
 
     factory = AppFactory(
         AppConfig(
@@ -53,7 +52,7 @@ def create_app(token: str, origin: str):
             auth=LocalAuth.for_origin(origin=origin, cookie_name="lunar_second", token=token),
             security=SecurityConfig(csp=PODS_CSP),
             errors=ErrorConfig(t=t, catch_unhandled=False),
-            static=StaticConfig(web_root=config.ROOT / "web" / "static", mount_legacy=True),
+            static=StaticConfig(web_root=config.ROOT / "lunar_base" / "web" / "static", mount_legacy=True),
             # The pack Pod Programs > Language chose; cheap when unchanged.
             inner_middleware=(
                 reload_middleware(

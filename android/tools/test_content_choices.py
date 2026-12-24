@@ -14,10 +14,9 @@ import android_content as content
 import android_patcher as ap
 import bunker_content as bc
 import pytest
+from lunar_base.web import config
 from patcher.patch_masterdata import parse_id_list
 from test_presets import CHAPTERS, CONFIG, MEDAL_TABLES
-
-from web import config
 
 
 def lists(arguments):

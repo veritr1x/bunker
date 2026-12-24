@@ -13,7 +13,7 @@ def embeddedMsgpackVersion = embeddedMsgpack.split('==', 2)[1].split(';', 2)[0].
 chaquopy {
     defaultConfig {
         version = '3.11'
-        extractPackages 'external_mods', 'web', 'tools', 'patcher', 'archive', 'bunker_tools'
+        extractPackages 'external_mods', 'lunar_base', 'tools', 'patcher', 'archive', 'bunker_tools'
         pip {
             for (requirement in runtimeRequirements) {
                 if (!requirement.startsWith('msgpack==')) {

@@ -54,7 +54,7 @@ def serve_tree(tmp_path):
     fake_server.write_text(stand_in("fake-server", start='print(\'{"control":"http://127.0.0.1:4567"}\', flush=True)'))
     fake_server.chmod(0o755)
     python = tmp_path / "android/app/src/main/python"
-    (python / "web").mkdir(parents=True)
+    (python / "lunar_base" / "web").mkdir(parents=True)
     (python / "desktop_runtime.py").write_text(stand_in("runtime"))
     return tmp_path
 

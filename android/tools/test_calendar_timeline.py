@@ -17,9 +17,8 @@ import jinja2
 import pytest
 from android_patcher import new_design
 from fastapi import HTTPException
+from lunar_base.web import config
 from starlette.requests import Request
-
-from web import config
 
 DAY, WEEK = cal.DAY, cal.WEEK
 T0 = cal.LAUNCH + 10 * WEEK  # a date inside the service

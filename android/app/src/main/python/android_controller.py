@@ -16,10 +16,9 @@ import bunker_text
 import input_bindings
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from lunar_base.web import config
 from markupsafe import Markup, escape
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 

@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="content-names-") as work_dir:
     import android_runtime
 
     android_runtime.configure(data, server, work / "tools", lambda *a: "{}", print)
-    from web import config
+    from lunar_base.web import config
 
     if args.pods:
         config.MASTERDATA_DIR, config.NAMES_DIR = args.pods.resolve() / "masterdata", args.pods.resolve() / "names"

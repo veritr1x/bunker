@@ -15,8 +15,7 @@ import android_mods
 import android_patcher as patcher
 import android_runtime
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = ROOT / "inputs/20240404193219.bin.e"

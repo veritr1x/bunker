@@ -482,7 +482,7 @@ def _stamp(path):
 
 def _tables():
     """The game's tables and names; made again when the installed game data changes."""
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     _names_ready()
     stamps = tuple(
@@ -507,7 +507,7 @@ def _names_ready():
     when the game data changes (as android_missions does for its own).
     """
     global _names_checked  # noqa: PLW0603 - module-level names stamp
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     source = _stamp(config.MASTERDATA_DIR / "EntityMQuestTable.json")
     if source is None or source == _names_checked:
@@ -529,14 +529,13 @@ def _names_ready():
 
 def _save():
     import android_players  # noqa: PLC0415 - lazy Android runtime import
-
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     return str(config.GAME_DB_PATH), android_players.device_player()
 
 
 def _live_path():
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     return Path(config.GAME_DB_PATH).parent / "battle.now"  # FilesStore.data: DisplayPatch.battleLivePaths
 

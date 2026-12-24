@@ -672,7 +672,7 @@ class TestCatalogue:
     def test_upstream_routes_add_no_new_english(self):
         # lunar-base's routes keep a few English messages players only see after a malformed request
         # (bunker_text_allow.json "upstream"). A lunar-base update that adds English shows up here.
-        routes = PY / "web/routes"
+        routes = PY / "lunar_base/web/routes"
         if not routes.is_dir():
             pytest.skip("run scripts/prepare.py first")
         found = {text for path in routes.glob("*.py") for _, text in python_english(path)}

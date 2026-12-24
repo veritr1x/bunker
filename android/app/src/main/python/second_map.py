@@ -522,7 +522,7 @@ class _Tables:
     """The game's tables by name, read once per edition of the installed game data."""
 
     def __getitem__(self, name):
-        from web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until tables are read
+        from lunar_base.web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until tables are read
 
         path = config.MASTERDATA_DIR / f"EntityM{name}Table.json"
         try:
@@ -537,8 +537,7 @@ def _tables():
 
 def _save():
     import android_players  # noqa: PLC0415 - defer player runtime import until save lookup
-
-    from web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until save lookup
+    from lunar_base.web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until save lookup
 
     return str(config.GAME_DB_PATH), android_players.device_player()
 
@@ -546,8 +545,7 @@ def _save():
 def _files():
     import android_archive  # noqa: PLC0415 - defer platform runtime imports until map files are read
     import android_runtime  # noqa: PLC0415 - defer platform runtime imports until map files are read
-
-    from web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until map files are read
+    from lunar_base.web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until map files are read
 
     root = android_archive.revision_root(Path(android_runtime._asset_root or config.ASSETS_DIR.parent))  # noqa: SLF001 - shared runtime path state
     return Files(root / "assetbundle", config.DATA_DIR / "second", android_runtime.WORLD_MAP, android_runtime.TEXTURE)
@@ -581,7 +579,7 @@ def state(chapter: int | None = None):
 
 
 def _live_path():
-    from web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until live path is read
+    from lunar_base.web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until live path is read
 
     return Path(config.GAME_DB_PATH).parent / "map.now"  # FilesStore.data: DisplayPatch.mapLivePaths
 

@@ -96,7 +96,7 @@ def configure(data_root, asset_root, tools_root, native, reporter=None):
     _data_root, _asset_root = str(data_root), str(asset_root)
     _report = reporter or (lambda message: None)
     os.environ["LUNAR_TEAR_DIR"] = str(asset_root)
-    from web import config  # noqa: PLC0415 - Lunar Base: reads runtime paths after LUNAR_TEAR_DIR is set
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base: reads runtime paths after LUNAR_TEAR_DIR is set
 
     config.GAME_DB_PATH = Path(data_root) / "game.db"
     config.DATA_DIR = Path(tools_root)
@@ -117,9 +117,8 @@ def configure(data_root, asset_root, tools_root, native, reporter=None):
 
 def adapt_services():
     """Install Android service hooks for backups, restore and editing shims."""
-    from web.services import backup_service, service_control  # noqa: PLC0415
-
-    from web import config  # noqa: PLC0415
+    from lunar_base.web import config  # noqa: PLC0415
+    from lunar_base.web.services import backup_service, service_control  # noqa: PLC0415
 
     service_control.available = lambda: False
     service_control.unavailable_reason = lambda: t("pods.runtime.cannot_stop_server")
@@ -155,7 +154,7 @@ def adapt_services():
     def backup(reason="manual"):
         if reason not in backup_service.VALID_REASONS:
             raise ValueError(t("pods.runtime.bad_backup_reason"))
-        from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+        from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
         if not config.GAME_DB_PATH.is_file():
             raise FileNotFoundError(t("pods.runtime.no_save"))
@@ -179,7 +178,7 @@ def adapt_services():
     backup_service.create_backup = backup
 
     def swap(path):
-        from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+        from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
         target = config.GAME_DB_PATH
         stage = target.with_suffix(".restore-tmp")
@@ -209,7 +208,7 @@ def adapt_services():
     backup_service._swap_database = swap  # noqa: SLF001 - shared backup hook
 
     def restore(filename, *, manage_server=False):
-        from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+        from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
         source = (config.BACKUP_DIR / filename).resolve()
         if source.parent != config.BACKUP_DIR.resolve() or not source.is_file():
@@ -238,7 +237,7 @@ def adapt_services():
         ("upgrade", "UpgradeError"),
         ("memoir", "MemoirError"),
     ):
-        module = importlib.import_module("web.services." + name + "_service")
+        module = importlib.import_module("lunar_base.web.services." + name + "_service")
         exception = getattr(module, error)
 
         def invoke(payload, *, timeout=300, exception=exception):
@@ -285,7 +284,7 @@ def _preparing():
     must not clear the other's half-made folder. Where there is no fcntl (Windows) there is one process, and nothing
     to wait for.
     """
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     try:
         import fcntl  # noqa: PLC0415 - POSIX-only module, unavailable on Windows
@@ -309,9 +308,8 @@ def prepare_data():
 
 def _prepare_data():
     from archive.regions import game_text  # noqa: PLC0415 - deferred until catalog preparation
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
     from tools import dump_masterdata, extract_names  # noqa: PLC0415 - imported after configure adds bundled tools to sys.path
-
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     master = config.find_master_data_bin()
     if not master.is_file():
@@ -385,7 +383,7 @@ def _prepare_data():
     titles = extract_names.load_bundle_entries(text_root, "gacha_title", [""])
     write_json(config.NAMES_DIR / GAME_TITLES, {k: v for k, v in sorted(titles.items()) if k.startswith("gacha.title.")})
     for name in ("names", "costume", "weapon", "karma", "upgrade", "memoir"):
-        importlib.reload(importlib.import_module("web.services." + name + "_service"))
+        importlib.reload(importlib.import_module("lunar_base.web.services." + name + "_service"))
     adapt_services()
     write_json(marker, signature)
 
@@ -506,12 +504,11 @@ def create_app(token, origin, served=False, names=()):
     trusted), by this computer's address, its own name or one of names (android_archive.known_host); a change must
     still come from the pages themselves (Origin http://<Host>).
     """
-    # Generated Lunar Base routes (web.app's web/routes modules) still construct Jinja2Templates at
+    # Generated Lunar Base routes (lunar_base.web.app's lunar_base/web/routes modules) still construct Jinja2Templates at
     # import time; Pods' own route modules get t() from pod_template_cache.LazyTemplates on first use.
     from fastapi.responses import RedirectResponse  # noqa: PLC0415 - deferred until the web app is created
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
     from starlette.concurrency import run_in_threadpool  # noqa: PLC0415 - deferred until the web app is created
-
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     bunker_text.install_everywhere()
     import android_arena  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
@@ -545,7 +542,7 @@ def create_app(token, origin, served=False, names=()):
         reload_middleware,
         serialize_requests,
     )
-    from web.app import create_app as base_app  # noqa: PLC0415 - Lunar Base: deferred until app creation after bunker_text.install_everywhere()
+    from lunar_base.web.app import create_app as base_app  # noqa: PLC0415 - Lunar Base: deferred until app creation after bunker_text.install_everywhere()
 
     def is_media(request):
         path = request.url.path
@@ -583,7 +580,7 @@ def create_app(token, origin, served=False, names=()):
             auth=auth,
             security=SecurityConfig(csp=PODS_CSP),
             errors=ErrorConfig(t=t, catch_unhandled=True),
-            static=StaticConfig(web_root=config.ROOT / "web" / "static", mount_legacy=True),
+            static=StaticConfig(web_root=config.ROOT / "lunar_base" / "web" / "static", mount_legacy=True),
             request_state=RequestStateConfig(visual=lambda request: not is_media(request) and bunker_ui.enabled(request)),
             guard=guard,
             guard_installer=install_pods_guard,
@@ -711,8 +708,7 @@ def refresh_language():
     Runs before the server starts and applies it (Pod Programs › Language).
     """
     import bunker_language  # noqa: PLC0415 - deferred until the language pack is refreshed
-
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     try:
         if bunker_language.for_config(config).refresh():

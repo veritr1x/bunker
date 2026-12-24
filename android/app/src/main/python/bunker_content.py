@@ -315,8 +315,7 @@ def files():
     """List saved master-data snapshots with their verified labels and choices."""
     import android_patcher as p  # noqa: PLC0415 - deferred until snapshot files are listed
     import android_runtime as runtime  # noqa: PLC0415 - deferred until snapshot files are listed
-
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     def info(path):
         try:

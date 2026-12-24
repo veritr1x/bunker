@@ -537,7 +537,7 @@ class Tactic(Model):
 
 def derived(active):
     """Encode enabled tactics and techniques into the host's derived config files."""
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     root = config.GAME_DB_PATH.parent
     tactics = []
@@ -588,7 +588,7 @@ def signed_in(active):
     """Allow the first Apply while the game is already signed in."""
     if not any(m.get("campaign") and m["menu"] for m in active):
         return []
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     db = config.GAME_DB_PATH
     key = None

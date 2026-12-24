@@ -46,9 +46,9 @@ class LazyTemplates:
 
     def _build(self):
         if self._directory is None:
-            from web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
+            from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
 
-            directory = config.ROOT / "web" / "templates"
+            directory = config.ROOT / "lunar_base" / "web" / "templates"
         else:
             directory = self._directory
         templates = Jinja2Templates(directory=str(directory))
@@ -99,7 +99,7 @@ def compile_templates(env, names):
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent
-    calendar = Jinja2Templates(directory=str(root / "web" / "templates")).env
+    calendar = Jinja2Templates(directory=str(root / "lunar_base" / "web" / "templates")).env
     calendar.bytecode_cache = PodTemplateCache("calendar-templates")
     compile_templates(calendar, ("base.html", "_info.html", "_calendar_update_choice.html", "calendar_jump.html", "calendar_next.html"))
     archive = archive_templates(root / "archive" / "templates").env

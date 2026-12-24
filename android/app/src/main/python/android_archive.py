@@ -161,11 +161,11 @@ def create_app(
     provider = original_master if original_master_provider is None else original_master_provider
     master, original = provider(asset_root, archive_root)
     language_pack = active_pack(asset_root) if language is None else language
-    web_static = packaged("web") / "static"
+    web_static = packaged("lunar_base.web") / "static"
     parent = asset_root if archive_root.name == "LunarArchive" else archive_root.parent
     if served:
         # The desktop server has already configured the location of its data directory.
-        from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+        from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
         summon_list = config.GAME_DB_PATH.parent / "summon-list.json"
         auth = ServedAuth.for_names(names=names)

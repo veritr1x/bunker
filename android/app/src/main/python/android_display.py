@@ -13,9 +13,8 @@ from urllib.parse import urlencode
 import bunker_text
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 # Each choice: its value in display.conf, and its words' key in Bunker's catalogue (bunker_text: translated as the page is drawn).

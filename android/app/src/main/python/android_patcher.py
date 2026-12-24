@@ -17,9 +17,8 @@ import pod_file_cache
 from bunker_text import t
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 # Each preset: its name for the patcher, and its words' key in Bunker's catalogue (a split's takes its number, n).

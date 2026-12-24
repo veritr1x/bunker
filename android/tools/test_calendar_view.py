@@ -10,8 +10,7 @@ from pathlib import Path
 import android_calendar as cal
 import android_patcher as ap
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 WEEK = cal.WEEK
 

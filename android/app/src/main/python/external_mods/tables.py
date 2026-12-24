@@ -50,7 +50,7 @@ def selected():
     """Return live patch operations from the candidate selection or saved state."""
     if candidate.get() is not None:
         return candidate.get()
-    from web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
 
     from . import state  # noqa: PLC0415 - deferred to avoid circular import through external_mods package init
 
@@ -204,8 +204,7 @@ def rebuild(patches, publish):
     import android_challenges as challenges  # noqa: PLC0415 - deferred to avoid circular import with android_challenges
     import android_patcher  # noqa: PLC0415 - deferred Android runtime dependency until rebuild
     import android_runtime  # noqa: PLC0415 - deferred Android runtime dependency until rebuild
-
-    from web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
 
     folder = android_patcher.folder()
     loaded, copies = challenges._loaded_files(), challenges._copies()  # noqa: SLF001 - shared internal cache helpers

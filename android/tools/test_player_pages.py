@@ -163,7 +163,7 @@ class TestPlurals:
         assert ">5 owned weapons<" in page
         assert ">6 owned costumes<" in page
 
-        # The memoir route counts the save and hands the page the finished text (web/routes/memoir_editor.py).
+        # The memoir route counts the save and hands the page the finished text (lunar_base/web/routes/memoir_editor.py).
         def memoirs(n):
             inventory = {"owned": "", "upgrade": bunker_text.t_count("pods.memoirs.owned_memoirs", n), "options": []}
             return render("memoir_editor.html", **dict(EDITORS["memoir_editor.html"], inventory=inventory))

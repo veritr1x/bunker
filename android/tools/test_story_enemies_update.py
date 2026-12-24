@@ -8,8 +8,7 @@ from pathlib import Path
 
 import android_challenges
 import android_runtime
-
-from web import config
+from lunar_base.web import config
 
 
 class TestStoryEnemies:

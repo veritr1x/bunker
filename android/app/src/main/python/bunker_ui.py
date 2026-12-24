@@ -65,7 +65,7 @@ def _data(path):
 
 def names(family):
     """Return the name index for the given catalogue family."""
-    from web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated Lunar Base web.config
+    from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     if family not in NAMES:
         return {}
@@ -73,7 +73,7 @@ def names(family):
 
 
 def _table(name):
-    from web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated Lunar Base web.config
+    from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     return _data(Path(config.MASTERDATA_DIR) / ("EntityM" + name + "Table.json"))
 
@@ -267,8 +267,7 @@ def picture(family: str, key: str, size: str):
     """Return the picture response for an entity and size, or raise 404."""
     import bunker_text  # noqa: PLC0415 - deferred: only needed for picture text language
     from android_archive import revision_root  # noqa: PLC0415 - deferred: archive runtime loaded on demand
-
-    from web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated Lunar Base web.config
+    from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     if size not in ("thumb", "view"):
         raise HTTPException(404)
@@ -490,8 +489,7 @@ def growth(family: str, ident: int):
     Never interpolate between unrelated status samples.
     """
     from deckbuilder import power  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
-
-    from web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated Lunar Base web.config
+    from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     if family not in ("costume", "weapon") or ident not in names(family):
         raise HTTPException(404)
@@ -567,8 +565,7 @@ def _icon_folders(family):
     if family not in ("material", "consumable", "important"):
         return None
     from android_archive import revision_root  # noqa: PLC0415 - deferred: archive runtime loaded on demand
-
-    from web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated Lunar Base web.config
+    from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     try:
         rev = revision_root(Path(config.ASSETS_DIR).parent)
@@ -624,8 +621,7 @@ def stats(family: str, ident: int):
     These are catalogue values, independent of the player's inventory.
     """
     from deckbuilder import power  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
-
-    from web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated Lunar Base web.config
+    from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     if family not in ("costume", "weapon") or ident not in names(family):
         raise HTTPException(404)
@@ -675,7 +671,7 @@ def badge_counts():
 
 def players():
     """Portraits, inventory and currency comparisons for this device's profiles."""
-    from web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated Lunar Base web.config
+    from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     try:
         with closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
@@ -715,7 +711,7 @@ def players():
 
 def _karma_preview(slots, preferences):
     """Use the editor's sorted pools. A missing preference takes the rarest roll."""
-    from web.services import karma_service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
+    from lunar_base.web.services import karma_service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
 
     index = karma_service.get_costume_slot_groups()
     pools = karma_service.get_pools()
@@ -758,9 +754,9 @@ def _slab_preview(owned, boards, plan):
 
 def upgrades(user_id: int, include_dark_memory: bool = False, slot1: str = "", slot2: str = "", slot3: str = ""):
     """Read-only preview. Never generate an executable plan in the client."""
-    from web.services import upgrade_service as upgrade  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
-    from web.services import userdata_service as users  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
-    from web.services import weapon_service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
+    from lunar_base.web.services import upgrade_service as upgrade  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
+    from lunar_base.web.services import userdata_service as users  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
+    from lunar_base.web.services import weapon_service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
 
     with users.read_snapshot() as db:
         if not db.execute("SELECT 1 FROM users WHERE user_id=?", (user_id,)).fetchone():
@@ -825,8 +821,8 @@ def upgrades(user_id: int, include_dark_memory: bool = False, slot1: str = "", s
 def memoirs(user_id: int):
     """Read the actual owned main and sub stats and the editor's current roll caps."""
     from deckbuilder import raise_  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
-    from web.services import memoir_service as service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
-    from web.services import userdata_service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
+    from lunar_base.web.services import memoir_service as service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
+    from lunar_base.web.services import userdata_service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
 
     keys = {(opt["kind"], opt["calc"]): opt["key"] for opt in service.SUB_OPTIONS}
     limits = {key: [raise_.SUB_ROLL[name], raise_.SUB_TOP[name]] for key, name in service.LEGAL_SUB_KEYS.items()}

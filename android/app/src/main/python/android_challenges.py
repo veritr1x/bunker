@@ -352,8 +352,7 @@ def _words():
     """
     import android_master_text  # noqa: PLC0415 - lazy language-pack import
     import bunker_language  # noqa: PLC0415 - lazy language-pack import
-
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     try:
         path = bunker_language.for_config(config).active_path
@@ -469,8 +468,7 @@ def _settings():
 def _loaded_files():
     """The game data files the game may load: the master, and the calendar's next loop and original dates when they exist."""
     import android_calendar as cal  # noqa: PLC0415 - lazy Android runtime import
-
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     return [p for p in (config.find_master_data_bin(), cal.next_file(), cal.view_file()) if p.is_file()]
 
@@ -501,7 +499,7 @@ def unchallenged(path):
 
 def unchallenged_master():
     """The game's own game data without the challenges."""
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     return unchallenged(config.find_master_data_bin())
 
@@ -551,7 +549,7 @@ def reapply_texts():
 
     Only when they differ from those in it. True when it did.
     """
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     master = config.find_master_data_bin()
     if not master or not master.is_file():
@@ -590,8 +588,7 @@ def reapply():
     import android_patcher as patcher  # noqa: PLC0415 - lazy Android runtime import
     import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
     import bunker_text  # noqa: PLC0415 - lazy runtime import
-
-    from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     active_label = runtime.read_json(patcher.folder() / "active.json")
     label = active_label.get("label") if isinstance(active_label, dict) else None

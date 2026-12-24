@@ -5,9 +5,8 @@ from pathlib import Path
 
 import android_runtime
 import pytest
-from web.services import backup_service
-
-from web import config
+from lunar_base.web import config
+from lunar_base.web.services import backup_service
 
 ROOT = Path(__file__).resolve().parents[2]
 

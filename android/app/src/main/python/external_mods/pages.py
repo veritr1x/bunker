@@ -11,7 +11,7 @@ from pydantic.v1 import StrictBool, StrictStr
 from . import ROOT, activate, catalog, install_pack, remove_pack, updates
 from .manifest import MOBILE, PLATFORM, PLATFORMS, Id, Model, Scalar
 
-SHARED_TEMPLATES = ROOT.parent / "web" / "templates"
+SHARED_TEMPLATES = ROOT.parent / "lunar_base" / "web" / "templates"
 
 
 class Selection(Model):

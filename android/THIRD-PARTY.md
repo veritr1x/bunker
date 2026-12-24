@@ -3,8 +3,9 @@
 Lunar Base is a pinned submodule from <https://github.com/NMeliksah/lunar-base>, commit
 `b39154099b8f09f5926239e5838abc37260b9b9b` (version 2.10.0).
 The build copies its MIT license and third-party notices into
-`app/src/main/python/web/`. Android changes are maintained in `../overlays/`
-and `../patches/`; generated copies are ignored by Git.
+`app/src/main/python/lunar_base/web/`, importable as `lunar_base.web`, so
+references visibly name the upstream module. Android changes are maintained in `../overlays/`
+and `../patches/` (which keep the upstream `web/` layout); generated copies are ignored by Git.
 The Go grant engine is generated in `../server/internal/lunarbase/`, with its license. Android grant validation rejects batches which would overflow
 the game's 32-bit inventory counts before making any changes.
 The Python web app uses an Android adapter for private paths, JNI grants,

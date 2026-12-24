@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
 import android_runtime
 from android_patcher import activate, folder, master_history
 from fastapi.testclient import TestClient
-from web.services import backup_service, costume_service, userdata_service, weapon_service
+from lunar_base.web.services import backup_service, costume_service, userdata_service, weapon_service
 
 (ROOT / "server/tmp").mkdir(exist_ok=True)
 with (

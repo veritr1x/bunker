@@ -93,7 +93,9 @@ class TestSharedMods:
         config = SimpleNamespace(GAME_DB_PATH=tools / "game.db", DATA_DIR=tools)
         runtime = SimpleNamespace(write_json=lambda p, data: p.write_text(json.dumps(data)))
         with monkeypatch.context() as modules:
-            modules.setitem(sys.modules, "web", SimpleNamespace(config=config))
+            lunar_base = SimpleNamespace(web=SimpleNamespace(config=config))
+            modules.setitem(sys.modules, "lunar_base", lunar_base)
+            modules.setitem(sys.modules, "lunar_base.web", lunar_base.web)
             modules.setitem(sys.modules, "android_runtime", runtime)
             install_pack(tools, io.BytesIO(path.read_bytes()), platform)
             mod, digest, _ = scan(tools, platform)[0]["test"]

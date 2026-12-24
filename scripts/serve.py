@@ -81,7 +81,7 @@ def main(argv=None):
             f"Pod Programs needs {', '.join(missing)} in {sys.executable}: "
             "run `uv sync --locked` and start with `uv run python scripts/serve.py ...`"
         )
-    if not (ROOT / "server").is_dir() or not (RUNTIME.parent / "web").is_dir():
+    if not (ROOT / "server").is_dir() or not (RUNTIME.parent / "lunar_base" / "web").is_dir():
         subprocess.run([sys.executable, str(ROOT / "scripts/prepare.py")], check=True)
     tools, offset = args.tools or str(Path(args.data).resolve().parent / "pod-programs"), str(args.port_offset)
     env = dict(os.environ, BUNKER_CONTROL_TOKEN=secrets.token_urlsafe(24), PYTHONUTF8="1")

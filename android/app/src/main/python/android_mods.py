@@ -20,10 +20,9 @@ import bunker_text
 from external_mods import effects as external_effects
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
 from starlette.concurrency import run_in_threadpool
-
-from web import config
 
 router = APIRouter()
 

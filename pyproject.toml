@@ -88,7 +88,7 @@ timeout = 120
 target-version = "py311"
 line-length = 140
 extend-exclude = [
-    "android/app/src/main/python/web",
+    "android/app/src/main/python/lunar_base",
     "android/app/src/main/python/tools",
     "android/app/src/main/python/patcher",
     "android/app/src/main/python/shipped_languages",
@@ -191,12 +191,8 @@ files = [
     "android/tools/test_bunker_http.py",
     "android/tools/http_testlib.py",
 ]
-# Generated package copies are gitignored; avoid duplicating exclusions as regex.
+# Generated package copies are gitignored and absent in a clean checkout.
 exclude_gitignore = true
-# The root web/ is the browser builder namespace package; the app's generated
-# web.config lives in gitignored android/app/src/main/python/web. Without this,
-# mypy resolves `web` to the wrong package in a clean checkout (CI) and fails.
-namespace_packages = false
 # Resolve sibling runtime modules and test helpers from every checked directory.
 mypy_path = [
     "android/app/src/main/python",
@@ -264,12 +260,13 @@ module = [
 ]
 ignore_errors = true
 
+# Lunar Base's generated package (scripts/prepare.py) is absent before preparation.
 # Optional or embedded modules without stubs/in every environment: Android's
 # Java bridge, vendor packages, optional image tools and generated helpers.
 [[tool.mypy.overrides]]
 module = [
-    "web",
-    "web.*",
+    "lunar_base",
+    "lunar_base.*",
     "tools",
     "tools.*",
     "patcher",

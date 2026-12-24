@@ -5,16 +5,47 @@ from pathlib import Path
 import hashlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+LUNAR_BASE_NAMESPACE = "lunar_base"
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def relabel_lunar_base(python):
+    """Move upstream Lunar Base's web/ package under lunar_base.web.
+
+    Overlays and patches still mirror the upstream layout (web/...), so they
+    are applied first. This keeps upstream's ROOT pointing at the assembled
+    Python directory while making the imported package visibly upstream.
+    """
+    target = python / LUNAR_BASE_NAMESPACE
+    target.mkdir()
+    shutil.move(python / "web", target / "web")
+    (target / "__init__.py").write_text(
+        '"""Lunar Base files generated from the pinned upstream/lunar-base submodule."""\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    for source in (target / "web").rglob("*.py"):
+        text = source.read_text(encoding="utf-8")
+        text = text.replace(
+            "ROOT: Path = Path(__file__).resolve().parent.parent",
+            "# Bunker: assembled Python root, one level above lunar_base/ (beside top-level tools/).\n"
+            "ROOT: Path = Path(__file__).resolve().parents[2]",
+        )
+        text = text.replace('config.ROOT / "web"', 'config.ROOT / "lunar_base" / "web"')
+        text = text.replace("uvicorn web.app:app", "uvicorn lunar_base.web.app:app")
+        text = re.sub(r"^(\s*from )web(?=\.|\s+import\b)", r"\1lunar_base.web", text, flags=re.MULTILINE)
+        text = re.sub(r"^(\s*import )web(?=\.|\s|$)", r"\1lunar_base.web", text, flags=re.MULTILINE)
+        source.write_text(text, encoding="utf-8", newline="\n")
 
 
 def export(name, target, *paths):
@@ -147,6 +178,7 @@ def prepare():
         shutil.copyfile(ROOT / "translations/bunker/en.json", output / "server/internal/bunkertext/en.json")
         for patch in sorted((ROOT / "patches").glob("*.patch")):
             subprocess.run(["git", "apply", "--directory=" + output.relative_to(ROOT).as_posix(), str(patch)], cwd=ROOT, check=True)
+        relabel_lunar_base(python)
 
         files = {str(path.relative_to(output)): digest(path) for path in output.rglob("*") if path.is_file()}
         # Validate the entire update before replacing any generated source.

@@ -14,8 +14,7 @@ import android_runtime
 import pytest
 import second_runtime
 from fastapi.testclient import TestClient
-
-from web import config
+from lunar_base.web import config
 
 ORIGIN = "http://testserver"
 

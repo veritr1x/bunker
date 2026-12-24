@@ -17,9 +17,8 @@ from urllib.parse import quote_plus
 import bunker_text
 from fastapi import APIRouter, Form
 from fastapi.responses import RedirectResponse
+from lunar_base.web import config
 from pod_database import database_uri
-
-from web import config
 
 router = APIRouter()
 
@@ -32,7 +31,7 @@ class ArenaError(Exception):
 
 
 def _shim(payload):
-    from web.services import grant_service  # noqa: PLC0415 - defer Lunar Base web service import until shim call
+    from lunar_base.web.services import grant_service  # noqa: PLC0415 - defer Lunar Base web service import until shim call
 
     try:
         return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
@@ -76,7 +75,7 @@ def set_points(user_id: int, point: int) -> dict:
     """Backs the save up, then gives the player point Arena points."""
     if isinstance(point, bool) or not isinstance(point, int) or not 0 <= point <= MAX_POINTS:
         raise ArenaError(bunker_text.t("pods.player.arena_points_range"))
-    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until backup
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until backup
 
     backup = backup_service.create_backup(reason="arena points").filename
     result = (

@@ -254,8 +254,7 @@ def reload(active: Path | None = None) -> None:
     global _loaded  # noqa: PLW0603 - module-level reload stamp
     if active is None:
         import bunker_language  # noqa: PLC0415 - lazy import avoids circular dependency with bunker_language
-
-        from web import config  # noqa: PLC0415 - lazy Lunar Base config import
+        from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
         active = bunker_language.for_config(config).active_path
     try:

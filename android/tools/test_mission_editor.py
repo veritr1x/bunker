@@ -8,8 +8,7 @@ import sqlite3
 
 import android_missions as missions
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 NOW = 1_700_000_000_000
 TABLES = {

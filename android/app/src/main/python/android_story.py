@@ -22,10 +22,9 @@ import android_calendar as cal
 import bunker_text
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from lunar_base.web import config
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 
@@ -52,7 +51,7 @@ class StoryError(Exception):
 
 
 def _shim(payload):
-    from web.services import grant_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for the editing shim
+    from lunar_base.web.services import grant_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for the editing shim
 
     try:
         return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
@@ -61,7 +60,7 @@ def _shim(payload):
 
 
 def _backup():
-    from web.services import backup_service  # noqa: PLC0415 - Lunar Base service deferred: only needed when backing up before a jump
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - Lunar Base service deferred: only needed when backing up before a jump
 
     return backup_service.create_backup(reason="story jump").filename
 
@@ -70,7 +69,7 @@ def _name(possession_type, possession_id):
     import android_gift  # noqa: PLC0415 - deferred: only needed for possession name lookup
 
     if possession_type == 13:
-        from web.services import names_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for important item names
+        from lunar_base.web.services import names_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for important item names
 
         return names_service.get_names("important_items").get(possession_id, f"#{possession_id}")
     base = {7: 1, 8: 2, 9: 3, 10: 4}.get(possession_type, possession_type)

@@ -301,7 +301,7 @@ def current():
     """Return the active gameplay policy and player settings from the saved state."""
     if candidate.get() is not None:
         return candidate.get()
-    from web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
 
     from . import state  # noqa: PLC0415 - deferred to avoid circular import through external_mods package init
 
@@ -332,7 +332,7 @@ def data_settings(policy):
 
 def files(after):
     """Reconcile both derived files on every Apply, even after restoring an older save."""
-    from web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
 
     folder = config.GAME_DB_PATH.parent
     server, player = after

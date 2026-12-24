@@ -14,8 +14,7 @@ from typing import TYPE_CHECKING, Any
 import android_runtime
 import httpx
 from fastapi.responses import JSONResponse
-
-from web import config
+from lunar_base.web import config
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -62,7 +61,7 @@ def configured_runtime(
 ) -> Iterator[None]:
     """Configure android_runtime and restore all process-global state afterwards.
 
-    android_runtime.configure mutates module globals, web.config paths, the
+    android_runtime.configure mutates module globals, lunar_base.web.config paths, the
     LUNAR_TEAR_DIR environment variable and sys.path. Snapshotting and restoring
     them keeps tests isolated under random ordering and xdist workers.
     """

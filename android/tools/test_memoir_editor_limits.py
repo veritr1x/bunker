@@ -1,4 +1,4 @@
-"""Pod Programs › Memoir Editor (lunar-base's, web/services/memoir_service.py).
+"""Pod Programs › Memoir Editor (lunar-base's, lunar_base/web/services/memoir_service.py).
 
 As shipped it writes whatever it is given (four maxed sub stats, any value). Its "Game-legal only" toggle limits it
 to memoirs the original game could make: at most four sub stats, each a different stat and a percentage, crit or
@@ -11,7 +11,7 @@ import inspect
 from pathlib import Path
 
 import pytest
-from web.services import memoir_service as ms
+from lunar_base.web.services import memoir_service as ms
 
 sub = lambda slot, key, value=None: {"slot": slot, "sub_key": key, **({"value": value} if value is not None else {})}
 MAXED = [sub(1, "crit_rate", 250), sub(2, "crit_dmg", 360), sub(3, "atk_pct", 125), sub(4, "hp_flat", 6500)]
@@ -88,7 +88,7 @@ class TestToggle:
     """The page: a "Game-legal only" toggle, off by default, that both write paths send."""
 
     PAGE = (Path(__file__).resolve().parents[2] / "overlays/python/web/templates/memoir_editor.html").read_text()
-    ROUTE = (Path(__file__).resolve().parents[1] / "app/src/main/python/web/routes/memoir_editor.py").read_text()
+    ROUTE = (Path(__file__).resolve().parents[1] / "app/src/main/python/lunar_base/web/routes/memoir_editor.py").read_text()
 
     def test_the_toggle_is_there_and_off(self):
         assert '<input type="checkbox" id="legal-only">' in self.PAGE

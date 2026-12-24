@@ -119,7 +119,7 @@ def profile(user: int):
 
     s = session(_user(user))
     with s.lock:
-        from web.services.memoir_service import SETS  # noqa: PLC0415 - lazy Lunar Base service import
+        from lunar_base.web.services.memoir_service import SETS  # noqa: PLC0415 - lazy Lunar Base service import
 
         group_names = {m["group_id"]: group["name"] for group in SETS for m in group["memoirs"]}
         return {

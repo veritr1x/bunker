@@ -16,9 +16,8 @@ import bunker_ui
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from web.services import backup_service, memoir_service, weapon_service
-
-from web import config
+from lunar_base.web import config
+from lunar_base.web.services import backup_service, memoir_service, weapon_service
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -113,8 +112,8 @@ class TestGearEditors:
         assert backup_calls == ["weapon-editor"]
 
     def test_variations_resolve_display_and_owned_variants_without_assuming_part_ids(self, monkeypatch):
-        # web.routes builds Jinja2Templates at import; keep after app tests install text into templates.
-        from web.routes import memoir_editor  # noqa: PLC0415 - import after app tests install template text
+        # lunar_base.web.routes builds Jinja2Templates at import; keep after app tests install text into templates.
+        from lunar_base.web.routes import memoir_editor  # noqa: PLC0415 - import after app tests install template text
 
         memoirs = memoir_service
         groups = (401, 407, 413)

@@ -20,9 +20,8 @@ from urllib.parse import urlencode
 import bunker_text
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 DEFAULTS = {

@@ -160,7 +160,7 @@ def prepare(tools, platform, active, previous):
     changes = [(tools / INDEX, index(packs) if packs else None)] if fielded else []
     if platform not in MOBILE:
         return changes
-    from web import config  # noqa: PLC0415 - deferred Lunar Base config import for mobile prep
+    from lunar_base.web import config  # noqa: PLC0415 - deferred Lunar Base config import for mobile prep
 
     root = config.ASSETS_DIR.parent / "external-mod-scenes" / platform
     root.mkdir(parents=True, exist_ok=True)

@@ -17,9 +17,8 @@ import android_runtime as runtime
 import bunker_text
 from fastapi import APIRouter
 from fastapi.responses import RedirectResponse
+from lunar_base.web import config
 from pod_database import database_uri
-
-from web import config
 
 router = APIRouter()
 REASON = "player-switch"
@@ -158,7 +157,7 @@ def _back(user_id, **kwargs):
 
 
 def _stop_if_running(message: str) -> None:
-    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until running check
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until running check
 
     if backup_service.detect_lunar_tear_running():
         raise ValueError(message)
@@ -167,7 +166,7 @@ def _stop_if_running(message: str) -> None:
 @router.post("/users/{user_id}/use")
 def use(user_id: int):
     """Switch the device's sign-in to the requested saved player."""
-    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until switch request
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until switch request
 
     try:
         _stop_if_running(bunker_text.t("pods.users.stop_to_switch"))
@@ -184,7 +183,7 @@ def use(user_id: int):
 @router.post("/users/{user_id}/delete")
 def delete(user_id: int):
     """Delete a saved player and return to the player list."""
-    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until delete request
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until delete request
 
     try:
         _stop_if_running(bunker_text.t("pods.users.stop_to_delete"))
@@ -197,7 +196,7 @@ def delete(user_id: int):
 @router.post("/users/new")
 def new():
     """Free the device's ID so the game starts a new player on its next sign-in."""
-    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until new-player request
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until new-player request
 
     try:
         _stop_if_running(bunker_text.t("pods.users.stop_to_start"))
@@ -214,6 +213,6 @@ def install(app):
     """Adds the route, and lets the player pages ask which player is in use."""
     app.include_router(router)
     for name in ("users",):
-        env = importlib.import_module("web.routes." + name).templates.env
+        env = importlib.import_module("lunar_base.web.routes." + name).templates.env
         env.globals["device_player"] = device_player
         env.globals["device_selection"] = device_selection

@@ -17,8 +17,7 @@ import android_textures
 import bunker_text
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from web import config
+from lunar_base.web import config
 
 GIB = 1 << 30
 

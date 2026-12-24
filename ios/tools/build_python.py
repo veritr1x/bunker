@@ -214,7 +214,7 @@ def main():
     args = parser.parse_args()
     platform = "iphonesimulator" if args.simulator else "iphoneos"
     sources = ROOT / "android/app/src/main/python"
-    if not (sources / "web/app.py").exists():
+    if not (sources / "lunar_base/web/app.py").exists():
         raise SystemExit("Generate the Tools sources first: uv run python scripts/prepare.py")
     xcframework = support()
     python = host_python()

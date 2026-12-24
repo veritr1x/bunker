@@ -23,10 +23,9 @@ from functools import lru_cache
 import bunker_text
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from lunar_base.web import config
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 
@@ -52,7 +51,7 @@ class MissionError(Exception):
 
 
 def _shim(payload):
-    from web.services import grant_service  # noqa: PLC0415 - Lunar Base web services require generated runtime config
+    from lunar_base.web.services import grant_service  # noqa: PLC0415 - Lunar Base web services require generated runtime config
 
     try:
         return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
@@ -61,7 +60,7 @@ def _shim(payload):
 
 
 def _backup():
-    from web.services import backup_service  # noqa: PLC0415 - Lunar Base web services require generated runtime config
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - Lunar Base web services require generated runtime config
 
     return backup_service.create_backup(reason="mission editor").filename
 

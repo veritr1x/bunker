@@ -35,11 +35,10 @@ from archive.schedule import ART_TITLES, FIXED_TITLES
 from bunker_text import t, t_count
 from fastapi import APIRouter, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
+from lunar_base.web import config
 from markupsafe import Markup
 from pod_database import database_uri
 from pod_template_cache import calendar_templates as templates
-
-from web import config
 
 router = APIRouter()
 

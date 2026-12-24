@@ -28,8 +28,7 @@ import android_display
 import bunker_text
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
-
-from web import config
+from lunar_base.web import config
 
 PLATFORMS = ("android", "ios", "windows", "linux")
 DESKTOP = ("windows", "linux")

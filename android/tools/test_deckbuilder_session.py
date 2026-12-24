@@ -26,8 +26,7 @@ from deckbuilder_testlib import (
     needs_stage,
     tables,
 )
-
-from web import config
+from lunar_base.web import config
 
 IPAD = "129f58f58f43"  # 20 costumes, quest deck 1/1 (34010, 34012, 34011)
 UNSTAGED = 10100  # Sickly Exile Rion: in no pool or expert lineup

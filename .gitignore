@@ -12,7 +12,7 @@
 /android/local.properties
 /android/app/src/main/jniLibs/
 /android/app/src/main/assets/
-/android/app/src/main/python/web/
+/android/app/src/main/python/lunar_base/
 /android/app/src/main/python/tools/
 /android/app/src/main/python/patcher/
 /android/app/src/main/python/shipped_languages/

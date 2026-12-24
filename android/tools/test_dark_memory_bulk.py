@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from web.routes import upgrade_manager, weapon_editor
-from web.services import upgrade_service, weapon_service
+from lunar_base.web.routes import upgrade_manager, weapon_editor
+from lunar_base.web.services import upgrade_service, weapon_service
 
 DARK_FINAL = 410031
 

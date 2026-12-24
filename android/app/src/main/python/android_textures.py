@@ -21,9 +21,8 @@ from urllib.parse import urlencode
 from bunker_text import number, t
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 

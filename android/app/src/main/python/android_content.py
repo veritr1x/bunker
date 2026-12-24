@@ -30,8 +30,7 @@ from pathlib import Path
 
 import android_runtime as runtime
 from bunker_text import t
-
-from web import config
+from lunar_base.web import config
 
 # (family, configuration prefix, number of sets)
 FAMILIES = (("summons", "GACHA_PREM", 5), ("record", "EVENTS_REC", 5), ("variation", "EVENTS_VAR", 4), ("bonus", "EVENTS_BONUS", 4))

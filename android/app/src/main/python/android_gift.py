@@ -19,10 +19,9 @@ import android_runtime as runtime
 import bunker_text
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
+from lunar_base.web import config
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 GIFT_TEXT_ID = 90000
 
@@ -238,7 +237,7 @@ class GiftError(Exception):
 
 def _shim(payload):
     """The editing shim (android_runtime.adapt_services routes it to the native bridge and returns its result)."""
-    from web.services import grant_service  # noqa: PLC0415 - Lunar Base service: deferred so runtime service hooks install first
+    from lunar_base.web.services import grant_service  # noqa: PLC0415 - Lunar Base service: deferred so runtime service hooks install first
 
     try:
         return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
@@ -247,7 +246,7 @@ def _shim(payload):
 
 
 def _backup():
-    from web.services import backup_service  # noqa: PLC0415 - Lunar Base service: deferred so runtime service hooks install first
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - Lunar Base service: deferred so runtime service hooks install first
 
     backup_service.create_backup(reason="gift")
 
@@ -427,7 +426,7 @@ def send_route(payload: Annotated[dict, Body()]):
 
 def _owned_debris(user_id):
     try:
-        from web.services import userdata_service  # noqa: PLC0415 - Lunar Base service: deferred until save data is read
+        from lunar_base.web.services import userdata_service  # noqa: PLC0415 - Lunar Base service: deferred until save data is read
 
         return userdata_service.get_owned_thought_ids(user_id)
     except Exception:  # no save yet
@@ -436,7 +435,7 @@ def _owned_debris(user_id):
 
 def _players():
     try:
-        from web.services import userdata_service  # noqa: PLC0415 - Lunar Base service: deferred until the player list is read
+        from lunar_base.web.services import userdata_service  # noqa: PLC0415 - Lunar Base service: deferred until the player list is read
 
         return [(u.user_id, u.name or bunker_text.t("common.player_n", id=u.user_id)) for u in userdata_service.list_users()]
     except Exception:
@@ -445,7 +444,7 @@ def _players():
 
 def page_cards(user_id: int) -> list[dict]:
     """Mark copies the game gives nothing for, whether owned or still in the box."""
-    from web.services import userdata_service  # noqa: PLC0415 - Lunar Base service: deferred until the gift page is rendered
+    from lunar_base.web.services import userdata_service  # noqa: PLC0415 - Lunar Base service: deferred until the gift page is rendered
 
     try:
         costumes = userdata_service.get_owned_costume_ids(user_id)

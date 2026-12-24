@@ -335,7 +335,7 @@ class TestPage:
             settings=None, paused=False, main=main_default, costumes=costumes_default, others=others_default, startup=(), **extra
         ):
             env = Environment(
-                loader=FileSystemLoader(str(Path(android_mods.__file__).parent / "web/templates")), autoescape=True
+                loader=FileSystemLoader(str(Path(android_mods.__file__).parent / "lunar_base/web/templates")), autoescape=True
             )  # as the app
             bunker_text.install(env)
             settings = {**android_mods.OFF, **(settings or {})}

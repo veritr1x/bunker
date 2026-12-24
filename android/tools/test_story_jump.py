@@ -19,8 +19,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jinja2 import Environment, FileSystemLoader
-
-from web import config
+from lunar_base.web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "overlays/python/web"

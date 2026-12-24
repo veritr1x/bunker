@@ -233,8 +233,7 @@ def options():
     Each list is [{id, name}]; choices are [(character, [{id, name}])]; all are empty until the game's names were read.
     """
     import android_runtime as runtime  # noqa: PLC0415 - deferred until page options are read
-
-    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     data = runtime.read_json(config.NAMES_DIR / "playable_costumes.json", {}) or {}
     records = [r for r in data.get("records", []) if isinstance(r, dict) and r.get("name_found") and r.get("name") and r.get("id")]

@@ -17,7 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader
-from web.services import backup_service
+from lunar_base.web.services import backup_service
 
 ROOT = Path(__file__).resolve().parents[2]
 

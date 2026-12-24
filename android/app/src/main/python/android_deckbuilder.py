@@ -26,10 +26,9 @@ import android_runtime as runtime
 import bunker_text
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from lunar_base.web import config
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 ARENA = 2
@@ -59,7 +58,7 @@ StageNotReady = StageNotReadyError
 
 
 def _shim(payload):
-    from web.services import grant_service  # noqa: PLC0415 - defer Lunar Base web service import until shim call
+    from lunar_base.web.services import grant_service  # noqa: PLC0415 - defer Lunar Base web service import until shim call
 
     try:
         return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
@@ -68,7 +67,7 @@ def _shim(payload):
 
 
 def _backup():
-    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until backup
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until backup
 
     backup_service.create_backup(reason="deck builder")
 
@@ -454,7 +453,7 @@ class Session:
 
     def players(self):
         try:
-            from web.services import userdata_service  # noqa: PLC0415 - defer Lunar Base web service import until players list
+            from lunar_base.web.services import userdata_service  # noqa: PLC0415 - defer Lunar Base web service import until players list
 
             return [(u.user_id, u.name or bunker_text.t("common.player_n", id=u.user_id)) for u in userdata_service.list_users()]
         except Exception:

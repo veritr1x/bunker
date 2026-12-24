@@ -11,8 +11,7 @@ import android_calendar
 import android_patcher
 import android_runtime
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 

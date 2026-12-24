@@ -153,8 +153,8 @@ class TestUvConfig:
         assert any("pod_static" in override.get("module", []) and override.get("disallow_any_explicit") for override in overrides)
         optional = next(override for override in overrides if override.get("ignore_missing_imports"))
         assert {
-            "web",
-            "web.*",
+            "lunar_base",
+            "lunar_base.*",
             "tools",
             "tools.*",
             "patcher",

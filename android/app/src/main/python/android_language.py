@@ -16,9 +16,8 @@ from bunker_language import ENGLISH_TEXTS, MAX_PACK_BYTES, SHIPPED_DIR, Language
 from bunker_text import number, t, t_count
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-
-from web import config
 
 router = APIRouter()
 SHIPPED = SHIPPED_DIR

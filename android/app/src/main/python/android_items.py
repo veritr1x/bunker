@@ -13,8 +13,7 @@ from typing import Any
 import bunker_text
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
-
-from web import config
+from lunar_base.web import config
 
 router = APIRouter()
 
@@ -27,7 +26,7 @@ class SetError(Exception):
 
 
 def _shim(payload):
-    from web.services import grant_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for the editing shim
+    from lunar_base.web.services import grant_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for the editing shim
 
     try:
         return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
@@ -45,7 +44,7 @@ def set_counts(user_id: int, items: list[dict]) -> list[dict]:
         kind, pid, count = item.get("possession_type"), item.get("possession_id"), item.get("count")
         if not (_number(kind) and kind in STACKABLE and _number(pid) and _number(count) and 0 <= count <= MAX_COUNT):
             raise SetError(bunker_text.t("pods.items.set_range"))
-    from web.services import backup_service, grant_service  # noqa: PLC0415 - Lunar Base service deferred: only needed when setting item counts
+    from lunar_base.web.services import backup_service, grant_service  # noqa: PLC0415 - Lunar Base service deferred: only needed when setting item counts
 
     backup_service.create_backup(reason=grant_service.BACKUP_REASON)
     grants = [{"possession_type": i["possession_type"], "possession_id": i["possession_id"], "count": i["count"]} for i in items]
