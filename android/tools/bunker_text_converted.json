@@ -2,6 +2,7 @@
   "_": "Pages and modules whose words all come from Bunker's catalogue (test_bunker_catalogue.py checks them); paths from the repository root.",
   "templates": [
     "android/app/src/main/python/archive/templates/_collection.html",
+    "android/app/src/main/python/archive/templates/_company.html",
     "android/app/src/main/python/archive/templates/_discovery.html",
     "android/app/src/main/python/archive/templates/_draw_costumes.html",
     "android/app/src/main/python/archive/templates/_draw_labels.html",
