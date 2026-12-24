@@ -16,11 +16,11 @@
 // GraphicRaycaster, so touches and clicks pass through. The canvas survives
 // scene changes; whatever Unity destroys is made again.
 //
-// The time is taken once an update and the line changes twice a second, only
-// where it differs, so it hardly changes what it measures. The game's methods
-// are reached with il2cpp_runtime_invoke only: the desktop players run the
-// game's code translated, and its addresses cannot be called there. If
-// anything is missing from the game there is no overlay.
+// The time is taken once an update and the line changes twice a second, so it
+// hardly changes what it measures. The game's methods are reached with
+// il2cpp_runtime_invoke only: the desktop players run the game's code
+// translated, and its addresses cannot be called there. If anything is missing
+// from the game there is no overlay.
 #include "frame_stats.h"
 
 #include <stdint.h>
@@ -81,19 +81,18 @@ static const struct { Box box; float size; const float *color; int align; const 
     [RATE - RATE] = {{0, 0, 2.7f, ROW}, 1.15f, kInk, RIGHT, NULL},
     [RATE_NAME - RATE] = {{3.05f, .08f, 1.8f, ROW}, .7f, kMuted, LEFT, "FPS"},
     [TIME - RATE] = {{4.7f, 0, 3.7f, ROW}, .9f, kInk, RIGHT, NULL},
-    [LOW_NAME - RATE] = {{9.2f, .08f, 1.2f, ROW}, .7f, kMuted, LEFT, "1%"},
-    [LOW - RATE] = {{10.1f, 0, 1.9f, ROW}, .9f, kInk, RIGHT, NULL},
+    [LOW_NAME - RATE] = {{9.f, .08f, 1.2f, ROW}, .7f, kMuted, LEFT, "1%"},
+    [LOW - RATE] = {{10.45f, 0, 1.9f, ROW}, .9f, kInk, RIGHT, NULL},
     [SIZE - RATE] = {{.62f, 1.55f, 11, 1}, .62f, kMuted, LEFT, NULL},
     [HOW - RATE] = {{WIDE - .6f - 9, 1.55f, 9, 1}, .62f, kMuted, RIGHT, NULL},
 };
 
-// One part: its transform and component, and what was last set, to set only what changes.
+// One part: its transform and component, and a bar's height and colour as last set, to set only what changes.
 typedef struct {
     void *transform, *component;
     uint32_t handles[2];
     float tall;
     int level;
-    char text[FRAME_STATS_WORD];
 } Part;
 static Part parts[PARTS];
 static void *root, *font;
@@ -233,9 +232,10 @@ static void paint(int part, int level) {
     call(m_color, parts[part].component, (void *[]){(void *)kLevels[level]});
 }
 
+// Always laid out again, by way of an empty text, as the same one twice changes nothing: the game empties its font now and
+// then (Gameplay.ClearFontAsset) and tells only its own texts, so one left alone would show pieces of other letters.
 static void write(int part, const char *text) {
-    if (!strcmp(parts[part].text, text)) return;
-    snprintf(parts[part].text, sizeof parts[part].text, "%s", text);
+    call(m_set_text, parts[part].component, (void *[]){il2cpp.string_new("")});
     call(m_set_text, parts[part].component, (void *[]){il2cpp.string_new(text)});
 }
 
@@ -289,7 +289,6 @@ static int make(void) {
         keep(&part->transform, &part->handles[1], call(m_go_tr, object, NULL));
         part->tall = 0;
         part->level = -1;
-        part->text[0] = 0;
         if (i == CARD) parent = part->transform;
         if (i == CARD) call(m_color, component, (void *[]){(void *)kPaper});
         if (!text) continue;
@@ -298,7 +297,6 @@ static int make(void) {
         call(m_text_color, component, (void *[]){(void *)kTexts[i - RATE].color});
         call(m_wrap, component, (void *[]){&no});
         call(m_align, component, (void *[]){&align});
-        if (kTexts[i - RATE].text) write(i, kTexts[i - RATE].text);
     }
     screen_width = 0;  // arranged with the first numbers
     if (!failed && parent) { say("Frame rate overlay: shown"); return 1; }
@@ -350,6 +348,8 @@ static void draw(const FrameStatsNow *now, int interval, int moved) {
     FrameStatsPicture picture;
     picture_of(&picture, width, height);
     frame_stats_words(now, &picture, target, &words);
+    for (int i = RATE; i < PARTS; i++)
+        if (kTexts[i - RATE].text) write(i, kTexts[i - RATE].text);
     write(RATE, words.rate);
     write(TIME, words.time);
     write(LOW, words.low);

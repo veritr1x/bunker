@@ -45,8 +45,10 @@ under its heading, down to the previous release.
 - **MuMu Player.** The Archive and the Bunker server no longer close by themselves at random. MuMu's ARM translation could corrupt them while they worked.
 - **Bottom rows in Pod Programs.** The row with buttons such as **Undo** and **Save** now stays on the bottom edge of the window on every page, however long the page is. It has even room above and below the buttons. The Archive's list of collections does the same on windows wide enough to show it.
 - **Top bars in Pod Programs.** Tabs, page names and buttons under the header now sit in the middle of their bar. Before, they had more than twice as much room above as below.
+- **Update messages on the home page** have even room around their text, progress bar and buttons.
 - **Easier to read.** The smallest text in Pod Programs and the Archive is now 12 pixels. Some labels were only 9. Faint hints and disabled buttons stand out more, and selected rows stay readable in the light theme. Long names move to a new line, or break with a hyphen, instead of being cut off.
 - **The Archive's home page** fits on phones held sideways.
+- **Pod Programs › Display › Frame rate overlay.** Its small labels, such as **FPS** and the resolution, stay readable. After a while they had turned into pieces of other letters. A three-digit 1% low no longer touches its label.
 - **Pod Programs › Controller in Chinese.** The letters on the drawn Xbox controller no longer overlap.
 - **Pod Programs › Display › Frame rate › Unlimited.** On Windows and Linux, the game can now draw as many frames as the computer manages, past the screen's refresh rate. It uses more power and makes more heat. On phones and tablets, it runs at the screen's own maximum.
 - **Power saving in the game's settings** no longer drops to 10 frames a second. It keeps the frame rate you chose in Pod Programs, or the game's own 30, and so does the **Low** graphics setting. Power saving still turns graphics effects off, but it saves less battery than before.

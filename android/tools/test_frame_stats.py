@@ -15,19 +15,19 @@ CPP = ROOT / "android/app/src/main/cpp"
 HAVE_CC = bool(shutil.which("cc"))
 
 
-def run(body):
+def run(body, top='#include "frame_stats.h"'):
     """Compiles body into main() beside frame_stats_rules.c and returns what it prints."""
     with tempfile.TemporaryDirectory() as tmp:
         main = Path(tmp) / "main.c"
         main.write_text(
-            '#include <stdio.h>\n#include "frame_stats.h"\nstatic FrameStats s;\nint main(void) {\n'
+            f"#include <stdio.h>\n{top}\nstatic FrameStats s;\nint main(void) {{\n"
             "FrameStatsNow n = {0}; double t = 100; int texts = 0;\n" + body + "\n(void)s; (void)texts; (void)t; (void)n; return 0; }\n"
         )
         exe = Path(tmp) / "stats"
         subprocess.run(
             [
                 shutil.which("cc", path="/usr/bin") or "cc",
-                "-std=c11",
+                "-std=gnu11",
                 "-Wall",
                 "-Werror",
                 "-fsanitize=address,undefined",
@@ -179,6 +179,38 @@ class TestNumbers:
         ):
             text = conf.replace("\n", "\\n").replace("\r", "\\r")
             assert run(f'printf("%d", frame_stats_chosen("{text}"));') == str(corner), conf
+
+
+# TextMeshPro as the overlay sees it: setting the text a component already has does nothing.
+TEXTS = """#include "frame_stats.c"
+static char objects[PARTS][32], held[PARTS][FRAME_STATS_WORD];
+static int laid_out[PARTS];
+static void *text_of(const char *text) { return (void *)text; }
+static void *invoke(Method *method, void *object, void **args, void **exception) {
+    static int32_t boxed[8] = {[4] = 1080};
+    (void)exception;
+    if (method != m_set_text) return boxed;
+    int part = (int)(((char *)object - objects[0]) / 32);
+    if (!strcmp(held[part], args[0])) return NULL;
+    snprintf(held[part], sizeof held[part], "%s", (const char *)args[0]);
+    laid_out[part] += held[part][0] != 0;
+    return NULL;
+}"""
+
+
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
+class TestTexts:
+    def test_each_is_laid_out_every_time(self):
+        """The game empties its font now and then and tells only its own texts: one left alone shows pieces of letters."""
+        out = run(
+            "il2cpp.string_new = text_of; il2cpp.runtime_invoke = invoke; memset(objects, 1, sizeof objects); font = objects[0];\n"
+            "for (int i = 0; i < PARTS; i++) parts[i].component = parts[i].transform = objects[i];\n"
+            "m_set_text = (Method *)objects[1]; m_width = m_height = (Method *)objects[2];\n"
+            "n.fps = n.low = 60; n.ms = 16.7f; for (int i = 0; i < 3; i++) draw(&n, 1, 0);\n"
+            'for (int i = RATE; i < PARTS; i++) printf("%s:%d|", held[i], laid_out[i]);',
+            TEXTS,
+        )
+        assert out == "60:3|FPS:3|16.7 ms:3|1%:3|60:3|1080 x 1080:3|Native:3|"
 
 
 class TestSetting:
