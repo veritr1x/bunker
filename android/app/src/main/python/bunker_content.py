@@ -7,14 +7,18 @@ that apply them. This layer only adds presentation metadata and links.
 from collections import Counter, defaultdict
 from functools import lru_cache
 
+import android_calendar as cal
+import android_content as c
+import android_patcher as p
+import android_runtime as runtime
+import bunker_ui
+from archive.schedule import EARLIEST
 from bunker_text import t
 
 
 @lru_cache(maxsize=1)
 def _draws(path, changed):
-    import android_runtime  # noqa: PLC0415 - deferred until saved draw data is read
-
-    data = android_runtime.read_json(path)
+    data = runtime.read_json(path)
     if not isinstance(data, dict):
         return {}
 
@@ -53,8 +57,6 @@ def _draws(path, changed):
 
 def draw_catalogue():
     """The optional server snapshot. Older servers still have exchange and event data."""
-    import android_content as c  # noqa: PLC0415 - deferred until the draw catalogue is read
-
     path = c._save_dir() / "summon-details.json"  # noqa: SLF001 - shared read-only android_content helpers
     try:
         return _draws(path, path.stat().st_mtime_ns)
@@ -64,10 +66,6 @@ def draw_catalogue():
 
 def summon_info(entry, rows):
     """Read the actual summon, separately from the shard shop shared by multiple banners."""
-    import android_content as c  # noqa: PLC0415 - deferred until summon details are read
-    from bunker_ui import entry as archive_entry  # noqa: PLC0415 - deferred until summon details are read
-    from bunker_ui import names  # noqa: PLC0415 - deferred until summon details are read
-
     data = draw_catalogue()
 
     def lookup(row):
@@ -87,9 +85,9 @@ def summon_info(entry, rows):
         if not all(isinstance(v, int) and v > 0 for v in (kind, pid, count)):
             return None
         family = {5: "material", 6: "consumable"}.get(kind)
-        row = names(family).get(pid) if family else None
+        row = bunker_ui.names(family).get(pid) if family else None
         if row and row.get("name_found"):
-            return {"name": c._plain(row["name"]), "family": family, "id": pid, "link": archive_entry(family, row), "n": count}  # noqa: SLF001 - shared read-only android_content helpers
+            return {"name": c._plain(row["name"]), "family": family, "id": pid, "link": bunker_ui.entry(family, row), "n": count}  # noqa: SLF001 - shared read-only android_content helpers
         return None
 
     featured = c._cards([(c.COSTUME, i) for i in info.get("costumes", [])] + [(c.WEAPON, i) for i in info.get("weapons", [])])  # noqa: SLF001 - shared read-only android_content helpers
@@ -102,13 +100,13 @@ def summon_info(entry, rows):
         for r in rows
         if medal and r["id"] != entry["id"] and lookup(r).get("medal") == medal
     ]
-    shard = names("consumable").get(medal, {})
+    shard = bunker_ui.names("consumable").get(medal, {})
     draws = []
     for draw in info.get("draws", []):
         bonuses = [
             reward(b.get("PossessionType"), b.get("PossessionId"), b.get("Count")) for b in draw.get("bonuses", []) if isinstance(b, dict)
         ]
-        ticket = names("consumable").get(draw.get("item"), {}) if draw["currency"] == 1 else {}
+        ticket = bunker_ui.names("consumable").get(draw.get("item"), {}) if draw["currency"] == 1 else {}
         draws.append({**draw, "bonuses": [item for item in bonuses if item], "ticket": c._plain(ticket.get("name") or "")})  # noqa: SLF001 - shared read-only android_content helpers
     return {
         "draws": draws,
@@ -121,8 +119,6 @@ def summon_info(entry, rows):
 
 def browse_info(catalogue, runs, paid, chapters):
     """Attach original dates and quest counts only to the visual picker, never to saved choices."""
-    import android_content as c  # noqa: PLC0415 - deferred until browse metadata is built
-    from archive.schedule import EARLIEST  # noqa: PLC0415 - deferred until browse metadata is built
 
     def date(row, start):
         # Several unused rows carry a year-2099 sentinel. Leave them undated.
@@ -153,8 +149,6 @@ def browse_info(catalogue, runs, paid, chapters):
 
 def search_index(cfg, *, facets=False):
     """Join all shard and paired shops once, rather than loading a popup per banner."""
-    import android_content as c  # noqa: PLC0415 - deferred until the search index is built
-
     banner = {r["MomBannerId"]: r for r in c._table("MomBanner")}  # noqa: SLF001 - shared read-only android_content helpers
     medals = c.summon_medals()
     prices = defaultdict(set)
@@ -228,8 +222,6 @@ def search_index(cfg, *, facets=False):
 
 def calendar_data(state, items, now):
     """The whole loop, in game milliseconds. Date formatting can shift independently."""
-    import android_calendar as cal  # noqa: PLC0415 - deferred until calendar data is built
-
     start, end = state["loopStart"], cal.loop_end(state)
     labels = cal.kind_names()
     available = cal.available_banners()
@@ -264,8 +256,6 @@ def calendar_data(state, items, now):
 
 def preview_page(request, state, items, now, view):
     """Render the calendar preview page when the visual calendar is enabled."""
-    import bunker_ui  # noqa: PLC0415 - deferred until the calendar preview is rendered
-
     if not bunker_ui.enabled(request):
         return {}
     data = calendar_data(state, items, now)
@@ -278,8 +268,6 @@ def launch_banners(items, real=None):
 
     A banner already open at the start belongs here even if it began earlier.
     """
-    import android_calendar as cal  # noqa: PLC0415 - deferred until launch banners are computed
-
     real = cal.now_ms() if real is None else real
     state = cal.new_state(real)
     now = cal.original(state, cal.game_now(state, real))
@@ -305,16 +293,12 @@ def launch_banners(items, real=None):
 
 def remember_snapshot(backup, before, source_sha):
     """Associate only a verified label with a dated backup. Legacy snapshots can be unlabeled."""
-    import android_runtime as runtime  # noqa: PLC0415 - deferred until a snapshot is remembered
-
     if isinstance(before, dict) and before.get("sha256") == source_sha and isinstance(before.get("label"), str):
         runtime.write_json(backup.with_suffix(".preview.json"), {k: before[k] for k in ("sha256", "label", "choices") if k in before})
 
 
 def files():
     """List saved master-data snapshots with their verified labels and choices."""
-    import android_patcher as p  # noqa: PLC0415 - deferred until snapshot files are listed
-    import android_runtime as runtime  # noqa: PLC0415 - deferred until snapshot files are listed
     from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     def info(path):
@@ -335,8 +319,6 @@ def files():
             if saved["label"] == p.CUSTOM and isinstance(saved.get("choices"), dict):
                 row["choices"] = saved["choices"]
             else:
-                import android_content as c  # noqa: PLC0415 - deferred until a preset snapshot is decoded
-
                 row["choices"] = c.from_preset(saved["label"], p.get_config())
         rows.append(row)
     return {"history": rows, "origin": info(p.folder() / "origin.bin.e"), "current": info(config.find_master_data_bin())}

@@ -19,6 +19,8 @@ import sqlite3
 from functools import lru_cache
 
 import android_calendar as cal
+import android_gift
+import android_players
 import bunker_text
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -66,8 +68,6 @@ def _backup():
 
 
 def _name(possession_type, possession_id):
-    import android_gift  # noqa: PLC0415 - deferred: only needed for possession name lookup
-
     if possession_type == 13:
         from lunar_base.web.services import names_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for important item names
 
@@ -316,8 +316,6 @@ def _body(payload):
 @router.get("/story")
 def open_player_in_use():
     """Programs › Story Jump: the player the game plays as."""
-    import android_players  # noqa: PLC0415 - deferred: only needed by the story route
-
     return RedirectResponse(f"/users/{android_players.device_player() or 1}/story", status_code=303)
 
 

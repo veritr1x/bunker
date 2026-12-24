@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import bunker_text
 
+from deckbuilder import sim
 from deckbuilder.generate import EFFECT_LABEL, EFFECTS, Advantage, costume_flags
 from deckbuilder.text import Later
 
@@ -88,8 +89,6 @@ def short_reason(strategy, elements, tags, against, tables) -> Later:
 
 def explain(result, against, tables, experts=None) -> Explanation:
     """Build the full explanation (title, reasons, characters, pieces and overrides) for a result."""
-    from deckbuilder import sim  # noqa: PLC0415 - defer Deck Builder simulator import until requested
-
     t = bunker_text.t  # explain runs for one request: its words are made now, in the chosen language
     title = result.name
     short = str(short_reason(result.strategy, result.elements, result.tags, against, tables))

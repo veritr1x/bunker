@@ -18,7 +18,7 @@ from typing import NamedTuple
 
 import bunker_text
 
-from deckbuilder import model, raise_
+from deckbuilder import model, raise_, sim
 from deckbuilder.text import Later
 
 DATA = Path(__file__).resolve().parent / "data" / "rankings.json"
@@ -226,8 +226,6 @@ def stage_plan(lineups, tables, experts, extra_sets=(), k=2) -> dict:
     What the staging save must hold to equip these lineups in any element: the costumes, the top weapons, companions and debris of
     every element, and the memoir sets each role uses (plus expert and extra sets).
     """
-    from deckbuilder import sim  # noqa: PLC0415 - lazy simulator import for tables binding
-
     sim.use(tables)
     costumes = sorted({c for lineup in lineups for c in lineup})
     weapons, comps, thoughts, sets = set(), set(), set(), {10, 17, *extra_sets, *top_sets(tables)}
@@ -410,8 +408,6 @@ def equip(
     main_rank: weapon id -> a score; when given, main weapons are tried best score first (Subjugation ranks them by boss damage)
     and the experts' Arena picks are not preferred.
     """
-    from deckbuilder import sim  # noqa: PLC0415 - lazy simulator import for tables binding
-
     sim.use(tables)
     if rate is None and target is not None:
         rate = lambda deck: sim.win_rate(deck, target, tables)

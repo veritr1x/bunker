@@ -12,13 +12,22 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
 
+import android_content as content
 import android_runtime as runtime
+import bunker_ui
+import msgpack
+import patcher
 import pod_file_cache
 from bunker_text import t
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import unpad
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from lunar_base.web import config
+from patcher import patch_masterdata as pm
+from patcher.master_digest import BUILDER_SELECTIONS, table_digest
 from pod_template_cache import page_templates as templates
+from tools import dump_masterdata
 
 router = APIRouter()
 # Each preset: its name for the patcher, and its words' key in Bunker's catalogue (a split's takes its number, n).
@@ -98,8 +107,6 @@ def shown_label(label):
     if label == RESTORED:
         return t("pods.patcher.label.restored")
     if label == CUSTOM:
-        import android_content as content  # noqa: PLC0415 - deferred: only needed for custom content labels
-
         active = active_label()
         choices = active.get("choices") if isinstance(active, dict) else None
         try:
@@ -135,7 +142,6 @@ def folder():
 def _read_original_banners(stream):
     # The replay catalogue moves and replaces homes, including JP 52 and 68.
     # Always resolve the shipped layout against the verified original.
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred: patcher tooling loaded on demand
 
     preset = pm.BUILDER_DEFAULTS.get(pod_file_cache.sha256(stream).hex())
     if not preset:
@@ -156,8 +162,6 @@ def original_banners():
 
 def _regional_banners(stock):
     """The bundled presets use Global home IDs. The same ID can open a JP quest."""
-    import android_content as content  # noqa: PLC0415 - deferred: only needed for regional banner presets
-
     if not getattr(config, "MASTERDATA_DIR", None):
         return stock
     original = original_banners()
@@ -231,8 +235,6 @@ RECORD_EDITIONS = {
 
 
 def _record_editions(cfg, stock, shops):
-    import android_content as content  # noqa: PLC0415
-
     records = [r for r in content._table("EventQuestChapter") if r.get("EventQuestType") == 1 and r.get("EventQuestChapterId")]  # noqa: SLF001 - shared read-only android_content helper
     chapters = {r["EventQuestChapterId"] for r in records if 0 < (r.get("StartDatetime") or 0) < content.FAR_FUTURE}
     # Global parked the first Cage run in 2099. Only opt in the original
@@ -260,8 +262,6 @@ def _record_editions(cfg, stock, shops):
 
 def _content_defaults(cfg, stock):
     """Migrate the shipped presets and the previous monthly-only defaults."""
-    import android_content as content  # noqa: PLC0415 - deferred: only needed for content defaults
-
     shops = {row.get("ShopId") for row in content._table("Shop") if row.get("ShopGroupType") == 4}  # noqa: SLF001 - shared read-only android_content helper
     cfg = _record_editions(cfg, stock, shops)
     monthly = monthly_mama_shops(shops)
@@ -310,8 +310,6 @@ def _content_defaults(cfg, stock):
 
 def get_config():
     """Return the patcher configuration, migrating and writing defaults as needed."""
-    import patcher  # noqa: PLC0415 - deferred: patcher tooling loaded on demand
-
     path = folder() / "config.json"
     cfg = runtime.read_json(path)
     stock = json.loads((Path(patcher.__file__).parent / "config.json").read_text())
@@ -370,19 +368,15 @@ def medal_exchanges():
 
 def arguments(preset, cfg):
     """Return patcher arguments for a preset and configuration."""
-    from android_content import all_home_ids, earlier_main_shops, ids, record_exchanges  # noqa: PLC0415
-
     if preset not in dict(PRESETS + SPLITS):
         raise ValueError(t("common.unknown_preset"))
     get = lambda key: expand(cfg, key)
     join = lambda *keys: ", ".join(get(k) for k in keys)
     events = get("EVENTS_MAIN")
-    banners = all_home_ids(cfg) + ", " + get("GACHA_EVENT")
+    banners = content.all_home_ids(cfg) + ", " + get("GACHA_EVENT")
     shops = join("SHOPS_MAIN", "SHOPS_EXTRA")
     if preset == "Full":
-        import android_content  # noqa: PLC0415 - deferred: only needed for the Full preset
-
-        return android_content.arguments(android_content.normal(android_content.everything(), cfg), cfg)
+        return content.arguments(content.normal(content.everything(), cfg), cfg)
     if preset == "Gacha":
         shops += ", " + get("SHOPS_GACHA_ALL")
     elif preset == "Rec":
@@ -402,16 +396,15 @@ def arguments(preset, cfg):
     if preset == "Gacha" or preset.startswith("Gacha_"):
         if preset.startswith("Gacha_"):
             # One part of the summons: its own exchanges only, as Content's Choose opens them.
-            import android_content  # noqa: PLC0415 - deferred: only needed for split summon exchanges
 
-            exchanges = android_content.summon_exchanges(cfg, android_content.ids(cfg, "GACHA_PREM_" + preset.split("_")[1]))
+            exchanges = content.summon_exchanges(cfg, content.ids(cfg, "GACHA_PREM_" + preset.split("_")[1]))
         else:
             exchanges = medal_exchanges()
         if exchanges:
             shops = ", ".join(filter(None, [shops, ", ".join(str(s) for s in exchanges)]))
-    extra = earlier_main_shops(cfg)
+    extra = content.earlier_main_shops(cfg)
     if preset == "Rec" or preset.startswith("Rec_"):
-        extra += record_exchanges(ids(cfg, "EVENTS_REC_" + (preset.partition("_")[2] or "ALL")))
+        extra += content.record_exchanges(content.ids(cfg, "EVENTS_REC_" + (preset.partition("_")[2] or "ALL")))
     if extra:
         shops = ", ".join(filter(None, [shops, *map(str, extra)]))
     permanent = permanent_chapters()
@@ -439,11 +432,6 @@ def arguments(preset, cfg):
 
 def validate_master(path):
     """Validate that path contains a well-formed Bunker master data file."""
-    import msgpack  # noqa: PLC0415 - deferred: validation dependencies loaded on demand
-    from Crypto.Cipher import AES  # noqa: PLC0415 - deferred: crypto validation dependencies loaded on demand
-    from Crypto.Util.Padding import unpad  # noqa: PLC0415 - deferred: crypto validation dependencies loaded on demand
-    from tools import dump_masterdata  # noqa: PLC0415 - deferred: only needed when validating master data
-
     raw = Path(path).read_bytes()
     if not 1_000_000 < len(raw) < 32_000_000:
         raise ValueError(t("pods.patcher.wrong_file"))
@@ -472,7 +460,7 @@ def master_history():
 
 def activate(candidate, label, choices=None):
     """Validate and activate candidate master data, remembering its label and choices."""
-    import android_challenges as challenges  # noqa: PLC0415 - deferred: avoids loading challenges tooling until activation
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
 
     validate_master(candidate)
     master = config.find_master_data_bin()
@@ -504,7 +492,7 @@ def _replace_master(master, candidate, challenges):
             os.fsync(handle.fileno())
         # This metadata is optional. A snapshot must remain usable without it.
         try:
-            import bunker_content  # noqa: PLC0415 - deferred: snapshot metadata helper loaded on demand
+            import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
             bunker_content.remember_snapshot(backup, runtime.read_json(folder() / "active.json"), runtime.fingerprint(source))
         except (OSError, TypeError, ValueError):
@@ -538,7 +526,6 @@ def _remember_active(master, label, choices):
             active["choices"] = choices if choices is not None else kept
     # The server closes the summons no home banner opens by them (content.json beside the save); game data
     # made any other way leaves them as the server has them.
-    import android_content as content  # noqa: PLC0415 - deferred: content publishing helper loaded on demand
 
     content.publish(active.get("choices"), get_config())
     runtime.write_json(folder() / "active.json", active)
@@ -599,9 +586,7 @@ def new_day():
 
 def new_design(request: Request) -> bool:
     """Use the launcher's local preference, independent of content and saves."""
-    from bunker_ui import enabled  # noqa: PLC0415 - deferred: UI preference helper loaded on demand
-
-    return enabled(request)
+    return bunker_ui.enabled(request)
 
 
 @router.get("/patcher")
@@ -635,7 +620,6 @@ def view(request: Request, message: str = "", error: str = ""):
             if digest is not None and metadata.get("sha256") == digest.hex():
                 current = shown_label(metadata["label"])
         start = calendar.start_preview()
-    import android_content as content  # noqa: PLC0415 - deferred: Content module loaded on demand
 
     cfg = get_config()
     choices, known = current_choices(cfg)
@@ -648,7 +632,7 @@ def view(request: Request, message: str = "", error: str = ""):
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
     extras = {}
     if visual:
-        import bunker_content  # noqa: PLC0415 - deferred: only needed for visual page extras
+        import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
         extras["file_data"] = bunker_content.files()
         if schedule:
@@ -680,8 +664,6 @@ def view(request: Request, message: str = "", error: str = ""):
 
 
 def _builder_digest(stream):
-    from patcher.master_digest import BUILDER_SELECTIONS, table_digest  # noqa: PLC0415 - deferred: master digest tooling loaded on demand
-
     try:
         digest = table_digest(stream.read())
         selected = digest if digest in BUILDER_SELECTIONS else None
@@ -692,8 +674,6 @@ def _builder_digest(stream):
 
 def register_builder():
     """Remember a verified installation before language, challenges or updates rebuild it."""
-    from patcher.master_digest import BUILDER_SELECTIONS  # noqa: PLC0415 - deferred: master digest tooling loaded on demand
-
     active = folder() / "active.json"
     data = config.GAME_DB_PATH.parent
     choice = data / "content.json"
@@ -718,8 +698,6 @@ def register_builder():
 
 def current_choices(cfg):
     """What the Content section shows: (the choices that made the game data, True), else (Everything, False)."""
-    import android_content as content  # noqa: PLC0415 - deferred: Content module loaded on demand
-
     active = active_label()
     master = config.find_master_data_bin()
     if isinstance(active, dict) and master.is_file() and active.get("sha256") == runtime.fingerprint(master):
@@ -744,12 +722,11 @@ def _build(args, label, choices=None):
         origin = folder() / "origin.bin.e"
         if not origin.exists():
             raise ValueError(t("pods.patcher.load_original"))
-        from patcher import patch_masterdata  # noqa: PLC0415 - reloaded per build to pick up patcher changes
 
-        patch_masterdata = importlib.reload(patch_masterdata)
-        log = runtime.cli(patch_masterdata, ["--input", origin, "--output", candidate, *args])
+        importlib.reload(pm)
+        log = runtime.cli(pm, ["--input", origin, "--output", candidate, *args])
         (folder() / "last-patch.log").write_text(log)
-        from android_calendar import expand_open_runs  # noqa: PLC0415
+        from android_calendar import expand_open_runs  # noqa: PLC0415 - avoids circular import with android_calendar
 
         expand_open_runs(candidate)
         activate(candidate, label, choices)
@@ -759,8 +736,6 @@ def _build(args, label, choices=None):
 
 def apply_choices(choices, cfg):
     """Builds the master data for the Content section's choices (android_content) and makes it the game's."""
-    import android_content as content  # noqa: PLC0415 - deferred: Content module loaded on demand
-
     choices = content.normal(choices, cfg)
     _build(content.arguments(choices, cfg), CUSTOM, choices)
     return choices
@@ -769,9 +744,7 @@ def apply_choices(choices, cfg):
 def apply_preset(preset, cfg):
     """Builds the master data for a preset from the original and makes it the game's."""
     if preset == "Full":
-        import android_content  # noqa: PLC0415 - deferred: only needed for the Full preset
-
-        apply_choices(android_content.everything(), cfg)
+        apply_choices(content.everything(), cfg)
         return
     _build(arguments(preset, cfg), preset)
 
@@ -846,7 +819,7 @@ def _apply_configuration(preset, choices, cfg):
 
 def content_search(facets: bool = False):
     """Return search index entries for the Content section, optionally with facets."""
-    import bunker_content  # noqa: PLC0415 - deferred: only needed for content search
+    import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
     return bunker_content.search_index(get_config(), facets=facets)
 
@@ -854,8 +827,6 @@ def content_search(facets: bool = False):
 @router.get("/patcher/content/item")
 def content_item(family: str, id: int):  # noqa: A002 - public query parameter name
     """What a summon or event holds, for the Content section's popup (android_content.details)."""
-    import android_content as content  # noqa: PLC0415 - deferred: only needed for content item details
-
     if family not in [f for f, _, _ in content.FAMILIES]:
         raise HTTPException(404)
     try:
@@ -906,6 +877,6 @@ def import_origin(source: Annotated[UploadFile, File()]):
 @router.get("/patcher/export")
 def export():
     """Download the current master data without challenge changes."""
-    import android_challenges as challenges  # noqa: PLC0415 - deferred: avoids loading challenges tooling for export
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
 
     return FileResponse(challenges.unchallenged_master(), filename="20240404193219.bin.e", media_type="application/octet-stream")

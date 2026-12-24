@@ -8,6 +8,8 @@ import struct
 import tempfile
 from pathlib import Path
 
+from octo_cache import fields as octo_fields
+
 from . import bundles as bundle_format
 from . import fields
 from .manifest import MOBILE
@@ -91,15 +93,13 @@ def index(packs):
 def game_objects(list_path, expected):
     # Use the phone's own object IDs. Android and iOS catalogs differ.
     """Read the object ids and resource names for the expected scene slots."""
-    from octo_cache import fields  # noqa: PLC0415
-
     wanted, found = {p.encode() for p in expected}, {}
     with list_path.open("rb") as src, mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_READ) as listing:
         digest = hashlib.md5(listing, usedforsecurity=False).hexdigest()
-        for kind, row in fields(listing):
+        for kind, row in octo_fields(listing):
             if kind != 2 or not any(name in row for name in wanted):
                 continue
-            values = dict(fields(row))
+            values = dict(octo_fields(row))
             name = values.get(3)
             if name in wanted and re.fullmatch(rb"[a-zA-Z0-9_-]{1,64}", values.get(11, b"")):
                 found[name.decode()] = values[11].decode("ascii")

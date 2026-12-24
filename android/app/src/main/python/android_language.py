@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+import android_challenges as challenges
+import android_runtime
 import bunker_text
 import pod_file_cache
 from bunker_language import ENGLISH_TEXTS, MAX_PACK_BYTES, SHIPPED_DIR, Languages, PackError, for_config, read_pack
@@ -157,7 +159,6 @@ def choose(choice: str = Form("")):  # noqa: PLR0911 - route returns a redirect 
     if choice != "en" and not supported():  # Restoring the original stays possible, to clear a pack left from other game files
         return redirect(error=t("pods.language.no_text"))
     langs = languages()
-    import android_challenges as challenges  # noqa: PLC0415 - deferred until a language choice applies game texts
 
     if choice == langs.active():
         # In use: the game data is tried again (a rebuild that failed before, a master imported since).
@@ -179,7 +180,6 @@ def choose(choice: str = Form("")):  # noqa: PLR0911 - route returns a redirect 
         _put_back(before)
         bunker_text.reload()
         return redirect(error=t("pods.language.apply_failed", error=str(exc)))
-    import android_runtime  # noqa: PLC0415 - deferred until a language change needs the runtime next step
 
     if choice == "en":
         if japanese(langs.status()):
@@ -230,13 +230,11 @@ def remove(language: str = Form(...)):
         return redirect(error=str(exc))
     if in_use:
         bunker_text.reload()
-        import android_challenges as challenges  # noqa: PLC0415 - deferred until removing a pack reapplies game texts
 
         try:
             challenges.reapply_texts()  # back to the game data's own English
         except Exception as exc:
             return redirect(error=t("pods.language.apply_failed", error=str(exc)))
-        import android_runtime  # noqa: PLC0415 - deferred until a language change needs the runtime next step
 
         if japanese(langs.status()):
             message = (

@@ -18,6 +18,8 @@ import sqlite3
 import uuid as uuid_mod
 from typing import NamedTuple
 
+from deckbuilder import model
+
 GAME_FPS = 60
 BOSS_HP = 1e15  # the boss does not fall in Subjugation
 ELEMENTS = {1: "dark", 2: "fire", 3: "light", 5: "water", 6: "wind"}
@@ -162,7 +164,6 @@ def boss_unit(fight: Fight, schema, tables) -> dict:
     The boss as a simulator unit template: its costume at its level and its weapon, put in a one-character deck of an empty save
     with schema's tables (any save, e.g. the stage), its HP made endless.
     """
-    from deckbuilder import model  # noqa: PLC0415 - lazy Deck Builder import inside unit builder
     from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables) binding before import
 
     con = sqlite3.connect(":memory:", check_same_thread=False)

@@ -13,6 +13,9 @@ import json
 from pathlib import Path
 from string import Formatter
 
+import bunker_numbers
+import bunker_plurals
+
 _HERE = Path(__file__).resolve().parent
 # From the repository (tests, tools): translations/, which a prepared copy would lag behind. On the device:
 # the copy beside this file (scripts/prepare.py).
@@ -65,15 +68,11 @@ def use(texts: dict | None, language: str | None = None, *, game: dict | None = 
 
 def plural_category(language_tag: str, n: int) -> str:
     """The plural category ("one", "few", "other"…) of the whole number n in a language."""
-    import bunker_plurals  # noqa: PLC0415 - lazy plural-rules import
-
     return bunker_plurals.category(language_tag, n)
 
 
 def number(n: int) -> str:
     """The whole number n written the way the text's language writes it ("1,200", "1.200", "1 200")."""
-    import bunker_numbers  # noqa: PLC0415 - lazy number-formatting import
-
     return bunker_numbers.write(_language, n)
 
 
@@ -143,8 +142,6 @@ def _translated_forms(key: str) -> dict[str, str] | None:
     Forms must cover every form its language uses and each takes only placeholders the English has (a
     form may leave out {n}: "one file"); otherwise None (the English is used).
     """
-    import bunker_plurals  # noqa: PLC0415 - lazy plural-rules import
-
     other = _english_text(f"{key}.other")
     if other is None or not _translation:
         return None
@@ -169,8 +166,6 @@ def t_count(key: str, n: int, **params) -> str:
     A translation missing a form its language needs gives the English text (".one" for 1, ".other"
     otherwise). {n} is written the language's way ("1.200").
     """
-    import bunker_plurals  # noqa: PLC0415 - lazy plural-rules import
-
     params.setdefault("n", number(n))
     forms = _translated_forms(key)
     if forms is not None:
@@ -254,7 +249,7 @@ def reload(active: Path | None = None) -> None:
     global _loaded  # noqa: PLW0603 - module-level reload stamp
     if active is None:
         import bunker_language  # noqa: PLC0415 - lazy import avoids circular dependency with bunker_language
-        from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+        from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
         active = bunker_language.for_config(config).active_path
     try:

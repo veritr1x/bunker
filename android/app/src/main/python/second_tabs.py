@@ -16,7 +16,7 @@ def page(request: Request, name: str, tab: str, **context):
 
 def battle_on() -> bool:
     """Whether a fight is running now: the Battle tab takes the screen while it is."""
-    import second_battle  # noqa: PLC0415 - defer battle module import until status check
+    import second_battle  # noqa: PLC0415 - deferred until status check; avoids circular import with second_battle
 
     return second_battle.battle_on()
 

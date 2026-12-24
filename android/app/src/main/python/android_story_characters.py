@@ -39,7 +39,9 @@ model's walk under their controller's name (bunker_story_characters.go).
 
 from __future__ import annotations
 
+import android_runtime as runtime
 import bunker_text
+from patcher import patch_masterdata as pm
 
 # The main characters, by their own costumes: the ones the story follows (you walk its maps and the Cage as
 # most of them). "Play the story as" sets all of these at once.
@@ -120,8 +122,7 @@ def _row(columns, record):
 
 def apply(toc, blob, changed, settings):
     """Puts the stand-ins into the game data. Returns how many protagonists were replaced."""
-    import android_challenges as ch  # noqa: PLC0415 - deferred until story characters are applied
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - heavy master-data patcher loaded only when applying
+    import android_challenges as ch  # noqa: PLC0415 - avoids circular import with android_challenges
 
     chosen = choices(settings)
     if not chosen:
@@ -232,7 +233,6 @@ def options():
 
     Each list is [{id, name}]; choices are [(character, [{id, name}])]; all are empty until the game's names were read.
     """
-    import android_runtime as runtime  # noqa: PLC0415 - deferred until page options are read
     from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     data = runtime.read_json(config.NAMES_DIR / "playable_costumes.json", {}) or {}

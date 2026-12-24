@@ -10,14 +10,13 @@ fields filled from them (units.with_stats). The result equals building the whole
 
 from __future__ import annotations
 
-from deckbuilder import model, power
+from deckbuilder import model, power, sim
 
 SLOTS = ("L", "M", "R")
 
 
 class FighterCache:
     def __init__(self, tables, stage: model.Save):
-        from deckbuilder import sim  # noqa: PLC0415 - deferred: sim modules load after use(tables) binds tables
 
         sim.use(tables)
         self.tables, self.stage = tables, stage

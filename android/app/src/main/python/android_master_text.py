@@ -70,7 +70,7 @@ def fingerprint(words: dict[str, str]) -> str:
 
 def apply(toc, blob, changed, words: dict[str, str]) -> int:
     """Puts words in the English rows (into changed, as the challenges do). Returns how many rows changed."""
-    import android_challenges as challenges  # noqa: PLC0415 - deferred challenge layer until applied
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
 
     count = 0
     for table, (id_column, text_column) in TABLES.items():

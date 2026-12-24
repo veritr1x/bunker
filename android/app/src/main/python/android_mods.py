@@ -15,6 +15,10 @@ from __future__ import annotations
 import json
 from urllib.parse import urlencode
 
+import android_challenges as challenges
+import android_deckbuilder
+import android_patcher
+import android_runtime as runtime
 import android_story_characters as story
 import bunker_text
 from external_mods import effects as external_effects
@@ -333,8 +337,6 @@ def story_view(settings):
 @router.get("/mods/story/icon/{actor}.png")
 def story_icon(actor: int):
     """Mama's, Papa's or Carrier's icon from the game's own files."""
-    import android_deckbuilder  # noqa: PLC0415 - deferred: keeps Deck Builder out of startup; only used for story icons
-
     asset = story.SIDE_ICONS.get(-actor)
     return android_deckbuilder.game_png(asset and f"ui/actor/{asset}/{asset}_01_actor_icon.assetbundle")
 
@@ -342,8 +344,6 @@ def story_icon(actor: int):
 @router.get("/mods")
 def view(request: Request, message: str = "", error: str = ""):
     """Show the mods page with current settings, presets and external policy."""
-    import android_patcher  # noqa: PLC0415 - deferred: avoids loading patcher at module import
-
     settings = read_settings()
     policy, player = external_effects.current()
     return templates.TemplateResponse(
@@ -379,9 +379,6 @@ def save_settings(settings):
     When a challenge or a story character changed, the game data is built again with them (android_challenges.reapply)
     with the server stopped around it, and the game goes back to its title screen. Returns whether it did.
     """
-    import android_challenges as challenges  # noqa: PLC0415 - deferred: avoids loading challenges tooling until save
-    import android_runtime as runtime  # noqa: PLC0415 - deferred: runtime configured after module import
-
     before = read_settings()
     write_settings(settings)
     # Against what the game data has, not the last mods.json: a save that
@@ -410,9 +407,6 @@ def save_settings(settings):
 
 def saved_message(title, reapplied, settings, had_story=False):
     """title: what was saved ("Saved.", already translated), then what happens next."""
-    import android_challenges as challenges  # noqa: PLC0415 - deferred: avoids loading challenges tooling for the message
-    import android_runtime as runtime  # noqa: PLC0415 - deferred: runtime configured after module import
-
     if reapplied and challenges.active(settings):
         return bunker_text.t("pods.mods.saved_challenges_on", saved=title, next=runtime.next_step())
     if reapplied and settings.get("storyCharacters"):

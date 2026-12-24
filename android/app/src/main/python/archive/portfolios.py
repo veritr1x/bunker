@@ -7,6 +7,7 @@ from urllib.parse import quote
 from bunker_text import t, t_count
 
 from .content import kind_name
+from .locations import LOCATIONS
 
 
 def cast(archive, art):
@@ -347,8 +348,6 @@ def photographs(art, report):
 
 def backgrounds(installed, titles=None):
     """Offer only full 3D scenes from this installation, plus the built-in sets."""
-    from .locations import LOCATIONS  # noqa: PLC0415
-
     titles = titles or {}
     names = {
         "bg007001": t("archive.visual.courtyard"),

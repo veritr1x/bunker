@@ -20,6 +20,18 @@ import time
 from pathlib import Path
 
 import bunker_text
+from archive.regions import language_root
+from bunker_http import (
+    ARCHIVE_CSP,
+    AppConfig,
+    AppFactory,
+    ErrorConfig,
+    LocalAuth,
+    SecurityConfig,
+    ServedAuth,
+    StaticConfig,
+)
+from bunker_http import known_host as core_known_host
 
 _server = None
 _thread = None
@@ -87,7 +99,6 @@ def _builder(asset_root: str, archive_root: str, scenario=None):
 
     master, _ = original_master(Path(asset_root), Path(archive_root))
     revision = revision_root(Path(asset_root))
-    from archive.regions import language_root  # noqa: PLC0415 - deferred until the index builder is needed
 
     if not language_root(revision / "assetbundle", "text").is_dir() or not master.is_file():
         return None
@@ -128,8 +139,6 @@ def known_host(host: str, names=()) -> bool:
     This matches an IP address, its own name, or a name given with --name. A page elsewhere whose
     own name is made to lead here (DNS rebinding) is not.
     """
-    from bunker_http import known_host as core_known_host  # noqa: PLC0415 - deferred so launcher helpers avoid the HTTP core
-
     return core_known_host(host, names)
 
 
@@ -146,17 +155,7 @@ def create_app(
     language=None,
 ):
     """The Archive. served: for other devices too, as Pod Programs (android_runtime.create_app)."""
-    from archive import app as archive_module  # noqa: PLC0415 - deferred until the Archive app is created
-    from bunker_http import (  # noqa: PLC0415 - deferred until the Archive app is created
-        ARCHIVE_CSP,
-        AppConfig,
-        AppFactory,
-        ErrorConfig,
-        LocalAuth,
-        SecurityConfig,
-        ServedAuth,
-        StaticConfig,
-    )
+    from archive import app as archive_module  # noqa: PLC0415 - imported after _tools_on_path sets up the tools package
 
     provider = original_master if original_master_provider is None else original_master_provider
     master, original = provider(asset_root, archive_root)

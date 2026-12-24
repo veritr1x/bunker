@@ -8,6 +8,8 @@ deckbuilder.power.character_stats, so they are the game's.
 import collections
 import re
 
+from deckbuilder import power
+from deckbuilder.opponent import ArenaDeck
 from deckbuilder.sim.rules import ELEMN
 from deckbuilder.sim.status import *  # tables + status decoders
 
@@ -401,9 +403,6 @@ SLOTS = ("L", "M", "R")
 
 def units_for(deck, tables, *, actual_levels=False):
     """(slot, unit template or None) for the deck's left, middle and right characters."""
-    from deckbuilder import power  # noqa: PLC0415
-    from deckbuilder.opponent import ArenaDeck  # noqa: PLC0415
-
     if isinstance(deck, ArenaDeck):
         return deck.units
     _, actors, _ = power.actors_for(deck, tables)
@@ -412,8 +411,6 @@ def units_for(deck, tables, *, actual_levels=False):
 
 def unit_for_actor(a, tables, actual_levels):
     """Build a unit for one actor in the current battle."""
-    from deckbuilder import power  # noqa: PLC0415
-
     cid = a.costume["id"]
     elem = ELEMN.get(a.main["attr"]) if a.main else None
     elem = elem or tables.costume_element(cid) or "dark"

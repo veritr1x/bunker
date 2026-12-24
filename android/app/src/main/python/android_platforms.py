@@ -26,6 +26,7 @@ import android_calendar
 import android_controller
 import android_display
 import bunker_text
+from bunker_http import LegacyAdapter
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 from lunar_base.web import config
@@ -355,8 +356,6 @@ def install(app, *, platform_router=None, day_reset_hook=None, register_day_rese
     same app disposes its previous registration first, so repeated installs replace rather than
     accumulate hooks.
     """
-    from bunker_http import LegacyAdapter  # noqa: PLC0415 - deferred until install wraps a legacy app
-
     composer = app if hasattr(app, "prepend_router") else LegacyAdapter(app)
     composer.prepend_router(router if platform_router is None else platform_router)
     state = getattr(app, "state", None)

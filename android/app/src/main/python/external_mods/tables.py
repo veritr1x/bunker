@@ -8,6 +8,8 @@ from operator import itemgetter
 from pathlib import Path
 
 import msgpack
+from patcher import patch_masterdata
+from tools import dump_masterdata
 
 # Reapply uses the candidate selection. Publish it only after the rebuild succeeds.
 candidate = ContextVar("external_mod_patches", default=None)
@@ -170,9 +172,6 @@ def _edit(rows, columns, patch, table=None):
 
 def apply(toc, blob, changed):
     """Apply selected patches to master-data tables and validate encounter references."""
-    from patcher import patch_masterdata  # noqa: PLC0415 - deferred optional patcher dependency
-    from tools import dump_masterdata  # noqa: PLC0415 - deferred optional tools dependency
-
     from . import effects, encounters  # noqa: PLC0415 - deferred to avoid package import-order cycle
 
     effects.validate_cast(toc, blob, changed)

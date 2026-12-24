@@ -3,6 +3,8 @@
 import json
 from contextvars import ContextVar
 
+import android_story_characters as story
+
 # The keys here are shared with Bunker v2.0.6 and the authoring CLI.
 SWITCHES = {
     "staminaFree": "Free stamina",
@@ -235,8 +237,6 @@ def claims(mod):
 
 def costume_choices():
     """Read local names once for the whole catalog, including translated names and side characters."""
-    import android_story_characters as story  # noqa: PLC0415 - deferred until costume choices are built
-
     main, others, groups = story.options()
     side = story.side()
     return {"roles": {str(row["id"]): row["name"] for row in main + others + side}, "groups": [("Companions", side), *groups]}

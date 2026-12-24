@@ -29,8 +29,15 @@ from collections import Counter
 from pathlib import Path
 
 import android_runtime as runtime
+import bunker_ui
+import patcher
+from archive.regions import game_text
+from archive.schedule import LAUNCH, MEDAL_ITEMS, SHARED_MEDALS, day, event_title, month_short
+from archive.words import said
 from bunker_text import t
 from lunar_base.web import config
+from patcher.patch_masterdata import parse_id_list
+from tools import extract_names
 
 # (family, configuration prefix, number of sets)
 FAMILIES = (("summons", "GACHA_PREM", 5), ("record", "EVENTS_REC", 5), ("variation", "EVENTS_VAR", 4), ("bonus", "EVENTS_BONUS", 4))
@@ -47,8 +54,7 @@ FAR_FUTURE = 4_000_000_000_000  # a start this late (2096) is a placeholder: the
 
 def ids(cfg, key):
     """A configuration key's IDs in order ('1,2,10-20')."""
-    from android_patcher import expand  # noqa: PLC0415 - defer patcher import; patcher loads content lazily
-    from patcher.patch_masterdata import parse_id_list  # noqa: PLC0415 - defer patcher helper import until IDs are parsed
+    from android_patcher import expand  # noqa: PLC0415 - avoids circular import with android_patcher
 
     return parse_id_list(expand(cfg, key)) if key in cfg else []
 
@@ -199,8 +205,7 @@ def all_home_ids(cfg):
     """Keep the preset order (including parked rows) and include the server's other live homes."""
     # Keep the verified regional order before the first server start and
     # when switching out of replay. Custom configurations use the live picker.
-    import patcher  # noqa: PLC0415 - defer patcher import until config lookup
-    from android_patcher import _regional_banners, expand, original_banners  # noqa: PLC0415 - defer patcher import; patcher loads content lazily
+    from android_patcher import _regional_banners, expand, original_banners  # noqa: PLC0415 - avoids circular import with android_patcher
 
     original = original_banners()
     if original:
@@ -368,7 +373,7 @@ def from_preset(preset, cfg):
 
     Every preset but a summon split kept all summons open; only the summon presets opened their exchanges.
     """
-    from android_patcher import PRESETS, SPLITS  # noqa: PLC0415 - defer patcher import until preset lookup
+    from android_patcher import PRESETS, SPLITS  # noqa: PLC0415 - avoids circular import with android_patcher
 
     if preset not in dict(PRESETS + SPLITS):
         return None
@@ -416,7 +421,7 @@ def counts(choices, cfg):
 
 def arguments(choices, cfg):
     """The patcher's arguments for choices (normal()); the same shape as android_patcher.arguments."""
-    from android_patcher import expand, medal_exchanges, permanent_chapters  # noqa: PLC0415 - defer patcher import until arguments are built
+    from android_patcher import expand, medal_exchanges, permanent_chapters  # noqa: PLC0415 - avoids circular import with android_patcher
 
     get = lambda key: expand(cfg, key)
     join = lambda *parts: ", ".join(p for p in parts if p)
@@ -507,8 +512,6 @@ def arguments(choices, cfg):
 
 def stock_premium_shops(cfg):
     """Whether the premium shop selection still matches the stock preset."""
-    import patcher  # noqa: PLC0415
-
     stock = runtime.read_json(Path(patcher.__file__).with_name("config.json"), {})
     return bool(stock) and ids(cfg, "SHOP_PREM") == ids(stock, "SHOP_PREM")
 
@@ -528,7 +531,7 @@ def earlier_main_shops(cfg):
 
 def record_exchanges(chapters):
     """Every edition of the selected chapters, including the JP-only repeat runs."""
-    from android_calendar import record_runs  # noqa: PLC0415
+    from android_calendar import record_runs  # noqa: PLC0415 - avoids circular import with android_calendar/android_patcher
 
     selected = set(chapters)
     marker = next(
@@ -606,9 +609,6 @@ def _game_titles():
     if isinstance(kept, dict) and kept:
         return {k: v for k, v in kept.items() if isinstance(k, str) and isinstance(v, str)}
     try:
-        from archive.regions import game_text  # noqa: PLC0415 - deferred optional game-text extraction imports
-        from tools import extract_names  # noqa: PLC0415 - deferred optional game-text extraction imports
-
         return extract_names.load_bundle_entries(game_text(config.REVISIONS_DIR, extract_names), "gacha_title", [""])
     except (Exception, SystemExit):  # resolve_text_root exits when there is no text
         return {}
@@ -621,8 +621,6 @@ def _told_apart(tiles, runs, paid):
     day where the month is shared too, or its summon number where no date tells them apart.
     runs: tile id -> (summon id, when it first ran); paid: the summon ids that take paid gems only.
     """
-    from archive.schedule import LAUNCH, day, month_short  # noqa: PLC0415 - defer Archive schedule import until dates are described
-    from archive.words import said  # noqa: PLC0415 - defer Archive wording import; dates are references, put in words here
 
     def start(tile):
         at = runs[tile["id"]][1]
@@ -651,8 +649,6 @@ def _told_apart(tiles, runs, paid):
 
 def catalogue(cfg, *, browse=False):
     """{family: [{"id", "name", "art"}]} in the configuration's order; art is a bundle path for the timeline's art route."""
-    from archive.schedule import event_title  # noqa: PLC0415 - defer Archive schedule import until catalogue titles are built
-
     titles = _summon_titles()
     fixed_titles, art_titles = titles.get("fixed", {}), titles.get("art", {})
     banners = {r["MomBannerId"]: r for r in _table("MomBanner")}
@@ -721,7 +717,7 @@ def catalogue(cfg, *, browse=False):
     optional = japanese_campaigns()
     if optional:
         if browse:
-            from android_calendar import available_banners, campaign_thumb  # noqa: PLC0415 - defer calendar/banner helper import until browsing
+            from android_calendar import available_banners, campaign_thumb  # noqa: PLC0415 - avoids circular import with android_calendar/android_patcher
 
             available = available_banners()
         rules = runtime.read_json(Path(__file__).with_name("japanese_campaigns.json"))
@@ -743,7 +739,7 @@ def catalogue(cfg, *, browse=False):
                 runs[row["id"]] = (dest, terms[dest].get("jp_start"))
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
     event_names = _names("event_quests")
-    from android_patcher import RECORD_EDITIONS  # noqa: PLC0415
+    from android_patcher import RECORD_EDITIONS  # noqa: PLC0415 - avoids circular import with android_patcher
 
     earlier = {chapter for pairs in RECORD_EDITIONS.values() for chapter, _ in pairs}
     jp_bonus = optional_bonus()
@@ -772,7 +768,7 @@ def catalogue(cfg, *, browse=False):
                 row["alias"] = name
             out[family].append(row)
     if browse:
-        import bunker_content  # noqa: PLC0415 - avoid circular import with bunker_content
+        import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
         bunker_content.browse_info(out, runs, paid if isinstance(listed.get("paid"), list) else None, chapters)
     return out
@@ -780,8 +776,6 @@ def catalogue(cfg, *, browse=False):
 
 def _cards(possessions):
     """Costume and weapon cards for (type, id) pairs: portrait or icon, name, stars and the Archive page."""
-    from bunker_ui import entry  # noqa: PLC0415 - defer archive UI helper import until cards are built
-
     costumes, weapons = _records("costumes"), _records("weapons")
     costume_rows = {r["CostumeId"]: r for r in _table("Costume")}
     weapon_rows = {r["WeaponId"]: r for r in _table("Weapon")}
@@ -813,7 +807,7 @@ def _cards(possessions):
                     "name": _plain(weapons[pid]["name"]),
                     "sub": t("pods.patcher.kind.weapon"),
                     "art": f"/decks/icon/weapon/{pid}.png",
-                    "link": entry("weapon", weapons[pid]),
+                    "link": bunker_ui.entry("weapon", weapons[pid]),
                     "stars": (row.get("RarityType") or 0) // 10,
                 }
             )
@@ -839,8 +833,6 @@ def _shop_possessions(shop_ids):
 
 def summon_medals():
     """Use the same shared shards as the Archive, including summons without a direct shop link."""
-    from archive.schedule import MEDAL_ITEMS, SHARED_MEDALS  # noqa: PLC0415 - defer Archive schedule data import until medals are read
-
     medals = {r.get("ShopTransitionGachaId"): r.get("ConsumableItemId") for r in _table("GachaMedal")}
     for gacha, owner in SHARED_MEDALS.items():
         if owner in medals:
@@ -926,7 +918,7 @@ def details(cfg, family, item):
         raise KeyError(item)
     out = {**entry, "summary": "", "cards": [], "rewards": []}
     if family == "summons":
-        import bunker_content  # noqa: PLC0415 - avoid circular import with bunker_content
+        import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
         if item >= SUMMON_KEY:
             medal = next((e["medal"] for e in extra_summons(cfg) or [] if e["key"] == item), 0)
@@ -977,8 +969,6 @@ def details(cfg, family, item):
             p for p in _shop_possessions(paired_shops(cfg, "record", "SHOPS_EVENT", [item])) if p[0] in (COSTUME, WEAPON)
         ] + possessions
     out["cards"] = _cards(possessions)
-    from bunker_ui import entry as archive_entry  # noqa: PLC0415 - defer archive UI helper import until details are built
-    from bunker_ui import names as archive_names  # noqa: PLC0415 - defer archive UI helper import until details are built
 
     names = {kind: _names(source) for kind, source in REWARD_NAMES.items()}
     for (kind, pid), count in sorted(rewards.items(), key=lambda kv: (REWARD_ORDER.get(kv[0][0], 9), -kv[1])):
@@ -990,13 +980,13 @@ def details(cfg, family, item):
             continue
         out["rewards"].append(t("pods.patcher.reward.count", reward=text, n=count) if count > 1 else text)
         family_name = {3: "companion", 4: "memoir", 6: "consumable", 5: "material", 13: "important"}.get(kind, "symbol")
-        row = archive_names(family_name).get(pid, {}) if family_name != "symbol" else {}
+        row = bunker_ui.names(family_name).get(pid, {}) if family_name != "symbol" else {}
         out["prizes"].append(
             {
                 "name": text if kind in GEM_KINDS else _plain(names[kind][pid]),
                 "family": family_name,
                 "id": "gem" if kind in GEM_KINDS else pid,
-                "link": archive_entry(family_name, row) if row else "",
+                "link": bunker_ui.entry(family_name, row) if row else "",
                 "n": count,
             }
         )

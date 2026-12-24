@@ -23,7 +23,9 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import bunker_language
 import bunker_text
+from archive.regions import game_text
 from bunker_text import t
 from pod_database import database_uri
 
@@ -117,8 +119,8 @@ def configure(data_root, asset_root, tools_root, native, reporter=None):
 
 def adapt_services():
     """Install Android service hooks for backups, restore and editing shims."""
-    from lunar_base.web import config  # noqa: PLC0415
-    from lunar_base.web.services import backup_service, service_control  # noqa: PLC0415
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+    from lunar_base.web.services import backup_service, service_control  # noqa: PLC0415 - Lunar Base services read runtime-configured paths
 
     service_control.available = lambda: False
     service_control.unavailable_reason = lambda: t("pods.runtime.cannot_stop_server")
@@ -301,13 +303,12 @@ def prepare_data():
     """Prepare the unpacked game tables and register a known builder installation."""
     with _preparing():
         _prepare_data()
-        import android_patcher  # noqa: PLC0415 - avoids circular import with android_runtime
+        import android_patcher  # noqa: PLC0415 - avoids circular import with android_patcher
 
         android_patcher.register_builder()
 
 
 def _prepare_data():
-    from archive.regions import game_text  # noqa: PLC0415 - deferred until catalog preparation
     from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
     from tools import dump_masterdata, extract_names  # noqa: PLC0415 - imported after configure adds bundled tools to sys.path
 
@@ -526,7 +527,7 @@ def create_app(token, origin, served=False, names=()):
     import android_story  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
     import android_textures  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
     import bunker_ui  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
-    from android_patcher import router  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    from android_patcher import router  # noqa: PLC0415 - avoids circular import with android_patcher
     from bunker_http import (  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
         PODS_CSP,
         AppConfig,
@@ -675,11 +676,11 @@ def update_data(data_root, asset_root, tools_root, version):
     configure(data_root, asset_root, tools_root, jclass("org.veritr1x.bunker.NativeBridge").edit)
     prepare_data()
     refresh_language()
-    import android_patcher  # noqa: PLC0415 - avoids circular import with android_runtime
+    import android_patcher  # noqa: PLC0415 - avoids circular import with android_patcher
 
     updated = android_patcher.update_for(version)  # a preset or calendar rebuild brings the texts too
     try:
-        import android_challenges  # noqa: PLC0415 - deferred until game data texts are reapplied
+        import android_challenges  # noqa: PLC0415 - avoids circular import with android_challenges/android_patcher
 
         android_challenges.reapply_texts()  # a revised shipped pack's game data texts
     except Exception:
@@ -697,7 +698,7 @@ def layer_game_data(data_root, asset_root, tools_root):
 
     configure(data_root, asset_root, tools_root, jclass("org.veritr1x.bunker.NativeBridge").edit)
     prepare_data()
-    import android_challenges  # noqa: PLC0415 - deferred until game data texts are reapplied
+    import android_challenges  # noqa: PLC0415 - avoids circular import with android_challenges/android_patcher
 
     return android_challenges.reapply_texts()
 
@@ -707,7 +708,6 @@ def refresh_language():
 
     Runs before the server starts and applies it (Pod Programs › Language).
     """
-    import bunker_language  # noqa: PLC0415 - deferred until the language pack is refreshed
     from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     try:

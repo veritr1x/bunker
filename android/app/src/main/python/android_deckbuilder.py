@@ -22,8 +22,16 @@ import threading
 from pathlib import Path
 from typing import Annotated
 
+import android_archive
+import android_players
 import android_runtime as runtime
 import bunker_text
+from deckbuilder import baked, bighunt, equip, experts, explain, fighters, generate, ladder, model, power, screen, sim, stage, subjugation
+from deckbuilder import experts as experts_mod
+from deckbuilder.model import ARENA_DECKS, QUEST, QUEST_DECKS
+from deckbuilder.opponent import ArenaDeck
+from deckbuilder.tables import Tables
+from deckbuilder.text import shown
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from lunar_base.web import config
@@ -94,7 +102,6 @@ class Session:
         # Deck Builder is imported lazily like upstream: sim.use() binds Tables
         # before importing/reloading the data-backed sim modules, and keeping
         # these imports local keeps Pod Programs startup free of Deck Builder.
-        from deckbuilder import experts, model, sim  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         self.user_id = user_id
         self.lock = threading.RLock()
@@ -105,7 +112,6 @@ class Session:
         self._open_stage(path)
 
     def _open_stage(self, path):
-        from deckbuilder import generate, model  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         self.stage = model.Save(model.snapshot(path), 1)
         self.gen = generate.Generator(
@@ -121,8 +127,6 @@ class Session:
         """Use the loadout from the matching list. Only older bridges omit it."""
         if not opponent or opponent == "general":
             return None
-        from deckbuilder import equip  # noqa: PLC0415
-        from deckbuilder.opponent import ArenaDeck  # noqa: PLC0415
 
         opponent = str(opponent)
         if opponent not in self._against:
@@ -171,7 +175,6 @@ class Session:
         return out
 
     def detail(self, r):
-        from deckbuilder import explain  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         criteria = self.results[result_key(r)][1]
         e = explain.explain(r, criteria.against, self.tables, self.experts)
@@ -186,7 +189,6 @@ class Session:
         }
 
     def raises(self, specs):
-        from deckbuilder import model  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         inv = model.Inventory(self.base, self.tables)
         labels = {(s.deck_type, s.number): s.label for s in model.slots(self.base, self.tables)}
@@ -206,15 +208,10 @@ class Session:
 
     def glass(self, specs, raises):
         """The stained glass a write of these characters gives (model.glass_grants), by important item id."""
-        from deckbuilder import model  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
         return [item for item, _ in model.glass_grants(specs, self.base, self.stage, self.tables, raises)]
 
     def characters(self, deck, equipped, elements, lines):
         """Each character of a deck with its pieces, as the deck view lists them."""
-        from deckbuilder import power  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-        from deckbuilder.text import shown  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
         forces = [p.total for p in power.deck_power(deck, self.tables).characters]
         chars = []
         for i, c in enumerate(deck.characters()):
@@ -327,14 +324,11 @@ class Session:
 
     # ---------------------------------------------------------------- Subjugation
     def bosses(self):
-        from deckbuilder import bighunt  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         return [{"id": b.id, "name": b.name, "element": b.element} for b in bighunt.bosses(self.tables) if b.fights]
 
     def subjugation(self, boss_id, difficulty, criteria):
         """The best loadouts (three decks, nine characters) against a boss; run once per boss, difficulty and criteria."""
-        from deckbuilder import bighunt, subjugation  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
         b = bighunt.boss(self.tables, boss_id)
         if b is None or not b.fights:
             return []
@@ -363,10 +357,8 @@ class Session:
         return self.loadouts.get(key)
 
     def loadout_detail(self, lo):
-        from deckbuilder import bighunt  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         b = bighunt.boss(self.tables, lo.boss_id)
-        from deckbuilder.text import shown  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         decks = [
             {
@@ -394,8 +386,6 @@ class Session:
 
     def loadout_force(self, lo, raises):
         """Each deck's exact Force as written (101, 102, 103), with the ticked costumes raised."""
-        from deckbuilder import model, power  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
         out = []
         for d in lo.decks:
             mine = [c for c in raises if c in d.lineup]
@@ -404,27 +394,21 @@ class Session:
         return out
 
     def loadout_raisable(self, lo):
-        from deckbuilder import model  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         inv = model.Inventory(self.base, self.tables)
         return {x.costume_id for d in lo.decks for x in model.raises_needed(d.equipped.specs, self.base, self.stage, inv)}
 
     def force(self, r, raises):
         """The written deck's exact Force (no fights simulated)."""
-        from deckbuilder import model, power  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
         deck = model.compose(self.base, self.stage, r.equipped.specs, ARENA, 1, self.tables, raises=list(raises))
         return power.deck_power(deck, self.tables).total
 
     def raisable(self, r):
         """Owned costumes of this deck the stage holds higher: the ones a write may raise."""
-        from deckbuilder import model  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
         inv = model.Inventory(self.base, self.tables)
         return {x.costume_id for x in model.raises_needed(r.equipped.specs, self.base, self.stage, inv)}
 
     def rescore(self, r, raises):
-        from deckbuilder import model, power  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         criteria = self.results[result_key(r)][1]
         deck = model.compose(self.base, self.stage, r.equipped.specs, ARENA, 1, self.tables, raises=list(raises))
@@ -447,7 +431,6 @@ class Session:
         ]
 
     def slots(self):
-        from deckbuilder import model  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
         return [s._asdict() for s in model.slots(self.base, self.tables)]
 
@@ -489,8 +472,6 @@ _BAKED = []
 def _baked():
     """The baked All maxed results shipped with this build (deckbuilder/data/baked), or None."""
     if not _BAKED:
-        from deckbuilder import baked  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
         _BAKED.append(baked.Baked.load())
     return _BAKED[0]
 
@@ -500,8 +481,6 @@ def _baked_plan(b, tables) -> dict:
 
     Every baked costume and piece, both roles' memoirs of each baked memoir set, each costume's baked karma.
     """
-    from deckbuilder import equip  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
     los = (
         list(b.loadouts.values()) + list(b.force_loadouts.values()) + [lo for d in b.meta_decks for lo in d["loadouts"]]
     )  # the fights', the Force list's, the opponents'
@@ -538,8 +517,6 @@ def _baked_check(tables, experts, path, b):
     Every baked costume's fighter in its baked loadout and the meta decks' fighters (baked.fingerprint). Built once,
     after staging.
     """
-    from deckbuilder import baked, fighters, generate, model, sim  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
     try:
         sim.use(tables)
         from deckbuilder.sim import battle  # noqa: PLC0415 - requires sim.use(tables) binding before import
@@ -617,9 +594,6 @@ def _owns_costume(user_id: int) -> bool:
 
 def prepare(user_id: int, against=None, costumes=()) -> None:
     """Build the staging save (by the server's own upgrades): this build's pool and expert lineups, plus an opponent's costumes."""
-    from deckbuilder import equip, generate, stage  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-    from deckbuilder import experts as experts_mod  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
     if not _owns_costume(user_id):
         raise DeckBuilderError(bunker_text.t("pods.decks.error_no_costume"))
     tables = _tables_for(runtime.fingerprint(config.find_master_data_bin()))
@@ -637,7 +611,6 @@ def prepare(user_id: int, against=None, costumes=()) -> None:
     with _lock:
         if stage_ready(extra) is None:
             _, want = _stage_want(extra)
-            from deckbuilder import model, screen  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
             ranked = screen.strength(tables, experts, model.Save(model.snapshot(config.GAME_DB_PATH), user_id))
             pool = screen.pool_by_strength(ranked, tables) or generate.default_pool(tables, experts)
@@ -659,8 +632,6 @@ _tables_lock = threading.Lock()
 
 def _tables_for(signature):
     """One Tables per master data: the simulator reloads its modules when the Tables object changes, so sessions share it."""
-    from deckbuilder.tables import Tables  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
     with _tables_lock:  # not _lock: session() holds that while a Session is made
         if signature not in _tables_cache:
             _tables_cache.clear()
@@ -702,7 +673,6 @@ def session(user_id: int) -> Session:
 
 def _arena_files():
     folder = Path(config.GAME_DB_PATH).parent
-    from deckbuilder import ladder  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
     return folder / ladder.DECK_FILE, folder / ladder.PLAYER_FILE
 
@@ -712,8 +682,6 @@ def _refresh_arena_now(user_id: int) -> None:
 
     The deck table is rebuilt when the master data changed, and this player's score is written.
     """
-    from deckbuilder import ladder  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
     try:
         s = session(user_id)
     except StageNotReady:
@@ -722,8 +690,6 @@ def _refresh_arena_now(user_id: int) -> None:
     sig = runtime.fingerprint(config.find_master_data_bin())
     with s.lock:
         if ladder.needs_export(decks, sig):
-            from deckbuilder import equip  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
             ladder.export_table(
                 s.tables, s.experts, s.stage, decks, size=ARENA_TABLE_SIZE, pool=s.gen.pool(equip.Mode("best")), master_sha=sig
             )  # the pool the stage holds
@@ -749,7 +715,6 @@ _refresh_lock = threading.Lock()
 def _user(user):
     if user:
         return int(user)
-    import android_players  # noqa: PLC0415 - defer player runtime import until user lookup
 
     return android_players.device_player() or 1
 
@@ -766,8 +731,6 @@ ALLOW_ALL = 999  # "All": What I own with no limit on the pieces added (a deck h
 
 def criteria_from(s: Session | None, q: dict):
     """Build generator criteria from a session and request query parameters."""
-    from deckbuilder import equip, generate  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
     allow = str(q.get("allow") or "0")
     allow = ALLOW_ALL if allow == "all" else int(allow) if allow.isdigit() else 0
     mode = equip.Mode("owned", allow) if q.get("mode") == "owned" else equip.Mode("best")
@@ -803,8 +766,6 @@ def _slot(i, short=False):
 def card(s, r) -> dict:
     """Return the card view of a deck result."""
     # Kept results hold their words as deckbuilder.text.Later: made here, in the language chosen now.
-    from deckbuilder import generate  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-    from deckbuilder.text import shown  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
     return {
         "key": result_key(r),
@@ -826,8 +787,6 @@ def card(s, r) -> dict:
 
 def loadout_card(s, lo) -> dict:
     """Return the card view of a Subjugation loadout."""
-    from deckbuilder.text import shown  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
-
     return {
         "key": lo.key,
         "rank": lo.rank,
@@ -876,8 +835,6 @@ def _portrait_source():
     Converts like the Archive (the Go library: through Java on Android, in process on iOS, by the server on Windows and
     Linux). None without game files or a converter.
     """
-    import android_archive  # noqa: PLC0415 - defer Android archive import until portrait conversion
-
     revision = android_archive.revision_root(Path(config.ASSETS_DIR).parent)
     if not (revision / "assetbundle").is_dir():
         return None
@@ -933,7 +890,7 @@ def game_png(path):
     if source is None or not path:
         raise HTTPException(404)
     revision, convert = source
-    from archive.media import Textures  # noqa: PLC0415 - defer archive media import until portrait conversion
+    from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
 
     key = (str(revision), str(_portrait_cache()))
     if key not in _portraits:
@@ -1085,7 +1042,6 @@ def opponents(user: int = 0):
 
 def _write_deck(s, user_id, r, payload):
     refuse = lambda message: JSONResponse({"ok": False, "error": message}, status_code=400)
-    from deckbuilder.model import ARENA_DECKS, QUEST, QUEST_DECKS  # noqa: PLC0415 - lazy Deck Builder import keeps Pod Programs startup light
 
     slots = payload.get("slots") or []
     if not slots:

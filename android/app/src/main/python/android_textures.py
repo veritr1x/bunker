@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
+import android_runtime
 from bunker_text import number, t
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -70,8 +71,6 @@ def upload_being_sent() -> bool:
 
 def ask(request: dict) -> dict:
     """One request to the server's pack code; a refusal when there is no bridge or it fails."""
-    import android_runtime  # noqa: PLC0415 - defer Android runtime bridge import until request
-
     if android_runtime.PACKS is None:
         return {"ok": False, "error": {"code": "server", "detail": ""}}
     try:
@@ -153,8 +152,6 @@ def refused(answer: dict):
 @router.get("/textures")
 def view(request: Request, message: str = "", error: str = ""):
     """Show texture packs, their active order, and upload or import progress."""
-    import android_runtime  # noqa: PLC0415 - defer Android runtime bridge import until request
-
     answer = ask({"op": "list"}) if android_runtime.PACKS is not None else {}
     served = bool(getattr(request.app.state, "served", False))
     listed = answer.get("packs") or []
@@ -296,7 +293,6 @@ def switch(id: str = Form(""), on: str = Form("")):  # noqa: A002 - HTML form fi
         response = redirect(message=t("pods.textures.unchanged"))
         response.headers["X-Bunker-Unchanged"] = "1"
         return response
-    import android_runtime  # noqa: PLC0415 - defer Android runtime bridge import until request
 
     if turned_on:
         return redirect(message=t("pods.textures.switched_on", next=android_runtime.next_step()))
@@ -315,7 +311,6 @@ def move(id: str = Form(""), by: str = Form("")):  # noqa: A002 - HTML form fiel
         response = redirect(message=t("pods.textures.unchanged"))
         response.headers["X-Bunker-Unchanged"] = "1"
         return response
-    import android_runtime  # noqa: PLC0415 - defer Android runtime bridge import until request
 
     return redirect(message=t("pods.textures.moved", next=android_runtime.next_step()))
 
@@ -332,6 +327,5 @@ def remove(id: str = Form("")):  # noqa: A002 - HTML form field name
         response = redirect(message=t("pods.textures.removed_off_kept") if answer.get("kept") else t("pods.textures.removed_off"))
         response.headers["X-Bunker-Keep-Playing"] = "1"
         return response
-    import android_runtime  # noqa: PLC0415 - defer Android runtime bridge import until request
 
     return redirect(message=t("pods.textures.removed", next=android_runtime.next_step()))

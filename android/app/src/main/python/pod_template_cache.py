@@ -78,7 +78,7 @@ calendar_templates = LazyTemplates(bytecode_cache_name="calendar-templates")
 
 def archive_templates(directory):
     """Build Archive templates with Bunker's text filters and bytecode cache."""
-    from archive.content import plain, prose, quoted, rich  # noqa: PLC0415 - deferred heavy Archive content imports
+    from archive.content import plain, prose, quoted, rich  # noqa: PLC0415 - deferred until archive templates; avoids archive.media executor
 
     templates = Jinja2Templates(directory=str(directory))
     templates.env.filters.update(plain=plain, prose=lru_cache(maxsize=512)(prose), quoted=quoted, rich=rich)

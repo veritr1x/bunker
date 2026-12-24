@@ -17,9 +17,15 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+import android_players
+import second_tabs
+from archive.regions import game_text
 from bunker_text import t
+from deckbuilder import model
+from deckbuilder.tables import Tables
 from fastapi import APIRouter, Request
 from pod_database import database_uri
+from tools import extract_names
 
 router = APIRouter()
 
@@ -374,7 +380,6 @@ def _deck(tables, save, user_id, deck_type, deck_number) -> list:
     """The deck brought, as the Deck Builder shows a deck: each character's portrait and the icons of what it holds."""
     if not deck_type or not deck_number:
         return []
-    from deckbuilder import model  # noqa: PLC0415 - lazy save model import
 
     out = []
     try:
@@ -467,8 +472,6 @@ def card(tables, save, user_id, current: dict) -> dict:
 
 @lru_cache(maxsize=2)
 def _tables_for(master, names, version):
-    from deckbuilder.tables import Tables  # noqa: PLC0415 - lazy tables reader import
-
     return Tables(master, names)
 
 
@@ -519,8 +522,6 @@ def _names_ready():
         with contextlib.suppress(Exception, SystemExit):
             if path.is_file() and path.stat().st_mtime_ns >= source[1]:
                 continue
-            from archive.regions import game_text  # noqa: PLC0415 - deferred until name extraction
-            from tools import extract_names  # noqa: PLC0415 - deferred until name extraction
 
             config.NAMES_DIR.mkdir(parents=True, exist_ok=True)
             with contextlib.redirect_stdout(None):
@@ -528,7 +529,6 @@ def _names_ready():
 
 
 def _save():
-    import android_players  # noqa: PLC0415 - lazy Android runtime import
     from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
 
     return str(config.GAME_DB_PATH), android_players.device_player()
@@ -572,8 +572,6 @@ def battle_on() -> bool:
 @router.get("/second/battle")
 async def battle_tab(request: Request):
     """Render the Battle tab page."""
-    import second_tabs  # noqa: PLC0415 - deferred until Battle tab page render
-
     return second_tabs.page(request, "second_battle.html", "battle")
 
 

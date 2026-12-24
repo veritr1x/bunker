@@ -14,6 +14,8 @@ import tempfile
 import zlib
 from pathlib import Path
 
+import lz4.block
+
 # Unity build targets of the game's clients, as in Bunker's mobile/bundleplatform.
 TARGETS = {"android": 13, "ios": 9}
 PATH = re.compile(r"[A-Za-z0-9_.-]+(?:\)[A-Za-z0-9_.-]+)*\Z")
@@ -35,10 +37,6 @@ def _decompress(kind, data, size, name):
     if kind == 0:
         out = data
     elif kind in (2, 3):
-        try:
-            import lz4.block  # noqa: PLC0415
-        except ImportError:
-            raise ValueError("Checking LZ4 bundles needs the lz4 module") from None
         try:
             out = lz4.block.decompress(data, uncompressed_size=size)
         except Exception:

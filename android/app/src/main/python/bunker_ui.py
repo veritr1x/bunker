@@ -16,6 +16,12 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
+import android_runtime
+import bunker_text
+from android_archive import revision_root
+from android_deckbuilder import _portrait_source, _tables_for
+from archive.regions import event_art, event_campaign
+from deckbuilder import power, raise_
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from pod_database import database_uri
@@ -219,8 +225,6 @@ def pictures(family, key, large, languages):  # noqa: PLR0911 - candidate genera
                     yield f"gacha/{language}/{asset}/{kind}"
         return
     if family == "event" and row.get("BannerAssetId"):
-        from archive.regions import event_art  # noqa: PLC0415 - deferred: only needed for event banner art
-
         for language in languages:
             yield from event_art(int(row["BannerAssetId"]), language)
         return
@@ -254,8 +258,7 @@ def pictures(family, key, large, languages):  # noqa: PLR0911 - candidate genera
 
 @lru_cache(maxsize=2)
 def _textures(revision, cache):
-    from android_deckbuilder import _portrait_source  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
-    from archive.media import Textures  # noqa: PLC0415 - deferred: archive media machinery loaded on demand
+    from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
 
     source = _portrait_source()
     if source and source[0] == revision:
@@ -265,8 +268,6 @@ def _textures(revision, cache):
 
 def picture(family: str, key: str, size: str):
     """Return the picture response for an entity and size, or raise 404."""
-    import bunker_text  # noqa: PLC0415 - deferred: only needed for picture text language
-    from android_archive import revision_root  # noqa: PLC0415 - deferred: archive runtime loaded on demand
     from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     if size not in ("thumb", "view"):
@@ -284,8 +285,6 @@ def picture(family: str, key: str, size: str):
                 continue
             return FileResponse(png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
     if family == "event" and re.fullmatch(r"[0-9]{1,12}", key):
-        from archive.regions import event_campaign  # noqa: PLC0415
-
         banner = names(family).get(int(key), {}).get("BannerAssetId")
         if banner and (campaign := event_campaign(int(banner))):
             return FileResponse(campaign, headers={"Cache-Control": "private, max-age=86400"})
@@ -488,7 +487,6 @@ def growth(family: str, ident: int):
 
     Never interpolate between unrelated status samples.
     """
-    from deckbuilder import power  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
     from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     if family not in ("costume", "weapon") or ident not in names(family):
@@ -537,7 +535,7 @@ def _item_references(family):
     elif family == "consumable":
         # Some summons have a shard exchange but no banner. The Archive
         # indexes both by the target summon, independently of release dates.
-        from android_content import _game_titles  # noqa: PLC0415 - deferred: Content module loaded on demand
+        from android_content import _game_titles  # noqa: PLC0415 - avoids circular import with android_content
 
         titles = _game_titles()
         banners = {r["DestinationDomainId"]: r.get("name") for r in names("summon").values() if r.get("DestinationDomainType") == 1}
@@ -564,7 +562,6 @@ def _icon_folders(family):
     """
     if family not in ("material", "consumable", "important"):
         return None
-    from android_archive import revision_root  # noqa: PLC0415 - deferred: archive runtime loaded on demand
     from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     try:
@@ -609,9 +606,6 @@ def catalog(family: str):
 
 @lru_cache(maxsize=1)
 def _master(path, changed):
-    import android_runtime  # noqa: PLC0415 - deferred: runtime loaded on demand
-    from android_deckbuilder import _tables_for  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
-
     return _tables_for(android_runtime.fingerprint(path))
 
 
@@ -620,7 +614,6 @@ def stats(family: str, ident: int):
 
     These are catalogue values, independent of the player's inventory.
     """
-    from deckbuilder import power  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
     from lunar_base.web import config  # noqa: PLC0415 - kept local to avoid import-time dependency on generated lunar_base.web.config
 
     if family not in ("costume", "weapon") or ident not in names(family):
@@ -820,7 +813,6 @@ def upgrades(user_id: int, include_dark_memory: bool = False, slot1: str = "", s
 
 def memoirs(user_id: int):
     """Read the actual owned main and sub stats and the editor's current roll caps."""
-    from deckbuilder import raise_  # noqa: PLC0415 - deferred: keeps Deck Builder engine out of startup
     from lunar_base.web.services import memoir_service as service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
     from lunar_base.web.services import userdata_service  # noqa: PLC0415 - deferred: Lunar Base web services loaded on demand
 
@@ -859,7 +851,7 @@ def memoirs(user_id: int):
 
 def install(app):
     """Install Bunker UI routes and shared catalogue state on the app."""
-    import bunker_decks  # noqa: PLC0415 - deferred until app installation to avoid loading deck routes early
+    import bunker_decks  # noqa: PLC0415 - deferred until app installation; avoids circular import with bunker_decks
 
     bunker_decks.install(app)
     # Render filter fields on inventory rows so an Archive return can

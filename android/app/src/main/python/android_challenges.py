@@ -30,8 +30,19 @@ import shutil
 from functools import lru_cache
 from pathlib import Path
 
+import android_calendar as cal
+import android_master_text
+import android_patcher as patcher
+import android_runtime as runtime
+import android_story_characters as story
+import bunker_language
+import bunker_text
 import msgpack
+from android_calendar import _rows, _table
+from external_mods import effects as external_effects
 from external_mods import tables as external_tables
+from patcher import patch_masterdata as pm
+from tools import dump_masterdata
 
 PLAYER_ID_LIMIT = 1_000_000  # costume and weapon ids below this are the player's
 INT32_MAX = 2**31 - 1
@@ -42,8 +53,6 @@ SLOW = 1.5
 
 @lru_cache(maxsize=1)
 def _schemas():
-    from tools import dump_masterdata  # noqa: PLC0415 - lazy master-data schema tooling import
-
     return {t: [name for _, _, name in cols] for t, (_, cols) in dump_masterdata.load_schemas().items()}
 
 
@@ -54,9 +63,6 @@ def columns(table):
 
 def records(toc, blob, changed, table):
     """A table's rows as dicts by column name (from changed when touched)."""
-    from android_calendar import _rows  # noqa: PLC0415 - lazy Android runtime import
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - lazy Android runtime import
-
     names, out = columns(table), []
 
     def collect(b):
@@ -73,9 +79,6 @@ def _rewrite(toc, blob, changed, table, change):
 
     Returns how many rows changed.
     """
-    from android_calendar import _rows, _table  # noqa: PLC0415 - lazy Android runtime import
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - lazy Android runtime import
-
     names = columns(table)
     count = 0
 
@@ -307,8 +310,6 @@ def active(settings):
 
 def changes_data(settings):
     """Whether a mod that lives in the game data is on: a challenge, or Story characters (android_story_characters)."""
-    import android_story_characters as story  # noqa: PLC0415 - lazy Android runtime import
-
     return active(settings) or story.active(settings)
 
 
@@ -320,9 +321,6 @@ def transform(source, output, settings, words=None):
     words = _words() if words is None else words
     if not changes_data(settings) and not words and not external_tables.selected():
         return False
-    import android_calendar as cal  # noqa: PLC0415 - lazy Android runtime import
-    import android_master_text  # noqa: PLC0415 - lazy Android runtime import
-    import android_story_characters as story  # noqa: PLC0415 - lazy Android runtime import
 
     toc, blob = cal.read_master(source)
     changed = {}
@@ -350,9 +348,7 @@ def _words():
     None without a pack, or with one the server would refuse (bunker_language.read_pack), or that cannot be read.
     Never raises: a broken pack must not stop the game data being built. Read again only when the file changed.
     """
-    import android_master_text  # noqa: PLC0415 - lazy language-pack import
-    import bunker_language  # noqa: PLC0415 - lazy language-pack import
-    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     try:
         path = bunker_language.for_config(config).active_path
@@ -386,9 +382,7 @@ def _words():
 
 
 def _folder():
-    import android_patcher  # noqa: PLC0415 - lazy Android runtime import
-
-    return android_patcher.folder()
+    return patcher.folder()
 
 
 def _state_file():
@@ -414,8 +408,6 @@ DATA_MODS = (*CHALLENGES, "hardEnemiesSubjugation", "storyCharacters")
 
 
 def _state():
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
-
     state = runtime.read_json(_state_file())
     return state if isinstance(state, dict) else {}
 
@@ -426,8 +418,6 @@ def _copies():
 
 
 def _save_copies(copies, applied=None):
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
-
     state = {"copies": {sha: path.name for sha, path in copies.items()}, "applied": applied or applied_challenges()}
     runtime.write_json(_state_file(), state)
 
@@ -443,9 +433,6 @@ def applied_challenges():
 
 def wanted(settings, words=None):
     """What the game data should hold: the challenges in settings and the active language pack's texts."""
-    import android_master_text  # noqa: PLC0415 - lazy language-pack import
-    import android_story_characters as story  # noqa: PLC0415 - lazy Android runtime import
-
     words = _words() if words is None else words
     return {
         **{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES},
@@ -459,23 +446,19 @@ def wanted(settings, words=None):
 
 
 def _settings():
-    import android_mods  # noqa: PLC0415 - lazy Android runtime import
-    from external_mods import effects as external_effects  # noqa: PLC0415 - lazy Android runtime import
+    import android_mods  # noqa: PLC0415 - avoids circular import with android_mods
 
     return external_effects.effective(android_mods.read_settings())
 
 
 def _loaded_files():
     """The game data files the game may load: the master, and the calendar's next loop and original dates when they exist."""
-    import android_calendar as cal  # noqa: PLC0415 - lazy Android runtime import
-    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     return [p for p in (config.find_master_data_bin(), cal.next_file(), cal.view_file()) if p.is_file()]
 
 
 def _prune(copies):
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
-
     keep = {runtime.fingerprint(p) for p in _loaded_files()}
     for sha in [sha for sha in copies if sha not in keep]:
         gone = copies.pop(sha)
@@ -492,14 +475,12 @@ def unchallenged(path):
 
     Its kept copy when path is a challenged file this module wrote, else path itself.
     """
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
-
     return _copies().get(runtime.fingerprint(path), Path(path))
 
 
 def unchallenged_master():
     """The game's own game data without the challenges."""
-    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     return unchallenged(config.find_master_data_bin())
 
@@ -509,8 +490,6 @@ def finish(path, settings=None, words=None):
 
     It must be unchallenged; a file this module challenged is first put back.
     """
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
-
     path = Path(path)
     copies = _copies()
     source = copies.get(runtime.fingerprint(path))
@@ -536,8 +515,6 @@ _reapply_state = {"active": False}  # reapply records what the game data holds o
 
 def on_activate(candidate):
     """android_patcher.activate's first step: the candidate with the challenges and the texts."""
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
-
     settings, words = _settings(), _words()
     finish(candidate, settings, words)
     if not _reapply_state["active"]:
@@ -549,12 +526,11 @@ def reapply_texts():
 
     Only when they differ from those in it. True when it did.
     """
-    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     master = config.find_master_data_bin()
     if not master or not master.is_file():
         return False  # no game data yet: its texts come with it (android_patcher.activate)
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
 
     settings = _settings()
     want, applied = wanted(settings), applied_challenges()
@@ -584,11 +560,7 @@ def reapply():
 
     The calendar's next loop and original dates are rebuilt too when present.
     """
-    import android_calendar as cal  # noqa: PLC0415 - lazy Android runtime import
-    import android_patcher as patcher  # noqa: PLC0415 - lazy Android runtime import
-    import android_runtime as runtime  # noqa: PLC0415 - lazy Android runtime import
-    import bunker_text  # noqa: PLC0415 - lazy runtime import
-    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     active_label = runtime.read_json(patcher.folder() / "active.json")
     label = active_label.get("label") if isinstance(active_label, dict) else None

@@ -20,12 +20,16 @@ import json
 import sqlite3
 from functools import lru_cache
 
+import android_gift
+import android_players
 import bunker_text
+from archive.regions import game_text
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from lunar_base.web import config
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
+from tools import extract_names
 
 router = APIRouter()
 
@@ -66,8 +70,6 @@ def _backup():
 
 
 def _now():
-    import android_gift  # noqa: PLC0415 - deferred route module dependency until needed
-
     return android_gift.game_now()
 
 
@@ -86,9 +88,6 @@ def _names():
     # The extractor exits when the game's text is not there: the names kept are used.
     with contextlib.suppress(Exception, SystemExit):
         if not path.is_file() or path.stat().st_mtime_ns < source.stat().st_mtime_ns:
-            from archive.regions import game_text  # noqa: PLC0415 - deferred archive extraction helper until rebuild
-            from tools import extract_names  # noqa: PLC0415 - optional extraction tools dependency
-
             config.NAMES_DIR.mkdir(parents=True, exist_ok=True)
             with contextlib.redirect_stdout(None):
                 extract_names.extract_kind(
@@ -263,8 +262,6 @@ def set_missions(user_id: int, status: str, ids=None, open_only: bool = False) -
 @router.get("/missions")
 def open_player_in_use():
     """Programs › Mission Editor: the player the game plays as."""
-    import android_players  # noqa: PLC0415 - deferred route module dependency until needed
-
     return RedirectResponse(f"/users/{android_players.device_player() or 1}/missions", status_code=303)
 
 

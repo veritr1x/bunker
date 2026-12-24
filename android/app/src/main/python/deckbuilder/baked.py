@@ -24,6 +24,8 @@ import zlib
 from pathlib import Path
 from typing import NamedTuple
 
+from deckbuilder import equip, model
+
 DATA = Path(__file__).parent / "data" / "baked"
 REC = struct.Struct("<HHHHhHhI")
 FREC = struct.Struct("<HHHI")  # the Force list: left, middle, right, Force (each costume in its Force loadout)
@@ -177,8 +179,6 @@ def _plain(x):
 
 def loadout_spec(lo: dict, stage, tables):
     """A baked loadout as a model.CharacterSpec of the stage's pieces (the stage holds every baked piece)."""
-    from deckbuilder import equip, model  # noqa: PLC0415 - lazy deckbuilder equip/model import
-
     piece = lambda kind, col, i: model.PieceRef(kind, stage.pick(kind, **{col: i}), "stage") if i else None
     memoirs = (
         equip._memoirs(  # noqa: SLF001 - shared internal memoir picker
@@ -207,8 +207,6 @@ def meta_decks(gen, experts, stage, tables) -> list:
     The Generator's meta decks (gen.meta(): the experts' top gen.meta_size, equipped on this stage) as loadouts meta_deck rebuilds
     on any stage holding their pieces: {"name", "weight", "loadouts"}.
     """
-    from deckbuilder import equip  # noqa: PLC0415 - lazy deckbuilder equip import
-
     pool = sorted(experts.meta_pool(), key=lambda expert: -expert.weight)[: gen.meta_size]
     total = sum(expert.weight for expert in pool) or 1
     pid = lambda kind, ref: stage.piece_id(kind, ref.uuid) if ref else None
@@ -237,8 +235,6 @@ def meta_decks(gen, experts, stage, tables) -> list:
 
 def meta_deck(d: dict, i: int, stage, tables):
     """A meta deck of meta_decks, built as Generator.meta builds it (all maxed, deck 90 + i)."""
-    from deckbuilder import model  # noqa: PLC0415 - lazy deckbuilder model import
-
     return model.compose(stage, stage, [loadout_spec(lo, stage, tables) for lo in d["loadouts"]], 2, 90 + i, tables, raise_all=True)
 
 
@@ -270,8 +266,6 @@ def debris_order(loadouts: dict):
     order() for deck_loadouts: the ranking data's debris for an element (its kinds in turn), kept to those some baked loadout uses
     (so a stage holding the baked pieces holds them).
     """
-    from deckbuilder import equip  # noqa: PLC0415 - lazy deckbuilder equip import
-
     used = {lo["debris"] for lo in loadouts.values() if lo.get("debris")}
     cache = {}
 

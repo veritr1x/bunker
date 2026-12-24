@@ -29,16 +29,24 @@ from urllib.parse import quote, urlencode
 import android_patcher as patcher
 import android_runtime as runtime
 import bunker_text
+import msgpack
 import pod_file_cache
+from android_archive import revision_root
 from archive import calendar_runs
+from archive.regions import EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign
 from archive.schedule import ART_TITLES, FIXED_TITLES
 from bunker_text import t, t_count
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad, unpad
 from fastapi import APIRouter, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from lunar_base.web import config
 from markupsafe import Markup
+from patcher import patch_masterdata as pm
+from patcher.patch_masterdata import read_array_len, skip_msgpack_value
 from pod_database import database_uri
 from pod_template_cache import calendar_templates as templates
+from tools import dump_masterdata
 
 router = APIRouter()
 
@@ -440,8 +448,6 @@ runs = calendar_runs.date_ranges
 
 def _rows(blob):
     """The rows of a table blob as (array header, [cell bytes])."""
-    from patcher.patch_masterdata import read_array_len, skip_msgpack_value  # noqa: PLC0415 - deferred optional patcher dependency
-
     count, pos = read_array_len(blob, 0)
     for _ in range(count):
         cells, p = read_array_len(blob, pos)
@@ -488,8 +494,6 @@ MISSION_LISTED, MISSION_RUN = 1, 2
 
 def library_missions(blob):
     """m_webview_mission with each Anecdote listed once (LIBRARY_SLOT)."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     rows = list(_rows(blob))
     runs = {}
     for _, cells in rows:
@@ -523,8 +527,6 @@ def library_sheets(blob):
 
     The sheet holds the first run's pages, dated across all the runs.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     rows = list(_rows(blob))
     runs = {}
     for _, cells in rows:
@@ -561,8 +563,6 @@ def restore_runs(blob, spec, copies=None, table_name="m_event_quest_chapter"):
     With copies (a dict), a row's later runs become copies of it (COPIED), recorded as
     copies[id] = [copy ids]; otherwise a row keeps its first run.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     keys, (start_col, end_col), lost = spec["key"], spec["dates"], spec["rows"]
     moved = COPIED.get(table_name, (0,))
     out = []
@@ -595,8 +595,6 @@ def tower_floors(chapters, groups, sequences, group_col, floors):
     tower's + floors * COPY_STEP). floors: tower -> floor count per run, the base row's run first.
     Returns the chapter, sequence group and sequence tables.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     first_seq = {}
     for _, c in _rows(groups):
         first_seq.setdefault(msgpack.unpackb(c[0]), msgpack.unpackb(c[2]))
@@ -671,8 +669,6 @@ def event_runs(chapters, links, groups, sequences, runs, cols):
     per-run data, the last run None; cols: the chapter's link, display and group columns. Returns the
     chapter, link, sequence group and sequence tables.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     group_rows, seq_rows = {}, {}
     for _, c in _rows(groups):
         group_rows.setdefault(msgpack.unpackb(c[0]), []).append(c)
@@ -979,9 +975,6 @@ def variation_routes(toc, blob, changed, schemas, variations, jp):
 
     Acquisition routes aren't shifted by shift_dates.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     table = "m_possession_acquisition_route"
     if not variations or table not in toc:
         return
@@ -1064,10 +1057,6 @@ def expand_open_runs(path):
     Copies inherit the selected chapter's window, including closed chapters. Keep Calendar's run indices so clears and
     reward sources survive switches.
     """
-    import msgpack  # noqa: PLC0415
-    from patcher import patch_masterdata as pm  # noqa: PLC0415
-    from tools import dump_masterdata  # noqa: PLC0415
-
     toc, blob = read_master(path)
     schemas = dump_masterdata.load_schemas()
     table = "m_event_quest_chapter"
@@ -1141,8 +1130,6 @@ def apply_event_runs(toc, blob, changed, schemas, timeline=None):
 
 def apply_run_tables(toc, blob, changed, schemas, runs):
     """Rewrite the shifting event quest tables and their run copies in the master data."""
-    from patcher import patch_masterdata as pm  # noqa: PLC0415
-
     names = ("m_event_quest_chapter", "m_event_quest_link", "m_event_quest_sequence_group", "m_event_quest_sequence")
     index = {name: i for i, _, name in schemas["m_event_quest_chapter"][1]}
     cols = {
@@ -1161,9 +1148,6 @@ def apply_run_tables(toc, blob, changed, schemas, runs):
 
 def table_rows(toc, blob, changed, schemas, name):
     """A table's rows as {column: value}."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     names = [n for _, _, n in schemas[name][1]]
     got = []
     pm.apply_to_table(toc, blob, changed, name, lambda b: got.append(bytes(b)) or 0)
@@ -1185,9 +1169,6 @@ def remove_stray_medal_bonuses(rows):
 
 def apply_run_quests(toc, blob, changed, schemas, runs):
     """Adds the earlier runs' quest copies (run_quest_copies) to the game data."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     wanted = (
         "m_event_quest_chapter",
         "m_event_quest_sequence_group",
@@ -1311,8 +1292,6 @@ def is_japanese(toc, blob, schemas):
 
 @lru_cache(maxsize=2)
 def _region_timeline(origin, version):
-    from tools import dump_masterdata  # noqa: PLC0415 - deferred optional tools dependency
-
     toc, blob = read_master(origin)
     return JAPAN if is_japanese(toc, blob, dump_masterdata.load_schemas()) else GLOBAL
 
@@ -1341,8 +1320,6 @@ def data_timeline(timeline, japanese):
 
 def event_banners(chapters, banners, banner_col):
     """Gives each run's chapter row (chapter + n * COPY_STEP) the banner its run had."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     if not banners:
         return chapters
     out = []
@@ -1359,8 +1336,6 @@ def event_banners(chapters, banners, banner_col):
 
 def home_banners(rows, home, name_col):
     """Gives each home-screen banner row its restored run's image."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     if not home:
         return rows
     out = []
@@ -1375,8 +1350,6 @@ def home_banners(rows, home, name_col):
 
 def home_notices(rows, notices, type_col, target_col):
     """Points each home-screen banner whose notice was lost at the one rebuilt for it."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     if not notices:
         return rows
     out = []
@@ -1391,8 +1364,6 @@ def home_notices(rows, notices, type_col, target_col):
 
 def apply_event_banners(toc, blob, changed, schemas, timeline=None):
     """Each run's chapter and home-screen banner as the run had them (event_banners)."""
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     data = event_banner_data((timeline or GLOBAL).event_banners)
     if data.get("chapters") and "m_event_quest_chapter" in toc:
         col = next(i for i, _, name in schemas["m_event_quest_chapter"][1] if name == "BannerAssetId")
@@ -1412,8 +1383,6 @@ def apply_event_banners(toc, blob, changed, schemas, timeline=None):
 
 def copy_chapter_rows(blob, copies):
     """Adds a row for each chapter copy to a table keyed by event chapter (first column)."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     out = []
     for header, cells in _rows(blob):
         out.append(header + b"".join(cells))
@@ -1430,8 +1399,6 @@ def keep_key_order(blob):
     written beside the rows they copy break it, and the game then misses rows that are there
     (CalculatorQuest.TryGetEventQuestType: every auto-repeat stopped).
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     rows = list(_rows(blob))
     rows.sort(key=lambda r: msgpack.unpackb(r[1][0]) if r[1] else 0)
     return _table([header + b"".join(cells) for header, cells in rows])
@@ -1439,8 +1406,6 @@ def keep_key_order(blob):
 
 def sort_like_origin(toc, blob, changed, schemas):
     """Each changed table whose rows the original data keeps in first-column order, back in that order."""
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     for table in list(changed):
         if table not in schemas or not schemas[table][1]:
             continue
@@ -1456,8 +1421,6 @@ def jp_october_daily(blob):
     Later data stops it on Oct 19. Use that same draw until the replacement
     starts Oct 26 so the door and the Premium list share a daily counter.
     """
-    import msgpack  # noqa: PLC0415
-
     out = []
     for header, cells in _rows(blob):
         row = list(cells)
@@ -1469,8 +1432,6 @@ def jp_october_daily(blob):
 
 def jp_daily_schedule(blob):
     """Use half-open windows for the room door and the Premium tab alike."""
-    import msgpack  # noqa: PLC0415
-
     rows = [(h, list(c)) for h, c in _rows(jp_october_daily(blob))]
     windows = sorted(
         (msgpack.unpackb(c[4]), msgpack.unpackb(c[5]), msgpack.unpackb(c[3]), i)
@@ -1491,8 +1452,6 @@ def jp_daily_schedule(blob):
 
 def restore_history(toc, blob, changed, schemas, timeline=None):
     """Puts the runs the final game data lost back, before the loop's shift."""
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     timeline = timeline or GLOBAL
     daily = "m_portal_cage_access_point_function_group_schedule"
     if timeline is JAPAN and daily in toc:
@@ -1519,8 +1478,6 @@ def restore_history(toc, blob, changed, schemas, timeline=None):
 
 def apply_tower_floors(toc, blob, changed, schemas, path=TOWER_FLOORS):
     """Gives each Abyss Tower run its own floors (tower_floors)."""
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     try:
         floors = json.loads(path.read_text())["floors"]
     except FileNotFoundError:
@@ -1614,8 +1571,6 @@ def exchange_dates(chapters, links, shops, cell_groups, cell_terms, items, item_
 
 def set_dates(blob, columns, dates):
     """Gives the rows keyed by their first cell the (start, end) in dates."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-
     out = []
     for header, cells in _rows(blob):
         new = dates.get(msgpack.unpackb(cells[0])) if cells else None
@@ -1670,9 +1625,6 @@ def align_event_items(toc, blob, changed, schemas, links, given):
 
     Several runs share a preview group.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     table = "m_event_quest_display_item_group"
     if table not in toc:
         return
@@ -1723,8 +1675,6 @@ def align_event_items(toc, blob, changed, schemas, links, given):
 
 def open_exchanges(toc, blob, changed, schemas):
     """Opens each event's medal exchange and items with its chapter (exchange_dates)."""
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     read = lambda table, *names: _read(toc, blob, changed, schemas, table, *names) if table in toc else []
     rows = lambda table, *names: {r[0]: r[1:] for r in read(table, *names)}
     # The generated quests already include each run's regional pickups.
@@ -1751,8 +1701,6 @@ def open_exchanges(toc, blob, changed, schemas):
 
 def shift_table(blob, columns, offset):
     """Move every dated int64 cell in columns by offset; far-future dates become NEVER."""
-    from patcher.patch_masterdata import read_array_len, skip_msgpack_value  # noqa: PLC0415 - deferred optional patcher dependency
-
     count, pos = read_array_len(blob, 0)
     moved = 0
     for _ in range(count):
@@ -1772,8 +1720,6 @@ def shift_table(blob, columns, offset):
 
 def cap_table(blob, columns, latest):
     """Moves every dated int64 cell in columns later than latest back to latest."""
-    from patcher.patch_masterdata import read_array_len, skip_msgpack_value  # noqa: PLC0415 - deferred optional patcher dependency
-
     count, pos = read_array_len(blob, 0)
     for _ in range(count):
         cells, p = read_array_len(blob, pos)
@@ -1811,9 +1757,6 @@ def gate_chapters(blob, id_index, column, offset, open_ids, launch=LAUNCH):
 
     Those in open_ids open at the loop's start instead.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from patcher.patch_masterdata import read_array_len, skip_msgpack_value  # noqa: PLC0415 - deferred optional patcher dependency
-
     count, pos = read_array_len(blob, 0)
     for _ in range(count):
         cells, p = read_array_len(blob, pos)
@@ -1887,11 +1830,6 @@ def reopen_reached_chapters():
 
 def read_master(path):
     """A master data file's table of contents and table blob."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from Crypto.Cipher import AES  # noqa: PLC0415 - deferred optional Crypto dependency
-    from Crypto.Util.Padding import unpad  # noqa: PLC0415 - deferred optional Crypto dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     key, iv = bytes.fromhex(pm.DEFAULT_KEY), bytes.fromhex(pm.DEFAULT_IV)
     decoded = unpad(AES.new(key, AES.MODE_CBC, iv).decrypt(Path(path).read_bytes()), AES.block_size)
     try:
@@ -1903,9 +1841,6 @@ def read_master(path):
 
 def _read(toc, blob, changed, schemas, table, *names):
     """A table's rows as tuples of the named columns."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     index = {name: i for i, _, name in schemas[table][1]}
     columns, out = [index[name] for name in names], []
 
@@ -1921,8 +1856,6 @@ def _read(toc, blob, changed, schemas, table, *names):
 
 def shift_dates(toc, blob, changed, schemas, offset, tables=ROTATING):
     """Also normalize open-ended dates when the preview uses the original clock."""
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     moved = 0
     for table in tables:
         if table not in ROTATING or table not in toc or table not in schemas:
@@ -1939,10 +1872,6 @@ def build_master(origin, output, offset, view=False, open_chapters=None, timelin
     their dates (moved by offset) except these (None: all open); timeline: the loop's (Timeline,
     default GLOBAL), whose launch offset counts from.
     """
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-    from tools import dump_masterdata  # noqa: PLC0415 - deferred optional tools dependency
-
     if offset % WEEK:
         raise ValueError(t("pods.calendar.whole_weeks"))
     toc, blob = read_master(origin)
@@ -1988,11 +1917,6 @@ def build_master(origin, output, offset, view=False, open_chapters=None, timelin
 
 def write_master(toc, blob, changed, output):
     """Writes a master data file from read_master's tables, with the changed ones replaced."""
-    import msgpack  # noqa: PLC0415 - deferred optional msgpack dependency
-    from Crypto.Cipher import AES  # noqa: PLC0415 - deferred optional Crypto dependency
-    from Crypto.Util.Padding import pad  # noqa: PLC0415 - deferred optional Crypto dependency
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-
     parts, layout, offset_in_blob = [], {}, 0
     for table, (start, length) in sorted(toc.items(), key=lambda item: item[1][0]):
         part = changed.get(table, blob[start : start + length])
@@ -2073,7 +1997,7 @@ def build_view(state):
     """Build the original-dates view game data file and record its version."""
     pending = view_file().with_suffix(".tmp")
     build_master(origin_file(), pending, 0, view=True, open_chapters=open_chapters(state), timeline=timeline_of(state))
-    import android_challenges as challenges  # noqa: PLC0415 - deferred challenge layer until game data is finalized
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
 
     challenges.finish(pending)  # Mods › Challenges, before the game can load it
     pending.replace(view_file())
@@ -2145,7 +2069,7 @@ def prepare_next(state):
     pending = next_file().with_suffix(".tmp")
     timeline = region_timeline()
     build_master(origin_file(), pending, loop_end(state) - timeline.launch, timeline=timeline)
-    import android_challenges as challenges  # noqa: PLC0415 - deferred challenge layer until game data is finalized
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
 
     challenges.finish(pending)  # Mods › Challenges, before the server can load it by itself
     pending.replace(next_file())
@@ -2342,7 +2266,6 @@ def _schedule_entries(table_paths, name_paths, versions, text_revision, offset=0
 
 def _banner_entries(table, names, offset=0, jp_calendar=False):
     found = []
-    from archive.regions import EVENT_TITLE_FALLBACKS  # noqa: PLC0415
 
     event_names = names("event_quests")
     # The loop's game data already holds every run the history restored, each
@@ -2530,9 +2453,6 @@ def _original_banners(origin, versions, text_revision):
     The installed tables may have been changed by a preset or by a player's individual choices. Restore
     only the banner inputs, without creating a loop or writing files.
     """
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - deferred optional patcher dependency
-    from tools import dump_masterdata  # noqa: PLC0415 - deferred optional tools dependency
-
     toc, blob = read_master(origin)
     schemas = dump_masterdata.load_schemas()
     data = JAPAN if is_japanese(toc, blob, schemas) else GLOBAL
@@ -2803,9 +2723,6 @@ def redirect(path="/patcher", **kwargs):
 
 def available_banners():
     """Do not request art for historical runs whose images are absent from this edition."""
-    from android_archive import revision_root  # noqa: PLC0415 - deferred Archive host import until needed
-    from archive.regions import art_variants  # noqa: PLC0415 - deferred Archive helper import until needed
-
     root = revision_root(config.ASSETS_DIR.parent) / "assetbundle"
 
     @lru_cache(maxsize=256)
@@ -2819,8 +2736,6 @@ def banner_paths(path):
     """Return candidate bundle paths for a timeline banner path."""
     event = re.fullmatch(r"ui/quest/en/banner/event_banner_(\d{1,8})\.assetbundle", path)
     if event:
-        from archive.regions import event_bundles  # noqa: PLC0415
-
         if int(event[1]) == 900:
             # Garden of Benediction (#512). Use its later Record poster
             # for the chart thumbnail if the launch poster is absent.
@@ -2924,8 +2839,6 @@ def campaign_thumb(path):
     """A bundled thumbnail path or matching notice WebP for an absent regional asset."""
     event = re.fullmatch(r"ui/quest/en/banner/event_banner_(\d{3,8})[.]assetbundle", path)
     if event:
-        from archive.regions import event_campaign  # noqa: PLC0415
-
         return event_campaign(int(event[1]))
     match = re.fullmatch(r"ui/gacha/en/((?:limited|step_up)_[0-9]{1,8})/(?:mom_)?banner[.]assetbundle", path)
     if not match:
@@ -2948,8 +2861,7 @@ def campaign_thumb(path):
 
 def art_file(path):
     """The banner image path or notice WebP bytes, raising FileNotFoundError if absent."""
-    from android_archive import revision_root  # noqa: PLC0415
-    from archive.media import Textures  # noqa: PLC0415
+    from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
 
     if not runtime.TEXTURE:
         thumb = campaign_thumb(path)
@@ -2960,7 +2872,6 @@ def art_file(path):
     if key not in _art:
         _art.clear()
         _art[key] = Textures(revision_root(config.ASSETS_DIR.parent) / "assetbundle", config.DATA_DIR / "art", runtime.TEXTURE)
-    from archive.regions import art_variants  # noqa: PLC0415 - deferred Archive helper import until needed
 
     for candidate in art_variants(*banner_paths(path)):
         try:
@@ -2978,7 +2889,7 @@ def art_file(path):
 @router.get("/patcher/calendar/launch")
 def launch_week():
     """Preview the original launch week without touching the current game."""
-    import bunker_content  # noqa: PLC0415 - deferred content page import until rendering
+    import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
     try:
         origin_file()
@@ -3082,7 +2993,7 @@ def calendar_next(request: Request, by: str = "update"):
 
     opens = listed((e, e[2]) for e in items)
     closes = listed((e, e[3]) for e in items)
-    from bunker_content import preview_page  # noqa: PLC0415 - deferred content page import until rendering
+    from bunker_content import preview_page  # noqa: PLC0415 - avoids circular import with bunker_content
 
     return templates.TemplateResponse(
         request,
@@ -3119,7 +3030,7 @@ def calendar_jump_view(request: Request, at: int = 0):
     template = templates.get_template("_calendar_update_choice.html")
     revision = bunker_text.revision()
     choices = Markup("").join(_choice_html(template, item, index >= 5, item.at == target, revision) for index, item in enumerate(upcoming))
-    from bunker_content import preview_page  # noqa: PLC0415 - deferred content page import until rendering
+    from bunker_content import preview_page  # noqa: PLC0415 - avoids circular import with bunker_content
 
     return templates.TemplateResponse(
         request,

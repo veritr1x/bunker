@@ -14,6 +14,8 @@ from __future__ import annotations
 import collections
 from dataclasses import dataclass, field
 
+from deckbuilder import model
+
 # ---------------------------------------------------------------- int helpers
 
 
@@ -998,6 +1000,4 @@ def character_stats(actor, tables) -> dict:
 
 def deck_power_from_save(db_path, user_id, deck_type, deck_number, tables) -> PowerResult:
     """Open a save read-only and compute the Force of the requested deck."""
-    from deckbuilder import model  # noqa: PLC0415 - lazy save model import
-
     return deck_power(model.Deck.from_save(db_path, user_id, deck_type, deck_number, tables), tables)

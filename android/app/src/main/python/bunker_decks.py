@@ -13,13 +13,16 @@ from collections import Counter
 from functools import lru_cache
 from itertools import islice
 
+import android_deckbuilder as decks
+from android_deckbuilder import _baked, _stage_baked_ok, _user, session
+from deckbuilder import bighunt, equip, generate, power
+from deckbuilder.baked import REC, SCALE
+from deckbuilder.text import shown
 from fastapi import HTTPException, Request
 
 
 @lru_cache(maxsize=4)
 def _curve(path, revision, costumes, direction):
-    from deckbuilder.baked import REC, SCALE  # noqa: PLC0415 - lazy deckbuilder baked-data import
-
     raw = zlib.decompress(path.read_bytes())
     n = len(raw) // REC.size
     if not n or len(raw) % REC.size:
@@ -47,8 +50,6 @@ def _curve(path, revision, costumes, direction):
 
 def chart(direction: str):
     """Return the arena distribution chart and compatibility flag for direction."""
-    from android_deckbuilder import _baked, _stage_baked_ok  # noqa: PLC0415 - deferred until chart request
-
     if direction not in ("attack", "defense"):
         raise HTTPException(404)
     data = _baked()
@@ -63,8 +64,6 @@ def chart(direction: str):
 
 @lru_cache(maxsize=1)
 def _roster(tables):
-    from deckbuilder import power  # noqa: PLC0415 - lazy deckbuilder stats import
-
     kinds = power.HP, power.ATK, power.VIT, power.AGI, power.CRIT_RATIO, power.CRIT_ATK
     rarities = tables.idx("CostumeRarity", "RarityType")
     stats = {}
@@ -98,8 +97,7 @@ def _slots(base):
 
 
 def _bosses(s):
-    from bunker_ui import _table  # noqa: PLC0415 - lazy Pod Programs UI helper import
-    from deckbuilder import bighunt  # noqa: PLC0415 - lazy deckbuilder hunt import
+    from bunker_ui import _table  # noqa: PLC0415 - deferred: resolves bunker_ui helper at call time
 
     actors = {row["ActorId"]: row["ActorAssetId"] for row in _table("Actor")}
     costumes = s.tables.idx("Costume", "CostumeId")
@@ -115,11 +113,9 @@ def _bosses(s):
 
 def profile(user: int):
     """Return the Deck Builder profile data for user."""
-    from android_deckbuilder import _user, session  # noqa: PLC0415 - deferred until profile request
-
     s = session(_user(user))
     with s.lock:
-        from lunar_base.web.services.memoir_service import SETS  # noqa: PLC0415 - lazy Lunar Base service import
+        from lunar_base.web.services.memoir_service import SETS  # noqa: PLC0415 - Lunar Base services read runtime-configured paths
 
         group_names = {m["group_id"]: group["name"] for group in SETS for m in group["memoirs"]}
         return {
@@ -135,9 +131,6 @@ def profile(user: int):
 @lru_cache(maxsize=4)
 def _coverage(tables, catalog, fingerprint, direction):
     """Counts on a labelled reference sample, independent of user filters."""
-    from deckbuilder import generate  # noqa: PLC0415 - lazy deckbuilder engine import
-    from deckbuilder.baked import REC  # noqa: PLC0415 - lazy deckbuilder baked-data import
-
     blob = zlib.decompress((catalog.path / (direction + ".bin.z")).read_bytes())
     strategies, effects = Counter(), Counter()
 
@@ -162,8 +155,6 @@ def _coverage(tables, catalog, fingerprint, direction):
 
 def coverage(user: int, direction: str):
     """Return strategy and effect coverage counts for the user's cached build."""
-    from android_deckbuilder import _user, session  # noqa: PLC0415 - deferred until coverage request
-
     if direction not in ("attack", "defense"):
         raise HTTPException(404)
     s = session(_user(user))
@@ -176,10 +167,6 @@ def coverage(user: int, direction: str):
 
 def insight(user: int, key: str):
     """Return win rates and character roles for a saved result or loadout."""
-    from android_deckbuilder import _user, session  # noqa: PLC0415 - deferred until insight request
-    from deckbuilder import equip, generate  # noqa: PLC0415 - lazy deckbuilder engine imports
-    from deckbuilder.text import shown  # noqa: PLC0415 - lazy deckbuilder text import
-
     s = session(_user(user))
     with s.lock:
         lo = s.find_loadout(key)
@@ -208,8 +195,6 @@ def insight(user: int, key: str):
 
 def preview(request: Request, user: int):
     """Use exactly the same filters as Results, without registering a write key."""
-    import android_deckbuilder as decks  # noqa: PLC0415 - deferred until preview request
-
     q = dict(request.query_params)
     s = decks.session(decks._user(user))  # noqa: SLF001 - shared session internals
     with s.lock:

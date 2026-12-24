@@ -2,6 +2,9 @@
 
 import struct
 
+from .manifest import Cue
+from .scene_codec import extension
+
 INDEX = "external-scenes.bin"
 
 
@@ -103,14 +106,10 @@ def encode(active):
                 text(stop["label"])
                 word(keys[stop["scene"]])
     if extended:
-        from .scene_codec import extension  # noqa: PLC0415 - deferred: only needed for extended scene data
-
         if len(campaigns) > 256:
             raise ValueError("At most 256 active campaigns")
         extension(out, menu, campaigns, word, text, formulas, articulated)
     if pictures:
-        from .manifest import Cue  # noqa: PLC0415 - deferred: avoids circular import during external_mods initialization
-
         count(pictures)
         defaults = Cue().dict()
         for index, walk, assets in pictures:

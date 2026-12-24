@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from archive.schedule import event_title
+from bunker_text import t
+
 
 def variation_groups(parts, display_items, chapters):
     """Map chapter ids to distinct memoir groups in the game's display order."""
@@ -25,9 +28,7 @@ def event_sets(standard):
     Two crossover chapters reuse pieces from different series. Those panels
     must not advertise a shared bonus, or change the series of an owned piece.
     """
-    from archive.schedule import event_title  # noqa: PLC0415 - lazy import keeps Archive content free of UI dependencies
-    from bunker_text import t  # noqa: PLC0415 - lazy import keeps Archive content free of UI dependencies
-    from bunker_ui import _table, names  # noqa: PLC0415 - lazy import keeps Archive content free of UI dependencies
+    from bunker_ui import _table, names  # noqa: PLC0415 - deferred: resolves bunker_ui helpers at call time
 
     parts = _table("Parts")
     variants = {p["PartsGroupId"]: p["PartsId"] for p in parts if p["RarityType"] == 40 and p["PartsInitialLotteryId"] == 1}
@@ -68,7 +69,7 @@ def event_sets(standard):
 
 def inventory_names(standard):
     """Index owned pieces by exact part id across every rarity and lottery variant."""
-    from bunker_ui import _table, names  # noqa: PLC0415 - lazy import keeps Archive content free of UI dependencies
+    from bunker_ui import _table, names  # noqa: PLC0415 - deferred: resolves bunker_ui helpers at call time
 
     series = {s["series_id"]: s["name"] for s in standard}
     groups = {p["PartsGroupId"]: series.get(p["PartsSeriesId"], "") for p in _table("PartsGroup")}

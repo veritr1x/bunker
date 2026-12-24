@@ -21,7 +21,11 @@ from functools import lru_cache
 from pathlib import Path
 
 import bunker_text
+import dump_masterdata
 import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
+import msgpack
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import unpad
 from pod_database import database_uri
 from pod_file_cache import version
 
@@ -704,11 +708,6 @@ def load_tables(master_path: Path, names, required: bool = False) -> dict[str, l
     A table the master data lacks is left out, or with required raises ValueError.
     scripts/master_text.py (the translation templates) uses this too.
     """
-    import dump_masterdata  # noqa: PLC0415 - deferred build-only master-data decoder dependency
-    import msgpack  # noqa: PLC0415 - deferred build-only master-data decoder dependency
-    from Crypto.Cipher import AES  # noqa: PLC0415 - deferred build-only master-data decoder dependency
-    from Crypto.Util.Padding import unpad  # noqa: PLC0415 - deferred build-only master-data decoder dependency
-
     key, iv = bytes.fromhex(dump_masterdata.DEFAULT_KEY), bytes.fromhex(dump_masterdata.DEFAULT_IV)
     decoded = unpad(AES.new(key, AES.MODE_CBC, iv).decrypt(master_path.read_bytes()), AES.block_size)
     try:
@@ -766,7 +765,7 @@ def is_current(db_path: Path, revision: Path, master: Path) -> bool:
 
 
 def _schedule_rows(path: Path, revision: Path):
-    from .content import Archive  # noqa: PLC0415 - deferred until schedule rows are computed
+    from .content import Archive  # noqa: PLC0415 - deferred until schedule rows; avoids archive.media executor
 
     plan = Archive(path, revision).compute_schedule()
     return [("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":"))) for tab, groups in plan.tabs.items()]

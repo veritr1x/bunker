@@ -95,7 +95,7 @@ class ArenaDeck:
     """The selected match, compiled once for all candidates in the search."""
 
     def __init__(self, rows, tables):
-        from deckbuilder.sim import units  # noqa: PLC0415
+        from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables) binding before import
 
         actors = [OpponentActor(tables, row, slot) for slot, row in zip(units.SLOTS, rows, strict=False)]
         power.apply_party_statuses(actors, tables)

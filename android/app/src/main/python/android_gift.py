@@ -15,11 +15,16 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Annotated
 
+import android_calendar as calendar
+import android_challenges as challenges
+import android_patcher as patcher
+import android_players
 import android_runtime as runtime
 import bunker_text
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 from lunar_base.web import config
+from patcher import patch_masterdata as pm
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
 
@@ -210,8 +215,6 @@ def _element(attribute_type):
 
 def game_now() -> int:
     """The game's clock: the Original calendar's when it is on, else real time."""
-    import android_calendar as calendar  # noqa: PLC0415 - deferred until the game clock is read
-
     state = calendar.read_state()
     return calendar.game_now(state) if state else calendar.now_ms()
 
@@ -265,9 +268,6 @@ def add_gift_text(source, output) -> bool:
 
     False when source has it already (output is not written).
     """
-    import android_calendar as calendar  # noqa: PLC0415 - deferred until gift text is added
-    from patcher import patch_masterdata as pm  # noqa: PLC0415 - heavy master-data patcher loaded only when editing
-
     toc, blob = calendar.read_master(source)
     changed = {}
     if not pm.apply_to_table(toc, blob, changed, "m_gift_text", lambda b: pm.add_table_rows(b, pm.TABLE_ROW_ADDITIONS["m_gift_text"])):
@@ -282,12 +282,8 @@ def _add_gift_text_to_game():
     Game data made before this build, imported or restored has none. The old data is kept as a snapshot
     (Content › Previous versions), and a preset stays a preset.
     """
-    import android_patcher as patcher  # noqa: PLC0415 - deferred until game data is updated
-
     candidate = patcher.folder() / "candidate.bin.e"
     try:
-        import android_challenges as challenges  # noqa: PLC0415 - deferred until game data is updated
-
         if not add_gift_text(challenges.unchallenged_master(), candidate):
             return
         active = runtime.read_json(patcher.folder() / "active.json")
@@ -373,7 +369,6 @@ def waiting_count(user_id: int, now_ms: int | None = None) -> int:
 def _user(user):
     if user:
         return int(user)
-    import android_players  # noqa: PLC0415 - deferred until the current device player is needed
 
     return android_players.device_player() or 1
 

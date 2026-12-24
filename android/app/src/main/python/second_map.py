@@ -18,6 +18,12 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+import android_archive
+import android_calendar as calendar
+import android_players
+import android_runtime
+import android_story
+import second_tabs
 from bunker_text import t
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -152,8 +158,6 @@ def _read(save, user_id):
 
 def _story(tables, read):
     """The story as this save plays it: chapters in order ({"id", "season", "quests", "start" (when it opens)}; of a season with several routes, the one the save took, or its first), each scene's place in that order, and each scene's quest."""
-    import android_story  # noqa: PLC0415
-
     seasons, _, by_route = android_story._build_story(  # noqa: SLF001 - shared story order helper
         tables["MainQuestRoute"], tables["MainQuestSequenceGroup"], tables["MainQuestSequence"], tables["MainQuestChapter"]
     )
@@ -258,8 +262,6 @@ def _notices(listed, left):
 
 def _game_now() -> int:
     """The game's clock (the Original calendar's when it is on), without the upkeep android_gift.game_now does."""
-    import android_calendar as calendar  # noqa: PLC0415
-
     state = calendar.peek_state()
     return calendar.game_now(state) if state else calendar.now_ms()
 
@@ -492,7 +494,7 @@ class Files:
 
     def picture_file(self, chapter: int):
         """The picture as a PNG file, made on first use; None when it cannot be."""
-        from archive.media import Textures  # noqa: PLC0415 - defer archive media import until picture conversion
+        from archive.media import Textures  # noqa: PLC0415 - deferred: archive.media creates its media executor on import
 
         bundle = self._picture_bundle(chapter)
         if not bundle or not self.texture:
@@ -536,15 +538,12 @@ def _tables():
 
 
 def _save():
-    import android_players  # noqa: PLC0415 - defer player runtime import until save lookup
     from lunar_base.web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until save lookup
 
     return str(config.GAME_DB_PATH), android_players.device_player()
 
 
 def _files():
-    import android_archive  # noqa: PLC0415 - defer platform runtime imports until map files are read
-    import android_runtime  # noqa: PLC0415 - defer platform runtime imports until map files are read
     from lunar_base.web import config  # noqa: PLC0415 - defer generated Lunar Base web config import until map files are read
 
     root = android_archive.revision_root(Path(android_runtime._asset_root or config.ASSETS_DIR.parent))  # noqa: SLF001 - shared runtime path state
@@ -552,16 +551,12 @@ def _files():
 
 
 def _titles():
-    import android_story  # noqa: PLC0415 - defer story module import until titles are read
-
     return android_story._titles()  # noqa: SLF001 - shared story helper
 
 
 @router.get("/second/map")
 async def map_tab(request: Request):
     """Show the second screen's map tab page."""
-    import second_tabs  # noqa: PLC0415 - defer sibling template module until route is called
-
     return second_tabs.page(request, "second_map.html", "map")
 
 

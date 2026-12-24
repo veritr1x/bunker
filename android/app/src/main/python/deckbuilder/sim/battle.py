@@ -6,6 +6,7 @@ Units are templates from deckbuilder.sim.units, built from a deck's real pieces 
 import collections
 import random
 
+from deckbuilder.opponent import ArenaDeck
 from deckbuilder.sim import rules
 from deckbuilder.sim.rules import ADV, ELEMN, P
 
@@ -927,7 +928,7 @@ def mirror(r):
 
 
 def _side(deck, tables, *, actual_levels=False):
-    from deckbuilder.sim import units  # noqa: PLC0415
+    from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables) binding/reload
 
     return {slot: t for slot, t in units.units_for(deck, tables, actual_levels=actual_levels) if t is not None}
 
@@ -935,7 +936,6 @@ def _side(deck, tables, *, actual_levels=False):
 def _arena_sides(attacker, defender, tables):
     # Compare a live match at both teams' actual skill levels. General
     # rankings use the same skill assumptions as the shipped simulations.
-    from deckbuilder.opponent import ArenaDeck  # noqa: PLC0415
 
     if isinstance(attacker, ArenaDeck) or isinstance(defender, ArenaDeck):
         return _side(attacker, tables, actual_levels=True), _side(defender, tables, actual_levels=True)

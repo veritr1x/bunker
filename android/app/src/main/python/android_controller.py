@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 
 import bunker_text
 import input_bindings
+from android_mods import read_switch, real_time_controls, real_time_path
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from lunar_base.web import config
@@ -416,8 +417,6 @@ def device(request):
 @router.get("/controller")
 def view(request: Request, pad: str = "xbox", message: str = "", error: str = ""):
     """Show the controller layout, guide and settings page."""
-    from android_mods import read_switch, real_time_controls, real_time_path  # noqa: PLC0415 - deferred until controller page request
-
     real_time = bool(real_time_controls(request)) and read_switch(real_time_path())
     return templates.TemplateResponse(
         request,

@@ -1089,7 +1089,6 @@ def install_archive_app(
             if lineup and found.get("additional"):
                 banner = banner_info(archive.localized_index_version(), catalogue_stamp(), region)[ident]
                 found = dict(found, title=banner["title"])
-        from bunker_ui import enabled  # noqa: PLC0415
 
         if enabled(request):
             version = archive.localized_index_version()

@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from typing import Literal
 
+from pod_database import database_uri
 from pydantic.v1 import BaseModel, StrictBool, StrictFloat, StrictInt, conint, constr
 
 from .formula import compile_formula
@@ -593,8 +594,6 @@ def signed_in(active):
     db = config.GAME_DB_PATH
     key = None
     if db.is_file():
-        from pod_database import database_uri  # noqa: PLC0415 - deferred until an existing save database is read
-
         try:
             with closing(sqlite3.connect(database_uri(db, "mode=ro"), uri=True)) as conn:
                 row = conn.execute(

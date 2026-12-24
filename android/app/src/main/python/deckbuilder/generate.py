@@ -21,7 +21,8 @@ from typing import NamedTuple
 
 import bunker_text
 
-from deckbuilder import equip, model, power
+from deckbuilder import baked as bk
+from deckbuilder import equip, model, power, sim
 from deckbuilder.text import Later
 
 FIRST_BLOCK = 48
@@ -144,8 +145,6 @@ def costume_flags(costume_id, tables) -> set:
     """The effects a costume's character skill and passives bring."""
     key = (id(tables), costume_id)
     if key not in _FLAGS:
-        from deckbuilder import sim  # noqa: PLC0415 - sim modules are rebound per tables by sim.use()
-
         sim.use(tables)
         from deckbuilder.sim import units  # noqa: PLC0415 - sim modules must be imported after sim.use(tables)
 
@@ -175,7 +174,6 @@ def costume_flags(costume_id, tables) -> set:
 
 class Generator:
     def __init__(self, tables, experts, base: model.Save, stage: model.Save, pool=None, meta_size=5, runs=4, best_pool=None, baked=None):
-        from deckbuilder import sim  # noqa: PLC0415 - sim modules are rebound per tables by sim.use()
 
         sim.use(tables)
         self.tables, self.experts, self.base, self.stage = tables, experts, base, stage
@@ -340,8 +338,6 @@ class Generator:
         if b is None or not (b.meta_decks or b.meta_top):
             return self.meta()
         if getattr(self, "_baked_opp", None) is None:
-            from deckbuilder import baked as bk  # noqa: PLC0415 - deferred baked-data module import until needed
-
             opp = (
                 [(bk.meta_deck(d, i, self.stage, self.tables), d["weight"], d["name"]) for i, d in enumerate(b.meta_decks)]
                 if b.meta_decks
@@ -368,8 +364,6 @@ class Generator:
         (win rate, margin) of the deck, weighted over the opponents (meta() unless given as (deck, weight, name); both openings;
         sim.score).
         """
-        from deckbuilder import sim  # noqa: PLC0415 - sim modules are rebound per tables by sim.use()
-
         targets = (
             [(criteria.against, 1.0)]
             if criteria.against is not None
@@ -584,7 +578,6 @@ class Generator:
         player's own costumes and characters raised (All maxed writes them so). Ranked by the bake; its win rate, margin and Force
         are this deck's, simulated against the bake's opponents.
         """
-        from deckbuilder import baked as bk  # noqa: PLC0415 - deferred baked-data module import until needed
         from deckbuilder.explain import short_reason  # noqa: PLC0415 - deferred to avoid circular import with deckbuilder.explain
 
         which = self._baked.loadouts_for(criteria.sort)
