@@ -1,12 +1,9 @@
 """The Archive's text search (archive/search_index.py), with SQLite's FTS5 and without it (Android's Python)."""
-import sqlite3
-import sys
-import unittest
-from pathlib import Path
-from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app/src/main/python"))
-from archive import search_index  # noqa: E402
+import sqlite3
+
+import pytest
+from archive import search_index
 
 
 def database():
@@ -24,32 +21,29 @@ def database():
     return db
 
 
-class Search(unittest.TestCase):
+class TestSearch:
     def found(self, db, query):
         lines, records = search_index.find_rows(db, query, 10)
         return [row[6] for row in lines], [row[0] for row in records]
 
-    def test_without_fts5_the_text_is_scanned(self):
+    def test_without_fts5_the_text_is_scanned(self, monkeypatch):
         db = database()
-        with mock.patch.object(search_index, "_has_fts5", lambda db: False):
+        with monkeypatch.context() as patch:
+            patch.setattr(search_index, "_has_fts5", lambda db: False)
             search_index.build_search_index(db)
-        self.assertFalse(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'line_search'").fetchone())
-        self.assertEqual(self.found(db, "mama"), (["Mama says 100% of it"], ["weapon.story.1"]))
-        self.assertEqual(self.found(db, "100%"), (["Mama says 100% of it"], []))
-        self.assertEqual(self.found(db, "10_"), ([], []))
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'line_search'").fetchone()
+        assert self.found(db, "mama") == (["Mama says 100% of it"], ["weapon.story.1"])
+        assert self.found(db, "100%") == (["Mama says 100% of it"], [])
+        assert self.found(db, "10_") == ([], [])
 
     def test_the_index_and_the_scan_agree(self):
         db = database()
         if not search_index._has_fts5(db):
-            self.skipTest("this SQLite has no FTS5")
+            pytest.skip("this SQLite has no FTS5")
         search_index.build_search_index(db)
-        self.assertTrue(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'line_search'").fetchone())
+        assert db.execute("SELECT 1 FROM sqlite_master WHERE name = 'line_search'").fetchone()
         for query in ("mama", "100%", "10_", "he"):
             like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             scanned = search_index._scan_rows(db, like, 10)
-            self.assertEqual([tuple(r) for r in search_index.find_rows(db, query, 10)[0]], [tuple(r) for r in scanned[0]], query)
-            self.assertEqual([tuple(r) for r in search_index.find_rows(db, query, 10)[1]], [tuple(r) for r in scanned[1]], query)
-
-
-if __name__ == "__main__":
-    unittest.main()
+            assert [tuple(r) for r in search_index.find_rows(db, query, 10)[0]] == [tuple(r) for r in scanned[0]], query
+            assert [tuple(r) for r in search_index.find_rows(db, query, 10)[1]] == [tuple(r) for r in scanned[1]], query

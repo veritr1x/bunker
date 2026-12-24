@@ -1,19 +1,23 @@
 """The filter submits original Unity row indices in the requested order."""
-from pathlib import Path
+
 import shutil
 import subprocess
 import tempfile
-import unittest
+from pathlib import Path
+
+import pytest
 
 JAVA = Path(__file__).resolve().parents[1] / "app/src/main/java/org/veritr1x/bunker/GameFilterOptions.java"
+HAVE_JDK = bool(shutil.which("javac") and shutil.which("java"))
 
 
-@unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK required")
-class GameFilterTest(unittest.TestCase):
+@pytest.mark.skipif(not HAVE_JDK, reason="JDK required")
+class TestGameFilter:
     def test_filter_options(self):
         with tempfile.TemporaryDirectory() as tmp:
             runner = Path(tmp) / "Check.java"
-            runner.write_text("""
+            runner.write_text(
+                """
 package org.veritr1x.bunker;
 
 import static org.veritr1x.bunker.GameFilterOptions.*;
@@ -117,6 +121,8 @@ class Check {
         expect(o.filter(SUBQUEST,names,text,quests,null), 2);
     }
 }
-""", encoding="utf-8")
+""",
+                encoding="utf-8",
+            )
             subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp, JAVA, runner], check=True)
             subprocess.run(["java", "-cp", tmp, "org.veritr1x.bunker.Check"], check=True)

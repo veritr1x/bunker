@@ -129,7 +129,7 @@ Run the private-input tests with:
 uv sync --locked
 export BUNKER_GLOBAL_APK=/private/global-3.7.1.apk
 export BUNKER_JP_APK=/private/jp-3.7.1.apk
-uv run python -m unittest discover -s android/tools -p 'test_game_regions.py' -v
+uv run --locked python -m pytest android/tools/test_game_regions.py -v
 ```
 
 For server mission tests against the private master files (neither is modified):

@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 """An update is built by the release's own updater, from its Python bundle, so a fix to the
 updater reaches the update that brings it (ios_runtime.build_ipa_update)."""
+
+import ctypes
+import hashlib
+import sys
+import zipfile
 from pathlib import Path
-import ctypes, hashlib, sys, tempfile, unittest, zipfile
-from unittest import mock
 
-root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "ios/python"))
-sys.path.insert(0, str(root / "android/app/src/main/python"))
+import bunker_ios_update
+import pytest
+import text_buffer
 
-# The release's updater: it imports a game fix as it builds, as the real one does (unity_sites).
-RELEASE_UPDATER = '''
+# The bundled updater's own import of a game fix happens as it builds, like the real one (unity_sites).
+RELEASE_UPDATER = """
 def build_ipa(app_dir, framework_zip, python_zip, sha_framework, sha_python, output_ipa, reporter, notices_zip=None, sha_notices=None):
     import text_buffer
     return "release:" + text_buffer.MARK
-'''
+"""
 
 
 def bundle(path, updater=RELEASE_UPDATER, fixes=True):
@@ -28,63 +31,69 @@ def bundle(path, updater=RELEASE_UPDATER, fixes=True):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-class ReleaseUpdater(unittest.TestCase):
-    def setUp(self):
+class _FakeFunction:
+    argtypes = None
+    restype = None
+
+
+class _FakeProcess:
+    def __getattr__(self, name: str) -> _FakeFunction:
+        function = _FakeFunction()
+        setattr(self, name, function)
+        return function
+
+
+class TestReleaseUpdater:
+    @pytest.fixture(autouse=True)
+    def _runtime(self, tmp_path, monkeypatch):
         # Only stub the launcher's symbols. Dependencies cache native libraries
         # during import, and subsequent tests need the real implementations.
         cdll = ctypes.CDLL
 
         def load_library(name, *args, **kwargs):
             if name is None:
-                return mock.MagicMock()
+                return _FakeProcess()
             return cdll(name, *args, **kwargs)
 
-        with mock.patch.object(ctypes, "CDLL", load_library):
+        with monkeypatch.context() as patch:
+            patch.setattr(ctypes, "CDLL", load_library)
             import ios_runtime
+
         self.runtime = ios_runtime
         self.reports = []
-        p = mock.patch.object(ios_runtime, "_report", self.reports.append)
-        p.start()
-        self.addCleanup(p.stop)
-        import bunker_ios_update, text_buffer
+        monkeypatch.setattr(ios_runtime, "_report", self.reports.append)
         self.installed = (bunker_ios_update, text_buffer)
-        p = mock.patch.object(bunker_ios_update, "build_ipa", lambda *args: "installed")
-        p.start()
-        self.addCleanup(p.stop)
-        self.dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.dir.cleanup)
+        monkeypatch.setattr(bunker_ios_update, "build_ipa", lambda *args: "installed")
+        self.dir = tmp_path
+        yield
 
     def build(self, zip_path, sha):
         return self.runtime.build_ipa_update("app", "framework.zip", str(zip_path), "f", sha, "out.ipa")
 
-    def assert_installed_modules_back(self):
-        self.assertIs(sys.modules["bunker_ios_update"], self.installed[0])
-        self.assertIs(sys.modules["text_buffer"], self.installed[1])
-        self.assertFalse(any(path.startswith(self.dir.name) for path in sys.path))
+    def check_installed_modules_back(self):
+        assert sys.modules["bunker_ios_update"] is self.installed[0]
+        assert sys.modules["text_buffer"] is self.installed[1]
+        assert not any(path.startswith(str(self.dir)) for path in sys.path)
 
     def test_the_release_updater_builds_with_the_release_fixes(self):
-        path = Path(self.dir.name) / "python.zip"
-        self.assertEqual(self.build(path, bundle(path)), "release:release fixes")
-        self.assertEqual(self.reports[-1], "Building with the new version's updater…")
-        self.assert_installed_modules_back()
+        path = self.dir / "python.zip"
+        assert self.build(path, bundle(path)) == "release:release fixes"
+        assert self.reports[-1] == "Building with the new version's updater…"
+        self.check_installed_modules_back()
 
     def test_a_bundle_that_is_not_the_release_runs_nothing_from_it(self):
-        path = Path(self.dir.name) / "python.zip"
+        path = self.dir / "python.zip"
         bundle(path)
-        self.assertEqual(self.build(path, "0" * 64), "installed")
-        self.assertEqual(self.reports[-1], "Building with this app's updater…")
-        self.assert_installed_modules_back()
+        assert self.build(path, "0" * 64) == "installed"
+        assert self.reports[-1] == "Building with this app's updater…"
+        self.check_installed_modules_back()
 
     def test_a_release_without_its_updater_uses_the_installed_one(self):
-        path = Path(self.dir.name) / "python.zip"
-        self.assertEqual(self.build(path, bundle(path, updater=None)), "installed")
-        self.assert_installed_modules_back()
+        path = self.dir / "python.zip"
+        assert self.build(path, bundle(path, updater=None)) == "installed"
+        self.check_installed_modules_back()
 
     def test_an_updater_that_does_not_load_falls_back(self):
-        path = Path(self.dir.name) / "python.zip"
-        self.assertEqual(self.build(path, bundle(path, updater="raise ImportError('broken')\n")), "installed")
-        self.assert_installed_modules_back()
-
-
-if __name__ == "__main__":
-    unittest.main()
+        path = self.dir / "python.zip"
+        assert self.build(path, bundle(path, updater="raise ImportError('broken')\n")) == "installed"
+        self.check_installed_modules_back()

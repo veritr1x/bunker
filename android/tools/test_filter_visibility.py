@@ -1,12 +1,15 @@
 """When the in-game Filter button must stay out of the way."""
-from pathlib import Path
+
 import re
 import shutil
 import subprocess
 import tempfile
-import unittest
+from pathlib import Path
+
+import pytest
 
 SOURCE = Path(__file__).resolve().parents[1] / "app/src/main/cpp/in_game_filter.h"
+HAVE_CC = bool(shutil.which("cc"))
 
 # Unity's hierarchy as the two checks see it: every node is its own transform,
 # game object and component.
@@ -63,19 +66,16 @@ int main(void) {
 """
 
 
-class FilterVisibility(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("cc"), "requires a C compiler")
+@pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
+class TestFilterVisibility:
     def test_covered_pages_and_messages(self):
         source = SOURCE.read_text(encoding="utf-8")
-        code = [re.search(rf"^static int {name}\(.*?^}}\n", source, re.M | re.S)[0]
-                for name in ("filter_covered", "filter_notified")]
+        code = [re.search(rf"^static int {name}\(.*?^}}\n", source, re.M | re.S)[0] for name in ("filter_covered", "filter_notified")]
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             (root / "test.c").write_text(STUBS + "\n".join(code) + CHECKS, encoding="utf-8")
-            subprocess.run(["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-missing-field-initializers",
-                            str(root / "test.c"), "-o", str(root / "test")], check=True)
+            subprocess.run(
+                ["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-missing-field-initializers", str(root / "test.c"), "-o", str(root / "test")],
+                check=True,
+            )
             subprocess.run([str(root / "test")], check=True)
-
-
-if __name__ == "__main__":
-    unittest.main()

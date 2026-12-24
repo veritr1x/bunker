@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """Pod Programs › Content's choices (android_content): All, None or chosen
-summons and events, turned into the patcher's lists. Needs the Android Python
-requirements."""
-from pathlib import Path
-import json, sys, tempfile, unittest
-from unittest import mock
+summons and events, turned into the patcher's lists. Needs the uv
+environment."""
 
-root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "android/app/src/main/python"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import android_content as content  # noqa: E402
-import android_patcher as ap  # noqa: E402
-from web import config  # noqa: E402
-from patcher.patch_masterdata import parse_id_list  # noqa: E402
-from test_presets import CHAPTERS, CONFIG, MEDAL_TABLES  # noqa: E402
+import json
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import android_content as content
+import android_patcher as ap
+import bunker_content as bc
+import pytest
+from patcher.patch_masterdata import parse_id_list
+from test_presets import CHAPTERS, CONFIG, MEDAL_TABLES
+
+from web import config
 
 
 def lists(arguments):
@@ -24,77 +28,95 @@ def lists(arguments):
     return out
 
 
-class Tables(unittest.TestCase):
+def at(year, month, day):
+    return int(datetime(year, month, day, 10, tzinfo=UTC).timestamp() * 1000)
+
+
+class TestTables:
     """The game data's tables and the save folder, in a temporary folder."""
 
-    def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
-        (self.dir / "EntityMEventQuestChapterTable.json").write_text(json.dumps(CHAPTERS))
-        for name, rows in MEDAL_TABLES.items():
-            (self.dir / f"EntityM{name}Table.json").write_text(json.dumps(rows))
-        patch = mock.patch.object(config, "MASTERDATA_DIR", self.dir, create=True)
-        patch.start()
-        self.addCleanup(patch.stop)
-        self.save = self.dir / "save"
-        self.save.mkdir()
-        patch = mock.patch.object(config, "GAME_DB_PATH", self.save / "game.db", create=True)
-        patch.start()
-        self.addCleanup(patch.stop)
+    @pytest.fixture(autouse=True)
+    def tables_environment(self, monkeypatch):
+        self._tmp = tempfile.TemporaryDirectory()
+        try:
+            self.dir = Path(self._tmp.name)
+            (self.dir / "EntityMEventQuestChapterTable.json").write_text(json.dumps(CHAPTERS))
+            for name, rows in MEDAL_TABLES.items():
+                (self.dir / f"EntityM{name}Table.json").write_text(json.dumps(rows))
+            monkeypatch.setattr(config, "MASTERDATA_DIR", self.dir, raising=False)
+            self.save = self.dir / "save"
+            self.save.mkdir()
+            monkeypatch.setattr(config, "GAME_DB_PATH", self.save / "game.db", raising=False)
+            yield
+        finally:
+            self._tmp.cleanup()
 
     def build(self, choices):
         return lists(content.arguments(content.normal(choices, CONFIG), CONFIG))
 
 
-class Choices(Tables):
+class TestChoices(TestTables):
     def test_full_premium_catalogue_is_scoped_to_everything(self):
-        self.assertIn("--all-premium-shops", ap.arguments("Full", CONFIG))
-        self.assertIn("--all-premium-shops", content.arguments(content.everything(), CONFIG))
+        assert "--all-premium-shops" in ap.arguments("Full", CONFIG)
+        assert "--all-premium-shops" in content.arguments(content.everything(), CONFIG)
         explicit = ap.arguments("Full", dict(CONFIG, SHOP_PREM="1080"))
-        self.assertNotIn("--all-premium-shops", explicit)
-        self.assertEqual(lists(explicit)["--premium-shops"], {1080})
+        assert "--all-premium-shops" not in explicit
+        assert lists(explicit)["--premium-shops"] == {1080}
         custom = content.everything()
         custom["shops"]["record"] = False
-        for args in (ap.arguments("Clear", CONFIG), content.arguments(content.story_only(), CONFIG),
-                     content.arguments(custom, CONFIG)):
-            self.assertNotIn("--all-premium-shops", args)
-            self.assertEqual(lists(args)["--premium-shops"], set(content.ids(CONFIG, "SHOP_PREM")))
+        for args in (
+            ap.arguments("Clear", CONFIG),
+            content.arguments(content.story_only(), CONFIG),
+            content.arguments(custom, CONFIG),
+        ):
+            assert "--all-premium-shops" not in args
+            assert lists(args)["--premium-shops"] == set(content.ids(CONFIG, "SHOP_PREM"))
 
     def test_premium_shops_use_local_dates_group_and_order(self):
         from patcher.patch_masterdata import open_premium_shops
+
         def shop(key, group, rank, start=1, end=2):
             return [key, group, rank, 0, 0, 0, 0, 0, 0, start, end]
-        rows = [shop(3, 1, 40), shop(1, 1, 10), shop(2, 1, 10), shop(4, 4, 1),
-                shop(5, 1, 1, 4070937600000, 4086576000000), shop(6, 1, 1, 3, 3)]
-        self.assertEqual(open_premium_shops(rows, [3, 5, 9, 3]), [3, 1, 2])
-        self.assertEqual(open_premium_shops(rows, []), [1, 2, 3])
+
+        rows = [
+            shop(3, 1, 40),
+            shop(1, 1, 10),
+            shop(2, 1, 10),
+            shop(4, 4, 1),
+            shop(5, 1, 1, 4070937600000, 4086576000000),
+            shop(6, 1, 1, 3, 3),
+        ]
+        assert open_premium_shops(rows, [3, 5, 9, 3]) == [3, 1, 2]
+        assert open_premium_shops(rows, []) == [1, 2, 3]
 
     def test_tower_payment_rows_preserve_existing_products(self):
         import msgpack
         from patcher.patch_masterdata import tower_payments
+
         for prices in (False, True):
             prior = [9001, 1, 1, "10.00"] if prices else [9001, 1, "other"]
             new = tower_payments(msgpack.packb([prior]), prices=prices)
-            self.assertEqual(new, tower_payments(new, prices=prices))
+            assert new == tower_payments(new, prices=prices)
             rows = msgpack.unpackb(new, raw=False)
-            self.assertEqual(len(rows), 6)
-            self.assertEqual(rows[0], prior)
-            self.assertEqual(rows[-1], [9003, 2, 1, "9000.00"] if prices else [9003, 2, "item9003"])
+            assert len(rows) == 6
+            assert rows[0] == prior
+            assert rows[-1] == ([9003, 2, 1, "9000.00"] if prices else [9003, 2, "item9003"])
 
     def test_record_exchanges_follow_selected_run_and_region(self):
         homes = self.dir / "EntityMMomBannerTable.json"
         shops = [3001, 4001, 5003, 5008, 11001, 8001, 6013, 6025, 6027, 6030]
-        (self.dir / "EntityMShopTable.json").write_text(json.dumps(
-            [dict(ShopId=i, ShopGroupType=4) for i in shops]))
+        (self.dir / "EntityMShopTable.json").write_text(json.dumps([dict(ShopId=i, ShopGroupType=4) for i in shops]))
         selection = content.everything()
         selection["record"] = {"mode": "choose", "ids": [501, 508]}
         for home, jp in ((32, False), (27, True)):
-            homes.write_text(json.dumps([dict(MomBannerId=home, DestinationDomainType=1,
-                                               DestinationDomainId=34, BannerAssetName="limited_34")]))
+            homes.write_text(
+                json.dumps([dict(MomBannerId=home, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")])
+            )
             result = self.build(selection)["--exchange-shops"]
-            self.assertTrue({3001, 4001, 5003, 5008, 11001, 6013, 6076, 6005} <= result)
-            self.assertEqual({8001, 6025, 6027, 6030} & result, {8001, 6025} if jp else set())
+            assert {3001, 4001, 5003, 5008, 11001, 6013, 6076, 6005} <= result
+            assert ({8001, 6025, 6027, 6030} & result) == ({8001, 6025} if jp else set())
         selection["shops"]["record"] = False
-        self.assertFalse({6013, 8001, 6025, 6076, 6005} & self.build(selection)["--exchange-shops"])
+        assert not ({6013, 8001, 6025, 6076, 6005} & self.build(selection)["--exchange-shops"])
 
     def test_parked_bonus_quests_require_explicit_selection_on_global(self):
         original = dict(MomBannerId=32, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")
@@ -103,19 +125,19 @@ class Choices(Tables):
         chapters = self.dir / "EntityMEventQuestChapterTable.json"
         rows = [dict(EventQuestChapterId=i, EventQuestType=9, StartDatetime=4070937600000) for i in content.JP_BONUS]
         chapters.write_text(json.dumps(rows))
-        self.assertEqual(len(content.optional_bonus()), 14)
+        assert len(content.optional_bonus()) == 14
         everything = content.everything()
-        self.assertFalse(content.JP_BONUS & self.build(everything)["--event-quests"])
+        assert not (content.JP_BONUS & self.build(everything)["--event-quests"])
         all_ids = content.keys(CONFIG, "bonus")
-        self.assertTrue(content.JP_BONUS <= set(all_ids))
+        assert set(all_ids) >= content.JP_BONUS
         everything["bonus"] = {"mode": "choose", "ids": all_ids}
-        self.assertEqual(content.normal(everything, CONFIG)["bonus"]["mode"], "choose")
-        self.assertTrue(content.JP_BONUS <= self.build(everything)["--event-quests"])
+        assert content.normal(everything, CONFIG)["bonus"]["mode"] == "choose"
+        assert self.build(everything)["--event-quests"] >= content.JP_BONUS
         rows[0]["StartDatetime"] = 0
         chapters.write_text(json.dumps(rows))
-        self.assertEqual(content.optional_bonus(), content.JP_BONUS)
+        assert content.optional_bonus() == content.JP_BONUS
         homes.write_text(json.dumps([dict(original, MomBannerId=27)]))
-        self.assertFalse(content.optional_bonus())
+        assert not content.optional_bonus()
 
     def test_record_editions_keep_exchanges_and_respect_regional_and_edited_slots(self):
         pairs = {ch: shop for group in ap.RECORD_EDITIONS.values() for ch, shop in group}
@@ -129,188 +151,235 @@ class Choices(Tables):
             cage["StartDatetime"] = start
             path.write_text(json.dumps(rows))
             cfg = ap._record_editions(CONFIG, CONFIG, shops)
-            self.assertEqual(ap._record_editions(cfg, CONFIG, shops), cfg)
+            assert ap._record_editions(cfg, CONFIG, shops) == cfg
             for chapter, shop in pairs.items():
-                self.assertEqual(content.paired_shops(cfg, "record", "SHOPS_EVENT", [chapter]), [shop])
-            self.assertEqual(content.paired_shops(cfg, "record", "SHOPS_EVENT", [510]), [6064])
+                assert content.paired_shops(cfg, "record", "SHOPS_EVENT", [chapter]) == [shop]
+            assert content.paired_shops(cfg, "record", "SHOPS_EVENT", [510]) == [6064]
             missing = ap._record_editions(CONFIG, CONFIG, shops - {6001})
-            self.assertNotIn(500, content.ids(missing, "EVENTS_REC_1"))
+            assert 500 not in content.ids(missing, "EVENTS_REC_1")
         cage.update(StartDatetime=4070937600000, EventQuestLinkId=84)
         path.write_text(json.dumps(rows))
-        self.assertNotIn(500, content.ids(ap._record_editions(CONFIG, CONFIG, shops), "EVENTS_REC_1"))
+        assert 500 not in content.ids(ap._record_editions(CONFIG, CONFIG, shops), "EVENTS_REC_1")
         custom = dict(CONFIG, SHOPS_EVENT_2="6100")
         changed = ap._record_editions(custom, CONFIG, shops)
-        self.assertEqual(changed["EVENTS_REC_2"], CONFIG["EVENTS_REC_2"])
-        self.assertEqual(changed["SHOPS_EVENT_2"], "6100")
+        assert changed["EVENTS_REC_2"] == CONFIG["EVENTS_REC_2"]
+        assert changed["SHOPS_EVENT_2"] == "6100"
 
-    def test_two_unacquired_runs_have_separate_homes_and_choices(self):
-        rows = [{"MomBannerId": h, "DestinationDomainType": 1, "DestinationDomainId": g,
-                 "BannerAssetName": "limited_410", "StartDatetime": start}
-                for h, g, start in [(470, 410, 1662688800000), (539, 433, 1668132000000)]]
+    def test_two_unacquired_runs_have_separate_homes_and_choices(self, monkeypatch):
+        rows = [
+            {
+                "MomBannerId": h,
+                "DestinationDomainType": 1,
+                "DestinationDomainId": g,
+                "BannerAssetName": "limited_410",
+                "StartDatetime": start,
+            }
+            for h, g, start in [(470, 410, 1662688800000), (539, 433, 1668132000000)]
+        ]
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
         (self.save / content.LIST_FILE).write_text(json.dumps({"homes": [410, 433], "summons": []}))
-        self.assertTrue({470, 539} <= set(content.keys(CONFIG, "summons")))
-        with mock.patch.object(ap, "original_banners", return_value=({"limited_410": 539}, [470, 891])):
-            self.assertEqual(parse_id_list(content.all_home_ids(CONFIG)), [470, 539])
+        assert {470, 539} <= set(content.keys(CONFIG, "summons"))
+        with monkeypatch.context() as patch_banners:
+            patch_banners.setattr(ap, "original_banners", lambda *args, **kwargs: ({"limited_410": 539}, [470, 891]))
+            assert parse_id_list(content.all_home_ids(CONFIG)) == [470, 539]
         choice = {"summons": {"mode": "choose", "ids": [539]}}
-        self.assertEqual(content.server_choice(choice, CONFIG)["summons"]["open"], [433])
-        self.assertEqual(self.build(choice)["--banners"], {539, *content.ids(CONFIG, "GACHA_EVENT")})
+        assert content.server_choice(choice, CONFIG)["summons"]["open"] == [433]
+        assert self.build(choice)["--banners"] == {539, *content.ids(CONFIG, "GACHA_EVENT")}
 
-    def test_jp_stock_uses_the_summon_home_and_keeps_exchanges_aligned(self):
+    def test_jp_stock_uses_the_summon_home_and_keeps_exchanges_aligned(self, monkeypatch):
         rows = [
             (32, 23, 134, "main_quest_vh_mom_banner_916"),
-            (27, 1, 34, "limited_34"), (35, 1, 36, "limited_36"),
-            (38, 1, 38, "limited_38"), (56, 1, 44, "limited_44"),
-            (59, 1, 47, "limited_47"), (62, 1, 40, "limited_40"),
-            (20, 1, 31, "limited_31"), (152, 1, 91, "limited_91"),
-            (428, 1, 530001, "step_up_530001"), (52, 1, 45, "limited_45"), (6, 1, 8, "limited_08"),
+            (27, 1, 34, "limited_34"),
+            (35, 1, 36, "limited_36"),
+            (38, 1, 38, "limited_38"),
+            (56, 1, 44, "limited_44"),
+            (59, 1, 47, "limited_47"),
+            (62, 1, 40, "limited_40"),
+            (20, 1, 31, "limited_31"),
+            (152, 1, 91, "limited_91"),
+            (428, 1, 530001, "step_up_530001"),
+            (52, 1, 45, "limited_45"),
+            (6, 1, 8, "limited_08"),
         ]
-        table = [dict(MomBannerId=i, DestinationDomainType=domain, DestinationDomainId=gacha,
-                      BannerAssetName=asset) for i, domain, gacha, asset in rows]
+        table = [
+            dict(MomBannerId=i, DestinationDomainType=domain, DestinationDomainId=gacha, BannerAssetName=asset)
+            for i, domain, gacha, asset in rows
+        ]
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(table[:2]))
-        self.assertEqual(ap._regional_banners(CONFIG), CONFIG)
+        assert ap._regional_banners(CONFIG) == CONFIG
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(table))
-        with mock.patch.object(ap, "folder", return_value=self.dir):
+        with monkeypatch.context() as m:
+            m.setattr(ap, "folder", lambda: self.dir)
             (self.dir / "config.json").write_text(json.dumps(CONFIG))
             cfg = ap.get_config()
-            self.assertEqual(cfg, ap.get_config())
-            self.assertEqual(cfg, json.loads((self.dir / "config.json").read_text()))
+            assert cfg == ap.get_config()
+            assert cfg == json.loads((self.dir / "config.json").read_text())
             custom = dict(CONFIG, GACHA_PREM_1="27, 38")
             (self.dir / "config.json").write_text(json.dumps(custom))
-            self.assertEqual(ap.get_config(), custom)
+            assert ap.get_config() == custom
         keys = [i for i, _, _ in content.members(cfg, "summons")]
-        self.assertEqual(len(keys), len(set(keys)))
-        self.assertTrue({i for i, domain, _, _ in rows if domain == 1} <= set(keys))
-        self.assertFalse({32, 91042, 477} & set(keys))
-        self.assertEqual(content.paired_shops(cfg, "summons", "SHOPS_GACHA", [428]), [8070])
+        assert len(keys) == len(set(keys))
+        assert {i for i, domain, _, _ in rows if domain == 1} <= set(keys)
+        assert not {32, 91042, 477} & set(keys)
+        assert content.paired_shops(cfg, "summons", "SHOPS_GACHA", [428]) == [8070]
         chosen = content.normal({"summons": {"mode": "choose", "ids": [27, 428]}}, cfg)
-        self.assertTrue({27, 428} <= lists(content.arguments(chosen, cfg))["--banners"])
-        self.assertEqual(content.server_choice(chosen, cfg)["summons"]["open"], [34, 530001])
+        assert {27, 428} <= lists(content.arguments(chosen, cfg))["--banners"]
+        assert content.server_choice(chosen, cfg)["summons"]["open"] == [34, 530001]
         extra = {"id": 414, "asset": "limited_414", "medal": 8092}
         (self.save / content.LIST_FILE).write_text(json.dumps({"homes": [34, 530001], "summons": [extra]}))
-        self.assertIn(content.SUMMON_KEY + 414, content.keys(cfg, "summons"))
+        assert content.SUMMON_KEY + 414 in content.keys(cfg, "summons")
 
     def test_stock_is_unchanged_before_the_tables_are_ready_and_on_global(self):
-        self.assertEqual(ap._regional_banners(CONFIG), CONFIG)
+        assert ap._regional_banners(CONFIG) == CONFIG
         global_home = dict(MomBannerId=32, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps([global_home]))
-        self.assertEqual(ap._regional_banners(CONFIG), CONFIG)
+        assert ap._regional_banners(CONFIG) == CONFIG
 
     def test_first_deploy_hint_tracks_the_saved_catalogue(self):
         path = self.save / content.LIST_FILE
-        self.assertFalse(content.has_summon_list())
+        assert not content.has_summon_list()
         for invalid in ("{", "null", "{}", '{"summons": "pending"}'):
             path.write_text(invalid)
-            self.assertFalse(content.has_summon_list())
+            assert not content.has_summon_list()
         path.write_text('{"summons": []}')
-        self.assertTrue(content.has_summon_list())
+        assert content.has_summon_list()
         path.unlink()
-        self.assertFalse(content.has_summon_list())
+        assert not content.has_summon_list()
 
     def test_every_older_preset_builds_the_same_lists(self):
         # A player's saved preset is shown as choices; applying them unchanged must not change the game data.
         for preset, _ in ap.PRESETS + ap.SPLITS:
-            self.assertEqual(lists(ap.arguments(preset, CONFIG)), self.build(content.from_preset(preset, CONFIG)), preset)
+            assert lists(ap.arguments(preset, CONFIG)) == self.build(content.from_preset(preset, CONFIG)), preset
 
     def test_none_closes_every_summon_but_the_event_one(self):
         choices = content.everything()
         choices["summons"] = {"mode": "none", "ids": []}
         built = self.build(choices)
-        self.assertEqual(built["--banners"], set(content.ids(CONFIG, "GACHA_EVENT")))
-        self.assertNotIn(8170, built["--exchange-shops"])  # no summon open: no medal exchanges
+        assert built["--banners"] == set(content.ids(CONFIG, "GACHA_EVENT"))
+        assert 8170 not in built["--exchange-shops"]  # no summon open: no medal exchanges
 
     def test_a_chosen_summon_opens_with_its_own_exchange(self):
         first, second = content.members(CONFIG, "summons")[:2]
         choices = content.story_only()
         choices["summons"] = {"mode": "choose", "ids": [first[0]]}
         built = self.build(choices)
-        self.assertIn(first[0], built["--banners"])
-        self.assertNotIn(second[0], built["--banners"])
-        self.assertIn(content.ids(CONFIG, f"SHOPS_GACHA_{first[1]}")[first[2]], built["--exchange-shops"])
-        self.assertNotIn(content.ids(CONFIG, f"SHOPS_GACHA_{second[1]}")[second[2]], built["--exchange-shops"])
-        self.assertNotIn(8170, built["--exchange-shops"])  # the exchange of a summon that was not chosen
+        assert first[0] in built["--banners"]
+        assert second[0] not in built["--banners"]
+        assert content.ids(CONFIG, f"SHOPS_GACHA_{first[1]}")[first[2]] in built["--exchange-shops"]
+        assert content.ids(CONFIG, f"SHOPS_GACHA_{second[1]}")[second[2]] not in built["--exchange-shops"]
+        assert 8170 not in built["--exchange-shops"]  # the exchange of a summon that was not chosen
 
-    def test_only_the_chosen_summons_medal_exchanges_open(self):
+    def test_only_the_chosen_summons_medal_exchanges_open(self, monkeypatch):
         # With 14 of 463 summons chosen the shop listed nearly every summon's exchange: each exchange selling
         # for a summon medal was opened whatever was chosen.
         first, second = content.members(CONFIG, "summons")[:2]
-        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(
-            [{"MomBannerId": first[0], "DestinationDomainType": content.GACHA_DOMAIN, "DestinationDomainId": 617}]))
+        (self.dir / "EntityMMomBannerTable.json").write_text(
+            json.dumps([{"MomBannerId": first[0], "DestinationDomainType": content.GACHA_DOMAIN, "DestinationDomainId": 617}])
+        )
         choices = content.story_only()
         choices["summons"] = {"mode": "choose", "ids": [first[0]]}
-        self.assertIn(8170, self.build(choices)["--exchange-shops"])  # its medal's exchange
+        assert 8170 in self.build(choices)["--exchange-shops"]  # its medal's exchange
         choices["summons"] = {"mode": "choose", "ids": [second[0]]}
-        self.assertNotIn(8170, self.build(choices)["--exchange-shops"])
+        assert 8170 not in self.build(choices)["--exchange-shops"]
         # One of the server's own summons, chosen by its key.
         key = content.SUMMON_KEY + 617
         extra = [{"key": key, "id": 617, "asset": "", "medal": 8170, "start": None}]
-        with mock.patch.object(content, "extra_summons", return_value=extra):
-            self.assertIn(8170, content.summon_exchanges(CONFIG, [key]))
-            self.assertEqual(content.summon_exchanges(CONFIG, [key + 1]), [])
+        with monkeypatch.context() as m:
+            m.setattr(content, "extra_summons", lambda cfg: extra)
+            assert 8170 in content.summon_exchanges(CONFIG, [key])
+            assert content.summon_exchanges(CONFIG, [key + 1]) == []
         choices = content.everything()
-        self.assertIn(8170, self.build(choices)["--exchange-shops"])  # All still opens every one
+        assert 8170 in self.build(choices)["--exchange-shops"]  # All still opens every one
 
     def test_the_shop_boxes_close_the_exchanges(self):
         choices = content.everything()
         choices["shops"] = {"summons": False, "record": False}
         built = self.build(choices)
-        self.assertFalse(set(content.ids(CONFIG, "SHOPS_GACHA_ALL")) & built["--exchange-shops"])
-        self.assertFalse(set(content.ids(CONFIG, "SHOPS_EVENT_ALL")) & built["--exchange-shops"])
-        self.assertNotIn(8170, built["--exchange-shops"])
+        assert not set(content.ids(CONFIG, "SHOPS_GACHA_ALL")) & built["--exchange-shops"]
+        assert not set(content.ids(CONFIG, "SHOPS_EVENT_ALL")) & built["--exchange-shops"]
+        assert 8170 not in built["--exchange-shops"]
 
     def test_a_chosen_record_event_opens_with_its_shop(self):
         event, n, place = content.members(CONFIG, "record")[3]
         choices = content.story_only()
         choices["record"] = {"mode": "choose", "ids": [event]}
         built = self.build(choices)
-        self.assertIn(event, built["--event-quests"])
-        self.assertEqual(set(content.ids(CONFIG, "SHOPS_EVENT_ALL")) & built["--exchange-shops"], {content.ids(CONFIG, f"SHOPS_EVENT_{n}")[place]})
+        assert event in built["--event-quests"]
+        assert set(content.ids(CONFIG, "SHOPS_EVENT_ALL")) & built["--exchange-shops"] == {content.ids(CONFIG, f"SHOPS_EVENT_{n}")[place]}
 
     def test_story_only_keeps_the_permanent_chapters(self):
         built = self.build(content.story_only())
-        self.assertLessEqual({901, 99001, 300001, 701, 500001, 900001}, built["--event-quests"])
-        self.assertFalse(set(content.ids(CONFIG, "EVENTS_REC_ALL")) & built["--event-quests"])
+        assert {901, 99001, 300001, 701, 500001, 900001} <= built["--event-quests"]
+        assert not set(content.ids(CONFIG, "EVENTS_REC_ALL")) & built["--event-quests"]
 
     def test_choices_are_cleaned(self):
         summons = [i for i, _, _ in content.members(CONFIG, "summons")]
-        cleaned = content.normal({"summons": {"mode": "choose", "ids": [summons[0], "x", 999999999]},
-                                  "record": {"mode": "choose", "ids": []}, "bonus": {"mode": "odd"}}, CONFIG)
-        self.assertEqual(cleaned["summons"], {"mode": "choose", "ids": [summons[0]]})
-        self.assertEqual(cleaned["record"]["mode"], "none")  # nothing chosen
-        self.assertEqual(cleaned["bonus"]["mode"], "all")
-        self.assertEqual(content.normal({"summons": {"mode": "choose", "ids": summons}}, CONFIG)["summons"]["mode"], "all")
-        with self.assertRaises(ValueError):
+        cleaned = content.normal(
+            {
+                "summons": {"mode": "choose", "ids": [summons[0], "x", 999999999]},
+                "record": {"mode": "choose", "ids": []},
+                "bonus": {"mode": "odd"},
+            },
+            CONFIG,
+        )
+        assert cleaned["summons"] == {"mode": "choose", "ids": [summons[0]]}
+        assert cleaned["record"]["mode"] == "none"  # nothing chosen
+        assert cleaned["bonus"]["mode"] == "all"
+        assert content.normal({"summons": {"mode": "choose", "ids": summons}}, CONFIG)["summons"]["mode"] == "all"
+        with pytest.raises(ValueError):
             content.normal([], CONFIG)
 
     def test_labels(self):
-        self.assertEqual(content.label(content.normal(content.everything(), CONFIG)), "everything")
-        self.assertEqual(content.label(content.normal(content.story_only(), CONFIG)), "story_only")
-        self.assertEqual(content.label(content.normal(content.from_preset("Gacha_3", CONFIG), CONFIG)), "custom")
+        assert content.label(content.normal(content.everything(), CONFIG)) == "everything"
+        assert content.label(content.normal(content.story_only(), CONFIG)) == "story_only"
+        assert content.label(content.normal(content.from_preset("Gacha_3", CONFIG), CONFIG)) == "custom"
 
 
-class ServerSummons(Tables):
+class TestServerSummons(TestTables):
     """Summons beyond the home banners (weekly summons, multi-steps, those recovered from notices): the server
     lists them (summon-list.json), Content lists them after the home banners, and the server closes those the
     choices leave out (content.json). Summons on None left about 250 of them on the Summons screen."""
 
-    def setUp(self):
-        super().setUp()
+    @pytest.fixture(autouse=True)
+    def server_summons_environment(self, tables_environment):
         homes = content.members(CONFIG, "summons")
         self.home, self.other_home = homes[0][0], homes[1][0]
         # Home banner rows: two configured summons (gacha 34 and 38), the event summon (891: gacha 200003), and
         # a live home the old presets omitted (77), its rerun and a parked placeholder.
-        rows = [{"MomBannerId": self.home, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"},
-                {"MomBannerId": self.other_home, "DestinationDomainType": 1, "DestinationDomainId": 38, "BannerAssetName": "limited_38"},
-                {"MomBannerId": 891, "DestinationDomainType": 1, "DestinationDomainId": 200003, "BannerAssetName": "common_200003"},
-                {"MomBannerId": 99997, "DestinationDomainType": 1, "DestinationDomainId": 77, "BannerAssetName": "limited_77", "StartDatetime": 4090788000000},
-                {"MomBannerId": 99998, "DestinationDomainType": 1, "DestinationDomainId": 80, "BannerAssetName": "limited_77", "StartDatetime": 1668132000000},
-                {"MomBannerId": 99999, "DestinationDomainType": 1, "DestinationDomainId": 77, "BannerAssetName": "limited_77", "StartDatetime": 1662688800000}]
+        rows = [
+            {"MomBannerId": self.home, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"},
+            {"MomBannerId": self.other_home, "DestinationDomainType": 1, "DestinationDomainId": 38, "BannerAssetName": "limited_38"},
+            {"MomBannerId": 891, "DestinationDomainType": 1, "DestinationDomainId": 200003, "BannerAssetName": "common_200003"},
+            {
+                "MomBannerId": 99997,
+                "DestinationDomainType": 1,
+                "DestinationDomainId": 77,
+                "BannerAssetName": "limited_77",
+                "StartDatetime": 4090788000000,
+            },
+            {
+                "MomBannerId": 99998,
+                "DestinationDomainType": 1,
+                "DestinationDomainId": 80,
+                "BannerAssetName": "limited_77",
+                "StartDatetime": 1668132000000,
+            },
+            {
+                "MomBannerId": 99999,
+                "DestinationDomainType": 1,
+                "DestinationDomainId": 77,
+                "BannerAssetName": "limited_77",
+                "StartDatetime": 1662688800000,
+            },
+        ]
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
-        listed = [{"id": 10001, "asset": "limited_10001", "medal": 8036},  # a weekly summon
-                  {"id": 35, "asset": "limited_35", "follows": 34},       # the paid-only twin of a home banner's summon
-                  {"id": 78, "asset": "limited_78", "follows": 77},
-                  {"id": 9034, "asset": "limited_34"},                    # a rerun on a home banner's art
-                  {"id": 123, "asset": "limited_123"}]                    # a summon recovered from its notice
+        listed = [
+            {"id": 10001, "asset": "limited_10001", "medal": 8036},  # a weekly summon
+            {"id": 35, "asset": "limited_35", "follows": 34},  # the paid-only twin of a home banner's summon
+            {"id": 78, "asset": "limited_78", "follows": 77},
+            {"id": 9034, "asset": "limited_34"},  # a rerun on a home banner's art
+            {"id": 123, "asset": "limited_123"},
+        ]  # a summon recovered from its notice
         # The home banners' summons the server can show: 38 starts in 2099 (as 159 and 414 do).
         (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": [34, 77, 80]}))
         self.weekly, self.twin, self.notice = (content.SUMMON_KEY + i for i in (10001, 35, 123))
@@ -324,101 +393,121 @@ class ServerSummons(Tables):
         keys = content.keys(CONFIG, "summons")
         homes = [i for i, _, _ in content.members(CONFIG, "summons") if i != self.other_home]  # one the server never shows
         homes.append(99999)
-        self.assertEqual(keys, homes + [self.weekly, self.twin, content.SUMMON_KEY + 78, self.notice])
+        assert keys == [*homes, self.weekly, self.twin, content.SUMMON_KEY + 78, self.notice]
         choices = content.everything()
-        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (len(homes) + 4, len(homes) + 4))
+        assert content.counts(content.normal(choices, CONFIG), CONFIG)["summons"] == (len(homes) + 4, len(homes) + 4)
         choices["summons"] = {"mode": "choose", "ids": [self.home, self.notice]}
-        self.assertEqual(content.counts(content.normal(choices, CONFIG), CONFIG)["summons"], (2, len(homes) + 4))
+        assert content.counts(content.normal(choices, CONFIG), CONFIG)["summons"] == (2, len(homes) + 4)
         # Every home banner chosen is not every summon any more.
         choices["summons"] = {"mode": "choose", "ids": homes}
-        self.assertEqual(content.normal(choices, CONFIG)["summons"]["mode"], "choose")
+        assert content.normal(choices, CONFIG)["summons"]["mode"] == "choose"
         choices["summons"] = {"mode": "choose", "ids": keys}
-        self.assertEqual(content.normal(choices, CONFIG)["summons"]["mode"], "all")
+        assert content.normal(choices, CONFIG)["summons"]["mode"] == "all"
 
     def test_none_tells_the_server_to_close_every_other_summon(self):
         choices = content.everything()
         choices["summons"] = {"mode": "none", "ids": []}
-        self.assertEqual(self.told(choices), {"mode": "none", "open": [200003]})  # the event summon stays
+        assert self.told(choices) == {"mode": "none", "open": [200003]}  # the event summon stays
 
     def test_a_chosen_server_summon_stays_open_and_out_of_the_patchers_lists(self):
         choices = content.story_only()
         choices["summons"] = {"mode": "choose", "ids": [self.home, self.notice, self.twin]}
         built = self.build(choices)
-        self.assertEqual(built["--banners"], {self.home, *content.ids(CONFIG, "GACHA_EVENT")})
-        self.assertEqual(self.told(choices), {"mode": "choose", "open": [34, 35, 123, 200003]})
+        assert built["--banners"] == {self.home, *content.ids(CONFIG, "GACHA_EVENT")}
+        assert self.told(choices) == {"mode": "choose", "open": [34, 35, 123, 200003]}
 
     def test_all_leaves_the_server_summons_open(self):
-        self.assertEqual(self.told(content.everything())["mode"], "all")
+        assert self.told(content.everything())["mode"] == "all"
         for before_start in (False, True):
             if before_start:
                 (self.save / content.LIST_FILE).unlink()
             for args in (self.build(content.everything()), lists(ap.arguments("Full", CONFIG))):
-                self.assertEqual(args["--banners"] & {99997, 99998, 99999}, {99999})
+                assert args["--banners"] & {99997, 99998, 99999} == {99999}
 
     def test_hiding_one_paid_banner_keeps_unrelated_homes_and_their_twins(self):
         choices = content.everything()
         choices["summons"] = {"mode": "choose", "ids": [k for k in content.keys(CONFIG, "summons") if k != self.twin]}
-        self.assertEqual(self.told(choices), {"mode": "choose", "open": [34, 77, 78, 123, 10001, 200003]})
-        self.assertIn(99999, self.build(choices)["--banners"])
+        assert self.told(choices) == {"mode": "choose", "open": [34, 77, 78, 123, 10001, 200003]}
+        assert 99999 in self.build(choices)["--banners"]
         # Restoring before the server has regenerated the list must not silently reopen 35.
         (self.save / content.LIST_FILE).unlink()
-        self.assertEqual(self.told(choices), {"mode": "choose", "open": [34, 77, 78, 123, 10001, 200003]})
-        self.assertIn(99999, self.build(choices)["--banners"])
+        assert self.told(choices) == {"mode": "choose", "open": [34, 77, 78, 123, 10001, 200003]}
+        assert 99999 in self.build(choices)["--banners"]
 
     def test_a_summon_the_server_has_not_listed_yet_stays_chosen(self):
         # After an update the launcher rebuilds the game data before the server starts.
         (self.save / content.LIST_FILE).unlink()
         choices = content.story_only()
         choices["summons"] = {"mode": "choose", "ids": [self.notice]}
-        self.assertEqual(content.normal(choices, CONFIG)["summons"], {"mode": "choose", "ids": [self.notice]})
-        self.assertEqual(self.told(choices)["open"], [123, 200003])
+        assert content.normal(choices, CONFIG)["summons"] == {"mode": "choose", "ids": [self.notice]}
+        assert self.told(choices)["open"] == [123, 200003]
 
 
-class SummonTiles(Tables):
+class TestSummonTiles(TestTables):
     """Summons' names in Choose. The game text swaps the two Abstract Ruler summons' titles and names a paid-only
     twin as its regular summon; the weekly summons and free summon days share one title. Choose showed two
     "Paid Only: Abstract Ruler Summons" tiles (and dozens of pairs alike), so a player deselecting one still saw
     the other on the Summons screen."""
 
-    def setUp(self):
-        super().setUp()
+    @pytest.fixture(autouse=True)
+    def summon_tiles_environment(self, tables_environment, monkeypatch):
         homes = content.members(CONFIG, "summons")
         self.ruler, self.witch = homes[0][0], homes[1][0]
-        rows = [{"MomBannerId": self.ruler, "DestinationDomainType": 1, "DestinationDomainId": 416, "BannerAssetName": "limited_416",
-                 "StartDatetime": self.at(2022, 9, 30)},
-                {"MomBannerId": self.witch, "DestinationDomainType": 1, "DestinationDomainId": 99, "BannerAssetName": "limited_99",
-                 "StartDatetime": self.at(2021, 10, 21)}]
+        rows = [
+            {
+                "MomBannerId": self.ruler,
+                "DestinationDomainType": 1,
+                "DestinationDomainId": 416,
+                "BannerAssetName": "limited_416",
+                "StartDatetime": at(2022, 9, 30),
+            },
+            {
+                "MomBannerId": self.witch,
+                "DestinationDomainType": 1,
+                "DestinationDomainId": 99,
+                "BannerAssetName": "limited_99",
+                "StartDatetime": at(2021, 10, 21),
+            },
+        ]
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
         names = self.dir / "names"
         names.mkdir()
         # The names as prepare_data extracts them: a home banner by the game text of its art.
-        (names / "gacha_banners.json").write_text(json.dumps({"records": [
-            {"id": self.ruler, "name": "Paid Only: Abstract Ruler Summons", "name_found": True},
-            {"id": self.witch, "name": "Abstract Witch Summons", "name_found": True}]}))
-        (names / "consumables.json").write_text(json.dumps({"records": [{"id": 8015, "name": "Shard (Abstract Witch)", "name_found": True}]}))
-        patch = mock.patch.object(config, "NAMES_DIR", names, create=True)
-        patch.start()
-        self.addCleanup(patch.stop)
-        game = {"limited_416": "Paid Only: Abstract Ruler Summons", "limited_417": "Abstract Ruler Summons",
-                "limited_99": "Abstract Witch Summons", "limited_10001": "Weekly Summons A", "limited_10004": "Weekly Summons A",
-                "limited_456": "New Year's Celebration Free 10x Summons Daily",
-                "limited_457": "New Year's Celebration Free 10x Summons Daily", "limited_9001": "Halloween Lucky Summons"}
-        patch = mock.patch.object(content, "_game_titles", lambda: {"gacha.title." + k: v for k, v in game.items()}, create=True)
-        patch.start()
-        self.addCleanup(patch.stop)
-        listed = [{"id": 417, "asset": "limited_417", "medal": 8105, "start": self.at(2022, 9, 30)},  # the paid-only one
-                  {"id": 100, "asset": "limited_100", "medal": 8015, "start": self.at(2021, 10, 21)},  # no title: its shard's
-                  {"id": 10001, "asset": "limited_10001", "medal": 8036, "start": self.at(2022, 3, 1)},
-                  {"id": 10004, "asset": "limited_10004", "medal": 8037, "start": self.at(2022, 4, 5)},
-                  {"id": 456, "asset": "limited_456", "start": self.at(2023, 1, 7)},
-                  {"id": 457, "asset": "limited_457", "start": self.at(2023, 1, 14)},
-                  {"id": 9001, "asset": "limited_9001"}]  # no date: a summon the game text alone names
+        (names / "gacha_banners.json").write_text(
+            json.dumps(
+                {
+                    "records": [
+                        {"id": self.ruler, "name": "Paid Only: Abstract Ruler Summons", "name_found": True},
+                        {"id": self.witch, "name": "Abstract Witch Summons", "name_found": True},
+                    ]
+                }
+            )
+        )
+        (names / "consumables.json").write_text(
+            json.dumps({"records": [{"id": 8015, "name": "Shard (Abstract Witch)", "name_found": True}]})
+        )
+        monkeypatch.setattr(config, "NAMES_DIR", names, raising=False)
+        game = {
+            "limited_416": "Paid Only: Abstract Ruler Summons",
+            "limited_417": "Abstract Ruler Summons",
+            "limited_99": "Abstract Witch Summons",
+            "limited_10001": "Weekly Summons A",
+            "limited_10004": "Weekly Summons A",
+            "limited_456": "New Year's Celebration Free 10x Summons Daily",
+            "limited_457": "New Year's Celebration Free 10x Summons Daily",
+            "limited_9001": "Halloween Lucky Summons",
+        }
+        monkeypatch.setattr(content, "_game_titles", lambda: {"gacha.title." + k: v for k, v in game.items()}, raising=False)
+        listed = [
+            {"id": 417, "asset": "limited_417", "medal": 8105, "start": at(2022, 9, 30)},  # the paid-only one
+            {"id": 100, "asset": "limited_100", "medal": 8015, "start": at(2021, 10, 21)},  # no title: its shard's
+            {"id": 10001, "asset": "limited_10001", "medal": 8036, "start": at(2022, 3, 1)},
+            {"id": 10004, "asset": "limited_10004", "medal": 8037, "start": at(2022, 4, 5)},
+            {"id": 456, "asset": "limited_456", "start": at(2023, 1, 7)},
+            {"id": 457, "asset": "limited_457", "start": at(2023, 1, 14)},
+            {"id": 9001, "asset": "limited_9001"},
+        ]  # no date: a summon the game text alone names
         (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": [416, 99], "paid": [417, 100]}))
-
-    @staticmethod
-    def at(year, month, day):
-        from datetime import datetime, timezone
-        return int(datetime(year, month, day, 10, tzinfo=timezone.utc).timestamp() * 1000)
 
     def tiles(self):
         return {tile["id"]: tile["name"] for tile in content.catalogue(CONFIG)["summons"]}
@@ -427,214 +516,251 @@ class SummonTiles(Tables):
         classic = content.catalogue(CONFIG)
         visual = content.catalogue(CONFIG, browse=True)
         for family in classic:
-            self.assertEqual([r["id"] for r in classic[family]], [r["id"] for r in visual[family]])
-            self.assertFalse(any("start" in r or "paid" in r for r in classic[family]))
+            assert [r["id"] for r in classic[family]] == [r["id"] for r in visual[family]]
+            assert not any("start" in r or "paid" in r for r in classic[family])
         rows = {r["id"]: r for r in visual["summons"]}
-        self.assertIs(rows[self.ruler]["paid"], False)
-        self.assertIs(rows[content.SUMMON_KEY + 417]["paid"], True)
-        self.assertEqual(rows[content.SUMMON_KEY + 417]["start"], self.at(2022, 9, 30))
-        self.assertNotIn("start", rows[content.SUMMON_KEY + 9001])
+        assert rows[self.ruler]["paid"] is False
+        assert rows[content.SUMMON_KEY + 417]["paid"] is True
+        assert rows[content.SUMMON_KEY + 417]["start"] == at(2022, 9, 30)
+        assert "start" not in rows[content.SUMMON_KEY + 9001]
         (self.save / content.LIST_FILE).unlink()
-        self.assertFalse(any("paid" in r for r in content.catalogue(CONFIG, browse=True)["summons"]))
+        assert not any("paid" in r for r in content.catalogue(CONFIG, browse=True)["summons"])
 
     def test_event_titles_match_the_cover_and_keep_the_game_name_for_search(self):
         item = content.members(CONFIG, "variation")[0][0]
         chapter = {"id": item, "name": "Variation: A. Dynast", "name_found": True}
         (config.NAMES_DIR / "event_quests.json").write_text(json.dumps({"records": [chapter]}))
         row = content.catalogue(CONFIG, browse=True)["variation"][0]
-        self.assertEqual(row["name"], "Variation: Aurora Dynast")
-        self.assertEqual(row["alias"], chapter["name"])
-        self.assertEqual(content._level(4), "EX Hard")
+        assert row["name"] == "Variation: Aurora Dynast"
+        assert row["alias"] == chapter["name"]
+        assert content._level(4) == "EX Hard"
 
-    def test_visual_filter_data_joins_sequences_once(self):
-        import bunker_content
+    def test_visual_filter_data_joins_sequences_once(self, monkeypatch):
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
         catalogue["record"] = [{"id": 8}]
         catalogue["summons"] = [{"id": 7, "ref": "/schedule/summon/77"}]
-        chapters = {8: {"EventQuestSequenceGroupId": 9, "StartDatetime": self.at(2023, 1, 10)}}
+        chapters = {8: {"EventQuestSequenceGroupId": 9, "StartDatetime": at(2023, 1, 10)}}
         tables = {
-            "EventQuestSequenceGroup": [
-                {"EventQuestSequenceGroupId": 9, "DifficultyType": d, "EventQuestSequenceId": d}
-                for d in [2, 1]],
+            "EventQuestSequenceGroup": [{"EventQuestSequenceGroupId": 9, "DifficultyType": d, "EventQuestSequenceId": d} for d in [2, 1]],
             "EventQuestSequence": [{"EventQuestSequenceId": i} for i in (1, 1, 2, 3)],
         }
-        with mock.patch.object(content, "_table", side_effect=tables.get) as load:
-            bunker_content.browse_info(catalogue, {7: (77, self.at(2099, 1, 1))}, None, chapters)
-        self.assertEqual(load.call_count, 2)
-        self.assertEqual(catalogue["record"][0]["quests"], 3)
-        self.assertEqual(catalogue["record"][0]["levels"], [content._level(1), content._level(2)])
-        self.assertEqual(catalogue["summons"], [{"id": 7, "ref": "/schedule/summon/77"}])
+        calls = []
 
-    def test_prices_and_character_filters_follow_the_banner_not_its_shared_shard(self):
-        import bunker_content as bc
+        def load_table(name):
+            calls.append(name)
+            return tables.get(name)
 
-        data = {"416": {"asset": "limited_416", "medal": 8109, "costumes": [10], "only": True, "draws": [
-                    {"currency": 3, "n": 10, "price": 3000, "stars": 3, "fixed": 1, "limit": 5},
-                    {"currency": 3, "n": 10}, None]},
-                "99": {"asset": "limited_99", "medal": 8109, "costumes": [11], "draws": [
-                    {"currency": 2, "n": 10, "price": 0, "step": 1}]},
-                "417": {"asset": "wrong_region", "medal": 8109, "costumes": [10], "draws": [
-                    {"currency": 2, "n": 10, "price": 0}]}}
+        with monkeypatch.context() as m:
+            m.setattr(content, "_table", load_table)
+            bc.browse_info(catalogue, {7: (77, at(2099, 1, 1))}, None, chapters)
+        assert len(calls) == 2
+        assert catalogue["record"][0]["quests"] == 3
+        assert catalogue["record"][0]["levels"] == [content._level(1), content._level(2)]
+        assert catalogue["summons"] == [{"id": 7, "ref": "/schedule/summon/77"}]
+
+    def test_prices_and_character_filters_follow_the_banner_not_its_shared_shard(self, monkeypatch):
+        data = {
+            "416": {
+                "asset": "limited_416",
+                "medal": 8109,
+                "costumes": [10],
+                "only": True,
+                "draws": [{"currency": 3, "n": 10, "price": 3000, "stars": 3, "fixed": 1, "limit": 5}, {"currency": 3, "n": 10}, None],
+            },
+            "99": {"asset": "limited_99", "medal": 8109, "costumes": [11], "draws": [{"currency": 2, "n": 10, "price": 0, "step": 1}]},
+            "417": {"asset": "wrong_region", "medal": 8109, "costumes": [10], "draws": [{"currency": 2, "n": 10, "price": 0}]},
+        }
         (self.save / "summon-details.json").write_text(json.dumps(data))
-        (self.dir / "EntityMCostumeTable.json").write_text(json.dumps([
-            {"CostumeId": 10, "CharacterId": 3}, {"CostumeId": 11, "CharacterId": 4}]))
+        (self.dir / "EntityMCostumeTable.json").write_text(
+            json.dumps([{"CostumeId": 10, "CharacterId": 3}, {"CostumeId": 11, "CharacterId": 4}])
+        )
         rows = content.catalogue(CONFIG)["summons"]
         by_id = {r["id"]: r for r in rows}
-        with mock.patch.object(content, "_cards", side_effect=lambda ids: ids), mock.patch("bunker_ui.names", return_value={}):
+        with monkeypatch.context() as m:
+            m.setattr(content, "_cards", lambda ids: ids)
+            m.setattr("bunker_ui.names", lambda *args, **kwargs: {})
             info = bc.summon_info(by_id[self.ruler], rows)
-            self.assertEqual(info["featured"], [(content.COSTUME, 10)])
-            self.assertEqual(info["draws"], [{**data["416"]["draws"][0], "bonuses": [], "ticket": ""}])
-            self.assertEqual([r["id"] for r in info["shared"]], [self.witch])
-            self.assertEqual(bc.summon_info(by_id[content.SUMMON_KEY + 417], rows), {})
-        with mock.patch.object(content, "_names", side_effect=lambda name: {3: "A", 4: "B"} if name == "characters" else {}):
+            assert info["featured"] == [(content.COSTUME, 10)]
+            assert info["draws"] == [{**data["416"]["draws"][0], "bonuses": [], "ticket": ""}]
+            assert [r["id"] for r in info["shared"]] == [self.witch]
+            assert bc.summon_info(by_id[content.SUMMON_KEY + 417], rows) == {}
+        with monkeypatch.context() as m:
+            m.setattr(content, "_names", lambda name: {3: "A", 4: "B"} if name == "characters" else {})
             index = bc.search_index(CONFIG, facets=True)
-        self.assertEqual(index[self.ruler]["featured"], ["A"])
-        self.assertFalse(index[self.ruler]["free"])
-        self.assertEqual(index[self.witch]["featured"], ["B"])
-        self.assertTrue(index[self.witch]["free"] and index[self.witch]["steps"])
-        self.assertNotIn("featured", index[content.SUMMON_KEY + 417])
+        assert index[self.ruler]["featured"] == ["A"]
+        assert not index[self.ruler]["free"]
+        assert index[self.witch]["featured"] == ["B"]
+        assert index[self.witch]["free"] and index[self.witch]["steps"]
+        assert "featured" not in index[content.SUMMON_KEY + 417]
         (self.save / "summon-details.json").unlink()
-        self.assertEqual(bc.summon_info(by_id[self.ruler], rows), {})
+        assert bc.summon_info(by_id[self.ruler], rows) == {}
 
-    def test_quest_detail_uses_peak_force_and_stamina_for_one_clear_of_each_quest(self):
+    def test_quest_detail_uses_peak_force_and_stamina_for_one_clear_of_each_quest(self, monkeypatch):
         tables = {
             "EventQuestChapter": [{"EventQuestChapterId": 8, "EventQuestSequenceGroupId": 9}],
-            "EventQuestSequenceGroup": [
-                {"EventQuestSequenceGroupId": 9, "EventQuestSequenceId": i, "DifficultyType": i} for i in (1, 2)],
-            "EventQuestSequence": [{"EventQuestSequenceId": 1, "QuestId": 3}, {"EventQuestSequenceId": 1, "QuestId": 4},
-                                   {"EventQuestSequenceId": 2, "QuestId": 5}],
-            "Quest": [{"QuestId": 3, "Stamina": 8, "RecommendedDeckPower": 10000},
-                      {"QuestId": 4, "Stamina": 10, "RecommendedDeckPower": 15000}, {"QuestId": 5}],
+            "EventQuestSequenceGroup": [{"EventQuestSequenceGroupId": 9, "EventQuestSequenceId": i, "DifficultyType": i} for i in (1, 2)],
+            "EventQuestSequence": [
+                {"EventQuestSequenceId": 1, "QuestId": 3},
+                {"EventQuestSequenceId": 1, "QuestId": 4},
+                {"EventQuestSequenceId": 2, "QuestId": 5},
+            ],
+            "Quest": [
+                {"QuestId": 3, "Stamina": 8, "RecommendedDeckPower": 10000},
+                {"QuestId": 4, "Stamina": 10, "RecommendedDeckPower": 15000},
+                {"QuestId": 5},
+            ],
         }
-        with mock.patch.object(content, "catalogue", return_value={"variation": [{"id": 8}]}), \
-                mock.patch.object(content, "_table", side_effect=lambda name: tables.get(name, [])):
+        with monkeypatch.context() as m:
+            m.setattr(content, "catalogue", lambda *args, **kwargs: {"variation": [{"id": 8}]})
+            m.setattr(content, "_table", lambda name: tables.get(name, []))
             levels = content.details(CONFIG, "variation", 8)["levels"]
-        self.assertEqual(levels, [{"title": content._level(1), "n": 2, "low": 10000, "high": 15000, "stamina": 18},
-                                  {"title": content._level(2), "n": 1}])
+        assert levels == [
+            {"title": content._level(1), "n": 2, "low": 10000, "high": 15000, "stamina": 18},
+            {"title": content._level(2), "n": 1},
+        ]
 
     def test_abstract_rulers_two_tiles_have_their_own_names(self):
         tiles = self.tiles()
-        self.assertEqual(tiles[self.ruler], "Abstract Ruler Summons")  # the regular one (summon 416)
-        self.assertEqual(tiles[content.SUMMON_KEY + 417], "Paid Only: Abstract Ruler Summons")
+        assert tiles[self.ruler] == "Abstract Ruler Summons"  # the regular one (summon 416)
+        assert tiles[content.SUMMON_KEY + 417] == "Paid Only: Abstract Ruler Summons"
 
-    def test_paid_abyssal_twins_are_named_by_art_not_their_shared_shard(self):
+    def test_paid_abyssal_twins_are_named_by_art_not_their_shared_shard(self, monkeypatch):
         path = self.save / content.LIST_FILE
         listed = json.loads(path.read_text())
         listed["summons"].extend({"id": i, "asset": f"limited_{i}", "medal": 8109} for i in (423, 424, 425))
         listed["paid"].extend([424, 425])
         path.write_text(json.dumps(listed))
         shared = "Abyssal Weapon/Prisoner Summons"
-        with mock.patch.object(content, "_game_titles", return_value={f"gacha.title.limited_{i}": shared for i in (423, 424, 425)}):
+        with monkeypatch.context() as m:
+            m.setattr(content, "_game_titles", lambda *args, **kwargs: {f"gacha.title.limited_{i}": shared for i in (423, 424, 425)})
             tiles = {r["id"] - content.SUMMON_KEY: r for r in content.catalogue(CONFIG, browse=True)["summons"]}
         for i, title in [(423, shared), (424, "Paid Only: Abyssal Weapon Summons"), (425, "Paid Only: Abyssal Prisoner Summons")]:
-            self.assertEqual(tiles[i]["name"], title)
-            self.assertEqual(tiles[i]["ref"], f"/schedule/summon/{i}")
-            self.assertIn(f"/limited_{i}/", tiles[i]["art"])
-            self.assertEqual(tiles[i]["paid"], i != 423)
+            assert tiles[i]["name"] == title
+            assert tiles[i]["ref"] == f"/schedule/summon/{i}"
+            assert f"/limited_{i}/" in tiles[i]["art"]
+            assert tiles[i]["paid"] == (i != 423)
 
-    def test_summons_of_one_name_are_told_apart(self):
+    def test_summons_of_one_name_are_told_apart(self, monkeypatch):
         # Exercise the shard fallback explicitly. The current archive has
         # a paid title for #100, which otherwise bypasses this branch.
         titles = content._summon_titles()
         titles = dict(titles, art={k: v for k, v in titles["art"].items() if k != "limited_100"})
-        with mock.patch.object(content, "_summon_titles", return_value=titles):
+        with monkeypatch.context() as patch_titles:
+            patch_titles.setattr(content, "_summon_titles", lambda: titles)
             tiles, key = self.tiles(), content.SUMMON_KEY
-        self.assertEqual(tiles[self.witch], "Abstract Witch Summons")
-        self.assertEqual(tiles[key + 100], "Abstract Witch Summons · Paid gems")  # a paid-only twin of the same month
-        self.assertEqual((tiles[key + 10001], tiles[key + 10004]), ("Weekly Summons A · Mar 2022", "Weekly Summons A · Apr 2022"))
-        self.assertEqual((tiles[key + 456], tiles[key + 457]), ("New Year's Celebration Free 10x Summons Daily · 7 Jan 2023",
-                                                                 "New Year's Celebration Free 10x Summons Daily · 14 Jan 2023"))
-        self.assertEqual(tiles[key + 9001], "Halloween Lucky Summons")
+        assert tiles[self.witch] == "Abstract Witch Summons"
+        assert tiles[key + 100] == "Abstract Witch Summons · Paid gems"  # a paid-only twin of the same month
+        assert (tiles[key + 10001], tiles[key + 10004]) == ("Weekly Summons A · Mar 2022", "Weekly Summons A · Apr 2022")
+        assert (tiles[key + 456], tiles[key + 457]) == (
+            "New Year's Celebration Free 10x Summons Daily · 7 Jan 2023",
+            "New Year's Celebration Free 10x Summons Daily · 14 Jan 2023",
+        )
+        assert tiles[key + 9001] == "Halloween Lucky Summons"
         names = list(tiles.values())
-        self.assertEqual(len(names), len(set(names)), [n for n in names if names.count(n) > 1])
+        assert len(names) == len(set(names)), [n for n in names if names.count(n) > 1]
 
-    def test_without_the_game_text_the_fixed_titles_still_name_them(self):
-        with mock.patch.object(content, "_game_titles", lambda: {}, create=True):
+    def test_without_the_game_text_the_fixed_titles_still_name_them(self, monkeypatch):
+        with monkeypatch.context() as m:
+            m.setattr(content, "_game_titles", dict, raising=False)
             tiles = self.tiles()
-        self.assertEqual(tiles[self.ruler], "Abstract Ruler Summons")
-        self.assertEqual(tiles[content.SUMMON_KEY + 417], "Paid Only: Abstract Ruler Summons")
+        assert tiles[self.ruler] == "Abstract Ruler Summons"
+        assert tiles[content.SUMMON_KEY + 417] == "Paid Only: Abstract Ruler Summons"
         names = list(tiles.values())
-        self.assertEqual(len(names), len(set(names)), [n for n in names if names.count(n) > 1])
+        assert len(names) == len(set(names)), [n for n in names if names.count(n) > 1]
 
 
-class InstallTiles(Tables):
+class TestInstallTiles(TestTables):
     """Choose on an install: the game text's summon titles are the ones prepare_data kept beside the names
     (names/gacha_titles.json), whatever process reads them. A check with the install's prepared data left 11
     summons as "Summons #N": seven the game text names (the Recollections of Dusk Barrier-Guaranteed summons, a
     New Chapter Witch summon, the Re[in]carnation Appreciation Gala free summons) and four it does not."""
 
-    def setUp(self):
-        super().setUp()
+    @pytest.fixture(autouse=True)
+    def install_tiles_environment(self, tables_environment, monkeypatch):
         names = self.dir / "names"
         names.mkdir()
         gala = "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign"
-        (names / "gacha_titles.json").write_text(json.dumps({
-            "gacha.title.limited_469": "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2",
-            "gacha.title.limited_525": "Paid Only New Chapter Unacquired ★★★★ Witch Guaranteed Summons",
-            "gacha.title.limited_528": gala, "gacha.title.limited_529": gala}))
+        (names / "gacha_titles.json").write_text(
+            json.dumps(
+                {
+                    "gacha.title.limited_469": "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2",
+                    "gacha.title.limited_525": "Paid Only New Chapter Unacquired ★★★★ Witch Guaranteed Summons",
+                    "gacha.title.limited_528": gala,
+                    "gacha.title.limited_529": gala,
+                }
+            )
+        )
         (self.dir / "EntityMMomBannerTable.json").write_text("[]")
         for name, value in (("NAMES_DIR", names), ("REVISIONS_DIR", self.dir / "no-assets")):
-            patch = mock.patch.object(config, name, value, create=True)
-            patch.start()
-            self.addCleanup(patch.stop)
+            monkeypatch.setattr(config, name, value, raising=False)
         day = 86_400_000
-        listed = [{"id": i, "asset": f"limited_{i}", "start": 1_690_106_400_000 + n * 7 * day}
-                  for n, i in enumerate((528, 529, 536, 537, 538))]
-        listed += [{"id": 469, "asset": "limited_469"}, {"id": 525, "asset": "limited_525"},
-                   {"id": 124, "asset": "limited_124", "start": 1_641_002_400_000}]
+        listed = [
+            {"id": i, "asset": f"limited_{i}", "start": 1_690_106_400_000 + n * 7 * day} for n, i in enumerate((528, 529, 536, 537, 538))
+        ]
+        listed += [
+            {"id": 469, "asset": "limited_469"},
+            {"id": 525, "asset": "limited_525"},
+            {"id": 124, "asset": "limited_124", "start": 1_641_002_400_000},
+        ]
         (self.save / content.LIST_FILE).write_text(json.dumps({"summons": listed, "homes": []}))
 
     def test_every_summon_has_a_name(self):
-        tiles = {tile["id"] - content.SUMMON_KEY: tile["name"] for tile in content.catalogue(CONFIG)["summons"]
-                 if tile["id"] >= content.SUMMON_KEY}
-        self.assertEqual([n for n in tiles.values() if n.startswith("Summons #")], [])
-        self.assertEqual(tiles[469], "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2")
-        self.assertEqual(tiles[124], "New Year's Holidays Guaranteed Free Summons")
-        self.assertEqual(tiles[538], "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign · 20 Aug 2023")
+        tiles = {
+            tile["id"] - content.SUMMON_KEY: tile["name"]
+            for tile in content.catalogue(CONFIG)["summons"]
+            if tile["id"] >= content.SUMMON_KEY
+        }
+        assert [n for n in tiles.values() if n.startswith("Summons #")] == []
+        assert tiles[469] == "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2"
+        assert tiles[124] == "New Year's Holidays Guaranteed Free Summons"
+        assert tiles[538] == "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign · 20 Aug 2023"
         names = list(tiles.values())
-        self.assertEqual(len(names), len(set(names)), names)
+        assert len(names) == len(set(names)), names
 
     def test_every_summon_has_a_name_without_the_game_text(self):
         # Data an earlier Bunker prepared (no gacha_titles.json), read where the game's text is not: the fixed
         # titles name them all until prepare_data runs again.
         (config.NAMES_DIR / "gacha_titles.json").unlink()
         tiles = [tile["name"] for tile in content.catalogue(CONFIG)["summons"] if tile["id"] >= content.SUMMON_KEY]
-        self.assertEqual([n for n in tiles if n.startswith("Summons #")], [])
-        self.assertEqual(len(tiles), len(set(tiles)), tiles)
+        assert [n for n in tiles if n.startswith("Summons #")] == []
+        assert len(tiles) == len(set(tiles)), tiles
 
 
-class Active(unittest.TestCase):
+class TestActive:
     """active.json keeps the choices, also when Mods or Gift rebuild the game data under the same label; the
     server's content.json beside the save follows them."""
 
-    def test_activate_keeps_the_choices(self):
-        folder = Path(tempfile.mkdtemp())
+    def test_activate_keeps_the_choices(self, tmp_path, monkeypatch):
+        folder = tmp_path
         master = folder / "master.bin.e"
         master.write_bytes(b"x")
         candidate = folder / "candidate.bin.e"
         save = folder / "save"
         save.mkdir()
         told = save / content.CHOICE_FILE
-        with mock.patch.object(ap, "folder", lambda: folder), mock.patch.object(ap, "validate_master", lambda path: None), \
-                mock.patch.object(config, "find_master_data_bin", lambda: master, create=True), \
-                mock.patch.object(config, "MASTERDATA_DIR", folder / "tables", create=True), \
-                mock.patch.object(config, "GAME_DB_PATH", save / "game.db", create=True), \
-                mock.patch.object(ap.runtime, "prepare_data", lambda: None), \
-                mock.patch.dict(sys.modules, {"android_challenges": mock.Mock(unchallenged=lambda m: m)}):
-            choices = content.story_only()
-            candidate.write_bytes(b"y")
-            ap.activate(candidate, ap.CUSTOM, choices)
-            self.assertEqual(json.loads((folder / "active.json").read_text())["choices"], choices)
-            self.assertEqual(json.loads(told.read_text())["summons"]["mode"], "none")
-            candidate.write_bytes(b"z")
-            ap.activate(candidate, ap.CUSTOM)  # as Mods and Gift do
-            self.assertEqual(json.loads((folder / "active.json").read_text())["choices"], choices)
-            self.assertEqual(json.loads(told.read_text())["summons"]["mode"], "none")
-            candidate.write_bytes(b"w")
-            ap.activate(candidate, "Full")
-            self.assertNotIn("choices", json.loads((folder / "active.json").read_text()))
-            self.assertFalse(told.exists())  # a preset (or the calendar, a restored copy) is not Content's
-
-
-if __name__ == "__main__":
-    unittest.main()
+        challenges = SimpleNamespace(
+            unchallenged=lambda path: path,
+            on_activate=lambda *args, **kwargs: None,
+            after_activate=lambda *args, **kwargs: None,
+            finish=lambda *args, **kwargs: None,
+        )
+        monkeypatch.setattr(ap, "folder", lambda: folder)
+        monkeypatch.setattr(ap, "validate_master", lambda path: None)
+        monkeypatch.setattr(config, "find_master_data_bin", lambda: master, raising=False)
+        monkeypatch.setattr(config, "MASTERDATA_DIR", folder / "tables", raising=False)
+        monkeypatch.setattr(config, "GAME_DB_PATH", save / "game.db", raising=False)
+        monkeypatch.setattr(ap.runtime, "prepare_data", lambda: None)
+        monkeypatch.setitem(sys.modules, "android_challenges", challenges)
+        choices = content.story_only()
+        candidate.write_bytes(b"y")
+        ap.activate(candidate, ap.CUSTOM, choices)
+        assert json.loads((folder / "active.json").read_text())["choices"] == choices
+        assert json.loads(told.read_text())["summons"]["mode"] == "none"
+        candidate.write_bytes(b"z")
+        ap.activate(candidate, ap.CUSTOM)  # as Mods and Gift do
+        assert json.loads((folder / "active.json").read_text())["choices"] == choices
+        assert json.loads(told.read_text())["summons"]["mode"] == "none"
+        candidate.write_bytes(b"w")
+        ap.activate(candidate, "Full")
+        assert "choices" not in json.loads((folder / "active.json").read_text())
+        assert not told.exists()  # a preset (or the calendar, a restored copy) is not Content's

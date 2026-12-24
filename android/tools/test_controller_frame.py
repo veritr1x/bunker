@@ -2,13 +2,19 @@
 """The per-frame entry of controller_actions.c for hosts that call it themselves (Windows and Linux
 players) in place of the EventSystem.Update hook. Runs against a game that has no classes: what is
 checked is that presses are taken, dropped or ignored at the right time. Needs a host C compiler (cc)."""
+
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
-import shutil, subprocess, sys, tempfile, unittest
+
+import pytest
 
 CPP = Path(__file__).resolve().parents[2] / "android/app/src/main/cpp"
 
 # A game with nothing in it: every lookup finds nothing, and each lookup of a class is counted.
-HARNESS = r'''
+HARNESS = r"""
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -34,14 +40,14 @@ static void *missing(const char *name) { (void)name; return NULL; }
 int main(void) {
 %s
 return 0; }
-'''
+"""
 
 
 # A game with every class but nothing in it: each class is found (and each lookup counted by name), each method
 # runs and answers zero, FindObjectsOfType finds no object, and the current EventSystem and its raycast exist.
 # Enough for a frame to get past finding the EventSystem and to act on presses, so what each press looks up
 # shows what it did.
-WORLD = r'''
+WORLD = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -154,7 +160,7 @@ static void start(void) {
 int main(void) {
 %s
 return 0; }
-'''
+"""
 
 
 def run(body, harness=HARNESS):
@@ -162,24 +168,46 @@ def run(body, harness=HARNESS):
         main = Path(tmp) / "main.c"
         main.write_text(harness % body)
         exe = Path(tmp) / "frame"
-        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function", "-I", str(CPP), "-o", str(exe), str(main),
-                        str(CPP / "controller_actions.c"), str(CPP / "controller_rules.c"), "-lm"], check=True)
+        subprocess.run(
+            [
+                "cc",
+                "-std=gnu11",
+                "-Wall",
+                "-Werror",
+                "-Wno-unused-function",
+                "-I",
+                str(CPP),
+                "-o",
+                str(exe),
+                str(main),
+                str(CPP / "controller_actions.c"),
+                str(CPP / "controller_rules.c"),
+                "-lm",
+            ],
+            check=True,
+        )
         return subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout.split()
 
 
-@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
-class Frame(unittest.TestCase):
+@pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")
+class TestFrame:
     def test_work_for_each_frame_runs_whatever_the_controller_does(self):
-        out = run(r"""
+        out = run(
+            r"""
             bunker_pad_each_frame(count_frame);
             bunker_pad_prepare(resolve);
             bunker_pad_frame(NULL, 0); bunker_pad_frame(NULL, 1); bunker_pad_frame(NULL, 0);
-            printf("%d", frames);""", HARNESS.replace("int main(void)", "static int frames;\nstatic void count_frame(void) { ++frames; }\nint main(void)"))
-        self.assertEqual(out, ["3"])
+            printf("%d", frames);""",
+            HARNESS.replace("int main(void)", "static int frames;\nstatic void count_frame(void) { ++frames; }\nint main(void)"),
+        )
+        assert out == ["3"]
 
     def test_watching_the_screen_never_searches_it_all_in_one_frame(self):
         # Each search walks every object in the scene, so a steady watch spreads them out.
-        peak, total = map(int, run(r"""
+        peak, total = map(
+            int,
+            run(
+                r"""
             bunker_pad_prepare(resolve);
             int peak = 0, total = 0;
             for (int i = 0; i < 150; ++i) {
@@ -193,12 +221,16 @@ class Frame(unittest.TestCase):
                 total += searched;
                 if (searched > peak) peak = searched;
             }
-            printf("%d %d", peak, total);""", WORLD))
-        self.assertLessEqual(peak, 2)
-        self.assertGreater(total, 6)
+            printf("%d %d", peak, total);""",
+                WORLD,
+            ),
+        )
+        assert peak <= 2
+        assert total > 6
 
     def test_news_only_leaves_the_intro_movies_and_feature_introductions_alone(self):
-        out = run(r'''
+        out = run(
+            r"""
             FILE *f = fopen("skip_startup.conf", "w");
             fputs("skip_news=on\n", f); fclose(f);
             bunker_startup_load("skip_startup.conf");
@@ -210,11 +242,14 @@ class Frame(unittest.TestCase):
             printf("%d ", bunker_startup_frame());
             bunker_startup_header(&header);
             printf("%d %d %d %d %d %d", announcements, introductions, movies, taps, counts, buttons);
-        ''', WORLD)
-        self.assertEqual(out, ["1", "0", "1", "0", "0", "0", "0", "0"])
+        """,
+            WORLD,
+        )
+        assert out == ["1", "0", "1", "0", "0", "0", "0", "0"]
 
     def test_interface_mods_target_only_the_selected_objects_even_after_refresh(self):
-        out = run(r'''
+        out = run(
+            r"""
             bunker_pad_prepare(resolve);
             const char *choices[] = {"hide_reward_counts=on\n", "hide_roulette=on\n",
                                      "hide_reward_counts=on\r\nhide_roulette=on\r\n", ""};
@@ -229,12 +264,13 @@ class Frame(unittest.TestCase):
                 printf("%d ", counts);
             }
             printf("%d", unexpected);
-        ''', WORLD)
-        self.assertEqual(out, ["2", "0", "0", "4", "0", "1", "0", "0",
-                               "2", "1", "0", "4", "0", "0", "0", "0", "0"])
+        """,
+            WORLD,
+        )
+        assert out == ["2", "0", "0", "4", "0", "1", "0", "0", "2", "1", "0", "4", "0", "0", "0", "0", "0"]
 
     def test_startup_off_does_no_lookups(self):
-        out = run(r'''
+        out = run(r"""
             bunker_pad_prepare(resolve);
             bunker_startup_load("missing");
             bunker_pad_frame(NULL, 0);
@@ -243,11 +279,12 @@ class Frame(unittest.TestCase):
             bunker_startup_load("skip_startup.conf");
             bunker_pad_frame(NULL, 0);
             printf("%d", lookups);
-        ''')
-        self.assertEqual(out, ["0"])
+        """)
+        assert out == ["0"]
 
     def test_startup_advances_only_the_splash_and_waits_for_the_login_movies(self):
-        out = run(r'''
+        out = run(
+            r"""
             FILE *f = fopen("skip_startup.conf", "w");
             fputs("enabled=on\r\n", f); fclose(f);
             bunker_startup_load("skip_startup.conf");
@@ -263,12 +300,15 @@ class Frame(unittest.TestCase):
             printf("%d ", bunker_startup_frame());
             bunker_pad_frame(NULL, 0);
             printf("%d %d %d", hidden, taps, movies);
-        ''', WORLD)
-        self.assertEqual(out, ["1", "1", "0", "1", "0", "1", "1", "2"])
+        """,
+            WORLD,
+        )
+        assert out == ["1", "1", "0", "1", "0", "1", "1", "2"]
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux player's save layout")
+    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux player's save layout")
     def test_linux_player_loads_startup_on_its_first_frame_without_a_controller(self):
-        out = run(r'''
+        out = run(
+            r"""
             mkdir("save", 0700);
             FILE *f = fopen("save/skip_startup.conf", "w");
             fputs("enabled=on\n", f); fclose(f);
@@ -277,95 +317,126 @@ class Frame(unittest.TestCase):
             opening = loaded = 1;
             bunker_pad_frame(NULL, 0);
             printf("%d %d %d", hidden, taps, movies);
-        ''', WORLD)
-        self.assertEqual(out, ["1", "1", "2"])
+        """,
+            WORLD,
+        )
+        assert out == ["1", "1", "2"]
 
     def test_a_frame_before_prepare_or_with_no_game_api_does_nothing(self):
-        out = run('bunker_pad_frame(NULL, 0); bunker_pad_prepare(missing); bunker_pad_frame(NULL, 0);'
-                  'bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0); printf("%d %d", lookups, domains);')
-        self.assertEqual(out, ["0", "0"])
+        out = run(
+            "bunker_pad_frame(NULL, 0); bunker_pad_prepare(missing); bunker_pad_frame(NULL, 0);"
+            'bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0); printf("%d %d", lookups, domains);'
+        )
+        assert out == ["0", "0"]
 
     def test_the_first_frame_makes_presses_count_and_a_press_is_acted_on_once(self):
         # A press looks the game's classes up; with no press waiting a frame looks nothing up.
-        out = run('bunker_pad_prepare(resolve); bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0); int early = lookups;'
-                  'bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0); int first = lookups;'
-                  'bunker_pad_frame(NULL, 0); printf("%d %d %d", early, first > 0, lookups - first);')
-        self.assertEqual(out, ["0", "1", "0"])  # before the first frame a press is not taken, as on the phones
+        out = run(
+            "bunker_pad_prepare(resolve); bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0); int early = lookups;"
+            "bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 0); int first = lookups;"
+            'bunker_pad_frame(NULL, 0); printf("%d %d %d", early, first > 0, lookups - first);'
+        )
+        assert out == ["0", "1", "0"]  # before the first frame a press is not taken, as on the phones
 
     def test_a_covered_frame_drops_what_is_waiting(self):
-        out = run('bunker_pad_prepare(resolve); bunker_pad_frame(NULL, 0);'
-                  'bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 1); int covered = lookups;'
-                  'bunker_pad_frame(NULL, 0); printf("%d %d", covered, lookups);')
-        self.assertEqual(out, ["0", "0"])
+        out = run(
+            "bunker_pad_prepare(resolve); bunker_pad_frame(NULL, 0);"
+            "bunker_pad_request(PAD_BTN_X); bunker_pad_frame(NULL, 1); int covered = lookups;"
+            'bunker_pad_frame(NULL, 0); printf("%d %d", covered, lookups);'
+        )
+        assert out == ["0", "0"]
 
     def test_a_covered_frame_does_not_watch_the_screen_either(self):
-        out = run('bunker_pad_prepare(resolve); bunker_pad_frame(NULL, 0); PadState s; bunker_pad_state(&s);'
-                  'bunker_pad_frame(NULL, 1); int covered = lookups; bunker_pad_frame(NULL, 0); printf("%d %d", covered, lookups > 0);')
-        self.assertEqual(out, ["0", "1"])  # asking for the state keeps the game side watching, but not under a cover
+        out = run(
+            "bunker_pad_prepare(resolve); bunker_pad_frame(NULL, 0); PadState s; bunker_pad_state(&s);"
+            'bunker_pad_frame(NULL, 1); int covered = lookups; bunker_pad_frame(NULL, 0); printf("%d %d", covered, lookups > 0);'
+        )
+        assert out == ["0", "1"]  # asking for the state keeps the game side watching, but not under a cover
 
     def test_state_still_answers(self):
-        out = run('bunker_pad_prepare(resolve); bunker_pad_frame(NULL, 0); PadState s = {9, 9, 9, 9, 9}; bunker_pad_state(&s);'
-                  'printf("%d %d %d", s.screen, s.park, s.walking);')
-        self.assertEqual(out, [out[0], "0", "0"])
-        self.assertIn(out[0], {"0", "1", "2"})
+        out = run(
+            "bunker_pad_prepare(resolve); bunker_pad_frame(NULL, 0); PadState s = {9, 9, 9, 9, 9}; bunker_pad_state(&s);"
+            'printf("%d %d %d", s.screen, s.park, s.walking);'
+        )
+        assert out == [out[0], "0", "0"]
+        assert out[0] in {"0", "1", "2"}
 
 
-@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
-class Presses(unittest.TestCase):
+@pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")
+class TestPresses:
     """Against a game whose classes exist but hold nothing: what each press looks up shows what it did."""
 
     def test_back_looks_for_the_back_key_handlers(self):
-        out = run('start(); int before = lookups("OutGameAndroidBackKey"); bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
-                  'printf("%d %d", before, lookups("OutGameAndroidBackKey"));', WORLD)
-        self.assertEqual(out, ["0", "1"])
+        out = run(
+            'start(); int before = lookups("OutGameAndroidBackKey"); bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
+            'printf("%d %d", before, lookups("OutGameAndroidBackKey"));',
+            WORLD,
+        )
+        assert out == ["0", "1"]
 
     def test_only_the_last_eight_of_more_waiting_presses_are_acted_on(self):
-        out = run('start(); for (int i = 0; i < 11; i++) bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
-                  'printf("%d", lookups("OutGameAndroidBackKey"));', WORLD)
-        self.assertEqual(out, ["8"])
+        out = run(
+            "start(); for (int i = 0; i < 11; i++) bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);"
+            'printf("%d", lookups("OutGameAndroidBackKey"));',
+            WORLD,
+        )
+        assert out == ["8"]
 
     def test_a_press_older_than_half_a_second_is_dropped(self):
-        out = run('start(); bunker_pad_request(PAD_BTN_B); usleep(600000); bunker_pad_frame(NULL, 0);'
-                  'int stale = lookups("OutGameAndroidBackKey"); bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
-                  'printf("%d %d", stale, lookups("OutGameAndroidBackKey"));', WORLD)
-        self.assertEqual(out, ["0", "1"])
+        out = run(
+            "start(); bunker_pad_request(PAD_BTN_B); usleep(600000); bunker_pad_frame(NULL, 0);"
+            'int stale = lookups("OutGameAndroidBackKey"); bunker_pad_request(PAD_BTN_B); bunker_pad_frame(NULL, 0);'
+            'printf("%d %d", stale, lookups("OutGameAndroidBackKey"));',
+            WORLD,
+        )
+        assert out == ["0", "1"]
 
     def test_the_hosts_back_only_closes_the_pop_up_and_is_answered(self):
         # Windows' Escape: the game hears it as Back from the host, so here only the pop-up is looked for, never the
         # back-key handlers or the dialogs, and the host is told it was handled (no pop-up closed: the low bit is 0).
-        out = run('start(); int dialogs = lookups("DialogManager"), pops = lookups("PopoverAction"); unsigned before = bunker_pad_host_backs();'
-                  'bunker_pad_request(PAD_BTN_B | BUNKER_PAD_HOST_BACK); bunker_pad_frame(NULL, 0);'
-                  'printf("%u %u %d %d %d", before, bunker_pad_host_backs(), lookups("PopoverAction") - pops,'
-                  'lookups("OutGameAndroidBackKey"), lookups("DialogManager") - dialogs);', WORLD)
-        self.assertEqual(out, ["0", "2", "1", "0", "0"])
+        out = run(
+            'start(); int dialogs = lookups("DialogManager"), pops = lookups("PopoverAction"); unsigned before = bunker_pad_host_backs();'
+            "bunker_pad_request(PAD_BTN_B | BUNKER_PAD_HOST_BACK); bunker_pad_frame(NULL, 0);"
+            'printf("%u %u %d %d %d", before, bunker_pad_host_backs(), lookups("PopoverAction") - pops,'
+            'lookups("OutGameAndroidBackKey"), lookups("DialogManager") - dialogs);',
+            WORLD,
+        )
+        assert out == ["0", "2", "1", "0", "0"]
 
     def test_a_covered_frame_leaves_the_hosts_back_unanswered(self):
-        out = run('start(); bunker_pad_request(PAD_BTN_B | BUNKER_PAD_HOST_BACK); bunker_pad_frame(NULL, 1);'
-                  'printf("%u", bunker_pad_host_backs());', WORLD)
-        self.assertEqual(out, ["0"])
+        out = run(
+            "start(); bunker_pad_request(PAD_BTN_B | BUNKER_PAD_HOST_BACK); bunker_pad_frame(NULL, 1);"
+            'printf("%u", bunker_pad_host_backs());',
+            WORLD,
+        )
+        assert out == ["0"]
 
     def test_a_scroll_is_used_by_one_frame_and_finding_no_list_is_remembered(self):
-        out = run('start(); bunker_pad_scroll(.5f, .5f, 0, .3f); bunker_pad_frame(NULL, 0); int first = lookups("DarkScrollRect");'
-                  'bunker_pad_frame(NULL, 0); int idle = lookups("DarkScrollRect");'
-                  'bunker_pad_scroll(.5f, .5f, .2f, 0); bunker_pad_frame(NULL, 0); int held = lookups("DarkScrollRect");'
-                  'usleep(450000); bunker_pad_scroll(.5f, .5f, 0, .1f); bunker_pad_frame(NULL, 0);'
-                  'printf("%d %d %d %d", first, idle, held, lookups("DarkScrollRect"));', WORLD)
+        out = run(
+            'start(); bunker_pad_scroll(.5f, .5f, 0, .3f); bunker_pad_frame(NULL, 0); int first = lookups("DarkScrollRect");'
+            'bunker_pad_frame(NULL, 0); int idle = lookups("DarkScrollRect");'
+            'bunker_pad_scroll(.5f, .5f, .2f, 0); bunker_pad_frame(NULL, 0); int held = lookups("DarkScrollRect");'
+            "usleep(450000); bunker_pad_scroll(.5f, .5f, 0, .1f); bunker_pad_frame(NULL, 0);"
+            'printf("%d %d %d %d", first, idle, held, lookups("DarkScrollRect"));',
+            WORLD,
+        )
         # Looked for once; a frame without scrolling looks for nothing; a sideways scroll within 400 ms does not look
         # again for the list that was not there; after 400 ms it is looked for again.
-        self.assertEqual(out, ["1", "1", "1", "2"])
+        assert out == ["1", "1", "1", "2"]
 
     def test_with_direct_buttons_off_a_controller_never_makes_the_screen_be_told_apart_but_a_key_does(self):
-        out = run('PadSettings off; pad_settings_defaults(&off); off.direct_buttons = 0; bunker_pad_settings(&off);'
-                  'start(); int pad = lookups("BattleSystemMenuPresenter");'
-                  'bunker_pad_request(PAD_BTN_RB | BUNKER_PAD_KEY); bunker_pad_frame(NULL, 0);'
-                  'printf("%d %d", pad, lookups("BattleSystemMenuPresenter"));', WORLD)
-        self.assertEqual(out, ["0", "1"])
+        out = run(
+            "PadSettings off; pad_settings_defaults(&off); off.direct_buttons = 0; bunker_pad_settings(&off);"
+            'start(); int pad = lookups("BattleSystemMenuPresenter");'
+            "bunker_pad_request(PAD_BTN_RB | BUNKER_PAD_KEY); bunker_pad_frame(NULL, 0);"
+            'printf("%d %d", pad, lookups("BattleSystemMenuPresenter"));',
+            WORLD,
+        )
+        assert out == ["0", "1"]
 
     def test_next_target_goes_to_the_enemies(self):
         # In the field R3 means nothing; the target cycling itself needs a battle, which this game has not.
-        out = run('start(); bunker_pad_request(PAD_BTN_R3); bunker_pad_frame(NULL, 0); printf("%d", lookups("BattleEnemyStatusView"));', WORLD)
-        self.assertEqual(out, ["0"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        out = run(
+            'start(); bunker_pad_request(PAD_BTN_R3); bunker_pad_frame(NULL, 0); printf("%d", lookups("BattleEnemyStatusView"));', WORLD
+        )
+        assert out == ["0"]

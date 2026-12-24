@@ -1,9 +1,13 @@
 """Exercise the trimming of Unity UI's pooled component lists."""
-from pathlib import Path
+
 import shutil
 import subprocess
 import tempfile
-import unittest
+from pathlib import Path
+
+import pytest
+
+HAVE_CC = bool(shutil.which("cc"))
 
 TEST = r"""
 #include <assert.h>
@@ -30,7 +34,10 @@ static void assign(void *obj, void **at, void *value) { *at = value; }
 static struct { void *(*object_class)(void *); void (*assign)(void *, void **, void *); } search_ui = {klass, assign};
 static void *array_new(void *k, size_t n) { return &type_args; }
 static void *field_named(void *k, const char *name) { assert(k == &closed); return (void *)name; }
-static struct { void *(*array_new)(void *, size_t); void *(*class_get_field_from_name)(void *, const char *); } il2cpp = {array_new, field_named};
+static struct {
+    void *(*array_new)(void *, size_t);
+    void *(*class_get_field_from_name)(void *, const char *);
+} il2cpp = {array_new, field_named};
 static void *filter_ref(void *o, const char *name) {
     if (!o) return NULL;
     if (!strcmp(name, "m_Stack")) return &stack;
@@ -77,8 +84,8 @@ int main(void) {
 """
 
 
-@unittest.skipUnless(shutil.which("cc"), "requires a C compiler")
-class UiLists(unittest.TestCase):
+@pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
+class TestUiLists:
     def test_only_free_oversized_lists_are_trimmed(self):
         cpp = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
         with tempfile.TemporaryDirectory() as scratch:
@@ -87,7 +94,3 @@ class UiLists(unittest.TestCase):
             binary = test.with_suffix(".out")
             subprocess.run(["cc", "-std=gnu11", "-O2", "-Wall", "-Werror", "-I", str(cpp), str(test), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """Summons banner drags on touch screens, independent of the Unity runtime."""
-from pathlib import Path
+
 import shutil
 import subprocess
 import tempfile
-import unittest
+from pathlib import Path
+
+import pytest
 
 CPP = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
 
 
-@unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
-class SummonScroll(unittest.TestCase):
+@pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")
+class TestSummonScroll:
     def check(self, body):
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / "drag.c"
-            main.write_text('#include "summon_scroll.h"\n#include <assert.h>\n'
-                            'int main(void) { SummonDrag drag = {0};\n' + body + '\n}\n')
+            main.write_text('#include "summon_scroll.h"\n#include <assert.h>\nint main(void) { SummonDrag drag = {0};\n' + body + "\n}\n")
             exe = Path(tmp) / "drag"
-            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main,
-                            "-lm", "-o", exe], check=True)
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, "-lm", "-o", exe], check=True)
             subprocess.run([exe], check=True)
 
     def test_stationary_finger_does_not_repeat_the_last_step(self):
@@ -69,7 +69,3 @@ class SummonScroll(unittest.TestCase):
             assert(summon_drag_speed(&drag, 3, 7000, 0, 126, 126, 519) == 0);
             assert(summon_drag_speed(&drag, 4, 7000, NAN, 126, 126, 519) == 0);
         """)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -1,9 +1,13 @@
 """Exercise the live mobile list code with a small Unity hierarchy in memory."""
-from pathlib import Path
+
 import shutil
 import subprocess
 import tempfile
-import unittest
+from pathlib import Path
+
+import pytest
+
+HAVE_CC = bool(shutil.which("cc"))
 
 
 # The list's rows, art and badges as the row code sees them.
@@ -185,8 +189,8 @@ int main(void) {
 """
 
 
-@unittest.skipUnless(shutil.which("cc"), "requires a C compiler")
-class SubquestRows(unittest.TestCase):
+@pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
+class TestSubquestRows:
     def run_c(self, main, *flags):
         cpp = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
         with tempfile.TemporaryDirectory() as scratch:

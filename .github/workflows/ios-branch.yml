@@ -49,7 +49,7 @@ jobs:
           make -C server proto
           uv python install 3.13
       - name: Check the mobile scene renderer
-        run: uv run --locked python ios/tools/test_framework_build.py
+        run: (cd ios/tools && uv run --project ../.. --locked python -m pytest -q test_framework_build.py)
       - name: Build the launcher framework and Python runtime
         run: |
           ios/tools/build_framework.sh none out

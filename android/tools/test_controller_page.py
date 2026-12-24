@@ -4,259 +4,322 @@
 
 Needs fastapi (the uv environment) and the prepared Tools sources (scripts/prepare.py).
 """
+
+import re
+import tempfile
 from pathlib import Path
-import re, sys, tempfile, unittest
+from types import SimpleNamespace
 
-root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "android/app/src/main/python"))
+import android_controller
+import bunker_text
+import desktop_runtime
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-DEFAULTS = {"gamepad": "on", "cursor_speed": "normal", "dead_zone": "normal", "direct_buttons": "on", "walk_toggle": "on", "touchpad": "on", "ring_fade": "on",
-            "native_movement": "on"}
+ROOT = Path(__file__).resolve().parents[2]
+
+DEFAULTS = {
+    "gamepad": "on",
+    "cursor_speed": "normal",
+    "dead_zone": "normal",
+    "direct_buttons": "on",
+    "walk_toggle": "on",
+    "touchpad": "on",
+    "ring_fade": "on",
+    "native_movement": "on",
+}
 
 
-class Settings(unittest.TestCase):
-    def setUp(self):
-        import android_controller
+class TestSettings:
+    @pytest.fixture(autouse=True)
+    def controller_settings(self):
         self.controller = android_controller
         self.dir = tempfile.TemporaryDirectory()
-        self.conf = Path(self.dir.name) / "controller.conf"
-
-    def tearDown(self):
-        self.dir.cleanup()
+        try:
+            self.conf = Path(self.dir.name) / "controller.conf"
+            yield
+        finally:
+            self.dir.cleanup()
 
     def test_missing_file_gives_the_defaults(self):
-        self.assertEqual(self.controller.read_settings(self.conf), DEFAULTS)
+        assert self.controller.read_settings(self.conf) == DEFAULTS
 
     def test_saved_choices_are_read_back_in_the_files_fixed_order(self):
-        choices = {"gamepad": "off", "cursor_speed": "fast", "dead_zone": "small", "direct_buttons": "off", "walk_toggle": "off", "touchpad": "off", "ring_fade": "off",
-                   "native_movement": "off"}
+        choices = {
+            "gamepad": "off",
+            "cursor_speed": "fast",
+            "dead_zone": "small",
+            "direct_buttons": "off",
+            "walk_toggle": "off",
+            "touchpad": "off",
+            "ring_fade": "off",
+            "native_movement": "off",
+        }
         self.controller.write_settings(self.conf, **choices)
-        self.assertEqual(self.conf.read_text(), "gamepad=off\ncursor_speed=fast\ndead_zone=small\ndirect_buttons=off\nwalk_toggle=off\ntouchpad=off\nring_fade=off\nnative_movement=off\n")
-        self.assertEqual(self.controller.read_settings(self.conf), choices)
-        self.assertFalse(self.conf.with_name("controller.conf.tmp").exists())
+        expected = (
+            "gamepad=off\ncursor_speed=fast\ndead_zone=small\ndirect_buttons=off\n"
+            "walk_toggle=off\ntouchpad=off\nring_fade=off\nnative_movement=off\n"
+        )
+        assert self.conf.read_text() == expected
+        assert self.controller.read_settings(self.conf) == choices
+        assert not self.conf.with_name("controller.conf.tmp").exists()
 
     def test_choices_left_out_keep_their_defaults(self):
         self.controller.write_settings(self.conf, cursor_speed="slow")
-        self.assertEqual(self.controller.read_settings(self.conf), {**DEFAULTS, "cursor_speed": "slow"})
+        assert self.controller.read_settings(self.conf) == {**DEFAULTS, "cursor_speed": "slow"}
 
     def test_an_unknown_value_or_key_is_refused_and_nothing_is_written(self):
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             self.controller.write_settings(self.conf, cursor_speed="warp")
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             self.controller.write_settings(self.conf, rumble="on")
-        self.assertFalse(self.conf.exists())
+        assert not self.conf.exists()
 
     def test_unknown_lines_in_the_file_are_ignored(self):
         self.conf.write_text("cursor_speed=FAST\nrumble=on\r\ndead_zone = large \r\ntouchpad\n")
-        self.assertEqual(self.controller.read_settings(self.conf), {**DEFAULTS, "dead_zone": "large"})
+        assert self.controller.read_settings(self.conf) == {**DEFAULTS, "dead_zone": "large"}
 
     def test_the_c_reader_and_the_page_agree_on_keys_and_values(self):
         # controller_rules.c parses the same words, and the native controller (desktop-move.h) its own:
         # a choice the page offers must be one they know.
-        cpp = root / "android/app/src/main/cpp"
+        cpp = ROOT / "android/app/src/main/cpp"
         source = (cpp / "controller_rules.c").read_text() + (cpp / "desktop-move.h").read_text()
         for key, options in self.controller.OPTIONS.items():
-            self.assertTrue('"%s"' % key in source or '"%s="' % key in source, key)
+            assert f'"{key}"' in source or f'"{key}="' in source, key
             for value, _ in options:
-                self.assertIn('"%s"' % value, source)
+                assert f'"{value}"' in source
 
 
-class Page(unittest.TestCase):
-    def setUp(self):
-        import android_controller
+class TestPage:
+    @pytest.fixture(autouse=True)
+    def controller_page(self):
         self.controller = android_controller
 
-    def render(self, pad):
-        import bunker_text
-        template = self.controller.templates.get_template("controller.html")
-        return template.render(self.controller.page(pad, dict(DEFAULTS), touchpad=True), request=None, t=bunker_text.t)
+    @pytest.fixture
+    def render_page(self, controller_page):
+        def render(pad):
+            template = self.controller.templates.get_template("controller.html")
+            return template.render(self.controller.page(pad, dict(DEFAULTS), touchpad=True), request=None, t=bunker_text.t)
 
-    def test_every_row_of_the_layout_is_shown_with_the_pads_own_names(self):
-        xbox, playstation = self.render("xbox"), self.render("playstation")
-        self.assertEqual(len(self.controller.LAYOUT), 16)  # twelve buttons of the rules, and the four that never change
+        return render
+
+    def test_every_row_of_the_layout_is_shown_with_the_pads_own_names(self, render_page):
+        xbox, playstation = render_page("xbox"), render_page("playstation")
+        assert len(self.controller.LAYOUT) == 16  # twelve buttons of the rules, and the four that never change
         for html in (xbox, playstation):
-            for words in ("Auto-run", "Weapon skill 1", "weapon skill 2", "Character skill", "Open or close the companion skills", "companion skill 3", "Previous character",
-                          "Next character", "Next target", "Double speed", "Battle menu", "Previous tab", "Next tab", "Walk on or off"):
-                self.assertIn(words, html)
+            for words in (
+                "Auto-run",
+                "Weapon skill 1",
+                "weapon skill 2",
+                "Character skill",
+                "Open or close the companion skills",
+                "companion skill 3",
+                "Previous character",
+                "Next character",
+                "Next target",
+                "Double speed",
+                "Battle menu",
+                "Previous tab",
+                "Next tab",
+                "Walk on or off",
+            ):
+                assert words in html
         # The battle menu is on the centre button that does not open the Bunker.
         row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Battle menu(?:(?!</tr>).)*</tr>", xbox, re.S).group(0)
-        self.assertIn("Menu", row)
+        assert "Menu" in row
         row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Battle menu(?:(?!</tr>).)*</tr>", playstation, re.S).group(0)
-        self.assertIn("Create", row)
-        self.assertIn("Square", playstation)
-        self.assertNotIn("Square", xbox)
+        assert "Create" in row
+        assert "Square" in playstation
+        assert "Square" not in xbox
 
-    def test_the_guide_has_every_topic_with_its_pads_names_marked(self):
-        xbox, playstation = self.render("xbox"), self.render("playstation")
+    def test_the_guide_has_every_topic_with_its_pads_names_marked(self, render_page):
+        xbox, playstation = render_page("xbox"), render_page("playstation")
         topics = [topic for _, group in self.controller.GUIDE for topic in group]
-        self.assertEqual(len(topics), 15)
+        assert len(topics) == 15
         for html in (xbox, playstation):
-            self.assertEqual(html.count('class="guide-topic"'), 15)
-            for title in ("Basics", "Field", "Battle", "Menus", "Choosing a character", "Companion skills", "The menu bar", "Dialogs", "Examining and talking", "The menu</h3>", "Lists"):
-                self.assertIn(title, html)
-            self.assertNotIn("{", re.sub(r"<style.*?</style>|<script.*?</script>", "", html, flags=re.S))  # no name left unfilled
-        self.assertIn('Press <span class="key">LB</span> or <span class="key">RB</span>', xbox)
-        self.assertIn('Press <span class="key">L1</span> or <span class="key">R1</span>', playstation)
-        self.assertIn('<span class="key">Create</span> opens the battle menu', playstation)
+            assert html.count('class="guide-topic"') == 15
+            for title in (
+                "Basics",
+                "Field",
+                "Battle",
+                "Menus",
+                "Choosing a character",
+                "Companion skills",
+                "The menu bar",
+                "Dialogs",
+                "Examining and talking",
+                "The menu</h3>",
+                "Lists",
+            ):
+                assert title in html
+            assert "{" not in re.sub(r"<style.*?</style>|<script.*?</script>", "", html, flags=re.S)  # no name left unfilled
+        assert 'Press <span class="key">LB</span> or <span class="key">RB</span>' in xbox
+        assert 'Press <span class="key">L1</span> or <span class="key">R1</span>' in playstation
+        assert '<span class="key">Create</span> opens the battle menu' in playstation
 
     def test_every_button_a_topic_lights_is_one_the_picture_can_draw_and_the_text_can_name(self):
-        template = (root / "overlays/python/web/templates/controller.html").read_text()
+        template = (ROOT / "overlays/python/web/templates/controller.html").read_text()
         named = {row["id"] for row in self.controller.LAYOUT} | {"dpad"}
         for _, group in self.controller.GUIDE:
             for topic in group:
                 for button in topic["lit"]:
-                    self.assertIn(button, named)
-                    self.assertIn('"%s"' % button, template.split("{% macro pad_picture")[1].split("{%- endmacro %}")[0])
-                self.assertIn('kind == "%s"' % topic["scene"], template)
+                    assert button in named
+                    assert f'"{button}"' in template.split("{% macro pad_picture")[1].split("{%- endmacro %}")[0]
+                assert 'kind == "{}"'.format(topic["scene"]) in template
 
-    def test_the_bunker_button_is_lit_on_the_side_the_pad_has_it(self):
+    def test_the_bunker_button_is_lit_on_the_side_the_pad_has_it(self, render_page):
         # View is the left centre button of an Xbox pad; Options the right one of a PlayStation pad.
         def centre(html):
             topic = html.split("The Bunker</h3>")[1].split("</section>")[0]
             return re.findall(r'data-centre="(left|right)" class="(\w+)"', topic)
-        self.assertEqual(centre(self.render("xbox")), [("left", "lit"), ("right", "idle")])
-        self.assertEqual(centre(self.render("playstation")), [("left", "idle"), ("right", "lit")])
 
-    def test_each_maker_has_its_own_controller_drawn(self):
-        xbox, playstation = self.render("xbox"), self.render("playstation")
+        assert centre(render_page("xbox")) == [("left", "lit"), ("right", "idle")]
+        assert centre(render_page("playstation")) == [("left", "idle"), ("right", "lit")]
+
+    def test_each_maker_has_its_own_controller_drawn(self, render_page):
+        xbox, playstation = render_page("xbox"), render_page("playstation")
         # An Xbox pad has lettered buttons and its left stick above the D-pad; a PlayStation pad has
         # the four shapes, a touchpad, and both sticks side by side below.
-        self.assertIn('data-pad="xbox"', xbox)
-        self.assertNotIn('data-pad="playstation"', xbox)
-        self.assertIn('class="surface', playstation)
-        self.assertNotIn('class="surface', xbox)
+        assert 'data-pad="xbox"' in xbox
+        assert 'data-pad="playstation"' not in xbox
+        assert 'class="surface' in playstation
+        assert 'class="surface' not in xbox
         for letter in "ABXY":
-            self.assertIn(">%s</text>" % letter, xbox)
-        self.assertNotIn("</text>", playstation.split('data-pad="playstation"')[1].split("</svg>")[0])
+            assert f">{letter}</text>" in xbox
+        assert "</text>" not in playstation.split('data-pad="playstation"')[1].split("</svg>")[0]
 
-    def test_the_settings_come_first_and_the_guide_folds_away(self):
-        html = self.render("xbox")
-        self.assertLess(html.index('name="cursor_speed"'), html.index('class="guide-topic"'))
-        self.assertLess(html.index('name="cursor_speed"'), html.index("All buttons</h2>"))
+    def test_the_settings_come_first_and_the_guide_folds_away(self, render_page):
+        html = render_page("xbox")
+        assert html.index('name="cursor_speed"') < html.index('class="guide-topic"')
+        assert html.index('name="cursor_speed"') < html.index("All buttons</h2>")
         # Four sections and the table of every button: each folded until it is opened.
         folds = re.findall(r"<details class=\"fold\"( open)?>", html)
-        self.assertEqual(folds, [""] * 5)
+        assert folds == [""] * 5
         for title in ("Basics", "Field", "Battle", "Menus", "All buttons"):
-            self.assertRegex(html, r"<summary>\s*<h2[^>]*>%s</h2>" % title)
+            assert re.search(rf"<summary>\s*<h2[^>]*>{title}</h2>", html)
 
     def test_a_translation_cannot_put_markup_in_the_guide(self):
-        import bunker_text
-        self.addCleanup(bunker_text.use, None)
         bunker_text.use({"pods.controller.guide.target.text": "<b>{r3}</b> <script>"}, "xx")
-        text = str(self.controller.guide("xbox", "xbox")[2]["topics"][4]["text"])
-        self.assertEqual(text, '&lt;b&gt;<span class="key">Right stick press</span>&lt;/b&gt; &lt;script&gt;')
+        try:
+            text = str(self.controller.guide("xbox", "xbox")[2]["topics"][4]["text"])
+            assert text == '&lt;b&gt;<span class="key">Right stick press</span>&lt;/b&gt; &lt;script&gt;'
+        finally:
+            bunker_text.use(None)
 
-    def test_on_a_narrow_screen_the_table_stacks_and_does_not_scroll_sideways(self):
-        html = self.render("xbox")
-        self.assertNotIn("overflow-x: auto", html.split("All buttons</h2>")[1].split("</table>")[0])
-        self.assertIn('class="buttons"', html)
+    def test_on_a_narrow_screen_the_table_stacks_and_does_not_scroll_sideways(self, render_page):
+        html = render_page("xbox")
+        assert "overflow-x: auto" not in html.split("All buttons</h2>")[1].split("</table>")[0]
+        assert 'class="buttons"' in html
         # Each cell carries its column's name, shown beside it once the header row is gone.
         row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Previous character(?:(?!</tr>).)*</tr>", html, re.S).group(0)
         for label in ("Field", "Battle", "Menus"):
-            self.assertIn('data-label="%s"' % label, row)
+            assert f'data-label="{label}"' in row
         style = re.search(r"@media \(max-width: 640px\) \{[^@]*table\.buttons thead \{ display: none", html)
-        self.assertTrue(style)
+        assert style
 
     def test_an_unknown_pad_shows_xbox_names(self):
-        self.assertEqual(self.controller.page("gamecube", dict(DEFAULTS), touchpad=True)["pad"], "xbox")
+        assert self.controller.page("gamecube", dict(DEFAULTS), touchpad=True)["pad"] == "xbox"
 
-    def test_the_touchpad_setting_is_hidden_where_the_touchpad_is_not_supported(self):
-        import bunker_text
+    def test_the_touchpad_setting_is_hidden_where_the_touchpad_is_not_supported(self, render_page):
         template = self.controller.templates.get_template("controller.html")
         html = template.render(self.controller.page("xbox", dict(DEFAULTS), touchpad=False), request=None, t=bunker_text.t)
-        self.assertNotIn('name="touchpad"', html)
-        self.assertIn('name="touchpad"', self.render("xbox"))
+        assert 'name="touchpad"' not in html
+        assert 'name="touchpad"' in render_page("xbox")
 
     def test_the_layout_matches_the_rules_the_game_uses(self):
         # One row per button of controller_rules.c's layout table, plus the four that never change.
-        source = (root / "android/app/src/main/cpp/controller_rules.c").read_text()
+        source = (ROOT / "android/app/src/main/cpp/controller_rules.c").read_text()
         table = re.search(r"layout\[PAD_BTN_COUNT\]\[3\] = \{(.*?)\};", source, re.S).group(1)
         buttons = {name.lower() for name in re.findall(r"\[PAD_BTN_(\w+)\]", table)}
-        self.assertEqual(buttons - {row["id"] for row in self.controller.LAYOUT}, set())
+        assert buttons - {row["id"] for row in self.controller.LAYOUT} == set()
 
 
-class Desktop(unittest.TestCase):
+class TestDesktop:
     """Windows and Linux (reincomp) share these pages. The player there has the controls only from the
     release that says so (app.state.desktop_controller); it also has a key for every button."""
-    def setUp(self):
-        import android_controller
+
+    @pytest.fixture(autouse=True)
+    def desktop_page(self):
         self.controller = android_controller
 
-    def client(self, **state):
-        from fastapi import FastAPI
-        from fastapi.testclient import TestClient
-        app = FastAPI()
-        app.include_router(self.controller.router)
-        for name, value in state.items():
-            setattr(app.state, name, value)
-        return TestClient(app)
+    @pytest.fixture
+    def make_client(self, desktop_page):
+        def client(**state):
+            app = FastAPI()
+            app.include_router(self.controller.router)
+            for name, value in state.items():
+                setattr(app.state, name, value)
+            return TestClient(app)
 
-    def shell(self, name, **state):
-        import bunker_text
-        request = {"cookies": {}, "app": {"state": state}}
-        return self.controller.templates.get_template(name).render(request=request, t=bunker_text.t, active="", game_db_exists=True)
+        return client
 
-    def test_a_desktop_player_without_the_controls_has_no_page_and_no_way_to_it(self):
-        client = self.client(desktop_pods=True)
-        self.assertEqual(client.get("/controller").status_code, 404)
-        self.assertEqual(client.post("/controller", data={"cursor_speed": "fast"}).status_code, 404)
+    @pytest.fixture
+    def render_shell(self, desktop_page):
+        def shell(name, **state):
+            request = {"cookies": {}, "app": {"state": state}}
+            return self.controller.templates.get_template(name).render(request=request, t=bunker_text.t, active="", game_db_exists=True)
+
+        return shell
+
+    def test_a_desktop_player_without_the_controls_has_no_page_and_no_way_to_it(self, make_client, render_shell):
+        client = make_client(desktop_pods=True)
+        assert client.get("/controller").status_code == 404
+        assert client.post("/controller", data={"cursor_speed": "fast"}).status_code == 404
         for name in ("base.html", "index.html"):
-            self.assertNotIn('href="/controller"', self.shell(name, desktop_pods=True))
-            self.assertIn('href="/controller"', self.shell(name, desktop_pods=True, desktop_controller="windows"))
-            self.assertIn('href="/controller"', self.shell(name))  # a phone
+            assert 'href="/controller"' not in render_shell(name, desktop_pods=True)
+            assert 'href="/controller"' in render_shell(name, desktop_pods=True, desktop_controller="windows")
+            assert 'href="/controller"' in render_shell(name)  # a phone
 
     def test_platform(self):
-        from types import SimpleNamespace as State
-        self.assertEqual(self.controller.platform(State()), "phone")
-        self.assertIsNone(self.controller.platform(State(desktop_pods=True)))
-        self.assertIsNone(self.controller.platform(State(desktop_pods=True, desktop_controller="amiga")))
-        self.assertEqual(self.controller.platform(State(desktop_pods=True, desktop_controller="windows")), "windows")
-        self.assertEqual(self.controller.platform(State(desktop_pods=True, desktop_controller="linux")), "linux")
+        assert self.controller.platform(SimpleNamespace()) == "phone"
+        assert self.controller.platform(SimpleNamespace(desktop_pods=True)) is None
+        assert self.controller.platform(SimpleNamespace(desktop_pods=True, desktop_controller="amiga")) is None
+        assert self.controller.platform(SimpleNamespace(desktop_pods=True, desktop_controller="windows")) == "windows"
+        assert self.controller.platform(SimpleNamespace(desktop_pods=True, desktop_controller="linux")) == "linux"
 
-    def test_windows_shows_a_key_for_every_button_and_the_touchpad_setting(self):
-        html = self.client(desktop_pods=True, desktop_controller="windows").get("/controller").text
-        self.assertIn("<th>Key</th>", html)
+    def test_windows_shows_a_key_for_every_button_and_the_touchpad_setting(self, make_client):
+        html = make_client(desktop_pods=True, desktop_controller="windows").get("/controller").text
+        assert "<th>Key</th>" in html
         row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Previous character(?:(?!</tr>).)*</tr>", html, re.S).group(0)
-        self.assertIn('<td data-label="Key">Q</td>', row)
-        self.assertEqual(html.count('class="words keys"'), 15)  # one line of keys under each topic
+        assert '<td data-label="Key">Q</td>' in row
+        assert html.count('class="words keys"') == 15  # one line of keys under each topic
         topic = html.split("Choosing a character</h3>")[1].split("</section>")[0]
-        self.assertIn('<span class="key">Q</span> for LB', topic)
-        self.assertIn('<span class="key">E</span> for RB', topic)
-        self.assertIn('name="touchpad"', html)
-        self.assertIn("The keyboard keys work either way.", html)
-        self.assertIn("Cross or touchpad press", self.client(desktop_pods=True, desktop_controller="windows").get("/controller?pad=playstation").text)
+        assert '<span class="key">Q</span> for LB' in topic
+        assert '<span class="key">E</span> for RB' in topic
+        assert 'name="touchpad"' in html
+        assert "The keyboard keys work either way." in html
+        assert (
+            "Cross or touchpad press"
+            in make_client(desktop_pods=True, desktop_controller="windows").get("/controller?pad=playstation").text
+        )
 
-    def test_linux_is_the_same_without_the_touchpad(self):
-        client = self.client(desktop_pods=True, desktop_controller="linux")
+    def test_linux_is_the_same_without_the_touchpad(self, make_client):
+        client = make_client(desktop_pods=True, desktop_controller="linux")
         html = client.get("/controller?pad=playstation").text
-        self.assertIn("<th>Key</th>", html)
-        self.assertNotIn('name="touchpad"', html)
-        self.assertNotIn("touchpad", html.lower())
+        assert "<th>Key</th>" in html
+        assert 'name="touchpad"' not in html
+        assert "touchpad" not in html.lower()
 
-    def test_a_phone_shows_no_keys(self):
-        html = self.client().get("/controller").text
-        self.assertNotIn("<th>Key</th>", html)
-        self.assertNotIn('class="words keys"', html)
-        self.assertNotIn("The keyboard keys work either way.", html)
+    def test_a_phone_shows_no_keys(self, make_client):
+        html = make_client().get("/controller").text
+        assert "<th>Key</th>" not in html
+        assert 'class="words keys"' not in html
+        assert "The keyboard keys work either way." not in html
 
     def test_the_desktop_host_takes_the_players_word_for_it(self):
-        import desktop_runtime
         base = ["--data", "d", "--assets", "a", "--tools", "t", "--control", "c"]
-        self.assertEqual(desktop_runtime.arguments(base)[1].controller, "")
-        self.assertEqual(desktop_runtime.arguments(base + ["--controller", "linux"])[1].controller, "linux")
-        source = (root / "overlays/python/desktop_runtime.py").read_text()
-        self.assertIn("app.state.desktop_controller = controller", source)
+        assert desktop_runtime.arguments(base)[1].controller == ""
+        assert desktop_runtime.arguments([*base, "--controller", "linux"])[1].controller == "linux"
+        source = (ROOT / "overlays/python/desktop_runtime.py").read_text()
+        assert "app.state.desktop_controller = controller" in source
 
-    def test_lists_name_the_wheel_and_the_page_keys_not_the_movement_keys(self):
-        html = self.client(desktop_pods=True, desktop_controller="windows").get("/controller").text
+    def test_lists_name_the_wheel_and_the_page_keys_not_the_movement_keys(self, make_client):
+        html = make_client(desktop_pods=True, desktop_controller="windows").get("/controller").text
         topic = html.split("Lists</h3>")[1].split("</section>")[0]
-        self.assertIn("mouse wheel", topic)
-        self.assertNotIn("W, A, S, D", topic)
-        self.assertIn("Enter", html.split("Dialogs</h3>")[1].split("</section>")[0])
+        assert "mouse wheel" in topic
+        assert "W, A, S, D" not in topic
+        assert "Enter" in html.split("Dialogs</h3>")[1].split("</section>")[0]
 
     def test_every_button_has_a_key(self):
-        self.assertEqual(set(self.controller.KEYS), {row["id"] for row in self.controller.LAYOUT} | {"dpad"})
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert set(self.controller.KEYS) == {row["id"] for row in self.controller.LAYOUT} | {"dpad"}

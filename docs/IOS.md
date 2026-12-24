@@ -135,7 +135,7 @@ export BUNKER_GLOBAL_IPA=/private/com.square-enix.NieRSPww_3.7.1.ipa
 export BUNKER_JP_IPA=/private/com.square-enix.NieRSPjp_v3.7.1.ipa
 export BUNKER_TEST_GLOBAL_MASTER=/private/20240404193219.bin.e
 export BUNKER_TEST_JP_MASTER=/private/20240405123139.bin.e
-uv run --locked python -m unittest discover -s ios/tools -p 'test_ios_regions.py' -v
+uv run --locked python -m pytest ios/tools/test_ios_regions.py -v
 ```
 
 To derive the map again, put each game's `UnityFramework`,
@@ -292,7 +292,7 @@ test uses the master data from an iOS build.
 ```sh
 uv sync --locked
 uv run --locked python scripts/prepare.py
-uv run --locked python -m unittest discover -s ios/tools -p 'test_*.py'
+uv run --locked python -m pytest ios/tools
 ios/tools/test_controller.sh
 ios/tools/simulator_smoke.sh .build/ios/master/20240404193219.bin.e
 ```

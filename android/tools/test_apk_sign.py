@@ -7,23 +7,23 @@ Rebuilds the given APK (default: the launcher's debug or unsigned release build)
 signature, signs it with the public Bunker key and verifies it with apksigner
 from the Android SDK. Needs pycryptodome.
 """
-import argparse
+
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
-import unittest
 import zipfile
+from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import apk_sign  # noqa: E402
-from assemble_apk import ApkWriter  # noqa: E402
+import apk_sign
+import pytest
+from assemble_apk import ApkWriter
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SDK = Path.home() / ("AppData/Local/Android/Sdk" if os.name == "nt" else
-                             "Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
+DEFAULT_SDK = Path.home() / (
+    "AppData/Local/Android/Sdk" if os.name == "nt" else "Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk"
+)
 SDK = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or DEFAULT_SDK)
 APKSIGNER = SDK / "build-tools/36.0.0" / ("apksigner.bat" if os.name == "nt" else "apksigner")
 OUTPUT = ROOT / "android/app/build/outputs/apk"
@@ -41,26 +41,27 @@ def unsigned_copy(source, target):
         writer.close()
 
 
-class SignTest(unittest.TestCase):
+@pytest.mark.skipif(not APKSIGNER.is_file() or not SOURCE.is_file(), reason="needs the built debug APK and Android SDK apksigner")
+class TestSign:
     def test_signed_apk_verifies_with_bunker_key(self):
         with tempfile.TemporaryDirectory() as work:
             apk = Path(work) / "test.apk"
             unsigned_copy(SOURCE, apk)
-            self.assertNotEqual(self.verify(apk).returncode, 0)
+            assert self.verify(apk).returncode != 0
             digest = apk_sign.sign(apk)
             result = self.verify(apk)
-            self.assertEqual(result.returncode, 0, result.stdout)
-            self.assertIn("Verified using v2 scheme (APK Signature Scheme v2): true", result.stdout)
-            self.assertIn(digest, result.stdout)
+            assert result.returncode == 0, result.stdout
+            assert "Verified using v2 scheme (APK Signature Scheme v2): true" in result.stdout
+            assert digest in result.stdout
             with zipfile.ZipFile(apk) as signed:
-                self.assertIsNone(signed.testzip())
+                assert signed.testzip() is None
 
     def test_refuses_to_sign_twice(self):
         with tempfile.TemporaryDirectory() as work:
             apk = Path(work) / "test.apk"
             unsigned_copy(SOURCE, apk)
             apk_sign.sign(apk)
-            with self.assertRaisesRegex(RuntimeError, "already signed"):
+            with pytest.raises(RuntimeError, match="already signed"):
                 apk_sign.sign(apk)
 
     def test_signing_while_writing_matches_signing_the_file(self):
@@ -85,18 +86,7 @@ class SignTest(unittest.TestCase):
                         writer.copy(raw, info)
                 writer.close()
             streamed = b"".join(sink.parts)
-            self.assertEqual(streamed, apk.read_bytes())
+            assert streamed == apk.read_bytes()
 
     def verify(self, apk):
-        return subprocess.run([str(APKSIGNER), "verify", "-v", "--print-certs", str(apk)],
-                              capture_output=True, text=True)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--apk", type=Path, default=SOURCE)
-    args, rest = parser.parse_known_args()
-    SOURCE = args.apk.resolve(strict=True)
-    if not APKSIGNER.exists():
-        sys.exit(f"Missing {APKSIGNER}")
-    unittest.main(argv=[sys.argv[0]] + rest)
+        return subprocess.run([str(APKSIGNER), "verify", "-v", "--print-certs", str(apk)], capture_output=True, text=True)

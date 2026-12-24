@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the release's unit tests with unittest.
+"""Run the release's unit tests with pytest.
 
 This is the same suite release.yml, pages.yml and scripts/release.py run. Run it
 inside the uv environment: `uv run python scripts/unit_tests.py` (or
@@ -86,7 +86,7 @@ ANDROID_SUITE = (
     "test_sign_off",
     "test_bunker_text_java",
     "test_launcher_text",
-    "test_auto_deploy",
+    "test_android_auto_deploy",
     "test_battle_mods",
     "test_free_cam",
     "test_arena_points",
@@ -133,25 +133,29 @@ IOS_SUITE = (
     "test_release_updater",
     "test_lt_text",
     "test_framework_build",
-    "test_auto_deploy",
+    "test_ios_auto_deploy",
     "test_ios_regions",
     "test_server_setting",
 )
 
 
-def unittest(directory: str, tests: tuple[str, ...]) -> None:
-    subprocess.run([sys.executable, "-m", "unittest", *tests], cwd=ROOT / directory, check=True)
+def pytest_run(directory: str, tests: tuple[str, ...], *, xdist: bool = False) -> None:
+    command = [sys.executable, "-m", "pytest", "-q"]
+    if xdist:
+        command.extend(["-n", "auto", "--dist", "loadfile"])
+    command.extend(f"{name}.py" for name in tests)
+    subprocess.run(command, cwd=ROOT / directory, check=True)
 
 
 def run_suite() -> int:
-    unittest("scripts", ("test_shared_mods",))
-    unittest("scripts", SCRIPTS_SUITE)
-    unittest("android/tools", ANDROID_SUITE)
+    pytest_run("scripts", ("test_shared_mods",))
+    pytest_run("scripts", SCRIPTS_SUITE, xdist=True)
+    pytest_run("android/tools", ANDROID_SUITE, xdist=True)
     # One process for all browser tests, as the shared browser fixture expects.
-    unittest("android/tools", ANDROID_BROWSER)
-    unittest("android/tools", ("test_archive_launcher", "test_pod_static"))
-    unittest("ios/tools", IOS_SUITE)
-    unittest("web", ("test_build_site",))
+    pytest_run("android/tools", ANDROID_BROWSER)
+    pytest_run("android/tools", ("test_archive_launcher", "test_pod_static"))
+    pytest_run("ios/tools", IOS_SUITE, xdist=True)
+    pytest_run("web", ("test_build_site",))
     # The release notes: CHANGELOG.md has a section for VERSION.
     subprocess.run(
         [

@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
+import android_runtime
 import httpx
 from fastapi.responses import JSONResponse
+
+from web import config
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -25,6 +33,56 @@ class SerializerSlotResult:
 def _check(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
+
+
+_CONFIG_PATH_ATTRS = (
+    "GAME_DB_PATH",
+    "DATA_DIR",
+    "BACKUP_DIR",
+    "MASTERDATA_DIR",
+    "NAMES_DIR",
+    "ASSETS_DIR",
+    "RELEASE_DIR",
+    "REVISIONS_DIR",
+    "OTHER_LUNAR_TEAR_DIRS",
+    "SHIM_LUNAR_TEAR_REF",
+    "find_master_data_bin",
+    "LUNAR_TEAR_DIR",
+    "WIZARD_CONFIG_PATH",
+)
+
+
+@contextmanager
+def configured_runtime(
+    data_root: str | Path,
+    asset_root: str | Path,
+    tools_root: str | Path,
+    native: Callable[..., Any],
+    reporter: Callable[..., Any] | None = None,
+) -> Iterator[None]:
+    """Configure android_runtime and restore all process-global state afterwards.
+
+    android_runtime.configure mutates module globals, web.config paths, the
+    LUNAR_TEAR_DIR environment variable and sys.path. Snapshotting and restoring
+    them keeps tests isolated under random ordering and xdist workers.
+    """
+    runtime_state = {name: getattr(android_runtime, name) for name in ("_data_root", "_asset_root", "_native", "_report")}
+    config_state = {name: getattr(config, name) for name in _CONFIG_PATH_ATTRS if hasattr(config, name)}
+    environment = os.environ.get("LUNAR_TEAR_DIR")
+    sys_path = list(sys.path)
+    try:
+        android_runtime.configure(data_root, asset_root, tools_root, native, reporter)
+        yield
+    finally:
+        for name, value in runtime_state.items():
+            setattr(android_runtime, name, value)
+        for name, value in config_state.items():
+            setattr(config, name, value)
+        if environment is None:
+            os.environ.pop("LUNAR_TEAR_DIR", None)
+        else:
+            os.environ["LUNAR_TEAR_DIR"] = environment
+        sys.path[:] = sys_path
 
 
 def run_serializer_slot_probe(

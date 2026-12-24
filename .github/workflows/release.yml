@@ -88,9 +88,8 @@ jobs:
           uv python install 3.13
       - name: iOS packaging tests
         # These build tiny iOS executables with Xcode, so they run on macOS.
-        # fontTools: the game's fonts get the letters translations need (test_package_ipa).
         run: |
-          (cd ios/tools && uv run --project ../.. --locked python -m unittest test_package_ipa test_ios_update test_ipa_stream test_sign_ipa test_lt_text test_framework_build test_ios_regions)
+          (cd ios/tools && uv run --project ../.. --locked python -m pytest -q test_package_ipa.py test_ios_update.py test_ipa_stream.py test_sign_ipa.py test_lt_text.py test_framework_build.py test_ios_regions.py)
       - name: Build the launcher framework and Python runtime
         run: |
           ios/tools/build_framework.sh none out

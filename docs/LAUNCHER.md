@@ -149,9 +149,9 @@ environment (`uv sync --locked`). From the project root run
 
 ```sh
 (cd server && go test ./mobile/overview ./internal/masterdata/memorydb ./mobile/unityasset ./internal/bunkertext ./mobile)
-uv run python -m unittest discover -s android/tools -p 'test_visual_bunker.py'
-uv run python -m unittest discover -s android/tools -p 'test_archive_launcher.py'
-uv run python -m unittest discover -s android/tools -p 'test_content_choices.py'
+uv run python -m pytest android/tools/test_visual_bunker.py
+uv run python -m pytest android/tools/test_archive_launcher.py
+uv run python -m pytest android/tools/test_content_choices.py
 ```
 
 For a device check, use a disposable profile. Start with Auto deploy off.

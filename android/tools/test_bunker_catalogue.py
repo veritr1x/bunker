@@ -3,16 +3,21 @@
 Every key a page or module uses exists, every key in the catalogue is used, each call passes the placeholders
 its English names, and the pages and modules already moved to the catalogue (CONVERTED, CONVERTED_PY) show no
 English of their own. The NieR flavour lines (bunker_text_allow.json) stay English everywhere."""
+
 from __future__ import annotations
 
 import ast
 import json
 import re
+import tempfile
 import unicodedata
 from html.parser import HTMLParser
 from pathlib import Path
 from string import Formatter
-import unittest
+from typing import ClassVar
+
+import pytest
+from pod_template_cache import LazyTemplates, PodTemplateCache, calendar_templates, page_templates
 
 ROOT = Path(__file__).resolve().parents[2]
 PY = ROOT / "android/app/src/main/python"
@@ -28,10 +33,17 @@ CONVERTED: list[Path] = [ROOT / p for p in _CONVERTED["templates"]]
 CONVERTED_PY: list[Path] = [ROOT / p for p in _CONVERTED["python"]]
 
 # Where t() calls live.
-SOURCES = [*POD.glob("*.html"), *ARCHIVE.glob("*.html"), *PY.glob("android_*.py"), *PY.glob("second_*.py"),
-           *(p for p in PY.glob("bunker_*.py") if p.name != "bunker_text.py"),
-           *(PY / "archive").glob("*.py"), *(PY / "deckbuilder").glob("*.py"), ROOT / "ios/python/ios_runtime.py",
-           *(ROOT / "patches").glob("lunar-base-*.patch")]
+SOURCES = [
+    *POD.glob("*.html"),
+    *ARCHIVE.glob("*.html"),
+    *PY.glob("android_*.py"),
+    *PY.glob("second_*.py"),
+    *(p for p in PY.glob("bunker_*.py") if p.name != "bunker_text.py"),
+    *(PY / "archive").glob("*.py"),
+    *(PY / "deckbuilder").glob("*.py"),
+    ROOT / "ios/python/ios_runtime.py",
+    *(ROOT / "patches").glob("lunar-base-*.patch"),
+]
 CALL = re.compile(r"\b(t_count|t_around|plural_forms|t)\(\s*[\"']([a-z0-9_.-]+)[\"']((?:[^()]|\([^()]*\))*)\)")
 FORMS = re.compile(r"\bplural_forms\(\s*[\"']([a-z0-9_.-]+)[\"']\s*\)")
 # The launchers' Java: Texts.t(context, "key", "name", value…), Texts.count(context, "key", n, "name", value…),
@@ -91,15 +103,17 @@ def java_strings(text: str):
             j = i + 1
             while text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
-            yield line, text[i + 1:j], i
+            yield line, text[i + 1 : j], i
             i = j + 1
             continue
         i += 1
 
 
 # Java literals that are not words: ids, keys, file names, MIME types, intent actions, preference names.
-JAVA_CODE = re.compile(r"[a-z0-9_-]+|[^\s]*[/._:=@#<>\\%][^\s]*|[a-z]+[A-Z][A-Za-z0-9]*|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+"
-                       r"|[A-Z]+-[0-9]+")
+JAVA_CODE = re.compile(
+    r"[a-z0-9_-]+|[^\s]*[/._:=@#<>\\%][^\s]*|[a-z]+[A-Z][A-Za-z0-9]*|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+"
+    r"|[A-Z]+-[0-9]+"
+)
 LOGGED = re.compile(r"(Log\.[dewiv]|NativeBridge\.log|Log\.wtf)\(")
 
 
@@ -227,7 +241,7 @@ def objc_english(path: Path) -> list[tuple[int, str]]:
     for line, literal, at in java_strings(text):
         if any(start <= at < end for start, end in skipped):
             continue
-        if text[at - 1:at] != "@" and not re.search(r"[A-Za-z]{2,}\s+[A-Za-z]", literal):
+        if text[at - 1 : at] != "@" and not re.search(r"[A-Za-z]{2,}\s+[A-Za-z]", literal):
             continue  # a C string of one word is a name (a symbol, a class, a variable); a sentence is words
         words = re.sub(r"\\[ntr]", " ", literal)
         if not has_letter(words) or literal in allowed:
@@ -288,7 +302,7 @@ def go_calls():
         text = path.read_text(encoding="utf-8")
         for match in GO_KEY.finditer(text):
             called, key = match.group(1), match.group(2)
-            rest = text[match.end():].split(")\n")[0].split("\"ingame.")[0]
+            rest = text[match.end() :].split(")\n")[0].split('"ingame.')[0]
             plural = key not in ENGLISH and f"{key}.other" in ENGLISH
             if called:
                 names = set(re.findall(r"\"([a-z_][a-z0-9_]*)\":", rest))
@@ -308,7 +322,9 @@ def has_letter(text: str) -> bool:
 
 
 # A query or one of its clauses, whichever helper runs it: not text anyone reads.
-SQL = re.compile(r"^\s*(select|insert|update|delete|with|from|where|order by|group by)\b|\b\w+\s*(=|<|>|<=|>=|!=|in|like)\s*\?|\?\s*,\s*\?", re.I)
+SQL = re.compile(
+    r"^\s*(select|insert|update|delete|with|from|where|order by|group by)\b|\b\w+\s*(=|<|>|<=|>=|!=|in|like)\s*\?|\?\s*,\s*\?", re.I
+)
 JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.S)
 STRING = re.compile(r"\"([^\"\\]*)\"|'([^'\\]*)'")
 
@@ -364,17 +380,62 @@ def template_english(path: Path) -> list[str]:
 class _Strings(ast.NodeVisitor):
     """String constants a module shows: returned, passed, stored or put in a dict (not docstrings, logging,
     patterns, dict keys or lookups)."""
-    QUIET = {"debug", "info", "warning", "error", "exception", "critical", "print", "compile", "match", "search",
-             "fullmatch", "sub", "split", "findall", "execute", "executemany", "get", "getattr", "setdefault",
-             "startswith", "endswith", "replace", "join", "format", "strftime", "strptime", "Path", "open",
-             "joinpath", "with_name", "with_suffix", "glob", "rglob", "encode", "decode", "partition", "rpartition",
-             "t", "t_count", "t_around", "plural_forms", "router", "post", "get_template", "TemplateResponse", "redirect_to", "jclass"}
+
+    QUIET: ClassVar[set[str]] = {
+        "debug",
+        "info",
+        "warning",
+        "error",
+        "exception",
+        "critical",
+        "print",
+        "compile",
+        "match",
+        "search",
+        "fullmatch",
+        "sub",
+        "split",
+        "findall",
+        "execute",
+        "executemany",
+        "get",
+        "getattr",
+        "setdefault",
+        "startswith",
+        "endswith",
+        "replace",
+        "join",
+        "format",
+        "strftime",
+        "strptime",
+        "Path",
+        "open",
+        "joinpath",
+        "with_name",
+        "with_suffix",
+        "glob",
+        "rglob",
+        "encode",
+        "decode",
+        "partition",
+        "rpartition",
+        "t",
+        "t_count",
+        "t_around",
+        "plural_forms",
+        "router",
+        "post",
+        "get_template",
+        "TemplateResponse",
+        "redirect_to",
+        "jclass",
+    }
 
     def __init__(self):
         self.found = []
 
     # Arguments that name what a page shows: a single word there is English too ("Saved", "Owned").
-    LABELS = {"message", "error", "label", "title", "detail", "text", "note", "status", "caption", "heading"}
+    LABELS: ClassVar[set[str]] = {"message", "error", "label", "title", "detail", "text", "note", "status", "caption", "heading"}
 
     def visit_Call(self, node):
         func = node.func
@@ -383,8 +444,14 @@ class _Strings(ast.NodeVisitor):
             return
         for keyword in node.keywords:
             value = keyword.value
-            if keyword.arg in self.LABELS and isinstance(value, ast.Constant) and isinstance(value.value, str) \
-                    and has_letter(value.value) and " " not in value.value.strip() and value.value not in ALLOWED:
+            if (
+                keyword.arg in self.LABELS
+                and isinstance(value, ast.Constant)
+                and isinstance(value.value, str)
+                and has_letter(value.value)
+                and " " not in value.value.strip()
+                and value.value not in ALLOWED
+            ):
                 self.found.append((value.lineno, value.value))
         self.generic_visit(node)
 
@@ -404,8 +471,13 @@ class _Strings(ast.NodeVisitor):
         return
 
     def visit_Constant(self, node):
-        if isinstance(node.value, str) and has_letter(node.value) and " " in node.value.strip() \
-                and node.value not in ALLOWED and not SQL.search(node.value):
+        if (
+            isinstance(node.value, str)
+            and has_letter(node.value)
+            and " " in node.value.strip()
+            and node.value not in ALLOWED
+            and not SQL.search(node.value)
+        ):
             self.found.append((node.lineno, node.value))
 
     def visit_JoinedStr(self, node):
@@ -425,7 +497,7 @@ def script_english(path: Path) -> list[str]:
     with a capital or sentence punctuation or three words), not selectors, CSS, keys or code."""
     found = []
     for block in SCRIPT.findall(path.read_text(encoding="utf-8")):
-        block = JINJA.sub("\"\"", block)
+        block = JINJA.sub('""', block)
         block = JS_COMMENT.sub(lambda m: m.group(1) or "", block)
         for match in JS_STRING.finditer(block):
             text = next(g for g in match.groups() if g is not None)
@@ -445,69 +517,63 @@ def python_english(path: Path) -> list[tuple[int, str]]:
     return visitor.found
 
 
-class Catalogue(unittest.TestCase):
+class TestCatalogue:
     def test_used_keys_exist(self):
         missing = []
         for path, key, plural, _ in calls():
             wanted = [f"{key}.one", f"{key}.other"] if plural else [key]
             missing += [f"{path.relative_to(ROOT)}: {k}" for k in wanted if k not in ENGLISH]
-        self.assertEqual(missing, [])
+        assert missing == []
 
     def test_no_unused_keys(self):
         used = set()
         for _, key, plural, _ in calls():
             used |= {f"{key}.one", f"{key}.other"} if plural else {key}
         unused = [key for key in ENGLISH if key not in used and not key.startswith(tuple(ALLOW["dynamic"]))]
-        self.assertEqual(unused, [])
+        assert unused == []
 
     def test_params_match(self):
         wrong = []
         for path, key, plural, names in calls():
-            for k in ([f"{key}.one", f"{key}.other"] if plural else [key]):
+            for k in [f"{key}.one", f"{key}.other"] if plural else [key]:
                 if k in ENGLISH and not fields(ENGLISH[k]) <= names:
                     wrong.append(f"{path.relative_to(ROOT)}: {k} needs {sorted(fields(ENGLISH[k]))}, gets {sorted(names)}")
-        self.assertEqual(wrong, [])
+        assert wrong == []
 
     def test_every_bunker_template_set_has_t(self):
         # Route modules take templates from pod_template_cache's lazy provider, which installs Bunker's text
         # when it builds Jinja2Templates on first use. Modules constructing Jinja2Templates directly (the
         # Archive through archive_templates, External Mods) must install the text themselves.
-        from pod_template_cache import LazyTemplates, PodTemplateCache, calendar_templates, page_templates
-        self.assertIsInstance(page_templates, LazyTemplates)
-        self.assertIsInstance(calendar_templates, LazyTemplates)
-        self.assertEqual(calendar_templates._bytecode_cache_name, "calendar-templates")
+        assert isinstance(page_templates, LazyTemplates)
+        assert isinstance(calendar_templates, LazyTemplates)
+        assert calendar_templates._bytecode_cache_name == "calendar-templates"
         built = calendar_templates.env
-        self.assertIsInstance(built.bytecode_cache, PodTemplateCache)
-        self.assertEqual(Path(built.bytecode_cache.directory).name, "calendar-templates")
-        self.assertIn("t", built.globals)
-        paths = sorted([*PY.glob("android_*.py"), PY / "second_tabs.py", PY / "archive/app.py",
-                        PY / "external_mods/pages.py"])
+        assert isinstance(built.bytecode_cache, PodTemplateCache)
+        assert Path(built.bytecode_cache.directory).name == "calendar-templates"
+        assert "t" in built.globals
+        paths = sorted([*PY.glob("android_*.py"), PY / "second_tabs.py", PY / "archive/app.py", PY / "external_mods/pages.py"])
         for path in paths:
             source = path.read_text(encoding="utf-8")
             direct = "Jinja2Templates(" in source or "archive_templates(" in source
             if direct:
-                self.assertIn("bunker_text.install(templates)", source, path.name)
+                assert "bunker_text.install(templates)" in source, path.name
             if re.search(r"(?<![\w.])templates\.(?:TemplateResponse|get_template|env)\b", source) and not direct:
-                self.assertRegex(
-                    source,
-                    r"from pod_template_cache import (?:page_templates|calendar_templates) as templates",
-                    path.name,
-                )
+                assert re.search("from pod_template_cache import (?:page_templates|calendar_templates) as templates", source), path.name
 
     def test_catalogue_is_sorted_plain_text(self):
-        self.assertEqual(list(ENGLISH), sorted(ENGLISH))
+        assert list(ENGLISH) == sorted(ENGLISH)
         for key, value in ENGLISH.items():
-            self.assertRegex(key, r"^(common|pods|archive|launcher|ingame)\.[a-z0-9_.-]+$")
-            self.assertIsInstance(value, str)
-            self.assertNotRegex(value, r"<[A-Za-z/]", key)  # no HTML in the catalogue
+            assert re.search("^(common|pods|archive|launcher|ingame)\\.[a-z0-9_.-]+$", key)
+            assert isinstance(value, str)
+            assert not re.search("<[A-Za-z/]", value), key  # no HTML in the catalogue
 
     def test_no_literal_text_in_templates(self):
         left = {str(path.relative_to(ROOT)): template_english(path) for path in CONVERTED}
-        self.assertEqual({k: v for k, v in left.items() if v}, {})
+        assert {k: v for k, v in left.items() if v} == {}
 
     def test_no_literal_messages_in_python(self):
         left = {str(path.relative_to(ROOT)): python_english(path) for path in CONVERTED_PY}
-        self.assertEqual({k: v for k, v in left.items() if v}, {})
+        assert {k: v for k, v in left.items() if v} == {}
 
     def test_placeholders_are_plain_names(self):
         # Python, Java and Objective-C fill {name} alike; a spec ({n:,}), a conversion ({x!r}), a position ({})
@@ -517,100 +583,116 @@ class Catalogue(unittest.TestCase):
             for _, name, spec, conversion in Formatter().parse(text):
                 if name is not None and (spec or conversion or not re.fullmatch(r"[a-z_][a-z0-9_]*", name)):
                     odd[key] = text
-        self.assertEqual(odd, {})
+        assert odd == {}
 
     def test_numbers_are_written_in_the_pages_language(self):
         # Templates: number(n). Python: bunker_text.number. Scripts: Intl.NumberFormat with the page's language.
         english = re.compile(r"\{[a-z_0-9.\[\]'\"]*:,|\"\{:,\}\"|toLocaleString\(\)|toFixed\(")
-        found = {str(path.relative_to(ROOT)): english.findall(path.read_text(encoding="utf-8"))
-                 for path in CONVERTED + CONVERTED_PY}
-        self.assertEqual({k: v for k, v in found.items() if v}, {})
+        found = {str(path.relative_to(ROOT)): english.findall(path.read_text(encoding="utf-8")) for path in CONVERTED + CONVERTED_PY}
+        assert {k: v for k, v in found.items() if v} == {}
 
     def test_no_english_in_the_launcher(self):
         left = {path.name: java_english(path) for path in JAVA_SOURCES}
-        self.assertEqual({k: v for k, v in left.items() if v}, {})
+        assert {k: v for k, v in left.items() if v} == {}
 
     def test_the_lint_sees_english_in_java(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             java = Path(folder) / "A.java"
-            java.write_text('class A { // "Not this"\n /* "Nor this" */ void f() { char q = \'"\';\n'
-                            '  set("READY"); set("Choose the files"); set("Deploy"); set("game.db"); set("lunar_server");\n'
-                            '  set("application/zip"); set("launcher.state."+s); Log.e("LunarTear", "Failed to start");\n'
-                            '  set("LUNAR TEAR // 127.0.0.1"); set("a \\"quoted\\" word");\n'
-                            '  set(n+" percent"); set("Exported."); set("Error:"); set("v1.2");\n'
-                            '  char b = \'\\\\\'; set("After a backslash");\n'
-                            '  try{f();}catch(Exception e){Log.w("Bunker","Saving failed",e);Toast.makeText(this,"Could not save it",0);} } }\n')
-            self.assertEqual([text for _, text in java_english(java)],
-                             ["READY", "Choose the files", "Deploy", 'a \\"quoted\\" word', " percent", "Exported.", "Error:",
-                              "After a backslash", "Could not save it"])
+            java.write_text(
+                'class A { // "Not this"\n /* "Nor this" */ void f() { char q = \'"\';\n'
+                '  set("READY"); set("Choose the files"); set("Deploy"); set("game.db"); set("lunar_server");\n'
+                '  set("application/zip"); set("launcher.state."+s); Log.e("LunarTear", "Failed to start");\n'
+                '  set("LUNAR TEAR // 127.0.0.1"); set("a \\"quoted\\" word");\n'
+                '  set(n+" percent"); set("Exported."); set("Error:"); set("v1.2");\n'
+                "  char b = '\\\\'; set(\"After a backslash\");\n"
+                '  try{f();}catch(Exception e){Log.w("Bunker","Saving failed",e);Toast.makeText(this,"Could not save it",0);} } }\n'
+            )
+            assert [text for _, text in java_english(java)] == [
+                "READY",
+                "Choose the files",
+                "Deploy",
+                'a \\"quoted\\" word',
+                " percent",
+                "Exported.",
+                "Error:",
+                "After a backslash",
+                "Could not save it",
+            ]
 
     def test_no_english_in_the_ios_launcher(self):
         left = {path.name: objc_english(path) for path in OBJC_SOURCES if path.name not in OBJC_LOG_ONLY}
-        self.assertEqual({k: v for k, v in left.items() if v}, {})
+        assert {k: v for k, v in left.items() if v} == {}
 
     def test_log_only_files_show_nothing(self):
         # Their words go to the exported log, in English; a file that starts showing text leaves the list.
         for name in OBJC_LOG_ONLY:
             text = (ROOT / "ios/launcher" / name).read_text(encoding="utf-8")
-            self.assertIsNone(re.search(r"\b(T|TUpper|TSaid|TCount|Said)\(|UILabel|UIAlertController|setTitle:", text), name)
+            assert re.search("\\b(T|TUpper|TSaid|TCount|Said)\\(|UILabel|UIAlertController|setTitle:", text) is None, name
 
     def test_the_lint_sees_english_in_objc(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "A.m"
-            source.write_text('// "Not this"\nstatic void f(void) { NSLog(@"Started %@", x); title = @"Choose the files";\n'
-                              '  chip = @"READY"; key = @"bunker_en"; path = @"translation/active.json"; c = "C string";\n'
-                              '  // bunker-text: code\n  code = @"    import ios_runtime\\n";\n  // bunker-text: end\n'
-                              '  a = @" percent"; b = @"Done."; caption = @"LUNAR TEAR // 127.0.0.1"; label = T(@"common.close");\n'
-                              '  joined = @"Pick one " "of the folders"; c_text = "Could not save it"; tag = "en_US_POSIX"; }\n')
-            self.assertEqual([text for _, text in objc_english(source)],
-                             ["Choose the files", "READY", " percent", "Done.", "Pick one ", "of the folders", "Could not save it"])
-            self.assertNotIn("launcher.x", {key for _, key, _, _ in objc_calls()})  # an example in a comment is no call
+            source.write_text(
+                '// "Not this"\nstatic void f(void) { NSLog(@"Started %@", x); title = @"Choose the files";\n'
+                '  chip = @"READY"; key = @"bunker_en"; path = @"translation/active.json"; c = "C string";\n'
+                '  // bunker-text: code\n  code = @"    import ios_runtime\\n";\n  // bunker-text: end\n'
+                '  a = @" percent"; b = @"Done."; caption = @"LUNAR TEAR // 127.0.0.1"; label = T(@"common.close");\n'
+                '  joined = @"Pick one " "of the folders"; c_text = "Could not save it"; tag = "en_US_POSIX"; }\n'
+            )
+            assert [text for _, text in objc_english(source)] == [
+                "Choose the files",
+                "READY",
+                " percent",
+                "Done.",
+                "Pick one ",
+                "of the folders",
+                "Could not save it",
+            ]
+            assert "launcher.x" not in {key for _, key, _, _ in objc_calls()}  # an example in a comment is no call
 
     def test_no_english_in_page_scripts(self):
         left = {str(path.relative_to(ROOT)): script_english(path) for path in CONVERTED}
-        self.assertEqual({k: v for k, v in left.items() if v}, {})
+        assert {k: v for k, v in left.items() if v} == {}
 
     def test_upstream_routes_add_no_new_english(self):
         # lunar-base's routes keep a few English messages players only see after a malformed request
         # (bunker_text_allow.json "upstream"). A lunar-base update that adds English shows up here.
         routes = PY / "web/routes"
         if not routes.is_dir():
-            self.skipTest("run scripts/prepare.py first")
+            pytest.skip("run scripts/prepare.py first")
         found = {text for path in routes.glob("*.py") for _, text in python_english(path)}
-        self.assertEqual(sorted(found - set(ALLOW["upstream"])), [])
+        assert sorted(found - set(ALLOW["upstream"])) == []
 
     def test_the_lint_sees_english_in_scripts(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             page = Path(folder) / "p.html"
-            page.write_text('<script>\n// the game\'s portrait\nconst a = "Network error", b = "button.on", c = "Escape";\n'
-                            'const d = `${x} items left now`, e = "display:flex;gap:4px", f = "script, style";\n'
-                            'const h = "tl-art small", i = "limit_break_count", j = "en-US";\n'
-                            'fetch("http://x/y"); alert("Saved."); const g = {{ t("pods.x")|tojson }};</script>')
-            self.assertEqual(script_english(page), ["Network error", "items left now"])
+            page.write_text(
+                '<script>\n// the game\'s portrait\nconst a = "Network error", b = "button.on", c = "Escape";\n'
+                'const d = `${x} items left now`, e = "display:flex;gap:4px", f = "script, style";\n'
+                'const h = "tl-art small", i = "limit_break_count", j = "en-US";\n'
+                'fetch("http://x/y"); alert("Saved."); const g = {{ t("pods.x")|tojson }};</script>'
+            )
+            assert script_english(page) == ["Network error", "items left now"]
             module = Path(folder) / "m.py"
             module.write_text('def f():\n    return redirect(message="Saved", error="bad request")\napp = FastAPI(title="Archive")\n')
-            self.assertEqual([text for _, text in python_english(module)], ["Saved", "bad request"])
+            assert [text for _, text in python_english(module)] == ["Saved", "bad request"]
 
     def test_the_lint_sees_english(self):
         # The checks above are only as good as these two finders.
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             page = Path(folder) / "p.html"
-            page.write_text('<h1>Title</h1><input placeholder="Search here">{{ info("Some help.") }}'
-                            '{{ t("pods.x") }}{% if key == "comfort" %}<b>{{ name }}</b>{% endif %}<script>var a = "No";</script>'
-                            '<footer>End of transmission // Glory to mankind</footer>')
-            self.assertEqual(sorted(template_english(page)), ["Search here", "Some help.", "Title"])
+            page.write_text(
+                '<h1>Title</h1><input placeholder="Search here">{{ info("Some help.") }}'
+                '{{ t("pods.x") }}{% if key == "comfort" %}<b>{{ name }}</b>{% endif %}<script>var a = "No";</script>'
+                "<footer>End of transmission // Glory to mankind</footer>"
+            )
+            assert sorted(template_english(page)) == ["Search here", "Some help.", "Title"]
             module = Path(folder) / "m.py"
-            module.write_text('"""Docs here."""\nimport logging\nlog = logging.getLogger("x")\n'
-                              'def f(x):\n    log.warning("Not this one")\n    if x == "a b":\n        return t("pods.y")\n'
-                              '    return redirect(error="Choose a language first.")\nMESSAGE = f"Saved {x} now"\n'
-                              'q("select costume_id from user_costumes where user_id=?")\nrows(1, "description_gift_text_id = ?")\n'
-                              'q(f"select id from {table} where user_id=?")\n')
-            self.assertEqual([text for _, text in python_english(module)], ["Choose a language first.", "Saved  now"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+            module.write_text(
+                '"""Docs here."""\nimport logging\nlog = logging.getLogger("x")\n'
+                'def f(x):\n    log.warning("Not this one")\n    if x == "a b":\n        return t("pods.y")\n'
+                '    return redirect(error="Choose a language first.")\nMESSAGE = f"Saved {x} now"\n'
+                'q("select costume_id from user_costumes where user_id=?")\nrows(1, "description_gift_text_id = ?")\n'
+                'q(f"select id from {table} where user_id=?")\n'
+            )
+            assert [text for _, text in python_english(module)] == ["Choose a language first.", "Saved  now"]
