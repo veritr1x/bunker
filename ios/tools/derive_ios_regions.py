@@ -15,6 +15,7 @@ Objective-C metadata or by its instructions, il2cpp_init by its export.
 
     uv run python ios/tools/derive_ios_regions.py --global-dir /private/global --jp-dir /private/jp
 """
+
 import argparse
 import bisect
 import importlib.util
@@ -51,7 +52,7 @@ def is_branch26(w):
 
 
 def is_cond_branch(w):
-    return (w & 0xFF000010 == 0x54000000 or w & 0x7E000000 in (0x34000000, 0x36000000))  # b.cond, cb(n)z, tb(n)z
+    return w & 0xFF000010 == 0x54000000 or w & 0x7E000000 in (0x34000000, 0x36000000)  # b.cond, cb(n)z, tb(n)z
 
 
 def branch_target(at, w):
@@ -81,7 +82,7 @@ class Game:
         return self.methods[i], end - self.starts[i]
 
     def named(self, name):
-        found, = self.by_name[name]
+        (found,) = self.by_name[name]
         return found["Address"]
 
 
@@ -170,7 +171,7 @@ def objc_method(data, cls, selector, class_method=True):
             segments.append((vm, vmsize, fileoff))
             for i in range(word(data, at + 64)):
                 s = at + 72 + 80 * i
-                sections[data[s:s + 16].rstrip(b"\0").decode()] = struct.unpack_from("<QQ", data, s + 32)
+                sections[data[s : s + 16].rstrip(b"\0").decode()] = struct.unpack_from("<QQ", data, s + 32)
         at += size
 
     def offset(vm):
@@ -185,7 +186,7 @@ def objc_method(data, cls, selector, class_method=True):
 
     def text(vm):
         o = offset(vm)
-        return data[o:data.index(b"\0", o)].decode()
+        return data[o : data.index(b"\0", o)].decode()
 
     start, length = sections["__objc_classlist"]
     found = []
@@ -209,7 +210,7 @@ def objc_method(data, cls, selector, class_method=True):
                 name, _, imp = struct.unpack_from("<QQQ", data, offset(e))
                 if text(name & 0xFFFFFFFFF) == selector:
                     found.append(imp & 0xFFFFFFFFF)
-    only, = found
+    (only,) = found
     return offset(only)
 
 
@@ -219,7 +220,7 @@ def managers(data, add=0x9124C108):
     checks the first one's ldr and reads the table."""
     hits = []
     for at in range(0, len(data) - 16, 4):
-        if data[at + 8:at + 16] != b"\x00\xd9\x60\xf8\xc0\x03\x5f\xd6":
+        if data[at + 8 : at + 16] != b"\x00\xd9\x60\xf8\xc0\x03\x5f\xd6":
             continue
         adrp = word(data, at)
         if adrp & 0x9F00001F == 0x90000008 and word(data, at + 4) == add:
@@ -243,8 +244,7 @@ def main():
 
     # Bunker's own sites: a map of Global offsets, with the Japanese words where they differ.
     offsets, originals, patched = {}, {}, {}
-    sites = (text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + gimmick_capacity.SITES
-             + guerrilla_unlock.SITES)
+    sites = text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + gimmick_capacity.SITES + guerrilla_unlock.SITES
     for at, original, new in sites:
         b, jp_original, jp_patched = to_jp.site(at, original, new)
         offsets[at] = b
@@ -252,7 +252,7 @@ def main():
             originals[at] = jp_original
         if jp_patched != new:
             patched[at] = jp_patched
-    (adjust, adjust_original, adjust_patched), = ADJUST_SITES
+    ((adjust, adjust_original, adjust_patched),) = ADJUST_SITES
     if objc_method(g.data, "Adjust", "appDidLaunch:") != adjust:
         raise SystemExit("Global game: +[Adjust appDidLaunch:] is not at ADJUST_SITES")
     offsets[adjust] = objc_method(j.data, "Adjust", "appDidLaunch:")
@@ -271,23 +271,23 @@ def main():
         for i, w in enumerate(words):
             here = to_jp.site(at + 4 * i, word(g.data, at + 4 * i), w)
             jp_words.append(here[2])
-        game.append((patch["name"], b, j.data[b:b + len(new)].hex(), b"".join(struct.pack("<I", w) for w in jp_words).hex()))
+        game.append((patch["name"], b, j.data[b : b + len(new)].hex(), b"".join(struct.pack("<I", w) for w in jp_words).hex()))
     for at, kind in UPSTREAM_PORTS.items():
         b = to_jp(at)
-        game.append((f"{g.method(at)[0]['Name'].split('$$')[0].rsplit('.', 1)[-1]} port", b, j.data[b:b + 4].hex(), kind))
+        game.append((f"{g.method(at)[0]['Name'].split('$$')[0].rsplit('.', 1)[-1]} port", b, j.data[b : b + 4].hex(), kind))
     # Not get_ServerPort, a four-byte branch to get_OriginalServerPort: eight bytes there would
     # overwrite the next getter. The original getter itself returns the port (as on Android).
     port = j.named("Dark.Networking.NetworkConfig$$get_OriginalServerPort")
-    game.append(("NetworkConfig.get_OriginalServerPort", port, j.data[port:port + 8].hex(), "port:w0ret"))
+    game.append(("NetworkConfig.get_OriginalServerPort", port, j.data[port : port + 8].hex(), "port:w0ret"))
     # The Japanese game's NetworkConfig asset names its server (api.app.nierreincarnation.jp), which
     # wins over the metadata default: its "is the serialized address empty" branch falls through.
     host = j.named("Dark.Networking.NetworkConfig$$get_OriginalServerAddress")
     _, length = j.method(host)
     calls = [at for at in range(host, host + length, 4) if word(j.data, at) & 0xFC000000 == 0x94000000]
-    cbz = next(at for at in range(host, host + length, 4)
-               if word(j.data, at) & 0xFF00001F == 0x34000000 and calls and at > calls[1])
-    game.append(("NetworkConfig.get_OriginalServerAddress (serialized host)", cbz, j.data[cbz:cbz + 4].hex(),
-                 struct.pack("<I", NOP).hex()))
+    cbz = next(at for at in range(host, host + length, 4) if word(j.data, at) & 0xFF00001F == 0x34000000 and calls and at > calls[1])
+    game.append(
+        ("NetworkConfig.get_OriginalServerAddress (serialized host)", cbz, j.data[cbz : cbz + 4].hex(), struct.pack("<I", NOP).hex())
+    )
 
     symbols = {name: upstream._parse_macho_symbols(data).get("_il2cpp_init") for name, data in (("global", g.data), ("jp", j.data))}
     unity = {"global": managers(g.data), "jp": managers(j.data)}
@@ -313,19 +313,21 @@ def main():
         *(f"    0x{a:X}: 0x{w:08X}," for a, w in sorted(patched.items())),
         "}",
         "# lunar-scripts' changes for the Japanese game: (what, offset, original, replacement);",
-        "# a replacement \"port:wN\" loads the gRPC port into wN (\"port:w0ret\" also returns it).",
+        '# a replacement "port:wN" loads the gRPC port into wN ("port:w0ret" also returns it).',
         "JP_GAME = (",
         *(f"    ({name!r}, 0x{b:X}, {old!r}, {new!r})," for name, b, old, new in game),
         ")",
         "# il2cpp_init's offset: the launcher tells the games apart by it (LunarDisplay.m).",
-        f"IL2CPP_INIT = {{\"global\": 0x{symbols['global']:X}, \"jp\": 0x{symbols['jp']:X}}}",
+        f'IL2CPP_INIT = {{"global": 0x{symbols["global"]:X}, "jp": 0x{symbols["jp"]:X}}}',
         "# Unity's GetManagerFromContext load and its manager table (LunarDisplay.m, UnityStarted).",
         "UNITY_MANAGERS = {" + ", ".join(f'"{k}": (0x{a:X}, 0x{t:X})' for k, (a, t) in unity.items()) + "}",
         "",
     ]
     args.output.write_text("\n".join(lines), newline="\n")
-    print(f"Mapped {len(offsets)} sites ({len(originals)} with other words, {len(patched)} other changes), "
-          f"{len(game)} game patches, {len(to_jp.checked)} methods compared")
+    print(
+        f"Mapped {len(offsets)} sites ({len(originals)} with other words, {len(patched)} other changes), "
+        f"{len(game)} game patches, {len(to_jp.checked)} methods compared"
+    )
     for note in to_jp.notes:
         print("  differs:", note)
 

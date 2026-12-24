@@ -6,6 +6,7 @@ into the file Pod Programs offers and the server reads (overlays/server/internal
 scripts/prepare.py writes them to android/app/src/main/python/shipped_languages/, which the Android and
 iOS builds both carry.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -39,8 +40,7 @@ def build_pack(translations: Path, code: str, name: str) -> dict:
     master = _read(translations / "master" / f"{code}.json")
     bunker = _read(translations / "bunker" / f"{code}.json")  # Bunker's own screens (bunker_text.py)
     version = hashlib.sha256(_canonical({"game": game, "master": master, "bunker": bunker}).encode()).hexdigest()[:12]
-    return {"format": 1, "language": code, "name": name, "version": version, "game": game, "master": master,
-            "bunker": bunker}
+    return {"format": 1, "language": code, "name": name, "version": version, "game": game, "master": master, "bunker": bunker}
 
 
 def write_shipped(translations: Path, out: Path) -> list[Path]:
@@ -66,6 +66,7 @@ def main(argv=None) -> int:
     """uv run python scripts/language_packs.py <code> [--out <file>]: one language's pack, to load in
     Pod Programs › Language › Load a pack and try before it ships."""
     import argparse
+
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("code", help="the language, as in translations/languages.json (pt-BR)")
     parser.add_argument("--translations", type=Path, default=Path(__file__).resolve().parents[1] / "translations")
@@ -76,7 +77,7 @@ def main(argv=None) -> int:
     except (OSError, ValueError) as exc:
         raise SystemExit(f"translations/languages.json cannot be read: {exc}") from None
     if not isinstance(languages, dict) or args.code not in languages:
-        raise SystemExit(f"{args.code} is not in translations/languages.json: add it with its name and \"ship\": false")
+        raise SystemExit(f'{args.code} is not in translations/languages.json: add it with its name and "ship": false')
     about = languages[args.code]
     if not isinstance(about, dict) or not isinstance(about.get("name"), str):
         raise SystemExit(f'translations/languages.json: {args.code} must be {{"name": "<its own name>", "ship": false}}')

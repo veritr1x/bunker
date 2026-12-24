@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The game's own day markers, cleared when Pod Programs moves the game's clock
-back: the same keys in both launchers."""
+"""The game's own day markers, cleared when Pod Programs moves the game's clock back.
+
+The same keys are used in both launchers.
+"""
 
 import re
 from pathlib import Path

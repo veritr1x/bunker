@@ -3,6 +3,7 @@
 
 Pass --apk to build the Android APK or --ipa to build the iPhone IPA.
 """
+
 import argparse
 import hashlib
 import os
@@ -38,6 +39,7 @@ JDK_PLACES = [
 def java_major(version_output):
     """The major version in `java -version` output ("21.0.5": 21, "1.8.0": 8), or None."""
     import re
+
     found = re.search(r'version "(\d+)(?:\.(\d+))?', version_output)
     if not found:
         return None
@@ -86,12 +88,15 @@ def use_supported_jdk(parser, env):
     try:
         home = choose_jdk(current, installed_jdks())
     except LookupError:
-        parser.error(f"The Android build needs JDK 17 or newer (this java is {current or 'missing'}). "
-                     "Install one (JDK 21 is best) and set JAVA_HOME. See docs/BUILD.md.")
+        parser.error(
+            f"The Android build needs JDK 17 or newer (this java is {current or 'missing'}). "
+            "Install one (JDK 21 is best) and set JAVA_HOME. See docs/BUILD.md."
+        )
     if home is not None:
         print(f"Using the JDK at {home} (java {current or 'is missing'}; Gradle needs 17 or newer)")
         env["JAVA_HOME"] = str(home)
         env["PATH"] = str(home / "bin") + os.pathsep + env["PATH"]
+
 
 def addresses(port_offset):
     """The game's loopback addresses (game, assets, accounts), moved by --port-offset."""
@@ -128,6 +133,7 @@ def android_sdk(parser, env):
 def notices_args(args):
     if args.notices == ROOT / "inputs/bunker-notices.zip":
         from notices import fetch_synced
+
         fetch_synced()  # the pinned pack, its prices synced to the summon rules
     elif not args.notices.is_file():
         raise FileNotFoundError(f"Notice pack is missing: {args.notices}")
@@ -143,12 +149,37 @@ def build_android(args, env, python, master, sdk):
         decoded = Path(temp) / "decoded"
         run("apktool", "d", args.apk, "-o", decoded, env=env)
         _, _, auth = addresses(args.port_offset)
-        run(python, ROOT / "android/tools/game_patch.py", "--decoded-dir", decoded, "--game-apk", args.apk,
-            "--port-offset", args.port_offset, "--auth-host", auth, env=env)
-        run(python, ROOT / "android/tools/package_game.py", "--decoded-dir", decoded,
-            "--companion-apk", ROOT / "android/app/build/outputs/apk/debug/app-debug.apk", "--game-apk", args.apk,
-            "--output", output, "--sdk", sdk, "--port-offset", args.port_offset,
-            *notices_args(args), env=env)
+        run(
+            python,
+            ROOT / "android/tools/game_patch.py",
+            "--decoded-dir",
+            decoded,
+            "--game-apk",
+            args.apk,
+            "--port-offset",
+            args.port_offset,
+            "--auth-host",
+            auth,
+            env=env,
+        )
+        run(
+            python,
+            ROOT / "android/tools/package_game.py",
+            "--decoded-dir",
+            decoded,
+            "--companion-apk",
+            ROOT / "android/app/build/outputs/apk/debug/app-debug.apk",
+            "--game-apk",
+            args.apk,
+            "--output",
+            output,
+            "--sdk",
+            sdk,
+            "--port-offset",
+            args.port_offset,
+            *notices_args(args),
+            env=env,
+        )
     record_checksum(output)
     print(f"\nReady: {output}\nSigned with the public Bunker key, as the web builder signs: it installs over any Bunker build.")
 
@@ -161,13 +192,37 @@ def build_ios(args, env, python, master):
         patched = Path(temp) / "patched.ipa"
         grpc, http, auth = addresses(args.port_offset)
         # lunar-scripts' patcher for the Global game; the same changes at its own addresses for the Japanese one.
-        run(python, ROOT / "ios/tools/patch_game_ipa.py", args.ipa,
-            "--grpc-addr", grpc, "--http-addr", http, "--auth-host", auth, "-o", patched, env=env)
+        run(
+            python,
+            ROOT / "ios/tools/patch_game_ipa.py",
+            args.ipa,
+            "--grpc-addr",
+            grpc,
+            "--http-addr",
+            http,
+            "--auth-host",
+            auth,
+            "-o",
+            patched,
+            env=env,
+        )
         run(ROOT / "ios/tools/build_framework.sh", master, Path(temp) / "framework", args.master.resolve(), env=env)
         run(python, ROOT / "ios/tools/build_python.py", Path(temp) / "python", env=env)
-        command = [python, ROOT / "ios/tools/package_ipa.py", "--patched-ipa", patched,
-                   "--framework", Path(temp) / "framework/LunarTear.framework", "--python", Path(temp) / "python",
-                   "--output", output, "--port-offset", args.port_offset, *notices_args(args)]
+        command = [
+            python,
+            ROOT / "ios/tools/package_ipa.py",
+            "--patched-ipa",
+            patched,
+            "--framework",
+            Path(temp) / "framework/LunarTear.framework",
+            "--python",
+            Path(temp) / "python",
+            "--output",
+            output,
+            "--port-offset",
+            args.port_offset,
+            *notices_args(args),
+        ]
         if args.bundle_id:
             command += ["--bundle-id", args.bundle_id]
         if args.sign_identity:
@@ -182,17 +237,32 @@ def main():
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--apk", type=Path, help="Original Global (English/Korean) or Japanese ARM64 game 3.7.1 APK (builds Android)")
     target.add_argument("--ipa", type=Path, help="Original decrypted 3.7.1 IPA: Global (English/Korean) or Japanese (builds iPhone)")
-    parser.add_argument("--master", type=Path, required=True,
-                        help="Original master data: 20240404193219.bin.e for the Global game, 20240405123139.bin.e for the Japanese one")
-    parser.add_argument("--bundle-id", help="iPhone: bundle ID for signing with your own Apple team. Use the same one for every build: "
-                        "saves stay with the bundle ID (the game's own if your profile allows it: com.square-enix.NieRSPww, "
-                        "or com.square-enix.NieRSPjp for the Japanese game). Without it the game keeps its own")
+    parser.add_argument(
+        "--master",
+        type=Path,
+        required=True,
+        help="Original master data: 20240404193219.bin.e for the Global game, 20240405123139.bin.e for the Japanese one",
+    )
+    parser.add_argument(
+        "--bundle-id",
+        help="iPhone: bundle ID for signing with your own Apple team. Use the same one for every build: "
+        "saves stay with the bundle ID (the game's own if your profile allows it: com.square-enix.NieRSPww, "
+        "or com.square-enix.NieRSPjp for the Japanese game). Without it the game keeps its own",
+    )
     parser.add_argument("--sign-identity", help="iPhone: codesign identity; requires --profile")
     parser.add_argument("--profile", type=Path, help="iPhone: provisioning profile for --bundle-id")
-    parser.add_argument("--notices", type=Path, default=ROOT / "inputs/bunker-notices.zip",
-                        help="The notice pack for Notices; the default pinned pack is fetched if missing")
-    parser.add_argument("--port-offset", type=int, default=0,
-                        help="Move the game's local ports 8003/8080/3000 by this amount, for devices where another app uses them")
+    parser.add_argument(
+        "--notices",
+        type=Path,
+        default=ROOT / "inputs/bunker-notices.zip",
+        help="The notice pack for Notices; the default pinned pack is fetched if missing",
+    )
+    parser.add_argument(
+        "--port-offset",
+        type=int,
+        default=0,
+        help="Move the game's local ports 8003/8080/3000 by this amount, for devices where another app uses them",
+    )
     args = parser.parse_args()
     android = args.apk is not None
     if not android and bool(args.sign_identity) != bool(args.profile):
@@ -208,6 +278,7 @@ def main():
         # The Global or the Japanese game, told by its code (ios/python/ios_regions.py), not the file name.
         sys.path.insert(0, str(ROOT / "ios/python"))
         import ios_regions
+
         try:
             region = ios_regions.identify_ipa(args.ipa)
         except (RuntimeError, zipfile.BadZipFile) as error:
@@ -245,8 +316,7 @@ def main():
         assets = work / "ios/master"
         assets.mkdir(parents=True, exist_ok=True)
     patched_master = assets / "20240404193219.bin.e"
-    run(python, ROOT / "android/app/src/main/python/patcher/patch_masterdata.py", "--input", master,
-        "--output", patched_master, env=env)
+    run(python, ROOT / "android/app/src/main/python/patcher/patch_masterdata.py", "--input", master, "--output", patched_master, env=env)
     env["LUNAR_TEST_MASTER"] = str(patched_master)
     # Bunker's own tests replay the live service's dates, so they read the original data.
     env["BUNKER_TEST_MASTER"] = str(Path(master).resolve())

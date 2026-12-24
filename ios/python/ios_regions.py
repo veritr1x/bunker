@@ -11,11 +11,11 @@ Bunker's sites, before or after Bunker changed them. A bundle ID that is one of
 the two games' own must agree with the code. A changed bundle ID (a second copy,
 or signing with another team's ID) says nothing.
 """
+
 import ios_region_map
 
 REGIONS = {
-    "global": {"label": "Global (English/Korean)", "bundle_id": "com.square-enix.NieRSPww",
-               "master": "20240404193219.bin.e"},
+    "global": {"label": "Global (English/Korean)", "bundle_id": "com.square-enix.NieRSPww", "master": "20240404193219.bin.e"},
     "jp": {"label": "Japanese", "bundle_id": "com.square-enix.NieRSPjp", "master": "20240405123139.bin.e"},
 }
 UNITY = "Frameworks/UnityFramework.framework/UnityFramework"
@@ -27,23 +27,30 @@ def for_region(sites, region):
         return tuple(sites)
     if region != "jp":
         raise ValueError(f"Unknown game: {region}")
-    return tuple((ios_region_map.JP_OFFSETS[offset], ios_region_map.JP_ORIGINAL.get(offset, original),
-                  ios_region_map.JP_PATCHED.get(offset, patched)) for offset, original, patched in sites)
+    return tuple(
+        (
+            ios_region_map.JP_OFFSETS[offset],
+            ios_region_map.JP_ORIGINAL.get(offset, original),
+            ios_region_map.JP_PATCHED.get(offset, patched),
+        )
+        for offset, original, patched in sites
+    )
 
 
 def fingerprint(region):
     """Sites that tell the games apart: each word is its original or Bunker's change in only one game."""
     import gimmick_capacity, remain_days, scroll_snap, text_buffer
     from bunker_ios_update import ADJUST_SITES
-    return for_region(text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + gimmick_capacity.SITES
-                      + ADJUST_SITES, region)
+
+    return for_region(text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + gimmick_capacity.SITES + ADJUST_SITES, region)
 
 
 def identify(read_word):
-    """"global" or "jp", from read_word(offset) -> the UnityFramework's 32-bit word there (None past its end).
+    """ "global" or "jp", from read_word(offset) -> the UnityFramework's 32-bit word there (None past its end).
     RuntimeError for any other game."""
-    found = [region for region in REGIONS
-             if all(read_word(offset) in (original, patched) for offset, original, patched in fingerprint(region))]
+    found = [
+        region for region in REGIONS if all(read_word(offset) in (original, patched) for offset, original, patched in fingerprint(region))
+    ]
     if len(found) != 1:
         raise RuntimeError("Unsupported game: choose a decrypted Global (English/Korean) or Japanese 3.7.1 IPA")
     return found[0]
@@ -52,10 +59,12 @@ def identify(read_word):
 def identify_file(path):
     """The game of the UnityFramework at path, reading only the fingerprint's words."""
     with open(path, "rb") as handle:
+
         def read_word(offset):
             handle.seek(offset)
             raw = handle.read(4)
             return int.from_bytes(raw, "little") if len(raw) == 4 else None
+
         return identify(read_word)
 
 
@@ -69,7 +78,7 @@ def identify_stream(source):
             break
         data, start = carry + chunk, position - len(carry)  # a word can lie across two reads
         for offset in [o for o in wanted if start <= o and o + 4 <= start + len(data)]:
-            words[offset] = int.from_bytes(data[offset - start:offset - start + 4], "little")
+            words[offset] = int.from_bytes(data[offset - start : offset - start + 4], "little")
             wanted.discard(offset)
         position += len(chunk)
         carry = data[-3:]
@@ -80,14 +89,16 @@ def check_bundle_id(bundle_id, region):
     """Raises when the bundle ID is one game's own but the code is the other game's."""
     for name, profile in REGIONS.items():
         if bundle_id == profile["bundle_id"] and name != region:
-            raise RuntimeError(f"The IPA's bundle ID ({bundle_id}) is the {profile['label']} game's, but its "
-                               f"code is the {REGIONS[region]['label']} game's")
+            raise RuntimeError(
+                f"The IPA's bundle ID ({bundle_id}) is the {profile['label']} game's, but its code is the {REGIONS[region]['label']} game's"
+            )
 
 
 def identify_ipa(ipa):
     """The game in an IPA: from its UnityFramework, checked against its bundle ID."""
     import plistlib
     import zipfile
+
     with zipfile.ZipFile(ipa) as archive:
         apps = {n.split("/")[1] for n in archive.namelist() if n.startswith("Payload/") and n.count("/") >= 2}
         apps = [a for a in apps if a.endswith(".app")]

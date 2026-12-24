@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The second screen's map (second_map.py): where a chapter's start points, obelisks and pickups are on its map
-picture, and which of them the save has reached or found. Needs the uv environment."""
+"""The second screen's map (second_map.py): where a chapter's start points, obelisks and pickups are on its map picture, and which of them the save has reached or found.
+
+Needs the uv environment.
+"""
 
 import contextlib
 import sqlite3
@@ -496,8 +497,10 @@ class TestLiveRoute(TestRoutes):
 
 
 class TestRoomPile(Save):
-    """The lost items that build up in Mama's Room. The game shows them there only while the story has no next scene
-    to play, so the map says nothing of them before."""
+    """The lost items that build up in Mama's Room.
+
+    The game shows them there only while the story has no next scene to play, so the map says nothing of them before.
+    """
 
     NOW = 1_800_000_000_000
     HOUR = 3_600_000

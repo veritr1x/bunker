@@ -1,5 +1,6 @@
-"""Grant all missing and Upgrade all weapons leave Dark Memory weapons out
-unless their box is ticked (patches/lunar-base-zzzzzzzzzzzz-dark-memory-bulk.patch).
+"""Grant all missing and Upgrade all weapons leave Dark Memory weapons out unless their box is ticked.
+
+See patches/lunar-base-zzzzzzzzzzzz-dark-memory-bulk.patch.
 
 Run after scripts/prepare.py:
     uv run python -m pytest android/tools/test_dark_memory_bulk.py

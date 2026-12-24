@@ -27,9 +27,9 @@ def build_executable(directory, *flags):
     source = Path(directory) / "main.c"
     source.write_text("int main(void) { return 0; }\n")
     output = Path(directory) / "Game"
-    sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
-    subprocess.run(
-        [
+    sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()  # noqa: S607
+    subprocess.run(  # noqa: S603
+        [  # noqa: S607
             "xcrun",
             "--sdk",
             "iphoneos",
@@ -62,7 +62,7 @@ class TestInsertDylib:
         assert after == [*before, LAUNCHER]
         assert not insert_dylib(executable)
         assert dylibs(executable.read_bytes()) == after
-        listing = subprocess.check_output(["otool", "-L", str(executable)], text=True)
+        listing = subprocess.check_output(["otool", "-L", str(executable)], text=True)  # noqa: S603, S607
         assert LAUNCHER in listing
 
     def test_refuses_executable_without_header_space(self, tmp_path):
@@ -323,7 +323,7 @@ class TestGimmickCapacity:
         for site in gimmick_capacity.SITES:
             assert site in bunker_ios_update.unity_sites()
         runtime = (Path(__file__).parents[1] / "python/ios_runtime.py").read_text(encoding="utf-8")
-        (modules,) = re.findall(r"^UPDATER_MODULES = \(([^)]*)\)", runtime, re.M)
+        (modules,) = re.findall(r"^UPDATER_MODULES = \(([^)]*)\)", runtime, re.MULTILINE)
         assert '"gimmick_capacity"' in modules
         assert "gimmick_capacity.SITES" in (Path(__file__).parent / "package_ipa.py").read_text(encoding="utf-8")
 

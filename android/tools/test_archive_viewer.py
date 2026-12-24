@@ -16,16 +16,16 @@ STATIC = Path(__file__).resolve().parents[2] / "android/app/src/main/python/arch
 def triangle():
     data = struct.pack("<9f", -1, 0, 0, 1, 0, 0, 0, 1, 0)
     uri = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
-    return dict(
-        asset=dict(version="2.0"),
-        nodes=[dict(mesh=0, name="Triangle")],
-        scenes=[dict(nodes=[0])],
-        scene=0,
-        meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],
-        buffers=[dict(uri=uri, byteLength=len(data))],
-        bufferViews=[dict(buffer=0, byteLength=len(data))],
-        accessors=[dict(bufferView=0, type="VEC3", componentType=5126, count=3, min=[-1, 0, 0], max=[1, 1, 0])],
-    )
+    return {
+        "asset": {"version": "2.0"},
+        "nodes": [{"mesh": 0, "name": "Triangle"}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0,
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "buffers": [{"uri": uri, "byteLength": len(data)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(data)}],
+        "accessors": [{"bufferView": 0, "type": "VEC3", "componentType": 5126, "count": 3, "min": [-1, 0, 0], "max": [1, 1, 0]}],
+    }
 
 
 PAGE = """
@@ -78,11 +78,11 @@ class TestViewer:
                 route.fulfill(json=triangle())
             elif path == "/clip":
                 route.fulfill(
-                    json=dict(
-                        name="move",
-                        duration=3,
-                        tracks=[dict(name="Triangle.position", type="vector", times=[0, 3], values=[0, 0, 0, 1, 0, 0])],
-                    )
+                    json={
+                        "name": "move",
+                        "duration": 3,
+                        "tracks": [{"name": "Triangle.position", "type": "vector", "times": [0, 3], "values": [0, 0, 0, 1, 0, 0]}],
+                    }
                 )
             elif path.startswith("/ui/test/archive-static/"):
                 route.fulfill(path=STATIC / path.removeprefix("/ui/test/archive-static/"), content_type="text/javascript")
@@ -271,18 +271,18 @@ class TestViewer:
         if not page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
             pytest.skip("WebGL 2 unavailable")
         model = triangle()
-        model["nodes"] += [dict(name="tassel", translation=[0, 1, 0], children=[2]), dict(name="tip", translation=[0, 0.5, 0])]
+        model["nodes"] += [{"name": "tassel", "translation": [0, 1, 0], "children": [2]}, {"name": "tip", "translation": [0, 0.5, 0]}]
         model["scenes"][0]["nodes"].append(1)
-        model["extras"] = dict(
-            springs=[
-                dict(
-                    rate=30,
-                    ratio=1,
-                    gravity=[0, -10, 0],
-                    bones=[dict(node=1, stiffness=1, drag=0.4, force=[0, 0, 0], angular=0, radius=0.01)],
-                )
+        model["extras"] = {
+            "springs": [
+                {
+                    "rate": 30,
+                    "ratio": 1,
+                    "gravity": [0, -10, 0],
+                    "bones": [{"node": 1, "stiffness": 1, "drag": 0.4, "force": [0, 0, 0], "angular": 0, "radius": 0.01}],
+                }
             ]
-        )
+        }
         html = PAGE.replace('id="stage"', 'id="stage" data-name="wp001001"').replace('<button class="on" data-motion="/clip"></button>', "")
 
         def serve(route):
@@ -311,16 +311,16 @@ class TestViewer:
         assert page.evaluate("[frames(120), queue.size]") == [0, 0]
         assert page.evaluate(drop) == pytest.approx(first, rel=0, abs=5e-7)
 
-    @pytest.mark.parametrize("app", (True, False), ids=("app", "browser"))
-    @pytest.mark.parametrize(("width", "height"), ((960, 540), (844, 390), (390, 844)))
-    @pytest.mark.parametrize("kind", ("", " af-actor"), ids=("model", "actor"))
+    @pytest.mark.parametrize("app", [True, False], ids=("app", "browser"))
+    @pytest.mark.parametrize(("width", "height"), [(960, 540), (844, 390), (390, 844)])
+    @pytest.mark.parametrize("kind", ["", " af-actor"], ids=("model", "actor"))
     def test_touched_tools_and_full_screen(self, page_factory, kind, width, height, app):
         """A touched button only looks on while it is. Full screen covers the page until the button, Escape or Back."""
         css = ":root {--ink:#222; --paper:#eee; --soft:#ccc; --tint:#ddd}" + "".join(
             (STATIC / n).read_text(encoding="utf-8") for n in ("folio.css", "studio.css")
         )
         script = (STATIC / "full.js").read_text(encoding="utf-8")
-        page = page_factory(viewport=dict(width=width, height=height), has_touch=True)
+        page = page_factory(viewport={"width": width, "height": height}, has_touch=True)
         page.route(
             "**/*",
             lambda route: route.fulfill(
@@ -391,7 +391,7 @@ class TestViewer:
             elif path == "/triangle":
                 route.fulfill(json=triangle())
             elif path == "/clip":
-                route.fulfill(json=dict(name="move", duration=3, tracks=[]))
+                route.fulfill(json={"name": "move", "duration": 3, "tracks": []})
             elif path.startswith("/ui/test/archive-static/"):
                 route.fulfill(path=str(STATIC / path.removeprefix("/ui/test/archive-static/")), content_type="text/javascript")
             else:
@@ -454,7 +454,7 @@ class TestViewer:
         """The buttons over the model fade when left alone, and come back with a touch, the mouse or a key."""
         css = "".join((STATIC / n).read_text(encoding="utf-8") for n in ("folio.css", "studio.css"))
         script = (STATIC / "full.js").read_text(encoding="utf-8")
-        page = page_factory(viewport=dict(width=960, height=540), has_touch=True)
+        page = page_factory(viewport={"width": 960, "height": 540}, has_touch=True)
         page.route(
             "**/*",
             lambda route: route.fulfill(
@@ -504,15 +504,15 @@ class TestViewer:
             elif path == "/viewer/company":
                 route.fulfill(
                     json=[
-                        dict(
-                            asset=f"ch00{i}001",
-                            name=f"Costume {i}",
-                            who="Someone",
-                            art=None,
-                            model="/hands",
-                            motions="/motions",
-                            weapons="/weapons",
-                        )
+                        {
+                            "asset": f"ch00{i}001",
+                            "name": f"Costume {i}",
+                            "who": "Someone",
+                            "art": None,
+                            "model": "/hands",
+                            "motions": "/motions",
+                            "weapons": "/weapons",
+                        }
                         for i in range(1, 6)
                     ]
                 )
@@ -520,41 +520,41 @@ class TestViewer:
                 model = triangle()
                 if path == "/hands":
                     # The hands that hold a weapon, and a face with one bone.
-                    model["nodes"] += [dict(name=n) for n in ("right_hand_weapon", "left_hand_weapon", "fc_c_jaw")]
+                    model["nodes"] += [{"name": n} for n in ("right_hand_weapon", "left_hand_weapon", "fc_c_jaw")]
                     model["scenes"][0]["nodes"] = [0, 1, 2, 3]
                 route.fulfill(json=model)
             elif path == "/motions":
-                clip = lambda name, idle=False: dict(label=name, url=f"/clip/{name}.json", idle=idle)
+                clip = lambda name, idle=False: {"label": name, "url": f"/clip/{name}.json", "idle": idle}
                 route.fulfill(
-                    json=dict(
-                        motions=[
-                            dict(group="Field", items=[clip("anim_tw_ch_idle_lp", True)]),
-                            dict(group="Battle", items=[clip("anim_bt_ch_attack"), clip("anim_bt_ch_idle_lp")]),
+                    json={
+                        "motions": [
+                            {"group": "Field", "items": [clip("anim_tw_ch_idle_lp", True)]},
+                            {"group": "Battle", "items": [clip("anim_bt_ch_attack"), clip("anim_bt_ch_idle_lp")]},
                         ],
-                        faces=[dict(key="mouth", title="Mouth", items=[clip("mouth_a")])],
-                    )
+                        "faces": [{"key": "mouth", "title": "Mouth", "items": [clip("mouth_a")]}],
+                    }
                 )
             elif path.startswith("/clip/"):
                 name = path.removeprefix("/clip/").removesuffix(".json")
                 bone = "fc_c_jaw" if name == "mouth_a" else "Triangle"
                 route.fulfill(
-                    json=dict(
-                        name=name,
-                        duration=1,
-                        tracks=[dict(name=bone + ".position", type="vector", times=[0, 1], values=[0, 0, 0, 0, 0.25, 0])],
-                    )
+                    json={
+                        "name": name,
+                        "duration": 1,
+                        "tracks": [{"name": bone + ".position", "type": "vector", "times": [0, 1], "values": [0, 0, 0, 0, 0.25, 0]}],
+                    }
                 )
             elif path == "/weapons":
                 route.fulfill(
-                    json=dict(
-                        paired=7,
-                        preferred=2,
-                        types={"1": "Sword", "2": "Spear"},
-                        rows=[
-                            dict(id=7, asset="wp001007", name="Own", kind=1, stars=4),
-                            dict(id=8, asset="wp002008", name="Other", kind=2, stars=3),
+                    json={
+                        "paired": 7,
+                        "preferred": 2,
+                        "types": {"1": "Sword", "2": "Spear"},
+                        "rows": [
+                            {"id": 7, "asset": "wp001007", "name": "Own", "kind": 1, "stars": 4},
+                            {"id": 8, "asset": "wp002008", "name": "Other", "kind": 2, "stars": 3},
                         ],
-                    )
+                    }
                 )
             else:
                 route.fulfill(body=body, content_type="text/html")

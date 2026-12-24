@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs › Language, the page.
 
 Needs the prepared Tools sources (scripts/prepare.py), like test_display.py.

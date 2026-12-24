@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The new player's voice language step: the rules voice_language.c follows each
-check (voice_language_step.c). Needs a host C compiler (cc)."""
+"""The new player's voice language step: the rules voice_language.c follows each check (voice_language_step.c).
+
+Needs a host C compiler (cc).
+"""
 
 import os
 import shutil
@@ -41,11 +42,12 @@ def run(checks):
         main = Path(tmp) / "main.c"
         main.write_text(MAIN)
         exe = Path(tmp) / ("step.exe" if os.name == "nt" else "step")
-        subprocess.run(
-            ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(SOURCE)], check=True
+        subprocess.run(  # noqa: S603
+            ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(SOURCE)],  # noqa: S607
+            check=True,
         )
         text = "\n".join(" ".join(str(v) for v in check) for check in checks) + "\n"
-        out = subprocess.run([str(exe)], input=text, check=True, capture_output=True, text=True).stdout
+        out = subprocess.run([str(exe)], input=text, check=True, capture_output=True, text=True).stdout  # noqa: S603  # fixed test command
         return [tuple(int(v) for v in line.split()) for line in out.splitlines()]
 
 
@@ -85,11 +87,11 @@ class TestDesktopHost:
             main, exe, marker = Path(tmp) / "host.c", Path(tmp) / "host", Path(tmp) / "voice_language.asked"
             main.write_text(HOST)
             marker.write_text("")
-            subprocess.run(
-                ["cc", "-std=gnu11", "-I", str(CPP), "-o", str(exe), str(main), str(CPP / "voice_language.c"), str(SOURCE), "-lpthread"],
+            subprocess.run(  # noqa: S603  # fixed test command
+                ["cc", "-std=gnu11", "-I", str(CPP), "-o", str(exe), str(main), str(CPP / "voice_language.c"), str(SOURCE), "-lpthread"],  # noqa: S607  # PATH tool
                 check=True,
             )
-            out = subprocess.run([str(exe), str(marker)], capture_output=True, text=True)
+            out = subprocess.run([str(exe), str(marker)], capture_output=True, text=True, check=False)  # noqa: S603  # fixed test command
             assert out.returncode == 0, out.stderr
             assert out.stdout.splitlines() == ["init 0", "prepare 0", "frame done"]
 

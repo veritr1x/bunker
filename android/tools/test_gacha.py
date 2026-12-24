@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs → Summon rates. Needs fastapi and the prepared Tools sources (scripts/prepare.py)."""
 
 import json
@@ -32,7 +31,7 @@ class TestRates:
         assert not self.path.exists()
 
     def test_invalid_rates_are_refused_and_ignored(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="must be at most 100%"):
             self.gacha.write_settings({**self.gacha.DEFAULTS, "fourStarPercent": 80.0, "threeStarPercent": 30.0}, self.path)
         self.path.write_text('{"fourStarPercent": 0, "multiMinRarity": 7}')
         assert self.gacha.read_settings(self.path) == self.gacha.DEFAULTS

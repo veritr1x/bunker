@@ -1,9 +1,11 @@
-#!/usr/bin/env python3
-"""Pod Programs › Memoir Editor (lunar-base's, web/services/memoir_service.py): as shipped it writes whatever it is
-given (four maxed sub stats, any value). Its "Game-legal only" toggle limits it to memoirs the original game could
-make: at most four sub stats, each a different stat and a percentage, crit or agility one (the guide lists no flat
-sub stat), none past its top (25% crit rate, 36% crit damage, 12.5% HP/ATK/DEF, 72 agility), within the rolls a
-memoir gets (each its largest starting value; up to 6 on one sub stat, 9 in all: deckbuilder/raise_.py)."""
+"""Pod Programs › Memoir Editor (lunar-base's, web/services/memoir_service.py).
+
+As shipped it writes whatever it is given (four maxed sub stats, any value). Its "Game-legal only" toggle limits it
+to memoirs the original game could make: at most four sub stats, each a different stat and a percentage, crit or
+agility one (the guide lists no flat sub stat), none past its top (25% crit rate, 36% crit damage, 12.5% HP/ATK/DEF,
+72 agility), within the rolls a memoir gets (each its largest starting value; up to 6 on one sub stat, 9 in all:
+deckbuilder/raise_.py).
+"""
 
 import inspect
 from pathlib import Path

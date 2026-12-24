@@ -1,3 +1,5 @@
+"""Tests for notice_pack's zip entries and hashing."""
+
 import hashlib
 import io
 import json
@@ -78,7 +80,7 @@ class TestNoticePack:
         ],
     )
     def test_rejects_bad_web_paths(self, tmp_path, bad):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unexpected file in the notice pack"):
             list(notice_pack.entries(pack(tmp_path, {"notices.json": "{}", bad: b"x"})))
 
     @pytest.mark.parametrize(
@@ -91,5 +93,5 @@ class TestNoticePack:
         ],
     )
     def test_rejects_other_files(self, tmp_path, bad):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"not a notice pack|Unexpected file in the notice pack"):
             list(notice_pack.entries(pack(tmp_path, bad)))

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Which runs calendar_history.py keeps (scripts/calendar_history.py)."""
 
 import json

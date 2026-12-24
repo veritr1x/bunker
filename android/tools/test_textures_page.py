@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs › Texture packs, the page.
 
 Needs the prepared Tools sources (scripts/prepare.py), like test_language_page.py.
@@ -25,7 +24,7 @@ GIB = 1 << 30
 
 
 def pack(
-    id="ui-2x",
+    pack_id="ui-2x",
     name="UI art 2×",
     on=False,
     scale=2,
@@ -35,7 +34,7 @@ def pack(
     about="Menus at twice the size.",
 ):
     return {
-        "id": id,
+        "id": pack_id,
         "name": name,
         "version": version,
         "about": about,
@@ -113,7 +112,7 @@ class TestTexturesPage:
         assert 'data-bytes="1900000000"' in page
         assert 'data-on="0" data-fits="0"' in page
         assert 'data-active="1"' not in original
-        forms = lambda source: re.findall(r'<form action="/textures/.*?</form>', source, re.S)
+        forms = lambda source: re.findall(r'<form action="/textures/.*?</form>', source, re.DOTALL)
         assert len(forms(original)) >= 7
         assert forms(page) == forms(original)
         assert "/static/js/textures.js" in page

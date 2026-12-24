@@ -1,8 +1,11 @@
-"""How each language writes a number (CLDR, Latin digits): the group and decimal separators, whether a
-four-digit number is grouped, and Indian grouping (12,34,567). Page scripts use Intl.NumberFormat with
-the same language; test_bunker_text checks the two agree."""
+"""How each language writes a number (CLDR, Latin digits): separators, grouping and Indian grouping.
+
+Page scripts use Intl.NumberFormat with the same language; test_bunker_text checks the two agree.
+"""
+
 from __future__ import annotations
 
+import math
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 COMMA, DOT, NBSP, NNBSP, APOSTROPHE = ",", ".", " ", " ", "'"
@@ -17,14 +20,39 @@ _INDIAN = (COMMA, DOT, 4, True)
 _SWISS = (APOSTROPHE, DOT, 4, False)
 
 GROUPS = {
-    **dict.fromkeys(("en", "ja", "zh", "ko", "ar", "he", "ms", "th", "fa", "ur", "kn", "si", "km", "my", "mn",
-                     "sw", "zu", "fil", "ga", "cy", "mt", "am"), _COMMA),
+    **dict.fromkeys(
+        (
+            "en",
+            "ja",
+            "zh",
+            "ko",
+            "ar",
+            "he",
+            "ms",
+            "th",
+            "fa",
+            "ur",
+            "kn",
+            "si",
+            "km",
+            "my",
+            "mn",
+            "sw",
+            "zu",
+            "fil",
+            "ga",
+            "cy",
+            "mt",
+            "am",
+        ),
+        _COMMA,
+    ),
     **dict.fromkeys(("hi", "bn", "mr", "ta", "te", "gu", "ml", "pa", "ne"), _INDIAN),
-    **dict.fromkeys(("de", "pt", "nl", "tr", "da", "id", "vi", "ro", "el", "hr", "sr", "bs", "mk", "ca", "eu",
-                     "gl", "lo", "az", "is", "ps", "lb"), _DOT),
+    **dict.fromkeys(
+        ("de", "pt", "nl", "tr", "da", "id", "vi", "ro", "el", "hr", "sr", "bs", "mk", "ca", "eu", "gl", "lo", "az", "is", "ps", "lb"), _DOT
+    ),
     **dict.fromkeys(("es", "it", "sl"), _DOT_5),
-    **dict.fromkeys(("ru", "cs", "sv", "nb", "no", "nn", "fi", "uk", "lt", "sk", "kk", "uz", "af", "ky", "tg"),
-                    _SPACE),
+    **dict.fromkeys(("ru", "cs", "sv", "nb", "no", "nn", "fi", "uk", "lt", "sk", "kk", "uz", "af", "ky", "tg"), _SPACE),
     **dict.fromkeys(("pl", "be", "hu", "bg", "et", "lv", "sq", "ka", "hy"), _SPACE_5),
     "fr": (NNBSP, COMMA, 4, False),
 }
@@ -41,6 +69,7 @@ REGIONS = {
 
 
 def style(language: str) -> tuple[str, str, int, bool]:
+    """Return the grouping style for language: separators, smallest grouped length and Indian grouping."""
     parts = (language or "en").replace("_", "-").lower().split("-")
     for depth in range(len(parts), 1, -1):
         found = REGIONS.get("-".join(parts[:depth]))
@@ -52,7 +81,7 @@ def style(language: str) -> tuple[str, str, int, bool]:
 def write(language: str, n) -> str:
     """The number n as language writes it: grouped, up to three decimal places (as Intl.NumberFormat)."""
     group, decimal, smallest, indian = style(language)
-    if isinstance(n, bool) or not isinstance(n, (int, float)) or n != n or n in (float("inf"), float("-inf")):
+    if isinstance(n, bool) or not isinstance(n, (int, float)) or (isinstance(n, float) and not math.isfinite(n)):
         return str(n)  # not a number (a placeholder, a missing value): shown as it is
     if isinstance(n, float):
         # Intl rounds half away from zero on the number's exact decimal value

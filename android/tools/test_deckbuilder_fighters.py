@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder: cached fighters (deckbuilder/fighters.py). Each costume's fighter is built once from its loadout;
-a deck's fighters are assembled from the cache, its party-wide statuses shared as the client shares them
-(power.actors_for). They must equal building the whole deck, exactly, and fight the same."""
+"""Deck Builder: cached fighters (deckbuilder/fighters.py).
+
+Each costume's fighter is built once from its loadout; a deck's fighters are assembled from the cache, its party-wide statuses shared as the client shares them (power.actors_for). They must equal building the whole deck, exactly, and fight the same.
+"""
 
 import itertools
 import random
@@ -23,7 +23,7 @@ def fighter_cache():
         specs = {}
         for lineup in LINEUPS:
             eq = equip.equip(lineup, equip.Mode("best"), save, save, t, ex)
-            specs.update({c: s for c, s in zip(lineup, eq.specs, strict=False)})
+            specs.update(dict(zip(lineup, eq.specs, strict=False)))
         # one support with Purity (a party-wide Attack status): the case where teammates change each other's stats
         pk = equip._Picker(save, save, t, equip.Mode("best"))
         specs[33029] = specs[33029]._replace(memoirs=equip._memoirs(pk, 17, "support", t))
@@ -37,7 +37,7 @@ def fighter_cache():
 class TestFighterCache:
     def built(self, fighter_cache, lineup):
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import battle
+        from deckbuilder.sim import battle  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         deck = model.compose(fighter_cache.stage, fighter_cache.stage, [fighter_cache.specs[c] for c in lineup], 2, 7, tables())
         return battle._side(deck, tables())
@@ -48,8 +48,10 @@ class TestFighterCache:
             assert fighter_cache.cache.side(lineup) == self.built(fighter_cache, lineup), lineup
 
     def test_cached_force_equals_the_deck_power(self, fighter_cache):
-        """A deck's Force from the cache equals power.deck_power of the deck built whole (each actor keeps its own
-        identity: skill power counts a skill's owner by it)."""
+        """A deck's Force from the cache equals power.deck_power of the deck built whole.
+
+        Each actor keeps its own identity: skill power counts a skill's owner by it.
+        """
         for lineup in list(itertools.permutations(sorted(fighter_cache.specs), 3))[:40]:
             deck = model.compose(fighter_cache.stage, fighter_cache.stage, [fighter_cache.specs[c] for c in lineup], 2, 7, tables())
             assert fighter_cache.cache.force(lineup) == power.deck_power(deck, tables()).total, lineup
@@ -68,14 +70,14 @@ class TestFighterCache:
             changed += sum(stat(side[s]) != stat(fighter_cache.cache._templates[c]) for s, c in zip("LMR", lineup, strict=False))
         assert changed > 0
 
-    @pytest.mark.parametrize("manual", (True, False))
+    @pytest.mark.parametrize("manual", [True, False])
     def test_cached_fighters_fight_the_same(self, fighter_cache, manual):
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import battle
+        from deckbuilder.sim import battle  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         a, b = (35036, 33029, 34048), (31032, 32035, 34040)
-        x = battle.Battle(fighter_cache.cache.side(a), fighter_cache.cache.side(b), random.Random(0), manual)
+        x = battle.Battle(fighter_cache.cache.side(a), fighter_cache.cache.side(b), random.Random(0), manual)  # noqa: S311
         x.logging = False
-        y = battle.Battle(self.built(fighter_cache, a), self.built(fighter_cache, b), random.Random(0), manual)
+        y = battle.Battle(self.built(fighter_cache, a), self.built(fighter_cache, b), random.Random(0), manual)  # noqa: S311
         y.logging = False
         assert x.run() == y.run()

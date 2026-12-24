@@ -70,12 +70,15 @@ int main(void) {
 class TestFilterVisibility:
     def test_covered_pages_and_messages(self):
         source = SOURCE.read_text(encoding="utf-8")
-        code = [re.search(rf"^static int {name}\(.*?^}}\n", source, re.M | re.S)[0] for name in ("filter_covered", "filter_notified")]
+        code = [
+            re.search(rf"^static int {name}\(.*?^}}\n", source, re.MULTILINE | re.DOTALL)[0]
+            for name in ("filter_covered", "filter_notified")
+        ]
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             (root / "test.c").write_text(STUBS + "\n".join(code) + CHECKS, encoding="utf-8")
-            subprocess.run(
-                ["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-missing-field-initializers", str(root / "test.c"), "-o", str(root / "test")],
+            subprocess.run(  # noqa: S603
+                ["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-missing-field-initializers", str(root / "test.c"), "-o", str(root / "test")],  # noqa: S607
                 check=True,
             )
-            subprocess.run([str(root / "test")], check=True)
+            subprocess.run([str(root / "test")], check=True)  # noqa: S603

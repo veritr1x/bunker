@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-"""Display > Frame rate overlay (frame_stats.c), one for Android, iOS and the desktop players: the setting, the numbers
-(frame_stats_rules.c, needs a host C compiler) and that each phone build has it and feeds it every frame."""
+"""Display > Frame rate overlay (frame_stats.c), one for Android, iOS and the desktop players: the setting, the numbers (frame_stats_rules.c, needs a host C compiler) and that each phone build has it and feeds it every frame."""
 
 import re
 import shutil
@@ -24,7 +22,7 @@ def run(body):
             "FrameStatsNow n = {0}; double t = 100; int texts = 0;\n" + body + "\n(void)s; (void)texts; (void)t; (void)n; return 0; }\n"
         )
         exe = Path(tmp) / "stats"
-        subprocess.run(
+        subprocess.run(  # noqa: S603
             [
                 shutil.which("cc", path="/usr/bin") or "cc",
                 "-std=c11",
@@ -40,7 +38,7 @@ def run(body):
             ],
             check=True,
         )
-        return subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
+        return subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout  # noqa: S603
 
 
 SHOW = 'printf("%.1f %.2f %.1f %.1f %d", n.fps, n.ms, n.low, n.bars[FRAME_STATS_BARS - 1], texts);'
@@ -183,7 +181,7 @@ class TestNumbers:
 
 class TestSetting:
     def test_saved_and_read_back_off_by_default(self):
-        import android_display as display
+        import android_display as display  # noqa: PLC0415
 
         with tempfile.TemporaryDirectory() as tmp:
             conf = Path(tmp) / "display.conf"
@@ -193,17 +191,17 @@ class TestSetting:
             assert display.read_settings(conf)["frame_stats"] == "bottom_left"
             display.write_settings("60", "native", "full", conf)
             assert "frame_stats" not in conf.read_text()
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="Unknown display setting"):
                 display.write_settings("60", "native", "full", conf, frame_stats="yes")
 
     def test_the_page_and_the_game_name_the_corners_alike(self):
-        import android_display as display
+        import android_display as display  # noqa: PLC0415
 
         names = [key for key, _ in display.FRAME_STATS]
         assert ", ".join(f'"{name}"' for name in names) in (CPP / "frame_stats_rules.c").read_text()
 
     def test_offered_on_every_platform(self):
-        import android_platforms
+        import android_platforms  # noqa: PLC0415
 
         for platform in android_platforms.PLATFORMS:
             assert [key for key, _ in android_platforms.options(platform)["frame_stats"]] == [

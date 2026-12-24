@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 import tempfile
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -33,20 +34,17 @@ needs_master = pytest.mark.skipif(
     not HAVE_MASTER, reason=f"no master data in {MASTER} (run scripts/build_deckbuilder_fixtures.py --master)"
 )
 
-_tables = None
 
-
+@cache
 def tables():
-    global _tables
-    if _tables is None:
-        _tables = Tables(MASTER, NAMES if NAMES.exists() else None)
-    return _tables
+    return Tables(MASTER, NAMES if NAMES.exists() else None)
 
 
 def _edit_tool():
     """bunker-edit, built from the prepared server tree when missing."""
-    if not EDIT.exists() and (ROOT / "server/cmd/bunker-edit").exists() and shutil.which("go"):
-        subprocess.run(["go", "build", "-o", str(EDIT), "./cmd/bunker-edit"], cwd=ROOT / "server", check=True)
+    go = shutil.which("go")
+    if not EDIT.exists() and (ROOT / "server/cmd/bunker-edit").exists() and go:
+        subprocess.run([go, "build", "-o", str(EDIT), "./cmd/bunker-edit"], cwd=ROOT / "server", check=True)  # noqa: S603 - fixed test command
     return EDIT if EDIT.exists() else None
 
 
@@ -60,19 +58,25 @@ needs_stage = pytest.mark.skipif(
 
 
 def cli_invoke(stage_path: Path):
-    """An invoke(payload) -> dict for deckbuilder.stage that runs bunker-edit
-    on stage_path, the way the Android bridge's deckbuilder_stage target does."""
+    """An invoke(payload) -> dict for deckbuilder.stage that runs bunker-edit on stage_path.
+
+    It runs the way the Android bridge's deckbuilder_stage target does.
+    """
     tool = _edit_tool()
     if tool is None:
         pytest.skip("bunker-edit could not be built")
 
     def invoke(payload):
         if payload.get("action") == "stage_new":
-            out = subprocess.run([str(tool), "new-stage", str(stage_path)], capture_output=True, text=True)
+            out = subprocess.run(  # noqa: S603 - fixed test command
+                [str(tool), "new-stage", str(stage_path)], capture_output=True, text=True, check=False
+            )
         else:
             body = dict(payload, db_path=str(stage_path), user_id=1, master_data_path=str(MASTER_BIN))
             body.pop("target", None)
-            out = subprocess.run([str(tool)], input=json.dumps(body), capture_output=True, text=True)
+            out = subprocess.run(  # noqa: S603 - fixed test command
+                [str(tool)], input=json.dumps(body), capture_output=True, text=True, check=False
+            )
         result = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {"ok": False, "error": out.stderr}
         if not result.get("ok"):
             raise RuntimeError(f"{payload.get('action')}: {result.get('error')}")

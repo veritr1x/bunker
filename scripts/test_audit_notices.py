@@ -1,3 +1,5 @@
+"""Tests for audit_notices.py: matching notice images and reporting audited packs."""
+
 import hashlib
 import json
 import zipfile

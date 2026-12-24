@@ -69,8 +69,11 @@ int main(void) {
         with tempfile.TemporaryDirectory() as tmp:
             main, exe = Path(tmp) / "main.c", Path(tmp) / "loadout.exe"
             main.write_text(program)
-            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, CPP / "menu_fixes.c", "-o", exe], check=True)
-            subprocess.run([exe], check=True)
+            subprocess.run(  # noqa: S603 - fixed argv of local C test build
+                [CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, CPP / "menu_fixes.c", "-o", exe],
+                check=True,
+            )
+            subprocess.run([exe], check=True)  # noqa: S603
 
     @pytest.mark.skipif(not os.environ.get("BUNKER_GLOBAL_APK"), reason="set BUNKER_GLOBAL_APK")
     def test_global_loader_instructions(self):

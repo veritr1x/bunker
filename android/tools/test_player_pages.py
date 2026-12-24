@@ -1,5 +1,7 @@
-"""The player's pages (Players, the editors, Upgrade Manager) count in the catalogue's plural forms: one costume,
-two costumes; never "costume(s)", which only English can read."""
+"""The player's pages (Players, the editors, Upgrade Manager) count in the catalogue's plural forms.
+
+One costume, two costumes; never "costume(s)", which only English can read.
+"""
 
 from __future__ import annotations
 
@@ -22,22 +24,22 @@ def render(name, **context):
 
 def messages(html):
     """The page script's MSG object."""
-    return json.loads(re.search(r"const MSG = (\{.*?\});\n", html, re.S).group(1))
+    return json.loads(re.search(r"const MSG = (\{.*?\});\n", html, re.DOTALL).group(1))
 
 
 EDITORS = {
-    "user_items.html": dict(user_id=1, tabs=[], paid_gem=0, free_gem=0),
-    "user_costumes.html": dict(user_id=1, groups=[], karma_pools_json={}, karma_costume_slots_json={}, karma_state_json={}),
-    "user_weapons.html": dict(user_id=1, groups=[], inventory_cap=1),
-    "memoir_editor.html": dict(
-        user_id=1,
-        sets=[],
-        primary_options=[],
-        sub_options=[],
-        default_sub_order=[],
-        legal_subs={},
-        inventory=dict(owned="", upgrade="", options=[]),
-    ),
+    "user_items.html": {"user_id": 1, "tabs": [], "paid_gem": 0, "free_gem": 0},
+    "user_costumes.html": {"user_id": 1, "groups": [], "karma_pools_json": {}, "karma_costume_slots_json": {}, "karma_state_json": {}},
+    "user_weapons.html": {"user_id": 1, "groups": [], "inventory_cap": 1},
+    "memoir_editor.html": {
+        "user_id": 1,
+        "sets": [],
+        "primary_options": [],
+        "sub_options": [],
+        "default_sub_order": [],
+        "legal_subs": {},
+        "inventory": {"owned": "", "upgrade": "", "options": []},
+    },
 }
 
 EXPECTED_EDITOR_FORMS = {
@@ -122,17 +124,17 @@ class TestPlurals:
 
     def test_owned_counts_follow_the_count(self):
         def upgrades(**counts):
-            context = dict(
-                user_id=1,
-                karma_options={},
-                karma_defaults={},
-                exalt_targets=0,
-                owned_character_count=2,
-                owned_companion_count=2,
-                companions_to_upgrade=0,
-                owned_weapon_count=2,
-                owned_costume_count=2,
-            )
+            context = {
+                "user_id": 1,
+                "karma_options": {},
+                "karma_defaults": {},
+                "exalt_targets": 0,
+                "owned_character_count": 2,
+                "owned_companion_count": 2,
+                "companions_to_upgrade": 0,
+                "owned_weapon_count": 2,
+                "owned_costume_count": 2,
+            }
             context.update(counts)
             return render("upgrade_manager.html", **context)
 
@@ -163,7 +165,7 @@ class TestPlurals:
 
         # The memoir route counts the save and hands the page the finished text (web/routes/memoir_editor.py).
         def memoirs(n):
-            inventory = dict(owned="", upgrade=bunker_text.t_count("pods.memoirs.owned_memoirs", n), options=[])
+            inventory = {"owned": "", "upgrade": bunker_text.t_count("pods.memoirs.owned_memoirs", n), "options": []}
             return render("memoir_editor.html", **dict(EDITORS["memoir_editor.html"], inventory=inventory))
 
         assert ">1 owned memoir<" in memoirs(1)

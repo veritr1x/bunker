@@ -55,7 +55,7 @@ def fetch(url, expected, name):
         # GitHub's release downloads answer 504 now and then: a few tries, waiting longer each time.
         for attempt in range(5):
             try:
-                with urllib.request.urlopen(url, timeout=120) as response, open(partial, "wb") as out:
+                with urllib.request.urlopen(url, timeout=120) as response, open(partial, "wb") as out:  # noqa: S310 - pinned HTTPS release download
                     shutil.copyfileobj(response, out)
                 break
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:

@@ -7,6 +7,7 @@ Finder/Files access to the app's Documents folder for the game files, adds
 the Python runtime for Tools when given, and optionally signs the result. It never edits the source IPA and does not
 download or distribute game files.
 """
+
 import argparse
 import hashlib
 import json
@@ -65,7 +66,7 @@ def dylibs(data):
     for cmd, offset, cmdsize in commands:
         if cmd in (LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB):
             start = offset + struct.unpack_from("<I", data, offset + 8)[0]
-            names.append(bytes(data[start:offset + cmdsize]).split(b"\0", 1)[0].decode())
+            names.append(bytes(data[start : offset + cmdsize]).split(b"\0", 1)[0].decode())
     return names
 
 
@@ -88,10 +89,10 @@ def insert_dylib(path, name=LAUNCHER):
     end = 32 + size
     encoded = name.encode() + b"\0"
     cmdsize = (24 + len(encoded) + 7) // 8 * 8
-    if first is None or end + cmdsize > first or any(data[end:end + cmdsize]):
+    if first is None or end + cmdsize > first or any(data[end : end + cmdsize]):
         raise RuntimeError("No free load-command space in the game executable")
     command = struct.pack("<IIIIII", LC_LOAD_DYLIB, cmdsize, 24, 2, 0x10000, 0x10000) + encoded
-    data[end:end + cmdsize] = command.ljust(cmdsize, b"\0")
+    data[end : end + cmdsize] = command.ljust(cmdsize, b"\0")
     struct.pack_into("<II", data, 16, ncmds + 1, size + cmdsize)
     Path(path).write_bytes(data)
     return True
@@ -123,8 +124,10 @@ def patch_info(app, bundle_id=None, display_name=None, port_offset=0):
     # The Bunker menu, Pod Programs and the Archive turn upright with the device.
     # The game's own screen still allows only landscape (Unity's view controller
     # asks for it), and landscape stays first, so the game starts on its side.
-    for key, upright in (("UISupportedInterfaceOrientations", ["UIInterfaceOrientationPortrait"]),
-                         ("UISupportedInterfaceOrientations~ipad", ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown"])):
+    for key, upright in (
+        ("UISupportedInterfaceOrientations", ["UIInterfaceOrientationPortrait"]),
+        ("UISupportedInterfaceOrientations~ipad", ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown"]),
+    ):
         orientations = list(info.get(key) or info.get("UISupportedInterfaceOrientations") or [])
         info[key] = orientations + [o for o in upright if o not in orientations]
     # The game asks for the whole screen, so under Stage Manager it gets a window
@@ -151,12 +154,13 @@ def patch_info(app, bundle_id=None, display_name=None, port_offset=0):
 
 def turn_off_adjust(path, region="global"):
     """Adjust (install tracking) start returns at once, patched where the library lies."""
-    return patch_words(path, ios_regions.for_region(ADJUST_SITES, region),
-                       "Unsupported game binary: expected 3.7.1 UnityFramework at 0x{offset:X}")
+    return patch_words(
+        path, ios_regions.for_region(ADJUST_SITES, region), "Unsupported game binary: expected 3.7.1 UnityFramework at 0x{offset:X}"
+    )
 
 
 def game_region(unity):
-    """"global" or "jp": the game whose UnityFramework this is (ios_regions.py)."""
+    """ "global" or "jp": the game whose UnityFramework this is (ios_regions.py)."""
     return ios_regions.identify_file(unity)
 
 
@@ -217,7 +221,7 @@ def write_ipa(root, output):
                 stamp = max(time.localtime(path.lstat().st_mtime)[:6], EARLIEST)
                 info = zipfile.ZipInfo(str(path.relative_to(root)), stamp)
                 if path.is_symlink():
-                    info.external_attr = (0o120755 << 16)
+                    info.external_attr = 0o120755 << 16
                     archive.writestr(info, os.readlink(path))
                     continue
                 info.external_attr = (path.stat().st_mode & 0xFFFF) << 16
@@ -298,6 +302,7 @@ def prepare_app(app, framework, python=None, notices=None, bundle_id=None, port_
 
     def sites(table):
         return ios_regions.for_region(table, region)
+
     turn_off_adjust(app / UNITY, region)
     print("Adjust (install tracking): off")
     changed = patch_text_buffer(unity, sites(text_buffer.SITES))
@@ -308,15 +313,18 @@ def prepare_app(app, framework, python=None, notices=None, bundle_id=None, port_
     print("Remaining days cap:", f"{changed} instructions" if changed else "already applied")
     changed = patch_text_buffer(unity, sites(gimmick_capacity.SITES))
     print("World map gimmick capacity:", f"{changed} instruction" if changed else "already applied")
-    changed = patch_words(unity, sites(guerrilla_unlock.SITES),
-                          "Unsupported UnityFramework at 0x{offset:X}; guerrilla Force Unlock button not changed")
+    changed = patch_words(
+        unity, sites(guerrilla_unlock.SITES), "Unsupported UnityFramework at 0x{offset:X}; guerrilla Force Unlock button not changed"
+    )
     print("Guerrilla unlock button:", f"{changed} instructions" if changed else "already applied")
     return info
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--patched-ipa", type=Path, required=True, help="Output of patch_game_ipa.py (lunar-scripts' ios/patch_ipa.py for the Global game)")
+    p.add_argument(
+        "--patched-ipa", type=Path, required=True, help="Output of patch_game_ipa.py (lunar-scripts' ios/patch_ipa.py for the Global game)"
+    )
     p.add_argument("--framework", type=Path, required=True, help="Built LunarTear.framework")
     p.add_argument("--python", type=Path, help="Output of build_python.py, for Tools")
     p.add_argument("--output", type=Path, required=True)

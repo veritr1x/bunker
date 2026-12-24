@@ -4,21 +4,22 @@ The historical index keeps translated reward names and quantities. Join back
 to the index's own master rows by shop, cell and possession order to obtain
 art and links without guessing from names. The older index remains readable.
 """
+
 from __future__ import annotations
 
-from collections import defaultdict, deque
-from datetime import datetime, timezone
-from importlib.resources import files
 import json
+from collections import defaultdict, deque
+from datetime import UTC, datetime
+from importlib.resources import files
 from pathlib import Path
 from urllib.parse import urlencode
 
 from bunker_text import t, t_count
-from .schedule import LAUNCH, FOREVER, DAY, day, month_label, month_short, when
+
+from .schedule import DAY, FOREVER, LAUNCH, day, month_label, month_short, when
 from .words import resolve
 
-
-LAST = int(datetime(2024, 5, 1, tzinfo=timezone.utc).timestamp() * 1000)
+LAST = int(datetime(2024, 5, 1, tzinfo=UTC).timestamp() * 1000)
 KINDS = {"summons": "summon", "shops": "shop", "events": "event", "banners": "banner"}
 
 
@@ -26,8 +27,7 @@ def _launch(archive):
     # Match the original calendar's first week. Older Archive indexes have
     # no region field. Japan has completed arena seasons before Global opened.
     japan = LAUNCH - 23 * 7 * DAY
-    if archive and any(japan < r.get("SeasonEndDatetime", 0) < LAUNCH
-                       for r in archive.master("m_pvp_season") if not r.get("IsInvalid")):
+    if archive and any(japan < r.get("SeasonEndDatetime", 0) < LAUNCH for r in archive.master("m_pvp_season") if not r.get("IsInvalid")):
         return japan
     return LAUNCH
 
@@ -39,7 +39,7 @@ def _regional(dates, launch):
 
 
 def _month(ms, launch):
-    return datetime.fromtimestamp(max(launch, ms) / 1000, timezone.utc).strftime("%Y-%m")
+    return datetime.fromtimestamp(max(launch, ms) / 1000, UTC).strftime("%Y-%m")
 
 
 def _window(dates, launch=LAUNCH):
@@ -59,10 +59,13 @@ def _event_exchanges():
     # standalone reader the optional preset package may not be installed.
     try:
         config = json.loads(files("patcher").joinpath("config.json").read_text("utf-8"))
-        from patcher.patch_masterdata import parse_id_list
-        return {chapter: shop for i in range(1, 6)
-                for chapter, shop in zip(parse_id_list(config[f"EVENTS_REC_{i}"]),
-                                         parse_id_list(config[f"SHOPS_EVENT_{i}"]))}
+        from patcher.patch_masterdata import parse_id_list  # noqa: PLC0415 - optional patcher package in standalone reader
+
+        return {
+            chapter: shop
+            for i in range(1, 6)
+            for chapter, shop in zip(parse_id_list(config[f"EVENTS_REC_{i}"]), parse_id_list(config[f"SHOPS_EVENT_{i}"]), strict=False)
+        }
     except (KeyError, TypeError, AttributeError, ImportError, OSError, ValueError):
         return {}
 
@@ -148,8 +151,9 @@ class Stock:
         if not base:
             return ""
         if base not in self.cover:
-            self.cover[base] = next((base+tail for tail in ("_full.assetbundle", "_standard.assetbundle")
-                                     if (self.root / (base+tail)).is_file()), "")
+            self.cover[base] = next(
+                (base + tail for tail in ("_full.assetbundle", "_standard.assetbundle") if (self.root / (base + tail)).is_file()), ""
+            )
         return self.cover[base]
 
     def price_art(self, shop):
@@ -190,8 +194,8 @@ class Stock:
             key = keys[i] if len(keys) == len(items) else None
             refs = self.possessions.get(key, [])
             promo = self.promotion(key)
-            if len(refs) == len(products) and all(p["count"] == k[2] for k, p in zip(refs, products)):
-                products = [self.reward(k, p, promo) for k, p in zip(refs, products)]
+            if len(refs) == len(products) and all(p["count"] == k[2] for k, p in zip(refs, products, strict=True)):
+                products = [self.reward(k, p, promo) for k, p in zip(refs, products, strict=True)]
             lines.append(dict(sale, gets=products, promo=promo))
         return dict(shop, items=lines, art=self.price_art(shop["id"]))
 
@@ -241,16 +245,29 @@ def _row(tab, item, group, stock):
         elif not dates["ran"] and not art:
             tags.append(t("archive.schedule.no_english_art"))
     bars = [window for d in windows if (window := _window(d, launch))]
-    years = sorted({str(datetime.fromtimestamp(max(launch, d["start"]) / 1000, timezone.utc).year)
-                    for d in windows if d.get("start") and d["start"] < FOREVER})
+    years = sorted(
+        {str(datetime.fromtimestamp(max(launch, d["start"]) / 1000, UTC).year) for d in windows if d.get("start") and d["start"] < FOREVER}
+    )
     month = str(group["key"])
     if launch != LAUNCH and month == _month(LAUNCH, launch):
         month = _month(item.get("first", dates.get("start", LAUNCH)), launch)
-    return dict(key=f"{kind}-{ident}", group=month, tag=tag, title=title, art=art,
-                date=label, href=href, badges=tags, years=years, spans=bars, icon=kind)
+    return {
+        "key": f"{kind}-{ident}",
+        "group": month,
+        "tag": tag,
+        "title": title,
+        "art": art,
+        "date": label,
+        "href": href,
+        "badges": tags,
+        "years": years,
+        "spans": bars,
+        "icon": kind,
+    }
 
 
 def cards(groups, tab, stock):
+    """Build the card rows for a Schedule tab from grouped entries."""
     rows = []
     for group in groups:
         for item in group["items"]:
@@ -275,10 +292,7 @@ def _run_dates(archive):
         for tab in ("summons", "events", "shops", "other"):
             for group in archive.schedule(tab).tabs[tab]:
                 for item in group["items"]:
-                    if tab == "other":
-                        target = group["key"], resolve(item["title"])
-                    else:
-                        target = f"{KINDS[tab]}-{item['id']}", ""
+                    target = (group["key"], resolve(item["title"])) if tab == "other" else (f"{KINDS[tab]}-{item['id']}", "")
                     periods = item["runs"] if tab == "summons" else [item["when"], *item.get("seasons", ())]
                     for period in periods:
                         if period["limited"]:
@@ -308,32 +322,51 @@ def timeline(groups, by_tab, archive=None):
             target = (fragment, item["title"] if entry.get("icon") == "other" else "", item["label"])
             periods = dates.get(target)
             start, end = periods.popleft() if periods else (0, 0)
-            span = _window(dict(start=start, end=end), launch)
+            span = _window({"start": start, "end": end}, launch)
             month = _month(start, launch) if span else group["key"]
-            label = _regional(dict(start=start, end=end, label=item["label"]), launch)["label"] if span else item["label"]
+            label = _regional({"start": start, "end": end, "label": item["label"]}, launch)["label"] if span else item["label"]
             if span and start == end:
                 label = resolve(day(start)) + " · " + t("archive.schedule.date_only")
-            rows.append(dict(key="run-" + str(len(rows)), group=month, tag=item["kind"],
-                             start=max(start, launch) if span else None, end=min(end, LAST) if span else None,
-                             lane="arena" if fragment == "arena" else entry.get("icon", "other"),
-                             title=item["title"], date=label, art=entry.get("art", ""),
-                             icon=entry.get("icon", "other"), href=href, badges=[], years=[month[:4]],
-                             spans=[span] if span else entry.get("spans", []) if item["label"] == entry.get("date") else []))
+            rows.append(
+                {
+                    "key": "run-" + str(len(rows)),
+                    "group": month,
+                    "tag": item["kind"],
+                    "start": max(start, launch) if span else None,
+                    "end": min(end, LAST) if span else None,
+                    "lane": "arena" if fragment == "arena" else entry.get("icon", "other"),
+                    "title": item["title"],
+                    "date": label,
+                    "art": entry.get("art", ""),
+                    "icon": entry.get("icon", "other"),
+                    "href": href,
+                    "badges": [],
+                    "years": [month[:4]],
+                    "spans": [span] if span else entry.get("spans", []) if item["label"] == entry.get("date") else [],
+                }
+            )
     return rows
 
 
 def shelf(tab, items, groups):
+    """Build the Schedule shelf view with rows, groups and years for one tab."""
     sections = []
     # A Japanese legacy index buckets the first five months under July.
     missing = {row["group"] for row in items} - {str(g["key"]) for g in groups}
     if missing:
-        groups = [dict(key=k, label=resolve(month_label(k))) for k in sorted(missing)] + groups
+        groups = [{"key": k, "label": resolve(month_label(k))} for k in sorted(missing)] + groups
     for g in groups:
         entries = [r for r in items if r["group"] == str(g["key"])]
-        sections.append(dict(key=str(g["key"]), label=g["label"], count=len(entries),
-                             note=t("archive.schedule.more_undated", n=g["hidden"]) if g.get("hidden") else ""))
+        sections.append(
+            {
+                "key": str(g["key"]),
+                "label": g["label"],
+                "count": len(entries),
+                "note": t("archive.schedule.more_undated", n=g["hidden"]) if g.get("hidden") else "",
+            }
+        )
     years = sorted({y for r in items for y in r["years"]})
-    return dict(rows=items, groups=sections, years=years, tab=tab, mode=KINDS.get(tab, tab))
+    return {"rows": items, "groups": sections, "years": years, "tab": tab, "mode": KINDS.get(tab, tab)}
 
 
 def _summon_detail(item, summon_list):
@@ -363,8 +396,11 @@ def _featured_without_shop(stock, detail):
         owners, pairs = [], {}
     elif not owners or (not weapons and not detail.get("only")) or not isinstance(pairs, dict):
         return
-    assets = {r["CostumeId"]: f"ch{r['ActorSkeletonId']:03d}{r['AssetVariationId']:03d}"
-              for r in stock.archive.master("m_costume") if r["CostumeId"] in owners}
+    assets = {
+        r["CostumeId"]: f"ch{r['ActorSkeletonId']:03d}{r['AssetVariationId']:03d}"
+        for r in stock.archive.master("m_costume")
+        if r["CostumeId"] in owners
+    }
 
     def weapon(ident):
         row = stock.inventory.get((2, ident))
@@ -404,8 +440,7 @@ def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
         shops = [stock.lineup(shop) for shop in item["shops"]]
         if item.get("related"):
             target = item["related"]
-            links.append((t("common.visual.related_summon") + " · " + target["title"],
-                          f"/schedule/summon/{target['id']}"))
+            links.append((t("common.visual.related_summon") + " · " + target["title"], f"/schedule/summon/{target['id']}"))
     elif tab == "shops":
         shops = [stock.lineup(item)]
         event = stock.to_event.get(item["id"])
@@ -414,9 +449,11 @@ def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
             if source:
                 links.append((source["title"], "/schedule/event/" + str(event)))
         for group in summons.tabs["summons"]:
-            for banner in group["items"]:
-                if any(shop["id"] == item["id"] for shop in banner["shops"]):
-                    links.append((resolve(banner["title"]), "/schedule/summon/" + str(banner["id"])))
+            links.extend(
+                (resolve(banner["title"]), "/schedule/summon/" + str(banner["id"]))
+                for banner in group["items"]
+                if any(shop["id"] == item["id"] for shop in banner["shops"])
+            )
     else:
         for chapter in story["dialogue"].get("vid", {}).get("rows", []):
             if chapter.get("related") == lead["href"]:
@@ -440,12 +477,20 @@ def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
     countdown = tab == "summons" and item.get("asset") in ("limited_499", "limited_500")
     daily_weapon = tab == "summons" and item.get("asset") == "limited_162"
     japan = detail.get("japan") is True
-    if (jumpstart or free_festival or countdown or daily_weapon) and type(item.get("first")) is int and item["first"] < FOREVER and (japan or item["first"] >= LAUNCH):
+    if (
+        (jumpstart or free_festival or countdown or daily_weapon)
+        and type(item.get("first")) is int
+        and item["first"] < FOREVER
+        and (japan or item["first"] >= LAUNCH)
+    ):
         hours, zone = (9, "JST") if japan else (-8, "PST")
-        local = datetime.fromtimestamp((item["first"] + hours * 3600000) / 1000, timezone.utc)
+        local = datetime.fromtimestamp((item["first"] + hours * 3600000) / 1000, UTC)
         item = dict(item, opening=local.strftime("%Y-%m-%d %H:%M ") + zone)
-    if free_festival or countdown or (not shops and item.get("additional") and not item.get("medal")
-                         and (jumpstart or detail.get("weapons"))):
+    if (
+        free_festival
+        or countdown
+        or (not shops and item.get("additional") and not item.get("medal") and (jumpstart or detail.get("weapons")))
+    ):
         for product in _featured_without_shop(stock, detail):
             if product.get("link"):
                 features.setdefault(product["link"], product)
@@ -458,11 +503,22 @@ def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
                 for product in sale["gets"]:
                     if product.get("link"):
                         features.setdefault(product["link"], product)
-    return dict(tab=tab, lead=lead, item=item, shops=shops, features=list(features.values()), links=links,
-                guaranteed_pool=len(roster) if (jumpstart or free_festival or countdown) and roster else 0,
-                daily_weapon=daily_weapon, countdown=countdown, japan=japan,
-                art=item.get("hero") or lead["art"], position=at+1, total=len(rows),
-                before=rows[at-1]["href"] if at else "",
-                after=rows[at+1]["href"] if at+1 < len(rows) else "",
-                back="/schedule?" + urlencode(dict(tab=tab, focus=key)),
-                axis=[resolve(month_short(stock.launch)), "2022", "2023", resolve(month_short(LAST-1))])
+    return {
+        "tab": tab,
+        "lead": lead,
+        "item": item,
+        "shops": shops,
+        "features": list(features.values()),
+        "links": links,
+        "guaranteed_pool": len(roster) if (jumpstart or free_festival or countdown) and roster else 0,
+        "daily_weapon": daily_weapon,
+        "countdown": countdown,
+        "japan": japan,
+        "art": item.get("hero") or lead["art"],
+        "position": at + 1,
+        "total": len(rows),
+        "before": rows[at - 1]["href"] if at else "",
+        "after": rows[at + 1]["href"] if at + 1 < len(rows) else "",
+        "back": "/schedule?" + urlencode({"tab": tab, "focus": key}),
+        "axis": [resolve(month_short(stock.launch)), "2022", "2023", resolve(month_short(LAST - 1))],
+    }

@@ -1,6 +1,8 @@
-#!/usr/bin/env python3
-"""The Android launcher's words (Texts.java): the English catalogue packed into the APK, the pack Pod Programs
-activated, plural rules and numbers from the device's CLDR data; never the phone's own language."""
+"""The Android launcher's words (Texts.java).
+
+The English catalogue packed into the APK, the pack Pod Programs activated, plural rules and numbers from the
+device's CLDR data; never the phone's own language.
+"""
 
 import json
 import re
@@ -16,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker"
 GRADLE = (ROOT / "android/app/build.gradle").read_text(encoding="utf-8")
 HAVE_JDK = bool(shutil.which("javac") and shutil.which("java"))
+JAVAC = shutil.which("javac") or "javac"
+JAVA_BIN = shutil.which("java") or "java"
 
 
 def source(name: str) -> str:
@@ -77,8 +81,11 @@ class TestPack:
 
 
 class TestLanguageChange:
-    """A language chosen in Pod Programs reaches every word: Texts notices the pack changed on any lookup
-    (a stat at most once a second) and counts the change, so each screen and the notification can tell."""
+    """A language chosen in Pod Programs reaches every word.
+
+    Texts notices the pack changed on any lookup (a stat at most once a second) and counts the change, so each
+    screen and the notification can tell.
+    """
 
     def test_any_lookup_notices_a_new_pack(self):
         text = source("Texts.java")
@@ -120,13 +127,15 @@ class TestSizes:
         )
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "Main.java").write_text(main, encoding="utf-8")
-            subprocess.run(
-                ["javac", "-encoding", "UTF-8", "-d", tmp, str(JAVA / "BunkerText.java"), str(Path(tmp, "Main.java"))],
+            subprocess.run(  # noqa: S603 - fixed test command
+                [JAVAC, "-encoding", "UTF-8", "-d", tmp, str(JAVA / "BunkerText.java"), str(Path(tmp, "Main.java"))],
                 check=True,
                 capture_output=True,
             )
             out = (
-                subprocess.run(["java", "-cp", tmp, "org.veritr1x.bunker.Main"], check=True, capture_output=True)
+                subprocess.run(  # noqa: S603 - fixed test command
+                    [JAVA_BIN, "-cp", tmp, "org.veritr1x.bunker.Main"], check=True, capture_output=True
+                )
                 .stdout.decode()
                 .splitlines()
             )
@@ -217,9 +226,9 @@ class TestSaidLater:
     def test_put_in_words_when_shown(self):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "Main.java").write_text(SAID_MAIN, encoding="utf-8")
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - fixed test command
                 [
-                    "javac",
+                    JAVAC,
                     "-encoding",
                     "UTF-8",
                     "-d",
@@ -232,7 +241,11 @@ class TestSaidLater:
                 capture_output=True,
             )
             out = (
-                subprocess.run(["java", "-Dstdout.encoding=UTF-8", "-cp", tmp, "org.veritr1x.bunker.Main"], check=True, capture_output=True)
+                subprocess.run(  # noqa: S603 - fixed test command
+                    [JAVA_BIN, "-Dstdout.encoding=UTF-8", "-cp", tmp, "org.veritr1x.bunker.Main"],
+                    check=True,
+                    capture_output=True,
+                )
                 .stdout.decode()
                 .splitlines()
             )
@@ -259,9 +272,9 @@ public class Main { public static void main(String[] a) {
 """
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "Main.java").write_text(main, encoding="utf-8")
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - fixed test command
                 [
-                    "javac",
+                    JAVAC,
                     "-encoding",
                     "UTF-8",
                     "-d",
@@ -274,7 +287,9 @@ public class Main { public static void main(String[] a) {
                 capture_output=True,
             )
             out = (
-                subprocess.run(["java", "-cp", tmp, "org.veritr1x.bunker.Main"], check=True, capture_output=True)
+                subprocess.run(  # noqa: S603 - fixed test command
+                    [JAVA_BIN, "-cp", tmp, "org.veritr1x.bunker.Main"], check=True, capture_output=True
+                )
                 .stdout.decode()
                 .splitlines()
             )

@@ -1,5 +1,7 @@
-"""Pod Programs › Story Jump: brings a save forward to the start of a main-story
-chapter, or a quest in one, as if everything before it had been played.
+"""Pod Programs › Story Jump: brings a save forward in the main story.
+
+Brings a save forward to the start of a main-story chapter, or a quest in one, as if everything before
+it had been played.
 
 The page reads where the save is from the save itself (read-only); the jump
 is the editing shim's "story_jump" (bunker_story.go), which clears each quest
@@ -8,30 +10,41 @@ A preview is the same action with dry_run. Every jump is backed up first, and
 on the Original calendar's first loop the game data is rebuilt so the chapter
 jumped to is open (android_calendar.reopen_reached_chapters).
 """
+
 from __future__ import annotations
 
 import contextlib
-from functools import lru_cache
 import json
 import sqlite3
-
-from fastapi import APIRouter, Body, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from functools import lru_cache
 
 import android_calendar as cal
 import bunker_text
+from fastapi import APIRouter, Body, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
+
 from web import config
 
 router = APIRouter()
 
 SEASON2 = 2
 # A grant's kind by possession type: catalogue keys, translated when a preview lists them.
-KINDS = {1: "pods.story.kind.character", 7: "pods.story.kind.character", 2: "pods.story.kind.weapon",
-         8: "pods.story.kind.weapon", 3: "pods.story.kind.companion", 9: "pods.story.kind.companion",
-         4: "pods.story.kind.part", 10: "pods.story.kind.part", 13: "pods.story.kind.key_item",
-         5: "pods.story.kind.material", 6: "pods.story.kind.item", 14: "pods.story.kind.debris"}
+KINDS = {
+    1: "pods.story.kind.character",
+    7: "pods.story.kind.character",
+    2: "pods.story.kind.weapon",
+    8: "pods.story.kind.weapon",
+    3: "pods.story.kind.companion",
+    9: "pods.story.kind.companion",
+    4: "pods.story.kind.part",
+    10: "pods.story.kind.part",
+    13: "pods.story.kind.key_item",
+    5: "pods.story.kind.material",
+    6: "pods.story.kind.item",
+    14: "pods.story.kind.debris",
+}
 
 
 class StoryError(Exception):
@@ -39,28 +52,33 @@ class StoryError(Exception):
 
 
 def _shim(payload):
-    from web.services import grant_service
+    from web.services import grant_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for the editing shim
+
     try:
-        return grant_service._invoke_shim(payload)
+        return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
     except grant_service.GrantError as exc:
         raise StoryError(str(exc)) from exc
 
 
 def _backup():
-    from web.services import backup_service
+    from web.services import backup_service  # noqa: PLC0415 - Lunar Base service deferred: only needed when backing up before a jump
+
     return backup_service.create_backup(reason="story jump").filename
 
 
 def _name(possession_type, possession_id):
-    import android_gift
+    import android_gift  # noqa: PLC0415 - deferred: only needed for possession name lookup
+
     if possession_type == 13:
-        from web.services import names_service
+        from web.services import names_service  # noqa: PLC0415 - Lunar Base service deferred: only needed for important item names
+
         return names_service.get_names("important_items").get(possession_id, f"#{possession_id}")
     base = {7: 1, 8: 2, 9: 3, 10: 4}.get(possession_type, possession_type)
-    return android_gift._name(base, possession_id)
+    return android_gift._name(base, possession_id)  # noqa: SLF001 - shared possession name lookup
 
 
 # --- The story's shape (master data) ------------------------------------------
+
 
 def _version(path):
     stat = path.stat()
@@ -97,7 +115,9 @@ def _build_story(routes, groups, sequences, chapter_rows):
         if c["MainQuestSequenceGroupId"] not in main:
             continue
         quests = [s["QuestId"] for s in sorted(seqs.get(main[c["MainQuestSequenceGroupId"]], []), key=lambda s: s["SortOrder"])]
-        chapters.setdefault(c["MainQuestRouteId"], []).append({"id": c["MainQuestChapterId"], "route": c["MainQuestRouteId"], "quests": quests})
+        chapters.setdefault(c["MainQuestRouteId"], []).append(
+            {"id": c["MainQuestChapterId"], "route": c["MainQuestRouteId"], "quests": quests}
+        )
     return seasons, season_of, chapters
 
 
@@ -156,17 +176,23 @@ def _taken_route(seasons, chapters, route_of, head, cleared):
 
 
 def chapters(user_id: int, season2_route: int | None = None) -> dict:
-    """The page's list: each season's chapters on the chosen season-2 route,
-    each chapter and quest "cleared", "here", "ahead" (can be jumped to) or
-    "passed" (behind the save, not cleared). A save still in season 2 can switch to
-    the other route; "settled" is one past it, whose route no longer matters."""
+    """The page's list: each season's chapters on the chosen season-2 route, each chapter and quest "cleared", "here", "ahead" (can be jumped to) or "passed" (behind the save, not cleared).
+
+    A save still in season 2 can switch to the other route; "settled" is one past it, whose route no longer matters.
+    """
     seasons, season_of, chapter_rows = _story()
     route_of = {q: c["route"] for cs in chapter_rows.values() for c in cs for q in c["quests"]}
     head, cleared = _position(user_id)
     taken = _taken_route(seasons, chapter_rows, route_of, head, cleared)
     route = season2_route if season2_route in seasons.get(SEASON2, []) else (taken or (seasons.get(SEASON2) or [0])[0])
-    path = [q for s in sorted(seasons) for r in seasons[s] if len(seasons[s]) == 1 or r == route
-            for c in chapter_rows.get(r, []) for q in c["quests"]]
+    path = [
+        q
+        for s in sorted(seasons)
+        for r in seasons[s]
+        if len(seasons[s]) == 1 or r == route
+        for c in chapter_rows.get(r, [])
+        for q in c["quests"]
+    ]
     # On the other route everything before season 2 is behind the save.
     season = season_of.get(route_of.get(head), 0)
     at = path.index(head) if head in path else sum(season_of[route_of[q]] < season for q in path) - 1
@@ -187,26 +213,52 @@ def chapters(user_id: int, season2_route: int | None = None) -> dict:
                 continue
             for c in chapter_rows.get(r, []):
                 t = titles.get(c["id"], {})
-                quests = [{"id": q, "name": bunker_text.t("pods.story.quest_n", n=i), "state": state(q)}
-                          for i, q in enumerate(c["quests"], 1)]
+                quests = [
+                    {"id": q, "name": bunker_text.t("pods.story.quest_n", n=i), "state": state(q)} for i, q in enumerate(c["quests"], 1)
+                ]
                 states = {q["state"] for q in quests}
-                cstate = ("cleared" if states == {"cleared"} else "here" if "here" in states else quests[0]["state"] if quests else "passed")
-                rows.append({"id": c["id"], "title": t.get("name") or bunker_text.t("pods.story.chapter_n", n=c["id"]),
-                             "state": cstate, "quests": quests,
-                             "start": quests[0]["id"] if quests and quests[0]["state"] == "ahead" else 0})
+                cstate = "cleared" if states == {"cleared"} else "here" if "here" in states else quests[0]["state"] if quests else "passed"
+                rows.append(
+                    {
+                        "id": c["id"],
+                        "title": t.get("name") or bunker_text.t("pods.story.chapter_n", n=c["id"]),
+                        "state": cstate,
+                        "quests": quests,
+                        "start": quests[0]["id"] if quests and quests[0]["state"] == "ahead" else 0,
+                    }
+                )
         first = next((titles[c["id"]] for c in chapter_rows.get(seasons[s][0], []) if c["id"] in titles), {})
-        out.append({"season": s, "title": first.get("season_title") or bunker_text.t("pods.story.season_n", n=s), "chapters": rows,
-                    "routes": [{"id": r, "first": chapter_rows[r][0]["id"], "last": chapter_rows[r][-1]["id"],
-                                "character": next((titles[c["id"]].get("character_name") for c in chapter_rows[r] if c["id"] in titles), "")}
-                               for r in seasons[s] if len(seasons[s]) > 1 and chapter_rows.get(r)]})
+        out.append(
+            {
+                "season": s,
+                "title": first.get("season_title") or bunker_text.t("pods.story.season_n", n=s),
+                "chapters": rows,
+                "routes": [
+                    {
+                        "id": r,
+                        "first": chapter_rows[r][0]["id"],
+                        "last": chapter_rows[r][-1]["id"],
+                        "character": next((titles[c["id"]].get("character_name") for c in chapter_rows[r] if c["id"] in titles), ""),
+                    }
+                    for r in seasons[s]
+                    if len(seasons[s]) > 1 and chapter_rows.get(r)
+                ],
+            }
+        )
     return {"route": route, "taken": taken, "settled": season > SEASON2, "head": head, "seasons": out}
 
 
 # --- Preview and jump -------------------------------------------------------------
 
+
 def _request(user_id, quest_id, season2_route, dry_run):
-    return {"action": "story_jump", "db_path": str(config.GAME_DB_PATH), "master_data_path": str(config.find_master_data_bin()),
-            "user_id": int(user_id), "story": {"quest_id": int(quest_id), "season2_route": int(season2_route), "dry_run": bool(dry_run)}}
+    return {
+        "action": "story_jump",
+        "db_path": str(config.GAME_DB_PATH),
+        "master_data_path": str(config.find_master_data_bin()),
+        "user_id": int(user_id),
+        "story": {"quest_id": int(quest_id), "season2_route": int(season2_route), "dry_run": bool(dry_run)},
+    }
 
 
 def _summary(data):
@@ -218,14 +270,18 @@ def _summary(data):
         if c is not None and c not in seen:
             seen.append(c)
     span = "" if not seen else str(seen[0]) if len(seen) == 1 else f"{seen[0]}–{seen[-1]}"
-    grants = [{"kind": bunker_text.t(KINDS.get(g["possession_type"], "pods.story.kind.item")), "name": _name(g["possession_type"], g["possession_id"]), "count": g["count"]}
-              for g in data.get("grants", [])]
+    grants = [
+        {
+            "kind": bunker_text.t(KINDS.get(g["possession_type"], "pods.story.kind.item")),
+            "name": _name(g["possession_type"], g["possession_id"]),
+            "count": g["count"],
+        }
+        for g in data.get("grants", [])
+    ]
     # Keep the translated summary and the matching possession IDs in the same
     # order. Only these exact IDs can identify a grant in the Archive.
-    refs = [[{7: 1, 8: 2, 9: 3, 10: 4}.get(g["possession_type"], g["possession_type"]), g["possession_id"]]
-            for g in data.get("grants", [])]
-    return {"cleared_count": len(data.get("cleared", [])), "chapters": span, "grants": grants,
-            "refs": refs, "gems": data.get("gems", 0)}
+    refs = [[{7: 1, 8: 2, 9: 3, 10: 4}.get(g["possession_type"], g["possession_type"]), g["possession_id"]] for g in data.get("grants", [])]
+    return {"cleared_count": len(data.get("cleared", [])), "chapters": span, "grants": grants, "refs": refs, "gems": data.get("gems", 0)}
 
 
 def preview(user_id: int, quest_id: int, season2_route: int) -> dict:
@@ -235,8 +291,10 @@ def preview(user_id: int, quest_id: int, season2_route: int) -> dict:
 
 
 def jump(user_id: int, quest_id: int, season2_route: int) -> dict:
-    """Backs the save up, jumps, then opens the chapter under the Original calendar.
-    A trial run comes first, so a refused jump leaves no backup behind."""
+    """Back up the save, jump, then open the chapter under the Original calendar.
+
+    A trial run comes first, so a refused jump leaves no backup behind.
+    """
     _shim(_request(user_id, quest_id, season2_route, True))
     backup = _backup()
     result = _shim(_request(user_id, quest_id, season2_route, False)) or {}
@@ -251,6 +309,7 @@ def jump(user_id: int, quest_id: int, season2_route: int) -> dict:
 
 # --- Routes -----------------------------------------------------------------------
 
+
 def _body(payload):
     return int(payload.get("quest_id") or 0), int(payload.get("season2_route") or 0)
 
@@ -258,18 +317,21 @@ def _body(payload):
 @router.get("/story")
 def open_player_in_use():
     """Programs › Story Jump: the player the game plays as."""
-    import android_players
+    import android_players  # noqa: PLC0415 - deferred: only needed by the story route
+
     return RedirectResponse(f"/users/{android_players.device_player() or 1}/story", status_code=303)
 
 
 @router.get("/users/{user_id}/story")
 def page(request: Request, user_id: int, route: int = 0):
+    """Render the story jump page for the player."""
     view = chapters(user_id, route or None)
     return templates.TemplateResponse(request, "story_jump.html", {"active": "story", "user_id": user_id, "view": view})
 
 
 @router.post("/users/{user_id}/story/preview")
-def preview_route(user_id: int, payload: dict = Body(...)):
+def preview_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - FastAPI body dependency marker
+    """Preview a story jump and report what it would change."""
     try:
         out = JSONResponse(preview(user_id, *_body(payload)))
     except StoryError as exc:
@@ -279,7 +341,8 @@ def preview_route(user_id: int, payload: dict = Body(...)):
 
 
 @router.post("/users/{user_id}/story/jump")
-def jump_route(user_id: int, payload: dict = Body(...)):
+def jump_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - FastAPI body dependency marker
+    """Jump the save forward to the requested story point."""
     try:
         return jump(user_id, *_body(payload))
     except StoryError as exc:

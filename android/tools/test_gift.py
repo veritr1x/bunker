@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Gift (android_gift.py): the catalog by purpose, sending and
-the waiting gifts. Needs the uv environment."""
+"""Pod Programs › Gift (android_gift.py): the catalog by purpose, sending and the waiting gifts.
+
+Needs the uv environment.
+"""
 
 import json
 import re
@@ -88,7 +89,6 @@ class GameData:
             (master / f"EntityM{table}Table.json").write_text(json.dumps(rows))
         monkeypatch.setattr(config, "NAMES_DIR", names, raising=False)
         monkeypatch.setattr(config, "MASTERDATA_DIR", master, raising=False)
-        yield
 
     def group(self, card, name, now=NOW):
         cards = {c.name: c for c in gift.catalog(now)}
@@ -185,7 +185,6 @@ class TestSending(GameData):
         monkeypatch.setattr(gift, "_shim", shim)
         monkeypatch.setattr(gift, "_backup", lambda: self.backups.append(1))
         monkeypatch.setattr(gift, "_master", lambda: "/master.bin.e")
-        yield
 
     def test_waiting_lists_only_bunker_gifts(self):
         waiting = gift.waiting(1)

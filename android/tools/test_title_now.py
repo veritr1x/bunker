@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Back to the title screen at once after a change in Pod Programs (title_now.c), against a
-stand-in for the game's IL2CPP API: the dialog only for a game that has signed in, never for
-a marker from before the game started. Needs a host C compiler (cc)."""
+"""Back to the title screen at once after a change in Pod Programs (title_now.c).
+
+Tested against a stand-in for the game's IL2CPP API: the dialog only for a game that has signed in, never for a marker from before the game started. Needs a host C compiler (cc).
+"""
 
 import os
 import shutil
@@ -126,8 +126,8 @@ def title_host():
     try:
         main, exe = Path(tmp.name) / "host.c", Path(tmp.name) / "host"
         main.write_text(HOST)
-        subprocess.run(
-            [
+        subprocess.run(  # noqa: S603 - fixed argv of local C test build
+            [  # noqa: S607 - cc resolved from PATH via skipif
                 "cc",
                 "-std=gnu11",
                 "-Wall",
@@ -164,7 +164,7 @@ class TestTitleNow:
 
         One (dialogs shown, marker there) per tick.
         """
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # noqa: S603 - fixed argv of the test's own binary
             [str(game.exe), str(game.marker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
         )
         out = []

@@ -1,7 +1,8 @@
-#!/usr/bin/env python3
-"""The iOS launcher's words (LTText.m, LTPlurals.c) do what bunker_text.py and BunkerText.java do: the shared
-cases (android/tools/bunker_text_cases.json), Python's plural rules for every language, Python's numbers, the
-Said references and sizes. Compiled for macOS with clang and Foundation; skipped elsewhere."""
+"""The iOS launcher's words (LTText.m, LTPlurals.c) do what bunker_text.py and BunkerText.java do.
+
+The shared cases (android/tools/bunker_text_cases.json), Python's plural rules for every language, Python's
+numbers, the Said references and sizes. Compiled for macOS with clang and Foundation; skipped elsewhere.
+"""
 
 import json
 import platform
@@ -40,13 +41,13 @@ def run(main: str, *sources: Path, c_only=False) -> list[str]:
         program = Path(tmp) / ("main.c" if c_only else "main.m")
         program.write_text(main, encoding="utf-8")
         flags = [] if c_only else ["-fobjc-arc", "-framework", "Foundation"]
-        subprocess.run(
-            ["clang", "-Wall", "-Werror", *flags, "-I", str(LAUNCHER), "-o", str(Path(tmp) / "run"), str(program), *map(str, sources)],
+        subprocess.run(  # noqa: S603
+            ["clang", "-Wall", "-Werror", *flags, "-I", str(LAUNCHER), "-o", str(Path(tmp) / "run"), str(program), *map(str, sources)],  # noqa: S607
             check=True,
             capture_output=True,
             text=True,
         )
-        out = subprocess.run([str(Path(tmp) / "run")], check=True, capture_output=True)
+        out = subprocess.run([str(Path(tmp) / "run")], check=True, capture_output=True)  # noqa: S603
     return out.stdout.decode("utf-8").split("\n")[:-1]
 
 

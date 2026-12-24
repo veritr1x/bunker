@@ -5,6 +5,7 @@ takes its text from the newest one: numbered bundles (ability/ability_0070250) a
 later corrections of the unnumbered one, and a higher number is newer. Each bundle
 belongs to an area (the translation file it goes in), named from its top folder.
 """
+
 from __future__ import annotations
 
 import re
@@ -17,13 +18,23 @@ sys.path.insert(0, str(ROOT / "upstream/lunar-base/tools"))
 import extract_names  # noqa: E402  lunar-base: Unity text bundle reader
 
 AREA_OF_FOLDER = {
-    "main": "story_main", "main_story_title": "story_main",
-    "sub": "story_sub", "side": "story_side",
-    "library": "library", "report": "library", "cage_memory": "library", "stained_glass": "library",
-    "skill": "skill", "ability": "ability",
-    "possession": "possession", "costume_emblem": "possession",
-    "quest": "quest", "mission": "mission",
-    "shop": "shop", "gacha": "shop", "gacha_title": "shop",
+    "main": "story_main",
+    "main_story_title": "story_main",
+    "sub": "story_sub",
+    "side": "story_side",
+    "library": "library",
+    "report": "library",
+    "cage_memory": "library",
+    "stained_glass": "library",
+    "skill": "skill",
+    "ability": "ability",
+    "possession": "possession",
+    "costume_emblem": "possession",
+    "quest": "quest",
+    "mission": "mission",
+    "shop": "shop",
+    "gacha": "shop",
+    "gacha_title": "shop",
 }
 DEFAULT_AREA = "ui"
 NUMBERED = re.compile(r"_(\d+)$")
@@ -54,8 +65,7 @@ def read_text_bundle(path: Path, assetbundle_root: Path) -> list[tuple[str, str]
     raw = extract_names.decrypt_text_bundle(path.read_bytes(), mask)
     # Text bundles hold serialized files only (no resource streams), so any parse
     # error is a real failure and must not drop the bundle's keys silently.
-    return [asset for stream in extract_names.extract_bundle_streams(raw)
-            for asset in extract_names.extract_text_assets(stream)]
+    return [asset for stream in extract_names.extract_bundle_streams(raw) for asset in extract_names.extract_text_assets(stream)]
 
 
 def parse_lines(text: str) -> dict[str, str]:
@@ -69,7 +79,7 @@ def parse_lines(text: str) -> dict[str, str]:
         separator = line.find(":")
         if separator < 0 or not line[:separator].strip():
             continue
-        entries[line[:separator].strip()] = line[separator + 1:]
+        entries[line[:separator].strip()] = line[separator + 1 :]
     return entries
 
 

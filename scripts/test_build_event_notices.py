@@ -1,10 +1,9 @@
-#!/usr/bin/env python3
 """The notices build_event_notices.py rebuilds for home banners whose notice was lost."""
 
 from typing import ClassVar
 
 import build_event_notices as ben
-import event_notice_facts as F
+import event_notice_facts as facts
 import event_notice_pages as pages
 import notice_pack
 from PIL import Image
@@ -93,9 +92,9 @@ class TestItems:
     def test_an_item_is_named_by_its_asset(self):
         rows = {12: {"ConsumableItemId": 12, "AssetCategoryId": 110, "AssetVariationId": 19}}
         texts = {"consumable_item.name.110019": "City of Discontent Medal"}
-        assert F.item_key(rows, 12) == "110019"
-        assert F.item_name(texts, "110019") == "City of Discontent Medal"
-        assert F.item_key(rows, 13) is None
+        assert facts.item_key(rows, 12) == "110019"
+        assert facts.item_name(texts, "110019") == "City of Discontent Medal"
+        assert facts.item_key(rows, 13) is None
 
     def test_a_lost_icon_is_the_same_named_items(self):
         texts = {
@@ -103,13 +102,13 @@ class TestItems:
             "consumable_item.name.110218": "Bronze Seat of Shadow Medal",
             "consumable_item.name.110219": "Silver Seat of Shadow Medal",
         }
-        assert F.icon_keys(texts, "110045") == ["110045", "110218"]
+        assert facts.icon_keys(texts, "110045") == ["110045", "110218"]
 
 
 class TestPortraits:
     def test_art_fits_the_panel_box_at_twice_its_size(self):
         tall = Image.new("RGBA", (900, 1400), (200, 0, 0, 255))
-        out = F.fit_portrait(tall)
+        out = facts.fit_portrait(tall)
         assert out.size == (460, 426)
         box = out.getchannel("A").getbbox()
         assert box[3] == 426  # standing on the bottom edge
@@ -117,8 +116,11 @@ class TestPortraits:
 
 
 class TestPackLayout:
-    """Launchers check every file of the notice pack they update with (android/tools/notice_pack.py, run on the
-    phone with the copy it was installed with): anything else fails the update."""
+    """Launchers check every file of the notice pack they update with.
+
+    The check is android/tools/notice_pack.py, run on the phone with the copy it was installed with: anything
+    else fails the update.
+    """
 
     def test_the_banner_images_are_where_installed_launchers_accept_files(self):
         for lang in ("en", "ko"):

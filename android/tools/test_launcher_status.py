@@ -1,7 +1,8 @@
-#!/usr/bin/env python3
-"""The Lunar Tear status chip says the same things on Android (MainActivity.java) and iOS (LunarLauncher.m):
-STANDING BY when the game files are ready and the server is stopped, WAITING FOR FILES without them,
-NOT RUNNING only after a failure."""
+"""The Lunar Tear status chip says the same things on Android and iOS.
+
+MainActivity.java and LunarLauncher.m: STANDING BY when the game files are ready and the server is stopped,
+WAITING FOR FILES without them, NOT RUNNING only after a failure.
+"""
 
 import json
 import re

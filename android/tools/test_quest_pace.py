@@ -91,5 +91,5 @@ class TestQuestPace:
             test = Path(scratch) / "pace.c"
             test.write_text(TEST, encoding="utf-8")
             binary = test.with_suffix(".out")
-            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Werror", "-I", str(cpp), str(test), "-o", str(binary)], check=True)
-            subprocess.run([str(binary)], check=True)
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Werror", "-I", str(cpp), str(test), "-o", str(binary)], check=True)  # noqa: S603, S607
+            subprocess.run([str(binary)], check=True)  # noqa: S603

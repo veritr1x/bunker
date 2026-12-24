@@ -1,8 +1,9 @@
 """An import-free program and its fixed field-only resource allowlist."""
+
 import struct
 from typing import Literal
 
-from pydantic.v1 import StrictBool, StrictStr, conlist, constr, root_validator
+from pydantic.v1 import Field, StrictBool, StrictStr, conlist, constr, root_validator
 
 from .workshop import Model
 
@@ -36,14 +37,14 @@ class GameProgram(Model):
     file: Name
     abi: Literal[1, 2] = 1  # 2: the guest uses the RGH2 frame with speed and images
     actor: Name | None = None
-    animations: conlist(Animation, max_items=64) = []
-    costumes: conlist(Costume, max_items=8) = []
-    images: conlist(Name, max_items=MAX_IMAGES) = []
+    animations: conlist(Animation, max_items=64) = Field(default_factory=list)
+    costumes: conlist(Costume, max_items=8) = Field(default_factory=list)
+    images: conlist(Name, max_items=MAX_IMAGES) = Field(default_factory=list)
     # One UnityFS bundle per player holding the clips marked "pack". Manifest.resolve keeps only the selected player's.
-    clipBundle: dict[Platform, StrictStr] = {}
+    clipBundle: dict[Platform, StrictStr] = Field(default_factory=dict)  # noqa: N815 - manifest schema field
 
     @root_validator(skip_on_failure=True)
-    def validate_actor(cls, fields):
+    def validate_actor(cls, fields):  # noqa: N805 - Pydantic v1 root validator receives the model class
         if fields["images"] and fields["abi"] != 2:
             raise ValueError('Overlay images need "abi": 2')
         if len(set(fields["images"])) != len(fields["images"]):
@@ -65,8 +66,7 @@ def images(files):
     """Check (name, bytes) PNG overlay images against the player's limits."""
     total = pixels = 0
     for name, data in files:
-        if (not 33 <= len(data) <= MAX_IMAGE_BYTES
-                or data[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+        if not 33 <= len(data) <= MAX_IMAGE_BYTES or data[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
             raise ValueError(f"{name} must be a PNG of at most {MAX_IMAGE_BYTES // 1024} KiB")
         w, h = struct.unpack(">II", data[16:24])
         if not (0 < w <= MAX_IMAGE_SIDE and 0 < h <= MAX_IMAGE_SIDE):
@@ -78,6 +78,7 @@ def images(files):
 
 
 def encode(active, cache):
+    """Encode the active mod's game program and referenced resource into its binary format."""
     for row in active:
         if not row.get("gameProgram"):
             continue
@@ -94,8 +95,7 @@ def encode(active, cache):
         for c in spec.costumes:
             out += struct.pack("<I", len(c.parts))
             for p in c.parts:
-                out += struct.pack("<64s64sI", name(p.source), name(p.target),
-                                   ("variant", "materials", "mesh").index(p.mode))
+                out += struct.pack("<64s64sI", name(p.source), name(p.target), ("variant", "materials", "mesh").index(p.mode))
         if spec.abi == 2:
             files = [(image, (cache / row["assets"][image]).read_bytes()) for image in spec.images]
             images(files)
@@ -109,7 +109,7 @@ def encode(active, cache):
             if len(spec.clipBundle) > 1:
                 raise ValueError("Resolve the game program for one player")
             data = b"".join((cache / row["assets"][path]).read_bytes() for path in spec.clipBundle.values())
-            if len(data) > MAX_CLIP_BUNDLE or data and not data.startswith(b"UnityFS\0"):
+            if len(data) > MAX_CLIP_BUNDLE or (data and not data.startswith(b"UnityFS\0")):
                 raise ValueError(f"The clip bundle must be UnityFS of at most {MAX_CLIP_BUNDLE >> 20} MiB")
             out += CLIP_SECTION + bytes(packed) + struct.pack("<I", len(data)) + data
         return bytes(out) + raw

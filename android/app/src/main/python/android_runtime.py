@@ -3,6 +3,7 @@
 Desktop process execution is replaced by the same grant engine linked into JNI.
 Paths are supplied by our private Android service, never inferred from the host.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -12,7 +13,6 @@ import io
 import json
 import logging
 import os
-from pathlib import Path
 import secrets
 import shutil
 import socket
@@ -20,9 +20,12 @@ import sqlite3
 import sys
 import threading
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 
-from pod_database import database_uri
+import bunker_text
 from bunker_text import t
+from pod_database import database_uri
 
 log = logging.getLogger("bunker.tools")
 _server = None
@@ -78,20 +81,23 @@ def write_json(path, value, **options):
     path = Path(path)
     pending = path.with_name(path.name + ".tmp")
     pending.write_text(json.dumps(value, **options))
-    os.replace(pending, path)
+    pending.replace(path)
 
 
 def fingerprint(path):
+    """Return the SHA-256 hex digest of a file's bytes."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def configure(data_root, asset_root, tools_root, native, reporter=None):
-    global _native, _data_root, _asset_root, _report
+    """Configure Bunker's runtime paths, native bridge and web services."""
+    global _native, _data_root, _asset_root, _report  # noqa: PLW0603 - runtime bridge state is patched by tests
     _native = native
     _data_root, _asset_root = str(data_root), str(asset_root)
     _report = reporter or (lambda message: None)
     os.environ["LUNAR_TEAR_DIR"] = str(asset_root)
-    from web import config
+    from web import config  # noqa: PLC0415 - Lunar Base: reads runtime paths after LUNAR_TEAR_DIR is set
+
     config.GAME_DB_PATH = Path(data_root) / "game.db"
     config.DATA_DIR = Path(tools_root)
     config.BACKUP_DIR = config.DATA_DIR / "backups"
@@ -110,8 +116,11 @@ def configure(data_root, asset_root, tools_root, native, reporter=None):
 
 
 def adapt_services():
-    from web import config
-    from web.services import backup_service, service_control
+    """Install Android service hooks for backups, restore and editing shims."""
+    from web.services import backup_service, service_control  # noqa: PLC0415
+
+    from web import config  # noqa: PLC0415
+
     service_control.available = lambda: False
     service_control.unavailable_reason = lambda: t("pods.runtime.cannot_stop_server")
     service_control.is_active = lambda: False
@@ -133,40 +142,45 @@ def adapt_services():
             backup_service.VALID_REASONS = (*backup_service.VALID_REASONS, reason)
     # Each backup's reason, in the chosen language as the page is drawn (BackupInfo.reason_display).
     backup_service.reason_label = reason_label
+
     def prune(n):
         ordinary = [b for b in backup_service.list_backups() if b.reason != "update"]
         for b in ordinary[n:]:
-            try:
+            with contextlib.suppress(OSError):
                 b.path.unlink()
-            except OSError:
-                pass
         return max(0, len(ordinary) - n)
+
     backup_service.prune_to_last_n = prune
+
     def backup(reason="manual"):
         if reason not in backup_service.VALID_REASONS:
             raise ValueError(t("pods.runtime.bad_backup_reason"))
-        from web import config
-        from datetime import datetime
+        from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
         if not config.GAME_DB_PATH.is_file():
             raise FileNotFoundError(t("pods.runtime.no_save"))
         backup_service.ensure_dirs()
-        timestamp = datetime.now().strftime("%Y-%m-%dT%H-%M-%S-%f")
+        timestamp = datetime.now(tz=UTC).astimezone().strftime("%Y-%m-%dT%H-%M-%S-%f")
         dest = config.BACKUP_DIR / f"backup_{timestamp}-{secrets.token_hex(8)}_{reason}.db"
         pending = dest.with_suffix(".partial")
         try:
-            with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as source:
-                with contextlib.closing(sqlite3.connect(pending)) as target:
-                    source.backup(target)
-            info = backup_service._info_from_path(dest, pending.stat())
-            os.replace(pending, dest)
+            with (
+                contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as source,
+                contextlib.closing(sqlite3.connect(pending)) as target,
+            ):
+                source.backup(target)
+            info = backup_service._info_from_path(dest, pending.stat())  # noqa: SLF001 - shared backup helper
+            pending.replace(dest)
         finally:
             pending.unlink(missing_ok=True)
         backup_service.prune_to_last_n(config.BACKUP_RETENTION)
         return info
+
     backup_service.create_backup = backup
 
     def swap(path):
-        from web import config
+        from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
         target = config.GAME_DB_PATH
         stage = target.with_suffix(".restore-tmp")
         try:
@@ -188,19 +202,22 @@ def adapt_services():
                 Path(str(target) + suffix).unlink(missing_ok=True)
             with stage.open("r+b") as handle:
                 os.fsync(handle.fileno())
-            os.replace(stage, target)
+            stage.replace(target)
         finally:
             stage.unlink(missing_ok=True)
-    backup_service._swap_database = swap
+
+    backup_service._swap_database = swap  # noqa: SLF001 - shared backup hook
+
     def restore(filename, *, manage_server=False):
-        from web import config
+        from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
         source = (config.BACKUP_DIR / filename).resolve()
         if source.parent != config.BACKUP_DIR.resolve() or not source.is_file():
             raise FileNotFoundError(t("pods.runtime.snapshot_not_found"))
         blocker = backup_service.detect_lunar_tear_running()
         if blocker:
             raise backup_service.RestoreBlocked(blocker)
-        info = backup_service._info_from_path(source)
+        info = backup_service._info_from_path(source)  # noqa: SLF001 - shared backup helper
         # Protect the selected oldest snapshot from retention pruning when the
         # pre-restore snapshot is created.
         selected = config.DATA_DIR / "restore-selected.db"
@@ -212,28 +229,47 @@ def adapt_services():
             return backup_service.RestoreResult(source=info, steps=(t("pods.runtime.previous_save_backed_up"),), server_restarted=False)
         finally:
             selected.unlink(missing_ok=True)
+
     backup_service.restore_backup = restore
-    for name, error in (("grant", "GrantError"), ("costume", "CostumeError"), ("weapon", "WeaponError"), ("upgrade", "UpgradeError"), ("memoir", "MemoirError")):
+    for name, error in (
+        ("grant", "GrantError"),
+        ("costume", "CostumeError"),
+        ("weapon", "WeaponError"),
+        ("upgrade", "UpgradeError"),
+        ("memoir", "MemoirError"),
+    ):
         module = importlib.import_module("web.services." + name + "_service")
         exception = getattr(module, error)
+
         def invoke(payload, *, timeout=300, exception=exception):
             result = json.loads(_native(_data_root, _asset_root, json.dumps(dict(payload, backup_dir=str(config.BACKUP_DIR)))))
             if not result.get("ok"):
                 raise exception(result.get("error", t("pods.runtime.edit_failed")))
             return result
-        module._ensure_shim_available = lambda: None
-        module._invoke_shim = invoke
+
+        module._ensure_shim_available = lambda: None  # noqa: SLF001 - shared service hook
+        module._invoke_shim = invoke  # noqa: SLF001 - shared service hook
 
 
 # Backup reasons as players read them (BackupInfo.reason_display): lunar-base's and Bunker's.
-REASONS = {"manual": "pods.backup.reason.manual", "auto": "pods.backup.reason.auto", "item-editor": "pods.backup.reason.item_editor",
-           "costume-editor": "pods.backup.reason.costume_editor", "weapon-editor": "pods.backup.reason.weapon_editor",
-           "upgrade-manager": "pods.backup.reason.upgrade_manager", "memoir-editor": "pods.backup.reason.memoir_editor",
-           "pre-restore": "pods.backup.reason.pre_restore", "player-switch": "pods.backup.reason.player_switch",
-           "player-delete": "pods.backup.reason.player_delete",
-           "update": "pods.backup.reason.update", "gift": "pods.backup.reason.gift", "deck builder": "pods.backup.reason.deck_builder",
-           "story jump": "pods.backup.reason.story_jump", "arena points": "pods.backup.reason.arena_points",
-           "mission editor": "pods.backup.reason.mission_editor"}
+REASONS = {
+    "manual": "pods.backup.reason.manual",
+    "auto": "pods.backup.reason.auto",
+    "item-editor": "pods.backup.reason.item_editor",
+    "costume-editor": "pods.backup.reason.costume_editor",
+    "weapon-editor": "pods.backup.reason.weapon_editor",
+    "upgrade-manager": "pods.backup.reason.upgrade_manager",
+    "memoir-editor": "pods.backup.reason.memoir_editor",
+    "pre-restore": "pods.backup.reason.pre_restore",
+    "player-switch": "pods.backup.reason.player_switch",
+    "player-delete": "pods.backup.reason.player_delete",
+    "update": "pods.backup.reason.update",
+    "gift": "pods.backup.reason.gift",
+    "deck builder": "pods.backup.reason.deck_builder",
+    "story jump": "pods.backup.reason.story_jump",
+    "arena points": "pods.backup.reason.arena_points",
+    "mission editor": "pods.backup.reason.mission_editor",
+}
 
 
 def reason_label(reason):
@@ -243,32 +279,40 @@ def reason_label(reason):
 
 @contextlib.contextmanager
 def _preparing():
-    """One process prepares the game's tables at a time: on Android Pod Programs and the second screen
-    (second_runtime.py) each run this in their own process, and one must not clear the other's half-made folder.
-    Where there is no fcntl (Windows) there is one process, and nothing to wait for."""
-    from web import config
+    """One process prepares the game's tables at a time.
+
+    On Android Pod Programs and the second screen (second_runtime.py) each run this in their own process, and one
+    must not clear the other's half-made folder. Where there is no fcntl (Windows) there is one process, and nothing
+    to wait for.
+    """
+    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     try:
-        import fcntl
+        import fcntl  # noqa: PLC0415 - POSIX-only module, unavailable on Windows
     except ImportError:
         yield
         return
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(config.DATA_DIR / "prepare.lock", "w") as lock:
+    with (config.DATA_DIR / "prepare.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 
 
 def prepare_data():
+    """Prepare the unpacked game tables and register a known builder installation."""
     with _preparing():
         _prepare_data()
-        import android_patcher
+        import android_patcher  # noqa: PLC0415 - avoids circular import with android_runtime
+
         android_patcher.register_builder()
 
 
 def _prepare_data():
-    from web import config
-    from tools import dump_masterdata, extract_names
-    from archive.regions import game_text
+    from archive.regions import game_text  # noqa: PLC0415 - deferred until catalog preparation
+    from tools import dump_masterdata, extract_names  # noqa: PLC0415 - imported after configure adds bundled tools to sys.path
+
+    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     master = config.find_master_data_bin()
     if not master.is_file():
         raise FileNotFoundError(t("pods.runtime.import_master_first"))
@@ -285,10 +329,16 @@ def _prepare_data():
     _report(t("pods.runtime.reading_data"))
     # Decode every table and fail if any table is malformed; the desktop CLI
     # otherwise prints errors and exits successfully with an incomplete catalog.
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import unpad
-    import msgpack
-    decoded = unpad(AES.new(bytes.fromhex(dump_masterdata.DEFAULT_KEY), AES.MODE_CBC, bytes.fromhex(dump_masterdata.DEFAULT_IV)).decrypt(master.read_bytes()), AES.block_size)
+    import msgpack  # noqa: PLC0415 - heavy decoder loaded only when rebuilding the catalog
+    from Crypto.Cipher import AES  # noqa: PLC0415 - heavy decoder loaded only when rebuilding the catalog
+    from Crypto.Util.Padding import unpad  # noqa: PLC0415 - heavy decoder loaded only when rebuilding the catalog
+
+    decoded = unpad(
+        AES.new(bytes.fromhex(dump_masterdata.DEFAULT_KEY), AES.MODE_CBC, bytes.fromhex(dump_masterdata.DEFAULT_IV)).decrypt(
+            master.read_bytes()
+        ),
+        AES.block_size,
+    )
     try:
         toc = msgpack.unpackb(decoded, raw=False, strict_map_key=False)
         blob = b""
@@ -311,7 +361,22 @@ def _prepare_data():
     stage.rename(config.MASTERDATA_DIR)
     _report(t("pods.runtime.preparing_names"))
     config.NAMES_DIR.mkdir(exist_ok=True)
-    kinds = ("consumables", "materials", "important_items", "costumes", "characters", "weapons", "companions", "thoughts", "parts", "parts_groups", "event_quests", "main_quests", "gacha_banners", "shops")
+    kinds = (
+        "consumables",
+        "materials",
+        "important_items",
+        "costumes",
+        "characters",
+        "weapons",
+        "companions",
+        "thoughts",
+        "parts",
+        "parts_groups",
+        "event_quests",
+        "main_quests",
+        "gacha_banners",
+        "shops",
+    )
     for kind in kinds:
         if kind in extract_names.KIND_CONFIG:
             extract_names.extract_kind(kind, config.MASTERDATA_DIR, text_root, config.NAMES_DIR)
@@ -330,11 +395,28 @@ def _prepare_data():
 # mods as each is used,
 # display at the next launch, the timeline's filter, a backup copied with
 # SQLite's online backup), so they need nothing closed.
-LIVE_SAFE = frozenset(("/gacha", "/gacha/roulette", "/gacha/preset", "/mods", "/mods/preset", "/display", "/controller", "/patcher/calendar/timeline", "/backups/create",
-                       "/language/preview", "/language/load",  # a loaded pack is only kept; choosing it is the change
-                       # a texture pack is added beside the game and stays off; switching it on is the change
-                       "/textures/add-link", "/textures/upload", "/textures/upload/finish", "/textures/upload/discard", "/textures/cancel",
-                       "/textures/discard"))
+LIVE_SAFE = frozenset(
+    (
+        "/gacha",
+        "/gacha/roulette",
+        "/gacha/preset",
+        "/mods",
+        "/mods/preset",
+        "/display",
+        "/controller",
+        "/patcher/calendar/timeline",
+        "/backups/create",
+        "/language/preview",
+        "/language/load",  # a loaded pack is only kept; choosing it is the change
+        # a texture pack is added beside the game and stays off; switching it on is the change
+        "/textures/add-link",
+        "/textures/upload",
+        "/textures/upload/finish",
+        "/textures/upload/discard",
+        "/textures/cancel",
+        "/textures/discard",
+    )
+)
 # These change what the game reads only as it launches: they move its clock
 # back (the calendar turned off, "Show original dates"), and the game keeps
 # day markers in memory that only a fresh start clears (client-days.reset,
@@ -356,11 +438,30 @@ pause_game = lambda: ""
 resume_game = lambda title=True: ""
 
 
+def _live():
+    return game_live()
+
+
+def _close():
+    return close_game()
+
+
+def _pause():
+    return pause_game()
+
+
+def _resume(title=True):
+    return resume_game(title)
+
+
 def changed_game(response):
     """Whether a change's response may have changed what the game loads.
-    Delegates to the shared core guard semantics (X-Bunker-Unchanged,
-    X-Bunker-Keep-Playing, 4xx/5xx, and error redirects keep the game playing)."""
-    from bunker_http import changed_game as core_changed_game
+
+    Delegates to the shared core guard semantics (X-Bunker-Unchanged, X-Bunker-Keep-Playing, 4xx/5xx, and error
+    redirects keep the game playing).
+    """
+    from bunker_http import changed_game as core_changed_game  # noqa: PLC0415 - deferred so runtime helpers avoid the HTTP core
+
     return core_changed_game(response)
 
 
@@ -369,13 +470,15 @@ def changed_game(response):
 # day markers before that start. The core guard keeps that per-request context (bunker_http.RESTART_DEVICES).
 def next_step():
     """How a change reaches the game, for the message after it."""
-    from bunker_http import GameGuard, GameHooks, GuardTexts
-    guard = GameGuard(texts=GuardTexts(t=t), control=GameHooks(live_fn=lambda: game_live()))
+    from bunker_http import GameGuard, GameHooks, GuardTexts  # noqa: PLC0415 - deferred so runtime helpers avoid the HTTP core
+
+    guard = GameGuard(texts=GuardTexts(t=t), control=GameHooks(live_fn=_live))
     return guard.next_step()
 
 
 def _game_guard(live, close, pause, resume):
-    from bunker_http import GameGuard, GameHooks, GuardTexts
+    from bunker_http import GameGuard, GameHooks, GuardTexts  # noqa: PLC0415 - deferred so runtime helpers avoid the HTTP core
+
     return GameGuard(
         texts=GuardTexts(t=t),
         control=GameHooks(live_fn=live, close_fn=close, pause_fn=pause, resume_fn=resume),
@@ -385,8 +488,10 @@ def _game_guard(live, close, pause, resume):
     )
 
 
-def install_game_guard(app, live, close, pause=lambda: pause_game(), resume=lambda title=True: resume_game(title)):
-    from bunker_http import GameGuard, install_guard
+def install_game_guard(app, live, close, pause=_pause, resume=_resume):
+    """Install the Pod Programs game guard on the app, reusing an existing one."""
+    from bunker_http import GameGuard, install_guard  # noqa: PLC0415 - deferred so runtime helpers avoid the HTTP core
+
     guard = getattr(app.state, "game_guard", None)
     if not isinstance(guard, GameGuard):
         guard = _game_guard(live, close, pause, resume)
@@ -395,17 +500,37 @@ def install_game_guard(app, live, close, pause=lambda: pause_game(), resume=lamb
 
 
 def create_app(token, origin, served=False, names=()):
-    """Pod Programs. served: for other devices too (desktop_runtime.py --listen), without the cookie (the owner's
-    LAN or VPN is trusted), by this computer's address, its own name or one of names
-    (android_archive.known_host); a change must still come from the pages themselves (Origin http://<Host>)."""
-    from fastapi.responses import RedirectResponse
-    from starlette.concurrency import run_in_threadpool
-    # Generated/lunar-base web routes (web.app's web/routes modules) still construct Jinja2Templates at
+    """Create the Pod Programs app.
+
+    served: for other devices too (desktop_runtime.py --listen), without the cookie (the owner's LAN or VPN is
+    trusted), by this computer's address, its own name or one of names (android_archive.known_host); a change must
+    still come from the pages themselves (Origin http://<Host>).
+    """
+    # Generated Lunar Base routes (web.app's web/routes modules) still construct Jinja2Templates at
     # import time; Pods' own route modules get t() from pod_template_cache.LazyTemplates on first use.
-    import bunker_text
-    from web import config
+    from fastapi.responses import RedirectResponse  # noqa: PLC0415 - deferred until the web app is created
+    from starlette.concurrency import run_in_threadpool  # noqa: PLC0415 - deferred until the web app is created
+
+    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     bunker_text.install_everywhere()
-    from bunker_http import (
+    import android_arena  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_calendar  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_controller  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_deckbuilder  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_display  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_gacha  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_gift  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_items  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_language  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_missions  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_mods  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_players  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_story  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import android_textures  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    import bunker_ui  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    from android_patcher import router  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
+    from bunker_http import (  # noqa: PLC0415 - deferred until app creation after bunker_text.install_everywhere()
         PODS_CSP,
         AppConfig,
         AppFactory,
@@ -420,23 +545,7 @@ def create_app(token, origin, served=False, names=()):
         reload_middleware,
         serialize_requests,
     )
-    from web.app import create_app as base_app
-    from android_patcher import router
-    import android_display
-    import android_controller
-    import android_gacha
-    import android_deckbuilder
-    import android_gift
-    import android_language
-    import android_mods
-    import android_story
-    import android_players
-    import android_arena
-    import android_items
-    import android_missions
-    import android_textures
-    import android_calendar
-    import bunker_ui
+    from web.app import create_app as base_app  # noqa: PLC0415 - Lunar Base: deferred until app creation after bunker_text.install_everywhere()
 
     def is_media(request):
         path = request.url.path
@@ -445,8 +554,11 @@ def create_app(token, origin, served=False, names=()):
     # Only resolve a bare editor shortcut. Explicit /users/... links keep
     # their requested player and each editor keeps its own route format.
     editor_routes = {
-        "/weapons": "edit/weapons", "/costumes": "edit/costumes", "/items": "edit/items",
-        "/upgrades": "upgrades", "/memoirs": "memoirs",
+        "/weapons": "edit/weapons",
+        "/costumes": "edit/costumes",
+        "/items": "edit/items",
+        "/upgrades": "upgrades",
+        "/memoirs": "memoirs",
     }
 
     async def editor_shortcuts(request, call_next):
@@ -457,37 +569,38 @@ def create_app(token, origin, served=False, names=()):
                 return RedirectResponse(f"/users/{player}/{editor}", status_code=303)
         return await call_next(request)
 
-    guard = _game_guard(lambda: game_live(), lambda: close_game(), lambda: pause_game(), lambda title: resume_game(title))
+    guard = _game_guard(_live, _close, _pause, _resume)
 
     def install_pods_guard(app):
         # Keep the module-level hook seam: desktop_services wraps this call to add
         # its calendar restart middleware around the core game guard.
-        install_game_guard(app, lambda: game_live(), lambda: close_game())
+        install_game_guard(app, _live, _close)
 
-    auth = (ServedAuth.for_names(names=names) if served
-            else LocalAuth.for_origin(origin=origin, cookie_name="lunar_tools", token=token))
-    factory = AppFactory(AppConfig(
-        name="PodPrograms",
-        auth=auth,
-        security=SecurityConfig(csp=PODS_CSP),
-        errors=ErrorConfig(t=t, catch_unhandled=True),
-        static=StaticConfig(web_root=config.ROOT / "web" / "static", mount_legacy=True),
-        request_state=RequestStateConfig(visual=lambda request: not is_media(request) and bunker_ui.enabled(request)),
-        guard=guard,
-        guard_installer=install_pods_guard,
-        # The temporary Phase 4 serializer must stay outermost inside the
-        # auth/header band so it encloses language reload and shortcuts.
-        inner_middleware=(
-            serialize_requests(bypass=is_media, bypass_slots=3),
-            # The pack the server applies may have changed (Pod Programs › Language, an update): cheap when not.
-            reload_middleware(
-                skip=is_static,
-                reload=bunker_text.reload,
-                on_error=lambda exc: log.warning("Bunker's text stays as it was: %s", exc),
+    auth = ServedAuth.for_names(names=names) if served else LocalAuth.for_origin(origin=origin, cookie_name="lunar_tools", token=token)
+    factory = AppFactory(
+        AppConfig(
+            name="PodPrograms",
+            auth=auth,
+            security=SecurityConfig(csp=PODS_CSP),
+            errors=ErrorConfig(t=t, catch_unhandled=True),
+            static=StaticConfig(web_root=config.ROOT / "web" / "static", mount_legacy=True),
+            request_state=RequestStateConfig(visual=lambda request: not is_media(request) and bunker_ui.enabled(request)),
+            guard=guard,
+            guard_installer=install_pods_guard,
+            # The temporary Phase 4 serializer must stay outermost inside the
+            # auth/header band so it encloses language reload and shortcuts.
+            inner_middleware=(
+                serialize_requests(bypass=is_media, bypass_slots=3),
+                # The pack the server applies may have changed (Pod Programs › Language, an update): cheap when not.
+                reload_middleware(
+                    skip=is_static,
+                    reload=bunker_text.reload,
+                    on_error=lambda exc: log.warning("Bunker's text stays as it was: %s", exc),
+                ),
+                middleware_from_dispatch(editor_shortcuts),
             ),
-            middleware_from_dispatch(editor_shortcuts),
-        ),
-    ))
+        )
+    )
     factory.set_state("bunker_factory", factory)
     factory.set_state("game_guard", guard)
     factory.adopt_legacy_app(base_app(), include_mounts=False)
@@ -511,11 +624,13 @@ def create_app(token, origin, served=False, names=()):
 
 
 def start(data_root, asset_root, tools_root, reporter):
-    global _server, _thread, _base_url, _token, TEXTURE, PACKS
+    """Start the embedded Pod Programs server and return its URL and token JSON."""
+    global _server, _thread, _base_url, _token, TEXTURE, PACKS  # noqa: PLW0603 - runtime server/bridge state
     if _thread and _thread.is_alive():
         return json.dumps({"url": _base_url, "token": _token})
-    global game_live, close_game, pause_game, resume_game
-    from java import jclass
+    global game_live, close_game, pause_game, resume_game  # noqa: PLW0603 - runtime game hooks are patched by tests
+    from java import jclass  # noqa: PLC0415 - Chaquopy Java bridge is Android-only
+
     native = jclass("org.veritr1x.bunker.NativeBridge")
     service = jclass("org.veritr1x.bunker.ServerService")
     game_live = lambda: bool(service.gameLive())
@@ -523,17 +638,19 @@ def start(data_root, asset_root, tools_root, reporter):
     pause_game = lambda: str(service.pauseForTools())
     # only logged: in English (Java's references put in words)
     resume_game = lambda title=True: str(service.inEnglish(service.resumeForTools(bool(title))))
-    TEXTURE = lambda bundle, target, size: native.texture(bundle, target, size)
+    TEXTURE = native.texture
     PACKS = lambda request: json.loads(str(native.packs(str(asset_root), json.dumps(request))))
     configure(data_root, asset_root, tools_root, native.edit, reporter.report)
     prepare_data()
-    import uvicorn
+    import uvicorn  # noqa: PLC0415 - server dependency loaded only when starting the server
+
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     _base_url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     _token = secrets.token_urlsafe(32)
     app = create_app(_token, _base_url)
-    from external_mods import pages
+    from external_mods import pages  # noqa: PLC0415 - route module loaded only when starting the server
+
     pages.install(app, Path(tools_root), "android")
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
@@ -546,43 +663,57 @@ def start(data_root, asset_root, tools_root, reporter):
             return json.dumps({"url": _base_url, "token": _token})
         if not _thread.is_alive():
             break
-        time.sleep(.02)
+        time.sleep(0.02)
     sock.close()
     raise RuntimeError(t("pods.runtime.could_not_start"))
 
 
 def update_data(data_root, asset_root, tools_root, version):
-    """Before the server starts after an update (ServerService): the game data
-    for this build, the calendar's or a preset's (android_patcher.update_for)."""
-    from java import jclass
+    """Update the game data for this build before the server starts after an update (ServerService).
+
+    The calendar's or a preset's data is handled by android_patcher.update_for.
+    """
+    from java import jclass  # noqa: PLC0415 - Chaquopy Java bridge is Android-only
+
     configure(data_root, asset_root, tools_root, jclass("org.veritr1x.bunker.NativeBridge").edit)
     prepare_data()
     refresh_language()
-    import android_patcher
+    import android_patcher  # noqa: PLC0415 - avoids circular import with android_runtime
+
     updated = android_patcher.update_for(version)  # a preset or calendar rebuild brings the texts too
     try:
-        import android_challenges
+        import android_challenges  # noqa: PLC0415 - deferred until game data texts are reapplied
+
         android_challenges.reapply_texts()  # a revised shipped pack's game data texts
-    except Exception:  # noqa: BLE001 — the update stands; Pod Programs › Language can try again
+    except Exception:
         log.exception("Game data texts not updated")
     return updated
 
 
 def layer_game_data(data_root, asset_root, tools_root):
-    """After the launcher imported master data by itself (ServerService): the game data with its layers (Mods ›
-    Challenges, the language pack's texts), as Pod Programs would build it. True when it built them."""
-    from java import jclass
+    """Layer game data after the launcher imported master data by itself (ServerService).
+
+    Adds the layers (Mods › Challenges, the language pack's texts) as Pod Programs would build them. True when it
+    built them.
+    """
+    from java import jclass  # noqa: PLC0415 - Chaquopy Java bridge is Android-only
+
     configure(data_root, asset_root, tools_root, jclass("org.veritr1x.bunker.NativeBridge").edit)
     prepare_data()
-    import android_challenges
+    import android_challenges  # noqa: PLC0415 - deferred until game data texts are reapplied
+
     return android_challenges.reapply_texts()
 
 
 def refresh_language():
-    """A chosen shipped language pack this build revised replaces the active copy (Pod Programs › Language),
-    before the server starts and applies it."""
-    import bunker_language
-    from web import config
+    """Replace the active copy of a chosen shipped language pack revised by this build.
+
+    Runs before the server starts and applies it (Pod Programs › Language).
+    """
+    import bunker_language  # noqa: PLC0415 - deferred until the language pack is refreshed
+
+    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     try:
         if bunker_language.for_config(config).refresh():
             log.info("Language pack updated for this build")
@@ -591,7 +722,8 @@ def refresh_language():
 
 
 def stop():
-    global _server, _thread
+    """Stop the embedded Pod Programs server and wait for its thread to finish."""
+    global _server, _thread  # noqa: PLW0603 - runtime server state is patched by tests
     if _server:
         _server.should_exit = True
     if _thread:

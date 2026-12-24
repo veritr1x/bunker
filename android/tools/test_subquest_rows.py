@@ -197,8 +197,8 @@ class TestSubquestRows:
             test = Path(scratch) / "rows.c"
             test.write_text(STUBS + main, encoding="utf-8")
             binary = test.with_suffix(".out")
-            subprocess.run(["cc", "-std=c11", "-O2", *flags, "-I", str(cpp), str(test), "-o", str(binary)], check=True)
-            subprocess.run([str(binary)], check=True)
+            subprocess.run(["cc", "-std=c11", "-O2", *flags, "-I", str(cpp), str(test), "-o", str(binary)], check=True)  # noqa: S603, S607
+            subprocess.run([str(binary)], check=True)  # noqa: S603
 
     def test_switch_scroll_reset_and_leave(self):
         self.run_c(PHONE, "-D__ANDROID__=1")

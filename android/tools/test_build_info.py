@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """What a Bunker APK records about itself (assets/lunar/build.json)."""
 
 import io
@@ -27,9 +26,9 @@ class TestBuildInfo:
         assert code("2.8.999") < code("2.9.0")
         assert code("2.999.999") < code("3.0.0")
         for bad in ("dev", "2.8", "0.0.0", "2.1000.0", "2.8.1000", "2100.0.1"):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="Bunker version"):
                 code(bad)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Bunker version"):
             build_info.companion_version_code(zip_of({}))
 
     def test_describe(self):

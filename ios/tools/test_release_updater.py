@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""An update is built by the release's own updater, from its Python bundle, so a fix to the
-updater reaches the update that brings it (ios_runtime.build_ipa_update)."""
+"""An update is built by the release's own updater, from its Python bundle.
+
+So a fix to the updater reaches the update that brings it (ios_runtime.build_ipa_update).
+"""
 
 import ctypes
 import hashlib
@@ -57,7 +58,7 @@ class TestReleaseUpdater:
 
         with monkeypatch.context() as patch:
             patch.setattr(ctypes, "CDLL", load_library)
-            import ios_runtime
+            import ios_runtime  # noqa: PLC0415
 
         self.runtime = ios_runtime
         self.reports = []
@@ -65,7 +66,6 @@ class TestReleaseUpdater:
         self.installed = (bunker_ios_update, text_buffer)
         monkeypatch.setattr(bunker_ios_update, "build_ipa", lambda *args: "installed")
         self.dir = tmp_path
-        yield
 
     def build(self, zip_path, sha):
         return self.runtime.build_ipa_update("app", "framework.zip", str(zip_path), "f", sha, "out.ipa")

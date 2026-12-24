@@ -1,9 +1,12 @@
 """RCS3, RCS4 and RCS5 extensions to the original scene index. The corresponding reader lives in host/."""
+
 import struct
+
+from .formula import compile_formula
 
 
 def extension(out, menu, campaigns, word, text, formulas=False, articulated=False):
-    from .formula import compile_formula
+    """Append the campaign, scene, widget and level extension records to the scene index."""
 
     def real(*values):
         out.extend(struct.pack("<" + "f" * len(values), *values))
@@ -35,11 +38,11 @@ def extension(out, menu, campaigns, word, text, formulas=False, articulated=Fals
         action = {name: i for i, name in enumerate(c["actions"])}
         model = {name: i for i, name in enumerate(c["models"])}
 
-        def formula(source):
+        def formula(source, var=var):
             for value in records(compile_formula(source, var) if source else []):
                 word(value)
 
-        def conditions(tests):
+        def conditions(tests, var=var):
             for key, test in records(tests.items()):
                 word(var[key])
                 if isinstance(test, dict):
@@ -49,8 +52,8 @@ def extension(out, menu, campaigns, word, text, formulas=False, articulated=Fals
                     signed(test)
                     signed(test)
 
-        def target(key):
-            word(keys[key]+1 if key else 0)
+        def target(key, keys=keys):
+            word(keys[key] + 1 if key else 0)
 
         text(mod["id"])
         text(assets.get(c["cover"], ""))
@@ -134,9 +137,9 @@ def extension(out, menu, campaigns, word, text, formulas=False, articulated=Fals
                 enum(w["align"], "left center right")
                 text(w["text"])
                 text(assets.get(w["image"], ""))
-                word(var[w["value"]]+1 if w["value"] else 0)
+                word(var[w["value"]] + 1 if w["value"] else 0)
                 word(w["max"])
-                word(action[w["action"]]+1 if w["action"] else 0)
+                word(action[w["action"]] + 1 if w["action"] else 0)
                 word(w["bind"] or 0)
                 conditions(w["when"])
             level = scene["level"]
@@ -167,7 +170,7 @@ def extension(out, menu, campaigns, word, text, formulas=False, articulated=Fals
                     enum(order["move"], "hold follow patrol flee")
                     real(order["distance"], order["radius"])
                     word(order["intervalMs"])
-                    word(action[order["action"]]+1 if order["action"] else 0)
+                    word(action[order["action"]] + 1 if order["action"] else 0)
                     conditions(order["when"])
             for trigger in records(level["triggers"]):
                 real(*trigger["at"], trigger["radius"])

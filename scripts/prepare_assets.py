@@ -8,6 +8,7 @@ revision 0 has every resource. The other revisions are old catalogs that this
 server never reads. The input is only read. The output must be a new
 directory.
 """
+
 import argparse
 import json
 from pathlib import Path

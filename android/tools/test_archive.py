@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The Archive: scene ordering, text cleanup, safe markup, and (with a dump) a full index build.
 
 The parsing tests need nothing but the repository. Set ARCHIVE_DUMP to an
@@ -139,7 +138,7 @@ class TestParsing:
         assert not (span(2217758400000, 2218881599000)["ran"])  # a placeholder date after the service
 
     def test_schedule_counts_take_singular_and_plural(self):
-        DAY = 86400000
+        day = 86400000
         for n, words in ((1, ("1 gem", "Away 1 day: 1 day of rewards")), (30, ("30 gems", "Away 30 days: 30 days of rewards"))):
             tables = {
                 "m_comeback_campaign": [
@@ -147,8 +146,8 @@ class TestParsing:
                         "ComebackCampaignId": 1,
                         "ComebackJudgeDayCount": n,
                         "GrantCampaignTermDayCount": n,
-                        "ComebackJudgeStartDatetime": LAUNCH + DAY,
-                        "ComebackJudgeEndDatetime": LAUNCH + 2 * DAY,
+                        "ComebackJudgeStartDatetime": LAUNCH + day,
+                        "ComebackJudgeEndDatetime": LAUNCH + 2 * day,
                     }
                 ]
             }
@@ -157,19 +156,19 @@ class TestParsing:
             assert (resolve(s.price({"PriceType": 2, "Price": n})), resolve(comeback["items"][0]["title"])) == words
 
     def test_chapter_titles_follow_the_text_id_across_regions(self):
-        from archive.schedule import Schedule
+        from archive.schedule import Schedule  # noqa: PLC0415
 
         chapters = [
-            dict(
-                EventQuestChapterId=i,
-                NameEventQuestTextId=993,
-                BannerAssetId=0,
-                EventQuestSequenceGroupId=0,
-                StartDatetime=1,
-                EndDatetime=2,
-                EventQuestType=1,
-                DisplaySortOrder=1,
-            )
+            {
+                "EventQuestChapterId": i,
+                "NameEventQuestTextId": 993,
+                "BannerAssetId": 0,
+                "EventQuestSequenceGroupId": 0,
+                "StartDatetime": 1,
+                "EndDatetime": 2,
+                "EventQuestType": 1,
+                "DisplaySortOrder": 1,
+            }
             for i in range(400014, 400018)
         ]
         texts = {"quest.event.chapter_title.400015": "Crossover Commemoration Once Per Day Quest"}
@@ -180,20 +179,20 @@ class TestParsing:
             assert [item["title"] for group in schedule.events() for item in group["items"]] == [label] * 4
 
     def test_event_images_are_scoped_to_their_campaigns(self):
-        from archive.regions import event_campaign
-        from archive.schedule import Schedule
+        from archive.regions import event_campaign  # noqa: PLC0415
+        from archive.schedule import Schedule  # noqa: PLC0415
 
         chapters = [
-            dict(
-                EventQuestChapterId=i,
-                NameEventQuestTextId=400003,
-                BannerAssetId=91101 + i - 400003 if i < 400010 else 930,
-                EventQuestSequenceGroupId=0,
-                StartDatetime=1,
-                EndDatetime=2,
-                EventQuestType=9,
-                DisplaySortOrder=1,
-            )
+            {
+                "EventQuestChapterId": i,
+                "NameEventQuestTextId": 400003,
+                "BannerAssetId": 91101 + i - 400003 if i < 400010 else 930,
+                "EventQuestSequenceGroupId": 0,
+                "StartDatetime": 1,
+                "EndDatetime": 2,
+                "EventQuestType": 9,
+                "DisplaySortOrder": 1,
+            }
             for i in range(400003, 400011)
         ]
         native = "ui/quest/ja/banner/event_banner_91103.assetbundle"
@@ -212,16 +211,16 @@ class TestParsing:
             assert schedule.find("events", 400010)["art"] == expected
 
     def test_campaign_home_banner_uses_the_door_strip(self):
-        from archive.schedule import Schedule
+        from archive.schedule import Schedule  # noqa: PLC0415
 
-        home = dict(
-            MomBannerId=79,
-            DestinationDomainType=23,
-            DestinationDomainId=259,
-            BannerAssetName="event_mom_banner_930",
-            StartDatetime=1628175600000,
-            EndDatetime=1629298799000,
-        )
+        home = {
+            "MomBannerId": 79,
+            "DestinationDomainType": 23,
+            "DestinationDomainId": 259,
+            "BannerAssetName": "event_mom_banner_930",
+            "StartDatetime": 1628175600000,
+            "EndDatetime": 1629298799000,
+        }
         for banner in (930, 91101):
             asset = home["BannerAssetName"] = f"event_mom_banner_{banner}"
             local = f"ui/mom_banner/ja/mom_banner_{asset}.assetbundle"

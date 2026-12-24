@@ -1,4 +1,5 @@
 """Select installed game bundles, independently of the Bunker interface language."""
+
 from pathlib import Path
 
 LANGUAGES = ("en", "ja", "ko")
@@ -44,7 +45,10 @@ def art_variants(*paths):
 # Only try the matching edition when the requested poster is missing.
 _POSTER_FALLBACKS = {
     # Record reruns whose original posters match the chapter title.
-    518: 503, 525: 507, 529: 508, 533: 513,
+    518: 503,
+    525: 507,
+    529: 508,
+    533: 513,
 }
 
 # These daily quests have their own folder. Other numbers may identify
@@ -67,12 +71,19 @@ _DOORS = (930, *range(91101, 91108))
 # 1031) without "Vol. N", as recorded that week. No door strips were found.
 _CAMPAIGNS = {n: _QUEST_ART / f"event_banner_{n}.png" for n in (*_DOORS, 993, 996, 997, 998)}
 CAMPAIGN_DOORS = {f"event_mom_banner_{n}": _QUEST_ART / f"event_mom_banner_{n}.png" for n in _DOORS}
-CAMPAIGN_IMAGES = {image.name: image for image in (
-    GOLDEN_WEEK_2021, COUNTDOWN_NOTICE, *_CAMPAIGNS.values(), *CAMPAIGN_DOORS.values(),
-)}
+CAMPAIGN_IMAGES = {
+    image.name: image
+    for image in (
+        GOLDEN_WEEK_2021,
+        COUNTDOWN_NOTICE,
+        *_CAMPAIGNS.values(),
+        *CAMPAIGN_DOORS.values(),
+    )
+}
 
 
 def event_campaign(banner):
+    """The campaign image for an event banner when its art exists."""
     image = _CAMPAIGNS.get(banner)
     if image and not image.is_file():
         image = COUNTDOWN_NOTICE if banner == 930 else GOLDEN_WEEK_2021 if banner > 91100 else None
@@ -80,6 +91,8 @@ def event_campaign(banner):
 
 
 def event_art(banner, language="en"):
+    """Yield candidate art paths for an event banner, including verified original posters."""
+
     def variants(number):
         yield f"quest/{language}/banner/event_banner_{number:03d}"
         yield f"quest/{language}/list_banner/event_list_banner_{number}"
@@ -93,4 +106,5 @@ def event_art(banner, language="en"):
 
 
 def event_bundles(banner):
+    """Return the bundle paths for an event banner."""
     return tuple(f"ui/{path}.assetbundle" for path in event_art(banner))

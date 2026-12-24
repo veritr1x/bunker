@@ -1,3 +1,5 @@
+"""Tests for version.py: version strings from VERSION and git tags."""
+
 import subprocess
 
 import pytest
@@ -5,7 +7,7 @@ import version as v
 
 
 def git(root, *args):
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)  # noqa: S603, S607
 
 
 class TestVersion:
@@ -18,7 +20,10 @@ class TestVersion:
         git(self.root, "init", "-q")
         git(self.root, "add", "VERSION")
         git(self.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
-        return subprocess.check_output(["git", "-C", str(self.root), "rev-parse", "--short=7", "HEAD"], text=True).strip()
+        return subprocess.check_output(  # noqa: S603
+            ["git", "-C", str(self.root), "rev-parse", "--short=7", "HEAD"],  # noqa: S607
+            text=True,
+        ).strip()
 
     def test_no_git_is_dev(self):
         assert v.version(self.root) == "1.2.3+dev"
@@ -39,7 +44,7 @@ class TestVersion:
 
     def test_rejects_malformed_version(self):
         (self.root / "VERSION").write_text("1.2\n")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"VERSION must be MAJOR\.MINOR\.PATCH"):
             v.version(self.root)
 
     def test_newer(self):

@@ -1,6 +1,7 @@
-"""The Archive on a phone on its side, as Pod Programs (test_landscape_layout.py): the Android app drops
-its bar and draws under the camera hole; the page's tab column carries the title and Close and steps
-around the hole. The layout itself is checked on a device."""
+"""The Archive on a phone on its side, as Pod Programs (test_landscape_layout.py).
+
+The Android app drops its bar and draws under the camera hole; the page's tab column carries the title and Close and steps around the hole. The layout itself is checked on a device.
+"""
 
 from pathlib import Path
 
@@ -20,7 +21,7 @@ def base_html():
 
 @pytest.fixture(scope="module")
 def landscape_assets():
-    template = Environment(loader=FileSystemLoader(ARCHIVE / "templates")).get_template("base.html")
+    template = Environment(loader=FileSystemLoader(ARCHIVE / "templates"), autoescape=True).get_template("base.html")
     html = template.render(
         text_language=lambda: "en",
         t=lambda key: key,
@@ -52,23 +53,23 @@ class TestPage:
             assert part in script
 
     @pytest.mark.parametrize(
-        "host,bridge",
-        (
+        ("host", "bridge"),
+        [
             pytest.param("desktop", "window.chrome = {webview: {}}", id="desktop"),
             pytest.param("android", "window.BunkerShell = {cutout: () => 'null'}", id="android"),
             pytest.param("ios", "", id="ios"),
-        ),
+        ],
     )
     @pytest.mark.parametrize(
-        "width,height",
-        (
+        ("width", "height"),
+        [
             pytest.param(440, 700, id="440x700"),
             pytest.param(559, 320, id="559x320"),
             pytest.param(560, 320, id="560x320"),
             pytest.param(820, 599, id="820x599"),
             pytest.param(820, 600, id="820x600"),
             pytest.param(1440, 850, id="1440x850"),
-        ),
+        ],
     )
     def test_close_across_window_sizes(self, page_factory, landscape_assets, host, bridge, width, height):
         html, styles = landscape_assets

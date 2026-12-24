@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-"""Content's Choose names on copies of private game inputs: every summon tile has a name, none "Summons #N",
-and no two the same.
+"""Content's Choose names on copies of private game inputs: every summon tile has a name, none "Summons #N", and no two the same.
 
 The game data is prepared as an install prepares it (android_runtime.prepare_data, from the original master
 and the game's text in --assets), then Choose's tiles are read in a fresh process state that has only the

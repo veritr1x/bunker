@@ -1,5 +1,7 @@
-"""The launcher's ⋮ menu: Auto deploy. On (the default) starts Lunar Tear and the game when the launcher opens, as
-before; off leaves the launcher open until DEPLOY is tapped."""
+"""The launcher's ⋮ menu: Auto deploy.
+
+On (the default) starts Lunar Tear and the game when the launcher opens, as before; off leaves the launcher open until DEPLOY is tapped.
+"""
 
 import re
 from pathlib import Path

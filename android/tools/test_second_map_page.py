@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The second screen's Map tab (second_map.html): a page that draws what /second/map/state says and asks again
-every two seconds. Needs the uv environment."""
+"""The second screen's Map tab (second_map.html): a page that draws what /second/map/state says and asks again every two seconds.
+
+Needs the uv environment.
+"""
 
 import html
 import json

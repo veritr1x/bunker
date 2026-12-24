@@ -1,4 +1,5 @@
 """Link the indexed scripts to the corresponding written recollections and original art."""
+
 from __future__ import annotations
 
 from urllib.parse import quote
@@ -16,23 +17,28 @@ def _label(*parts):
 
 
 def _row(key, title, heading, subtitle, href, art, count, note="", **extra):
-    return dict(key=key, title=title, heading=heading, subtitle=subtitle, href=href, art=art,
-                total=count, note=note, **extra)
+    return dict(key=key, title=title, heading=heading, subtitle=subtitle, href=href, art=art, total=count, note=note, **extra)
 
 
 def _volume(tab, key, label, rows):
     href = f"/story?tab={tab}&group={key}"
     peak = max((r["total"] for r in rows), default=0)
     for i, row in enumerate(rows):
-        row.update(back=href, section=label, at=i+1, count=len(rows),
-                   prev=rows[i-1]["href"] if i else "",
-                   next=rows[i+1]["href"] if i+1 < len(rows) else "",
-                   percent=round(100 * row["total"] / max(1, peak), 1))
-    return dict(tab=tab, key=key, label=label, rows=rows, href=href, partner="")
+        row.update(
+            back=href,
+            section=label,
+            at=i + 1,
+            count=len(rows),
+            prev=rows[i - 1]["href"] if i else "",
+            next=rows[i + 1]["href"] if i + 1 < len(rows) else "",
+            percent=round(100 * row["total"] / max(1, peak), 1),
+        )
+    return {"tab": tab, "key": key, "label": label, "rows": rows, "href": href, "partner": ""}
 
 
 def shelves(archive, pictures, art):
     """Match within each volume by full heading, never by list position.
+
     Several prologues and interludes have dialogue but no Library entry.
     """
     dialogue, books, paths, written = {}, {}, {}, {}
@@ -47,8 +53,19 @@ def shelves(archive, pictures, art):
             title = _label(chapter["number"], chapter["title"])
             # Keep all chapters reachable if this revision has no dedicated still.
             image = pictures.get(href) or art.get(("stills", f"season{number}"))
-            rows.append(_row(str(number), title, chapter["number"], chapter["title"], href, image,
-                             chapter["lines"], chapter["preview"], scenes=chapter["scenes"]))
+            rows.append(
+                _row(
+                    str(number),
+                    title,
+                    chapter["number"],
+                    chapter["title"],
+                    href,
+                    image,
+                    chapter["lines"],
+                    chapter["preview"],
+                    scenes=chapter["scenes"],
+                )
+            )
         dialogue[str(number)] = _volume("main", str(number), label, rows)
 
     for kind in ("cid", "eid", "lid", "sid", "vid"):
@@ -59,8 +76,21 @@ def shelves(archive, pictures, art):
             person = cast.get(title) if kind != "vid" else None
             event = events.get(title) if kind == "vid" else None
             related = f"/characters/{person['id']}" if person else (f"/schedule/event/{event['id']}" if event else "")
-            rows.append(_row(kind, title, title, "", href, pictures.get(href), entry["lines"], entry["preview"],
-                             scenes=entry["scenes"], related=related, icon=person and person.get("icon")))
+            rows.append(
+                _row(
+                    kind,
+                    title,
+                    title,
+                    "",
+                    href,
+                    pictures.get(href),
+                    entry["lines"],
+                    entry["preview"],
+                    scenes=entry["scenes"],
+                    related=related,
+                    icon=person and person.get("icon"),
+                )
+            )
         if rows:
             dialogue[kind] = _volume("side" if kind == "sid" else "sub", kind, kind_name(kind), rows)
     for group in dialogue.values():
@@ -82,9 +112,20 @@ def shelves(archive, pictures, art):
             if match:
                 match["partner"] = href
             image = next((item["art"] for item in items if item["art"]), match.get("art"))
-            row = _row(key, name, match.get("heading", name), match.get("subtitle", ""), href, image,
-                       len(items), entries=items, partner=match.get("href"), icon=match.get("icon"),
-                       related=match.get("related"), prefix=href.rsplit("/", 1)[0])
+            row = _row(
+                key,
+                name,
+                match.get("heading", name),
+                match.get("subtitle", ""),
+                href,
+                image,
+                len(items),
+                entries=items,
+                partner=match.get("href"),
+                icon=match.get("icon"),
+                related=match.get("related"),
+                prefix=href.rsplit("/", 1)[0],
+            )
             rows.append(row)
             written[(number, idx)] = row
         if rows:
@@ -95,10 +136,11 @@ def shelves(archive, pictures, art):
                 source["partner"] = book["href"]
     with archive.db() as db:
         voices = dict(db.execute("SELECT scene,count(*) FROM line WHERE voice != '' GROUP BY scene"))
-    return dict(dialogue=dialogue, books=books, paths=paths, written=written, voices=voices)
+    return {"dialogue": dialogue, "books": books, "paths": paths, "written": written, "voices": voices}
 
 
 def listing(index, tab, group):
+    """Return the volumes, selection and partner link for a story shelf view."""
     reading = tab == "recollections"
     options = index["books" if reading else "dialogue"]
     current = options.get(group)
@@ -108,21 +150,34 @@ def listing(index, tab, group):
     if not volumes:
         volumes = list(options.values())
     partner = current["partner"] if current else ("/story?tab=main" if reading else "/story?tab=recollections")
-    return dict(options=list(options.values()), volumes=volumes, current=current, written=reading,
-                partner=partner, total=sum(len(v["rows"]) for v in volumes))
+    return {
+        "options": list(options.values()),
+        "volumes": volumes,
+        "current": current,
+        "written": reading,
+        "partner": partner,
+        "total": sum(len(v["rows"]) for v in volumes),
+    }
 
 
 def chapter_scenes(index, scenes):
+    """Add voice counts and relative line peaks to chapter scenes."""
     peak = max((s["lines"] for s in scenes), default=0)
-    return [dict(s, voices=index["voices"].get(s["id"], 0),
-                 percent=round(100 * s["lines"] / max(1, peak), 1)) for s in scenes]
+    return [dict(s, voices=index["voices"].get(s["id"], 0), percent=round(100 * s["lines"] / max(1, peak), 1)) for s in scenes]
 
 
 def entry(index, number, volume, at):
+    """Return one written recollection entry with its neighbour links."""
     chapter = index["written"].get((number, volume))
     if not chapter or not 0 <= at < chapter["total"]:
         return None
     count = chapter["total"]
     base = chapter["prefix"]
-    return dict(chapter=chapter, item=chapter["entries"][at], at=at+1, count=count,
-                prev=f"{base}/{at-1}" if at else "", next=f"{base}/{at+1}" if at+1 < count else "")
+    return {
+        "chapter": chapter,
+        "item": chapter["entries"][at],
+        "at": at + 1,
+        "count": count,
+        "prev": f"{base}/{at - 1}" if at else "",
+        "next": f"{base}/{at + 1}" if at + 1 < count else "",
+    }

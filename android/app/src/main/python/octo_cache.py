@@ -1,17 +1,20 @@
 """Seed the Global Windows player's Octo cache from its verified Android resource library."""
+
+import contextlib
 import hashlib
-from functools import lru_cache
 import os
-from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import struct
 import sys
 import tempfile
 import time
+from functools import lru_cache
+from pathlib import Path, PureWindowsPath
 
 
 def varint(data, offset):
+    """Decode a protobuf-style varint, returning its value and the following offset."""
     value = 0
     for shift in range(0, 70, 7):
         byte = data[offset]
@@ -23,6 +26,7 @@ def varint(data, offset):
 
 
 def fields(data):
+    """Yield each wire-format field's number and value from data."""
     offset = 0
     while offset < len(data):
         tag, offset = varint(data, offset)
@@ -39,18 +43,25 @@ def fields(data):
         if size > len(data) - offset:
             raise ValueError("Truncated Octo catalog")
         if wire == 2:
-            yield tag >> 3, data[offset:offset + size]
+            yield tag >> 3, data[offset : offset + size]
         offset += size
 
 
 @lru_cache(maxsize=4096)
 def unsafe_component(part):
+    """Whether a catalog path component is unsafe to use as a file path component."""
     # Most paths in the catalog share directory and language names.
-    return (not part or part in (".", "..") or re.search(r'[\\/:*?"<>|\x00-\x1f]', part) is not None or
-            part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved())
+    return (
+        not part
+        or part in (".", "..")
+        or re.search(r'[\\/:*?"<>|\x00-\x1f]', part) is not None
+        or part.endswith((" ", "."))
+        or PureWindowsPath(part).is_reserved()
+    )
 
 
 def catalog_entries(catalog):
+    """Yield cache paths, object keys and MD5 hashes from an Octo catalog."""
     for kind, message in fields(catalog):
         if kind not in (2, 4):
             continue
@@ -75,23 +86,23 @@ def catalog_entries(catalog):
 
 
 def digest(path):
+    """Return the hexadecimal MD5 digest of a file."""
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "md5").hexdigest()
 
 
 def create_once(path, data):
+    """Publish initialized metadata at path if it does not exist yet."""
     # Publish initialized metadata atomically. Octo owns it once it exists.
     if path.exists():
         return
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
         temp.write(data)
     try:
-        try:
+        with contextlib.suppress(FileExistsError):
             os.link(temp.name, path)
-        except FileExistsError:
-            pass
     finally:
-        os.unlink(temp.name)
+        Path(temp.name).unlink()
 
 
 # Octo removes files it does not know from its cache, so the receipt for a
@@ -103,13 +114,15 @@ CACHE_VERSION = b"\x04\x08\x02\x00"
 
 
 def identity(*paths):
+    """Return a byte fingerprint of paths' filesystem device and inode identities."""
     return repr([(st.st_dev, st.st_ino) for st in map(os.stat, paths)]).encode()
 
 
 def linked_entry(source, dest):
+    """Whether dest is already a hard link to source with Octo metadata beside it."""
     # Three reads settle an entry that an earlier check already linked.
     try:
-        return os.path.samestat(os.stat(dest), os.stat(source)) and os.path.isfile(dest.parent / ".meta")
+        return os.path.samestat(dest.stat(), source.stat()) and (dest.parent / ".meta").is_file()
     except OSError:
         return False
 
@@ -179,7 +192,7 @@ def prepare_index(data, assets, on_available=None):
                 for label, raw in revisions:
                     for relative, key, _ in catalog_entries(raw):
                         output.write(f"{key.parts[1]}\t{key.name}\t{label}\t{relative.as_posix()}\n".encode())
-            os.replace(pending, index)
+            pending.replace(index)
         finally:
             pending.unlink(missing_ok=True)
     checking.unlink()
@@ -187,9 +200,9 @@ def prepare_index(data, assets, on_available=None):
 
 
 def seed(data, assets):
+    """Seed Octo cache entries from verified resource catalogs."""
     base = assets / "assets/revisions/0"
-    catalogs = [(p.resolve(), (p / "list.bin").read_bytes()) for p in (base / "android", base)
-                if (p / "list.bin").is_file()]
+    catalogs = [(p.resolve(), (p / "list.bin").read_bytes()) for p in (base / "android", base) if (p / "list.bin").is_file()]
     if not catalogs:
         return
     cache = data / "storage/files/octo"
@@ -272,7 +285,7 @@ def seed(data, assets):
                             continue
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         if exists:
-                            os.replace(staged, dest)
+                            staged.replace(dest)
                         else:
                             os.link(staged, dest)
                     finally:
@@ -289,7 +302,7 @@ def seed(data, assets):
         if not retry:
             pending = Path(work) / "receipt"
             pending.write_bytes(token + identity(version, app))
-            os.replace(pending, stamp)
+            pending.replace(stamp)
         print(f"Linked {linked} verified Octo files", flush=True)
 
 

@@ -6,20 +6,20 @@ target; bunker-edit on desktop and in tests), never on the player's save. The
 order matters: exalting raises the costume level cap, so it comes before the
 costume upgrade.
 """
+
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 EXALT_MAX = 5
-RANK_MAX = 10      # a character's top rank (CharacterLevelBonusAbilityGroup)
-IMPORTANT_ITEM = 13        # model.PossessionTypeImportantItem
-STAINED_GLASS = 5          # ImportantItemType: a stained glass, flat stats for a character or a weapon type
+RANK_MAX = 10  # a character's top rank (CharacterLevelBonusAbilityGroup)
+IMPORTANT_ITEM = 13  # model.PossessionTypeImportantItem
+STAINED_GLASS = 5  # ImportantItemType: a stained glass, flat stats for a character or a weapon type
 TARGET = "deckbuilder_stage"
 
 
 def panels_by_character(tables) -> dict[int, list[int]]:
-    """Every Mythic Slab panel of each character (as Upgrade Manager's Fill
-    Mythic Slabs releases them)."""
+    """Every Mythic Slab panel of each character (as Upgrade Manager's Fill Mythic Slabs releases them)."""
     groups_by_cat, boards_by_group, panels_by_board = {}, {}, {}
     for g in tables.T("CharacterBoardGroup"):
         groups_by_cat.setdefault(g["CharacterBoardCategoryId"], []).append(g["CharacterBoardGroupId"])
@@ -44,10 +44,21 @@ class Stager:
     def _do(self, action: str, **fields):
         return self.invoke(dict(fields, action=action, target=TARGET))
 
-    def build(self, costume_ids=(), weapon_ids=(), companion_ids=(), thought_ids=(), memoirs=(),
-              karma: dict[int, list[tuple[int, int]]] | None = None, costume_karma: dict | None = None) -> None:
-        """A new staging save holding these pieces, fully raised. Karma: each slot's first top-tier option (or the
-        karma preferences), then costume_karma {costume id: {slot: odds number}} for the costumes it names."""
+    def build(
+        self,
+        costume_ids=(),
+        weapon_ids=(),
+        companion_ids=(),
+        thought_ids=(),
+        memoirs=(),
+        karma: dict[int, list[tuple[int, int]]] | None = None,
+        costume_karma: dict | None = None,
+    ) -> None:
+        """A new staging save holding these pieces, fully raised.
+
+        Karma: each slot's first top-tier option (or the karma preferences), then costume_karma {costume id: {slot: odds
+        number}} for the costumes it names.
+        """
         self._do("stage_new")
         costumes = self.tables.idx("Costume", "CostumeId")
         characters = sorted({costumes[c]["CharacterId"] for c in costume_ids if c in costumes})

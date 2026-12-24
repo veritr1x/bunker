@@ -1,5 +1,7 @@
-"""Hard enemies applied before main-story fights with a fixed party were left out is rebuilt at the next start
-(android_challenges.reapply_texts, which the launchers call before the server starts)."""
+"""Hard enemies applied before main-story fights with a fixed party are rebuilt at the next start.
+
+The rebuild runs in android_challenges.reapply_texts, which the launchers call before the server starts.
+"""
 
 import tempfile
 from pathlib import Path

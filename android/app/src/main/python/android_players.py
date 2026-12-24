@@ -4,19 +4,21 @@ The game signs in with an ID it created on this device, and Lunar Tear plays
 the player that holds that ID. Using another player swaps the two players'
 IDs, so the one that was in use is kept, not lost.
 """
+
 from __future__ import annotations
 
 import contextlib
+import importlib
 import secrets
 import sqlite3
 from urllib.parse import urlencode
 
-from fastapi import APIRouter
-from fastapi.responses import RedirectResponse
-
-from pod_database import database_uri
 import android_runtime as runtime
 import bunker_text
+from fastapi import APIRouter
+from fastapi.responses import RedirectResponse
+from pod_database import database_uri
+
 from web import config
 
 router = APIRouter()
@@ -25,7 +27,7 @@ DELETE_REASON = "player-delete"
 
 
 def _device_id(db):
-    """This device's ID: the one behind the newest sign-in, or None before the first."""
+    """Return this device's ID: the one behind the newest sign-in, or None before the first."""
     row = db.execute("SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1").fetchone()
     return row[0] if row else None
 
@@ -69,19 +71,18 @@ def use_player(user_id: int, path=None, backup=None) -> bool:
         current = db.execute("SELECT user_id FROM users WHERE uuid = ?", (device,)).fetchone()
     if backup:
         backup(REASON)
-    with contextlib.closing(sqlite3.connect(path)) as db:
-        with db:  # one transaction
-            # IDs are unique, so the swap goes through a spare one.
-            spare = "switch-" + secrets.token_hex(8)
-            if current:
-                db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", (spare, current[0]))
-            db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", (device, user_id))
-            if current:
-                db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", (chosen, current[0]))
-            # Sign-ins follow their IDs, so the game's next request is already the chosen player.
-            db.execute("UPDATE sessions SET user_id = ? WHERE uuid = ?", (user_id, device))
-            if current:
-                db.execute("UPDATE sessions SET user_id = ? WHERE uuid = ?", (current[0], chosen))
+    with contextlib.closing(sqlite3.connect(path)) as db, db:  # one transaction
+        # IDs are unique, so the swap goes through a spare one.
+        spare = "switch-" + secrets.token_hex(8)
+        if current:
+            db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", (spare, current[0]))
+        db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", (device, user_id))
+        if current:
+            db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", (chosen, current[0]))
+        # Sign-ins follow their IDs, so the game's next request is already the chosen player.
+        db.execute("UPDATE sessions SET user_id = ? WHERE uuid = ?", (user_id, device))
+        if current:
+            db.execute("UPDATE sessions SET user_id = ? WHERE uuid = ?", (current[0], chosen))
     return True
 
 
@@ -101,17 +102,18 @@ def new_player(path=None, backup=None) -> int | None:
         return None  # Already free: the next sign-in starts a new player.
     if backup:
         backup(REASON)
-    with contextlib.closing(sqlite3.connect(path)) as db:
-        with db:
-            # The sign-in records stay: they are how Pod Programs knows this device's ID.
-            db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", ("spare-" + secrets.token_hex(8), row[0]))
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        # The sign-in records stay: they are how Pod Programs knows this device's ID.
+        db.execute("UPDATE users SET uuid = ? WHERE user_id = ?", ("spare-" + secrets.token_hex(8), row[0]))
     return row[0]
 
 
 def delete_player(user_id: int, path=None, backup=None) -> None:
-    """Deletes a saved player and everything it holds. Not the player this
-    device signs in as: its sign-in is how Pod Programs knows this device's ID
-    (start a new player or use another one first)."""
+    """Deletes a saved player and everything it holds.
+
+    Not the player this device signs in as: its sign-in is how Pod Programs knows this device's ID
+    (start a new player or use another one first).
+    """
     path = path or config.GAME_DB_PATH
 
     def check_player(db):
@@ -131,12 +133,23 @@ def delete_player(user_id: int, path=None, backup=None) -> None:
             for (name,) in tables:
                 table = name.replace('"', '""')
                 # Friend and Arena records can reference a player on either side.
-                columns = [col[1] for col in db.execute(f'PRAGMA table_info("{table}")')
-                           if col[1] in {"user_id", "friend_user_id", "from_user_id", "to_user_id",
-                                         "attacker_user_id", "defender_user_id", "opponent_user_id"}]
+                columns = [
+                    col[1]
+                    for col in db.execute(f'PRAGMA table_info("{table}")')
+                    if col[1]
+                    in {
+                        "user_id",
+                        "friend_user_id",
+                        "from_user_id",
+                        "to_user_id",
+                        "attacker_user_id",
+                        "defender_user_id",
+                        "opponent_user_id",
+                    }
+                ]
                 if columns:
                     where = " OR ".join(f'"{key}" = ?' for key in columns)
-                    db.execute(f'DELETE FROM "{table}" WHERE {where}', [user_id] * len(columns))
+                    db.execute(f'DELETE FROM "{table}" WHERE {where}', [user_id] * len(columns))  # noqa: S608 - table name comes from the catalogue, values parameterised
             db.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
 
 
@@ -144,13 +157,20 @@ def _back(user_id, **kwargs):
     return RedirectResponse(f"/users/{user_id}?" + urlencode(kwargs), status_code=303)
 
 
+def _stop_if_running(message: str) -> None:
+    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until running check
+
+    if backup_service.detect_lunar_tear_running():
+        raise ValueError(message)
+
+
 @router.post("/users/{user_id}/use")
 def use(user_id: int):
-    from web.services import backup_service
+    """Switch the device's sign-in to the requested saved player."""
+    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until switch request
+
     try:
-        blocker = backup_service.detect_lunar_tear_running()
-        if blocker:
-            raise ValueError(bunker_text.t("pods.users.stop_to_switch"))
+        _stop_if_running(bunker_text.t("pods.users.stop_to_switch"))
         changed = use_player(user_id, backup=backup_service.create_backup)
     except Exception as exc:
         return _back(user_id, error=str(exc))
@@ -163,10 +183,11 @@ def use(user_id: int):
 
 @router.post("/users/{user_id}/delete")
 def delete(user_id: int):
-    from web.services import backup_service
+    """Delete a saved player and return to the player list."""
+    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until delete request
+
     try:
-        if backup_service.detect_lunar_tear_running():
-            raise ValueError(bunker_text.t("pods.users.stop_to_delete"))
+        _stop_if_running(bunker_text.t("pods.users.stop_to_delete"))
         delete_player(user_id, backup=backup_service.create_backup)
     except Exception as exc:
         return _back(user_id, error=str(exc))
@@ -175,10 +196,11 @@ def delete(user_id: int):
 
 @router.post("/users/new")
 def new():
-    from web.services import backup_service
+    """Free the device's ID so the game starts a new player on its next sign-in."""
+    from web.services import backup_service  # noqa: PLC0415 - defer Lunar Base web service import until new-player request
+
     try:
-        if backup_service.detect_lunar_tear_running():
-            raise ValueError(bunker_text.t("pods.users.stop_to_start"))
+        _stop_if_running(bunker_text.t("pods.users.stop_to_start"))
         kept = new_player(backup=backup_service.create_backup)
     except Exception as exc:
         return RedirectResponse("/users?" + urlencode({"error": str(exc)}), status_code=303)
@@ -190,7 +212,6 @@ def new():
 
 def install(app):
     """Adds the route, and lets the player pages ask which player is in use."""
-    import importlib
     app.include_router(router)
     for name in ("users",):
         env = importlib.import_module("web.routes." + name).templates.env

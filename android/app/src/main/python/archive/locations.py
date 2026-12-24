@@ -132,7 +132,8 @@ LOCATIONS = {
 
 
 def stage_group(key):
-    if key == "fd002003" or key in LOCATIONS and LOCATIONS[key][1]:
+    """The viewer group a stage key belongs to."""
+    if key == "fd002003" or (key in LOCATIONS and LOCATIONS[key][1]):
         return "viewer"
     if key.startswith("tw"):
         return "tower"
@@ -140,7 +141,9 @@ def stage_group(key):
 
 
 # The different skies among the sets. The sets on one line share a picture and its tint (compared by content).
-SKIES = tuple(line.split() for line in """
+SKIES = tuple(
+    line.split()
+    for line in """
 bg002001 bg007001 bg007003 fd012001 tw801002 tw801003
 bg007002 bg007004 bg007005 fd012002 fd012003 fd012004 fd012005
 fd002003
@@ -196,7 +199,8 @@ tw001010
 tw002001 tw002002 tw002003 tw002004
 tw003001 tw003002
 tw003004
-""".strip().splitlines())
+""".strip().splitlines()
+)
 
 
 def skies(installed):

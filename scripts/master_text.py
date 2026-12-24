@@ -1,4 +1,5 @@
 """The master data's translatable texts: the tables with one row per language (LanguageType)."""
+
 from __future__ import annotations
 
 import sys

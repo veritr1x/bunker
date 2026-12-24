@@ -1,5 +1,7 @@
-"""Bunker's own text (bunker_text.py): the English catalogue (translations/bunker/en.json) and the chosen
-language pack's "bunker" texts, with English wherever a translation is missing or broken."""
+"""Bunker's own text (bunker_text.py): the English catalogue and the chosen language pack's "bunker" texts.
+
+The catalogue lives in translations/bunker/en.json; English is used wherever a translation is missing or broken.
+"""
 
 import json
 import shutil
@@ -136,8 +138,10 @@ class TestCatalogue:
 
 
 class TestPluralForms:
-    """Each language's own forms (CLDR categories, whole numbers): English one/other; a translation may add
-    zero, two, few or many."""
+    """Each language's own forms (CLDR categories, whole numbers).
+
+    English has one/other; a translation may add zero, two, few or many.
+    """
 
     FORMS: ClassVar[dict[str, str]] = {"test.file.one": "{n} file", "test.file.other": "{n} files"}
 
@@ -146,7 +150,7 @@ class TestPluralForms:
         bunker_text.use(None)
         self._stack = ExitStack()
         try:
-            self._stack.enter_context(bunker_text.extra(self.FORMS))
+            self._stack.enter_context(bunker_text.extra(self.FORMS))  # noqa: S610 - bunker_text.extra, not a QuerySet
             yield
         finally:
             try:
@@ -308,11 +312,12 @@ class TestTemplates:
         assert "t" in calendar_templates.env.globals
 
     def _run_script(self, script):
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603
             [sys.executable, "-c", script, str(ROOT / "android/app/src/main/python")],
             capture_output=True,
             text=True,
             encoding="utf-8",
+            check=False,
         )
         assert done.returncode == 0, done.stderr or done.stdout
 
@@ -346,7 +351,7 @@ class TestTemplates:
         # Archive language pack: its templates use the pack's text and follow reloads on every request.
         android_archive._tools_on_path()
         # Import after _tools_on_path(): archive.app imports Lunar Base's tools package.
-        from archive import app as archive_app
+        from archive import app as archive_app  # noqa: PLC0415 - import after _tools_on_path() sets up tools package
 
         bunker_text.use(None)
         assets, archive_root = self.dir / "server", self.dir / "archive"
@@ -548,7 +553,7 @@ class TestNumbers:
         assert bunker_text.number(1200) == "1,200"
 
     def test_templates_have_number(self):
-        env = jinja2.Environment()
+        env = jinja2.Environment(autoescape=True)
         bunker_text.install(env)
         bunker_text.use({"x": "y"}, "de")
         assert env.from_string("{{ number(n) }}").render(n=1234567) == "1.234.567"
@@ -558,7 +563,9 @@ class TestNumbers:
         node = shutil.which("node")
         if not node:
             pytest.skip("no node")
-        cldr = subprocess.run([node, "-p", "process.versions.cldr || 0"], capture_output=True, text=True, encoding="utf-8").stdout
+        cldr = subprocess.run(  # noqa: S603
+            [node, "-p", "process.versions.cldr || 0"], capture_output=True, text=True, encoding="utf-8", check=False
+        ).stdout
         if float(cldr.split(".")[0] or 0) < 48:
             pytest.skip(f"the table follows CLDR 48; this node has {cldr.strip()}")  # older CLDR differs a little
         languages = sorted(set(bunker_numbers.GROUPS) | set(bunker_numbers.REGIONS))
@@ -568,7 +575,7 @@ class TestNumbers:
             "ns.map(n => new Intl.NumberFormat(l, {numberingSystem: 'latn'}).format(n)))))"
         )
         browser = json.loads(
-            subprocess.run(
+            subprocess.run(  # noqa: S603
                 [node, "-e", script, json.dumps([languages, samples])],
                 capture_output=True,
                 text=True,
@@ -594,7 +601,7 @@ class TestSharedCases:
 
     @pytest.mark.parametrize("case", SHARED_CASES["cases"], ids=[case["name"] for case in SHARED_CASES["cases"]])
     def test_python_agrees(self, case):
-        with bunker_text.extra(SHARED_CASES["english"]):
+        with bunker_text.extra(SHARED_CASES["english"]):  # noqa: S610 - bunker_text.extra, not a QuerySet
             bunker_text.use(case["translation"] or None, case["language"])
             params = case["params"]
             if case["call"] == "t":

@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Mods › World › Story characters: the stand-in actors in the
-game data. Uses the real master data; skipped without it. Needs the uv
-environment and prepared sources."""
+"""Pod Programs › Mods › World › Story characters: the stand-in actors in the game data.
+
+Uses the real master data; skipped without it. Needs the uv environment and prepared sources.
+"""
 
 import tempfile
 from pathlib import Path
@@ -72,25 +72,25 @@ class TestGameData:
             assert master_data.apply({str(HINA): c}) == (0, {})
 
     def test_mama_papa_and_carrier_are_replaced_and_played_with_the_shown_models_own_motions(self, master_data):
-        MAMA, PAPA, CARRIER = -4001001, -4004001, -4002001
-        assert tuple(story.SIDE) == (MAMA, PAPA, CARRIER)
-        assert story.normal({"storyCharacters": {str(MAMA): TWO_B, str(HINA): MAMA, str(PAPA): PAPA, "-5": TWO_B, str(HINA + 1): -5}}) == {
-            str(MAMA): TWO_B,
-            str(HINA): MAMA,
+        mama, papa, carrier = -4001001, -4004001, -4002001
+        assert tuple(story.SIDE) == (mama, papa, carrier)
+        assert story.normal({"storyCharacters": {str(mama): TWO_B, str(HINA): mama, str(papa): papa, "-5": TWO_B, str(HINA + 1): -5}}) == {
+            str(mama): TWO_B,
+            str(HINA): mama,
         }
         before = {r["ActorId"]: r for r in master_data.rows("m_actor")}
         costumes = {r["CostumeId"]: r["ActorId"] for r in master_data.rows("m_costume")}
         for ident, families in story.SIDE.items():  # each is an actor the story places, of the first family named
             assert before[-ident]["ActorAssetId"][:5] == families[0]
             assert -ident in master_data.placed()
-        n, changed = master_data.apply({str(MAMA): TWO_B, str(HINA): MAMA, str(CARRIER): PAPA})
+        n, changed = master_data.apply({str(mama): TWO_B, str(HINA): mama, str(carrier): papa})
         assert n == 3
         after = {r["ActorId"]: r for r in master_data.rows("m_actor", changed)}
         strip = lambda r: {k: v for k, v in r.items() if k not in ("ActorId", "ActorAnimationId", "ActorAnimationControllerId")}
         # Replaced: the one that follows you is found by its actor, so its own rows take the model, in every look
         # (Mama in both her families); nothing else of the row changes.
         recast = {a: costumes[TWO_B] for a, r in before.items() if r["ActorAssetId"][:5] in ("ma001", "ma003")}
-        recast.update({a: -PAPA for a, r in before.items() if r["ActorAssetId"][:5] == "ma002"})
+        recast.update({a: -papa for a, r in before.items() if r["ActorAssetId"][:5] == "ma002"})
         assert len(recast) == 5
         for actor, row in before.items():
             model = before[recast[actor]] if actor in recast else row
@@ -105,7 +105,7 @@ class TestGameData:
             assert after[actor]["NameActorTextId"] == before[look]["NameActorTextId"]
             for table in ("m_actor_animation", "m_actor_animation_controller"):
                 assert [strip(r) for r in master_data.rows(table, changed) if r["ActorId"] == actor] == [
-                    strip(r) for r in master_data.rows(table) if r["ActorId"] == -MAMA
+                    strip(r) for r in master_data.rows(table) if r["ActorId"] == -mama
                 ]
         for table, key in (
             ("m_actor", "ActorId"),
@@ -117,7 +117,7 @@ class TestGameData:
         for b, a in zip(master_data.rows("m_actor_object"), master_data.rows("m_actor_object", changed), strict=False):
             assert a["ActorId"] == stand_in.get(b["ActorId"], b["ActorId"])
         # One of them alone: no stand-in at all.
-        n, changed = master_data.apply({str(PAPA): TWO_B})
+        n, changed = master_data.apply({str(papa): TWO_B})
         assert (n, sorted(changed)) == (1, ["m_actor"])
 
     def test_a_stand_in_has_the_costumes_model_and_the_protagonists_gestures(self, master_data):
@@ -143,8 +143,8 @@ class TestGameData:
         ):
             ids = [r[key] for r in master_data.rows(table, changed)]
             assert ids == sorted(set(ids)), table
-        for actor in before:  # every actor the game had is as it was: costumes and battles are not touched
-            assert after[actor] == before[actor]
+        for actor, row in before.items():  # every actor the game had is as it was: costumes and battles are not touched
+            assert after[actor] == row
         assert master_data.rows("m_costume", changed) == master_data.rows("m_costume")
         stand_in = {}
         order = [(look, costume) for protagonist, costume in ((GIRL, RION), (HINA, TWO_B)) for look in looks[protagonist]]

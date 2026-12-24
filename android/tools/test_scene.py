@@ -23,7 +23,7 @@ class TestScene:
     def build(self, _scene_dir):
         def make(test, *extra):
             binary = self.dir / (test + (".exe" if os.name == "nt" else ""))
-            subprocess.run(
+            subprocess.run(  # noqa: S603
                 [
                     CC,
                     "-std=c11",
@@ -46,7 +46,7 @@ class TestScene:
 
     @pytest.mark.skipif(os.name == "nt", reason="needs a POSIX C toolchain (-pthread)")
     def test_workers_wait_for_unity(self, build):
-        subprocess.run([build("test_unity_start", CPP / "unity_start.c", "-pthread")], check=True)
+        subprocess.run([build("test_unity_start", CPP / "unity_start.c", "-pthread")], check=True)  # noqa: S603 - fixed test command
 
     def test_shared_mobile_lighting(self, build):
         profile = self.dir / "display.conf"
@@ -59,7 +59,7 @@ class TestScene:
         off.write_text(
             "shadows=off\nshadow_map=4096\nshadow_strength=120\nshadow_detail=25\nhdr=unknown\nhdr_color=999999999999\nhdr_hue=-181\n"
         )
-        subprocess.run([build("test_scene_lighting"), profile, off], check=True)
+        subprocess.run([build("test_scene_lighting"), profile, off], check=True)  # noqa: S603 - fixed test command
 
     @pytest.mark.skipif(
         not (Path("/usr/include/EGL/egl.h").exists() and Path("/usr/include/GLES3/gl3.h").exists()),
@@ -67,7 +67,9 @@ class TestScene:
     )
     def test_gles_pixels_and_state(self, build):
         binary = build("test_scene_gles", CPP / "scene_gles.c", CPP / "scene_lighting.c", "-lEGL", "-lGLESv2")
-        result = subprocess.run([binary], env={**os.environ, "EGL_PLATFORM": "surfaceless", "LIBGL_ALWAYS_SOFTWARE": "1"})
+        result = subprocess.run(  # noqa: S603 - fixed test command
+            [binary], env={**os.environ, "EGL_PLATFORM": "surfaceless", "LIBGL_ALWAYS_SOFTWARE": "1"}, check=False
+        )
         if result.returncode == 77:
             pytest.skip("no surfaceless EGL driver")
         assert result.returncode == 0

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Which master tower_floors.py reads a run's floors from."""
 
 import tower_floors as tf

@@ -1,3 +1,5 @@
+"""Tests for game_text.py: asset bundle texts and area helpers."""
+
 import os
 from pathlib import Path
 

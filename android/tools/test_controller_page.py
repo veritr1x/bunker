@@ -1,6 +1,6 @@
-#!/usr/bin/env python3
-"""Pod Programs → Controller: the settings file the game's controller code reads
-(tools/controller.conf, controller_rules.c) and the page that shows the layout.
+"""Pod Programs → Controller: the settings file and the page that shows the layout.
+
+The game's controller code reads tools/controller.conf (controller_rules.c).
 
 Needs fastapi (the uv environment) and the prepared Tools sources (scripts/prepare.py).
 """
@@ -70,9 +70,9 @@ class TestSettings:
         assert self.controller.read_settings(self.conf) == {**DEFAULTS, "cursor_speed": "slow"}
 
     def test_an_unknown_value_or_key_is_refused_and_nothing_is_written(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown controller setting"):
             self.controller.write_settings(self.conf, cursor_speed="warp")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown controller setting"):
             self.controller.write_settings(self.conf, rumble="on")
         assert not self.conf.exists()
 
@@ -126,9 +126,9 @@ class TestPage:
             ):
                 assert words in html
         # The battle menu is on the centre button that does not open the Bunker.
-        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Battle menu(?:(?!</tr>).)*</tr>", xbox, re.S).group(0)
+        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Battle menu(?:(?!</tr>).)*</tr>", xbox, re.DOTALL).group(0)
         assert "Menu" in row
-        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Battle menu(?:(?!</tr>).)*</tr>", playstation, re.S).group(0)
+        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Battle menu(?:(?!</tr>).)*</tr>", playstation, re.DOTALL).group(0)
         assert "Create" in row
         assert "Square" in playstation
         assert "Square" not in xbox
@@ -153,7 +153,7 @@ class TestPage:
                 "Lists",
             ):
                 assert title in html
-            assert "{" not in re.sub(r"<style.*?</style>|<script.*?</script>", "", html, flags=re.S)  # no name left unfilled
+            assert "{" not in re.sub(r"<style.*?</style>|<script.*?</script>", "", html, flags=re.DOTALL)  # no name left unfilled
         assert 'Press <span class="key">LB</span> or <span class="key">RB</span>' in xbox
         assert 'Press <span class="key">L1</span> or <span class="key">R1</span>' in playstation
         assert '<span class="key">Create</span> opens the battle menu' in playstation
@@ -212,7 +212,7 @@ class TestPage:
         assert "overflow-x: auto" not in html.split("All buttons</h2>")[1].split("</table>")[0]
         assert 'class="buttons"' in html
         # Each cell carries its column's name, shown beside it once the header row is gone.
-        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Previous character(?:(?!</tr>).)*</tr>", html, re.S).group(0)
+        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Previous character(?:(?!</tr>).)*</tr>", html, re.DOTALL).group(0)
         for label in ("Field", "Battle", "Menus"):
             assert f'data-label="{label}"' in row
         style = re.search(r"@media \(max-width: 640px\) \{[^@]*table\.buttons thead \{ display: none", html)
@@ -230,14 +230,16 @@ class TestPage:
     def test_the_layout_matches_the_rules_the_game_uses(self):
         # One row per button of controller_rules.c's layout table, plus the four that never change.
         source = (ROOT / "android/app/src/main/cpp/controller_rules.c").read_text()
-        table = re.search(r"layout\[PAD_BTN_COUNT\]\[3\] = \{(.*?)\};", source, re.S).group(1)
+        table = re.search(r"layout\[PAD_BTN_COUNT\]\[3\] = \{(.*?)\};", source, re.DOTALL).group(1)
         buttons = {name.lower() for name in re.findall(r"\[PAD_BTN_(\w+)\]", table)}
         assert buttons - {row["id"] for row in self.controller.LAYOUT} == set()
 
 
 class TestDesktop:
-    """Windows and Linux (reincomp) share these pages. The player there has the controls only from the
-    release that says so (app.state.desktop_controller); it also has a key for every button."""
+    """Windows and Linux (reincomp) share these pages.
+
+    The player there has the controls only from the release that says so (app.state.desktop_controller); it also has a key for every button.
+    """
 
     @pytest.fixture(autouse=True)
     def desktop_page(self):
@@ -281,7 +283,7 @@ class TestDesktop:
     def test_windows_shows_a_key_for_every_button_and_the_touchpad_setting(self, make_client):
         html = make_client(desktop_pods=True, desktop_controller="windows").get("/controller").text
         assert "<th>Key</th>" in html
-        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Previous character(?:(?!</tr>).)*</tr>", html, re.S).group(0)
+        row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Previous character(?:(?!</tr>).)*</tr>", html, re.DOTALL).group(0)
         assert '<td data-label="Key">Q</td>' in row
         assert html.count('class="words keys"') == 15  # one line of keys under each topic
         topic = html.split("Choosing a character</h3>")[1].split("</section>")[0]

@@ -20,9 +20,13 @@ class TestOptionalJP(TestTables):
         listed = {"summons": extras, "homes": [], "japanese": extras}
 
         def banner(home, dest, art):
-            return dict(
-                MomBannerId=home, DestinationDomainType=1, DestinationDomainId=dest, BannerAssetName=art, StartDatetime=1620000000000
-            )
+            return {
+                "MomBannerId": home,
+                "DestinationDomainType": 1,
+                "DestinationDomainId": dest,
+                "BannerAssetName": art,
+                "StartDatetime": 1620000000000,
+            }
 
         for marker in [32, 27]:
             rows = [banner(marker, 34, "limited_34")]

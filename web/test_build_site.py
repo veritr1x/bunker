@@ -1,3 +1,5 @@
+"""Tests for build_site.py: site files, worker output and the browser builder."""
+
 import ast
 import hashlib
 import io
@@ -15,8 +17,9 @@ import webbuild
 
 def added_paths(source):
     """Folders a file puts on sys.path as Path(__file__).resolve().parents[N] / "name"."""
-    folders = []
-    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+    folders = [
+        source.resolve().parents[node.left.slice.value] / node.right.value
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
         if (
             isinstance(node, ast.BinOp)
             and isinstance(node.op, ast.Div)
@@ -25,8 +28,8 @@ def added_paths(source):
             and isinstance(node.left.value, ast.Attribute)
             and node.left.value.attr == "parents"
             and isinstance(node.left.slice, ast.Constant)
-        ):
-            folders.append(source.resolve().parents[node.left.slice.value] / node.right.value)
+        )
+    ]
     return [f for f in folders if f.is_dir()]
 
 
@@ -76,7 +79,7 @@ class TestSiteFiles:
     def test_published_companion_cannot_substitute_a_different_release(self, change):
         metadata, info = RELEASE_METADATA, BASE_INFO
         assert build_site.published_jp({**info, "url": "invalid"}, metadata) == info
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"published Japanese desktop site|Linux release must match"):
             build_site.published_jp({**info, **change}, metadata)
 
     @pytest.mark.parametrize(
@@ -96,7 +99,7 @@ class TestSiteFiles:
         path.write_text(json.dumps(pin))
         assert build_site.linux_release(path, metadata) == pin
         path.write_text(json.dumps({**pin, key: value}))
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Linux release must match"):
             build_site.linux_release(path, metadata)
 
     def test_windows_compiler_requires_complete_verified_kit(self, tmp_path):
@@ -380,13 +383,13 @@ class TestDamagedGame:
         raw = stored_game()
         raw[raw.index(b"ELF") + 100] = 1  # one byte of the library changed
         webbuild, game = game_file(bytes(raw))
-        with pytest.raises(ValueError) as caught, webbuild._reading_game(game), zipfile.ZipFile(game) as z:
+        with pytest.raises(ValueError, match="game APK is damaged") as caught, webbuild._reading_game(game), zipfile.ZipFile(game) as z:
             z.read("lib/arm64-v8a/libil2cpp.so")
         assert "game APK is damaged (lib/arm64-v8a/libil2cpp.so does not match its checksum)" in str(caught.value)
 
     def test_a_game_that_is_not_a_zip(self, game_file):
         webbuild, game = game_file(bytes(stored_game())[:-200])
-        with pytest.raises(ValueError) as caught, webbuild._reading_game(game):
+        with pytest.raises(ValueError, match="game APK is damaged") as caught, webbuild._reading_game(game):
             zipfile.ZipFile(game)
         assert "game APK is damaged:" in str(caught.value)
 
@@ -404,8 +407,8 @@ def js_identity_results():
         "const {checkAppIdentity}=require(process.argv[1]); const cases=require(process.argv[2]);"
         "console.log(JSON.stringify(cases.map(c=>checkAppIdentity(c.platform,c.appId,c.appName,c.portOffset))))"
     )
-    out = subprocess.run(
-        ["node", "-e", script, str(HERE / "app_identity.js"), str(HERE / "app_identity_cases.json")],
+    out = subprocess.run(  # noqa: S603
+        ["node", "-e", script, str(HERE / "app_identity.js"), str(HERE / "app_identity_cases.json")],  # noqa: S607
         capture_output=True,
         encoding="utf-8",
         check=True,
@@ -425,7 +428,8 @@ class TestAppIdentity:
             assert app_name == (case["appName"].strip() or None)
             assert warnings == ([PORT_WARNING] if case.get("warn") == "portOffset" else [])
         else:
-            with pytest.raises(ValueError) as caught:
+            expected = "|".join(re.escape(message) for message in sorted(expected_messages(case)))
+            with pytest.raises(ValueError, match=expected) as caught:
                 webbuild.check_app_identity(*args)
             assert str(caught.value) in expected_messages(case)
 
@@ -480,10 +484,10 @@ class TestAppIdentity:
         assert re.search(r"worker\.postMessage\(\{[^}]*appId[^}]*appName", app)
 
     def test_builds_refuse_a_bad_identity_before_work(self):
-        with pytest.raises(ValueError) as caught:
+        with pytest.raises(ValueError, match=r"\(Android\)") as caught:
             webbuild.build_android("missing.apk", "m", "c", "o", port_offset=10000, notices="n", app_id="bad")
         assert "(Android)" in str(caught.value)
-        with pytest.raises(ValueError) as caught:
+        with pytest.raises(ValueError, match=r"\(iOS\)") as caught:
             webbuild.build_ios("missing.ipa", "m", "f", "p", "o", port_offset=10000, app_id="com.example.nier_2")
         assert "(iOS)" in str(caught.value)
 
@@ -501,7 +505,7 @@ class TestAppIdentity:
         assert script.rstrip().endswith('exec "$runtime/launcher" "$@"')
         assert "web_launch.py" not in script
         if bash := shutil.which("bash"):
-            subprocess.run([bash, "-n"], input=script.encode(), check=True)
+            subprocess.run([bash, "-n"], input=script.encode(), check=True)  # noqa: S603
 
     def test_linux_download_keeps_the_original_master(self):
         worker = (HERE / "linux-worker.js").read_text(encoding="utf-8")

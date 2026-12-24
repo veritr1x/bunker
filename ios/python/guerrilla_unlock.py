@@ -21,16 +21,34 @@ UnityFramework; applied with text_buffer.patch_words.
 """
 
 TIMETABLE_END = 0x219CAC0  # EventQuestView.SetVisibleTimeTable: ldp x29, x30, [sp, #0x30]
-MENU_BUTTON = 0x1F1BCD0    # TitleScreen.InitializeMenuButton, already "ret"
+MENU_BUTTON = 0x1F1BCD0  # TitleScreen.InitializeMenuButton, already "ret"
 CAVE = MENU_BUTTON + 4
 TRY_GET_FREE_OPEN = 0x271F200  # CalculatorGuerrillaQuest.TryGetGuerrillaFreeOpen(out entity)
-GET_GAME_OBJECT = 0x4359810    # Component.get_gameObject
-SET_ACTIVE = 0x43628D8         # GameObject.SetActive(bool)
+GET_GAME_OBJECT = 0x4359810  # Component.get_gameObject
+SET_ACTIVE = 0x43628D8  # GameObject.SetActive(bool)
 
 # InitializeMenuButton's own instructions after its first, and what replaces them.
-_ORIGINAL = (0xA90157F6, 0xA9024FF4, 0xA9037BFD, 0x9100C3FD, 0xAA0003F3, 0xF0022014, 0x395DA288,
-             0x370000E8, 0xD0017328, 0xD503201F, 0xB945CD00, 0x97DFF6A6, 0x52800028, 0x391DA288,
-             0x90022CA8, 0xD503201F, 0xF942D500, 0x79425C08, 0x36480088)
+_ORIGINAL = (
+    0xA90157F6,
+    0xA9024FF4,
+    0xA9037BFD,
+    0x9100C3FD,
+    0xAA0003F3,
+    0xF0022014,
+    0x395DA288,
+    0x370000E8,
+    0xD0017328,
+    0xD503201F,
+    0xB945CD00,
+    0x97DFF6A6,
+    0x52800028,
+    0x391DA288,
+    0x90022CA8,
+    0xD503201F,
+    0xF942D500,
+    0x79425C08,
+    0x36480088,
+)
 _CAVE = (
     0xF9404A60,  # ldr x0, [x19, #0x90]      the view's _forceOpenButton
     0xB40001A0,  # cbz x0, done

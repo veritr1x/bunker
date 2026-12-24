@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Deck Builder: the generator (deckbuilder/generate.py)."""
 
 import json
@@ -40,7 +39,7 @@ def generate_data():
 @needs_stage
 class TestGenerate:
     def criteria(self, data, **kw):
-        return generate.Criteria(**dict(dict(deck_for="attack", mode=equip.Mode("best"), against=data.top_defense), **kw))
+        return generate.Criteria(**dict({"deck_for": "attack", "mode": equip.Mode("best"), "against": data.top_defense}, **kw))
 
     def test_generate_ranks_by_win_rate(self, generate_data):
         data = generate_data
@@ -121,8 +120,10 @@ class TestGenerate:
         assert [r.lineup for r in a] == [r.lineup for r in b]
 
     def test_to_add_skips_what_the_player_owns(self, generate_data):
-        """All maxed on a player who owns the costumes: the write uses the
-        owned costumes and debris, so they are not counted as added."""
+        """All maxed on a player who owns the costumes.
+
+        The write uses the owned costumes and debris, so they are not counted as added.
+        """
         data = generate_data
         con = model.rows_to_db(json.loads((FIX / "saves" / "2d981f327817.json").read_text()))
         base = model.Save(con, 1)

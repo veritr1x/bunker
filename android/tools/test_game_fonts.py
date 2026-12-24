@@ -1,3 +1,5 @@
+"""Game font merging, Unity font objects and patching (game_fonts.py)."""
+
 import io
 import os
 import shutil
@@ -365,9 +367,9 @@ class TestMergeFont:
                 )
             assert "original unpatched" in str(caught.value)
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unsupported cjk_face"):
             game_fonts.merge_font(game, merge_font_data.sans, None, replace_cjk=serif_cjk, cjk_face="mono")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="cjk_face requires replace_cjk"):
             game_fonts.merge_font(game, merge_font_data.sans, None, cjk_face="serif")
 
 
@@ -414,7 +416,7 @@ def font_object(name: str, font: bytes, tail: bytes = b"\x01\x02\x03\x04") -> by
 
 def layout(path):
     """(path id, start, size, class id) of each object, and the data offset."""
-    return game_fonts._layout(open(path, "rb"))
+    return game_fonts._layout(Path(path).open("rb"))
 
 
 class TestUnityFiles:
@@ -662,7 +664,7 @@ class TestUnityFiles:
         logs = []
         with monkeypatch.context() as m:
             m.setattr(game_fonts, "replace_fonts", fail_on_second)
-            with pytest.raises(OSError) as caught:
+            with pytest.raises(OSError, match="simulated staging write failure") as caught:
                 game_fonts.patch_game_fonts(files, log=logs.append)
         assert "simulated staging write failure" in str(caught.value)
         assert logs == []
@@ -822,7 +824,7 @@ class TestRealGameFiles:
                 android.append(work / Path(name).name)
         with zipfile.ZipFile(INPUTS / "game-3.7.1.ipa") as ipa:
             ios = work / "resources.assets"
-            with ipa.open("Payload/NieR.app/" + game_fonts.IOS_FONT_FILE) as source, open(ios, "wb") as out:
+            with ipa.open("Payload/NieR.app/" + game_fonts.IOS_FONT_FILE) as source, ios.open("wb") as out:
                 shutil.copyfileobj(source, out, 1 << 20)
         original = work / "resources.original"
         shutil.copyfile(ios, original)
@@ -845,7 +847,7 @@ class TestRealGameFiles:
         new, new_offset = layout(ios)
         assert [o[0] for o in old] == [o[0] for o in new]
         fonts = {pid for pid, _, _, cls in old if cls == 128}
-        with open(original, "rb") as a, open(ios, "rb") as b:
+        with original.open("rb") as a, ios.open("rb") as b:
             for (pid, start, size, _), (_, start2, size2, _) in zip(old, new, strict=False):
                 if pid in fonts:
                     continue

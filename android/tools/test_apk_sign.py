@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """apk_sign.py must produce APKs that apksigner accepts.
 
   test_apk_sign.py [--apk ANY.apk]
@@ -33,7 +32,7 @@ if not SOURCE.is_file():
 
 
 def unsigned_copy(source, target):
-    with zipfile.ZipFile(source) as apk, open(source, "rb") as raw, open(target, "wb") as out:
+    with zipfile.ZipFile(source) as apk, source.open("rb") as raw, target.open("wb") as out:
         writer = ApkWriter(out)
         for info in apk.infolist():
             if not re.search(r"^META-INF/.*\.(SF|RSA|DSA|EC|MF)$", info.filename):
@@ -79,7 +78,7 @@ class TestSign:
                     self.parts.append(bytes(data))
 
             sink = Sink()
-            with zipfile.ZipFile(SOURCE) as source, open(SOURCE, "rb") as raw:
+            with zipfile.ZipFile(SOURCE) as source, SOURCE.open("rb") as raw:
                 writer = ApkWriter(apk_sign.StreamSigner(sink))
                 for info in source.infolist():
                     if not re.search(r"^META-INF/.*\.(SF|RSA|DSA|EC|MF)$", info.filename):
@@ -89,4 +88,9 @@ class TestSign:
             assert streamed == apk.read_bytes()
 
     def verify(self, apk):
-        return subprocess.run([str(APKSIGNER), "verify", "-v", "--print-certs", str(apk)], capture_output=True, text=True)
+        return subprocess.run(  # noqa: S603 - fixed argv of the Android SDK tool
+            [str(APKSIGNER), "verify", "-v", "--print-certs", str(apk)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )

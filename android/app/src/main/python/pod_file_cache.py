@@ -1,4 +1,5 @@
 """Reuse derived Pod Programs data while its source file is unchanged."""
+
 import hashlib
 import os
 from collections import OrderedDict
@@ -13,6 +14,7 @@ def _version(stat):
 
 
 def version(path):
+    """Return the file identity tuple for path, or None when it cannot be read."""
     try:
         return _version(path.stat())
     except OSError:
@@ -20,6 +22,7 @@ def version(path):
 
 
 def read(path, reader):
+    """Return the cached or freshly computed reader result for path."""
     # An open handle identifies the snapshot even if another process replaces it.
     try:
         with path.open("rb") as stream:
@@ -41,4 +44,5 @@ def read(path, reader):
 
 
 def sha256(stream):
+    """Return the SHA-256 digest of the open binary stream."""
     return hashlib.file_digest(stream, "sha256").digest()

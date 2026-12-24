@@ -30,7 +30,7 @@ def adapted(corpus, g, base_id):
 
 @pytest.mark.skipif(not PACK.exists(), reason="Requires local notice/evidence inputs.")
 class TestNoticeTemplates:
-    @pytest.mark.parametrize("g,n", EXACT_AND_CAMPAIGN, ids=[str(g) for g, _ in EXACT_AND_CAMPAIGN])
+    @pytest.mark.parametrize(("g", "n"), EXACT_AND_CAMPAIGN, ids=[str(g) for g, _ in EXACT_AND_CAMPAIGN])
     def test_exact_and_campaign_matches_validate_all_seventeen(self, corpus, g, n):
         assert templates.validate_direct(g, corpus.entries[g], corpus.notices[n])
 

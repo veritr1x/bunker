@@ -18,7 +18,7 @@ FAMILIES = ("summons", "record", "variation", "bonus")
 def content_picker_templates():
     def row(n, name, summon=True):
         kind = "summon" if summon else "event"
-        return dict(id=n, ref=f"/schedule/{kind}/{n}", art=f"ui/{kind}/{n}.assetbundle", name=name)
+        return {"id": n, "ref": f"/schedule/{kind}/{n}", "art": f"ui/{kind}/{n}.assetbundle", "name": name}
 
     catalogue = {"summons": [row(10, "Paired Summons"), row(11, "Paid Only: Solo Summons")]}
     for i, family in enumerate(FAMILIES[1:]):
@@ -27,28 +27,28 @@ def content_picker_templates():
     choices = {f: {"mode": "all", "ids": []} for f in FAMILIES}
     choices["summons"] = {"mode": "choose", "ids": [10]}
     choices["shops"] = {"record": True, "summons": True}
-    env = Environment(loader=FileSystemLoader(str(WEB / "templates")))
+    env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
     bunker_text.install(env)
     app = SimpleNamespace(state=SimpleNamespace(desktop_pods=True))
     request_data = SimpleNamespace(app=app, state=SimpleNamespace(visual=True), cookies={"lunar_theme": "dark"})
     template = env.get_template("patcher.html")
-    model = dict(
-        request=request_data,
-        active="patcher",
-        current="Custom",
-        calendar=None,
-        start={},
-        new_design=True,
-        loop_weeks=1,
-        families=FAMILIES,
-        catalogue=catalogue,
-        choices=choices,
-        choices_known=True,
-        configuration="{}",
-        history=[],
-        presets=[],
-        splits=[],
-    )
+    model = {
+        "request": request_data,
+        "active": "patcher",
+        "current": "Custom",
+        "calendar": None,
+        "start": {},
+        "new_design": True,
+        "loop_weeks": 1,
+        "families": FAMILIES,
+        "catalogue": catalogue,
+        "choices": choices,
+        "choices_known": True,
+        "configuration": "{}",
+        "history": [],
+        "presets": [],
+        "splits": [],
+    }
     html = template.render(**model)
     choices["summons"] = {"mode": "all", "ids": []}
     first_run_html = template.render(**model, summons_pending=True)
@@ -220,7 +220,7 @@ class TestContentPicker:
 
     @pytest.mark.parametrize(
         ("width", "height"),
-        ((1280, 720), (845, 395), (390, 844)),
+        [(1280, 720), (845, 395), (390, 844)],
         ids=["1280x720", "845x395", "390x844"],
     )
     def test_card_art_opens_details_with_one_archive_link(self, picker, width, height):
@@ -328,7 +328,7 @@ class TestContentPicker:
 
     @pytest.mark.parametrize(
         ("width", "height"),
-        ((1280, 720), (960, 540), (844, 390), (667, 375), (390, 844), (320, 568)),
+        [(1280, 720), (960, 540), (844, 390), (667, 375), (390, 844), (320, 568)],
         ids=["1280x720", "960x540", "844x390", "667x375", "390x844", "320x568"],
     )
     def test_art_and_details_fit_all_families(self, picker, width, height):

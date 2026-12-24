@@ -1,6 +1,8 @@
-#!/usr/bin/env python3
-"""LunarTear.framework builds for an iPhone and for the iOS Simulator (simulator_smoke.sh). The simulator SDK has
-no MetalFX: there the upscaler is left out (plain stretching, as on a device without MetalFX). Needs Xcode."""
+"""LunarTear.framework builds for an iPhone and for the iOS Simulator (simulator_smoke.sh).
+
+The simulator SDK has no MetalFX: there the upscaler is left out (plain stretching, as on a device without
+MetalFX). Needs Xcode.
+"""
 
 import ast
 import platform
@@ -17,14 +19,19 @@ BUILD = (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
 def sdk(name: str) -> Path | None:
     if platform.system() != "Darwin" or not shutil.which("xcrun"):
         return None
-    found = subprocess.run(["xcrun", "--sdk", name, "--show-sdk-path"], capture_output=True, text=True)
+    found = subprocess.run(  # noqa: S603
+        ["xcrun", "--sdk", name, "--show-sdk-path"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     return Path(found.stdout.strip()) if found.returncode == 0 and found.stdout.strip() else None
 
 
 def compiles(name: str, target: str) -> subprocess.CompletedProcess:
     path = sdk(name)
-    return subprocess.run(
-        [
+    return subprocess.run(  # noqa: S603
+        [  # noqa: S607
             "xcrun",
             "--sdk",
             name,
@@ -45,14 +52,15 @@ def compiles(name: str, target: str) -> subprocess.CompletedProcess:
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
 
 
 def check_player(name, target):
     # Xcode 27's libc++ emits a #warning for our iOS 14 deployment target.
     # Keep testing that target and fail on any other #warning.
-    result = subprocess.run(
-        [
+    result = subprocess.run(  # noqa: S603
+        [  # noqa: S607
             "xcrun",
             "--sdk",
             name,
@@ -73,6 +81,7 @@ def check_player(name, target):
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     for line in result.stderr.splitlines():
@@ -116,13 +125,16 @@ class TestSceneShader:
         command = ["xcrun", "--sdk", "iphoneos", "metal"]
         # On Xcode 26 the Metal toolchain is an optional component. The
         # launcher itself uses Metal's on-device source compiler.
-        probe = subprocess.run([*command, "-v"], capture_output=True, text=True)
+        probe = subprocess.run([*command, "-v"], capture_output=True, text=True, check=False)  # noqa: S603
         if probe.returncode and ("missing Metal Toolchain" in probe.stderr or 'unable to find utility "metal"' in probe.stderr):
             pytest.skip("needs Xcode's Metal toolchain")
         path = tmp_path / "scene.metal"
         path.write_text(scene_shader())
-        result = subprocess.run(
-            [*command, "-std=ios-metal2.3", "-c", str(path), "-o", str(path.with_suffix(".air"))], capture_output=True, text=True
+        result = subprocess.run(  # noqa: S603
+            [*command, "-std=ios-metal2.3", "-c", str(path), "-o", str(path.with_suffix(".air"))],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         assert result.returncode == 0, result.stderr
 

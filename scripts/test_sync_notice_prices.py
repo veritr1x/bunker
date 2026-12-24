@@ -74,7 +74,7 @@ class TestSync:
             assert "3,000 paid gems" in json.loads(z.read("notices.json"))["notices"][0]["body"]
 
     def test_wording_matches_the_pack_builder(self):
-        from rich_notice_content import GEM, RichNotices
+        from rich_notice_content import GEM, RichNotices  # noqa: PLC0415
 
         assert sync.GEM == GEM
         for s in (

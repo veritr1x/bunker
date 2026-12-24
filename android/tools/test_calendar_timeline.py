@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The Schedule page's timeline (android_calendar.py): what each entry links to
-and shows, with small game tables. Needs the uv environment."""
+"""The Schedule page's timeline (android_calendar.py): what each entry links to and shows, with small game tables.
+
+Needs the uv environment.
+"""
 
 import json
 import re
@@ -220,7 +221,7 @@ class TestEntries:
             assert not (windows.keys() & gl.keys())
 
     def test_jp_daily_bridge_only_changes_the_known_october_gap(self):
-        import msgpack
+        import msgpack  # noqa: PLC0415
 
         first = [0, 0, 5, 1054, 1633014000000, 1634569199000]
         other = [0, 0, 5, 1055, *first[4:]]
@@ -229,7 +230,7 @@ class TestEntries:
         assert cal.jp_october_daily(result) == result
 
     def test_jp_daily_windows_end_at_next_start_and_loop_reset(self):
-        import msgpack
+        import msgpack  # noqa: PLC0415
 
         rows = [
             [2, 1, 5, 2274, 1692284400000, 1708181999000],
@@ -401,8 +402,8 @@ class TestArt:
         assert self.calls[0][1] == 360
 
     def test_missing_campaign_uses_only_its_notice_thumbnail(self):
-        import json
-        import zipfile
+        import json  # noqa: PLC0415
+        import zipfile  # noqa: PLC0415
 
         path = ART.replace("limited_46", "limited_30")
         notices = self.dir / "notices"
@@ -427,7 +428,7 @@ class TestArt:
             assert self.calls == []
 
     def test_golden_week_uses_distinct_posters_when_native_art_is_missing(self, monkeypatch):
-        import android_runtime
+        import android_runtime  # noqa: PLC0415
 
         pattern = "ui/quest/en/banner/event_banner_{}.assetbundle"
         available = cal.available_banners()
@@ -451,8 +452,8 @@ class TestArt:
             assert cal.art_file(pattern.format(91102)).name == "event_banner_91102.png"
 
     def test_countdown_uses_poster_until_native_art_is_available(self, monkeypatch):
-        import android_runtime
-        from archive.regions import event_campaign
+        import android_runtime  # noqa: PLC0415
+        from archive.regions import event_campaign  # noqa: PLC0415
 
         poster = event_campaign(930)
         path = "ui/quest/en/banner/event_banner_930.assetbundle"
@@ -541,13 +542,13 @@ class TestPage:
         assert attrs in visual
         # The visual picker keeps its catalogue available while the calendar
         # runs. Both layouts must still receive the very same timeline.
-        meta = re.search(r'<script type="application/json" id="content-meta">(.*?)</script>\n', visual, re.S)
+        meta = re.search(r'<script type="application/json" id="content-meta">(.*?)</script>\n', visual, re.DOTALL)
         assert meta is not None
         assert json.loads(meta.group(1))["weeks"] == cal.LOOP_WEEKS
         shared = visual.replace(attrs, "", 1).replace(meta.group(0), "", 1)
         assert re.sub(r"\n+", "\n", shared) == re.sub(r"\n+", "\n", html)
         assert 'action="/patcher/new-day"' not in html
-        found = re.search(r'<script type="application/json" id="timeline-data">(.*?)</script>', html, re.S)
+        found = re.search(r'<script type="application/json" id="timeline-data">(.*?)</script>', html, re.DOTALL)
         assert found is not None
         assert json.loads(found.group(1)) == data
         assert "Open now" not in html

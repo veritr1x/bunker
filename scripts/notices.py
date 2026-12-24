@@ -11,6 +11,7 @@ so a price corrected there reaches the Notices screen without a new pack.
 
   notices.py            fetch the pinned pack (kept if the copy already matches) and sync it
 """
+
 import argparse
 import hashlib
 import json
@@ -47,7 +48,7 @@ def fetch(lock=LOCK, output=OUTPUT):
         # GitHub's release downloads answer 504 now and then: a few tries, waiting longer each time.
         for attempt in range(5):
             try:
-                with urllib.request.urlopen(pin["url"], timeout=120) as response, open(partial, "wb") as out:
+                with urllib.request.urlopen(pin["url"], timeout=120) as response, open(partial, "wb") as out:  # noqa: S310 - pinned HTTPS release download
                     shutil.copyfileobj(response, out, 1 << 20)
                 break
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
@@ -69,13 +70,20 @@ def fetch_synced(lock=LOCK, pinned=PINNED, output=OUTPUT, rules=RULES):
     pin = json.loads(Path(lock).read_text())
     pinned, output = Path(pinned), Path(output)
     stamp = output.with_name(output.name + ".synced")
-    if not pinned.is_file() and output.is_file() and not stamp.is_file() and output.stat().st_size == pin["size"] and _sha256(output) == pin["sha256"]:
+    if (
+        not pinned.is_file()
+        and output.is_file()
+        and not stamp.is_file()
+        and output.stat().st_size == pin["size"]
+        and _sha256(output) == pin["sha256"]
+    ):
         os.replace(output, pinned)  # a copy fetched before the pack was synced
     fetch(lock, pinned)
     made = {"pinned": pin["sha256"], "rules": _sha256(rules)}
     if output.is_file() and stamp.is_file() and json.loads(stamp.read_text()) == made:
         return output
     import sync_notice_prices
+
     stamp.unlink(missing_ok=True)
     sync_notice_prices.write(pinned, output, rules)
     stamp.write_text(json.dumps(made))

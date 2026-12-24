@@ -128,9 +128,11 @@ class TestStream:
 
 
 class TestUpstreamPatcher:
-    """The browser build runs lunar-scripts' ios/patch_ipa.py with its unpack and repack
-    swapped for ipa_stream's (web/webbuild.py). This fails if a new upstream version stops
-    going through them, which would unpack the whole game in memory again."""
+    """The browser build runs lunar-scripts' ios/patch_ipa.py with its unpack and repack swapped for ipa_stream's.
+
+    This fails if a new upstream version stops going through them, which would unpack the
+    whole game in memory again.
+    """
 
     def test_the_patcher_patches_only_the_files_it_takes_out(self, tmp_path, monkeypatch):
         if not UPSTREAM.is_file():

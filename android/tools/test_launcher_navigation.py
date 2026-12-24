@@ -13,7 +13,7 @@ SCRIPTS = ROOT / "overlays/python/web/static/js"
 
 @pytest.fixture
 def navigation_page(page_factory):
-    env = Environment(loader=FileSystemLoader(ARCHIVE / "templates"))
+    env = Environment(loader=FileSystemLoader(ARCHIVE / "templates"), autoescape=True)
     html = env.from_string("""
         {% extends "base.html" %}
         {% block content %}
@@ -80,7 +80,7 @@ def appearance_page(page_factory):
 
 
 class TestNavigation:
-    @pytest.mark.parametrize("method", ("escape", "button", "history"))
+    @pytest.mark.parametrize("method", ["escape", "button", "history"])
     def test_close_zoomed_artwork_before_leaving_a_deep_link(self, navigation_page, method):
         page = navigation_page
         portrait = page.locator("#portrait")

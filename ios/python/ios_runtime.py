@@ -4,6 +4,7 @@ LunarTear.framework starts Python only when Tools opens and calls start() and
 stop() here. Saves are edited by the Go server's LunarEdit, which is already
 loaded in this process.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -21,19 +22,21 @@ import time
 from urllib.parse import unquote, urlparse
 
 
-
 def _fix_pycryptodome():
     # iOS keeps each compiled library in Frameworks/ and leaves a .fwork file
     # naming it. pycryptodome loads its libraries by path, so follow that link.
     from Crypto.Util import _raw_api
+
     original = _raw_api.load_pycryptodome_raw_lib
     packages = Path(_raw_api.__file__).parents[2]
+
     def load(name, cdecl):
         parts = name.split(".")
         link = packages.joinpath(*parts[:-1], parts[-1] + ".abi3.fwork")
         if link.is_file():
             return _raw_api.load_lib(str(Path(sys.executable).parent / link.read_text().strip()), cdecl)
         return original(name, cdecl)
+
     _raw_api.load_pycryptodome_raw_lib = load
 
 
@@ -111,16 +114,20 @@ def _adapt_patcher():
     import android_mods
     import android_patcher
     from bunker_text import t
+
     for module in (android_patcher, android_display, android_calendar, android_mods):
         redirect = module.redirect
+
         def ios_redirect(redirect=redirect, **kwargs):
             # In the language shown now (Bunker's catalogue): there is no Deploy on iPhone and iPad.
             if "message" in kwargs:
                 kwargs["message"] = kwargs["message"].replace(t("pods.runtime.deploy"), t("pods.runtime.restart_ios"))
             return redirect(**kwargs)
+
         module.redirect = ios_redirect
     # The DualSense touchpad moves the cursor on iPhone and iPad (LunarPad.m).
     import android_controller
+
     android_controller.TOUCHPAD = True
     # Texture size goes to Unity on the game's command line, which only Android's launcher sets.
     android_display.TEXTURES = android_display.TEXTURES[:1]
@@ -151,6 +158,7 @@ def layer_game_data(data_root, asset_root, tools_root, original_master):
     Challenges, the language pack's texts), as Pod Programs would build it. True when it built them."""
     _prepare(data_root, asset_root, tools_root, original_master)
     import android_challenges
+
     return android_challenges.reapply_texts()
 
 
@@ -160,9 +168,11 @@ def update_data(data_root, asset_root, tools_root, original_master, version):
     _prepare(data_root, asset_root, tools_root, original_master)
     android_runtime.refresh_language()
     import android_patcher
+
     updated = android_patcher.update_for(version)  # a preset or calendar rebuild brings the texts too
     try:
         import android_challenges
+
         android_challenges.reapply_texts()  # a revised shipped pack's game data texts
     except Exception:  # noqa: BLE001 — the update stands; Pod Programs › Language can try again
         android_runtime.log.exception("Game data texts not updated")
@@ -174,6 +184,7 @@ def _log_edits(app):
     Record only the operation, HTTP status and numeric totals, never a player,
     cookie, weapon list, file path or arbitrary error text.
     """
+
     async def traced(scope, receive, send):
         path = scope.get("path", "")
         if path in ("/gift/room", "/gift/send"):
@@ -225,12 +236,14 @@ def start(data_root, asset_root, tools_root, original_master):
     android_runtime.pause_game = lambda: _launcher(_process.LunarToolsPauseGame)
     android_runtime.resume_game = lambda title=True: _launcher(_process.LunarToolsResumeGame, 1 if title else 0)
     import uvicorn
+
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     token = secrets.token_urlsafe(32)
     app = android_runtime.create_app(token, url)
     from external_mods import pages
+
     pages.install(app, Path(tools_root), "ios")
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
@@ -244,7 +257,7 @@ def start(data_root, asset_root, tools_root, original_master):
             return json.dumps(_state)
         if not _thread.is_alive():
             break
-        time.sleep(.02)
+        time.sleep(0.02)
     sock.close()
     raise RuntimeError("It didn't start. Try again.")
 
@@ -279,12 +292,14 @@ def _archive_converters():
         sound=lambda bundle, target: _go(_process.LunarAudio, bundle, target),
         model=lambda actor, target: _go(_process.LunarModel, actor, target),
         motion=lambda clip, actor, target: _go(_process.LunarMotion, clip, actor, target),
-        scenario=lambda folder, target: _go(_process.LunarScenario, folder, target))
+        scenario=lambda folder, target: _go(_process.LunarScenario, folder, target),
+    )
 
 
 def archive_start(asset_root, archive_root):
     """The Archive: read only, so it runs beside Lunar Tear and the game. Returns url and token as JSON."""
     import android_archive
+
     return android_archive.start(asset_root, archive_root, _archive_converters())
 
 
@@ -292,11 +307,13 @@ def archive_build_index(asset_root, archive_root):
     """As the app starts: builds the Archive's index in the background when it is missing or out of
     date, beside the game. Returns its status as JSON (android_archive.index_status)."""
     import android_archive
+
     return android_archive.build_index(asset_root, archive_root, scenario=_archive_converters()["scenario"])
 
 
 def archive_index_status(asset_root, archive_root):
     import android_archive
+
     return android_archive.index_status(asset_root, archive_root)
 
 
@@ -304,6 +321,7 @@ def archive_stop():
     """Stops the Archive's server when it closes: Python shares the game's process, and
     the Archive's tables would otherwise stay in its memory for the rest of the game."""
     import android_archive
+
     android_archive.stop()
     return ""
 
@@ -321,12 +339,21 @@ def stop():
 
 
 # The updater and the modules it imports (the game fixes it applies to UnityFramework).
-UPDATER_MODULES = ("bunker_ios_update", "gimmick_capacity", "guerrilla_unlock", "remain_days", "scroll_snap", "text_buffer",
-                   "ios_regions", "ios_region_map")
+UPDATER_MODULES = (
+    "bunker_ios_update",
+    "gimmick_capacity",
+    "guerrilla_unlock",
+    "remain_days",
+    "scroll_snap",
+    "text_buffer",
+    "ios_regions",
+    "ios_region_map",
+)
 
 
 def _file_sha256(path):
     import hashlib
+
     digest = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
@@ -343,6 +370,7 @@ def _release_updater(python_zip, sha_python):
     is the release's."""
     import importlib
     import zipfile
+
     if _file_sha256(python_zip) != sha_python:
         yield None
         return
@@ -386,6 +414,9 @@ def build_ipa_update(app_dir, framework_zip, python_zip, sha_framework, sha_pyth
     with _release_updater(python_zip, sha_python) as updater:
         if updater is None:
             import bunker_ios_update as updater
-        _report("Building with the new version's updater…" if updater.__file__.startswith(python_zip) else "Building with this app's updater…")
-        return updater.build_ipa(app_dir, framework_zip, python_zip, sha_framework, sha_python, output_ipa, _report,
-                                 notices_zip or None, sha_notices or None)
+        _report(
+            "Building with the new version's updater…" if updater.__file__.startswith(python_zip) else "Building with this app's updater…"
+        )
+        return updater.build_ipa(
+            app_dir, framework_zip, python_zip, sha_framework, sha_python, output_ipa, _report, notices_zip or None, sha_notices or None
+        )

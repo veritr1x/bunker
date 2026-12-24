@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
-"""Bunker's screens opened from the second screen's Bunker tab (the launcher, Pod Programs, the Archive) sit over
-the second screen on the lower display. Closing one must only finish it: the ways out they have on the main
-display (the launcher brought forward, the server's process restarted) would cover or stop the running game. And
-the game's Bunker button shows the Bunker tab where there is a second screen."""
+"""Bunker's screens opened from the second screen's Bunker tab sit over the second screen on the lower display.
+
+The launcher, Pod Programs and the Archive are those screens. Closing one must only finish it: the ways out they have on the main display (the launcher brought forward, the server's process restarted) would cover or stop the running game. And the game's Bunker button shows the Bunker tab where there is a second screen.
+"""
 
 import re
 from pathlib import Path

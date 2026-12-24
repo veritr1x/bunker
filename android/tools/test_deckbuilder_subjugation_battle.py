@@ -1,12 +1,12 @@
-#!/usr/bin/env python3
-"""Deck Builder: a Subjugation wave as the game plays it on Auto (deckbuilder/sim/subjugation_battle.py), against
-fights recorded on the emulator (D5 Fiery Cursed God; the game's Battle Report and result screens), with the very
-decks they used (fixtures/deckbuilder/fights/fire_d5.json: the save's Subjugation decks 101-103):
+"""Deck Builder: a Subjugation wave as the game plays it on Auto (deckbuilder/sim/subjugation_battle.py).
+
+It is checked against fights recorded on the emulator (D5 Fiery Cursed God; the game's Battle Report and result screens), with the very decks they used (fixtures/deckbuilder/fights/fire_d5.json: the save's Subjugation decks 101-103):
 
   wave 1  Fio · Yuzuki · Sarafa      36.7M and 30.7M, knocked down about 1:45 into the wave
   wave 2  Yurie · Marie · 063y        1.1M and 1.0M, never knocked down
   wave 3  Levania · Saryu · Akeha    21.5M and about 28M
-  a whole fight                       59.4M and 56.9M"""
+  a whole fight                       59.4M and 56.9M
+"""
 
 import json
 import random
@@ -24,7 +24,7 @@ FIGHT = FIX / "fights" / "fire_d5.json"
 def rules_env():
     with use_sim(tables()):
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import subjugation_battle
+        from deckbuilder.sim import subjugation_battle  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         yield SimpleNamespace(sb=subjugation_battle)
 
@@ -33,10 +33,10 @@ def rules_env():
 def recorded_fight():
     t = tables()
     fight = json.loads(FIGHT.read_text())
-    save_inputs = lambda n: dict(tables=fight["tables"], user_id=1, deck_type=5, deck_number=n)
+    save_inputs = lambda n: {"tables": fight["tables"], "user_id": 1, "deck_type": 5, "deck_number": n}
     with use_sim(t):
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import battle, subjugation_battle
+        from deckbuilder.sim import battle, subjugation_battle  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         decks = [model.Deck.from_inputs(save_inputs(w["deck_number"])) for w in fight["waves"]]
         parties = [battle._side(d, t) for d in decks]
@@ -83,7 +83,7 @@ class TestRecordedFight:
         assert all(r[1]["knockdowns"] == 0 for r in recorded_fight.runs)
         assert self.median(recorded_fight, 1) < 3e6
 
-    @pytest.mark.parametrize("wave", (0, 2))
+    @pytest.mark.parametrize("wave", [0, 2])
     def test_knocked_down_waves_within_twice_the_game(self, recorded_fight, wave):
         game = [f["damage"] for f in recorded_fight.fight["waves"][wave]["fights"]]
         m = self.median(recorded_fight, wave)
@@ -95,9 +95,8 @@ class TestRecordedFight:
         assert min(game) / 1.5 <= total <= max(game) * 1.5, f"{total / 1e6:.1f}M, game {game}"
 
     def test_character_skills_never_fire_on_auto(self, recorded_fight):
-        b = recorded_fight.sb.SubjugationBattle(
-            recorded_fight.parties[0], recorded_fight.unit, recorded_fight.f.phases[0], random.Random(0)
-        )
+        rng = random.Random(0)  # noqa: S311  # deterministic game simulation
+        b = recorded_fight.sb.SubjugationBattle(recorded_fight.parties[0], recorded_fight.unit, recorded_fight.f.phases[0], rng)
         b.run()
         assert not [line for line in b.log if " A" in line[:10] and " CS " in line], "a character skill on Auto"
         assert not [line for line in b.log if " A" in line[:10] and "companion" in line], "a companion skill on Auto"

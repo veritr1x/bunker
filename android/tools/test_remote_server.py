@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""⋮ Server: a computer's name plays on its server. Deploy forwards the loopback ports to it (NativeBridge.forward)
-instead of starting the server here and brings its settings (NativeBridge.sync) before the game opens; Pod Programs,
-the Archive and the second screen open the computer's pages through the forwarder. Empty, nothing changes."""
+"""⋮ Server: a computer's name plays on its server.
+
+Deploy forwards the loopback ports to it (NativeBridge.forward) instead of starting the server here and brings its settings (NativeBridge.sync) before the game opens; Pod Programs, the Archive and the second screen open the computer's pages through the forwarder. Empty, nothing changes.
+"""
 
 import re
 from pathlib import Path

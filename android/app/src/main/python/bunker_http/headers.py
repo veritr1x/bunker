@@ -19,6 +19,7 @@ __all__ = ["ResponseHeadersMiddleware", "apply_security_headers"]
 
 
 def apply_security_headers(response: Response, config: SecurityConfig) -> None:
+    """Apply the configured security headers to a response."""
     response.headers["X-Content-Type-Options"] = config.content_type_options
     response.headers["Content-Security-Policy"] = config.csp
 

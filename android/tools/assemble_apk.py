@@ -14,6 +14,7 @@ The Facebook-login code patches need a decompiler, so they are not applied:
 the game's Facebook account link is unavailable. Offline play, Tools and save
 import do not use it.
 """
+
 import argparse
 import contextlib
 import hashlib
@@ -53,6 +54,8 @@ def addresses(port_offset=0):
     if not 0 <= port_offset <= 65535 - 8080:
         raise ValueError(f"Port offset must be 0–{65535 - 8080}")
     return f"127.0.0.1:{8003 + port_offset}", f"127.0.0.1:{8080 + port_offset}"
+
+
 PACKAGE = "com.square_enix.android_googleplay.nierspww"
 MASTER = "20240404193219.bin.e"
 LIB, METADATA = "lib/arm64-v8a/libil2cpp.so", "assets/bin/Data/Managed/Metadata/global-metadata.dat"
@@ -70,13 +73,24 @@ PAGE_SIZE_COMPAT_ENABLED = 32
 # The ad and analytics libraries can't reach their servers offline but still start
 # with the game. These providers start them before the game's own code runs; the
 # game's Facebook account link is unavailable anyway (see above).
-SDK_PROVIDERS = ("com.google.android.gms.ads.MobileAdsInitProvider", "com.applovin.sdk.AppLovinInitProvider",
-                 "com.ironsource.lifecycle.IronsourceLifecycleProvider", "com.facebook.ads.AudienceNetworkContentProvider",
-                 "com.facebook.internal.FacebookInitProvider", "com.facebook.FacebookContentProvider")
+SDK_PROVIDERS = (
+    "com.google.android.gms.ads.MobileAdsInitProvider",
+    "com.applovin.sdk.AppLovinInitProvider",
+    "com.ironsource.lifecycle.IronsourceLifecycleProvider",
+    "com.facebook.ads.AudienceNetworkContentProvider",
+    "com.facebook.internal.FacebookInitProvider",
+    "com.facebook.FacebookContentProvider",
+)
 # The libraries' own off switches. Firebase stays: the game waits for it to start.
-SDK_SWITCHES = (("firebase_data_collection_default_enabled", False), ("firebase_analytics_collection_deactivated", True), ("firebase_crashlytics_collection_enabled", False),
-                ("firebase_messaging_auto_init_enabled", False), ("com.facebook.sdk.AutoInitEnabled", False),
-                ("com.facebook.sdk.AutoLogAppEventsEnabled", False), ("com.facebook.sdk.AdvertiserIDCollectionEnabled", False))
+SDK_SWITCHES = (
+    ("firebase_data_collection_default_enabled", False),
+    ("firebase_analytics_collection_deactivated", True),
+    ("firebase_crashlytics_collection_enabled", False),
+    ("firebase_messaging_auto_init_enabled", False),
+    ("com.facebook.sdk.AutoInitEnabled", False),
+    ("com.facebook.sdk.AutoLogAppEventsEnabled", False),
+    ("com.facebook.sdk.AdvertiserIDCollectionEnabled", False),
+)
 
 
 def load(name, path):
@@ -142,9 +156,9 @@ def patch_unity_connect(settings):
     m_TestMode (aligned to 4 bytes), then its old event URL. Already off is fine."""
     url = b"\x2b\x00\x00\x00https://api.uca.cloud.unity3d.com/v1/events"
     at = settings.find(url)
-    if at < 4 or settings.find(url, at + 1) != -1 or settings[at - 4:at] not in (b"\x01\0\0\0", b"\0\0\0\0"):
+    if at < 4 or settings.find(url, at + 1) != -1 or settings[at - 4 : at] not in (b"\x01\0\0\0", b"\0\0\0\0"):
         raise RuntimeError("Unsupported game data: expected 3.7.1 Unity Connect settings")
-    return settings[:at - 4] + b"\0" + settings[at - 3:]
+    return settings[: at - 4] + b"\0" + settings[at - 3 :]
 
 
 def patch_master(original):
@@ -163,8 +177,10 @@ PERMISSION_ATTRS = ("permission", "readPermission", "writePermission")
 def rename_package(manifest, old, new):
     """Gives a second copy its own package (the builder's App ID): every name Android requires
     to be unique per device moves with it. Class names stay, they name code in the game's dex."""
+
     def moved(value):
-        return new + value[len(old):] if value == old or value.startswith(old + ".") else value
+        return new + value[len(old) :] if value == old or value.startswith(old + ".") else value
+
     inside = re.compile(r"(?<![^.])" + re.escape(old) + r"(?![^.])")  # a whole dotted part, e.g. cct.<package>
     for element in manifest.iter():
         name = element.get("name")
@@ -202,9 +218,9 @@ def rename_resource_package(table, old, new):
     while at < size:
         kind, _, chunk = struct.unpack_from("<HHI", table, at)
         if kind == 0x0200:
-            name = bytes(table[at + 12:at + 12 + 2 * RESOURCE_PACKAGE_NAME]).decode("utf-16-le").split("\0")[0]
+            name = bytes(table[at + 12 : at + 12 + 2 * RESOURCE_PACKAGE_NAME]).decode("utf-16-le").split("\0")[0]
             if name == old:
-                table[at + 12:at + 12 + 2 * RESOURCE_PACKAGE_NAME] = new.encode("utf-16-le").ljust(2 * RESOURCE_PACKAGE_NAME, b"\0")
+                table[at + 12 : at + 12 + 2 * RESOURCE_PACKAGE_NAME] = new.encode("utf-16-le").ljust(2 * RESOURCE_PACKAGE_NAME, b"\0")
                 renamed += 1
         at += chunk
     if not renamed:
@@ -216,8 +232,11 @@ def set_label(app, name):
     """The name under the icon: the application's label and the launcher entry's own."""
     app.set(Attr.string("label", name, LABEL))
     for activity in app.find_all("activity") + app.find_all("activity-alias"):
-        if any(c.get("name") and c.get("name").raw == "android.intent.category.LAUNCHER"
-               for f in activity.find_all("intent-filter") for c in f.find_all("category")):
+        if any(
+            c.get("name") and c.get("name").raw == "android.intent.category.LAUNCHER"
+            for f in activity.find_all("intent-filter")
+            for c in f.find_all("category")
+        ):
             activity.set(Attr.string("label", name, LABEL))
 
 
@@ -236,7 +255,8 @@ def patch_manifest(game_manifest, companion_manifest, port_offset=0, app_id=None
     position = manifest.children.index(manifest.find_all("uses-sdk")[0]) + 1
     for permission in companion.find_all("uses-permission"):
         if permission.get("name").raw not in have:
-            manifest.children.insert(position, permission); position += 1
+            manifest.children.insert(position, permission)
+            position += 1
     app.set(Attr.boolean("extractNativeLibs", True, EXTRACT_NATIVE))
     app.set(Attr.boolean("usesCleartextTraffic", True, CLEARTEXT))
     # The game already sets isGame; the category is what Android's Game Mode and Game Dashboard read.
@@ -265,11 +285,13 @@ def patch_manifest(game_manifest, companion_manifest, port_offset=0, app_id=None
             meta[name].set(Attr.boolean("value", on, VALUE))
         else:
             app.children.append(Element("meta-data", [Attr.string("name", name, NAME), Attr.boolean("value", on, VALUE)]))
-    app.children.append(Element("meta-data", [Attr.string("name", "org.veritr1x.bunker.GAME_ACTIVITY", NAME),
-                                              Attr.string("value", game_activity, VALUE)]))
+    app.children.append(
+        Element("meta-data", [Attr.string("name", "org.veritr1x.bunker.GAME_ACTIVITY", NAME), Attr.string("value", game_activity, VALUE)])
+    )
     # The launcher and server read the ports the game was built for.
-    app.children.append(Element("meta-data", [Attr.string("name", "org.veritr1x.bunker.PORT_OFFSET", NAME),
-                                              Attr.integer("value", port_offset, VALUE)]))
+    app.children.append(
+        Element("meta-data", [Attr.string("name", "org.veritr1x.bunker.PORT_OFFSET", NAME), Attr.integer("value", port_offset, VALUE)])
+    )
     for source in companion.find_all("application")[0].children:
         if isinstance(source, Element) and source.name in ("activity", "service", "provider"):
             if source.name == "activity":
@@ -304,8 +326,11 @@ class ApkWriter:
             align = 16384 if name.endswith(".so") else 4
             start = offset + 30 + len(encoded)
             extra = b"\0" * ((-start) % align)
-        self.out.write(struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, flags & ~0x8, method, 0, 0x21, crc,
-                                   compressed, size, len(encoded), len(extra)) + encoded + extra)
+        self.out.write(
+            struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, flags & ~0x8, method, 0, 0x21, crc, compressed, size, len(encoded), len(extra))
+            + encoded
+            + extra
+        )
         if isinstance(data, (bytes, bytearray)):
             self.out.write(data)
         else:
@@ -337,9 +362,11 @@ class ApkWriter:
             packed += deflater.flush()
             self._write(name, 8, crc, len(packed), size, packed)
         else:
+
             def stream(out):
                 with open(path, "rb") as source:
                     shutil.copyfileobj(source, out, 1 << 20)
+
             self._write(name, 0, crc, size, size, stream)
 
     def copy(self, source, info):
@@ -354,7 +381,9 @@ class ApkWriter:
             left = info.compress_size
             while left:
                 chunk = source.read(min(left, 1 << 20))
-                out.write(chunk); left -= len(chunk)
+                out.write(chunk)
+                left -= len(chunk)
+
         self._write(info.filename, info.compress_type, info.CRC, info.compress_size, info.file_size, stream, info.flag_bits)
 
     def close(self):
@@ -362,8 +391,29 @@ class ApkWriter:
         central = bytearray()
         for name, method, crc, compressed, size, offset, flags in self.entries:
             encoded = name.encode()
-            central += struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, flags, method, 0, 0x21, crc,
-                                   compressed, size, len(encoded), 0, 0, 0, 0, 0, offset) + encoded
+            central += (
+                struct.pack(
+                    "<IHHHHHHIIIHHHHHII",
+                    0x02014B50,
+                    20,
+                    20,
+                    flags,
+                    method,
+                    0,
+                    0x21,
+                    crc,
+                    compressed,
+                    size,
+                    len(encoded),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    offset,
+                )
+                + encoded
+            )
         count = len(self.entries)
         eocd = struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, count, count, len(central), directory, 0)
         if hasattr(self.out, "finish"):  # apk_sign.StreamSigner: signs as it writes.
@@ -432,9 +482,15 @@ def assemble(apk, master, companion_apk, output, log=print, port_offset=0, notic
                         writer.copy(raw, info)
                 for name in sorted(companion.namelist(), key=lambda n: (len(n), n)):
                     if re.fullmatch(r"classes\d*\.dex", name):
-                        writer.add("classes%d.dex" % next_dex, companion.read(name)); next_dex += 1
-                ours = {"assets/lunar/" + MASTER, "assets/lunar/original-master.bin.e", LICENSE_ENTRY,
-                        "assets/lunar/build.json", "assets/lunar/game-manifest.xml"}
+                        writer.add("classes%d.dex" % next_dex, companion.read(name))
+                        next_dex += 1
+                ours = {
+                    "assets/lunar/" + MASTER,
+                    "assets/lunar/original-master.bin.e",
+                    LICENSE_ENTRY,
+                    "assets/lunar/build.json",
+                    "assets/lunar/game-manifest.xml",
+                }
                 for name in sorted(companion.namelist()):
                     if name.startswith(("lib/arm64-v8a/", "assets/chaquopy/", "assets/lunar/")) and name not in ours:
                         writer.add(name, companion.read(name))
@@ -447,8 +503,9 @@ def assemble(apk, master, companion_apk, output, log=print, port_offset=0, notic
                     for name, data, kind in notice_pack.entries(notices):
                         writer.add(name, data, compress=kind != zipfile.ZIP_STORED)
                 # What an update in place needs (build_info.py).
-                info = build_info.describe(companion, len(dex), port_offset, notice_pack.sha256(notices) if notices else None,
-                                           app_id=app_id, app_name=app_name)
+                info = build_info.describe(
+                    companion, len(dex), port_offset, notice_pack.sha256(notices) if notices else None, app_id=app_id, app_name=app_name
+                )
                 writer.add("assets/lunar/build.json", json.dumps(info, indent=1).encode())
                 writer.add("assets/lunar/game-manifest.xml", game.read("AndroidManifest.xml"))
                 writer.close()
@@ -483,8 +540,12 @@ def update(installed_apk, companion_apk, output, log=print, notices=None):
                                      old["portOffset"], app_id=old.get("appId"), app_name=old.get("appName"),
                                      version_code=build_info.companion_version_code(companion))
         # The game's fonts stay as built, so does the licence of the letters added to them.
-        kept = {"assets/lunar/" + MASTER, "assets/lunar/original-master.bin.e",
-                "assets/lunar/game-manifest.xml", "assets/lunar/NOTO_OFL.txt"}
+        kept = {
+            "assets/lunar/" + MASTER,
+            "assets/lunar/original-master.bin.e",
+            "assets/lunar/game-manifest.xml",
+            "assets/lunar/NOTO_OFL.txt",
+        }
         # Lunar Tear's licence comes with the launcher, replacing one an earlier build got wrong
         # (1.12.22 and 1.12.23 shipped Bunker's LICENSE under its name); a launcher without one keeps it.
         if LICENSE_ENTRY not in companion.namelist():
@@ -501,7 +562,9 @@ def update(installed_apk, companion_apk, output, log=print, notices=None):
                     if name == "AndroidManifest.xml":
                         writer.add(name, manifest)
                     elif name == LIB:
-                        writer.add(name, privacy.patch_library(game.read(name), profile=profile), compress=info.compress_type != zipfile.ZIP_STORED)
+                        writer.add(
+                            name, privacy.patch_library(game.read(name), profile=profile), compress=info.compress_type != zipfile.ZIP_STORED
+                        )
                     elif name == SETTINGS:  # Earlier builds left Unity Connect on.
                         writer.add(name, patch_unity_connect(game.read(name)), compress=info.compress_type != zipfile.ZIP_STORED)
                     elif notices and name.startswith(notice_pack.PREFIX):
@@ -511,24 +574,35 @@ def update(installed_apk, companion_apk, output, log=print, notices=None):
                 next_dex = old["gameDex"] + 1
                 for name in sorted(companion.namelist(), key=lambda n: (len(n), n)):
                     if re.fullmatch(r"classes\d*\.dex", name):
-                        writer.add("classes%d.dex" % next_dex, companion.read(name)); next_dex += 1
+                        writer.add("classes%d.dex" % next_dex, companion.read(name))
+                        next_dex += 1
                 for name in sorted(companion.namelist()):
-                    if name.startswith(("lib/arm64-v8a/", "assets/chaquopy/", "assets/lunar/")) and name not in kept \
-                            and name != "assets/lunar/build.json" and not name.endswith(".bin.e"):
+                    if (
+                        name.startswith(("lib/arm64-v8a/", "assets/chaquopy/", "assets/lunar/"))
+                        and name not in kept
+                        and name != "assets/lunar/build.json"
+                        and not name.endswith(".bin.e")
+                    ):
                         writer.add(name, companion.read(name))
                 if notices:
                     log("Adding the notices…")
                     for name, data, kind in notice_pack.entries(notices):
                         writer.add(name, data, compress=kind != zipfile.ZIP_STORED)
-                info = build_info.describe(companion, old["gameDex"], old["portOffset"],
-                                           notice_pack.sha256(notices) if notices else old.get("notices"),
-                                           app_id=old.get("appId"), app_name=old.get("appName"))
+                info = build_info.describe(
+                    companion,
+                    old["gameDex"],
+                    old["portOffset"],
+                    notice_pack.sha256(notices) if notices else old.get("notices"),
+                    app_id=old.get("appId"),
+                    app_name=old.get("appName"),
+                )
                 writer.add("assets/lunar/build.json", json.dumps(info, indent=1).encode())
                 writer.close()
             os.replace(temporary, output)
         finally:
             temporary.unlink(missing_ok=True)
     return info
+
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -538,13 +612,22 @@ def main():
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--port-offset", type=int, default=0, help="Move the game's ports 8003/8080/3000 by this amount")
     p.add_argument("--notices", type=Path, default=ROOT / "inputs/bunker-notices.zip", help="Pinned notice pack (scripts/notices.py)")
-    p.add_argument("--app-id", help="A second copy's package name (with a port offset other than the first copy's); "
-                                    "the web builder checks it, this does not")
+    p.add_argument(
+        "--app-id",
+        help="A second copy's package name (with a port offset other than the first copy's); the web builder checks it, this does not",
+    )
     p.add_argument("--app-name", help="A second copy's name under the icon")
     args = p.parse_args()
-    game_activity = assemble(args.apk.resolve(strict=True), args.master.resolve(strict=True), args.companion_apk.resolve(strict=True),
-                             args.output.resolve(), port_offset=args.port_offset, notices=args.notices.resolve(strict=True),
-                             app_id=args.app_id, app_name=args.app_name)
+    game_activity = assemble(
+        args.apk.resolve(strict=True),
+        args.master.resolve(strict=True),
+        args.companion_apk.resolve(strict=True),
+        args.output.resolve(),
+        port_offset=args.port_offset,
+        notices=args.notices.resolve(strict=True),
+        app_id=args.app_id,
+        app_name=args.app_name,
+    )
     print(f"Unsigned APK: {args.output}\nGame activity: {game_activity}\nSign it before installing.")
 
 

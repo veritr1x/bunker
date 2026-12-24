@@ -22,6 +22,7 @@ News images (recreate_promotions.py's promotion/) go in the same pack, under web
 Bundles the pages need are extracted from the dump into --assets (7zz). Needs
 UnityPy, Pillow, pycryptodome, msgpack, lz4 and Deck Builder's master data dump.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -76,8 +77,10 @@ def banner_member(lang):
 def promotion_members(folder):
     """recreate_promotions.py's Mama's News images (folder/promotion/<lang>/prm<id>.astc) as pack members under
     web/bunker/promotion/ (translation/banners.go)."""
-    return {f"web/bunker/promotion/{astc.parent.name}/{astc.name}": astc.read_bytes()
-            for astc in sorted((Path(folder) / "promotion").glob("*/prm*.astc"))}
+    return {
+        f"web/bunker/promotion/{astc.parent.name}/{astc.name}": astc.read_bytes()
+        for astc in sorted((Path(folder) / "promotion").glob("*/prm*.astc"))
+    }
 
 
 def coming(chapter, at, runs):
@@ -92,8 +95,9 @@ def make_notice(row, banner_name, run, facts, art, soon=None):
     """The rebuilt notice for home banner row: its event's (facts), an event coming soon (soon: name,
     start), else what the banner advertised."""
     import event_notice_pages as pages
+
     start, end = run
-    thumb = art[len("img/"):-len(".webp")] if art else None
+    thumb = art[len("img/") : -len(".webp")] if art else None
     if facts:
         title, body, kind_ = pages.title(facts), pages.body(facts, art), 2
     elif soon:
@@ -101,8 +105,14 @@ def make_notice(row, banner_name, run, facts, art, soon=None):
     else:
         label = kind(banner_name)
         title, body, kind_ = f"{label} On Now", pages.other_body(label, start, end, art), 1
-    return {"id": eb.NOTICE_BASE + row, "type": kind_, "title": title, "publish": start,
-            **({"thumb": thumb} if thumb else {}), "body": body}
+    return {
+        "id": eb.NOTICE_BASE + row,
+        "type": kind_,
+        "title": title,
+        "publish": start,
+        **({"thumb": thumb} if thumb else {}),
+        "body": body,
+    }
 
 
 def trim(image):
@@ -114,9 +124,11 @@ def trim(image):
 def pages_for(source_pack, masters, assets, deckbuilder):
     """The rebuilt notices and the images they use; the dump bundles still missing from assets."""
     import sys
+
     sys.path.insert(0, str(ch.PYTHON))
     import android_calendar as cal
     import event_notice_facts as F
+
     with zipfile.ZipFile(source_pack) as z:
         pack = json.loads(z.read("notices.json"))
     images = F.Images(assets)
@@ -134,8 +146,12 @@ def pages_for(source_pack, masters, assets, deckbuilder):
         toc, blob = ch.load(masters[-1])
         cols = {c: i for i, _, c in facts.schemas["m_mom_banner"][1]}
         home = {r[cols["MomBannerId"]]: {c: r[i] for c, i in cols.items()} for r in ch.dm.decompress_table(blob, *toc["m_mom_banner"])}
-    wanted = eb.home_notices({k: (r["DestinationDomainType"], r["DestinationDomainId"], r["StartDatetime"]) for k, r in home.items()},
-                             history["m_mom_banner"]["rows"], pack_ids, unrestored=cal.UNRESTORED_BANNERS)
+    wanted = eb.home_notices(
+        {k: (r["DestinationDomainType"], r["DestinationDomainId"], r["StartDatetime"]) for k, r in home.items()},
+        history["m_mom_banner"]["rows"],
+        pack_ids,
+        unrestored=cal.UNRESTORED_BANNERS,
+    )
     notices = []
     for row_key, notice_id in sorted(wanted.items(), key=lambda kv: int(kv[0])):
         r = home[int(row_key)]
@@ -160,6 +176,7 @@ def extract(dump: Path, assets: Path, wanted):
     """Takes the named bundles out of the resource dump into assets (revisions/0/assetbundle/…)."""
     import subprocess
     import tempfile
+
     if not wanted:
         return
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as listing:
@@ -184,8 +201,11 @@ def build(source_pack: Path, masters: list[Path], dump: Path, assets: Path, bann
     with zipfile.ZipFile(source_pack) as source, zipfile.ZipFile(temp, "w") as out:
         names_in = set(source.namelist())
         for item in source.infolist():
-            data = json.dumps(pack, ensure_ascii=False, separators=(",", ":")).encode() if item.filename == "notices.json" \
+            data = (
+                json.dumps(pack, ensure_ascii=False, separators=(",", ":")).encode()
+                if item.filename == "notices.json"
                 else source.read(item.filename)
+            )
             out.writestr(item, data, compress_type=item.compress_type)
         for name, data in sorted(extra.items()):
             if name in names_in:
@@ -207,16 +227,25 @@ def main():
     parser.add_argument("--masters", type=Path, required=True, help="Folder of global .bin.e files named by date")
     parser.add_argument("--dump", type=Path, required=True, help="resource_dump_android.7z")
     parser.add_argument("--assets", type=Path, required=True, help="Where its bundles go: DIR/revisions/0/assetbundle")
-    parser.add_argument("--banners", type=Path, required=True,
-                        help="recreate_banners.py's and recreate_promotions.py's output folder")
+    parser.add_argument("--banners", type=Path, required=True, help="recreate_banners.py's and recreate_promotions.py's output folder")
     parser.add_argument("--deckbuilder", type=Path, default=ch.ROOT / ".build/deckbuilder", help="Deck Builder's master/ and names/")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     masters = sorted(args.masters.glob("*.bin.e"))
     final, digest, notices, missing = build(args.source_pack, masters, args.dump, args.assets, args.banners, args.out, args.deckbuilder)
-    print(json.dumps({"pack": str(final), "sha256": digest, "size": final.stat().st_size, "rebuilt_notices": len(notices),
-                      "events": sum(n["type"] == 2 for n in notices), "with_art": sum("thumb" in n for n in notices),
-                      "images_not_in_dump": sorted(missing)}))
+    print(
+        json.dumps(
+            {
+                "pack": str(final),
+                "sha256": digest,
+                "size": final.stat().st_size,
+                "rebuilt_notices": len(notices),
+                "events": sum(n["type"] == 2 for n in notices),
+                "with_art": sum("thumb" in n for n in notices),
+                "images_not_in_dump": sorted(missing),
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ and writes event_runs_jp.json (beside android_calendar.py and the server's).
 
 Needs pycryptodome, msgpack and lz4.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,13 +37,27 @@ import calendar_history as ch
 
 OUT = ch.PYTHON / "event_runs.json"
 SERVER_OUT = ch.ROOT / "overlays/server/internal/masterdata/event_runs.json"
-OUTS = {"global": (OUT, SERVER_OUT),
-        "jp": (ch.PYTHON / "event_runs_jp.json", ch.ROOT / "overlays/server/internal/masterdata/event_runs_jp.json")}
+OUTS = {
+    "global": (OUT, SERVER_OUT),
+    "jp": (ch.PYTHON / "event_runs_jp.json", ch.ROOT / "overlays/server/internal/masterdata/event_runs_jp.json"),
+}
 LINK_SHOP = 3
-TABLES = ("m_event_quest_chapter", "m_event_quest_link", "m_event_quest_sequence_group", "m_event_quest_sequence",
-          "m_quest", "m_quest_pickup_reward_group", "m_battle_drop_reward", "m_quest_bonus",
-          "m_quest_bonus_character_group", "m_quest_bonus_costume_group", "m_quest_bonus_costume_setting_group",
-          "m_quest_bonus_weapon_group", "m_quest_bonus_effect_group", "m_quest_bonus_drop_reward")
+TABLES = (
+    "m_event_quest_chapter",
+    "m_event_quest_link",
+    "m_event_quest_sequence_group",
+    "m_event_quest_sequence",
+    "m_quest",
+    "m_quest_pickup_reward_group",
+    "m_battle_drop_reward",
+    "m_quest_bonus",
+    "m_quest_bonus_character_group",
+    "m_quest_bonus_costume_group",
+    "m_quest_bonus_costume_setting_group",
+    "m_quest_bonus_weapon_group",
+    "m_quest_bonus_effect_group",
+    "m_quest_bonus_drop_reward",
+)
 
 
 def pick(times, run):
@@ -80,10 +95,18 @@ def run_view(t, chapter):
     row = next((r for r in t["m_event_quest_chapter"] if r["EventQuestChapterId"] == chapter), None)
     if row is None:
         return None
-    sequences = [g["EventQuestSequenceId"] for g in t["m_event_quest_sequence_group"]
-                 if g["EventQuestSequenceGroupId"] == row["EventQuestSequenceGroupId"]]
-    quests = [s["QuestId"] for s in sorted((s for s in t["m_event_quest_sequence"] if s["EventQuestSequenceId"] in sequences),
-                                           key=lambda s: (sequences.index(s["EventQuestSequenceId"]), s["SortOrder"]))]
+    sequences = [
+        g["EventQuestSequenceId"]
+        for g in t["m_event_quest_sequence_group"]
+        if g["EventQuestSequenceGroupId"] == row["EventQuestSequenceGroupId"]
+    ]
+    quests = [
+        s["QuestId"]
+        for s in sorted(
+            (s for s in t["m_event_quest_sequence"] if s["EventQuestSequenceId"] in sequences),
+            key=lambda s: (sequences.index(s["EventQuestSequenceId"]), s["SortOrder"]),
+        )
+    ]
     quest = {q["QuestId"]: q for q in t["m_quest"]}
     drop = {d["BattleDropRewardId"]: [d["PossessionType"], d["PossessionId"], d["Count"]] for d in t["m_battle_drop_reward"]}
     pickup = _by(sorted(t["m_quest_pickup_reward_group"], key=lambda p: p["SortOrder"]), "QuestPickupRewardGroupId")
@@ -117,7 +140,11 @@ def run_view(t, chapter):
     groups = {
         "character": (_by(t["m_quest_bonus_character_group"], "QuestBonusCharacterGroupId"), "QuestBonusCharacterGroupId", "CharacterId"),
         "costume_old": (_by(t["m_quest_bonus_costume_group"], "QuestBonusCostumeGroupId"), "QuestBonusCostumeGroupId", "CostumeId"),
-        "costume": (_by(t["m_quest_bonus_costume_setting_group"], "QuestBonusCostumeSettingGroupId"), "QuestBonusCostumeSettingGroupId", "CostumeId"),
+        "costume": (
+            _by(t["m_quest_bonus_costume_setting_group"], "QuestBonusCostumeSettingGroupId"),
+            "QuestBonusCostumeSettingGroupId",
+            "CostumeId",
+        ),
         "weapon": (_by(t["m_quest_bonus_weapon_group"], "QuestBonusWeaponGroupId"), "QuestBonusWeaponGroupId", "WeaponId"),
     }
     bonuses, bonus_of = {}, {}
@@ -141,13 +168,25 @@ def run_view(t, chapter):
     in_seq = _by(sorted(t["m_event_quest_sequence"], key=lambda s: s["SortOrder"]), "EventQuestSequenceId")
     # Where each quest was (difficulty, sequence, order): the calendar copies the run as it was, with any
     # quest the final game data dropped from the chapter (android_calendar.event_runs).
-    layout = [[g["DifficultyType"], g["EventQuestSequenceId"], [s["QuestId"] for s in in_seq.get(g["EventQuestSequenceId"], [])]]
-              for g in groups_of]
-    return {"link": row["EventQuestLinkId"], "display": row["EventQuestDisplayItemGroupId"], "quests": quests, "layout": layout,
-            "link_row": {"shop": link.get("DestinationDomainId"), "possession_type": link.get("PossessionType"),
-                         "possession_id": link.get("PossessionId")},
-            "drops": drops, "bonus": bonus_of, "bonuses": {v: json.loads(k) for k, v in bonuses.items()},
-            "stale_bonus_medals": sorted(stale)}
+    layout = [
+        [g["DifficultyType"], g["EventQuestSequenceId"], [s["QuestId"] for s in in_seq.get(g["EventQuestSequenceId"], [])]]
+        for g in groups_of
+    ]
+    return {
+        "link": row["EventQuestLinkId"],
+        "display": row["EventQuestDisplayItemGroupId"],
+        "quests": quests,
+        "layout": layout,
+        "link_row": {
+            "shop": link.get("DestinationDomainId"),
+            "possession_type": link.get("PossessionType"),
+            "possession_id": link.get("PossessionId"),
+        },
+        "drops": drops,
+        "bonus": bonus_of,
+        "bonuses": {v: json.loads(k) for k, v in bonuses.items()},
+        "stale_bonus_medals": sorted(stale),
+    }
 
 
 def _pays(view):
@@ -175,6 +214,7 @@ def build(masters):
     links = {l["EventQuestLinkId"]: l for l in final["m_event_quest_link"]}
     by_time = {ch.file_time(p): p for p in masters if ch.file_time(p) is not None}
     loaded, out = {}, {}
+
     def view_at(chapter):
         def at(run):
             t = pick(sorted(by_time), run)
@@ -182,6 +222,7 @@ def build(masters):
                 loaded[t] = read(*ch.load(by_time[t]), schemas)
             view = run_view(loaded[t], chapter)
             return dict(view, master=by_time[t].name[:14]) if view else None
+
         return at
 
     for row in final["m_event_quest_chapter"]:
@@ -191,8 +232,9 @@ def build(masters):
             continue
         # Its runs (calendar_history.json), or the one run the final game data dates.
         # Every recorded run, in order, as the calendar copies them (android_calendar.restore_runs).
-        runs = history.get(str(chapter)) or ([(row["StartDatetime"], row["EndDatetime"])]
-                                             if ch.LAUNCH <= row["StartDatetime"] < ch.FOREVER else [])
+        runs = history.get(str(chapter)) or (
+            [(row["StartDatetime"], row["EndDatetime"])] if ch.LAUNCH <= row["StartDatetime"] < ch.FOREVER else []
+        )
         recorded = chapter_runs(runs, last, view_at(chapter)) if runs else None
         if recorded:
             out[str(chapter)] = recorded
@@ -209,8 +251,18 @@ def main():
     if not masters:
         raise SystemExit("No .bin.e files in " + str(args.masters))
     runs = build(masters)
-    text = json.dumps({"source": f"{len(masters)} {'Japanese' if ch.REGION == 'jp' else 'global'} master data files", "copy_step": 10_000_000, "chapters": runs},
-                      sort_keys=True, separators=(",", ":")) + "\n"
+    text = (
+        json.dumps(
+            {
+                "source": f"{len(masters)} {'Japanese' if ch.REGION == 'jp' else 'global'} master data files",
+                "copy_step": 10_000_000,
+                "chapters": runs,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+    )
     for path in OUTS[args.region]:
         path.write_text(text)
     earlier = sum(len(r) - 1 for r in runs.values())

@@ -13,7 +13,7 @@ def prepared(tmp_path):
     previous = {target.name: digest(target)}
     target.write_bytes(b"incoming")
     incoming = {target.name: digest(target)}
-    yield SimpleNamespace(root=tmp_path, target=target, previous=previous, incoming=incoming)
+    return SimpleNamespace(root=tmp_path, target=target, previous=previous, incoming=incoming)
 
 
 def test_checkout_already_matches_updated_overlay(prepared):

@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder: All maxed's pool chosen by strength (deckbuilder/screen.py): every playable costume, fully raised
-with its top weapon, tripled, against reference decks built the same way; the strongest, at most three per character."""
+"""Deck Builder: All maxed's pool chosen by strength (deckbuilder/screen.py).
+
+Every playable costume, fully raised with its top weapon, tripled, against reference decks built the same way; the strongest, at most three per character.
+"""
 
 import json
 from types import SimpleNamespace

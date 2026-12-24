@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Content's choices (android_content): All, None or chosen
-summons and events, turned into the patcher's lists. Needs the uv
-environment."""
+"""Pod Programs › Content's choices (android_content): All, None or chosen summons and events, turned into the patcher's lists.
+
+Needs the uv environment.
+"""
 
 import json
 import sys
@@ -73,7 +73,7 @@ class TestChoices(TestTables):
             assert lists(args)["--premium-shops"] == set(content.ids(CONFIG, "SHOP_PREM"))
 
     def test_premium_shops_use_local_dates_group_and_order(self):
-        from patcher.patch_masterdata import open_premium_shops
+        from patcher.patch_masterdata import open_premium_shops  # noqa: PLC0415
 
         def shop(key, group, rank, start=1, end=2):
             return [key, group, rank, 0, 0, 0, 0, 0, 0, start, end]
@@ -90,8 +90,8 @@ class TestChoices(TestTables):
         assert open_premium_shops(rows, []) == [1, 2, 3]
 
     def test_tower_payment_rows_preserve_existing_products(self):
-        import msgpack
-        from patcher.patch_masterdata import tower_payments
+        import msgpack  # noqa: PLC0415
+        from patcher.patch_masterdata import tower_payments  # noqa: PLC0415
 
         for prices in (False, True):
             prior = [9001, 1, 1, "10.00"] if prices else [9001, 1, "other"]
@@ -105,12 +105,12 @@ class TestChoices(TestTables):
     def test_record_exchanges_follow_selected_run_and_region(self):
         homes = self.dir / "EntityMMomBannerTable.json"
         shops = [3001, 4001, 5003, 5008, 11001, 8001, 6013, 6025, 6027, 6030]
-        (self.dir / "EntityMShopTable.json").write_text(json.dumps([dict(ShopId=i, ShopGroupType=4) for i in shops]))
+        (self.dir / "EntityMShopTable.json").write_text(json.dumps([{"ShopId": i, "ShopGroupType": 4} for i in shops]))
         selection = content.everything()
         selection["record"] = {"mode": "choose", "ids": [501, 508]}
         for home, jp in ((32, False), (27, True)):
             homes.write_text(
-                json.dumps([dict(MomBannerId=home, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")])
+                json.dumps([{"MomBannerId": home, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"}])
             )
             result = self.build(selection)["--exchange-shops"]
             assert {3001, 4001, 5003, 5008, 11001, 6013, 6076, 6005} <= result
@@ -119,11 +119,11 @@ class TestChoices(TestTables):
         assert not ({6013, 8001, 6025, 6076, 6005} & self.build(selection)["--exchange-shops"])
 
     def test_parked_bonus_quests_require_explicit_selection_on_global(self):
-        original = dict(MomBannerId=32, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")
+        original = {"MomBannerId": 32, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"}
         homes = self.dir / "EntityMMomBannerTable.json"
         homes.write_text(json.dumps([original]))
         chapters = self.dir / "EntityMEventQuestChapterTable.json"
-        rows = [dict(EventQuestChapterId=i, EventQuestType=9, StartDatetime=4070937600000) for i in content.JP_BONUS]
+        rows = [{"EventQuestChapterId": i, "EventQuestType": 9, "StartDatetime": 4070937600000} for i in content.JP_BONUS]
         chapters.write_text(json.dumps(rows))
         assert len(content.optional_bonus()) == 14
         everything = content.everything()
@@ -202,7 +202,7 @@ class TestChoices(TestTables):
             (6, 1, 8, "limited_08"),
         ]
         table = [
-            dict(MomBannerId=i, DestinationDomainType=domain, DestinationDomainId=gacha, BannerAssetName=asset)
+            {"MomBannerId": i, "DestinationDomainType": domain, "DestinationDomainId": gacha, "BannerAssetName": asset}
             for i, domain, gacha, asset in rows
         ]
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(table[:2]))
@@ -231,7 +231,7 @@ class TestChoices(TestTables):
 
     def test_stock_is_unchanged_before_the_tables_are_ready_and_on_global(self):
         assert ap._regional_banners(CONFIG) == CONFIG
-        global_home = dict(MomBannerId=32, DestinationDomainType=1, DestinationDomainId=34, BannerAssetName="limited_34")
+        global_home = {"MomBannerId": 32, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"}
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps([global_home]))
         assert ap._regional_banners(CONFIG) == CONFIG
 
@@ -326,7 +326,7 @@ class TestChoices(TestTables):
         assert cleaned["record"]["mode"] == "none"  # nothing chosen
         assert cleaned["bonus"]["mode"] == "all"
         assert content.normal({"summons": {"mode": "choose", "ids": summons}}, CONFIG)["summons"]["mode"] == "all"
-        with pytest.raises(ValueError):
+        with pytest.raises(TypeError, match="Configuration must be a JSON object"):
             content.normal([], CONFIG)
 
     def test_labels(self):
@@ -336,9 +336,10 @@ class TestChoices(TestTables):
 
 
 class TestServerSummons(TestTables):
-    """Summons beyond the home banners (weekly summons, multi-steps, those recovered from notices): the server
-    lists them (summon-list.json), Content lists them after the home banners, and the server closes those the
-    choices leave out (content.json). Summons on None left about 250 of them on the Summons screen."""
+    """Summons beyond the home banners (weekly summons, multi-steps, those recovered from notices).
+
+    The server lists them (summon-list.json), Content lists them after the home banners, and the server closes those the choices leave out (content.json). Summons on None left about 250 of them on the Summons screen.
+    """
 
     @pytest.fixture(autouse=True)
     def server_summons_environment(self, tables_environment):
@@ -444,10 +445,10 @@ class TestServerSummons(TestTables):
 
 
 class TestSummonTiles(TestTables):
-    """Summons' names in Choose. The game text swaps the two Abstract Ruler summons' titles and names a paid-only
-    twin as its regular summon; the weekly summons and free summon days share one title. Choose showed two
-    "Paid Only: Abstract Ruler Summons" tiles (and dozens of pairs alike), so a player deselecting one still saw
-    the other on the Summons screen."""
+    """Summons' names in Choose.
+
+    The game text swaps the two Abstract Ruler summons' titles and names a paid-only twin as its regular summon; the weekly summons and free summon days share one title. Choose showed two "Paid Only: Abstract Ruler Summons" tiles (and dozens of pairs alike), so a player deselecting one still saw the other on the Summons screen.
+    """
 
     @pytest.fixture(autouse=True)
     def summon_tiles_environment(self, tables_environment, monkeypatch):
@@ -670,10 +671,10 @@ class TestSummonTiles(TestTables):
 
 
 class TestInstallTiles(TestTables):
-    """Choose on an install: the game text's summon titles are the ones prepare_data kept beside the names
-    (names/gacha_titles.json), whatever process reads them. A check with the install's prepared data left 11
-    summons as "Summons #N": seven the game text names (the Recollections of Dusk Barrier-Guaranteed summons, a
-    New Chapter Witch summon, the Re[in]carnation Appreciation Gala free summons) and four it does not."""
+    """Choose on an install: the game text's summon titles are the ones prepare_data kept beside the names (names/gacha_titles.json).
+
+    That holds whatever process reads them. A check with the install's prepared data left 11 summons as "Summons #N": seven the game text names (the Recollections of Dusk Barrier-Guaranteed summons, a New Chapter Witch summon, the Re[in]carnation Appreciation Gala free summons) and four it does not.
+    """
 
     @pytest.fixture(autouse=True)
     def install_tiles_environment(self, tables_environment, monkeypatch):
@@ -727,8 +728,10 @@ class TestInstallTiles(TestTables):
 
 
 class TestActive:
-    """active.json keeps the choices, also when Mods or Gift rebuild the game data under the same label; the
-    server's content.json beside the save follows them."""
+    """active.json keeps the choices, also when Mods or Gift rebuild the game data under the same label.
+
+    The server's content.json beside the save follows them.
+    """
 
     def test_activate_keeps_the_choices(self, tmp_path, monkeypatch):
         folder = tmp_path

@@ -15,6 +15,7 @@ Offsets are file offsets in the 3.7.1 UnityFramework (its __TEXT starts at file
 offset 0, address 0), from the game's IL2CPP metadata. Every word is checked
 first; on any unknown instruction nothing is changed.
 """
+
 from pathlib import Path
 import struct
 

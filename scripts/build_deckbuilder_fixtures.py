@@ -16,6 +16,7 @@ code reads to .build/deckbuilder/master.bin.e, and --names the English names to
 .build/deckbuilder/names; the tests look there (or at DECKBUILDER_MASTER,
 DECKBUILDER_MASTER_BIN, DECKBUILDER_NAMES) and skip what they lack.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,12 +33,26 @@ DEFAULT_MASTER_OUT = ROOT / ".build/deckbuilder/master"
 
 # The save tables the Force calculation reads (deckbuilder/power.py).
 USER_TABLES = (
-    "user_character_board_abilities", "user_character_board_status_ups", "user_characters",
-    "user_companions", "user_costume_active_skills", "user_costume_awaken_status_ups",
-    "user_costume_lottery_effects", "user_costumes", "user_deck_characters", "user_deck_parts",
-    "user_deck_sub_weapons", "user_decks", "user_important_items", "user_parts",
-    "user_parts_status_subs", "user_thoughts", "user_weapon_abilities", "user_weapon_awakens",
-    "user_weapon_skills", "user_weapons",
+    "user_character_board_abilities",
+    "user_character_board_status_ups",
+    "user_characters",
+    "user_companions",
+    "user_costume_active_skills",
+    "user_costume_awaken_status_ups",
+    "user_costume_lottery_effects",
+    "user_costumes",
+    "user_deck_characters",
+    "user_deck_parts",
+    "user_deck_sub_weapons",
+    "user_decks",
+    "user_important_items",
+    "user_parts",
+    "user_parts_status_subs",
+    "user_thoughts",
+    "user_weapon_abilities",
+    "user_weapon_awakens",
+    "user_weapon_skills",
+    "user_weapons",
 )
 # Columns that are not game data and are dropped.
 DROP_COLUMNS = {"name"}
@@ -74,19 +89,32 @@ def mini_save(con: sqlite3.Connection, user_id: int) -> dict:
 def deck_states(save: Path):
     con = connect_ro(save)
     con.row_factory = sqlite3.Row
-    decks = con.execute("select user_id, deck_type, user_deck_number, power, user_deck_character_uuid01 a,"
-                        " user_deck_character_uuid02 b, user_deck_character_uuid03 c from user_decks where power > 0").fetchall()
+    decks = con.execute(
+        "select user_id, deck_type, user_deck_number, power, user_deck_character_uuid01 a,"
+        " user_deck_character_uuid02 b, user_deck_character_uuid03 c from user_decks where power > 0"
+    ).fetchall()
     for d in decks:
         chars = []
         for u in (d["a"], d["b"], d["c"]):
-            r = con.execute("select power from user_deck_characters where user_id=? and user_deck_character_uuid=?",
-                            (d["user_id"], u)).fetchone() if u else None
+            r = (
+                con.execute(
+                    "select power from user_deck_characters where user_id=? and user_deck_character_uuid=?", (d["user_id"], u)
+                ).fetchone()
+                if u
+                else None
+            )
             # 0 on a filled slot is not a value the client reported (e.g. the
             # Arena deck Bunker's server copies from a quest deck): None.
             chars.append((int(r["power"]) or None) if r else 0)
         tables = mini_save(con, d["user_id"])
-        yield {"user_id": d["user_id"], "deck_type": d["deck_type"], "deck_number": d["user_deck_number"],
-               "stored_deck": int(d["power"]), "stored_characters": chars, "inputs": {"tables": tables}}
+        yield {
+            "user_id": d["user_id"],
+            "deck_type": d["deck_type"],
+            "deck_number": d["user_deck_number"],
+            "stored_deck": int(d["power"]),
+            "stored_characters": chars,
+            "inputs": {"tables": tables},
+        }
 
 
 def write_decks(saves: list[Path], out: Path, stale: set[str]) -> list[str]:
@@ -119,14 +147,20 @@ HEAD = re.compile(r"^\s*(\d+)\. \[([\w-]+) @ [^\]]*\] (.*)$")
 
 def write_video_decks(arena_decks: Path, out: Path) -> list[str]:
     written, cur = [], None
+
     def flush():
         if cur and len(cur["costumes"]) == 3 and "ENEMY" not in cur["title"]:
             name = f"video_{cur['video']}_{cur['n']}.json"
-            body = {"video": cur["video"], "n": cur["n"], "title": cur["title"],
-                    "costumes": [cur["costumes"][s] for s in "LMR"],
-                    "video_win_seconds": VIDEO_WIN_SECONDS.get((cur["video"], cur["n"]))}
+            body = {
+                "video": cur["video"],
+                "n": cur["n"],
+                "title": cur["title"],
+                "costumes": [cur["costumes"][s] for s in "LMR"],
+                "video_win_seconds": VIDEO_WIN_SECONDS.get((cur["video"], cur["n"])),
+            }
             (out / "decks" / name).write_text(json.dumps(body, indent=1))
             written.append(name)
+
     for line in arena_decks.read_text().splitlines():
         h = HEAD.match(line)
         if h:
@@ -143,7 +177,7 @@ def write_video_decks(arena_decks: Path, out: Path) -> list[str]:
 def copy_master(src: Path, dst: Path) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     n = 0
-    for f in sorted(src.glob("EntityM*Table.json")):   # all of it: the simulator reads widely
+    for f in sorted(src.glob("EntityM*Table.json")):  # all of it: the simulator reads widely
         shutil.copy2(f, dst / f.name)
         n += 1
     return n
@@ -152,8 +186,9 @@ def copy_master(src: Path, dst: Path) -> int:
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--save", type=Path, action="append", default=[], help="a game.db (read-only); repeat")
-    p.add_argument("--stale", action="append", default=[],
-                   help="save_<type>_<number>_<stored> names whose stored power predates a gear change")
+    p.add_argument(
+        "--stale", action="append", default=[], help="save_<type>_<number>_<stored> names whose stored power predates a gear change"
+    )
     p.add_argument("--videos", type=Path, help="arena_decks.txt")
     p.add_argument("--turn-order", type=Path, help="turn_order.csv")
     p.add_argument("--master", type=Path, help="JSON master dump (EntityM*Table.json)")

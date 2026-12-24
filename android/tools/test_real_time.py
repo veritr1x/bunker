@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Run the phone battle adapter and touch tests without a simulator or game data."""
 
 import os
@@ -20,8 +19,8 @@ class TestRealTime:
             exe = Path(tmp) / ("battle.exe" if os.name == "nt" else "battle")
             # Avoid picking up another MinGW runtime from the Windows session.
             link = ["-static"] if os.name == "nt" else []
-            subprocess.run(
-                [
+            subprocess.run(  # noqa: S603 - fixed argv of local C++ test build
+                [  # noqa: S607 - c++ resolved from PATH via skipif
                     "c++",
                     "-std=c++17",
                     "-Wall",
@@ -38,4 +37,4 @@ class TestRealTime:
                 ],
                 check=True,
             )
-            subprocess.run([str(exe)], cwd=tmp, check=True)
+            subprocess.run([str(exe)], cwd=tmp, check=True)  # noqa: S603

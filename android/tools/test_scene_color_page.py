@@ -16,7 +16,7 @@ WEB = ROOT / "overlays/python/web"
 @pytest.fixture
 def preview(page_factory):
     def open_preview(width, height, theme):
-        env = Environment(loader=FileSystemLoader(str(WEB / "templates")))
+        env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
         bunker_text.install(env)
         request_data = SimpleNamespace(
             cookies={"lunar_theme": theme},
@@ -49,7 +49,7 @@ def preview(page_factory):
         slider.scroll_into_view_if_needed()
         return page, slider, page.locator(".dp-grip")
 
-    yield open_preview
+    return open_preview
 
 
 class TestSceneColor:

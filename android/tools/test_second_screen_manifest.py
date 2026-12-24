@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The second screen (SecondScreenActivity.java): a task and a process of its own beside the game, on the
-second display, and never in the way of the game or its controller."""
+"""The second screen (SecondScreenActivity.java): a task and a process of its own beside the game.
+
+It runs on the second display, and never in the way of the game or its controller.
+"""
 
 import re
 import xml.etree.ElementTree as ET
@@ -23,7 +24,7 @@ def source(name: str) -> str:
 
 
 def activity(name: str) -> dict:
-    manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()
+    manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()  # noqa: S314 - repository manifest, trusted input
     for element in manifest.iter("activity"):
         if element.get(ANDROID + "name") == name:
             return {key.replace(ANDROID, ""): value for key, value in element.attrib.items()}

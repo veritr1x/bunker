@@ -13,6 +13,7 @@ are whole metadata literals (android/tools/game_patch.patch_metadata, as for its
 unpack_ipa and repack_ipa are this module's, so the browser build can replace them
 (web/webbuild.py), as it does lunar-scripts'.
 """
+
 import argparse
 import importlib.util
 import os
@@ -57,8 +58,7 @@ def jp_game_patches(port):
     """(what, offset, original bytes, replacement bytes) for the Japanese UnityFramework."""
     if not 1 <= port <= 0xFFFF:
         raise ValueError(f"gRPC port must be 1..65535, got {port}")
-    replacements = {"port:w0ret": movz(0, port) + struct.pack("<I", 0xD65F03C0),
-                    "port:w2": movz(2, port), "port:w20": movz(20, port)}
+    replacements = {"port:w0ret": movz(0, port) + struct.pack("<I", 0xD65F03C0), "port:w2": movz(2, port), "port:w20": movz(20, port)}
     patches = []
     for name, offset, original, replacement in ios_region_map.JP_GAME:
         new = replacements.get(replacement) or bytes.fromhex(replacement)
@@ -88,6 +88,7 @@ def patch_jp_unity(path, port, log=print):
 def patch_jp_app(app_root, grpc_port, http_port, log=print):
     """The Japanese game's patches, in an unpacked NieR.app."""
     import game_patch
+
     app = Path(app_root)
     metadata = app / "Data/Managed/Metadata/global-metadata.dat"
     # The gRPC port is set in code below; the metadata keeps the host only. The web, master data and
@@ -113,8 +114,17 @@ def main(argv=None):
             if globals()[name] is not own:
                 setattr(upstream, name, globals()[name])
         old = sys.argv
-        sys.argv = [UPSTREAM.name, args.ipa, "--grpc-addr", args.grpc_addr, "--http-addr", args.http_addr,
-                    *(("--auth-host", args.auth_host) if args.auth_host else ()), "-o", args.output]
+        sys.argv = [
+            UPSTREAM.name,
+            args.ipa,
+            "--grpc-addr",
+            args.grpc_addr,
+            "--http-addr",
+            args.http_addr,
+            *(("--auth-host", args.auth_host) if args.auth_host else ()),
+            "-o",
+            args.output,
+        ]
         try:
             upstream.main()
         finally:

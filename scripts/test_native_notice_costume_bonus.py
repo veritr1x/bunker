@@ -1,3 +1,5 @@
+"""Tests for native_notice_costume_bonus.py: recovering costume bonus descriptions."""
+
 import pytest
 from native_notice_costume_bonus import recover_costume_bonuses
 

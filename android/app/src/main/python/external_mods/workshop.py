@@ -1,36 +1,43 @@
 """Author-facing, data-only campaign format. All names are local to one pack."""
+
 import math
-from typing import Literal, Union
+import sqlite3
+from contextlib import closing
+from typing import Literal
 
 from pydantic.v1 import BaseModel, StrictBool, StrictFloat, StrictInt, conint, constr
 
 from .formula import compile_formula
 
-Id = constr(strict=True, regex=r'^[a-z][a-z0-9_-]{0,47}\Z')
+Id = constr(strict=True, regex=r"^[a-z][a-z0-9_-]{0,47}\Z")
 Label = constr(strict=True, strip_whitespace=True, min_length=1, max_length=100)
 Text = constr(strict=True, max_length=2048)
 Value = conint(strict=True, ge=-1000000, le=1000000)
-Number = Union[StrictInt, StrictFloat]
+Number = StrictInt | StrictFloat
 Point = tuple[Number, Number]
 Position = tuple[Number, Number, Number]
 Box = tuple[Number, Number, Number, Number]
-Color = constr(strict=True, regex=r'^#[A-Fa-f0-9]{6}(?:[A-Fa-f0-9]{2})?\Z')
+Color = constr(strict=True, regex=r"^#[A-Fa-f0-9]{6}(?:[A-Fa-f0-9]{2})?\Z")
 Delay = conint(strict=True, ge=100, le=3600000)
 
 
 class Model(BaseModel):
     class Config:
+        """Pydantic model configuration shared by workshop schemas."""
+
         extra = "forbid"
         allow_inf_nan = False
 
 
 def between(value, low, high, what):
+    """Validate that value lies between low and high and is finite."""
     if not low <= value <= high or not math.isfinite(value):
         raise ValueError(f"{what} must be between {low} and {high}")
     return value
 
 
 def point(values):
+    """Validate all coordinates of a point tuple."""
     for v in values:
         between(v, -1000, 1000, "Coordinate")
 
@@ -40,7 +47,7 @@ class Test(Model):
     max: Value = 1000000
 
 
-Conditions = dict[Id, Union[Value, Test]]
+Conditions = dict[Id, Value | Test]
 
 
 class NativeBattle(Model):
@@ -74,7 +81,7 @@ class Event(Model):
 
 
 class Timer(Model):
-    afterMs: Delay
+    afterMs: Delay  # noqa: N815 - manifest schema field
     repeat: StrictBool = False
     action: Id
 
@@ -129,8 +136,8 @@ class Part(Model):
             between(len(self.frames), 2, 64, "Animation keys")
             last = -1
             for frame in self.frames:
-                between(frame.phase, 0, .99999, "Key phase")
-                if frame.phase - last < .00001:
+                between(frame.phase, 0, 0.99999, "Key phase")
+                if frame.phase - last < 0.00001:
                     raise ValueError("Animation phases must increase")
                 last = frame.phase
                 point(frame.at)
@@ -150,7 +157,7 @@ class Part(Model):
         elif self.uv:
             raise ValueError("UV coordinates need a mesh texture")
         for s in self.size:
-            between(s, .001, 2000, "Model dimension")
+            between(s, 0.001, 2000, "Model dimension")
         between(self.amount, -360, 360, "Motion amount")
         between(self.rate, -10, 10, "Motion rate")
         if len(self.color) != 7:
@@ -178,7 +185,7 @@ class Order(Model):
     distance: Number = 1.5
     action: Id | None = None
     radius: Number = 2
-    intervalMs: Delay = 1000
+    intervalMs: Delay = 1000  # noqa: N815 - manifest schema field
 
 
 class Actor(Model):
@@ -199,7 +206,7 @@ class Camera(Model):
     pitch: Number = 30
     span: Number = 10
     target: Point | None = None
-    ease: Number = .45
+    ease: Number = 0.45
     when: Conditions = {}
 
 
@@ -216,7 +223,7 @@ class Level(Model):
     spawn: Point
     player: Id
     speed: Number = 4
-    shadow: Number = .42
+    shadow: Number = 0.42
     sky: Color = "#5f777f"
     fog: Color = "#d6d5c8"
     blockers: list[Box] = []
@@ -294,14 +301,14 @@ class Campaign(Model):
                 if any(entry.slot != "subquests" for entry in mod.menu):
                     raise ValueError("Open native battles from the Subquests slot")
                 if mod.encounters and item.battle.quest in linked:
-                    if (item.battle.chapter != mod.encounters.chapter or
-                            item.battle.title != linked[item.battle.quest]):
+                    if item.battle.chapter != mod.encounters.chapter or item.battle.title != linked[item.battle.quest]:
                         raise ValueError("Use the encounter name to open its confirmation")
                 elif item.battle.title:
-                    for table, key, value in (("m_event_quest_chapter", "EventQuestChapterId", item.battle.chapter),
-                                              ("m_quest", "QuestId", item.battle.quest)):
-                        if not any(p.table == table and p.insert.get(key) == value and
-                                   not p.when and not p.platforms for p in mod.patches):
+                    for table, key, value in (
+                        ("m_event_quest_chapter", "EventQuestChapterId", item.battle.chapter),
+                        ("m_quest", "QuestId", item.battle.quest),
+                    ):
+                        if not any(p.table == table and p.insert.get(key) == value and not p.when and not p.platforms for p in mod.patches):
                             raise ValueError("Only name native encounters created by this campaign")
             if item.finish and (item.goto or item.suspend or item.battle):
                 raise ValueError("A finish action already closes the campaign")
@@ -364,20 +371,20 @@ class Campaign(Model):
             for w in scene.widgets:
                 condition(w.when)
                 x, y, width, height = w.rect
-                if min(x, y) < 0 or min(width, height) < 1 or x+width > 1280 or y+height > 720:
+                if min(x, y) < 0 or min(width, height) < 1 or x + width > 1280 or y + height > 720:
                     raise ValueError(f"Widget outside the 1280 by 720 canvas in {name}")
                 if w.type == "button":
                     action(w.action)
-                    if width < 36 or height < 36 or (x < 1242 and x+width > 1091 and y < 73 and y+height > 36):
+                    if width < 36 or height < 36 or (x < 1242 and x + width > 1091 and y < 73 and y + height > 36):
                         raise ValueError("Buttons need a 36 by 36 target clear of Back")
                     if w.bind is not None:
                         if w.bind in bindings:
                             raise ValueError(f"Duplicate input {w.bind} in {name}")
                         bindings.add(w.bind)
                     for a, b, c, d in buttons:
-                        if x < c and x+width > a and y < d and y+height > b:
+                        if x < c and x + width > a and y < d and y + height > b:
                             raise ValueError(f"Overlapping buttons in {name}")
-                    buttons.append((x, y, x+width, y+height))
+                    buttons.append((x, y, x + width, y + height))
                 elif w.action or w.bind:
                     raise ValueError("Only buttons take an action or binding")
                 if (w.type == "image") != bool(w.image):
@@ -392,11 +399,12 @@ class Campaign(Model):
 
 
 def check_level(level, costs, condition, action):
+    """Validate a level's geometry, cameras, triggers, actors and orders."""
     left, bottom, right, top = level.bounds
     point(level.bounds)
-    between(right-left, 1, 2000, "Level width")
-    between(top-bottom, 1, 2000, "Level depth")
-    between(level.speed, .1, 30, "Player speed")
+    between(right - left, 1, 2000, "Level width")
+    between(top - bottom, 1, 2000, "Level depth")
+    between(level.speed, 0.1, 30, "Player speed")
     between(level.shadow, 0, 10, "Player shadow")
     if len(level.sky) != 7 or len(level.fog) != 7:
         raise ValueError("Sky and fog need opaque colors")
@@ -408,8 +416,7 @@ def check_level(level, costs, condition, action):
 
     def walkable(p):
         x, z = p
-        return (left <= x <= right and bottom <= z <= top and
-                not any(a < x < c and b < z < d for a, b, c, d in level.blockers))
+        return left <= x <= right and bottom <= z <= top and not any(a < x < c and b < z < d for a, b, c, d in level.blockers)
 
     if not walkable(level.spawn):
         raise ValueError("Player spawn is not walkable")
@@ -430,7 +437,7 @@ def check_level(level, costs, condition, action):
             raise ValueError("A native battle needs an interaction prompt")
         condition(trigger.when)
         point(trigger.at)
-        between(trigger.radius, .05, 100, "Trigger radius")
+        between(trigger.radius, 0.05, 100, "Trigger radius")
     between(len(level.actors), 0, 512, "Actors")
     named = [a.id for a in level.actors if a.id]
     if len(named) != len(set(named)):
@@ -443,8 +450,8 @@ def check_level(level, costs, condition, action):
     between(triangles, 1, 60000, "Level triangles")
     for actor in level.actors:
         point(actor.at)
-        between(actor.speed, .1, 30, "Actor speed")
-        between(actor.scale, .01, 100, "Actor scale")
+        between(actor.speed, 0.1, 30, "Actor speed")
+        between(actor.scale, 0.01, 100, "Actor scale")
         between(actor.yaw, -360, 360, "Actor rotation")
         between(actor.shadow, 0, 10, "Actor shadow")
         between(len(actor.orders), 0, 16, "Actor orders")
@@ -459,7 +466,7 @@ def check_level(level, costs, condition, action):
                 raise ValueError("A patrol needs a path")
             condition(order.when)
             between(order.distance, 0, 2000, "Following distance")
-            between(order.radius, .05, 2000, "Action radius")
+            between(order.radius, 0.05, 2000, "Action radius")
             if order.action and action(order.action).battle:
                 raise ValueError("An actor order cannot start a native battle")
 
@@ -498,11 +505,11 @@ class Tactic(Model):
     wave: conint(strict=True, ge=0, le=65535) = 0
     after: conint(strict=True, ge=0, le=1000000) = 0
     until: conint(strict=True, ge=1, le=1000000) | None = None
-    hpAtLeast: conint(strict=True, ge=1, le=100) = 1
-    hpAtMost: conint(strict=True, ge=1, le=100) = 100
+    hpAtLeast: conint(strict=True, ge=1, le=100) = 1  # noqa: N815 - manifest schema field
+    hpAtMost: conint(strict=True, ge=1, le=100) = 100  # noqa: N815 - manifest schema field
     state: conint(strict=True, ge=0, le=255) | None = None
-    nextState: conint(strict=True, ge=0, le=255) | None = None
-    dodgeLead: conint(strict=True, ge=0, le=20) | None = None
+    nextState: conint(strict=True, ge=0, le=255) | None = None  # noqa: N815 - manifest schema field
+    dodgeLead: conint(strict=True, ge=0, le=20) | None = None  # noqa: N815 - manifest schema field
     every: conint(strict=True, ge=1, le=100) = 1
     priority: conint(strict=True, ge=-100, le=100) = 0
     recovery: conint(strict=True, ge=10, le=1800) | None = None
@@ -529,13 +536,17 @@ class Tactic(Model):
 
 
 def derived(active):
-    from web import config
+    """Encode enabled tactics and techniques into the host's derived config files."""
+    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     root = config.GAME_DB_PATH.parent
     tactics = []
     # Preserve RTA2 output for older packs and previously resolved profiles.
-    stateful = any(rule.get("hpAtLeast", 1) != 1 or any(rule.get(key) is not None
-                   for key in ("state", "nextState", "until", "dodgeLead"))
-                   for mod in active for rule in mod.get("battleAI", []))
+    stateful = any(
+        rule.get("hpAtLeast", 1) != 1 or any(rule.get(key) is not None for key in ("state", "nextState", "until", "dodgeLead"))
+        for mod in active
+        for rule in mod.get("battleAI", [])
+    )
     buttons = []
     scoped = False
     for mod in active:
@@ -548,11 +559,13 @@ def derived(active):
         for rule in mod.get("battleAI", []):
             quest = rule.get("quest", 0)
             scoped |= bool(quest)
-            fields = [quest, ["player", "ally", "enemy"].index(rule["actor"]),
-                      *[rule[k] or 0 for k in ("slot", "wave", "after", "hpAtMost", "every",
-                                                "priority", "recovery", "windup")],
-                      ["normal", "attack", "evade", "attackAndEvade"].index(rule["action"]),
-                      ["normal", "weakest", "strongest", "first", "last"].index(rule["target"])]
+            fields = [
+                quest,
+                ["player", "ally", "enemy"].index(rule["actor"]),
+                *[rule[k] or 0 for k in ("slot", "wave", "after", "hpAtMost", "every", "priority", "recovery", "windup")],
+                ["normal", "attack", "evade", "attackAndEvade"].index(rule["action"]),
+                ["normal", "weakest", "strongest", "first", "last"].index(rule["target"]),
+            ]
             if stateful:
                 for key, default in (("hpAtLeast", 1), ("state", -1), ("nextState", -1), ("until", 0), ("dodgeLead", 5)):
                     value = rule.get(key)
@@ -564,25 +577,29 @@ def derived(active):
     ai = (f"{fmt} {len(tactics)}\n" + "".join(tactics)).encode("ascii") if tactics else None
     moves = (f"RTM1 {len(buttons)}\n" + "".join(buttons)).encode("ascii") if buttons else None
     quests = scoped or any(m.get("campaign") and m["menu"] for m in active)
-    return [(root / "external-tactics.conf", ai), (root / "external-techniques.conf", moves),
-            (root / "external-quests.conf", b"on\n" if quests else None)]
+    return [
+        (root / "external-tactics.conf", ai),
+        (root / "external-techniques.conf", moves),
+        (root / "external-quests.conf", b"on\n" if quests else None),
+    ]
 
 
 def signed_in(active):
     """Allow the first Apply while the game is already signed in."""
     if not any(m.get("campaign") and m["menu"] for m in active):
         return []
-    from contextlib import closing
-    import sqlite3
-    from web import config
+    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     db = config.GAME_DB_PATH
     key = None
     if db.is_file():
-        from pod_database import database_uri
+        from pod_database import database_uri  # noqa: PLC0415 - deferred until an existing save database is read
+
         try:
             with closing(sqlite3.connect(database_uri(db, "mode=ro"), uri=True)) as conn:
-                row = conn.execute("SELECT user_id, register_datetime FROM users WHERE uuid = "
-                                   "(SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1)").fetchone()
+                row = conn.execute(
+                    "SELECT user_id, register_datetime FROM users WHERE uuid = (SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1)"
+                ).fetchone()
             if row and row[0] > 0 and row[1] >= 0:
                 key = f"{row[0]}-{row[1]}".encode("ascii")
         except sqlite3.Error:

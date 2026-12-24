@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""The launcher builds the Archive's index before it starts the game, when the
-index is missing or out of date; the Archive's page shows that same build.
-Needs fastapi and jinja2."""
+"""The launcher builds the Archive's index before it starts the game, when the index is missing or out of date.
+
+The Archive's page shows that same build. Needs fastapi and jinja2.
+"""
 
 import json
 import sqlite3
@@ -47,7 +47,7 @@ class TestLauncherIndex:
     def _fresh_builders(self):
         app._builders.clear()
 
-    @pytest.mark.parametrize("previous", (19, 20, 21, 22))
+    @pytest.mark.parametrize("previous", [19, 20, 21, 22])
     def test_existing_index_refreshes_schedule_titles_and_record_tables(self, previous, monkeypatch):
         with tempfile.TemporaryDirectory() as d:
             assets, archive = game_files(Path(d))
@@ -87,9 +87,9 @@ class TestLauncherIndex:
             assert index.is_current(path, revision, master)
             with closing(sqlite3.connect(path)) as db:
                 assert dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")) == dict(tabs)
-                for table in tables:
+                for table, expected in tables.items():
                     row = db.execute("SELECT value FROM meta WHERE key=?", ("master:" + table,)).fetchone()
-                    assert json.loads(row[0]) == tables[table]
+                    assert json.loads(row[0]) == expected
 
     def test_the_real_build_makes_the_archive_folder(self):
         # A fresh install: the launcher builds the index before the Archive
@@ -97,10 +97,12 @@ class TestLauncherIndex:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             assets, archive = game_files(Path(d))
             assert not (archive.exists())
+            failure = ""
             try:
                 index.build(assets / "assets/revisions/0", assets / "assets/release/20240404193219.bin.e", archive / "archive.db")
             except Exception as exc:  # the fake master data stops it later
-                assert "unable to open database file" not in str(exc)
+                failure = str(exc)
+            assert "unable to open database file" not in failure
             assert archive.is_dir()
 
     def test_nothing_to_build_without_game_text(self):

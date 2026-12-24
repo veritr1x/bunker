@@ -1,5 +1,8 @@
-"""Master data as Deck Builder reads it: the JSON dump of the active game data
-(config.MASTERDATA_DIR on device), plus English names when available."""
+"""Master data as Deck Builder reads it.
+
+The JSON dump of the active game data (config.MASTERDATA_DIR on device), plus English names when available.
+"""
+
 from __future__ import annotations
 
 import collections
@@ -22,32 +25,32 @@ class Tables:
         self.names_dir = Path(names_dir) if names_dir else None
 
     # -- raw access (the names power.py was verified with) --------------------
-    @functools.lru_cache(None)
-    def T(self, name):
+    @functools.lru_cache(None)  # noqa: B019 - process-lifetime master-data cache
+    def T(self, name):  # noqa: N802 - table accessor name used across modules
         path = self.master_dir / f"EntityM{name}Table.json"
         if not path.exists():
             return []
         return [r for r in json.loads(path.read_text()) if isinstance(r, dict)]
 
-    @functools.lru_cache(None)
+    @functools.lru_cache(None)  # noqa: B019 - process-lifetime master-data cache
     def idx(self, name, key):
         return {r[key]: r for r in self.T(name)}
 
-    @functools.lru_cache(None)
+    @functools.lru_cache(None)  # noqa: B019 - process-lifetime master-data cache
     def grp(self, name, key):
         d = collections.defaultdict(list)
         for r in self.T(name):
             d[r[key]].append(r)
         return d
 
-    @functools.lru_cache(None)
+    @functools.lru_cache(None)  # noqa: B019 - process-lifetime master-data cache
     def config(self, key):
         for r in self.T("Config"):
             if r["ConfigKey"] == key:
                 return int(r["Value"])
         raise KeyError(key)
 
-    @functools.lru_cache(None)
+    @functools.lru_cache(None)  # noqa: B019 - process-lifetime master-data cache
     def power_consts(self):
         # DeckPowerCalculationConstantValues.Setup 0x27F7F2C: type -> field; absent types stay 0.
         c = collections.defaultdict(int)
@@ -55,7 +58,7 @@ class Tables:
             c[r["PowerCalculationConstantValueType"]] = r["ConstantValue"]
         return c
 
-    @functools.lru_cache(None)
+    @functools.lru_cache(None)  # noqa: B019 - process-lifetime master-data cache
     def nf(self, fid):
         f = self.idx("NumericalFunction", "NumericalFunctionId").get(fid)
         if not f:
@@ -71,7 +74,7 @@ class Tables:
     def by_id(self, name: str, key: str) -> dict:
         return self.idx(name, key)
 
-    @functools.lru_cache(None)
+    @functools.lru_cache(None)  # noqa: B019 - process-lifetime master-data cache
     def _names(self, kind):
         if not self.names_dir:
             return {}
@@ -82,10 +85,13 @@ class Tables:
         recs = data.get("records", data) if isinstance(data, dict) else data
         return {r["id"]: r for r in recs if isinstance(r, dict) and r.get("name_found", True) and r.get("name")}
 
-    def name(self, kind: str, id: int) -> str:
-        r = self._names(kind).get(id)
+    def names(self, kind: str) -> dict:
+        return self._names(kind)
+
+    def name(self, kind: str, item_id: int) -> str:
+        r = self._names(kind).get(item_id)
         if not r:
-            return f"{kind[:-1] if kind.endswith('s') else kind} {id}"
+            return f"{kind.removesuffix('s')} {item_id}"
         cn = r.get("character_name")
         return f"{r['name']} {cn}" if kind == "costumes" and cn else r["name"]
 
@@ -96,23 +102,26 @@ class Tables:
         return f"costume {costume_id}"
 
     def costume_name(self, costume_id: int) -> str:
-        """"Yuletide Soldier Lars"."""
+        """Summary like Yuletide Soldier Lars."""
         return self.name("costumes", costume_id)
 
-    def icon_asset(self, kind: str, id: int) -> str | None:
-        """A piece's icon in the game's files: its _standard art, as the game's notices show it.
-        kind: weapon, companion, memoir (a part id) or debris (a thought id)."""
+    def icon_asset(self, kind: str, item_id: int) -> str | None:
+        """A piece's icon asset path in the game files.
+
+        A piece's icon in the game's files: its _standard art, as the game's notices show it. kind: weapon, companion, memoir (a
+        part id) or debris (a thought id).
+        """
         asset = folder = None
         if kind == "weapon":
-            folder, asset = "weapon", self._names("weapons").get(id, {}).get("weapon_actor_asset_id")
+            folder, asset = "weapon", self._names("weapons").get(item_id, {}).get("weapon_actor_asset_id")
         elif kind == "companion":
-            folder, asset = "companion", self._names("companions").get(id, {}).get("companion_actor_asset_id")
+            folder, asset = "companion", self._names("companions").get(item_id, {}).get("companion_actor_asset_id")
         elif kind == "memoir":
-            part = self.idx("Parts", "PartsId").get(id)
+            part = self.idx("Parts", "PartsId").get(item_id)
             group = part and self.idx("PartsGroup", "PartsGroupId").get(part["PartsGroupId"])
             folder, asset = "memory", group and f"memory{group['PartsGroupAssetId']:03d}"
         elif kind == "debris":
-            thought = self.idx("Thought", "ThoughtId").get(id)
+            thought = self.idx("Thought", "ThoughtId").get(item_id)
             folder, asset = "thought", thought and f"thought{thought['ThoughtAssetId']:06d}"
         return f"ui/{folder}/{asset}/{asset}_standard.assetbundle" if asset else None
 
@@ -122,18 +131,23 @@ class Tables:
         return self.name("parts", part["PartsGroupId"]) if part else ""
 
     def costume_element(self, costume_id: int) -> str | None:
-        """The element a costume is usually fielded with: costume ids 3EXXX
-        encode it (1 fire, 2 water, 3 wind, 4 light, 5 dark); other costumes
-        take their element from the main weapon, so None."""
+        """The element a costume is usually fielded with.
+
+        Costume ids 3EXXX encode it (1 fire, 2 water, 3 wind, 4 light, 5 dark); other costumes take their element from the
+        main weapon, so None.
+        """
         if 30000 <= costume_id < 40000:
             return {1: "fire", 2: "water", 3: "wind", 4: "light", 5: "dark"}.get(costume_id // 1000 % 10)
         return None
 
     def is_fieldable(self, costume_id: int) -> bool:
-        """Playable and with an active skill in the data: a costume a deck can field (some playable-flagged
-        variants have none)."""
+        """Playable and with an active skill in the data: a costume a deck can field (some playable-flagged variants have none)."""
         c = self.idx("Costume", "CostumeId").get(costume_id)
-        return bool(c) and self.is_playable(costume_id) and bool(self.grp("CostumeActiveSkillGroup", "CostumeActiveSkillGroupId").get(c["CostumeActiveSkillGroupId"]))
+        return (
+            bool(c)
+            and self.is_playable(costume_id)
+            and bool(self.grp("CostumeActiveSkillGroup", "CostumeActiveSkillGroupId").get(c["CostumeActiveSkillGroupId"]))
+        )
 
     def is_playable(self, costume_id: int) -> bool:
         r = self._names("costumes").get(costume_id)

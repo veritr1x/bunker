@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Choosing which player the game signs in as: Pod Programs → Users → Use this player.
 
 Runs on a fresh save made from the server's own schema; needs fastapi (the
@@ -96,7 +95,7 @@ class TestUsePlayer:
             assert db.execute("PRAGMA foreign_key_check").fetchall() == []
             for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
                 if any(col[1] == "user_id" for col in db.execute(f'PRAGMA table_info("{table}")')):
-                    assert db.execute(f'SELECT count(*) FROM "{table}" WHERE user_id = 2').fetchone()[0] == 0, table
+                    assert db.execute(f'SELECT count(*) FROM "{table}" WHERE user_id = 2').fetchone()[0] == 0, table  # noqa: S608 - table names come from sqlite_master
             assert db.execute("SELECT count(*) FROM user_gem WHERE user_id = 1").fetchone()[0] == 1  # the other player is untouched
         assert self.owners() == ({"phone": 1}, {"phone": 1})
 

@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The live battle values the game's process writes for the second screen: the line of JSON
-(battle_live_format.c). Needs a host C compiler (cc)."""
+"""The live battle values the game's process writes for the second screen.
+
+The line of JSON is formatted by battle_live_format.c. Needs a host C compiler (cc).
+"""
 
 import json
 import re
@@ -37,10 +38,13 @@ def run(body):
             '#include <stdio.h>\n#include <string.h>\n#include "battle_live_format.h"\nint main(void) {\n' + body + "\nreturn 0; }\n"
         )
         exe = Path(tmp) / "live"
-        subprocess.run(
-            ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(SOURCE)], check=True
+        cc = shutil.which("cc") or "cc"
+        subprocess.run(  # noqa: S603 - fixed test command
+            [cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(SOURCE)], check=True
         )
-        return subprocess.run([str(exe)], check=True, capture_output=True).stdout.decode("utf-8")
+        return subprocess.run(  # noqa: S603 - fixed test command
+            [str(exe)], check=True, capture_output=True
+        ).stdout.decode("utf-8")
 
 
 @pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
@@ -167,8 +171,11 @@ class TestNames:
 
 @pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
 class TestEnd:
-    """The game sets "win" when a wave is won and leaves it set while the next waves are fought (seen in an
-    event fight of three waves): a win counts only on the last wave with no opponent left."""
+    """A win counts only on the last wave with no opponent left.
+
+    The game sets "win" when a wave is won and leaves it set while the next waves are fought (seen in an
+    event fight of three waves).
+    """
 
     def end(self, game, wave, waves, alive):
         return int(run(f'printf("%d", battle_live_end({game}, {wave}, {waves}, {alive}));'))
@@ -197,8 +204,11 @@ class TestEnd:
 
 @pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
 class TestOnce:
-    """In a fight of several waves the game keeps the same fighters in each wave's party (seen in an event fight:
-    3 opponents listed as 6 in wave 2): each is read once."""
+    """Each fighter in a several-wave fight is read once.
+
+    In a fight of several waves the game keeps the same fighters in each wave's party (seen in an event fight:
+    3 opponents listed as 6 in wave 2).
+    """
 
     def test_a_fighter_met_again_is_known(self):
         out = run(

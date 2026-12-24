@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Controller rules shared by Android and iOS (controller_rules.c): the settings file, which
-action a button has on each screen, and the numbers both platforms use. Needs a host C compiler (cc)."""
+"""Controller rules shared by Android and iOS (controller_rules.c).
+
+The settings file, which action a button has on each screen, and the numbers both platforms use. Needs a host C compiler (cc).
+"""
 
 import shutil
 import subprocess
@@ -14,18 +15,23 @@ SOURCE = ROOT / "android/app/src/main/cpp/controller_rules.c"
 
 
 def run(body, files=None):
-    """Compiles body into main() beside controller_rules.c and returns what it prints; files are
-    written first, into the directory the program runs in."""
+    """Compiles body into main() beside controller_rules.c and returns what it prints.
+
+    files are written first, into the directory the program runs in.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in (files or {}).items():
             (Path(tmp) / name).write_bytes(text.encode())
         main = Path(tmp) / "main.c"
         main.write_text('#include <stdio.h>\n#include "controller_rules.h"\nint main(void) {\n' + body + "\nreturn 0; }\n")
         exe = Path(tmp) / "rules"
-        subprocess.run(
-            ["cc", "-std=c11", "-Wall", "-Werror", "-I", str(SOURCE.parent), "-o", str(exe), str(main), str(SOURCE), "-lm"], check=True
+        cc = shutil.which("cc") or "cc"
+        subprocess.run(  # noqa: S603 - fixed test command
+            [cc, "-std=c11", "-Wall", "-Werror", "-I", str(SOURCE.parent), "-o", str(exe), str(main), str(SOURCE), "-lm"], check=True
         )
-        return subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout
+        return subprocess.run(  # noqa: S603 - fixed test command
+            [str(exe)], check=True, capture_output=True, text=True, cwd=tmp
+        ).stdout
 
 
 def c_string(text):

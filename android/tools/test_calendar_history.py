@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The Original calendar's restored runs (android_calendar.py, calendar_history.json)
-on small made-up tables. Needs the uv environment (fastapi, msgpack)."""
+"""The Original calendar's restored runs (android_calendar.py, calendar_history.json) on small made-up tables.
+
+Needs the uv environment (fastapi, msgpack).
+"""
 
 import json
 import struct
@@ -81,8 +82,10 @@ class TestRestoredRuns:
 
 
 class TestAbyssTowers:
-    """A tower reruns on its own schedule, each run with the floors it had
-    (notices 666, 716, 885; permanent from 22 March 2023, notice 1037)."""
+    """A tower reruns on its own schedule, each run with the floors it had.
+
+    Notices 666, 716, 885; permanent from 22 March 2023, notice 1037.
+    """
 
     def test_a_tower_keeps_every_run_though_it_ends_open(self):
         lost = [[T0, T0 + 10 * DAY], [T0 + 100 * DAY, T0 + 110 * DAY], [T0 + 600 * DAY, cal.NEVER]]
@@ -119,9 +122,10 @@ class TestAbyssTowers:
 
 
 class TestEventRuns:
-    """A rerun event replays each run with its own exchange, shown medal and
-    quests (event_runs.json): chapter 510's first run had exchange 6008 and
-    medal 25 and two of the three quests the last run has."""
+    """A rerun event replays each run with its own exchange, shown medal and quests (event_runs.json).
+
+    Chapter 510's first run had exchange 6008 and medal 25 and two of the three quests the last run has.
+    """
 
     COLS: ClassVar[dict[str, int]] = {"link": 5, "display": 6, "group": 7}
 
@@ -165,8 +169,10 @@ class TestEventRuns:
         assert [84, 3, 6064, 6, 149] in ln  # the last run's own row stays
 
     def test_each_run_plays_its_own_copies_of_the_quests_it_had(self):
-        """An earlier run's quests are copies, quest + (RUN_IDS + n) * COPY_STEP, so the game shows each run's
-        own drops; the server keeps a copy's progress with its original's (store.LinkQuests)."""
+        """An earlier run's quests are copies, quest + (RUN_IDS + n) * COPY_STEP, so the game shows each run's own drops.
+
+        The server keeps a copy's progress with its original's (store.LinkQuests).
+        """
         ch, _, gr, sq = self.build({"510": [self.RUN0, self.RUN1, None]})
         s0, s1 = 100 * cal.COPY_STEP, 101 * cal.COPY_STEP
         assert [c[7] for c in ch] == [200011 + s0, 200011 + s1, 200011, 2]
@@ -176,14 +182,16 @@ class TestEventRuns:
         assert sorted(q[2] for q in sq if q[0] < cal.COPY_STEP) == [1, 2, 3]  # the last run keeps the originals
 
     def test_a_run_plays_its_own_layout_with_quests_the_final_data_dropped(self):
-        """509's 2022 run had a difficulty-4 quest (200773) the final game data no longer lists: the run's own
-        layout (event_runs.json "layout": difficulty, sequence, quests in order) is what it plays."""
+        """509's 2022 run had a difficulty-4 quest (200773) the final game data no longer lists.
+
+        The run's own layout (event_runs.json "layout": difficulty, sequence, quests in order) is what it plays.
+        """
         run0 = dict(self.RUN0, quests=[1, 2, 9], layout=[[1, 200028, [2, 1]], [4, 200777, [9]]])
         _ch, _, gr, sq = self.build({"510": [run0, None, None]})
-        S = 100 * cal.COPY_STEP
-        assert sorted(g for g in gr if g[0] == 200011 + S) == [[200011 + S, 1, 200028 + S], [200011 + S, 4, 200777 + S]]
-        assert [q[2] for q in sorted((q for q in sq if q[0] == 200028 + S), key=lambda q: q[1])] == [2 + S, 1 + S]
-        assert [q[2] for q in sq if q[0] == 200777 + S] == [9 + S]
+        s = 100 * cal.COPY_STEP
+        assert sorted(g for g in gr if g[0] == 200011 + s) == [[200011 + s, 1, 200028 + s], [200011 + s, 4, 200777 + s]]
+        assert [q[2] for q in sorted((q for q in sq if q[0] == 200028 + s), key=lambda q: q[1])] == [2 + s, 1 + s]
+        assert [q[2] for q in sq if q[0] == 200777 + s] == [9 + s]
 
     def test_a_run_gives_its_own_medals(self):
         run0 = dict(self.RUN0, drops={"1": [[6, 25, 9], [5, 100002, 4]], "2": []})
@@ -202,9 +210,10 @@ class TestEventRuns:
 
 
 class TestRunQuests:
-    """An earlier run's quests are copies (event_runs points its sequences at them): each copy has its scenes and
-    their battle rows, its unlock conditions pointing at the run's own copies, and the run's own drops as the list
-    the game shows (run_quest_copies)."""
+    """An earlier run's quests are copies (event_runs points its sequences at them).
+
+    Each copy has its scenes and their battle rows, its unlock conditions pointing at the run's own copies, and the run's own drops as the list the game shows (run_quest_copies).
+    """
 
     S = 100 * cal.COPY_STEP
 
@@ -252,35 +261,35 @@ class TestRunQuests:
         return cal.run_quest_copies(self.tables(), {"510": [self.RUN0, None]})
 
     def test_each_quest_the_run_had_is_copied_with_its_scenes(self):
-        out, S = self.copies(), self.S
-        assert sorted(q["QuestId"] for q in out["m_quest"]) == [1 + S, 2 + S]
+        out, s = self.copies(), self.S
+        assert sorted(q["QuestId"] for q in out["m_quest"]) == [1 + s, 2 + s]
         assert sorted((r["QuestSceneId"], r["QuestId"]) for r in out["m_quest_scene"]) == [
-            (11 + S, 1 + S),
-            (12 + S, 1 + S),
-            (21 + S, 2 + S),
+            (11 + s, 1 + s),
+            (12 + s, 1 + s),
+            (21 + s, 2 + s),
         ]
-        assert sorted((r["QuestSceneId"], r["BattleGroupId"]) for r in out["m_quest_scene_battle"]) == [(12 + S, 5), (21 + S, 6)]
-        assert out["m_battle_quest_scene_bgm"] == [{"QuestSceneId": 12 + S, "StartWaveNumber": 1, "BgmId": 3}]
-        assert out["m_quest_schedule_correspondence"] == [{"QuestId": 1 + S, "QuestScheduleId": 4}]
+        assert sorted((r["QuestSceneId"], r["BattleGroupId"]) for r in out["m_quest_scene_battle"]) == [(12 + s, 5), (21 + s, 6)]
+        assert out["m_battle_quest_scene_bgm"] == [{"QuestSceneId": 12 + s, "StartWaveNumber": 1, "BgmId": 3}]
+        assert out["m_quest_schedule_correspondence"] == [{"QuestId": 1 + s, "QuestScheduleId": 4}]
 
     def test_a_copy_unlocks_with_the_runs_own_copies(self):
-        out, S = self.copies(), self.S
-        q2 = next(q for q in out["m_quest"] if q["QuestId"] == 2 + S)
-        assert q2["QuestReleaseConditionListId"] == 2 + S
+        out, s = self.copies(), self.S
+        q2 = next(q for q in out["m_quest"] if q["QuestId"] == 2 + s)
+        assert q2["QuestReleaseConditionListId"] == 2 + s
         assert out["m_quest_release_condition_list"] == [
-            {"QuestReleaseConditionListId": 2 + S, "QuestReleaseConditionGroupId": 2 + S, "ConditionOperationType": 1}
+            {"QuestReleaseConditionListId": 2 + s, "QuestReleaseConditionGroupId": 2 + s, "ConditionOperationType": 1}
         ]
         assert out["m_quest_release_condition_group"] == [
-            {"QuestReleaseConditionGroupId": 2 + S, "SortOrder": 1, "QuestReleaseConditionType": 4, "QuestReleaseConditionId": 9 + S}
+            {"QuestReleaseConditionGroupId": 2 + s, "SortOrder": 1, "QuestReleaseConditionType": 4, "QuestReleaseConditionId": 9 + s}
         ]
-        assert out["m_quest_release_condition_quest_clear"] == [{"QuestReleaseConditionId": 9 + S, "QuestId": 1 + S}]
-        q1 = next(q for q in out["m_quest"] if q["QuestId"] == 1 + S)
+        assert out["m_quest_release_condition_quest_clear"] == [{"QuestReleaseConditionId": 9 + s, "QuestId": 1 + s}]
+        q1 = next(q for q in out["m_quest"] if q["QuestId"] == 1 + s)
         assert q1["QuestReleaseConditionListId"] == 0
 
     def test_the_drop_list_is_the_runs_own(self):
-        out, S = self.copies(), self.S
-        q1 = next(q for q in out["m_quest"] if q["QuestId"] == 1 + S)
-        q2 = next(q for q in out["m_quest"] if q["QuestId"] == 2 + S)
+        out, s = self.copies(), self.S
+        q1 = next(q for q in out["m_quest"] if q["QuestId"] == 1 + s)
+        q2 = next(q for q in out["m_quest"] if q["QuestId"] == 2 + s)
         group = q1["QuestPickupRewardGroupId"]
         assert group != 7
         drops = {d["BattleDropRewardId"]: d for d in out["m_battle_drop_reward"]}
@@ -301,10 +310,10 @@ class TestRunQuests:
         tables = self.tables()
         for q in tables["m_quest"]:
             q["QuestBonusId"] = 77
-        tables["m_quest_bonus"] = [dict(QuestBonusId=77, QuestBonusCostumeSettingGroupId=8, QuestBonusWeaponGroupId=9)]
-        tables["m_quest_bonus_weapon_group"] = [dict(QuestBonusWeaponGroupId=9, WeaponId=310081, QuestBonusEffectGroupId=11)]
-        tables["m_quest_bonus_effect_group"] = [dict(QuestBonusEffectGroupId=11, QuestBonusType=3, QuestBonusEffectId=50)]
-        tables["m_quest_bonus_drop_reward"] = [dict(QuestBonusEffectId=50, PossessionType=6, PossessionId=149, AdditionalCount=20)]
+        tables["m_quest_bonus"] = [{"QuestBonusId": 77, "QuestBonusCostumeSettingGroupId": 8, "QuestBonusWeaponGroupId": 9}]
+        tables["m_quest_bonus_weapon_group"] = [{"QuestBonusWeaponGroupId": 9, "WeaponId": 310081, "QuestBonusEffectGroupId": 11}]
+        tables["m_quest_bonus_effect_group"] = [{"QuestBonusEffectGroupId": 11, "QuestBonusType": 3, "QuestBonusEffectId": 50}]
+        tables["m_quest_bonus_drop_reward"] = [{"QuestBonusEffectId": 50, "PossessionType": 6, "PossessionId": 149, "AdditionalCount": 20}]
         run = dict(
             self.RUN0,
             bonus={"1": "b0"},
@@ -341,8 +350,10 @@ class TestRunQuests:
 
 
 class TestDailyQuests:
-    """The daily quests (chapters 1-6 and 8) and their weekday schedules were
-    open from launch under a 2020 date; the history's first run is launch."""
+    """The daily quests (chapters 1-6 and 8) and their weekday schedules were open from launch under a 2020 date.
+
+    The history's first run is launch.
+    """
 
     def test_the_daily_chapters_open_at_a_loops_start(self):
         spec, copies = cal.history()["m_event_quest_chapter"], {}
@@ -358,8 +369,10 @@ class TestDailyQuests:
 
 
 class TestDailyMissions:
-    """Daily missions 21-26 (term 1002) were the daily set from launch to 24
-    November 2021; the weekly masters only kept the run from 24 September."""
+    """Daily missions 21-26 (term 1002) were the daily set from launch to 24 November 2021.
+
+    The weekly masters only kept the run from 24 September.
+    """
 
     def test_the_first_daily_set_opens_at_launch_and_closes_for_the_next(self):
         spec = cal.history()["m_mission_term"]
@@ -384,8 +397,10 @@ class TestDailyMissions:
 
 
 class TestAnecdotes:
-    """An Anecdote (web panel mission) replays every run as a copy: the mission
-    and its sheet get the run's ids, the story pages stay shared."""
+    """An Anecdote (web panel mission) replays every run as a copy.
+
+    The mission and its sheet get the run's ids, the story pages stay shared.
+    """
 
     def test_a_mission_and_its_sheet_get_a_copy_per_run(self):
         mission = {"key": [0], "dates": [4, 5], "rows": {"8": [[T0, T0 + 9 * DAY], [T0 + 200 * DAY, T0 + 230 * DAY]]}}
@@ -593,8 +608,8 @@ class TestTowersInTheGameData:
         for tower, counts in floors.items():
             for n, (want, (start, end)) in enumerate(zip(counts, runs[tower], strict=False)):
                 group, s, e = chapters[int(tower) + n * cal.COPY_STEP]
-                end = cal.NEVER if end >= cal.FOREVER else end  # the build writes "never" as 2099-12-31
-                assert (s, e) == (start, end), f"tower {tower} run {n}"
+                adjusted_end = cal.NEVER if end >= cal.FOREVER else end  # the build writes "never" as 2099-12-31
+                assert (s, e) == (start, adjusted_end), f"tower {tower} run {n}"
                 assert count[seq_of[group]] == want, f"tower {tower} run {n} floors"
 
 
@@ -695,8 +710,10 @@ class TestBannerRuns:
 
 
 class TestEventBanners:
-    """Each run shows the banner it had (event_banners.json): Sunset Port's
-    first run banner 509, not its rerun's 535."""
+    """Each run shows the banner it had (event_banners.json).
+
+    Sunset Port's first run banner 509, not its rerun's 535.
+    """
 
     def chapters(self):
         # EventQuestChapterId, Type, SortOrder, Name, BannerAssetId
@@ -758,11 +775,10 @@ class TestEventBannersInTheGameData:
 
 @pytest.mark.skipif(not (ORIGINAL.exists()), reason="needs inputs/20240404193219.bin.e")
 class TestViewFromLaunch:
-    """Tables the calendar doesn't move are all in the past in the loop's dates
-    (2026 on): characters listed, filters complete. The copy for Show original
-    dates (2021) caps those start dates at launch so the game behaves the same;
-    before, Enhance > Characters was empty (m_character 2022). Story chapters
-    keep their dates and open as the calendar reaches them."""
+    """Tables the calendar doesn't move are all in the past in the loop's dates (2026 on).
+
+    Characters listed, filters complete. The copy for Show original dates (2021) caps those start dates at launch so the game behaves the same; before, Enhance > Characters was empty (m_character 2022). Story chapters keep their dates and open as the calendar reaches them.
+    """
 
     def test_start_dates_are_capped_at_launch(self, view_from_launch_data):
         data = view_from_launch_data
@@ -829,8 +845,10 @@ class TestViewFromLaunch:
 
 @pytest.mark.skipif(not (ORIGINAL.exists()), reason="needs inputs/20240404193219.bin.e")
 class TestStoryChaptersInTheGameData:
-    """With the Original calendar, story chapters open on their release dates
-    (moved into the loop), except chapters the player already reached."""
+    """With the Original calendar, story chapters open on their release dates (moved into the loop).
+
+    Except chapters the player already reached.
+    """
 
     def test_loop_moves_chapters_and_opens_reached_ones(self, story_chapters_data, story_chapter_builder):
         data = story_chapters_data

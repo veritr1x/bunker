@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """What event_runs.py records for each earlier run of a rerun event."""
 
 import event_runs as er

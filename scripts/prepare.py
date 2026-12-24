@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Assemble generated build sources from the exact submodule commits."""
+
 from pathlib import Path
 import hashlib
 import io
@@ -17,9 +18,7 @@ def digest(path):
 
 
 def export(name, target, *paths):
-    archive = subprocess.check_output([
-        "git", "-C", str(ROOT / "upstream" / name), "archive", "HEAD", *paths
-    ])
+    archive = subprocess.check_output(["git", "-C", str(ROOT / "upstream" / name), "archive", "HEAD", *paths])
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:
         source.extractall(target, filter="data")
 
@@ -99,8 +98,7 @@ def prepare():
         base = stage / "base"
         export("lunar-base", base, "web", "tools", "LICENSE")
         patcher = stage / "patcher"
-        export("lunar-tear-masterdata-patcher", patcher,
-               "patch_masterdata.py", "config.json", "IDs.md", "LICENSE", "README.md")
+        export("lunar-tear-masterdata-patcher", patcher, "patch_masterdata.py", "config.json", "IDs.md", "LICENSE", "README.md")
 
         python = output / "android/app/src/main/python"
         python.mkdir(parents=True)
@@ -141,6 +139,7 @@ def prepare():
         shutil.copytree(python / "web/static/fonts", output / "server/mobile/overview/fonts", dirs_exist_ok=True)
         # The language packs Bunker ships, from the reviewed translations (Pod Programs › Language).
         from language_packs import write_shipped
+
         write_shipped(ROOT / "translations", python / "shipped_languages")
         # Bunker's own English text, which Pod Programs and the Archive show (bunker_text.py).
         shutil.copyfile(ROOT / "translations/bunker/en.json", python / "bunker_en.json")

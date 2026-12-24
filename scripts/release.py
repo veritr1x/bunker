@@ -11,6 +11,7 @@ change with it. The release commit takes those three and VERSION; anything else
 changed stops it. The tests are scripts/unit_tests.py in the uv environment, the
 ones release.yml runs before it builds.
 """
+
 import argparse
 import datetime
 import os
@@ -42,7 +43,9 @@ def check_changelog(text, version, today=None):
     try:
         release_assets.changelog_section(text, version)
     except ValueError:
-        raise ReleaseError(f"CHANGELOG.md has no section for {version}: write \"## {version} ({today or datetime.date.today()})\" and its notes first")
+        raise ReleaseError(
+            f'CHANGELOG.md has no section for {version}: write "## {version} ({today or datetime.date.today()})" and its notes first'
+        )
     heading = re.search(rf"^## {re.escape(version)} \((.*?)\)$", text, re.M)
     date = today or datetime.date.today().isoformat()
     if heading.group(1) != date:
@@ -113,7 +116,7 @@ def main(argv=None):
         git("add", *sorted(changed & RELEASE_FILES))
         git("commit", "--quiet", "-m", f"Release {args.version}")
         git("tag", "-a", f"v{args.version}", "-m", f"Bunker {args.version}")
-        print(f"Committed \"Release {args.version}\" and tagged v{args.version}")
+        print(f'Committed "Release {args.version}" and tagged v{args.version}')
         if args.push:
             git("push", "--quiet", "origin", "main", capture=False)
             git("push", "--quiet", "origin", f"v{args.version}", capture=False)

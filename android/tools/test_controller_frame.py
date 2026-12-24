@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""The per-frame entry of controller_actions.c for hosts that call it themselves (Windows and Linux
-players) in place of the EventSystem.Update hook. Runs against a game that has no classes: what is
-checked is that presses are taken, dropped or ignored at the right time. Needs a host C compiler (cc)."""
+"""The per-frame entry of controller_actions.c for hosts that call it themselves.
+
+It replaces the EventSystem.Update hook for Windows and Linux players. Runs against a game that has no classes: what is checked is that presses are taken, dropped or ignored at the right time. Needs a host C compiler (cc).
+"""
 
 import shutil
 import subprocess
@@ -168,8 +168,8 @@ def run(body, harness=HARNESS):
         main = Path(tmp) / "main.c"
         main.write_text(harness % body)
         exe = Path(tmp) / "frame"
-        subprocess.run(
-            [
+        subprocess.run(  # noqa: S603  # fixed test command
+            [  # noqa: S607  # PATH tool
                 "cc",
                 "-std=gnu11",
                 "-Wall",
@@ -186,7 +186,7 @@ def run(body, harness=HARNESS):
             ],
             check=True,
         )
-        return subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout.split()
+        return subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout.split()  # noqa: S603  # fixed test command
 
 
 @pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")

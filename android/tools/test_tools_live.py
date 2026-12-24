@@ -1,10 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs opens while the game keeps running. Pages that only show
-things, and settings the server or game read later, work as they are; a change
-to the save, the master data or the calendar stops the server for the change
-and starts it again after, sending the game back to its title screen; a change
-the game reads only as it launches first closes the game.
-Needs fastapi."""
+"""Pod Programs opens while the game keeps running.
+
+Pages that only show things, and settings the server or game read later, work as they are; a change to the save, the master data or the calendar stops the server for the change and starts it again after, sending the game back to its title screen; a change the game reads only as it launches first closes the game. Needs fastapi.
+"""
 
 import asyncio
 import contextlib
@@ -288,7 +285,7 @@ class TestSummonRatesForm:
     """The page's own defaults must pass the browser's checks, or Save does nothing."""
 
     def test_default_values_fit_their_fields(self):
-        env = Environment(loader=FileSystemLoader(str(ROOT / "overlays/python/web/templates")))
+        env = Environment(loader=FileSystemLoader(str(ROOT / "overlays/python/web/templates")), autoescape=True)
         bunker_text.install(env)
         s = dict(android_gacha.DEFAULTS)
         page = env.get_template("gacha.html").render(

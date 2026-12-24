@@ -8,6 +8,7 @@
 A key already in the catalogue with different English is refused (choose another key). The catalogue stays
 sorted and ends with a newline; the lists stay sorted. A file lock serialises concurrent runs.
 """
+
 from __future__ import annotations
 
 import fcntl

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unit tests for the strictly typed shared HTTP core (bunker_http).
 
 Covers auth/Host/Origin admission modes and precedence, CSP/nosniff/cache and
@@ -1377,7 +1376,7 @@ class TestGuard(HTTPTestBase):
             texts=GuardTexts(t=text),
             control=control,
             safe_paths=lambda: {"/api/safe"},
-            closes_paths=lambda: set(),
+            closes_paths=set,
         )
         app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
         app.add_api_route("/api/action", _ok_route, methods=["POST"])
@@ -1576,8 +1575,8 @@ class TestInnerMiddleware(HTTPTestBase):
         guard = GameGuard(
             texts=GuardTexts(t=text),
             control=control,
-            safe_paths=lambda: set(),
-            closes_paths=lambda: set(),
+            safe_paths=set,
+            closes_paths=set,
         )
 
         async def early(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -1704,7 +1703,7 @@ class TestSerializerMiddleware(HTTPTestBase):
         asyncio.run(exercise())
 
     def test_serialize_requests_supports_concurrent_bypass_slots(self) -> None:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="bypass_slots must be at least 1"):
             serialize_requests(bypass_slots=0)
         fixture = _app_fixture(
             self,
@@ -1792,7 +1791,7 @@ class TestLegacyAdapter(HTTPTestBase):
             texts=GuardTexts(t=text),
             control=control,
             safe_paths=lambda: safe_paths,
-            closes_paths=lambda: set(),
+            closes_paths=set,
         )
         fixture = _app_fixture(
             self,

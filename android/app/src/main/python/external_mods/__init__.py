@@ -1,30 +1,35 @@
 """Local mod library shared by all players. Import never executes a mod."""
+
+import contextlib
 import hashlib
 import json
 import logging
-from pathlib import Path
 import shutil
 import stat
 import struct
 import tempfile
 import time
 import zipfile
+from pathlib import Path
 
-from .manifest import Manifest, MOBILE, PLATFORM
 from . import bundles, effects, fields, game, stages, stories, tables, updates, workshop
+from .manifest import MOBILE, PLATFORM, Manifest
 
 ROOT = Path(__file__).parent
 MAX_MANIFEST = 1024 * 1024
 MAX_PACK = 256 * 1024 * 1024
 SETTINGS = "external-mods.json"
+LOGGER = logging.getLogger(__name__)
 
 
 def state(tools):
+    """Read the persisted external-mods selection and settings."""
     path = tools / SETTINGS
     return json.loads(path.read_bytes()) if path.exists() else {"active": [], "settings": {}}
 
 
 def parse(raw, platform=PLATFORM):
+    """Parse and validate a mod manifest from its raw JSON bytes."""
     if len(raw) > MAX_MANIFEST:
         raise ValueError("mod.json exceeds 1 MiB")
     mod = Manifest.parse_obj(json.loads(raw))
@@ -33,13 +38,15 @@ def parse(raw, platform=PLATFORM):
 
 
 def regular(path):
+    """Validate that a pack file is a regular local file and return it."""
     if path.is_symlink() or not path.is_file() or path.resolve().parent != path.parent.resolve():
         raise ValueError(f"Missing or linked file {path.name}")
     return path
 
 
 def texture_pixels(header, name):
-    if (len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+    """Validate a PNG header and return its pixel count."""
+    if len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
         raise ValueError(f"Invalid texture PNG {name}")
     w, h = struct.unpack(">II", header[16:])
     if min(w, h) < 1 or max(w, h) > 1024:
@@ -58,8 +65,7 @@ def read_pack(folder, stage=None, *, platform=PLATFORM, existing=False):
     digest = hashlib.sha256(raw)
     assets = {}
     total = pixels = 0
-    textures = ({resources[p.texture] for parts in mod.campaign.models.values()
-                 for p in parts if p.texture} if mod.campaign else set())
+    textures = {resources[p.texture] for parts in mod.campaign.models.values() for p in parts if p.texture} if mod.campaign else set()
     overlay = set(mod.gameProgram.images) if mod.gameProgram else set()
     pictures = []
     for name in sorted(set(resources.values())):
@@ -117,6 +123,7 @@ def read_pack(folder, stage=None, *, platform=PLATFORM, existing=False):
 
 
 def library(tools, platform=PLATFORM):
+    """Return the local mod library directory, rejecting linked parents."""
     parent = tools if platform in MOBILE else tools.parent
     root = parent / "mods"
     root.mkdir(exist_ok=True)
@@ -126,26 +133,31 @@ def library(tools, platform=PLATFORM):
 
 
 def scan(tools, platform=PLATFORM):
+    """Read every installed pack folder and collect valid mods and errors."""
     found, errors, duplicates = {}, [], set()
     for folder in sorted(library(tools, platform).iterdir()):
         if not folder.is_dir() or folder.name.startswith("."):
             continue
         try:
             mod, digest, _ = read_pack(folder, platform=platform, existing=True)
-            if mod.id in duplicates or mod.id in found:
-                duplicates.add(mod.id)
-                found.pop(mod.id, None)
-                raise ValueError(f"Duplicate ID {mod.id}. Keep only one copy.")
-            found[mod.id] = (mod, digest, folder)
         except (OSError, ValueError, RecursionError, RuntimeError) as exc:
             errors.append(f"{folder.name} · {str(exc)[:400]}")
+            continue
+        if mod.id in duplicates or mod.id in found:
+            duplicates.add(mod.id)
+            found.pop(mod.id, None)
+            error = f"Duplicate ID {mod.id}. Keep only one copy."
+            errors.append(f"{folder.name} · {error[:400]}")
+            continue
+        found[mod.id] = (mod, digest, folder)
     return found, errors
 
 
 def install_pack(tools, stream, platform=PLATFORM, *, review=""):
+    """Extract and validate a ZIP pack into the library without trusting archive paths."""
     root = library(tools, platform)
     with tempfile.TemporaryDirectory(dir=root, prefix=".import-") as tmp:
-        folder = Path(tmp)/"pack"
+        folder = Path(tmp) / "pack"
         folder.mkdir()
         with zipfile.ZipFile(stream) as archive:
             # Do not extract user paths. Only read named, validated files next to mod.json.
@@ -162,17 +174,17 @@ def install_pack(tools, stream, platform=PLATFORM, *, review=""):
                 raise ValueError("mod.json exceeds 1 MiB")
             raw = archive.read(info)
             mod = parse(raw, platform)
-            (folder/"mod.json").write_bytes(raw)
+            (folder / "mod.json").write_bytes(raw)
             size = 0
             for name in mod.files(platform):
                 try:
-                    asset = archive.getinfo(info.filename[:-len("mod.json")] + name)
+                    asset = archive.getinfo(info.filename[: -len("mod.json")] + name)
                 except KeyError:
                     raise ValueError(f"Missing {name}") from None
                 size += asset.file_size
                 if size > MAX_PACK:
                     raise ValueError("Mod assets exceed 256 MiB")
-                with archive.open(asset) as source, (folder/name).open("xb") as dest:
+                with archive.open(asset) as source, (folder / name).open("xb") as dest:
                     shutil.copyfileobj(source, dest)
         mod, digest, _ = read_pack(folder, platform=platform)
         return updates.install(tools, root, folder, mod, digest, platform, review)
@@ -207,6 +219,7 @@ def remove_pack(tools, key, digest, platform=PLATFORM, *, prior=""):
 
 
 def catalog(tools, platform=PLATFORM):
+    """Build the mod manager catalogue with current pack state and errors."""
     current = state(tools)
     found, errors = scan(tools, platform)
     active = {m["id"]: m for m in current["active"]}
@@ -218,8 +231,24 @@ def catalog(tools, platform=PLATFORM):
                 errors.append(f"{key} is active but missing or invalid. Apply to deactivate it.")
             continue
         mod, digest, folder = found[key]
-        row = mod.dict(exclude={"scenes", "characters", "patches", "native", "bundles", "variants", "stage",
-                                "effects", "rules", "camera", "battleAI", "campaign", "encounters", "techniques"})
+        row = mod.dict(
+            exclude={
+                "scenes",
+                "characters",
+                "patches",
+                "native",
+                "bundles",
+                "variants",
+                "stage",
+                "effects",
+                "rules",
+                "camera",
+                "battleAI",
+                "campaign",
+                "encounters",
+                "techniques",
+            }
+        )
         if any(opt.type == "costume" for opt in mod.options.values()):
             costumes = costumes or effects.costume_choices()
             for actor, target in mod.effects.get("storyCharacters", {}).items():
@@ -233,40 +262,60 @@ def catalog(tools, platform=PLATFORM):
             row["previous"] = updates.previous(folder.parent, key, platform)
         except (OSError, RuntimeError, ValueError, RecursionError) as exc:
             errors.append(f"{key} · {str(exc)[:400]}")
-        row.update(digest=digest, native=mod.native.get(platform), enabled=bool(saved),
-                   revision=mod.campaign.revision if mod.campaign else None,
-                   changed=bool(saved and saved["digest"] != digest),
-                   values=mod.settings(current["settings"].get(key, {})),
-                   tables=list(dict.fromkeys([p.table for p in mod.patches
-                                              if not p.platforms or platform in p.platforms] +
-                                             ([p["table"] for p in mod.encounters.patches()] if mod.encounters else []))),
-                   field=bool(mod.stage),
-                   controls=effects.describe(mod), claims=effects.claims(mod),
-                   changesData=bool(mod.effects.keys() & {*effects.DATA, "storyCharacter"}),
-                   deviceSettings=bool(mod.effects.keys() & effects.PLAYER.keys() or mod.camera or mod.battleAI or mod.techniques),
-                   bundles=list(mod.bundles.get(platform, {})),
-                   cast=[c.name for c in mod.characters.values()], scenes=len(mod.scenes),
-                   inGame=saved.get("menu", []), folder=folder.name)
+        row.update(
+            digest=digest,
+            native=mod.native.get(platform),
+            enabled=bool(saved),
+            revision=mod.campaign.revision if mod.campaign else None,
+            changed=bool(saved and saved["digest"] != digest),
+            values=mod.settings(current["settings"].get(key, {})),
+            tables=list(
+                dict.fromkeys(
+                    [p.table for p in mod.patches if not p.platforms or platform in p.platforms]
+                    + ([p["table"] for p in mod.encounters.patches()] if mod.encounters else [])
+                )
+            ),
+            field=bool(mod.stage),
+            controls=effects.describe(mod),
+            claims=effects.claims(mod),
+            changesData=bool(mod.effects.keys() & {*effects.DATA, "storyCharacter"}),
+            deviceSettings=bool(mod.effects.keys() & effects.PLAYER.keys() or mod.camera or mod.battleAI or mod.techniques),
+            bundles=list(mod.bundles.get(platform, {})),
+            cast=[c.name for c in mod.characters.values()],
+            scenes=len(mod.scenes),
+            inGame=saved.get("menu", []),
+            folder=folder.name,
+        )
         rows.append(row)
     restore = False
-    if any(m.get("effects") or m.get("rules") or m.get("campaign") or m.get("battleAI") or m.get("techniques")
-           for m in current["active"]):
-        restore = any((path.read_bytes() if path.is_file() else None) != expected
-                      for path, expected in effects.files(effects.plan(current["active"])) + workshop.derived(current["active"]))
-    return dict(mods=rows, errors=errors, platform=platform, mobile=platform in MOBILE,
-                costumes=costumes, restore=restore,
-                folder="" if platform in MOBILE else str(library(tools, platform)), active=list(active))
+    if any(m.get("effects") or m.get("rules") or m.get("campaign") or m.get("battleAI") or m.get("techniques") for m in current["active"]):
+        restore = any(
+            (path.read_bytes() if path.is_file() else None) != expected
+            for path, expected in effects.files(effects.plan(current["active"])) + workshop.derived(current["active"])
+        )
+    return {
+        "mods": rows,
+        "errors": errors,
+        "platform": platform,
+        "mobile": platform in MOBILE,
+        "costumes": costumes,
+        "restore": restore,
+        "folder": "" if platform in MOBILE else str(library(tools, platform)),
+        "active": list(active),
+    }
 
 
 def activate(tools, choices, platform=PLATFORM):
-    import android_runtime
+    """Apply selected mods, regenerate derived game data, and publish settings."""
+    import android_runtime  # noqa: PLC0415 - deferred so the host runtime is resolved when publishing
+
     current = state(tools)
     found, _ = scan(tools, platform)
     enabled = [item.id for item in choices if item.enabled]
     if len({item.id for item in choices}) != len(choices):
         raise ValueError("Duplicate selection")
     active, settings = [], current["settings"].copy()
-    cache = tools/"external-files"
+    cache = tools / "external-files"
     cache.mkdir(exist_ok=True)
     for item in choices:
         if item.id not in found:
@@ -278,7 +327,7 @@ def activate(tools, choices, platform=PLATFORM):
         if not item.enabled:
             continue
         for dep in mod.requires:
-            if dep not in enabled[:len(active)]:
+            if dep not in enabled[: len(active)]:
                 raise ValueError(f"Load {dep} before {item.id}")
         for other in mod.conflicts:
             if other in enabled:
@@ -306,7 +355,8 @@ def activate(tools, choices, platform=PLATFORM):
     index = stories.encode(active)
     maps = stages.prepare(tools, platform, active, current["active"])
     maps.extend(effects.files(after))
-    from web import config
+    from web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     program = next((cache / row["assets"][row["cameraProgram"]] for row in active if row.get("cameraProgram")), None)
     maps.append((config.GAME_DB_PATH.parent / "camera-v1.wasm", program.read_bytes() if program else None))
     maps.append((config.GAME_DB_PATH.parent / game.FILE, game.encode(active, cache)))
@@ -314,12 +364,11 @@ def activate(tools, choices, platform=PLATFORM):
     maps.extend(workshop.signed_in(active))
 
     def publish():
-        record = dict(active=active, settings=settings, order=[m.id for m in choices])
-        stories.publish(tools, index, lambda: android_runtime.write_json(tools/SETTINGS, record), maps)
+        record = {"active": active, "settings": settings, "order": [m.id for m in choices]}
+        stories.publish(tools, index, lambda: android_runtime.write_json(tools / SETTINGS, record), maps)
 
     patches = tables.operations(active)
-    changed = (patches != tables.operations(current["active"]) or
-               effects.data_settings(before[0]) != effects.data_settings(after[0]))
+    changed = patches != tables.operations(current["active"]) or effects.data_settings(before[0]) != effects.data_settings(after[0])
     if changed:
         token = effects.candidate.set(after)
         try:
@@ -333,20 +382,19 @@ def activate(tools, choices, platform=PLATFORM):
     except OSError as exc:
         # The selection has already been committed. A cache lock must not
         # cause the Bunker guard to skip reloading the new master.
-        logging.warning("External Mods cache cleanup skipped: %s", exc)
+        LOGGER.warning("External Mods cache cleanup skipped: %s", exc)
     return changed
 
 
 def prune(cache, active):
+    """Delete cached assets no longer referenced by active mods or the bundle index."""
     # A loaded Windows DLL can stay locked until the next launch.
     keep = {asset for record in active for asset in record["assets"].values()}
     # The current process keeps using its original bundle selection until exit.
-    index = cache.parent/"external-bundles.tsv"
+    index = cache.parent / "external-bundles.tsv"
     if index.is_file():
         keep.update(index.read_text(encoding="ascii", errors="replace").split())
     for path in cache.iterdir():
         if path.name not in keep and path.is_file():
-            try:
+            with contextlib.suppress(OSError):
                 path.unlink()
-            except OSError:
-                pass

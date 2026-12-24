@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Rebuilding an installed Bunker APK with a newer launcher (assemble_apk.update)."""
 
 import hashlib
@@ -212,7 +211,7 @@ class TestUpdate(UpdateFiles):
         assert info["gamePatch"] == build_info.GAME_PATCH
         assert info["bunkerLibs"] == ["lib/arm64-v8a/liblunar.so", "lib/arm64-v8a/libnew.so"]
 
-    @pytest.mark.parametrize("compression", (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED))
+    @pytest.mark.parametrize("compression", [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED])
     def test_update_applies_telemetry_to_current_revision_and_can_repeat(self, compression):
         installed = self.installed(compression=compression)
         original = installed.read_bytes()
@@ -333,8 +332,10 @@ COMPONENTS = {"activity", "activity-alias", "service", "receiver", "provider", "
 
 
 def second_copy_manifests():
-    """The test manifests plus the shapes a rename must handle: several authorities in one
-    attribute, a relative and an absolute class name under the game's package, a permission."""
+    """The test manifests plus the shapes a rename must handle.
+
+    Covers several authorities in one attribute, a relative and an absolute class name under the game's package, a permission.
+    """
     game, companion = manifests()
     doc = axml.parse(game)
     old = doc.root.get("package", ns=None).raw
@@ -425,7 +426,7 @@ class TestSecondCopyManifest:
         assert renamed == self.resources("com.example.nier2")
         with pytest.raises(RuntimeError):
             assemble_apk.rename_resource_package(table, "com.other.game", "com.example.nier2")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="App ID must be at most"):
             assemble_apk.rename_resource_package(table, self.old, "a." + "b" * 126)
 
     def test_no_app_id_keeps_the_manifest(self):
@@ -471,8 +472,10 @@ class TestFontLicence(UpdateFiles):
 
 
 class TestLunarTearLicence(UpdateFiles):
-    """LUNAR_TEAR_LICENSE.txt is Lunar Tear's licence (upstream/lunar-tear/LICENSE), never
-    the repository's LICENSE, which is Bunker's: 1.12.22 and 1.12.23 shipped the wrong one."""
+    """LUNAR_TEAR_LICENSE.txt is Lunar Tear's licence (upstream/lunar-tear/LICENSE).
+
+    Never the repository's LICENSE, which is Bunker's: 1.12.22 and 1.12.23 shipped the wrong one.
+    """
 
     UPSTREAM = ROOT / "upstream/lunar-tear/LICENSE"
 
@@ -526,7 +529,9 @@ class TestDeviceTools:
         script = (ROOT / "android/tools/build_native.sh").read_text()
         copied = set(re.findall(r"\.\./android/tools/(\w+)\.py", script))
         source = (ROOT / "android/tools/assemble_apk.py").read_text()
-        siblings = {name for name in re.findall(r"^import (\w+)", source, re.M) if (ROOT / "android/tools" / f"{name}.py").is_file()}
+        siblings = {
+            name for name in re.findall(r"^import (\w+)", source, re.MULTILINE) if (ROOT / "android/tools" / f"{name}.py").is_file()
+        }
         assert "game_patch" in siblings
         assert siblings - copied == set()
 

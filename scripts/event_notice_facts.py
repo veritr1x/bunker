@@ -8,6 +8,7 @@ level (four limit breaks) with its awakening status-ups and its own stat
 abilities; the fully evolved weapon at its maximum level with its abilities at
 their top level. check_event_notices.py compares both with every official panel.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -56,6 +57,7 @@ PORTRAIT = (460, 426)  # the official panels' 230 x 213 picture, at twice its si
 def fit_portrait(image):
     """Art fitted into the panel's picture: whole, standing on the bottom edge, centred."""
     from PIL import Image
+
     box = image.getchannel("A").getbbox()
     art = image.crop(box) if box else image
     scale = min(PORTRAIT[0] / art.width, PORTRAIT[1] / art.height)
@@ -81,6 +83,7 @@ class Images:
             return None
         import UnityPy
         from export_asset_images import unmask
+
         env = UnityPy.load(unmask(path.read_bytes(), rel + ".assetbundle"))
         textures = [o.read() for o in env.objects if o.type.name == "Texture2D"]
         image = max(textures, key=lambda t: t.m_Width * t.m_Height).image.convert("RGBA") if textures else None
@@ -159,8 +162,9 @@ class Facts:
         mine = next((g for g in rows if g["WeaponId"] == wid), None)
         if not mine:
             return wid
-        return max((g for g in rows if g["WeaponEvolutionGroupId"] == mine["WeaponEvolutionGroupId"]),
-                   key=lambda g: g["EvolutionOrder"])["WeaponId"]
+        return max((g for g in rows if g["WeaponEvolutionGroupId"] == mine["WeaponEvolutionGroupId"]), key=lambda g: g["EvolutionOrder"])[
+            "WeaponId"
+        ]
 
     def ability(self, ability_id, level):
         rows = self.m.grp("AbilityLevelGroup", "AbilityLevelGroupId").get(ability_id, [])
@@ -168,10 +172,15 @@ class Facts:
         if not row:
             return None
         d = self.m.idx("AbilityDetail", "AbilityDetailId")[row["AbilityDetailId"]]
-        icon = self.images.img(f"ui/ability/ability{d['AssetCategoryId']}{d['AssetVariationId']:03d}/"
-                               f"ability{d['AssetCategoryId']}{d['AssetVariationId']:03d}_standard")
-        return {"name": self.text.get(f"ability.name.{d['NameAbilityTextId']}", ""),
-                "description": self.text.get(f"ability.description.long.{d['DescriptionAbilityTextId']}", ""), "icon": icon}
+        icon = self.images.img(
+            f"ui/ability/ability{d['AssetCategoryId']}{d['AssetVariationId']:03d}/"
+            f"ability{d['AssetCategoryId']}{d['AssetVariationId']:03d}_standard"
+        )
+        return {
+            "name": self.text.get(f"ability.name.{d['NameAbilityTextId']}", ""),
+            "description": self.text.get(f"ability.description.long.{d['DescriptionAbilityTextId']}", ""),
+            "icon": icon,
+        }
 
     def skill(self, skill_id):
         s = next((r for r in self.m.T("Skill") if r["SkillId"] == skill_id), None)
@@ -181,9 +190,12 @@ class Facts:
         d = self.m.idx("SkillDetail", "SkillDetailId")[max(levels, key=lambda r: r["LevelLowerLimit"])["SkillDetailId"]]
         cat, var = d["SkillAssetCategoryId"], d["SkillAssetVariationId"]
         icon = self.images.img(f"ui/skill/skillcategory{cat}/skill{cat}{var:03d}/skill{cat}{var:03d}_standard")
-        return {"name": self.text.get(f"skill.name.{d['NameSkillTextId']}", ""),
-                "description": self.text.get(f"skill.description.long.{d['DescriptionSkillTextId']}", ""),
-                "cooldown": d["SkillCooltimeValue"] // 30, "icon": icon}
+        return {
+            "name": self.text.get(f"skill.name.{d['NameSkillTextId']}", ""),
+            "description": self.text.get(f"skill.description.long.{d['DescriptionSkillTextId']}", ""),
+            "cooldown": d["SkillCooltimeValue"] // 30,
+            "icon": icon,
+        }
 
     def costume_panel(self, cid, lb=4, aw=5):
         m = self.m
@@ -193,18 +205,24 @@ class Facts:
         awaken = {k: 0 for k in (HP, ATK, VIT, AGI)}
         abilities, shown = [], []
         aw_row = m.idx("CostumeAwaken", "CostumeId").get(cid)
-        slots = sorted(m.grp("CostumeAbilityGroup", "CostumeAbilityGroupId").get(c["CostumeAbilityGroupId"], []),
-                       key=lambda r: r["SlotNumber"])
+        slots = sorted(
+            m.grp("CostumeAbilityGroup", "CostumeAbilityGroupId").get(c["CostumeAbilityGroupId"], []), key=lambda r: r["SlotNumber"]
+        )
         for r in slots:
-            lvr = P.closest_lower(m.grp("CostumeAbilityLevelGroup", "CostumeAbilityLevelGroupId").get(r["CostumeAbilityLevelGroupId"], []),
-                                  "CostumeLimitBreakCountLowerLimit", lb)
+            lvr = P.closest_lower(
+                m.grp("CostumeAbilityLevelGroup", "CostumeAbilityLevelGroupId").get(r["CostumeAbilityLevelGroupId"], []),
+                "CostumeLimitBreakCountLowerLimit",
+                lb,
+            )
             level_a = lvr["AbilityLevel"] if lvr else 0
             abilities.append(P.Ability(m, r["AbilityId"], level_a, "slot"))
             shown.append(self.ability(r["AbilityId"], level_a))
         if aw_row:
             ups = m.grp("CostumeAwakenStatusUpGroup", "CostumeAwakenStatusUpGroupId")
-            for e in sorted(m.grp("CostumeAwakenEffectGroup", "CostumeAwakenEffectGroupId").get(aw_row["CostumeAwakenEffectGroupId"], []),
-                            key=lambda e: e["AwakenStep"]):
+            for e in sorted(
+                m.grp("CostumeAwakenEffectGroup", "CostumeAwakenEffectGroupId").get(aw_row["CostumeAwakenEffectGroupId"], []),
+                key=lambda e: e["AwakenStep"],
+            ):
                 if e["AwakenStep"] > aw:
                     continue
                 if e["CostumeAwakenEffectType"] == 1:
@@ -224,16 +242,25 @@ class Facts:
                     if st["org"] == 4 and st["value"].get(k):
                         v += P.permil(base[k], st["value"][k]) if st["change"] == 2 else st["value"][k]
             status[k] = v
-        group = P.closest_lower(m.grp("CostumeActiveSkillGroup", "CostumeActiveSkillGroupId").get(c["CostumeActiveSkillGroupId"], []),
-                                "CostumeLimitBreakCountLowerLimit", lb)
+        group = P.closest_lower(
+            m.grp("CostumeActiveSkillGroup", "CostumeActiveSkillGroupId").get(c["CostumeActiveSkillGroupId"], []),
+            "CostumeLimitBreakCountLowerLimit",
+            lb,
+        )
         skill = self.skill(group["CostumeActiveSkillId"]) if group else None
         character, costume = self.costume_names(cid)
         asset = f"ch{c['ActorSkeletonId']:03d}{c['AssetVariationId']:03d}"
-        return {"id": cid, "character": character, "costume": costume, "stars": c["RarityType"] // 10,
-                "weapon_type": c["SkillfulWeaponType"],
-                "status": {"HP": status[HP], "Attack": status[ATK], "Defense": status[VIT], "Agility": status[AGI]},
-                "skill": skill, "abilities": [a for a in shown if a],
-                "portrait": self.images.portrait(f"ui/costume/{asset}/{asset}_full", "character")}
+        return {
+            "id": cid,
+            "character": character,
+            "costume": costume,
+            "stars": c["RarityType"] // 10,
+            "weapon_type": c["SkillfulWeaponType"],
+            "status": {"HP": status[HP], "Attack": status[ATK], "Defense": status[VIT], "Agility": status[AGI]},
+            "skill": skill,
+            "abilities": [a for a in shown if a],
+            "portrait": self.images.portrait(f"ui/costume/{asset}/{asset}_full", "character"),
+        }
 
     def weapon_panel(self, wid):
         m = self.m
@@ -241,8 +268,9 @@ class Facts:
         w = m.idx("Weapon", "WeaponId")[wid]
         level = self.max_level("WeaponRarity", w["RarityType"])
         base = P.weapon_base_status(m, wid, level)
-        slots = sorted(m.grp("WeaponAbilityGroup", "WeaponAbilityGroupId").get(w.get("WeaponAbilityGroupId"), []),
-                       key=lambda r: r["SlotNumber"])
+        slots = sorted(
+            m.grp("WeaponAbilityGroup", "WeaponAbilityGroupId").get(w.get("WeaponAbilityGroupId"), []), key=lambda r: r["SlotNumber"]
+        )
         status = {}
         abilities = [P.Ability(m, r["AbilityId"], 99, "weapon") for r in slots]
         for k in (HP, ATK, VIT):
@@ -261,10 +289,18 @@ class Facts:
             if s:
                 skills.append(s)
         asset = f"wp{w['WeaponType']:03d}{w['AssetVariationId']:03d}"
-        return {"id": wid, "name": self.weapon_name(wid), "stars": w["RarityType"] // 10, "element": w["AttributeType"],
-                "weapon_type": w["WeaponType"], "status": {"HP": status[HP], "Attack": status[ATK], "Defense": status[VIT]},
-                "skills": skills, "abilities": [a for a in shown if not a["name"].startswith("Barrier:")], "barriers": barriers,
-                "portrait": self.images.portrait(f"ui/weapon/{asset}/{asset}_full", "weapon")}
+        return {
+            "id": wid,
+            "name": self.weapon_name(wid),
+            "stars": w["RarityType"] // 10,
+            "element": w["AttributeType"],
+            "weapon_type": w["WeaponType"],
+            "status": {"HP": status[HP], "Attack": status[ATK], "Defense": status[VIT]},
+            "skills": skills,
+            "abilities": [a for a in shown if not a["name"].startswith("Barrier:")],
+            "barriers": barriers,
+            "portrait": self.images.portrait(f"ui/weapon/{asset}/{asset}_full", "weapon"),
+        }
 
     def weapon_icon(self, wid):
         w = self.m.idx("Weapon", "WeaponId").get(wid)
@@ -327,16 +363,22 @@ class Facts:
         for p in t["m_shop_item_content_possession"]:
             contents.setdefault(p["ShopItemId"], []).append(p)
         out = []
-        for g in sorted((g for g in t["m_shop_item_cell_group"] if g["ShopItemCellGroupId"] == shop["ShopItemCellGroupId"]),
-                        key=lambda g: g["SortOrder"]):
+        for g in sorted(
+            (g for g in t["m_shop_item_cell_group"] if g["ShopItemCellGroupId"] == shop["ShopItemCellGroupId"]),
+            key=lambda g: g["SortOrder"],
+        ):
             cell = cells.get(g["ShopItemCellId"])
             items = contents.get(cell["ShopItemId"], []) if cell else []
             costume = next((p["PossessionId"] for p in items if p["PossessionType"] == COSTUME), None)
             if costume is None or costume not in self.m.idx("Costume", "CostumeId"):
                 continue
             weapon = next((p["PossessionId"] for p in items if p["PossessionType"] == WEAPON), None)
-            out.append({"costume": self.costume_panel(costume),
-                        "weapon": self.weapon_panel(weapon) if weapon in self.m.idx("Weapon", "WeaponId") else None})
+            out.append(
+                {
+                    "costume": self.costume_panel(costume),
+                    "weapon": self.weapon_panel(weapon) if weapon in self.m.idx("Weapon", "WeaponId") else None,
+                }
+            )
         return out
 
     def bonuses(self, view, medal_id):

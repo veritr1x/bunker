@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder: Force exactly as the game client computes it
-(deckbuilder/power.py, a port of Dark.Calculator.CalculatorPower)."""
+"""Deck Builder: Force exactly as the game client computes it.
+
+A port of Dark.Calculator.CalculatorPower (deckbuilder/power.py).
+"""
 
 from deckbuilder import model, power
 from deckbuilder_testlib import needs_master, save_decks, tables

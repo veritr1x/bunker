@@ -1,4 +1,5 @@
 """Visual Archive directory. Counts and links come from this install's read-only index."""
+
 from __future__ import annotations
 
 import re
@@ -84,13 +85,14 @@ def collection(archive, section, title, art, available, summons=None):
 
     def bucket(tab, label):
         url = href + ("?" + urlencode({"tab": tab}) if tab else "")
-        buckets.append(dict(tab=tab, label=label, href=url, groups=[]))
+        buckets.append({"tab": tab, "label": label, "href": url, "groups": []})
 
     def add(key, label, count, picture="", direct="", detail=""):
         current = buckets[-1]
         url = current["href"] + ("&" if current["tab"] else "?") + urlencode({"group": key})
-        current["groups"].append(dict(id=str(key), label=label, count=count, art=picture or "",
-                                      href=direct or url, detail=detail))
+        current["groups"].append(
+            {"id": str(key), "label": label, "count": count, "art": picture or "", "href": direct or url, "detail": detail}
+        )
 
     if section == "story":
         cover = art.get("photo3024202")
@@ -99,20 +101,21 @@ def collection(archive, section, title, art, available, summons=None):
         with archive.db() as db:
             scenes, lines = db.execute("SELECT count(*), coalesce(sum(lines), 0) FROM scene").fetchone()
         chapters = sum(len(s["chapters"]) for s in seasons)
-        facts = [t_count("archive.story.chapter_count", chapters), t_count("archive.story.scene_count", scenes),
-                 t_count("archive.story.line_count", lines)]
+        facts = [
+            t_count("archive.story.chapter_count", chapters),
+            t_count("archive.story.scene_count", scenes),
+            t_count("archive.story.line_count", lines),
+        ]
         primary = 1
         bucket("main", t("archive.story.tab_main"))
         for season in seasons:
             k = season["season"]
-            add(k, t("archive.story.season_named", n=k, title=season["title"]), len(season["chapters"]),
-                art.get(("stills", f"season{k}")))
+            add(k, t("archive.story.season_named", n=k, title=season["title"]), len(season["chapters"]), art.get(("stills", f"season{k}")))
             for chapter in season["chapters"]:
                 link = f"/story/main/{k}/{chapter['chapter']}"
                 pictures[link] = art.get((f"season{k}", chapter["chapter"]), "")
         sub = {"eid": "content", "lid": "limit_content", "cid": "event_quest_type_06", "vid": "event_quest_type_01"}
-        for tab, kinds, label in (("sub", list(sub), t("archive.story.tab_scenes")),
-                                  ("side", ["sid"], t("archive.story.tab_side"))):
+        for tab, kinds, label in (("sub", list(sub), t("archive.story.tab_scenes")), ("side", ["sid"], t("archive.story.tab_side"))):
             bucket(tab, label)
             for kind in kinds:
                 rows = archive.sub_groups(kind)
@@ -152,9 +155,13 @@ def collection(archive, section, title, art, available, summons=None):
                 if group["models"]:
                     # A family links to a list of looks, not to a renderable asset.
                     buckets[-1].setdefault("preview", group["models"][0]["asset"])
-                    add(group["family"], group["name"], len(group["models"]),
+                    add(
+                        group["family"],
+                        group["name"],
+                        len(group["models"]),
                         direct=f"/models/{tab}/" + quote(group["family"]),
-                        detail=archive.model_section(group["section"]))
+                        detail=archive.model_section(group["section"]),
+                    )
         for tab, label in object_tabs():
             objects = object_rows(tab, available)
             if objects:
@@ -164,9 +171,11 @@ def collection(archive, section, title, art, available, summons=None):
                 buckets[-1]["preview"] = favorite if favorite in bodies else objects[0]["asset"]
                 for group, items in _buckets(objects, lambda obj: obj["group"]).items():
                     add(group, group, len(items))
-        facts = [t_count("archive.story.character_count", len(people)),
-                 t_count("archive.characters.costume_count", sum(p["costumes"] for p in people)),
-                 t_count("common.visual.companion_count", len(buddies))]
+        facts = [
+            t_count("archive.story.character_count", len(people)),
+            t_count("archive.characters.costume_count", sum(p["costumes"] for p in people)),
+            t_count("common.visual.companion_count", len(buddies)),
+        ]
         cover = art.get("photo3022302")
         portrait = _first(people, "icon")
         if portrait:
@@ -175,16 +184,26 @@ def collection(archive, section, title, art, available, summons=None):
     elif section == "records":
         cover = art.get("report100401_full")
         bucket("weapons", t("archive.records.weapons"))
-        types = {"wp001": t("pods.second.battle.weapon.sword"), "wp002": t("pods.second.battle.weapon.spear"),
-                 "wp003": t("pods.second.battle.weapon.large_sword"), "wp004": t("pods.second.battle.weapon.fist"),
-                 "wp005": t("pods.second.battle.weapon.staff"), "wp006": t("pods.second.battle.weapon.gun")}
+        types = {
+            "wp001": t("pods.second.battle.weapon.sword"),
+            "wp002": t("pods.second.battle.weapon.spear"),
+            "wp003": t("pods.second.battle.weapon.large_sword"),
+            "wp004": t("pods.second.battle.weapon.fist"),
+            "wp005": t("pods.second.battle.weapon.staff"),
+            "wp006": t("pods.second.battle.weapon.gun"),
+        }
         weapons = archive.weapons()
         for key, rows in sorted(_buckets(weapons, lambda w: w["asset"][:5]).items()):
             add(key, types.get(key, key), len(rows), _first(rows, "art"))
         bucket("reports", t("archive.records.reports"))
         for i, group in enumerate(archive.reports()):
-            add(i, group["character"], len(group["items"]), art.get(("report", group["character"])),
-                detail=t("archive.story.season", n=group["season"]))
+            add(
+                i,
+                group["character"],
+                len(group["items"]),
+                art.get(("report", group["character"])),
+                detail=t("archive.story.season", n=group["season"]),
+            )
         bucket("archives", t("archive.records.archives"))
         for key, rows in _buckets(archive.lost_archives(), lambda r: r["season"]).items():
             add(key, t("archive.story.season", n=key), len(rows), _first(rows, "art"))
@@ -193,14 +212,21 @@ def collection(archive, section, title, art, available, summons=None):
             add(i, group["name"], len(group["items"]), _first(group["items"], "art"))
         bucket("debris", t("archive.records.debris"))
         debris = _buckets(archive.debris(), lambda row: debris_type(row["key"]))
-        for key, label in (("fragment", t("common.visual.fragments")), ("clump", t("common.visual.clumps")),
-                           ("chunk", t("common.visual.chunks")), ("insight", t("common.visual.insights"))):
+        for key, label in (
+            ("fragment", t("common.visual.fragments")),
+            ("clump", t("common.visual.clumps")),
+            ("chunk", t("common.visual.chunks")),
+            ("insight", t("common.visual.insights")),
+        ):
             if debris.get(key):
                 add(key, label, len(debris[key]), _first(debris[key], "art"))
         total = sum(g["count"] for b in buckets for g in b["groups"])
         series = len(archive.memoirs())
-        facts = [t_count("common.visual.entry_count", total), t_count("archive.records.weapon_count", len(weapons)),
-                 t_count("common.visual.series_count", series)]
+        facts = [
+            t_count("common.visual.entry_count", total),
+            t_count("archive.records.weapon_count", len(weapons)),
+            t_count("common.visual.series_count", series),
+        ]
     elif section == "movies":
         groups = archive.movies()
         cover = art.get("movie001")
@@ -217,8 +243,11 @@ def collection(archive, section, title, art, available, summons=None):
                     pictures[movie["file"]] = image
                     poster = poster or image
             add(i, group["name"], len(group["items"]), poster)
-        facts = [t_count("archive.movies.movie_count", total), t_count("common.visual.group_count", len(groups)),
-                 t("archive.movies.size", mb=number(round(size / 1048576)))]
+        facts = [
+            t_count("archive.movies.movie_count", total),
+            t_count("common.visual.group_count", len(groups)),
+            t("archive.movies.size", mb=number(round(size / 1048576))),
+        ]
     elif section == "gallery":
         cover = art.get("photo3026201")
         total = 0
@@ -250,10 +279,23 @@ def collection(archive, section, title, art, available, summons=None):
                 add(group["key"], group["label"], len(group["items"]), _first(group["items"], "art"))
             totals[tab] = sum(len(g["items"]) for g in groups)
         total = sum(totals.get(tab, 0) for tab in ("summons", "events", "shops"))
-        facts = [t_count("common.visual.entry_count", total), t_count("archive.story.event_count", totals.get("events", 0)),
-                 t_count("common.visual.summon_count", totals.get("summons", 0))]
+        facts = [
+            t_count("common.visual.entry_count", total),
+            t_count("archive.story.event_count", totals.get("events", 0)),
+            t_count("common.visual.summon_count", totals.get("summons", 0)),
+        ]
 
     count = sum(len(b["groups"]) for b in buckets)
-    return dict(key=section, href=href, title=title, subtitle=subtitle, facts=facts, metric=facts[primary],
-                cover=cover or next((g["art"] for b in buckets for g in b["groups"] if g["art"]), ""),
-                buckets=buckets, tags=tags, pictures=pictures, count=count)
+    return {
+        "key": section,
+        "href": href,
+        "title": title,
+        "subtitle": subtitle,
+        "facts": facts,
+        "metric": facts[primary],
+        "cover": cover or next((g["art"] for b in buckets for g in b["groups"] if g["art"]), ""),
+        "buckets": buckets,
+        "tags": tags,
+        "pictures": pictures,
+        "count": count,
+    }

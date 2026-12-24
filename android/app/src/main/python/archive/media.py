@@ -1,4 +1,5 @@
 """Images, sounds, models and motions for the Archive: converted from asset bundles once, then kept as files."""
+
 from __future__ import annotations
 
 import os
@@ -28,8 +29,12 @@ VERSION = 4
 MODEL_VERSION = 9
 MOTION_VERSION = 6
 BORROWED_RIGS = {
-    "ch019001": "ch004001", "ch050001": "ch027001", "ma003001": "ma001001",
-    "pc004002": "pc004001", "pc005001": "ch005001", "pc021001": "ma001001",
+    "ch019001": "ch004001",
+    "ch050001": "ch027001",
+    "ma003001": "ma001001",
+    "pc004002": "pc004001",
+    "pc005001": "ch005001",
+    "pc021001": "ma001001",
 }
 
 
@@ -132,8 +137,8 @@ def catalog_root(path):
 
 @lru_cache(maxsize=2048)
 def _model_paths(actors, asset):
-    folder = os.path.join(actors, asset, "mesh")
-    return os.path.join(folder, f"sk_{asset}.assetbundle"), os.path.join(folder, f"{asset}.assetbundle")
+    folder = Path(actors) / asset / "mesh"
+    return folder / f"sk_{asset}.assetbundle", folder / f"{asset}.assetbundle"
 
 
 class Models:
@@ -152,10 +157,21 @@ class Models:
 
     # Only these self-contained sets have validated meshes, floor placement and lighting.
     STAGES = (
-        "bg007001", "fd002003", "bg002001", "fd007004",
-        "bg007004", "fd004002", "fd005003", "fd900002",
-        "bg007002", "fd007007", "bg005001", "bg007003",
-        "fd026001", "bg007005", *LOCATIONS,
+        "bg007001",
+        "fd002003",
+        "bg002001",
+        "fd007004",
+        "bg007004",
+        "fd004002",
+        "fd005003",
+        "fd900002",
+        "bg007002",
+        "fd007007",
+        "bg005001",
+        "bg007003",
+        "fd026001",
+        "bg007005",
+        *LOCATIONS,
     )
 
     def stages(self):
@@ -199,11 +215,10 @@ class Models:
         return target
 
     def has(self, asset: str) -> bool:
-        """A costume (ch008001), companion (cm001001), other figure or enemy with a skeleton; a weapon (wp001002)
-        with one or its own prefab; an enemy whose look borrows its family's skeleton (mt002004 uses mt002001's)."""
+        """A costume (ch008001), companion (cm001001), other figure or enemy with a skeleton; a weapon (wp001002) with one or its own prefab; an enemy whose look borrows its family's skeleton (mt002004 uses mt002001's)."""
         if asset in OBJECTS:
             folder = actor_folder(self.actors, asset)
-            return any(os.path.isfile(path) for path in _model_paths(folder.parent, folder.name))
+            return any(path.is_file() for path in _model_paths(folder.parent, folder.name))
         if not re.fullmatch(MODEL, asset):
             return False
         own, mesh = self._model_files(asset)
@@ -213,19 +228,20 @@ class Models:
         actors = self.actors if actors is None else actors
         primary = family + "001"
         return (actors / primary / "mesh" / f"sk_{primary}.assetbundle").exists() or any(
-            actors.glob(f"{family}*/mesh/sk_{family}*.assetbundle"))
+            actors.glob(f"{family}*/mesh/sk_{family}*.assetbundle")
+        )
 
     def _model_files(self, asset: str, shared_skeletons=(), *, actors=None) -> tuple[bool, bool]:
         skeleton, mesh = _model_paths(self.actors if actors is None else actors, asset)
         if asset[:5] in shared_skeletons:
-            if os.path.isfile(mesh):
+            if mesh.is_file():
                 return False, True
-            return os.path.isfile(skeleton), False
-        own = os.path.isfile(skeleton)
+            return skeleton.is_file(), False
+        own = skeleton.is_file()
         if not own and asset in BORROWED_RIGS:
             source = self.actors if actors is None else actors
-            return os.path.isfile(mesh) and os.path.isfile(_model_paths(source, BORROWED_RIGS[asset])[0]), False
-        return own, not own and asset.startswith(("wp", "mt")) and os.path.isfile(mesh)
+            return mesh.is_file() and _model_paths(source, BORROWED_RIGS[asset])[0].is_file(), False
+        return own, not own and asset.startswith(("wp", "mt")) and mesh.is_file()
 
     def available(self, assets) -> set[str]:
         assets = list(assets)
@@ -235,8 +251,7 @@ class Models:
         counts = Counter(asset[:5] for asset in assets if asset.startswith("mt"))
         # Most looks in large enemy families have a mesh and use the primary
         # skeleton. Check that skeleton once before probing their mesh files.
-        shared = {family for family, count in counts.items() if count >= MEDIA_WORKERS
-                  and os.path.exists(_model_paths(actors, family + "001")[0])}
+        shared = {family for family, count in counts.items() if count >= MEDIA_WORKERS and _model_paths(actors, family + "001")[0].exists()}
 
         def check_group(group):
             return [(asset, self._model_files(asset, shared, actors=actors)) for asset in group]
@@ -273,7 +288,7 @@ class Motions:
         folder = actor_folder(self.root / "3d" / "actor", asset)
         skeleton, prefab = _model_paths(folder.parent, folder.name)
         borrowed = asset.startswith("mt") or asset in BORROWED_RIGS or asset in OBJECTS
-        return os.path.isfile(skeleton) or (borrowed and os.path.isfile(prefab))
+        return skeleton.is_file() or (borrowed and prefab.is_file())
 
     def json(self, asset: str, clip: str) -> Path:
         if not self.ready(asset) or not playable(asset, clip):

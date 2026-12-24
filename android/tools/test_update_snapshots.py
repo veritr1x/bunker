@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs lists the server's "Before update" snapshots and never prunes them."""
 
 import tempfile

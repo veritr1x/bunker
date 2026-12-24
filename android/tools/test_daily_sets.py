@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""The patcher's daily quest sets: one a day after the last recorded set, the
-recorded week's pattern by weekday, never two open at once; and the daily
-quest unlock the live game used. Synthetic rows; no master data needed."""
+"""The patcher's daily quest sets: one a day after the last recorded set, the recorded week's pattern by weekday, never two open at once; and the daily quest unlock the live game used.
+
+Synthetic rows; no master data needed.
+"""
 
 from itertools import pairwise
 

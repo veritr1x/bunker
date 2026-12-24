@@ -34,7 +34,7 @@ def image(lib, family, ident):
 )
 class TestNoticeIcons:
     @pytest.mark.parametrize(
-        "family,ident,filename",
+        ("family", "ident", "filename"),
         [
             ("costumes", 32004, "b8e3672c47594a7987a427d880198e391f7d04521c32bc41d59a1c5de57cd6b1"),
             ("weapons", 320051, "59223a04f8ef1e08908a82ed72dd5dc94b183ec2d3b21869d54d47ab108687c9"),

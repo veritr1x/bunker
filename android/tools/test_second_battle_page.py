@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The second screen's Battle tab (second_battle.html): a page that draws what /second/battle/state says and asks
-again twice a second. Needs the uv environment."""
+"""The second screen's Battle tab (second_battle.html): a page that draws what /second/battle/state says and asks again twice a second.
+
+Needs the uv environment.
+"""
 
 import html
 import json

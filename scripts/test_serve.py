@@ -74,7 +74,7 @@ def start_serve(serve_tree, fake_packages):
 
     def start(*extra, extra_env=None):
         # Only the fixture packages on PYTHONPATH should satisfy the dependency check.
-        process = subprocess.Popen(
+        process = subprocess.Popen(  # noqa: S603
             [
                 sys.executable,
                 "-S",
@@ -146,7 +146,7 @@ def test_one_command_starts_both_and_ends_both_when_one_ends(serve_tree, start_s
         "-assets",
         "files",
         "-listen",
-        "0.0.0.0",
+        "0.0.0.0",  # noqa: S104
         "-port-offset",
         "100",
         "-control",
@@ -163,7 +163,7 @@ def test_one_command_starts_both_and_ends_both_when_one_ends(serve_tree, start_s
         "--control",
         "http://127.0.0.1:4567",
         "--listen",
-        "0.0.0.0",
+        "0.0.0.0",  # noqa: S104
         "--port-offset",
         "100",
     ]

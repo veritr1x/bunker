@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
 
 import bunker_ui
 import pytest
@@ -33,14 +33,14 @@ class TestVisualDesign:
         assert bunker_ui.enabled(request)
 
     def test_exact_record_id_even_when_two_weapons_share_a_model(self):
-        record = dict(matched_text_key="weapons.name.replace.wp001516", weapon_actor_asset_id="wp001517")
+        record = {"matched_text_key": "weapons.name.replace.wp001516", "weapon_actor_asset_id": "wp001517"}
         assert bunker_ui.entry("weapon", record) == "/records?tab=weapons&q=replace.wp001516"
-        assert bunker_ui.entry("costume", dict(costume_actor_asset_id="ch026005")) == "/costume/ch026005"
-        assert not bunker_ui.entry("costume", dict(costume_actor_asset_id="../setup"))
-        assert bunker_ui.entry("memoir", dict(PartsGroupId=3)) == "/records?tab=memoirs&q=3"
-        assert bunker_ui.entry("important", dict(ReportId=8)) == "/records?tab=reports&q=8"
-        assert bunker_ui.entry("important", dict(CageMemoryId=17)) == "/records?tab=archives&q=17"
-        assert bunker_ui.entry("debris", dict(ThoughtAssetId=123)) == "/records?tab=debris&q=123"
+        assert bunker_ui.entry("costume", {"costume_actor_asset_id": "ch026005"}) == "/costume/ch026005"
+        assert not bunker_ui.entry("costume", {"costume_actor_asset_id": "../setup"})
+        assert bunker_ui.entry("memoir", {"PartsGroupId": 3}) == "/records?tab=memoirs&q=3"
+        assert bunker_ui.entry("important", {"ReportId": 8}) == "/records?tab=reports&q=8"
+        assert bunker_ui.entry("important", {"CageMemoryId": 17}) == "/records?tab=archives&q=17"
+        assert bunker_ui.entry("debris", {"ThoughtAssetId": 123}) == "/records?tab=debris&q=123"
 
     def test_costume_series_are_unique_and_use_stable_ids(self):
         groups = bunker_ui._SERIES
@@ -59,7 +59,7 @@ class TestVisualDesign:
 
     @pytest.mark.parametrize(
         ("rerun", "original"),
-        ((518, 503), (525, 507), (529, 508), (533, 513)),
+        [(518, 503), (525, 507), (529, 508), (533, 513)],
         ids=("518-503", "525-507", "529-508", "533-513"),
     )
     def test_record_uses_its_original_poster_if_the_rerun_art_is_missing(self, rerun, original):
@@ -117,9 +117,9 @@ class TestRecordFilters:
         self.archive.texts = lambda prefix: {prefix + "318": "Variation: A. Phantom"}
 
     def test_weapon_rarity_belongs_to_the_catalogue_story(self):
-        self.tables["m_catalog_weapon"] = [dict(WeaponId=n) for n in (1, 3, 4)]
+        self.tables["m_catalog_weapon"] = [{"WeaponId": n} for n in (1, 3, 4)]
         self.tables["m_weapon"] = [
-            dict(WeaponId=n, WeaponCategoryType=category, WeaponType=1, AssetVariationId=asset, RarityType=stars)
+            {"WeaponId": n, "WeaponCategoryType": category, "WeaponType": 1, "AssetVariationId": asset, "RarityType": stars}
             for n, category, asset, stars in [(1, 1, 516, 20), (2, 1, 516, 30), (3, 2, 516, 50), (4, 1, 517, 40)]
         ]
         keys = {"wp001516", "replace.wp001516", "wp001517"}
@@ -130,13 +130,13 @@ class TestRecordFilters:
             assert catalogue.record_filter(self.archive, "weapons", keys, {"rarity": choice})[1] == expected
 
     def test_event_memberships_are_distinct_and_can_overlap(self):
-        self.tables["m_parts"] = [dict(PartsId=i, PartsGroupId=g) for i, g in [(1, 401), (2, 401), (3, 402), (4, 403)]]
+        self.tables["m_parts"] = [{"PartsId": i, "PartsGroupId": g} for i, g in [(1, 401), (2, 401), (3, 402), (4, 403)]]
         self.tables["m_event_quest_display_item_group"] = [
-            dict(EventQuestDisplayItemGroupId=g, PossessionType=t, PossessionId=i)
+            {"EventQuestDisplayItemGroupId": g, "PossessionType": t, "PossessionId": i}
             for g, t, i in [(7, 4, 1), (7, 4, 2), (7, 1, 4), (7, 4, 0), (8, 4, 1), (8, 4, 3), (9, 4, 4)]
         ]
         self.tables["m_event_quest_chapter"] = [
-            dict(EventQuestChapterId=i, EventQuestType=t, EventQuestDisplayItemGroupId=g)
+            {"EventQuestChapterId": i, "EventQuestType": t, "EventQuestDisplayItemGroupId": g}
             for i, t, g in [(318, 2, 7), (333, 2, 8), (500, 1, 9)]
         ]
         assert self.archive.memoir_events()["318"] == ("Aurora Phantom", {"401"})
@@ -149,11 +149,11 @@ class TestRecordFilters:
     def test_series_search_and_reader_navigation_keep_the_event(self):
         self.archive.memoir_events = lambda: {"318": ("Phantom", {"401", "402", "403", "404"})}
         base = "/records?tab=memoirs"
-        groups = [dict(id=g, label=g, count=3, href=base + "&group=" + g) for g in ("0", "1", "2")]
-        section = dict(buckets=[dict(tab="memoirs", label="Memoirs", href=base, groups=groups)])
+        groups = [{"id": g, "label": g, "count": 3, "href": base + "&group=" + g} for g in ("0", "1", "2")]
+        section = {"buckets": [{"tab": "memoirs", "label": "Memoirs", "href": base, "groups": groups}]}
 
         def view(**params):
-            rows = [dict(key=str(401 + i), title="A & B" if i != 2 else "C", group=str(i // 3)) for i in range(9)]
+            rows = [{"key": str(401 + i), "title": "A & B" if i != 2 else "C", "group": str(i // 3)} for i in range(9)]
             return catalogue.record_view(self.archive, section, "memoirs", rows, params)
 
         listing = view(group="0", event="318")
@@ -169,16 +169,16 @@ class TestRecordFilters:
         assert view()["shelf"]["href"] == base
         assert view()["groups"] == groups
 
-    @pytest.mark.parametrize("tab", ("weapons", "memoirs", "reports"))
+    @pytest.mark.parametrize("tab", ["weapons", "memoirs", "reports"])
     def test_no_metadata_leaves_records_accessible(self, tab):
         assert catalogue.record_filter(self.archive, tab, {"1"}, {"event": "any"}) == (None, {"1"})
 
 
 class TestMobileNavigation:
-    @pytest.mark.parametrize("name", ("MainActivity", "ToolsActivity", "ArchiveActivity"))
+    @pytest.mark.parametrize("name", ["MainActivity", "ToolsActivity", "ArchiveActivity"])
     def test_rotation_keeps_the_webview_and_draft(self, name):
         main = ROOT / "android/app/src/main"
-        activities = ElementTree.parse(main / "AndroidManifest.xml").findall("application/activity")
+        activities = ET.parse(main / "AndroidManifest.xml").findall("application/activity")  # noqa: S314 - repository manifest fixture
         ns = "{http://schemas.android.com/apk/res/android}"
         names = {node.get(ns + "name"): node for node in activities}
         config = set(names["." + name].get(ns + "configChanges", "").split("|"))
@@ -258,12 +258,12 @@ class TestBannerlessSummons:
 class TestArchiveDiscovery:
     def test_character_index_previews_use_installed_looks_and_keep_group_links(self):
         people = [
-            dict(id=1, subject="ch010001", name="A", costumes=1, icon=None, full=None, backdrop=None),
-            dict(id=2, subject="ch011001", name="B", costumes=1, icon=None, full=None, backdrop=None),
+            {"id": 1, "subject": "ch010001", "name": "A", "costumes": 1, "icon": None, "full": None, "backdrop": None},
+            {"id": 2, "subject": "ch011001", "name": "B", "costumes": 1, "icon": None, "full": None, "backdrop": None},
         ]
 
         def families(tab, available):
-            return [] if tab == "cast" else [dict(family="mt001", name="Beast", section="Enemy", models=[dict(asset="mt001003")])]
+            return [] if tab == "cast" else [{"family": "mt001", "name": "Beast", "section": "Enemy", "models": [{"asset": "mt001003"}]}]
 
         archive = SimpleNamespace(
             characters=lambda: people,
@@ -316,7 +316,7 @@ class TestArchiveDiscovery:
         assert _window({"start": LAUNCH}) == [0, 0]
 
     def test_shared_exchange_preserves_shop_and_limits_featured_items(self):
-        from archive.almanac import entry
+        from archive.almanac import entry  # noqa: PLC0415
 
         rows = [{"key": "summon-512001", "art": "banner"}]
         sales = [
@@ -346,7 +346,7 @@ class TestArchiveDiscovery:
             assert [p["possession_id"] for p in details()["features"]] == [34010, 340100]
 
     def test_early_summons_use_original_pst_in_archive(self):
-        from archive.almanac import entry
+        from archive.almanac import entry  # noqa: PLC0415
 
         for ident, start, expected in [
             (42, 1627509600000, "2021-07-28 14:00 PST"),
@@ -363,7 +363,7 @@ class TestArchiveDiscovery:
             assert "opening" not in item
 
     def test_free_daily_summons_show_lineups_without_an_exchange(self):
-        from archive.almanac import entry
+        from archive.almanac import entry  # noqa: PLC0415
 
         archive = SimpleNamespace(
             master=lambda _: [{"CostumeId": 31010, "ActorSkeletonId": 13, "AssetVariationId": 5}],
@@ -394,7 +394,7 @@ class TestArchiveDiscovery:
                 assert result["guaranteed_pool"] == (0 if ident == 162 else 1)
 
     def test_jumpstart_guaranteed_pool_has_character_pairs_without_an_exchange(self):
-        from archive.almanac import entry
+        from archive.almanac import entry  # noqa: PLC0415
 
         rows = [{"key": "summon-492", "art": "banner"}]
         item = {"id": 492, "asset": "limited_492", "shops": [], "additional": True, "first": 1680487200000}
@@ -420,7 +420,7 @@ class TestArchiveDiscovery:
             assert [p["name"] for p in result["features"]] == ["Summer Witch", "Sinless Breeze"]
 
     def test_elemental_features_keep_both_weapon_types_without_a_shop(self):
-        from archive.almanac import entry
+        from archive.almanac import entry  # noqa: PLC0415
 
         rows = [{"key": "summon-88", "art": "banner"}]
         item = {"id": 88, "asset": "limited_88", "shops": [], "additional": True}
@@ -474,7 +474,7 @@ class TestArchiveDiscovery:
 
 
 class TestSignOff:
-    @pytest.mark.parametrize(("width", "height"), ((1920, 1080), (1280, 720), (900, 1100)))
+    @pytest.mark.parametrize(("width", "height"), [(1920, 1080), (1280, 720), (900, 1100)])
     def test_rests_on_the_bottom_edge_of_a_short_page_and_follows_a_long_one(self, page_factory, width, height):
         css = [(ROOT / "overlays/python/web/static/css" / n).read_text(encoding="utf-8") for n in ("automata.css", "visual.css")]
         page = page_factory(viewport={"width": width, "height": height})

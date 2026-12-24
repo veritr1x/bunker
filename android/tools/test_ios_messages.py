@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
-"""On iPhone and iPad there is no Deploy after a change the game reads as it
-launches: ios_runtime turns "Close Pod Programs and tap Deploy." into "Close
-Pod Programs, then restart the game." on every page that says it, Mods and
-Start a new day included. Needs fastapi."""
+"""On iPhone and iPad there is no Deploy after a change the game reads as it launches.
+
+ios_runtime turns "Close Pod Programs and tap Deploy." into "Close Pod Programs, then restart the game." on every page that says it, Mods and Start a new day included. Needs fastapi.
+"""
 
 import ctypes
 from pathlib import Path
@@ -48,14 +47,13 @@ class TestIosMessages:
         with monkeypatch.context() as patch_cdll:
             patch_cdll.setattr(ctypes, "CDLL", lambda name: _FakeProcess())
             # Imported after patching CDLL: the module binds the launcher's C symbols at import time.
-            import ios_runtime
+            import ios_runtime  # noqa: PLC0415 - must import after patching ctypes.CDLL
         self.ios_runtime = ios_runtime
         for module in (android_patcher, android_display, android_calendar, android_mods):
             monkeypatch.setattr(module, "redirect", module.redirect)
         for name in ("TEXTURES", "UPSCALE", "WINDOW"):
             monkeypatch.setattr(android_display, name, getattr(android_display, name))
         ios_runtime._adapt_patcher()
-        yield
 
     def test_pod_log_includes_refusals_and_totals_only(self, monkeypatch):
         app = FastAPI()

@@ -4,6 +4,7 @@ Manifest SDK switches and Unity Connect settings are handled by assemble_apk
 and package_game. This module only removes the advertising-ID permission and the
 Adjust referrer receiver, and blocks identified native SDK entry points.
 """
+
 import json
 from pathlib import Path
 import struct
@@ -22,13 +23,21 @@ AD_PERMISSIONS = {"com.google.android.gms.permission.AD_ID"}
 
 def harden_manifest(manifest):
     """Remove the advertising-ID permission and Adjust receiver after merging."""
-    manifest.children[:] = [entry for entry in manifest.children
-                            if not (isinstance(entry, Element) and entry.name == "uses-permission"
-                                    and entry.get("name") and entry.get("name").raw in AD_PERMISSIONS)]
+    manifest.children[:] = [
+        entry
+        for entry in manifest.children
+        if not (
+            isinstance(entry, Element) and entry.name == "uses-permission" and entry.get("name") and entry.get("name").raw in AD_PERMISSIONS
+        )
+    ]
     app = manifest.find_all("application")[0]
-    app.children[:] = [entry for entry in app.children
-                       if not (isinstance(entry, Element) and entry.name == "receiver"
-                               and entry.get("name") and entry.get("name").raw in TRACKING_RECEIVERS)]
+    app.children[:] = [
+        entry
+        for entry in app.children
+        if not (
+            isinstance(entry, Element) and entry.name == "receiver" and entry.get("name") and entry.get("name").raw in TRACKING_RECEIVERS
+        )
+    ]
 
 
 def harden_text_manifest(path):
@@ -86,12 +95,18 @@ def _changes(segments, read, profile="global"):
     for site in JP_SITES if profile == "jp" else SITES:
         expected = bytes.fromhex(site["original"])
         replacement = bytes.fromhex(site["replacement"])
-        offset = next((file + site["rva"] - address for file, address, size in segments
-                       if address <= site["rva"] and site["rva"] + len(expected) <= address + size), None)
+        offset = next(
+            (
+                file + site["rva"] - address
+                for file, address, size in segments
+                if address <= site["rva"] and site["rva"] + len(expected) <= address + size
+            ),
+            None,
+        )
         if offset is None:
             raise ValueError("Telemetry site outside executable ELF data: " + site["name"])
         actual = read(offset, len(expected))
-        patched = replacement + expected[len(replacement):]
+        patched = replacement + expected[len(replacement) :]
         if actual not in (expected, patched):
             raise ValueError("Unsupported game binary at telemetry site: " + site["name"])
         changes.append((offset, replacement))
@@ -108,19 +123,21 @@ def patch_library(data, profile="global"):
     metadata; instruction guards include unchanged surrounding instructions.
     No task-returning method is replaced with null or an incomplete task.
     """
-    changes = _changes(_segments(data), lambda offset, length: bytes(data[offset:offset + length]), profile)
+    changes = _changes(_segments(data), lambda offset, length: bytes(data[offset : offset + length]), profile)
     result = bytearray(data)
     for offset, replacement in changes:
-        result[offset:offset + len(replacement)] = replacement
+        result[offset : offset + len(replacement)] = replacement
     return result
 
 
 def patch_library_file(path, profile="global"):
     """patch_library on the file at path, where it lies: only the ELF headers and the sites are read."""
     with open(path, "r+b") as handle:
+
         def read(offset, length):
             handle.seek(offset)
             return handle.read(length)
+
         changes = _changes(file_segments(handle), read, profile)
         for offset, replacement in changes:
             handle.seek(offset)

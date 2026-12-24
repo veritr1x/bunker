@@ -29,6 +29,7 @@ builds from the player's files and a recreated image in the notice pack
 
 Needs pycryptodome, msgpack and lz4.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -80,7 +81,7 @@ def bundle_paths(list_bin: Path) -> set[str]:
                 value, i = uvarint(b, i)
             elif wire == 2:
                 length, i = uvarint(b, i)
-                value, i = b[i:i + length], i + length
+                value, i = b[i : i + length], i + length
             elif wire == 1:
                 value, i = None, i + 8
             elif wire == 5:
@@ -151,6 +152,7 @@ def home_notices(final, history, pack_ids, unrestored=()):
 
 def pack_notice_ids(pack: Path) -> set[int]:
     import zipfile
+
     with zipfile.ZipFile(pack) as z:
         return {n["id"] for n in json.loads(z.read("notices.json"))["notices"]}
 
@@ -168,8 +170,10 @@ def with_recreated(chapters):
 
 def build(masters, paths, pack_ids=None):
     import sys
+
     sys.path.insert(0, str(ch.PYTHON))
     import android_calendar as cal
+
     schemas = ch.dm.load_schemas()
     history = json.loads((ch.PYTHON / "calendar_history.json").read_text())["tables"]
     by_time = {ch.file_time(p): p for p in masters if ch.file_time(p) is not None}
@@ -186,16 +190,29 @@ def build(masters, paths, pack_ids=None):
         return {r[cols[key]]: pick_fields(r) for r in rows}
 
     last = times[-1]
-    chapters = with_recreated(chapter_banners(history["m_event_quest_chapter"]["rows"],
-                               table(last, "m_event_quest_chapter", "EventQuestChapterId", "BannerAssetId"),
-                               lambda at: table(pick(times, at), "m_event_quest_chapter", "EventQuestChapterId", "BannerAssetId"), paths))
-    home = home_rows(history["m_mom_banner"]["rows"], table(last, "m_mom_banner", "MomBannerId", "BannerAssetName"),
-                     lambda at: table(pick(times, at), "m_mom_banner", "MomBannerId", "BannerAssetName"), paths,
-                     unrestored=cal.UNRESTORED_BANNERS)
+    chapters = with_recreated(
+        chapter_banners(
+            history["m_event_quest_chapter"]["rows"],
+            table(last, "m_event_quest_chapter", "EventQuestChapterId", "BannerAssetId"),
+            lambda at: table(pick(times, at), "m_event_quest_chapter", "EventQuestChapterId", "BannerAssetId"),
+            paths,
+        )
+    )
+    home = home_rows(
+        history["m_mom_banner"]["rows"],
+        table(last, "m_mom_banner", "MomBannerId", "BannerAssetName"),
+        lambda at: table(pick(times, at), "m_mom_banner", "MomBannerId", "BannerAssetName"),
+        paths,
+        unrestored=cal.UNRESTORED_BANNERS,
+    )
     notices = {}
     if pack_ids is not None:
-        notices = home_notices(table(last, "m_mom_banner", "MomBannerId", "DestinationDomainType", "DestinationDomainId", "StartDatetime"),
-                               history["m_mom_banner"]["rows"], pack_ids, unrestored=cal.UNRESTORED_BANNERS)
+        notices = home_notices(
+            table(last, "m_mom_banner", "MomBannerId", "DestinationDomainType", "DestinationDomainId", "StartDatetime"),
+            history["m_mom_banner"]["rows"],
+            pack_ids,
+            unrestored=cal.UNRESTORED_BANNERS,
+        )
     return chapters, home, notices
 
 
@@ -210,10 +227,16 @@ def main():
     if not masters:
         raise SystemExit("No .bin.e files in " + str(args.masters))
     chapters, home, notices = build(masters, bundle_paths(args.list), pack_notice_ids(args.pack) if args.pack else None)
-    args.out.write_text(json.dumps({"source": f"{len(masters)} global master data files", "chapters": chapters, "home": home,
-                                    "notices": notices}, sort_keys=True) + "\n")
-    print(f"{args.out}: {len(chapters)} chapters, {sum(b is not None for v in chapters.values() for b in v)} runs, "
-          f"{len(home)} home rows, {len(notices)} rebuilt notices")
+    args.out.write_text(
+        json.dumps(
+            {"source": f"{len(masters)} global master data files", "chapters": chapters, "home": home, "notices": notices}, sort_keys=True
+        )
+        + "\n"
+    )
+    print(
+        f"{args.out}: {len(chapters)} chapters, {sum(b is not None for v in chapters.values() for b in v)} runs, "
+        f"{len(home)} home rows, {len(notices)} rebuilt notices"
+    )
 
 
 if __name__ == "__main__":

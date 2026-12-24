@@ -8,6 +8,7 @@ launcher, the iOS launcher framework and the iOS Tools runtime. They never hold
 game files or master data. update.json lists each bundle's size and SHA-256
 for the launcher's self-update, and the game patch version (build_info.py).
 """
+
 import argparse
 import hashlib
 import json
@@ -40,8 +41,11 @@ def make(version, companion_apk, framework_dir, python_dir, out_dir, notices=Non
     framework_version = json.loads((Path(framework_dir) / "build.json").read_text())["version"]
     if built != version or framework_version != version:
         raise ValueError(f"Bundles are version {built} (Android) and {framework_version} (iOS), not {version}")
-    files = {"android": f"bunker-android-{version}.zip", "iosFramework": f"bunker-ios-framework-{version}.zip",
-             "iosPython": f"bunker-ios-python-{version}.zip"}
+    files = {
+        "android": f"bunker-android-{version}.zip",
+        "iosFramework": f"bunker-ios-framework-{version}.zip",
+        "iosPython": f"bunker-ios-python-{version}.zip",
+    }
     build_site.android_bundle(companion_apk, out / files["android"])
     build_site.folder_bundle(framework_dir, out / files["iosFramework"], "LunarTear.framework/")
     build_site.folder_bundle(python_dir, out / files["iosPython"])
@@ -58,6 +62,7 @@ def make(version, companion_apk, framework_dir, python_dir, out_dir, notices=Non
         # update with ("notices"); a pack with the web app (web/) is listed only
         # for 1.4 and later ("noticePack"), so an older launcher keeps its pack.
         import notice_pack  # android/tools: what an Android launcher accepts in the pack it updates with
+
         for _ in notice_pack.entries(notices):
             pass
         with zipfile.ZipFile(notices) as pack:
@@ -85,19 +90,21 @@ def changelog_section(text, version):
 
 def downloads(version):
     """The end of the release notes: what each file is for."""
-    return (f"### Downloads\n"
-            f"- `Bunker-{version}.exe` plays the Android build on Windows, in Google's Android Emulator. "
-            f"Put it in one folder with your `bunker.apk` and `resource_dump_android.7z`. "
-            f"See [Windows](https://github.com/veritr1x/bunker/blob/main/docs/WINDOWS.md).\n"
-            f"- `Bunker-{version}-linux-x86_64` and `Bunker-{version}-linux-arm64` do the same on Linux. "
-            f"With Waydroid installed they use Waydroid: they install `bunker.apk` and put the game files "
-            f"into it, with no shared folder to mount. "
-            f"See [Linux](https://github.com/veritr1x/bunker/blob/main/docs/LINUX.md).\n"
-            f"- The `bunker-server-{version}-*` files are the Lunar Tear server alone, for a game that runs on "
-            f"the computer itself: Windows, Linux and macOS, x86-64 and ARM64. "
-            f"Run one with `-data <save folder> -assets <game files folder>`.\n"
-            f"- The `bunker-*.zip` files and `update.json` are for the Bunker's own updates. "
-            f"You don't need to download them.")
+    return (
+        f"### Downloads\n"
+        f"- `Bunker-{version}.exe` plays the Android build on Windows, in Google's Android Emulator. "
+        f"Put it in one folder with your `bunker.apk` and `resource_dump_android.7z`. "
+        f"See [Windows](https://github.com/veritr1x/bunker/blob/main/docs/WINDOWS.md).\n"
+        f"- `Bunker-{version}-linux-x86_64` and `Bunker-{version}-linux-arm64` do the same on Linux. "
+        f"With Waydroid installed they use Waydroid: they install `bunker.apk` and put the game files "
+        f"into it, with no shared folder to mount. "
+        f"See [Linux](https://github.com/veritr1x/bunker/blob/main/docs/LINUX.md).\n"
+        f"- The `bunker-server-{version}-*` files are the Lunar Tear server alone, for a game that runs on "
+        f"the computer itself: Windows, Linux and macOS, x86-64 and ARM64. "
+        f"Run one with `-data <save folder> -assets <game files folder>`.\n"
+        f"- The `bunker-*.zip` files and `update.json` are for the Bunker's own updates. "
+        f"You don't need to download them."
+    )
 
 
 def unwrap(text):
@@ -111,9 +118,15 @@ def unwrap(text):
             continue
         # Only "1." interrupts a paragraph with a numbered list. Wrapped
         # sentences can end in a year or revision number followed by a period.
-        continued = out and out[-1] and not fenced and line.strip() and not out[-1].startswith(("#", "```")) \
-            and not re.match(r"\s*([-*+]|1\.)\s|#", line) \
+        continued = (
+            out
+            and out[-1]
+            and not fenced
+            and line.strip()
+            and not out[-1].startswith(("#", "```"))
+            and not re.match(r"\s*([-*+]|1\.)\s|#", line)
             and not (ordered.match(out[-1]) and ordered.match(line))
+        )
         if continued:
             out[-1] += " " + line.strip()
         else:

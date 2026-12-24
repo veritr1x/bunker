@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Publish an ordered set of portable ZIPs while the multiplayer host is stopped."""
+
 import argparse
 import hashlib
 import json
@@ -18,6 +19,7 @@ def sha(data):
 def resolve(paths, options, folder):
     from external_mods import effects, game, install_pack, read_pack, library, stories, tables
     from external_mods.manifest import PLATFORMS
+
     baseline = None
     catalog, files = [], {}
     for target in PLATFORMS:
@@ -74,8 +76,14 @@ def resolve(paths, options, folder):
             code = sha(bundle)
             (cache / code).write_bytes(bundle)
             entries[game.FILE] = code
-        if len(entries) > 1024 or sum((cache / (digest if name in ("external-scenes.bin", "camera-v1.wasm", game.FILE) else name)).stat().st_size
-                                      for name, digest in entries.items()) > 256 * 1024 ** 2:
+        if (
+            len(entries) > 1024
+            or sum(
+                (cache / (digest if name in ("external-scenes.bin", "camera-v1.wasm", game.FILE) else name)).stat().st_size
+                for name, digest in entries.items()
+            )
+            > 256 * 1024**2
+        ):
             raise ValueError("Shared media exceed 256 MiB or 1024 files")
         files[target] = entries
     return records, catalog, files
@@ -84,6 +92,7 @@ def resolve(paths, options, folder):
 def publish(data, assets, paths, options):
     import android_runtime
     from external_mods import effects, state, stories, tables, SETTINGS
+
     if not (data / "multiplayer.enabled").is_file():
         raise ValueError("Create an account in a separate multiplayer directory first")
     tools = data / "shared-tools"

@@ -1,32 +1,42 @@
 """Reversible changes to the local source library. Only Apply changes the player."""
+
 import hashlib
 import json
-from pathlib import Path
 import re
 import tempfile
+from pathlib import Path
 
 
-class Review(ValueError):
+class ReviewError(ValueError):
     def __init__(self, info):
         self.info = info
         super().__init__(f"{info['id']} is already installed. Review the replacement first.")
 
 
 def info(mod, digest, platform):
-    return dict(name=mod.name, author=mod.author, version=mod.version, digest=digest,
-                native=mod.native.get(platform), revision=mod.campaign.revision if mod.campaign else None)
+    """Return the summary metadata recorded for an installed or incoming mod."""
+    return {
+        "name": mod.name,
+        "author": mod.author,
+        "version": mod.version,
+        "digest": digest,
+        "native": mod.native.get(platform),
+        "revision": mod.campaign.revision if mod.campaign else None,
+    }
 
 
 def exact(folder, mod, platform):
+    """Require a managed mod folder to contain only its manifest and declared files."""
     if {p.name for p in folder.iterdir()} != {"mod.json", *mod.files(platform)}:
         raise ValueError("This folder contains other files. Move it aside manually to keep them.")
 
 
 def previous(root, key, platform, verify=False):
-    from . import MAX_MANIFEST, parse, read_pack, regular
+    """Find and validate the previous installation backup for a mod."""
+    from . import MAX_MANIFEST, parse, read_pack, regular  # noqa: PLC0415 - avoids circular import with package __init__
+
     prefix = ".previous-" + key + "-"
-    matches = [p for p in root.glob(prefix + "?" * 64)
-               if re.fullmatch("[0-9a-f]{64}", p.name[len(prefix):])]
+    matches = [p for p in root.glob(prefix + "?" * 64) if re.fullmatch("[0-9a-f]{64}", p.name[len(prefix) :])]
     if not matches:
         return None
     if len(matches) != 1:
@@ -34,7 +44,7 @@ def previous(root, key, platform, verify=False):
     folder = matches[0]
     if folder.is_symlink() or folder.resolve().parent != root.resolve():
         raise ValueError(f"Linked backup for {key}")
-    digest = folder.name[len(prefix):]
+    digest = folder.name[len(prefix) :]
     if verify:
         mod, actual, _ = read_pack(folder, platform=platform, existing=True)
         if digest != actual:
@@ -50,10 +60,12 @@ def previous(root, key, platform, verify=False):
 
 
 def backup(root, key, digest):
+    """Return the backup path for a mod and digest."""
     return root / f".previous-{key}-{digest}"
 
 
 def exchange(root, installed, incoming, old, platform):
+    """Swap an installed mod folder with an incoming update, restoring on failure."""
     mod, digest, target = installed
     if target != root / mod.id:
         raise ValueError(f"Update {mod.id} in its original folder instead.")
@@ -83,7 +95,9 @@ def exchange(root, installed, incoming, old, platform):
 
 
 def install(tools, root, folder, mod, digest, platform, review):
-    from . import scan, state
+    """Install a new mod or replace an existing one after the reviewed digest check."""
+    from . import scan, state  # noqa: PLC0415 - avoids circular import with package __init__
+
     installed = scan(tools, platform)[0].get(mod.id)
     target = root / mod.id
     if not installed:
@@ -99,13 +113,18 @@ def install(tools, root, folder, mod, digest, platform, review):
     exact(path, current, platform)
     old = previous(root, mod.id, platform, verify=True)
     active = next((row["digest"] for row in state(tools)["active"] if row["id"] == mod.id), None)
-    if active and active != was and active != digest:
+    if active and active not in (was, digest):
         raise ValueError("Apply or restore the pending version before importing another update.")
-    details = dict(id=mod.id, current=info(current, was, platform), incoming=info(mod, digest, platform),
-                   previous=old, active=active)
+    details = {
+        "id": mod.id,
+        "current": info(current, was, platform),
+        "incoming": info(mod, digest, platform),
+        "previous": old,
+        "active": active,
+    }
     token = hashlib.sha256(json.dumps(details, sort_keys=True).encode()).hexdigest()
     if not review:
-        raise Review(dict(details, review=token))
+        raise ReviewError(dict(details, review=token))
     if review != token or was == digest:
         raise ValueError("The pack or library changed. Import again to review it.")
     exchange(root, installed, folder, old, platform)
@@ -113,7 +132,9 @@ def install(tools, root, folder, mod, digest, platform, review):
 
 
 def restore(tools, key, digest, prior, platform):
-    from . import library, scan
+    """Restore a previously backed-up version after verifying the installed and prior digests."""
+    from . import library, scan  # noqa: PLC0415 - avoids circular import with package __init__
+
     root = library(tools, platform)
     installed = scan(tools, platform)[0].get(key)
     if not installed or installed[1] != digest:

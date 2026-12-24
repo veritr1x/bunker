@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder's words (deckbuilder/text.py, explain.py, generate.py): made when shown, in the chosen language,
-from whole catalogue sentences. Needs no master data."""
+"""Deck Builder's words (deckbuilder/text.py, explain.py, generate.py).
+
+Made when shown, in the chosen language, from whole catalogue sentences. Needs no master data.
+"""
 
 from types import SimpleNamespace
 

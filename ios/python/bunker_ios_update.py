@@ -6,6 +6,7 @@ doesn't have, so the launcher hands the IPA to the player's sideloading tool
 installed app as they are; Bunker's launcher framework and Python runtime
 come from the release. The old signatures are left out; the tool signs it.
 """
+
 import hashlib
 import json
 from pathlib import Path
@@ -19,10 +20,15 @@ SETTINGS = "Data/globalgamemanagers"
 # The analytics libraries' own off switches (Android's are in assemble_apk.SDK_SWITCHES).
 # The game starts its ad libraries from its code; AdMob needs GADApplicationIdentifier to stay.
 # FirebaseDataCollectionDefaultEnabled also stops Firebase's own diagnostics (firebaselogging-pa).
-SDK_SWITCHES = {"FirebaseDataCollectionDefaultEnabled": False,
-                "FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED": True, "FirebaseCrashlyticsCollectionEnabled": False,
-                "FirebaseMessagingAutoInitEnabled": False, "FacebookAutoInitEnabled": False,
-                "FacebookAutoLogAppEventsEnabled": False, "FacebookAdvertiserIDCollectionEnabled": False}
+SDK_SWITCHES = {
+    "FirebaseDataCollectionDefaultEnabled": False,
+    "FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED": True,
+    "FirebaseCrashlyticsCollectionEnabled": False,
+    "FirebaseMessagingAutoInitEnabled": False,
+    "FacebookAutoInitEnabled": False,
+    "FacebookAutoLogAppEventsEnabled": False,
+    "FacebookAdvertiserIDCollectionEnabled": False,
+}
 # Why iOS asks before the app reaches a computer on the network: ⋮ › Server forwards the game to one (LunarRemote.m).
 LOCAL_NETWORK = {"NSLocalNetworkUsageDescription": "Bunker connects to the computer named in its Server setting to play on its server."}
 
@@ -39,14 +45,15 @@ def unity_sites():
     installed app (package_ipa.prepare_app makes the same changes in a new build). These are
     the Global game's places; ios_regions.for_region moves them to the Japanese game's."""
     import gimmick_capacity, guerrilla_unlock, remain_days, scroll_snap, text_buffer
-    return (ADJUST_SITES + text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + guerrilla_unlock.SITES
-            + gimmick_capacity.SITES)
+
+    return ADJUST_SITES + text_buffer.SITES + scroll_snap.SITES + remain_days.SITES + guerrilla_unlock.SITES + gimmick_capacity.SITES
 
 
 def game_region(path):
-    """"global" or "jp": which game the installed UnityFramework is (ios_regions.py). One that is
+    """ "global" or "jp": which game the installed UnityFramework is (ios_regions.py). One that is
     neither is taken for Global, whose changes then refuse it (patch_unity)."""
     import ios_regions
+
     try:
         return ios_regions.identify_file(path)
     except (RuntimeError, OSError):
@@ -61,6 +68,7 @@ def patch_unity(source, target, sites=None, region="global"):
     (unity_sites) at the region's places."""
     if sites is None:
         import ios_regions
+
         sites = unity_sites() if region == "global" else ios_regions.for_region(unity_sites(), region)
     sites = {offset: (original, patched) for offset, original, patched in sites}
     position = 0
@@ -70,10 +78,10 @@ def patch_unity(source, target, sites=None, region="global"):
             break
         for offset, (original, patched) in sites.items():
             if position <= offset and offset + 4 <= position + len(chunk):
-                word = int.from_bytes(chunk[offset - position:offset - position + 4], "little")
+                word = int.from_bytes(chunk[offset - position : offset - position + 4], "little")
                 if word not in (original, patched):
                     raise RuntimeError(f"Unsupported game binary: expected 3.7.1 UnityFramework at 0x{offset:X}")
-                chunk[offset - position:offset - position + 4] = patched.to_bytes(4, "little")
+                chunk[offset - position : offset - position + 4] = patched.to_bytes(4, "little")
                 sites[offset] = None
         target.write(chunk)
         position += len(chunk)
@@ -90,9 +98,9 @@ def patch_unity_connect(settings):
     The same as assemble_apk.patch_unity_connect, which Android's build uses."""
     url = b"\x2b\x00\x00\x00https://api.uca.cloud.unity3d.com/v1/events"
     at = settings.find(url)
-    if at < 4 or settings.find(url, at + 1) != -1 or settings[at - 4:at] not in (b"\x01\0\0\0", b"\0\0\0\0"):
+    if at < 4 or settings.find(url, at + 1) != -1 or settings[at - 4 : at] not in (b"\x01\0\0\0", b"\0\0\0\0"):
         raise RuntimeError("Unsupported game data: expected 3.7.1 Unity Connect settings")
-    return settings[:at - 4] + b"\0" + settings[at - 3:]
+    return settings[: at - 4] + b"\0" + settings[at - 3 :]
 
 
 def _sha256(path):
@@ -129,8 +137,7 @@ def _replaced(relative, python_frameworks):
     return False
 
 
-def build_ipa(app_dir, framework_zip, python_zip, sha_framework, sha_python, output_ipa, reporter,
-              notices_zip=None, sha_notices=None):
+def build_ipa(app_dir, framework_zip, python_zip, sha_framework, sha_python, output_ipa, reporter, notices_zip=None, sha_notices=None):
     """Writes output_ipa and returns its path; raises RuntimeError with a message for the player.
 
     notices_zip is the release's notice pack, downloaded only when it differs

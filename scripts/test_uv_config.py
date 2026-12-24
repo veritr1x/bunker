@@ -147,8 +147,8 @@ class TestUvConfig:
     def test_pyproject_holds_the_static_check_profiles(self):
         data = _load_toml(ROOT / "pyproject.toml")
         ignores = data["tool"]["ruff"]["lint"]["per-file-ignores"]
-        assert {"android/app/src/main/python/**", "**/*test*.py"} <= ignores.keys()
-        assert {"RUF001", "RUF002", "RUF003"} <= set(ignores["**/*test*.py"])
+        assert set(ignores) == {"**/*test*.py"}
+        assert {"D103", "E402", "PT009", "PT018", "PT028", "S101", "SLF001"} <= set(ignores["**/*test*.py"])
         overrides = data["tool"]["mypy"]["overrides"]
         assert any("pod_static" in override.get("module", []) and override.get("disallow_any_explicit") for override in overrides)
         optional = next(override for override in overrides if override.get("ignore_missing_imports"))

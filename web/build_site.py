@@ -8,6 +8,7 @@ this repository: the Android launcher, the iOS launcher framework and the iOS
 Tools runtime. Master data is stripped from them; the player supplies it.
 The optional Windows runtime contains translated game code. Serve the output folder over HTTP to test it.
 """
+
 import argparse
 import hashlib
 import json
@@ -60,14 +61,41 @@ SOURCES = {"LICENSE": "upstream/lunar-tear/LICENSE"}
 PAGES_LIMIT = 100 * 1024 * 1024  # GitHub Pages refuses larger files.
 NOTICE_PART_SIZE = 64 * 1024 * 1024
 WINDOWS_FILES = {
-    "compiler.mjs", "build-objects.mjs", "shard-worker.mjs", "compile-library.mjs",
-    "toolchain.mjs", "translate.mjs", "apk.mjs", "game-plan.json", "heads-il2cpp.txt",
-    "heads-unity.txt", "player-methods.mjs", "spring_group.entries", "liveness-edge.mjs",
-    "lift.mjs", "lift.wasm", "poll.mjs", "poll.wasm", "coff.mjs", "coff.wasm", "gnu-link.mjs",
-    "gnu-link.wasm", "binutils.mjs", "aarch64.bc", "link/runtime-link.json", "player.json",
-    "package-exe.mjs", "player.part01", "master-worker.js", "master_digest.py", "patch_masterdata.py",
-    "pyodide/pyodide.js", "pyodide/pyodide.asm.js", "pyodide/pyodide.asm.wasm",
-    "pyodide/pyodide-lock.json", "pyodide/python_stdlib.zip",
+    "compiler.mjs",
+    "build-objects.mjs",
+    "shard-worker.mjs",
+    "compile-library.mjs",
+    "toolchain.mjs",
+    "translate.mjs",
+    "apk.mjs",
+    "game-plan.json",
+    "heads-il2cpp.txt",
+    "heads-unity.txt",
+    "player-methods.mjs",
+    "spring_group.entries",
+    "liveness-edge.mjs",
+    "lift.mjs",
+    "lift.wasm",
+    "poll.mjs",
+    "poll.wasm",
+    "coff.mjs",
+    "coff.wasm",
+    "gnu-link.mjs",
+    "gnu-link.wasm",
+    "binutils.mjs",
+    "aarch64.bc",
+    "link/runtime-link.json",
+    "player.json",
+    "package-exe.mjs",
+    "player.part01",
+    "master-worker.js",
+    "master_digest.py",
+    "patch_masterdata.py",
+    "pyodide/pyodide.js",
+    "pyodide/pyodide.asm.js",
+    "pyodide/pyodide.asm.wasm",
+    "pyodide/pyodide-lock.json",
+    "pyodide/python_stdlib.zip",
 }
 
 
@@ -88,24 +116,35 @@ def linux_release(path, metadata, region="global"):
 def check_linux_release(pin, metadata, region):
     version = pin.get("reincompVersion")
     suffix = "-jp" if region == "jp" else ""
-    if (not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version)
-            or version != metadata.get("reincompVersion") or pin.get("bunkerVersion") != metadata["version"]
-            or pin.get("asset") != f"reincomp-linux{suffix}-x86_64-{version}.tar.gz"
-            or not isinstance(pin.get("sha256"), str) or not re.fullmatch("[a-f0-9]{64}", pin["sha256"])
-            or type(pin.get("size")) is not int or pin["size"] <= 0):
+    if (
+        not isinstance(version, str)
+        or not re.fullmatch(r"\d+\.\d+\.\d+", version)
+        or version != metadata.get("reincompVersion")
+        or pin.get("bunkerVersion") != metadata["version"]
+        or pin.get("asset") != f"reincomp-linux{suffix}-x86_64-{version}.tar.gz"
+        or not isinstance(pin.get("sha256"), str)
+        or not re.fullmatch("[a-f0-9]{64}", pin["sha256"])
+        or type(pin.get("size")) is not int
+        or pin["size"] <= 0
+    ):
         raise ValueError("The Linux release must match the desktop browser kit and Bunker version")
     return pin
 
 
 def published_jp(info, metadata):
     """Advertise the verified sibling site without copying a second kit."""
-    if (not isinstance(info, dict) or info.get("separateSite") is not True or info.get("windows") is not True
-            or not metadata.get("windows") or not metadata.get("linuxRelease")
-            or info.get("reincompVersion") != metadata.get("reincompVersion")
-            or not isinstance(info.get("windowsRuntime"), str)
-            or not re.fullmatch("[a-f0-9]{64}", info["windowsRuntime"])
-            or info["windowsRuntime"] == metadata.get("windowsRuntime")
-            or not isinstance(info.get("linuxRelease"), dict)):
+    if (
+        not isinstance(info, dict)
+        or info.get("separateSite") is not True
+        or info.get("windows") is not True
+        or not metadata.get("windows")
+        or not metadata.get("linuxRelease")
+        or info.get("reincompVersion") != metadata.get("reincompVersion")
+        or not isinstance(info.get("windowsRuntime"), str)
+        or not re.fullmatch("[a-f0-9]{64}", info["windowsRuntime"])
+        or info["windowsRuntime"] == metadata.get("windowsRuntime")
+        or not isinstance(info.get("linuxRelease"), dict)
+    ):
         raise ValueError("The published Japanese desktop site must match this release")
     check_linux_release(info["linuxRelease"], metadata, "jp")
     return {k: info[k] for k in ("separateSite", "windows", "reincompVersion", "windowsRuntime", "linuxRelease")}
@@ -126,10 +165,18 @@ def windows_bundle(source, target, bunker_version, region="global"):
         raise ValueError("Invalid reincomp release version")
     for name, expected in files.items():
         path = Path(name)
-        if (not name or "\\" in name or ":" in name or path.is_absolute() or ".." in path.parts
-                or name.lower() == "kit.json" or name.lower().startswith("runtime/")
-                or path.as_posix() != name or is_master(name)
-                or path.suffix.lower() in {".apk", ".ipa", ".so", ".bin", ".e", ".db", ".exe", ".pak"}):
+        if (
+            not name
+            or "\\" in name
+            or ":" in name
+            or path.is_absolute()
+            or ".." in path.parts
+            or name.lower() == "kit.json"
+            or name.lower().startswith("runtime/")
+            or path.as_posix() != name
+            or is_master(name)
+            or path.suffix.lower() in {".apk", ".ipa", ".so", ".bin", ".e", ".db", ".exe", ".pak"}
+        ):
             raise ValueError(f"Unexpected file in public Windows compiler kit: {name}")
         member = (source / path).resolve(strict=True)
         if not member.is_relative_to(source) or member.stat().st_size > PAGES_LIMIT:
@@ -142,8 +189,7 @@ def windows_bundle(source, target, bunker_version, region="global"):
         shutil.copyfile(member, dest)
     plan = json.loads((target / "game-plan.json").read_bytes())
     recipe = json.loads((target / "link/runtime-link.json").read_bytes())
-    if (plan.get("region", "global") != region or plan.get("apkSHA256") != DESKTOP_APKS[region]
-            or recipe.get("region", "global") != region):
+    if plan.get("region", "global") != region or plan.get("apkSHA256") != DESKTOP_APKS[region] or recipe.get("region", "global") != region:
         raise ValueError(f"Game plan or linker does not match the {region} desktop kit")
     # Global kits predating region support did not carry a master fingerprint.
     if region == "jp" or "masterName" in plan or "masterSHA256" in plan:
@@ -187,8 +233,11 @@ def prepared_windows_runtime(source, kit, target):
     if not isinstance(parts, list) or not parts or not isinstance(info.get("size"), int) or info["size"] <= 0:
         raise ValueError("Incomplete prepared runtime manifest")
     chunks = info.get("chunks")
-    if (not isinstance(chunks, list) or len(chunks) != (info["size"] + 4 * 1024**2 - 1) // (4 * 1024**2)
-            or not all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in chunks)):
+    if (
+        not isinstance(chunks, list)
+        or len(chunks) != (info["size"] + 4 * 1024**2 - 1) // (4 * 1024**2)
+        or not all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in chunks)
+    ):
         raise ValueError("Invalid prepared runtime installation checksums")
     dest = target / "runtime"
     dest.mkdir()
@@ -214,8 +263,11 @@ def is_master(name):
 def android_bundle(companion_apk, target):
     with zipfile.ZipFile(companion_apk) as source, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as out:
         for name in source.namelist():
-            wanted = name == "AndroidManifest.xml" or re.fullmatch(r"classes\d*\.dex", name) \
+            wanted = (
+                name == "AndroidManifest.xml"
+                or re.fullmatch(r"classes\d*\.dex", name)
                 or name.startswith(("lib/arm64-v8a/", "assets/chaquopy/", "assets/lunar/"))
+            )
             if wanted and not is_master(name):
                 out.writestr(name, source.read(name))
 
@@ -309,14 +361,33 @@ def main():
             p.error("--jp-output needs a JP kit and a separate destination for the /reincomp/ project")
         if jp_out.exists() and any(jp_out.iterdir()):
             p.error("Choose an empty --jp-output directory")
-    inputs = (args.windows_kit, args.windows_runtime, args.windows_jp_kit, args.windows_jp_runtime,
-              args.linux_release, args.linux_jp_release, args.jp_companion, args.companion_apk, args.framework, args.python, args.notices)
-    if any(src and (src.resolve().is_relative_to(dest) or dest.is_relative_to(src.resolve()))
-           for src in inputs for dest in {out, jp_out}):
+    inputs = (
+        args.windows_kit,
+        args.windows_runtime,
+        args.windows_jp_kit,
+        args.windows_jp_runtime,
+        args.linux_release,
+        args.linux_jp_release,
+        args.jp_companion,
+        args.companion_apk,
+        args.framework,
+        args.python,
+        args.notices,
+    )
+    if any(src and (src.resolve().is_relative_to(dest) or dest.is_relative_to(src.resolve())) for src in inputs for dest in {out, jp_out}):
         p.error("Choose a site output outside the source kit and runtime directories")
     shutil.rmtree(out, ignore_errors=True)
     (out / "bundles").mkdir(parents=True)
-    for name in ("index.html", "app_identity.js", "app.js", "worker.js", "windows-worker.js", "desktop-inputs.js", "linux-worker.js", "linux-play.sh"):
+    for name in (
+        "index.html",
+        "app_identity.js",
+        "app.js",
+        "worker.js",
+        "windows-worker.js",
+        "desktop-inputs.js",
+        "linux-worker.js",
+        "linux-play.sh",
+    ):
         shutil.copy2(ROOT / "web" / name, out / name)
     shutil.copy2(ROOT / "web/signing/bunker-key.p12", out / "bunker-key.p12")
     for name in PYTHON:

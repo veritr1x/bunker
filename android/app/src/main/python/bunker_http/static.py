@@ -93,6 +93,7 @@ def is_static_path(path: str, prefix: str) -> bool:
 
 
 def is_static(request: Request, prefix: str | None = None) -> bool:
+    """Whether the request path is under the packaged static prefix."""
     resolved = resolve_static_prefix(request) if prefix is None else prefix
     return is_static_path(request.url.path, resolved)
 

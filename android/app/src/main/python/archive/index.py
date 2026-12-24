@@ -8,11 +8,11 @@ The index outlives a change of language, so the words of Bunker's own it keeps (
 section) are references (t, from words) that content.py puts in words when a page reads them. Progress
 and errors, shown while it builds, are in words at once (bunker_text).
 """
+
 from __future__ import annotations
 
 import contextlib
 import json
-import os
 import re
 import sqlite3
 import time
@@ -20,15 +20,15 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+import bunker_text
+import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 from pod_database import database_uri
 from pod_file_cache import version
-import bunker_text
 
 from . import schedule
+from .regions import language_root
 from .search_index import build_search_index
 from .words import clean, t
-from .regions import language_root
-import extract_names  # lunar-base: a pure-Python reader for Unity text bundles
 
 FORMAT = 29  # Refresh Golden Week and Countdown posters and home banners.
 RECORD_TABLES = ("m_catalog_weapon", "m_event_quest_display_item_group")
@@ -36,16 +36,47 @@ SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose names the server's pages can show (the
 # Anecdotes' panel sheets in the game's language). Story lines use their original keys at read time.
 LOCAL_LANGUAGES = ("ja", "ko")
-MASTER_TABLES = ("m_report", "m_cage_memory", "m_library_movie", "m_library_movie_category", "m_movie",
-                 "m_character", "m_main_quest_season", "m_event_quest_chapter", "m_costume",
-                 "m_character_voice_unlock_condition", "m_dokan", "m_dokan_content_group", "m_dokan_text",
-                 "m_companion", "m_catalog_companion", "m_parts_group", "m_parts_series",
-                 *RECORD_TABLES, *schedule.TABLES)
+MASTER_TABLES = (
+    "m_report",
+    "m_cage_memory",
+    "m_library_movie",
+    "m_library_movie_category",
+    "m_movie",
+    "m_character",
+    "m_main_quest_season",
+    "m_event_quest_chapter",
+    "m_costume",
+    "m_character_voice_unlock_condition",
+    "m_dokan",
+    "m_dokan_content_group",
+    "m_dokan_text",
+    "m_companion",
+    "m_catalog_companion",
+    "m_parts_group",
+    "m_parts_series",
+    *RECORD_TABLES,
+    *schedule.TABLES,
+)
 # Read while building only, to name story groups; not kept in the index.
-BUILD_TABLES = ("m_quest_scene", "m_event_quest_sequence", "m_event_quest_sequence_group", "m_event_quest_chapter_character",
-                "m_main_quest_chapter", "m_main_quest_route", "m_battle_quest_scene_bgm", "m_battle_bgm_set",
-                "m_actor", "m_actor_object", "m_quest_scene_battle", "m_battle_group", "m_battle", "m_battle_npc_deck",
-                "m_battle_npc_deck_character", "m_battle_npc_deck_character_type", "m_battle_npc_costume")
+BUILD_TABLES = (
+    "m_quest_scene",
+    "m_event_quest_sequence",
+    "m_event_quest_sequence_group",
+    "m_event_quest_chapter_character",
+    "m_main_quest_chapter",
+    "m_main_quest_route",
+    "m_battle_quest_scene_bgm",
+    "m_battle_bgm_set",
+    "m_actor",
+    "m_actor_object",
+    "m_quest_scene_battle",
+    "m_battle_group",
+    "m_battle",
+    "m_battle_npc_deck",
+    "m_battle_npc_deck_character",
+    "m_battle_npc_deck_character_type",
+    "m_battle_npc_costume",
+)
 # Gallery: (category, folder under assetbundle/, file pattern, group taken from the path)
 GALLERY = (
     ("stills", "ui/still", "*/still_main_*.assetbundle", lambda rel: rel.parts[0]),
@@ -54,7 +85,7 @@ GALLERY = (
     ("photos", "ui/photo_gallery", "*/*.assetbundle", lambda rel: rel.parts[0]),
 )
 _VOICE_CODE = re.compile(r"_\d{5}_(\d{5})_\d+$")  # MID_b010_0020g_00100_01060_1: 01060 is who voices it
-_MAP_GROUP = re.compile(r"(?:mid|pid)_([a-z]\d{3})", re.I)
+_MAP_GROUP = re.compile(r"(?:mid|pid)_([a-z]\d{3})", re.IGNORECASE)
 
 
 def mask_name(bundle: Path, assetbundle_root: Path) -> str:
@@ -65,9 +96,13 @@ def mask_name(bundle: Path, assetbundle_root: Path) -> str:
 def index_local_text(db, assetbundle: Path, read=None, progress=lambda done, total: None) -> int:
     """Japanese and Korean text, except story lines, into text_local. Returns the bundles it could not read."""
     read = read or read_text_bundle
-    bundles = [b for lang in LOCAL_LANGUAGES if (assetbundle / "text" / lang).is_dir()
-               for b in sorted((assetbundle / "text" / lang).rglob("*.assetbundle"))
-               if b.relative_to(assetbundle / "text" / lang).parts[0] not in SCENE_AREAS]
+    bundles = [
+        b
+        for lang in LOCAL_LANGUAGES
+        if (assetbundle / "text" / lang).is_dir()
+        for b in sorted((assetbundle / "text" / lang).rglob("*.assetbundle"))
+        if b.relative_to(assetbundle / "text" / lang).parts[0] not in SCENE_AREAS
+    ]
     failures = 0
     for done, bundle in enumerate(bundles, 1):
         lang = bundle.relative_to(assetbundle / "text").parts[0]
@@ -78,8 +113,10 @@ def index_local_text(db, assetbundle: Path, read=None, progress=lambda done, tot
             continue
         for _, text in assets:
             entries = extract_names.parse_text_asset_lines(text)
-            db.executemany("INSERT OR REPLACE INTO text_local VALUES (?,?,?)",
-                           [(lang, k, clean(v)) for k, v in entries.items() if not k.startswith("//")])
+            db.executemany(
+                "INSERT OR REPLACE INTO text_local VALUES (?,?,?)",
+                [(lang, k, clean(v)) for k, v in entries.items() if not k.startswith("//")],
+            )
         if done % 50 == 0 or done == len(bundles):
             progress(done, len(bundles))
     return failures
@@ -99,7 +136,7 @@ def read_text_bundle(bundle: Path, assetbundle_root: Path) -> list[tuple[str, st
 
 def line_number(key: str, name: str) -> tuple[int, str]:
     """Order lines by the number after the scene name, e.g. MID_b020_0220_00100_... -> 100."""
-    rest = key[len(name):] if key.lower().startswith(name.lower()) else key
+    rest = key[len(name) :] if key.lower().startswith(name.lower()) else key
     match = re.search(r"\d+", rest)
     return (int(match.group()) if match else 0, key)
 
@@ -111,11 +148,21 @@ def describe_scene(area: str, folder: str, name: str) -> dict:
     if area == "main":
         if m := re.fullmatch(r"(mid|pid)_([a-z])(\d{3})_(\d+)([a-z]*)", lower):
             number = int(m.group(3))
-            return {"kind": m.group(1), "season": season, "chapter": number // 10, "group": m.group(2) + m.group(3),
-                    "sort": int(m.group(4)) * 10 + (0 if m.group(1) == "mid" else 1)}
+            return {
+                "kind": m.group(1),
+                "season": season,
+                "chapter": number // 10,
+                "group": m.group(2) + m.group(3),
+                "sort": int(m.group(4)) * 10 + (0 if m.group(1) == "mid" else 1),
+            }
         if m := re.fullmatch(r"2(\d)(\d{2})_(\d+)", lower):
-            return {"kind": "narration", "season": season, "chapter": int(m.group(2)), "group": m.group(1) + m.group(2),
-                    "sort": int(m.group(3))}
+            return {
+                "kind": "narration",
+                "season": season,
+                "chapter": int(m.group(2)),
+                "group": m.group(1) + m.group(2),
+                "sort": int(m.group(3)),
+            }
     if m := re.fullmatch(r"([a-z]+)_([a-z]?\d+)_(.+)", lower):
         digits = re.sub(r"\D", "", m.group(3)) or "0"
         return {"kind": m.group(1), "season": season, "chapter": 0, "group": m.group(2), "sort": int(digits[:9])}
@@ -127,7 +174,8 @@ def chapter_groups(maps: dict[str, list]) -> dict[str, int]:
 
     Event maps are named by quest map number, 0 + season + route + chapter order (0202003…), and
     list the lines they play; a group belongs to the chapter whose maps play most of its lines, or
-    to the first route's when only routes differ. Groups shared by many chapters (a999) are left out."""
+    to the first route's when only routes differ. Groups shared by many chapters (a999) are left out.
+    """
     votes: dict[str, Counter] = {}
     for name, lines in maps.items():
         if not re.fullmatch(r"0\d{6}\d+[a-z]?", name):
@@ -152,7 +200,8 @@ def line_speakers(lines: list[tuple[str, str, str]], maps: dict[str, list], name
     Event maps name the actor (or the speaker shown instead) for the lines they play. A line no
     map names takes the actor its voice code has elsewhere in the scene, or failing that across
     the season when that code is nearly always one actor. Codes below 01000 are narration and
-    system voices, never filled in, and only lines keyed by their own scene's name are named."""
+    system voices, never filled in, and only lines keyed by their own scene's name are named.
+    """
     direct = {}
     for lines_of_map in maps.values():
         for key, actor, speaker in lines_of_map:
@@ -190,7 +239,8 @@ def story_titles(maps: dict[str, dict], master: dict[str, list[dict]], texts: di
     Event maps are named by quest map number and list the text files they read. Character
     Quests, Dark Memories and Recollections of Dusk share a code per character (cid_a02020,
     eid_a02020, lid_a02020: Rion); the Character Quest's event chapter names the character.
-    Events (vid) take their event's title, side stories (sid) are numbered by character."""
+    Events (vid) take their event's title, side stories (sid) are numbered by character.
+    """
     chapters = {c["EventQuestChapterId"]: c for c in master.get("m_event_quest_chapter", [])}
     sequences = {}
     for r in master.get("m_event_quest_sequence_group", []):
@@ -253,16 +303,20 @@ OTHER_SCENES = "Other scenes"
 OTHER_SCENES_SAID = t("archive.story.other_scenes")
 # Where music plays, in the order the Music page lists it (content.Archive.music_section names them).
 MUSIC_SECTIONS = ("season1", "season2", "season3", "characters", "events", "side", "battle")
-STORY_KINDS = {"cid": t("archive.music.character_quest"), "eid": t("archive.story.dark_memories"),
-               "lid": t("archive.story.recollections_of_dusk")}
+STORY_KINDS = {
+    "cid": t("archive.music.character_quest"),
+    "eid": t("archive.story.dark_memories"),
+    "lid": t("archive.story.recollections_of_dusk"),
+}
 BATTLE, SIDE_STORY = t("archive.music.battle"), t("archive.music.side_story")
 
 
-def music_uses(maps: dict[str, dict], master: dict[str, list[dict]], texts: dict[str, str],
-               titles: dict[tuple, str]) -> set[tuple]:
-    """(track, section, order, place) for every place a track starts: an event map's music, placed by
-    the map (a main-story chapter from its quest map number, else the story whose text it reads), and
-    the battle music tables."""
+def music_uses(maps: dict[str, dict], master: dict[str, list[dict]], texts: dict[str, str], titles: dict[tuple, str]) -> set[tuple]:
+    """Return (track, section, order, place) for every place a track starts.
+
+    An event map's music is placed by the map (a main-story chapter from its quest map number, else the
+    story whose text it reads), and the battle music tables.
+    """
     out = set()
     for name, m in maps.items():
         folder, _, number = name.partition("/")
@@ -309,7 +363,8 @@ def library_entries(texts: dict[str, str], master: dict[str, list[dict]], maps: 
     story.Main.Quest.<season>.<main quest chapter>.<quest>: under the chapter's own name, titled by the quest.
     quest.event.chapter.story.01|06.<n>.<part>: the Record event or Character Quest whose SortOrder is n.
     limit.content.story.<quest>: a Recollection of Dusk, under the character of the quest's event chapter.
-    content.story.<map number>: a Dark Memory, under the scene group its event map plays (named later)."""
+    content.story.<map number>: a Dark Memory, under the scene group its event map plays (named later).
+    """
     chapters = {c["EventQuestChapterId"]: c for c in master.get("m_event_quest_chapter", [])}
     characters = {r["EventQuestChapterId"]: r["CharacterId"] for r in master.get("m_event_quest_chapter_character", [])}
 
@@ -360,8 +415,9 @@ def library_entries(texts: dict[str, str], master: dict[str, list[dict]], maps: 
     return out
 
 
-def chapter_heading(texts: dict[str, str], chapters: dict[int, dict], routes: dict[int, dict], season: int,
-                    chapter: int) -> tuple[str, int]:
+def chapter_heading(
+    texts: dict[str, str], chapters: dict[int, dict], routes: dict[int, dict], season: int, chapter: int
+) -> tuple[str, int]:
     """A main-quest chapter's name ("Ch. 1 · Windblown Sand") and its place in the season."""
     c = chapters.get(chapter)
     route, order = (routes.get(c["MainQuestRouteId"], {}).get("SortOrder", 1), c["SortOrder"]) if c else (1, chapter)
@@ -385,19 +441,24 @@ def library_art(key: str) -> str:
 PART, PHOTO = "part", "photo"  # gallery_rows: pictures it numbers later
 
 
-def gallery_rows(rows: list[tuple], texts: dict[str, str], master: dict[str, list[dict]],
-                 library: dict[str, tuple], events: dict[str, str]) -> list[tuple]:
-    """Each picture (category, group, name, path) as (category, group, name, path, title, section, order), named
-    for what it shows where that can be told: a still by its main-story chapter (still_main_<season><route>
-    <chapter id><n>); an event scene by its Record event's part and cut; Library art by the summary it sits
-    beside (library: path -> (heading, heading order, order)), or the report, Lost Archive, movie or record."""
+def gallery_rows(
+    rows: list[tuple], texts: dict[str, str], master: dict[str, list[dict]], library: dict[str, tuple], events: dict[str, str]
+) -> list[tuple]:
+    """Name each gallery picture row and compute its section and order.
+
+    Rows are (category, group, name, path) and become (category, group, name, path, title, section, order).
+    Titles name what a picture shows where that can be told: a still by its main-story chapter
+    (still_main_<season><route><chapter id><n>); an event scene by its Record event's part and cut; Library
+    art by the summary it sits beside (library: path -> (heading, heading order, order)), or the report, Lost
+    Archive, movie or record.
+    """
     chapters = {c["MainQuestChapterId"]: c for c in master.get("m_main_quest_chapter", [])}
     routes = {r["MainQuestRouteId"]: r for r in master.get("m_main_quest_route", [])}
     reports = {r["ReportAssetId"]: r for r in master.get("m_report", [])}
     cages = {r["CageMemoryAssetId"]: r for r in master.get("m_cage_memory", [])}
     movies = {r["LibraryMovieId"]: r for r in master.get("m_library_movie", [])}
     event_parts = {}  # Record event -> its parts' codes (0101, 0401, …), from the folder after the event code
-    for category, grp, name, path in rows:
+    for category, grp, _name, path in rows:
         if category == "events":
             event_parts.setdefault(grp, set()).add(path.split("/")[2][8:])
     glass = sorted({name[13:19] for category, grp, name, path in rows if grp == "stained_glass"})
@@ -451,15 +512,27 @@ def gallery_rows(rows: list[tuple], texts: dict[str, str], master: dict[str, lis
         if row[4] in ("", PART, PHOTO) or row[0] == "stills":
             counts[(row[0], row[1], row[5])] += 1
             n = counts[(row[0], row[1], row[5])]
-            row[4] = t("archive.gallery.still", n=n) if row[0] == "stills" else t("archive.gallery.photo", n=n) if row[0] == "photos" \
-                else t("archive.gallery.part", n=n) if row[4] == PART else t("archive.gallery.picture", n=n)
+            row[4] = (
+                t("archive.gallery.still", n=n)
+                if row[0] == "stills"
+                else t("archive.gallery.photo", n=n)
+                if row[0] == "photos"
+                else t("archive.gallery.part", n=n)
+                if row[4] == PART
+                else t("archive.gallery.picture", n=n)
+            )
     return [tuple(r) for r in placed]
 
 
 # The other people and creatures the game shows in 3D, by the first letters of their model.
 MODEL_SECTIONS = ("cast", "story", "enemies")
-ENEMY_ELEMENTS = {"1": t("common.element.fire"), "2": t("common.element.wind"), "3": t("common.element.water"),
-                  "4": t("common.element.light"), "5": t("common.element.dark")}
+ENEMY_ELEMENTS = {
+    "1": t("common.element.fire"),
+    "2": t("common.element.wind"),
+    "3": t("common.element.water"),
+    "4": t("common.element.light"),
+    "5": t("common.element.dark"),
+}
 MODEL_FAMILIES = {"ma": 0, "np": 1, "pc": 1, "pe": 1, "sp": 1, "um": 1, "mt": 2}
 
 
@@ -469,17 +542,25 @@ def readable(name: str) -> bool:
 
 
 def enemy_names(master: dict[str, list[dict]], texts: dict[str, str]) -> dict[str, Counter]:
-    """Enemy model (mt008101) -> how often each boss name is given to it. A quest's boss name
-    (quest.boss.name.<quest>) goes to the boss-type member of the enemy decks its battles field:
-    quest -> scenes -> battle groups -> battles -> deck -> member -> costume -> skeleton and variation.
-    Where no member is marked the boss (the event puppets: Birthday Puppet is mt002046 among ordinary
-    Beast Types), the name goes to the look fought in (nearly) every such quest and seldom elsewhere."""
+    """Map enemy models (mt008101) to how often each boss name is given to them.
+
+    A quest's boss name (quest.boss.name.<quest>) goes to the boss-type member of the enemy decks its
+    battles field: quest -> scenes -> battle groups -> battles -> deck -> member -> costume -> skeleton and
+    variation. Where no member is marked the boss (the event puppets: Birthday Puppet is mt002046 among
+    ordinary Beast Types), the name goes to the look fought in (nearly) every such quest and seldom
+    elsewhere.
+    """
     costumes = {r["CostumeId"]: r for r in master.get("m_costume", [])}
     npc_costumes = {(r["BattleNpcId"], r["BattleNpcCostumeUuid"]): r["CostumeId"] for r in master.get("m_battle_npc_costume", [])}
-    members = {(r["BattleNpcId"], r["BattleNpcDeckCharacterUuid"]): r["BattleNpcCostumeUuid"]
-               for r in master.get("m_battle_npc_deck_character", [])}
-    bosses = {(r["BattleNpcId"], r["BattleNpcDeckCharacterUuid"]) for r in master.get("m_battle_npc_deck_character_type", [])
-              if r["BattleEnemyType"] == 2}
+    members = {
+        (r["BattleNpcId"], r["BattleNpcDeckCharacterUuid"]): r["BattleNpcCostumeUuid"]
+        for r in master.get("m_battle_npc_deck_character", [])
+    }
+    bosses = {
+        (r["BattleNpcId"], r["BattleNpcDeckCharacterUuid"])
+        for r in master.get("m_battle_npc_deck_character_type", [])
+        if r["BattleEnemyType"] == 2
+    }
     decks = {(r["BattleNpcId"], r["DeckType"], r["BattleNpcDeckNumber"]): r for r in master.get("m_battle_npc_deck", [])}
     battles, groups, scene_groups, scenes = {}, {}, {}, {}
     for r in master.get("m_battle", []):
@@ -490,6 +571,7 @@ def enemy_names(master: dict[str, list[dict]], texts: dict[str, str]) -> dict[st
         scene_groups.setdefault(r["QuestSceneId"], []).append(r["BattleGroupId"])
     for r in master.get("m_quest_scene", []):
         scenes.setdefault(r["QuestId"], []).append(r["QuestSceneId"])
+
     def fought(quest):
         """The enemy looks a quest fields, and those marked its boss."""
         looks, marked = set(), set()
@@ -527,11 +609,13 @@ def enemy_names(master: dict[str, list[dict]], texts: dict[str, str]) -> dict[st
 
 
 def model_rows(assets: list[str], master: dict[str, list[dict]], texts: dict[str, str]) -> list[tuple]:
-    """(asset, section, family, family name, name) for each model of MODEL_FAMILIES. An enemy is named by the
-    game's own name for its model (costume.name.mt002004), else by the bosses it plays; anyone else by the
-    actors that use the model (actor.object.name via m_actor_object, or m_actor's own name id). A family (the
-    first five letters: mt002) is named by its first look without the element ("Puppet Type"), else by the
-    name most of its looks share."""
+    """Return (asset, section, family, family name, name) for each model of MODEL_FAMILIES.
+
+    An enemy is named by the game's own name for its model (costume.name.mt002004), else by the bosses it
+    plays; anyone else by the actors that use the model (actor.object.name via m_actor_object, or m_actor's
+    own name id). A family (the first five letters: mt002) is named by its first look without the element
+    ("Puppet Type"), else by the name most of its looks share.
+    """
     named = {}
     for r in master.get("m_actor", []):
         name = texts.get(f"actor.object.name.{r['NameActorTextId']}", "") if r["NameActorTextId"] else ""
@@ -542,8 +626,7 @@ def model_rows(assets: list[str], master: dict[str, list[dict]], texts: dict[str
         name = texts.get(f"actor.object.name.{r['ActorObjectId']}", "")
         if r["ActorId"] in actors and readable(name):
             named.setdefault(actors[r["ActorId"]], Counter())[name] += 2  # a role's own name outranks the generic one
-    for asset, names in enemy_names(master, texts).items():
-        named[asset] = names
+    named.update(enemy_names(master, texts))
     own = {a: named[a].most_common(1)[0][0] for a in assets if a in named}
     for a in assets:
         if readable(texts.get(f"costume.name.{a}", "")):
@@ -555,10 +638,16 @@ def model_rows(assets: list[str], master: dict[str, list[dict]], texts: dict[str
     out = []
     for a in assets:
         first = min((b for b in assets if b[:5] == a[:5] and b in own), default="")
-        family = own[first].split(": ")[0] if a.startswith("mt") and first else             (families[a[:5]].most_common(1)[0][0] if a[:5] in families else "")
+        family = (
+            own[first].split(": ")[0]
+            if a.startswith("mt") and first
+            else (families[a[:5]].most_common(1)[0][0] if a[:5] in families else "")
+        )
         name = own.get(a, "")
         if not name and a.startswith("mt") and family and a[5] in ENEMY_ELEMENTS:
-            name = t("archive.characters.element_look", family=family, element=ENEMY_ELEMENTS[a[5]])  # the variation's hundreds are its element, as in all 99 named ones
+            name = t(
+                "archive.characters.element_look", family=family, element=ENEMY_ELEMENTS[a[5]]
+            )  # the variation's hundreds are its element, as in all 99 named ones
         out.append((a, MODEL_FAMILIES[a[:2]], a[:5], family, name))
     return out
 
@@ -574,22 +663,30 @@ def apply_scenario(db, event_maps: Path, target: Path, scenario, master: dict[st
     finally:
         target.unlink(missing_ok=True)
     texts = dict(db.execute("SELECT key, value FROM text WHERE key LIKE 'character.name.%' OR key LIKE 'quest.event.chapter_title.%'"))
-    db.executemany("INSERT OR REPLACE INTO story_group VALUES (?,?,?)",
-                   [(kind, group, OTHER_SCENES_SAID if title == OTHER_SCENES else title)
-                    for (kind, group), title in story_titles(found, master, texts).items()])
+    db.executemany(
+        "INSERT OR REPLACE INTO story_group VALUES (?,?,?)",
+        [
+            (kind, group, OTHER_SCENES_SAID if title == OTHER_SCENES else title)
+            for (kind, group), title in story_titles(found, master, texts).items()
+        ],
+    )
     # The main story's maps, by name alone, with the lines they play.
     maps = {name.split("/", 1)[1]: m.get("lines", []) for name, m in found.items() if name.startswith("main/")}
     groups = chapter_groups(maps)
     for scene, kind, season, chapter, grp in db.execute("SELECT id, kind, season, chapter, grp FROM scene WHERE area='main'").fetchall():
-        if kind == "narration":  # 2201_001: season 2's intro narration for the chapter whose scenes are b010
-            grp = "abc"[season - 1] + f"{chapter:02d}0" if 1 <= season <= 3 else ""
-        if grp in groups:
-            db.execute("UPDATE scene SET chapter=? WHERE id=?", (groups[grp], scene))
+        # 2201_001: season 2's intro narration for the chapter whose scenes are b010
+        group = ("abc"[season - 1] + f"{chapter:02d}0" if 1 <= season <= 3 else "") if kind == "narration" else grp
+        if group in groups:
+            db.execute("UPDATE scene SET chapter=? WHERE id=?", (groups[group], scene))
     db.execute("INSERT INTO meta VALUES ('chapters', 'quest')")
-    names = {int(k.rsplit(".", 1)[1]): v for k, v in db.execute("SELECT key, value FROM text WHERE key LIKE 'actor.object.name.%'")
-             if k.rsplit(".", 1)[1].isdigit() and v and v != "-"}
-    rows = db.execute("SELECT line.rowid, line.key, scene.name, scene.season FROM line JOIN scene ON scene.id = line.scene "
-                      "WHERE scene.area='main'").fetchall()
+    names = {
+        int(k.rsplit(".", 1)[1]): v
+        for k, v in db.execute("SELECT key, value FROM text WHERE key LIKE 'actor.object.name.%'")
+        if k.rsplit(".", 1)[1].isdigit() and v and v != "-"
+    }
+    rows = db.execute(
+        "SELECT line.rowid, line.key, scene.name, scene.season FROM line JOIN scene ON scene.id = line.scene WHERE scene.area='main'"
+    ).fetchall()
     named = line_speakers([(key, scene, str(season)) for _, key, scene, season in rows], maps, names)
     updates = [(named[key.lower()], rowid) for rowid, key, *_ in rows if key.lower() in named]
     db.executemany("UPDATE line SET speaker=? WHERE rowid=?", updates)
@@ -605,11 +702,13 @@ def load_tables(master_path: Path, names, required: bool = False) -> dict[str, l
     """The named tables of the encrypted master data (the .bin.e file), as lists of rows.
 
     A table the master data lacks is left out, or with required raises ValueError.
-    scripts/master_text.py (the translation templates) uses this too."""
-    import dump_masterdata
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import unpad
-    import msgpack
+    scripts/master_text.py (the translation templates) uses this too.
+    """
+    import dump_masterdata  # noqa: PLC0415 - deferred build-only master-data decoder dependency
+    import msgpack  # noqa: PLC0415 - deferred build-only master-data decoder dependency
+    from Crypto.Cipher import AES  # noqa: PLC0415 - deferred build-only master-data decoder dependency
+    from Crypto.Util.Padding import unpad  # noqa: PLC0415 - deferred build-only master-data decoder dependency
+
     key, iv = bytes.fromhex(dump_masterdata.DEFAULT_KEY), bytes.fromhex(dump_masterdata.DEFAULT_IV)
     decoded = unpad(AES.new(key, AES.MODE_CBC, iv).decrypt(master_path.read_bytes()), AES.block_size)
     try:
@@ -629,6 +728,8 @@ def load_tables(master_path: Path, names, required: bool = False) -> dict[str, l
 
 
 def signature(revision: Path, master: Path) -> dict:
+    """Return the index signature for the current revision, master data and language."""
+
     def stat(path):
         try:
             info = path.stat()
@@ -637,6 +738,7 @@ def signature(revision: Path, master: Path) -> dict:
                 raise
             return None
         return [info.st_size, int(info.st_mtime)]
+
     result = {"format": FORMAT, "catalog": stat(revision / "list.bin"), "master": stat(master)}
     language = language_root(revision / "assetbundle", "text").name
     if language != "en":  # Keep existing Global indexes current on upgrade.
@@ -652,6 +754,7 @@ def _stored_signature(db_path: Path, database_version, wal_version):
 
 
 def is_current(db_path: Path, revision: Path, master: Path) -> bool:
+    """Return whether the stored index matches the current game files."""
     stamp = version(db_path)
     if stamp is None:
         return False
@@ -663,10 +766,10 @@ def is_current(db_path: Path, revision: Path, master: Path) -> bool:
 
 
 def _schedule_rows(path: Path, revision: Path):
-    from .content import Archive
+    from .content import Archive  # noqa: PLC0415 - deferred until schedule rows are computed
+
     plan = Archive(path, revision).compute_schedule()
-    return [("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":")))
-            for tab, groups in plan.tabs.items()]
+    return [("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":"))) for tab, groups in plan.tabs.items()]
 
 
 def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict):
@@ -700,7 +803,8 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     """Write the index next to db_path, then swap it in. Returns a summary.
 
     scenario(event_map_folder, target_json) returns "" or an error, writing what ScenarioToJSON in the
-    Go library writes; with it, main-story chapters follow the game's quests and lines get speakers."""
+    Go library writes; with it, main-story chapters follow the game's quests and lines get speakers.
+    """
     assetbundle = revision / "assetbundle"
     text_root = language_root(assetbundle, "text")
     if not text_root.is_dir():
@@ -735,7 +839,9 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     """)
     # Spoken lines are named after their text keys. Use the same language where possible.
     voice_root = language_root(assetbundle, "voice", text_root.name)
-    voices = {f.stem.lower(): f.relative_to(assetbundle).as_posix() for f in voice_root.rglob("*.assetbundle")} if voice_root.is_dir() else {}
+    voices = (
+        {f.stem.lower(): f.relative_to(assetbundle).as_posix() for f in voice_root.rglob("*.assetbundle")} if voice_root.is_dir() else {}
+    )
     bundles = sorted(text_root.rglob("*.assetbundle"))
     failures = 0
     progress(0, len(bundles), bunker_text.t("archive.setup.story_text"))
@@ -752,15 +858,21 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
             if area in SCENE_AREAS:
                 where = describe_scene(area, folder, name)
                 keys = sorted((k for k in entries if not k.startswith("//")), key=lambda k: line_number(k, name))
-                cursor = db.execute("INSERT INTO scene(area, kind, season, chapter, grp, name, sort, lines) VALUES (?,?,?,?,?,?,?,?)",
-                                    (area, where["kind"], where["season"], where["chapter"], where["group"], name, where["sort"], len(keys)))
-                db.executemany("INSERT INTO line VALUES (?,?,?,?,?,NULL)",
-                               [(cursor.lastrowid, i, clean(entries[k]), voices.get(k.lower()), k) for i, k in enumerate(keys)])
+                cursor = db.execute(
+                    "INSERT INTO scene(area, kind, season, chapter, grp, name, sort, lines) VALUES (?,?,?,?,?,?,?,?)",
+                    (area, where["kind"], where["season"], where["chapter"], where["group"], name, where["sort"], len(keys)),
+                )
+                db.executemany(
+                    "INSERT INTO line VALUES (?,?,?,?,?,NULL)",
+                    [(cursor.lastrowid, i, clean(entries[k]), voices.get(k.lower()), k) for i, k in enumerate(keys)],
+                )
             else:
                 db.executemany("INSERT OR REPLACE INTO text VALUES (?,?,?)", [(k, clean(v), folder) for k, v in entries.items()])
         if done % 50 == 0 or done == len(bundles):
             progress(done, len(bundles), bunker_text.t("archive.setup.story_text"))
-    failures += index_local_text(db, assetbundle, progress=lambda done, total: progress(done, total, bunker_text.t("archive.setup.other_languages")))
+    failures += index_local_text(
+        db, assetbundle, progress=lambda done, total: progress(done, total, bunker_text.t("archive.setup.other_languages"))
+    )
     progress(len(bundles), len(bundles), bunker_text.t("archive.setup.master_data"))
     tables = load_master(master)
     if "m_dokan_text" in tables:
@@ -779,11 +891,15 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     if scenario is not None and event_maps.is_dir():
         progress(len(bundles), len(bundles), bunker_text.t("archive.setup.speakers"))
         speakers, maps = apply_scenario(db, event_maps, db_path.with_name("scenario.json"), scenario, tables)
-    texts = dict(db.execute("SELECT key, value FROM text WHERE key LIKE 'story.Main.Quest.%' OR key LIKE 'quest.event.chapter%' "
-                            "OR key LIKE 'limit.content.story.%' OR key LIKE 'content.story.%' OR key LIKE 'quest.main.chapter_%' "
-                            "OR key LIKE 'mqt.%' OR key LIKE 'character.name.%' OR key LIKE 'report.title.%' "
-                            "OR key LIKE 'cage.memory.title.%' OR key LIKE 'movie.title.name.%' OR key LIKE 'record.title.name.%' "
-                            "OR key LIKE 'actor.object.name.%' OR key LIKE 'quest.boss.name.%' OR key LIKE 'costume.name.mt%'"))
+    texts = dict(
+        db.execute(
+            "SELECT key, value FROM text WHERE key LIKE 'story.Main.Quest.%' OR key LIKE 'quest.event.chapter%' "
+            "OR key LIKE 'limit.content.story.%' OR key LIKE 'content.story.%' OR key LIKE 'quest.main.chapter_%' "
+            "OR key LIKE 'mqt.%' OR key LIKE 'character.name.%' OR key LIKE 'report.title.%' "
+            "OR key LIKE 'cage.memory.title.%' OR key LIKE 'movie.title.name.%' OR key LIKE 'record.title.name.%' "
+            "OR key LIKE 'actor.object.name.%' OR key LIKE 'quest.boss.name.%' OR key LIKE 'costume.name.mt%'"
+        )
+    )
     if maps:
         titles = {(k, g): title for k, g, title in db.execute("SELECT kind, grp, title FROM story_group")}
         db.executemany("INSERT INTO music_use VALUES (?,?,?,?)", sorted(music_uses(maps, tables, texts, titles)))
@@ -792,8 +908,17 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     for section, heading, heading_sort, title, sort, text, key in library_entries(texts, tables, maps):
         if section in LIBRARY_SECTIONS:
             art = library_art(key)
-            rows.append((LIBRARY_SECTIONS.index(section), dark_names.get(heading, "") if section == "Dark Memories" else heading,
-                         heading_sort, title, sort, text, art if art and (assetbundle / art).is_file() else ""))
+            rows.append(
+                (
+                    LIBRARY_SECTIONS.index(section),
+                    dark_names.get(heading, "") if section == "Dark Memories" else heading,
+                    heading_sort,
+                    title,
+                    sort,
+                    text,
+                    art if art and (assetbundle / art).is_file() else "",
+                )
+            )
     db.executemany("INSERT INTO library VALUES (?,?,?,?,?,?,?)", rows)
     costumes = json.loads(db.execute("SELECT value FROM meta WHERE key='master:m_costume'").fetchone()[0])
     costume_art = assetbundle / "ui" / "costume"
@@ -801,10 +926,11 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     text = lambda key: (db.execute("SELECT value FROM text WHERE key=?", (key,)).fetchone() or ("",))[0]
     named = lambda character: bool(text(f"character.name.{character}") or text(f"character.name.{character}.1"))
     # A model's playable owner: the named character with the most costumes on that skeleton.
-    owners = Counter((r["ActorSkeletonId"], r["CharacterId"]) for r in costumes
-                     if r["CostumeAssetCategoryType"] == 1 and named(r["CharacterId"]))
+    owners = Counter(
+        (r["ActorSkeletonId"], r["CharacterId"]) for r in costumes if r["CostumeAssetCategoryType"] == 1 and named(r["CharacterId"])
+    )
     owner = {}
-    for (skeleton, character), count in owners.most_common():
+    for (skeleton, character), _ in owners.most_common():
         owner.setdefault(skeleton, character)
     for row in sorted(costumes, key=lambda r: r["CostumeId"]):
         asset = f"ch{row['ActorSkeletonId']:03d}{row['AssetVariationId']:03d}"
@@ -821,22 +947,33 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         root = assetbundle / folder
         if root.is_dir():
             # Four Season 2 stills are 5 KB black placeholders in the game data; a real still is far larger.
-            rows += [(category, group(f.relative_to(root)), f.stem, f.relative_to(assetbundle).as_posix())
-                     for f in sorted(root.glob(pattern)) if category != "stills" or f.stat().st_size > 8192]
-    library = {art: (heading, heading_sort, sort) for art, heading, heading_sort, sort
-               in db.execute("SELECT art, heading, heading_sort, sort FROM library WHERE art != ''")}
+            rows += [
+                (category, group(f.relative_to(root)), f.stem, f.relative_to(assetbundle).as_posix())
+                for f in sorted(root.glob(pattern))
+                if category != "stills" or f.stat().st_size > 8192
+            ]
+    library = {
+        art: (heading, heading_sort, sort)
+        for art, heading, heading_sort, sort in db.execute("SELECT art, heading, heading_sort, sort FROM library WHERE art != ''")
+    }
     events = dict(db.execute("SELECT grp, title FROM story_group WHERE kind='vid'"))
     db.executemany("INSERT OR IGNORE INTO image VALUES (?,?,?,?,?,?,?)", gallery_rows(rows, texts, tables, library, events))
     actors = assetbundle / "3d" / "actor"
-    assets = sorted(d.name for d in actors.iterdir() if d.name[:2] in MODEL_FAMILIES and re.fullmatch(r"[a-z]{2}\d{6}", d.name)) \
-        if actors.is_dir() else []
+    assets = (
+        sorted(d.name for d in actors.iterdir() if d.name[:2] in MODEL_FAMILIES and re.fullmatch(r"[a-z]{2}\d{6}", d.name))
+        if actors.is_dir()
+        else []
+    )
     db.executemany("INSERT INTO model VALUES (?,?,?,?,?)", model_rows(assets, tables, texts))
     # A character's own lines (outside the story) sit in voice/<language>/outgame/<VoiceAssetId>/.
     rows = json.loads(db.execute("SELECT value FROM meta WHERE key='master:m_character_voice_unlock_condition'").fetchone()[0])
     for character, asset in sorted({(r["CharacterId"], r["VoiceAssetId"]) for r in rows}):
         folder = voice_root / "outgame" / f"{asset:05d}"
         for seq, f in enumerate(sorted(folder.glob("*.assetbundle")) if folder.is_dir() else []):
-            db.execute("INSERT INTO character_voice VALUES (?,?,?,?)", (character, f.stem.split("_")[0], seq, f.relative_to(assetbundle).as_posix()))
+            db.execute(
+                "INSERT INTO character_voice VALUES (?,?,?,?)",
+                (character, f.stem.split("_")[0], seq, f.relative_to(assetbundle).as_posix()),
+            )
     bgm = assetbundle / "audio" / "bgm"
     for f in sorted(bgm.glob("bgm_*.assetbundle")) if bgm.is_dir() else []:
         track, _, part = f.stem.removeprefix("bgm_").rpartition("_")
@@ -852,14 +989,18 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     db.execute("CREATE INDEX scene_place ON scene(area, season, chapter, grp)")
     db.execute("CREATE INDEX image_place ON image(category, grp, name)")
     db.execute("CREATE INDEX costume_character ON costume(character, costume)")
-    summary = {"bundles": len(bundles), "failed": failures, "seconds": round(time.time() - started, 1),
-               "scenes": db.execute("SELECT count(*) FROM scene").fetchone()[0],
-               "lines": db.execute("SELECT count(*) FROM line").fetchone()[0],
-               "costumes": db.execute("SELECT count(*) FROM costume").fetchone()[0],
-               "images": db.execute("SELECT count(*) FROM image").fetchone()[0],
-               "voiced": db.execute("SELECT count(*) FROM line WHERE voice IS NOT NULL").fetchone()[0],
-               "tracks": db.execute("SELECT count(DISTINCT track) FROM music").fetchone()[0],
-               "speakers": speakers}
+    summary = {
+        "bundles": len(bundles),
+        "failed": failures,
+        "seconds": round(time.time() - started, 1),
+        "scenes": db.execute("SELECT count(*) FROM scene").fetchone()[0],
+        "lines": db.execute("SELECT count(*) FROM line").fetchone()[0],
+        "costumes": db.execute("SELECT count(*) FROM costume").fetchone()[0],
+        "images": db.execute("SELECT count(*) FROM image").fetchone()[0],
+        "voiced": db.execute("SELECT count(*) FROM line WHERE voice IS NOT NULL").fetchone()[0],
+        "tracks": db.execute("SELECT count(DISTINCT track) FROM music").fetchone()[0],
+        "speakers": speakers,
+    }
     db.execute("INSERT INTO meta VALUES ('signature', ?)", (json.dumps(signature(revision, master)),))
     db.execute("INSERT INTO meta VALUES ('summary', ?)", (json.dumps(summary),))
     db.execute("INSERT INTO meta VALUES ('built', ?)", (time.strftime("%Y-%m-%d %H:%M"),))
@@ -869,5 +1010,5 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
     db.executemany("INSERT INTO meta VALUES (?, ?)", _schedule_rows(pending, revision))
     db.commit()
     db.close()
-    os.replace(pending, db_path)
+    pending.replace(db_path)
     return summary

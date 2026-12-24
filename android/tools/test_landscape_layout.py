@@ -1,5 +1,7 @@
-"""Pod Programs on a phone on its side:
-the pieces each part needs. The layout itself is checked on a device."""
+"""Pod Programs on a phone on its side: the pieces each part needs.
+
+The layout itself is checked on a device.
+"""
 
 import re
 from pathlib import Path

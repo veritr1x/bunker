@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder: Subjugation bosses from the game data (deckbuilder/bighunt.py) and the boss phase in the
-simulator (sim.subjugation_battle)."""
+"""Deck Builder: Subjugation bosses from the game data (deckbuilder/bighunt.py).
+
+Also covers the boss phase in the simulator (sim.subjugation_battle).
+"""
 
 from types import SimpleNamespace
 
@@ -64,7 +65,7 @@ class TestBossFight:
 
     def test_a_phase_scores_the_damage_dealt(self, boss_fight):
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import battle
+        from deckbuilder.sim import battle  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         boss = bighunt.bosses(tables())[0]
         fight = boss.fights[1]
@@ -77,7 +78,7 @@ class TestBossFight:
     def test_knockdown_multiplies_damage(self, boss_fight):
         """Damage while the boss is down counts DamageRatio‰ times: a phase whose knock-down comes at once scores more."""
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import battle
+        from deckbuilder.sim import battle  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         fight = bighunt.bosses(tables())[0].fights[1]
         boss = bighunt.boss_unit(fight, boss_fight.stage, tables())
@@ -103,8 +104,10 @@ def loadout_data():
 
 @needs_stage
 class TestLoadout:
-    """The best nine characters for a boss: three decks, no character twice, ranked by the damage of the three
-    phases (each deck fights one)."""
+    """The best nine characters for a boss: three decks, no character twice, ranked by total damage.
+
+    Each deck fights one of the three phases.
+    """
 
     def test_three_decks_of_nine_different_characters(self, loadout_data):
         data = loadout_data

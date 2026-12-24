@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Which banner event_banners.py records for each run and home-screen row."""
 
 from typing import ClassVar

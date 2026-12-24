@@ -4,6 +4,7 @@ This reconstructs non-chapter catalog membership from the checked-in loaders; it
 does not inspect the running phone or apply mappings. Event matches require both
 the event title and its exact original start time. No fuzzy rerun substitution.
 """
+
 import argparse
 from collections import Counter, defaultdict
 import csv
@@ -20,13 +21,26 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 DAY = 86_400_000
 FOREVER = 1717200000000  # 2024-06-01: later master dates are placeholders.
-KINDS = {1: "Record", 2: "Variation", 3: "Remnant", 4: "Daily", 5: "Guerrilla",
-         6: "Character Quest", 7: "Character Quest", 8: "Hidden", 9: "Special",
-         10: "Abyss Tower", 11: "Chambers of Dusk", 12: "Fate Board"}
+KINDS = {
+    1: "Record",
+    2: "Variation",
+    3: "Remnant",
+    4: "Daily",
+    5: "Guerrilla",
+    6: "Character Quest",
+    7: "Character Quest",
+    8: "Hidden",
+    9: "Special",
+    10: "Abyss Tower",
+    11: "Chambers of Dusk",
+    12: "Fate Board",
+}
 # Reviewed against notices 1244/1310, which share the respective native start
 # times. These are specific names, not a general initial-letter expansion rule.
-ALIASES = {300: ("Variation: A. Dynast", "Variation: Aurora Dynast"),
-           301: ("Variation: B. Resentful Witch", "Variation: Blazing Resentful Witch")}
+ALIASES = {
+    300: ("Variation: A. Dynast", "Variation: Aurora Dynast"),
+    301: ("Variation: B. Resentful Witch", "Variation: Blazing Resentful Witch"),
+}
 
 
 def normalized(value):
@@ -41,9 +55,7 @@ def matches_title(title, notice_title):
 
 
 def exact_event_notices(title, start, notices):
-    return [n for n in notices if n["publish"] == start
-            and normalized(n["title"]).endswith(" on now")
-            and matches_title(title, n["title"])]
+    return [n for n in notices if n["publish"] == start and normalized(n["title"]).endswith(" on now") and matches_title(title, n["title"])]
 
 
 def go_map(name, source, boolean=False):
@@ -66,15 +78,16 @@ def add_rules(catalog, rules):
         if ident in catalog:
             raise ValueError("Duplicate added summon: " + str(ident))
         catalog[ident] = {
-            "gacha_id": ident, "source": "added_rule", "asset": n["asset"],
+            "gacha_id": ident,
+            "source": "added_rule",
+            "asset": n["asset"],
             "start": catalog[pair]["start"] if pair in base_ids else n["start"],
             "explicit_notice_id": n.get("notice", 0),
         }
 
 
 def build_catalog(master, rules, boxes, patch, special_source):
-    added_go = "\n".join(line[1:] for line in patch.splitlines()
-                         if line.startswith("+") and not line.startswith("+++"))
+    added_go = "\n".join(line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++"))
     medals = master("GachaMedal")
     by_gacha = {r["ShopTransitionGachaId"]: r for r in medals}
     by_item = {r["ConsumableItemId"]: r for r in medals}
@@ -101,8 +114,7 @@ def build_catalog(master, rules, boxes, patch, special_source):
         start = b["StartDatetime"]
         if gacha in parked and gacha in by_gacha:
             start = by_gacha[gacha]["AutoConvertDatetime"] - parked[gacha]
-        catalog[gacha] = {"gacha_id": gacha, "source": "native_banner", "asset": asset,
-                          "start": start, "explicit_notice_id": 0}
+        catalog[gacha] = {"gacha_id": gacha, "source": "native_banner", "asset": asset, "start": start, "explicit_notice_id": 0}
     items = {r["ShopItemId"]: r for r in master("ShopItem")}
     cells = {r["ShopItemCellId"]: r["ShopItemId"] for r in master("ShopItemCell")}
     groups = defaultdict(set)
@@ -116,21 +128,36 @@ def build_catalog(master, rules, boxes, patch, special_source):
     skipped = go_map("bannerlessSkipped", added_go, boolean=True)
     for m in medals:
         gacha, start = m["ShopTransitionGachaId"], opens.get(m["ConsumableItemId"])
-        if (not gacha or gacha in catalog or skipped.get(gacha) or start is None
-                or not m["AutoConvertDatetime"] or m["AutoConvertDatetime"] - 2 * DAY <= start):
+        if (
+            not gacha
+            or gacha in catalog
+            or skipped.get(gacha)
+            or start is None
+            or not m["AutoConvertDatetime"]
+            or m["AutoConvertDatetime"] - 2 * DAY <= start
+        ):
             continue
-        catalog[gacha] = {"gacha_id": gacha, "source": "medal_exchange",
-                          "asset": ("step_up_" if gacha >= 500000 else "limited_") + str(gacha),
-                          "start": start, "explicit_notice_id": 0}
+        catalog[gacha] = {
+            "gacha_id": gacha,
+            "source": "medal_exchange",
+            "asset": ("step_up_" if gacha >= 500000 else "limited_") + str(gacha),
+            "start": start,
+            "explicit_notice_id": 0,
+        }
     add_rules(catalog, rules)
     chapters = {r["EventQuestChapterId"]: r for r in master("EventQuestChapter")}
     for box in boxes:
         gacha = box["base"]
         if gacha in catalog or box["chapter"] not in chapters or not box["levels"] or not box["tickets"]:
             continue
-        catalog[gacha] = {"gacha_id": gacha, "source": "event_box", "asset": box["assets"][0],
-                          "start": chapters[box["chapter"]]["StartDatetime"],
-                          "event_id": box["chapter"], "explicit_notice_id": 0}
+        catalog[gacha] = {
+            "gacha_id": gacha,
+            "source": "event_box",
+            "asset": box["assets"][0],
+            "start": chapters[box["chapter"]]["StartDatetime"],
+            "event_id": box["chapter"],
+            "explicit_notice_id": 0,
+        }
     return catalog
 
 
@@ -146,17 +173,27 @@ def audit_events(chapters, texts, notices):
         matching_title = alias[1] if alias_used else title
         exact = exact_event_notices(matching_title, c["StartDatetime"], notices)
         related = [n["id"] for n in notices if matches_title(matching_title, n["title"])]
-        status = "notice_available_link_absent" if len(exact) == 1 else (
-            "ambiguous" if exact else "placeholder_date" if c["StartDatetime"] >= FOREVER
-            else "no_exact_same_run_notice_match")
-        rows.append({"event_id": ident, "kind": KINDS.get(c["EventQuestType"], str(c["EventQuestType"])),
-                     "native_title": title, "matching_title": matching_title,
-                     "reviewed_alias": alias_used, "start": c["StartDatetime"],
-                     "start_utc": datetime.fromtimestamp(c["StartDatetime"] / 1000, timezone.utc).isoformat(),
-                     "status": status, "notice_id": exact[0]["id"] if len(exact) == 1 else 0,
-                     "notice_title": exact[0]["title"] if len(exact) == 1 else "",
-                     "candidate_notice_ids": [n["id"] for n in exact],
-                     "related_notice_ids_not_accepted_as_same_run": sorted(set(related) - {n["id"] for n in exact})})
+        status = (
+            "notice_available_link_absent"
+            if len(exact) == 1
+            else ("ambiguous" if exact else "placeholder_date" if c["StartDatetime"] >= FOREVER else "no_exact_same_run_notice_match")
+        )
+        rows.append(
+            {
+                "event_id": ident,
+                "kind": KINDS.get(c["EventQuestType"], str(c["EventQuestType"])),
+                "native_title": title,
+                "matching_title": matching_title,
+                "reviewed_alias": alias_used,
+                "start": c["StartDatetime"],
+                "start_utc": datetime.fromtimestamp(c["StartDatetime"] / 1000, timezone.utc).isoformat(),
+                "status": status,
+                "notice_id": exact[0]["id"] if len(exact) == 1 else 0,
+                "notice_title": exact[0]["title"] if len(exact) == 1 else "",
+                "candidate_notice_ids": [n["id"] for n in exact],
+                "related_notice_ids_not_accepted_as_same_run": sorted(set(related) - {n["id"] for n in exact}),
+            }
+        )
     return rows
 
 
@@ -167,8 +204,7 @@ def write_csv(path, rows):
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         for r in rows:
-            writer.writerow({k: json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v
-                             for k, v in r.items()})
+            writer.writerow({k: json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v for k, v in r.items()})
 
 
 def run(master_dir, text_db, pack_path, compare_pack, output):
@@ -195,9 +231,12 @@ def run(master_dir, text_db, pack_path, compare_pack, output):
     patch = read(ROOT / "patches/lunar-tear-vanilla.patch")
     special = read(ROOT / "overlays/server/internal/masterdata/gacha_special.go")
     # Record the actual consumers as evidence of link precedence and absent event mapping.
-    for name in ("overlays/server/internal/masterdata/bunker_summon_rules.go",
-                 "overlays/server/internal/masterdata/bunker_event_summons.go",
-                 "overlays/server/internal/service/bunker_notices.go", "overlays/server/mobile/server.go"):
+    for name in (
+        "overlays/server/internal/masterdata/bunker_summon_rules.go",
+        "overlays/server/internal/masterdata/bunker_event_summons.go",
+        "overlays/server/internal/service/bunker_notices.go",
+        "overlays/server/mobile/server.go",
+    ):
         read(ROOT / name)
     catalog = build_catalog(master, rules["new"], boxes, patch, special)
     events = audit_events(master("EventQuestChapter"), texts, data["notices"])
@@ -248,7 +287,8 @@ def run(master_dir, text_db, pack_path, compare_pack, output):
         "packed_link_ids_absent_reconstructed_non_chapter_catalog": sorted(int(g) for g in data["gacha"] if int(g) not in catalog),
         "broken_existing_notice_targets": [r["gacha_id"] for r in summon_rows if r["status"] == "linked_notice_missing"],
         "same_summon_map_in_compared_packs": data["gacha"] == comparison["gacha"],
-        "same_event_matches_in_compared_packs": [r["notice_id"] for r in events] == [r["notice_id"] for r in audit_events(master("EventQuestChapter"), texts, comparison["notices"])],
+        "same_event_matches_in_compared_packs": [r["notice_id"] for r in events]
+        == [r["notice_id"] for r in audit_events(master("EventQuestChapter"), texts, comparison["notices"])],
         "changes_applied_to_application_or_packs": False,
         "source_sha256": {str(p.resolve()): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(used)},
     }

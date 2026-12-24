@@ -16,6 +16,7 @@ need, and keeps only the letters the builders add:
   from Noto Sans SC and Noto Serif SC written to a separate directory
   (fonts/noto-cjk-unified/ by default, leaving fonts/noto/ untouched).
 """
+
 import argparse
 import hashlib
 import json
@@ -37,12 +38,22 @@ REPLACE_RANGES = (
     (0x2010, 0x2027),  # dashes, quotes, ellipsis
 )
 CJK_PUNCTUATION = frozenset((0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026))
-CJK_FULLWIDTH_PUNCTUATION = frozenset((
-    *CJK_PUNCTUATION,
-    0x3001, 0x3002,  # 、 。
-    *range(0x3008, 0x3012),  # 〈 〉 《 》 「 」 『 』 【 】
-    0xFF01, 0xFF08, 0xFF09, 0xFF0C, 0xFF1A, 0xFF1B, 0xFF1F, 0xFF5E,  # ！ （ ） ， ： ； ？ ～
-))
+CJK_FULLWIDTH_PUNCTUATION = frozenset(
+    (
+        *CJK_PUNCTUATION,
+        0x3001,
+        0x3002,  # 、 。
+        *range(0x3008, 0x3012),  # 〈 〉 《 》 「 」 『 』 【 】
+        0xFF01,
+        0xFF08,
+        0xFF09,
+        0xFF0C,
+        0xFF1A,
+        0xFF1B,
+        0xFF1F,
+        0xFF5E,  # ！ （ ） ， ： ； ？ ～
+    )
+)
 UPSTREAM = {
     "NotoSans": "ofl/notosans/NotoSans[wdth,wght].ttf",
     "NotoSerif": "ofl/notoserif/NotoSerif[wdth,wght].ttf",
@@ -68,8 +79,27 @@ CJK_UNIFIED_OUTPUTS = {
     "NotoSerifSC-Unified-450.ttf": ("NotoSerifSC", 450, "cjk_unified"),
     "NotoSerifSC-Unified-400.ttf": ("NotoSerifSC", 400, "cjk_unified"),
 }
-DROP = ("GSUB", "GPOS", "GDEF", "BASE", "vhea", "vmtx", "VORG", "kern", "JSTF", "MATH", "DSIG", "STAT",
-        "HVAR", "MVAR", "meta", "fvar", "gvar", "avar", "cvar")
+DROP = (
+    "GSUB",
+    "GPOS",
+    "GDEF",
+    "BASE",
+    "vhea",
+    "vmtx",
+    "VORG",
+    "kern",
+    "JSTF",
+    "MATH",
+    "DSIG",
+    "STAT",
+    "HVAR",
+    "MVAR",
+    "meta",
+    "fvar",
+    "gvar",
+    "avar",
+    "cvar",
+)
 
 
 def replaced_codepoints() -> frozenset[int]:
@@ -87,8 +117,7 @@ def _encodes(char: str, codec: str) -> bool:
 
 def simplified_only() -> frozenset[int]:
     """CJK ideographs in GB2312 (Simplified Chinese) that JIS X 0208 (Japanese) lacks."""
-    return frozenset(c for c in range(0x4E00, 0xA000)
-                     if _encodes(chr(c), "gb2312") and not _encodes(chr(c), "shift_jis"))
+    return frozenset(c for c in range(0x4E00, 0xA000) if _encodes(chr(c), "gb2312") and not _encodes(chr(c), "shift_jis"))
 
 
 def gb2312_unified() -> frozenset[int]:
@@ -124,11 +153,15 @@ def _subset(source: Path, weight: int, codepoints: frozenset[int], out: Path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--commit", help="google/fonts commit (default: the one in fonts/noto/sources.json)")
-    parser.add_argument("--cjk-unified", action="store_true",
-                        help="generate unified Simplified Chinese subsets (full GB2312 + CJK punctuation, "
-                             "including Noto Serif SC) into an isolated directory without modifying fonts/noto/")
-    parser.add_argument("--out-dir", type=Path,
-                        help="output directory (default: fonts/noto-cjk-unified/ for --cjk-unified, else fonts/noto/)")
+    parser.add_argument(
+        "--cjk-unified",
+        action="store_true",
+        help="generate unified Simplified Chinese subsets (full GB2312 + CJK punctuation, "
+        "including Noto Serif SC) into an isolated directory without modifying fonts/noto/",
+    )
+    parser.add_argument(
+        "--out-dir", type=Path, help="output directory (default: fonts/noto-cjk-unified/ for --cjk-unified, else fonts/noto/)"
+    )
     args = parser.parse_args(argv)
     commit = args.commit
     if not commit:
