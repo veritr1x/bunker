@@ -15,8 +15,6 @@ import json
 import secrets
 import socket
 import sys
-import threading
-import time
 from pathlib import Path
 
 import bunker_text
@@ -32,6 +30,7 @@ from bunker_http import (
     StaticConfig,
 )
 from bunker_http import known_host as core_known_host
+from bunker_http.serve import serve_in_thread
 
 _server = None
 _thread = None
@@ -200,24 +199,17 @@ def start(asset_root: str, archive_root: str, converters=None) -> str:
     if _thread and _thread.is_alive():
         return json.dumps({"url": _base_url, "token": _token})
     _tools_on_path()
-    import uvicorn  # noqa: PLC0415 - server dependency loaded only when starting the server
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     _base_url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     _token = secrets.token_urlsafe(32)
     app = create_app(Path(asset_root), Path(archive_root), _token, _base_url, converters)
-    _server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
-    _thread = threading.Thread(target=lambda: _server.run(sockets=[sock]), name="lunar-archive", daemon=True)
-    _thread.start()
-    for _ in range(500):
-        if _server.started:
-            return json.dumps({"url": _base_url, "token": _token})
-        if not _thread.is_alive():
-            break
-        time.sleep(0.02)
-    sock.close()
-    raise RuntimeError(bunker_text.t("archive.setup.could_not_start"))
+    try:
+        _server, _thread = serve_in_thread(app, sock, name="lunar-archive")
+    except RuntimeError as exc:
+        raise RuntimeError(bunker_text.t("archive.setup.could_not_start")) from exc
+    return json.dumps({"url": _base_url, "token": _token})
 
 
 def stop():

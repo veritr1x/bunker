@@ -13,8 +13,6 @@ import json
 import logging
 import secrets
 import socket
-import threading
-import time
 
 import bunker_text
 from bunker_text import t
@@ -88,21 +86,16 @@ def start(data_root: str, asset_root: str, tools_root: str) -> str:
     # No editing shim: these pages change nothing.
     android_runtime.configure(data_root, asset_root, tools_root, None)
     android_runtime.prepare_data()
-    import uvicorn  # noqa: PLC0415 - deferred until server start; server dependency
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     _base_url = "http://127.0.0.1:" + str(sock.getsockname()[1])
     _token = secrets.token_urlsafe(32)
     app = create_app(_token, _base_url)
-    _server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
-    _thread = threading.Thread(target=lambda: _server.run(sockets=[sock]), name="lunar-second", daemon=True)
-    _thread.start()
-    for _ in range(500):
-        if _server.started:
-            return json.dumps({"url": _base_url, "token": _token})
-        if not _thread.is_alive():
-            break
-        time.sleep(0.02)
-    sock.close()
-    raise RuntimeError(t("pods.runtime.could_not_start"))
+    from bunker_http.serve import serve_in_thread  # noqa: PLC0415 - server helper loaded after create_app imports the HTTP core
+
+    try:
+        _server, _thread = serve_in_thread(app, sock, name="lunar-second")
+    except RuntimeError as exc:
+        raise RuntimeError(t("pods.runtime.could_not_start")) from exc
+    return json.dumps({"url": _base_url, "token": _token})

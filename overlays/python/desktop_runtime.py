@@ -34,12 +34,12 @@ import shutil
 import socket
 import sys
 import threading
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import android_runtime
+from bunker_http.serve import serve_in_thread
 
 _control = ""
 _token = ""
@@ -142,19 +142,7 @@ def _bind(host, port):
 
 def _serve(app, sock, name):
     """Serves app on sock in a thread; returns once it answers."""
-    import uvicorn  # noqa: PLC0415 - defer uvicorn import until server starts
-
-    server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
-    thread = threading.Thread(target=lambda: server.run(sockets=[sock]), name=name, daemon=True)
-    thread.start()
-    for _ in range(500):
-        if server.started:
-            return
-        if not thread.is_alive():
-            break
-        time.sleep(0.02)
-    sock.close()
-    raise RuntimeError(f"{name} did not start.")
+    serve_in_thread(app, sock, name=name)
 
 
 def serve_others(

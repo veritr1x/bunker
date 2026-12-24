@@ -26,6 +26,7 @@ import bunker_http.guard as bunker_guard
 import bunker_http.headers as bunker_headers
 import bunker_http.legacy as bunker_legacy
 import bunker_http.middleware as bunker_middleware
+import bunker_http.serve as bunker_serve
 import bunker_http.state as bunker_state
 import bunker_http.static as bunker_static
 import bunker_http.types as bunker_types
@@ -1779,6 +1780,49 @@ class TestReloadMiddleware(HTTPTestBase):
         quiet_client = _client(quiet_fixture.factory.app, cookie=("lunar_tools", "test-session-token"))
         assert quiet_client.get("/api/page").status_code == 200
         assert quiet_calls == ["reload"]
+
+
+class TestServeInThread:
+    def test_serves_on_a_bound_socket_and_returns_server_and_thread(self) -> None:
+        async def app(scope, receive, send):
+            await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain")]})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        server, thread = bunker_serve.serve_in_thread(app, sock, name="test-serve")
+        try:
+            with socket.create_connection(("127.0.0.1", sock.getsockname()[1]), timeout=5) as conn:
+                conn.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+                answer = b""
+                while chunk := conn.recv(4096):
+                    answer += chunk
+            assert answer.startswith(b"HTTP/1.1 200 OK")
+            assert answer.endswith(b"2\r\nok\r\n0\r\n\r\n")
+            assert thread.name == "test-serve"
+            assert thread.daemon
+        finally:
+            server.should_exit = True
+            thread.join(5)
+            assert not thread.is_alive()
+
+    def test_closes_socket_and_raises_when_the_server_does_not_start(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        class FakeServer:
+            started = False
+
+            def __init__(self, config) -> None:
+                self.config = config
+
+            def run(self, sockets=None) -> None:
+                return None
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(bunker_serve, "Config", lambda *args, **kwargs: object())
+        monkeypatch.setattr(bunker_serve, "Server", FakeServer)
+        with pytest.raises(RuntimeError, match="test-serve did not start"):
+            bunker_serve.serve_in_thread(FastAPI(), sock, name="test-serve")
+        assert sock.fileno() == -1
 
 
 class TestLegacyAdapter(HTTPTestBase):

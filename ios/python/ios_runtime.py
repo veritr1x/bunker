@@ -22,7 +22,6 @@ import socket
 import sqlite3
 import sys
 import threading
-import time
 from urllib.parse import unquote, urlparse
 
 
@@ -47,6 +46,7 @@ _fix_pycryptodome()
 
 import android_runtime  # noqa: E402  (needs the fix above first)
 import android_archive  # noqa: E402
+from bunker_http.serve import serve_in_thread  # noqa: E402
 from bunker_text import t  # noqa: E402
 
 _process = ctypes.CDLL(None)
@@ -239,7 +239,6 @@ def start(data_root, asset_root, tools_root, original_master):
     android_runtime.close_game = _close_game
     android_runtime.pause_game = lambda: _launcher(_process.LunarToolsPauseGame)
     android_runtime.resume_game = lambda title=True: _launcher(_process.LunarToolsResumeGame, 1 if title else 0)
-    import uvicorn  # noqa: PLC0415 - deferred until the local server starts
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -252,18 +251,12 @@ def start(data_root, asset_root, tools_root, original_master):
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
     app.state.real_time_battles = "touch"
-    _server = uvicorn.Server(uvicorn.Config(_log_edits(app), log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
-    _thread = threading.Thread(target=lambda: _server.run(sockets=[sock]), name="lunar-tools", daemon=True)
-    _thread.start()
-    for _ in range(500):
-        if _server.started:
-            _state.update(url=url, token=token)
-            return json.dumps(_state)
-        if not _thread.is_alive():
-            break
-        time.sleep(0.02)
-    sock.close()
-    raise RuntimeError("It didn't start. Try again.")
+    try:
+        _server, _thread = serve_in_thread(_log_edits(app), sock, name="lunar-tools")
+    except RuntimeError as exc:
+        raise RuntimeError("It didn't start. Try again.") from exc
+    _state.update(url=url, token=token)
+    return json.dumps(_state)
 
 
 def _close_game():
