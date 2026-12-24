@@ -19,8 +19,11 @@ from web import config
 
 router = APIRouter()
 # Each choice: its value in display.conf, and its words' key in Bunker's catalogue (bunker_text: translated as the page is drawn).
+# Unlimited is the most reincomp's players take. A phone's own limit is its screen (DisplayPatch.frameRate, LunarDisplay.m),
+# also in an app from before this choice, which reads the number.
+UNLIMITED = ("1000", "pods.display.option.fps_unlimited")
 FPS = [("30", "pods.display.option.fps_30"), ("60", "pods.display.option.fps_60"), ("90", "pods.display.option.fps_90"),
-       ("120", "pods.display.option.fps_120"), ("max", "pods.display.option.fps_max")]
+       ("120", "pods.display.option.fps_120"), ("max", "pods.display.option.fps_max"), UNLIMITED]
 RESOLUTIONS = [("540", "pods.display.option.res_540"), ("640", "pods.display.option.res_640"), ("default", "pods.display.option.res_default"),
                ("1080", "pods.display.option.res_1080"), ("1440", "pods.display.option.res_1440"), ("native", "pods.display.option.res_native"),
                # Above the screen's own (render_supersample.c): drawn larger and shrunk to the screen, for smoother edges.

@@ -121,6 +121,18 @@ class TestNumbers:
             "frame_stats_bar(0, 10), frame_stats_bar(.1f, 10));"
         ).split() == ["0.25", "1.00", "0.00", "0.04"]
 
+    def test_unlimited_is_judged_as_no_cap(self):
+        budget = 'printf("%%.1f ", frame_stats_budget(%d, 1));'
+        assert run(budget % 1000 + budget % 0 + budget % 240).split() == ["16.7", "16.7", "4.2"]
+        assert self.words('1920, 1080, 1920, 1080, ""', target=1000)[4] == "Native"
+
+    def test_the_graph_holds_ten_seconds_at_any_rate(self):
+        out = run(
+            "for (int i = 0; i <= 9000; i++, t += 1 / 800.0) { frame_stats_add(&s, t, 1, &n); }"
+            'for (int i = 0; i < FRAME_STATS_BARS; i++) printf("%.2f ", n.bars[i]);'
+        ).split()
+        assert set(out) == {"1.25"}
+
     def words(self, picture, fps="59.94f", ms="16.68f", target=60):
         return run(
             f"n.fps = {fps}; n.ms = {ms}; n.low = 48.2f; FrameStatsPicture p = {{{picture}}}; "

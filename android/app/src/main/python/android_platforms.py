@@ -41,7 +41,8 @@ def names():
 
 # reincomp's players (its desktop_display.py): their frame rates and resolutions, FSR 3.1, FSR 4 and DLSS on
 # Windows, the upscaler's quality and sharpening and the window's mode, written after Android's settings.
-DESKTOP_FPS = [(str(rate), f"pods.display.option.fps_{rate}") for rate in (30, 60, 90, 120, 144, 165)] + [("max", "pods.display.option.fps_max")]
+DESKTOP_FPS = [(str(rate), f"pods.display.option.fps_{rate}") for rate in (30, 60, 90, 120, 144, 165)] + [
+    ("max", "pods.display.option.fps_max"), android_display.UNLIMITED]
 DESKTOP_RESOLUTIONS = [("default", "pods.display.option.res_desktop_default")] + [
     (str(edge), f"pods.display.option.res_{edge}") for edge in (540, 640, 720, 900, 1080, 1440, 2160)] + [("native", "pods.display.option.res_native")]
 WINDOWS_UPSCALE = [("off", "pods.display.option.upscale_off"), ("fsr31", "pods.display.option.upscale_fsr31"),

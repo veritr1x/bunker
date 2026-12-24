@@ -22,15 +22,12 @@ void render_pace_set_thermal(int level);
 
 /** The pacing state, for render_pace.c and its tests. Starts zeroed. */
 typedef struct {
-    int last_set;  // the interval written last; 0 before the first
-    int game;      // the interval the game itself asked for
-    double idle;   // seconds without a touch, outside battles
+    double idle;  // seconds without a touch, outside battles
 } RenderPace;
 
 /**
- * The OnDemandRendering.renderFrameInterval for this frame: the game's own
- * (power saving), or slower while idle (30 a second) or hot (60 when serious,
- * 30 when critical). current is the interval in effect; delta the frame's
- * unscaled time.
+ * The OnDemandRendering.renderFrameInterval for this frame: every frame, or
+ * slower while idle (30 a second) or hot (60 when serious, 30 when critical).
+ * current is the interval in effect; delta the frame's unscaled time.
  */
 int render_pace_decide(RenderPace *pace, int fps, int current, float delta, int touching, int battle, int thermal, int idle, int heat);

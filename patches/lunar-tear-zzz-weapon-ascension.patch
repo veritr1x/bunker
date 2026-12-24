@@ -1,0 +1,32 @@
+--- a/server/internal/service/weapon.go
++++ b/server/internal/service/weapon.go
+@@ -584,13 +584,16 @@
+ 
+ 		remaining := config.WeaponLimitBreakAvailableCount - weapon.LimitBreakCount
+ 
++		// Bunker: some weapons take several materials a step (bunker_weapon_ascension.go).
++		steps, whole := masterdata.WeaponAscensionSteps(wm, weapon.LimitBreakCount, req.Materials)
++		if !whole || steps > int64(remaining) {
++			rejected = true
++			return
++		}
++
+ 		cost := newUpgradeCost()
+ 		totalMaterialCount := int32(0)
+ 		for materialId, count := range req.Materials {
+-			if count < 0 || count > remaining-totalMaterialCount {
+-				rejected = true
+-				return
+-			}
+ 			cost.addMaterial(materialId, count)
+ 			totalMaterialCount += count
+ 		}
+@@ -605,7 +608,7 @@
+ 		cost.pay(user, config.ConsumableItemIdForGold)
+ 		log.Printf("[WeaponService] LimitBreakByMaterial: gold cost=%d", cost.gold)
+ 
+-		weapon.LimitBreakCount += totalMaterialCount
++		weapon.LimitBreakCount += int32(steps)
+ 		weapon.LatestVersion = nowMillis
+ 		user.Weapons[req.UserWeaponUuid] = weapon
+ 

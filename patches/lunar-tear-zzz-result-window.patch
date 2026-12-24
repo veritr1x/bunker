@@ -1,0 +1,13 @@
+--- a/server/internal/service/quest_main.go
++++ b/server/internal/service/quest_main.go
+@@ -182,6 +182,10 @@
+ 		autoOrbitReward.DropReward = autoOrbitDropsToProto(endedDrops)
+ 	}
+ 
++	if engine.OpensResultWindow(&stored, req.QuestId, req.IsReplayFlow) { // Bunker: the small window holds twelve icons (bunker_result_window.go)
++		outcome = questflow.FitResultWindow(outcome, s.holder.Get().Material.All)
++	}
++
+ 	return &pb.FinishMainQuestResponse{
+ 		DropReward:                      toProtoRewards(outcome.DropRewards),
+ 		FirstClearReward:                toProtoRewards(outcome.FirstClearRewards),

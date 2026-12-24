@@ -107,6 +107,18 @@ class TestSettings:
             "frame_stats": "off",
         }
 
+    def test_unlimited_is_a_number_that_phones_stop_at_their_screen(self):
+        # reincomp's players take up to 1000. A phone reads the number and takes the screen's own rate when that is
+        # lower, also in an app from before the choice.
+        assert dict(self.display.FPS)["1000"] == "pods.display.option.fps_unlimited"
+        self.display.write_settings("1000", "native", "full", self.conf)
+        assert "fps=1000\n" in self.conf.read_text()
+        assert self.display.read_settings(self.conf)["fps"] == "1000"
+        java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
+        assert "rate = Math.min(Math.min(rate, screen), 240);" in java
+        ios = (ROOT / "ios/launcher/LunarDisplay.m").read_text()
+        assert '[value isEqual:@"max"] ? screen : MIN(value.integerValue, screen);' in ios
+
     def test_scene_controls_are_optional_and_survive_older_forms(self):
         scene = {"hdr": "on", "hdr_color": "100", "shadow_map": "4096", "shadow_detail": "36", "hdr_hue": "-64"}
         self.display.write_settings("60", "native", "full", self.conf, scene=scene)
@@ -261,6 +273,12 @@ class TestSettings:
 
 
 class TestEncodings:
+    def test_power_saving_is_patched_at_every_rate(self):
+        """The game's 10 frames a second become the chosen rate, or its own 30 when none is chosen."""
+        source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
+        always = re.search(r"static int sites\(.*?\n\}", source, re.S).group().split("if (fps) {")[0]
+        assert "(Site){0x2C7AC68, 0x%08xu, mov_w(9, fps ? fps : 30)}" % (0x52800000 | 10 << 5 | 9) in always
+
     def test_highest_preset_immediates(self):
         """orr x11, x11, #(size << 32) for each size display_patch.c can choose."""
         source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
@@ -417,14 +435,10 @@ class TestRenderPace:
     def test_idle_off_keeps_every_frame(self, render_pace_binary):
         assert set(self.run_frames(render_pace_binary, self.still(3), idle=0)) == {1}
 
-    def test_power_saving_keeps_the_games_own_slower_rate(self, render_pace_binary):
-        # The game asks for 10 a second (every 12th frame at 120); a touch doesn't speed it up.
-        out = self.run_frames(render_pace_binary, [(12, 1 / 120, 1, 0, 0)] + [(None, 1 / 120, 1, 0, 0)] * 10)
-        assert set(out) == {12}
-
-    def test_a_preset_from_before_the_patch_is_drawn_every_frame(self, render_pace_binary):
-        # The game's own 30 a second at 120 (every 4th) from before the table was changed.
-        assert self.run_frames(render_pace_binary, [(4, 1 / 120, 1, 0, 0)])[0] == 1
+    @pytest.mark.parametrize("interval", [4, 12])
+    def test_a_preset_from_before_the_patch_is_drawn_every_frame(self, render_pace_binary, interval):
+        # At 120: the game's own 30 a second (every 4th), or 10 in power saving and on Low, from before the table was changed.
+        assert self.run_frames(render_pace_binary, [(interval, 1 / 120, 1, 0, 0)])[0] == 1
 
     def test_serious_heat_draws_60_a_second_and_critical_30(self, render_pace_binary):
         assert self.run_frames(render_pace_binary, [(None, 1 / 120, 1, 0, 2)])[0] == 2
@@ -702,7 +716,7 @@ class TestGameBinary:
     def test_every_site_holds_the_expected_instruction(self):
         data = Path(os.environ["BUNKER_GAME_LIB"]).read_bytes()
         sites = patch_sites()
-        assert len(sites) == 6
+        assert len(sites) == 7
         for rva, original in sites:
             # The library's first segment maps at address 0 with file offset 0.
             assert struct.unpack_from("<I", data, rva)[0] == original, hex(rva)

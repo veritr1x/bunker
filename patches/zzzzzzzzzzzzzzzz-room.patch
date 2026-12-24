@@ -1,36 +1,56 @@
 --- a/server/internal/masterdata/portal_cage_fruit.go
 +++ b/server/internal/masterdata/portal_cage_fruit.go
-@@ -89,7 +89,7 @@
+@@ -28,6 +28,7 @@
+ 	Drops           []FruitDrop
+ 	MaxStock        int32
+ 	IntervalMinutes int32
++	Story           *StoryPath // Bunker: when the room shows them (bunker_room.go)
+ }
+ 
+ func LoadPortalCageFruit() (*PortalCageFruit, error) {
+@@ -64,10 +65,15 @@
+ 	}
+ 	slices.Sort(fruitGimmickIds)
+ 
++	story, err := LoadStoryPath()
++	if err != nil {
++		return nil, err
++	}
++
+ 	row := intervalByGimmick[fruitGimmickIds[0]]
+ 	log.Printf("portal cage fruit loaded: gimmick %d, max %d, interval %d min, %d drops",
+ 		row.GimmickId, row.MaxValue, row.IntervalValue, len(drops))
+-	return &PortalCageFruit{Drops: drops, MaxStock: row.MaxValue, IntervalMinutes: row.IntervalValue}, nil
++	return &PortalCageFruit{Drops: drops, MaxStock: row.MaxValue, IntervalMinutes: row.IntervalValue, Story: story}, nil
+ }
+ 
+ func FruitStock(nowMillis, startMillis int64, intervalMinutes, maxStock int32) int32 {
+@@ -89,7 +95,7 @@
  }
  
  func (f *PortalCageFruit) Stock(user store.UserState, nowMillis int64) int32 {
 -	return FruitStock(nowMillis, f.StartMillis(user.PortalCageStatus, user.RegisterDatetime), f.IntervalMinutes, f.MaxStock)
-+	return FruitStock(nowMillis, RoomDropStart(user), f.IntervalMinutes, f.MaxStock)
++	return f.roomStock(user, nowMillis)
  }
  
  func (f *PortalCageFruit) Pick(stock int32, intn func(int) int) []FruitDrop {
 --- a/server/internal/userdata/proj_user.go
 +++ b/server/internal/userdata/proj_user.go
-@@ -4,6 +4,7 @@
- 	"sort"
- 
- 	"lunar-tear/server/internal/gametime"
-+	"lunar-tear/server/internal/masterdata"
- 	"lunar-tear/server/internal/store"
- 	"lunar-tear/server/internal/utils"
- )
-@@ -136,7 +137,9 @@
+@@ -133,11 +133,11 @@
+ 		return s
+ 	})
+ 	register("IUserPortalCageStatus", func(user store.UserState) string {
 +		version := user.PortalCageStatus.LatestVersion
  		startDatetime := user.PortalCageStatus.DropItemStartDatetime
  		dropItemCount := user.PortalCageStatus.CurrentDropItemCount
  		if fruit := masterRefs().portalCageFruit; fruit != nil {
 -			startDatetime = fruit.StartMillis(user.PortalCageStatus, user.RegisterDatetime)
-+			startDatetime = masterdata.RoomDropStart(user)
- 			dropItemCount = fruit.Stock(user, gametime.NowMillis())
-+			version = max(version, startDatetime+int64(dropItemCount)*int64(fruit.IntervalMinutes)*60000)
+-			dropItemCount = fruit.Stock(user, gametime.NowMillis())
++			startDatetime, dropItemCount, version = fruit.RoomStatus(user, gametime.NowMillis())
  		}
  
-@@ -145,7 +148,7 @@
+ 		s, _ := utils.EncodeJSONMaps(map[string]any{
+@@ -145,7 +145,7 @@
  			"isCurrentProgress":     user.PortalCageStatus.IsCurrentProgress,
  			"dropItemStartDatetime": startDatetime,
  			"currentDropItemCount":  dropItemCount,
@@ -39,20 +59,31 @@
  		})
  		return s
  	})
+--- a/server/internal/userdata/changed_tables.go
++++ b/server/internal/userdata/changed_tables.go
+@@ -77,7 +77,7 @@
+ 	if before.LoginBonus != after.LoginBonus || !maps.Equal(before.Ext.EventLoginBonuses, after.Ext.EventLoginBonuses) {
+ 		add("IUserLoginBonus")
+ 	}
+-	if before.PortalCageStatus != after.PortalCageStatus {
++	if before.PortalCageStatus != after.PortalCageStatus || roomDropsTurned(before, after) {
+ 		add("IUserPortalCageStatus")
+ 	}
+ 	if before.GuerrillaFreeOpen != after.GuerrillaFreeOpen {
 --- a/server/internal/userdata/proj_gimmick.go
 +++ b/server/internal/userdata/proj_gimmick.go
-@@ -103,6 +103,11 @@
- 			isGimmickCleared = row.IsGimmickCleared
+@@ -104,6 +104,11 @@
  			startDatetime = row.StartDatetime
  			latestVersion = row.LatestVersion
-+		}
+ 		}
 +		if key.GimmickId == masterdata.RoomDropID {
 +			startDatetime = masterdata.RoomDropStart(user)
 +			isGimmickCleared = false
 +			latestVersion = max(latestVersion, startDatetime)
- 		}
++		}
  		records = append(records, map[string]any{
  			"userId":                    user.UserId,
+ 			"gimmickSequenceScheduleId": key.GimmickSequenceScheduleId,
 @@ -158,6 +163,11 @@
  		} else if birdG[key.GimmickId] {
  			baseDatetime = birdDefaultBaseDatetime

@@ -250,7 +250,8 @@ class TestPlatformSettings:
         # reincomp's desktop_display.install: its choices, and its file (Android's settings, then the upscaler's and the window's).
         values = lambda platform: {key: [v for v, _ in choices] for key, choices in self.settings.options(platform).items()}
         windows, linux = values("windows"), values("linux")
-        assert windows["fps"] == ["30", "60", "90", "120", "144", "165", "max"]
+        assert windows["fps"] == linux["fps"] == ["30", "60", "90", "120", "144", "165", "max", "1000"]
+        assert values("android")["fps"] == values("ios")["fps"] == ["30", "60", "90", "120", "max", "1000"]
         assert windows["resolution"] == ["default", "540", "640", "720", "900", "1080", "1440", "2160", "native"]
         assert windows["upscale"] == ["off", "fsr31", "fsr4", "dlss"]
         assert (windows["screen"], windows["heat"], windows["window"]) == (["full"], ["off"], ["stretch"])

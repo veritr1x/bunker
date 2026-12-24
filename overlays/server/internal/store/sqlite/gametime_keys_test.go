@@ -54,3 +54,43 @@ func TestOldWeekKeysAreUpgraded(t *testing.T) {
 		t.Fatalf("old row left %d (%v)", n, err)
 	}
 }
+
+// Lost items picked up on a later day start to pile up again at the next
+// update after the game clock went back. That moment is stored: a start that
+// moved with every load would keep the spots empty for good.
+func TestFutureLostItemsStartOverOnce(t *testing.T) {
+	_, s, uid := openLoadTestStore(t)
+	chapter := store.GimmickOrnamentKey{GimmickSequenceScheduleId: 1, GimmickSequenceId: 1, GimmickId: 21011001, GimmickOrnamentIndex: 1}
+	starts := func(u store.UserState) [2]int64 {
+		return [2]int64{u.PortalCageStatus.DropItemStartDatetime, u.Gimmick.OrnamentProgress[chapter].BaseDatetime}
+	}
+	future := gametime.NowMillis() + 20*24*3600*1000
+	if _, err := s.UpdateUser(uid, func(u *store.UserState) {
+		u.PortalCageStatus.DropItemStartDatetime = future
+		u.Gimmick.OrnamentProgress[chapter] = store.GimmickOrnamentProgressState{Key: chapter, BaseDatetime: future}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := gametime.NowMillis()
+	updated, err := s.UpdateUser(uid, func(*store.UserState) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := starts(updated)
+	for i, start := range want {
+		if start < before || start > gametime.NowMillis() {
+			t.Fatalf("pile %d starts at %d, want the moment of the update, %d", i, start, before)
+		}
+	}
+	time.Sleep(20 * time.Millisecond)
+	if _, err := s.UpdateUser(uid, func(*store.UserState) {}); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := s.LoadUser(uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := starts(loaded); got != want {
+		t.Fatalf("the piles start at %v after another update, want still %v", got, want)
+	}
+}

@@ -7,6 +7,11 @@ under its heading, down to the previous release.
 ## Unreleased
 
 - **Choose what Bunker's All in One gives.** A **Select** box now stands beside **1 time**. Tap it and tick any mix of characters, weapon types and exact costumes or weapons: the free summons then give only those, each with the same chance. The box shows your choice, which stays in your save until you change it. **Reset** brings back the full list.
+- **Lost items after turning the calendar off.** If you picked up lost items on a later date of the Original calendar and then turned it off, their spots stayed empty until the real date caught up, though the Map still marked them. They now start to pile up again right away.
+- **Rewards after a Dark Scarecrow.** The Rewards window that opens in the Cage has room for twelve items. A first win could bring more, and the rest spilled out below it. When there are too many, gems from the first clear and the missions now share one icon with their total. A few quests can still drop more different items than fit, such as Quests 7 and 10 of Chapter 8, *Piles of Leaves*. There the window leaves out the most common materials, but you still receive them.
+- **Arena opponents.** Every battle, won or lost, again brings three new opponents near your new rank, for free. Since 2.8.0, the same three stayed until you paid 5 BP to refresh them.
+- **Ascending Blackhorn weapons.** The five Blackhorn weapons from the Subjugation missions can now be ascended. Each step takes ten of their own material, and the server refused any number above four with “Process failed”.
+- **Lost items in Mama’s Room.** The Map no longer says lost items are piling up while you still have story to play. The game only puts them in the room once you reach the end of the available story. Until then they keep building up, to three, and wait for you there. The first time they lie there as a single light, as the game’s introduction expects, and picking it up gives you all of them. The second screen’s map follows the same rule, and no longer lists them right after you pick them up.
 - **Guaranteed 4★ weapons.** On summons that guarantee a 4★ weapon, that slot now gives the weapon with its character 40% of the time, as in Japan’s rate tables. Before, it never brought a character. This covers 10 Million Downloads, the Arena, crossover and Holiday multi-step summons, New Year’s Lucky Bag Vols. 1 and 2, and others whose wording allows a character. Summons that say weapon only are unchanged.
 - **Month-End Multi-Step Summons (May 2022)** replaces the paid crossover summon that stood in its place. It takes any gems, has four steps, repeats up to four times, and draws its 4★ characters from ten selected ones. It has new artwork made from the game’s own.
 - **2nd Anniversary and Appreciation Gala free summons.** The tenth draw now always gives 3★ or better, as in Japan’s rate tables. Their character lists now leave out the recent costumes Japan’s did.
@@ -32,6 +37,8 @@ under its heading, down to the previous release.
 - **Pod Programs after an update.** Editing your save before starting the game no longer fails with errors such as “no such table: user_mission_pass_points”. The save is backed up and brought up to date first.
 - **MuMu Player.** The Archive and the Bunker server no longer close by themselves at random. MuMu's ARM translation could corrupt them while they worked.
 - **Page footers** in Pod Programs and the Archive now rest at the bottom of the window on short pages.
+- **Pod Programs › Display › Frame rate › Unlimited.** On Windows and Linux, the game can now draw as many frames as the computer manages, past the screen's refresh rate. It uses more power and makes more heat. On phones and tablets, it runs at the screen's own maximum.
+- **Power saving in the game's settings** no longer drops to 10 frames a second. It keeps the frame rate you chose in Pod Programs, or the game's own 30, and so does the **Low** graphics setting. Power saving still turns graphics effects off, but it saves less battery than before.
 
 ## 2.10.2 (2026-12-23)
 

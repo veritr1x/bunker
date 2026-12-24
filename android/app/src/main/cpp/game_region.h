@@ -21,6 +21,7 @@ static inline uint32_t game_rva(uint32_t global) {
     case 0x2984420: return 0x29BBA48;
     case 0x2A6530C: return 0x29AFF7C;
     case 0x2B01F88: return 0x2B5A870;
+    case 0x2C7AC68: return 0x2C6E91C;
     case 0x2C7AC80: return 0x2C6E934;
     case 0x2C7ACD8: return 0x2C6E98C;
     case 0x2C7AD10: return 0x2C6E9C4;

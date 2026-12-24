@@ -7,7 +7,8 @@
 //   places), and its performance presets ask OnDemandRendering for 30 frames
 //   (Dark.Component.PerformanceSetting.Config, UnSavePowerTargetRenderFrameRate).
 //   Both become the chosen rate (up to the screen's maximum refresh rate).
-//   Power saving keeps its own 10 frames.
+//   Power saving and the Low preset ask for 10 frames; they get the chosen rate
+//   too, or the game's own 30.
 // - Resolution: the presets with effects on (the start preset, Highest and
 //   High) and the first resolution the game sets use the chosen RenderTargetSize.
 //   RenderManager never goes above the screen's own resolution. 540p and 640p go
@@ -118,6 +119,7 @@ static uint32_t orr_x11_size(int size) {
 
 static int sites(int fps, int size, Site *out) {
     int n = 0;
+    out[n++] = (Site){0x2C7AC68, 0x52800149u, mov_w(9, fps ? fps : 30)};  // Config..cctor: SavePowerTargetRenderFrameRate = 10
     if (fps) {
         out[n++] = (Site){0x2E5BE0C, 0x321f0fe0u, mov_w(0, fps)};  // Generator.OnlyWhenStarting: targetFrameRate = 30
         out[n++] = (Site){0x2E5C31C, 0x321f0fe0u, mov_w(0, fps)};  // Generator.SetupRenderer: targetFrameRate = 30

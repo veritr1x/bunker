@@ -2,7 +2,8 @@
 #include <stddef.h>
 
 // The numbers (frame_stats_rules.c): frame times in, what the overlay shows out.
-enum { FRAME_STATS_KEPT = 2400, FRAME_STATS_BARS = 20, FRAME_STATS_WORD = 48 };  // 10 s at 240 a second
+enum { FRAME_STATS_KEPT = 10000, FRAME_STATS_BARS = 20, FRAME_STATS_WORD = 48 };  // 10 s at 1000 a second
+enum { FRAME_STATS_UNLIMITED = 1000 };  // Display's Unlimited: a cap no player reaches
 
 typedef struct {
     double last;       // when the last drawn frame was, in seconds; 0 before the first
@@ -38,13 +39,13 @@ int frame_stats_corner(const char *value);
 int frame_stats_chosen(const char *conf);
 /** One of the game's updates, at now (seconds); it draws one in interval. True when out holds new numbers. */
 int frame_stats_add(FrameStats *stats, double now, int interval, FrameStatsNow *out);
-/** The time a frame should take, in ms: target is the game's frame rate cap (0 or less for none: 60). */
+/** The time a frame should take, in ms: target is the game's frame rate cap (0 or less, or Unlimited, for none: 60). */
 float frame_stats_budget(int target, int interval);
 /** How a frame did against its budget: slow when it missed a frame (jitter is not that), bad when it missed several. */
 int frame_stats_level(float ms, float budget);
 /** A bar's share of the graph's height; a frame on budget reaches a quarter. */
 float frame_stats_bar(float ms, float budget);
-/** target: the frame rate cap, 0 or less for none; it is left out where it does not fit. */
+/** target: the frame rate cap, 0 or less, or Unlimited, for none; it is left out where it does not fit. */
 void frame_stats_words(const FrameStatsNow *now, const FrameStatsPicture *picture, int target, FrameStatsWords *out);
 
 // The overlay (frame_stats.c), for every player: resolve gives IL2CPP's functions by name.

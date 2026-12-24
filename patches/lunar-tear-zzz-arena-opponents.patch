@@ -1,0 +1,14 @@
+--- a/server/internal/service/pvp_battle.go
++++ b/server/internal/service/pvp_battle.go
+@@ -133,6 +133,11 @@
+ 	if result.Void {
+ 		return s.neutralFinish(userId, state)
+ 	}
++	// Bunker: new opponents after each battle (bunker_arena_opponents.go). The
++	// result stands even if they can't be drawn: the old three stay.
++	if err := s.renewOpponents(userId, state); err != nil {
++		log.Printf("[PvpService] FinishBattle: opponents not renewed: %v", err)
++	}
+ 
+ 	return &pb.FinishBattleResponse{
+ 		BeforePvpPoint:           result.AttackerBeforePoint,

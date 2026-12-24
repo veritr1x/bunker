@@ -97,8 +97,10 @@ int frame_stats_add(FrameStats *stats, double now, int interval, FrameStatsNow *
     return 1;
 }
 
+static int capped(int target) { return target > 0 && target < FRAME_STATS_UNLIMITED; }
+
 float frame_stats_budget(int target, int interval) {
-    return 1000.f * (float)(interval > 1 ? interval : 1) / (float)(target > 0 ? target : 60);
+    return 1000.f * (float)(interval > 1 ? interval : 1) / (float)(capped(target) ? target : 60);
 }
 
 int frame_stats_level(float ms, float budget) {
@@ -122,5 +124,5 @@ void frame_stats_words(const FrameStatsNow *now, const FrameStatsPicture *pictur
     else snprintf(out->size, FRAME_STATS_WORD, "%d x %d > %d x %d", width, height, to_width, to_height);
     const char *how = picture->scaler[0] ? picture->scaler : same ? "Native" : width > to_width ? "Supersampled" : "Stretched";
     snprintf(out->how, FRAME_STATS_WORD, "%s", how);
-    if (target > 0 && strlen(out->size) + strlen(how) <= LINE - 10) snprintf(out->how, FRAME_STATS_WORD, "%s   Cap %d", how, target);
+    if (capped(target) && strlen(out->size) + strlen(how) <= LINE - 10) snprintf(out->how, FRAME_STATS_WORD, "%s   Cap %d", how, target);
 }

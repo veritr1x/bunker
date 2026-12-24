@@ -12,10 +12,10 @@
 // - Heat: when the system says the device is hot, it draws 60 a second
 //   (serious) or 30 (critical) until it cools down.
 //
-// The game's own slower rate (power saving, 10 a second) is kept. Unity calls
-// EventSystem.Update every frame on every screen (the game's interface is uGUI),
-// so that is taken over through its IL2CPP MethodInfo, as bunker_button.c does;
-// the original runs first. If anything is missing the game draws as it did.
+// Unity calls EventSystem.Update every frame on every screen (the game's
+// interface is uGUI), so that is taken over through its IL2CPP MethodInfo, as
+// bunker_button.c does; the original runs first. If anything is missing the
+// game draws as it did.
 #include "render_pace.h"
 
 #include <pthread.h>
@@ -24,21 +24,13 @@
 #include <unistd.h>
 
 int render_pace_decide(RenderPace *pace, int fps, int current, float delta, int touching, int battle, int thermal, int idle, int heat) {
-    if (current != pace->last_set) {
-        // The game set it: power saving, or a preset from before the frame-rate table was
-        // changed, which asked for the game's own 30 a second (every fps / 30th frame).
-        pace->game = current > 0 ? current : 1;
-        if (fps > 30 && pace->game == fps / 30) pace->game = 1;
-    }
+    (void)current;  // Only the game's presets set it, and they all draw every frame, power saving too.
     pace->idle = touching || battle ? 0 : pace->idle + delta;
     int target = fps;
     if (idle && pace->idle >= RENDER_PACE_IDLE_SECONDS && target > 30) target = 30;
     if (heat && thermal >= 3 && target > 30) target = 30;
     else if (heat && thermal >= 2 && target > 60) target = 60;
-    int interval = (fps + target - 1) / target;
-    if (interval < pace->game) interval = pace->game;
-    pace->last_set = interval;
-    return interval;
+    return (fps + target - 1) / target;
 }
 
 typedef struct { void *pointer; } Method;  // Il2Cpp MethodInfo starts with its code pointer.

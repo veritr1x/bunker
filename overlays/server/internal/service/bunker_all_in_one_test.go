@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	pb "lunar-tear/server/gen/proto"
@@ -11,6 +13,7 @@ import (
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/mods"
 	"lunar-tear/server/internal/store"
+	"lunar-tear/server/internal/userdata"
 )
 
 func TestAllInOneLabels(t *testing.T) {
@@ -230,5 +233,25 @@ func TestRoomDropRoutes(t *testing.T) {
 	after, err := room.GetDropItem(ctx, nil)
 	if err != nil || len(after.PortalCageDropItem) != 0 {
 		t.Fatal("duplicate award")
+	}
+}
+
+// With the real game data: while there is story to play, the game is told of
+// no pile, as its map would report one that the room does not show. At the
+// story's last scene it is told of all three items, or of one light until the first pickup.
+func TestRoomPileOnTheGameData(t *testing.T) {
+	_, users := harness(t)
+	setClock(t, users.user.RegisterDatetime+90000000)
+	const table = "IUserPortalCageStatus"
+	for _, c := range []struct {
+		scene, tutorial, count int32
+		start                  int64
+	}{{611, 0, 3, 0}, {2480, 0, 1, users.user.RegisterDatetime}, {2480, 10, 3, users.user.RegisterDatetime}} {
+		users.user.MainQuest.CurrentQuestSceneId, users.user.MainQuest.HeadQuestSceneId = c.scene, c.scene
+		users.user.Tutorials = map[int32]store.TutorialProgressState{int32(model.TutorialTypePortalCageDropItem): {ProgressPhase: c.tutorial}}
+		row := userdata.ProjectTables(users.user, []string{table})[table]
+		if !strings.Contains(row, fmt.Sprintf(`"dropItemStartDatetime":%d,`, c.start)) || !strings.Contains(row, fmt.Sprintf(`"currentDropItemCount":%d,`, c.count)) {
+			t.Errorf("scene %d, tutorial at %d: %s, want a pile of %d begun at %d", c.scene, c.tutorial, row, c.count, c.start)
+		}
 	}
 }

@@ -27,6 +27,7 @@ router = APIRouter()
 
 # Mama's Room (the Portal Cage) is chapter 0 in the game's files: a map of its own, in no story route.
 CAGE = 0
+PILE = 8   # GimmickType of the lost items that build up in Mama's Room
 # A pickup's kind by the game's gimmick type (server/internal/model/gimmick.go): the icon's name, and the words.
 KINDS = {1: "birds", 2: "items", 7: "hidden_birds", 8: "items", 9: "stories", 10: "archives", 11: "scarecrow"}
 NAMES = {"birds": "pods.second.map.kind.birds", "items": "pods.second.map.kind.items",
@@ -83,9 +84,9 @@ def _place(info, point):
 def _read(save, user_id):
     """What the map needs from the save, read in one go: {"current", "head": scene ids, "cleared": quest ids,
     "held": [(schedule, sequence)], "done": {(schedule, sequence, gimmick)}, "bits": {(…, ornament index): bits},
-    "cage": the player is in Mama's Room}.
+    "cage": the player is in Mama's Room, "picked": when its lost items were last picked up, or 0}.
     A save that is not there, or is not one yet, reads as a new one."""
-    out = {"current": 0, "head": 0, "cleared": set(), "held": [], "done": set(), "bits": {}, "cage": False}
+    out = {"current": 0, "head": 0, "cleared": set(), "held": [], "done": set(), "bits": {}, "cage": False, "picked": 0}
     if user_id is None:
         return out
     try:
@@ -101,8 +102,9 @@ def _read(save, user_id):
                 "select gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, gimmick_ornament_index, progress_value_bit"
                 " from user_gimmick_ornament_progress where user_id = ?", (user_id,))}
             try:
-                room = db.execute("select is_current_progress from user_portal_cage where user_id = ?", (user_id,)).fetchone()
-                out["cage"] = bool(room and room[0])
+                room = db.execute("select is_current_progress, drop_item_start_datetime from user_portal_cage where user_id = ?", (user_id,)).fetchone()
+                if room:
+                    out["cage"], out["picked"] = bool(room[0]), room[1]
             except sqlite3.Error:
                 pass   # a save from before the table: not in the room
     except sqlite3.Error:
@@ -116,13 +118,15 @@ def _read(save, user_id):
 # --- The story's shape ------------------------------------------------------------
 
 def _story(tables, read):
-    """The story as this save plays it: chapters in order ({"id", "season", "quests"}; of a season with several
-    routes, the one the save took, or its first), each scene's place in that order, and each scene's quest."""
+    """The story as this save plays it: chapters in order ({"id", "season", "quests", "start" (when it opens)}; of a
+    season with several routes, the one the save took, or its first), each scene's place in that order, and each
+    scene's quest."""
     import android_story
     seasons, _, by_route = android_story._build_story(
         tables["MainQuestRoute"], tables["MainQuestSequenceGroup"], tables["MainQuestSequence"], tables["MainQuestChapter"])
     quest_of = {row["QuestSceneId"]: row["QuestId"] for row in tables["QuestScene"]}
     route_of = {q: c["route"] for cs in by_route.values() for c in cs for q in c["quests"]}
+    starts = {row["MainQuestChapterId"]: row.get("StartDatetime", 0) for row in tables["MainQuestChapter"]}
     chapters = []
     for season in sorted(seasons):
         routes = seasons[season]
@@ -130,7 +134,8 @@ def _story(tables, read):
             taken = android_story._taken_route({season: routes} if season != android_story.SEASON2 else seasons,
                                                by_route, route_of, quest_of.get(read["head"], 0), read["cleared"])
             routes = [taken if taken in routes else routes[0]]
-        chapters += [{"id": c["id"], "season": season, "quests": c["quests"]} for r in routes for c in by_route.get(r, [])]
+        chapters += [{"id": c["id"], "season": season, "quests": c["quests"], "start": starts[c["id"]]}
+                     for r in routes for c in by_route.get(r, [])]
     scenes: dict[int, list] = {}
     for row in tables["QuestScene"]:
         scenes.setdefault(row["QuestId"], []).append((row.get("SortOrder", 0), row["QuestSceneId"]))
@@ -156,11 +161,11 @@ def chapters(tables, save, user_id, titles=None) -> list[dict]:
 
 def _listed(tables, read, titles=None):
     """The chapters (see chapters) and what is left to find in each ({chapter: {kind: n}})."""
-    story, _, quest_of = _story(tables, read)
+    story, order, quest_of = _story(tables, read)
     current = _current(story, quest_of, read)
     head = quest_of.get(read["head"], 0)
     titles = titles or {}
-    left = _left(tables, read)
+    left = _left(tables, read, (story, order, quest_of))
     out = [{"id": CAGE, "name": t("pods.second.map.cage"), "group": 0, "reached": True, "current": False,
             "left": sum(left.get(CAGE, {}).values())}]
     # Reached: every chapter up to the one the save's story is at, and any with a quest it has cleared.
@@ -187,7 +192,29 @@ def _notices(listed, left):
 
 # --- A chapter ----------------------------------------------------------------------
 
-def _held(tables, read, chapter_id=None):
+def _game_now() -> int:
+    """The game's clock (the Original calendar's when it is on), without the upkeep android_gift.game_now does."""
+    import android_calendar as calendar
+    state = calendar.peek_state()
+    return calendar.game_now(state) if state else calendar.now_ms()
+
+
+def _pile_out(tables, read, story, gimmick_id) -> bool:
+    """Whether Mama's Room has lost items out. The game shows them only while the story has no next scene to play,
+    so the server says nothing of them before (masterdata/bunker_room.go, StoryPath.HasNext); picked up, the next
+    one takes the gimmick's interval."""
+    chapters, order, quest_of = story
+    now, scenes, at = _game_now(), list(order), order.get(read["current"])
+    if at is not None and read["head"] and at + 1 < len(scenes):
+        chapter_of = {quest: chapter for chapter in chapters for quest in chapter["quests"]}
+        here, ahead = (chapter_of[quest_of[scene]] for scene in scenes[at:at + 2])
+        if here is ahead or ahead["start"] <= now and (here["season"] == ahead["season"] or read["current"] == read["head"]):
+            return False
+    minutes = next((row["IntervalValue"] for row in tables["GimmickInterval"] if row["GimmickId"] == gimmick_id), 0)
+    return not read["picked"] or now - read["picked"] >= minutes * 60_000
+
+
+def _held(tables, read, story, chapter_id=None):
     """The pickups the game has been given, of one chapter or of all: {key: {"kind", "row" (its place in the
     game's tables), "done", "of"}}. The server gives the game the sequences that are open (a schedule that has
     begun, and whose quest, if it asks for one, is cleared: GimmickCatalog.ActiveScheduleKeys) and keeps them in
@@ -205,6 +232,8 @@ def _held(tables, read, chapter_id=None):
     for schedule, sequence in read["held"]:
         for gimmick_id in groups.get(sequences.get(sequence), []):
             gimmick = gimmicks.get(gimmick_id)
+            if gimmick and gimmick["GimmickType"] == PILE and not _pile_out(tables, read, story, gimmick_id):
+                continue
             for row in ornaments.get(gimmick["GimmickOrnamentGroupId"], []) if gimmick else []:
                 index = row["GimmickOrnamentIndex"]
                 of = max(int(row.get("Count") or 0), 1)
@@ -217,17 +246,17 @@ def _held(tables, read, chapter_id=None):
     return found
 
 
-def _pickups(tables, read, chapter_id, info):
+def _pickups(tables, read, story, chapter_id, info):
     """A chapter's pickups as the map shows them."""
-    found = _held(tables, read, chapter_id)
+    found = _held(tables, read, story, chapter_id)
     return [{"type": one["kind"], **_place(info, (one["row"]["PositionX"], one["row"]["PositionY"], one["row"]["PositionZ"])),
              "done": one["done"], "of": one["of"], "name": t(NAMES[one["kind"]])} for one in (found[key] for key in sorted(found))]
 
 
-def _left(tables, read) -> dict:
+def _left(tables, read, story) -> dict:
     """What is left to find: {chapter: {kind: how many pickups not all found}}."""
     out: dict[int, dict] = {}
-    for one in _held(tables, read).values():
+    for one in _held(tables, read, story).values():
         if one["done"] < one["of"]:
             kinds = out.setdefault(one["row"]["ChapterId"], {})
             kinds[one["kind"]] = kinds.get(one["kind"], 0) + 1
@@ -257,7 +286,7 @@ def chapter_state(tables, save, user_id, chapter_id, files) -> dict:
             behind = [(order[level["sceneId"]], i) for i, level in enumerate(levels) if order.get(level["sceneId"], now + 1) <= now]
             if behind:
                 out["here"] = _place(info, levels[max(behind)[1]]["startPoint"])
-        out["pickups"] = _pickups(tables, read, chapter_id, info)
+        out["pickups"] = _pickups(tables, read, (story, order, quest_of), chapter_id, info)
     out["version"] = hashlib.sha1(json.dumps(out, sort_keys=True).encode()).hexdigest()[:12]
     return out
 

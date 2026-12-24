@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
+import android_calendar
 import pytest
 import second_map
 import second_runtime
@@ -39,6 +40,8 @@ CREATE TABLE user_gimmick_ornament_progress (user_id INTEGER NOT NULL, gimmick_s
     gimmick_sequence_id INTEGER NOT NULL, gimmick_id INTEGER NOT NULL, gimmick_ornament_index INTEGER NOT NULL,
     progress_value_bit INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id, gimmick_id, gimmick_ornament_index));
+CREATE TABLE user_portal_cage (user_id INTEGER PRIMARY KEY, is_current_progress INTEGER NOT NULL DEFAULT 0,
+    drop_item_start_datetime INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE user_gimmick_sequences (user_id INTEGER NOT NULL, gimmick_sequence_schedule_id INTEGER NOT NULL,
     gimmick_sequence_id INTEGER NOT NULL, is_gimmick_sequence_cleared INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, gimmick_sequence_schedule_id, gimmick_sequence_id));
@@ -66,11 +69,14 @@ TABLES = {
         for scene, quest in ((1, 101), (2, 101), (3, 102), (4, 102), (5, 201), (6, 201), (7, 202), (8, 202))
     ],
     # Chapter 1: Hidden Stories (one icon), Fickle Black Birds (an icon of five) and a Lost Archive of another sequence.
+    # Mama's Room (chapter 0): the lost items that build up there, one every eight hours.
     "Gimmick": [
         {"GimmickId": 9001, "GimmickType": 9, "GimmickOrnamentGroupId": 9001},
         {"GimmickId": 1001, "GimmickType": 1, "GimmickOrnamentGroupId": 1001},
         {"GimmickId": 10001, "GimmickType": 10, "GimmickOrnamentGroupId": 10001},
+        {"GimmickId": 81001001, "GimmickType": 8, "GimmickOrnamentGroupId": 81001001},
     ],
+    "GimmickInterval": [{"GimmickId": 81001001, "InitialValue": 0, "MaxValue": 3, "IntervalValue": 480}],
     "GimmickOrnament": [
         {
             "GimmickOrnamentGroupId": 9001,
@@ -99,16 +105,27 @@ TABLES = {
             "PositionY": 0.0,
             "PositionZ": 5.0,
         },
+        {
+            "GimmickOrnamentGroupId": 81001001,
+            "GimmickOrnamentIndex": 1,
+            "Count": 0,
+            "ChapterId": 0,
+            "PositionX": 0.0,
+            "PositionY": 0.0,
+            "PositionZ": 0.0,
+        },
     ],
     "GimmickGroup": [
         {"GimmickGroupId": 1, "GroupIndex": 1, "GimmickId": 9001},
         {"GimmickGroupId": 2, "GroupIndex": 1, "GimmickId": 1001},
         {"GimmickGroupId": 3, "GroupIndex": 1, "GimmickId": 10001},
+        {"GimmickGroupId": 4, "GroupIndex": 1, "GimmickId": 81001001},
     ],
     "GimmickSequence": [
         {"GimmickSequenceId": 501, "GimmickGroupId": 1},
         {"GimmickSequenceId": 502, "GimmickGroupId": 2},
         {"GimmickSequenceId": 503, "GimmickGroupId": 3},
+        {"GimmickSequenceId": 504, "GimmickGroupId": 4},
     ],
 }
 MAPS = {
@@ -434,16 +451,14 @@ class TestLivePlace(Save):
 
     def test_in_mamas_room_it_is_on_that_map_only(self):
         self.at(current=3, head=3)
-        self.run_sql("CREATE TABLE user_portal_cage (user_id INTEGER PRIMARY KEY, is_current_progress INTEGER NOT NULL DEFAULT 0)")
-        self.run_sql("insert into user_portal_cage values (?, 1)", USER)
+        self.run_sql("insert into user_portal_cage values (?, 1, 0)", USER)
         room = {**MAPS, 0: dict(MAPS[1])}
         assert self.placed(files=Files(room)) is None
         assert self.placed(chapter=0, files=Files(room))["u"] == 0.75
 
     def test_out_of_mamas_room_it_is_not_on_that_map(self):
         self.at(current=3, head=3)
-        self.run_sql("CREATE TABLE user_portal_cage (user_id INTEGER PRIMARY KEY, is_current_progress INTEGER NOT NULL DEFAULT 0)")
-        self.run_sql("insert into user_portal_cage values (?, 0)", USER)
+        self.run_sql("insert into user_portal_cage values (?, 0, 0)", USER)
         assert self.placed(chapter=0, files=Files({**MAPS, 0: dict(MAPS[1])})) is None
         assert self.placed() is not None
 
@@ -478,6 +493,69 @@ class TestLiveRoute(TestRoutes):
 
     def test_is_not_kept_by_the_browser(self, client, monkeypatch):
         assert "no-store" in self.asked(monkeypatch, client, None).headers.get("cache-control", "")
+
+
+class TestRoomPile(Save):
+    """The lost items that build up in Mama's Room. The game shows them there only while the story has no next scene
+    to play, so the map says nothing of them before."""
+
+    NOW = 1_800_000_000_000
+    HOUR = 3_600_000
+
+    @pytest.fixture(autouse=True)
+    def _room_pile(self, save_database, monkeypatch):
+        self.monkeypatch = monkeypatch
+        self.holds(504)
+
+    def out(self, now=NOW, opens=0, route2=False):
+        """Whether the map tells of them, with chapter 2 (or the next season) opening then."""
+        first, second = TABLES["MainQuestChapter"]
+        tables = dict(TABLES, MainQuestChapter=[dict(first, StartDatetime=0), dict(second, StartDatetime=opens)])
+        if route2:  # chapter 2 is the next season's
+            tables["MainQuestRoute"] = [*TABLES["MainQuestRoute"], {"MainQuestRouteId": 2, "MainQuestSeasonId": 2, "SortOrder": 2}]
+            tables["MainQuestChapter"][1]["MainQuestRouteId"] = 2
+        with self.monkeypatch.context() as patch:
+            patch.setattr(second_map, "_game_now", lambda: now)
+            told = [n["text"] for n in second_map.notices(tables, self.save, USER) if n["chapter"] == second_map.CAGE]
+            left = second_map.chapters(tables, self.save, USER)[0]["left"]
+            shown = [p["type"] for p in self.state(second_map.CAGE, files=Files({0: MAPS[1]}), tables=tables)["pickups"]]
+        assert (told, shown) == ((["Lost items are piling up."], ["items"]) if left else ([], []))
+        return bool(left)
+
+    @pytest.mark.parametrize("scene", range(1, 8))
+    def test_not_while_there_is_story_to_play(self, scene):
+        self.at(scene, scene)
+        assert not self.out()
+
+    def test_at_the_end_of_the_story(self):
+        self.at(8, 8)
+        assert self.out()
+
+    def test_until_the_next_chapter_opens(self):
+        self.at(4, 4)
+        assert self.out(opens=self.NOW + 1)
+        assert not self.out(opens=self.NOW)
+        self.at(3, 3)  # chapter 1 itself is not finished
+        assert not self.out(opens=self.NOW + 1)
+
+    def test_a_season_ends_at_the_furthest_scene(self):
+        self.at(4, 4)
+        assert not self.out(route2=True)
+        self.at(4, 3)
+        assert self.out(route2=True)
+
+    def test_picked_up_the_next_one_takes_eight_hours(self):
+        self.at(8, 8)
+        self.run_sql("insert into user_portal_cage values (?, 0, ?)", USER, self.NOW)
+        assert not self.out(now=self.NOW + 8 * self.HOUR - 1)
+        assert self.out(now=self.NOW + 8 * self.HOUR)
+
+    def test_follows_the_games_own_clock(self, monkeypatch):
+        monkeypatch.setattr(android_calendar, "now_ms", lambda: self.NOW)
+        monkeypatch.setattr(android_calendar, "peek_state", lambda: None)
+        assert second_map._game_now() == self.NOW
+        monkeypatch.setattr(android_calendar, "peek_state", lambda: {"loopStart": 1, "jumpMillis": -5000})
+        assert second_map._game_now() == self.NOW - 5000
 
 
 class TestNotices(Save):

@@ -2,6 +2,7 @@ package masterdata
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"lunar-tear/server/internal/utils"
@@ -13,6 +14,7 @@ import (
 
 type StoryChapter struct {
 	ChapterId, RouteId, SeasonId int32
+	StartDatetime                int64
 	QuestIds                     []int32 // in sequence SortOrder
 }
 
@@ -22,6 +24,7 @@ type StoryPath struct {
 	ChapterOf  map[int32]int32          // quest -> chapter
 	RouteOf    map[int32]int32          // quest -> route
 	FirstScene map[int32]int32          // quest -> its lowest-SortOrder scene
+	LastScene  map[int32]int32          // quest -> its highest-SortOrder scene
 	SceneQuest map[int32]int32          // scene -> quest (main-flow quests only)
 	SceneOrder map[int32]int32          // scene -> SortOrder (main-flow quests only)
 	seasonOf   map[int32]int32          // route -> season
@@ -34,6 +37,7 @@ func BuildStoryPath(routes []EntityMMainQuestRoute, chapters []EntityMMainQuestC
 		ChapterOf:  map[int32]int32{},
 		RouteOf:    map[int32]int32{},
 		FirstScene: map[int32]int32{},
+		LastScene:  map[int32]int32{},
 		SceneQuest: map[int32]int32{},
 		SceneOrder: map[int32]int32{},
 		seasonOf:   map[int32]int32{},
@@ -63,7 +67,7 @@ func BuildStoryPath(routes []EntityMMainQuestRoute, chapters []EntityMMainQuestC
 		}
 		rows := append([]EntityMMainQuestSequence(nil), bySequence[seq]...)
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i].SortOrder < rows[j].SortOrder })
-		ch := StoryChapter{ChapterId: c.MainQuestChapterId, RouteId: c.MainQuestRouteId, SeasonId: p.seasonOf[c.MainQuestRouteId]}
+		ch := StoryChapter{ChapterId: c.MainQuestChapterId, RouteId: c.MainQuestRouteId, SeasonId: p.seasonOf[c.MainQuestRouteId], StartDatetime: c.StartDatetime}
 		for _, r := range rows {
 			ch.QuestIds = append(ch.QuestIds, r.QuestId)
 			p.ChapterOf[r.QuestId] = c.MainQuestChapterId
@@ -81,6 +85,9 @@ func BuildStoryPath(routes []EntityMMainQuestRoute, chapters []EntityMMainQuestC
 		if o, ok := firstOrder[s.QuestId]; !ok || s.SortOrder < o {
 			firstOrder[s.QuestId] = s.SortOrder
 			p.FirstScene[s.QuestId] = s.QuestSceneId
+		}
+		if last, ok := p.LastScene[s.QuestId]; !ok || s.SortOrder > p.SceneOrder[last] {
+			p.LastScene[s.QuestId] = s.QuestSceneId
 		}
 	}
 	return p
@@ -113,6 +120,32 @@ func LoadStoryPath() (*StoryPath, error) {
 // SeasonOf is the season of a main-story quest (0 if it isn't one).
 func (p *StoryPath) SeasonOf(questId int32) int32 {
 	return p.seasonOf[p.RouteOf[questId]]
+}
+
+// HasNext says whether the story goes on from a save's scene, by the game's
+// own test for Mama's Room (Story.ExistNextPlayableSceneForPortal): there is
+// more of the chapter, or the next chapter is open. After a season's last
+// chapter the scene must also be the furthest reached (head). To the game, a
+// save that has not begun the story has no next scene.
+func (p *StoryPath) HasNext(scene, head int32, now int64) bool {
+	quest, ok := p.SceneQuest[scene]
+	if !ok || head == 0 {
+		return false
+	}
+	chapters := p.Chapters[p.RouteOf[quest]]
+	at := slices.IndexFunc(chapters, func(c StoryChapter) bool { return c.ChapterId == p.ChapterOf[quest] })
+	if quests := chapters[at].QuestIds; quest != quests[len(quests)-1] || scene != p.LastScene[quest] {
+		return true
+	}
+	if at+1 < len(chapters) {
+		return chapters[at+1].StartDatetime <= now
+	}
+	for _, route := range p.Seasons[p.SeasonOf(quest)+1] {
+		if next := p.Chapters[route]; len(next) > 0 {
+			return scene == head && next[0].StartDatetime <= now
+		}
+	}
+	return false
 }
 
 // Path is the main-story quests before targetQuest, in play order, going

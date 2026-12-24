@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,6 +110,44 @@ func TestArenaEndToEnd(t *testing.T) {
 	if finish.DiffUserData["IUserConsumableItem"] == nil && finish.DiffUserData["IUserMaterial"] == nil {
 		t.Fatalf("win reward not paid: %v", keys(finish.DiffUserData))
 	}
+	// Three new opponents after the battle, near the new rank and free of charge.
+	ids := func(list []*pb.MatchingOpponent) []int64 {
+		out := make([]int64, len(list))
+		for i, o := range list {
+			out[i] = o.PlayerId
+		}
+		return out
+	}
+	battlePoints := func() string {
+		r, err := pb.NewDataServiceClient(conn).GetUserData(ctx, &pb.UserDataGetRequest{TableName: []string{"IUserPvpStatus"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, rest, _ := strings.Cut(r.UserDataJson["IUserPvpStatus"], `"staminaMilliValue":`)
+		value, _, _ := strings.Cut(rest, ",")
+		return value
+	}
+	renewed := func(before []*pb.MatchingOpponent, rank int32) []*pb.MatchingOpponent {
+		t.Helper()
+		points := battlePoints()
+		r, err := arena.GetMatchingList(ctx, &emptypb.Empty{})
+		if err != nil || len(r.Matching) != 3 {
+			t.Fatalf("list after a battle: %v %+v", err, r.GetMatching())
+		}
+		for _, o := range r.Matching {
+			if slices.Contains(ids(before), o.PlayerId) {
+				t.Fatalf("%s is still on the list: %v, then %v", o.Name, ids(before), ids(r.Matching))
+			}
+			if o.Rank < rank-600 || o.Rank > rank+600 {
+				t.Fatalf("%s is rank %d, far from the player's %d", o.Name, o.Rank, rank)
+			}
+		}
+		if now := battlePoints(); points == "" || now != points {
+			t.Fatalf("the new list cost battle points: %q, then %q", points, now)
+		}
+		return r.Matching
+	}
+	next := renewed(refreshed.Matching, finish.AfterRank)
 
 	ranking, err := arena.GetRanking(ctx, &pb.GetRankingRequest{RankFrom: 1})
 	if err != nil || len(ranking.RankingUser) == 0 || ranking.RankingUser[0].Rank != 1 || ranking.RankingPosition != finish.AfterRank {
@@ -174,6 +213,22 @@ func TestArenaEndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(tables.UserDataJson["IUserPvpStatus"], `"winStreakCount":1`) || !strings.Contains(tables.UserDataJson["IUserPvpDefenseDeck"], `"userDeckNumber":1`) {
 		t.Fatal("Arena tables do not show the battle or the defense deck")
+	}
+
+	// A lost battle renews the list too. A finish without a battle leaves it.
+	if _, err := arena.StartBattle(ctx, &pb.StartBattleRequest{OpponentPlayerId: next[1].PlayerId, UseDeckNumber: 1}); err != nil {
+		t.Fatalf("fight a new opponent: %v", err)
+	}
+	lost, err := arena.FinishBattle(ctx, &pb.FinishBattleRequest{OpponentPlayerId: next[1].PlayerId})
+	if err != nil || lost.AfterPvpPoint > lost.BeforePvpPoint {
+		t.Fatalf("defeat: %v %+v", err, lost)
+	}
+	last := renewed(next, lost.AfterRank)
+	if _, err := arena.FinishBattle(ctx, &pb.FinishBattleRequest{OpponentPlayerId: last[0].PlayerId, IsVictory: true}); err != nil {
+		t.Fatal(err)
+	}
+	if same, err := arena.GetMatchingList(ctx, &emptypb.Empty{}); err != nil || !slices.Equal(ids(same.Matching), ids(last)) {
+		t.Fatalf("the list changed without a battle: %v %v, then %v", err, ids(last), ids(same.GetMatching()))
 	}
 }
 

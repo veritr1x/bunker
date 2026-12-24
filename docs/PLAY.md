@@ -118,7 +118,8 @@ depend on your score, and fixed-party story fights keep their original difficult
 
 ## Display
 
-- **Display**: frame rate up to the screen's maximum refresh rate, and resolution up to the
+- **Display**: frame rate up to the screen's maximum refresh rate, or **Unlimited** on a computer
+  (a phone or tablet stops at its screen's rate), and resolution up to the
   screen's own, or one and a half or two times it: the game draws larger and the picture is
   shrunk to the screen, which smooths the stair-stepped edges of its 3D at the cost of that
   many more pixels every frame. Walking, battles and the Flying Mama minigame keep their normal speed.

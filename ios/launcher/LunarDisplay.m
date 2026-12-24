@@ -6,7 +6,7 @@
 //
 // - Frame rate: Application.targetFrameRate becomes the chosen rate (capped at
 //   the screen's maximum), and the performance presets (Config.LevelConfigs)
-//   ask OnDemandRendering for it instead of 30. Power saving keeps 10.
+//   ask OnDemandRendering for it instead of 30, or of 10 in power saving and on Low.
 // - Resolution: the presets with effects on (the start preset, Highest and
 //   High) use the chosen RenderTargetSize; 540p and 640p go below the game's 720p.
 //   (Texture size is Android only: Unity takes it on the command line.)
@@ -168,7 +168,7 @@ static BOOL FieldOffset(void *klass, const char *name, size_t *offset) {
     return field != NULL;
 }
 
-/** The presets: 30 frames become the chosen rate; the effect presets get the chosen size. */
+/** The presets: 30 frames, and 10 in power saving and on Low, become the chosen rate (30 without one); the effect presets get the chosen size. */
 static BOOL PatchPresets(void) {
     void *config = FindClass("Dark.Component.PerformanceSetting", "Config");
     void *levels = config ? il2cpp.class_get_field_from_name(config, "LevelConfigs") : NULL;
@@ -181,7 +181,7 @@ static BOOL PatchPresets(void) {
     size_t length = *(size_t *)(array + 0x18);
     for (size_t i = 0; i < length; i++) {
         int32_t *entry = (int32_t *)(array + 0x20 + i * 12);  // LevelConfig: frame rate, RenderTargetSize, four flags.
-        if (gFps && entry[0] == 30) entry[0] = gFps;
+        if (entry[0] == 30 || entry[0] == 10) entry[0] = gFps ? gFps : 30;
         if (gSize && i <= 2) entry[1] = gSize;
     }
     if (gFps) {
@@ -427,7 +427,7 @@ static void CaptureGPU(void) {
         if (waited) { NSLog(@"[LunarTear] display: waited %d frames for Unity to start", waited); waited = 0; }
         if (!il2cpp.domain_get()) return;
         if (gFps && !Resolve()) return;
-        if ((gFps || gSize) && !PatchPresets()) return;  // Config is in the game assembly; it loads with the others.
+        if (!PatchPresets()) return;  // Config is in the game assembly; it loads with the others.
         if (!ResolveZones()) NSLog(@"[LunarTear] display: story-event zone fix not available in this game build");
         ready = YES;
         if (gFps || gSize) WriteStatus(@"ok");
@@ -449,8 +449,8 @@ static void CaptureGPU(void) {
     if (frame == gLastFrame) return;
     gLastFrame = frame;
     if (game.target_frame_rate(NULL) != gFps) game.set_target_frame_rate(gFps, NULL);
-    // A preset applied before the table changed asked for every (gFps / 30)th frame (render_pace.c does this itself).
-    if (!render_pace_active() && game.render_interval(NULL) == gFps / 30) game.set_render_interval(1, NULL);
+    // A preset applied before the table changed asked for fewer frames (render_pace.c does this itself).
+    if (!render_pace_active() && game.render_interval(NULL) > 1) game.set_render_interval(1, NULL);
     float delta = game.unscaled_delta(NULL);
     float physics = fminf(fmaxf(delta, 1 / 240.f), 1 / 30.f);
     if (game.fixed_delta(NULL) != physics) game.set_fixed_delta(physics, NULL);

@@ -55,6 +55,10 @@ func UpgradeTimeKeys(u *UserState, now int64) {
 // dailies and the roulette from starting over. The Arena week goes back to the
 // current week the same way. Times on the current day are left alone, and so
 // is the login streak: the previous day counts as a login.
+//
+// Lost items pile up from their last pickup. One in the future would leave
+// their spots empty until the real date passed it, so those piles start over
+// now. Spots that give their find once are left alone.
 func pullBackFutureDays(u *UserState, now int64) {
 	const dayMillis = 24 * 3600 * 1000
 	nextDay := gametime.BaseStartOfDay(now) + dayMillis
@@ -102,6 +106,13 @@ func pullBackFutureDays(u *UserState, now int64) {
 	}
 	if week := gametime.WeeklyVersion(now); u.Ext.Pvp.WeekVersion > week {
 		u.Ext.Pvp.WeekVersion = week
+	}
+	u.PortalCageStatus.DropItemStartDatetime = min(u.PortalCageStatus.DropItemStartDatetime, now)
+	for k, spot := range u.Gimmick.OrnamentProgress {
+		if spot.BaseDatetime > now && model.IsLostItems(k.GimmickId) {
+			spot.BaseDatetime = now
+			u.Gimmick.OrnamentProgress[k] = spot
+		}
 	}
 }
 

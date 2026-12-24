@@ -95,6 +95,48 @@ func TestStoryPathFirstScene(t *testing.T) {
 	}
 }
 
+// The story goes on until the last scene of its last open chapter. Quest q's
+// scenes are 100*i and 100*i+1; now is 50.
+func TestStoryHasNext(t *testing.T) {
+	const early, now, later = 10, 50, 90
+	for _, c := range []struct {
+		name        string
+		scene, head int32
+		opens       map[[2]int32]int64 // {route, place in it} -> the chapter's start, if not early
+		want        bool
+	}{
+		{"mid-quest", 100, 100, nil, true},
+		{"more quests in the chapter", 101, 101, nil, true},
+		{"chapter done, the next is open", 201, 201, nil, true},
+		{"chapter done, the next opens now", 201, 201, map[[2]int32]int64{{1, 1}: now}, true},
+		{"chapter done, the next opens later", 201, 201, map[[2]int32]int64{{1, 1}: later}, false},
+		{"inside a chapter while the next is closed", 200, 200, map[[2]int32]int64{{1, 1}: later}, true},
+		{"season done, the next is open", 301, 301, nil, true},
+		{"season done, the next opens later", 301, 301, map[[2]int32]int64{{2, 0}: later, {3, 0}: later}, false},
+		{"season done, but it is not the furthest scene", 301, 300, nil, false},
+		{"route 2 done, season 3 is open", 501, 501, nil, true},
+		{"route 2 done, season 3 opens later", 501, 501, map[[2]int32]int64{{4, 0}: later}, false},
+		{"route 3 done, season 3 is open", 601, 601, nil, true},
+		{"last chapter", 800, 800, nil, true},
+		{"the end", 801, 801, nil, false},
+		{"not begun", 0, 0, nil, false},
+		{"not a main-story scene", 9999, 9999, nil, false},
+	} {
+		p := testStoryPath()
+		for route, chapters := range p.Chapters {
+			for i := range chapters {
+				chapters[i].StartDatetime = early
+				if at, ok := c.opens[[2]int32{route, int32(i)}]; ok {
+					chapters[i].StartDatetime = at
+				}
+			}
+		}
+		if got := p.HasNext(c.scene, c.head, now); got != c.want {
+			t.Errorf("%s: HasNext(%d, %d) = %v, want %v", c.name, c.scene, c.head, got, c.want)
+		}
+	}
+}
+
 // Both game versions: BUNKER_TEST_MASTER (Global) and BUNKER_TEST_MASTER_JP
 // (Japanese) share the story's structure.
 func TestStoryPathRealData(t *testing.T) {
@@ -129,6 +171,24 @@ func TestStoryPathRealData(t *testing.T) {
 			path31, err := p.Path(p.Chapters[4][0].QuestIds[0], 3)
 			if err != nil || len(path31) != 110+62 {
 				t.Fatalf("path to season 3 through route 3: %d quests, %v", len(path31), err)
+			}
+			// Once every chapter is open, only chapter 38 ends the story, at the
+			// scene official saves that finished it are at. Before a chapter
+			// opens, the one before it does.
+			const allOpen = int64(1893456000000) // 2030
+			for route, cs := range p.Chapters {
+				for i, c := range cs {
+					last := p.LastScene[c.QuestIds[len(c.QuestIds)-1]]
+					if got := p.HasNext(last, last, allOpen); got != (c.ChapterId != 38) {
+						t.Errorf("chapter %d, scene %d: the story goes on = %v", c.ChapterId, last, got)
+					}
+					if i+1 < len(cs) && p.HasNext(last, last, cs[i+1].StartDatetime-1) {
+						t.Errorf("route %d: the story goes on after chapter %d before chapter %d opens", route, c.ChapterId, cs[i+1].ChapterId)
+					}
+				}
+			}
+			if cs := p.Chapters[4]; p.LastScene[cs[len(cs)-1].QuestIds[len(cs[len(cs)-1].QuestIds)-1]] != 2480 {
+				t.Errorf("the story's last scene is not 2480")
 			}
 		})
 	}
