@@ -303,6 +303,8 @@ func (e ExtState) Clone() ExtState {
 	return out
 }
 
+// Equal compares every field that is saved: the save is written only when it
+// sees a change, so a field left out here is lost (bunker_ext_test.go).
 func (e ExtState) Equal(o ExtState) bool {
 	return e.MissionsVersion == o.MissionsVersion && e.OfficialMissions == o.OfficialMissions && e.ImportedBigHunt == o.ImportedBigHunt && maps.Equal(e.ImportedLabyrinths, o.ImportedLabyrinths) && maps.Equal(e.ReplayFlowRewards, o.ReplayFlowRewards) && e.TimeKeysVersion == o.TimeKeysVersion && e.CalendarLoop == o.CalendarLoop && e.ChapterGachaIds == o.ChapterGachaIds && e.DailyGroupReward == o.DailyGroupReward &&
 		maps.Equal(e.MissionPass, o.MissionPass) && maps.Equal(e.GachaExec, o.GachaExec) && maps.Equal(e.LimitedOpens, o.LimitedOpens) &&
@@ -312,6 +314,9 @@ func (e ExtState) Equal(o ExtState) bool {
 		maps.Equal(e.LevelBonusConfirmed, o.LevelBonusConfirmed) &&
 		maps.Equal(e.CharacterViewerFields, o.CharacterViewerFields) &&
 		maps.Equal(e.History, o.History) &&
+		maps.Equal(e.BoxMonth, o.BoxMonth) && slices.Equal(e.AutoConverts, o.AutoConverts) &&
+		maps.Equal(e.LevelBonusKept, o.LevelBonusKept) && maps.Equal(e.PanelPagesImported, o.PanelPagesImported) &&
+		e.Beginner == o.Beginner && e.Comeback == o.Comeback &&
 		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock && e.AllInOne.equal(o.AllInOne) &&
 		e.Pvp.Equal(o.Pvp) && e.Quest.Equal(o.Quest) &&
 		e.Friends.Equal(o.Friends) && e.LastDeck == o.LastDeck &&
