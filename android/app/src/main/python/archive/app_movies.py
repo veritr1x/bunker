@@ -40,7 +40,7 @@ class AppMovies:
             if (folder / name).is_file():
                 return folder / name
         size = self.files().get(name)
-        if size is None or self.cache is None:
+        if size is None or self.apk is None or self.cache is None:
             return None
         target = self.cache / name
         if not target.is_file() or target.stat().st_size != size:
