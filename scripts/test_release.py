@@ -30,6 +30,10 @@ class TestReleaseChecks:
         # A status line starts with a space (" M"); trimmed, the first path lost its first letter.
         assert r.changed_files(" M CHANGELOG.md\n M README.md\nM  VERSION") == {"CHANGELOG.md", "README.md", "VERSION"}
 
+    def test_version_has_unix_line_endings_on_windows_too(self, tmp_path):
+        r.write_version(tmp_path / "VERSION", "1.10.5\n")
+        assert (tmp_path / "VERSION").read_bytes() == b"1.10.5\n"
+
     def test_a_changelog_with_todays_section_passes(self):
         r.check_changelog(CHANGELOG, "1.10.5", today="2026-11-10")
 

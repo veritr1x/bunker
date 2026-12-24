@@ -83,6 +83,11 @@ def check_repository(version):
         raise ReleaseError(f"{version} is not after {git('show', 'HEAD:VERSION')}")
 
 
+def write_version(path, text):
+    """VERSION with Unix line endings, also on Windows: release.yml compares it with the tag, and a "\\r" fails that."""
+    path.write_text(text, newline="\n")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("version")
@@ -95,7 +100,7 @@ def main(argv=None):
         check_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), args.version)
         version_file = ROOT / "VERSION"
         before = version_file.read_text()
-        version_file.write_text(args.version + "\n")
+        write_version(version_file, args.version + "\n")
         try:
             print("Running the unit tests…")
             command = [sys.executable, str(ROOT / "scripts/unit_tests.py")]
@@ -103,10 +108,10 @@ def main(argv=None):
                 command = ["uv", "run", "--locked", "python", str(ROOT / "scripts/unit_tests.py")]
             subprocess.run(command, check=True, env={**os.environ}, cwd=ROOT)
         except (OSError, subprocess.CalledProcessError) as error:
-            version_file.write_text(before)
+            write_version(version_file, before)
             raise ReleaseError(f"The unit tests failed ({error}); nothing was committed") from error
         if args.dry_run:
-            version_file.write_text(before)
+            write_version(version_file, before)
             print(f"{args.version} is ready to release (dry run: nothing written)")
             return 0
         changed = changed_files(git("status", "--porcelain", "--untracked-files=no"))
