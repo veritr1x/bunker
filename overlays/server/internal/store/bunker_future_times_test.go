@@ -1,6 +1,8 @@
 package store
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"lunar-tear/server/internal/gametime"
@@ -97,5 +99,99 @@ func TestFutureLostItemPilesStartOver(t *testing.T) {
 	}
 	if n := len(u.Gimmick.OrnamentProgress); n != 8 {
 		t.Errorf("%d spots saved, want the same 8", n)
+	}
+}
+
+// Stamina, battle points and Exploration's free run count up from a moment. One
+// on a later day would hold them until the real date passed it: they go on
+// from now, with the points there were. The time of the last Arena battle goes
+// back too, or the next battle would not count for missions.
+func TestFutureRefillsStartOver(t *testing.T) {
+	const minute, day = 60 * 1000, 24 * 3600 * 1000
+	now := gametime.BaseStartOfDay(1_780_000_000_000) + 12*3600*1000
+	rule := BattlePointRule{MaxMillis: 10_000, LimitMillis: 100_000, RecoverySecond: 3600} // a point an hour
+	for name, c := range map[string]struct{ saved, want int64 }{
+		"weeks ahead": {now + 20*day, now}, "a minute ahead": {now + minute, now},
+		"past": {now - minute, now - minute}, "never": {0, 0},
+	} {
+		u := SeedUserState(1, "u", now-3*day, model.DefaultPlatform)
+		u.Ext.TimeKeysVersion = 1
+		u.Status.StaminaMilliValue, u.PvpStatus.StaminaMilliValue = 30_000, 5_000
+		times := map[string]*int64{"stamina": &u.Status.StaminaUpdateDatetime, "battle points": &u.PvpStatus.StaminaUpdateDatetime,
+			"Exploration": &u.Explore.LatestPlayDatetime, "last Arena battle": &u.PvpStatus.WinStreakCountUpdateDatetime}
+		for _, at := range times {
+			*at = c.saved
+		}
+
+		UpgradeTimeKeys(u, now)
+		UpgradeTimeKeys(u, now+day) // a day later the start is still the same
+
+		for timer, at := range times {
+			if *at != c.want {
+				t.Errorf("%s, %s: starts at %d, want %d (now is %d)", name, timer, *at, c.want, now)
+			}
+		}
+		if u.Status.StaminaMilliValue != 30_000 || u.PvpStatus.StaminaMilliValue != 5_000 {
+			t.Errorf("%s: %d stamina and %d battle points, want the 30,000 and 5,000 there were", name, u.Status.StaminaMilliValue, u.PvpStatus.StaminaMilliValue)
+		}
+		if c.want == now { // an hour later: 20 stamina and one battle point more
+			SettleStamina(u, 67_000, now+60*minute)
+			SettleBattlePoint(u, rule, now+60*minute)
+			if u.Status.StaminaMilliValue != 50_000 || u.PvpStatus.StaminaMilliValue != 6_000 {
+				t.Errorf("%s: an hour later %d stamina and %d battle points, want 50,000 and 6,000", name, u.Status.StaminaMilliValue, u.PvpStatus.StaminaMilliValue)
+			}
+		}
+	}
+}
+
+// Weekly Arena rewards are paid for the weeks after the last one paid. One paid
+// on a later date would stop them until the real date passed that week: only
+// weeks that are over now stay paid. Results still to be collected stay.
+func TestFutureArenaWeeksArePaidAgain(t *testing.T) {
+	const none = -1000
+	now := gametime.BaseStartOfDay(1_780_000_000_000) + 12*3600*1000
+	version := func(week int64) int64 { // 0 is this week
+		if week == none {
+			return 0
+		}
+		return gametime.WeeklyVersion(now + week*7*24*3600*1000)
+	}
+	for _, c := range []struct {
+		name      string
+		weeks     []int64
+		paid      int64 // the last week paid
+		wantWeeks []int64
+		wantPaid  int64
+	}{
+		{"up to date", []int64{-2, -1}, -1, []int64{-2, -1}, -1},
+		{"last week to be collected", []int64{-2, -1}, -2, []int64{-2, -1}, -2},
+		{"this week's result waits for its end", []int64{-1, 0}, -1, []int64{-1, 0}, -1},
+		{"this week paid", []int64{-1, 0}, 0, []int64{-1}, -1},
+		{"later weeks paid, one to be collected", []int64{-3, 0, 2, 3}, 2, []int64{-3, 3}, -3},
+		{"nothing before the later week", []int64{10}, 10, nil, none},
+		{"no results", nil, 10, nil, none},
+		{"never paid", []int64{0, 1}, none, []int64{0, 1}, none},
+	} {
+		u := SeedUserState(1, "u", now, model.DefaultPlatform)
+		u.Ext.TimeKeysVersion = 1
+		u.PvpStatus.LatestRewardReceivePvpWeeklyVersion = version(c.paid)
+		want := map[int64]PvpWeeklyResultState{}
+		for _, week := range c.weeks {
+			row := PvpWeeklyResultState{PvpSeasonId: 7, GroupId: 2, FinalPoint: 100 + int32(week), FinalRank: 9, LatestVersion: 5}
+			u.PvpWeeklyResults[version(week)] = row
+			if slices.Contains(c.wantWeeks, week) {
+				want[version(week)] = row
+			}
+		}
+
+		UpgradeTimeKeys(u, now)
+		UpgradeTimeKeys(u, now)
+
+		if !maps.Equal(u.PvpWeeklyResults, want) {
+			t.Errorf("%s: results %+v, want %+v", c.name, u.PvpWeeklyResults, want)
+		}
+		if got := u.PvpStatus.LatestRewardReceivePvpWeeklyVersion; got != version(c.wantPaid) {
+			t.Errorf("%s: paid up to %d, want %d", c.name, got, version(c.wantPaid))
+		}
 	}
 }

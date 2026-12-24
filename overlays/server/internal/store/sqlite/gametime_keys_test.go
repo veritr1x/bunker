@@ -55,19 +55,22 @@ func TestOldWeekKeysAreUpgraded(t *testing.T) {
 	}
 }
 
-// Lost items picked up on a later day start to pile up again at the next
-// update after the game clock went back. That moment is stored: a start that
-// moved with every load would keep the spots empty for good.
-func TestFutureLostItemsStartOverOnce(t *testing.T) {
+// Lost items picked up on a later day, stamina, battle points and Exploration
+// start to count again at the next update after the game clock went back. That
+// moment is stored: a start that moved with every load would hold them for good.
+func TestFutureTimersStartOverOnce(t *testing.T) {
 	_, s, uid := openLoadTestStore(t)
 	chapter := store.GimmickOrnamentKey{GimmickSequenceScheduleId: 1, GimmickSequenceId: 1, GimmickId: 21011001, GimmickOrnamentIndex: 1}
-	starts := func(u store.UserState) [2]int64 {
-		return [2]int64{u.PortalCageStatus.DropItemStartDatetime, u.Gimmick.OrnamentProgress[chapter].BaseDatetime}
+	starts := func(u store.UserState) [6]int64 {
+		return [6]int64{u.PortalCageStatus.DropItemStartDatetime, u.Gimmick.OrnamentProgress[chapter].BaseDatetime,
+			u.Status.StaminaUpdateDatetime, u.PvpStatus.StaminaUpdateDatetime, u.Explore.LatestPlayDatetime, u.PvpStatus.WinStreakCountUpdateDatetime}
 	}
 	future := gametime.NowMillis() + 20*24*3600*1000
 	if _, err := s.UpdateUser(uid, func(u *store.UserState) {
 		u.PortalCageStatus.DropItemStartDatetime = future
 		u.Gimmick.OrnamentProgress[chapter] = store.GimmickOrnamentProgressState{Key: chapter, BaseDatetime: future}
+		u.Status.StaminaUpdateDatetime, u.PvpStatus.StaminaUpdateDatetime = future, future
+		u.Explore.LatestPlayDatetime, u.PvpStatus.WinStreakCountUpdateDatetime = future, future
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +82,7 @@ func TestFutureLostItemsStartOverOnce(t *testing.T) {
 	want := starts(updated)
 	for i, start := range want {
 		if start < before || start > gametime.NowMillis() {
-			t.Fatalf("pile %d starts at %d, want the moment of the update, %d", i, start, before)
+			t.Fatalf("timer %d starts at %d, want the moment of the update, %d", i, start, before)
 		}
 	}
 	time.Sleep(20 * time.Millisecond)
@@ -91,6 +94,6 @@ func TestFutureLostItemsStartOverOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := starts(loaded); got != want {
-		t.Fatalf("the piles start at %v after another update, want still %v", got, want)
+		t.Fatalf("the timers start at %v after another update, want still %v", got, want)
 	}
 }

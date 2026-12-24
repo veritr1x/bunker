@@ -43,6 +43,19 @@ func (c arenaClock) startTurn(state arenaState) error {
 	return turns.ResetPvpSeason(seasonId)
 }
 
+// reopenSeasonReward lets the running season pay its rank reward when it ends.
+// The game does not ask for the reward of the season paid last, and that can be
+// this one: from its last turn, or from a later date before the calendar was
+// turned off.
+func (c arenaClock) reopenSeasonReward(userId int64, lastPaid int32, state arenaState) error {
+	if !state.active || lastPaid != state.season.PvpSeasonId {
+		return nil
+	}
+	_, err := c.users.UpdateUser(userId, func(u *store.UserState) { u.PvpStatus.LatestRewardReceivePvpSeasonId = 0 })
+
+	return err
+}
+
 func (c arenaClock) payTurnReward(userId int64, state arenaState) error {
 	results, err := c.arena.PvpUnclaimedSeasonResults(userId)
 	if err != nil {

@@ -28,6 +28,10 @@ func (c arenaClock) upgradeArena(userId int64, state arenaState) error {
 	if err != nil {
 		return err
 	}
+	// For any save, not only an old one (bunker_arena_turns.go).
+	if err := c.reopenSeasonReward(userId, user.PvpStatus.LatestRewardReceivePvpSeasonId, state); err != nil {
+		return err
+	}
 	old := user.Ext.Pvp
 	if old.Upgraded != 0 || old.SeasonId == 0 && old.Point == 0 && len(old.Weekly) == 0 && old.SeasonResult == nil {
 		if old.Upgraded == 0 {

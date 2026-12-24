@@ -56,9 +56,10 @@ func UpgradeTimeKeys(u *UserState, now int64) {
 // current week the same way. Times on the current day are left alone, and so
 // is the login streak: the previous day counts as a login.
 //
-// Lost items pile up from their last pickup. One in the future would leave
-// their spots empty until the real date passed it, so those piles start over
-// now. Spots that give their find once are left alone.
+// Lost items, stamina, battle points and Exploration's free run count up from a
+// moment. One in the future would hold them until the real date passed it, so
+// they start over now. Spots that give their find once are left alone. The last
+// Arena battle's time goes back too: missions count the next battle by it.
 func pullBackFutureDays(u *UserState, now int64) {
 	const dayMillis = 24 * 3600 * 1000
 	nextDay := gametime.BaseStartOfDay(now) + dayMillis
@@ -104,16 +105,48 @@ func pullBackFutureDays(u *UserState, now int64) {
 			u.Missions[id] = m
 		}
 	}
-	if week := gametime.WeeklyVersion(now); u.Ext.Pvp.WeekVersion > week {
+	week := gametime.WeeklyVersion(now)
+	if u.Ext.Pvp.WeekVersion > week {
 		u.Ext.Pvp.WeekVersion = week
 	}
-	u.PortalCageStatus.DropItemStartDatetime = min(u.PortalCageStatus.DropItemStartDatetime, now)
+	pullBackArenaRewards(u, week)
+	for _, t := range []*int64{
+		&u.PortalCageStatus.DropItemStartDatetime,
+		&u.Status.StaminaUpdateDatetime,
+		&u.PvpStatus.StaminaUpdateDatetime,
+		&u.PvpStatus.WinStreakCountUpdateDatetime,
+		&u.Explore.LatestPlayDatetime,
+	} {
+		*t = min(*t, now)
+	}
 	for k, spot := range u.Gimmick.OrnamentProgress {
 		if spot.BaseDatetime > now && model.IsLostItems(k.GimmickId) {
 			spot.BaseDatetime = now
 			u.Gimmick.OrnamentProgress[k] = spot
 		}
 	}
+}
+
+// pullBackArenaRewards lets weekly Arena rewards be paid again. A week is paid
+// once it is over, and only if it comes after the last one paid: a reward
+// collected on a later date would hold back every week up to that one. Results
+// paid there for this week or a later one are dropped, so each can be paid when
+// it really ends. Results still to be collected stay. The tables all players
+// share follow in sqlite/bunker_pvp_weeks.go.
+func pullBackArenaRewards(u *UserState, week int64) {
+	paid := &u.PvpStatus.LatestRewardReceivePvpWeeklyVersion
+	if *paid < week {
+		return
+	}
+	var last int64
+	for version := range u.PvpWeeklyResults {
+		if version < week {
+			last = max(last, version)
+		} else if version <= *paid {
+			delete(u.PvpWeeklyResults, version)
+		}
+	}
+	*paid = last
 }
 
 // UpgradeChapterGachaIds moves chapter summon progress (box draws) from the

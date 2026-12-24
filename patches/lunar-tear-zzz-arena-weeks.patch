@@ -1,0 +1,24 @@
+--- a/server/internal/store/sqlite/pvp.go
++++ b/server/internal/store/sqlite/pvp.go
+@@ -762,6 +762,11 @@
+ 
+ func (s *SQLiteStore) SettlePvpWeeks(currentWeeklyVersion, nowMillis int64) error {
+ 	return inTx(s.db, func(tx *sql.Tx) error {
++		// Bunker: weeks settled on a later date, before the calendar was
++		// turned off, are settled again when they end (bunker_pvp_weeks.go).
++		if err := reopenLaterPvpWeeks(tx, currentWeeklyVersion); err != nil {
++			return err
++		}
+ 		rows, err := tx.Query(`SELECT DISTINCT weekly_version FROM pvp_battles
+ 			WHERE state = ? AND weekly_version > 0 AND weekly_version < ?
+ 				AND weekly_version NOT IN (SELECT weekly_version FROM pvp_weekly_settlements)
+@@ -777,7 +782,8 @@
+ 		}
+ 
+ 		for _, weeklyVersion := range weeklyVersions {
+-			if _, err := tx.Exec(`INSERT INTO pvp_weekly_standings (weekly_version, user_id, season_id, final_point, final_rank)
++			// Bunker: a standing from the later date may still wait for its player.
++			if _, err := tx.Exec(`INSERT OR REPLACE INTO pvp_weekly_standings (weekly_version, user_id, season_id, final_point, final_rank)
+ 				SELECT ?1, e.user_id, e.season_id, e.pvp_point, `+pvpEntryRank+`
+ 				FROM pvp_season_entries e
+ 				JOIN pvp_battles b ON b.season_id = e.season_id AND b.attacker_user_id = e.user_id
