@@ -2,7 +2,7 @@
 // change handlers do the work in both designs, including backup and undo.
 (() => {
   "use strict";
-  const {root, $, $$, page, main, words: t, make, link, button, icon, image, search, meter, clean, store, count} = window.BunkerView;
+  const {root, $, $$, page, main, words: t, make, link, button, icon, image, search, meter, clean, store, count, soft} = window.BunkerView;
   const art = (family, key, size = "thumb") => "/program-art/" + family + "/" + key + "/" + size + ".png";
   const catalogs = new Map();
   const catalog = family => {
@@ -171,6 +171,7 @@
         const href=link(t.archiveRoot+path,piece ? "v-piece-name v-archive" : "v-actor-name v-archive",label,"archive");
         href.setAttribute("aria-label",t.open+" · "+label);
         href.title=t.open+" · "+label;
+        $("span",href).replaceChildren(soft(label));
         el.replaceWith(href);
       }
       await Promise.all(chars.map(async(ch,i)=>{
@@ -178,7 +179,7 @@
         if (!sheet || !portrait) return;
         const tile=make("div","v-member");
         portrait.replaceWith(tile);
-        const label=make("span","v-actor-name",ch.name);
+        const label=make("span","v-actor-name");label.append(soft(ch.name));
         const bar=make("div","v-member-force");
         const score=make("i");
         score.style.setProperty("--share",(100*ch.force/largest)+"%");
@@ -318,7 +319,7 @@
     if(costume) listTools.append(trigger);
     listTools.append(progress,shown,sizeBtn);
     index.append(listTools,tag,collections,grid,empty);layout.append(index,aside);
-    const summary=make("div","v-gear-bulk"),selection=make("span","v-selected");
+    const summary=make("div","p-dock v-gear-bulk"),selection=make("span","v-selected");
     const choose=button("v-subtle",t.selectMissing,()=>{
       const some=showing.some(r=>!owned(r)&&!picked(r));
       for (const r of showing) if(!r.check.disabled) r.check.checked=some;
@@ -359,7 +360,8 @@
       const portrait=make("span","v-tile-portrait");
       portrait.append(thumbnail(art(family,row.id),"v-gear-thumb"),make("small","",row.rarity));
       const state=make("span","v-tile-state");
-      tile.replaceChildren(portrait,make("span","v-tile-name",row.name),state);
+      const caption=make("span","v-tile-name");caption.append(soft(row.name));
+      tile.replaceChildren(portrait,caption,state);
       const chooseOne=button("v-tile-select",t.selectItem+" · "+row.name,()=>{
         if (!row.check.disabled) row.check.click();
       });

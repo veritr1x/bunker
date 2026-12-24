@@ -26,7 +26,7 @@
     const picker=choices[0]?.closest(".panel");
     const storage=box("up-storage");storage.hidden=true;main.append(storage);
     const controls=new Map(), list=box("up-list"), workspace=box("up-inspect"), rail=box("up-rail",title(w.availableActions),list);
-    const footprint=box("p-foot up-foot",make("small","",w.backupNote));
+    const footprint=box("p-foot p-dock up-foot",make("small","",w.backupNote));
     const panel=box("p-columns up-layout",rail,workspace);
     const labels=groups.map(clean), pages=groups.map(h=>$$("button[data-upgrade]",h.nextElementSibling));
     const nav=tabs(labels,i=>selectPage(i));

@@ -128,7 +128,7 @@
       }});
     });
     const test=button("p-outline",w.testInput,()=>listen(null,0),"pad");
-    const foot=box("binding-foot",reset,test,changed,discard,saveButton);
+    const foot=box("p-foot p-dock binding-foot",reset,test,changed,discard,saveButton);
     page.after(foot);
     function dirty(){
       hidden.value=JSON.stringify(draft);

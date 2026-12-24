@@ -55,7 +55,7 @@
   :root[data-service] .v-program {min-height:44px;padding:6px;font-size:14px;grid-template-columns:minmax(0,1fr) 14px}
   .v-program>.v-icon:first-child {display:none}
   .v-program-name>span {font-size:12px; margin-top:1px}
-  .v-directory .v-label {margin-top:0;font-size:11px;gap:6px}
+  .v-directory .v-label {margin-top:0;font-size:12px;gap:6px}
 }
 @media (min-width:1051px) and (min-height:561px) {
   :root[data-service="pods"] .v-directory-top {margin:0 0 var(--gap);gap:var(--gap)}
@@ -151,7 +151,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 :root[data-page=decks] #d-chars .pc-ico {aspect-ratio:auto;width:100%;max-width:none;min-height:80px;background:transparent;border:0}
 :root[data-page=decks] #d-chars .pc-ico img {height:84px;align-self:center;max-width:100%;position:static}
 :root[data-page=decks] #d-chars .pc small {font:500 var(--fs-fine) var(--mono);letter-spacing:.02em;color:var(--muted);opacity:1;overflow-wrap:anywhere}
-:root[data-page=decks] .pc.new .pc-ico::after {top:0;left:0;background:var(--ink);color:var(--paper);font:600 10px var(--mono)}
+:root[data-page=decks] .pc.new .pc-ico::after {top:0;left:0;background:var(--ink);color:var(--paper);font:600 12px var(--mono)}
 :root[data-page=decks] .deck-sheet:not([hidden]) {box-shadow:0 0 0 200vmax #12110973}
 :root[data-page=decks] .ds-left {min-width:0}
 :root[data-page=decks] .ds-left:has(.v-member:nth-child(4)) {position:static}
@@ -165,7 +165,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
  :root[data-page=decks] #d-chars .pc-ico img {height:76px}
  :root[data-page=decks] #d-chars .pc-ico {min-height:76px}
  :root[data-page=decks] #d-stats {grid-template-columns:repeat(4,minmax(0,1fr))}
- :root[data-page=decks] #d-stats div {padding:6px 3px;overflow-wrap:anywhere;letter-spacing:0;font-size:11px}
+ :root[data-page=decks] #d-stats div {padding:6px 3px;overflow-wrap:anywhere;letter-spacing:0;font-size:12px}
  :root[data-page=decks] #d-stats b {font-size:13px}
 }
 @media(max-width:360px){
@@ -177,11 +177,11 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 :root[data-service] .v-archive .v-icon {width:17px;height:17px}
 @media(max-width:750px) {
   .v-deck-copy {max-width:92%;gap:4px}
-  .v-deck-copy small {font-size:10px}
+  .v-deck-copy small {font-size:12px}
   .v-deck-copy strong {font-size:22px}
   .v-deck-copy>span {font-size:12px}
   :root[data-page=decks] main .db-controls .seg[data-name=deck_for] button {padding:12px; min-height:135px}
-  :root[data-page=decks] .db-controls>.v-label {font-size:11px}
+  :root[data-page=decks] .db-controls>.v-label {font-size:12px}
 }
 @media(max-width:559px) {
   :root[data-page=decks] main .db-controls .seg[data-name=deck_for] {grid-template-columns:1fr;gap:12px}
@@ -197,7 +197,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
   :root[data-page=decks] main .db-controls .seg[data-name=deck_for] button {min-height:clamp(99px,28vh,145px); padding:11px 14px}
   .v-deck-copy {gap:3px;max-width:100%}
   .v-deck-copy strong {font-size:22px}
-  .v-deck-copy small {font-size:10px}
+  .v-deck-copy small {font-size:12px}
   .v-deck-copy>span {font-size:12px}
   .db-controls .seg[data-name=deck_for] button::before {display:none}
   :root[data-page=decks] .db-controls {row-gap:6px}
@@ -277,7 +277,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 .v-gear-hero::after {content:"";position:absolute;inset:8px;pointer-events:none; border:1px solid #efe8cc44; clip-path:polygon(0 0,24px 0,24px 24px,calc(100% - 24px) 24px,calc(100% - 24px) 0,100% 0,100% 24px,calc(100% - 24px) 24px,calc(100% - 24px) calc(100% - 24px),100% calc(100% - 24px),100% 100%,calc(100% - 24px) 100%,calc(100% - 24px) calc(100% - 24px),24px calc(100% - 24px),24px 100%,0 100%,0 calc(100% - 24px),24px calc(100% - 24px),24px 24px,0 24px)}
 .v-gear-caption {position:relative;display:flex;align-items:flex-start;flex-direction:column;gap:5px;max-width:62%; text-shadow:0 1px 5px #0009}
 .v-gear-caption small {font:600 var(--fs-fine)/1.4 var(--mono); text-transform:uppercase; letter-spacing:.13em;overflow-wrap:anywhere}
-:root.v-gear .v-gear-caption h2 {font:500 clamp(23px,2.36vw,39px)/1.02 var(--serif);letter-spacing:0; text-transform:none; color:inherit; margin:0; max-width:100%;overflow-wrap:anywhere}
+:root.v-gear .v-gear-caption h2 {font:500 clamp(23px,2.36vw,39px)/1.12 var(--serif);letter-spacing:0; text-transform:none; color:inherit; margin:0; max-width:100%;overflow-wrap:anywhere}
 .v-gear-caption .v-stars {font:15px/1.1 var(--sans); color:#f7cc82; letter-spacing:.06em}
 .v-gear-id {font:var(--fs-label)/1.2 var(--mono)}
 :root.v-gear .v-gear-caption .v-archive {min-height:36px; margin-top:6px; border:1px solid #efe6cf94; color:#fdf6e4; background:#17191694; font-size:var(--fs-small)}
@@ -318,9 +318,8 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 :root.v-gear .v-form-bank .karma-row {grid-column:1/-1;grid-row:2;margin:0!important; padding-top:8px!important;border-color:var(--line)!important}
 :root.v-gear .v-form-bank .karma-row select {width:100%;min-width:0!important; margin:0; height:36px; min-height:36px;
   flex:1 1 100%!important; font-size:var(--fs-ui); padding-block:5px}
-.v-gear-bulk {position:sticky;bottom:0;z-index:7;display:flex; align-items:center;flex-wrap:wrap; gap:8px 13px;
-  border-top:1px solid var(--line); padding:12px 0 max(12px,env(safe-area-inset-bottom)); background:var(--paper); margin-top:15px;}
-:root.v-gear .v-gear-bulk button {font:600 var(--fs-small)/1.3 var(--sans);min-height:39px;letter-spacing:.01em; padding:8px 14px;margin:0;white-space:normal}
+.v-gear-bulk {display:flex; align-items:center;flex-wrap:wrap; gap:8px 13px; border-top:1px solid var(--line)}
+:root.v-gear .v-gear-bulk button {font:600 var(--fs-small)/1.3 var(--sans);letter-spacing:.01em; padding:8px 14px;margin:0;white-space:normal}
 :root.v-gear .v-gear-bulk .v-subtle {margin-right:auto}
 :root.v-gear .v-gear-bulk .row-checkbox {order:1;margin:0; font-size:var(--fs-label)}
 :root.v-gear .v-gear-bulk #grant-missing-btn {order:3; border:1px solid var(--danger);background:none; color:var(--danger)}
@@ -344,7 +343,7 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
   :root.v-gear main {--g-width:clamp(329px,42%,470px)}
   .v-gear-grid {grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
   .v-list-tools {gap:7px}
-  :root.v-gear .v-list-tools .tab-stats,.v-list-tools small {font-size:11px}
+  :root.v-gear .v-list-tools .tab-stats,.v-list-tools small {font-size:12px}
   :root.v-gear .v-ownership button {flex:1;gap:5px;padding:7px 9px;font-size:14px}
   .v-stat {gap:3px}
   .v-stat b {font-size:12px}
@@ -356,10 +355,10 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
   .v-list-progress .v-meter {display:none}
   .v-gear-grid {grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
   .v-gear-grid.compact {grid-template-columns:repeat(auto-fill,minmax(57px,1fr))}
-  .v-tile-name {font-size:11px}
+  .v-tile-name {font-size:12px}
   :root.v-gear .v-browse {font-size:12px;padding:5px}
   :root.v-gear .v-gear-tools select {padding-inline-start:8px; font-size:13px}
-  :root.v-gear .v-gear-id {font-size:11px}
+  :root.v-gear .v-gear-id {font-size:12px}
   .v-gear-hero {min-height:182px}
 }
 @media(max-width:735px) and (min-height:600px),(max-width:619px) {
@@ -373,22 +372,17 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
   .v-gear-grid.compact {grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:7px}
   .v-tile-name {font-size:12px}
   :root.v-gear main>p[data-side]:first-of-type {max-width:43%;font-size:12px}
-  :root.v-gear main>h1:first-of-type {font-size:11px;letter-spacing:.08em;gap:5px}
+  :root.v-gear main>h1:first-of-type {font-size:12px;letter-spacing:.08em;gap:5px}
   :root.v-gear .v-gear-tools select,:root.v-gear .v-gear-search input[type=search] {font-size:16px}
   .v-gear-filters {grid-template-columns:minmax(0,1fr) minmax(0,1.07fr) 39px;gap:6px}
   .v-list-tools {justify-content:space-between}
-  .v-gear-bulk {display:grid;grid-template-columns:1fr 1fr;gap:6px; margin-inline:calc(-1 * var(--edge-l)) calc(-1 * var(--edge-r));padding:8px var(--edge-r) max(10px,env(safe-area-inset-bottom)) var(--edge-l)}
-  :root.v-gear .v-gear-bulk .v-subtle {justify-self:end;margin:0;background:none;border:none;text-decoration:underline;padding:2px;min-height:28px}
-  :root.v-gear .v-gear-bulk #update-karma-btn,:root.v-gear .v-gear-bulk .row-checkbox {grid-column:1/-1;width:100%;justify-content:center}
-  :root.v-gear .v-gear-bulk #update-karma-btn:disabled {min-height:28px;padding:3px}
-  .v-gear-bulk .v-selected {padding-left:3px}
   .v-collections {max-height:min(420px,57vh)}
   .v-collection-options {grid-template-columns:repeat(2,minmax(0,1fr))}
   :root.v-gear .v-collection {gap:6px 3px;padding:7px}
   :root.v-gear .v-gear-actions button {min-height:42px}
   .v-gear-caption {max-width:65%}
   .v-gear-status {right:13px}
-  .v-gear-caption small {font-size:10px}
+  .v-gear-caption small {font-size:12px}
   .v-gear-caption .v-stars {font-size:13px}
   :root.v-gear .v-gear-caption .v-archive {padding-inline:8px;font-size:12px}
   :root.v-gear .v-form-bank .karma-row select {font-size:16px; min-height:40px}
@@ -397,13 +391,12 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
 @media(max-width:370px) {
   :root.v-gear .v-ownership button {padding:6px 4px;font-size:13px}
   .v-stat-box {gap:5px}
-  .v-stat small {font-size:10px} .v-stat b {font-size:11px}
+  .v-stat small {font-size:12px} .v-stat b {font-size:12px}
   .v-gear-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
   .v-gear-filters {grid-template-columns:minmax(0,1fr) 40px}
   .v-gear-filters select {grid-column:1/-1}
   :root.v-gear .v-gear-tools .v-gear-search {min-height:42px}
   .v-list-tools .v-shown {display:none}
-  .v-gear-bulk {position:relative}
 }
 @media (orientation:landscape) and (max-height:599px) and (min-width:620px) {
   :root.v-gear main {--g-height:clamp(192px,calc(100vh - 197px),420px); --g-width:clamp(280px,42%,410px)}
@@ -417,15 +410,14 @@ body.subj .db-controls>:nth-child(8){grid-row:5}
   .v-gear-inspector {gap:6px;min-height:170px}
   .v-gear-hero {aspect-ratio:auto;min-height:137px;padding:12px 14px}
   :root.v-gear .v-gear-caption h2 {font-size:21px}
-  .v-gear-caption {gap:3px} .v-gear-caption small {font-size:10px}
+  .v-gear-caption {gap:3px} .v-gear-caption small {font-size:12px}
   .v-gear-caption .v-stars {font-size:12px}
   :root.v-gear .v-gear-caption .v-archive {min-height:29px; padding:4px 6px; font-size:12px; margin-top:2px}
-  .v-gear-status {font-size:11px}
-  :root.v-gear .v-stat-level {min-height:26px; padding:4px 0;font-size:11px}
-  .v-stat small,.v-stat b {font-size:10.5px}
+  .v-gear-status {font-size:12px}
+  :root.v-gear .v-stat-level {min-height:26px; padding:4px 0;font-size:12px}
+  .v-stat small,.v-stat b {font-size:12px}
   :root.v-gear .v-gear-actions button {min-height:32px; font-size:12px; padding:6px 4px}
-  .v-gear-bulk {margin-top:9px;padding-block:7px}
-  :root.v-gear .v-gear-bulk button {min-height:34px;padding-inline:7px}
+  :root.v-gear .v-gear-bulk button {padding-inline:7px}
   .v-gear-grid {grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}
   .v-collections {max-height:var(--g-height);flex:1}
   .v-collections:not([hidden])~.v-gear-grid {display:none}
@@ -666,7 +658,7 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
   :root[data-page=story] .sj-ch .sj-quests:not(.sj-row) {padding:0}
   :root[data-page=missions] .tab-bar.me-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   :root[data-page=missions] .me-tabs button {padding:8px;white-space:normal;text-align:left;min-height:64px; font-size:13px;gap:4px}
-  :root[data-page=missions] .me-tabs button [data-count] {font-size:11px}
+  :root[data-page=missions] .me-tabs button [data-count] {font-size:12px}
   :root[data-page=missions] .me-row {grid-template-columns:20px minmax(0,1fr) 47px;gap:4px 8px; padding:11px 4px}
   :root[data-page=missions] .me-row .s {grid-area:2/2;max-width:none;text-align:left}
   :root[data-page=missions] .v-prize {grid-area:1/3/3/4}
@@ -681,7 +673,7 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
 /* Settings and player overview */
 .v-workbench {display:grid;grid-template-columns:minmax(232px,30%) minmax(0,1fr);gap:clamp(18px,3vw,46px);align-items:start}
 .v-summary {min-width:0;position:sticky;top:calc(var(--head) + 12px);max-height:calc(100vh - var(--head) - 26px);
-  max-height:calc(100dvh - var(--head) - 26px);overflow:auto;scrollbar-width:thin;padding:2px 5px 6px 2px}
+  max-height:calc(100dvh - var(--head) - var(--foot-at) - 26px);overflow:auto;scrollbar-width:thin;padding:2px 5px 6px 2px}
 .v-work {min-width:0}
 .v-readout {display:flex;flex-direction:column; align-items:start; justify-content:flex-end;position:relative;
   padding:clamp(17px,2vw,30px);isolation:isolate;overflow:hidden;min-height:clamp(155px,15vw,270px);
@@ -822,7 +814,7 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
   .v-rate-panel {grid-template-columns:minmax(90px,31%) minmax(0,1fr);gap:14px;align-items:center;padding-bottom:15px}
   .v-chance-row {gap:6px;font-size:12px}
   .v-chance-text b {font-size:20px}
-  .v-chance-text small {font-size:10px}
+  .v-chance-text small {font-size:12px}
   .v-roulette-graph {gap:0}
   :root[data-page=gacha] .rates .pair {column-gap:10px}
   :root[data-page=users] .v-players {display:block}
@@ -839,7 +831,7 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
   .v-workbench {grid-template-columns:28% minmax(0,1fr)}
   .v-readout {min-height:110px;padding:13px}
   .v-readout>.v-icon {width:20px;height:20px}
-  .v-readout>small {margin-top:10px; font-size:10px}
+  .v-readout>small {margin-top:10px; font-size:12px}
   .v-readout strong {font-size:20px}
   .v-jumps {margin-top:12px}
   .v-chance {width:120px}
@@ -952,7 +944,7 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
 :root[data-page=patcher] .tl-art.tl-plain {background:transparent}
 @media(max-width:550px){
  .v-activity-head strong {flex:1 1 100%}
- .v-activity-days {margin-right:auto;font-size:11px}
+ .v-activity-days {margin-right:auto;font-size:12px}
  .v-activity-bars {gap:0}
  .v-cal-shot span {padding:6px;font-size:12px}
  :root[data-page=patcher] .tl-text {max-width:min(42vw,174px);overflow-wrap:anywhere}

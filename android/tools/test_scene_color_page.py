@@ -1,4 +1,4 @@
-"""Check the Scene color divider in the real Display template, without game data."""
+"""Check the sections and the Scene color divider in the real Display template, without game data."""
 
 from collections import defaultdict
 from pathlib import Path
@@ -13,9 +13,15 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "overlays/python/web"
 
 
+# The desktop players have a template of their own, with panels a phone does not have.
+CARDS = """<h2 class="bracket-header" data-toc>Rendering</h2><div class="panel"><div class="setting">
+<label for="gpu">Graphics card</label><select id="gpu" name="gpu"><option value="">Automatic</option></select></div></div>"""
+HEADING = '<h2 class="bracket-header"'
+
+
 @pytest.fixture
-def preview(page_factory):
-    def open_preview(width, height, theme):
+def display(page_factory):
+    def open_page(width, height, theme="dark", section="", extra=""):
         env = Environment(loader=FileSystemLoader(str(WEB / "templates")))
         bunker_text.install(env)
         request_data = SimpleNamespace(
@@ -23,13 +29,17 @@ def preview(page_factory):
             state=SimpleNamespace(visual=True),
             app=SimpleNamespace(state=SimpleNamespace(desktop_pods=False, served=False)),
         )
-        html = env.get_template("display.html").render(
-            active="display",
-            request=request_data,
-            settings={},
-            fps_options=[("60", "60")],
-            scene=defaultdict(lambda: 100),
-            scene_levels=defaultdict(lambda: (100, 0, 200)),
+        html = (
+            env.get_template("display.html")
+            .render(
+                active="display",
+                request=request_data,
+                settings={},
+                fps_options=[("60", "60")],
+                scene=defaultdict(lambda: 100),
+                scene_levels=defaultdict(lambda: (100, 0, 200)),
+            )
+            .replace(HEADING, extra + HEADING, 1)
         )
 
         def respond(route):
@@ -43,13 +53,47 @@ def preview(page_factory):
 
         page = page_factory(viewport={"width": width, "height": height}, reduced_motion="reduce")
         page.route("**/*", respond)
-        page.goto("http://bunker.test/display#color")
+        page.goto("http://bunker.test/display" + section)
+        page.locator(".dp-screen").first.wait_for(state="attached", timeout=4000)
+        return page
+
+    return open_page
+
+
+@pytest.fixture
+def preview(display):
+    def open_preview(width, height, theme):
+        page = display(width, height, theme, "#color")
         slider = page.locator(".dp-split")
         slider.wait_for(timeout=4000)
         slider.scroll_into_view_if_needed()
         return page, slider, page.locator(".dp-grip")
 
     yield open_preview
+
+
+class TestSections:
+    @staticmethod
+    def names(page):
+        return [name.strip() for name in page.locator(".p-context .p-tab").all_inner_texts()]
+
+    def test_a_phone_keeps_its_few_settings_together(self, display):
+        assert self.names(display(1280, 860)) == ["Screen & performance", "Scene color", "3D shadows"]
+
+    def test_the_graphics_card_gets_a_section_of_its_own(self, display):
+        page = display(1280, 860, extra=CARDS)
+        assert self.names(page) == ["Screen", "Graphics", "Scene color", "3D shadows"]
+        assert page.locator("#fps").is_visible()
+        assert not page.locator("#gpu").is_visible()
+        page.locator(".p-context .p-tab").nth(1).click()
+        assert page.locator("#gpu").is_visible()
+        assert page.locator("#reflections").is_visible()
+        assert not page.locator("#fps").is_visible()
+
+    def test_links_open_their_section(self, display):
+        for section, name in (("#graphics", "Graphics"), ("#color", "Scene color"), ("#shadows", "3D shadows"), ("#gone", "Screen")):
+            chosen = display(1280, 860, section=section, extra=CARDS).locator(".p-context .p-tab[aria-pressed=true]")
+            assert chosen.inner_text().strip() == name
 
 
 class TestSceneColor:

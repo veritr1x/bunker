@@ -1,8 +1,10 @@
-.control-book {display:grid;grid-template-columns:minmax(250px,.89fr) minmax(0,1.55fr);align-items:start;gap:clamp(18px,4vw,70px);min-height:calc(100dvh - var(--head) - 122px);align-content:start;padding:24px 0}
+.control-book {display:grid;grid-template-columns:minmax(250px,.89fr) minmax(0,1.55fr);align-items:start;gap:clamp(18px,4vw,70px);align-content:start;padding:0 0 24px}
 .control-book>* {min-width:0}
-:root[data-page=controller] .control-model.guide {display:flex;flex-direction:column;align-items:center;position:sticky;top:calc(var(--head) + 24px + env(safe-area-inset-top));border-right:1px solid var(--line);padding-right:clamp(18px,4vw,70px);max-width:100%;margin:0}
-.control-brand {width:100%}
-.control-brand .p-segments {margin:0;overflow:visible;gap:6px}
+:root[data-page=controller] .control-model.guide {display:flex;flex-direction:column;align-items:center;position:sticky;top:calc(var(--head) + env(safe-area-inset-top));border-right:1px solid var(--line);padding-right:clamp(18px,4vw,70px);max-width:100%;margin:0}
+/* The device and section choices share one bar under the title. */
+.control-brand {width:100%;display:flex;align-items:center;min-height:var(--strip)}
+.control-brand .p-segments {flex:1;margin:0;overflow:visible;gap:6px}
+:root[data-design] .control-brand .p-segments .p-tab {min-height:var(--strip-tool);padding-block:4px}
 :root[data-design] .control-brand .p-tab {font-size:var(--fs-ui);flex:1 1 auto;white-space:normal;padding-inline:6px;overflow-wrap:anywhere}
 .control-visual {width:100%;display:grid;place-items:center;aspect-ratio:1.55;padding:12px 0}
 .control-visual>svg {width:100%;max-height:31vh;max-height:31dvh;overflow:visible}
@@ -23,7 +25,8 @@
  .v-head .v-heading details.info {margin:0}
 }
 .control-deck {container-type:inline-size}
-.control-deck>.p-tabs {justify-content:space-between;flex-wrap:wrap;gap:0 6px;margin-bottom:10px}
+.control-deck>.p-tabs {justify-content:space-between;flex-wrap:wrap;gap:0 6px;min-height:var(--strip);margin-bottom:10px;padding:0}
+:root[data-design] .control-deck>.p-tabs .p-tab {padding-block:0}
 @container (max-width:620px) {
  .control-deck>.p-tabs.control-expanded {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 }
@@ -63,19 +66,19 @@
  .control-tools{grid-template-columns:1fr}
 }
 @media(max-height:580px) and (orientation:landscape){
- .control-book{padding:4px 0;min-height:0;grid-template-columns:minmax(176px,.79fr) minmax(0,1.56fr);gap:16px}
- :root[data-page=controller] .control-model.guide{top:calc(var(--head) + 9px);padding-right:14px}
- :root[data-design] .control-brand .p-tab{font-size:11px}
+ .control-book{padding:0 0 4px;min-height:0;grid-template-columns:minmax(176px,.79fr) minmax(0,1.56fr);gap:16px}
+ :root[data-page=controller] .control-model.guide{top:var(--head);padding-right:14px}
+ :root[data-design] .control-brand .p-tab{font-size:12px}
  .control-visual{aspect-ratio:auto;padding:5px 0}
  .control-visual>svg{max-height:36dvh}
- .control-labels{padding-block:3px;font-size:10px}
+ .control-labels{padding-block:3px;font-size:12px}
  .control-chosen,.control-help,.control-note{font-size:12px;margin:3px 0;min-height:16px}
  :root[data-design] .control-row.p-row {font-size:12px;padding:7px}
- .control-keynames kbd{font-size:11px;min-height:19px;padding:3px;min-width:16px}
+ .control-keynames kbd{font-size:12px;min-height:19px;padding:3px;min-width:16px}
  .control-keys{gap:3px}.control-visual kbd {min-height:15px;height:6vh}
 }
 @media(max-width:755px) and (orientation:portrait),(max-width:629px){
- .control-book{display:block;padding:8px 0}
+ .control-book{display:block;padding:5px 0 8px}
  :root[data-page=controller] .control-model.guide{position:static;border:0;padding-right:0}
  .control-visual{aspect-ratio:auto;max-width:425px}
  .control-visual>svg{height:clamp(124px,23vh,215px)}
@@ -83,8 +86,8 @@
  .control-chosen{font-size:13px}.control-help{margin:1px 0 7px}
  .control-ref{max-width:380px}
  :root[data-design] .control-row.p-row,.control-labels {gap:6px;padding:10px 6px}
- :root[data-design] .control-row.p-row{font-size:13px}.control-labels{font-size:10px;letter-spacing:0}
- .control-keynames {gap:3px}.control-keynames kbd{font-size:11px;padding:3px;min-width:16px}
+ :root[data-design] .control-row.p-row{font-size:13px}.control-labels{font-size:12px;letter-spacing:0}
+ .control-keynames {gap:3px}.control-keynames kbd{font-size:12px;padding:3px;min-width:16px}
 }
 @media(max-width:372px){.control-brand .p-segments{gap:3px}:root[data-design] .control-brand .p-tab{font-size:12px}}
 
@@ -94,7 +97,6 @@
 
 /* Action bindings share the live diagram and settings form. Keep the save
    controls reachable while scrolling long lists in the in-game overlay. */
-.control-book:has(+.binding-foot){min-height:0}
 :root[data-design] .binding-row{
  display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.16fr);
  gap:var(--p-pad);padding:4px var(--p-pad);align-items:center;border-bottom:1px solid var(--soft);
@@ -119,7 +121,7 @@
 .binding-changed{position:relative}
 .binding-changed:before{content:"";height:6px;width:6px;background:currentColor;transform:rotate(45deg);position:absolute;right:5px;top:4px}
 :root[data-design] .binding-row button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
-.binding-foot{position:sticky;bottom:0;z-index:3;background:var(--paper);border-top:1px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.binding-foot{justify-content:flex-start}
 .binding-status{flex:1;text-align:right;font-size:var(--fs-small);color:var(--muted)}
 .binding-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .binding-picker.keys{grid-template-columns:repeat(auto-fit,minmax(56px,1fr))}
@@ -131,11 +133,13 @@
  :root[data-design] .binding-row{padding:2px 7px;gap:6px;min-height:39px}
  :root[data-design] .binding-row button{font-size:13px;min-height:33px}
  .binding-row[aria-pressed=true] .binding-value:after{display:none}
- .binding-foot{gap:5px;padding-block:7px}
- :root[data-design] .binding-foot button{padding:6px 9px;min-height:36px;font-size:12px}
+ .binding-foot{gap:5px}
+ :root[data-design] .binding-foot button{padding:6px 9px;font-size:12px}
+}
+@media(max-width:860px) and (orientation:landscape),(min-width:651px) and (max-width:860px){
+ :root[data-design] .control-model .p-segments .p-tab{padding-inline:3px;font-size:12px;letter-spacing:-.04em;overflow-wrap:normal}
 }
 @media(max-width:650px){
- .binding-foot{display:grid;grid-template-columns:1fr 1fr}
- .binding-status{grid-row:1;grid-column:1/-1;text-align:center}
- .binding-status:empty{display:none}
+ .binding-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .binding-foot .v-icon{display:none}
 }

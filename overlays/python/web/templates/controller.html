@@ -94,8 +94,8 @@
   {% if "dpad_up" in lit %}<rect x="111.5" y="110.5" width="9" height="9" class="lit"/>{% endif %}
   {% if "dpad_right" in lit %}<rect x="120.5" y="119.5" width="9" height="9" class="lit"/>{% endif %}
   {{ stick(184, 124, "aim", "r3", lit) }}
-  {% for name, letter, x, y in (("y", t("pods.controller.button.y.xbox"), 226, 69), ("x", t("pods.controller.button.x.xbox"), 211, 84), ("b", t("pods.controller.button.b.xbox"), 241, 84), ("a", t("pods.controller.button.a.xbox"), 226, 99)) %}
-  <circle cx="{{ x }}" cy="{{ y }}" r="8.5" class="{{ on(name, lit) }}"/><text x="{{ x }}" y="{{ y }}" dy=".34em" class="glyph{{ " on" if name in lit }}{% if not lit %} key-{{ name }}{% endif %}">{{ letter }}</text>
+  {% for name, x, y in (("y", 226, 69), ("x", 211, 84), ("b", 241, 84), ("a", 226, 99)) %}
+  <circle cx="{{ x }}" cy="{{ y }}" r="8.5" class="{{ on(name, lit) }}"/><text x="{{ x }}" y="{{ y }}" dy=".34em" class="glyph{{ " on" if name in lit }}{% if not lit %} key-{{ name }}{% endif %}">{{ name|upper }}</text>
   {% endfor %}
   <circle cx="136" cy="84" r="5" data-centre="left" class="{{ on("launcher", lit) }}"/>
   <circle cx="164" cy="84" r="5" data-centre="right" class="{{ on("menu", lit) }}"/>

@@ -22,7 +22,7 @@
 :root main #weapon-return {margin:0 0 8px;width:100%;justify-content:center}
 :root main #weapon-more {margin:12px auto 8px}
 :root main .weapon-slot small,:root main #weapon-options small {
-  display:block;font:500 11px/1.36 var(--mono,monospace);letter-spacing:.02em;color:var(--w-gold)
+  display:block;font:500 12px/1.36 var(--mono,monospace);letter-spacing:.02em;color:var(--w-gold)
 }
 :root main #weapon-options small {display:flex;gap:3px 7px;flex-wrap:wrap;align-items:center}
 :root main .weapon-slot strong,:root main #weapon-options strong {font-weight:600}

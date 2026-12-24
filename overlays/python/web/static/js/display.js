@@ -4,7 +4,7 @@
   "use strict";
   const V=window.BunkerView;
   if(!V?.programs)return;
-  const {main,$,$$,make,box,button,clean,context,title,tabs,metric,animate,meter,dialog,review,image,w}=V;
+  const {main,$,$$,aside,make,box,button,clean,context,title,tabs,metric,animate,meter,dialog,review,image,w}=V;
   const note=text=>make("small","dp-note",text);
   // Use native ranges for dragging and keyboard control. The served Windows
   // form also has a select and number box, so keep them as the value readouts.
@@ -139,9 +139,14 @@
     }
     const left=box("dp-stack",resolution),right=box("dp-stack",frame);
     if(screen&&screen!==resolution)left.append(screen);
+    // The desktop players have more to say about how the picture is drawn: the graphics card and upscaling, in panels
+    // of their own. Those and the effects get their own section; the few settings of a phone share the first one.
+    const other=id=>{const panel=findPanel(id);return panel!==resolution&&panel!==frame?panel:null};
+    const drawing=new Set([other("renderer"),other("gpu"),other("upscale")].filter(Boolean));
+    const graphics=drawing.size?box("dp-screen dp-graphics",box("dp-stack",...drawing),box("dp-stack")):null;
     const extra=findPanel("reflections");
     for(const node of new Set([effects,extra])){
-      if(node&&node!==resolution&&node!==frame&&node!==shadow)right.append(node);
+      if(node&&node!==resolution&&node!==frame&&node!==shadow)(graphics?graphics.lastElementChild:right).append(node);
     }
     if(hdr&&hdr!==resolution)left.append(hdr);
     const glow=hdr&&$("#hdr-controls,#hdr-levels",hdr);
@@ -157,7 +162,8 @@
     // Keep the high-cost option last, including on players where it is a
     // different encoding of resolution rather than a separate setting.
     const sampling=$("#supersample",form),advanced=sampling?.closest(".dp-sampling");
-    const screenTab=box("dp-screen",left,right,glow&&output,advanced);
+    const screenTab=box("dp-screen",left,right,glow&&output,graphics?null:advanced);
+    if(graphics&&advanced)(graphics.lastElementChild.lastElementChild||graphics.lastElementChild).append(advanced);
     const liveLoad=box("dp-load"),loadNote=note(""),loadMeter=meter(0,4,w.pixelLoad);
     const restoreScale=button("p-outline",w.samplingOff,()=>{
       sampling.value="off";
@@ -183,17 +189,16 @@
       const message=[active?w.pixelLoad+" · "+value+"×":"",reason].filter(Boolean).join("  ");
       return {message,active,reason,multiple};
     }
-    const segments=[{label:w.screenTab,body:screenTab}];
+    const segments=[{id:"screen",label:graphics?w.screenShort:w.screenTab,brief:w.screenShort,body:screenTab}];
     const compare=box("dp-compare"),light=box("dp-light");
-    if(color)segments.push({label:labels.get(color)||w.sceneTab,body:box("dp-composition",color,compare)});
-    if(shadow)segments.push({label:labels.get(shadow)||w.shadowTab,body:box("dp-composition",shadow,light)});
-    const screenId=location.hash==="#color"?1:location.hash==="#shadows"?2:0;
-    const nav=tabs(segments.map(p=>p.label),i=>visit(i),screenId);
+    if(graphics)segments.push({id:"graphics",label:w.graphics,brief:w.graphics,body:graphics});
+    if(color)segments.push({id:"color",label:labels.get(color)||w.sceneTab,brief:w.colorShort,body:box("dp-composition",color,compare)});
+    if(shadow)segments.push({id:"shadows",label:labels.get(shadow)||w.shadowTab,brief:w.shadowShort,body:box("dp-composition",shadow,light)});
+    const nav=tabs(segments.map(p=>p.label),i=>visit(i),Math.max(0,segments.findIndex(p=>"#"+p.id===location.hash)));
     const compact=matchMedia("(max-width:640px)");
-    const shortLabels=[w.screenShort,w.colorShort,w.shadowShort];
     const changed=button("p-outline dp-change",w.changes,()=>dialog(w.review,report()),"records");
     function updateTabs(){
-      nav.options.forEach((tab,i)=>$("span",tab).textContent=compact.matches?shortLabels[i]:segments[i].label);
+      nav.options.forEach((tab,i)=>$("span",tab).textContent=segments[i][compact.matches?"brief":"label"]);
     }
     compact.addEventListener("change",()=>{updateTabs();requestUpdate()});
     updateTabs();
@@ -205,7 +210,7 @@
     const guidance=$(":scope>p:last-child",resolution);
     const summary=box("dp-guidance",guidance?note(clean(guidance)):note(w.device));
     if(guidance)guidance.remove();
-    footer.className="p-foot dp-footer";footer.prepend(summary,reset);
+    footer.className="p-foot p-dock dp-footer";footer.prepend(aside(summary),reset);
     save.className="p-main";
     const menu=box("dp-preview-tabs");
     const samples=[["3024202",w.light],["3026202",w.shade],["3021303",w.warm]];
@@ -239,8 +244,8 @@
     function visit(i){
       if(!segments[i])i=0;
       segments.forEach((p,k)=>p.body.hidden=i!==k);
-      if(i===1&&!before.getAttribute("src"))loadPhoto(0);
-      if(i===2&&!shadowImage.getAttribute("src"))shadowImage.src=art("photo","3021303","view");
+      if(segments[i].id==="color"&&!before.getAttribute("src"))loadPhoto(0);
+      if(segments[i].id==="shadows"&&!shadowImage.getAttribute("src"))shadowImage.src=art("photo","3021303","view");
       animate(segments[i].body);
     }
     function caption(n){
@@ -366,7 +371,7 @@
         n.dispatchEvent(new Event("change"));
       }
       compareHandle.value=saved.split;setSplit();
-      if(saved.photo || saved.tab===1)scene.choose(saved.photo);
+      if(saved.photo || segments[saved.tab]?.id==="color")scene.choose(saved.photo);
       nav.choose(saved.tab,false);
       if(saved.scroll)requestAnimationFrame(()=>scrollTo(0,saved.scroll));
     }

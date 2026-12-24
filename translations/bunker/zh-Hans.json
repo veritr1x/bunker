@@ -1544,7 +1544,7 @@
   "pods.display.frame_rate": "帧率",
   "pods.display.frame_rate_info": "在手机和平板上，所有选项都以屏幕刷新率为上限。在电脑上，“无限制”可以超过它，但更耗电。",
   "pods.display.fsr_quality": "超分画质",
-  "pods.display.fsr_quality_info": "FSR 4 适用于 Radeon RX 6000 及更新显卡，DLSS 适用于 GeForce RTX 显卡；其余 GPU 将自动使用 FSR 3.1。",
+  "pods.display.fsr_quality_info": "FSR 4 需要 Radeon RX 7000 或 9000 系列显卡，其他显卡会改用 FSR 3.1。DLSS 需要 GeForce RTX 显卡，在 AMD 和 Intel 显卡上不会启用。",
   "pods.display.fsr_sharpness": "锐化强度（%）",
   "pods.display.hdr": "HDR",
   "pods.display.hdr_color": "饱和度",

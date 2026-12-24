@@ -1336,7 +1336,7 @@
   "pods.display.frame_rate": "Images par seconde",
   "pods.display.frame_rate_info": "Sur téléphone et tablette, tous les choix s'arrêtent à la fréquence de l'écran. Sur ordinateur, Illimité la dépasse et consomme plus d'énergie.",
   "pods.display.fsr_quality": "Qualité de la mise à l'échelle",
-  "pods.display.fsr_quality_info": "FSR 4 fonctionne sur les cartes Radeon RX 6000 et plus récentes, et DLSS sur les cartes GeForce RTX. Sur les autres cartes graphiques, FSR 3.1 est utilisé.",
+  "pods.display.fsr_quality_info": "FSR 4 nécessite une carte Radeon RX 7000 ou 9000. Les autres cartes utilisent FSR 3.1 à la place. DLSS nécessite une carte GeForce RTX et reste désactivé sur les cartes AMD et Intel.",
   "pods.display.fsr_sharpness": "Netteté (0 à 100 ; sauf avec DLSS)",
   "pods.display.heat": "En cas de chaleur",
   "pods.display.heat_info": "60 fps quand l'appareil est chaud, 30 quand il est très chaud, puis retour à la normale une fois refroidi.",

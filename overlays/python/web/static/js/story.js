@@ -30,7 +30,7 @@
     previewBody.setAttribute("aria-live","polite");
     const review=button("p-main st-review",w.reviewJump,()=>openReview(),"forward");
     review.disabled=true;
-    const foot=box("p-foot st-footer",note(w.backup),review);
+    const foot=box("p-foot p-dock st-footer",note(w.backup),review);
     const picker=optionList(model.route,routes.map(r=>[r.id,routeName(r)]),id=>{
       // The native page builds and validates a single route. Re-use that path
       // so later rewards and locked chapters always refer to the same route.

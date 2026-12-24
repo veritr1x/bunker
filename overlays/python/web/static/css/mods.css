@@ -5,7 +5,7 @@
 :root[data-design] .md-work .p-tab.md-dirty {color:var(--brass)}
 .md-work .p-tab.md-dirty::before {content:"";position:absolute;left:50%;top:2px;width:5px;height:5px;transform:translateX(-50%) rotate(45deg);background:var(--brass);pointer-events:none}
 .md-work #mods-form,.md-presets,.md-fields {margin:0;padding:0}
-.md-work #mods-form,.md-work .md-foot {max-width:1080px;margin-inline:auto}
+.md-work #mods-form {box-sizing:border-box;width:100%;max-width:1080px;margin-inline:auto}
 .md-note {display:block;font:400 var(--fs-small)/1.42 var(--sans);color:var(--muted);overflow-wrap:anywhere}
 .md-preset,.md-field,.md-fields .choice,.md-key,.md-review {display:flex;align-items:center;gap:12px}
 .md-preset {gap:4px;border-top:1px solid var(--line);padding:4px 0}
@@ -16,6 +16,7 @@
 .md-preset .choice strong,.md-fields .choice strong {font-size:15px;letter-spacing:0}
 .md-presets .actions {display:flex;justify-content:flex-end}
 .md-fields>.md-note {margin-top:14px;max-width:72ch}
+:root[data-page=mods] main p.note {max-width:88ch}
 .md-fields .choice,.md-work .md-fields .setting {border-bottom:1px solid var(--line);padding:11px 7px;min-height:58px;display:flex;gap:11px;align-items:center;margin:0;cursor:pointer;transition:background .16s}
 .md-work .md-fields .setting {justify-content:space-between;min-height:64px}
 .md-work .md-fields .setting>label {flex:1;line-height:1.45;font-size:15px;font-weight:600}
@@ -28,11 +29,11 @@
 .md-scale {margin-bottom:12px}
 .md-scale .v-meter {--bar:var(--good)}
 .bonus.paused+.md-scale .v-meter {--bar:var(--danger)}
-.md-foot>.md-note {flex:1;min-width:min(100%,170px)}
+.md-foot>.md-note {flex:1}
 .md-review {flex-direction:column;align-items:stretch}
 .md-review .md-diff .p-metric {gap:22px}
 .md-diff .p-metric>* {max-width:63%}
-.md-key {padding:13px 6px;justify-content:flex-end;border-bottom:1px solid var(--line)}
+.md-key {padding:13px 0;justify-content:flex-end;border-bottom:1px solid var(--line)}
 .md-key>.md-note {margin-right:auto;font-size:var(--fs-ui)}
 .md-fields .md-keys {margin-bottom:14px}
 .md-fields .md-key kbd {min-width:49px;padding:5px 8px;border:1px solid var(--rule);font:600 var(--fs-small) var(--mono);text-align:center}
@@ -67,7 +68,6 @@
 .md-face:has(img:not([hidden])) .v-icon {display:none}
 .md-face .md-small {width:100%;height:100%;object-fit:cover;object-position:50% 5%}
 .md-face .md-small.is-icon {object-fit:contain}
-.md-work:has(.md-world:not(:empty)) form:has(details[data-group=world]:not([hidden]))+.md-foot {position:sticky;bottom:0;background:var(--paper);z-index:3;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 :root[data-design] .p-dialog.md-choose {max-width:min(940px,100vw - var(--edge-l) - var(--edge-r));height:min(760px,88dvh)}
 .md-choose .p-dialog-body {display:flex;overflow:hidden;padding-block:0;flex:1}
 .md-chooser {width:100%;display:flex;flex-direction:column;gap:14px;min-height:0}
@@ -104,8 +104,6 @@
  .md-options {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:735px) {
- .md-foot .md-note {flex-basis:100%;order:-1}
- .md-foot button {flex:1}
  .md-basics {flex-basis:100%;margin:0}
  .md-basics button,.md-choose>.p-foot>button {flex:auto}
  .md-choose>.p-foot {gap:8px}
@@ -139,7 +137,7 @@
 @media(max-width:440px) {
  :root[data-design] .md-fields .setting select {font-size:14px;padding-left:7px}
  :root[data-design] .md-work .md-foot {gap:6px}
- :root[data-design] .md-work .md-foot button {font-size:12px;padding-inline:6px;white-space:nowrap;min-height:43px;flex:1 1 auto}
+ :root[data-design] .md-work .md-foot button {font-size:12px;padding-inline:6px;white-space:nowrap;flex:1 1 auto}
  .md-work .md-foot:has(.md-diff-btn:not([hidden])) .md-presets-open .v-icon {display:none}
  .md-world>.md-role>.md-person:first-child>.md-face {display:none}
  .md-role .md-swapped .md-face {display:none}

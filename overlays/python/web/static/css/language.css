@@ -6,7 +6,7 @@
 .lg-work .p-context-meta {gap:12px}
 :root[data-design] .lg-work .p-context-meta details.info {display:flex;align-items:center;margin:0}
 .lg-sub,.lg-file-note {font:400 var(--fs-small)/1.45 var(--sans);display:block;color:var(--muted);overflow-wrap:anywhere}
-.lg-work .lg-list {min-height:0;max-height:clamp(170px,56dvh,780px)}
+.lg-work .lg-list {min-height:0;max-height:clamp(170px,var(--list),950px)}
 :root[data-design] .lg-list .lg-row {gap:clamp(10px,1.3vw,20px);min-height:68px;padding:11px var(--p-pad)}
 .lg-row>.lg-letter {font:500 22px var(--serif);text-align:center;min-width:44px;color:var(--brass)}
 .lg-row .lg-name {flex:1;display:grid;gap:3px}
@@ -33,8 +33,7 @@
 .lg-file-line input[type=file]::file-selector-button {font:600 var(--fs-ui)/1.4 var(--sans);cursor:pointer;margin-right:12px;padding:9px 12px;border:1px solid var(--line);background:var(--ink);color:var(--paper)}
 .lg-file-line input[type=file]:hover::file-selector-button {box-shadow:inset 0 0 0 2px var(--paper)}
 .lg-file-note {margin:10px 0}
-:root[data-design] .lg-foot {margin-top:clamp(16px,4vh,55px)}
-:root[data-design] .lg-foot button {font-size:var(--fs-ui);text-transform:none;letter-spacing:normal;min-height:43px;overflow-wrap:anywhere;padding:8px 18px}
+:root[data-design] .lg-foot button {font-size:var(--fs-ui);text-transform:none;letter-spacing:normal;overflow-wrap:anywhere;padding:4px 18px}
 :root[data-design] .lg-foot .setting {border:0;display:block;background:none;margin:0;padding:0}
 .lg-remove label {display:none}
 :root[data-design] .lg-remove button,.lg-danger {color:var(--danger)}
@@ -54,16 +53,15 @@
  .lg-work .lg-list {max-height:clamp(136px,31dvh,305px)}
  :root[data-design] .lg-list .lg-row {padding:7px 8px;min-height:57px}
  .lg-heading {margin-bottom:10px;padding:12px}
- :root[data-design] .lg-foot {margin-top:14px;align-items:stretch}
- :root[data-design] .lg-foot button {flex:1;padding-inline:8px;font-size:13px}
- .lg-work[data-section=loaded] .lg-foot>button:first-child {flex-basis:100%}
- .lg-foot .lg-remove {flex:1}
- .lg-foot .lg-remove button {width:100%}
+ :root[data-design] .lg-foot button {padding-inline:clamp(6px,2.4vw,12px);font-size:13px;overflow-wrap:normal}
+}
+@media(max-width:374px) {
+ .lg-work .p-context .p-tabs {gap:8px}
+ :root[data-design] .lg-work .p-context .p-tab {font-size:12px}
 }
 @media(orientation:landscape) and (max-height:560px) and (min-width:550px) {
- :root[data-page=language] body {padding-bottom:0}
- :root[data-page=language] main {padding-top:4px}
- :root[data-page=language] .lg-work {display:flex;flex-direction:column;height:calc(100dvh - var(--head) - env(safe-area-inset-top) - 4px)}
+ .lg-work {height:var(--work)}
+ :root[data-design] body>main>.lg-work::after {flex:0 0 var(--gap)}
  .lg-columns {grid-template-columns:minmax(0,1.2fr) minmax(233px,1fr);align-items:stretch;flex:1 0 118px;min-height:0}
  .lg-library,.lg-inspector {overflow:auto;scrollbar-width:thin}
  .lg-work .lg-list {max-height:none}
@@ -77,8 +75,7 @@
  .lg-sub,.lg-caption strong {font-size:12px}
  .lg-work .p-metric {min-height:26px;padding-block:3px;font-size:13px}
  :root[data-design] .lg-list .lg-row {min-height:49px;padding:5px}
- :root[data-design] .lg-foot {margin-top:8px;flex:none;padding-block:8px calc(8px + env(safe-area-inset-bottom))}
- :root[data-design] .lg-foot button {min-height:39px;font-size:13px;padding:6px 12px}
+ :root[data-design] .lg-foot button {font-size:13px;padding:4px 12px}
  .lg-foot .lg-sub {flex:1;min-width:0}
 }
  .lg-file-line {padding-right:14px}

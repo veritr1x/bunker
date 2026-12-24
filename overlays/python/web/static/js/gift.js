@@ -64,7 +64,7 @@
       remembered=chosen?itemKey(chosen):remembered;viewing=true;draw();
     },"case");
     const again=button("p-outline gf-again",w.chooseAnother,()=>{viewing=false;draw(remembered)},"back");
-    const foot=box("p-foot gf-foot",summary,show,again,send);
+    const foot=box("p-foot p-dock gf-foot",summary,show,again,send);
     const work=box("gf-work",bar,body,foot);
     for(const n of $$(":scope>.panel,:scope>h2,:scope>.banner:not(#bunker-live):not([data-notice])",main))n.hidden=true;
     main.append(work);

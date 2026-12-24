@@ -10,6 +10,10 @@ WEB = Path(__file__).resolve().parents[2] / "overlays/python/web"
 CSS = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
 PAGES = {p.name: p.read_text(encoding="utf-8") for p in (WEB / "templates").glob("*.html")}
 EVERY = {"automata.css": CSS, **PAGES}
+ARCHIVE = Path(__file__).resolve().parents[1] / "app/src/main/python/archive/static"
+DESIGN = {
+    f"{p.parts[-3]}/{p.name}": p.read_text(encoding="utf-8") for p in sorted([*(WEB / "static").rglob("*.css"), *ARCHIVE.glob("*.css")])
+}
 FONT_SIZE_SCALE = re.compile(r"^(var\(--fs-(label|small|body|lead|display|input)\)|inherit|\d*\.?\d+em)(\s*!important)?$")
 
 
@@ -43,6 +47,17 @@ class TestTypeScale:
 
     def test_nothing_reads_smaller_than_the_label_size(self):
         assert "--fs-label: 12px;" in CSS
+
+    @pytest.mark.parametrize(("name", "text"), DESIGN.items(), ids=list(DESIGN))
+    def test_no_page_sets_a_smaller_size_of_its_own(self, name, text):
+        small = [
+            (selector.strip(), value)
+            for selector, rules in re.findall(r"([^{}]*)\{([^{}]*)\}", text)
+            for value in re.findall(r"(?<![\w-])(?:font-size|font|--fs-\w+)\s*:\s*([^;/]+)", rules)
+            if any(float(size) < 12 for size in re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)px", value))
+        ]
+        # The keys drawn on the controller picture grow and shrink with it.
+        assert [s for s in small if ".control-visual kbd" not in s[0]] == []
 
     def test_form_controls_are_16px(self):
         assert "--fs-input: 16px;" in CSS

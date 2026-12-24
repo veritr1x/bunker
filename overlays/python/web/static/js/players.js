@@ -65,7 +65,7 @@
     original.hidden=true;
     if(direct)cache.set(direct,original);
     const list=box("p-list pl-list");
-    const view=box("pl-side"),foot=box("p-foot pl-foot");
+    const view=box("pl-side"),foot=box("p-foot p-dock pl-foot");
     const nav=tabs([w.identity,w.currencies,w.inventory],i=>{section=i;render()});
     const create=confirmForm(creation);
     $("button",create).prepend(icon("plus"));

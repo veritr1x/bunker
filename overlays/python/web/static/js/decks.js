@@ -4,7 +4,7 @@
   "use strict";
   const V=window.BunkerView;
   if(!V?.programs)return;
-  const {main,$,$$,box,button,make,image,tabs,title,metric,ring,meter,review,selected,animate,
+  const {main,$,$$,aside,box,button,make,image,tabs,title,metric,ring,meter,review,selected,animate,
          count,w,clean,keyRows,optionList,icon,scrollActive,dialog,words:t}=V;
   V.programs.decks=({fallback,art,archive,catalog})=>{
     fallback();
@@ -88,7 +88,7 @@
     $(".db-lbl .arena-only",form).textContent=w.opponent;
     const find=button("p-main rk-find",w.findAttack,()=>navigate("rank"));
     const summary=make("small");
-    const setupFoot=box("p-foot rk-setup-foot",summary,filter,find);
+    const setupFoot=box("p-foot p-dock rk-setup-foot",aside(summary),filter,find);
     build.append(stage,setupFoot);
     function refreshSetup(){
       hint.textContent=state.mode==="owned"?w.sourceOwned:w.sourceBest;
@@ -111,7 +111,7 @@
     const top=box("rk-top",button("p-outline",w.build,()=>backTo("build"),"back"),tabbar,
       button("p-outline rk-refine",w.filter,()=>api.sheet(true),"filter"));
     const right=box("rk-right"),toolbar=$(".resbar"),legend=toolbar.previousElementSibling;
-    const foot=box("p-foot rk-foot"),limit=$("#more"),more=button("p-outline rk-more",w.more,()=>{more.disabled=true;api.load(false)});
+    const foot=box("p-foot p-dock rk-foot"),limit=$("#more"),more=button("p-outline rk-more",w.more,()=>{more.disabled=true;api.load(false)});
     const list=box("p-list rk-scroll",cards,more,limit),left=box("rk-left",list);
     const layoutButton=button("p-outline rk-layout-toggle",w.inspect,()=>{
       if(split)backTo("rank");else if(active)chooseRank(active);
@@ -123,8 +123,11 @@
     toolbar.prepend($("details.info",legend));legend.hidden=true;
     rank.append(top,toolbar,box("p-columns rk-layout",left,right),foot);
     const extra=box("rk-focus-body"),back=button("p-outline",w.rankings,()=>backTo("rank"),"back");
-    const label=make("small",""),extras=box("rk-tools"),focusFoot=box("p-foot rk-foot");
+    const label=make("small",""),extras=box("rk-tools"),focusFoot=box("p-foot p-dock rk-foot");
     focus.append(box("rk-top",back,label,extras),extra,focusFoot);
+    // A note may stand above its row (panels.js), so it goes together with the row's buttons.
+    const clearFoot=row=>{$$(".p-aside",row.parentElement).forEach(old=>old.remove());row.replaceChildren()};
+    const footNote=text=>aside(make("small","",text));
     const details=$("#detail");
     const rankMode=()=>state.deck_for+"|"+state.mode+"|"+aim.value+"|"+bossPick.value+"|"+level.value;
     function setUp(){
@@ -358,9 +361,9 @@
       layoutButton.disabled=!c;
       chartButton.hidden=split||boss()||!c;
       foot.hidden=!!c&&!split;
-      right.replaceChildren();foot.replaceChildren();
+      right.replaceChildren();clearFoot(foot);
       if(c&&!split)return;
-      foot.append(make("small","",setUp()));
+      foot.append(footNote(setUp()));
       $(".rk-refine").firstElementChild?.setAttribute("aria-hidden","true");
       if(!c){
         right.append(title(loadingText()));
@@ -406,14 +409,14 @@
       active=null;pinned=first=second=null;indexed=false;visitingPair=false;syncPin();inspections.clear();ranks=[];total=0;lastError="";phase=0;member=0;equipment=0;gridY=0;more.hidden=true;
       $("#count").textContent=w.simulate;limit.hidden=false;list.scrollTop=0;
       rank.classList.add("rk-empty");right.hidden=false;layoutButton.disabled=true;chartButton.hidden=true;
-      if(screen==="rank"){right.replaceChildren(title(w.simulate));foot.replaceChildren()}
+      if(screen==="rank"){right.replaceChildren(title(w.simulate));clearFoot(foot)}
       refreshSetup();
     };
     api.loaded=(r,done)=>{lastQuery=query().toString();queueMicrotask(()=>finish(r,done))};
     api.error=error=>{lastError=error;queueMicrotask(()=>finish(null,true))};
     function drawFocus(){
       const c=active,version=++view;
-      extra.replaceChildren();extras.replaceChildren();focusFoot.replaceChildren();
+      extra.replaceChildren();extras.replaceChildren();clearFoot(focusFoot);
       if(screen==="compare")visitingPair=false;
       back.lastElementChild.textContent=visitingPair?w.compare:w.rankings;
       back.setAttribute("aria-label",back.lastElementChild.textContent);
@@ -487,7 +490,7 @@
           first.append(title(w.members),actors(entry.tiles,member,choose),pieces);
           second.append(title((roster[ch.costume_id]?.character||ch.name)+" · "+(stats?lvl(stats.level)+" · ":"")+w.statsLabel),
             stats?radar(stats.values):make("p","",w.noStats),heading,description);
-          focusFoot.append(make("small","",w.baseNote),whyButton(),writeButton());
+          focusFoot.append(footNote(w.baseNote),whyButton(),writeButton());
         }else{
           first.append(title(entry.strategy));
           actual.characters.forEach((actor,i)=>{
@@ -508,7 +511,7 @@
             const n=chart.appearances[ch.costume_id]||0;
             second.append(rateBar(w.top+" "+count(chart.top)+" · "+names[kind()],n,chart.top,count(n)+" "+w.appearance,"def"));
           });
-          focusFoot.append(make("small","",c.decks?w.phases:w.reference),detailsButton(),writeButton());
+          focusFoot.append(footNote(c.decks?w.phases:w.reference),detailsButton(),writeButton());
         }
         extra.append(box("p-columns rk-inspection",first,second));animate(extra);
       }).catch(()=>{if(view===version)extra.replaceChildren(make("p","",w.error),button("p-outline",w.retry,drawFocus))});
@@ -699,7 +702,7 @@
       };
       pair.append(layout(a,0),layout(b,1));
       if(isBoss)extras.prepend(tabs(a.decks.map(d=>w.phase+" "+d.phase),i=>{phase=i;drawFocus()},phase,w.selectPhase,"p-segments"));
-      focusFoot.append(make("small","",w.difference+(isBoss?"":" "+w.rates)),
+      focusFoot.append(footNote(w.difference+(isBoss?"":" "+w.rates)),
         button("p-outline rk-take",w.take+" A",()=>take(a)),button("p-outline rk-take",w.take+" B",()=>take(b)));
       const row=(label,x,y,shade,percent=false)=>{
         const cap=percent?100:Math.max(1,x||0,y||0),display=n=>n==null?"–":percent?fmt(n):count(n);
@@ -779,7 +782,7 @@
       choose(selectedBucket);
       const ticks=box("rk-ticks",...[0,25,50,75,100].map(n=>make("small","",n+"%")));
       extra.replaceChildren(box("p-columns rk-chart",box("",title(w.curve),svg,pos,status,leader),box("",title(w.hist),hist,ticks,numbers)));
-      focusFoot.append(make("small","",count(c.total)+" "+w.ranked+" · "+(c.compatible?w.chartRef:w.chartAlt)),button("p-main",w.showResults,()=>{
+      focusFoot.append(footNote(count(c.total)+" "+w.ranked+" · "+(c.compatible?w.chartRef:w.chartAlt)),button("p-main",w.showResults,()=>{
         const i=kinds.indexOf(graphDir);if(kind()!==i)$$("button",modes)[i].click();backTo("rank");
       }));
     }

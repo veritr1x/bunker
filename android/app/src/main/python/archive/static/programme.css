@@ -42,7 +42,7 @@ a.ad-ticket:hover img {transform:scale(1.05)}
 .ad-meta {flex:1;min-width:0;display:grid;gap:5px;overflow-wrap:anywhere}
 .ad-meta strong {font:500 clamp(14px,1.1vw,20px)/1.3 var(--sans)}
 .ad-kind,.ad-date,.ad-badges {font:500 12px/1.32 var(--sans);color:var(--muted)}
-.ad-kind {font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--brass)}
+.ad-kind {font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--brass)}
 .ad-span {position:relative;overflow:hidden;height:5px;background:repeating-linear-gradient(90deg,var(--soft) 0 6px,transparent 6px 8px)}
 .ad-span i {position:absolute;inset-block:0;left:var(--start);width:max(3px,var(--duration));background:var(--hp)}
 .ad-span i:first-child {transform-origin:left}
@@ -134,16 +134,16 @@ a.ad-ticket:hover img {transform:scale(1.05)}
   .ad-grid {column-gap:13px}
   :root[data-design] main .ad-ticket {padding:7px 3px;min-height:77px}
   .ad-meta {gap:3px}
-  .ad-kind {font-size:10px}
+  .ad-kind {font-size:12px}
   .ad-meta strong {font-size:13px}
-  .ad-date,.ad-badges {font-size:11px}
+  .ad-date,.ad-badges {font-size:12px}
   .ad-summary .ad-hero,.ad-identity {height:43%;min-height:85px}
   .ad-summary .au-titles {margin-top:9px}
   .ad-detail .ad-dates,.ad-price,.ad-fold summary,:root[data-design] main .ad-prize {font-size:13px}
   .ad-goods .ad-prize img,.ad-prize img {width:38px;height:38px}
   .ad-ticket>.v-icon,.ad-prize i:last-child .v-icon {width:12px}
   :root[data-design] main .ad-tools .ad-group {flex-basis:190px}
-  .ad-price small {font-size:11px}
+  .ad-price small {font-size:12px}
   .ad-sale {padding:8px 0}
   .ad-shards img {height:37px;width:37px}
   .ad-head {margin-block:11px 8px}

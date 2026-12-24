@@ -33,7 +33,8 @@
 .gr-presets button {flex:1}
 .gr-presets {gap:8px}
 :root[data-design] .gr-presets button {white-space:normal}
-:root[data-design] .gr-presets button[aria-pressed=true] {color:var(--brass);border-color:var(--brass);background:var(--soft);font-weight:600}
+:root[data-theme=dark] .gr-presets button[aria-pressed=true] {color:var(--brass)}
+:root[data-design] .gr-presets button[aria-pressed=true] {border-color:var(--brass);background:var(--soft);font-weight:600}
 :root[data-theme=dark] .gr-screen button.p-main {color:var(--brass);border-color:#bca768;background:#423e30}
 .gr-values {display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .gr-values>div {border-left:1px solid var(--line);padding-left:9px;display:grid;gap:6px}
@@ -65,8 +66,7 @@
  .gr-split {grid-template-columns:100%}
  .gr-side+.gr-side {border:0;margin:0;padding:0}
  .gr-side {gap:7px}
- .gr-screen .p-foot .gr-note {flex-basis:100%}
- .gr-screen .p-foot button {flex:1}
+ .gr-screen .p-foot .gr-note {min-width:88px}
  .gr-screen .p-context-meta {grid-row:auto;justify-content:space-between}
  .gr-screen .p-context>.p-tabs {grid-row:1}
  .gr-values strong {font-size:12px}
@@ -76,10 +76,12 @@
  .gr-values {gap:2px}
  .gr-screen .p-foot {gap:7px}
 }
+@media(max-width:680px) and (orientation:portrait),(max-width:545px){
+ .gr-screen .p-context {gap:8px;padding-bottom:9px}
+}
 @media(max-height:490px) and (min-width:711px){
  .gr-side {gap:6px}
  .gr-gauge {padding-block:4px}
  .gr-legend {min-height:32px}
  .gr-screen .p-context {margin-bottom:10px}
- .gr-screen .p-foot {margin-top:10px}
 }

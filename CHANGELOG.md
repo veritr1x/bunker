@@ -42,7 +42,11 @@ under its heading, down to the previous release.
 - **Story Jump's route choice** shows only for The Sun and the Moon, and lines up with the rest of its bar on phones and desktop.
 - **Pod Programs after an update.** Editing your save before starting the game no longer fails with errors such as “no such table: user_mission_pass_points”. The save is backed up and brought up to date first.
 - **MuMu Player.** The Archive and the Bunker server no longer close by themselves at random. MuMu's ARM translation could corrupt them while they worked.
-- **Page footers** in Pod Programs and the Archive now rest at the bottom of the window on short pages.
+- **Bottom rows in Pod Programs.** The row with buttons such as **Undo** and **Save** now stays on the bottom edge of the window on every page, however long the page is. It has even room above and below the buttons. The Archive's list of collections does the same on windows wide enough to show it.
+- **Top bars in Pod Programs.** Tabs, page names and buttons under the header now sit in the middle of their bar. Before, they had more than twice as much room above as below.
+- **Easier to read.** The smallest text in Pod Programs and the Archive is now 12 pixels. Some labels were only 9. Faint hints and disabled buttons stand out more, and selected rows stay readable in the light theme. Long names move to a new line, or break with a hyphen, instead of being cut off.
+- **The Archive's home page** fits on phones held sideways.
+- **Pod Programs › Controller in Chinese.** The letters on the drawn Xbox controller no longer overlap.
 - **Pod Programs › Display › Frame rate › Unlimited.** On Windows and Linux, the game can now draw as many frames as the computer manages, past the screen's refresh rate. It uses more power and makes more heat. On phones and tablets, it runs at the screen's own maximum.
 - **Power saving in the game's settings** no longer drops to 10 frames a second. It keeps the frame rate you chose in Pod Programs, or the game's own 30, and so does the **Low** graphics setting. Power saving still turns graphics effects off, but it saves less battery than before.
 

@@ -47,7 +47,7 @@
 .ms-all .p-title {margin:0}
 .ms-work .me-acts {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;border:0;background:none;padding:0}
 .ms-work .me-acts button {overflow-wrap:anywhere;white-space:normal}
-.ms-footer .me-acts {flex:0 1 380px}
+.ms-footer .me-acts {flex:0 1 auto;grid-template-columns:repeat(2,minmax(0,auto))}
 :root[data-design] .ms-more {width:100%}
 .ms-footer .ms-note {flex:1}
 .ms-catalog>.ms-tools {justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:var(--p-pad);margin-bottom:var(--gap)}
@@ -71,7 +71,8 @@
  :root[data-design] button.ms-task:hover {color:var(--brass)}
 }
 @media(min-width:980px) {
-  .ms-work {height:calc(100dvh - var(--head) - var(--gap) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 4px);min-height:360px}
+  .ms-work {height:var(--work);min-height:360px}
+  :root[data-design] body>main>.ms-work::after {flex-grow:0}
   .ms-layout {flex:1;align-items:stretch;min-height:0}
   .ms-rail,.ms-layout .ms-list,.ms-settings {min-height:0;overflow:auto;scrollbar-width:thin}
   .ms-work .ms-footer,.ms-work .p-context {flex:none}
@@ -80,7 +81,7 @@
   .ms-layout {grid-template-columns:180px minmax(0,1fr) 236px;gap:26px}
   .ms-work .ms-loot {width:84px;--thumb:30px}
   .ms-rail .ms-cat .ms-dial {flex-basis:18px;height:18px}
-  .ms-rail .ms-cat .ms-qty {font-size:11px}
+  .ms-rail .ms-cat .ms-qty {font-size:12px}
 }
 @media(max-width:979px) {
  .ms-layout {grid-template-columns:minmax(0,1fr) minmax(222px,.54fr);gap:12px 24px}
@@ -88,15 +89,14 @@
  :root[data-design] .ms-rail .ms-cat {width:auto;flex:none;padding:6px 9px;font-size:13px}
  :root[data-design] .ms-work .ms-list {max-height:clamp(305px,56dvh,650px);margin:0 -11px 0 0;border-left:0;padding:0 11px 0 0}
  .ms-category .p-ring {width:79px}
- .ms-work .ms-footer .me-acts {flex-basis:310px}
  .ms-tools .me-stats {display:none}
 }
 @media(max-height:520px) and (min-width:700px) {
- .ms-work {height:calc(100dvh - var(--head) - var(--gap) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 4px)}
- .ms-work .p-context {padding:0 0 4px;margin-bottom:6px}
+ .ms-work {height:var(--work)}
+ :root[data-design] body>main>.ms-work::after {flex:none}
+ .ms-work .p-context {margin-bottom:6px}
  .ms-layout {grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0;gap:6px 24px;align-items:stretch}
  .ms-rail {padding:0}
- .ms-work .ms-footer {padding-block:6px;margin-top:7px;min-height:0}
  .ms-work .ms-footer .ms-note {font-size:12px}
  .ms-layout>.ms-settings,.ms-layout .ms-list {min-height:0;overflow:auto;scrollbar-width:thin}
  :root[data-design] .ms-work .ms-list {max-height:none}
@@ -104,7 +104,7 @@
  .ms-category .p-ring {width:70px}
 }
 @media(max-width:699px) {
- .ms-work .p-context {flex-wrap:wrap;gap:9px}
+ .ms-work .p-context {flex-wrap:wrap;gap:8px;padding-block:7px 9px}
  .ms-work .p-context .ms-tools {order:3;flex:1 0 100%}
  .ms-work .p-context .p-player-back {max-width:none;flex:1}
  .ms-tools .v-search {max-width:none}
@@ -120,8 +120,7 @@
  :root[data-design] .ms-work .me-options {grid-template-columns:1fr 1fr;gap:8px}
  .ms-work .me-as {grid-column:1/-1}
  :root[data-design] .ms-work .me-as select {width:min(58%,260px)}
- .ms-work .ms-footer .me-acts {flex:1 0 100%}
- .ms-footer .ms-note {flex:1 0 100%}
+ .ms-work .ms-footer .me-acts {flex:1;grid-template-columns:1fr 1fr}
  .ms-catalog .p-columns {grid-template-columns:1fr}
  .ms-group>span {flex:0 1 34%}
  .ms-group .v-meter {min-width:20px}

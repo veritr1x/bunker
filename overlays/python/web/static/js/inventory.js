@@ -55,7 +55,7 @@
       const list=native[0].closest(".panel");
       const gem=pane.id==="tab-gems",important=pane.id==="tab-important";
       const grant=$(".grant-chosen-btn",pane),max=$(".max-all-btn",pane);
-      const batch=make("small"),pager=box("item-pages"),foot=box("p-foot item-actions");
+      const batch=make("small"),pager=box("item-pages"),foot=box("p-foot p-dock item-actions");
       const toolbar=box("item-toolbar"),display=box("item-display"),side=box("item-side");
       const grid=box("item-grid"),summary=box("item-totals"),note=box("item-projection");
       const left=box("item-library",toolbar,grid),wrapper=box("item-browser",left,side);

@@ -3,7 +3,7 @@
 /* WebView2 uses the desktop Close styles in automata.css. iOS supplies its own toolbar. */
 html:not(.bunker-shell) .shell-head:not([data-desktop]) { display: none; }
 
-.crumb { margin: 16px 0 0; font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-mid); }
+.crumb { margin: 16px 0 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-mid); }
 .crumb a { color: var(--fg-mid); }
 .crumb a:hover { background: transparent; color: var(--fg-dark); }
 .subtitle { margin: -8px 0 16px; font-weight: 700; }
@@ -17,7 +17,7 @@ html:not(.bunker-shell) .shell-head:not([data-desktop]) { display: none; }
 
 /* Segmented control: the story and record types. */
 .seg { display: flex; border: 2px solid var(--accent); margin: 0 0 8px; }
-.seg a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 4px; font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dark); text-align: center; }
+.seg a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 4px; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dark); text-align: center; }
 .seg a.on, .seg a:hover { background: var(--accent); color: var(--bg-cream); }
 
 /* Collapsible record panels. */
@@ -43,7 +43,7 @@ details.fold.inner > summary::after { content: "+"; margin-left: auto; font-fami
 details.fold.inner[open] > summary::after { content: "−"; }
 .record { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .record:last-child { border-bottom: none; }
-.record h3 { margin: 0 0 6px; font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
+.record h3 { margin: 0 0 6px; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
 .record h3 span { margin-left: 6px; }
 .record p { margin: 0; font-size: 15px; line-height: 1.6; }
 .weapon { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -54,10 +54,10 @@ details.fold.inner[open] > summary::after { content: "−"; }
 .reader .line { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
 .reader .line p { flex: 1; margin: 0; padding: 10px 0; font-size: 16px; line-height: 1.65; }
 .reader .line.narration p { color: var(--fg-mid); font-style: italic; }
-.reader .speaker { display: block; margin-bottom: 2px; font-family: var(--mono); font-size: 11px; font-style: normal; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
+.reader .speaker { display: block; margin-bottom: 2px; font-family: var(--mono); font-size: 12px; font-style: normal; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
 .reader .line.speaking { background: var(--bg-cream-dark); box-shadow: -8px 0 0 var(--bg-cream-dark), 8px 0 0 var(--bg-cream-dark); }
 footer.pager { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0.12em; }
-footer.pager span { flex: 1; text-align: center; font-family: var(--mono); font-size: 11px; text-transform: uppercase; }
+footer.pager span { flex: 1; text-align: center; font-family: var(--mono); font-size: 12px; text-transform: uppercase; }
 footer.pager .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; }
 .button.ghost { background: transparent; color: var(--accent); border: 2px solid var(--accent); }
 .button.ghost:hover { background: var(--accent); color: var(--bg-cream); }
@@ -82,7 +82,7 @@ footer.pager .button { display: inline-flex; align-items: center; min-height: 44
 .card { display: flex; flex-direction: column; gap: 4px; color: var(--fg-dark); min-width: 0; }
 .card:hover { background: transparent; color: var(--fg-dark); }
 .card strong { font-size: 13px; overflow-wrap: anywhere; }
-.card .note { font-size: 11px; overflow-wrap: anywhere; }
+.card .note { font-size: 12px; overflow-wrap: anywhere; }
 .art { display: block; position: relative; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--accent);
   background-color: var(--bg-cream-dark); background-image: repeating-linear-gradient(135deg, transparent 0, transparent 7px, var(--line) 7px, var(--line) 8px); }
 .art.portrait { aspect-ratio: 3 / 8; }
@@ -106,7 +106,7 @@ footer.pager .button { display: inline-flex; align-items: center; min-height: 44
 .play:hover { background: var(--accent); color: var(--bg-cream); }
 .voicebar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: transparent; color: var(--fg-dark); border: 1px solid var(--accent);
-  font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; }
+  font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; }
 .chip.on, .chip:hover { background: var(--accent); color: var(--bg-cream); }
 .voices { padding: 0 16px; }
 .voices .voice { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 0; background: transparent; color: var(--fg-dark);
@@ -124,7 +124,7 @@ footer.pager .button { display: inline-flex; align-items: center; min-height: 44
 .places-dialog h2:focus { outline: none; }
 .places-dialog { width: min(92vw, 520px); max-height: 80vh; overflow-y: auto; color: var(--fg-dark); }
 .places-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
-.places-dialog h3 { margin: 14px 0 4px; font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
+.places-dialog h3 { margin: 14px 0 4px; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
 .places-dialog ul { margin: 0; padding: 0 0 0 18px; }
 .places-dialog li { padding: 3px 0; font-size: 15px; }
 .places-dialog form { margin-top: 16px; text-align: right; }
@@ -142,7 +142,7 @@ body:has(footer.player-bar[hidden]) { padding-bottom: 16px; }
 .stage-status[hidden] { display: none; }
 .stage-tools { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
 .stage-tools .play { background: var(--bg-cream); }
-.stage-hint { position: absolute; left: 10px; bottom: 6px; margin: 0; font-family: var(--mono); font-size: 10px; color: var(--fg-mid); pointer-events: none; }
+.stage-hint { position: absolute; left: 10px; bottom: 6px; margin: 0; font-family: var(--mono); font-size: 12px; color: var(--fg-mid); pointer-events: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
 .button { display: inline-flex; align-items: center; min-height: 44px; }
 
@@ -161,7 +161,7 @@ main > .art.promo.campaign img { display: block; position: static; width: 100%; 
 .sched-row:last-of-type { border-bottom: none; }
 .sched-row.with-art { align-items: center; }
 .sched-row strong { font-size: 14px; overflow-wrap: anywhere; }
-.sched-row .kind { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
+.sched-row .kind { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-mid); }
 a.sched-row:hover { background: var(--bg-cream-dark); color: var(--fg-dark); }
 .seg.tight a { letter-spacing: 0.04em; }
 

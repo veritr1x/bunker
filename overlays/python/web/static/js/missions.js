@@ -4,7 +4,7 @@
   "use strict";
   const V=window.BunkerView;
   if(!V?.programs)return;
-  const {main,$,$$,box,make,button,icon,search,context,clean,words:t,w,title,metric,ring,meter,count,
+  const {main,$,$$,aside,box,make,button,icon,search,context,clean,words:t,w,title,metric,ring,meter,count,
     animate,dialog,review,selected,keyRows,scrollActive,notify}=V;
   const note=s=>make("small","ms-note",s);
   const bold=s=>make("strong","",s);
@@ -27,7 +27,7 @@
     const category=box("ms-category"), rail=box("ms-rail"), summary=box("ms-settings",category,settings,box("ms-all",title(allTitle),allInfo),globals);
     const trigger=button("p-outline",w.catalog,showCatalog,"grid");
     const top=context(box("ms-tools",visualSearch,stats),trigger);
-    const pane=box("ms-work",top,box("ms-layout",rail,list,summary),box("p-foot ms-footer",note(w.limitedScope),bulk));
+    const pane=box("ms-work",top,box("ms-layout",rail,list,summary),box("p-foot p-dock ms-footer",aside(note(w.limitedScope)),bulk));
     const overview=box("ms-catalog");overview.hidden=true;
     main.append(pane,overview);
     list.className="ms-list p-list";list.setAttribute("aria-label",w.mission);

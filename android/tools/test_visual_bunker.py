@@ -18,6 +18,16 @@ from archive.schedule import LAUNCH, Stored, with_additional_summons
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def design_page(content, *sheets, page="data-page='backups'"):
+    folders = {"archive": ROOT / "android/app/src/main/python/archive/static", "": ROOT / "overlays/python/web/static/css"}
+    files = [folders[name.rpartition("/")[0]] / name.rpartition("/")[2] for name in sheets]
+    css = "</style><style>".join(file.read_text(encoding="utf-8") for file in files)
+    return (
+        f"<!DOCTYPE html><html data-design='visual' {page}><style>{css}</style><body><main>{content}</main>"
+        "<footer><span class='sign-line'>Standing by</span></footer></body></html>"
+    )
+
+
 class TestVisualDesign:
     def test_visual_by_default_and_explicit_desktop_preference_wins(self):
         request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()), cookies={})
@@ -475,23 +485,138 @@ class TestArchiveDiscovery:
 
 class TestSignOff:
     @pytest.mark.parametrize(("width", "height"), ((1920, 1080), (1280, 720), (900, 1100)))
-    def test_rests_on_the_bottom_edge_of_a_short_page_and_follows_a_long_one(self, page_factory, width, height):
-        css = [(ROOT / "overlays/python/web/static/css" / n).read_text(encoding="utf-8") for n in ("automata.css", "visual.css")]
+    def test_stays_on_the_bottom_edge_while_a_long_page_scrolls(self, page_factory, width, height):
         page = page_factory(viewport={"width": width, "height": height})
         for tall in (80, 3000):
-            page.set_content(
-                "<!DOCTYPE html><html data-design='visual' data-page='backups'><style>"
-                + "</style><style>".join(css)
-                + f"</style><body><main><div style='height:{tall}px'></div></main>"
-                "<footer><span class='sign-line'>Standing by</span></footer></body></html>"
-            )
-            gap, below, scroll = page.evaluate("""() => {
-                const f = document.querySelector('footer').getBoundingClientRect(), d = document.scrollingElement;
-                return [f.top - document.querySelector('main').getBoundingClientRect().bottom, d.scrollHeight - f.bottom,
+            page.set_content(design_page(f"<div style='height:{tall}px'></div>", "automata.css", "visual.css"))
+            rests, clear, scroll = page.evaluate("""() => {
+                const foot = document.querySelector('footer'), last = document.querySelector('main>div');
+                const d = document.scrollingElement, rests = [];
+                for (const top of [0, d.scrollHeight]) {
+                    d.scrollTop = top;
+                    rests.push(innerHeight - foot.getBoundingClientRect().bottom);
+                }
+                return [rests, foot.getBoundingClientRect().top - last.getBoundingClientRect().bottom,
                   d.scrollHeight - innerHeight];
             }""")
-            assert below == pytest.approx(28, abs=1)
-            if tall < height:
-                assert scroll == 0
-            else:
-                assert gap < 45
+            assert rests == pytest.approx([0, 0], abs=1)
+            assert (scroll == 0) == (tall < height)
+            # At the end of the page nothing is left behind the line.
+            assert clear > 0
+
+
+class TestCollectionsBar:
+    """The Archive's links to its collections, at the bottom of every page."""
+
+    @pytest.mark.parametrize("view", ("collection", "characters", "character", "catalogue", "record", "search", "viewer"))
+    @pytest.mark.parametrize(("width", "height"), ((1920, 1080), (1280, 860), (1024, 768), (768, 1024), (844, 600)))
+    def test_is_pinned_with_even_room_around_the_links(self, page_factory, view, width, height):
+        page = page_factory(viewport={"width": width, "height": height})
+        links = "".join(f"<a href='#'>{name}</a>" for name in ["Story", "Characters", "Records", "Movies", "Gallery", "Music", "Schedule"])
+        for tall in (80, 3000):
+            page.set_content(
+                design_page(
+                    f"<div class='content' style='height:{tall}px;flex:none'></div><nav class='af-sections'>{links}</nav>",
+                    "automata.css",
+                    "archive/archive.css",
+                    "visual.css",
+                    "archive/exhibits.css",
+                    "archive/folio.css",
+                    "archive/reading.css",
+                    "archive/catalogue.css",
+                    "archive/discovery.css",
+                    page=f"data-service='archive' data-page='characters' data-view='{view}'",
+                )
+            )
+            for top in (0, 900, 9000):
+                above, below, rest, sign = page.evaluate(
+                    """top => {
+                    document.scrollingElement.scrollTop = top;
+                    const [bar, link, foot] = ['.af-sections', '.af-sections a', 'footer']
+                      .map(s => document.querySelector(s).getBoundingClientRect());
+                    const line = bar.top + parseFloat(getComputedStyle(document.querySelector('.af-sections'), '::before').top);
+                    return [link.top - line, bar.bottom - link.bottom, innerHeight - bar.bottom, foot.height];
+                }""",
+                    top,
+                )
+                assert rest == pytest.approx(0, abs=1)
+                assert above == pytest.approx(below, abs=1.5)
+                assert below >= 7.5
+                assert sign == 0
+
+
+class TestButtonRow:
+    @pytest.mark.parametrize(
+        ("width", "height"), ((1920, 1080), (1280, 860), (1024, 768), (768, 1024), (390, 844), (360, 640), (844, 390), (568, 320))
+    )
+    def test_is_pinned_with_even_room_around_the_buttons(self, page_factory, width, height):
+        page = page_factory(viewport={"width": width, "height": height})
+        page.set_content(
+            design_page(
+                "<div style='height:3000px'></div><div class='p-foot p-dock'><small>Saved for this player.</small>"
+                "<button class='p-outline'>Undo</button><button class='p-main'>Save</button></div>",
+                "automata.css",
+                "visual.css",
+                "programs.css",
+                "panels.css",
+            )
+        )
+        for top in (0, 900, 9000):
+            above, below, rest = page.evaluate(
+                """top => {
+                document.scrollingElement.scrollTop = top;
+                const [row, save, foot] = ['.p-dock', '.p-main', 'footer'].map(s => document.querySelector(s).getBoundingClientRect());
+                return [save.top - row.top, row.bottom - save.bottom, (foot.height ? foot.top : innerHeight) - row.bottom];
+            }""",
+                top,
+            )
+            assert rest == pytest.approx(0, abs=1)
+            assert above == pytest.approx(below, abs=1.5)
+            assert below >= 7.5
+
+
+class TestLongNames:
+    def test_a_word_moves_whole_or_breaks_where_a_reader_expects_it(self, page_factory):
+        script = (ROOT / "overlays/python/web/static/js/visual.js").read_text(encoding="utf-8")
+        code = script[script.index("  const soft = ") : script.index("  window.BunkerView = ")]
+        page = page_factory(viewport={"width": 390, "height": 844})
+        page.set_content(design_page("<div style='font:12px monospace;width:11.5ch;overflow-wrap:anywhere'></div>", "visual.css"))
+        names = {
+            "Gun of Castigation": ["Gun of", "Castigation"],
+            "Phosphorescence": ["Phosphores", "cence"],
+            "Gravekeeper's Will": ["Grave", "keeper's", "Will"],
+            "Merry[in]carnation x10": ["Merry[in]", "carnation", "x10"],
+            "Lost Blade IV": ["Lost Blade", "IV"],
+        }
+        for name, expected in names.items():
+            lines = page.evaluate(
+                """([code, name]) => {
+                const make = (tag, cls = "", text = "") => Object.assign(document.createElement(tag), {className: cls, textContent: text});
+                const soft = new Function("make", code + "; return soft")(make), box = document.querySelector('main>div');
+                box.replaceChildren(soft(name));
+                const lines = new Map(), walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), range = document.createRange();
+                while (walk.nextNode()) [...walk.currentNode.data].forEach((letter, at) => {
+                    range.setStart(walk.currentNode, at); range.setEnd(walk.currentNode, at + 1);
+                    const top = Math.round(range.getBoundingClientRect().bottom);
+                    if (!/[\\s\\u00ad\\u200b]/.test(letter)) lines.set(top, (lines.get(top) || "") + letter);
+                });
+                return [...lines.values()];
+            }""",
+                [code, name],
+            )
+            assert lines == [part.replace(" ", "") for part in expected], name
+
+
+class TestGauges:
+    @pytest.mark.parametrize("sheet", sorted(p.name for p in (ROOT / "overlays/python/web/static/css").glob("*.css")))
+    def test_a_gauge_without_a_colour_of_its_own_is_filled(self, page_factory, sheet):
+        page = page_factory(viewport={"width": 1280, "height": 860})
+        gauge = "<span class='v-meter' style='--fill:50%'><i></i></span>"
+        page.set_content(design_page(gauge, *dict.fromkeys(("automata.css", "visual.css", "programs.css", "panels.css", sheet))))
+        width, colour = page.evaluate("""() => {
+            const fill = document.querySelector('.v-meter>i');
+            const [part, all] = [fill, fill.parentElement].map(e => e.getBoundingClientRect().width);
+            return [part / all, getComputedStyle(fill).backgroundColor];
+        }""")
+        assert width == pytest.approx(0.5, abs=0.01)
+        assert colour == "rgb(54, 88, 55)"

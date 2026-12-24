@@ -71,7 +71,7 @@
 .tx-empty small {max-width:42ch}
 .tx-side {display:flex;flex-direction:column}
 @media (min-width:851px) and (min-height:670px) {
- .tx-side {position:sticky;top:calc(var(--head) + var(--gap));max-height:calc(100dvh - var(--head) - 2 * var(--gap));overflow-y:auto;padding-right:4px}
+ .tx-side {position:sticky;top:calc(var(--head) + var(--gap));max-height:var(--work);overflow-y:auto;padding-right:4px}
 }
 .tx-import {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .tx-source {margin:0}
@@ -133,17 +133,16 @@
 @media(max-width:760px) and (orientation:landscape){
  :root[data-page=textures] .tx-layout {grid-template-columns:minmax(0,1fr) minmax(255px,.82fr)}
  .tx-summary .p-metric {padding:7px}
- .tx-summary .p-metric span {font-size:11px}
+ .tx-summary .p-metric span {font-size:12px}
  .tx-summary .p-metric strong {font-size:15px}
  .tx-buttons {grid-column:1/-1}
 }
 @media(max-height:599px) and (orientation:landscape){
- :root[data-page=textures] main {padding-top:7px}
  .tx-label {margin-bottom:7px}
  .tx-summary .p-metric {padding:6px 8px;gap:3px}
  .tx-summary .p-metric strong {font-size:15px}
  :root[data-design] .tx-note,.tx-alert,.tx-finder {margin:7px 0;font-size:12px}
- .tx-summary .p-metric span {font-size:11px}
+ .tx-summary .p-metric span {font-size:12px}
  .tx-list {margin-top:7px}
  .tx-empty {min-height:210px;gap:6px;padding:10px 6%}
  .tx-empty .tx-layers {font-size:75px}
@@ -155,7 +154,6 @@
  :root[data-page=textures] .tx-buttons button.tx-symbol {width:38px}
 }
 @media(orientation:portrait) and (max-width:850px),(max-width:629px) {
- :root[data-page=textures] main {padding-top:6px}
  :root[data-page=textures] .tx-layout {grid-template-columns:100%}
  .tx-side {padding:0;border:0}
  .tx-label {display:none}
@@ -174,7 +172,7 @@
  .tx-summary .p-metric strong {font-size:16px}
 }
 @media(max-width:350px) {
- .tx-summary .p-metric span {font-size:11px}
+ .tx-summary .p-metric span {font-size:12px}
  .tx-buttons {gap:4px}
  :root[data-design] .tx-buttons button {padding-inline:8px;font-size:12px}
 }

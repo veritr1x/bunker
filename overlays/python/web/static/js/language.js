@@ -52,7 +52,7 @@
     const nav=tabs(pages,k=>visit(k),section);
     const top=context(nav,state);
     const library=box("lg-library"),side=box("lg-inspector"),work=box("lg-columns",library,side);
-    const footer=box("p-foot lg-foot"),area=box("lg-work",top,work,footer);
+    const footer=box("p-foot p-dock lg-foot"),area=box("lg-work",top,work,footer);
     head.after(area);
     const removeBank=box("lg-bank",...localForms);
     removeBank.hidden=true;area.append(removeBank);

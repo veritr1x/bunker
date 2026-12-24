@@ -48,7 +48,7 @@
 :root[data-design] main .ax-foot button {display:grid;place-items:center;background:var(--tint);color:var(--ink);
   border:1px solid var(--line);height:40px;min-height:40px;width:40px;padding:0}
 :root[data-design] main .ax-foot button:enabled:is(:hover,:focus-visible) {background:var(--soft);border-color:var(--ink)}
-:root[data-design] main .ax-foot button:disabled {opacity:.42}
+:root[data-design] main .ax-foot button:disabled {opacity:.6}
 .ax-detail {--au-split:40%}
 .ax-plate {height:100%;max-height:min(100%,45vw);border:1px solid var(--line)}
 .ax-plate img {object-fit:contain}
@@ -98,7 +98,7 @@
   .ax-groups {display:none}
   .ax-name {padding:5px 0 7px;gap:1px}
   .ax-name strong {font-size:13px}
-  .ax-name small {font-size:11px}
+  .ax-name small {font-size:12px}
   .ax-grid {gap:7px 12px}
   .ax-art {aspect-ratio:1.48}
   .ax-foot {padding-top:4px;margin-top:4px;min-height:37px;border-top:0}
@@ -151,7 +151,7 @@
   .ax-detail .au-prose {font-size:15px}
   :root[data-design] main .ax-pages button {padding-inline:10px;font-size:13px}
   .ax-name {padding:7px 1px}
-  .ax-lost {font-size:11px}
+  .ax-lost {font-size:12px}
 }
 
 .ax-model small {display:none}
@@ -162,9 +162,9 @@
   .ax-model small {display:inline;font-size:13px}
 }
 @media(max-width:355px) {
-  :root[data-design] main .au-read-bar .af-back {font-size:11px;gap:3px}
+  :root[data-design] main .au-read-bar .af-back {font-size:12px;gap:3px}
   :root[data-design] main .af-context .ax-model {padding-inline:5px;gap:3px}
-  .ax-model small {font-size:11px}
+  .ax-model small {font-size:12px}
 }
 
 /* Keep search and paging reachable while browsing a long record collection. */
@@ -196,7 +196,7 @@
   .ax-records:is(.ax-weapons,.ax-memoirs,.ax-debris):not(.ax-large) .ax-art {aspect-ratio:1.08}
   .ax-records:not(.ax-large) .ax-name {gap:3px;padding:6px 1px}
   .ax-records:not(.ax-large) .ax-name strong {font-size:13px}
-  .ax-records:not(.ax-large) .ax-name small {font-size:11px}
+  .ax-records:not(.ax-large) .ax-name small {font-size:12px;letter-spacing:-.04em;word-spacing:-.25em}
   .ax-records .ax-lost {padding:4px;overflow-wrap:anywhere}
 }
 @media(min-width:530px) and (max-width:760px) and (orientation:portrait) {

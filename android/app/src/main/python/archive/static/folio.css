@@ -1,6 +1,9 @@
 /* Shared illustration plates and navigation for the optional Archive. */
-:root[data-design][data-service="archive"] {--af-room:clamp(12px,1.5vw,26px);--af-bottom:9px}
-:root[data-design]:is([data-view="character"],[data-view="costume"],[data-view="companion"]) body>main {
+:root[data-design][data-service="archive"] {--af-room:clamp(12px,1.5vw,26px);--af-bottom:9px;
+  /* The collections at the bottom of the window: a line, the links and the same room above and below them. */
+  --nav-tool:43px;--nav-gap:clamp(12px,1.5vh,16px);
+  --af-nav:calc(var(--nav-tool) + 2*var(--nav-gap) + 1px + env(safe-area-inset-bottom,0px))}
+:root[data-design]:is([data-view="character"],[data-view="costume"],[data-view="companion"],[data-view="family"]) body>main {
   display:block; padding-top:0
 }
 :root[data-design]:is([data-view="character"],[data-view="costume"],[data-view="companion"]) body {padding-bottom:calc(7px + env(safe-area-inset-bottom))}
@@ -21,8 +24,8 @@
 .af-columns {display:grid;grid-template-columns:minmax(0,39fr) minmax(0,56fr);gap:clamp(18px,2.8vw,48px);align-items:start}
 .af-columns>* {min-width:0}
 .af-profile {
-  --af-height:clamp(375px,calc(100vh - var(--head) - 64px - var(--af-room) - var(--af-bottom) - env(safe-area-inset-bottom)),850px);
-  --af-height:clamp(375px,calc(100svh - var(--head) - 64px - var(--af-room) - var(--af-bottom) - env(safe-area-inset-bottom)),850px)
+  --af-height:clamp(375px,calc(100vh - var(--head) - 60px - 2*var(--af-room) - var(--af-nav) - env(safe-area-inset-top,0px)),850px);
+  --af-height:clamp(375px,calc(100svh - var(--head) - 60px - 2*var(--af-room) - var(--af-nav) - env(safe-area-inset-top,0px)),850px)
 }
 .af-portrait,:root[data-design] main .art.af-thumb {
   isolation:isolate;overflow:hidden;position:relative; background:radial-gradient(ellipse at 57% 36%,#f2eedf,#c7bea5 64%,#94896e)
@@ -42,7 +45,7 @@
 :root[data-design] main .af-empty .af-up:hover {color:var(--paper);background:var(--ink)}
 :root[data-design][data-view=characters] .art.square {position:relative}
 :root[data-design] main .af-unavailable:not([hidden]) {
-  display:grid;place-items:center;align-content:center;gap:4px;font:500 11px/1.2 var(--mono);text-align:center;
+  display:grid;place-items:center;align-content:center;gap:4px;font:500 12px/1.2 var(--mono);text-align:center;
   overflow-wrap:anywhere;background:var(--tint);color:var(--muted)
 }
 :root[data-design] main span.af-unavailable:not([hidden]) {position:absolute;inset:0;padding:4px}
@@ -75,7 +78,7 @@ span.af-unavailable::after {content:attr(aria-label)}
 .af-figure img {padding:1.5% 2% 6%;animation:v-focus .38s ease-out}
 .af-figure:hover img,:root[data-design] main .cards a:hover .art img.af-person {transform:translateY(-1.2%) scale(1.035)}
 :root[data-design] main .af-thumb small {
-  position:absolute;left:0;top:0;color:#fff9df;background:#232319d9;padding:4px 8px;font-size:11px
+  position:absolute;left:0;top:0;color:#fff9df;background:#232319d9;padding:4px 8px;font-size:12px
 }
 .af-caption {position:absolute;bottom:0;width:100%;pointer-events:none;background:linear-gradient(0deg,#151615f7,#181814bd 52%,transparent);
   padding:clamp(42px,9vh,105px) 6% 5%;display:grid;gap:5px; font-size:13px;text-shadow:0 1px 6px #131108}
@@ -128,27 +131,27 @@ span.af-unavailable::after {content:attr(aria-label)}
 }
 @media(max-height:530px) and (orientation:landscape) {
   :root[data-design][data-service="archive"] {--af-room:8px;--af-bottom:8px}
-  .af-profile {--af-height:calc(100vh - var(--head) - var(--af-bottom) - 54px - env(safe-area-inset-bottom));
-    --af-height:calc(100svh - var(--head) - var(--af-bottom) - 54px - env(safe-area-inset-bottom))}
+  .af-profile {--af-height:calc(100vh - var(--head) - 42px - 2*var(--af-room) - var(--af-nav) - env(safe-area-inset-top,0px));
+    --af-height:calc(100svh - var(--head) - 42px - 2*var(--af-room) - var(--af-nav) - env(safe-area-inset-top,0px))}
   .af-columns {gap:14px;grid-template-columns:minmax(0,36fr) minmax(0,60fr)}
   .af-context {min-height:42px;padding:2px 0}
   :root[data-design] main .af-context a {min-height:36px}
   :root[data-design] main .af-actions .af-model {min-height:32px;font-size:12px;padding:4px 8px}
   :root[data-design] main .af-caption h1 {font-size:18px}
-  .af-caption {padding:27px 12px 10px;gap:2px;font-size:11px}
-  :root[data-design] main .af-caption small {font-size:10px}
+  .af-caption {padding:27px 12px 10px;gap:2px;font-size:12px;word-spacing:-.25em}
+  :root[data-design] main .af-caption small {font-size:12px}
   :root[data-design] main .af-dossier h2 {font-size:12px;margin-bottom:7px}
   .af-sound {padding:6px 0}
   .af-wave {height:44px}
   .af-links {gap:5px}
-  :root[data-design] main .af-links a {font-size:11px;min-height:32px;padding:4px 7px}
+  :root[data-design] main .af-links a {font-size:12px;min-height:32px;padding:4px 7px}
   :root[data-design] main .af-prose {font-size:13px;margin:8px 0;line-height:1.56}
   :root[data-design] main .af-outfits a {font-size:12px;min-height:48px}
   .af-outfits :is(img,.af-unavailable) {width:45px;height:52px}
 }
 @media(max-width:700px) and (orientation:portrait), (max-width:529px) {
   .af-context {min-height:52px;padding:5px 0}
-  .af-step {gap:6px;font-size:11px}
+  .af-step {gap:6px;font-size:12px}
   .af-actions,.af-context {gap:6px}
   :root[data-design] main .af-actions .af-model {font-size:12px;padding:5px 7px}
   :root[data-design] main .af-actions .af-model .v-icon {display:none}
@@ -160,7 +163,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   .af-dossier {overflow:visible;max-height:none;padding:0}
   .af-sound {gap:7px}
   .af-wave {height:48px}
-  .af-time {font-size:11px}
+  .af-time {font-size:12px}
   .af-outfits {gap:7px}
   :root[data-design] main .af-outfits a {font-size:12px;gap:6px;min-height:54px}
   .af-outfits :is(img,.af-unavailable) {width:44px;height:58px}
@@ -219,17 +222,27 @@ span.af-unavailable::after {content:attr(aria-label)}
 .af-tile .af-mini {inset:0 0 0 auto;width:74%}
 .af-mini canvas {display:block;width:100%;height:100%;object-fit:contain;animation:v-focus .3s ease-in}
 .af-text {display:grid;gap:6px;flex:1;text-shadow:0 2px 6px #10100f88}
-.af-text strong {font:500 clamp(15px,1.6vw,28px)/1.12 var(--serif);letter-spacing:-.035em}
-:root[data-design] main .af-text small {color:inherit;font-size:clamp(11px,.94vw,15px);letter-spacing:0}
+.af-text strong {font:500 clamp(15px,1.6vw,28px)/1.2 var(--serif);letter-spacing:-.035em}
+:root[data-design] main .af-text small {color:inherit;font-size:clamp(12px,.94vw,15px);letter-spacing:0;word-spacing:-.2em}
 .af-chevron {position:absolute;right:9px;top:9px;width:26px;height:26px;display:grid;place-items:center;
   background:#0c11127a;transition:background .2s,color .2s;color:#fff9e7}
 .af-chevron .v-icon {width:15px;height:15px;transform:rotate(-45deg)}
 :root[data-design] main .af-tile:is(:hover,:focus-visible) {border-color:var(--brass);box-shadow:0 6px 16px #10101036;translate:0 -2px}
 .af-tile:is(:hover,:focus-visible) :is(.af-visual,.af-mini) {transform:scale(1.055)}
 .af-tile:is(:hover,:focus-visible) .af-chevron {background:#fff9e7;color:#111510}
-.af-sections {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);
-  padding-top:12px;gap:7px;margin-top:var(--af-room);grid-column:1/-1}
-:root[data-design] main .af-sections a {display:flex;align-items:center;justify-content:center;min-height:43px;
+/* At rest on the bottom edge of a short page, and over a long one while it scrolls. */
+.af-sections {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;grid-column:1/-1;
+  position:sticky;bottom:0;z-index:4;isolation:isolate;flex:none;margin-top:auto;
+  padding:calc(var(--af-room) + 1px + var(--nav-gap)) 0 calc(var(--nav-gap) + env(safe-area-inset-bottom,0px))}
+.af-sections::before {content:"";position:absolute;inset:var(--af-room) 0 0;z-index:-1;border-top:1px solid var(--line)}
+:root.v-more .af-sections::before {background-color:var(--paper);background-image:var(--weave);background-size:4px 4px}
+@media(min-width:741px) {
+  :root[data-design][data-service="archive"] body:has(>main>.af-sections) {padding-bottom:0}
+  :root[data-design][data-service="archive"] body>main:has(>.af-sections) {
+    display:flex;flex-direction:column;max-height:none;padding-bottom:0}
+  :root[data-design][data-service="archive"] body:has(>main>.af-sections)>footer:not([class]) {display:none}
+}
+:root[data-design] main .af-sections a {display:flex;align-items:center;justify-content:center;min-height:var(--nav-tool);
   gap:.62em;color:var(--ink);transition:background .22s;font:600 14px/1.2 var(--sans);padding:7px 4px}
 :root[data-design] main .af-sections a:hover {background:var(--soft)}
 :root[data-design] main .af-sections a[aria-current] {background:var(--ink);color:var(--paper)}
@@ -250,7 +263,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   :root[data-design] main .af-index .af-tile {padding:12px}
   .af-text strong {font-size:17px}
   :root[data-design] main .af-sections a {font-size:12px}
-  .af-stat {font-size:11px}
+  .af-stat {font-size:12px}
   .af-context .af-all {margin-left:auto}
 }
 @media(max-width:970px) {
@@ -263,23 +276,23 @@ span.af-unavailable::after {content:attr(aria-label)}
   .af-block[data-length="4"] {--columns:2}
   :root[data-design] main .af-sections .v-icon {display:none}
   :root[data-design] main .af-sections {gap:1px}
-  :root[data-design] main .af-sections a {font-size:11px}
+  :root[data-design] main .af-sections a {font-size:12px}
 }
 @media(max-height:535px) and (orientation:landscape) {
   :root[data-design] main .af-intro h1 {font-size:18px}
   .af-index[data-rows] {--plate:96px}
   .af-index[data-rows="2"] {--plate:clamp(94px,calc((100svh - var(--head) - 170px)/2),154px)}
   :root[data-design] main .af-index .af-tile {padding:9px}
-  :root[data-design] main .af-block h2 {margin-bottom:4px;font-size:10px}
+  :root[data-design] main .af-block h2 {margin-bottom:4px;font-size:12px}
   .af-text {gap:4px}
   .af-text strong {font-size:14px}
-  :root[data-design] main .af-text small {font-size:10px}
+  :root[data-design] main .af-text small {font-size:12px}
   .af-chevron {top:5px;right:5px;width:20px;height:20px}
-  :root[data-design] main .af-sections {padding-top:6px}
-  :root[data-design] main .af-sections a {min-height:35px}
+  :root[data-design][data-service="archive"] {--nav-tool:35px;--nav-gap:8px}
 }
 @media(max-width:740px){
   .af-sections {display:none}
+  :root[data-design][data-service="archive"] {--af-nav:calc(9px + env(safe-area-inset-bottom,0px))}
   .af-block[data-length] {--columns:2}
   .af-intro {flex-wrap:wrap;gap:10px 6px}
   .af-tabs {width:100%;order:3;flex:1 0 100%}
@@ -295,7 +308,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   .af-spark {width:100%;height:27px}
 }
 
-.af-families {--family-room:clamp(260px,calc(100svh - var(--head) - 320px),650px)}
+.af-families {--family-room:clamp(260px,calc(100svh - var(--head) - 274px - var(--af-room) - var(--af-nav)),650px)}
 .af-families:not(.af-profile) .af-portrait {height:var(--family-room)}
 .af-families .af-mini {inset:5% 4% auto;width:92%;height:85%;filter:drop-shadow(0 9px 7px #2b211a55)}
 .af-families .af-list {max-height:var(--family-room);overflow:auto;scrollbar-width:thin}
@@ -307,6 +320,7 @@ span.af-unavailable::after {content:attr(aria-label)}
 .af-models a>span:first-child {flex:1}
 .af-models a>span:nth-child(2) {font-size:12px}
 .af-models small {display:block;color:var(--muted);margin-top:5px}
+.af-models .af-current small {color:inherit}
 .af-amount {flex:0 1 32%}
 .af-families .af-list>h2:first-child {margin-top:0}
 :root[data-design] .ex-intro {min-height:94px;padding:12px 22px;overflow:hidden}
@@ -342,7 +356,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   :root[data-design][data-view=characters] main nav.seg>a {min-height:36px;padding-block:6px}
   :root[data-design] main .ex-filter {margin:4px 0 8px;gap:7px}
   :root[data-design] main .ex-filter :is(input,select,.v-search,button) {height:36px;min-height:36px;padding-block:2px}
-  .af-families {--family-room:max(155px,calc(100svh - var(--head) - 157px))}
+  .af-families {--family-room:max(140px,calc(100svh - var(--head) - 144px - var(--af-room) - var(--af-nav)))}
   :root[data-design] main .af-models a {padding:6px 8px}
   .af-models small {margin-top:2px}
 }
@@ -356,7 +370,7 @@ span.af-unavailable::after {content:attr(aria-label)}
 }
 :root[data-design] main .af-view-context h1::before,:root[data-design] main .af-view-context h1::after {display:none}
 :root[data-design] main .af-view-context .af-peers {margin-left:auto;flex:0 1 260px;min-width:0}
-.af-studio {--floor:clamp(405px,calc(100svh - var(--head) - 180px - env(safe-area-inset-bottom)),920px);
+.af-studio {--floor:clamp(405px,calc(100svh - var(--head) - 60px - 2*var(--af-room) - var(--af-nav) - env(safe-area-inset-top,0px)),1080px);
   display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:var(--af-room)}
 .af-studio>* {min-width:0;height:var(--floor)}
 .af-studio .af-model-stage {display:flex;flex-direction:column;gap:10px}
@@ -414,7 +428,7 @@ span.af-unavailable::after {content:attr(aria-label)}
 .af-adjustments .af-brightness {display:grid;grid-template-columns:1fr auto;gap:0 3px}
 .af-adjustments .af-brightness input {grid-row:2;grid-column:1/-1;width:100%}
 .af-adjustments .af-brightness output {font-variant-numeric:tabular-nums}
-.af-adjustments .af-brightness:has(:disabled) {opacity:.45}
+.af-adjustments .af-brightness:has(:disabled) {opacity:.6}
 .af-brightness {flex:none;min-height:36px;color:var(--muted);font:500 13px var(--mono);margin:0}
 .af-brightness output {min-width:4.2ch;text-align:right;color:var(--ink)}
 :root[data-design] main .af-studio .af-brightness input[type=range] {
@@ -456,31 +470,34 @@ span.af-unavailable::after {content:attr(aria-label)}
 :root[data-design] main .af-scrub .v-subtle {min-height:32px;min-width:8ch;width:auto;padding:5px;font-size:12px}
 @media(max-width:960px) {
   .af-studio {grid-template-columns:minmax(0,1fr) minmax(262px,34%)}
-  :root[data-design] main .af-studio .af-tabs button {font-size:11px;padding:4px}
+  :root[data-design] main .af-studio .af-tabs button {font-size:12px;padding:4px}
   .af-model-tools small {display:none}
   .af-model-tools button {flex:1}
 }
 @media(max-height:535px) and (orientation:landscape) {
-  .af-studio {--floor:max(195px,calc(100svh - var(--head) - 65px - env(safe-area-inset-bottom)))}
+  /* A low window leaves its room to the subject. The sections are in the menu at the top. */
+  :root[data-design][data-service="archive"][data-view="viewer"] {--af-nav:calc(3px + env(safe-area-inset-bottom,0px))}
+  :root[data-view="viewer"] main .af-sections {display:none}
+  .af-studio {--floor:max(195px,calc(100svh - var(--head) - 42px - 2*var(--af-room) - var(--af-nav) - env(safe-area-inset-top,0px)))}
   .af-controls,.af-studio .af-model-stage,.af-controls #af-backgrounds {gap:5px}
   :root[data-design] main .af-studio :is(.af-tabs button,.af-model-tools button) {min-height:34px;font-size:12px;padding:4px 8px}
   :root[data-design] main .af-studio .af-tabs button {padding:3px}
   .af-scenes {gap:7px}
   .af-sources,.af-adjustments {gap:7px}
   .af-adjustments {column-gap:16px}
-  :root[data-design] main .af-studio .af-sources button {font-size:11px;min-height:30px;padding:2px}
+  :root[data-design] main .af-studio .af-sources button {font-size:12px;min-height:30px;padding:2px}
   :root[data-design] main .af-adjustments .af-brightness input[type=range] {height:25px}
-  .af-adjustments .af-brightness {font-size:11px;line-height:1.1}
-  .af-scenes span {padding:4px 2px;font-size:11px}
+  .af-adjustments .af-brightness {font-size:12px;line-height:1.1}
+  .af-scenes span {padding:4px 2px;font-size:12px}
   .af-brightness {font-size:12px;min-height:30px}
   .af-view-context {gap:5px}
   :root[data-design] main .af-view-context h1 {font-size:15px;padding-left:8px}
-  :root[data-design] main .af-view-context .af-back {font-size:11px}
+  :root[data-design] main .af-view-context .af-back {font-size:12px}
 }
 @media(max-width:740px) and (orientation:landscape) {
   .af-studio {grid-template-columns:minmax(0,1fr) minmax(222px,35%)}
   .af-studio .chips {grid-template-columns:1fr}
-  :root[data-design] main .af-studio .af-tabs button {font-size:10px}
+  :root[data-design] main .af-studio .af-tabs button {font-size:12px}
   :root[data-design] main .af-view-context h1 {font-size:13px}
   .af-scenes button img,.af-scenes button i {aspect-ratio:2.1}
 }
@@ -520,7 +537,7 @@ span.af-unavailable::after {content:attr(aria-label)}
   .af-view-context:has(>.af-peers) h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   :root[data-design] main .af-view-context>.af-peers {flex:1 1 0;width:auto;max-width:none}
   :root[data-design] main .af-view-context:has(>.af-peers) .af-back {flex:none;font-size:0;gap:0;min-width:38px}
-  .af-scenes span {font-size:11px}
+  .af-scenes span {font-size:12px}
   .af-studio .chips {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 

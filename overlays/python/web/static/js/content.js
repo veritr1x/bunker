@@ -4,7 +4,7 @@
   "use strict";
   const V=window.BunkerView;
   if (!V?.programs) return;
-  const {main, $, $$, box, make, button, link, icon, image, search, title, words:t, w, clean,
+  const {main, $, $$, aside, box, make, button, link, icon, image, search, title, words:t, w, clean,
          selected, tabs, animate, keyRows, dialog, review, count, ring, meter, metric, optionList}=V;
   const read=id=>{const e=$("#"+id);return e?JSON.parse(e.textContent):null};
   const clone=x=>JSON.parse(JSON.stringify(x));
@@ -19,7 +19,7 @@
   const banner=path=>"/patcher/calendar/art?path="+encodeURIComponent(path).replace(/%2F/g,"/");
   const group=(...els)=>box("co-group",...els);
   const bar=(...els)=>box("co-bar",...els);
-  const foot=(...els)=>box("p-foot co-foot",...els);
+  const foot=(...els)=>box("p-foot p-dock co-foot",...els.map(el=>el?.matches?.(".co-note")?aside(el):el));
   const section=(...els)=>box("co-section",...els);
   const entries=(...els)=>box("co-entries",...els);
   const split=(left,right,equal=false)=>box("p-columns co-panes"+(equal?" co-equal":""),left,right);
@@ -822,7 +822,7 @@
           cb.onchange=()=>toggle(r,cb.checked);
           const tick=make("label","co-tick");tick.append(cb);
           const copy=b.firstElementChild;
-          copy.textContent=shortTitle(r,f,true);
+          copy.replaceChildren(V.soft(shortTitle(r,f,true)));
           if(r.japanese||r.jpBonus){
             const tag=note(w.jpOnly+" · "+(r.paid?w.paidShort:"#"+itemNumber(r)));
             if(r.paid)tag.title=w.paidOnly;

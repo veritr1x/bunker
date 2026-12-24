@@ -5,7 +5,7 @@
   height:calc(100vh - var(--head) - var(--af-bottom) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   height:calc(100dvh - var(--head) - var(--af-bottom) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
-:root[data-design]:is([data-view=search],[data-view=groups]) main .af-sections {flex:none; margin-top:10px; padding-top:8px}
+:root[data-design]:is([data-view=search],[data-view=groups]) main .af-sections {--af-room:10px}
 :root[data-design] main .as-form {display:flex;gap:10px;align-items:stretch;margin:0;flex:none}
 :root[data-design] main .as-box {flex:1 1 650px;max-width:650px;min-width:0;margin:0}
 :root[data-design] main .as-box input[type=search] {margin:0;min-height:40px;padding-inline:0}
@@ -18,6 +18,7 @@
 .as-tabs small {font:500 12px var(--mono);color:var(--muted)}
 :root[data-design] main .as-tabs a:hover {background:var(--tint)}
 :root[data-design] main .as-tabs a[aria-current] {border-color:var(--ink);background:var(--soft)}
+:root[data-design] main .as-tabs a[aria-current] small {color:inherit}
 .as-results {min-height:0;flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(15px,2.5vw,52px);
   grid-auto-rows:max-content;align-content:start;overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable;padding:5px 4px 5px 0;overscroll-behavior:contain}
 :root[data-design] main .as-match {display:flex;gap:14px;align-items:center;min-height:82px;padding:10px 8px;
@@ -31,7 +32,7 @@
 .as-title {min-width:0;overflow-wrap:anywhere}
 .as-title strong {font:600 16px/1.3 var(--sans)}
 .as-title small {font:500 12px/1.4 var(--mono);display:block;margin-top:5px;color:var(--muted)}
-.as-title mark {background:var(--soft);color:var(--brass)}
+.as-title mark {background:var(--soft);color:color-mix(in srgb,var(--brass) 50%,var(--ink))}
 .as-pager,.as-pager div {display:flex;align-items:center;gap:14px}
 .as-pager {flex:none;border-top:1px solid var(--rule);min-height:44px;padding-top:7px;font:500 13px var(--mono)}
 .as-pager div {margin-left:auto}
@@ -101,7 +102,7 @@
   .as-form button span,.as-box>span {display:none}
   :root[data-design] main .as-box input[type=search] {font-size:16px;min-width:0}
   .as-pager {flex-wrap:wrap}
-  .as-pager small {order:3;width:100%;font-size:11px}
+  .as-pager small {order:3;width:100%;font-size:12px}
   .as-index {align-items:flex-end}
   .as-index-label {width:100%;margin:8%}
   .as-index strong {font-size:clamp(38px,11vw,64px)}

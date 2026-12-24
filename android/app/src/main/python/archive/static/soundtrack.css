@@ -59,9 +59,9 @@
   :root[data-design] main .am-bar .am-filter {min-height:36px;height:36px}
   :root[data-design] main .am-filter input[type=search] {min-height:32px}
   .am-cover {height:calc(100% - 132px);min-height:65px;padding:8px 14px}
-  :root[data-design] main .am-cover .v-label {font-size:10px}
+  :root[data-design] main .am-cover .v-label {font-size:12px}
   :root[data-design] main .am-cover h1 {font-size:20px;margin:4px 0}
-  .am-cover [data-summary] {font-size:11px}
+  .am-cover [data-summary] {font-size:12px}
   .am-parts {margin-top:3px}
   :root[data-design] main .am-parts button {font-size:12px;min-height:36px;padding:4px 12px}
   .am-player .af-sound {padding:4px 0;height:50px}
@@ -72,7 +72,7 @@
 @media(max-width:720px) {
   :root[data-design] main .am-track {grid-template-columns:2ch minmax(0,1fr) 3ch 15px;gap:6px}
   .am-track .au-level {display:none}
-  .am-player .af-step {gap:6px;font-size:11px}
+  .am-player .af-step {gap:6px;font-size:12px}
 }
 @media(max-width:760px) and (orientation:portrait),(max-width:539px) {
   :root[data-design] main .am-bar .am-filter {grid-row:2;grid-column:1/-1;width:100%}

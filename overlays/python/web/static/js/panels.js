@@ -230,5 +230,18 @@
     });
     return saved.value;
   }
-  Object.assign(view,{programs:{},w,box,scene,context,inventoryContext,inventoryPhone,playerCaption,archiveTrail,title,metric,ring,tabs,dialog,review,animate,showPanel,selected,keyRows,scrollActive,optionList});
+  // The row at the bottom edge keeps to its buttons where the window is narrow or low. A note too long
+  // to stand beside them goes to the end of the page's own content, right above the row.
+  const tight=matchMedia("(max-width:1050px),(max-height:560px)");
+  const follower=new WeakMap();
+  function placeAsides(){
+    for(const text of $$(".p-aside",main)){
+      const row=text.closest(".p-dock");
+      if(tight.matches&&row){follower.set(text,text.nextSibling);row.before(text)}
+      else if(!tight.matches&&!row)text.nextElementSibling?.insertBefore(text,follower.get(text)||null);
+    }
+  }
+  tight.addEventListener("change",placeAsides);
+  function aside(text){text.classList.add("p-aside");queueMicrotask(placeAsides);return text}
+  Object.assign(view,{programs:{},w,aside,box,scene,context,inventoryContext,inventoryPhone,playerCaption,archiveTrail,title,metric,ring,tabs,dialog,review,animate,showPanel,selected,keyRows,scrollActive,optionList});
 })();

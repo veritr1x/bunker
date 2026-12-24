@@ -129,9 +129,15 @@
   const count = n => Number(n).toLocaleString(root.lang || undefined);
   const head = make("header", "v-head");
   const headInner = make("div", "v-head-inner");
-  const updateHeader = () => head.classList.toggle("is-scrolled", window.scrollY > 0);
+  // v-more: some of the page is still below, so the rows at the bottom edge cover it.
+  const updateHeader = () => {
+    head.classList.toggle("is-scrolled", window.scrollY > 0);
+    root.classList.toggle("v-more", root.scrollHeight-window.innerHeight-window.scrollY > 1);
+  };
   window.addEventListener("scroll", updateHeader, {passive:true});
+  window.addEventListener("resize", updateHeader, {passive:true});
   window.addEventListener("pageshow", updateHeader);
+  if (window.ResizeObserver) new ResizeObserver(updateHeader).observe(document.body);
   updateHeader();
   const menu = button("v-action v-menu", archive ? words.sections : words.programs, () => toggle(!nav.classList.contains("v-open")), "grid");
   const shield = make("div", "v-shield"); shield.hidden = true;
@@ -440,6 +446,24 @@
     notify(item.textContent.replace(/^>\s*/, ""), item.dataset.notice);
     item.remove();
   });
-  window.BunkerView = {root, $, $$, page, main, words, make, link, button, icon, image, search, meter, clean, store, count, notify, previewMotion};
+  // A name for a narrow column. A long word keeps to one line while it fits and breaks where a
+  // reader expects it when it doesn't: "Aban-donment", "Merry[in]" over "carnation".
+  const soft = name => {
+    const line = make("span");
+    for (const part of String(name).split(/(\s+)/)) {
+      const word = /\]\w/.test(part) ? part.replace(/\]/g, "]\u200b") : part.replace(/[a-zà-ÿ]{9,}/gi, all => {
+        const cuts = [], spare = [], away = at => Math.abs(at - all.length / 2);
+        all.replace(/[aeiouyà-ÿ]([b-df-hj-np-tv-xz]*?)(s[ckpt]r?|[cgpstw]h|[bcdfgkpt][lr]|[b-df-hj-np-tv-xz])(?=[aeiouyà-ÿ])/gi, (_, left, right, at) => {
+          const cut = at + 1 + left.length + (!left && /^s[ckpt]/i.test(right) ? 1 : 0);
+          if (cut > 2 && all.length - cut > 2) (left || right.length > 1 ? cuts : spare).push(cut);
+        });
+        if (!cuts.length && spare.length) cuts.push(spare.reduce((a, b) => away(b) <= away(a) ? b : a));
+        return cuts.reduceRight((text, cut) => text.slice(0, cut) + "\u00ad" + text.slice(cut), all);
+      });
+      line.append(word === part ? part : make("span", "v-word", word));
+    }
+    return line;
+  };
+  window.BunkerView = {root, $, $$, page, main, words, make, link, button, icon, image, search, meter, clean, store, count, notify, previewMotion, soft};
   window.BunkerNotice = notify;
 })();

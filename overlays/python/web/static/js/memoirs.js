@@ -47,7 +47,7 @@
     owned.before(bar,...panels);
     upgrade.textContent=w.upgradeAll;
     const backup=()=>make("small","",w.backup);
-    const foot=(run,detail)=>{run.classList.add("p-main");return box("p-foot mm-foot",detail||backup(),run)};
+    const foot=(run,detail)=>{run.classList.add("p-main");return box("p-foot p-dock mm-foot",detail||backup(),run)};
     const showChoice=select=>{
       const target=$(".mm-choice",select.parentElement);
       const text=select.selectedOptions[0]?.textContent.trim()||"–";

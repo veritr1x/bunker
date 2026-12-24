@@ -6,7 +6,7 @@
 :root[data-service="archive"] main .v-icon {flex:none}
 :root[data-service="archive"] main .note {color:var(--muted);line-height:1.45}
 :root[data-view="home"] body>footer {display:none}
-:root[data-view="home"] body>main {padding-top:13px}
+:root[data-view="home"] body>main {padding-block:13px 0}
 :root[data-view="home"] body {padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .ex-stage,.ex-band {
   position:relative; isolation:isolate; box-sizing:border-box; color:#fff9e7; background-color:#202929;
@@ -44,7 +44,7 @@
 .ex-panorama,.ex-cutout,.ex-band>img {position:absolute; inset:0; width:100%; height:100%; z-index:-3;object-fit:cover;animation:v-drift 25s ease-in-out infinite alternate var(--ambient-play,running)}
 .ex-cutout {z-index:-2;left:auto;right:4%;width:56%;object-position:center 27%;object-fit:cover}
 .ex-caption {width:min(82%,760px);position:relative;text-shadow:0 2px 14px #1011158f}
-.ex-kicker {display:flex; align-items:center; gap:11px; font:600 clamp(11px,.96vw,16px)/1.45 var(--mono); text-transform:uppercase;
+.ex-kicker {display:flex; align-items:center; gap:11px; font:600 clamp(12px,.96vw,16px)/1.45 var(--mono); text-transform:uppercase;
   letter-spacing:.155em; color:#f3e9cf}
 .ex-kicker::before {content:"";background:currentColor; width:.68em;height:.68em;flex:none; transform:rotate(45deg)}
 :root[data-design] main .ex-caption h1 {
@@ -85,10 +85,10 @@
 .ex-preview {display:block;position:relative;overflow:hidden;width:100%;aspect-ratio:1.74; background:linear-gradient(55deg,#363732,#676755)}
 .ex-preview img {display:block;object-fit:cover;position:absolute; inset:0;width:100%;height:100%;transition:transform .36s}
 .ex-slide[data-key=characters] .ex-preview img {object-position:50% 22%}
-.ex-no {position:absolute; bottom:0; left:0; padding:4px 7px; color:#fff5d9; background:rgba(20,20,17,.75); font:600 11px/1.1 var(--mono)}
+.ex-no {position:absolute; bottom:0; left:0; padding:4px 7px; color:#fff5d9; background:rgba(20,20,17,.75); font:600 12px/1.1 var(--mono)}
 .ex-label {display:flex;flex-direction:column;gap:3px;padding:clamp(9px,.92vw,18px);text-align:left}
 .ex-label strong {font:500 clamp(16px,1.55vw,26px)/1.13 var(--serif);letter-spacing:-.02em}
-:root[data-design] main .ex-label small {color:var(--muted);font-size:clamp(10px,.97vw,15px)}
+:root[data-design] main .ex-label small {color:var(--muted);font-size:clamp(12px,.97vw,15px);letter-spacing:-.04em;word-spacing:-.25em}
 :root[data-design] .ex-strip .ex-slide[aria-current] {color:var(--paper);background:var(--ink);outline:1px solid var(--ink);outline-offset:2px}
 :root[data-design] .ex-strip .ex-slide[aria-current] small {color:inherit}
 @media (hover:hover) {
@@ -100,7 +100,7 @@
   .ex-caption {width:75%}
   .ex-label {padding:9px 6px}
   .ex-label strong {font-size:min(15px,1.66vw)}
-  .ex-skip span {padding:0 9px;font-size:11px}
+  .ex-skip span {padding:0 9px;font-size:12px}
   :root[data-design] .ex-actions a {min-height:44px}
 }
 @media (max-width:700px) and (orientation:portrait),(max-width:559px) {
@@ -109,18 +109,18 @@
   .ex-scene::before {background:linear-gradient(0deg,rgba(11,17,21,.94),rgba(14,23,29,.59) 43%,transparent 80%)}
   .ex-caption {width:100%}
   .ex-cutout {width:95%;height:100%;right:0;object-position:center 19%}
-  .ex-kicker {font-size:11px;letter-spacing:.105em;margin-left:3px}
+  .ex-kicker {font-size:12px;letter-spacing:.105em;margin-left:3px}
   :root[data-design] main .ex-caption h1 {font-size:clamp(39px,12vw,66px);margin:10px 0 15px}
   .ex-shortcuts {gap:5px}
   .ex-shortcuts>button span,.ex-shortcuts>a span {display:none}
   :root[data-design] .ex-shortcuts :is(a,button) {width:42px;padding:0;min-height:44px}
   :root[data-design] .ex-shortcuts details.info {margin:0;padding:9px}
   .ex-skip {top:0;bottom:auto;left:0;right:auto}
-  .ex-skip span {font-size:11px;letter-spacing:.02em;padding:0 8px}
+  .ex-skip span {font-size:12px;letter-spacing:.02em;padding:0 8px}
   :root[data-design] .ex-stage .ex-skip button {width:40px}
   .ex-actions {display:grid;grid-template-columns:1.18fr 1fr;gap:7px;margin-top:20px}
   :root[data-design] .ex-actions a {font-size:14px;gap:6px;min-height:48px;padding:10px 6px}
-  .ex-facts {font-size:clamp(11px,3.22vw,15px)}
+  .ex-facts {font-size:clamp(12px,3.22vw,15px)}
   .ex-facts span+span {margin-left:.63em;padding-left:.63em}
   .ex-strip {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:15px}
   :root[data-design] .ex-strip .ex-slide {flex-direction:row;align-items:center;min-height:73px}
@@ -129,7 +129,7 @@
   .ex-slide:first-child .ex-preview {width:43%}
   .ex-label {padding:8px;gap:4px}
   .ex-label strong {font-size:clamp(13px,3.8vw,21px)}
-  .ex-no {padding:3px 5px;font-size:10px}
+  .ex-no {padding:3px 5px;font-size:12px}
   .ex-slide[data-key=characters] .ex-preview img {object-position:50% 10%}
 }
 @media (max-width:364px) {
@@ -141,35 +141,39 @@
   :root[data-design] .ex-actions a {font-size:13px}
 }
 @media (max-height:559px) and (min-width:560px), (min-width:560px) and (max-width:700px) and (orientation:landscape) {
-  :root[data-view="home"] body>main {padding-top:7px}
-  .ex-stage {--controls:9px;--inset:clamp(18px,3.6vw,38px)}
-  .ex-scene {min-height:clamp(197px,calc(100vh - var(--head) - 134px),350px);padding:20px var(--inset)}
+  /* The scene takes what the cards below it leave of the window. */
+  :root[data-view="home"] body {padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+  :root[data-view="home"] body>main {padding-top:7px;display:flex;flex-direction:column}
+  .ex-stage {--controls:9px;--inset:clamp(18px,3.6vw,38px);flex:1 0 auto;display:grid}
+  .ex-pages {display:grid}
+  .ex-scene {min-height:0;padding:12px var(--inset)}
   .ex-caption {width:62%}
   :root[data-design] main .ex-caption h1 {font-size:clamp(37px,5.7vw,58px);margin:6px 0 10px}
   .ex-facts {font-size:13px}
-  .ex-kicker {font-size:10px}
+  .ex-kicker {font-size:12px}
   .ex-actions {margin-top:16px;gap:7px}
   :root[data-design] .ex-actions a {min-height:40px;padding:9px 14px;gap:8px;font-size:13px}
   :root[data-design] .ex-stage .ex-shortcuts :is(button,a) {font-size:12px; min-height:40px; padding:8px 10px;gap:6px}
   :root[data-design] .ex-shortcuts details.info {margin:0;padding:8px}
   .ex-strip {margin-top:9px;gap:6px}
   .ex-preview {aspect-ratio:auto; height:clamp(45px,15vh,87px)}
-  .ex-label {padding:6px; gap:2px}
+  .ex-label {padding:6px 5px; gap:2px}
   .ex-label strong {font-size:clamp(12px,1.74vw,18px)}
-  .ex-no {padding:3px;font-size:9px}
+  .ex-no {padding:3px;font-size:12px}
 }
 @media (min-width:560px) and (max-width:745px) and (orientation:landscape) {
   .ex-shortcuts>button span,.ex-shortcuts>a span {display:none}
   .ex-label {padding:4px}
   .ex-label strong {font-size:12px}
-  .ex-facts {font-size:11px}
+  .ex-facts {font-size:12px}
   :root[data-design] .ex-actions a {font-size:12px;padding:9px 10px}
 }
 
 @media (min-width:560px) and (max-width:645px) and (orientation:landscape) {
   .ex-strip {gap:4px}
-  .ex-label {padding:4px 2px}
-  .ex-label strong {font-size:11px}
+  .ex-label {padding:4px 1px}
+  .ex-label strong {letter-spacing:-.06em}
+  :root[data-design] main .ex-label small {letter-spacing:-.07em}
 }
 
 /* Group directory and shared section headings */
@@ -314,7 +318,7 @@
   content:"";position:absolute;inset:8px;z-index:-1;border:1px solid var(--soft)
 }
 :root[data-view="schedule"] main .art.promo[data-serial]::after {
-  content:"# " attr(data-serial);font:500 clamp(11px,1.35vw,18px) var(--mono);padding:.45em .6em;
+  content:"# " attr(data-serial);font:500 clamp(12px,1.35vw,18px) var(--mono);padding:.45em .6em;
   border-block:1px solid var(--rule);background:var(--surface);letter-spacing:.06em;max-width:97%;box-sizing:border-box
 }
 :root[data-design] main .card>.art img {transition:transform .3s}
@@ -382,23 +386,23 @@
   :root[data-design] :is(.ex-filter,.ex-directory-tools) select {font-size:14px;flex:1 1 118px;max-width:none;width:100px}
   :root[data-design] .ex-filter .ex-select:nth-child(2):nth-last-child(4) {flex:0 1 107px}
   :root[data-design] .ex-filter .ex-select:nth-child(2):nth-last-child(4)~output {display:none}
-  .ex-filter output,.ex-directory-tools output {font-size:11px; margin:0 1px}
+  .ex-filter output,.ex-directory-tools output {font-size:12px; margin:0 1px}
   .ex-band {padding:14px 16px;min-height:74px;gap:9px}
   .ex-intro {min-height:96px;padding:19px 15px}
-  .ex-intro .ex-facts {font-size:11px}
+  .ex-intro .ex-facts {font-size:12px}
   .ex-intro .ex-facts span+span {margin-left:.55em;padding-left:.55em}
   :root[data-design] .ex-intro h1 {font-size:28px}
   :root[data-design] .ex-band .ex-more {width:42px;padding:0; min-height:42px}
   .ex-more span {display:none}
   .ex-band::after {inset:6px;background-size:14px 1px,1px 14px,14px 1px,1px 14px}
-  .ex-band>span {font-size:11px;text-align:right}
+  .ex-band>span {font-size:12px;text-align:right}
   .ex-tiles {grid-template-columns:1fr}
   .ex-block>summary {font-size:16px}
   :root[data-design] main .cards:not(.wide) {grid-template-columns:repeat(3,minmax(0,1fr))}
   :root[data-design] main .cards:not(.wide) .card strong {font-size:16px}
   :root[data-design] main .cards:not(.wide) .card {padding:8px 8px 11px}
   :root[data-design] main .cards:not(.wide) .card>.art {width:calc(100% + 16px);margin:-8px -8px 3px}
-  :root[data-design] main .cards .card .note {font-size:11px}
+  :root[data-design] main .cards .card .note {font-size:12px}
   :root[data-design] main .cards.wide {grid-template-columns:repeat(2,minmax(0,1fr))}
   :root[data-design] main .cards.wide strong {font-size:14px}
   :root[data-design] main details.fold {padding:0 11px}
@@ -495,7 +499,7 @@
   :root[data-design] main .record {padding:14px 0}
   :root[data-design] main .reader .line {padding:14px 4px}
   :root[data-design] footer.pager .button {font-size:13px;padding:10px 12px;margin:0}
-  :root[data-design] footer.pager span {font-size:10px;letter-spacing:.04em}
+  :root[data-design] footer.pager span {font-size:12px;letter-spacing:.04em}
   :root[data-design] main .art.full img {max-height:51vh}
   :root[data-design] main .voicebar {flex-wrap:wrap}
 }

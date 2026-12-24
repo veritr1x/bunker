@@ -117,12 +117,12 @@
     save.className=saveWheel.className="p-main";resetWheel.className="p-outline";
     form.className=wheel.className="rates gr-form";
     form.replaceChildren(two,box("p-columns gr-split",data,overview),
-      box("p-foot",message,archive("/schedule?tab=summons",true),show,save));
+      box("p-foot p-dock",message,archive("/schedule?tab=summons",true),show,save));
     const amountsPanel=amounts.map(input=>{const el=field(input);$("span",el).prepend(itemArt(12,0));return el});
     const defaults=box("gr-values",...amounts.map((a,i)=>box("",note(count(a.name.slice(1))),bold(pct(D.wheel[i])))));
     wheel.replaceChildren(total,box("p-columns gr-split",side(box("gr-label",title(w.rateReward),help),...amountsPanel),
       side(title(w.expected),wheelGraph,title(w.defaults),defaults)),
-      box("p-foot",result,resetWheel,saveWheel));
+      box("p-foot p-dock",result,resetWheel,saveWheel));
     function problem(list){
       const invalid=list.find(n=>!n.validity.valid);
       for(const n of list)n.setAttribute("aria-invalid",String(!n.validity.valid));

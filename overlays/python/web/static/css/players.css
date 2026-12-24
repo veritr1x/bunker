@@ -68,9 +68,8 @@
  .pl-side {border-left:0;border-top:1px solid var(--line);padding:16px 0 0;margin:0}
  .pl-side .pl-hero {min-height:112px}
  .pl-hero .pl-art {height:116px}
- .pl-state {flex-basis:100%}
- .pl-foot .pl-form {flex:1}
- .pl-foot .pl-form button {flex:1}
+ .pl-foot .pl-state {min-width:88px}
+ .pl-foot .pl-form {flex:0 1 auto}
  .pl-work .pl-form button {padding-inline:10px}
  .pl-arena .pl-form {flex-wrap:wrap;justify-content:flex-end}
 }

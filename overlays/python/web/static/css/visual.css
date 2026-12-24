@@ -24,11 +24,13 @@
   --edge-r:max(var(--gutter),env(safe-area-inset-right),var(--hole-right,0px)); --width:2250px;
   --weave:linear-gradient(90deg,var(--grid) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px);
   --head:62px; --gap:clamp(14px,1.65vw,28px); --thumb:48px;
+  /* The sign-off's height, how far above the window's edge the row over it stays, and what that row keeps clear below. */
+  --sign:38px; --foot-at:calc(var(--sign) + env(safe-area-inset-bottom,0px)); --foot-inset:0px;
   --sans:"Source Code Pro","Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans CJK JP","Noto Sans JP","Noto Sans",monospace;
   --mono:var(--sans); --serif:var(--sans);
   --fs-small:13px; --fs-body:15px; --fs-label:12px; --fs-lead:17px; --fs-display:22px;
-  --fs-input:16px; --fs-fine:11px; --fs-ui:14px; background:var(--paper); color:var(--ink); color-scheme:light;
-  scrollbar-color:var(--rule) transparent; scroll-padding-top:calc(var(--head) + 12px);
+  --fs-input:16px; --fs-fine:12px; --fs-ui:14px; background:var(--paper); color:var(--ink); color-scheme:light;
+  scrollbar-color:var(--rule) transparent; scroll-padding-top:calc(var(--head) + 12px); scroll-padding-bottom:calc(var(--dock,0px) + var(--foot-at) + 12px);
 }
 :root[data-design="visual"][data-theme="dark"] {
   --paper:#22231f; --ink:#e3dec5; --muted:#d0c9b1; --brass:#e1c679; --surface:#2f302a; --grid:#ddd9ba06;
@@ -38,8 +40,8 @@
   color-scheme:dark;
 }
 :root[data-design] body {
-  color:var(--ink); background:var(--paper); margin:0; padding:0 0 calc(28px + env(safe-area-inset-bottom));
-  display:block; min-height:100vh; min-height:100dvh; font:var(--fs-body)/1.45 var(--sans);
+  color:var(--ink); background:var(--paper); margin:0; padding:0;
+  display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; font:var(--fs-body)/1.45 var(--sans);
   letter-spacing:.008em; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
 }
 :root[data-design] body::before {
@@ -49,6 +51,8 @@
 :root[data-design] body::after {display:none}
 /* The launcher's compass stays upright. Only the dial turns, behind all input. */
 :root.v-rest {--ambient-play:paused}
+/* A long word of a name: on a line of its own before it breaks. */
+.v-word {display:inline-block;max-width:100%}
 .v-ambient {position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;color:var(--muted)}
 .v-ambient::before {content:"";position:absolute;inset:-16%;animation:v-light 26s ease-in-out infinite alternate var(--ambient-play,running);
   background:radial-gradient(ellipse at 25% 40%,#b8955935,transparent 40%),radial-gradient(ellipse at 72% 60%,#81999926,transparent 48%)}
@@ -81,11 +85,15 @@
 :root[data-design] body>main, .v-head-inner, :root[data-design] body>footer {
   width:100%; max-width:var(--width); margin:0 auto; padding-left:var(--edge-l); padding-right:var(--edge-r); box-sizing:border-box;
 }
-:root[data-design] body>main { position:relative; padding-block:var(--gap) 0; display:block; min-width:0; }
-/* A short page's sign-off rests on the window's bottom edge; a long page's follows the content. */
-:root[data-design] body>footer { position:sticky; top:100vh; top:100dvh; left:auto; bottom:auto; border:0; margin:26px auto 0;
-  font:11px var(--mono); color:var(--muted); opacity:.74; background:none; text-align:right; display:block; }
-:root[data-design] .sign-line {display:block; border-top:1px solid var(--line); padding-top:12px}
+:root[data-design] body>main { position:relative; flex:1 0 auto; padding-block:var(--main-top,var(--gap)) calc(var(--gap) + var(--foot-inset)); display:block; min-width:0; }
+/* The sign-off is a bar like the one under the title: its text stands midway between its line and the window's bottom
+   edge, and it stays there under a short page and over a long one. */
+:root[data-design] body>footer { position:sticky; bottom:0; left:auto; z-index:4; flex:none; border:0; margin:0 auto; padding-block:0;
+  font:12px/1.4 var(--mono); color:var(--muted); background:none; text-align:right; display:block; }
+:root[data-design] .sign-line {display:flex; align-items:center; justify-content:flex-end; box-sizing:border-box; min-height:var(--foot-at);
+  padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--line)}
+/* As at the top, the same moving light and dial run through these rows until there is something to hide beneath them. */
+:root.v-more body>footer {background-color:var(--paper);background-image:var(--weave);background-size:4px 4px}
 :root[data-design] body :focus-visible {outline:2px solid var(--brass); outline-offset:3px}
 :root[data-design] button, :root[data-design] input, :root[data-design] select, :root[data-design] textarea {font-family:var(--sans);max-width:100%}
 :root[data-design] button,:root[data-design] a {touch-action:manipulation;transition:background-color .16s,color .16s,border-color .16s,box-shadow .16s,opacity .16s}
@@ -124,7 +132,7 @@
   .v-head-topic {align-items:flex-start;flex-direction:column;gap:1px;justify-content:center}
   .v-head-topic .v-heading {max-width:100%}
   .v-head-topic .v-heading::before {display:none}
-  :root[data-design] #bunker-live:not([hidden]) {font-size:11px;gap:6px}
+  :root[data-design] #bunker-live:not([hidden]) {font-size:12px;gap:6px}
   /* Keep the short status in the launcher bar. The info control retains the full warning. */
   :root[data-design] #bunker-live .live-effect {display:none}
   :root[data-design] #bunker-live .live-compact {display:inline}
@@ -136,13 +144,13 @@
 @media (max-width:700px) {
   .v-head-topic {flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
   .v-head-topic .v-heading::before {display:none}
-  :root[data-design] #bunker-live:not([hidden]) {font-size:11px;gap:6px;line-height:1.15}
+  :root[data-design] #bunker-live:not([hidden]) {font-size:12px;gap:5px;line-height:1.2;padding-right:0}
   :root[data-design] #bunker-live .live-effect {display:none}
   :root[data-design] #bunker-live .live-compact {display:inline}
   :root[data-design] #bunker-live::before {width:5px;height:5px}
 }
 @media (max-width:374px) {
-  :root[data-design] #bunker-live:not([hidden]) {font-size:10.5px;gap:4px}
+  :root[data-design] #bunker-live:not([hidden]) {font-size:12px;gap:4px}
   :root[data-design] #bunker-live::before {display:none}
 }
 /* Only the result of an action floats. Page guidance and actionable
@@ -237,8 +245,11 @@
   min-width:0; font:14px var(--sans);margin:0; text-transform:none; color:var(--muted);background:var(--tint)}
 :root[data-design] .v-search input[type=search] {background:none; border:0;box-shadow:none;margin:0;width:100%;min-width:0;
   outline:0; padding:8px 0; font:inherit; color:var(--ink)}
+:root[data-design] :is(input,textarea)::placeholder {color:var(--muted);opacity:.86}
 .v-search input::placeholder {color:var(--muted);opacity:1}
-.v-search kbd {padding:2px 5px;border:1px solid var(--line);font:11px var(--mono)}
+/* A label without a size of its own follows its text, but stays readable. */
+:where(:root[data-design] small) {font-size:max(12px,.84em)}
+.v-search kbd {padding:2px 5px;border:1px solid var(--line);font:12px var(--mono)}
 :root[data-design] .v-search:focus-within {border-color:var(--brass);outline:1px solid var(--brass)}
 :root[data-design] .seg,:root[data-design] .tab-bar {display:flex; flex-wrap:wrap; align-items:stretch;gap:0; border:0;
   border-bottom:1px solid var(--line); background:none; min-width:0}
@@ -256,7 +267,7 @@
   :root[data-design="visual"] {
     --gutter:clamp(16px,5vw,110px);--head:clamp(58px,10.5vh,115px);
     --fs-body:clamp(15px,min(1.25vw,2.45vh),24px);
-    --fs-fine:clamp(11px,calc(var(--fs-body)*.69),16px);
+    --fs-fine:clamp(12px,calc(var(--fs-body)*.69),16px);
     --fs-small:clamp(13px,calc(var(--fs-body)*.84),20px);
     --fs-ui:clamp(14px,calc(var(--fs-body)*.9),21px);
     --fs-label:clamp(12px,calc(var(--fs-body)*.78),18px);
@@ -267,12 +278,7 @@
   }
   /* Use remaining height only on the two landing pages. Editors and
      short landscape pages stay in normal document flow. */
-  :root[data-design][data-page="home"] body {
-    display:flex;flex-direction:column;
-    padding-bottom:calc(clamp(12px,1.5vh,24px) + env(safe-area-inset-bottom))
-  }
-  :root[data-design][data-page="home"] body>main {flex:1 0 auto;display:flex;flex-direction:column;padding-block-start:var(--gap)}
-  :root[data-design][data-page="home"] body>footer {margin-top:clamp(10px,1.6vh,22px)}
+  :root[data-design][data-page="home"] body>main {display:flex;flex-direction:column;padding-block-start:var(--gap)}
   .v-head-inner {gap:1.15em}
   .v-tools {gap:.44em}
   :root[data-design] .v-head .v-action {
@@ -292,7 +298,8 @@
   :root[data-design] main>h1,:root[data-design] main .bracket-header,.v-label {font-size:var(--fs-label);gap:.78em}
   :root[data-design] main>h1::before,:root[data-design] main .bracket-header::before,.v-label::before {width:.58em;height:.58em}
   :root[data-design] main>p[data-side]:first-of-type {font-size:var(--fs-small)}
-  :root[data-design] body>footer {font-size:clamp(11px,calc(var(--fs-body)*.73),16px);margin-top:var(--gap)}
+  :root[data-design] {--sign:clamp(38px,calc(var(--control)*.86),55px)}
+  :root[data-design] body>footer {font-size:clamp(12px,calc(var(--fs-body)*.73),16px)}
 }
 /* Account for the actual space between the page name and window controls. */
 @media (min-width:1061px) {
@@ -327,19 +334,23 @@
   .v-search kbd {display:none}
   :root[data-design] .v-search input[type=search] {font-size:16px}
   :root[data-design] .v-search {min-height:46px}
+  :root[data-design] {--foot-at:0px;--foot-inset:env(safe-area-inset-bottom,0px)}
   :root[data-design] body>footer {display:none}
   :root[data-design] main>h1, :root[data-design] main .bracket-header,.v-label {letter-spacing:.12em;gap:8px}
 }
+@media (max-width:400px) {
+  :root[data-design] .v-tools .v-action {min-width:35px;padding:5px}
+}
 @media (max-width:374px) {
-  :root[data-design] .v-tools .v-action {min-width:33px;padding:5px}
+  :root[data-design] .v-tools .v-action {min-width:33px}
   .v-icon {width:17px;height:17px}
-  :root[data-design] .v-heading {font-size:11px;letter-spacing:.04em}
+  :root[data-design] .v-heading {font-size:12px;letter-spacing:.04em}
 }
 @media (orientation:landscape) and (max-height:599px) and (min-width:560px) {
-  :root[data-design] {--head:45px;--gap:10px;--gutter:clamp(19px,3.6vw,36px);--fs-body:14px}
+  :root[data-design] {--head:45px;--gap:10px;--gutter:clamp(19px,3.6vw,36px);--fs-body:14px;--foot-at:0px;--foot-inset:env(safe-area-inset-bottom,0px)}
   :root[data-design] body {padding-left:0;padding-right:0}
   :root[data-design] body>footer {display:none}
-  :root[data-design] main>h1, :root[data-design] main .bracket-header,.v-label {margin:10px 0 8px;font-size:11px}
+  :root[data-design] main>h1, :root[data-design] main .bracket-header,.v-label {margin:10px 0 8px;font-size:12px}
   :root[data-design] .panel {margin:8px 0}
   :root[data-design] main details.info>div {left:var(--edge-l);right:var(--edge-r);width:auto}
 }

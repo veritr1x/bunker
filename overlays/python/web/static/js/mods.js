@@ -4,7 +4,7 @@
   "use strict";
   const V=window.BunkerView;
   if(!V?.programs)return;
-  const {main,$,$$,button,make,title,tabs,box,link,metric,review,animate,icon,dialog,search,
+  const {main,$,$$,aside,button,make,title,tabs,box,link,metric,review,animate,icon,dialog,search,
     selected,context,keyRows,scrollActive,image,meter,clean,w,store}=V;
   const note=text=>make("small","md-note",text);
   const bold=text=>make("strong","",text);
@@ -51,7 +51,7 @@
     },"layers");
     choosePreset.setAttribute("aria-haspopup","dialog");
     const scope=note(w.allPlayers);
-    const foot=box("p-foot md-foot",choosePreset,scope,changed,save);
+    const foot=box("p-foot p-dock md-foot",choosePreset,aside(scope),changed,save);
     // Preserve form ownership without making the preset a nested form.
     save.setAttribute("form",form.id);save.textContent=w.save;save.className="p-main md-save";
     apply.className="p-outline md-apply";

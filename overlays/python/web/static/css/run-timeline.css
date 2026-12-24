@@ -62,8 +62,10 @@
 .rt-guide {top:0;bottom:0;width:1px;background:var(--soft)}
 .rt-guide.rt-edge {background:var(--line)}
 .rt-guide.rt-single {opacity:.65}
-.rt-pin,.rt-now {top:0;bottom:0;z-index:3;width:2px;background:var(--danger)}
-.rt-pin::before {content:"";position:absolute;top:1px;width:9px;height:9px;background:var(--danger);transform:translateX(-40%) rotate(45deg)}
+.rt-pin,.rt-now {bottom:0;z-index:3;background:var(--danger)}
+.rt-now {top:0;width:2px}
+/* An arrow on the edge where the line starts, clear of the month's name and the dates. */
+.rt-pin {width:12px;height:6px;margin-inline-start:-5px;clip-path:polygon(0 0,100% 0,50% 100%)}
 .rt-group {padding:6px 0}
 .rt-group+.rt-group {border-top:1px solid var(--line)}
 .rt-group:not(:has(.rt-line:not([hidden]))) {display:none}
@@ -96,9 +98,9 @@
 .rt-detail[data-art=summon] .rt-poster {aspect-ratio:1.9;object-fit:cover;object-position:center}
 .rt-copy {display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.35}
 .rt-copy small {font:600 var(--fs-label)/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--tone)}
-.rt-copy strong {font:600 var(--fs-lead)/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-copy strong {font:600 var(--fs-lead)/1.3 var(--sans);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .rt-copy span {font:400 var(--fs-small)/1.4 var(--mono);color:var(--muted)}
-:root[data-design] main .rt .rt-open {margin-left:auto;min-height:39px}
+:root[data-design] main .rt .rt-open {margin-left:auto;min-height:39px;flex:none}
 .rt-blank {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;padding:20px 5px;gap:12px}
 :is(.rt-empty,.rt-as-list) .rt-axis {display:none}
 :is(.rt-empty,.rt-as-list) .rt-sheet {min-height:100%}
@@ -109,7 +111,7 @@
 .rt-period {height:5px;position:relative;background:var(--soft)}
 .rt-period i {height:100%;position:absolute;background:var(--tone);min-width:2px}
 .co-work[data-view=timeline] {gap:10px}
-.co-work .co-calendar {height:max(396px,calc(100dvh - var(--head) - 200px));flex:none}
+.co-work .co-calendar {height:max(396px,calc(var(--room) + var(--gap) - 10px));flex:none}
 @container run-time (max-width:830px) {
   .rt-interval,.rt-tally {display:none}
   .rt-toolbar {gap:5px}
@@ -137,7 +139,7 @@
 .rt-phone .rt-filters {gap:5px;justify-content:space-between}
 :root[data-design] main .rt-phone .rt-filters .rt-button {padding:2px 1px;gap:4px;font-size:12px;min-height:31px}
 .rt-phone .rt-filters button i {width:9px;height:9px}
-.rt-phone .rt-filters button small {font-size:11px}
+.rt-phone .rt-filters button small {font-size:12px}
 .rt-phone .rt-board {scrollbar-width:thin}
 .rt-phone .rt-label {position:relative;left:0;flex:none;max-width:100%;width:100%;container:run-label / inline-size;overflow:hidden}
 :root[data-design] main .rt-phone .rt-line .rt-run {overflow:clip;top:3px;bottom:3px}
@@ -153,7 +155,7 @@
   .rt-phone .rt-line .rt-name {display:none}
 }
 .rt-phone .rt-detail {height:104px;gap:10px;padding:3px 0}
-.rt-phone .rt-copy small {font-size:11px;letter-spacing:.025em}
+.rt-phone .rt-copy small {font-size:12px;letter-spacing:.025em}
 .rt-phone .rt-copy strong {font-size:14px;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .rt-phone .rt-copy span {font-size:12px}
 .rt-phone .rt-poster {width:23%;height:auto;max-height:82px;flex:none}
@@ -182,23 +184,23 @@
   :root[data-design] main .rt-phone .rt-toolbar button.rt-soon {width:39px;gap:1px}
   :root[data-design] main .rt-phone .rt-toolbar select.rt-month {font-size:12px;--select-start:4px;--select-end:20px}
   :root[data-design] main .rt-phone .rt-toolbar .rt-steps button:last-child {padding-inline:5px;margin-left:4px}
-  .rt-phone .rt-copy span {font-size:11px}
+  .rt-phone .rt-copy span {font-size:12px}
   .rt-phone .rt-copy strong {font-size:13px}
-  :root[data-design] main .rt-phone .rt-filters .rt-button {font-size:11px;gap:3px}
+  :root[data-design] main .rt-phone .rt-filters .rt-button {font-size:12px;gap:3px}
   .rt-phone .rt-filters button i {width:8px;height:8px}
 }
 @media(max-width:1100px) {
   :root[data-design] main .ad-tools .ad-layout button {font-size:0;gap:0;width:39px;min-width:0;padding-inline:5px}
 }
 @media(max-width:900px),(max-height:599px) {
-  :root[data-design] main .co-work[data-view=timeline] .co-foot .rt-mode {flex:1 0 100%;width:100%;grid-column:1/-1}
-  :root[data-design] main .co-work[data-view=timeline] .co-foot {gap:8px}
-  .co-work[data-view=timeline] .co-calendar {height:max(370px,calc(100dvh - var(--head) - 88px))}
-  :root[data-design] main .co-work[data-view=timeline]>.co-bar {flex-wrap:nowrap;gap:7px;padding:0 0 4px;min-height:40px}
+  .co-work[data-view=timeline] .co-foot .rt-mode {order:-1;margin-right:auto;flex-shrink:.8}
+  .co-work[data-view=timeline] .co-foot {gap:8px}
+  .co-work[data-view=timeline]>.p-aside {display:none}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar {flex-wrap:nowrap;gap:7px}
   :root[data-design] main .co-work[data-view=timeline]>.co-bar .co-back {padding:4px;width:29px;min-width:29px}
   .co-work[data-view=timeline]>.co-bar .co-back span {display:none}
   :root[data-design] main .co-work[data-view=timeline]>.co-bar .p-tabs {order:0;flex:1;justify-content:space-around;gap:4px}
-  :root[data-design] main .co-work[data-view=timeline]>.co-bar .p-tabs .p-tab {padding:6px 3px;font-size:13px}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar .p-tabs .p-tab {padding-inline:3px;font-size:13px}
   .co-work[data-view=timeline]>.co-bar .info {order:1}
 }
 @media(max-width:760px) and (orientation:portrait),(max-width:539px) {
@@ -215,10 +217,10 @@
 }
 @media(max-height:599px) and (orientation:landscape) {
   .co-work[data-view=timeline] {gap:5px}
-  .co-work[data-view=timeline] .co-calendar {height:max(200px,calc(100dvh - var(--head) - 73px))}
-  :root[data-design] main .co-work[data-view=timeline]>.co-bar {min-height:32px;padding-bottom:2px}
+  .co-work[data-view=timeline] .co-calendar {height:max(200px,calc(var(--room) + var(--gap)))}
+  :root[data-design] main .co-work[data-view=timeline]>.co-bar {min-height:40px}
   .rt,.rt-phone {gap:3px;--row:33px;--scale:36px}
-  .rt-month-name {top:2px;font-size:10px}
+  .rt-month-name {top:2px;font-size:12px}
   .rt-tick {min-height:16px}
   .rt .rt-detail {height:50px}
   .rt .rt-poster {width:auto;height:43px;max-width:22%}

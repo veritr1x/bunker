@@ -3,12 +3,14 @@
 .rk-build-head .v-label {flex:1;margin:0}
 .rk-build-head p {max-width:50%}
 .rk-build-head .rk-profile {font-size:var(--fs-small)}
-.rk-top {margin-bottom:var(--gap);border-bottom:1px solid var(--line);padding:4px 0;flex-wrap:wrap;justify-content:space-between}
+.rk-top {margin-bottom:var(--gap);border-bottom:1px solid var(--line);min-height:var(--strip);flex-wrap:wrap;justify-content:space-between}
 .rk-top>.p-tabs,.rk-tools>.p-segments {margin:0;border:0}
-.rk-top>.p-tabs {flex:1;min-width:200px}
+.rk-top>.p-tabs {flex:1;align-self:stretch;min-width:200px;margin-bottom:-1px;padding:0}
+:root[data-design] .rk-top>.p-tabs .p-tab {padding-block:0}
 .rk-tools {flex-wrap:wrap}
 :root[data-page=decks] .rk-top>.p-outline:first-child {border:0;padding-left:0}
-:root[data-page=decks] .rk-top select {margin:0;width:auto;max-width:100%;min-height:40px}
+:root[data-page=decks] .rk-top :is(select,.p-outline) {min-height:var(--strip-tool)}
+:root[data-page=decks] .rk-top select {margin:0;width:auto;max-width:100%}
 :root[data-page=decks] .rk-build .v-deck-builder {margin-top:0}
 :root[data-page=decks] .rk-build .db-controls {column-gap:var(--p-gap)}
 .rk-banner {position:relative;min-width:0;display:grid}
@@ -37,17 +39,17 @@
 :root[data-page=decks] .rk-rank .sort {display:flex;align-items:center;gap:.7em;max-width:100%;font-size:inherit;margin:0}
 :root[data-page=decks] .rk-rank .sort select {min-height:42px;width:auto;min-width:0;margin:0}
 :root[data-page=decks] .rk-rank .rk-browse-chart {border-color:transparent}
-.rk-scroll {min-height:190px;max-height:clamp(280px,calc(100dvh - var(--head) - 264px),880px)}
+.rk-scroll {min-height:190px;max-height:max(280px,calc(var(--room) - max(42px,var(--control,43px)) - clamp(10px,1.5vh,18px) - var(--note,0px)))}
+@media(max-width:1050px),(max-height:560px){.rk-rank {--note:calc(var(--gap) + 1.5*var(--fs-small))}}
 .rk-scroll .rk-more {width:100%;margin-top:12px}
 @media(min-width:1400px) and (min-height:740px) {
   :root[data-page=decks] .rk-build .db-controls {row-gap:.77em}
   :root[data-page=decks] .rk-build .db-controls :is(.seg[data-name=mode] button,select) {min-height:var(--control);font-size:var(--fs-small)}
-  :root[data-page=decks] .rk-setup-foot .open-filters {min-height:var(--control);font-size:var(--fs-small);padding-inline:1em}
+  :root[data-page=decks] .rk-setup-foot .open-filters {font-size:var(--fs-small);padding-inline:1em}
   .rk-rank .rk-actors,.rk-rank .rk-rates {gap:calc(var(--fs-body)*.7)}
   .rk-rank .rk-caption {padding:2em .6em .6em}
   .rk-rank .rk-tag {top:.5em;left:.5em;padding:.28em .5em}
   .rk-rank .rk-new {top:calc(1.8em + var(--fs-label));left:.52em}
-  .rk-scroll {max-height:clamp(320px,calc(100dvh - var(--head) - 12.1em - var(--gap)*2),1200px)}
   :root[data-page=decks] .rk-rank .sort select {min-height:var(--control);font-size:var(--fs-small)}
   .rk-rank .rk-hold {min-height:var(--control);padding-inline:.6em;gap:.65em}
   .rk-rank .rk-hold .rk-minis>* {width:1.95em}
@@ -61,7 +63,7 @@
 .rk-rank-row:has(.rk-pin[aria-pressed=true]) {box-shadow:inset 0 0 0 2px var(--brass)}
 .rk-row-value {display:grid;text-align:right;line-height:1.1;white-space:nowrap}
 .rk-row-value b {font:600 1.4em/1.12 var(--mono);color:var(--good)}
-.rk-row-value small {color:var(--muted);font:500 .85em/1.2 var(--mono);letter-spacing:.04em;text-transform:uppercase}
+.rk-row-value small {color:var(--muted);font:500 max(12px,.85em)/1.2 var(--mono);letter-spacing:.04em;text-transform:uppercase}
 .rk-no {color:var(--brass);font:600 1.1em/1.15 var(--mono);white-space:nowrap}
 /* Keep element colours on labels only, including in the native filter sheet. */
 :root[data-page=decks] .por,.rk-picture {
@@ -74,7 +76,7 @@
 .rk-minis .rk-picture {height:auto}
 .rk-picture .rk-face {width:100%;height:100%;object-fit:cover;object-position:50% top;transition:transform .36s ease}
 .rk-picture.v-image-missing:before {content:"◇";position:absolute;inset:0;display:grid;place-items:center;font-size:1.5em;color:#fff8}
-.rk-add,.rk-place,.rk-color {position:absolute;display:block;font:600 .85em/1.2 var(--mono);z-index:1;pointer-events:none}
+.rk-add,.rk-place,.rk-color {position:absolute;display:block;font:600 max(12px,.85em)/1.2 var(--mono);z-index:1;pointer-events:none}
 .rk-add {top:4px;right:4px;background:#11100dda;color:#f3e3ae;font-size:1.07em;line-height:1.36em;width:1.36em;text-align:center}
 .rk-place,.rk-color {bottom:0;background:#10110dcc;color:#f3efd9;padding:3px 6px}
 .rk-place {left:0}
@@ -105,7 +107,7 @@
 .rk-person {min-width:0;display:grid;gap:2px;text-align:center}
 .rk-person>.rk-picture {height:clamp(105px,min(10vw,16.8vh),182px);margin-bottom:5px}
 .rk-person>b {font-weight:600;font-size:1.08em;line-height:1.2}
-.rk-person>small {font-size:.91em;color:var(--muted);line-height:1.22;text-wrap:balance;overflow-wrap:anywhere}
+.rk-person>small {font-size:max(12px,.91em);color:var(--muted);line-height:1.22;text-wrap:balance;overflow-wrap:anywhere}
 .rk-card-base {align-self:end;border-top:1px solid var(--line);min-height:var(--action);margin-top:.72em;justify-content:space-between}
 .rk-card-base .rk-power b {font-size:1.11em}
 :root[data-page=decks] .rk-rank[data-layout=cards] .rk-rank-row :is(.rk-pin,.rk-vs) {
@@ -119,7 +121,7 @@
 .rk-wave-row+.rk-wave-row {border-top:1px solid var(--line);padding-top:5px}
 .rk-wave-row>b {color:var(--brass)}
 .rk-wave-label,.rk-brief {display:grid;min-width:0;gap:.22em}
-.rk-wave-label small,.rk-brief small {color:var(--muted);font-size:.9em}
+.rk-wave-label small,.rk-brief small {color:var(--muted);font-size:max(12px,.9em)}
 .rk-rank[data-layout=details] .rk-rank-row {display:flex;align-items:center;border-bottom:1px solid var(--line)}
 :root[data-page=decks] .rk-rank[data-layout=details] #cards .rc {
   flex:1;grid-template-columns:auto minmax(90px,28%) minmax(0,1fr) auto;grid-template-areas:"num faces team value" "num faces team power";
@@ -127,13 +129,14 @@
 }
 :root[data-page=decks] .rk-rank[data-layout=details] .rk-vs {display:none}
 :root[data-page=decks] .rk-rank[data-layout=details] #cards .rc[aria-pressed=true] {box-shadow:inset 3px 0 var(--brass)!important;background:var(--soft)!important}
+:root[data-page=decks] :is(.rk-rank[data-layout=details] .rc[aria-pressed=true] :is(.rk-brief small,.rk-no,.rk-row-value *,.rk-power *),.rk-piece[aria-pressed=true] small) {color:var(--ink)}
 .rk-brief {grid-area:team}
 .rk-rank[data-layout=details] .rk-no {grid-area:num}
 .rk-rank[data-layout=details] .rk-strip {grid-area:faces}
 .rk-rank[data-layout=details] .rk-row-value {grid-area:value;align-self:end}
 .rk-rank[data-layout=details] .rk-row-value b {font-size:1.21em}
 .rk-rank[data-layout=details] .rk-row-value small {display:none}
-.rk-rank[data-layout=details] .rk-power {grid-area:power;font-size:.92em;justify-content:flex-end;align-self:start}
+.rk-rank[data-layout=details] .rk-power {grid-area:power;font-size:max(12px,.92em);justify-content:flex-end;align-self:start}
 .rk-rank.rk-empty .rk-layout {display:block}
 .rk-rank.rk-empty .rk-right {border:0;padding:1em 0}
 .rk-rank.rk-empty .rk-left {display:none}
@@ -155,6 +158,9 @@
 .rk-caption small {display:block;font:500 var(--fs-label)/1.3 var(--sans);margin-top:2px}
 .rk-tag {display:flex;align-items:center;gap:5px;position:absolute;top:5px;left:5px;max-width:calc(100% - 50px);background:#11100dda;color:#f8f1df;padding:4px 6px;font:var(--fs-label)/1.3 var(--sans);overflow-wrap:anywhere}
 .rk-tag:before {content:"";flex:none;width:8px;height:8px;transform:rotate(45deg);background:var(--el,#eac888)}
+:root[data-page=decks] .rk-tag.e-light {color:#1b1a14}
+.rk-tag.e-light:before {background:currentColor}
+:root[data-page=decks] :is(.db-lbl,.w-h,.pc-h,.role,.ds-name small,.w-sl small:not(.warn),.pc small,.read-more,.f-count) {opacity:1;color:var(--muted)}
 .rk-new {position:absolute;top:34px;left:5px;background:#11100dda;font:600 16px/20px var(--mono);width:20px;text-align:center;color:#e5d4a7}
 .rk-rates {display:grid;grid-template-columns:1fr 1fr auto;gap:16px;align-items:center;border-block:1px solid var(--line);padding:var(--p-pad) 0;margin-top:15px}
 .rk-rates>div:last-child>b {display:block;font:clamp(18px,1.65vw,31px) var(--serif);color:var(--brass)}
@@ -221,9 +227,10 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 :root[data-page=decks] .filters-panel:not([hidden]) {display:flex;flex-direction:column;overflow:hidden}
 :root[data-page=decks] .filters-panel .sheet-head,.filters-panel .p-tabs,.filters-panel .sheet-foot {position:static;flex:none;background:none}
 :root[data-page=decks] .filters-panel .sheet-head {padding:8px 0;margin-bottom:3px}
-:root[data-page=decks] .filters-panel .sheet-foot {display:flex;justify-content:flex-end;flex-wrap:wrap;padding:9px 0;margin-top:0}
-:root[data-page=decks] .filters-panel .sheet-foot button {min-width:0;min-height:40px}
-:root[data-page=decks] .filters-panel .f-body {display:grid;grid-template-columns:1fr 1fr;gap:var(--p-gap);min-height:0;flex:1;overflow:auto;align-items:start;padding:0 4px 15px}
+:root[data-page=decks] .filters-panel .sheet-foot {display:flex;justify-content:flex-end;flex-wrap:wrap;margin-top:0}
+:root[data-page=decks] :is(.sheet-foot,.rk-writer .ds-foot,.wp-foot) {padding:var(--dock-gap) 0}
+:root[data-page=decks] :is(.sheet-foot,.rk-writer .ds-foot,.wp-foot) button {min-width:0;min-height:var(--dock-tool)}
+:root[data-page=decks] .filters-panel .f-body {display:grid;grid-template-columns:1fr 1fr;gap:var(--p-gap);min-height:0;flex:1;overflow:auto;align-items:start;margin-inline:-4px;padding:0 4px 15px}
 .rk-options,.rk-preview {min-width:0}
 .rk-matches {font:var(--fs-small) var(--mono)}
 .rk-match {margin-bottom:12px}
@@ -245,7 +252,7 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 .rk-options .rng [data-show] {justify-self:end;font:16px var(--mono)}
 :root[data-page=decks] .rk-options #f-chars {grid-template-columns:repeat(auto-fill,minmax(105px,1fr));max-height:none;overflow:visible;padding-bottom:0}
 .rk-options .v-filter-costume {position:relative}
-:root[data-page=decks] .rk-writer .ds-body {display:block;padding:var(--gap) 3px;min-height:0}
+:root[data-page=decks] .rk-writer .ds-body {display:block;margin-inline:-3px;padding:var(--gap) 3px;min-height:0}
 .rk-raising,.rk-writing {display:grid;align-items:start;grid-template-columns:1fr 1fr;gap:var(--p-gap)}
 .rk-raising>*,.rk-writing>* {min-width:0;overflow-wrap:anywhere}
 :root[data-page=decks] .rk-raising .w-sl {display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:12px;align-items:center;font-size:15px;line-height:1.32;cursor:pointer;padding:11px 8px}
@@ -257,7 +264,8 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 .rk-original {margin-top:14px}
 .rk-original summary {min-height:38px;cursor:pointer}
 :root[data-page=decks] .rk-raise-detail .ds-left {position:static}
-:root[data-page=decks] .rk-writer .ds-head,:root[data-page=decks] .rk-writer .ds-foot {padding:10px 0;flex:none;overflow-wrap:anywhere}
+:root[data-page=decks] .rk-writer .ds-head,:root[data-page=decks] .rk-writer .ds-foot {flex:none;overflow-wrap:anywhere}
+:root[data-page=decks] .rk-writer .ds-head {padding:10px 0}
 :root[data-page=decks] .rk-writer:has(#w-pick:not([hidden])) :is(.ds-body,.ds-foot) {display:none}
 :root[data-page=decks] .rk-writer #w-pick {max-height:none;overflow:auto;flex:1;padding:12px 1px 0}
 :root[data-page=decks] .rk-writer #w-pick:not([hidden]) {display:flex;flex-direction:column}
@@ -268,7 +276,7 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 .rk-writer #w-slots .wp-sl i {grid-column:3}
 .rk-writer #w-slots .rk-minis {grid-column:4;grid-row:1/3}
 .rk-writer #w-slots .rk-minis>* {width:clamp(26px,3vw,46px)}
-.rk-writer .wp-foot {flex:none;justify-content:flex-end;gap:10px;margin:0;padding:10px 0;border-top:1px solid var(--line)}
+.rk-writer .wp-foot {flex:none;justify-content:flex-end;gap:10px;margin:0;border-top:1px solid var(--line)}
 .rk-pick-right {position:sticky;top:0}
 .rk-writer #w-list {margin:9px 0 12px;line-height:1.5}
 .rk-wave {gap:8px;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -291,7 +299,7 @@ main[data-deck-step=stats] .rk-piece b {display:none}
  .rk-rates {gap:10px}
  .rk-caption {font-size:16px;padding:45px 6px 6px}
  .rk-cast .v-archive {width:29px;height:30px;min-height:30px;right:3px;top:3px}
- .rk-tag {left:3px;top:3px;padding:4px;max-width:calc(100% - 37px);font-size:10px}
+ .rk-tag {left:3px;top:3px;padding:4px;gap:3px;max-width:calc(100% - 37px);font-size:12px;letter-spacing:-.04em;white-space:nowrap}
  .rk-kit {gap:6px}
  :root[data-page=decks] button.rk-piece {font-size:13px;gap:5px;flex-wrap:wrap}
  .rk-piece img {width:36px}
@@ -317,16 +325,17 @@ main[data-deck-step=stats] .rk-piece b {display:none}
  .rk-top {gap:5px 10px}
  .rk-top>.p-tabs {order:3;flex-basis:100%}
  .rk-top>small {font-size:12px;flex:1;text-align:right}
+ .rk-focus .rk-top {padding-block:4px 8px}
  .rk-tools {width:100%;gap:6px}
  .rk-tools select {min-width:0;flex:1}
  .rk-tools span,.rk-tools>span {font-size:12px}
  .rk-tools .p-segments {flex-basis:100%}
  .rk-right,.rk-second {border:0;padding:0}
  .rk-scroll {min-height:0;max-height:23dvh}
- .rk-right .p-title {font-size:11px;line-height:1.48}
+ .rk-right .p-title {font-size:12px;line-height:1.48}
  :root[data-page=decks] main .rk-actor {height:clamp(172px,23dvh,226px)}
  .rk-caption {font-size:15px}
- .rk-caption small {font-size:11px}
+ .rk-caption small {font-size:12px}
  .rk-new {top:32px}
  .rk-foot {gap:6px;justify-content:stretch}
  :root[data-page=decks] .rk-foot button {padding-inline:7px;flex:1 1 auto;font-size:13px}
@@ -360,31 +369,29 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 }
 @media(max-height:550px) and (orientation:landscape){
  :root[data-page=decks] .rk-build-head {display:flex;gap:9px}
- .rk-build-head .v-label {font-size:11px}
+ .rk-build-head .v-label {font-size:12px}
  .rk-build-head p,.rk-build-head .rk-profile {font-size:12px}
  .rk-banner .v-archive {width:30px;height:30px;min-height:30px}
  :root[data-page=decks] .rk-build .rk-hint {margin:6px 0 0;font-size:12px}
  .rk-scroll {max-height:clamp(134px,53dvh,290px);min-height:0}
  .rk-rank .rk-layout {gap:14px}
  :root[data-page=decks] .rk-rank .resbar {gap:6px;font-size:12px;margin-bottom:6px}
- .rk-top {gap:6px;margin-bottom:10px;padding:0}
+ .rk-top {gap:6px;margin-bottom:10px}
  .rk-right,.rk-second {padding-left:14px}
  :root[data-page=decks] main .rk-actor {height:clamp(130px,39dvh,190px)}
  .rk-caption {font-size:14px;padding-top:32px}
- .rk-caption small {font-size:11px}
+ .rk-caption small {font-size:12px}
  .rk-rates {margin-top:7px;padding:6px 0;gap:4px 9px}
  .rk-rates .rk-bar {min-height:29px}
  .rk-rates .v-meter {height:6px}
  .rk-reasons,.rk-reasons span {gap:5px;font-size:12px}
- .rk-foot {margin-top:10px}
- :root[data-page=decks] .rk-foot>button {min-height:38px;padding-inline:12px}
+ :root[data-page=decks] .rk-foot>button {padding-inline:12px}
  .rk-chart svg {max-height:180px}
  .rk-radar {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
- :root[data-page=decks] .filters-panel .sheet-head,:root[data-page=decks] .filters-panel .sheet-foot {padding:4px 0;margin:0}
+ :root[data-page=decks] .filters-panel .sheet-head {padding:4px 0;margin:0}
  :root[data-page=decks] .filters-panel .p-tabs {margin-bottom:7px}
  .filters-panel .rk-preview {position:static}
- :root[data-page=decks] .rk-writer .ds-head,:root[data-page=decks] .rk-writer .ds-foot {padding-block:5px}
- .rk-writer .wp-foot {padding:5px 0}
+ :root[data-page=decks] .rk-writer .ds-head {padding-block:5px}
 }
 
 .rk-build-head {padding-right:12px}
@@ -519,7 +526,7 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 }
 @media(max-width:1010px){
  .rk-slot-id {gap:0 5px}
- .rk-slot-id small {font-size:11px;letter-spacing:.04em}
+ .rk-slot-id small {font-size:12px;letter-spacing:.04em}
  :root[data-page=decks] .rk-pair-head .rk-change {padding:5px 10px}
  .rk-picker-grid {gap:9px}
  .rk-compare-title {font-size:12px;letter-spacing:.045em}
@@ -562,6 +569,7 @@ main[data-deck-step=stats] .rk-piece b {display:none}
  .rk-side .rk-new {display:none}
  :root[data-page=decks] .rk-side .rk-cast .v-archive {top:auto;bottom:0;right:auto;left:0;min-height:30px;height:30px;width:32px}
  .rk-side .rk-cast .rk-face {min-height:0;height:74px;align-self:stretch}
+ .rk-side .rk-cast .p-scene {display:none}
  .rk-measure {grid-template-columns:minmax(0,1fr) 86px minmax(0,1fr);min-height:51px}
  .rk-scale {grid-template-columns:minmax(0,1fr);gap:6px}
  .rk-scale-b .v-meter {grid-row:2}
@@ -573,8 +581,8 @@ main[data-deck-step=stats] .rk-piece b {display:none}
  .rk-choice-head {gap:4px;flex-wrap:wrap}
  .rk-choice-head strong {font-size:15px}
  .rk-choice-head b {font-size:12px}
- .rk-choice-head small {font-size:10px}
- .rk-choice-stats {font-size:11px;gap:4px}
+ .rk-choice-head small {font-size:12px}
+ .rk-choice-stats {font-size:12px;gap:4px}
  .rk-picker-card .rk-strip {gap:2px}
  .rk-picker-card .rk-strip>* {height:60px}
  .rk-pick-decks {gap:8px}
@@ -589,7 +597,7 @@ main[data-deck-step=stats] .rk-piece b {display:none}
  :root[data-page=decks] .rk-pair-head .rk-selectors .rk-icon {width:32px}
  .rk-pair-head .rk-selectors {gap:3px}
  .rk-side .rk-cast .rk-caption {font-size:12px;padding-inline:3px}
- .rk-side .rk-cast .rk-caption small {font-size:11px}
+ .rk-side .rk-cast .rk-caption small {font-size:12px}
  .rk-pair-head .rk-change .v-icon {display:block}
  .rk-pair-head .rk-change span {display:none}
  .rk-picker-grid {grid-template-columns:minmax(0,1fr)}
@@ -603,7 +611,7 @@ main[data-deck-step=stats] .rk-piece b {display:none}
  .rk-bands {margin-top:8px}
  .rk-measure {min-height:35px;padding-block:5px}
  .rk-difference {display:flex;justify-content:space-around;flex-wrap:wrap;gap:3px}
- .rk-difference b,.rk-difference small {font-size:11.5px}
+ .rk-difference b,.rk-difference small {font-size:12px}
  .rk-picker-dialog .p-dialog-body {padding:10px 16px}
  .rk-picker-dialog .rk-pick-decks {gap:5px}
  .rk-picker-dialog .rk-picker-head {flex-wrap:nowrap}
@@ -623,16 +631,16 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 /* Neither side is a suggested choice. Keep the actions identical and align
    them with the deck they select, including localized button labels. */
 :root[data-page=decks] .rk-actions-equal {
- --take-size:clamp(138px,21vw,258px);
+ --take-size:clamp(138px,15vw,258px);
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
- align-items:stretch;gap:clamp(28px,4.6vw,78px);padding-block:14px
+ align-items:stretch;gap:clamp(28px,4.6vw,78px)
 }
 :root[data-page=decks] .rk-actions-equal>small:first-child {
  grid-column:1/-1;grid-row:1;text-align:center;align-self:center;justify-self:center;max-width:min(49ch,calc(50% - var(--take-size)));
  margin:0;font:var(--fs-small)/1.4 var(--sans);color:var(--muted);text-wrap:balance
 }
 :root[data-page=decks] .rk-actions-equal .rk-take {
- grid-row:1;min-height:46px;height:100%;width:var(--take-size);padding:10px 16px;
+ grid-row:1;height:100%;width:var(--take-size);padding:var(--dock-pad) 16px;
  font:600 15px/1.3 var(--sans);letter-spacing:.015em;text-transform:none;
  color:var(--ink);background:var(--soft);border:1px solid var(--rule)
 }
@@ -643,11 +651,17 @@ main[data-deck-step=stats] .rk-piece b {display:none}
 }
 :root[data-page=decks] .rk-actions-equal .rk-take:active {color:var(--paper);background:var(--ink);transform:scale(.985)}
 @media(max-width:735px) and (orientation:portrait),(max-width:629px){
- :root[data-page=decks] .rk-actions-equal {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;padding-block:12px}
- :root[data-page=decks] .rk-actions-equal>small:first-child {grid-column:1/-1;grid-row:1;font-size:12px;max-width:100%}
- :root[data-page=decks] .rk-actions-equal .rk-take {grid-row:2;grid-column:auto;width:100%;font-size:14px;padding:9px 8px}
+ :root[data-page=decks] .rk-actions-equal {gap:18px}
+ :root[data-page=decks] .rk-actions-equal .rk-take {width:100%;font-size:14px;padding-inline:8px}
 }
 @media(orientation:landscape) and (max-height:550px) and (min-width:630px) {
  :root[data-page=decks] .rk-actions-equal {gap:24px}
- :root[data-page=decks] .rk-actions-equal>small:first-child {font-size:12px}
+}
+@media(max-width:374px),(max-width:800px) and (orientation:landscape),(min-width:621px) and (max-width:800px) {
+ :root[data-page=decks] .v-actor-name .v-icon {display:none}
+ main[data-deck-step=stats] .rk-piece small {letter-spacing:-.06em}
+}
+@media(max-width:700px) and (orientation:landscape) {
+ :root[data-page=decks] .ds-stats div {padding-inline:5px;letter-spacing:0}
+ :root[data-page=decks] .ds-stats b {letter-spacing:-.04em}
 }
