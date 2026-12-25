@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{{ t("archive.menu.music") }}</h1>
+<nav class="seg" aria-label="{{ t("archive.menu.music") }}">
+  <a href="/music"{% if tab|default("") != "albums" %} class="on"{% endif %}>{{ t("archive.music.by_place") }}</a>
+  <a href="/music?tab=albums"{% if tab|default("") == "albums" %} class="on"{% endif %}>{{ t("archive.music.by_album") }}</a>
+</nav>
 {% if tracks is defined %}{{ tracks|safe }}{% else %}{% include "_music_tracks.html" %}{% endif %}
 {% endblock %}
 {% block footer %}

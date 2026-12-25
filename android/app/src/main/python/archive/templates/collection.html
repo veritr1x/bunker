@@ -9,24 +9,32 @@
     <a href="/collections/story?written=1"{% if written %} aria-current="page"{% endif %}>{{ t("archive.visual.written") }}</a>
   </nav>
   {% endif %}
+  {% if active == "music" %}
+  <nav class="af-tabs" aria-label="{{ portfolio.title }}">
+    <a href="/collections/music"{% if not albums %} aria-current="page"{% endif %}>{{ t("archive.music.by_place") }}</a>
+    <a href="/collections/music?albums=1"{% if albums %} aria-current="page"{% endif %}>{{ t("archive.music.by_album") }}</a>
+  </nav>
+  {% endif %}
   {#- Only where one list really holds everything. Elsewhere it opened just the first tab, less than this page shows. #}
   {% if portfolio.buckets|length == 1 %}
   <a class="af-all" href="{{ portfolio.href }}" data-icon="grid">{{ t("common.visual.view_all") }}</a>
   {% endif %}
 </div>
-<div class="af-index" data-rows="{{ rows|length }}">
+<div class="af-index" data-rows="{{ rows|map(attribute='lines', default=1)|sum }}">
 {% for row in rows %}
   <section class="af-block" data-length="{{ row.tiles|length }}">
     <h2>{{ row.label }}</h2>
     <div class="af-grid">
       {% for tile in row.tiles %}
-      <a href="{{ tile.href }}" class="af-tile{% if tile.background is not none %} af-object{% endif %}{% if tile.months %} af-months{% endif %}">
+      {% set cover = tile.cover if images else "" %}
+      <a href="{{ tile.href }}" class="af-tile{% if tile.background is not none %} af-object{% endif %}{% if tile.months %} af-months{% endif %}{% if cover %} af-album{% endif %}">
         {% if tile.background is not none %}
           {% if images and tile.background %}<img class="af-scene" src="{{ img('thumb',tile.background) }}" alt="">{% endif %}
           <div class="af-orbit" aria-hidden="true"></div>
         {% endif %}
         {% if tile.model %}<span class="af-mini" {% set idle = idle_motion(tile.model) %}data-model="{{ mdl(tile.model) }}"{% if idle %} data-pose="{{ mtn(tile.model,idle) }}"{% endif %} aria-hidden="true"></span>
-        {% elif images and tile.art %}<img class="af-visual" src="{{ img('view' if tile.background is not none else 'thumb',tile.art) }}" alt="" decoding="async">{% endif %}
+        {% elif cover %}<img class="af-backdrop" src="{{ asset(cover) }}" alt="" decoding="async"><img class="af-visual af-cover" src="{{ asset(cover) }}" alt="" decoding="async">
+        {% elif images and tile.art %}<img class="af-visual{% if tile.part %} af-{{ tile.part }}{% endif %}" src="{{ img('view' if tile.background is not none or tile.part else 'thumb',tile.art) }}" alt="" decoding="async">{% endif %}
         {% if tile.months %}
           <span class="af-spark" aria-label="{{ t('archive.visual.by_month') }}">
             {% for month in tile.months %}<i title="{{ loop.index }} · {{ month.value }}" data-height="{{ month.height }}"></i>{% endfor %}

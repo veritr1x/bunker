@@ -14,7 +14,7 @@
   const rows=$$(".am-track").map(button=>{
     const d=button.dataset, locations=JSON.parse(d.places);
     return {button,locations,data:d,sources:JSON.parse(d.sources),
-      match:norm([d.title,d.section,...locations.map(p=>p.name)].join(" "))};
+      match:norm([d.title,d.names,d.section,...locations.map(p=>p.name)].join(" "))};
   });
   let selected, source, filtered=rows, detail=false;
   let token=0, envelope=null, cancel, delay;

@@ -6,6 +6,8 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Archive music:** 330 of the 352 tracks show their title from the official soundtrack albums and the game the music is from. You can search by both and browse the music by album, each with its cover.
+
 ## 2.11.0 (2026-12-25)
 
 The Windows and Linux builds come with [re[in]comp 1.10.0](https://github.com/veritr1x/reincomp/releases/tag/v1.10.0).

@@ -5,8 +5,12 @@ from __future__ import annotations
 import sys
 import wave
 from array import array
+from collections import Counter
+from pathlib import Path
 
 from bunker_text import t, t_count
+
+from . import track_titles
 
 
 def _locations(archive, story):
@@ -46,7 +50,13 @@ def tracks(archive, story, pictures):
                     chapter = lookup.get((entry["name"], name), {})
                     places.append({"name": name, "section": entry["name"], "href": chapter.get("href", "")})
                     art = art or chapter.get("art")
-            label = t("archive.music.track", n=ident)
+            # A track the albums name goes by that title, with its number and the game it is from beside the part count.
+            # Each of the three stays in one piece, so a narrow row breaks between them.
+            number = t("archive.music.track", n=ident)
+            label = track["title"] or number
+            part_count = t_count("common.visual.part_count", len(track["parts"]))
+            if track["title"]:
+                part_count = " · ".join(v.replace(" ", "\u00a0") for v in (number, track["source"], part_count) if v)
             length = len(places)
             parts = []
             for p in track["parts"]:
@@ -60,11 +70,14 @@ def tracks(archive, story, pictures):
                     "title": label,
                     "group": str(index),
                     "section": group["name"],
+                    "album": track["album"],
                     "places": places,
                     "count": length,
                     "art": cover,
+                    "scene": art or "",
                     "parts": parts,
-                    "part_label": t_count("common.visual.part_count", len(parts)),
+                    "names": " ".join((number, *track["names"])),
+                    "part_label": part_count,
                     "place_label": t_count("archive.visual.locations", length),
                     "percent": round(100 * length / max(peak, 1), 1),
                 }
@@ -73,14 +86,96 @@ def tracks(archive, story, pictures):
     return output, sources
 
 
+def albums(groups):
+    """The same tracks by the album that names them, in album order; last, the tracks on no album."""
+    items = sorted((item for g in groups for item in g["items"]), key=lambda item: (track_titles.order(item["key"]), item["key"]))
+    shelves = [
+        {
+            "key": str(index),
+            "name": name or t("archive.music.other"),
+            # The menu is narrow: there an album goes without the words every one of them ends in.
+            "short": name.replace(" Original Soundtrack", "") or t("archive.music.other"),
+            "game": game,
+            "items": [i for i in items if i["album"] == name],
+        }
+        for index, (name, game) in enumerate((*track_titles.albums(), ("", "")))
+    ]
+    return [shelf for shelf in shelves if shelf["items"]]
+
+
+def album_sections(sections):
+    """The classic page's tracks by the album that names them, in album order; last, the tracks on no album."""
+    tracks = sorted(
+        (track for section in sections for track in section["tracks"]),
+        key=lambda track: (track_titles.order(track["track"]), track["track"]),
+    )
+    shelves = [
+        {"name": name or t("archive.music.other"), "tracks": [track for track in tracks if track["album"] == name]}
+        for name in (*(name for name, _ in track_titles.albums()), "")
+    ]
+    return [shelf for shelf in shelves if shelf["tracks"]]
+
+
+STATIC = Path(__file__).parent / "static"
+
+
+def covered(file: str) -> bool:
+    """Whether a cover is among this section's own files."""
+    return bool(file) and (STATIC / file).is_file()
+
+
+def album_plates(groups, exists=lambda path: False):
+    """The albums as rows of pictures for the section's first page: this game's own, other games', and the rest.
+
+    An album shows its cover. Without one, an album of another game shows the game's own picture of that crossover,
+    where exists() finds the file, and any other a scene its music plays in.
+    """
+    own, borrowed, rest, shown = [], [], [], set()
+    for shelf in albums(groups):
+        # The picture of a scene its music plays in: the one most of its tracks share, and one no earlier album shows.
+        scenes = [scene for scene, _ in Counter(i["scene"] for i in shelf["items"] if i["scene"]).most_common()]
+        picture = next((scene for scene in scenes if scene not in shown), "") or next((i["art"] for i in shelf["items"] if i["art"]), "")
+        part, files = track_titles.art(shelf["name"])
+        official = next((path for path in files if exists(path)), "")
+        shown.add(picture)
+        cover = track_titles.cover(shelf["name"])
+        tile = {
+            "name": shelf["short"],
+            "href": "/music?album=" + shelf["key"],
+            "detail": t_count("archive.music.track_count", len(shelf["items"])),
+            "art": official or picture,
+            # The card shows the part of a crossover picture that has no words on it.
+            "part": part if official else "",
+            "cover": cover if covered(cover) else "",
+            "background": None,
+            "model": None,
+            "months": None,
+        }
+        real = "Original Soundtrack" in shelf["name"]
+        (rest if not real else borrowed if shelf["game"] else own).append(tile)
+    rows = (
+        (t("archive.visual.albums_own"), own, 1),
+        # Three to a line: the page sizes its pictures by the lines it holds.
+        (t("archive.visual.albums_borrowed"), borrowed, -(-len(borrowed) // 3)),
+        (t("archive.visual.albums_other"), rest, 1),
+    )
+    return [{"label": label, "tiles": tiles, "lines": lines} for label, tiles, lines in rows if tiles]
+
+
 def listing(groups, params):
-    """Return the filtered soundtrack rows and selected group for a listing view."""
-    group, key = params.get("group", ""), params.get("track")
-    if not any(g["key"] == group for g in groups):
+    """Return the filtered soundtrack rows and the selected group or album for a listing view."""
+    group, album, key = params.get("group", ""), params.get("album", ""), params.get("track")
+    shelves = albums(groups)
+    shelf = next((s for s in shelves if s["key"] == album), None)
+    if shelf or not any(g["key"] == group for g in groups):
         group = ""
-    rows = [item for g in groups if not group or g["key"] == group for item in g["items"]]
+    if shelf:
+        # On an album's page the line over the title names the album, not where the track is first heard.
+        rows = [{**item, "section": shelf["name"]} for item in shelf["items"]]
+    else:
+        rows = [item for g in groups if not group or g["key"] == group for item in g["items"]]
     at = next((i for i, r in enumerate(rows) if r["key"] == key), 0)
-    return {"groups": groups, "group": group, "rows": rows, "at": at}
+    return {"groups": groups, "group": group, "albums": shelves, "album": shelf["key"] if shelf else "", "rows": rows, "at": at}
 
 
 def waveform(source):

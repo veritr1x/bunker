@@ -4,10 +4,11 @@
   <summary>{{ section.name }}&nbsp;<span class="note">· {{ t_count("archive.music.track_count", section.tracks|length) }}</span></summary>
   <div class="tool-grid tracks">
     {% for track in section.tracks %}
+    {% set number = t("archive.music.track", n=track.track) %}{% set name = track.title or number %}
     <div class="track">
-      <strong>{{ t("archive.music.track", n=track.track) }}</strong>
+      <strong>{{ name }}{% if track.title %} <span class="note number">{{ number }}{% if track.source %} · {{ track.source }}{% endif %}</span>{% endif %}</strong>
       {% if track.places %}<span class="note where">{{ track.places[0] }}{% if track.places|length > 1 %} · <button type="button" class="link places" data-track="{{ track.track }}" data-where="{{ track.where|tojson|forceescape }}">{{ t_count("archive.music.other_places", track.places|length - 1) }}</button>{% endif %}</span>{% endif %}
-      <span class="parts">{% for p in track.parts %}<button type="button" class="chip" data-src="{{ snd(p.path) }}" data-title="{{ t("archive.music.track_part", n=track.track, part=p.part) if track.parts|length > 1 else t("archive.music.track", n=track.track) }}">{% if track.parts|length > 1 %}{{ t("archive.music.part", n=p.part) }}{% else %}{{ t("archive.music.play") }}{% endif %}</button>{% endfor %}</span>
+      <span class="parts">{% for p in track.parts %}<button type="button" class="chip" data-src="{{ snd(p.path) }}" data-title="{% if not track.title %}{{ t("archive.music.track_part", n=track.track, part=p.part) if track.parts|length > 1 else number }}{% else %}{{ name }}{% if track.parts|length > 1 %} · {{ t("archive.music.part", n=p.part) }}{% endif %}{% endif %}">{% if track.parts|length > 1 %}{{ t("archive.music.part", n=p.part) }}{% else %}{{ t("archive.music.play") }}{% endif %}</button>{% endfor %}</span>
     </div>
     {% endfor %}
   </div>

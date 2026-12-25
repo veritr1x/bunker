@@ -2,12 +2,19 @@
 {% from "_reading.html" import band with context %}
 {% block content %}
 <div class="af-context au-toolbar am-bar">
-  <a class="af-back" data-icon="back" href="/collections/music" aria-label="{{ t('archive.menu.music') }}">{{ t('archive.menu.music') }}</a>
+  <a class="af-back" data-icon="back" href="/collections/music{% if album %}?albums=1{% endif %}" aria-label="{{ t('archive.menu.music') }}">{{ t('archive.menu.music') }}</a>
   <select class="au-jump" aria-label="{{ t('archive.menu.music') }}">
-    <option value="/music"{% if not group %} selected{% endif %}>{{ t("archive.visual.all_tracks") }}</option>
+    <option value="/music"{% if not group and not album %} selected{% endif %}>{{ t("archive.visual.all_tracks") }}</option>
+    <optgroup label="{{ t('archive.music.by_place') }}">
     {% for g in groups %}
       <option value="/music?group={{ g.key }}"{% if g.key == group %} selected{% endif %}>{{ g.name }} · {{ g["items"]|length }}</option>
     {% endfor %}
+    </optgroup>
+    <optgroup label="{{ t('archive.music.by_album') }}">
+    {% for a in albums %}
+      <option value="/music?album={{ a.key }}"{% if a.key == album %} selected{% endif %}>{{ a.short }} · {{ a["items"]|length }}</option>
+    {% endfor %}
+    </optgroup>
   </select>
   <label class="v-search am-filter" data-icon="search">
     <input type="search" autocomplete="off" placeholder="{{ t('archive.visual.track_search') }}" aria-label="{{ t('archive.visual.track_search') }}" value="{{ request.query_params.get('q','') }}">
@@ -55,7 +62,7 @@
     <div class="am-queue" id="am-tracks" aria-labelledby="am-label">
       {% for row in rows %}
       <button type="button" class="am-track" data-key="{{ row.key }}" data-section="{{ row.section }}"
-        data-title="{{ row.title }}" data-count="{{ row.place_label }}" data-parts="{{ row.part_label }}"
+        data-title="{{ row.title }}" data-names="{{ row.names }}" data-count="{{ row.place_label }}" data-parts="{{ row.part_label }}"
         {% if images and row.art %} data-cover="{{ img('view',row.art) }}"{% endif %}
         data-sources='[{% for p in row.parts %}{{ {"key":p.part, "label":p.label,"url":snd(p.path)}|tojson|forceescape }}{{ "," if not loop.last else "" }}{% endfor %}]'
         data-places="{{ row.places|tojson|forceescape }}">

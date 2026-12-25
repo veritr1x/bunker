@@ -97,6 +97,7 @@ def index(archive, collections, pictures, story, tracks, programmes):
                 group["name"],
                 track["art"],
                 "/music?" + urlencode({"track": track["key"]}),
+                track["names"],
                 *(place["name"] for place in track["places"]),
             )
 

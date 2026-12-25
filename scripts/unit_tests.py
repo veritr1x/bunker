@@ -105,6 +105,7 @@ ANDROID_SUITE = (
     "test_presets",
     "test_players",
     "test_archive_links",
+    "test_archive_track_titles",
     "test_voice_language",
     "test_title_now",
     "test_display",

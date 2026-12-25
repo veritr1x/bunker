@@ -17,10 +17,12 @@ from typing import ClassVar
 
 from bunker_memoirs import variation_groups
 from bunker_text import game_texts, t, t_count
+from bunker_text import language as text_language
 from bunker_text import revision as text_revision
 from pod_database import database_uri
 from pod_file_cache import version
 
+from . import track_titles
 from .app_movies import SHAPES
 from .media import MEDIA_FILES, MEDIA_WORKERS, catalog_root
 from .memo import memo
@@ -1010,8 +1012,10 @@ class Archive:
         """Group the soundtrack by where each track is first heard.
 
         The game has no titles for tracks: each is filed under a season's chapter, a character's stories, an
-        event, a side story, or battle; with the other places.
+        event, a side story, or battle; with the other places. A track the soundtrack albums name has that
+        title and, for music from another game, that game (track_titles), in the language of the menus.
         """
+        language = text_language()
         with self.db() as db:
             rows = db.execute("SELECT track, part, path FROM music ORDER BY track, part").fetchall()
             uses = db.execute("SELECT track, section, sort, place FROM music_use ORDER BY section, sort, place").fetchall()
@@ -1019,9 +1023,19 @@ class Archive:
         for r in rows:
             if r["track"] == "9999":
                 continue  # 8 s of silence (3.9 KB of Vorbis) that maps play to stop the music
-            tracks.setdefault(r["track"], {"track": r["track"], "parts": [], "places": [], "where": []})["parts"].append(
-                {"part": r["part"], "path": r["path"]}
-            )
+            tracks.setdefault(
+                r["track"],
+                {
+                    "track": r["track"],
+                    "title": track_titles.title(r["track"], language),
+                    "source": track_titles.source(r["track"], language),
+                    "album": track_titles.album(r["track"]),
+                    "names": track_titles.names(r["track"]),
+                    "parts": [],
+                    "places": [],
+                    "where": [],
+                },
+            )["parts"].append({"part": r["part"], "path": r["path"]})
 
         first, names = {}, {}
 

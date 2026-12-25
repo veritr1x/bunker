@@ -320,7 +320,7 @@ def install_archive_app(
         return page(request, "groups.html", "home")
 
     @app.get("/collections/{section}")
-    def section_index(request: Request, section: str, written: bool = False):
+    def section_index(request: Request, section: str, written: bool = False, albums: bool = False):
         name = next((label for key, label, _ in sections()[1:] if key == section), None)
         if name is None:
             raise HTTPException(404)
@@ -330,8 +330,11 @@ def install_archive_app(
         version = archive.localized_index_version()
         current = collection(version, section, name, catalogue_stamp() if section == "schedule" else None)
         people = cast(version) if section == "characters" else None
-        rows = portfolios.plates(archive, current, image_index(version), people, written, available=viewable_assets)
-        return page(request, "collection.html", section, portfolio=current, rows=rows, written=written)
+        if section == "music" and albums:
+            rows = soundtrack.album_plates(soundtrack_index(version)[0], lambda path: (revision / "assetbundle" / path).is_file())
+        else:
+            rows = portfolios.plates(archive, current, image_index(version), people, written, available=viewable_assets)
+        return page(request, "collection.html", section, portfolio=current, rows=rows, written=written, albums=albums)
 
     @app.get("/setup")
     def setup(request: Request):
@@ -1033,10 +1036,11 @@ def install_archive_app(
             raise HTTPException(422, str(exc)) from exc
         return FileResponse(png, media_type="image/png", headers=CACHED)
 
-    @lru_cache(maxsize=1)
-    def music_tracks(version):
+    @lru_cache(maxsize=2)
+    def music_tracks(version, albums=False):
         # Track buttons and locations depend only on the current index and language.
-        return templates.get_template("_music_tracks.html").render(groups=archive.music())
+        groups = archive.music()
+        return templates.get_template("_music_tracks.html").render(groups=soundtrack.album_sections(groups) if albums else groups)
 
     @lru_cache(maxsize=1)
     def soundtrack_index(version):
@@ -1065,7 +1069,9 @@ def install_archive_app(
         if enabled(request):
             groups, _ = soundtrack_index(archive.localized_index_version())
             return page(request, "soundtrack.html", "music", **soundtrack.listing(groups, request.query_params))
-        return page(request, "music.html", "music", tracks=music_tracks(archive.localized_index_version()))
+        albums = request.query_params.get("tab") == "albums"
+        tracks = music_tracks(archive.localized_index_version(), albums)
+        return page(request, "music.html", "music", tracks=tracks, tab="albums" if albums else "places")
 
     @app.get("/media/audio/{path:path}")
     def audio_file(path: str, pcm: bool = False):
