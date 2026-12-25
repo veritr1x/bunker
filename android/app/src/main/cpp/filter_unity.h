@@ -26,18 +26,18 @@ typedef struct {
 } FilterControl;
 static struct {
     Method *show, *size, *pos, *scale, *destroy, *color, *alignment, *wrap, *pivot;
-    Method *safe, *screen_width, *font, *auto_size, *result;
+    Method *safe, *screen_width, *font, *auto_size, *result, *get_pos;
     Method *keyboard_open, *keyboard_text, *keyboard_status, *keyboard_active;
     uint32_t keyboard;
     char previous_query[sizeof ((FilterChoice *)0)->query];
     void *presenter, *canvas;
     uint32_t trigger, dialog, textures[SKIN_COUNT], portraits[FILTER_SIZE(filter_portraits)];
     FilterControl opener, controls[FILTER_BUTTONS];
-    void *frame, *parent, *notice, *rates_frame;
+    void *frame, *parent, *notice;
     uint8_t heroes[FILTER_SIZE(filter_heroes)], series[FILTER_SIZE(filter_series)];
     int has_costumes;
     float scale_ui;
-    int used, offset, available, applied_mark;
+    int used, offset, available, applied_mark, in_row;
     int generation, shown, open, waiting, tab, page, total, matches, ready;
     FilterRow *rows;
     char *index;
@@ -75,6 +75,18 @@ static void filter_place(void *go, float x, float y, float width, float height, 
     filter_invoke(panel.scale,tr,(void *[]){zoom});
 }
 
+// A tap on the button reaches tap() with the copy as its target.
+static int filter_bind(void *go, void *button) {
+    void *action = button ? il2cpp.object_new(k_action) : NULL;
+    void *callback=FILTER_TAP_ADDRESS;
+    if (!action || !callback) return 0;
+    FIELD(action,f_method_ptr,void *) = callback;
+    search_ui.assign(action,&FIELD(action,f_target,void *),go);
+    FIELD(action,f_method,void *) = m_on_tap_help;
+    filter_invoke(m_register_tap,button,(void *[]){action});
+    return 1;
+}
+
 static void *filter_copy(void *original, void *parent, const char *name) {
     uint8_t no = 0;
     void *go = original ? filter_invoke(m_instantiate,NULL,(void *[]){original}) : NULL;
@@ -82,17 +94,10 @@ static void *filter_copy(void *original, void *parent, const char *name) {
     if (!tr) return NULL;
     filter_invoke(m_set_parent,tr,(void *[]){parent,&no});
     filter_invoke(m_set_name,go,(void *[]){il2cpp.string_new(name)});
-    void *button = filter_first(go,k_button);
-    void *action = button ? il2cpp.object_new(k_action) : NULL;
-    void *callback=FILTER_TAP_ADDRESS;
-    if (!action || !callback) {
+    if (!filter_bind(go,filter_first(go,k_button))) {
         filter_invoke(panel.destroy,NULL,(void *[]){go});
         return NULL;
     }
-    FIELD(action,f_method_ptr,void *) = callback;
-    search_ui.assign(action,&FIELD(action,f_target,void *),go);
-    FIELD(action,f_method,void *) = m_on_tap_help;
-    filter_invoke(m_register_tap,button,(void *[]){action});
     filter_visible(go,1);
     return go;
 }
@@ -124,6 +129,7 @@ static int filter_init_panel(void) {
     panel.result=find_method(panel.presenter,"get_Result",0,NULL);
     panel.size = find_method(k_rect,"set_sizeDelta",1,NULL);
     panel.pos = find_method(k_rect,"set_anchoredPosition",1,NULL);
+    panel.get_pos = find_method(k_rect,"get_anchoredPosition",0,NULL);
     panel.scale = find_method(k_transform,"set_localScale",1,NULL);
     panel.destroy = find_method(k_object,"Destroy",1,NULL);
     if (!panel.presenter || !panel.canvas || !panel.show || !panel.result || !panel.size || !panel.pos ||
@@ -197,8 +203,8 @@ static void *filter_go(void *component) {
     return component ? filter_invoke(m_component_go,component,NULL) : NULL;
 }
 
-// Keep the native tap handler and press animation. Rates owns other controls
-// (including Collection), so only reuse the independent header button.
+// Beside the Subquests title: a copy of the header's own button, which keeps
+// the native tap handler and press animation, under Bunker's frame.
 static int filter_make(FilterControl *cell, void *original, void *parent) {
     uint8_t no=0;
     void *go=filter_copy(original,parent,"bunker_filter");
@@ -247,53 +253,68 @@ static void filter_caption(FilterControl *c, const char *name, float x, float wi
     filter_place(filter_go(c->text),x,0,width/zoom,30,zoom);
 }
 
-// Borrow the sprite, slicing and tint of Rates. Cloning the whole Rates
-// object would also duplicate other controls and their input handlers.
-static void *filter_rates_frame(void *parent) {
-    void *screen=filter_screen(search_ui.summons);
-    void *rates=filter_ref(filter_ref(screen,"_view"),"_rateInfoButton");
-    void *source=filter_go(rates);
-    if (!source) return NULL;
-    void *image=find_class("UnityEngine.UI","Image");
-    void *graphic=find_class("UnityEngine.UI","Graphic");
-    Method *sprite=find_method(image,"get_sprite",0,NULL);
-    Method *assign=find_method(image,"set_sprite",1,NULL);
-    Method *tint=find_method(graphic,"get_color",0,NULL);
-    Method *color=find_method(graphic,"set_color",1,NULL);
-    Method *type=find_method(image,"get_type",0,NULL);
-    Method *slice=find_method(image,"set_type",1,NULL);
-    if (!sprite || !assign || !tint || !color || !type || !slice) return NULL;
-    void *images=components(source,image);
-    for (size_t i=0;i<array_length(images);i++) {
-        void *part=array_item(images,i);
-        if (!filter_active(part)) continue;
-        void *tr=filter_invoke(m_component_tr,part,NULL);
-        void *rect=filter_invoke(m_rect,tr,NULL);
-        if (!rect) continue;
-        float w=FIELD(rect,24,float), h=FIELD(rect,28,float);
-        if (h<=0 || w<2*h || w>3.5f*h) continue;
-        void *art=filter_invoke(sprite,part,NULL);
-        void *rgba=filter_invoke(tint,part,NULL);
-        void *mode=filter_invoke(type,part,NULL);
-        if (!art || !rgba || !mode || FIELD(rgba,28,float)<.1f) continue;
-        uint8_t no=0;
-        int first=0;
-        void *go=il2cpp.object_new(k_gameobject);
-        filter_invoke(m_go_ctor,go,(void *[]){il2cpp.string_new("filter_frame")});
-        void *frame=filter_invoke(m_add_component,go,(void *[]){type_of(image)});
-        if (!frame) {
-            filter_invoke(panel.destroy,NULL,(void *[]){go});
-            return NULL;
-        }
-        void *root=filter_invoke(m_go_tr,go,NULL);
-        filter_invoke(m_set_parent,root,(void *[]){parent,&no});
-        filter_invoke(m_sibling,root,(void *[]){&first});
-        filter_invoke(assign,frame,(void *[]){art});
-        filter_invoke(color,frame,(void *[]){(uint8_t *)rgba+16});
-        filter_invoke(slice,frame,(void *[]){(uint8_t *)mode+16});
-        return go;
+// On Summons the opener is a copy of the game's Rates button, so its frame,
+// lettering, size and press animation are the game's own. Collection is a
+// button inside Rates: the copy loses every part that holds a button. It takes
+// the place the game keeps for its Movie button, between the two, as a child
+// of their row: it fades with the row and goes away with the summon screen.
+static void *filter_rates(void **view) {
+    *view=filter_ref(filter_screen(search_ui.summons),"_view");
+    void *source=filter_go(filter_ref(*view,"_rateInfoButton"));
+    return source ? filter_invoke(m_go_tr,source,NULL) : NULL;
+}
+
+static int filter_make_rates(FilterControl *cell) {
+    void *view, *from=filter_rates(&view);
+    void *source=from ? filter_go(from) : NULL;
+    void *row=from ? filter_invoke(m_parent,from,NULL) : NULL;
+    void *at=row ? filter_invoke(panel.get_pos,from,NULL) : NULL;
+    if (!at) return 0;
+    float place[2]={FIELD(at,16,float)-125.9f,FIELD(at,20,float)};
+    void *movie=filter_ref(view,"_promotionMovieButton");
+    void *slot=movie ? filter_invoke(m_component_tr,movie,NULL) : NULL;
+    if (slot && filter_invoke(m_parent,slot,NULL)==row && (at=filter_invoke(panel.get_pos,slot,NULL))) {
+        place[0]=FIELD(at,16,float);
+        place[1]=FIELD(at,20,float);
     }
-    return NULL;
+    uint8_t no=0, yes=1;
+    void *go=filter_invoke(m_instantiate,NULL,(void *[]){source});
+    void *root=go ? filter_invoke(m_go_tr,go,NULL) : NULL;
+    if (!root) return 0;
+    filter_invoke(m_set_parent,root,(void *[]){row,&no});
+    filter_invoke(m_set_name,go,(void *[]){il2cpp.string_new("bunker_filter")});
+    void *title=NULL;
+    void *count=filter_invoke(m_child_count,root,NULL);
+    for (int i=0;i<(count ? FIELD(count,16,int) : 0);i++) {
+        void *part=filter_go(filter_invoke(m_child,root,(void *[]){&i}));
+        if (!part) continue;
+        if (filter_first(part,k_button)) {
+            filter_visible(part,0);
+            filter_invoke(panel.destroy,NULL,(void *[]){part});
+        } else if (!title) title=filter_first(part,k_text);
+    }
+    void *button=filter_invoke(m_get_component,go,(void *[]){type_of(k_button)});
+    if (!title || !button || !filter_bind(go,button)) {
+        filter_invoke(panel.destroy,NULL,(void *[]){go});
+        return 0;
+    }
+    filter_invoke(panel.pos,root,(void *[]){place});
+    // The game hides and disables Rates for some summons; the copy is always usable.
+    filter_invoke(m_set_is_enable,button,(void *[]){&yes});
+    void *group=find_class("UnityEngine","CanvasGroup");
+    void *fade=group ? filter_invoke(m_get_component,go,(void *[]){type_of(group)}) : NULL;
+    if (fade) {
+        float full=1;
+        filter_invoke(find_method(group,"set_alpha",1,NULL),fade,(void *[]){&full});
+        filter_invoke(find_method(group,"set_interactable",1,NULL),fade,(void *[]){&yes});
+        filter_invoke(find_method(group,"set_blocksRaycasts",1,NULL),fade,(void *[]){&yes});
+    }
+    cell->go=go;
+    cell->text=title;
+    cell->fill=cell->symbol=NULL;
+    // Beside the lettering, so the badge shrinks with the button while it is pressed.
+    cell->mark=filter_image(filter_invoke(m_parent,filter_invoke(m_component_tr,title,NULL),NULL));
+    return 1;
 }
 
 static void filter_trigger(void *header, int shown) {
@@ -303,6 +324,14 @@ static void filter_trigger(void *header, int shown) {
     panel.shown=shown;
     panel.applied_mark=active;
     if (!shown) { filter_visible(go,0); return; }
+    // A copy of Rates belongs to one summon screen, which the game may keep,
+    // hidden, while another page shows; the header's copy belongs to Subquests.
+    void *view, *rates=shown==1 ? filter_rates(&view) : NULL;
+    void *row=rates ? filter_invoke(m_parent,rates,NULL) : NULL;
+    if (go && (panel.in_row ? filter_invoke(m_parent,filter_invoke(m_go_tr,go,NULL),NULL)!=row : row!=NULL)) {
+        filter_invoke(panel.destroy,NULL,(void *[]){go});
+        go=NULL;
+    }
     void *notice=FIELD(header,f_notice,void *);
     if (!notice) return;
     void *tr=filter_invoke(m_component_tr,notice,NULL), *canvas=NULL;
@@ -317,10 +346,21 @@ static void filter_trigger(void *header, int shown) {
     if (!go) {
         if (panel.trigger) search_ui.release(panel.trigger);
         panel.trigger=0;
-        if (!filter_make(&panel.opener,filter_go(notice),canvas)) return;
+        panel.in_row=shown==1 && filter_make_rates(&panel.opener);
+        if (!panel.in_row && !filter_make(&panel.opener,filter_go(notice),canvas)) return;
         go=panel.opener.go;
-        panel.rates_frame=shown==1 ? filter_rates_frame(filter_invoke(m_go_tr,go,NULL)) : NULL;
         panel.trigger=search_ui.hold(go,0);
+    }
+    FilterControl *c=&panel.opener;
+    if (panel.in_row) {
+        filter_visible(filter_go(c->mark),active);
+        if (active) {
+            filter_place(filter_go(c->mark),48,12,19,19,1);
+            filter_paint(c->mark,SKIN_BADGE);
+        }
+        filter_visible(go,1);
+        filter_text(c->text,"Filter");
+        return;
     }
     float unit=fminf(w/960,h/540);
     float inset=0;
@@ -338,16 +378,10 @@ static void filter_trigger(void *header, int shown) {
     float x=quests ? inset+252*unit-w/2 : w/2-inset-153*unit;
     float y=h/2-(quests ? 31 : tablet ? 88.5f : 85)*unit;
     float width=quests ? 56 : tablet ? 84 : 78;
-    FilterControl *c=&panel.opener;
     float height=quests || tablet ? 28 : 26;
     filter_place(go,x,y,width,height,unit);
-    if (panel.rates_frame) {
-        filter_visible(filter_go(c->fill),0);
-        filter_place(panel.rates_frame,0,0,width,height,1);
-    } else {
-        filter_place(filter_go(c->fill),0,0,width,height,1);
-        filter_paint(c->fill,SKIN_FRAME);
-    }
+    filter_place(filter_go(c->fill),0,0,width,height,1);
+    filter_paint(c->fill,SKIN_FRAME);
     filter_visible(filter_go(c->mark),active);
     if (active) {
         filter_place(filter_go(c->mark),width/2-8,8,14,14,1);
