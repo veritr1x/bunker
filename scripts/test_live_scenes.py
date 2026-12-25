@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """How live_scenes.py turns the game's animation clips into times and opacity, and finds each story's name."""
 
 import struct

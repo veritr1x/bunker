@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The Archive: stories the game draws live, played from their timeline (archive/live_scenes.py)."""
 
 import json
