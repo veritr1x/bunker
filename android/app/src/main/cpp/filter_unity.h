@@ -26,18 +26,19 @@ typedef struct {
 } FilterControl;
 static struct {
     Method *show, *size, *pos, *scale, *destroy, *color, *alignment, *wrap, *pivot;
-    Method *safe, *screen_width, *font, *auto_size, *result, *get_pos;
+    Method *safe, *screen_width, *font, *auto_size, *result, *get_pos, *get_size, *get_alpha;
     Method *keyboard_open, *keyboard_text, *keyboard_status, *keyboard_active;
     uint32_t keyboard;
     char previous_query[sizeof ((FilterChoice *)0)->query];
     void *presenter, *canvas;
     uint32_t trigger, dialog, textures[SKIN_COUNT], portraits[FILTER_SIZE(filter_portraits)];
     FilterControl opener, controls[FILTER_BUTTONS];
-    void *frame, *parent, *notice;
+    void *frame, *parent, *notice, *movie, *collection;  // the last two: the faders of the game's Skills and Collection
+    float places[3][2];  // the opener's place on Summons: Skills hidden, Skills shown, Skills shown without Collection
     uint8_t heroes[FILTER_SIZE(filter_heroes)], series[FILTER_SIZE(filter_series)];
     int has_costumes;
     float scale_ui;
-    int used, offset, available, applied_mark, in_row;
+    int used, offset, available, applied_mark, in_row, place;
     int generation, shown, open, waiting, tab, page, total, matches, ready;
     FilterRow *rows;
     char *index;
@@ -130,6 +131,8 @@ static int filter_init_panel(void) {
     panel.size = find_method(k_rect,"set_sizeDelta",1,NULL);
     panel.pos = find_method(k_rect,"set_anchoredPosition",1,NULL);
     panel.get_pos = find_method(k_rect,"get_anchoredPosition",0,NULL);
+    panel.get_size = find_method(k_rect,"get_sizeDelta",0,NULL);
+    panel.get_alpha = find_method(find_class("UnityEngine","CanvasGroup"),"get_alpha",0,NULL);
     panel.scale = find_method(k_transform,"set_localScale",1,NULL);
     panel.destroy = find_method(k_object,"Destroy",1,NULL);
     if (!panel.presenter || !panel.canvas || !panel.show || !panel.result || !panel.size || !panel.pos ||
@@ -255,9 +258,11 @@ static void filter_caption(FilterControl *c, const char *name, float x, float wi
 
 // On Summons the opener is a copy of the game's Rates button, so its frame,
 // lettering, size and press animation are the game's own. Collection is a
-// button inside Rates: the copy loses every part that holds a button. It takes
-// the place the game keeps for its Movie button, between the two, as a child
-// of their row: it fades with the row and goes away with the summon screen.
+// button inside Rates: the copy loses every part that holds a button. It is a
+// child of their row: it fades with the row and goes away with the summon
+// screen. Its place is the one the game keeps for its Skills button, between
+// the two. A summon with a promotion movie shows Skills there: the copy then
+// stands to the left of Collection, or of Skills where Collection is hidden.
 static void *filter_rates(void **view) {
     *view=filter_ref(filter_screen(search_ui.summons),"_view");
     void *source=filter_go(filter_ref(*view,"_rateInfoButton"));
@@ -270,13 +275,33 @@ static int filter_make_rates(FilterControl *cell) {
     void *row=from ? filter_invoke(m_parent,from,NULL) : NULL;
     void *at=row ? filter_invoke(panel.get_pos,from,NULL) : NULL;
     if (!at) return 0;
-    float place[2]={FIELD(at,16,float)-125.9f,FIELD(at,20,float)};
+    float right=FIELD(at,16,float), top=FIELD(at,20,float), width=118, gap=7.9f;
+    void *size=filter_invoke(panel.get_size,from,NULL);
+    if (size && FIELD(size,16,float)>0) width=FIELD(size,16,float);
+    float place[2]={right-width-gap,top};
+    panel.movie=panel.collection=NULL;
     void *movie=filter_ref(view,"_promotionMovieButton");
     void *slot=movie ? filter_invoke(m_component_tr,movie,NULL) : NULL;
     if (slot && filter_invoke(m_parent,slot,NULL)==row && (at=filter_invoke(panel.get_pos,slot,NULL))) {
         place[0]=FIELD(at,16,float);
         place[1]=FIELD(at,20,float);
+        gap=right-width-place[0];
+        panel.movie=filter_ref(view,"_promotionMovieCanvasGroup");
     }
+    for (int i=0;i<3;i++) memcpy(panel.places[i],place,sizeof place);
+    panel.places[1][0]=panel.places[2][0]=place[0]-width-gap;
+    // Collection hangs from the top right corner of Rates, and ends at the middle of its own holder.
+    void *holder=filter_ref(view,"_collectionBonusButtonCanvasGroup");
+    void *bonus=filter_ref(view,"_collectionBonusButton");
+    void *hung=holder ? filter_invoke(panel.get_pos,filter_invoke(m_component_tr,holder,NULL),NULL) : NULL;
+    void *inner=bonus ? filter_invoke(m_component_tr,bonus,NULL) : NULL;
+    void *shift=inner ? filter_invoke(panel.get_pos,inner,NULL) : NULL;
+    size=inner ? filter_invoke(panel.get_size,inner,NULL) : NULL;
+    if (hung && shift && size) {
+        panel.collection=holder;
+        panel.places[1][0]=right+FIELD(hung,16,float)+FIELD(shift,16,float)-FIELD(size,16,float)-gap;
+    }
+    panel.place=0;
     uint8_t no=0, yes=1;
     void *go=filter_invoke(m_instantiate,NULL,(void *[]){source});
     void *root=go ? filter_invoke(m_go_tr,go,NULL) : NULL;
@@ -315,6 +340,21 @@ static int filter_make_rates(FilterControl *cell) {
     // Beside the lettering, so the badge shrinks with the button while it is pressed.
     cell->mark=filter_image(filter_invoke(m_parent,filter_invoke(m_component_tr,title,NULL),NULL));
     return 1;
+}
+
+static int filter_fader_shown(void *fader) {
+    void *alpha=fader ? filter_invoke(panel.get_alpha,fader,NULL) : NULL;
+    return alpha && FIELD(alpha,16,float)>0;
+}
+
+// Every poll of the summon screen: keep the copy of Rates clear of the game's Skills button.
+static void filter_row_place(void) {
+    void *go=panel.in_row ? filter_object(panel.trigger) : NULL;
+    if (!go) return;
+    int place=!filter_fader_shown(panel.movie) ? 0 : filter_fader_shown(panel.collection) ? 1 : 2;
+    if (place==panel.place) return;
+    panel.place=place;
+    filter_invoke(panel.pos,filter_invoke(m_go_tr,go,NULL),(void *[]){panel.places[place]});
 }
 
 static void filter_trigger(void *header, int shown) {
@@ -853,6 +893,7 @@ static int unity_filter_poll(void *header, int shown) {
     // Keep the opener under our modal scrim. The underlying page still
     // reports shown=0, so taps and list changes stay blocked until close.
     if (shown || !(panel.waiting || filter_object(panel.dialog))) filter_trigger(header,shown);
+    if (shown==1) filter_row_place();
     if (panel.waiting) {
         --panel.waiting;
         void *dialog=filter_screen(panel.presenter);
