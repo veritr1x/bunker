@@ -694,7 +694,7 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 	}
 	addMissingStepItems(entries, file)
 	entries = withoutFalseSales(AddEventSummons(entries))
-	return applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())
+	return withSummonMovies(applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())) // bunker_summon_movies.go
 }
 
 // withoutFalseSales leaves a price phase's regular price only where it is
