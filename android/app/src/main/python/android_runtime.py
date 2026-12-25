@@ -403,6 +403,7 @@ LIVE_SAFE = frozenset(
         "/controller",
         "/patcher/calendar/timeline",
         "/backups/create",
+        "/story/preview",  # a dry run on a copy of the save, from the tables the running server serves
         "/language/preview",
         "/language/load",  # a loaded pack is only kept; choosing it is the change
         # a texture pack is added beside the game and stays off; switching it on is the change

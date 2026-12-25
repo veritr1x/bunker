@@ -32,6 +32,20 @@ func TestEditWhileTheServerRuns(t *testing.T) {
 	if got := Edit(dir, dir, `{"action":"arena_matching","user_id":1}`); strings.Contains(got, "Stop the game server") {
 		t.Fatalf("the matching list read was refused: %s", got)
 	}
+	// A Story Jump preview works on a copy of the save; the jump itself writes.
+	if got := Edit(dir, dir, `{"action":"story_jump","user_id":1,"story":{"quest_id":2,"dry_run":true}}`); strings.Contains(got, "Stop the game server") {
+		t.Fatalf("the story preview was refused: %s", got)
+	}
+	for _, jump := range []string{
+		`{"action":"story_jump","user_id":1,"story":{"quest_id":2}}`,
+		`{"action":"story_jump","user_id":1,"story":{"quest_id":2,"dry_run":false}}`,
+		`{"action":"story_jump","user_id":1,"story":{"quest_id":2,"dry_run":"true"}}`,
+		`{"action":"story_jump","user_id":1,"dry_run":true}`,
+	} {
+		if got := Edit(dir, dir, jump); !strings.Contains(got, "Stop the game server") {
+			t.Fatalf("a story jump while the server runs (%s): %s", jump, got)
+		}
+	}
 }
 
 // Deck Builder builds fully raised pieces on its own staging save, never the

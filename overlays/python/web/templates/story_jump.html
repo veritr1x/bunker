@@ -106,8 +106,9 @@
   let quest = 0, done = false, label = "", previewVersion = 0;
   const targets = document.querySelectorAll("button[data-quest]");
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-  const post = (path, q) => fetch(`/users/${USER}/story/${path}`, {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({quest_id: q, season2_route: ROUTE})}).then(r => r.json()).catch(e => ({ok: false, error: String(e)}));
+  // A preview has a path of its own, which the game is not stopped for; the jump stops it.
+  const post = (path, q) => fetch(path === "preview" ? "/story/preview" : `/users/${USER}/story/${path}`, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({user: USER, quest_id: q, season2_route: ROUTE})}).then(r => r.json()).catch(e => ({ok: false, error: String(e)}));
   function summary(r, done) {
     const items = r.grants.map(g => `<li>${esc(g.kind)}: ${esc(g.name)}${g.count > 1 ? " ×" + g.count : ""}</li>`).join("");
     const forms = r.chapters ? (done ? TXT.clearedCh : TXT.clearsCh) : (done ? TXT.cleared : TXT.clears);

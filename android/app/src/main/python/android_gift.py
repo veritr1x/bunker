@@ -13,6 +13,7 @@ import contextlib
 import sqlite3
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from typing import Annotated
 
 import android_calendar as calendar
@@ -65,8 +66,21 @@ class Card:
 
 
 def _names(kind):
-    data = runtime.read_json(config.NAMES_DIR / f"{kind}.json", {}) or {}
-    return [r for r in data.get("records", []) if isinstance(r, dict) and r.get("name_found") and r.get("name")]
+    """The named records of one kind. Read once per version of its file: a list of rewards asks for a name per row."""
+    path = config.NAMES_DIR / f"{kind}.json"
+    try:
+        stat = path.stat()
+    except OSError:
+        return ()
+    return _names_at(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns))
+
+
+@lru_cache(maxsize=16)
+def _names_at(path, version):
+    """The named records of a names file; callers only read them."""
+    data = runtime.read_json(path, {}) or {}
+    records = data.get("records", []) if isinstance(data, dict) else []
+    return tuple(r for r in records if isinstance(r, dict) and r.get("name_found") and r.get("name"))
 
 
 def _table(name):

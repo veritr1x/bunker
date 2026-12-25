@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"lunar-tear/server/internal/database"
+	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/missions"
+	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
 
@@ -130,4 +133,49 @@ func countCleared(t *testing.T, path string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// A preview beside the running server (Pod Programs › Story Jump) is answered
+// from that server's quest handler and tables: it gives what the same dry run
+// gives with the server stopped, loads no master data (none is named here, and
+// the tables the server reads stay the ones it loaded) and writes nothing. A
+// jump still loads its own.
+func TestStoryPreviewBesideTheRunningServer(t *testing.T) {
+	for env, master := range storyMasters(t) {
+		t.Run(env, func(t *testing.T) {
+			path := storySave(t)
+			dry := `"story":{"quest_id":317,"season2_route":2,"dry_run":true}}`
+			_, stopped := storyRun(t, fmt.Sprintf(`{"action":"story_jump","db_path":%q,"master_data_path":%q,"user_id":1,`, path, master)+dry)
+
+			holder, err := runtime.NewHolder(master)
+			if err != nil {
+				t.Fatal(err)
+			}
+			savedHolder, savedGranter := missions.RunningHolder(), LiveGranter
+			missions.SetHolder(holder)
+			LiveGranter = func() *store.PossessionGranter { return holder.Get().QuestHandler.Granter }
+			t.Cleanup(func() { missions.SetHolder(savedHolder); LiveGranter = savedGranter })
+			stamp := memorydb.Stamp()
+
+			_, live := storyRun(t, fmt.Sprintf(`{"action":"story_jump","db_path":%q,"user_id":1,`, path)+dry)
+			if fmt.Sprint(live) != fmt.Sprint(stopped) {
+				t.Fatalf("beside the server: %v\nwith it stopped: %v", live, stopped)
+			}
+			if memorydb.Stamp() != stamp {
+				t.Fatal("a preview replaced the tables the server reads")
+			}
+			if n := countCleared(t, path); n != 0 {
+				t.Fatalf("a preview cleared %d quests", n)
+			}
+			if ok, reason := actionReply(t, fmt.Sprintf(`{"action":"story_jump","db_path":%q,"user_id":1,"story":{"quest_id":317,"season2_route":2}}`, path)); ok || !strings.Contains(reason, "master_data_path") {
+				t.Fatalf("a jump without its own master data: ok=%v %s", ok, reason)
+			}
+
+			// With the server stopped (no granter), a preview loads the master data it names.
+			LiveGranter = func() *store.PossessionGranter { return nil }
+			if ok, reason := actionReply(t, fmt.Sprintf(`{"action":"story_jump","db_path":%q,"user_id":1,`, path)+dry); ok || !strings.Contains(reason, "master_data_path") {
+				t.Fatalf("a preview with the server stopped and no master data: ok=%v %s", ok, reason)
+			}
+		})
+	}
 }

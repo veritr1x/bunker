@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from urllib.parse import urlparse
 
 import android_calendar as cal
+import android_gift
 import android_players
 import android_runtime
 import android_story as story
@@ -269,6 +270,42 @@ class TestPage:
         r = TestClient(app).post("/users/1/story/preview", json={"quest_id": 500, "season2_route": 2})
         assert r.status_code == 200
         assert not android_runtime.changed_game(r), "a preview sent the game back to its title screen"
+
+    def test_a_preview_does_not_stop_the_game(self):
+        """The page previews at /story/preview, which the guard lets through beside the game; a jump stops its server."""
+        app = FastAPI()
+        app.include_router(self.story.router)
+        stops = []
+        android_runtime.install_game_guard(
+            app, lambda: True, lambda: "", pause=lambda: stops.append("pause") or "", resume=lambda title=True: stops.append("resume") or ""
+        )
+        self.shim_reply["data"]["dry_run"] = True
+        client = TestClient(app)
+        r = client.post("/story/preview", json={"user": 1, "quest_id": 500, "season2_route": 2})
+        assert r.status_code == 200
+        assert r.json()["cleared_count"] == 2
+        assert self.calls == [("shim", "story_jump", {"quest_id": 500, "season2_route": 2, "dry_run": True})]
+        assert stops == []
+        assert '"/story/preview"' in (WEB / "templates" / "story_jump.html").read_text(encoding="utf-8")
+        assert client.post("/users/1/story/jump", json={"quest_id": 500, "season2_route": 2}).status_code == 200
+        assert stops == ["pause", "resume"]
+
+    def test_reward_names_are_read_once(self, monkeypatch):
+        """A preview names every reward: the names file is read once, and again when it changes."""
+        names = self.dir / "names"
+        names.mkdir()
+        record = {"id": 7, "name": "Blade", "name_found": True}
+        (names / "weapons.json").write_text(json.dumps({"records": [record]}), encoding="utf-8")
+        monkeypatch.setattr(config, "NAMES_DIR", names)
+        reads = []
+        read_json = android_runtime.read_json
+        monkeypatch.setattr(android_runtime, "read_json", lambda *a, **k: reads.append(a[0]) or read_json(*a, **k))
+        assert [android_gift._name(android_gift.WEAPON, 7) for _ in range(3)] == ["Blade"] * 3
+        assert android_gift._name(android_gift.WEAPON, 8) == "#8"
+        assert len(reads) == 1
+        (names / "weapons.json").write_text(json.dumps({"records": [dict(record, name="Longer blade")]}), encoding="utf-8")
+        assert android_gift._name(android_gift.WEAPON, 7) == "Longer blade"
+        assert android_gift._name(android_gift.MATERIAL, 1) == "#1"  # no such file
 
     def test_routes_report_refusal(self):
         app = FastAPI()

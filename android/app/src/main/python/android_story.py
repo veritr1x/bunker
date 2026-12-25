@@ -6,7 +6,8 @@ it had been played.
 The page reads where the save is from the save itself (read-only); the jump
 is the editing shim's "story_jump" (bunker_story.go), which clears each quest
 before the target the way the server clears a quest the story moves past.
-A preview is the same action with dry_run. Every jump is backed up first, and
+A preview is the same action with dry_run, which the running server answers
+without stopping. Every jump is backed up first, and
 on the Original calendar's first loop the game data is rebuilt so the chapter
 jumped to is open (android_calendar.reopen_reached_chapters).
 """
@@ -335,6 +336,15 @@ def preview_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - Fast
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     out.headers["X-Bunker-Unchanged"] = "1"  # a preview writes nothing: the game keeps playing
     return out
+
+
+@router.post("/story/preview")
+def live_preview_route(payload: dict = Body(...)):  # noqa: B008 - FastAPI body dependency marker
+    """The page's preview, at a path of its own: android_runtime.LIVE_SAFE names it, so the game and its server play on.
+
+    The server answers a dry run from the tables it is serving (bunker_story.go), where a jump needs it stopped.
+    """
+    return preview_route(int(payload.get("user") or 0) or android_players.device_player() or 1, payload)
 
 
 @router.post("/users/{user_id}/story/jump")

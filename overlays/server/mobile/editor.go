@@ -36,8 +36,9 @@ func Edit(dataRoot, assetRoot, raw string) string {
 	// Pod Programs › Gift's "how many can still be claimed" only reads the
 	// save, so the game can play on; "send_gift" checks again with the
 	// server stopped.
-	// Deck Builder's matching list ("arena_matching") only reads the save too.
-	if active != nil && request["action"] != "gift_room" && request["action"] != "arena_matching" {
+	// Deck Builder's matching list ("arena_matching") only reads the save too,
+	// and so does a Story Jump preview (a "story_jump" dry run).
+	if active != nil && request["action"] != "gift_room" && request["action"] != "arena_matching" && !storyPreview(request) {
 		return fail("Stop the game server before editing saves")
 	}
 	path := filepath.Join(dataRoot, "game.db")
@@ -81,6 +82,18 @@ func Edit(dataRoot, assetRoot, raw string) string {
 		return fail(err.Error())
 	}
 	return lunarbase.Execute(encoded)
+}
+
+// storyPreview says whether an edit is Pod Programs › Story Jump's preview:
+// "story_jump" with dry_run, which works on a copy of the save
+// (lunarbase.runStoryJump).
+func storyPreview(request map[string]any) bool {
+	if request["action"] != "story_jump" {
+		return false
+	}
+	story, _ := request["story"].(map[string]any)
+	dry, _ := story["dry_run"].(bool)
+	return dry
 }
 
 // editRequest fixes the paths an edit of the player's save uses: the app's
