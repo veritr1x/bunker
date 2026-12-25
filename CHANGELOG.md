@@ -6,6 +6,15 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Android and iOS, above 30 fps:** story text appears at the game's own pace instead of faster.
+- **Android and iOS, above 30 fps:** Mama keeps up with you instead of falling behind.
+- **Android and iOS:** a larger shadow map no longer makes lit surfaces flicker.
+- The frame rate overlay says HDR while the HDR picture is showing.
+- **Pod Programs and Archive:** a page comes in over the previous one with a short fade instead of swapping at a stroke. With motion off it swaps as before.
+- **Android:** the first page of Pod Programs and of the Archive fades in instead of appearing at a stroke.
+- **Mods:** on a wide window the switches stand side by side and use the width.
+- **Texture packs:** a bar runs on a pack's row while it is switched, moved or removed, instead of nothing until the page answers.
+- **Schedule:** the chart moves sideways with a sideways wheel, Shift and the wheel, or a drag with the mouse.
 - **Archive music:** 330 of the 352 tracks show their title from the official soundtrack albums and the game the music is from. You can search by both and browse the music by album, each with its cover.
 
 ## 2.11.0 (2026-12-25)

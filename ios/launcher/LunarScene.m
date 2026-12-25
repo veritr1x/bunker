@@ -119,6 +119,8 @@ void LTSceneUpdate(void) {
     }
 }
 
+BOOL LTSceneShowing(void) { return atomic_load(&showing); }
+
 static void Show(CAMetalLayer *layer, BOOL show) {
     if (atomic_exchange(&showing, show) == show) return;
     dispatch_async(dispatch_get_main_queue(), ^{

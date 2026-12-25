@@ -85,6 +85,9 @@ public final class ArchiveActivity extends ControllerActivity {
             @Override public void onPageFinished(WebView view,String url){
                 if(!local(url)||pageFailed)return;
                 message.setVisibility(View.GONE);
+                // The first page comes in briefly instead of at a stroke. Later ones have their own way in
+                // (visual.css). With animations off in the system's settings this takes no time.
+                if(web.getVisibility()!=View.VISIBLE){web.setAlpha(0f);web.animate().alpha(1f).setDuration(140).start();}
                 web.setVisibility(View.VISIBLE);
                 view.evaluateJavascript(LauncherHome.HAS_CLOSE, value->{
                     if(!isDestroyed()&&!pageFailed&&url.equals(view.getUrl())){

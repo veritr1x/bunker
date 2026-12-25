@@ -120,6 +120,8 @@ ANDROID_SUITE = (
 ANDROID_BROWSER = (
     "test_deck_builder_page",
     "test_tab_strip",
+    "test_timeline_scroll",
+    "test_page_transition",
     "test_archive_landscape",
     "test_archive_viewer",
     "test_launcher_navigation",

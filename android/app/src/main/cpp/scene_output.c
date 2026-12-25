@@ -65,6 +65,8 @@ static void visible(int show) {
     if (attach) (*vm)->DetachCurrentThread(vm);
 }
 
+int scene_output_hdr(void) { return state.visible; }
+
 static void retire(void) {
     visible(0);
     if (state.context) eglDestroyContext(state.display, state.context);

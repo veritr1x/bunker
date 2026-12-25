@@ -122,7 +122,9 @@ void frame_stats_words(const FrameStatsNow *now, const FrameStatsPicture *pictur
     int same = to_width <= 0 || to_height <= 0 || off <= 2;
     if (same) snprintf(out->size, FRAME_STATS_WORD, "%d x %d", width, height);
     else snprintf(out->size, FRAME_STATS_WORD, "%d x %d > %d x %d", width, height, to_width, to_height);
-    const char *how = picture->scaler[0] ? picture->scaler : same ? "Native" : width > to_width ? "Supersampled" : "Stretched";
+    const char *made = picture->scaler[0] ? picture->scaler : same ? "Native" : width > to_width ? "Supersampled" : "Stretched";
+    char how[29];  // an upscaler's name is 23 characters at most
+    snprintf(how, sizeof how, picture->hdr ? "%.23s HDR" : "%.23s", made);
     snprintf(out->how, FRAME_STATS_WORD, "%s", how);
-    if (capped(target) && strlen(out->size) + strlen(how) <= LINE - 10) snprintf(out->how, FRAME_STATS_WORD, "%s   Cap %d", how, target);
+    if (capped(target) && strlen(out->size) + strlen(how) <= LINE - 10) snprintf(out->how, FRAME_STATS_WORD, "%.28s   Cap %d", how, target);
 }

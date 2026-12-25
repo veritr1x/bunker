@@ -173,6 +173,27 @@ static void prepare(void) {
 #undef IC
 }
 
+float scene_shadow_margin(float margin, int normal, int applied) {
+    return normal > 0 && applied > normal ? margin * (float)applied / (float)normal : margin;
+}
+
+// The game sets the margin that keeps a lit surface from shading itself
+// (LightingExtension's shadowDepthBias and shadowNormalBias) in texels of the
+// shadow map. On a larger map a texel is smaller, so the margin shrinks, down
+// to a quarter, and lit surfaces flicker as they move. It is counted with the
+// size the scene was made for: as many times larger as the map is.
+static void margin(Object data, Object cls, const char *name, int which, int normal_map, int applied_map) {
+    static struct { uintptr_t owner; float normal, applied; } kept[2];
+    Object field = api.class_get_field_from_name(cls, name);
+    if (!field || (api.field_get_flags(field) & 0x10) || api.type_get_type(api.field_get_type(field)) != 0xc) return;
+    float current = 0;
+    api.field_get_value(data, field, &current);
+    if (kept[which].owner != (uintptr_t)data || current != kept[which].applied) kept[which].normal = current;
+    kept[which].owner = (uintptr_t)data;
+    kept[which].applied = scene_shadow_margin(kept[which].normal, normal_map, applied_map);
+    if (kept[which].applied != current) api.field_set_value(data, field, &kept[which].applied);
+}
+
 // Only scalar baselines and identities survive a frame. A preset change or
 // a replacement object establishes a new baseline, never a second multiplier.
 static void atlas(int in_world) {
@@ -194,6 +215,8 @@ static void atlas(int in_world) {
     if (target > maximum) target = maximum >= 2048 ? 2048 : 0;
     applied = target > normal ? target : normal;
     if (applied != current) api.field_set_value(data, res, &applied);
+    margin(data, cls, "shadowDepthBias", 0, normal, applied);
+    margin(data, cls, "shadowNormalBias", 1, normal, applied);
 }
 
 // Cache instance IDs, never raw Unity objects. The game animates these lights

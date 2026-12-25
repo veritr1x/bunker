@@ -20,6 +20,8 @@ int scene_lighting_start(const char *file, void *(*resolve)(const char *), void 
 void scene_lighting_tick(void);
 int scene_lighting_world(void);
 const SceneProfile *scene_lighting_profile(void);
+/** The shadow margin on a map enlarged from normal to applied texels wide: as many times larger. For its tests. */
+float scene_shadow_margin(float margin, int normal, int applied);
 
 // Four float4 uniforms shared between the GLES and Metal shaders.
 typedef struct {

@@ -157,6 +157,8 @@ class TestNumbers:
             ('2420, 1668, 2420, 1668, ""', "Native"),
             ('2419, 1668, 2420, 1668, ""', "Native"),
             ('1920, 1080, 1920, 1080, "DLSS"', "DLSS"),
+            ('1920, 1080, 1920, 1080, "", 1', "Native HDR"),
+            ('1566, 1080, 2420, 1668, "MetalFX", 1', "MetalFX HDR"),
         ):
             assert self.words(picture, target=0)[4] == how, picture
 

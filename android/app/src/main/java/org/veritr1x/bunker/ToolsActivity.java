@@ -96,6 +96,9 @@ public final class ToolsActivity extends ControllerActivity {
             @Override public void onPageFinished(WebView view,String url){
                 if(closing||!local(url))return;
                 message.setVisibility(View.GONE);
+                // The first page comes in briefly instead of at a stroke. Later ones have their own way in
+                // (visual.css). With animations off in the system's settings this takes no time.
+                if(web.getVisibility()!=View.VISIBLE){web.setAlpha(0f);web.animate().alpha(1f).setDuration(140).start();}
                 web.setVisibility(View.VISIBLE);
                 view.evaluateJavascript(LauncherHome.HAS_CLOSE, value->{
                     if(!closing&&!isDestroyed()&&url.equals(view.getUrl())){

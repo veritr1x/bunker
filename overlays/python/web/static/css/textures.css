@@ -122,6 +122,13 @@
 }
 @keyframes tx-float {to {transform:translateY(-.26em) scaleY(.55) rotate(45deg)}}
 @keyframes tx-pulse {to {opacity:.35}}
+/* A pack being switched, moved or removed: a bar runs under its row until the server answers. */
+.tx-pack .tx-wait {grid-column:1/-1;display:block;height:3px;background:var(--line);overflow:hidden;position:relative}
+.tx-pack .tx-wait::after {content:"";position:absolute;inset:0 auto 0 0;width:34%;background:var(--brass);animation:tx-run 1s linear infinite}
+.tx-pack.tx-working .tx-pack-meta {opacity:.6}
+:root[data-motion=off] .tx-pack .tx-wait::after {width:100%}
+@media (prefers-reduced-motion:reduce) {.tx-pack .tx-wait::after {width:100%;animation:none}}
+@keyframes tx-run {from {transform:translateX(-100%)} to {transform:translateX(300%)}}
 @media(max-width:1120px){
  :root[data-page=textures] .tx-layout {grid-template-columns:minmax(0,1.42fr) minmax(286px,1fr);gap:var(--gap)}
  .tx-side {padding-left:var(--gap)}

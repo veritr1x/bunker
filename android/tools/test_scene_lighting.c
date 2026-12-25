@@ -14,14 +14,27 @@ static int length(Object text) { return text == scene_name(1) ? 8 : 5; }
 static Object lookup(int id) { return id == 21 ? &light : NULL; }
 static Object identity(Object o) { return o; }
 static void data(Object key, void *out) { *(Object *)out = key; }
+static int size_field, depth_field, normal_field;
+static float depth_bias = 1.5f, normal_bias = .5f;
 static Object field(Object data, const char *name) {
-    assert(!strcmp(name, "mainLightShadowmapResolution"));
-    return data;
+    (void)data;
+    if (!strcmp(name, "mainLightShadowmapResolution")) return &size_field;
+    if (!strcmp(name, "shadowDepthBias")) return &depth_field;
+    assert(!strcmp(name, "shadowNormalBias"));
+    return &normal_field;
 }
 static int instance(Object key) { (void)key; return 0; }
-static int integer(Object key) { (void)key; return 8; }
-static void read_size(Object o, Object f, void *out) { assert(o == f); *(int *)out = size; }
-static void write_size(Object o, Object f, void *in) { assert(o == f); size = *(int *)in; }
+static int integer(Object key) { return key == &size_field ? 8 : 0xc; }
+static void read_size(Object o, Object f, void *out) {
+    assert(o == &size);
+    if (f == &size_field) *(int *)out = size;
+    else *(float *)out = f == &depth_field ? depth_bias : normal_bias;
+}
+static void write_size(Object o, Object f, void *in) {
+    assert(o == &size);
+    if (f == &size_field) size = *(int *)in;
+    else *(f == &depth_field ? &depth_bias : &normal_bias) = *(float *)in;
+}
 static float get_light(Object value) { assert(value == &light); return strength; }
 static void set_light(Object value, float v) { assert(value == &light); ++writes; strength = v; }
 static void pipeline(Object o, void *loop, Method *m) {
@@ -89,9 +102,16 @@ int main(int argc, char **argv) {
     maximum = 4096;
     atlas(1);
     assert(size == 4096);
+    // The margin against self-shadowing is counted in texels: four times the map, four times the margin.
+    assert(depth_bias == 6.f && normal_bias == 2.f);
+    depth_bias = 1.f;  // the game sets another margin: a new baseline, enlarged once
+    atlas(1);
+    assert(depth_bias == 4.f && normal_bias == 2.f);
+    assert(scene_shadow_margin(1.5f, 1024, 1024) == 1.5f && scene_shadow_margin(1.5f, 0, 4096) == 1.5f);
     scene = 0;
     update_scene();
     assert(size == 1024 && !scene_lighting_world());
+    assert(depth_bias == 1.f && normal_bias == .5f);
     assert(fabsf(strength - .7f) < .00001f);
     render_loop(NULL, NULL, NULL);
     assert(writes == 11 && pictures == 100 && count == 101);

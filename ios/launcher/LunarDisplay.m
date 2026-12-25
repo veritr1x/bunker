@@ -35,6 +35,11 @@
 //   with Android).
 // - Flying Mama counts frames, so it ran faster against its clock; its logic
 //   now runs as 30 steps a second (flying_mom.c, shared with Android).
+// - Story text shows a letter every frame, so pages read faster above 30 fps;
+//   letters now come no faster than at 30 (story_pace.c, shared with Android).
+// - Mama judged "not moving" by the distance covered in one frame and fell
+//   behind above 30 fps; the distance follows the frame's length
+//   (follower_pace.c, shared with Android).
 // - Story-event zones: an event that waited for the player to walk into a zone
 //   and timed out waits on that zone again after a 1.5 s balloon fade, but only
 //   notices a player who is still inside. A player who crossed it during the
@@ -64,6 +69,8 @@
 #include "flying_mom.h"
 #include "render_pace.h"
 #include "badge_pace.h"
+#include "story_pace.h"
+#include "follower_pace.h"
 #include "render_effects.h"
 #include "render_supersample.h"
 #include "frame_stats.h"
@@ -452,6 +459,7 @@ static void CaptureGPU(void) {
     // A preset applied before the table changed asked for fewer frames (render_pace.c does this itself).
     if (!render_pace_active() && game.render_interval(NULL) > 1) game.set_render_interval(1, NULL);
     float delta = game.unscaled_delta(NULL);
+    follower_pace_frame(delta);
     float physics = fminf(fmaxf(delta, 1 / 240.f), 1 / 30.f);
     if (game.fixed_delta(NULL) != physics) game.set_fixed_delta(physics, NULL);
     StepBattle(delta);
@@ -512,6 +520,7 @@ static void PictureShown(FrameStatsPicture *picture) {
         break;
     }
     if (size.width > 0) picture->screen_width = (int)size.width, picture->screen_height = (int)size.height;
+    picture->hdr = LTSceneShowing();
 }
 void LTDisplayLog(NSString *line);  // LunarWindow.m
 /** Battle mods' lines: the device log and the Lunar Tear log, so an exported log has them. */
@@ -596,6 +605,10 @@ void LTDisplayStart(NSString *toolsRoot) {
         NSLog(@"[LunarTear] Flying Mama: the game's IL2CPP API is missing");
     if (gFps > 30 && badge_pace_init(IL2CPPSymbol, GameLog))
         NSLog(@"[LunarTear] Badge pacing: the game's IL2CPP API is missing");
+    if (gFps > 30 && story_pace_init(IL2CPPSymbol, GameLog))
+        NSLog(@"[LunarTear] Story text pace: the game's IL2CPP API is missing");
+    if (gFps > 30 && follower_pace_init(IL2CPPSymbol, GameLog))
+        NSLog(@"[LunarTear] Follower pace: the game's IL2CPP API is missing");
     NSString *displayPath = [toolsRoot stringByAppendingPathComponent:@"display.conf"];
     gLighting = scene_lighting_start(displayPath.fileSystemRepresentation, IL2CPPSymbol, GameLog, LTSceneCapture);
     // Supersampling disables MetalFX. Scene color and HDR still use the capture path.

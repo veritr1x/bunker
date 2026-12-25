@@ -105,6 +105,8 @@
 :is(.rt-empty,.rt-as-list) .rt-axis {display:none}
 :is(.rt-empty,.rt-as-list) .rt-sheet {min-height:100%}
 .rt-as-list .rt-board {scroll-padding-top:0}
+.rt-dragging {cursor:grabbing;user-select:none}
+.rt-dragging * {cursor:grabbing}
 :root[data-design] main .rt-as-list button.rt-run {position:relative;top:auto;bottom:auto;display:grid;grid-template-columns:65% 1fr;
   width:100%;min-height:53px;margin-bottom:4px;gap:10px;padding:4px 15px 4px 0}
 .rt-as-list .rt-name small {display:block;font-size:12px;white-space:normal;margin-top:3px}

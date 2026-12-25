@@ -324,6 +324,8 @@ class TestRealGames:
                 "flying_mom",
                 "render_pace",
                 "badge_pace",
+                "story_pace",
+                "follower_pace",
                 "render_effects",
                 "render_supersample",
                 "bunker_button",

@@ -92,6 +92,13 @@
 .md-basics {margin-inline-end:auto;gap:8px}
 :root[data-design] .md-basics .p-outline {font-size:var(--fs-small)}
 .md-work .md-role,.md-choose .p-row {transition:background-color .14s,color .14s}
+/* A wide window: the switches and settings stand side by side and take the width. What is not one of
+   them (a title, a note, the keys, the story's characters) keeps the whole line. */
+@media(min-width:1180px) {
+ .md-work #mods-form {max-width:none}
+ .md-work .md-fields {display:grid;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));column-gap:clamp(24px,3vw,56px);align-content:start}
+ .md-work .md-fields>:not(.choice,.setting) {grid-column:1/-1}
+}
 @media(hover:hover){
  .md-preset label.choice:hover,.md-fields .choice:hover {background:var(--soft)}
 }

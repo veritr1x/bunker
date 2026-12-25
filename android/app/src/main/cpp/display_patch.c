@@ -56,6 +56,11 @@
 //   performance preset and the one in use is applied again (render_effects.c).
 // - Flying Mama: the minigame counts frames, so above 30 fps it ran faster
 //   against its clock. Its logic now runs as 30 steps a second (flying_mom.c).
+// - Story text: above 30 fps a letter appeared every frame, so pages read
+//   faster. Letters now come no faster than at 30 (story_pace.c).
+// - Followers: Mama judged "not moving" by the distance covered in one frame,
+//   so above 30 fps she kept giving up and fell behind. The distance follows
+//   the frame's length (follower_pace.c).
 //
 // The RVAs come from the 3.7.1 ARM64 game's IL2CPP metadata. Every site is
 // checked first; on any unknown instruction nothing is changed.
@@ -71,9 +76,12 @@
 
 #include "render_pace.h"
 #include "badge_pace.h"
+#include "story_pace.h"
+#include "follower_pace.h"
 #include "render_effects.h"
 #include "render_supersample.h"
 #include "render_scale.h"
+#include "scene_output.h"
 #include "frame_stats.h"
 #include "scene_lighting.h"
 #include "egl_sync.h"
@@ -166,6 +174,7 @@ __attribute__((visibility("hidden"), used)) void follow_frame_time(void) {
     if (!flying_mom_state && (flying_mom_state = flying_mom_route()) < 0)
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Flying Mama: unsupported game binary (%d); it runs faster above 30 fps", flying_mom_state);
     float step = time_unscaled_delta(NULL);
+    follower_pace_frame(step);
     if (step < 1 / 240.f) step = 1 / 240.f;
     if (step > 1 / 30.f) step = 1 / 30.f;
     if (time_fixed_delta(NULL) != step) time_set_fixed_delta(step, NULL);
@@ -496,6 +505,7 @@ static void apply_effects(void) {
 static void picture_scaled(FrameStatsPicture *picture) {
     const char *name = render_scale_running(&picture->screen_width, &picture->screen_height);
     if (name) snprintf(picture->scaler, sizeof picture->scaler, "%s", name);
+    picture->hdr = scene_output_hdr();
 }
 static void every_frame(void) {
     apply_effects();
@@ -625,6 +635,10 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Flying Mama: the game's IL2CPP API is missing; it runs faster above 30 fps");
     if (fps > 30 && badge_pace_init(game_symbol, bunker_log))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Badge pacing: the game's IL2CPP API is missing; badges update every frame");
+    if (fps > 30 && story_pace_init(game_symbol, bunker_log))
+        __android_log_print(ANDROID_LOG_WARN, "Bunker", "Story text pace: the game's IL2CPP API is missing; story text runs faster above 30 fps");
+    if (fps > 30 && follower_pace_init(game_symbol, bunker_log))
+        __android_log_print(ANDROID_LOG_WARN, "Bunker", "Follower pace: the game's IL2CPP API is missing; a follower can fall behind above 30 fps");
     if (effects_off && render_effects_init(game_symbol, bunker_log, effects_off)) effects_off = 0;
     if (supersample && render_supersample_init(game_symbol, bunker_log, supersample)) {
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Supersampling: the game's IL2CPP API is missing; it draws at the screen's own resolution");

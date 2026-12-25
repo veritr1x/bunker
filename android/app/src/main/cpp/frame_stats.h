@@ -26,6 +26,7 @@ typedef struct {
     int width, height;              // what the 3D scene is drawn at
     int screen_width, screen_height;  // what it ends up as
     char scaler[24];                // the upscaler that is running, "" for none
+    int hdr;                        // the HDR picture is the one on screen
 } FrameStatsPicture;
 
 typedef struct { char rate[FRAME_STATS_WORD], time[FRAME_STATS_WORD], low[FRAME_STATS_WORD], size[FRAME_STATS_WORD], how[FRAME_STATS_WORD]; } FrameStatsWords;

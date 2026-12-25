@@ -311,6 +311,83 @@ def hook_sites():
     return [(int(rva, 16), words[name]) for rva, name in re.findall(r"\{(0x[0-9A-F]+), (k\w+)\}", source)]
 
 
+def run_pace(source, harness, text=""):
+    """Builds one of the pace modules with a main of its own for this computer and gives what it prints."""
+    with tempfile.TemporaryDirectory() as temp:
+        main = Path(temp) / "harness.c"
+        main.write_text(harness)
+        binary = Path(temp) / ("harness.exe" if os.name == "nt" else "harness")
+        cpp = ROOT / "android/app/src/main/cpp"
+        link = ["-static"] if os.name == "nt" else ["-pthread"]
+        subprocess.run(  # noqa: S603
+            [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(main), str(cpp / source), *link], check=True
+        )
+        return subprocess.run([str(binary)], input=text, capture_output=True, text=True, check=True).stdout.split()  # noqa: S603
+
+
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
+class TestStoryPace:
+    """story_pace.c's choice of which updates of a story text may show a letter."""
+
+    HARNESS = r"""
+#include <stdio.h>
+#include "story_pace.h"
+static StoryPace pace;
+int main(void) {
+    // fps, seconds, the language's wait between letters: prints the letters shown.
+    float fps, seconds, wait;
+    while (scanf("%f %f %f", &fps, &seconds, &wait) == 3) {
+        float clock = 0;
+        int letters = 0;
+        void *text = (void *)(size_t)(fps * 16 + 16);
+        for (int frame = 0; frame < (int)(fps * seconds); frame++) {
+            if (story_pace_hold(&pace, text, 1 / fps)) { clock += 1 / fps; continue; }
+            clock += 1 / fps;
+            if (clock >= wait) { clock = 0; letters++; story_pace_shown(&pace, text); }
+        }
+        printf("%d\n", letters);
+    }
+    return 0;
+}
+"""
+
+    def test_english_letters_come_at_the_games_pace(self):
+        # The English wait is zero: one letter a frame at 30 fps, and no more above it.
+        out = [int(n) for n in run_pace("story_pace.c", self.HARNESS, "30 2 0\n60 2 0\n90 2 0\n120 2 0\n240 2 0\n")]
+        assert out[0] == 60
+        assert all(59 <= n <= 61 for n in out[1:]), out  # the first letter is never held
+
+    def test_a_language_with_its_own_wait_is_not_slowed(self):
+        out = [int(n) for n in run_pace("story_pace.c", self.HARNESS, "30 4 0.08\n120 4 0.08\n240 4 0.08\n")]
+        assert out[0] == 40  # at 30 fps a letter every third frame (0.1 s)
+        assert all(n >= 46 for n in out[1:]), out  # above it every 0.08 s, as the game means
+
+
+@pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
+class TestFollowerPace:
+    """follower_pace.c's distance below which a follower counts as not moving."""
+
+    HARNESS = r"""
+#include <stdio.h>
+#include "follower_pace.h"
+int main(void) {
+    // fps, speed in m/s: 1 when a follower at that speed counts as moving.
+    float fps, speed;
+    while (scanf("%f %f", &fps, &speed) == 2) {
+        float moved = speed / fps;
+        printf("%d\n", moved * moved >= follower_pace_limit(0.05f * 0.05f, 1 / fps));
+    }
+    printf("%d\n", follower_pace_limit(0.0025f, 0) == 0.0025f && follower_pace_limit(0.0025f, 0.5f) == 0.0025f);
+    return 0;
+}
+"""
+
+    def test_the_same_speed_counts_as_moving_at_every_rate(self):
+        rates = (30, 60, 90, 120, 240)
+        text = "".join(f"{fps} {speed}\n" for fps in rates for speed in (1.6, 3, 6, 1.4, 0.2))
+        assert run_pace("follower_pace.c", self.HARNESS, text) == ["1", "1", "1", "0", "0"] * len(rates) + ["1"]
+
+
 @pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
 class TestBadgePace:
     """badge_pace.c's choice of when a campaign badge updates, built for this computer."""

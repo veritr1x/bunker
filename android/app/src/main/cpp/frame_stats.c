@@ -314,7 +314,7 @@ static int complete(void) {
 
 // Unity's Display.main keeps the display's own size whatever resolution the game set.
 static void picture_of(FrameStatsPicture *picture, int width, int height) {
-    *picture = (FrameStatsPicture){width, height, 0, 0, ""};
+    *picture = (FrameStatsPicture){width, height, 0, 0, "", 0};
     void *display = m_display && m_system_width && m_system_height ? call(m_display, NULL, NULL) : NULL;
     void *across = display ? call(m_system_width, display, NULL) : NULL, *down = across ? call(m_system_height, display, NULL) : NULL;
     if (down) {
