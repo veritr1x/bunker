@@ -256,6 +256,8 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         walkHeld = held;
         if (game) try { gameWalk(held); } catch (UnsatisfiedLinkError unavailable) { /* walking still limits the push */ }
     }
+    // The sticks (right and up positive) and triggers for a mod's control program in the field.
+    private static native void gamePad(boolean field, float lx, float ly, float rx, float ry, float lt, float rt);
     private static native int mappedInputs(int screen, int pad, long keys, float lt, float rt, float[] levels);
     private final float[] cameraLevels = new float[2];
     private long keys, hostKeys;
@@ -315,7 +317,9 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         if (play) try {
             int scope = camera ? 4 : battle && state[7] != 0 ? 3 : menus ? 2 : battle ? 1 : 0;
             next = mappedInputs(scope, raw, keys | hostKeys, leftTrigger, rightTrigger, cameraLevels);
+            gamePad(scope == 0 && device >= 0, lx, -ly, rx, -ry, leftTrigger, rightTrigger);
         } catch (UnsatisfiedLinkError unavailable) { /* old game library */ }
+        else releaseGamePad();
         int pressed = next & ~logical, released = logical & ~next;
         logical = next;
         nativeSample(pressed);
@@ -512,9 +516,13 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
         Choreographer.getInstance().removeFrameCallback(this);
         scheduled = false; lastFrame = 0;
         buttons = axes = logical = 0; keys = hostKeys = 0; bothSticks = false; leftTrigger = rightTrigger = 0; lx = ly = rx = ry = hx = hy = 0; device = -1;
+        releaseGamePad();
         walk(false);
         parked = false; triggers[0] = triggers[1] = 1; markX = markY = Float.NaN;
         hideCursor();
+    }
+    private void releaseGamePad() {
+        if (game) try { gamePad(false, 0, 0, 0, 0, 0, 0); } catch (UnsatisfiedLinkError unavailable) { /* old game library */ }
     }
     private void cancelTouches() {
         if (contact[0] || contact[1]) send(MotionEvent.ACTION_CANCEL, -1);
