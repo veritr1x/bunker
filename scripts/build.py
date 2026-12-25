@@ -234,7 +234,12 @@ def build_ios(args, env, python, master):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--apk", type=Path, help="Original Global (English/Korean) or Japanese ARM64 game 3.7.1 APK (builds Android)")
+    target.add_argument(
+        "--apk",
+        type=Path,
+        help="Original Global (English/Korean) or Japanese ARM64 game 3.7.1 APK (builds Android), or a split download: "
+        ".apkm, .xapk, .apks or one of its two .apk files with the other in the same folder",
+    )
     target.add_argument("--ipa", type=Path, help="Original decrypted 3.7.1 IPA: Global (English/Korean) or Japanese (builds iPhone)")
     parser.add_argument(
         "--master",
@@ -263,14 +268,32 @@ def main():
         help="Move the game's local ports 8003/8080/3000 by this amount, for devices where another app uses them",
     )
     args = parser.parse_args()
+    if args.ipa:
+        args.ipa = args.ipa.resolve(strict=True)
+        build(parser, args)
+        return
+    work = ROOT / ".build"
+    work.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="game-", dir=work) as folder:
+        args.apk = original_apk(parser, args.apk.resolve(strict=True), Path(folder))
+        build(parser, args)
+
+
+def original_apk(parser, chosen, folder):
+    """The game's original APK: the chosen file, or one put together in folder from a split download."""
+    sys.path.insert(0, str(ROOT / "android/tools"))
+    from game_apk import complete_apk  # noqa: PLC0415 - imported after adding android/tools to sys.path
+
+    try:
+        return complete_apk(chosen, folder, lambda region: (ROOT / f"web/originals/{region}.bin").read_bytes())
+    except ValueError as error:
+        parser.error(str(error))
+
+
+def build(parser, args):
     android = args.apk is not None
     if not android and bool(args.sign_identity) != bool(args.profile):
         parser.error("--sign-identity and --profile must be used together")
-    source = (args.apk or args.ipa).resolve(strict=True)
-    if android:
-        args.apk = source
-    else:
-        args.ipa = source
     master = args.master.resolve(strict=True)
     region = None
     if not android:

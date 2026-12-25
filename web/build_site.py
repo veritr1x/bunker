@@ -385,10 +385,12 @@ def main():
         "worker.js",
         "windows-worker.js",
         "desktop-inputs.js",
+        "game-apk.js",
         "linux-worker.js",
         "linux-play.sh",
     ):
         shutil.copy2(ROOT / "web" / name, out / name)
+    shutil.copytree(ROOT / "web/originals", out / "originals", ignore=shutil.ignore_patterns("*.py", "__pycache__"))
     shutil.copy2(ROOT / "web/signing/bunker-key.p12", out / "bunker-key.p12")
     for name in PYTHON:
         target = out / "py" / name

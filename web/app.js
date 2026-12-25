@@ -1,5 +1,6 @@
 // Page logic: collect the files, run the build in a worker, offer the result.
 import {desktopProfiles, identifyInput, pairError} from "./desktop-inputs.js";
+import {gameApk} from "./game-apk.js";
 
 const $ = (id) => document.getElementById(id);
 let worker;
@@ -8,6 +9,7 @@ let parts = [];  // A Windows build's two files: {name, blob, url, started}.
 let building = false;  // One build at a time, however fast the button is pressed.
 let site;
 const fileChecks = new WeakMap();
+const gameChecks = new WeakMap();
 
 // The Bunker version this site builds (version.json, written by build_site.py).
 fetch("version.json").then((r) => r.ok ? r.json() : null).then((v) => {
@@ -34,9 +36,22 @@ function availableRegions(target) {
 
 // File objects are immutable snapshots. Cache the checks for tab changes and
 // always render from the current selection when an older check finishes.
+function chosenGame() {  // {file} with the complete game APK, or {error}.
+  const files = [...$("game").files];
+  if (!files.length) return {};
+  if (!gameChecks.has(files[0])) {
+    const state = {checking: true};
+    gameChecks.set(files[0], state);
+    gameApk(files)
+      .then(result => Object.assign(state, result), error => { state.error = error.message; })
+      .finally(() => { state.checking = false; update(); });
+  }
+  return gameChecks.get(files[0]);
+}
+
 function fileCheck(id) {
-  const file = $(id).files[0];
-  if (!file) return {};
+  const chosen = id === "game" ? chosenGame() : {file: $(id).files[0]}, {file} = chosen;
+  if (!file) return chosen;
   if (!fileChecks.has(file)) {
     const state = {checking: true};
     fileChecks.set(file, state);
@@ -45,6 +60,12 @@ function fileCheck(id) {
       .finally(() => { state.checking = false; update(); });
   }
   return fileChecks.get(file);
+}
+
+// Android also takes an APK that differs from the original: the build checks the files it changes.
+function androidSelection() {
+  const game = chosenGame();
+  return {game, error: game.error, pending: game.checking};
 }
 
 function desktopSelection() {
@@ -66,7 +87,7 @@ function update() {
   const windows = platform() === "windows";
   const linux = platform() === "linux";
   const desktop = windows || linux;
-  const selection = desktop ? desktopSelection() : {};
+  const selection = desktop ? desktopSelection() : ios ? {} : androidSelection();
   const {profile, error, pending} = selection;
   const {windows: windowsAvailable, windowsRuntime, windowsFirstLaunch, linuxRelease, reincompVersion} = selection.release || {};
   const bunkerVersion = site?.version;
@@ -76,10 +97,11 @@ function update() {
   $("custom-name").hidden = desktop;
   const regions = availableRegions(platform());
   const editions = regions.map(region => region === "jp" ? "Japanese (experimental)" : "Global (English/Korean)");
-  const input = ios ? "Decrypted 3.7.1 game IPA" : "Original 3.7.1 ARM64 APK";
+  const input = ios ? "Decrypted 3.7.1 game IPA" : "Original 3.7.1 ARM64 game: .apk, .apkm, .xapk or .apks";
   $("game-help").textContent = desktop && selection.game.region ? `${profile.label} 3.7.1 ARM64 APK verified.`
     : editions.length ? `${input}. ${editions.join(" or ")}.` : input + ".";
-  $("game").accept = ios ? ".ipa" : ".apk";
+  $("game").accept = ios ? ".ipa" : ".apk,.apkm,.xapk,.apks";
+  $("game").multiple = !ios;
   $("master-help").innerHTML = desktop && selection.master.region && !error ? `${profile.label} master data verified.`
     : desktop && profile ? `Choose <code>${profile.masterName}</code>.`
     : regions.length ? "Use " + regions.map(region => {
@@ -98,14 +120,14 @@ function update() {
   const message = error || (pending ? "Checking your files on this device…" : "");
   if (status.textContent !== message) status.textContent = message;
   status.classList.toggle("warning", !error);
-  $("build").disabled = building || (desktop && !selection.ready) || !($("game").files[0] && $("master").files[0]) || !identity.ok;
+  $("build").disabled = building || (desktop && !selection.ready) || !!error || !!pending || !($("game").files[0] && $("master").files[0]) || !identity.ok;
   for (const id of ["game", "master"]) {
-    const file = $(id).files[0], chip = $(id + "-name");
+    const files = [...$(id).files], chip = $(id + "-name"), size = files.reduce((sum, file) => sum + file.size, 0);
     const invalid = !!selection[id]?.error || (id === "master" && !!pairError(selection.game?.region, selection.master?.region));
     $(id).setAttribute("aria-invalid", String(invalid));
     $(id).disabled = building;
-    chip.textContent = file ? `${file.name} · ${Math.max(1, Math.round(file.size / 1048576))} MB` : "NOT CHOSEN";
-    chip.classList.toggle("ok", !!file && !invalid && (!desktop || !!selection[id].region));
+    chip.textContent = files.length ? `${files.map(file => file.name).join(" + ")} · ${Math.max(1, Math.round(size / 1048576))} MB` : "NOT CHOSEN";
+    chip.classList.toggle("ok", files.length > 0 && !invalid && (!desktop || !!selection[id].region));
   }
 }
 
@@ -144,14 +166,13 @@ for (const id of ["app-id", "app-name", "port-offset"]) $(id).addEventListener("
 
 $("build").addEventListener("click", () => {
   if (building) return;
-  const game = $("game").files[0], master = $("master").files[0];
+  const ios = platform() === "ios", game = ios ? $("game").files[0] : chosenGame().file, master = $("master").files[0];
   if (!game || !master) { log("Choose the game file and the master data first."); return; }
   const desktop = ["windows", "linux"].includes(platform());
   const selection = desktop ? desktopSelection() : {};
   if (desktop && !selection.ready) return;
   const {windowsRuntime, windowsFirstLaunch, linuxRelease} = selection.release || {};
-  const expected = platform() === "ios" ? ".ipa" : ".apk";
-  if (!desktop && !game.name.toLowerCase().endsWith(expected)) { log(`Choose the game ${expected} file.`); return; }
+  if (ios && !game.name.toLowerCase().endsWith(".ipa")) { log("Choose the game .ipa file."); return; }
   if (!desktop && game.name === master.name) { log("Choose two different files."); return; }
   const portOffset = desktop ? 0 : Number($("port-offset").value || 0);
   if (!Number.isInteger(portOffset) || portOffset < 0 || portOffset > 57455) { log("The port offset must be a whole number from 0 to 57455."); return; }

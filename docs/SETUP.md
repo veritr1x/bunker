@@ -10,6 +10,10 @@ Use a desktop browser with about 2 GB of free memory. The browser processes your
 Choose the platform you want to play on and select the [matching game and master files](../README.md#what-you-need).
 The builder checks the edition. Keep the resource dump for the first launch.
 
+Many downloads of the Android game come in two parts. Choose the whole `.apkm`, `.xapk` or `.apks`
+file, or both APKs inside it at once: `base.apk` and the one with `arm64_v8a` in its name (on a
+phone, hold the first one to choose two). The page puts the original APK together from them.
+
 ### Android signing
 
 - **The Android APK is signed with a public key**, so you can install it directly. The game still
@@ -244,6 +248,9 @@ uv run --locked python scripts/build.py \
   --master ~/Downloads/20240404193219.bin.e
 ```
 
+`--apk` also takes a split download: the whole `.apkm`, `.xapk` or `.apks` file, or one of its two
+APKs with the other in the same folder.
+
 The result is `artifacts/bunker.apk`, signed with the same public key as the web builder.
 Updates with the same App ID and an equal or higher version code keep the installed build's data.
 
@@ -271,6 +278,7 @@ to the [corresponding Japanese pair](../README.md#what-you-need).
 | Gradle or `jlink` fails | Check the [Android build tools](BUILD.md#2-install-the-build-tools) and select JDK 21. |
 | `Missing the iOS SDK` | Install Xcode and open it once. |
 | `Install Python 3.13` | Run `uv python install 3.13`. |
+| `Not the ARM64 game APK: … is missing` | The APK is only one part of a split app. The [web builder](https://veritr1x.github.io/bunker/) takes both parts together. For a command-line build, keep both in one folder. |
 | The new APK will not install over the old one | Check the version code and signing key. For a downgrade error, use a current build. Earlier command-line builds used `inputs/lunar-local.keystore`. Reuse the original key where possible. Export and verify a backup before uninstalling, as uninstalling deletes local data. |
 | Game files stop unpacking, fail an integrity check or show `sevenzip: error seeking: EOF` | [Test the copy on your device](#check-a-7z-import) before downloading it again. |
 | Android: loading waits for minutes (for example at 20% or 60%) or shows "Failed to connect", but works in airplane mode | A VPN, proxy or "network accelerator" app was intercepting the game's requests to its own server on the phone. Builds from 2026-10-03 on send those requests directly. Rebuild, or turn the app off while playing. |

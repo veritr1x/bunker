@@ -18,7 +18,7 @@ async function fetchBytes(url, label) {
     received += value.length;
     if (total && received - shown > total / 20) {
       shown = received;
-      post("log", `Downloading ${label}… ${Math.round((received / total) * 100)}%`);
+      post("log", `Downloading ${label}… ${Math.min(100, Math.round((received / total) * 100))}%`);  // The total counts the packed bytes.
     }
   }
   const bytes = new Uint8Array(received);

@@ -1,18 +1,23 @@
 """Tests for build_site.py: site files, worker output and the browser builder."""
 
 import ast
+import base64
 import hashlib
+import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
 import zipfile
+import zlib
 from pathlib import Path
 
 import build_site
 import pytest
 import webbuild
+from game_apk_testlib import BEFORE, CHOSEN, CODE, COMPLETE, DATA, LIBRARIES
 
 
 def added_paths(source):
@@ -397,6 +402,103 @@ class TestDamagedGame:
         webbuild, game = game_file(bytes(stored_game()))
         with pytest.raises(zipfile.BadZipFile), webbuild._reading_game(game):
             raise zipfile.BadZipFile("Bad CRC-32 for file 'assets/launcher.bin'")
+
+
+@pytest.fixture(scope="module")
+def chosen_games(tmp_path_factory):
+    """What the page makes of the files chosen as the game: the APK's bytes, or a message."""
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    folder = tmp_path_factory.mktemp("chosen")
+    (folder / "complete.apk").write_bytes(COMPLETE)
+    (folder / "missing").write_bytes(make_originals().missing(folder / "complete.apk"))
+    for number, files in enumerate(CHOSEN.values()):
+        for index, data in enumerate(files):
+            (folder / f"{number}-{index}").write_bytes(data)
+    script = """
+        const fs = require("fs"), [module, folder, regions, counts] = process.argv.slice(1);
+        const read = (name) => new Blob([fs.readFileSync(folder + "/" + name)]).arrayBuffer();
+        import(module).then(async ({ gameApk }) => {
+          const results = [];
+          for (const [number, count] of JSON.parse(counts).entries()) {
+            const files = await Promise.all([...Array(count).keys()].map(async (i) => new File([await read(`${number}-${i}`)], `chosen-${i}`)));
+            const { file, error } = await gameApk(files, { regions: JSON.parse(regions), missing: () => read("missing") });
+            results.push(error ?? Buffer.from(await file.arrayBuffer()).toString("base64"));
+          }
+          console.log(JSON.stringify(results));
+        });"""
+    regions = {"global": {DATA: 1, CODE: 1}, "jp": {DATA: zlib.crc32(BEFORE[1][1]), CODE: zlib.crc32(LIBRARIES[0][1])}}
+    arguments = [(HERE / "game-apk.js").as_uri(), str(folder), json.dumps(regions), json.dumps([len(files) for files in CHOSEN.values()])]
+    out = subprocess.run(  # noqa: S603 - a fixed script with files made here
+        ["node", "-e", script, *arguments],  # noqa: S607
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return dict(zip(CHOSEN, json.loads(out.stdout), strict=True))
+
+
+def make_originals():
+    spec = importlib.util.spec_from_file_location("make_originals", HERE / "originals/make.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestChosenGame:
+    """Most downloads of the game hold the two parts that Google Play installs; the page makes the complete APK from them."""
+
+    @pytest.mark.parametrize("name", list(CHOSEN)[:7])
+    def test_gives_the_complete_apk_byte_for_byte(self, chosen_games, name):
+        assert base64.b64decode(chosen_games[name]) == COMPLETE
+
+    @pytest.mark.parametrize(
+        ("name", "message"),
+        [
+            ("only the arm64 part", "This is only one part of the game."),
+            ("only the base part", "This is only one part of the game."),
+            ("an .apkm without the arm64 part", "This is only one part of the game."),
+            ("parts of two versions", "These parts do not belong together"),
+            ("a part cut short", "chosen-0 is damaged."),
+            ("an .apkm cut short", "chosen-0 is damaged."),
+            ("an .apkm with a part of the wrong size", "chosen-0 could not be unpacked."),
+            ("another APK", "The game is not in this file."),
+            ("another file", "The game is not in this file."),
+        ],
+    )
+    def test_says_what_to_choose_instead(self, chosen_games, name, message):
+        assert chosen_games[name].startswith(message)
+
+    @pytest.mark.parametrize("region", ["global", "jp"])
+    def test_the_missing_pieces_are_a_manifest_and_a_signature(self, region):
+        data = (HERE / f"originals/{region}.bin").read_bytes()
+        line = len(data) - 46 - len("AndroidManifest.xml")
+        assert data[:4] == b"PK\3\4" and data[line : line + 4] == b"PK\1\2" and data.endswith(b"AndroidManifest.xml")
+        assert data[line - 16 : line] == b"APK Sig Block 42"
+        assert data[4:28] == data[line + 6 : line + 30]  # The manifest and its line in the list belong together.
+
+    @pytest.mark.parametrize("region", ["global", "jp"])
+    def test_the_missing_pieces_come_from_the_original(self, region):
+        original = os.environ.get(f"BUNKER_{region.upper()}_APK")
+        if not original:
+            pytest.skip("needs the original APK (docs/ANDROID-REGIONS.md)")
+        assert make_originals().missing(original) == (HERE / f"originals/{region}.bin").read_bytes()
+
+    def test_every_android_and_pc_build_gets_the_complete_apk(self):
+        app = (HERE / "app.js").read_text(encoding="utf-8")
+        assert 'game = ios ? $("game").files[0] : chosenGame().file' in app
+        assert 'id === "game" ? chosenGame() : ' in app
+
+    def test_the_published_page_has_everything_it_loads(self):
+        """The page comes from main, but the rest of the site from the release: main must bring what the page needs."""
+        app, site = (HERE / "app.js").read_text(encoding="utf-8"), (HERE / "build_site.py").read_text(encoding="utf-8")
+        published = re.search(
+            r"cp -r \.publisher/web/\{(.+?)\} web/", (HERE.parent / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+        )
+        names = published[1].split(",")
+        for name in ["app.js", *re.findall(r'from "\./(.+?)"', app)]:
+            assert name in names and f'"{name}"' in site
+        assert "originals" in names and 'ROOT / "web/originals"' in site
 
 
 @pytest.fixture(scope="module")

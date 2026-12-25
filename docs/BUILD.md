@@ -2,9 +2,11 @@
 
 ## 1. Get your files
 
-You need your own **original Android ARM64 game APK, version 3.7.1**, the
-matching master data and the Android resource dump. Use `20240404193219.bin.e`
-for Global or `20240405123139.bin.e` for Japanese. The steps below use Global.
+You need your own **original Android ARM64 game APK, version 3.7.1**, the matching
+master data and the Android resource dump. A split download of the game works too:
+pass the `.apkm`, `.xapk` or `.apks` file as the APK, or one of its two `.apk` files
+with the other in the same folder. Use `20240404193219.bin.e` for Global or
+`20240405123139.bin.e` for Japanese. The steps below use Global.
 The guarded binary patch recognizes the tested Global (English/Korean) and
 Japanese 3.7.1 ARM64 APKs. Japanese support is experimental: packaging and opening
 gameplay are checked on an emulator. See [Android regions](ANDROID-REGIONS.md)
@@ -273,6 +275,8 @@ Master-data changes have a separate history of the latest 10 versions.
 - `ios/`: in-game launcher framework, IPA packaging, simulator check and device helpers. See [iOS](IOS.md).
 - `web/`: the in-browser builder. `web/build_site.py` assembles it; `.github/workflows/pages.yml` builds
   its bundles from this repository and publishes it on GitHub Pages.
+- `web/originals/`: what split downloads of the game lack, the manifest and signature of the
+  original APK. `web/game-apk.js` and `android/tools/game_apk.py` use them to put it together again.
 - `android/tools/assemble_apk.py`: builds the APK by editing the original's files directly (with
   `axml.py` for the manifest), with no apktool or Android SDK. The web builder runs it in the browser.
 - `overlays/`, `patches/`: mobile adaptations applied to upstream sources. Both platforms share the embedded server.

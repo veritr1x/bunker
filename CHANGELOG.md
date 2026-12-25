@@ -6,6 +6,11 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- The web builder takes split downloads of the game (`.apkm`, `.xapk` or `.apks`), Global and Japanese, for Android, Windows and Linux.
+- It says right away if the file you chose is only one part of the game or damaged.
+- Command-line builds take split downloads too.
+- Choosing the master data on an Android phone no longer asks for the camera.
+- Download progress in the web builder stops at 100%.
 - **Android and iOS, above 30 fps:** story text appears at the game's own pace instead of faster.
 - **Android and iOS, above 30 fps:** Mama keeps up with you instead of falling behind.
 - **Android and iOS:** a larger shadow map no longer makes lit surfaces flicker.

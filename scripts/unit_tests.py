@@ -71,6 +71,7 @@ ANDROID_SUITE = (
     "test_client_days",
     "test_bunker_button",
     "test_game_regions",
+    "test_game_apk",
     "test_build_signing",
     "test_bunker_language",
     "test_textures_page",

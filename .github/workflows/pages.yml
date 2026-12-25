@@ -221,7 +221,7 @@ jobs:
             curl --fail --silent --show-error --retry 3 "https://veritr1x.github.io/reincomp/windows-jp/runtime/runtime.json?$tag" -o "$RUNNER_TEMP/jp-runtime.json"
             echo "$(jq -er .windowsRuntime "$jp")  $RUNNER_TEMP/jp-runtime.json" | sha256sum --check
           fi
-          cp .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,linux-worker.js,linux-play.sh} web/
+          cp -r .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,game-apk.js,originals,linux-worker.js,linux-play.sh} web/
           echo "revision=$(jq -er .runtimeRevision "$windows")" >> "$GITHUB_OUTPUT"
       - name: Fetch the approved translated runtime
         uses: actions/checkout@v7

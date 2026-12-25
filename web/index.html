@@ -180,15 +180,15 @@
       <div class="frame">
         <div class="file">
           <span class="label">GAME</span>
-          <span class="what" id="game-help">Original 3.7.1 ARM64 APK. Global (English/Korean) or Japanese (experimental).</span>
+          <span class="what" id="game-help">Original 3.7.1 ARM64 game: .apk, .apkm, .xapk or .apks. Global (English/Korean) or Japanese (experimental).</span>
           <span class="chip" id="game-name">NOT CHOSEN</span>
-          <label class="pick">CHOOSE<input type="file" id="game" accept=".apk,.ipa" aria-label="Game file" aria-describedby="game-help file-status"></label>
+          <label class="pick">CHOOSE<input type="file" id="game" aria-label="Game file" aria-describedby="game-help file-status"></label>
         </div>
         <div class="file">
           <span class="label">MASTER DATA</span>
           <span class="what" id="master-help">Use <code>20240404193219.bin.e</code> for Global or <code>20240405123139.bin.e</code> for Japanese.</span>
           <span class="chip" id="master-name">NOT CHOSEN</span>
-          <label class="pick">CHOOSE<input type="file" id="master" aria-label="Master data file" aria-describedby="master-help file-status"></label>
+          <label class="pick">CHOOSE<input type="file" id="master" accept=".e,application/octet-stream" aria-label="Master data file" aria-describedby="master-help file-status"></label>
         </div>
         <small class="field-error" id="file-status" aria-live="polite"></small>
       </div>

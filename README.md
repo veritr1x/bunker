@@ -10,7 +10,7 @@ Use your own **version 3.7.1** game files. The builder processes the game and ma
 
 | Where you play | Original game file | Resource pack for first launch |
 | --- | --- | --- |
-| Android, Windows or Linux | ARM64 APK | `resource_dump_android.7z` |
+| Android, Windows or Linux | ARM64 APK, also split (`.apkm`, `.xapk` or `.apks`) | `resource_dump_android.7z` |
 | iPhone, iPad or Apple silicon Mac | Decrypted IPA | `resource_dump_ios.7z` |
 
 Match the master data to your edition.
