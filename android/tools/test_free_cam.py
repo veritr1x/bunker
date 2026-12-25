@@ -387,6 +387,13 @@ int main(void) {
     change_mode(FREE_CAM_FIXED);
     free_cam_begin_frame();
     assert(writes==240);
+    // The stick follows the view only in an inertial profile (2) and at a fixed angle.
+    assert(!scene_camera_steers());
+    change_mode(FREE_CAM_PROFILE);
+    use_profile=1;
+    assert(scene_camera_steers());
+    use_profile=2;
+    assert(!scene_camera_steers());
     change_mode(FREE_CAM_RELATIVE);
     remember_scene_camera(camera);
     camera[2]=NULL;  // The scene ended between drawing and sampling input.
