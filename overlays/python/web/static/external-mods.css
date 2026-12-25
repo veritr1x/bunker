@@ -8,6 +8,10 @@
   padding: 4px 0 8px; color: inherit; text-decoration: none;
   border-bottom: 2px solid transparent; font-weight: 600;
 }
+/* The page text grows with a large window; tabs follow the program list instead,
+   in a row as high as the other bars under a title. */
+:root[data-design] .mod-sources { min-height: var(--strip, 45px); }
+:root[data-design] .mod-sources > * { font-size: var(--fs-small); }
 .mod-sources [aria-current] { border-color: currentColor; }
 .mod-sources a { color: var(--muted, inherit); }
 /* The global link hover inverts both colours. Keep the surface and the

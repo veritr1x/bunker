@@ -184,3 +184,96 @@
  :root[data-design] .md-work .md-fields .setting #hardEnemies {max-width:100%;width:100%}
  .md-work .bonus #bonus-x {font-size:22px}
 }
+
+/* One list of every mod beside an index of its sections. The index counts what is on in each section;
+   the row at the bottom holds the unsaved changes, the presets, Discard and Save. */
+:root[data-design] main>.md-work {display:grid;grid-template-columns:clamp(210px,19vw,360px) minmax(0,1fr);grid-template-rows:1fr;column-gap:clamp(18px,2.6vw,56px);align-items:start;flex:1 0 auto}
+.md-work>.md-foot {align-self:end}
+.md-work>:is(.md-foot,.p-aside) {grid-column:1/-1}
+.md-work #mods-form {max-width:none}
+.md-side {position:sticky;top:calc(var(--head) + 12px);max-height:calc(100dvh - var(--head) - var(--dock,0px) - var(--foot-at) - 24px);overflow:auto;scrollbar-width:thin;border-right:1px solid var(--line);padding-right:clamp(14px,2vw,40px)}
+.md-sum {display:flex;align-items:baseline;gap:.7em;margin-bottom:1em}
+.md-sum strong {font:600 calc(var(--fs-display)*1.9)/1 var(--sans);letter-spacing:-.02em}
+.md-sum .md-note {font-size:var(--fs-ui)}
+.md-sum-text {display:flex;align-items:center;gap:.6em}
+:root[data-design] .md-sum details.info {margin:0;flex:none}
+.md-label {font:600 var(--fs-label)/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.md-index {display:grid}
+:root[data-design] .md-index .p-tab {justify-content:space-between;text-align:start;padding:.36em .7em;min-height:0;border:0;border-left:2px solid transparent;color:var(--muted);font:500 var(--fs-ui)/1.4 var(--sans)}
+:root[data-design] .md-index .p-tab[aria-pressed=true] {border-left-color:var(--ink);background:var(--tint);color:var(--ink);font-weight:600}
+.md-index .p-tab.md-dirty::before {left:3px;top:50%;transform:translateY(-50%) rotate(45deg)}
+.md-count {font:500 var(--fs-small)/1 var(--sans);letter-spacing:.04em;opacity:.7;white-space:nowrap}
+.md-count.has {opacity:1;font-weight:600;color:var(--ink)}
+.md-tools {display:flex;gap:.8em;align-items:stretch;margin-bottom:.4em}
+:root[data-design] .md-tools .v-search {flex:1;margin:0;max-width:none;min-height:var(--control,46px)}
+:root[data-design] .md-tools .v-search input {font-size:max(16px,var(--fs-ui))}
+.md-seg {gap:0;margin:0;padding:0;border:1px solid var(--rule);overflow:hidden;flex:none}
+:root[data-design] .md-seg .p-tab {display:flex;align-items:center;justify-content:center;border:0;border-right:1px solid var(--line);padding:.55em 1em;min-height:calc(var(--control,46px) - 2px);font:500 var(--fs-small)/1.3 var(--sans);white-space:nowrap}
+:root[data-design] .md-seg .p-tab:last-child {border-right:0}
+:root[data-design] .md-seg .p-tab[aria-pressed=true] {font-weight:600}
+.md-seg .md-own {color:var(--muted);cursor:default}
+.md-seg .md-own.is-on {background:var(--ink);color:var(--paper);font-weight:600}
+.md-none {padding:2em 0;text-align:center;font-size:var(--fs-ui)}
+.md-head {display:flex;align-items:center;gap:.8em;padding:1.3em 0 .6em;border-bottom:1px solid var(--rule)}
+:root[data-design] .md-head .p-title {margin:0;color:var(--ink)}
+.md-head .md-note {margin-left:auto;font-size:var(--fs-fine);text-align:end}
+.md-work .md-fields {display:grid;grid-template-columns:minmax(0,1fr);column-gap:clamp(20px,2.4vw,48px);align-content:start}
+.md-work .md-fields>:not(.choice,.setting) {grid-column:1/-1}
+.md-work .md-fields :is(.choice,.setting) {padding:.85em .2em;gap:1.2em;min-height:var(--control,48px);justify-content:space-between}
+.md-work .md-fields :is(.choice,.setting)[hidden],.md-work .mods-group[hidden],.md-work [hidden]:is(.md-unsaved,.md-note,.story-reset) {display:none!important}
+.md-fields .choice>span,.md-text {flex:1;display:block}
+.md-work .md-fields .choice strong,.md-work .md-fields .setting .md-text :is(label,strong) {font:600 var(--fs-ui)/1.35 var(--sans);letter-spacing:0}
+.md-desc {display:block;margin-top:.25em;font:400 var(--fs-small)/1.45 var(--sans);color:var(--muted);max-width:62ch;overflow-wrap:anywhere;word-break:normal}
+.md-changed :is(.choice>span>strong,.md-text>label,.md-text>strong)::before,.md-fields .md-changed>span>strong::before,.md-unsaved::before {content:"";display:inline-block;width:.42em;height:.42em;margin:0 .6em .12em 0;background:var(--brass);transform:rotate(45deg)}
+/* A switch: the native checkbox, drawn square like the rest of the design. */
+:root[data-design] .md-fields .choice input[type=checkbox] {order:2;appearance:none;-webkit-appearance:none;flex:none;box-sizing:border-box;width:calc(var(--fs-ui)*3.1);height:calc(var(--fs-ui)*1.6);min-width:0;min-height:0;margin:0;padding:0;border:1px solid var(--rule);border-radius:0;background:transparent;box-shadow:none;position:relative;cursor:pointer}
+:root[data-design] .md-fields .choice input[type=checkbox]::before {content:"";position:absolute;inset:3px auto 3px 3px;width:calc(var(--fs-ui)*1.15);background:var(--muted);opacity:.75;transform:none;border:0;border-radius:0}
+:root[data-design] .md-fields .choice input[type=checkbox]::after {content:none}
+:root[data-design] .md-fields .choice input[type=checkbox]:checked {background:var(--ink);border-color:var(--ink)}
+:root[data-design] .md-fields .choice input[type=checkbox]:checked::before {left:auto;right:3px;background:var(--paper);opacity:1}
+:root[data-design] .md-fields .choice input[type=checkbox]:disabled {opacity:.5;cursor:default}
+.md-step {flex:none;display:inline-flex;align-items:stretch;border:1px solid var(--rule);height:2.3em}
+:root[data-design] .md-step .md-step-btn {all:unset;box-sizing:border-box;width:2.2em;display:grid;place-items:center;color:var(--muted);cursor:pointer;font:500 1em/1 var(--sans)}
+:root[data-design] .md-step .md-step-btn:disabled {opacity:.35;cursor:default}
+:root[data-design] .md-step .md-step-btn:focus-visible {outline:2px solid var(--brass);outline-offset:-2px}
+.md-step-value {display:grid;place-items:center;width:3.4em;font-weight:600;border-inline:1px solid var(--line)}
+.md-step.is-on .md-step-value {background:var(--ink);color:var(--paper)}
+:root[data-design] .md-work .md-fields .setting select {width:auto;min-width:9em;max-width:50%;flex:none}
+:root[data-design] .md-work .md-story-open {flex:none;flex-direction:row-reverse;font-size:var(--fs-small)}
+.md-story-open .v-icon {transition:transform .16s}
+.md-story-open[aria-expanded=true] .v-icon {transform:rotate(90deg)}
+.md-world {margin-top:.6em}
+:root[data-design] .md-foot .md-unsaved {all:unset;display:inline-flex;align-items:center;font:600 var(--fs-ui)/1.3 var(--sans);cursor:pointer;margin-right:auto}
+:root[data-design] .md-foot .md-unsaved:focus-visible {outline:2px solid var(--brass);outline-offset:3px}
+.md-foot>.md-note {flex:0 1 auto;margin-right:auto}
+.md-preset-bar {display:flex;align-items:center;gap:1em;margin-inline:auto}
+.md-side .md-preset-bar {display:block;margin:0 0 1em}
+.md-side .md-preset-bar .md-label {display:block;margin-bottom:.5em}
+.md-side .md-seg .p-tab {flex:1 1 0;padding-inline:.3em}
+@media(min-width:1100px) and (min-height:561px) {
+ .md-work .md-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(hover:hover){
+ :root[data-design] .md-step .md-step-btn:not(:disabled):hover {background:var(--soft);color:var(--ink)}
+}
+@media(max-width:900px),(max-height:560px) {
+ :root[data-design] main>.md-work {grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+ .md-side {position:static;max-height:none;overflow:visible;border:0;padding:0}
+ .md-sum {margin-bottom:.6em}
+ .md-sum strong {font-size:30px}
+ .md-index {display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-bottom:.8em}
+ :root[data-design] .md-index .p-tab {flex:none;gap:.5em;border-left:0;border-bottom:2px solid transparent;padding:.5em .6em;white-space:nowrap}
+ :root[data-design] .md-index .p-tab[aria-pressed=true] {border-bottom-color:var(--ink)}
+ .md-index .p-tab.md-dirty::before {left:50%;top:2px;transform:translateX(-50%) rotate(45deg)}
+ .md-head .md-note {display:none}
+ :root[data-design] .md-seg .p-tab {padding-inline:.7em}
+}
+:root[data-design] .md-index .p-tab {padding-left:1.05em}
+:root[data-design] .md-index .p-tab.md-dirty:not([aria-pressed=true]) {color:var(--muted)}
+:root[data-design] .md-index .p-tab.md-dirty[aria-pressed=true] {color:var(--ink)}
+.md-work .md-fields :is(.choice,.setting) {align-items:flex-start}
+.md-work .md-fields :is(.choice,.setting)>:is(input,select,.md-step,.md-story-open) {align-self:center}
+:root[data-design] .md-work .md-fields .setting select {max-width:42%}
+@media(max-width:420px) {
+ :root[data-design] .md-side .md-seg .p-tab {white-space:normal;padding-inline:.25em;font-size:12px;line-height:1.2;min-width:0}
+}

@@ -18,10 +18,11 @@
     if(!groups.length)return fallback();
     const save=$(":scope > .actions button",form);
     const vanilla=save.parentElement;
-    const selection=location.hash.slice(1)||store("modsGroup")||"quests";
-    let current=pane(selection)||groups[0];
-    const nav=tabs(groups.map(g=>$("summary",g).dataset.toc),i=>visit(groups[i]),groups.indexOf(current));
-    const bar=context(nav);
+    // Every section stands in one list. The index beside it counts what is on and jumps to a section.
+    let current=pane(location.hash.slice(1))||groups[0];
+    const nav=tabs(groups.map(g=>$("summary",g).dataset.toc),i=>jump(groups[i]),groups.indexOf(current),undefined,"md-index");
+    const tallies=nav.options.map(b=>b.appendChild(make("b","md-count")));
+    const device=["camera","battle","startup","interface"];
     const settings=$$("input[name],select[name]",form);
     const value=input=>input.type==="checkbox"?input.checked:input.value;
     const initial=new Map(settings.map(n=>[n,value(n)]));
@@ -35,23 +36,32 @@
     };
     const dirty=()=>settings.filter(n=>initial.get(n)!==value(n));
     const changedLines=(items=dirty())=>box("md-diff",...items.map(n=>metric(nameOf(n),lineValue(n,initial.get(n))+" → "+lineValue(n,value(n)))));
-    const work=box("md-work",bar,form);
+    const isOn=n=>n.type==="checkbox"?n.checked:n.tagName==="SELECT"?Number(n.value)>1:!!n.value;
+    const total=make("strong"),totalNote=note("");
+    const heading=$(":scope > h1",main);
+    if(heading)heading.hidden=true;
+    const sum=box("md-sum",total,box("md-sum-text",totalNote,heading&&$("details.info",heading)));
+    const side=box("md-side",sum,nav);
+    const find=search(w.findMod),query=$("input",find);
+    const filter=tabs([w.all,w.on,w.changed],()=>sift(),0,w.show,"p-segments md-seg md-filter");
+    const none=note(w.noMatches);none.classList.add("md-none");none.hidden=true;
+    const work=box("md-work",side,box("md-body",box("md-tools",find,filter),form,none));
     const external=$("#external-controls");
-    if (external) bar.after(external);
+    if (external) form.before(external);
     const presetChoices=$$("input[type=radio]",preset);
     const apply=$("button[type=submit]",preset);
-    const changed=button("p-outline md-diff-btn",w.changedMods,()=>dialog(w.changedMods,changedLines()));
-    const choosePreset=button("p-outline md-presets-open",w.preset,()=>{
-      const profile=currentPreset();
-      for(const n of presetChoices)n.checked=n===profile;
-      presetState();
-      dialog(w.preset,preset,{
-        close:()=>original?.append(preset)
-      });
-    },"layers");
-    choosePreset.setAttribute("aria-haspopup","dialog");
+    const changed=button("md-unsaved",w.unsaved,()=>dialog(w.changedMods,changedLines()));
     const scope=note(w.allPlayers);
-    const foot=box("p-foot p-dock md-foot",choosePreset,aside(scope),changed,save);
+    const presetBar=box("md-preset-bar",make("small","md-label",w.preset));
+    const discard=button("p-outline md-discard",w.discard,()=>{
+      for(const n of dirty()){
+        const was=initial.get(n);
+        if(n.type==="checkbox")n.checked=was;else n.value=was;
+      }
+      for(const f of storyFields)looks?.show(f);
+      form.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+    const foot=box("p-foot p-dock md-foot",changed,aside(scope),presetBar,discard,save);
     // Preserve form ownership without making the preset a nested form.
     save.setAttribute("form",form.id);save.textContent=w.save;save.className="p-main md-save";
     apply.className="p-outline md-apply";
@@ -64,33 +74,58 @@
     const storyEach=$(".story-each",form);
     const storyDefault=$("#storyCharacter");
     const world=box("md-world");
+    let storyBar=null;
     const bonus=$("#bonus",form),bonusScale=box("md-scale");
     if(bonus)bonus.after(bonusScale);
-    const smallArt={staminaItemsToGold:[6,1],ticketsToGems:[12,0],lostItemGems:[12,0],freeSkips:[6,2003]};
-    const glyphs={staminaFree:"time",unlimitedDailyPlays:"grid",shopUnlimited:"case",shopPacksUnlimited:"case",noDuplicateFourStar:"diamond",
-      allInOne:"layers",pityRewards:"case",freeHiddenStories:"note",storyFriends:"user",weaknessOnly:"diamond",slowSkills:"time",skipStartup:"play",
-      skipMamaNews:"note",hideRewardCounts:"case",hideRoulette:"time",freeCamera:"photo",realTimeBattles:"pad"};
+    // A row is one mod: its switch or setting, with the explanation in view instead of behind an "i".
+    const rows=[],steppers=[],heads=new Map();
+    const about=host=>{
+      const info=$("details.info",host),text=info&&$(":scope>div",info);
+      if(!text)return null;
+      const el=make("small","md-desc");
+      el.append(...text.cloneNode(true).childNodes);info.remove();
+      return el;
+    };
+    function stepper(field,name){
+      const out=make("output","md-step-value");
+      const step=by=>{
+        const i=field.selectedIndex+by;
+        if(field.disabled||i<0||i>=field.options.length)return;
+        field.selectedIndex=i;field.dispatchEvent(new Event("change",{bubbles:true}));
+      };
+      const less=button("md-step-btn",name+" · "+w.lower,()=>step(-1)),more=button("md-step-btn",name+" · "+w.raise,()=>step(1));
+      $("span",less).textContent="\u2212";$("span",more).textContent="+";
+      const el=box("md-step",less,out,more);
+      el.setAttribute("role","group");el.setAttribute("aria-label",name);
+      el.sync=()=>{
+        out.textContent="\u00d7"+field.value;
+        less.disabled=field.disabled||!field.selectedIndex;
+        more.disabled=field.disabled||field.selectedIndex===field.options.length-1;
+        el.classList.toggle("is-on",Number(field.value)>1);
+      };
+      field.hidden=true;steppers.push(el);
+      return el;
+    }
     for(const g of groups){
       g.open=true;
       const head=$("summary",g);head.hidden=true;
       const body=$(":scope>.panel",g);body.className="md-fields";
-      body.prepend(title(head.dataset.toc));
+      const tally=make("b","md-count");heads.set(g,tally);
+      const hint=g.hasAttribute("data-comfort")?w.pausesBonus:device.includes(g.dataset.group)?w.scope:"";
+      body.prepend(box("md-head",title(head.dataset.toc),tally,hint&&note(hint)));
       for(const label of $$("label.choice",body)){
-        const key=$("input",label)?.name;
-        const symbol=smallArt[key]?itemArt(...smallArt[key]):icon(glyphs[key]||"check");
-        label.insertBefore(symbol,$("span",label));
+        const text=about(label);
+        if(text)$("span",label).append(text);
+        rows.push({el:label,group:g,fields:[$("input",label)]});
       }
-    }
-    for(const n of presetChoices){
-      const row=n.closest(".choice"),help=$("details.info",row);
-      const values=config.presets[n.value][2];
-      const stats=[w.enabled+" · "+Object.keys(values).length];
-      for(const key of ["rewardMultiplier","expMultiplier"]){
-        const el=form.elements.namedItem(key);
-        if(el&&values[key])stats.push(labelOf(el)+" ×"+values[key]);
+      for(const row of $$(".setting",body)){
+        const field=$("select",row),label=$("label",row);
+        if(!field||!label)continue;
+        const text=about(row);
+        row.prepend(box("md-text",label,text));
+        if(/Multiplier$/.test(field.name))row.append(stepper(field,clean(label)));
+        rows.push({el:row,group:g,fields:[field]});
       }
-      $("span",row).append(note(stats.join("  /  ")));
-      if(help){row.after(help);const pair=box("md-preset");row.before(pair);pair.append(row,help)}
     }
     const presetLabel=n=>clean($("strong",n.closest(".choice")));
     const currentPreset=()=>presetChoices.find(n=>{
@@ -103,11 +138,17 @@
       });
     });
     const chosenPreset=()=>presetChoices.find(n=>n.checked);
-    const presetState=()=>{
-      apply.disabled=!chosenPreset();
-      for(const n of presetChoices)n.closest(".md-preset")?.classList.toggle("is-selected",n.checked);
-    };
-    preset.addEventListener("change",presetState);
+    const presetButtons=presetChoices.map(n=>{
+      const b=button("p-tab",presetLabel(n),()=>{
+        for(const m of presetChoices)m.checked=m===n;
+        apply.disabled=false;apply.click();
+      });
+      return b;
+    });
+    const custom=make("span","p-tab md-own",w.own);
+    const presetSet=box("p-segments md-seg",...presetButtons,custom);
+    presetSet.setAttribute("role","group");presetSet.setAttribute("aria-label",w.preset);
+    presetBar.append(presetSet);
     review(apply,()=>{
       const target=chosenPreset();if(!target)return false;
       const values=config.presets[target.value][2];
@@ -117,7 +158,9 @@
         const raw=n.type==="checkbox"?!!values[n.name]:n.tagName==="SELECT"?String(values[n.name]||1):"";
         if(raw!==initial.get(n))list.append(metric(nameOf(n),lineValue(n,initial.get(n))+" → "+lineValue(n,raw)));
       }
-      return {name:w.reviewPreset+" · "+presetLabel(target),body:box("md-review",note(w.replace),list,note(w.device))};
+      const what=$("details.info>div",target.closest(".choice")),explain=what&&note("");
+      if(explain)explain.append(...what.cloneNode(true).childNodes);
+      return {name:w.reviewPreset+" · "+presetLabel(target),body:box("md-review",explain,note(w.replace),list,note(w.device))};
     });
     review(save,()=>{
       const edits=dirty(),showBonus=bonus&&edits.some(n=>!n.name.startsWith("storyCharacter"));
@@ -126,13 +169,51 @@
         showBonus&&metric($("span",bonus).firstChild.textContent.trim(),bonus.classList.contains("paused")?"×1":$("#bonus-x").textContent),
         showBonus&&note($("#bonus-why").textContent)),accept:w.confirmSave};
     });
-    function visit(group){
+    let held=0;
+    function jump(group){
       current=group;
-      for(const g of groups)g.hidden=g!==current;
-      store("modsGroup",group.dataset.group);
-      scope.textContent=["camera","battle","startup","interface"].includes(group.dataset.group)?w.scope:w.allPlayers;
-      animate(current);
+      if(group.hidden)return;
+      held=Date.now()+900;
+      const smooth=document.documentElement.dataset.motion==="off"||matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
+      if(group===groups.find(g=>!g.hidden))window.scrollTo({top:0,behavior:smooth});
+      else group.scrollIntoView({block:"start",behavior:smooth});
     }
+    // The index follows the list as it scrolls, except right after one of its entries was pressed.
+    let frame=0;
+    addEventListener("scroll",()=>{
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{
+        frame=0;
+        if(Date.now()<held)return;
+        const line=(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||80)+40;
+        const shown=groups.filter(g=>!g.hidden);
+        let at=shown[0];
+        for(const g of shown)if(g.getBoundingClientRect().top<=line)at=g;
+        if(shown.length&&innerHeight+scrollY>=document.documentElement.scrollHeight-2)at=shown[shown.length-1];
+        if(at&&at!==current){current=at;nav.choose(groups.indexOf(at),false)}
+      });
+    },{passive:true});
+    // The search and the All / On / Changed choice narrow the list; a section with nothing left is hidden.
+    let storyRow=null,storyOpen=false;
+    function sift(){
+      const q=normalized(query.value),mode=filter.index||0;
+      for(const r of rows){
+        r.text??=normalized(r.el.textContent);
+        r.el.hidden=(mode===1&&!r.on)||(mode===2&&!r.changed)||(!!q&&!r.text.includes(q));
+      }
+      let any=false;
+      for(const g of groups){
+        g.hidden=!rows.some(r=>r.group===g&&!r.el.hidden);
+        any=any||!g.hidden;
+      }
+      if(storyRow)world.hidden=storyBar.hidden=storyRow.el.hidden||!storyOpen;
+      none.hidden=any;
+    }
+    query.addEventListener("input",sift);
+    // Where the row at the bottom has no room for the presets, they stand under the count.
+    const tight=matchMedia("(max-width:900px),(max-height:560px)");
+    const placePresets=()=>tight.matches?sum.after(presetBar):discard.before(presetBar);
+    tight.addEventListener("change",placePresets);placePresets();
     const startup=pane("startup"),ui=pane("interface");
     if(startup)$(".md-fields",startup).append(note(w.launch+" · "+w.allPlayers));
     if(ui)$(".md-fields",ui).append(note(w.shortcutNote));
@@ -229,16 +310,27 @@
       const reset=$(".story-reset button",form);
       if(reset)review(reset,()=>({name:clean(reset),danger:true,body:box("md-review",note(w.resetNote))}));
       const resetBar=$(".story-reset",form),defaultSetting=storyDefault.closest(".setting");
-      const info=$("details.info",defaultSetting);
+      const info=about(defaultSetting);
+      storyBar=resetBar;
       storyEach.hidden=true;defaultSetting.hidden=true;
       castButton=roleRow(storyDefault);
       roleSearch=search(w.searchRole);
       const roleTypes=[["",w.roles],["changed",w.individual],["main",w.mainCast],["others",w.otherRoles],["side",w.companions]];
       roleScope=V.optionList(w.role,roleTypes.filter(([key])=>!key||key==="changed"||roster.some(f=>f.dataset.kind===key)),showWorld);
       roles=box("md-cast",...roster.map(roleRow),note(w.noMatches));
-      world.append(box("md-story-title",title(w.lookTitle),info),castButton,
+      // One row stands for the whole cast; it opens the roster below it.
+      const storyInputs=settings.filter(n=>n.type==="hidden");
+      storyOpen=storyInputs.some(n=>n.value);
+      const open=button("p-outline md-story-open",w.original,()=>{
+        storyOpen=!storyOpen;open.setAttribute("aria-expanded",String(storyOpen));sift();
+      },"forward");
+      open.setAttribute("aria-expanded",String(storyOpen));
+      const line=box("setting md-story",box("md-text",bold(w.lookTitle),info),open);
+      storyRow={el:line,group:pane("world"),fields:storyInputs,open};
+      rows.push(storyRow);
+      world.append(castButton,
         box("md-find-role",roleSearch,roleScope),box("md-roster-labels",note(w.storyRole),note(w.appearsAs)),roles);
-      resetBar.before(world);
+      resetBar.before(line,world);
       keyRows(roles,".md-role");
       const query=$("input",roleSearch);
       query.addEventListener("input",showWorld);
@@ -368,12 +460,30 @@
     }
     function update(){
       const edits=dirty();
-      changed.hidden=!edits.length;
-      $("span",changed).textContent=w.changes+" · "+edits.length;
-      for(const g of groups){
-        const changed=edits.some(n=>g.contains(n));
-        nav.options[groups.indexOf(g)].classList.toggle("md-dirty",changed);
+      changed.hidden=!edits.length;scope.hidden=!!edits.length;discard.disabled=!edits.length;
+      $("span",changed).textContent=w.unsaved+" · "+edits.length;
+      for(const el of steppers)el.sync();
+      for(const r of rows){
+        r.on=r.fields.some(isOn);r.changed=r.fields.some(n=>initial.get(n)!==value(n));
+        r.el.classList.toggle("md-on",r.on);r.el.classList.toggle("md-changed",r.changed);
       }
+      total.textContent=rows.filter(r=>r.on).length;
+      totalNote.textContent=w.onCount.replace("{n}",rows.length);
+      groups.forEach((g,i)=>{
+        const mine=rows.filter(r=>r.group===g),on=mine.filter(r=>r.on).length;
+        tallies[i].textContent=heads.get(g).textContent=on+"/"+mine.length;
+        tallies[i].classList.toggle("has",on>0);
+        nav.options[i].classList.toggle("md-dirty",mine.some(r=>r.changed));
+      });
+      if(storyRow){
+        const picks=storyRow.fields.filter(n=>n.value).length;
+        const text=picks?w.storyChanges+" · "+picks:w.original;
+        $("span",storyRow.open).textContent=text;storyRow.open.title=text;
+        storyRow.open.setAttribute("aria-label",w.lookTitle+" · "+text);
+      }
+      const profile=currentPreset();
+      presetButtons.forEach((b,i)=>selected(b,presetChoices[i]===profile));
+      custom.classList.toggle("is-on",!profile);
       if(bonus){
         const score=Number($("#bonus-x").textContent.replace(/[^0-9.]/g,""));
         bonusScale.replaceChildren(meter(score,10,$("#bonus-why").textContent));
@@ -381,6 +491,7 @@
       showWorld();
     }
     form.addEventListener("change",update);
-    visit(current);nav.choose(groups.indexOf(current),false);update();
+    update();sift();
+    if(current!==groups[0])requestAnimationFrame(()=>current.scrollIntoView({block:"start"}));
   };
 })();
