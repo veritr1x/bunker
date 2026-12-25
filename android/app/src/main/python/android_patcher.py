@@ -791,6 +791,16 @@ def update_for(version):
     return True
 
 
+def _apply_configuration(preset, choices, cfg):
+    if not isinstance(cfg, dict):
+        raise TypeError(t("pods.patcher.not_object"))
+    if choices.strip():
+        apply_choices(json.loads(choices), cfg)
+    else:
+        apply_preset(preset, cfg)
+    runtime.write_json(folder() / "config.json", cfg, indent=2)
+
+
 @router.post("/patcher/apply")
 def apply(preset: str = Form(""), choices: str = Form(""), configuration: str = Form("")):
     """Apply a content preset or custom configuration to the game data."""
@@ -807,16 +817,6 @@ def apply(preset: str = Form(""), choices: str = Form(""), configuration: str = 
 
 
 @router.get("/patcher/content/search")
-def _apply_configuration(preset, choices, cfg):
-    if not isinstance(cfg, dict):
-        raise TypeError(t("pods.patcher.not_object"))
-    if choices.strip():
-        apply_choices(json.loads(choices), cfg)
-    else:
-        apply_preset(preset, cfg)
-    runtime.write_json(folder() / "config.json", cfg, indent=2)
-
-
 def content_search(facets: bool = False):
     """Return search index entries for the Content section, optionally with facets."""
     import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content

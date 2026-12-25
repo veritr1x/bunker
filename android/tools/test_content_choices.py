@@ -15,6 +15,8 @@ import android_patcher as ap
 import bunker_content as bc
 import msgpack
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from lunar_base.web import config
 from patcher.patch_masterdata import open_premium_shops, parse_id_list, tower_payments
 from test_presets import CHAPTERS, CONFIG, MEDAL_TABLES
@@ -590,6 +592,16 @@ class TestSummonTiles(TestTables):
         assert "featured" not in index[content.SUMMON_KEY + 417]
         (self.save / "summon-details.json").unlink()
         assert bc.summon_info(by_id[self.ruler], rows) == {}
+
+    def test_the_page_gets_the_search_words_from_its_own_address(self, monkeypatch):
+        """content.js asks for them the first time someone looks at the summons."""
+        monkeypatch.setattr(ap, "get_config", lambda: CONFIG)
+        app = FastAPI()
+        app.include_router(ap.router)
+        answer = TestClient(app).get("/patcher/content/search?facets=true")
+        assert answer.status_code == 200
+        assert answer.json() == json.loads(json.dumps(bc.search_index(CONFIG, facets=True)))
+        assert str(self.ruler) in answer.json()
 
     def test_quest_detail_uses_peak_force_and_stamina_for_one_clear_of_each_quest(self, monkeypatch):
         tables = {
