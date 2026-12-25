@@ -1,0 +1,25 @@
+diff --git a/server/internal/runtime/build.go b/server/internal/runtime/build.go
+index 9106fce..6c0c0db 100644
+--- a/server/internal/runtime/build.go
++++ b/server/internal/runtime/build.go
+@@ -9,6 +9,7 @@ import (
+ 	"lunar-tear/server/internal/masterdata"
+ 	"lunar-tear/server/internal/masterdata/memorydb"
+ 	"lunar-tear/server/internal/missionflow"
++	"lunar-tear/server/internal/pvp"
+ 	"lunar-tear/server/internal/questflow"
+ 	"lunar-tear/server/internal/userdata"
+ )
+@@ -214,6 +215,12 @@ func buildCatalogs() (*Catalogs, error) {
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load deck power catalog: %w", err)
+ 	}
++	// Bunker: quests work out a party's force themselves (bunker_party_force.go)
++	questHandler.MeasureForce(pvp.OpponentCatalogs{
++		Opponent: pvpOpponentCatalog, Costume: costumeCatalog, CostumeBonus: costumeBonusCatalog,
++		CharacterBoard: characterBoardCatalog, Weapon: weaponCatalog, Parts: partsCatalog,
++		Companion: companionCatalog, DeckPower: deckPowerCatalog,
++	})
+ 
+ 	webviewPanelMissionCatalog, err := masterdata.LoadWebviewPanelMissionCatalog()
+ 	if err != nil {

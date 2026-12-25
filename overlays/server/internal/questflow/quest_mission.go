@@ -113,7 +113,7 @@ func (h *QuestHandler) missionDeckFor(user *store.UserState, questId int32) miss
 	if !ok {
 		return missionDeck{}
 	}
-	md := missionDeck{power: d.Power}
+	md := missionDeck{power: h.deckForce(user, d)} // Bunker: bunker_party_force.go
 	for _, dcUuid := range deckCharacterUuids(d) {
 		dc, ok := user.DeckCharacters[dcUuid]
 		if !ok || dc.UserCostumeUuid == "" {
