@@ -4,23 +4,34 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.12.0 (2026-12-25)
 
-- The web builder takes split downloads of the game (`.apkm`, `.xapk` or `.apks`), Global and Japanese, for Android, Windows and Linux.
-- It says right away if the file you chose is only one part of the game or damaged.
-- Command-line builds take split downloads too.
+The Windows and Linux builds come with [re[in]comp 1.11.0](https://github.com/veritr1x/reincomp/releases/tag/v1.11.0).
+
+### New
+
+- **Split downloads:** the web builder and the command line now take the game as one `.apkm`, `.xapk` or `.apks` file, Global and Japanese.
+- **Archive music:** most tracks now show their official title, and you can browse them by album.
+
+### Android and iOS above 30 fps
+
+- Story text no longer runs too fast.
+- Mama no longer falls behind when you run.
+
+### Pod Programs and Archive
+
+- Pages change with a short fade.
+- **Mods** uses the full width of a wide window.
+- **Texture packs** shows a bar while a pack is switched, moved or removed.
+- **Schedule:** you can move the chart sideways with the mouse wheel or by dragging it.
+
+### Fixes
+
+- The web builder tells you right away if a file is damaged or is only one part of the game.
 - Choosing the master data on an Android phone no longer asks for the camera.
-- Download progress in the web builder stops at 100%.
-- **Android and iOS, above 30 fps:** story text appears at the game's own pace instead of faster.
-- **Android and iOS, above 30 fps:** Mama keeps up with you instead of falling behind.
-- **Android and iOS:** a larger shadow map no longer makes lit surfaces flicker.
-- The frame rate overlay says HDR while the HDR picture is showing.
-- **Pod Programs and Archive:** a page comes in over the previous one with a short fade instead of swapping at a stroke. With motion off it swaps as before.
-- **Android:** the first page of Pod Programs and of the Archive fades in instead of appearing at a stroke.
-- **Mods:** on a wide window the switches stand side by side and use the width.
-- **Texture packs:** a bar runs on a pack's row while it is switched, moved or removed, instead of nothing until the page answers.
-- **Schedule:** the chart moves sideways with a sideways wheel, Shift and the wheel, or a drag with the mouse.
-- **Archive music:** 330 of the 352 tracks show their title from the official soundtrack albums and the game the music is from. You can search by both and browse the music by album, each with its cover.
+- The download progress in the web builder stops at 100%.
+- Larger shadow maps no longer make lit surfaces flicker.
+- The frame rate overlay says HDR while HDR is on.
 
 ## 2.11.0 (2026-12-25)
 
