@@ -4,6 +4,10 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+- A Hidden Story whose condition is complete can be read even when an earlier one of its chapter is still locked. Tap its sphere again to collect it.
+
 ## 2.12.0 (2026-12-25)
 
 The Windows and Linux builds come with [re[in]comp 1.11.0](https://github.com/veritr1x/reincomp/releases/tag/v1.11.0).

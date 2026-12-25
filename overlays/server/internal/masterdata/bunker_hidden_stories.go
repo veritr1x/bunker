@@ -9,32 +9,27 @@ import (
 
 // A report is paid by sequence, while its condition belongs to a marker.
 // Bind both to the schedule so another (easier) marker can't pay this reward.
+// The game offers every report of a chain at once, so each is paid on its own
+// condition: asking for the one before it left a met report unclaimable.
 type hiddenStory struct {
-	schedule     gimmickScheduleEntry
-	marker       GimmickOrnamentRef
-	clear        *gimmickCondition
-	previousItem int32
+	schedule gimmickScheduleEntry
+	marker   GimmickOrnamentRef
+	clear    *gimmickCondition
 }
 
-func hiddenStories(schedules []gimmickScheduleEntry, types map[int32]model.GimmickType, conditions map[int32]*gimmickCondition, rewards map[int32][]SequenceReward) (map[int32]hiddenStory, []int32) {
+func hiddenStories(schedules []gimmickScheduleEntry, types map[int32]model.GimmickType, conditions map[int32]*gimmickCondition, _ map[int32][]SequenceReward) (map[int32]hiddenStory, []int32) {
 	stories := make(map[int32]hiddenStory)
 	refs, chains := LoadGimmickOrnamentRefs(), LoadGimmickSequenceChains()
 	for _, s := range schedules {
 		if types[s.FirstSequenceId] != model.GimmickTypeReport {
 			continue
 		}
-		var previous int32
 		for _, seq := range chains[s.FirstSequenceId] {
 			if len(refs[seq]) != 1 || types[seq] != model.GimmickTypeReport {
 				break
 			}
 			ref := refs[seq][0]
-			stories[seq] = hiddenStory{s, ref, conditions[ref.GimmickId], previous}
-			for _, r := range rewards[seq] {
-				if r.PossessionType == int32(model.PossessionTypeImportantItem) {
-					previous = r.PossessionId
-				}
-			}
+			stories[seq] = hiddenStory{s, ref, conditions[ref.GimmickId]}
 		}
 	}
 	items, _ := readGimmickTable[EntityMImportantItem]("m_important_item", "Hidden Stories")
@@ -69,9 +64,6 @@ func (c *GimmickCatalog) CanClaimStory(u *store.UserState, schedule, sequence, m
 		return false
 	}
 	if s.RequiredQuestId != 0 && u.Quests[s.RequiredQuestId].QuestStateType != model.UserQuestStateTypeCleared {
-		return false
-	}
-	if story.previousItem != 0 && u.ImportantItems[story.previousItem] == 0 {
 		return false
 	}
 	return story.clear.storyMet(u)
