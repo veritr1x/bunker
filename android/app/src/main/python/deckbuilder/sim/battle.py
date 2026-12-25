@@ -1,15 +1,21 @@
-"""The battle engine (ported from the research prototype's sim.py; logic
-unchanged). Units are templates from deckbuilder.sim.units, built from a deck's
-real pieces and stats."""
+"""The battle engine (ported from the research prototype's sim.py; logic unchanged).
+
+Units are templates from deckbuilder.sim.units, built from a deck's real pieces and stats.
+"""
+
 import collections
 import random
 
+from deckbuilder.opponent import ArenaDeck
 from deckbuilder.sim import rules
-from deckbuilder.sim.rules import P, ADV, ELEMN
+from deckbuilder.sim.rules import ADV, ELEMN, P
+
 
 def _bsum(x, k):
-    """The sum of x's buffs of kind k, in order from 0 (as sum() over them). A plain loop, not a closure: the
-    bake compiles this module with Cython, which cannot type methods holding closures."""
+    """The sum of x's buffs of kind k, in order from 0 (as sum() over them).
+
+    A plain loop, not a closure: the bake compiles this module with Cython, which cannot type methods holding closures.
+    """
     total = 0
     for b in x.bf:
         if b["key"] == k:
@@ -29,18 +35,22 @@ class U:
         self.df = tmpl["df"]
         self.hp = self.maxhp
         self.alive = True
-        if P["AGI_BUILD"] and (P["AGI_BUILD_FOR"] == "all" or any(o["op"] == "buff" and o["key"] == "Agility" and o["value"] > 0 for o in tmpl["passives"]) or tmpl["agi"] > 1000):
+        if P["AGI_BUILD"] and (
+            P["AGI_BUILD_FOR"] == "all"
+            or any(o["op"] == "buff" and o["key"] == "Agility" and o["value"] > 0 for o in tmpl["passives"])
+            or tmpl["agi"] > 1000
+        ):
             self.agi_bonus = P["AGI_BUILD"]
         else:
             self.agi_bonus = 0
-        self.st = []          # statuses: dict(p=params, left=frames|None, cnt=count|None, src)
-        self.bf = []          # buffs: dict(key, v, left)
+        self.st = []  # statuses: dict(p=params, left=frames|None, cnt=count|None, src)
+        self.bf = []  # buffs: dict(key, v, left)
         self.team_atk = self.team_def = self.team_crit = self.team_cdmg = 0.0
         self.gauge = 0.0
         self.gmult = 1.0
         self.wmult = P["HASTE_MULT"]
         self.w = [ws["cd"] * (1 - P["BLIGHTED"]) for ws in tmpl["wskills"]]
-        self.comp = (tmpl["comp"]["cd"] if tmpl["comp"] else None)
+        self.comp = tmpl["comp"]["cd"] if tmpl["comp"] else None
         self.na = None
         self.lock = 0
         self.first_act = None
@@ -48,8 +58,11 @@ class U:
         self.cs_ready = None
 
     def clone(self):
-        """A copy for another fight: the same state, its own statuses, buffs and cooldowns (fights change them);
-        the template is shared (fights do not)."""
+        """A copy of this unit for another fight.
+
+        A copy for another fight: the same state, its own statuses, buffs and cooldowns (fights change them); the template is
+        shared (fights do not).
+        """
         c = U.__new__(U)
         c.t = self.t
         c.side = self.side
@@ -92,6 +105,7 @@ def reaches_enemy(templates):
 
 class _RecordingRandom(random.Random):
     """A Random that records its calls, to replay them on another (the same consumption of its state)."""
+
     def __init__(self, seed=0):
         super().__init__(seed)
         self.calls = []
@@ -107,6 +121,7 @@ class _RecordingRandom(random.Random):
 
 class PreparedSide:
     """A side set up once (start passives, team stats, starting HP and timing) to copy into fights: prepare_side."""
+
     def __init__(self, side, units, calls):
         self.side, self.units, self.calls = side, units, calls
 
@@ -119,8 +134,11 @@ class PreparedSide:
 
 
 def prepare_side(templates, side):
-    """The side ("A" or "D") of these unit templates set up once, or None when that cannot stand in for setting it up
-    in each fight: its start passives reach the other side, or a draw in them could change something."""
+    """Prepare one side once for reuse across identical fights, or None if unsafe.
+
+    The side ("A" or "D") of these unit templates set up once, or None when that cannot stand in for setting it up in each fight:
+    its start passives reach the other side, or a draw in them could change something.
+    """
     if reaches_enemy(templates.values()):
         return None
     rng = _RecordingRandom(0)
@@ -132,18 +150,21 @@ def prepare_side(templates, side):
 
 class Battle:
     def __init__(self, att, dfn, rng, attacker_manual=None, prepared=None):
-        """att, dfn: dict slot -> unit template (units.build_unit). attacker_manual: whose start-of-battle skills
-        go first (True: the attacker's, tapped by hand; False: the defender's, Auto); None = P["ATTACKER_MANUAL"].
-        prepared (prepare_side): that side copied, set up already, unless the other side's start passives reach it
-        (then it is set up from its templates as usual); the same fight either way."""
+        """Set up a fight from attacker/defender templates and optional prepared side.
+
+        att, dfn: dict slot -> unit template (units.build_unit). attacker_manual: whose start-of-battle skills go first (True: the
+        attacker's, tapped by hand; False: the defender's, Auto); None = P["ATTACKER_MANUAL"]. prepared (prepare_side): that side
+        copied, set up already, unless the other side's start passives reach it (then it is set up from its templates as usual);
+        the same fight either way.
+        """
         self.attacker_manual = P["ATTACKER_MANUAL"] if attacker_manual is None else attacker_manual
-        self.frames = P["DURATION_S"] * P["FPS"]     # the time limit
+        self.frames = P["DURATION_S"] * P["FPS"]  # the time limit
         self.rng = rng
         self.t = 0
         self.log = []
-        self.logging = True      # a line per action in self.log (the bake turns it off: it only needs the result)
-        self.chance_draws = 0    # random draws that could change something (a chance below 1, a shuffle that matters):
-                                 # with none, every seed plays the same fight (the bake runs one seed then)
+        self.logging = True  # a line per action in self.log (the bake turns it off: it only needs the result)
+        self.chance_draws = 0  # random draws that could change something (a chance below 1, a shuffle that matters):
+        # with none, every seed plays the same fight (the bake runs one seed then)
         # mirror_safe: nothing here depended on which side attacks (no turn-order tie between the sides, no close
         # time-out, no start passive reaching the other side; with chance_draws == 0 as well, the same fight with the
         # roles and openings swapped ends the same, mirrored: mirror()). Only the queue/hybrid engine is checked.
@@ -151,8 +172,10 @@ class Battle:
         use = prepared
         if use is not None and reaches_enemy((dfn if use.side == "A" else att).values()):
             use = None
-        self.sides = {"A": [u.clone() for u in use.units] if use is not None and use.side == "A" else [U(t, "A", s) for s, t in att.items()],
-                      "D": [u.clone() for u in use.units] if use is not None and use.side == "D" else [U(t, "D", s) for s, t in dfn.items()]}
+        self.sides = {
+            "A": [u.clone() for u in use.units] if use is not None and use.side == "A" else [U(t, "A", s) for s, t in att.items()],
+            "D": [u.clone() for u in use.units] if use is not None and use.side == "D" else [U(t, "D", s) for s, t in dfn.items()],
+        }
         self.combo = rules.Combo(P["COMBO"] != "off", P["COMBO_COUNT_NA"], P["COMBO_RESET"])
         self._combo_target = False
         self.first_kill = None
@@ -163,7 +186,7 @@ class Battle:
         self.first_ben = {}
         for side in ("A", "D"):
             if use is not None and side == use.side:
-                use.replay(self.rng)          # the draws its setup took, at the same point
+                use.replay(self.rng)  # the draws its setup took, at the same point
                 continue
             for u in self.sides[side]:
                 self.start_passives(u)
@@ -175,18 +198,23 @@ class Battle:
                 u.na = self.na_interval(u) * P["FIRST_NA_FRAC"]
 
     # ---------- helpers ----------
-    def allies(self, u): return [x for x in self.sides[u.side] if x.alive]
-    def enemies(self, u): return [x for x in self.sides["D" if u.side == "A" else "A"] if x.alive]
+    def allies(self, u):
+        return [x for x in self.sides[u.side] if x.alive]
+
+    def enemies(self, u):
+        return [x for x in self.sides["D" if u.side == "A" else "A"] if x.alive]
+
     def has(self, u, key):
-        for s in u.st:
-            if s["p"].get(key):
-                return True
-        return False
-    def agility(self, u): return (u.t["agi"] + u.agi_bonus) * (1 + _bsum(u, "Agility"))
-    def na_interval(self, u): return P["NA_BASE_FRAMES"] * 1000 / max(self.agility(u), 100)
+        return any(s["p"].get(key) for s in u.st)
+
+    def agility(self, u):
+        return (u.t["agi"] + u.agi_bonus) * (1 + _bsum(u, "Agility"))
+
+    def na_interval(self, u):
+        return P["NA_BASE_FRAMES"] * 1000 / max(self.agility(u), 100)
 
     def start_passives(self, u):
-        for (stat, kind, cond), v in u.t["team"].items():
+        for (stat, _kind, cond), v in u.t["team"].items():
             for a in self.sides[u.side]:
                 if cond and a.elem != cond:
                     continue
@@ -206,7 +234,7 @@ class Battle:
                 if o["which"] == "cs":
                     u.gauge += o["frac"] * u.t["cs"]["gauge"]
                 else:
-                    u.w = [max(0, x - o["frac"] * ws["cd"]) for x, ws in zip(u.w, u.t["wskills"])]
+                    u.w = [max(0, x - o["frac"] * ws["cd"]) for x, ws in zip(u.w, u.t["wskills"], strict=False)]
             elif o["op"] == "cdmult":
                 if "enemy" in o.get("scope", "self_01"):
                     self.mirror_safe = False
@@ -222,31 +250,33 @@ class Battle:
                 self.apply(u, o, None, at_start=True)
 
     def scope(self, u, sc, target=None):
-        if sc in ("self_01",):
-            return [u]
-        if sc.startswith("alive_all_self_party"):
+        if sc == "self_01":
+            result = [u]
+        elif sc.startswith("alive_all_self_party"):
             al = self.allies(u)
             if "without_self" in sc:
                 al = [a for a in al if a is not u]
             if "match_attribute" in sc:
                 al = [a for a in al if a.elem == u.elem]
-            return al
-        if sc.startswith("alive_single_ally"):
-            return [max(self.allies(u), key=lambda a: a.atk)] if self.allies(u) else []
-        if sc.startswith("dead"):
-            return [x for x in self.sides[u.side] if not x.alive][:1]
-        if sc == "alive_all_enemy_01":
-            return self.enemies(u)
-        if "enemy" in sc:
-            return [target] if target and target.alive else ([self.pick(u, sc)] if self.enemies(u) else [])
-        return [u]
+            result = al
+        elif sc.startswith("alive_single_ally"):
+            result = [max(self.allies(u), key=lambda a: a.atk)] if self.allies(u) else []
+        elif sc.startswith("dead"):
+            result = [x for x in self.sides[u.side] if not x.alive][:1]
+        elif sc == "alive_all_enemy_01":
+            result = self.enemies(u)
+        elif "enemy" in sc:
+            result = [target] if target and target.alive else ([self.pick(u, sc)] if self.enemies(u) else [])
+        else:
+            result = [u]
+        return result
 
     def pick(self, u, sc="alive_single_enemy_01"):
         es = self.enemies(u)
         prov = [e for e in es if self.has(e, "provoke")]
         if prov:
             return prov[0]
-        if P.get("FOCUS_CID") and u.side == "A":   # Lisy's rule test: attackers focus this costume when it is not under Dauntless
+        if P.get("FOCUS_CID") and u.side == "A":  # Lisy's rule test: attackers focus this costume when it is not under Dauntless
             f = [e for e in es if e.cid == P["FOCUS_CID"] and not self.has(e, "dauntless")]
             if f:
                 return f[0]
@@ -271,7 +301,7 @@ class Battle:
                 return
             for a in self.scope(src, o["scope"], target):
                 a.bf = [b for b in a.bf if not (b["key"] == o["key"] and b["src"] == id(o))]
-                a.bf.append(dict(key=o["key"], v=o["value"], left=o["frames"], src=id(o)))
+                a.bf.append({"key": o["key"], "v": o["value"], "left": o["frames"], "src": id(o)})
         elif op == "status":
             if o.get("prob", 1) < 1:
                 self.chance_draws += 1
@@ -292,11 +322,11 @@ class Battle:
                     if any(self.rng.random() < r[2] for r in res):
                         continue
                 kind, v = p["life"]
-                rec = dict(p=p, left=None, cnt=None, src=id(o))
+                rec = {"p": p, "left": None, "cnt": None, "src": id(o)}
                 if kind == "frames":
-                    rec["left"] = v if v < 54000 else 10 ** 9
+                    rec["left"] = v if v < 54000 else 10**9
                 elif kind == "turns":
-                    rec["turns"] = v if v < 999 else None    # counted at its holder's turns (count_turn)
+                    rec["turns"] = v if v < 999 else None  # counted at its holder's turns (count_turn)
                 elif kind == "ticks":
                     rec["left"] = v * P["TICK_FRAMES"]
                 elif kind == "hits":
@@ -304,7 +334,15 @@ class Battle:
                 a.st = [s for s in a.st if not (s["p"]["type"] == p["type"] and s["src"] == id(o))]
                 a.st.append(rec)
                 if p["type"] == 43:
-                    self.comp_events.append(dict(t=self.t / P["FPS"], by=src.cid, target=a.cid, side=a.side, target_had_ben=sorted({s["p"]["type"] for s in a.st if s["p"]["ben"]})))
+                    self.comp_events.append(
+                        {
+                            "t": self.t / P["FPS"],
+                            "by": src.cid,
+                            "target": a.cid,
+                            "side": a.side,
+                            "target_had_ben": sorted({s["p"]["type"] for s in a.st if s["p"]["ben"]}),
+                        }
+                    )
                 if p["ben"] and not at_start and (a.side, a.cid) not in self.first_ben:
                     self.first_ben[(a.side, a.cid)] = self.t / P["FPS"]
         elif op == "heal":
@@ -323,14 +361,14 @@ class Battle:
                 if o["which"] == "cs":
                     a.gauge += o["frac"] * a.t["cs"]["gauge"]
                 else:
-                    a.w = [max(0, x - o["frac"] * ws["cd"]) for x, ws in zip(a.w, a.t["wskills"])]
+                    a.w = [max(0, x - o["frac"] * ws["cd"]) for x, ws in zip(a.w, a.t["wskills"], strict=False)]
         elif op == "cleanse":
             for a in self.scope(src, o["scope"], target):
                 kinds = sorted({s["p"]["type"] for s in a.st if not s["p"]["ben"]})
                 if len(kinds) > o["kinds"]:
-                    self.chance_draws += 1     # which ones are removed depends on the shuffle
+                    self.chance_draws += 1  # which ones are removed depends on the shuffle
                 self.rng.shuffle(kinds)
-                for k in kinds[:o["kinds"]]:
+                for k in kinds[: o["kinds"]]:
                     a.st = [s for s in a.st if s["p"]["type"] != k]
         elif op == "purge":
             for a in self.scope(src, o["scope"], target):
@@ -338,12 +376,12 @@ class Battle:
                 if len(kinds) > o["kinds"]:
                     self.chance_draws += 1
                 self.rng.shuffle(kinds)
-                for k in kinds[:o["kinds"]]:
+                for k in kinds[: o["kinds"]]:
                     a.st = [s for s in a.st if s["p"]["type"] != k]
         elif op == "removebuff":
             for a in self.scope(src, o["scope"], target):
                 pos = [b for b in a.bf if (b["v"] > 0) == o["positive"]]
-                for b in pos[-o["n"]:]:
+                for b in pos[-o["n"] :]:
                     a.bf.remove(b)
 
     def hit(self, u, tgt, power, hits_in_skill, normal=False, pierce=False, comp_atk=None):
@@ -358,7 +396,7 @@ class Battle:
         cd = max(1.0, u.t["critdmg"] + _bsum(u, "CriticalAttack") + u.team_cdmg)
         m = 1 + crit * (cd - 1)
         m *= ADV.get((u.elem, tgt.elem), 1.0)
-        m *= 1 + P["BOARD_ELEM_DMG"]   # character board: own-element damage +9% (every character)
+        m *= 1 + P["BOARD_ELEM_DMG"]  # character board: own-element damage +9% (every character)
         add = 0.0
         for s in u.st:
             p = s["p"]
@@ -401,7 +439,7 @@ class Battle:
         cuts = [s for s in tgt.st if s["p"].get("taken_mult") is not None and (s["cnt"] is None or s["cnt"] > 0)]
         if cuts:
             least = None
-            for s in cuts:        # the strongest cut (min() keeps the first of equals: so does this)
+            for s in cuts:  # the strongest cut (min() keeps the first of equals: so does this)
                 if least is None or s["p"]["taken_mult"] < least:
                     least = s["p"]["taken_mult"]
             m *= least
@@ -410,7 +448,7 @@ class Battle:
                     s["cnt"] -= 1
         tgt.st = [s for s in tgt.st if s["cnt"] is None or s["cnt"] > 0]
         m *= self.taken_mult(tgt)
-        dmg = max(0.0, rules.DAMAGE_FORMULAS[P["DAMAGE"]](atk, power, m, dfv, P, pierce))   # never a heal
+        dmg = max(0.0, rules.DAMAGE_FORMULAS[P["DAMAGE"]](atk, power, m, dfv, P, pierce))  # never a heal
         floor = 1 if self.has(tgt, "dauntless") else 0
         tgt.hp = max(floor, tgt.hp - dmg)
         self.on_hit(u, tgt, dmg, hits_in_skill, normal)
@@ -421,7 +459,13 @@ class Battle:
             tgt.st = []
             tgt.bf = []
             if self.first_kill is None:
-                self.first_kill = dict(t=self.t / P["FPS"], side=u.side, killer=u.cid, victim=tgt.cid, victim_acted=tgt.first_act is not None)
+                self.first_kill = {
+                    "t": self.t / P["FPS"],
+                    "side": u.side,
+                    "killer": u.cid,
+                    "victim": tgt.cid,
+                    "victim_acted": tgt.first_act is not None,
+                }
 
     def taken_mult(self, tgt):
         """A multiplier on damage the target takes (a knocked-down Subjugation boss)."""
@@ -431,8 +475,10 @@ class Battle:
         """After each hit (Subjugation scoring)."""
 
     def count_turn(self, u):
-        """u's turn: each status it holds measured in turns loses one, and those at 0 end. A unit stunned for one
-        turn so loses exactly its next turn."""
+        """U's turn: each status it holds measured in turns loses one, and those at 0 end.
+
+        A unit stunned for one turn so loses exactly its next turn.
+        """
         if any(s.get("turns") is not None for s in u.st):
             for s in u.st:
                 if s.get("turns") is not None:
@@ -488,8 +534,9 @@ class Battle:
             for x in self.sides[s]:
                 d = hp0[id(x)] - x.hp
                 if abs(d) > 1:
-                    dmg.append("%s%s %s %+d%s" % (x.side, x.slot, x.t["name"].split()[0], -d, " KO" if not x.alive else ""))
-        self.log.append("%5.1fs %s%s %-28s %-34s %s" % (t0 / P["FPS"], u.side, u.slot, u.t["name"][:28], lab[:34], "; ".join(dmg)))
+                    name = x.t["name"].split()[0]
+                    dmg.append(f"{x.side}{x.slot} {name} {int(-d):+d}{' KO' if not x.alive else ''}")
+        self.log.append(f"{t0 / P['FPS']:5.1f}s {u.side}{u.slot} {u.t['name'][:28]:<28} {lab[:34]:<34} {'; '.join(dmg)}")
 
     # ---------- actions ----------
     def act(self, u):
@@ -521,7 +568,7 @@ class Battle:
         return None
 
     def step(self):
-        S = P["STEP"]
+        step_size = P["STEP"]
         order = ("D", "A") if P["TIE_ORDER"] == "defender_first" else ("A", "D")
         for side in order:
             units = {u.slot: u for u in self.sides[side]}
@@ -542,47 +589,47 @@ class Battle:
             for u in self.sides[side]:
                 if not u.alive:
                     continue
-                u.lock = max(0, u.lock - S)
-                u.na -= S
-                u.w = [x - S for x in u.w]
+                u.lock = max(0, u.lock - step_size)
+                u.na -= step_size
+                u.w = [x - step_size for x in u.w]
                 if u.comp is not None:
-                    u.comp -= S
+                    u.comp -= step_size
                 if u.t["cs"]["timed"]:
-                    u.gauge += S
+                    u.gauge += step_size
                 for b in u.bf:
-                    b["left"] -= S
+                    b["left"] -= step_size
                 u.bf = [b for b in u.bf if b["left"] > 0]
                 for s in u.st:
                     if s["left"] is not None:
                         before = s["left"]
-                        s["left"] -= S
+                        s["left"] -= step_size
                         if s["p"].get("regen") and int(before // P["TICK_FRAMES"]) != int(s["left"] // P["TICK_FRAMES"]):
                             u.hp = min(u.maxhp, u.hp + s["p"]["regen"] * u.maxhp)
                 u.st = [s for s in u.st if s["left"] is None or s["left"] > 0]
-        self.t += S
+        self.t += step_size
 
-    def tick(self, S):
-        C = S * P["CD_RATE"]
+    def tick(self, step):
+        cooldown = step * P["CD_RATE"]
         for side in ("A", "D"):
             for u in self.sides[side]:
                 if not u.alive:
                     continue
-                u.w = [x - C for x in u.w]
+                u.w = [x - cooldown for x in u.w]
                 if u.comp is not None:
-                    u.comp -= C
+                    u.comp -= cooldown
                 if u.t["cs"]["timed"]:
-                    u.gauge += C
+                    u.gauge += cooldown
                 for b in u.bf:
-                    b["left"] -= S
+                    b["left"] -= step
                 u.bf = [b for b in u.bf if b["left"] > 0]
                 for s in u.st:
                     if s["left"] is not None:
                         before = s["left"]
-                        s["left"] -= S
+                        s["left"] -= step
                         if s["p"].get("regen") and int(before // P["TICK_FRAMES"]) != int(s["left"] // P["TICK_FRAMES"]):
                             u.hp = min(u.maxhp, u.hp + s["p"]["regen"] * u.maxhp)
                 u.st = [s for s in u.st if s["left"] is None or s["left"] > 0]
-        self.t += S
+        self.t += step
 
     def ready_skill(self):
         """Earliest-ready skill first (FIFO by the moment it became ready); same moment -> tie order, then slot order."""
@@ -646,13 +693,16 @@ class Battle:
         if self.mirror_safe:
             agi_a = {self.agility(u) for u in al if u.side == "A"}
             if any(self.agility(u) in agi_a for u in al if u.side == "D"):
-                self.mirror_safe = False   # a tie between sides
+                self.mirror_safe = False  # a tie between sides
         doubles = [u for u in q if self.agility(u) >= P["AGI_DOUBLE_RATIO"] * slowest]
         return q + doubles
 
     def run_opening(self):
-        """Hybrid: every character skill ready at battle start resolves right after the wave intro (OPEN_DELAY),
-        sides alternating when OPEN_INTERLEAVE (rules.opening_order)."""
+        """Resolve start-of-battle character skills after the wave intro.
+
+        Hybrid: every character skill ready at battle start resolves right after the wave intro (OPEN_DELAY), sides alternating
+        when OPEN_INTERLEAVE (rules.opening_order).
+        """
         if P["OPEN_DELAY"]:
             self.tick(int(P["OPEN_DELAY"] * P["FPS"]))
         units = [u for s in ("A", "D") for u in self.sides[s] if u.alive and u.gauge >= u.t["cs"]["gauge"] * u.gmult]
@@ -713,7 +763,7 @@ class Battle:
                 if not c.alive:
                     continue
                 stunned = self.has(c, "stun")
-                self.count_turn(c)            # its turn passes: statuses measured in turns count down (a stun ends)
+                self.count_turn(c)  # its turn passes: statuses measured in turns count down (a stun ends)
                 if not stunned and self.enemies(c):
                     u = c
                     break
@@ -757,7 +807,11 @@ class Battle:
             for _ in range(n):
                 self.hit(u, tgt, pw / n, n, normal=True)
             if self.logging:
-                self.log.append("%5.1fs %s%s %-28s %-34s %s%s %s %+d%s" % (self.t / P["FPS"], u.side, u.slot, u.t["name"][:28], "normal attack", tgt.side, tgt.slot, tgt.t["name"].split()[0], -(hp_before - tgt.hp), " KO" if not tgt.alive else ""))
+                name = tgt.t["name"].split()[0]
+                self.log.append(
+                    f"{self.t / P['FPS']:5.1f}s {u.side}{u.slot} {u.t['name'][:28]:<28} {'normal attack':<34} "
+                    f"{tgt.side}{tgt.slot} {name} {int(-(hp_before - tgt.hp)):+d}{' KO' if not tgt.alive else ''}"
+                )
             u.gauge += P["GAUGE_NA"].get(min(5, n), 50)
             self.na_done += 1
             self.combo.on_action(u.side, True, normal=True)
@@ -773,36 +827,52 @@ class Battle:
             self.step()
             if not any(u.alive for u in self.sides["A"]) or not any(u.alive for u in self.sides["D"]):
                 break
-        aA = any(u.alive for u in self.sides["A"])
-        aD = any(u.alive for u in self.sides["D"])
+        alive_a = any(u.alive for u in self.sides["A"])
+        alive_d = any(u.alive for u in self.sides["D"])
         share = lambda s: sum(max(0, u.hp) / u.maxhp for u in self.sides[s] if u.alive) / 3
-        if aA and not aD:
+        if alive_a and not alive_d:
             win = "A"
             how = "KO"
-        elif aD and not aA:
+        elif alive_d and not alive_a:
             win = "D"
             how = "KO"
         else:
             how = "timeout"
             if abs(share("A") - share("D")) <= P["TIMEOUT_MARGIN"]:
-                self.mirror_safe = False    # a draw: the defender's
+                self.mirror_safe = False  # a draw: the defender's
             # clearly ahead only: two sides held near 0 (Dauntless at 1 HP) are a draw, not a win for the smaller maximum HP
             win = "A" if (P["TIMEOUT_RULE"] == "hp_ratio" and share("A") > share("D") + P["TIMEOUT_MARGIN"]) else "D"
         # did Compromise land before the target's first beneficial status from a skill?
         comp = []
         for e in self.comp_events:
             fb = self.first_ben.get((e["side"], e["target"]))
-            comp.append(dict(e, before_target_buff=(fb is None or e["t"] < fb), blocked=sum(v for k, v in self.blocked.items() if k[1] == e["target"])))
-        return dict(win=win, how=how, t=self.t / P["FPS"], hpA=share("A"), hpD=share("D"), first_kill=self.first_kill, compromise=comp,
-                    kills_A=sum(not u.alive for u in self.sides["D"]), kills_D=sum(not u.alive for u in self.sides["A"]))
-
-
+            comp.append(
+                dict(
+                    e,
+                    before_target_buff=(fb is None or e["t"] < fb),
+                    blocked=sum(v for k, v in self.blocked.items() if k[1] == e["target"]),
+                )
+            )
+        return {
+            "win": win,
+            "how": how,
+            "t": self.t / P["FPS"],
+            "hpA": share("A"),
+            "hpD": share("D"),
+            "first_kill": self.first_kill,
+            "compromise": comp,
+            "kills_A": sum(not u.alive for u in self.sides["D"]),
+            "kills_D": sum(not u.alive for u in self.sides["A"]),
+        }
 
 
 class BossBattle(Battle):
-    """A Subjugation phase: the party (A) against the boss (D, middle), which does not fall; the score is the damage
-    dealt. Skill hits fill the knock-down gauge (bighunt.Phase.gauge); at a knock-down threshold the boss is down for
-    its frames and takes the threshold's ratio times the damage."""
+    """A Subjugation phase against the boss, scored by damage dealt.
+
+    Skill hits fill the knock-down gauge (bighunt.Phase.gauge); at a knock-down threshold the boss is down for its frames
+    and takes the threshold's ratio times the damage.
+    """
+
     def __init__(self, party, boss, phase, rng, attacker_manual=True):
         super().__init__(party, {"M": boss}, rng, attacker_manual)
         self.boss = self.sides["D"][0]
@@ -836,30 +906,37 @@ class BossBattle(Battle):
 
 
 def boss_phase(party, boss, phase, tables, seed=0):
-    """One Subjugation phase of the party deck against the boss unit template: damage dealt, knock-downs, and the
-    time the party lasted (the phase's length when it stands to the end)."""
-    b = BossBattle(_side(party, tables), boss, phase, random.Random(seed))
+    """Run one Subjugation phase and return damage, knock-downs and duration.
+
+    One Subjugation phase of the party deck against the boss unit template: damage dealt, knock-downs, and the time the party
+    lasted (the phase's length when it stands to the end).
+    """
+    b = BossBattle(_side(party, tables), boss, phase, random.Random(seed))  # noqa: S311 - simulation RNG
     b.logging = False
     b.run()
-    return dict(damage=round(b.dealt), knockdowns=b.knockdowns, t=round(min(b.t, b.frames) / P["FPS"], 1),
-                standing=sum(u.alive for u in b.sides["A"]))
+    return {
+        "damage": round(b.dealt),
+        "knockdowns": b.knockdowns,
+        "t": round(min(b.t, b.frames) / P["FPS"], 1),
+        "standing": sum(u.alive for u in b.sides["A"]),
+    }
 
 
 def mirror(r):
-    """The result of the same fight with the roles swapped (see Battle.mirror_safe): the other side wins, the HP
-    shares change places."""
+    """The result of the same fight with the roles swapped (see Battle.mirror_safe): the other side wins, the HP shares change places."""
     return dict(r, win="D" if r["win"] == "A" else "A", hpA=r["hpD"], hpD=r["hpA"])
 
 
 def _side(deck, tables, *, actual_levels=False):
-    from deckbuilder.sim import units
+    from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables) binding/reload
+
     return {slot: t for slot, t in units.units_for(deck, tables, actual_levels=actual_levels) if t is not None}
 
 
 def _arena_sides(attacker, defender, tables):
     # Compare a live match at both teams' actual skill levels. General
     # rankings use the same skill assumptions as the shipped simulations.
-    from deckbuilder.opponent import ArenaDeck
+
     if isinstance(attacker, ArenaDeck) or isinstance(defender, ArenaDeck):
         return _side(attacker, tables, actual_levels=True), _side(defender, tables, actual_levels=True)
     return _side(attacker, tables), _side(defender, tables)
@@ -867,7 +944,7 @@ def _arena_sides(attacker, defender, tables):
 
 def simulate(attacker, defender, tables, seed=0, attacker_manual=True):
     """One fight; the dict the prototype returned (win "A"/"D", how, t, ...) plus the log."""
-    b = Battle(*_arena_sides(attacker, defender, tables), random.Random(seed), attacker_manual)
+    b = Battle(*_arena_sides(attacker, defender, tables), random.Random(seed), attacker_manual)  # noqa: S311 - deterministic battle simulation, not security
     r = b.run()
     r["log"] = b.log
     return r
@@ -879,18 +956,21 @@ OPENINGS = (True, False)
 
 
 def score(attacker, defender, tables, runs=None):
-    """(win share, margin) for the attacker over `runs` seeds and both openings. margin: the attacker's remaining
-    HP share minus the defender's, averaged over the fights (-1..1); it tells apart decks with the same win share."""
+    """Win share and margin for the attacker over the seeds and both openings.
+
+    (win share, margin) for the attacker over `runs` seeds and both openings. margin: the attacker's remaining HP share minus the
+    defender's, averaged over the fights (-1..1); it tells apart decks with the same win share.
+    """
     n = runs or P["runs"]
     att, dfn = _arena_sides(attacker, defender, tables)
     wins = margin = 0.0
     for manual in OPENINGS:
-        once = None              # seed 0's fight, when no draw in it could change anything: every seed plays it
+        once = None  # seed 0's fight, when no draw in it could change anything: every seed plays it
         for seed in range(n):
             if once is not None:
                 r = once
             else:
-                b = Battle(att, dfn, random.Random(seed), manual)
+                b = Battle(att, dfn, random.Random(seed), manual)  # noqa: S311 - simulation RNG
                 b.logging = False
                 r = b.run()
                 if seed == 0 and b.chance_draws == 0:

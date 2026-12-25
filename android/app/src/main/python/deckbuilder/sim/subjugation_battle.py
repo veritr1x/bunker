@@ -26,6 +26,7 @@ rule lives in an asset not decoded, from measurements of recorded fights (marked
   counters, each with its cast time; its main attack never targets a unit it hits at a disadvantage; never its
   character skill; nothing on its first AI run of a wave or while knocked down.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -36,19 +37,19 @@ from deckbuilder.sim import battle, rules
 
 P = rules.P
 HIT_CAP_DOWN = 45_000_000
-GAUGE_SKILL_SHARE = 0.20            # one skill fills at most this share of the knock-down threshold (guide)
-PVE_ADV, PVE_DISADV = 1.5, 0.75     # AttributeDamageCoefficientGroup 1 (player) and 2 (NPC), BattleSchemeType 1
-BOSS_RESIST = 0.5                   # the boss's "except its weakness" receive correction (CorrectionValuePermil 500)
+GAUGE_SKILL_SHARE = 0.20  # one skill fills at most this share of the knock-down threshold (guide)
+PVE_ADV, PVE_DISADV = 1.5, 0.75  # AttributeDamageCoefficientGroup 1 (player) and 2 (NPC), BattleSchemeType 1
+BOSS_RESIST = 0.5  # the boss's "except its weakness" receive correction (CorrectionValuePermil 500)
 
 # The game's pace. The client's rules (decoded) with one measured number: how long the boss's turn holds the chain.
-SUBJUGATION = dict(
-    CD_RATE=1.0,         # cooldown units per 30-fps frame (data: +1 per battle frame; the clock is 30 fps)
-    BLIGHTED=0.0,        # the Arena assumes every unit starts with Blighted Flowers' head start
-    ANIM_SCALE=3.5,      # action animations, x the Arena-calibrated frames (measured: fitted with BOSS_TURN_S on recorded fights)
-    BOSS_TURN_S=12.0,    # seconds the boss's turn holds the chain (measured: fitted on recorded fights)
-    OPEN_S=3.0,          # wave intro before the first action
-    CHARACTER_SKILLS=False,  # played by hand: character skills too, when nothing else is ready (skill AI 2's order)
-)
+SUBJUGATION = {
+    "CD_RATE": 1.0,  # cooldown units per 30-fps frame (data: +1 per battle frame; the clock is 30 fps)
+    "BLIGHTED": 0.0,  # the Arena assumes every unit starts with Blighted Flowers' head start
+    "ANIM_SCALE": 3.5,  # action animations, x the Arena-calibrated frames (measured: fitted with BOSS_TURN_S on recorded fights)
+    "BOSS_TURN_S": 12.0,  # seconds the boss's turn holds the chain (measured: fitted on recorded fights)
+    "OPEN_S": 3.0,  # wave intro before the first action
+    "CHARACTER_SKILLS": False,  # played by hand: character skills too, when nothing else is ready (skill AI 2's order)
+}
 # The boss's skills by slot (weapon 9030511, skill_ai_0909): cast frames; slots 3 and 4 have no cooldown in the data.
 BOSS_CAST = {0: 150, 1: 150, 2: 1800, 3: 0, 4: 90}
 BOSS_NO_COOLDOWN = (2, 3)
@@ -83,14 +84,17 @@ def weakness(boss_elem) -> str | None:
 
 class SubjugationBattle(battle.Battle):
     def __init__(self, party, boss, phase, rng=None, gauge=0.0, params=None):
-        """party: dict slot -> unit template; boss: the boss unit template (bighunt.boss_unit); phase: bighunt.Phase;
-        gauge: knock-down gauge carried over from the previous wave."""
+        """Initialize one Subjugation battle wave.
+
+        party: dict slot -> unit template; boss: the boss unit template (bighunt.boss_unit); phase: bighunt.Phase; gauge:
+        knock-down gauge carried over from the previous wave.
+        """
         self.par = dict(SUBJUGATION, **(params or {}))
         with _params(self.par):
-            super().__init__(party, {"M": boss}, rng or random.Random(0), True)
+            super().__init__(party, {"M": boss}, rng or random.Random(0), True)  # noqa: S311 - simulation RNG
         self.boss = self.sides["D"][0]
         self.phase = phase
-        self.normal = phase.frames * P["FPS"] / 30            # the wave's clock in simulator frames
+        self.normal = phase.frames * P["FPS"] / 30  # the wave's clock in simulator frames
         self.kd_th = next((x for x in phase.thresholds if x.down), None)
         self.gauge_value = float(gauge)
         self.skill_gauge = 0.0
@@ -101,12 +105,12 @@ class SubjugationBattle(battle.Battle):
         self.kd_at = None
         self.dealt = 0.0
         self.per = {}
-        self.queue = []                                         # requested party skills: (unit, slot)
+        self.queue = []  # requested party skills: (unit, slot)
         b = self.boss
         b.gmult = 1e9
         b.w = [0.0 if i in BOSS_NO_COOLDOWN else ws["cd"] * b.wmult for i, ws in enumerate(b.t["wskills"])]
         self.ai_init = False
-        self.ctr = dict(s1=0, s2=0, s4=0, l3=0, l4=0)
+        self.ctr = {"s1": 0, "s2": 0, "s4": 0, "l3": 0, "l4": 0}
         self.cast = None
         self.boss_casts = []
 
@@ -123,7 +127,7 @@ class SubjugationBattle(battle.Battle):
         return rules.ADV.get((self.boss.elem, e.elem), 1.0) < 1
 
     def taken_mult(self, tgt):
-        return 1.0          # the knock-down ratio applies after the cap (on_hit)
+        return 1.0  # the knock-down ratio applies after the cap (on_hit)
 
     # ---------------------------------------------------------------- damage
     def hit(self, u, tgt, power, hits_in_skill, normal=False, pierce=False, comp_atk=None):
@@ -131,7 +135,7 @@ class SubjugationBattle(battle.Battle):
         if tgt is self.boss and u.elem != weakness(self.boss.elem):
             k *= BOSS_RESIST
         if self.down():
-            self._combo_target = False                          # no skill combo while the boss is down
+            self._combo_target = False  # no skill combo while the boss is down
         return super().hit(u, tgt, power * k, hits_in_skill, normal, pierce, comp_atk)
 
     def run_ops(self, u, ops, hits_in_skill, comp_atk=None):
@@ -157,11 +161,11 @@ class SubjugationBattle(battle.Battle):
             self.ratio = self.kd_th.ratio
             self.kd_at = round(self.clock(), 1)
             self.down_until = self.t + self.kd_th.frames * P["FPS"] / 30
-            self.cast = None                                    # the boss's cast does not survive the knock-down
+            self.cast = None  # the boss's cast does not survive the knock-down
 
     # ---------------------------------------------------------------- time
     def advance(self, frames, acting=False):
-        """frames pass (cooldowns run throughout: the client never pauses them in a battle)."""
+        """Frames pass (cooldowns run throughout: the client never pauses them in a battle)."""
         if self.down():
             self.kd_frames += min(frames, self.down_until - self.t)
         self.tick(frames)
@@ -292,9 +296,9 @@ class SubjugationBattle(battle.Battle):
             order, held_until = [], -1.0
             while not self.over():
                 if self.cast is not None and self.cast[1] <= 0 and not self.down():
-                    self.boss_skill()                           # a cast goes off as an interrupt, even mid-turn
+                    self.boss_skill()  # a cast goes off as an interrupt, even mid-turn
                 elif self.t < held_until and not self.down():
-                    self.advance(P["STEP"])                     # the boss's turn holds the chain
+                    self.advance(P["STEP"])  # the boss's turn holds the chain
                 else:
                     if len(order) < 2:
                         order += self.next_round()
@@ -319,15 +323,21 @@ class SubjugationBattle(battle.Battle):
                         self.normal_attack(u)
 
     def result(self):
-        return dict(damage=round(self.dealt), knockdowns=self.knockdowns, kd_at=self.kd_at,
-                    gauge=0.0 if self.knockdowns else self.gauge_value, t=round(self.clock(), 1),
-                    standing=sum(u.alive for u in self.sides["A"]),
-                    per={k: (round(v[0]), v[1]) for k, v in self.per.items()}, boss_casts=self.boss_casts)
+        return {
+            "damage": round(self.dealt),
+            "knockdowns": self.knockdowns,
+            "kd_at": self.kd_at,
+            "gauge": 0.0 if self.knockdowns else self.gauge_value,
+            "t": round(self.clock(), 1),
+            "standing": sum(u.alive for u in self.sides["A"]),
+            "per": {k: (round(v[0]), v[1]) for k, v in self.per.items()},
+            "boss_casts": self.boss_casts,
+        }
 
 
 def wave(party, boss, phase, gauge=0.0, seed=0, params=None):
     """One wave: the result (damage, knock-downs, the gauge it hands on, ...)."""
-    b = SubjugationBattle(party, boss, phase, random.Random(seed), gauge, params)
+    b = SubjugationBattle(party, boss, phase, random.Random(seed), gauge, params)  # noqa: S311 - simulation RNG
     b.logging = False
     b.run()
     return b.result()

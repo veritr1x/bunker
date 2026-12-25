@@ -45,7 +45,7 @@ class TestSharedMods:
 
     def test_camera_and_settings(self, tmp_path, pack):
         code = camera_program()
-        path = pack(code, camera=dict(distance=400), effects=dict(realTimeBattles=True))
+        path = pack(code, camera={"distance": 400}, effects={"realTimeBattles": True})
         records, catalog, targets = shared_mods.resolve([path], {}, tmp_path)
         assert len(catalog) == 1
         assert set(targets) == set(PLATFORMS)
@@ -59,7 +59,7 @@ class TestSharedMods:
         for id_ in ("first", "second"):
             path = tmp_path / (id_ + ".zip")
             paths.append(path)
-            spec = dict(api=1, name=id_, id=id_, author="Tests", version="1", gameProgram=dict(file="game.wasm"))
+            spec = {"api": 1, "name": id_, "id": id_, "author": "Tests", "version": "1", "gameProgram": {"file": "game.wasm"}}
             with ZipFile(path, "w") as archive:
                 archive.writestr("game.wasm", camera_program())
                 archive.writestr("mod.json", json.dumps(spec))
@@ -74,26 +74,28 @@ class TestSharedMods:
             shared_mods.resolve(paths, {}, tmp_path / "collision")
 
     def test_invalid_program(self, tmp_path, pack):
-        with pytest.raises(ValueError):
-            shared_mods.resolve([pack(b"native", camera=dict(distance=400))], {}, tmp_path)
+        with pytest.raises(ValueError, match="Truncated field data"):
+            shared_mods.resolve([pack(b"native", camera={"distance": 400})], {}, tmp_path)
 
     def test_reject_platform_specific_tables(self, tmp_path, pack):
         path = pack(
-            effects=dict(realTimeBattles=True),
-            patches=[dict(table="m_test", platforms=["android"], match=dict(Id=1), set=dict(Value=2))],
+            effects={"realTimeBattles": True},
+            patches=[{"table": "m_test", "platforms": ["android"], "match": {"Id": 1}, "set": {"Value": 2}}],
         )
         with pytest.raises(ValueError, match="differ"):
             shared_mods.resolve([path], {}, tmp_path)
 
     @pytest.mark.parametrize("platform", PLATFORMS)
     def test_local_program_removed_on_disable(self, tmp_path, pack, platform, monkeypatch):
-        path = pack(camera_program(), camera=dict(distance=380))
+        path = pack(camera_program(), camera={"distance": 380})
         tools = tmp_path / platform / "tools"
         tools.mkdir(parents=True)
         config = SimpleNamespace(GAME_DB_PATH=tools / "game.db", DATA_DIR=tools)
         runtime = SimpleNamespace(write_json=lambda p, data: p.write_text(json.dumps(data)))
         with monkeypatch.context() as modules:
-            modules.setitem(sys.modules, "web", SimpleNamespace(config=config))
+            lunar_base = SimpleNamespace(web=SimpleNamespace(config=config))
+            modules.setitem(sys.modules, "lunar_base", lunar_base)
+            modules.setitem(sys.modules, "lunar_base.web", lunar_base.web)
             modules.setitem(sys.modules, "android_runtime", runtime)
             install_pack(tools, io.BytesIO(path.read_bytes()), platform)
             mod, digest, _ = scan(tools, platform)[0]["test"]

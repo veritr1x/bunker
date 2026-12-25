@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Deck Builder: explanations (deckbuilder/explain.py)."""
 
 import re
@@ -40,12 +39,12 @@ class TestExplain:
 
     @pytest.mark.parametrize(
         "wrong",
-        (
+        [
             "Compromise removes her Dauntless.",
             "This blocks her first Dauntless.",
             "Compromise cancels Dauntless",
             "Crush can't be cleansed.",
-        ),
+        ],
     )
     def test_banned_claims_catch_known_wrong_text(self, wrong):
         assert any(p.search(wrong) for p in explain.BANNED_CLAIMS), wrong

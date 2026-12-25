@@ -1,8 +1,9 @@
-#!/usr/bin/env python3
-"""The Original calendar on Japan's timeline (android_calendar.JAPAN): a loop on
-Japanese master data replays Japan's dates and runs, and a Japanese calendar
+"""The Original calendar on Japan's timeline (android_calendar.JAPAN).
+
+A loop on Japanese master data replays Japan's dates and runs, and a Japanese calendar
 started before Japan's timeline was added keeps Global's until its loop ends.
-Needs the uv environment (fastapi, msgpack)."""
+Needs the uv environment (fastapi, msgpack).
+"""
 
 import json
 import tempfile
@@ -11,8 +12,7 @@ from pathlib import Path
 
 import android_calendar as cal
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 
 def ms(text):
@@ -57,8 +57,10 @@ class TestTimelines:
 
 
 class TestLegacyJapaneseCalendars:
-    """A Japanese calendar started before Japan's timeline was added replays Global's timeline: its
-    loop stays as it is, and the next loop is Japan's."""
+    """A Japanese calendar started before Japan's timeline was added replays Global's timeline.
+
+    Its loop stays as it is, and the next loop is Japan's.
+    """
 
     @pytest.fixture(autouse=True)
     def _legacy_calendar(self, monkeypatch):

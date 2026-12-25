@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs > Mods: mods.json, its presets and the page. Every mod is off
-without the file. Needs fastapi and jinja2."""
+"""Pod Programs > Mods: mods.json, its presets and the page.
+
+Every mod is off without the file. Needs fastapi and jinja2.
+"""
 
 import asyncio
 import json
@@ -213,12 +214,12 @@ class TestSettings:
         value = lambda form: android_mods.form_value("storyCharacters", None, form)
         main = ["10104", "10105", "10111", "10112", "10113", "10114"]  # Argo, the girl, Levania, Fio, Hina, Yuzuki
         # "Play the story as" alone: every main character, and no other.
-        assert value({"storyCharacter": "24003"}) == {k: 24003 for k in main}
+        assert value({"storyCharacter": "24003"}) == dict.fromkeys(main, 24003)
         assert android_mods.form_value("storyCharacter", "24003", {}) == 24003
         assert android_mods.form_value("storyCharacter", "", {}) == 0
         assert value({"storyCharacter": "-4001001", "storyCharacters.-4004001": "24003", "storyCharacters.-4002001": ""}) == {
             "-4004001": 24003,
-            **{k: -4001001 for k in main},
+            **dict.fromkeys(main, -4001001),
         }
         # One of them another costume, one kept as the story has them, and one of the other characters changed.
         form = {
@@ -298,7 +299,7 @@ class TestPage:
             assert f'<input type="hidden" name="storyCharacters.{ident}" value="">' in each
             assert f'id="storyCharacters.{ident}" data-kind="side" data-who="{name}" data-self="{ident}"></button>' in each
         # In a row the label is the last but one, which the page's side-by-side layout goes by (automata.css).
-        for row in re.findall(r'<div class="setting">(.*?)</div>', each, flags=re.S):
+        for row in re.findall(r'<div class="setting">(.*?)</div>', each, flags=re.DOTALL):
             assert re.search(r'^<input type="hidden"[^>]*>\s*<label[^>]*>[^<]*</label>\s*<button[^>]*></button>$', row.strip())
         assert '<div id="story-chooser" class="story-chooser" hidden>' in html
         assert '{"items": [{"id": 24003, "img": "/decks/portrait/24003.png", "name": "Praying Battler"}], "name": "2B"}' in html
@@ -334,7 +335,7 @@ class TestPage:
             settings=None, paused=False, main=main_default, costumes=costumes_default, others=others_default, startup=(), **extra
         ):
             env = Environment(
-                loader=FileSystemLoader(str(Path(android_mods.__file__).parent / "web/templates")), autoescape=True
+                loader=FileSystemLoader(str(Path(android_mods.__file__).parent / "lunar_base/web/templates")), autoescape=True
             )  # as the app
             bunker_text.install(env)
             settings = {**android_mods.OFF, **(settings or {})}
@@ -475,7 +476,7 @@ class TestPage:
                 "hideRoulette": "hide_roulette",
             }
             for selected in [set(names), {"skipMamaNews"}, {"hideRewardCounts"}, {"hideRoulette"}, set()]:
-                form.values = {name: "on" for name in selected}
+                form.values = dict.fromkeys(selected, "on")
                 asyncio.run(android_mods.save(request))
                 assert save.calls[-1] == android_mods.OFF
                 switches = android_mods.read_switches(path)

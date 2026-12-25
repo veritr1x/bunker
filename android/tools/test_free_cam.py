@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Free camera: the settings file and how input moves the camera's pose
-(free_cam_pose.c). Needs a host C compiler (cc)."""
+"""Free camera: the settings file and how input moves the camera's pose.
+
+The pose code is in free_cam_pose.c. Needs a host C compiler (cc).
+"""
 
 import shutil
 import subprocess
@@ -14,8 +15,10 @@ SOURCE = ROOT / "android/app/src/main/cpp/free_cam_pose.c"
 
 
 def run(body, files=None):
-    """Compiles body into main() beside free_cam_pose.c and returns its output; files are written
-    first, into the directory the program runs in."""
+    """Compiles body into main() beside free_cam_pose.c and returns its output.
+
+    files are written first, into the directory the program runs in.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in (files or {}).items():
             (Path(tmp) / name).write_bytes(text.encode())
@@ -26,10 +29,13 @@ def run(body, files=None):
             "float at[3] = {1, 2, 3}, level[4] = {0, 0, 0, 1}, q[4]; (void)at; (void)level; (void)q;\n" + body + "\nreturn 0; }\n"
         )
         exe = Path(tmp) / "pose"
-        subprocess.run(
-            ["cc", "-std=c11", "-Wall", "-Werror", "-I", str(SOURCE.parent), "-o", str(exe), str(main), str(SOURCE), "-lm"], check=True
+        cc = shutil.which("cc") or "cc"
+        subprocess.run(  # noqa: S603 - fixed test command
+            [cc, "-std=c11", "-Wall", "-Werror", "-I", str(SOURCE.parent), "-o", str(exe), str(main), str(SOURCE), "-lm"], check=True
         )
-        return subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout
+        return subprocess.run(  # noqa: S603 - fixed test command
+            [str(exe)], check=True, capture_output=True, text=True, cwd=tmp
+        ).stdout
 
 
 def numbers(body):
@@ -392,9 +398,10 @@ int main(void) {
         with tempfile.TemporaryDirectory() as tmp:
             main, exe = Path(tmp) / "turn.c", Path(tmp) / "turn"
             main.write_text(source)
-            subprocess.run(
+            cc = shutil.which("cc") or "cc"
+            subprocess.run(  # noqa: S603 - fixed test command
                 [
-                    "cc",
+                    cc,
                     "-std=gnu11",
                     "-Wall",
                     "-Werror",
@@ -410,12 +417,14 @@ int main(void) {
                 ],
                 check=True,
             )
-            subprocess.run([str(exe)], check=True, cwd=tmp)
+            subprocess.run([str(exe)], check=True, cwd=tmp)  # noqa: S603 - fixed test command
 
 
 class TestWiring:
-    """The camera is built and started on Android and iOS, flown by touch and by the controller there, and offered
-    by the pages only where the game has it."""
+    """The camera is built and started on Android and iOS.
+
+    Flown by touch and by the controller there, and offered by the pages only where the game has it.
+    """
 
     def test_android_builds_and_starts_it(self):
         build = (ROOT / "android/tools/build_native.sh").read_text()

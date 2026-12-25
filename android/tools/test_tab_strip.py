@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs' tab strip in a real browser (headless Chromium, via Playwright).
 
 On a phone the tabs scroll sideways (on its side, down a column). Each tab is a
@@ -53,7 +52,8 @@ def tab_env():
                 DictLoader({"plain.html": '{% extends "base.html" %}{% block content %}<h1 id="page">{{ active }}</h1>{% endblock %}'}),
                 FileSystemLoader(str(TEMPLATES)),
             ]
-        )
+        ),
+        autoescape=True,
     )
     bunker_text.install(env)
     return env

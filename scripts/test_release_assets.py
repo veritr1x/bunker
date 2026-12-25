@@ -1,3 +1,5 @@
+"""Tests for release_assets.py: release bundles, update.json and changelog notes."""
+
 import hashlib
 import json
 import zipfile
@@ -100,7 +102,7 @@ class TestMake:
                 assert not any(n.endswith(".bin.e") for n in z.namelist()), asset["name"]
 
     def test_refuses_mismatched_version(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Bundles are version"):
             release_assets.make("9.9.9", self.apk, self.framework, self.python, self.out)
 
 
@@ -134,7 +136,7 @@ class TestChangelog:
         assert release_assets.unwrap(source) == "- Open until 2099. [3e4ea8b]\n- Import revision 0. [cdb901d]\n\n1. Open\n2. Save"
 
     def test_missing_section(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"no section for 2\.0\.0"):
             release_assets.changelog_section(self.TEXT, "2.0.0")
 
     def test_downloads_name_the_exe(self):

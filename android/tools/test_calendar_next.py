@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
 """Where the Original calendar keeps the next loop's game data (android_calendar.py).
-Needs the uv environment (fastapi, msgpack)."""
+
+Needs the uv environment (fastapi, msgpack).
+"""
 
 import json
 import tempfile
@@ -8,8 +9,7 @@ from pathlib import Path
 
 import android_calendar as cal
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 
 class TestNextLoopData:

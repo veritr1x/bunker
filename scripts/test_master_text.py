@@ -1,3 +1,5 @@
+"""Tests for master_text.py: reading translated texts from master tables."""
+
 import os
 from pathlib import Path
 
@@ -68,7 +70,7 @@ class TestLoadTables:
 
     def test_missing_table_is_an_error(self):
         master = encrypted_master(self.dir / "m.bin.e", {})
-        with pytest.raises(ValueError) as caught:
+        with pytest.raises(ValueError, match="m_gift_text") as caught:
             load_master_tables(master, ["m_gift_text"])
         assert "m_gift_text" in str(caught.value)
 

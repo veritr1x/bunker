@@ -1,7 +1,9 @@
-#!/usr/bin/env python3
-"""check_run_quests.py on the real game data: every earlier event run plays its own quest copies, with their
-scenes, its unlocks and drops, and medals its exchange takes. Needs the original master data
-(inputs/20240404193219.bin.e, or BUNKER_TEST_MASTER); skipped without it."""
+"""check_run_quests.py on the real game data.
+
+Every earlier event run plays its own quest copies, with their scenes, its unlocks and drops, and medals its
+exchange takes. Needs the original master data (inputs/20240404193219.bin.e, or BUNKER_TEST_MASTER); skipped
+without it.
+"""
 
 import os
 from pathlib import Path

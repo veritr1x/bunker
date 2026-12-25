@@ -28,7 +28,7 @@ class TestStaged:
             assert yuletide[440][1]["paid"]
             assert yuletide[534][0] == "selection"
             assert 32022 not in since
-            source = {key: dict(first=i, number=key) for i, key in enumerate(yuletide)}
+            source = {key: {"first": i, "number": key} for i, key in enumerate(yuletide)}
             listing = draws.appearances(32022, region, source)
             assert len(listing["rows"]) == 17
             steps = {r["number"]: r["steps"] for r in listing["rows"] if r["steps"]}
@@ -43,7 +43,7 @@ class TestStaged:
             @staticmethod
             def costume_index():
                 for ident in (32022, 23000, 10101):
-                    yield "Character", dict(costume_id=ident, asset=f"ch{ident:06d}")
+                    yield "Character", {"costume_id": ident, "asset": f"ch{ident:06d}"}
 
         index = Index()
         assert draws.lineup(index, None, 439) == {}
@@ -61,7 +61,7 @@ class TestStaged:
                     "m_catalog_weapon": [{"WeaponId": 320431}, {"WeaponId": 350401}],
                     "m_costume": [{"CostumeId": 32022, "SkillfulWeaponType": 1}],
                     "m_weapon": [
-                        dict(WeaponId=wid, WeaponCategoryType=1, WeaponType=1, AssetVariationId=variant, RarityType=40)
+                        {"WeaponId": wid, "WeaponCategoryType": 1, "WeaponType": 1, "AssetVariationId": variant, "RarityType": 40}
                         for wid, variant in [(320431, 50), (320432, 50), (350401, 30)]
                     ],
                 }[table]
@@ -122,7 +122,7 @@ class TestStaged:
         assert not (performances.playable("pc004002", "anim_pb_pc005_an_dizzywalk_01_lp"))
         assert not (performances.playable("pc010001", "anim_pb_pc010_turn_r_090_04"))
         assert not (performances.playable("ch044001", "../anim_fc_ch044_anger_lp"))
-        clips = [dict(clip="anim_fc_ch044_" + key + "_lp") for key in ("twdefault", "anger", "a", "e", "close_eye")]
+        clips = [{"clip": "anim_fc_ch044_" + key + "_lp"} for key in ("twdefault", "anger", "a", "e", "close_eye")]
         assert [len(group[-1]) for group in performances.expressions(clips, {})] == [2, 1, 2]
 
     def test_legacy_run_joins_and_japan(self):
@@ -142,9 +142,9 @@ class TestStaged:
             def master(name):
                 return [{"SeasonEndDatetime": launch - day}] if name == "m_pvp_season" else []
 
-        items = [dict(title="Test", kind="Summon", label=resolve(d["label"]), link="/schedule?tab=summons#summon-4") for d in dates]
-        groups = [dict(key="2021-07", label="July", items=items)]
-        by_tab = {"summons": [dict(key="summon-4", icon="summon", href="/schedule/summon/4")]}
+        items = [{"title": "Test", "kind": "Summon", "label": resolve(d["label"]), "link": "/schedule?tab=summons#summon-4"} for d in dates]
+        groups = [{"key": "2021-07", "label": "July", "items": items}]
+        by_tab = {"summons": [{"key": "summon-4", "icon": "summon", "href": "/schedule/summon/4"}]}
         rows = almanac.timeline(groups, by_tab, Archive())
         assert [r["start"] for r in rows] == [d["start"] for d in dates]
         assert [r["group"] for r in rows] == ["2021-03", "2021-07", "2021-07"]

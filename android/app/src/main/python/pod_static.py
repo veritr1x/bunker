@@ -12,10 +12,12 @@ if TYPE_CHECKING:
 
 
 def mount(app: FastAPI, web: Path | str, archive: Path | str | None = None) -> str:
+    """Mount the versioned UI assets on the app and return their prefix."""
     return static_core.mount_versioned(app, Path(web), None if archive is None else Path(archive))
 
 
 def is_static(request: Request) -> bool:
+    """Whether the request targets the packaged static UI."""
     return static_core.is_static(request)
 
 

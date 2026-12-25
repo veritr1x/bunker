@@ -83,5 +83,5 @@ int main(void) {
 """,
                 encoding="utf-8",
             )
-            subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "test.c", "-o", "test"], cwd=root, check=True)
-            subprocess.run([str(root / "test")], cwd=root, check=True)
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "test.c", "-o", "test"], cwd=root, check=True)  # noqa: S607
+            subprocess.run([str(root / "test")], cwd=root, check=True)  # noqa: S603

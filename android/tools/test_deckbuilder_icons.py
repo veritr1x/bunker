@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-"""Deck Builder: each piece's icon in the game's files (the _standard art the game's notices
-use), and a memoir set's name."""
+"""Deck Builder: each piece's icon in the game's files (the _standard art the game's notices use), and a memoir set's name."""
 
 from deckbuilder_testlib import needs_master, tables
 

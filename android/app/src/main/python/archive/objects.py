@@ -111,26 +111,29 @@ OBJECTS = {
 
 
 def object_tabs():
-    return (("props", t("archive.viewer.props")),
-            ("scenery", t("archive.viewer.scenery")))
+    """The object tab labels and their translation keys."""
+    return (("props", t("archive.viewer.props")), ("scenery", t("archive.viewer.scenery")))
 
 
 def object_tab(asset):
+    """Whether an object asset belongs to the props or scenery tab."""
     return "props" if asset.startswith("prop-") else "scenery"
 
 
 def object_rows(tab, available):
+    """The available object rows for one tab."""
     keys = [key for key in OBJECTS if object_tab(key) == tab]
     present = available(keys)
-    return [dict(asset=key, group=OBJECTS[key][0], name=OBJECTS[key][1], code=key.split("-")[1])
-            for key in keys if key in present]
+    return [{"asset": key, "group": OBJECTS[key][0], "name": OBJECTS[key][1], "code": key.split("-")[1]} for key in keys if key in present]
 
 
 def model_id(asset):
+    """The object model name without Bunker's asset prefix."""
     return asset.split("-")[1] if asset in OBJECTS else asset
 
 
 def actor_folder(actors, asset):
+    """The asset folder holding an actor or scenery model."""
     if asset in OBJECTS:
         root = actors if asset.startswith("prop-") else actors.parent / "background" / "common"
         return root / model_id(asset)

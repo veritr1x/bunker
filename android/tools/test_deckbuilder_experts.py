@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Deck Builder: the expert data (deckbuilder/experts.py, data/experts.json)."""
 
 import json

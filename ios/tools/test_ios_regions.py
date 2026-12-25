@@ -52,7 +52,7 @@ def hook_names(source):
 
 def sparse_unity(path, region, patched=False):
     """A stand-in UnityFramework holding only the region's site words (zeros elsewhere)."""
-    with open(path, "wb") as handle:
+    with Path(path).open("wb") as handle:
         for offset, original, new in ios_regions.for_region(ALL_SITES, region):
             handle.seek(offset)
             handle.write(struct.pack("<I", new if patched else original))
@@ -101,7 +101,7 @@ class TestMap:
             assert len(jp) == len(table)
             assert len({o for o, _, _ in jp}) == len(table)
         assert ios_regions.for_region(text_buffer.SITES, "global") == text_buffer.SITES
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown game: kr"):
             ios_regions.for_region(text_buffer.SITES, "kr")
 
     def test_no_place_is_shared_between_the_games(self):
@@ -176,7 +176,7 @@ class TestJapanesePatches:
         self.path = sparse_unity(tmp_path / "UnityFramework", "jp")
 
     def bytes_at(self, offset, length):
-        with open(self.path, "rb") as handle:
+        with self.path.open("rb") as handle:
             handle.seek(offset)
             return handle.read(length)
 
@@ -195,7 +195,7 @@ class TestJapanesePatches:
 
     def test_an_unknown_word_writes_nothing(self):
         _, offset, _, _ = ios_region_map.JP_GAME[-1]
-        with open(self.path, "r+b") as handle:
+        with self.path.open("r+b") as handle:
             handle.seek(offset)
             handle.write(b"\xff" * 4)
         before = self.path.read_bytes()
@@ -243,22 +243,22 @@ class TestUpdate:
         path = sparse_unity(tmp_path / "UnityFramework", "jp")
         # As lunar-scripts' "ret" (the Japanese patcher's) leaves the title screen.
         menu = ios_region_map.JP_OFFSETS[guerrilla_unlock.MENU_BUTTON]
-        with open(path, "r+b") as handle:
+        with path.open("r+b") as handle:
             handle.seek(menu)
             handle.write(struct.pack("<I", 0xD65F03C0))
         assert bunker_ios_update.game_region(path) == "jp"
         out = io.BytesIO()
-        with open(path, "rb") as source:
+        with path.open("rb") as source:
             bunker_ios_update.patch_unity(source, out, region="jp")
         data = out.getvalue()
         for offset, _, new in ios_regions.for_region(bunker_ios_update.unity_sites(), "jp"):
             assert struct.unpack_from("<I", data, offset)[0] == new
-        with open(path, "rb") as source, pytest.raises(RuntimeError, match="Unsupported game binary"):
+        with path.open("rb") as source, pytest.raises(RuntimeError, match="Unsupported game binary"):
             bunker_ios_update.patch_unity(source, io.BytesIO(), region="global")
 
     def test_the_updater_carries_the_region_modules(self):
         runtime = (ROOT / "ios/python/ios_runtime.py").read_text(encoding="utf-8")
-        (modules,) = re.findall(r"^UPDATER_MODULES = \(([^)]*)\)", runtime, re.M)
+        (modules,) = re.findall(r"^UPDATER_MODULES = \(([^)]*)\)", runtime, re.MULTILINE)
         for name in ("ios_regions", "ios_region_map"):
             assert f'"{name}"' in modules
         site = (ROOT / "web/build_site.py").read_text(encoding="utf-8")

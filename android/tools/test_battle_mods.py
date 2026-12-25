@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Arena battle mods: the settings file and the rules the battle hook applies
-each frame (battle_mods_settings.c). Needs a host C compiler (cc)."""
+"""Arena battle mods: the settings file and the rules the battle hook applies each frame (battle_mods_settings.c).
+
+Needs a host C compiler (cc).
+"""
 
 import shutil
 import subprocess
@@ -14,16 +15,18 @@ SOURCE = ROOT / "android/app/src/main/cpp/battle_mods_settings.c"
 
 
 def run(body, files=None):
-    """Compiles body into main() beside battle_mods_settings.c and returns its output; files are
-    written first, into the directory the program runs in."""
+    """Compiles body into main() beside battle_mods_settings.c and returns its output.
+
+    Files are written first, into the directory the program runs in.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in (files or {}).items():
             (Path(tmp) / name).write_bytes(text.encode())
         main = Path(tmp) / "main.c"
         main.write_text('#include <stdio.h>\n#include "battle_mods_settings.h"\nint main(void) {\n' + body + "\nreturn 0; }\n")
         exe = Path(tmp) / "mods"
-        subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-I", str(SOURCE.parent), "-o", str(exe), str(main), str(SOURCE)], check=True)
-        out = subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-I", str(SOURCE.parent), "-o", str(exe), str(main), str(SOURCE)], check=True)  # noqa: S603, S607  # fixed test command
+        out = subprocess.run([str(exe)], check=True, capture_output=True, text=True, cwd=tmp).stdout  # noqa: S603  # fixed test command
         saved = {p.name: p.read_text() for p in Path(tmp).iterdir() if p.suffix == ".conf"}
         return out, saved
 
@@ -202,9 +205,9 @@ class TestPopup:
         return out.split()
 
     def test_opens_dresses_once_and_releases_on_close(self):
-        D, R, K = "1", "2", "0"  # DRESS, RELEASE, KEEP
+        dress, release, keep = "1", "2", "0"  # DRESS, RELEASE, KEEP
         out = self.steps([(0, 1, 0, 0, 1), (0, 1, 1, 1, 1), (0, 1, 1, 1, 1), (0, 1, 1, 0, 1)])
-        assert [a.split("/")[0] for a in out] == [K, D, K, R]
+        assert [a.split("/")[0] for a in out] == [keep, dress, keep, release]
         assert out[-1].split("/")[1] == "0"  # closed
 
     def test_failed_dress_is_not_retried(self):

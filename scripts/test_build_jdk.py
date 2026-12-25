@@ -1,5 +1,7 @@
-"""build.py runs Gradle with any JDK 17 or newer (Java itself is compiled with a JDK 21 toolchain, android/app/build.gradle);
-an older or missing java is replaced by an installed JDK 21 (or 17), or the build stops saying what to install."""
+"""build.py runs Gradle with any JDK 17 or newer (Java itself is compiled with a JDK 21 toolchain, android/app/build.gradle).
+
+An older or missing java is replaced by an installed JDK 21 (or 17), or the build stops saying what to install.
+"""
 
 from pathlib import Path
 

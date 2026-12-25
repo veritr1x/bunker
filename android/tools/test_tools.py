@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Integration test on copies of private game inputs; requires a save with user 1.
 
 Run with the uv environment (`uv sync --locked`).
@@ -33,7 +32,7 @@ sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
 import android_runtime
 from android_patcher import activate, folder, master_history
 from fastapi.testclient import TestClient
-from web.services import backup_service, costume_service, userdata_service, weapon_service
+from lunar_base.web.services import backup_service, costume_service, userdata_service, weapon_service
 
 (ROOT / "server/tmp").mkdir(exist_ok=True)
 with (
@@ -47,7 +46,7 @@ with (
         "func main(){raw,_:=io.ReadAll(os.Stdin);fmt.Print(mobile.Edit(os.Args[1],os.Args[2],string(raw)))}\n"
     )
     probe = fixture / "edit-probe"
-    subprocess.run(["go", "build", "-o", str(probe), str(bridge / "main.go")], cwd=ROOT / "server", check=True)
+    subprocess.run(["go", "build", "-o", str(probe), str(bridge / "main.go")], cwd=ROOT / "server", check=True)  # noqa: S603, S607  # fixed test command
     data = fixture / "saves"
     data.mkdir()
     # SQLite backup also copies committed WAL content from the supplied save.
@@ -61,7 +60,7 @@ with (
     (assets / "release").mkdir(parents=True)
     shutil.copyfile(args.master, assets / "release/20240404193219.bin.e")
     (assets / "revisions").symlink_to(args.assets / "revisions", target_is_directory=True)
-    native = lambda d, a, r: subprocess.check_output([str(probe), d, a], input=r.encode()).decode()
+    native = lambda d, a, r: subprocess.check_output([str(probe), d, a], input=r.encode()).decode()  # noqa: S603  # fixed test command
     config = android_runtime.configure(data, server, fixture / "tools", native, print)
     android_runtime.prepare_data()
     shutil.copyfile(args.original_master, folder() / "origin.bin.e")
@@ -194,11 +193,13 @@ with (
 
     android_runtime.prepare_data = failing_prepare_data
     try:
+        message = None
         try:
             activate(candidate, "must not activate")
             raise AssertionError("Activation unexpectedly succeeded")
         except RuntimeError as error:
-            assert str(error) == "injected catalog failure"
+            message = str(error)
+        assert message == "injected catalog failure"
         assert len(rebuilds) == 2
     finally:
         android_runtime.prepare_data = original_prepare_data

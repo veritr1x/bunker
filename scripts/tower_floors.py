@@ -14,6 +14,7 @@ and writes tower_floors_jp.json.
 
 Needs pycryptodome, msgpack and lz4.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -56,8 +57,11 @@ def build(masters):
     history = json.loads(ch.history_file().read_text())["tables"]["m_event_quest_chapter"]["rows"]
     final_toc, final_blob = ch.load(masters[-1])
     cols = {name: i for i, _, name in schemas["m_event_quest_chapter"][1]}
-    towers = sorted(r[cols["EventQuestChapterId"]] for r in ch.dm.decompress_table(final_blob, *final_toc["m_event_quest_chapter"])
-                    if r[cols["EventQuestType"]] == TOWER_TYPE)
+    towers = sorted(
+        r[cols["EventQuestChapterId"]]
+        for r in ch.dm.decompress_table(final_blob, *final_toc["m_event_quest_chapter"])
+        if r[cols["EventQuestType"]] == TOWER_TYPE
+    )
     by_time = {ch.file_time(p): p for p in masters if ch.file_time(p) is not None}
     loaded = {}
     out = {}
@@ -86,7 +90,13 @@ def main():
     if not masters:
         raise SystemExit("No .bin.e files in " + str(args.masters))
     floors = build(masters)
-    args.out.write_text(json.dumps({"source": f"{len(masters)} {'Japanese' if ch.REGION == 'jp' else 'global'} master data files", "floors": floors}, sort_keys=True) + "\n")
+    args.out.write_text(
+        json.dumps(
+            {"source": f"{len(masters)} {'Japanese' if ch.REGION == 'jp' else 'global'} master data files", "floors": floors},
+            sort_keys=True,
+        )
+        + "\n"
+    )
     print(f"{args.out}: {floors}")
 
 

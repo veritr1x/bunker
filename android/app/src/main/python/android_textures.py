@@ -10,18 +10,20 @@ game guard like any change: the server stops, the change is made, the server sta
 goes back to its title screen, where it downloads the files that changed. Adding does not touch what
 the game loads (a new pack is off), so it runs beside the game (LIVE_SAFE).
 """
+
 from __future__ import annotations
 
 import shutil
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
+import android_runtime
+from bunker_text import number, t
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-
-from bunker_text import number, t
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-from web import config
 
 router = APIRouter()
 
@@ -36,10 +38,11 @@ SMALL_MEMORY = 4 << 30
 # come for this long.
 UPLOAD_IDLE = 60
 clock = time.monotonic
-_last_piece = None  # when the upload's last piece was written, by clock
+_upload_state = {"last_piece": None}  # when the upload's last piece was written, by clock
 
 
 def upload_path():
+    """Path of the temporary upload of a texture pack."""
     return config.DATA_DIR / UPLOAD_NAME
 
 
@@ -49,30 +52,30 @@ def free_space(path) -> int:
 
 
 def write_piece(path, offset: int, body: bytes) -> None:
-    with open(path, "ab" if offset else "wb") as file:
+    """Append or start writing one piece of the uploaded pack file."""
+    with Path(path).open("ab" if offset else "wb") as file:
         file.write(body)
 
 
 def drop_upload() -> None:
-    """The upload is the player's copy of a pack file, kept only until the import has read it."""
-    global _last_piece
-    _last_piece = None
+    """Discard the uploaded pack file, kept only until the import has read it."""
+    _upload_state["last_piece"] = None
     upload_path().unlink(missing_ok=True)
 
 
 def upload_being_sent() -> bool:
     """Whether a piece of the upload came a moment ago: some view of the page is still sending it."""
-    return _last_piece is not None and clock() - _last_piece < UPLOAD_IDLE
+    last_piece = _upload_state["last_piece"]
+    return last_piece is not None and clock() - last_piece < UPLOAD_IDLE
 
 
 def ask(request: dict) -> dict:
     """One request to the server's pack code; a refusal when there is no bridge or it fails."""
-    import android_runtime
     if android_runtime.PACKS is None:
         return {"ok": False, "error": {"code": "server", "detail": ""}}
     try:
         answer = android_runtime.PACKS(request)
-    except Exception as exc:  # noqa: BLE001 — shown on the page, never a crash
+    except Exception as exc:
         return {"ok": False, "error": {"code": "server", "detail": str(exc)}}
     return answer if isinstance(answer, dict) else {"ok": False, "error": {"code": "server", "detail": ""}}
 
@@ -122,22 +125,33 @@ def describe(pack: dict, host: bool) -> dict:
     else:
         details = t("pods.textures.details_no_version", size=size, scale=scale)
     fits = any(build.get("state") == "ok" for build in builds)
-    return {"id": pack.get("id"), "name": pack.get("name") or pack.get("id"), "about": pack.get("about") or "", "on": bool(pack.get("on")),
-            "details": details if fits or pack.get("size") else "", "lines": lines, "can_switch": bool(pack.get("on")) or fits,
-            "fits": fits, "scale": scale, "bytes": max(0, int(pack.get("size") or 0))}
+    return {
+        "id": pack.get("id"),
+        "name": pack.get("name") or pack.get("id"),
+        "about": pack.get("about") or "",
+        "on": bool(pack.get("on")),
+        "details": details if fits or pack.get("size") else "",
+        "lines": lines,
+        "can_switch": bool(pack.get("on")) or fits,
+        "fits": fits,
+        "scale": scale,
+        "bytes": max(0, int(pack.get("size") or 0)),
+    }
 
 
 def redirect(**kwargs):
+    """Redirect back to the texture packs page with the given query parameters."""
     return RedirectResponse(f"/textures?{urlencode(kwargs)}", status_code=303)
 
 
 def refused(answer: dict):
+    """Redirect back to the texture packs page showing the server's refusal."""
     return redirect(error=error_text(answer.get("error") or {"code": "other"}))
 
 
 @router.get("/textures")
 def view(request: Request, message: str = "", error: str = ""):
-    import android_runtime
+    """Show texture packs, their active order, and upload or import progress."""
     answer = ask({"op": "list"}) if android_runtime.PACKS is not None else {}
     served = bool(getattr(request.app.state, "served", False))
     listed = answer.get("packs") or []
@@ -152,8 +166,7 @@ def view(request: Request, message: str = "", error: str = ""):
     # while that pack is here and off.
     adding["new"] = bool(adding.get("finished")) and any(pack.get("id") == adding.get("id") and not pack.get("on") for pack in listed)
     memory = int(answer.get("memory") or 0)
-    warn = (not served and 0 < memory <= SMALL_MEMORY
-            and any(pack.get("on") and int(pack.get("scale") or 1) >= 2 for pack in listed))
+    warn = not served and 0 < memory <= SMALL_MEMORY and any(pack.get("on") and int(pack.get("scale") or 1) >= 2 for pack in listed)
     if answer and not answer.get("ok") and not error:
         error = error_text(answer.get("error"))
     packs = [describe(pack, served) for pack in listed]
@@ -163,22 +176,44 @@ def view(request: Request, message: str = "", error: str = ""):
     total = sum(pack["bytes"] for pack in packs)
     for place, pack in enumerate(on):
         pack["move_up"], pack["move_down"] = place > 0, place < len(on) - 1
-    return templates.TemplateResponse(request, "textures.html", {
-        "active": "textures", "available": android_runtime.PACKS is not None, "packs": packs, "ordered": len(on) > 1,
-        "active_count": len(on), "total_size": size_text(total) if total else "",
-        "adding": adding, "staged": staged, "warn": warn, "message": message, "error": error})
+    return templates.TemplateResponse(
+        request,
+        "textures.html",
+        {
+            "active": "textures",
+            "available": android_runtime.PACKS is not None,
+            "packs": packs,
+            "ordered": len(on) > 1,
+            "active_count": len(on),
+            "total_size": size_text(total) if total else "",
+            "adding": adding,
+            "staged": staged,
+            "warn": warn,
+            "message": message,
+            "error": error,
+        },
+    )
 
 
 @router.get("/textures/progress")
 def progress():
+    """Report the current texture pack import progress."""
     answer = ask({"op": "progress"})
-    return JSONResponse({"running": bool(answer.get("running")), "name": answer.get("name") or "", "done": int(answer.get("done") or 0),
-                         "total": int(answer.get("total") or 0), "finished": bool(answer.get("finished")),
-                         "error_text": error_text(answer.get("error"))})
+    return JSONResponse(
+        {
+            "running": bool(answer.get("running")),
+            "name": answer.get("name") or "",
+            "done": int(answer.get("done") or 0),
+            "total": int(answer.get("total") or 0),
+            "finished": bool(answer.get("finished")),
+            "error_text": error_text(answer.get("error")),
+        }
+    )
 
 
 @router.post("/textures/add-link")
 def add_link(url: str = Form("")):
+    """Start importing a texture pack from a link."""
     answer = ask({"op": "add_link", "url": url.strip()})
     if not answer.get("ok"):
         return refused(answer)
@@ -187,10 +222,11 @@ def add_link(url: str = Form("")):
 
 @router.post("/textures/upload")
 async def upload(request: Request, offset: int = 0, total: int = 0):
-    """One piece of a pack file the player picked, appended to the upload; offset 0 starts it again. total is the
-    file's size, sent with the first piece: a file there is no room for is refused before it is copied. A piece
-    that cannot be written takes the upload with it, so a full device is not left full."""
-    global _last_piece
+    """One piece of a pack file the player picked, appended to the upload; offset 0 starts it again.
+
+    total is the file's size, sent with the first piece: a file there is no room for is refused before it is copied.
+    A piece that cannot be written takes the upload with it, so a full device is not left full.
+    """
     path = upload_path()
     if not offset:
         drop_upload()
@@ -206,7 +242,7 @@ async def upload(request: Request, offset: int = 0, total: int = 0):
     except OSError as exc:
         drop_upload()
         return JSONResponse({"error_text": error_text({"code": "failed", "detail": str(exc)})}, status_code=507)
-    _last_piece = clock()
+    _upload_state["last_piece"] = clock()
     return JSONResponse({"size": offset + len(body)})
 
 
@@ -219,6 +255,7 @@ def upload_discard():
 
 @router.post("/textures/upload/finish")
 def upload_finish():
+    """Ask the server to import the completed uploaded pack file."""
     path = upload_path()
     if not path.exists():
         return redirect(error=t("pods.textures.no_upload"))
@@ -231,6 +268,7 @@ def upload_finish():
 
 @router.post("/textures/cancel")
 def cancel():
+    """Request cancellation of the running texture pack import."""
     ask({"op": "cancel"})
     return redirect(message=t("pods.textures.stopping"))
 
@@ -245,7 +283,8 @@ def discard():
 
 
 @router.post("/textures/switch")
-def switch(id: str = Form(""), on: str = Form("")):
+def switch(id: str = Form(""), on: str = Form("")):  # noqa: A002 - HTML form field name
+    """Switch a texture pack on or off through the server."""
     turned_on = on == "1"
     answer = ask({"op": "enable", "id": id, "on": turned_on})
     if not answer.get("ok"):
@@ -254,15 +293,15 @@ def switch(id: str = Form(""), on: str = Form("")):
         response = redirect(message=t("pods.textures.unchanged"))
         response.headers["X-Bunker-Unchanged"] = "1"
         return response
-    import android_runtime
+
     if turned_on:
         return redirect(message=t("pods.textures.switched_on", next=android_runtime.next_step()))
     return redirect(message=t("pods.textures.switched_off", next=android_runtime.next_step()))
 
 
 @router.post("/textures/move")
-def move(id: str = Form(""), by: str = Form("")):
-    """One place earlier (-1) or later (1) among the packs that are on."""
+def move(id: str = Form(""), by: str = Form("")):  # noqa: A002 - HTML form field name
+    """Move a pack one place earlier (-1) or later (1) among the packs that are on."""
     if by not in ("-1", "1"):
         return refused({"error": {"code": "bad_request"}})
     answer = ask({"op": "move", "id": id, "by": int(by)})
@@ -272,12 +311,13 @@ def move(id: str = Form(""), by: str = Form("")):
         response = redirect(message=t("pods.textures.unchanged"))
         response.headers["X-Bunker-Unchanged"] = "1"
         return response
-    import android_runtime
+
     return redirect(message=t("pods.textures.moved", next=android_runtime.next_step()))
 
 
 @router.post("/textures/remove")
-def remove(id: str = Form("")):
+def remove(id: str = Form("")):  # noqa: A002 - HTML form field name
+    """Remove a texture pack through the server."""
     answer = ask({"op": "remove", "id": id})
     if not answer.get("ok"):
         return refused(answer)
@@ -287,5 +327,5 @@ def remove(id: str = Form("")):
         response = redirect(message=t("pods.textures.removed_off_kept") if answer.get("kept") else t("pods.textures.removed_off"))
         response.headers["X-Bunker-Keep-Playing"] = "1"
         return response
-    import android_runtime
+
     return redirect(message=t("pods.textures.removed", next=android_runtime.next_step()))

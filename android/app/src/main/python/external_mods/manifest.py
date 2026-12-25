@@ -1,30 +1,36 @@
 """Version 1 data packs. A manifest never supplies HTML, script or a host path."""
+
 import re
 import sys
-from typing import Literal, Union, get_args
+from typing import Literal, get_args
 
-from pydantic.v1 import StrictBool, StrictFloat, StrictInt, StrictStr, conint, constr, root_validator, validator
+from pydantic.v1 import Field, StrictBool, StrictFloat, StrictInt, StrictStr, conint, constr, root_validator, validator
 
-from . import bundles as bundle_format, effects, encounters as chapter_format, fields as field_format
+from . import bundles as bundle_format
+from . import effects
+from . import encounters as chapter_format
+from . import fields as field_format
 from .game import GameProgram
 from .workshop import Campaign, Id, Label, Level, Model, Tactic, Technique, Text, Timer, Widget
 
-Scalar = Union[StrictBool, StrictInt, StrictStr]
+Scalar = StrictBool | StrictInt | StrictStr
 Platform = Literal["windows", "linux", "android", "ios"]
 PLATFORMS = get_args(Platform)
 MOBILE = ("android", "ios")
 # Android's embedded CPython 3.11 can report "linux". The mobile launchers
 # also pass their platform explicitly, including on the iOS simulator.
-PLATFORM = ("android" if hasattr(sys, "getandroidapilevel") else
-            "windows" if sys.platform == "win32" else sys.platform)
+PLATFORM = "android" if hasattr(sys, "getandroidapilevel") else "windows" if sys.platform == "win32" else sys.platform
 IMAGE = (".png", ".jpg", ".jpeg")
 AUDIO = (".mp3", ".wav", ".ogg")
 
 
 def filename(path, types):
-    if (not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,119}", path)
-            or not path.lower().endswith(types)
-            or re.fullmatch(r"(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]", path.split(".")[0])):
+    """Validate a pack asset filename against the allowed characters and extensions."""
+    if (
+        not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,119}", path)
+        or not path.lower().endswith(types)
+        or re.fullmatch(r"(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]", path.split(".")[0])
+    ):
         raise ValueError(f"Invalid asset filename {path}")
     return path
 
@@ -37,14 +43,18 @@ class Option(Model):
     min: StrictInt = 0
     max: StrictInt = 100
     step: StrictInt = 1
-    choices: dict[Id, Label] = {}
+    choices: dict[Id, Label] = Field(default_factory=dict)
 
     def check(self, value):
         if self.type == "toggle":
             ok = type(value) is bool
         elif self.type == "slider":
-            ok = (type(value) is int and -2**31 <= self.min <= value <= self.max < 2**31
-                  and self.step > 0 and (value - self.min) % self.step == 0)
+            ok = (
+                type(value) is int
+                and -(2**31) <= self.min <= value <= self.max < 2**31
+                and self.step > 0
+                and (value - self.min) % self.step == 0
+            )
         elif self.type == "select":
             ok = isinstance(value, str) and value in self.choices
         elif self.type == "costume":
@@ -120,11 +130,11 @@ class Scene(Model):
     image: str = ""
     music: str = ""
     walk: Walk | None = None
-    choices: dict[Id, Label] = {}
+    choices: dict[Id, Label] = Field(default_factory=dict)
     level: Level | None = None
     layout: Literal["story", "custom"] = "story"
-    widgets: list[Widget] = []
-    timers: list[Timer] = []
+    widgets: list[Widget] = Field(default_factory=list)
+    timers: list[Timer] = Field(default_factory=list)
 
 
 class Menu(Model):
@@ -141,11 +151,11 @@ class Reference(Model):
 
 
 class Setting(Reference):
-    choices: dict[Id, Union[StrictBool, StrictInt, StrictFloat]] | None = None
+    choices: dict[Id, StrictBool | StrictInt | StrictFloat] | None = None
 
 
-Number = Union[StrictInt, StrictFloat]
-Value = Union[StrictBool, Number, Setting]
+Number = StrictInt | StrictFloat
+Value = StrictBool | Number | Setting
 
 
 class Range(Model):
@@ -153,7 +163,7 @@ class Range(Model):
     max: StrictInt | None = None
 
     @root_validator(skip_on_failure=True)
-    def ordered(cls, fields):
+    def ordered(cls, fields):  # noqa: N805 - Pydantic v1 root validator receives the model class
         lo, hi = fields["min"], fields["max"]
         if (lo is None and hi is None) or (lo is not None and hi is not None and lo > hi):
             raise ValueError("Specify an inclusive min or max in ascending order")
@@ -161,14 +171,14 @@ class Range(Model):
 
 
 class Scale(Model):
-    by: Union[StrictInt, Reference]
+    by: StrictInt | Reference
     divide: conint(strict=True, ge=1, le=2147483647) = 1
     rounding: Literal["down", "up", "nearest"] = "down"
 
 
 class Challenge(Model):
     event: Literal["challenge"]
-    multiplier: Union[StrictInt, Setting]
+    multiplier: StrictInt | Setting
     when: Id | None = None
 
 
@@ -176,22 +186,22 @@ class Grant(Model):
     event: Literal["grant"]
     item: conint(strict=True, ge=1, le=2147483647)
     to: Literal["gold", "gems"]
-    amount: Union[StrictInt, Setting]
+    amount: StrictInt | Setting
     when: Id | None = None
 
 
 class Patch(Model):
-    table: constr(strict=True, regex=r'^m_[a-z0-9_]{1,128}\Z')
-    match: dict[str, Union[Scalar, StrictFloat, Range]] = {}
-    set: dict[str, Union[Scalar, StrictFloat, Reference]] = {}
-    scale: dict[str, Scale] = {}
-    insert: dict[str, Union[Scalar, StrictFloat, Reference]] = {}
+    table: constr(strict=True, regex=r"^m_[a-z0-9_]{1,128}\Z")
+    match: dict[str, Scalar | StrictFloat | Range] = Field(default_factory=dict)
+    set: dict[str, Scalar | StrictFloat | Reference] = Field(default_factory=dict)
+    scale: dict[str, Scale] = Field(default_factory=dict)
+    insert: dict[str, Scalar | StrictFloat | Reference] = Field(default_factory=dict)
     clone: StrictBool = False
     when: Id | None = None
     platforms: list[Platform] | None = None
 
     @root_validator(skip_on_failure=True)
-    def operation(cls, fields):
+    def operation(cls, fields):  # noqa: N805 - Pydantic v1 root validator receives the model class
         if fields["platforms"] == []:
             raise ValueError("A targeted patch needs at least one player")
         if fields["insert"]:
@@ -211,34 +221,34 @@ class Manifest(Model):
     version: Label
     author: Label
     description: Text = ""
-    requires: list[Id] = []
-    conflicts: list[Id] = []
-    options: dict[Id, Option] = {}
-    characters: dict[Id, Character] = {}
-    scenes: dict[Id, Scene] = {}
-    menu: list[Menu] = []
-    patches: list[Patch] = []
-    effects: dict[StrictStr, Union[Value, dict[StrictStr, Value]]] = {}
-    rules: list[Union[Challenge, Grant]] = []
-    camera: dict[StrictStr, Value] = {}
-    cameraProgram: StrictStr | None = None
-    gameProgram: GameProgram | None = None
+    requires: list[Id] = Field(default_factory=list)
+    conflicts: list[Id] = Field(default_factory=list)
+    options: dict[Id, Option] = Field(default_factory=dict)
+    characters: dict[Id, Character] = Field(default_factory=dict)
+    scenes: dict[Id, Scene] = Field(default_factory=dict)
+    menu: list[Menu] = Field(default_factory=list)
+    patches: list[Patch] = Field(default_factory=list)
+    effects: dict[StrictStr, Value | dict[StrictStr, Value]] = Field(default_factory=dict)
+    rules: list[Challenge | Grant] = Field(default_factory=list)
+    camera: dict[StrictStr, Value] = Field(default_factory=dict)
+    cameraProgram: StrictStr | None = None  # noqa: N815 - manifest schema field
+    gameProgram: GameProgram | None = None  # noqa: N815 - manifest schema field
     campaign: Campaign | None = None
     encounters: chapter_format.Chapter | None = None
-    battleAI: list[Tactic] = []
-    techniques: list[Technique] = []
-    stage: Union[field_format.Stage, field_format.Legacy, None] = None
-    variants: dict[Platform, dict[StrictStr, StrictStr]] = {}
-    native: dict[Literal["windows", "linux"], str] = {}
+    battleAI: list[Tactic] = Field(default_factory=list)  # noqa: N815 - manifest schema field
+    techniques: list[Technique] = Field(default_factory=list)
+    stage: field_format.Stage | field_format.Legacy | None = None
+    variants: dict[Platform, dict[StrictStr, StrictStr]] = Field(default_factory=dict)
+    native: dict[Literal["windows", "linux"], str] = Field(default_factory=dict)
     # Desktop keys are converted source bundle digests. Phone keys are the game's asset paths.
-    bundles: dict[Platform, dict[StrictStr, Label]] = {}
+    bundles: dict[Platform, dict[StrictStr, Label]] = Field(default_factory=dict)
 
     @root_validator(pre=True)
-    def link_encounters(cls, fields):
+    def link_encounters(cls, fields):  # noqa: N805 - Pydantic v1 root validator receives the model class
         return chapter_format.link(fields)
 
     @validator("bundles")
-    def bundle_keys(cls, value):
+    def bundle_keys(cls, value):  # noqa: N805 - Pydantic v1 validator receives the model class
         for target, bundles in value.items():
             for key in bundles:
                 if target in MOBILE:
@@ -261,13 +271,22 @@ class Manifest(Model):
             if platform not in MOBILE and platform not in self.native:
                 raise ValueError(f"No native scene plugin for {platform}")
         if self.native and platform not in self.native and not (self.stage and platform in MOBILE):
-            raise ValueError(f"{self.name} needs a native plugin for {', '.join(self.native)}. "
-                             f"It cannot run on {platform}.")
+            raise ValueError(f"{self.name} needs a native plugin for {', '.join(self.native)}. It cannot run on {platform}.")
         if self.bundles and not self.bundles.get(platform):
             raise ValueError(f"No replacement bundles for {platform}")
-        if not (self.menu or self.stage or self.native or self.bundles.get(platform) or self.effects or self.rules
-                or self.camera or self.gameProgram or self.battleAI or self.techniques
-                or any(not p.platforms or platform in p.platforms for p in self.patches)):
+        if not (
+            self.menu
+            or self.stage
+            or self.native
+            or self.bundles.get(platform)
+            or self.effects
+            or self.rules
+            or self.camera
+            or self.gameProgram
+            or self.battleAI
+            or self.techniques
+            or any(not p.platforms or platform in p.platforms for p in self.patches)
+        ):
             raise ValueError("Supply a menu, patches, effects, rules, camera, tactics, techniques, bundles or plugin")
         if self.id in self.requires + self.conflicts:
             raise ValueError("A mod cannot depend on or conflict with itself")
@@ -327,9 +346,10 @@ class Manifest(Model):
                 else:
                     if any(s.cue for s in walk.stops):
                         raise ValueError("Walking cues need a picturebook path")
-                    left, right = walk.bounds or (40, walk.width-40)
-                if not (40 <= left < right <= walk.width-40) or not all(
-                        left <= x <= right for x in [walk.spawn, *(s.x for s in walk.stops)]):
+                    left, right = walk.bounds or (40, walk.width - 40)
+                if not (40 <= left < right <= walk.width - 40) or not all(
+                    left <= x <= right for x in [walk.spawn, *(s.x for s in walk.stops)]
+                ):
                     raise ValueError("Spawn and stops must be on the deck")
                 if len({s.x for s in walk.stops}) != len(walk.stops):
                     raise ValueError("Duplicate stop position")
@@ -339,7 +359,7 @@ class Manifest(Model):
                 add(walk.actor, kind)
                 add(walk.near, IMAGE)
         if targets - self.scenes.keys():
-            raise ValueError(f"Missing scene {sorted(targets - self.scenes.keys())[0]}")
+            raise ValueError(f"Missing scene {min(targets - self.scenes.keys())}")
         if self.campaign:
             for parts in self.campaign.models.values():
                 for part in parts:
@@ -441,8 +461,7 @@ class Manifest(Model):
         if self.gameProgram:
             # Records of packs without "abi": 2 stay as older players wrote them,
             # and records of packs without pack clips keep their earlier shape.
-            program = self.gameProgram.dict(
-                exclude={"abi", "images"} if self.gameProgram.abi == 1 else set())
+            program = self.gameProgram.dict(exclude={"abi", "images"} if self.gameProgram.abi == 1 else set())
             for animation in program["animations"]:
                 if not animation["pack"]:
                     del animation["pack"]
@@ -452,9 +471,11 @@ class Manifest(Model):
             extended["gameProgram"] = program
         if self.cameraProgram:
             extended["cameraProgram"] = self.cameraProgram
-        menu = [m.dict(exclude=({"slot"} if m.slot == "both" else set()) |
-                               (set() if m.direct else {"direct"})) for m in self.menu
-                if not m.when or values[m.when]]
+        menu = [
+            m.dict(exclude=({"slot"} if m.slot == "both" else set()) | (set() if m.direct else {"direct"}))
+            for m in self.menu
+            if not m.when or values[m.when]
+        ]
         if self.encounters and menu:
             patches.extend(self.encounters.patches())
         if self.campaign:
@@ -467,8 +488,8 @@ class Manifest(Model):
                 primary = next(k for k, a in self.campaign.actions.items() if a.battle and a.battle.quest == first)
                 extended["campaign"]["actions"] = {primary: actions[primary], **actions}
             extended["campaign"]["inputs"] = {
-                name: list(self.options[name].choices).index(values[name]) if self.options[name].type == "select"
-                else int(values[name]) for name in self.campaign.inputs
+                name: list(self.options[name].choices).index(values[name]) if self.options[name].type == "select" else int(values[name])
+                for name in self.campaign.inputs
             }
         exclude = set() if self.campaign else {"level", "layout", "widgets", "timers"}
         scenes = {key: s.dict(exclude=exclude) for key, s in self.scenes.items()}
@@ -485,7 +506,15 @@ class Manifest(Model):
                     for stop in walk["stops"]:
                         del stop["cue"]
             scene["text"] = re.sub(r"\{([a-z][a-z0-9_-]*)\}", lambda m: str(values.get(m[1], m[0])), scene["text"])
-        return dict(id=self.id, name=self.name, version=self.version, patches=patches, scenes=scenes,
-                    **effects.resolve(self, values), **extended,
-                    characters={key: c.dict() for key, c in self.characters.items()},
-                    menu=menu, values=values)
+        return dict(
+            id=self.id,
+            name=self.name,
+            version=self.version,
+            patches=patches,
+            scenes=scenes,
+            **effects.resolve(self, values),
+            **extended,
+            characters={key: c.dict() for key, c in self.characters.items()},
+            menu=menu,
+            values=values,
+        )

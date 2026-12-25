@@ -4,6 +4,7 @@ and the official web app the Anecdotes' panel mission page runs on (web/...).
 Android APKs carry its files under assets/notices/, where the server reads them
 from the installed APK; iPhone apps carry the zip itself as notices.zip.
 """
+
 import hashlib
 import re
 import zipfile

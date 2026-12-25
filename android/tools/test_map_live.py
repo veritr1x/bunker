@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The player's place the game's process writes for the second screen's map: the line of JSON and the facing
-worked out from how the character moved (map_live_format.c). Needs a host C compiler (cc)."""
+"""The player's place the game's process writes for the second screen's map.
+
+The line of JSON and the facing are worked out from how the character moved (map_live_format.c). Needs a host C compiler (cc).
+"""
 
 import json
 import shutil
@@ -24,10 +25,24 @@ def run(body):
             + "\nreturn 0; }\n"
         )
         exe = Path(tmp) / "live"
-        subprocess.run(
-            ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(SOURCE), "-lm"], check=True
+        subprocess.run(  # noqa: S603  # fixed test command
+            [  # noqa: S607  # PATH tool
+                "cc",
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-I",
+                str(CPP),
+                "-o",
+                str(exe),
+                str(main),
+                str(SOURCE),
+                "-lm",
+            ],
+            check=True,
         )
-        return subprocess.run([str(exe)], check=True, capture_output=True).stdout.decode("utf-8")
+        return subprocess.run([str(exe)], check=True, capture_output=True).stdout.decode("utf-8")  # noqa: S603  # fixed test command
 
 
 def walked(*places):

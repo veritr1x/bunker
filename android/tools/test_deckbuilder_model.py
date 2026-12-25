@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder: decks put together from the player's save and the staging
-save (deckbuilder/model.py), the way the save writer will put them in."""
+"""Deck Builder: decks put together from the player's save and the staging save (deckbuilder/model.py).
+
+They are put together the way the save writer will put them in.
+"""
 
 import json
 import sqlite3
@@ -114,8 +115,10 @@ class TestStageDeck:
         assert all(c.total > 20000 for c in a.characters), [c.total for c in a.characters]
 
     def test_a_spec_can_carry_its_own_karma(self, stage_deck):
-        """The Force list's karma (chosen for Force) rides on the spec: the composed deck's costume has it, and the
-        stage keeps its own."""
+        """The Force list's karma (chosen for Force) rides on the spec.
+
+        The composed deck's costume has it, and the stage keeps its own.
+        """
         stage = stage_deck.stage
         specs = self.theoretical_specs(stage_deck)
         t = tables()
@@ -158,8 +161,10 @@ class TestStageDeck:
         assert (1, 1) in inv.decks_using(LOW)
 
     def test_staged_costume_the_player_owns_uses_theirs(self, stage_deck):
-        """Like the write (deck_write): a staged costume the player owns is not
-        added; the deck uses the player's own, as it is unless ticked."""
+        """Like the write (deck_write): a staged costume the player owns is not added.
+
+        The deck uses the player's own, as it is unless ticked.
+        """
         stage = stage_deck.stage
         base = model.Save(snapshot_con(IPAD), 1)
         spec = model.CharacterSpec(
@@ -238,8 +243,10 @@ class TestStageDeck:
         assert (LOW, "level", 61, 100) in [(r.costume_id, r.field, r.current, r.target) for r in raises]
 
     def test_raise_gives_the_slab_and_the_rank_never_lower(self, stage_deck):
-        """Raising a costume gives its character the staged Mythic Slab and rank (as All maxed ranks it), but a rank
-        above the stage's stays the player's (as the write does)."""
+        """Raising a costume gives its character the staged Mythic Slab and rank (as All maxed ranks it).
+
+        A rank above the stage's stays the player's (as the write does).
+        """
         stage = stage_deck.stage
         base = model.Save(snapshot_con(IPAD), 1)
         cid = tables().idx("Costume", "CostumeId")[LOW]["CharacterId"]

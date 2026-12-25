@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs › Language: language packs on the device (no FastAPI needed)."""
 
 import json

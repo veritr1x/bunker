@@ -7,6 +7,7 @@ rate against the meta decks, 0-1) and its exact Force, plus a Force-to-quality
 curve for players who haven't been scored. score_player rates the player's own
 Arena decks the same way, so the ladder scales to deck strength, not Force.
 """
+
 from __future__ import annotations
 
 import json
@@ -30,8 +31,13 @@ def meta_decks(tables, experts, stage, meta_size=5) -> list:
     """[(deck, weight)] for the strongest meta lineups, weights summing to 1."""
     pool = sorted(experts.meta_pool(), key=lambda expert: -expert.weight)[:meta_size]
     total = sum(expert.weight for expert in pool) or 1
-    return [(equip.equip(expert.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=expert, deck_number=90 + i).deck, expert.weight / total)
-            for i, expert in enumerate(pool)]
+    return [
+        (
+            equip.equip(expert.costumes, equip.Mode("best"), stage, stage, tables, experts, expert=expert, deck_number=90 + i).deck,
+            expert.weight / total,
+        )
+        for i, expert in enumerate(pool)
+    ]
 
 
 def _rate(deck, meta, tables, runs, defend=False):
@@ -41,6 +47,7 @@ def _rate(deck, meta, tables, runs, defend=False):
 
 
 def character_json(deck) -> list:
+    """The deck's characters as the ladder's JSON loadout rows."""
     s, out = deck.save, []
     for c in deck.characters():
         if c is None:
@@ -49,12 +56,24 @@ def character_json(deck) -> list:
         parts = []
         for m in c.memoirs:
             p = s.one("select parts_id, parts_status_main_id from user_parts where user_id=? and user_parts_uuid=?", m.uuid)
-            subs = [[r["status_kind_type"], r["status_calculation_type"], r["status_change_value"]] for r in
-                    s.q("select * from user_parts_status_subs where user_id=? and user_parts_uuid=? order by status_index", m.uuid)]
+            subs = [
+                [r["status_kind_type"], r["status_calculation_type"], r["status_change_value"]]
+                for r in s.q("select * from user_parts_status_subs where user_id=? and user_parts_uuid=? order by status_index", m.uuid)
+            ]
             parts.append({"id": p["parts_id"], "main": p["parts_status_main_id"], "subs": subs})
-        out.append({"costume": c.costume.id, "main_weapon": c.main_weapon.id if c.main_weapon else 0,
-                    "subs": [w.id for w in c.subs], "companion": c.companion.id if c.companion else 0, "parts": parts,
-                    "thought": c.debris.id if c.debris else 0, "karma": c.karma, "awaken": cos.get("awaken_count", 0), "board": True})
+        out.append(
+            {
+                "costume": c.costume.id,
+                "main_weapon": c.main_weapon.id if c.main_weapon else 0,
+                "subs": [w.id for w in c.subs],
+                "companion": c.companion.id if c.companion else 0,
+                "parts": parts,
+                "thought": c.debris.id if c.debris else 0,
+                "karma": c.karma,
+                "awaken": cos.get("awaken_count", 0),
+                "board": True,
+            }
+        )
     return out
 
 
@@ -66,13 +85,14 @@ def power_curve(decks, buckets=5) -> list:
     n = max(1, len(pts) // buckets)
     curve, best = [], 0.0
     for i in range(0, len(pts), n):
-        chunk = pts[i:i + n]
+        chunk = pts[i : i + n]
         best = max(best, round(sum(q for _, q in chunk) / len(chunk), 4))
         curve.append([int(sum(p for p, _ in chunk) / len(chunk)), best])
     return curve
 
 
 def export_table(tables, experts, stage, out: Path, size=300, pool=None, master_sha="", meta_size=5, runs=2) -> None:
+    """Evaluate sampled decks and write the Arena deck table JSON to out."""
     sim.use(tables)
     gen = generate.Generator(tables, experts, stage, stage, pool=pool, meta_size=meta_size, runs=runs)
     criteria = generate.Criteria()
@@ -92,6 +112,7 @@ def export_table(tables, experts, stage, out: Path, size=300, pool=None, master_
 
 
 def needs_export(path: Path, master_sha: str) -> bool:
+    """Whether the existing table file is missing, unreadable or built from another master data hash."""
     try:
         return json.loads(Path(path).read_text()).get("master_sha256") != master_sha
     except (OSError, ValueError):
@@ -115,8 +136,7 @@ def _defense_number(base) -> int:
 
 
 def score_player(base, tables, experts, stage, meta_size=5, runs=2) -> PlayerScore:
-    """The player's best Arena attack deck and their defense deck, rated
-    against the meta decks; power is the defense deck's Force."""
+    """The player's best Arena attack deck and their defense deck, rated against the meta decks; power is the defense deck's Force."""
     sim.use(tables)
     meta = meta_decks(tables, experts, stage, meta_size)
     numbers = [r["user_deck_number"] for r in base.q("select user_deck_number from user_decks where user_id=? and deck_type=?", ARENA)]
@@ -130,6 +150,7 @@ def score_player(base, tables, experts, stage, meta_size=5, runs=2) -> PlayerSco
 
 
 def write_player_score(path: Path, user_id: int, score: PlayerScore) -> None:
+    """Record this user's player score in the JSON scores file."""
     try:
         data = json.loads(Path(path).read_text())
     except (OSError, ValueError):

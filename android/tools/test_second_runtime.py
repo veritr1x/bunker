@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The second screen's own page runtime (second_runtime.py, second_tabs.py): pages that only read, behind the
-same private cookie rule as Pod Programs. Needs the uv environment."""
+"""The second screen's own page runtime (second_runtime.py, second_tabs.py): pages that only read, behind the same private cookie rule as Pod Programs.
+
+Needs the uv environment.
+"""
 
 try:
     import fcntl
@@ -13,8 +14,7 @@ import android_runtime
 import pytest
 import second_runtime
 from fastapi.testclient import TestClient
-
-from web import config
+from lunar_base.web import config
 
 ORIGIN = "http://testserver"
 
@@ -111,7 +111,7 @@ class TestPrepareTogether:
 
         monkeypatch.setattr(config, "DATA_DIR", folder)
         monkeypatch.setattr(config, "find_master_data_bin", lambda: folder / "missing.bin.e")
-        with open(folder / "prepare.lock", "w") as other:
+        with (folder / "prepare.lock").open("w") as other:
             fcntl.flock(other, fcntl.LOCK_EX)
             thread = threading.Thread(target=prepare)
             thread.start()

@@ -1,8 +1,8 @@
-#!/usr/bin/env python3
 """recreate_promotions.py: a Mama's News image's title text swapped for another language's."""
 
 import cv2  # noqa: F401
 import numpy as np
+import recreate_promotions as rp
 
 
 class TestSwapTitle:
@@ -14,8 +14,6 @@ class TestSwapTitle:
         return image
 
     def test_the_title_is_replaced_and_the_rest_kept(self):
-        import recreate_promotions as rp
-
         target, donor = self.picture((250, 270)), self.picture((290, 330))
         out = rp.swap_title(target, donor)
         assert out.shape == target.shape

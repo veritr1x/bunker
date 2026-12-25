@@ -80,7 +80,7 @@ def client(folder, monkeypatch):
 
 
 def reel(html):
-    return json.loads(re.search(r'id="reel">(.*?)</script>', html, re.S)[1])
+    return json.loads(re.search(r'id="reel">(.*?)</script>', html, re.DOTALL)[1])
 
 
 class TestParts:

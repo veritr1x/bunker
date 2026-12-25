@@ -7,6 +7,7 @@ come from the Archive's own story lines, so they follow the game's language. sta
 Some Dark Memories chapters have a picture but no cues in the game's files, and a few others miss lines. Those are
 read over the picture too, in the order of the text.
 """
+
 from __future__ import annotations
 
 import json
@@ -26,18 +27,19 @@ CHAPTER_CUE = 0.17  # where the game's own timelines start reading
 
 @lru_cache(maxsize=1)
 def table() -> dict[str, list[dict]]:
+    """Every live-drawn story's timelines, by kind/group."""
     return json.loads(TABLE.read_text(encoding="utf-8"))
 
 
 def available(kind: str, grp: str) -> bool:
+    """Whether a story has a timeline to play."""
     return f"{kind}/{grp}" in table()
 
 
 def _box(at) -> list[float]:
     """A picture's centre and size as left, top, width and height, in percent of the view."""
     x, y, wide, high = at
-    return [round(100 * v, 2) for v in ((x - wide / 2) / VIEW[0] + .5, .5 - (y + high / 2) / VIEW[1],
-                                        wide / VIEW[0], high / VIEW[1])]
+    return [round(100 * v, 2) for v in ((x - wide / 2) / VIEW[0] + 0.5, 0.5 - (y + high / 2) / VIEW[1], wide / VIEW[0], high / VIEW[1])]
 
 
 def _chapter(key: str) -> int:
@@ -51,7 +53,7 @@ def _complete(cues: list, lines: dict, number: int) -> list:
     cues = [[time, list(keys)] for time, keys in cues] or [[CHAPTER_CUE, []]]
     read = {key for _, keys in cues for key in keys}
     own = [key for key in lines if _chapter(key) == number]
-    for before, key in zip([None, *own], own):
+    for before, key in zip([None, *own], own, strict=False):
         if key not in read:
             keys = next((keys for _, keys in cues if before in keys), cues[0][1])
             keys.insert(keys.index(before) + 1 if before in keys else 0, key)
@@ -68,9 +70,14 @@ def _cover(part: dict, start: float) -> str:
 def parts(archive, kind: str, grp: str) -> list[dict]:
     """Every part of a story, ready to play, or [] when it isn't in the table or its lines aren't in the game files."""
     with archive.db(localized=True) as db:
-        lines = {r[0]: {"text": rich(r[1]), "speaker": r[2] or "", "voice": r[3] or ""} for r in db.execute(
-            "SELECT line.key, line.text, line.speaker, line.voice FROM line JOIN scene ON scene.id=line.scene "
-            "WHERE scene.kind=? AND scene.grp=? ORDER BY scene.sort, scene.id, line.seq", (kind, grp))}
+        lines = {
+            r[0]: {"text": rich(r[1]), "speaker": r[2] or "", "voice": r[3] or ""}
+            for r in db.execute(
+                "SELECT line.key, line.text, line.speaker, line.voice FROM line JOIN scene ON scene.id=line.scene "
+                "WHERE scene.kind=? AND scene.grp=? ORDER BY scene.sort, scene.id, line.seq",
+                (kind, grp),
+            )
+        }
         songs = {f"{track}_{part}": path for track, part, path in db.execute("SELECT track, part, path FROM music")}
     out = []
     for number, part in enumerate(table().get(f"{kind}/{grp}", []), 1):
@@ -80,14 +87,28 @@ def parts(archive, kind: str, grp: str) -> list[dict]:
         cues = [[time, [lines[k] for k in keys if k in lines and lines[k]["text"]]] for time, keys in cues]
         cues = [c for c in cues if c[1]]
         if cues:
-            out.append({
-                "number": number, "end": part["end"], "cues": cues, "count": sum(len(c[1]) for c in cues),
-                "layers": [{"art": x.get("art", ""), "on": x["on"], "fade": x.get("fade", []), "box": _box(x.get("at", PICTURE)),
-                            "look": "white" if x.get("white") else x.get("blend", "")}
-                           for x in part["layers"]],
-                "music": [[time, [[songs[s], level] for s, level in heard if s in songs], fade]
-                          for time, heard, fade in part.get("music", [])],
-                "sounds": part.get("sounds", []), "grey": part.get("grey", []),
-                "cover": _cover(part, cues[0][0]),
-            })
+            out.append(
+                {
+                    "number": number,
+                    "end": part["end"],
+                    "cues": cues,
+                    "count": sum(len(c[1]) for c in cues),
+                    "layers": [
+                        {
+                            "art": x.get("art", ""),
+                            "on": x["on"],
+                            "fade": x.get("fade", []),
+                            "box": _box(x.get("at", PICTURE)),
+                            "look": "white" if x.get("white") else x.get("blend", ""),
+                        }
+                        for x in part["layers"]
+                    ],
+                    "music": [
+                        [time, [[songs[s], level] for s, level in heard if s in songs], fade] for time, heard, fade in part.get("music", [])
+                    ],
+                    "sounds": part.get("sounds", []),
+                    "grey": part.get("grey", []),
+                    "cover": _cover(part, cues[0][0]),
+                }
+            )
     return out

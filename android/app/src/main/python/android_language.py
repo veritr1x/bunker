@@ -5,45 +5,51 @@ applies as it starts (overlays/server/internal/translation). Choosing goes throu
 game guard like any change: the server stops, the pack is set, the server starts again with it and
 the game goes back to its title screen.
 """
+
 from __future__ import annotations
 
 from urllib.parse import urlencode
 
+import android_challenges as challenges
+import android_runtime
+import bunker_text
+import pod_file_cache
+from bunker_language import ENGLISH_TEXTS, MAX_PACK_BYTES, SHIPPED_DIR, Languages, PackError, for_config, read_pack
+from bunker_text import number, t, t_count
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
-
-from bunker_language import ENGLISH_TEXTS, MAX_PACK_BYTES, SHIPPED_DIR, Languages, PackError, for_config, read_pack
-import bunker_text
-from bunker_text import number, t, t_count
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-from web import config
 
 router = APIRouter()
 SHIPPED = SHIPPED_DIR
 
 
 def languages() -> Languages:
+    """Return the language pack manager for the configured directories."""
     return for_config(config, SHIPPED)
 
 
 def text_languages() -> set[str]:
+    """Return the languages with game text present in the revisions directory."""
     revision = config.REVISIONS_DIR / "0"
-    return {lang for tree in ("", "android", "ios") for lang in ("en", "ja")
-            if (revision / tree / "assetbundle" / "text" / lang).is_dir()}
+    return {lang for tree in ("", "android", "ios") for lang in ("en", "ja") if (revision / tree / "assetbundle" / "text" / lang).is_dir()}
 
 
 def japanese(status: dict) -> bool:
+    """Whether the server's status or game files indicate Japanese."""
     # A shared multilingual dump serves both clients. The server identifies
     # the active region from its master even when the pack is off.
     return status.get("sourceLanguage") == "ja" or text_languages() == {"ja"}
 
 
 def supported() -> bool:
+    """Whether any supported game text languages are present."""
     return bool(text_languages())
 
 
 def texts(n: int) -> str:
-    """"1 text", "2,345 texts", in the chosen language."""
+    """Format a count of texts in the chosen language, such as "1 text" or "2,345 texts"."""
     return t_count("pods.language.texts", n, count=number(n))
 
 
@@ -61,13 +67,13 @@ def describes(status: dict, current: str, packs) -> bool:
         return False
     # Different files can share a language and version, especially during review.
     if status.get("packHash"):
-        import pod_file_cache
         digest = pod_file_cache.read(pack.path, pod_file_cache.sha256)
         return digest is not None and digest.hex() == status["packHash"]
     return True
 
 
 def status_line(status: dict, current: str = "", packs=()) -> str:
+    """Return the human-readable status line for the language page."""
     if not describes(status, current, packs):
         return t("pods.language.waiting")
     name = status.get("name") or status.get("language")
@@ -98,17 +104,31 @@ def status_line(status: dict, current: str = "", packs=()) -> str:
 
 @router.get("/language")
 def view(request: Request, message: str = "", error: str = ""):
+    """Render the language settings page with the current pack and server status."""
     langs = languages()
     langs.refresh()  # a revised shipped pack, if launchers did not already bring it in
     packs = langs.packs()  # read once: a full pack is tens of MB
     status = langs.status()
     current = langs.active(packs)
-    return templates.TemplateResponse(request, "language.html", {
-        "english_texts": ENGLISH_TEXTS, "max_pack_bytes": MAX_PACK_BYTES,
-        "active": "language", "packs": packs, "current": current, "status": status,
-        "status_line": status_line(status, current, packs), "japanese": japanese(status),
-        "status_state": status.get("state") if describes(status, current, packs) else "waiting", "supported": supported(), "texts": texts,
-        "message": message, "error": error})
+    return templates.TemplateResponse(
+        request,
+        "language.html",
+        {
+            "english_texts": ENGLISH_TEXTS,
+            "max_pack_bytes": MAX_PACK_BYTES,
+            "active": "language",
+            "packs": packs,
+            "current": current,
+            "status": status,
+            "status_line": status_line(status, current, packs),
+            "japanese": japanese(status),
+            "status_state": status.get("state") if describes(status, current, packs) else "waiting",
+            "supported": supported(),
+            "texts": texts,
+            "message": message,
+            "error": error,
+        },
+    )
 
 
 def unchanged(response):
@@ -132,18 +152,19 @@ def _put_back(files):
 
 
 @router.post("/language")
-def choose(choice: str = Form("")):
+def choose(choice: str = Form("")):  # noqa: PLR0911 - route returns a redirect for each outcome
+    """Apply the chosen language pack and redirect with the outcome."""
     if not choice:
         return unchanged(redirect(error=t("pods.language.choose_first")))
     if choice != "en" and not supported():  # Restoring the original stays possible, to clear a pack left from other game files
         return redirect(error=t("pods.language.no_text"))
     langs = languages()
-    import android_challenges as challenges
+
     if choice == langs.active():
         # In use: the game data is tried again (a rebuild that failed before, a master imported since).
         try:
             rebuilt = challenges.reapply_texts()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return redirect(error=t("pods.language.apply_failed", error=str(exc)))
         response = redirect(message=t("pods.language.in_use"))
         return response if rebuilt else unchanged(response)
@@ -155,11 +176,11 @@ def choose(choice: str = Form("")):
     bunker_text.reload()  # Bunker's own pages follow the choice at once
     try:
         challenges.reapply_texts()  # the game data's texts (shop lines, gift texts…) follow it too
-    except Exception as exc:  # noqa: BLE001 — the choice goes back: the game data still has the old texts
+    except Exception as exc:
         _put_back(before)
         bunker_text.reload()
         return redirect(error=t("pods.language.apply_failed", error=str(exc)))
-    import android_runtime
+
     if choice == "en":
         if japanese(langs.status()):
             return redirect(message=t("pods.language.chose_original", next=android_runtime.next_step()))
@@ -168,20 +189,28 @@ def choose(choice: str = Form("")):
 
 
 @router.post("/language/preview")
-def preview_pack(pack: UploadFile = File(...)):
+def preview_pack(pack: UploadFile = File(...)):  # noqa: B008 - FastAPI file dependency marker
     """Describe a proposed file using the real loader's checks without installing it."""
     try:
         info = read_pack(pack.file.read(MAX_PACK_BYTES + 1))
     except PackError as exc:
         return unchanged(JSONResponse({"error": str(exc)}))
-    return unchanged(JSONResponse({
-        "language": info.language, "name": info.name, "version": info.version,
-        "texts": info.texts, "percent": info.percent,
-    }))
+    return unchanged(
+        JSONResponse(
+            {
+                "language": info.language,
+                "name": info.name,
+                "version": info.version,
+                "texts": info.texts,
+                "percent": info.percent,
+            }
+        )
+    )
 
 
 @router.post("/language/load")
-def load(pack: UploadFile = File(...)):
+def load(pack: UploadFile = File(...)):  # noqa: B008 - FastAPI file dependency marker
+    """Load an uploaded language pack and redirect with the result."""
     data = pack.file.read(MAX_PACK_BYTES + 1)
     try:
         info = languages().load(data)
@@ -192,6 +221,7 @@ def load(pack: UploadFile = File(...)):
 
 @router.post("/language/remove")
 def remove(language: str = Form(...)):
+    """Remove a loaded language pack and redirect with the result."""
     langs = languages()
     in_use = langs.active() == f"loaded:{language}"
     try:
@@ -200,18 +230,21 @@ def remove(language: str = Form(...)):
         return redirect(error=str(exc))
     if in_use:
         bunker_text.reload()
-        import android_challenges as challenges
+
         try:
             challenges.reapply_texts()  # back to the game data's own English
-        except Exception as exc:  # noqa: BLE001 — choosing English (in use) tries again
+        except Exception as exc:
             return redirect(error=t("pods.language.apply_failed", error=str(exc)))
-        import android_runtime
+
         if japanese(langs.status()):
-            message = t("pods.language.removed", language=language) + " " + t("pods.language.chose_original", next=android_runtime.next_step())
+            message = (
+                t("pods.language.removed", language=language) + " " + t("pods.language.chose_original", next=android_runtime.next_step())
+            )
             return redirect(message=message)
         return redirect(message=t("pods.language.removed_in_use", language=language, next=android_runtime.next_step()))
     return unchanged(redirect(message=t("pods.language.removed", language=language)))
 
 
 def redirect(**kwargs):
+    """Redirect to the language page with the given query parameters."""
     return RedirectResponse("/language?" + urlencode(kwargs), status_code=303)

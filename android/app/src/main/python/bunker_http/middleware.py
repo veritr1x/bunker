@@ -61,7 +61,7 @@ def reload_middleware(
         if not skip(request):
             try:
                 reload()
-            except Exception as exc:  # noqa: BLE001 - intentionally swallow reload failures per contract so pages still serve
+            except Exception as exc:  # intentionally swallow reload failures so pages still serve
                 if on_error is not None:
                     on_error(exc)
         return await call_next(request)
@@ -114,7 +114,6 @@ def serialize_requests(
     baseline ordering, configure the serializer as the first/outermost inner
     middleware so it encloses language reload and editor shortcut hooks.
     """
-
     if bypass_slots is not None and bypass_slots < 1:
         message = "bypass_slots must be at least 1 when set"
         raise ValueError(message)

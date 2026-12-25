@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs' timeline links that open the Archive (ArchiveLinks.java on
-Android, LunarTools.m on iOS). The Java test needs a JDK (javac and java on PATH)."""
+"""Pod Programs' timeline links that open the Archive (ArchiveLinks.java on Android, LunarTools.m on iOS).
+
+The Java test needs a JDK (javac and java on PATH).
+"""
 
 import re
 import shutil
@@ -74,9 +75,12 @@ class TestAndroid:
                 "package org.veritr1x.bunker;\npublic class Main { public static void main(String[] args) {\n"
                 'for (String a : args) System.out.println(ArchiveLinks.path(a.equals("-") ? null : a));\n} }\n'
             )
-            subprocess.run(["javac", "-d", tmp, str(JAVA), str(main)], check=True)
-            out = subprocess.run(
-                ["java", "-cp", tmp, "org.veritr1x.bunker.Main", *CASES, "-"], check=True, capture_output=True, text=True
+            subprocess.run(["javac", "-d", tmp, str(JAVA), str(main)], check=True)  # noqa: S603, S607
+            out = subprocess.run(  # noqa: S603
+                ["java", "-cp", tmp, "org.veritr1x.bunker.Main", *CASES, "-"],  # noqa: S607
+                check=True,
+                capture_output=True,
+                text=True,
             ).stdout.split("\n")[:-1]
         assert out == [str(v) if v else "null" for v in CASES.values()] + ["null"]
 

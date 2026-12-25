@@ -10,17 +10,18 @@ A deck is always backed by save rows, so the exact Force port
   the pieces from the stage, the costumes the player ticked to raise, and
   the deck's own rows. Nothing else changes.
 """
+
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import uuid as uuidlib
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import NamedTuple
 
-from pod_database import database_uri
 import bunker_text
+from pod_database import database_uri
 
 # kind -> (table, uuid column, id column)
 KINDS = {
@@ -35,43 +36,60 @@ DEPENDENTS = {
     "costume": ("user_costume_active_skills", "user_costume_awaken_status_ups", "user_costume_lottery_effects"),
     "weapon": ("user_weapon_skills", "user_weapon_abilities", "user_weapon_awakens"),
     "memoir": ("user_parts_status_subs",),
-    "companion": (), "debris": (),
+    "companion": (),
+    "debris": (),
 }
 # Rows that belong to a character (by character_id): the board and rank.
-CHARACTER_TABLES = ("user_characters", "user_character_board_abilities", "user_character_board_status_ups",
-                    "user_character_boards", "user_character_rebirths")
+CHARACTER_TABLES = (
+    "user_characters",
+    "user_character_board_abilities",
+    "user_character_board_status_ups",
+    "user_character_boards",
+    "user_character_rebirths",
+)
 DECK_TABLES = ("user_decks", "user_deck_characters", "user_deck_sub_weapons", "user_deck_parts")
 # Every table a composed deck carries (those the client's Force reads, and the board/rank rows).
-TABLES = tuple(dict.fromkeys(
-    [t for t, _, _ in KINDS.values()] + [t for ts in DEPENDENTS.values() for t in ts] + list(CHARACTER_TABLES)
-    + list(DECK_TABLES) + ["user_important_items"]))
-ARENA = 2           # model.DeckType PvP
-ARENA_DECKS = 15    # Arena decks the page offers (the videos show "Arena14")
-QUEST = 1           # model.DeckType Quest: the Loadout screen's decks
-QUEST_DECKS = 15    # Loadout shows 15
+TABLES = tuple(
+    dict.fromkeys(
+        [t for t, _, _ in KINDS.values()]
+        + [t for ts in DEPENDENTS.values() for t in ts]
+        + list(CHARACTER_TABLES)
+        + list(DECK_TABLES)
+        + ["user_important_items"]
+    )
+)
+ARENA = 2  # model.DeckType PvP
+ARENA_DECKS = 15  # Arena decks the page offers (the videos show "Arena14")
+QUEST = 1  # model.DeckType Quest: the Loadout screen's decks
+QUEST_DECKS = 15  # Loadout shows 15
 COSTUME_RAISE_FIELDS = ("level", "limit_break_count", "awaken_count", "costume_lottery_effect_unlocked_slot_count")
 
 
 def connect_ro(path) -> sqlite3.Connection:
-    """Open a save read-only. A WAL-mode file with no -shm beside it cannot be
-    opened with mode=ro by every SQLite build; then fall back to immutable=1,
-    which is exact when no -wal file exists."""
+    """Open a save read-only.
+
+    A WAL-mode file with no -shm beside it cannot be opened with mode=ro by every SQLite build; then fall back to
+    immutable=1, which is exact when no -wal file exists.
+    """
     path = str(path)
     try:
         con = sqlite3.connect(database_uri(path, "mode=ro"), uri=True, check_same_thread=False)
         con.execute("select 1 from sqlite_master limit 1").fetchall()
-        return con
     except sqlite3.OperationalError:
-        if os.path.exists(path + "-wal") and os.path.getsize(path + "-wal") > 0:
+        wal = Path(path + "-wal")
+        if wal.exists() and wal.stat().st_size > 0:
             raise
         return sqlite3.connect(database_uri(path, "mode=ro&immutable=1"), uri=True, check_same_thread=False)
+    else:
+        return con
 
 
 def snapshot(path) -> sqlite3.Connection:
     """An in-memory copy of a save, read in one transaction; the file is closed after.
-    On a device the game's server writes the save in the same process, and SQLite's
-    file locks are per process: a connection kept open there can lose its locks and
-    read pages mid-write ("database disk image is malformed")."""
+
+    On a device the game's server writes the save in the same process, and SQLite's file locks are per process: a
+    connection kept open there can lose its locks and read pages mid-write ("database disk image is malformed").
+    """
     src = connect_ro(path)
     try:
         dst = sqlite3.connect(":memory:", check_same_thread=False)
@@ -93,10 +111,11 @@ def rows_to_db(tables: dict) -> sqlite3.Connection:
 def _insert(con, table, rows, replace=False):
     if not rows:
         return
-    cols = [c for c in rows[0]]
+    cols = list(rows[0])
     verb = "insert or replace" if replace else "insert"
-    con.executemany(f"{verb} into {table} ({','.join(cols)}) values ({','.join('?' * len(cols))})",
-                    [tuple(r[c] for c in cols) for r in rows])
+    con.executemany(
+        f"{verb} into {table} ({','.join(cols)}) values ({','.join('?' * len(cols))})", [tuple(r[c] for c in cols) for r in rows]
+    )
 
 
 def _columns(con, table) -> list[str]:
@@ -112,7 +131,7 @@ class Save:
         self.uid = user_id
 
     def q(self, sql, *a):
-        return [dict(r) for r in self.db.execute(sql, (self.uid,) + a)]
+        return [dict(r) for r in self.db.execute(sql, (self.uid, *a))]
 
     def one(self, sql, *a):
         r = self.q(sql, *a)
@@ -130,29 +149,29 @@ class Save:
         table, ucol, _ = KINDS[kind]
         cond = "".join(f" and {k}=?" for k in where)
         order = " order by level desc," if "level" in _columns(self.db, table) else " order by"
-        r = self.one(f"select {ucol} u from {table} where user_id=?{cond}{order} {ucol}", *where.values())
+        r = self.one(f"select {ucol} u from {table} where user_id=?{cond}{order} {ucol}", *where.values())  # noqa: S608 - identifiers come from KINDS
         return r["u"] if r else None
 
     def piece_id(self, kind, uuid) -> int | None:
         table, ucol, icol = KINDS[kind]
-        r = self.one(f"select {icol} i from {table} where user_id=? and {ucol}=?", uuid)
+        r = self.one(f"select {icol} i from {table} where user_id=? and {ucol}=?", uuid)  # noqa: S608 - identifiers come from KINDS
         return r["i"] if r else None
 
 
 class PieceRef(NamedTuple):
     kind: str
     uuid: str
-    source: str           # "save" (the player's) or "stage"
+    source: str  # "save" (the player's) or "stage"
 
 
 class CharacterSpec(NamedTuple):
     costume: PieceRef
     main_weapon: PieceRef
-    subs: list            # up to two weapon PieceRefs
+    subs: list  # up to two weapon PieceRefs
     companion: PieceRef | None
-    memoirs: list         # up to three memoir PieceRefs
+    memoirs: list  # up to three memoir PieceRefs
     debris: PieceRef | None
-    karma: dict | None = None   # {slot: odds number}: this karma instead of the staged costume's (the Force list's)
+    karma: dict | None = None  # {slot: odds number}: this karma instead of the staged costume's (the Force list's)
 
     def pieces(self):
         yield self.costume
@@ -191,28 +210,32 @@ class Deck:
     deck_number: int
 
     @classmethod
-    def from_inputs(cls, inputs: dict) -> "Deck":
+    def from_inputs(cls, inputs: dict) -> Deck:
         con = rows_to_db(inputs["tables"])
         return cls(Save(con, inputs["user_id"]), inputs["deck_type"], inputs["deck_number"])
 
     @classmethod
-    def from_save(cls, db_path, user_id, deck_type, deck_number, tables=None) -> "Deck":
+    def from_save(cls, db_path, user_id, deck_type, deck_number, tables=None) -> Deck:
         return cls(Save(connect_ro(db_path), user_id), deck_type, deck_number)
 
-    def _row(self):
-        return self.save.one("select * from user_decks where user_id=? and deck_type=? and user_deck_number=?",
-                             self.deck_type, self.deck_number)
+    def row(self):
+        return self.save.one(
+            "select * from user_decks where user_id=? and deck_type=? and user_deck_number=?", self.deck_type, self.deck_number
+        )
 
     def _slots(self):
-        d = self._row()
+        d = self.row()
         if not d:
             return [None, None, None]
         out = []
         for i in (1, 2, 3):
             u = d[f"user_deck_character_uuid{i:02d}"]
             dc = self.save.one("select * from user_deck_characters where user_id=? and user_deck_character_uuid=?", u) if u else None
-            ok = dc and dc["user_costume_uuid"] and self.save.one(
-                "select 1 x from user_costumes where user_id=? and user_costume_uuid=?", dc["user_costume_uuid"])
+            ok = (
+                dc
+                and dc["user_costume_uuid"]
+                and self.save.one("select 1 x from user_costumes where user_id=? and user_costume_uuid=?", dc["user_costume_uuid"])
+            )
             out.append(dc if ok else None)
         return out
 
@@ -224,12 +247,25 @@ class Deck:
                 out.append(None)
                 continue
             u = dc["user_deck_character_uuid"]
-            subs = [r["user_weapon_uuid"] for r in s.q("select * from user_deck_sub_weapons where user_id=? and user_deck_character_uuid=? order by ordinal", u)]
-            parts = [r["user_parts_uuid"] for r in s.q("select * from user_deck_parts where user_id=? and user_deck_character_uuid=? order by ordinal", u)]
+            subs = [
+                r["user_weapon_uuid"]
+                for r in s.q("select * from user_deck_sub_weapons where user_id=? and user_deck_character_uuid=? order by ordinal", u)
+            ]
+            parts = [
+                r["user_parts_uuid"]
+                for r in s.q("select * from user_deck_parts where user_id=? and user_deck_character_uuid=? order by ordinal", u)
+            ]
             ref = lambda kind, x: PieceRef(kind, x, "save") if x else None
-            out.append(CharacterSpec(costume=ref("costume", dc["user_costume_uuid"]), main_weapon=ref("weapon", dc["main_user_weapon_uuid"]),
-                                     subs=[ref("weapon", x) for x in subs if x], companion=ref("companion", dc["user_companion_uuid"]),
-                                     memoirs=[ref("memoir", x) for x in parts if x], debris=ref("debris", dc["user_thought_uuid"])))
+            out.append(
+                CharacterSpec(
+                    costume=ref("costume", dc["user_costume_uuid"]),
+                    main_weapon=ref("weapon", dc["main_user_weapon_uuid"]),
+                    subs=[ref("weapon", x) for x in subs if x],
+                    companion=ref("companion", dc["user_companion_uuid"]),
+                    memoirs=[ref("memoir", x) for x in parts if x],
+                    debris=ref("debris", dc["user_thought_uuid"]),
+                )
+            )
         return out
 
     def characters(self) -> list:
@@ -239,14 +275,31 @@ class Deck:
                 out.append(None)
                 continue
             p = lambda r: Piece(r.kind, s.piece_id(r.kind, r.uuid), r.uuid) if r else None
-            karma = [r["odds_number"] for r in s.q("select odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=? order by slot_number", spec.costume.uuid)]
-            out.append(CharacterLoadout(costume=p(spec.costume), main_weapon=p(spec.main_weapon), subs=[p(x) for x in spec.subs],
-                                        companion=p(spec.companion), memoirs=[p(x) for x in spec.memoirs], debris=p(spec.debris), karma=karma))
+            karma = [
+                r["odds_number"]
+                for r in s.q(
+                    "select odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=? order by slot_number",
+                    spec.costume.uuid,
+                )
+            ]
+            out.append(
+                CharacterLoadout(
+                    costume=p(spec.costume),
+                    main_weapon=p(spec.main_weapon),
+                    subs=[p(x) for x in spec.subs],
+                    companion=p(spec.companion),
+                    memoirs=[p(x) for x in spec.memoirs],
+                    debris=p(spec.debris),
+                    karma=karma,
+                )
+            )
         return out
 
     def key(self) -> tuple:
-        """What the deck is, slot by slot: costume, weapons, companion, memoirs (with
-        their stats) and debris ids. Two decks with the same key are the same deck."""
+        """What the deck is, slot by slot: costume, weapons, companion, memoirs (with their stats) and debris ids.
+
+        Two decks with the same key are the same deck.
+        """
         s, out = self.save, []
         for c in self.characters():
             if c is None:
@@ -255,20 +308,34 @@ class Deck:
             mem = []
             for m in c.memoirs:
                 p = s.one("select parts_id, parts_status_main_id from user_parts where user_id=? and user_parts_uuid=?", m.uuid)
-                subs = tuple(sorted((r["status_kind_type"], r["status_calculation_type"], r["status_change_value"]) for r in
-                                    s.q("select * from user_parts_status_subs where user_id=? and user_parts_uuid=?", m.uuid)))
+                subs = tuple(
+                    sorted(
+                        (r["status_kind_type"], r["status_calculation_type"], r["status_change_value"])
+                        for r in s.q("select * from user_parts_status_subs where user_id=? and user_parts_uuid=?", m.uuid)
+                    )
+                )
                 mem.append((p["parts_id"], p["parts_status_main_id"], subs))
-            out.append((c.costume.id, c.main_weapon.id if c.main_weapon else 0, tuple(sorted(w.id for w in c.subs)),
-                        c.companion.id if c.companion else 0, tuple(sorted(mem)), c.debris.id if c.debris else 0, tuple(c.karma)))
+            out.append(
+                (
+                    c.costume.id,
+                    c.main_weapon.id if c.main_weapon else 0,
+                    tuple(sorted(w.id for w in c.subs)),
+                    c.companion.id if c.companion else 0,
+                    tuple(sorted(mem)),
+                    c.debris.id if c.debris else 0,
+                    tuple(c.karma),
+                )
+            )
         return tuple(out)
 
 
 # ---------------------------------------------------------------- composing
 
+
 def _copy_piece(dst, src: Save, ref: PieceRef, uid, new_uuid=None):
     """The piece's row and its dependents from src into dst (as user uid)."""
     table, ucol, _ = KINDS[ref.kind]
-    rows = src.q(f"select * from {table} where user_id=? and {ucol}=?", ref.uuid)
+    rows = src.q(f"select * from {table} where user_id=? and {ucol}=?", ref.uuid)  # noqa: S608 - identifiers come from KINDS
     for r in rows:
         r["user_id"] = uid
         if new_uuid:
@@ -277,9 +344,9 @@ def _copy_piece(dst, src: Save, ref: PieceRef, uid, new_uuid=None):
     for dep in DEPENDENTS[ref.kind]:
         if not src.has(dep):
             continue
-        drows = src.q(f"select * from {dep} where user_id=? and {ucol}=?", ref.uuid)
+        drows = src.q(f"select * from {dep} where user_id=? and {ucol}=?", ref.uuid)  # noqa: S608 - identifiers come from table lists
         if new_uuid:
-            dst.execute(f"delete from {dep} where user_id=? and {ucol}=?", (uid, new_uuid))
+            dst.execute(f"delete from {dep} where user_id=? and {ucol}=?", (uid, new_uuid))  # noqa: S608 - identifiers come from table lists
         for r in drows:
             r["user_id"] = uid
             if new_uuid:
@@ -295,8 +362,11 @@ def character_board_ids(tables, character_id) -> list[int]:
 
 
 def _copy_character(dst, src: Save, character_id, uid, tables):
-    """The character's Mythic Slab and exalt rows from src, replacing dst's; its rank from src unless dst's is
-    higher (as deck_write: a rank is never lowered)."""
+    """Copy a character's Mythic Slab, exalt and rank rows from src into dst.
+
+    The character's Mythic Slab and exalt rows from src, replacing dst's; its rank from src unless dst's is higher (as deck_write:
+    a rank is never lowered).
+    """
     present = lambda t: dst.execute("select 1 from sqlite_master where name=?", (t,)).fetchone() and src.has(t)
     for t in CHARACTER_TABLES:
         if t == "user_character_boards" or not present(t):
@@ -306,8 +376,8 @@ def _copy_character(dst, src: Save, character_id, uid, tables):
             theirs = src.one("select level from user_characters where user_id=? and character_id=?", character_id)
             if mine and (not theirs or mine[0] >= theirs["level"]):
                 continue
-        dst.execute(f"delete from {t} where user_id=? and character_id=?", (uid, character_id))
-        rows = src.q(f"select * from {t} where user_id=? and character_id=?", character_id)
+        dst.execute(f"delete from {t} where user_id=? and character_id=?", (uid, character_id))  # noqa: S608 - identifiers come from TABLE tuples
+        rows = src.q(f"select * from {t} where user_id=? and character_id=?", character_id)  # noqa: S608 - identifiers come from TABLE tuples
         for r in rows:
             r["user_id"] = uid
         _insert(dst, t, _fit(dst, t, rows))
@@ -333,11 +403,14 @@ def _costume_character(save: Save, costume_uuid):
     return r["costume_id"] if r else None
 
 
-def compose(base: Save, stage: Save | None, specs: list, deck_type: int, deck_number: int,
-            tables, raises: list[int] = (), raise_all: bool = False) -> Deck:
-    """A deck in memory: base's rows, plus the stage pieces specs name, plus the
-    ticked raises (costume ids), plus the deck at (deck_type, deck_number).
-    raise_all (All maxed): every costume of the player's in the deck is raised."""
+def compose(
+    base: Save, stage: Save | None, specs: list, deck_type: int, deck_number: int, tables, raises: list[int] = (), raise_all: bool = False
+) -> Deck:
+    """Compose a deck in memory from base and stage rows.
+
+    A deck in memory: base's rows, plus the stage pieces specs name, plus the ticked raises (costume ids), plus the deck at
+    (deck_type, deck_number). raise_all (All maxed): every costume of the player's in the deck is raised.
+    """
     con = sqlite3.connect(":memory:", check_same_thread=False)
     uid = base.uid
     for t in TABLES:
@@ -346,18 +419,22 @@ def compose(base: Save, stage: Save | None, specs: list, deck_type: int, deck_nu
             continue
         con.execute(sql)
         if base.has(t):
-            _insert(con, t, base.q(f"select * from {t} where user_id=?"))
+            _insert(con, t, base.q(f"select * from {t} where user_id=?"))  # noqa: S608 - identifiers come from TABLES
     src = {"save": base, "stage": stage or base}
 
     def as_owned(ref):
-        """Like deck_write: a staged costume or debris the player owns is theirs
-        (the game holds one of each), as it is unless ticked to raise."""
+        """Ownership override for staged costumes and debris.
+
+        Like deck_write: a staged costume or debris the player owns is theirs (the game holds one of each), as it is unless ticked
+        to raise.
+        """
         if ref is None or ref.source != "stage" or src["stage"] is base or ref.kind not in ("costume", "debris"):
             return ref
         mine = base.pick(ref.kind, **{KINDS[ref.kind][2]: src["stage"].piece_id(ref.kind, ref.uuid)})
         return PieceRef(ref.kind, mine, "save") if mine else ref
+
     specs = [s._replace(costume=as_owned(s.costume), debris=as_owned(s.debris)) if s else None for s in specs]
-    if raise_all:       # exactly what the raise list offers, so a write with everything ticked is this deck
+    if raise_all:  # exactly what the raise list offers, so a write with everything ticked is this deck
         raises = sorted(set(raises) | set(raisable(specs, base, stage, tables)))
     for spec in specs:
         if spec is None:
@@ -368,7 +445,7 @@ def compose(base: Save, stage: Save | None, specs: list, deck_type: int, deck_nu
                 if ref.kind == "costume":
                     cid = _character_id(src["stage"], ref.uuid, tables)
                     if cid and not con.execute("select 1 from user_characters where user_id=? and character_id=?", (uid, cid)).fetchone():
-                        _copy_character(con, src["stage"], cid, uid, tables)    # a character new to the player comes fully raised
+                        _copy_character(con, src["stage"], cid, uid, tables)  # a character new to the player comes fully raised
     if raises and stage is not None and stage is not base:
         deck = set(deck_costumes(specs, base, stage))
         for costume_id in raises:
@@ -381,7 +458,7 @@ def compose(base: Save, stage: Save | None, specs: list, deck_type: int, deck_nu
                 _copy_piece(con, stage, PieceRef("costume", theirs, "stage"), uid, new_uuid=mine)
             elif costume_id not in deck or not has_character(base, cid):
                 continue
-            if cid:     # an owned costume's character, or one the player has through another costume
+            if cid:  # an owned costume's character, or one the player has through another costume
                 _copy_character(con, stage, cid, uid, tables)
     for item_id, count in glass_grants(specs, base, stage, tables, raises):
         con.execute("delete from user_important_items where user_id=? and important_item_id=?", (uid, item_id))
@@ -389,8 +466,10 @@ def compose(base: Save, stage: Save | None, specs: list, deck_type: int, deck_nu
     for spec in specs:
         if spec is not None and spec.karma and spec.costume and spec.costume.source == "stage":
             for slot, odds in spec.karma.items():
-                con.execute("update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
-                            (int(odds), uid, spec.costume.uuid, int(slot)))
+                con.execute(
+                    "update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
+                    (int(odds), uid, spec.costume.uuid, int(slot)),
+                )
     _write_deck(con, uid, specs, deck_type, deck_number)
     return Deck(Save(con, uid), deck_type, deck_number)
 
@@ -412,22 +491,77 @@ def _write_deck(con, uid, specs, deck_type, deck_number):
         u = str(uuidlib.uuid5(uuidlib.NAMESPACE_URL, f"{key}/{i}"))
         uuids.append(u)
         for t in ("user_deck_characters", "user_deck_sub_weapons", "user_deck_parts"):
-            con.execute(f"delete from {t} where user_id=? and user_deck_character_uuid=?", (uid, u))
-        _insert(con, "user_deck_characters", _fit(con, "user_deck_characters", [{
-            "user_id": uid, "user_deck_character_uuid": u, "user_costume_uuid": spec.costume.uuid,
-            "main_user_weapon_uuid": spec.main_weapon.uuid if spec.main_weapon else "",
-            "user_companion_uuid": spec.companion.uuid if spec.companion else "", "power": 0,
-            "user_thought_uuid": spec.debris.uuid if spec.debris else "", "dressup_costume_id": 0, "latest_version": 0}]))
-        _insert(con, "user_deck_sub_weapons", _fit(con, "user_deck_sub_weapons", [
-            {"user_id": uid, "user_deck_character_uuid": u, "ordinal": n, "user_weapon_uuid": w.uuid} for n, w in enumerate(spec.subs)]))
-        _insert(con, "user_deck_parts", _fit(con, "user_deck_parts", [
-            {"user_id": uid, "user_deck_character_uuid": u, "ordinal": n, "user_parts_uuid": m.uuid} for n, m in enumerate(spec.memoirs)]))
-    _insert(con, "user_decks", _fit(con, "user_decks", [{
-        "user_id": uid, "deck_type": deck_type, "user_deck_number": deck_number, "user_deck_character_uuid01": uuids[0],
-        "user_deck_character_uuid02": uuids[1], "user_deck_character_uuid03": uuids[2], "name": "", "power": 0, "latest_version": 0}]))
+            con.execute(f"delete from {t} where user_id=? and user_deck_character_uuid=?", (uid, u))  # noqa: S608 - identifiers come from fixed table names
+        _insert(
+            con,
+            "user_deck_characters",
+            _fit(
+                con,
+                "user_deck_characters",
+                [
+                    {
+                        "user_id": uid,
+                        "user_deck_character_uuid": u,
+                        "user_costume_uuid": spec.costume.uuid,
+                        "main_user_weapon_uuid": spec.main_weapon.uuid if spec.main_weapon else "",
+                        "user_companion_uuid": spec.companion.uuid if spec.companion else "",
+                        "power": 0,
+                        "user_thought_uuid": spec.debris.uuid if spec.debris else "",
+                        "dressup_costume_id": 0,
+                        "latest_version": 0,
+                    }
+                ],
+            ),
+        )
+        _insert(
+            con,
+            "user_deck_sub_weapons",
+            _fit(
+                con,
+                "user_deck_sub_weapons",
+                [
+                    {"user_id": uid, "user_deck_character_uuid": u, "ordinal": n, "user_weapon_uuid": w.uuid}
+                    for n, w in enumerate(spec.subs)
+                ],
+            ),
+        )
+        _insert(
+            con,
+            "user_deck_parts",
+            _fit(
+                con,
+                "user_deck_parts",
+                [
+                    {"user_id": uid, "user_deck_character_uuid": u, "ordinal": n, "user_parts_uuid": m.uuid}
+                    for n, m in enumerate(spec.memoirs)
+                ],
+            ),
+        )
+    _insert(
+        con,
+        "user_decks",
+        _fit(
+            con,
+            "user_decks",
+            [
+                {
+                    "user_id": uid,
+                    "deck_type": deck_type,
+                    "user_deck_number": deck_number,
+                    "user_deck_character_uuid01": uuids[0],
+                    "user_deck_character_uuid02": uuids[1],
+                    "user_deck_character_uuid03": uuids[2],
+                    "name": "",
+                    "power": 0,
+                    "latest_version": 0,
+                }
+            ],
+        ),
+    )
 
 
 # ---------------------------------------------------------------- the player's side
+
 
 def missing_pieces(specs) -> list:
     """The pieces a deck takes from the staging save: added on write, fully raised."""
@@ -447,20 +581,23 @@ class Inventory:
         self.save = save
         self.tables = tables
 
-    def owned(self, kind, id) -> list:
+    def owned(self, kind, item_id) -> list:
         table, ucol, icol = KINDS[kind]
-        return [r[ucol] for r in self.save.q(f"select {ucol} from {table} where user_id=? and {icol}=?", id)]
+        return [r[ucol] for r in self.save.q(f"select {ucol} from {table} where user_id=? and {icol}=?", item_id)]  # noqa: S608 - identifiers come from KINDS
 
     def costume_state(self, costume_id) -> dict | None:
         return self.save.one("select * from user_costumes where user_id=? and costume_id=?", costume_id)
 
     def decks_using(self, costume_id) -> list:
         """(deck_type, number) of the player's decks with this costume in them."""
-        rows = self.save.q("select d.deck_type, d.user_deck_number from user_decks d join user_deck_characters dc"
-                           " on dc.user_id=d.user_id and dc.user_deck_character_uuid in"
-                           " (d.user_deck_character_uuid01, d.user_deck_character_uuid02, d.user_deck_character_uuid03)"
-                           " join user_costumes c on c.user_id=dc.user_id and c.user_costume_uuid=dc.user_costume_uuid"
-                           " where d.user_id=? and c.costume_id=? order by 1, 2", costume_id)
+        rows = self.save.q(
+            "select d.deck_type, d.user_deck_number from user_decks d join user_deck_characters dc"
+            " on dc.user_id=d.user_id and dc.user_deck_character_uuid in"
+            " (d.user_deck_character_uuid01, d.user_deck_character_uuid02, d.user_deck_character_uuid03)"
+            " join user_costumes c on c.user_id=dc.user_id and c.user_costume_uuid=dc.user_costume_uuid"
+            " where d.user_id=? and c.costume_id=? order by 1, 2",
+            costume_id,
+        )
         return [(r["deck_type"], r["user_deck_number"]) for r in rows]
 
     def decks_using_character(self, character_id) -> list:
@@ -486,14 +623,14 @@ def _slab(save: Save, character_id) -> int:
     """How far a character's Mythic Slab is filled: the sum of its board abilities' levels."""
     if not save.has("user_character_board_abilities"):
         return 0
-    return save.one("select coalesce(sum(level), 0) n from user_character_board_abilities where user_id=? and character_id=?",
-                    character_id)["n"]
+    return save.one(
+        "select coalesce(sum(level), 0) n from user_character_board_abilities where user_id=? and character_id=?", character_id
+    )["n"]
 
 
 def has_character(save: Save, character_id) -> bool:
     """Whether the save has this character (through any costume)."""
-    return bool(character_id) and save.one("select 1 x from user_characters where user_id=? and character_id=?",
-                                           character_id) is not None
+    return bool(character_id) and save.one("select 1 x from user_characters where user_id=? and character_id=?", character_id) is not None
 
 
 def deck_costumes(specs, base: Save, stage: Save | None) -> list[int]:
@@ -521,13 +658,16 @@ def _exalt(save: Save, character_id) -> int:
     return r["rebirth_count"] if r else 0
 
 
-STAINED_GLASS = 5       # ImportantItemType; the stage's characters hold every one (deckbuilder.stage)
+STAINED_GLASS = 5  # ImportantItemType; the stage's characters hold every one (deckbuilder.stage)
 _GLASS: dict = {}
 
 
 def stained_glass_ids(tables, costume_id) -> frozenset:
-    """The stained glass (important item ids) that give this costume's character stats: those for the character or
-    for the costume's weapon type (power.stained_glass_status)."""
+    """The stained-glass item ids that boost this costume's character.
+
+    The stained glass (important item ids) that give this costume's character stats: those for the character or for the costume's
+    weapon type (power.stained_glass_status).
+    """
     key = (id(tables), costume_id)
     if key not in _GLASS:
         c = tables.idx("Costume", "CostumeId").get(costume_id) or {}
@@ -537,8 +677,10 @@ def stained_glass_ids(tables, costume_id) -> frozenset:
         out = set()
         for it in tables.T("ImportantItem"):
             g = glass.get(it["ExternalReferenceId"]) if it["ImportantItemType"] == STAINED_GLASS else None
-            if g and any((t["StatusUpTargetType"] == 1 and t["TargetValue"] == ch) or (t["StatusUpTargetType"] == 2 and t["TargetValue"] == skillful)
-                         for t in targets.get(g["StainedGlassStatusUpTargetGroupId"], [])):
+            if g and any(
+                (t["StatusUpTargetType"] == 1 and t["TargetValue"] == ch) or (t["StatusUpTargetType"] == 2 and t["TargetValue"] == skillful)
+                for t in targets.get(g["StainedGlassStatusUpTargetGroupId"], [])
+            ):
                 out.add(it["ImportantItemId"])
         _GLASS[key] = frozenset(out)
     return _GLASS[key]
@@ -548,14 +690,20 @@ def _glass(save: Save, ids) -> dict:
     """{important item id: count} of these the save holds."""
     if not ids or not save.has("user_important_items"):
         return {}
-    return {r["important_item_id"]: r["count"] for r in save.q("select important_item_id, count from user_important_items where user_id=? and count>0")
-            if r["important_item_id"] in ids}
+    return {
+        r["important_item_id"]: r["count"]
+        for r in save.q("select important_item_id, count from user_important_items where user_id=? and count>0")
+        if r["important_item_id"] in ids
+    }
 
 
 def _raise_items(specs, base: Save, stage: Save | None, tables):
-    """(costume id, field, current, target) for each thing a write can raise, keyed by the deck's costume id: an owned
-    costume to the staged one, with its character; a character the player has through another costume to the staged
-    character (rank, exalt, Mythic Slab, stained glass). All maxed counts them all raised."""
+    """Yield each raisable field of a deck's costumes and characters.
+
+    (costume id, field, current, target) for each thing a write can raise, keyed by the deck's costume id: an owned costume to the
+    staged one, with its character; a character the player has through another costume to the staged character (rank, exalt,
+    Mythic Slab, stained glass). All maxed counts them all raised.
+    """
     if stage is None or stage is base:
         return
     costumes = tables.idx("Costume", "CostumeId") if tables is not None else {}
@@ -564,7 +712,7 @@ def _raise_items(specs, base: Save, stage: Save | None, tables):
             continue
         uuid = spec.costume.uuid
         costume_id = (stage if spec.costume.source == "stage" else base).piece_id("costume", uuid)
-        if spec.costume.source == "stage":       # a staged costume the player owns is written as theirs (deck_write)
+        if spec.costume.source == "stage":  # a staged costume the player owns is written as theirs (deck_write)
             uuid = base.pick("costume", costume_id=costume_id)
         theirs = stage.one("select * from user_costumes where user_id=? and costume_id=?", costume_id)
         if not theirs:
@@ -575,12 +723,16 @@ def _raise_items(specs, base: Save, stage: Save | None, tables):
             for f in COSTUME_RAISE_FIELDS:
                 if f in mine and f in theirs and mine[f] < theirs[f]:
                     yield costume_id, f, mine[f], theirs[f]
-            mk = lambda s, u: sum(1 for r in s.q("select odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=?", u) if r["odds_number"])
+            mk = lambda s, u: sum(
+                1
+                for r in s.q("select odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=?", u)
+                if r["odds_number"]
+            )
             a, b = mk(base, mine["user_costume_uuid"]), mk(stage, theirs["user_costume_uuid"])
             if a < b:
                 yield costume_id, "karma", a, b
         elif not has_character(base, ch):
-            continue            # a character new to the player comes fully raised
+            continue  # a character new to the player comes fully raised
         if not ch:
             continue
         for f, read in (("rank", _rank), ("exalt", _exalt), ("mythic_slab", _slab)):
@@ -599,8 +751,11 @@ def raisable(specs, base: Save, stage: Save | None, tables) -> list[int]:
 
 
 def glass_grants(specs, base: Save, stage: Save | None, tables, raises) -> list[tuple[int, int]]:
-    """(important item id, count): the stained glass a write gives, as the stage holds it, for each character it raises
-    (raises: ticked costume ids) and each character new to the player (it comes fully raised)."""
+    """The stained-glass grants a write would add.
+
+    (important item id, count): the stained glass a write gives, as the stage holds it, for each character it raises (raises:
+    ticked costume ids) and each character new to the player (it comes fully raised).
+    """
     if stage is None or stage is base:
         return []
     raises, costumes = set(raises), tables.idx("Costume", "CostumeId")
@@ -619,22 +774,25 @@ def glass_grants(specs, base: Save, stage: Save | None, tables, raises) -> list[
 
 
 def raises_needed(specs, base: Save, stage: Save, inventory: Inventory) -> list:
-    """What raising each owned costume of the deck, and each character the player has, to max would change: one item
-    per field below the staged (fully raised) value."""
+    """List the fields that raising the deck's costumes and characters would change.
+
+    What raising each owned costume of the deck, and each character the player has, to max would change: one item per field below
+    the staged (fully raised) value.
+    """
     out, used = [], {}
     for costume_id, f, a, b in _raise_items(specs, base, stage, inventory.tables):
         if costume_id not in used:
             if base.pick("costume", costume_id=costume_id) or inventory.tables is None:
                 used[costume_id] = inventory.decks_using(costume_id)
-            else:           # the character's: every deck with it, in any costume
+            else:  # the character's: every deck with it, in any costume
                 used[costume_id] = inventory.decks_using_character(inventory.tables.idx("Costume", "CostumeId")[costume_id]["CharacterId"])
         out.append(RaiseItem(costume_id, f, a, b, used[costume_id]))
     return out
 
 
 def deck_summary(deck, tables) -> str | None:
-    """"Fio, Saryu, Lars"; a slot whose costume is gone reads "a missing costume"."""
-    d = deck._row()
+    """Deck names like Fio, Saryu, Lars; a slot whose costume is gone reads "a missing costume"."""
+    d = deck.row()
     if not d:
         return None
     names = []
@@ -651,14 +809,17 @@ def deck_summary(deck, tables) -> str | None:
 class Slot(NamedTuple):
     deck_type: int
     number: int
-    label: str                # in the chosen language (slots() runs for each request)
+    label: str  # in the chosen language (slots() runs for each request)
     summary: str | None
-    defense: bool = False     # the Arena deck others fight
+    defense: bool = False  # the Arena deck others fight
 
 
 def slots(save: Save, tables) -> list:
-    """The decks the page can write to, with the player's lineup in each: the Arena decks, then the Loadout decks;
-    named in the chosen language."""
+    """The Arena and Loadout deck slots for the page.
+
+    The decks the page can write to, with the player's lineup in each: the Arena decks, then the Loadout decks; named in the
+    chosen language.
+    """
     defense = None
     if save.has("user_pvp_defense_deck"):  # upstream's Arena tables (Bunker 2.8.0 on)
         r = save.one("select user_deck_number from user_pvp_defense_deck where user_id=?")
@@ -674,6 +835,8 @@ def slots(save: Save, tables) -> list:
     for n in range(1, ARENA_DECKS + 1):
         label = bunker_text.t("pods.decks.arena_deck_defense", n=n) if n == defense else bunker_text.t("pods.decks.arena_deck", n=n)
         out.append(Slot(ARENA, n, label, deck_summary(Deck(save, ARENA, n), tables), n == defense))
-    for n in range(1, QUEST_DECKS + 1):
-        out.append(Slot(QUEST, n, bunker_text.t("pods.decks.loadout_deck", n=n), deck_summary(Deck(save, QUEST, n), tables)))
+    out.extend(
+        Slot(QUEST, n, bunker_text.t("pods.decks.loadout_deck", n=n), deck_summary(Deck(save, QUEST, n), tables))
+        for n in range(1, QUEST_DECKS + 1)
+    )
     return out

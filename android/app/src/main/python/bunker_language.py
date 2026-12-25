@@ -6,10 +6,10 @@ Packs come shipped with Bunker (shipped_languages/, scripts/language_packs.py) o
 into translation/packs/. A loaded pack comes from strangers: it is read with the server's own rules
 (pack.go), and only its language code, once it looks like one, becomes a file name.
 """
+
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -76,7 +76,7 @@ def _write(path: Path, data: bytes):
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name("." + path.name + ".tmp")
     pending.write_bytes(data)
-    os.replace(pending, path)
+    pending.replace(path)
 
 
 def _read(path: Path) -> bytes | None:
@@ -96,9 +96,12 @@ def _description(stream):
 SHIPPED_DIR = Path(__file__).resolve().parent / "shipped_languages"
 
 
-def for_config(config, shipped_dir: Path | None = None) -> "Languages":
-    """The device's packs at Pod Programs' paths: the server's translation folder beside its assets,
-    the choice of a shipped pack in Pod Programs' own folder (where the launchers look for it)."""
+def for_config(config, shipped_dir: Path | None = None) -> Languages:
+    """The device's packs at Pod Programs' paths.
+
+    The server's translation folder beside its assets, and the choice of a shipped pack in Pod Programs' own folder
+    (where the launchers look for it).
+    """
     return Languages(config.ASSETS_DIR.parent / "translation", shipped_dir or SHIPPED_DIR, config.DATA_DIR / "language.json")
 
 
@@ -153,7 +156,7 @@ class Languages:
         path.unlink()
 
     def choose(self, choice: str):
-        """"en", "shipped:<code>" or "loaded:<code>"."""
+        """Set the active pack to "en", "shipped:<code>" or "loaded:<code>"."""
         if choice == "en":
             self.active_path.unlink(missing_ok=True)
             self._record(None)
@@ -173,7 +176,9 @@ class Languages:
 
     def refresh(self) -> bool:
         """After a Bunker update: a chosen shipped pack the update revised replaces the active copy.
-        True when the active pack changed. A language no longer shipped keeps its last copy."""
+
+        True when the active pack changed. A language no longer shipped keeps its last copy.
+        """
         try:
             choice = json.loads(self.choice_path.read_text(encoding="utf-8"))["choice"] if self.choice_path else ""
         except (OSError, ValueError, KeyError, TypeError):

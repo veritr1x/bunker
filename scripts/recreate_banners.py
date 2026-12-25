@@ -23,6 +23,7 @@ bundle built from the player's own banner 512 (translation/banners.go).
 
 Needs UnityPy, Pillow, numpy, opencv-python and astc-encoder-py.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,6 +31,9 @@ import json
 from pathlib import Path
 
 import numpy as np
+
+from PIL import Image
+from export_asset_images import unmask
 
 RECREATED = 900
 # language -> (banner to fix, banner whose subtitle it takes); Japanese 512 was never redrawn.
@@ -40,8 +44,8 @@ INNER = (8, 394)  # inside the frame
 
 def banner(assets: Path, lang: str, number: int):
     """A banner's pixels (RGBA, top row first) from the dump."""
-    import UnityPy
-    from export_asset_images import unmask
+    import UnityPy  # noqa: PLC0415 - optional dependency for reading bundled art
+
     rel = f"ui/quest/{lang}/banner/event_banner_{number}.assetbundle"
     env = UnityPy.load(unmask((assets / rel).read_bytes(), rel))
     image = next(o.read().image for o in env.objects if o.type.name == "Texture2D")
@@ -51,7 +55,7 @@ def banner(assets: Path, lang: str, number: int):
 def text_bands(rgba, inner=INNER, bright=150):
     """The rows holding bright text, as (first, past last) bands, top to bottom."""
     lum = rgba[..., :3].mean(2) * (rgba[..., 3] / 255)
-    rows = (lum[:, inner[0] + 52:inner[1] - 52] > bright).sum(1)
+    rows = (lum[:, inner[0] + 52 : inner[1] - 52] > bright).sum(1)
     out, start = [], None
     for y, count in enumerate(rows):
         if count > 3 and start is None:
@@ -64,16 +68,18 @@ def text_bands(rgba, inner=INNER, bright=150):
 
 
 def _text_mask(rgb, band, inner, thresh=40, pad=4):
-    import cv2
+    import cv2  # noqa: PLC0415 - optional OpenCV dependency for image inpainting
+
     region = np.zeros(rgb.shape[:2], bool)
-    region[band[0] - pad:band[1] + pad, inner[0]:inner[1]] = True
+    region[band[0] - pad : band[1] + pad, inner[0] : inner[1]] = True
     background = cv2.medianBlur(rgb.astype(np.uint8), 31).mean(2)
     mask = region & (rgb.mean(2) - background > thresh)
     return cv2.dilate(mask.astype(np.uint8), np.ones((5, 5), np.uint8), iterations=2).astype(bool) & region
 
 
 def _erase(rgb, mask):
-    import cv2
+    import cv2  # noqa: PLC0415 - optional OpenCV dependency for image inpainting
+
     return cv2.inpaint(rgb.astype(np.uint8), mask.astype(np.uint8) * 255, 7, cv2.INPAINT_TELEA).astype(float)
 
 
@@ -98,7 +104,8 @@ def swap_subtitle(target, donor, inner=INNER):
 
 def encode_astc(rgba) -> bytes:
     """ASTC 6x6 blocks as Unity stores a texture: bottom row first."""
-    from astc_encoder import ASTCConfig, ASTCContext, ASTCImage, ASTCProfile, ASTCSwizzle, ASTCType
+    from astc_encoder import ASTCConfig, ASTCContext, ASTCImage, ASTCProfile, ASTCSwizzle, ASTCType  # noqa: PLC0415 - optional ASTC encoder dependency
+
     flipped = np.ascontiguousarray(rgba[::-1].astype(np.uint8))
     height, width = flipped.shape[:2]
     context = ASTCContext(ASTCConfig(ASTCProfile.LDR, BLOCK, BLOCK, 1, 100))
@@ -110,7 +117,6 @@ def astc_size(width=WIDTH, height=HEIGHT):
 
 
 def main():
-    from PIL import Image
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--assets", type=Path, required=True, help="The dump's revisions/0/assetbundle folder")
     parser.add_argument("--out", type=Path, required=True)

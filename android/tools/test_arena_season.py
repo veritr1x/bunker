@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
-"""The Arena season dates the game is given for the season turns
-(arena_season.c): the same seasons, in the same order, on the same weekly
-resets as the server (overlays/server/internal/pvp/catalog.go, Season and
-TestSeasonRotation). Needs a host C compiler (cc)."""
+"""The Arena season dates the game is given for the season turns (arena_season.c).
+
+The same seasons, in the same order, on the same weekly resets as the server (overlays/server/internal/pvp/catalog.go, Season and TestSeasonRotation). Needs a host C compiler (cc).
+"""
 
 import shutil
 import subprocess
@@ -26,8 +25,8 @@ def monday_at(y, m, d):
     return int(monday.timestamp() * 1000)
 
 
-def season(id, start, end, rank_group, invalid=0):
-    return (id, start, end, 2, rank_group, 1, invalid)
+def season(season_id, start, end, rank_group, invalid=0):
+    return (season_id, start, end, 2, rank_group, 1, invalid)
 
 
 @pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
@@ -45,10 +44,22 @@ class TestTurns:
             main = Path(tmp) / "main.c"
             main.write_text('#include <stdio.h>\n#include "arena_season.h"\nint main(void) {\n' + body + "\nreturn 0; }\n")
             exe = Path(tmp) / "turns"
-            subprocess.run(
-                ["cc", "-std=c11", "-Wall", "-Werror", "-I", str(SOURCE.parent), "-o", str(exe), str(main), str(SOURCE)], check=True
+            subprocess.run(  # noqa: S603  # fixed test command
+                [  # noqa: S607  # PATH tool
+                    "cc",
+                    "-std=c11",
+                    "-Wall",
+                    "-Werror",
+                    "-I",
+                    str(SOURCE.parent),
+                    "-o",
+                    str(exe),
+                    str(main),
+                    str(SOURCE),
+                ],
+                check=True,
             )
-            out = [int(x) for x in subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.split()]
+            out = [int(x) for x in subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.split()]  # noqa: S603  # fixed test command
         return out[0], [(out[1 + 2 * i], out[2 + 2 * i]) for i in range(len(rows))]
 
     def in_force(self, rows, now):

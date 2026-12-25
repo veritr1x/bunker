@@ -5,6 +5,7 @@ bunker_en.json); a language pack's "bunker" object translates it, key by key. t(
 gives the chosen language's text; a missing, empty or broken translation (a placeholder it lacks or adds,
 a stray brace) gives the English instead. t_count picks the ".one" or ".other" form of a key by a count.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -12,10 +13,13 @@ import json
 from pathlib import Path
 from string import Formatter
 
+import bunker_numbers
+import bunker_plurals
+
 _HERE = Path(__file__).resolve().parent
 # From the repository (tests, tools): translations/, which a prepared copy would lag behind. On the device:
 # the copy beside this file (scripts/prepare.py).
-_CATALOGUES = tuple(p / "translations/bunker/en.json" for p in _HERE.parents[4:5]) + (_HERE / "bunker_en.json",)
+_CATALOGUES = (*tuple(p / "translations/bunker/en.json" for p in _HERE.parents[4:5]), _HERE / "bunker_en.json")
 
 _english: dict[str, str] | None = None
 _extra: dict[str, str] = {}
@@ -28,7 +32,7 @@ _revision = 0
 
 def english() -> dict[str, str]:
     """The English catalogue."""
-    global _english
+    global _english  # noqa: PLW0603 - module-level catalogue cache
     if _english is None:
         for path in _CATALOGUES:
             if path.is_file():
@@ -46,27 +50,29 @@ def game_texts() -> dict[str, str]:
 
 def use(texts: dict | None, language: str | None = None, *, game: dict | None = None) -> None:
     """Translate with these texts, in this language (its plural forms), from now on (None: English only).
-    Non-text values are ignored."""
-    global _translation, _game, _language, _loaded, _revision
+
+    Non-text values are ignored.
+    """
+    global _translation, _game, _language, _loaded, _revision  # noqa: PLW0603 - module-level text state
     # The same exact keys and single-line values as the server's translation.LoadPack.
-    _game = {key: value for key, value in (game or {}).items()
-             if isinstance(key, str) and isinstance(value, str) and value and "\r" not in value and "\n" not in value}
+    _game = {
+        key: value
+        for key, value in (game or {}).items()
+        if isinstance(key, str) and isinstance(value, str) and value and "\r" not in value and "\n" not in value
+    }
     _revision += 1
-    _translation = {key: value for key, value in (texts or {}).items()
-                    if isinstance(key, str) and isinstance(value, str) and value}
+    _translation = {key: value for key, value in (texts or {}).items() if isinstance(key, str) and isinstance(value, str) and value}
     _language = language if texts and isinstance(language, str) and language else "en"
     _loaded = None
 
 
 def plural_category(language_tag: str, n: int) -> str:
     """The plural category ("one", "few", "other"…) of the whole number n in a language."""
-    import bunker_plurals
     return bunker_plurals.category(language_tag, n)
 
 
 def number(n: int) -> str:
     """The whole number n written the way the text's language writes it ("1,200", "1.200", "1 200")."""
-    import bunker_numbers
     return bunker_numbers.write(_language, n)
 
 
@@ -83,7 +89,7 @@ def revision() -> int:
 @contextlib.contextmanager
 def extra(texts: dict[str, str]):
     """More English texts for a while (tests)."""
-    global _revision
+    global _revision  # noqa: PLW0603 - module-level revision counter
     _revision += 1
     _extra.update(texts)
     try:
@@ -95,18 +101,22 @@ def extra(texts: dict[str, str]):
 
 
 def _fields(text: str) -> list | None:
-    """The placeholders in text, each with its format spec and conversion (a loaded pack is untrusted:
-    "{n:99999999}" would build a huge string), or None when it is not a valid format string."""
+    """The placeholders in text, each with its format spec and conversion, or None when invalid.
+
+    A loaded pack is untrusted: "{n:99999999}" would build a huge string.
+    """
     try:
-        return sorted((name, spec or "", conversion or "") for _, name, spec, conversion in Formatter().parse(text)
-                      if name is not None)
+        return sorted((name, spec or "", conversion or "") for _, name, spec, conversion in Formatter().parse(text) if name is not None)
     except ValueError:
         return None
 
 
 def t(key: str, default: str | None = None, **params) -> str:
-    """The chosen language's text for key, else English. When the catalogue lacks the key: default (give one for
-    a key made from game data, such as an element name), else the key itself."""
+    """The chosen language's text for key, else English.
+
+    When the catalogue lacks the key: default (give one for a key made from game data, such as an
+    element name), else the key itself.
+    """
     base = _extra.get(key) or english().get(key)
     if base is None:
         return key if default is None else default
@@ -127,9 +137,11 @@ def _english_text(key: str) -> str | None:
 
 
 def _translated_forms(key: str) -> dict[str, str] | None:
-    """The translation's plural forms of key, when they cover every form its language uses and each takes only
-    placeholders the English has (a form may leave out {n}: "one file"); otherwise None (the English is used)."""
-    import bunker_plurals
+    """The translation's plural forms of key, or None when incomplete or unsafe.
+
+    Forms must cover every form its language uses and each takes only placeholders the English has (a
+    form may leave out {n}: "one file"); otherwise None (the English is used).
+    """
     other = _english_text(f"{key}.other")
     if other is None or not _translation:
         return None
@@ -143,17 +155,17 @@ def _translated_forms(key: str) -> dict[str, str] | None:
         forms[category] = text
     for category in bunker_plurals.CATEGORIES:  # extra forms a script may fall back on ("other")
         text = _translation.get(f"{key}.{category}")
-        if category not in forms and text is not None and (fields := _fields(text)) is not None \
-                and set(fields) <= set(allowed):
+        if category not in forms and text is not None and (fields := _fields(text)) is not None and set(fields) <= set(allowed):
             forms[category] = text
     return forms
 
 
 def t_count(key: str, n: int, **params) -> str:
-    """key in the plural form the language uses for n (".one", ".few", ".other"…); {n} is the count. A translation
-    missing a form its language needs gives the English text (".one" for 1, ".other" otherwise). {n} is written
-    the language's way ("1.200")."""
-    import bunker_plurals
+    """Key in the plural form the language uses for n (".one", ".few", ".other"…); {n} is the count.
+
+    A translation missing a form its language needs gives the English text (".one" for 1, ".other"
+    otherwise). {n} is written the language's way ("1.200").
+    """
     params.setdefault("n", number(n))
     forms = _translated_forms(key)
     if forms is not None:
@@ -171,22 +183,27 @@ def t_count(key: str, n: int, **params) -> str:
 
 
 def plural_forms(key: str) -> dict[str, str]:
-    """A counted text's forms for a page script, which picks one with Intl.PluralRules(language()): the
-    translation's when complete, else English's one/other. Placeholders are left for the script to fill."""
+    """A counted text's forms for a page script, which picks one with Intl.PluralRules(language()).
+
+    These are the translation's when complete, else English's one/other. Placeholders are left for the
+    script to fill.
+    """
     forms = _translated_forms(key)
     if forms is not None:
         return forms
-    return {category: text for category in ("one", "other")
-            if (text := _english_text(f"{key}.{category}")) is not None}
+    return {category: text for category in ("one", "other") if (text := _english_text(f"{key}.{category}")) is not None}
 
 
-_SLOT = "\x00"   # stands where the slot goes while the text is formatted
+_SLOT = "\x00"  # stands where the slot goes while the text is formatted
 
 
 def t_around(key: str, slot: str, **params) -> tuple[str, str]:
-    """A sentence around a control or a link ("Allow up to {select} pieces to be added."): its text before and
-    after {slot}, for a page to put its markup between (each piece escaped as text). A translation that lacks
-    the slot, or has it more than once, gives the English, as t() does for any broken translation."""
+    """A sentence around a control or a link ("Allow up to {select} pieces to be added.").
+
+    Returns its text before and after {slot}, for a page to put its markup between (each piece escaped
+    as text). A translation that lacks the slot, or has it more than once, gives the English, as t() does
+    for any broken translation.
+    """
     text = t(key, **params, **{slot: _SLOT})
     if text.count(_SLOT) != 1:
         base = _extra.get(key) or english().get(key) or key
@@ -201,32 +218,39 @@ def t_around(key: str, slot: str, **params) -> tuple[str, str]:
 def install(target) -> None:
     """Gives templates t, t_count and t_around (a Jinja2Templates, or a jinja2 Environment)."""
     env = getattr(target, "env", target)
-    env.globals.update(t=t, t_count=t_count, t_around=t_around, plural_forms=plural_forms, text_language=language,
-                       number=number)
+    env.globals.update(t=t, t_count=t_count, t_around=t_around, plural_forms=plural_forms, text_language=language, number=number)
 
 
 def install_everywhere() -> None:
-    """Every Jinja2Templates made from now on gets t and t_count: Bunker's route modules and lunar-base's
-    each make their own (android_runtime.create_app calls this before importing them)."""
-    from fastapi.templating import Jinja2Templates
+    """Every Jinja2Templates made from now on gets t and t_count.
+
+    Bunker's route modules and lunar-base's each make their own (android_runtime.create_app calls this
+    before importing them).
+    """
+    from fastapi.templating import Jinja2Templates  # noqa: PLC0415 - deferred until template installation
+
     if getattr(Jinja2Templates, "_bunker_text", False):
         return
     original = Jinja2Templates.__init__
 
-    def __init__(self, *args, **kwargs):
+    def _init(self, *args, **kwargs):
         original(self, *args, **kwargs)
         install(self)
-    Jinja2Templates.__init__ = __init__
-    Jinja2Templates._bunker_text = True
+
+    Jinja2Templates.__init__ = _init
+    Jinja2Templates._bunker_text = True  # noqa: SLF001 - marker attribute on the template class
 
 
 def reload(active: Path | None = None) -> None:
-    """Use the "bunker" and "game" texts of the pack the server applies (its translation/active.json); English when
-    there is none or it cannot be read. Cheap when the file has not changed."""
-    global _loaded
+    """Use the "bunker" and "game" texts of the pack the server applies (its translation/active.json).
+
+    English is used when there is none or it cannot be read. Cheap when the file has not changed.
+    """
+    global _loaded  # noqa: PLW0603 - module-level reload stamp
     if active is None:
-        import bunker_language
-        from web import config
+        import bunker_language  # noqa: PLC0415 - lazy import avoids circular dependency with bunker_language
+        from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
         active = bunker_language.for_config(config).active_path
     try:
         stat = active.stat()

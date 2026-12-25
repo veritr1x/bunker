@@ -7,6 +7,7 @@ that folder, every other entry copied from the game's IPA as it is, without
 recompressing it. Nothing is ever seeked back, so the output can go straight to
 the page as it is written.
 """
+
 import os
 from pathlib import Path
 import plistlib
@@ -66,8 +67,7 @@ def extract_for_patching(ipa, dest):
 
 def dos_time(timestamp):
     t = time.localtime(timestamp)
-    return (t.tm_hour << 11 | t.tm_min << 5 | t.tm_sec // 2,
-            max(t.tm_year - 1980, 0) << 9 | t.tm_mon << 5 | t.tm_mday)
+    return (t.tm_hour << 11 | t.tm_min << 5 | t.tm_sec // 2, max(t.tm_year - 1980, 0) << 9 | t.tm_mon << 5 | t.tm_mday)
 
 
 class _Writer:
@@ -96,10 +96,27 @@ class _Writer:
         name = info.filename.encode()
         flags = info.flag_bits & ~0x8
         offset = self.offset
-        dostime, dosdate = (info.date_time[3] << 11 | info.date_time[4] << 5 | info.date_time[5] // 2,
-                            (info.date_time[0] - 1980) << 9 | info.date_time[1] << 5 | info.date_time[2])
-        self._put(struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, flags, info.compress_type, dostime, dosdate,
-                              info.CRC, info.compress_size, info.file_size, len(name), 0) + name)
+        dostime, dosdate = (
+            info.date_time[3] << 11 | info.date_time[4] << 5 | info.date_time[5] // 2,
+            (info.date_time[0] - 1980) << 9 | info.date_time[1] << 5 | info.date_time[2],
+        )
+        self._put(
+            struct.pack(
+                "<IHHHHHIIIHH",
+                0x04034B50,
+                20,
+                flags,
+                info.compress_type,
+                dostime,
+                dosdate,
+                info.CRC,
+                info.compress_size,
+                info.file_size,
+                len(name),
+                0,
+            )
+            + name
+        )
         raw.seek(start)
         left = info.compress_size
         while left:
@@ -108,8 +125,9 @@ class _Writer:
                 raise RuntimeError(f"Damaged IPA entry: {info.filename}")
             self._put(chunk)
             left -= len(chunk)
-        self.entries.append((name, flags, info.compress_type, dostime, dosdate, info.CRC,
-                             info.compress_size, info.file_size, info.external_attr, offset))
+        self.entries.append(
+            (name, flags, info.compress_type, dostime, dosdate, info.CRC, info.compress_size, info.file_size, info.external_attr, offset)
+        )
 
     def add(self, name, path, mode):
         """A file from disk, deflated in chunks; its CRC and sizes follow it in a data descriptor."""
@@ -119,8 +137,9 @@ class _Writer:
         if stat.S_ISLNK(mode):
             data = os.readlink(path).encode()
             crc = zlib.crc32(data)
-            self._put(struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 0, 0, dostime, dosdate,
-                                  crc, len(data), len(data), len(name), 0) + name + data)
+            self._put(
+                struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 0, 0, dostime, dosdate, crc, len(data), len(data), len(name), 0) + name + data
+            )
             self.entries.append((name, 0, 0, dostime, dosdate, crc, len(data), len(data), mode << 16, offset))
             return
         flags = 0x8
@@ -144,8 +163,29 @@ class _Writer:
     def close(self):
         directory = self.offset
         for name, flags, method, dostime, dosdate, crc, packed, size, attributes, offset in self.entries:
-            self._put(struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 0x0314, 20, flags, method, dostime, dosdate,
-                                  crc, packed, size, len(name), 0, 0, 0, 0, attributes, offset) + name)
+            self._put(
+                struct.pack(
+                    "<IHHHHHHIIIHHHHHII",
+                    0x02014B50,
+                    0x0314,
+                    20,
+                    flags,
+                    method,
+                    dostime,
+                    dosdate,
+                    crc,
+                    packed,
+                    size,
+                    len(name),
+                    0,
+                    0,
+                    0,
+                    0,
+                    attributes,
+                    offset,
+                )
+                + name
+            )
         self._check(directory, self.offset)
         count = len(self.entries)
         self._put(struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, count, count, self.offset - directory, directory, 0))
@@ -167,7 +207,7 @@ def write_ipa(source_ipa, edited, out):
         app = app_prefix(archive)
         for info in archive.infolist():
             name = info.filename
-            inside = name[len(app):] if name.startswith(app) else ""
+            inside = name[len(app) :] if name.startswith(app) else ""
             if name.endswith("/") or inside.split("/")[0] in LEFTOVERS:
                 continue
             path = files.pop(name, None)

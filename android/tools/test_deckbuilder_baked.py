@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder: All maxed results baked at build time (deckbuilder/baked.py): the shipped format, its ranked
-lists, the fighter fingerprint."""
+"""Deck Builder: All maxed results baked at build time (deckbuilder/baked.py).
+
+The shipped format, its ranked lists, the fighter fingerprint.
+"""
 
 import itertools
 import tempfile
@@ -52,8 +53,10 @@ class TestFormat:
             self.dir.cleanup()
 
     def test_round_trip_in_rank_order(self):
-        """Attack ranks by attack win then margin (and Force), defense by defense win then margin; values kept to
-        4 decimals, lineups in slot order."""
+        """Attack ranks by attack win then margin (and Force), defense by defense win then margin.
+
+        Values are kept to 4 decimals; lineups are in slot order.
+        """
         assert [r.lineup for r in self.b.records("attack")] == [(1, 2, 3), (2, 3, 4), (1, 2, 4), (4, 3, 1)]
         assert [r.lineup for r in self.b.records("defense")] == [(1, 2, 4), (1, 2, 3), (4, 3, 1), (2, 3, 4)]
         assert self.b.records("attack")[0] == ROWS[0]
@@ -82,9 +85,10 @@ class TestFormat:
         assert baked.Baked.load(self.path / "nowhere") is None
 
     def test_the_opponents_it_was_scored_against(self):
-        """The bake names its opponents: meta_decks (the experts' meta decks as it equipped them, in baked loadouts,
-        with their weights) and meta_top (its own strongest decks). A bake that names none was scored against the
-        app's own meta."""
+        """The bake names its opponents: meta_decks and meta_top.
+
+        meta_decks are the experts' meta decks as it equipped them, in baked loadouts, with their weights; meta_top are its own strongest decks. A bake that names none was scored against the app's own meta.
+        """
         assert (self.b.meta_decks, self.b.meta_top) == ([], [])
         md = [{"name": "Expert", "weight": 1.0, "loadouts": [LOADOUTS[1], LOADOUTS[2], LOADOUTS[3]]}]
         baked.write(self.path, LOADOUTS, "x", ROWS, meta_decks=md, meta_top=[(1, 2, 3), (4, 3, 1)])
@@ -93,8 +97,10 @@ class TestFormat:
 
 
 class TestDebris:
-    """The game holds one of each debris: in a deck, a debris an earlier character already has is replaced on the
-    later one by its next in order (first not taken)."""
+    """The game holds one of each debris in a deck.
+
+    A debris an earlier character already has is replaced on the later one by its next in order (first not taken).
+    """
 
     def test_a_debris_twice_goes_to_the_next(self):
         lo = {c: dict(LOADOUTS[c], debris=d) for c, d in ((1, 900), (2, 900), (3, 901))}
@@ -149,11 +155,13 @@ def baked_generator():
 
 @needs_stage
 class TestGenerator:
-    """All maxed against the general meta answered from the baked lists: their order, the same filters, the baked
-    gear in the deck; the live search for what the bake does not cover."""
+    """All maxed against the general meta answered from the baked lists.
+
+    The baked lists keep their order and the same filters with the baked gear in the deck; the live search answers what the bake does not cover.
+    """
 
     def criteria(self, **kw):
-        return generate.Criteria(**dict(dict(deck_for="attack", mode=equip.Mode("best")), **kw))
+        return generate.Criteria(**dict({"deck_for": "attack", "mode": equip.Mode("best")}, **kw))
 
     def test_attack_and_defense_in_baked_order(self, baked_generator):
         data = baked_generator
@@ -193,12 +201,13 @@ class TestGenerator:
         assert r.deck.characters()[0]
 
     def test_shown_numbers_are_against_the_bakes_opponents(self, baked_generator):
-        """A Force-list deck's win rate and margin (its gear was never fought) are simulated against the bake's
-        opponents: its meta decks in their shipped loadouts (built as the app equips them) and its meta_top decks in
-        their baked loadouts, every opponent weighted alike."""
+        """A Force-list deck's win rate and margin (its gear was never fought) are simulated against the bake's opponents.
+
+        Opponents are its meta decks in their shipped loadouts (built as the app equips them) and its meta_top decks in their baked loadouts, every opponent weighted alike.
+        """
         data = baked_generator
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import battle
+        from deckbuilder.sim import battle  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         md = baked.meta_decks(data.gen, data.ex, data.stage, tables())
         assert [battle._side(baked.meta_deck(d, i, data.stage, tables()), tables()) for i, d in enumerate(md)] == [
@@ -217,8 +226,10 @@ class TestGenerator:
         assert data.gen.baked_opponents() == data.gen.meta()  # a bake that names none: the app's own meta
 
     def test_what_the_bake_does_not_cover_searches_live(self, baked_generator):
-        """What I own, an opponent, minimum stats or Fewest to add depend on the player's save or the opponent: the live
-        search answers them."""
+        """What I own, an opponent, minimum stats or Fewest to add depend on the player's save or the opponent.
+
+        The live search answers them.
+        """
         data = baked_generator
         assert data.gen.baked_applies(self.criteria())
         assert data.gen.baked_applies(self.criteria(deck_for="defense", sort="force"))
@@ -248,7 +259,7 @@ class TestStagePlan:
             )
             for c in LOADOUTS
         }
-        b = baked.Baked(Path("."), {"costumes": sorted(los), "loadouts": {str(c): lo for c, lo in los.items()}, "fingerprint": "x"})
+        b = baked.Baked(Path(), {"costumes": sorted(los), "loadouts": {str(c): lo for c, lo in los.items()}, "fingerprint": "x"})
         plan = db._baked_plan(b, tables())
         assert plan["costume_ids"] == [1, 2, 3, 4]
         assert plan["weapon_ids"] == [101, 102, 103, 104, 201, 202, 203, 204]

@@ -1,8 +1,9 @@
-#!/usr/bin/env python3
-"""The iOS launcher's ⋮ › Server: this device, or a computer that runs bunker-server -listen. With a computer named,
-Lunar Tear forwards the game's ports there (LunarForward) where it would start its own server, and takes this
-device's settings from it (LunarSync); the game, the self-test and the pages still use 127.0.0.1. Without one,
-every path is as before."""
+"""The iOS launcher's ⋮ › Server: this device, or a computer that runs bunker-server -listen.
+
+With a computer named, Lunar Tear forwards the game's ports there (LunarForward) where it would start its own
+server, and takes this device's settings from it (LunarSync); the game, the self-test and the pages still use
+127.0.0.1. Without one, every path is as before.
+"""
 
 import re
 from pathlib import Path

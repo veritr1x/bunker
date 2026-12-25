@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Gift: the game data carries the gift text "From Bunker, with
-love." (m_gift_text 90000), from the master-data patcher that the content
-presets and the Original calendar both use. Needs the uv environment and
-prepared sources (scripts/prepare.py)."""
+"""Pod Programs › Gift: the game data carries the gift text "From Bunker, with love." (m_gift_text 90000), from the master-data patcher that the content presets and the Original calendar both use.
+
+Needs the uv environment and prepared sources (scripts/prepare.py).
+"""
 
 import tempfile
 from pathlib import Path

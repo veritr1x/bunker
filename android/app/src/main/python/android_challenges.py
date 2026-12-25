@@ -20,14 +20,29 @@ bonus, internal/mods):
 
 Stat curves are shared with the player's costumes and are never changed.
 """
+
 from __future__ import annotations
 
+import json
+import logging
 import math
-import os
+import shutil
+from functools import lru_cache
 from pathlib import Path
 
+import android_calendar as cal
+import android_master_text
+import android_patcher as patcher
+import android_runtime as runtime
+import android_story_characters as story
+import bunker_language
+import bunker_text
 import msgpack
+from android_calendar import _rows, _table
+from external_mods import effects as external_effects
 from external_mods import tables as external_tables
+from patcher import patch_masterdata as pm
+from tools import dump_masterdata
 
 PLAYER_ID_LIMIT = 1_000_000  # costume and weapon ids below this are the player's
 INT32_MAX = 2**31 - 1
@@ -36,40 +51,34 @@ PLAYER_DAMAGE_GROUP = 1
 SLOW = 1.5
 
 
+@lru_cache(maxsize=1)
 def _schemas():
-    from tools import dump_masterdata
     return {t: [name for _, _, name in cols] for t, (_, cols) in dump_masterdata.load_schemas().items()}
 
 
-_columns = None
-
-
 def columns(table):
-    global _columns
-    if _columns is None:
-        _columns = _schemas()
-    return _columns[table]
+    """Return the column names for a master data table."""
+    return _schemas()[table]
 
 
 def records(toc, blob, changed, table):
     """A table's rows as dicts by column name (from changed when touched)."""
-    from android_calendar import _rows
-    from patcher import patch_masterdata as pm
     names, out = columns(table), []
 
     def collect(b):
         for _, cells in _rows(b):
             out.append({names[i]: msgpack.unpackb(c, raw=False) for i, c in enumerate(cells) if i < len(names)})
         return 0
+
     pm.apply_to_table(toc, blob, dict(changed), table, collect)  # a copy: reading changes nothing
     return out
 
 
 def _rewrite(toc, blob, changed, table, change):
-    """Rewrites rows in place: change(row dict) returns {column: value} for a
-    changed row, or None. Returns how many rows changed."""
-    from android_calendar import _rows, _table
-    from patcher import patch_masterdata as pm
+    """Rewrites rows in place: change(row dict) returns {column: value} for a changed row, or None.
+
+    Returns how many rows changed.
+    """
     names = columns(table)
     count = 0
 
@@ -80,12 +89,15 @@ def _rewrite(toc, blob, changed, table, change):
             row = {names[i]: msgpack.unpackb(c, raw=False) for i, c in enumerate(cells) if i < len(names)}
             new = change(row)
             if new:
-                cells = list(cells)
+                updated = list(cells)
                 for name, value in new.items():
-                    cells[names.index(name)] = msgpack.packb(value)
+                    updated[names.index(name)] = msgpack.packb(value)
                 count += 1
-            out.append(header + b"".join(cells))
+            else:
+                updated = cells
+            out.append(header + b"".join(updated))
         return _table(out)
+
     pm.apply_to_table(toc, blob, changed, table, mutate)
     return count
 
@@ -109,20 +121,27 @@ def _functions(toc, blob, changed):
     params = {}
     for r in records(toc, blob, changed, "m_numerical_function_parameter_group"):
         params.setdefault(r["NumericalFunctionParameterGroupId"], []).append((r["ParameterIndex"], r["ParameterValue"]))
-    return {r["NumericalFunctionId"]: (r["NumericalFunctionType"], [v for _, v in sorted(params.get(r["NumericalFunctionParameterGroupId"], []))])
-            for r in records(toc, blob, changed, "m_numerical_function")}
+    return {
+        r["NumericalFunctionId"]: (
+            r["NumericalFunctionType"],
+            [v for _, v in sorted(params.get(r["NumericalFunctionParameterGroupId"], []))],
+        )
+        for r in records(toc, blob, changed, "m_numerical_function")
+    }
 
 
 def _stat_functions(toc, blob, changed):
-    """costume id -> its HP, attack and vitality functions."""
+    """Costume id -> its HP, attack and vitality functions."""
     functions = _functions(toc, blob, changed)
     calcs = {r["CostumeStatusCalculationId"]: r for r in records(toc, blob, changed, "m_costume_status_calculation")}
     out = {}
     for c in records(toc, blob, changed, "m_costume"):
         calc = calcs.get(c["CostumeStatusCalculationId"])
         if calc:
-            out[c["CostumeId"]] = [functions.get(calc[k], (0, [])) for k in
-                                   ("HpNumericalFunctionId", "AttackNumericalFunctionId", "VitalityNumericalFunctionId")]
+            out[c["CostumeId"]] = [
+                functions.get(calc[k], (0, []))
+                for k in ("HpNumericalFunctionId", "AttackNumericalFunctionId", "VitalityNumericalFunctionId")
+            ]
     return out
 
 
@@ -134,8 +153,11 @@ def stat_sum(toc, blob, changed):
 
 def linear_enemy_costumes(toc, blob, changed):
     """Enemy costumes whose stats are slope × level / 1000 with no offset."""
-    return {c for c, fs in _stat_functions(toc, blob, changed).items()
-            if c >= PLAYER_ID_LIMIT and fs and all(t == 4 and len(p) >= 2 and p[1] == 0 for t, p in fs)}
+    return {
+        c
+        for c, fs in _stat_functions(toc, blob, changed).items()
+        if c >= PLAYER_ID_LIMIT and fs and all(t == 4 and len(p) >= 2 and p[1] == 0 for t, p in fs)
+    }
 
 
 def unscaled_enemy_costumes(toc, blob, changed, *, include_subjugation=False):
@@ -145,14 +167,22 @@ def unscaled_enemy_costumes(toc, blob, changed, *, include_subjugation=False):
     story_quests = {r["QuestId"] for r in rec("m_main_quest_sequence")}
     story_scenes = {r["QuestSceneId"] for r in rec("m_quest_scene") if r["QuestId"] in story_quests}
     rentals = {r["BattleGroupId"] for r in rec("m_battle_rental_deck")}
-    groups.update(r["BattleGroupId"] for r in rec("m_quest_scene_battle")
-                  if r["QuestSceneId"] in story_scenes and r["BattleGroupId"] in rentals)
+    groups.update(
+        r["BattleGroupId"] for r in rec("m_quest_scene_battle") if r["QuestSceneId"] in story_scenes and r["BattleGroupId"] in rentals
+    )
     battles = {r["BattleId"] for r in rec("m_battle_group") if r["BattleGroupId"] in groups}
     decks = {(r["BattleNpcId"], r["DeckType"], r["BattleNpcDeckNumber"]) for r in rec("m_battle") if r["BattleId"] in battles}
-    characters = {(d["BattleNpcId"], d[f"BattleNpcDeckCharacterUuid0{i}"]) for d in rec("m_battle_npc_deck")
-                  if (d["BattleNpcId"], d["DeckType"], d["BattleNpcDeckNumber"]) in decks for i in (1, 2, 3)}
-    return {(c["BattleNpcId"], c["BattleNpcCostumeUuid"]) for c in rec("m_battle_npc_deck_character")
-            if (c["BattleNpcId"], c["BattleNpcDeckCharacterUuid"]) in characters}
+    characters = {
+        (d["BattleNpcId"], d[f"BattleNpcDeckCharacterUuid0{i}"])
+        for d in rec("m_battle_npc_deck")
+        if (d["BattleNpcId"], d["DeckType"], d["BattleNpcDeckNumber"]) in decks
+        for i in (1, 2, 3)
+    }
+    return {
+        (c["BattleNpcId"], c["BattleNpcCostumeUuid"])
+        for c in rec("m_battle_npc_deck_character")
+        if (c["BattleNpcId"], c["BattleNpcDeckCharacterUuid"]) in characters
+    }
 
 
 def _peak(stats, costume, lo, hi):
@@ -167,8 +197,10 @@ def _peak(stats, costume, lo, hi):
 
 
 def _level_for(stats, costume, level, factor):
-    """The level whose stats come closest to factor × those at level. Some
-    curves rise and then fall: when the target is past their peak, the peak."""
+    """The level whose stats come closest to factor × those at level.
+
+    Some curves rise and then fall: when the target is past their peak, the peak.
+    """
     target = factor * stats(costume, level)
     lo, hi = level, max(level + 1, int(level * factor) + 1)
     while stats(costume, hi) < target:
@@ -203,15 +235,18 @@ def hard_enemies(toc, blob, changed, factor, *, include_subjugation=False):
         else:
             level = _level_for(stats, row["CostumeId"], row["Level"], factor)
         return {"Level": min(level, INT32_MAX)}
+
     return _rewrite(toc, blob, changed, "m_battle_npc_costume", change)
 
 
 def weakness_only(toc, blob, changed):
     """Half damage for the player's hits that aren't super-effective."""
+
     def change(row):
         if row["AttributeDamageCoefficientGroupId"] == PLAYER_DAMAGE_GROUP and row["DamageCoefficientPermil"] <= 1000:
             return {"DamageCoefficientPermil": row["DamageCoefficientPermil"] // 2}
         return None
+
     return _rewrite(toc, blob, changed, "m_battle_attribute_damage_coefficient_group", change)
 
 
@@ -264,6 +299,7 @@ def slow_skills(toc, blob, changed):
         if row["SkillDetailId"] in player and v > 0:
             return {"SkillCooltimeValue": min(math.ceil(v * SLOW), INT32_MAX)}
         return None
+
     return _rewrite(toc, blob, changed, "m_skill_detail", change)
 
 
@@ -274,25 +310,22 @@ def active(settings):
 
 def changes_data(settings):
     """Whether a mod that lives in the game data is on: a challenge, or Story characters (android_story_characters)."""
-    import android_story_characters as story
     return active(settings) or story.active(settings)
 
 
 def transform(source, output, settings, words=None):
-    """Writes source's game data with the challenges and story characters in settings and the language pack's
-    texts (words: from the active pack when None; android_master_text) to output. False, writing nothing, when
-    none applies."""
+    """Writes source's game data with the challenges and story characters in settings and the language pack's texts to output.
+
+    words: from the active pack when None; android_master_text. False, writing nothing, when none applies.
+    """
     words = _words() if words is None else words
     if not changes_data(settings) and not words and not external_tables.selected():
         return False
-    import android_calendar as cal
-    import android_master_text
-    import android_story_characters as story
+
     toc, blob = cal.read_master(source)
     changed = {}
     if active(settings):
-        hard_enemies(toc, blob, changed, settings.get("hardEnemies", 1),
-                     include_subjugation=settings.get("hardEnemiesSubjugation") is True)
+        hard_enemies(toc, blob, changed, settings.get("hardEnemies", 1), include_subjugation=settings.get("hardEnemiesSubjugation") is True)
         if settings.get("weaknessOnly"):
             weakness_only(toc, blob, changed)
         if settings.get("slowSkills"):
@@ -306,34 +339,33 @@ def transform(source, output, settings, words=None):
     return True
 
 
-_words_cache: tuple = (None, {})
+_words_cache: dict[str, object] = {"stamp": None, "words": {}}
 
 
 def _words():
-    """The active language pack's texts for the game data (android_master_text.texts): none without a pack, or
-    with one the server would refuse (bunker_language.read_pack), or that cannot be read. Never raises: a broken
-    pack must not stop the game data being built. Read again only when the file changed."""
-    global _words_cache
-    import json
-    import android_master_text
-    import bunker_language
-    from web import config
+    """The active language pack's texts for the game data (android_master_text.texts).
+
+    None without a pack, or with one the server would refuse (bunker_language.read_pack), or that cannot be read.
+    Never raises: a broken pack must not stop the game data being built. Read again only when the file changed.
+    """
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     try:
         path = bunker_language.for_config(config).active_path
         if not path.is_file():
             return {}
         info = path.stat()
         stamp = (str(path), info.st_size, info.st_mtime_ns)
-        if _words_cache[0] == stamp:
-            return _words_cache[1]
+        if _words_cache["stamp"] == stamp:
+            return _words_cache["words"]
         data = path.read_bytes()
         bunker_language.read_pack(data)  # format, language, size: as the server reads it
         words = android_master_text.texts(json.loads(data.decode("utf-8")))
-    except Exception as exc:  # noqa: BLE001 — any broken pack: no texts
-        import logging
+    except Exception as exc:
         logging.getLogger(__name__).warning("Language pack not used for the game data: %s", exc)
         return {}
-    _words_cache = (stamp, words)
+    _words_cache["stamp"] = stamp
+    _words_cache["words"] = words
     return words
 
 
@@ -348,9 +380,9 @@ def _words():
 # export) starts unchallenged and is never challenged twice, and turning the
 # challenges off gives back the game data exactly.
 
+
 def _folder():
-    import android_patcher
-    return android_patcher.folder()
+    return patcher.folder()
 
 
 def _state_file():
@@ -360,17 +392,22 @@ def _state_file():
 CHALLENGES = ("hardEnemies", "weaknessOnly", "slowSkills")
 # "texts": which language pack's texts are in the game data (android_master_text.fingerprint; "" for none)
 # "storyCharacters": Mods › World › Story characters, as android_story_characters.normal keeps it
-NONE_APPLIED = {"hardEnemies": 1, "hardEnemiesSubjugation": False, "weaknessOnly": False,
-                "slowSkills": False, "storyCharacters": {}, "texts": ""}
+NONE_APPLIED = {
+    "hardEnemies": 1,
+    "hardEnemiesSubjugation": False,
+    "weaknessOnly": False,
+    "slowSkills": False,
+    "storyCharacters": {},
+    "texts": "",
+}
 # How android_story_characters makes its stand-ins: 1 every look of a protagonist; 2 gestures by the names of
 # the server's copies at the model's size, without the protagonist's default stand, walk and run.
 STORY_LOOKS = 2
 # What Mods saves into the game data: a change to any of these builds it again.
-DATA_MODS = CHALLENGES + ("hardEnemiesSubjugation", "storyCharacters")
+DATA_MODS = (*CHALLENGES, "hardEnemiesSubjugation", "storyCharacters")
 
 
 def _state():
-    import android_runtime as runtime
     state = runtime.read_json(_state_file())
     return state if isinstance(state, dict) else {}
 
@@ -381,45 +418,47 @@ def _copies():
 
 
 def _save_copies(copies, applied=None):
-    import android_runtime as runtime
     state = {"copies": {sha: path.name for sha, path in copies.items()}, "applied": applied or applied_challenges()}
     runtime.write_json(_state_file(), state)
 
 
 def applied_challenges():
-    """The challenges in the game data in use (as last applied), whatever
-    mods.json says: a save that failed part-way leaves them apart."""
+    """The challenges in the game data in use (as last applied), whatever mods.json says.
+
+    A save that failed part-way leaves them apart.
+    """
     applied = _state().get("applied")
     return {**NONE_APPLIED, **applied} if isinstance(applied, dict) else dict(NONE_APPLIED)
 
 
 def wanted(settings, words=None):
     """What the game data should hold: the challenges in settings and the active language pack's texts."""
-    import android_master_text
-    import android_story_characters as story
     words = _words() if words is None else words
-    return {**{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES}, "storyCharacters": story.normal(settings),
-            # A saved preference has no effect while Hard enemies is off.
-            "hardEnemiesSubjugation": settings.get("hardEnemies", 1) > 1 and settings.get("hardEnemiesSubjugation") is True,
-            "fixedStoryParties": True, "storyLooks": STORY_LOOKS, "texts": android_master_text.fingerprint(words)}
+    return {
+        **{k: settings.get(k, NONE_APPLIED[k]) for k in CHALLENGES},
+        "storyCharacters": story.normal(settings),
+        # A saved preference has no effect while Hard enemies is off.
+        "hardEnemiesSubjugation": settings.get("hardEnemies", 1) > 1 and settings.get("hardEnemiesSubjugation") is True,
+        "fixedStoryParties": True,
+        "storyLooks": STORY_LOOKS,
+        "texts": android_master_text.fingerprint(words),
+    }
 
 
 def _settings():
-    import android_mods
-    from external_mods import effects as external_effects
+    import android_mods  # noqa: PLC0415 - avoids circular import with android_mods
+
     return external_effects.effective(android_mods.read_settings())
 
 
 def _loaded_files():
-    """The game data files the game may load: the master, and the calendar's
-    next loop and original dates when they exist."""
-    from web import config
-    import android_calendar as cal
+    """The game data files the game may load: the master, and the calendar's next loop and original dates when they exist."""
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     return [p for p in (config.find_master_data_bin(), cal.next_file(), cal.view_file()) if p.is_file()]
 
 
 def _prune(copies):
-    import android_runtime as runtime
     keep = {runtime.fingerprint(p) for p in _loaded_files()}
     for sha in [sha for sha in copies if sha not in keep]:
         gone = copies.pop(sha)
@@ -432,23 +471,25 @@ def _prune(copies):
 
 
 def unchallenged(path):
-    """path's game data without the challenges: its kept copy when path is a
-    challenged file this module wrote, else path itself."""
-    import android_runtime as runtime
+    """Path's game data without the challenges.
+
+    Its kept copy when path is a challenged file this module wrote, else path itself.
+    """
     return _copies().get(runtime.fingerprint(path), Path(path))
 
 
 def unchallenged_master():
     """The game's own game data without the challenges."""
-    from web import config
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     return unchallenged(config.find_master_data_bin())
 
 
 def finish(path, settings=None, words=None):
-    """Puts the challenges that are on into a game data file in place (it must
-    be unchallenged; a file this module challenged is first put back)."""
-    import shutil
-    import android_runtime as runtime
+    """Puts the challenges that are on into a game data file in place.
+
+    It must be unchallenged; a file this module challenged is first put back.
+    """
     path = Path(path)
     copies = _copies()
     source = copies.get(runtime.fingerprint(path))
@@ -462,38 +503,43 @@ def finish(path, settings=None, words=None):
         shutil.copyfile(path, keep)
         pending = path.with_name(path.name + ".challenged")
         if transform(keep, pending, settings, words):
-            os.replace(pending, path)
+            pending.replace(path)
             copies[runtime.fingerprint(path)] = keep
         elif keep not in copies.values():
             keep.unlink(missing_ok=True)  # nothing changed: no copy to keep
     _save_copies(copies)
 
 
-_reapplying = False  # reapply records what the game data holds once every file is built
+_reapply_state = {"active": False}  # reapply records what the game data holds once every file is built
 
 
 def on_activate(candidate):
     """android_patcher.activate's first step: the candidate with the challenges and the texts."""
-    import android_runtime as runtime
     settings, words = _settings(), _words()
     finish(candidate, settings, words)
-    if not _reapplying:
+    if not _reapply_state["active"]:
         _save_copies(_copies(), {**wanted(settings, words), "master": runtime.fingerprint(candidate)})
 
 
 def reapply_texts():
-    """After the active language pack changed (Pod Programs › Language, a revised shipped pack): the game data
-    built again with its texts, when they differ from those in it. True when it did."""
-    from web import config
+    """Rebuild the game data with its texts after the active language pack changed (Pod Programs › Language, a revised shipped pack).
+
+    Only when they differ from those in it. True when it did.
+    """
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     master = config.find_master_data_bin()
     if not master or not master.is_file():
         return False  # no game data yet: its texts come with it (android_patcher.activate)
-    import android_runtime as runtime
+
     settings = _settings()
     want, applied = wanted(settings), applied_challenges()
     # A master put in place outside Pod Programs (the launchers' master data import) has none of the layers.
-    imported = (changes_data(settings) or want["texts"] or external_tables.selected()) and applied.get("master") != runtime.fingerprint(master) \
+    imported = (
+        (changes_data(settings) or want["texts"] or external_tables.selected())
+        and applied.get("master") != runtime.fingerprint(master)
         and runtime.fingerprint(master) not in _copies()
+    )
     # Hard enemies applied by a build that also multiplied main-story fights with a fixed party.
     stale = applied["hardEnemies"] > 1 and not applied.get("fixedStoryParties")
     # Story characters applied by a build that made the stand-ins another way.
@@ -510,20 +556,17 @@ def after_activate():
 
 
 def reapply():
-    """After the challenges change: the game data in use, the calendar's next
-    loop and original dates built again from their unchallenged copies."""
-    import shutil
-    import android_calendar as cal
-    import android_patcher as patcher
-    import android_runtime as runtime
-    import bunker_text
-    from web import config
-    global _reapplying
+    """After the challenges change: rebuild the game data in use and the calendar's extra files from their unchallenged copies.
+
+    The calendar's next loop and original dates are rebuilt too when present.
+    """
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     active_label = runtime.read_json(patcher.folder() / "active.json")
     label = active_label.get("label") if isinstance(active_label, dict) else None
     candidate = patcher.folder() / "candidate.bin.e"
     settings, words = _settings(), _words()
-    _reapplying = True
+    _reapply_state["active"] = True
     try:
         shutil.copyfile(unchallenged_master(), candidate)
         patcher.activate(candidate, label or bunker_text.t("pods.gift.imported_master_data"))  # as android_gift
@@ -531,7 +574,7 @@ def reapply():
             if extra.is_file() and extra != config.find_master_data_bin():
                 finish(extra, settings, words)
     finally:
-        _reapplying = False
+        _reapply_state["active"] = False
         candidate.unlink(missing_ok=True)
     # Only now, every file built: a failure part-way leaves the old record, so the next try builds again.
     _save_copies(_copies(), {**wanted(settings, words), "master": runtime.fingerprint(config.find_master_data_bin())})

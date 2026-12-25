@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""A language pack's master section in the game data (android_master_text): the English rows (LanguageType 2) of
-the five text tables take the pack's words; Japanese and Korean rows and everything else stay. Uses the real master
-data; skipped without it."""
+"""A language pack's master section in the game data (android_master_text).
+
+The English rows (LanguageType 2) of the five text tables take the pack's words; Japanese and Korean rows and everything else stay. Uses the real master data; skipped without it.
+"""
 
 import json
 from pathlib import Path

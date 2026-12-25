@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The second screen's words: every key its Java, Python and templates use is in the English catalogue."""
 
 import json
@@ -27,14 +26,14 @@ def used():
 class TestSecondScreenText:
     @pytest.mark.parametrize(
         "key",
-        (
+        [
             "launcher.menu.second",
             "launcher.second.title",
             "launcher.second.auto",
             "launcher.second.on",
             "launcher.second.off",
             "launcher.second.about",
-        ),
+        ],
     )
     def test_the_launcher_option_has_its_words(self, key):
         assert key in used(), key

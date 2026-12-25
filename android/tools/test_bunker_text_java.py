@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""BunkerText.java (the Android launcher's text) does what bunker_text.py does: the cases in
-bunker_text_cases.json, compiled and run with javac. Plural categories and numbers come from the device
-(android.icu) in the app; here each case gets them from bunker_plurals and bunker_numbers. Needs a JDK."""
+"""BunkerText.java (the Android launcher's text) does what bunker_text.py does.
+
+The cases in bunker_text_cases.json are compiled and run with javac. Plural categories and numbers come from the device (android.icu) in the app; here each case gets them from bunker_plurals and bunker_numbers. Needs a JDK.
+"""
 
 import json
 import shutil
@@ -63,11 +63,21 @@ class TestBunkerTextJava:
         main = "package org.veritr1x.bunker;\npublic class Main {\n    public static void main(String[] a) {\n" + lines + "    }\n}\n"
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "Main.java").write_text(main, encoding="utf-8")
-            subprocess.run(
-                ["javac", "-encoding", "UTF-8", "-d", tmp, str(JAVA), str(Path(tmp) / "Main.java")], check=True, capture_output=True
+            subprocess.run(  # noqa: S603  # fixed test command
+                [  # noqa: S607  # PATH tool
+                    "javac",
+                    "-encoding",
+                    "UTF-8",
+                    "-d",
+                    tmp,
+                    str(JAVA),
+                    str(Path(tmp) / "Main.java"),
+                ],
+                check=True,
+                capture_output=True,
             )
-            out = subprocess.run(
-                ["java", "-Dstdout.encoding=UTF-8", "-cp", tmp, "org.veritr1x.bunker.Main"],
+            out = subprocess.run(  # noqa: S603  # fixed test command
+                ["java", "-Dstdout.encoding=UTF-8", "-cp", tmp, "org.veritr1x.bunker.Main"],  # noqa: S607  # PATH tool
                 check=True,
                 capture_output=True,
                 encoding="utf-8",

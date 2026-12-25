@@ -1,13 +1,14 @@
-"""Hard enemies applied before main-story fights with a fixed party were left out is rebuilt at the next start
-(android_challenges.reapply_texts, which the launchers call before the server starts)."""
+"""Hard enemies applied before main-story fights with a fixed party are rebuilt at the next start.
+
+The rebuild runs in android_challenges.reapply_texts, which the launchers call before the server starts.
+"""
 
 import tempfile
 from pathlib import Path
 
 import android_challenges
 import android_runtime
-
-from web import config
+from lunar_base.web import config
 
 
 class TestStoryEnemies:

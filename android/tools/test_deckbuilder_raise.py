@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Deck Builder: fully raised pieces (built by the server's own Upgrade Manager
-actions on a staging save, deckbuilder/stage.py) and all-maxed memoirs
-(deckbuilder/raise_.py)."""
+"""Deck Builder: fully raised pieces built by the server's own Upgrade Manager actions on a staging save.
+
+Covers deckbuilder/stage.py and all-maxed memoirs (deckbuilder/raise_.py).
+"""
 
 import sqlite3
 from types import SimpleNamespace
@@ -43,10 +43,10 @@ class TestMemoir:
         assert raise_.main_status_id(1, 1, t) == 36
 
     def test_memoir_subs_stack_their_rolls(self):
-        """The original game (NieR Re[in] Guide, memoirs): a sub stat starts at up to 2.5% (HP/ATK/DEF), 5% crit rate,
-        6% crit damage or 12 agility and is raised at +3, +6, +9, +12 and +15; one sub stat tops out at 12.5% / 25% /
-        36% / 72. A name given n times is that sub stat with n rolls: a memoir has 4 sub stats and 9 rolls, up to 6 on
-        one, and a sub stat never passes its top."""
+        """The original game (NieR Re[in] Guide, memoirs): sub stat rolls and their limits.
+
+        A sub stat starts at up to 2.5% (HP/ATK/DEF), 5% crit rate, 6% crit damage or 12 agility and is raised at +3, +6, +9, +12 and +15; one sub stat tops out at 12.5% / 25% / 36% / 72. A name given n times is that sub stat with n rolls: a memoir has 4 sub stats and 9 rolls, up to 6 on one, and a sub stat never passes its top.
+        """
         t = tables()
         parts_id = raise_.top_parts_id(raise_.parts_group_of_set(17, t)[0], t)
         spec = raise_.memoir_spec(parts_id, "crit_rate", ["crit_damage"] * 6 + ["attack_pct", "hp_pct", "agility"], t)
@@ -56,18 +56,20 @@ class TestMemoir:
         spec = raise_.memoir_spec(parts_id, "attack_pct", ["crit_rate"] * 6 + ["agility"] * 3, t)
         subs = {s["slot"]: (s["kind_type"], s["calc_type"], s["value"]) for s in spec["subs"]}
         assert subs == {1: (4, 1, 250), 2: (1, 1, 36)}  # crit rate stops at its top, 25%
-        with pytest.raises(ValueError):  # 10 rolls
+        with pytest.raises(ValueError, match="at most 9 sub stat rolls"):  # 10 rolls
             raise_.memoir_spec(parts_id, "crit_rate", ["crit_damage"] * 6 + ["attack_pct"] * 4, t)
-        with pytest.raises(ValueError):  # 7 rolls on one sub stat
+        with pytest.raises(ValueError, match="at most 6 rolls"):  # 7 rolls on one sub stat
             raise_.memoir_spec(parts_id, "crit_rate", ["crit_damage"] * 7, t)
-        with pytest.raises(ValueError):  # 5 sub stats
+        with pytest.raises(ValueError, match="at most 4 sub stats"):  # 5 sub stats
             raise_.memoir_spec(parts_id, "attack", ["hp_pct", "attack_pct", "defense_pct", "crit_rate", "agility"], t)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not a memoir sub stat: evasion"):
             raise_.memoir_spec(parts_id, "evasion", [], t)
 
     def test_force_memoirs_carry_the_most_force(self):
-        """The Force list's memoirs: flat ATK / DEF mains (649 Force each at +15) and HP% at its top with ATK% and DEF%:
-        about twice the Force of the crit-built attacker set (3,525 against 1,956)."""
+        """The Force list's memoirs: flat ATK / DEF mains (649 Force each at +15) and HP% at its top with ATK% and DEF%.
+
+        About twice the Force of the crit-built attacker set (3,525 against 1,956).
+        """
         t = tables()
 
         def set_force(role):
@@ -87,8 +89,10 @@ class TestMemoir:
         assert (set_force("force"), set_force("attacker")) == (3525, 1956)
 
     def test_a_main_stat_fits_its_place_in_the_set(self):
-        """The original game: the set's first memoir mains ATK, DEF or HP; the second may also main crit rate or crit
-        damage; the third may also main agility (NieR Re[in] Guide; gorillawiki; ameblo)."""
+        """The original game: the set's first memoir mains ATK, DEF or HP.
+
+        The second may also main crit rate or crit damage; the third may also main agility (NieR Re[in] Guide; gorillawiki; ameblo).
+        """
         assert raise_.main_allowed("attack_pct", 0) and raise_.main_allowed("hp", 0)
         assert not raise_.main_allowed("crit_rate", 0)
         assert raise_.main_allowed("crit_damage", 1)

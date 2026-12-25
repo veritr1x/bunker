@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Summons banner drags on touch screens, independent of the Unity runtime."""
 
 import shutil
@@ -18,8 +17,8 @@ class TestSummonScroll:
             main = Path(tmp) / "drag.c"
             main.write_text('#include "summon_scroll.h"\n#include <assert.h>\nint main(void) { SummonDrag drag = {0};\n' + body + "\n}\n")
             exe = Path(tmp) / "drag"
-            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, "-lm", "-o", exe], check=True)
-            subprocess.run([exe], check=True)
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, "-lm", "-o", exe], check=True)  # noqa: S603, S607  # fixed test command
+            subprocess.run([exe], check=True)  # noqa: S603  # fixed test command
 
     def test_stationary_finger_does_not_repeat_the_last_step(self):
         self.check("""

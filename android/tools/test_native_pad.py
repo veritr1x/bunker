@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Run the native controller's tests (the D-pad focus on the game's own controls) without a game."""
 
 import os
@@ -21,8 +20,8 @@ class TestNativePad:
             with tempfile.TemporaryDirectory() as tmp:
                 exe = Path(tmp) / (name + (".exe" if os.name == "nt" else ""))
                 link = ["-static"] if os.name == "nt" else ["-pthread"]
-                subprocess.run(
-                    [
+                subprocess.run(  # noqa: S603  # fixed test command
+                    [  # noqa: S607  # PATH tool
                         "c++",
                         "-std=c++17",
                         "-Wall",
@@ -37,7 +36,7 @@ class TestNativePad:
                     ],
                     check=True,
                 )
-                subprocess.run([str(exe)], cwd=tmp, check=True)
+                subprocess.run([str(exe)], cwd=tmp, check=True)  # noqa: S603  # fixed test command
 
         return run
 

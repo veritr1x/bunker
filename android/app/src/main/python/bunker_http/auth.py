@@ -42,7 +42,7 @@ def known_host(host: str, names: Iterable[str] = ()) -> bool:
     case-insensitively and without a trailing dot. DNS-rebinding-looking
     names are not accepted.
     """
-    name = (host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0]).lower().rstrip(".")
+    name = (host[1:].split("]", maxsplit=1)[0] if host.startswith("[") else host.split(":", maxsplit=1)[0]).lower().rstrip(".")
     try:
         ipaddress.ip_address(name)
     except ValueError:

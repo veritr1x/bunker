@@ -1,3 +1,5 @@
+"""Tests for export_translations.py: building and writing translation catalogues."""
+
 import json
 
 from export_translations import game_catalogue, write_catalogue

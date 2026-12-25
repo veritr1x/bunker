@@ -88,7 +88,7 @@ timeout = 120
 target-version = "py311"
 line-length = 140
 extend-exclude = [
-    "android/app/src/main/python/web",
+    "android/app/src/main/python/lunar_base",
     "android/app/src/main/python/tools",
     "android/app/src/main/python/patcher",
     "android/app/src/main/python/shipped_languages",
@@ -96,129 +96,91 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-# Strict profile folded from the former ruff-strict.toml. Per-file ignores
-# below keep legacy runtime modules on their E4/E7/E9/F baseline and tests on
-# their lighter profile; the check runner clears them for the strict modules.
+# Main rule set applied to the whole project. Rules ignored everywhere live in
+# `ignore` below; tests get a small set of test-specific exceptions in
+# `per-file-ignores`.
 select = [
-    "E",
-    "F",
-    "W",
-    "B",
-    "I",
-    "C4",
-    "UP",
-    "SIM",
-    "RUF",
-    "ASYNC",
-    "S",
-    "PIE",
-    "RET",
-    "ARG",
-    "ANN",
-    "FA",
-    "PTH",
-    "N",
-    "A",
-    "BLE",
-    "TRY",
-    "PERF",
-    "FURB",
-    "ISC",
-    "LOG",
-    "G",
-    "RSE",
-    "SLF",
-    "T20",
-    "TID",
-    "TC",
-    "EM",
-    "COM",
-    "Q",
-    "FAST",
-    "PLC0415",
+    "A",       # flake8-builtins: no shadowing builtins
+    "B",       # flake8-bugbear: likely bugs
+    "C4",      # flake8-comprehensions
+    "C90",     # mccabe: cyclomatic complexity
+    "COM",     # flake8-commas
+    "D",       # pydocstyle: docstring conventions
+    "DTZ",     # flake8-datetimez: timezone-aware datetimes
+    "E",       # pycodestyle errors
+    "ERA",     # eradicate: no commented-out code
+    "EXE",     # flake8-executable: shebangs/permissions
+    "F",       # pyflakes: undefined names/unused imports
+    "FBT",     # flake8-boolean-trap: boolean parameter hygiene
+    "FLY",     # flynt: f-string conversion
+    "FURB",    # refurb
+    "G",       # flake8-logging-format
+    "I",       # isort: import ordering
+    "ICN",     # flake8-import-conventions
+    "ISC",     # implicit string concatenation
+    "LOG",     # flake8-logging
+    "N",       # pep8-naming
+    "PERF",    # perflint
+    "PIE",     # flake8-pie
+    "PL",      # pylint rules (full PL family)
+    "PT",      # flake8-pytest-style
+    "PTH",     # flake8-use-pathlib
+    "Q",       # flake8-quotes
+    "RET",     # flake8-return
+    "RSE",     # flake8-raise
+    "RUF",     # ruff-specific rules
+    "S",       # flake8-bandit: security checks
+    "SIM",     # flake8-simplify
+    "SLF",     # flake8-self: private member access
+    "SLOT",    # flake8-slots
+    "T10",     # flake8-debugger (stable selector for `debugger`)
+    "TRY",     # tryceratops: exception handling style
+    "UP",      # pyupgrade
+    "W",       # pycodestyle warnings
+    "YTT",     # flake8-2020: useless sys.version checks
 ]
+# Rules ignored everywhere: house style plus formatter-conflict ignores.
 ignore = [
+    "C901",    # complex-structure: complex functions allowed (layout/format code)
     "COM812",  # trailing comma conflicts with formatter output
     "COM819",  # prohibited trailing comma conflicts with formatter output
-    "ISC001",  # single-line implicit string concat conflicts with formatter
-    "Q000",    # quote style is owned by the formatter
+    "D101",    # undocumented-public-class: small DTO/protocol rows carry intent in fields
+    "D102",    # undocumented-public-method: protocol/route methods are self-describing
+    "D107",    # undocumented-public-init: DTO init prose lives on the class
+    "D203",    # incorrect-blank-line-before-class: incompatible with D211
+    "D213",    # multi-line-summary-second-line: incompatible with D212
+    "D401",    # non-imperative-mood: descriptive docstrings read fine
+    "E501",    # line-too-long: formatter/line-length policy owns wrapping
     "E731",    # lambda assignment allowed
+    "FBT001",  # boolean-typed positional parameter allowed in signatures
+    "FBT002",  # boolean default positional parameter allowed
+    "FBT003",  # boolean positional argument allowed at call sites
+    "ISC001",  # single-line implicit string concat conflicts with formatter
+    "PLR0912", # too-many-branches allowed (layout/flag parsing)
+    "PLR0913", # too-many-arguments allowed (builder/spec APIs)
+    "PLR0914", # too-many-locals allowed (header/table parsing)
+    "PLR0915", # too-many-statements allowed (format readers)
+    "PLR0917", # too-many-positional-arguments allowed (builder/spec APIs)
+    "PLR2004", # magic-value-comparison allowed (protocol flags/constants)
+    "Q000",    # quote style is owned by the formatter
+    "RUF001",  # ambiguous-unicode-character-string: intentional game/UI symbols
+    "RUF002",  # ambiguous-unicode-character-docstring: intentional game/UI symbols
+    "RUF003",  # ambiguous-unicode-character-comment: intentional game/UI symbols
+    "S404",    # suspicious-subprocess-import: fixed-argv subprocess calls are fine
+    "TRY003",  # raise-vanilla-args: inline ValueError messages are house style
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Legacy runtime baseline: only E4/E7/E9/F (E731 ignored above).
-"android/app/src/main/python/**" = [
-    "W",
-    "B",
-    "I",
-    "C4",
-    "UP",
-    "SIM",
-    "RUF",
-    "ASYNC",
-    "S",
-    "PIE",
-    "RET",
-    "ARG",
-    "ANN",
-    "FA",
-    "PTH",
-    "N",
-    "A",
-    "BLE",
-    "TRY",
-    "PERF",
-    "FURB",
-    "ISC",
-    "LOG",
-    "G",
-    "RSE",
-    "SLF",
-    "T20",
-    "TID",
-    "TC",
-    "EM",
-    "COM",
-    "Q",
-    "FAST",
-    "PLC0415",
-    "E1",
-    "E2",
-    "E3",
-    "E5",
-]
-# Lighter test profile for test_*.py and *_testlib.py helpers.
+# Tests are special: asserts are the test language, they use unittest-style
+# classes, verify private internals, and adjust sys.path before imports.
 "**/*test*.py" = [
-    "C4",
-    "ASYNC",
-    "S",
-    "ARG",
-    "ANN",
-    "FA",
-    "PTH",
-    "N",
-    "A",
-    "BLE",
-    "TRY",
-    "PERF",
-    "FURB",
-    "ISC",
-    "LOG",
-    "G",
-    "RSE",
-    "SLF",
-    "T20",
-    "TID",
-    "TC",
-    "EM",
-    "COM",
-    "Q",
-    "FAST",
-    "PLC0415",
-    "E402",  # tests adjust sys.path before importing runtime modules
-    "RUF001",  # game text/UI strings intentionally use symbols like ×, ★, —, … and quotes
-    "RUF002",
-    "RUF003",
+    "D103",    # undocumented-public-function: test names describe the case
+    "E402",    # tests adjust sys.path before importing runtime modules
+    "PT009",   # pytest-unittest-assertion: unittest.TestCase kept for parity
+    "PT018",   # pytest-composite-assertion: one scenario checks several fields
+    "PT028",   # pytest-parameter-with-default-argument: fixture-style helpers
+    "S101",    # assert: asserts are the test language
+    "SLF001",  # private-member-access: tests are white-box by design
 ]
 
 [tool.mypy]
@@ -229,12 +191,8 @@ files = [
     "android/tools/test_bunker_http.py",
     "android/tools/http_testlib.py",
 ]
-# Generated package copies are gitignored; avoid duplicating exclusions as regex.
+# Generated package copies are gitignored and absent in a clean checkout.
 exclude_gitignore = true
-# The root web/ is the browser builder namespace package; the app's generated
-# web.config lives in gitignored android/app/src/main/python/web. Without this,
-# mypy resolves `web` to the wrong package in a clean checkout (CI) and fails.
-namespace_packages = false
 # Resolve sibling runtime modules and test helpers from every checked directory.
 mypy_path = [
     "android/app/src/main/python",
@@ -302,12 +260,13 @@ module = [
 ]
 ignore_errors = true
 
+# Lunar Base's generated package (scripts/prepare.py) is absent before preparation.
 # Optional or embedded modules without stubs/in every environment: Android's
 # Java bridge, vendor packages, optional image tools and generated helpers.
 [[tool.mypy.overrides]]
 module = [
-    "web",
-    "web.*",
+    "lunar_base",
+    "lunar_base.*",
     "tools",
     "tools.*",
     "patcher",

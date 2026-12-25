@@ -1,6 +1,8 @@
-"""The iOS launcher's ⋮ menu: Auto deploy, as on Android (android/tools/test_android_auto_deploy.py). On (the default), the
-game opens with Bunker hidden, as before; off, the Bunker menu opens over the game at each launch until DEPLOY is
-tapped. Lunar Tear starts before the game either way: it must, before Unity boots."""
+"""The iOS launcher's ⋮ menu: Auto deploy, as on Android (android/tools/test_android_auto_deploy.py).
+
+On (the default), the game opens with Bunker hidden, as before; off, the Bunker menu opens over the game at
+each launch until DEPLOY is tapped. Lunar Tear starts before the game either way: it must, before Unity boots.
+"""
 
 import re
 from pathlib import Path

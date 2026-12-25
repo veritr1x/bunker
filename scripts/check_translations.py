@@ -14,6 +14,7 @@ Bunker adds (fonts/coverage.json, written by android/tools/game_fonts.py coverag
 ones (\\n) may differ from the English, since translations re-wrap lines. Empty values are fine:
 they show the English.
 """
+
 from __future__ import annotations
 
 import collections
@@ -61,7 +62,7 @@ def _shown(path: Path) -> str:
     parts = path.parts
     if "translations" not in parts:
         return path.name
-    return "/".join(parts[len(parts) - 1 - parts[::-1].index("translations"):])
+    return "/".join(parts[len(parts) - 1 - parts[::-1].index("translations") :])
 
 
 def _load(path: Path):
@@ -122,8 +123,13 @@ def _english_for(key: str, template: dict[str, str]) -> tuple[str | None, bool]:
 SHOWN_BY_GAME = frozenset({"pods.gift.sender_in_game"})
 
 
-def check_file(path: Path, template: dict[str, str], line_breaks: bool = False,
-               coverage: frozenset[int] | None = None, coverage_keys: frozenset[str] | None = None) -> list[str]:
+def check_file(
+    path: Path,
+    template: dict[str, str],
+    line_breaks: bool = False,
+    coverage: frozenset[int] | None = None,
+    coverage_keys: frozenset[str] | None = None,
+) -> list[str]:
     """Every problem in one translation file. line_breaks: real line breaks allowed (master texts have them).
     coverage: the characters the game can show (load_coverage); None skips that check. coverage_keys: only these
     keys are font checked (None: every key)."""
@@ -141,37 +147,51 @@ def check_file(path: Path, template: dict[str, str], line_breaks: bool = False,
         elif any("\ud800" <= ch <= "\udfff" for ch in value):
             found.append(f"{shown}: {key}: has a broken character escape (half of an emoji or a \\u code)")
         elif value and not value.strip():
-            found.append(f"{shown}: {key}: is only spaces; leave it empty (\"\") to show the English")
+            found.append(f'{shown}: {key}: is only spaces; leave it empty ("") to show the English')
         elif not line_breaks and ("\n" in value or "\r" in value):
             found.append(f"{shown}: {key}: has a real line break; write \\\\n (two backslashes) instead")
         elif value and (markup(value) - markup(english) if counted else markup(value) != markup(english)):
             # A counted text's form may leave a placeholder out ("one file"), never bring its own.
             missing = collections.Counter() if counted else markup(english) - markup(value)
             extra = markup(value) - markup(english)
-            what = "; ".join(filter(None, [
-                ("missing " + " ".join(missing.elements())) if missing else "",
-                ("not in the English " + " ".join(extra.elements())) if extra else ""]))
+            what = "; ".join(
+                filter(
+                    None,
+                    [
+                        ("missing " + " ".join(missing.elements())) if missing else "",
+                        ("not in the English " + " ".join(extra.elements())) if extra else "",
+                    ],
+                )
+            )
             found.append(f"{shown}: {key}: tags, placeholders and braces must match the English ({what})")
         elif value and (reversed_tags := _closed_early(value) - _closed_early(english)):
             tags = " ".join(f"</{name}>" for name in sorted(reversed_tags))
             found.append(f"{shown}: {key}: a closing tag comes before its opening tag ({tags})")
-        if coverage is not None and english is not None and isinstance(value, str) \
-                and (coverage_keys is None or key in coverage_keys) \
-                and not any("\ud800" <= ch <= "\udfff" for ch in value):
+        if (
+            coverage is not None
+            and english is not None
+            and isinstance(value, str)
+            and (coverage_keys is None or key in coverage_keys)
+            and not any("\ud800" <= ch <= "\udfff" for ch in value)
+        ):
             # Invisible format characters (word joiner U+2060, which the game's own English uses) need no glyph.
-            unshown = list(dict.fromkeys(ch for ch in value if ch not in "\n\r\t" and ord(ch) not in coverage
-                                         and unicodedata.category(ch) != "Cf"))
+            unshown = list(
+                dict.fromkeys(ch for ch in value if ch not in "\n\r\t" and ord(ch) not in coverage and unicodedata.category(ch) != "Cf")
+            )
             if unshown:
                 letters = unshown[:3]
-                found.append(f"{shown}: {key}: the game's fonts cannot show {' '.join(letters)} "
-                             f"({' '.join(f'U+{ord(ch):04X}' for ch in letters)})")
+                found.append(
+                    f"{shown}: {key}: the game's fonts cannot show {' '.join(letters)} ({' '.join(f'U+{ord(ch):04X}' for ch in letters)})"
+                )
             # The game does not position accent marks (its fonts' mark tables are dropped): a mark typed
             # after its letter shows beside it. Precomposed letters (NFC) draw correctly.
             marks = list(dict.fromkeys(ch for ch in value if unicodedata.combining(ch) and ord(ch) in coverage))
             if marks:
-                found.append(f"{shown}: {key}: has accents typed as separate marks "
-                             f"({' '.join(f'U+{ord(ch):04X}' for ch in marks)}); "
-                             f"type each accented letter as one character")
+                found.append(
+                    f"{shown}: {key}: has accents typed as separate marks "
+                    f"({' '.join(f'U+{ord(ch):04X}' for ch in marks)}); "
+                    f"type each accented letter as one character"
+                )
     return found
 
 
@@ -185,7 +205,7 @@ def _check_languages(path: Path) -> tuple[list[str], set[str]]:
     """(problems, the listed codes)."""
     shown = _shown(path)
     if not path.exists() and not path.is_symlink():
-        return [f"{shown}: missing; it lists the languages ({{\"pt-BR\": {{\"name\": \"Português (Brasil)\", \"ship\": false}}}})"], set()
+        return [f'{shown}: missing; it lists the languages ({{"pt-BR": {{"name": "Português (Brasil)", "ship": false}}}})'], set()
     data, problems = _load(path)
     found = [f"{shown}: {problem}" for problem in problems]
     if data is None:
@@ -229,7 +249,7 @@ def check_tree(translations: Path, coverage: frozenset[int] | None = None) -> li
             found.append(f"{shown}: the file name must be a language code (like pt-BR.json or pl.json)")
             continue
         if path.stem not in listed:
-            found.append(f"{shown}: {path.stem} is not in languages.json; add it with its name and \"ship\": false")
+            found.append(f'{shown}: {path.stem} is not in languages.json; add it with its name and "ship": false')
         folder = path.parent
         if folder not in templates:
             english = folder / "en.json"
@@ -242,9 +262,13 @@ def check_tree(translations: Path, coverage: frozenset[int] | None = None) -> li
                 found.append(f"{shown}: there is no en.json in this folder to translate")
         if templates[folder] is not None:
             component = path.relative_to(translations).parts[0]
-            found += check_file(path, templates[folder], line_breaks=component != "game",
-                                coverage=coverage if component in ("game", "master", "bunker") else None,
-                                coverage_keys=SHOWN_BY_GAME if component == "bunker" else None)
+            found += check_file(
+                path,
+                templates[folder],
+                line_breaks=component != "game",
+                coverage=coverage if component in ("game", "master", "bunker") else None,
+                coverage_keys=SHOWN_BY_GAME if component == "bunker" else None,
+            )
     return found
 
 

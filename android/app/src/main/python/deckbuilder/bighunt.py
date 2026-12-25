@@ -11,31 +11,40 @@ The boss is a battle NPC: battle group → wave → battle → NPC deck → its 
 character → an enemy costume (1181 B 2 D 01: boss B, difficulty D) at a level, and
 an NPC weapon.
 """
+
 from __future__ import annotations
 
+import sqlite3
 import uuid as uuid_mod
 from typing import NamedTuple
 
+from deckbuilder import model
+
 GAME_FPS = 60
-BOSS_HP = 1e15              # the boss does not fall in Subjugation
+BOSS_HP = 1e15  # the boss does not fall in Subjugation
 ELEMENTS = {1: "dark", 2: "fire", 3: "light", 5: "water", 6: "wind"}
 # The game's own names (its Subjugation texts: "Manifestation: Fiery Cursed God", ...).
-NAMES = {"fire": "Fiery Cursed God", "water": "Soggy Cursed God", "wind": "Windy Cursed God",
-         "light": "Bright Cursed God", "dark": "Bleak Cursed God"}
+NAMES = {
+    "fire": "Fiery Cursed God",
+    "water": "Soggy Cursed God",
+    "wind": "Windy Cursed God",
+    "light": "Bright Cursed God",
+    "dark": "Bleak Cursed God",
+}
 
 
 class Threshold(NamedTuple):
-    at: int             # cumulative gauge
-    down: bool          # a knock-down (else a stagger the score ignores)
-    frames: int         # game frames the boss stays down
-    ratio: float        # damage multiplier while down (DamageRatio‰)
+    at: int  # cumulative gauge
+    down: bool  # a knock-down (else a stagger the score ignores)
+    frames: int  # game frames the boss stays down
+    ratio: float  # damage multiplier while down (DamageRatio‰)
 
 
 class Phase(NamedTuple):
     order: int
-    frames: int                 # game frames (60 fps)
-    thresholds: list            # [Threshold]
-    gauge_rows: dict            # hit count (1..5) → [(damage lower limit, gauge lower limit, ‰)], ascending
+    frames: int  # game frames (60 fps)
+    thresholds: list  # [Threshold]
+    gauge_rows: dict  # hit count (1..5) → [(damage lower limit, gauge lower limit, ‰)], ascending
 
     def gauge(self, hits: int, damage: float) -> float:
         rows = self.gauge_rows.get(max(1, min(hits, max(self.gauge_rows))), [])
@@ -51,21 +60,22 @@ class Fight(NamedTuple):
     difficulty: int
     costume_id: int
     level: int
-    weapon: tuple | None        # (weapon id, level, limit breaks)
-    phases: list                # [Phase] in order
+    weapon: tuple | None  # (weapon id, level, limit breaks)
+    phases: list  # [Phase] in order
 
 
 class Boss(NamedTuple):
     id: int
     element: str
     name: str
-    fights: dict                # difficulty → Fight
+    fights: dict  # difficulty → Fight
 
 
 _cache: dict = {}
 
 
 def bosses(tables) -> list[Boss]:
+    """All Subjugation bosses from the master data, cached per Tables instance."""
     key = id(tables)
     if key not in _cache:
         _cache.clear()
@@ -74,35 +84,37 @@ def bosses(tables) -> list[Boss]:
 
 
 def boss(tables, boss_id: int) -> Boss | None:
+    """The Subjugation boss with this id, or None when unknown."""
     return next((b for b in bosses(tables) if b.id == boss_id), None)
 
 
 def _read(tables) -> list[Boss]:
-    T = tables.T
-    battle = {r["BattleId"]: r for r in T("Battle")}
+    table = tables.T
+    battle = {r["BattleId"]: r for r in table("Battle")}
     waves = {}
-    for r in T("BattleGroup"):
+    for r in table("BattleGroup"):
         waves.setdefault(r["BattleGroupId"], []).append(r)
-    decks = {(r["BattleNpcId"], r["DeckType"], r["BattleNpcDeckNumber"]): r for r in T("BattleNpcDeck")}
-    chars = {(r["BattleNpcId"], r["BattleNpcDeckCharacterUuid"]): r for r in T("BattleNpcDeckCharacter")}
-    costumes = {(r["BattleNpcId"], r["BattleNpcCostumeUuid"]): r for r in T("BattleNpcCostume")}
-    weapons = {(r["BattleNpcId"], r["BattleNpcWeaponUuid"]): r for r in T("BattleNpcWeapon")}
+    decks = {(r["BattleNpcId"], r["DeckType"], r["BattleNpcDeckNumber"]): r for r in table("BattleNpcDeck")}
+    chars = {(r["BattleNpcId"], r["BattleNpcDeckCharacterUuid"]): r for r in table("BattleNpcDeckCharacter")}
+    costumes = {(r["BattleNpcId"], r["BattleNpcCostumeUuid"]): r for r in table("BattleNpcCostume")}
+    weapons = {(r["BattleNpcId"], r["BattleNpcWeaponUuid"]): r for r in table("BattleNpcWeapon")}
     phase_rows = {}
-    for r in T("BattleBigHuntPhaseGroup"):
+    for r in table("BattleBigHuntPhaseGroup"):
         phase_rows.setdefault(r["BattleBigHuntPhaseGroupId"], []).append(r)
     thresholds = {}
-    for r in T("BattleBigHuntDamageThresholdGroup"):
+    for r in table("BattleBigHuntDamageThresholdGroup"):
         thresholds.setdefault(r["KnockDownDamageThresholdGroupId"], []).append(r)
     gauges = {}
-    for r in T("BattleBigHuntKnockDownGaugeValueConfigGroup"):
+    for r in table("BattleBigHuntKnockDownGaugeValueConfigGroup"):
         gauges.setdefault(r["KnockDownGaugeValueConfigGroupId"], {}).setdefault(r["ActiveSkillHitCount"], []).append(
-            (r["DamageValueLowerLimit"], r["GaugeValueLowerLimit"], r["CorrectionRatioPermil"]))
+            (r["DamageValueLowerLimit"], r["GaugeValueLowerLimit"], r["CorrectionRatioPermil"])
+        )
     for g in gauges.values():
         for rows in g.values():
             rows.sort()
 
     fights: dict[int, dict[int, Fight]] = {}
-    for bh in T("BattleBigHunt"):
+    for bh in table("BattleBigHunt"):
         first = min(waves.get(bh["BattleGroupId"], []), key=lambda w: w["WaveNumber"], default=None)
         if first is None:
             continue
@@ -119,28 +131,41 @@ def _read(tables) -> list[Boss]:
         w = weapons.get((b["BattleNpcId"], ch["MainBattleNpcWeaponUuid"]))
         phases = []
         for p in sorted(phase_rows.get(bh["BattleBigHuntPhaseGroupId"], []), key=lambda r: r["BattleBigHuntPhaseGroupOrder"]):
-            th = [Threshold(t["KnockDownCumulativeDamageThreshold"], t["IsKnockDown"], t["KnockDownDurationFrameCount"],
-                            t["DamageRatio"] / 1000)
-                  for t in sorted(thresholds.get(p["KnockDownDamageThresholdGroupId"], []), key=lambda t: t["KnockDownDamageThresholdGroupOrder"])]
-            phases.append(Phase(p["BattleBigHuntPhaseGroupOrder"], p["NormalPhaseFrameCount"], th,
-                                gauges.get(bh["KnockDownGaugeValueConfigGroupId"], {})))
+            th = [
+                Threshold(
+                    t["KnockDownCumulativeDamageThreshold"], t["IsKnockDown"], t["KnockDownDurationFrameCount"], t["DamageRatio"] / 1000
+                )
+                for t in sorted(
+                    thresholds.get(p["KnockDownDamageThresholdGroupId"], []), key=lambda t: t["KnockDownDamageThresholdGroupOrder"]
+                )
+            ]
+            phases.append(
+                Phase(
+                    p["BattleBigHuntPhaseGroupOrder"],
+                    p["NormalPhaseFrameCount"],
+                    th,
+                    gauges.get(bh["KnockDownGaugeValueConfigGroupId"], {}),
+                )
+            )
         fights.setdefault(boss_id, {})[difficulty] = Fight(
-            boss_id, difficulty, co["CostumeId"], co["Level"],
-            (w["WeaponId"], w["Level"], w["LimitBreakCount"]) if w else None, phases)
+            boss_id, difficulty, co["CostumeId"], co["Level"], (w["WeaponId"], w["Level"], w["LimitBreakCount"]) if w else None, phases
+        )
 
     out = []
-    for r in sorted(T("BigHuntBoss"), key=lambda r: r["BigHuntBossId"]):
+    for r in sorted(table("BigHuntBoss"), key=lambda r: r["BigHuntBossId"]):
         e = ELEMENTS.get(r["AttributeType"], "dark")
         out.append(Boss(r["BigHuntBossId"], e, NAMES.get(e, f"Boss {r['BigHuntBossId']}"), fights.get(r["BigHuntBossId"], {})))
     return out
 
 
 def boss_unit(fight: Fight, schema, tables) -> dict:
-    """The boss as a simulator unit template: its costume at its level and its weapon, put in a one-character
-    deck of an empty save with schema's tables (any save, e.g. the stage), its HP made endless."""
-    from deckbuilder import model
-    from deckbuilder.sim import units
-    import sqlite3
+    """Build the boss as an endless-HP simulator unit template.
+
+    The boss as a simulator unit template: its costume at its level and its weapon, put in a one-character deck of an empty save
+    with schema's tables (any save, e.g. the stage), its HP made endless.
+    """
+    from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables) binding before import
+
     con = sqlite3.connect(":memory:", check_same_thread=False)
     for t in model.TABLES:
         sql = schema.table_sql(t)
@@ -148,20 +173,19 @@ def boss_unit(fight: Fight, schema, tables) -> dict:
             con.execute(sql)
     uid = schema.uid
     save = model.Save(con, uid)
-    template = lambda t: schema.one(f"select * from {t} where user_id=? limit 1")
-    c = dict(template("user_costumes"))
-    c.update(user_costume_uuid=str(uuid_mod.uuid4()), costume_id=fight.costume_id, level=fight.level,
-             limit_break_count=0, awaken_count=0)
-    model._insert(con, "user_costumes", [c])
+    c = dict(schema.one("select * from user_costumes where user_id=? limit 1"))
+    c.update(user_costume_uuid=str(uuid_mod.uuid4()), costume_id=fight.costume_id, level=fight.level, limit_break_count=0, awaken_count=0)
+    model._insert(con, "user_costumes", [c])  # noqa: SLF001 - model internal save builder
     weapon = None
     if fight.weapon:
-        w = dict(template("user_weapons"))
-        w.update(user_weapon_uuid=str(uuid_mod.uuid4()), weapon_id=fight.weapon[0], level=fight.weapon[1],
-                 limit_break_count=fight.weapon[2])
-        model._insert(con, "user_weapons", [w])
+        w = dict(schema.one("select * from user_weapons where user_id=? limit 1"))
+        w.update(
+            user_weapon_uuid=str(uuid_mod.uuid4()), weapon_id=fight.weapon[0], level=fight.weapon[1], limit_break_count=fight.weapon[2]
+        )
+        model._insert(con, "user_weapons", [w])  # noqa: SLF001 - model internal save builder
         weapon = model.PieceRef("weapon", w["user_weapon_uuid"], "save")
     spec = model.CharacterSpec(model.PieceRef("costume", c["user_costume_uuid"], "save"), weapon, [], None, [], None)
-    model._write_deck(con, uid, [spec], 2, 1)
+    model._write_deck(con, uid, [spec], 2, 1)  # noqa: SLF001 - model internal save writer
     t = dict(units.units_for(model.Deck(save, 2, 1), tables))["L"]
     t["hp"] = BOSS_HP
     return t

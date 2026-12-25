@@ -19,10 +19,22 @@ class TestNoticeDots:
             with tempfile.TemporaryDirectory() as folder:
                 main, exe = Path(folder) / "main.c", Path(folder) / "main"
                 main.write_text('#include <stdio.h>\n#include "notice_dots_layout.h"\nint main(void) {\n' + body + "\nreturn 0; }\n")
-                subprocess.run(
-                    ["cc", "-std=c11", "-Wall", "-Werror", "-I", str(LAYOUT.parent), "-o", str(exe), str(main), str(LAYOUT)], check=True
+                subprocess.run(  # noqa: S603  # fixed test command
+                    [  # noqa: S607  # PATH tool
+                        "cc",
+                        "-std=c11",
+                        "-Wall",
+                        "-Werror",
+                        "-I",
+                        str(LAYOUT.parent),
+                        "-o",
+                        str(exe),
+                        str(main),
+                        str(LAYOUT),
+                    ],
+                    check=True,
                 )
-                return subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.split()
+                return subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.split()  # noqa: S603  # fixed test command
 
         return run
 

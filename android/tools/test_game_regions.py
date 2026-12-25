@@ -156,7 +156,7 @@ class TestOriginalApks:
                 game_patch.patch_files(lib, meta, expected="jp" if region == "global" else "global")
             with pytest.raises(RuntimeError):
                 game_patch.patch_library(lib[:-1], region)
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="Port offset must be a whole number from 0 to 57455"):
                 game_patch.patch_library(lib, region, 57456)
 
     def test_cli_uses_original_manifest_when_apktool_omits_version(self, monkeypatch):
@@ -228,8 +228,8 @@ class TestOriginalApks:
                     assert lib[offset : offset + 16] == words[n], (region, n)
 
     def test_web_build_sign_and_update_keep_region(self, monkeypatch):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp = Path(tmp_dir)
             master = tmp / "master.bin.e"
             master.write_bytes(b"original master")
             companion = tmp / "companion.apk"

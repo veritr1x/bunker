@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs › Deck Builder in a real browser (headless Chromium, via Playwright).
 
 The page is rendered from overlays/python/web/templates with stand-in answers to its
@@ -41,7 +40,7 @@ COSTUMES = [{"id": 100 + i, "name": f"Name{i} Costume", "character": f"Name{i}",
 
 @pytest.fixture(scope="module")
 def deck_builder_template():
-    env = Environment(loader=FileSystemLoader(str(TEMPLATES)))
+    env = Environment(loader=FileSystemLoader(str(TEMPLATES)))  # noqa: S701
     # Bunker's own words (t, t_count, text_language...), as Pod Programs gives every page (bunker_text.install).
     bunker_text.install(env)
     return env.get_template("deck_builder.html")
@@ -126,7 +125,7 @@ class TestDeckBuilderPage:
             page.wait_for_timeout(250)
 
     def test_close_across_desktop_and_phone_layouts(self, open_deck_builder_page):
-        env = Environment(loader=FileSystemLoader(str(TEMPLATES)))
+        env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=True)
         bunker_text.install(env)
         template = env.get_template("base.html")
         css = (TEMPLATES.parent / "static/css/automata.css").read_text(encoding="utf-8")

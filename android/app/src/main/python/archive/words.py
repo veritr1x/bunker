@@ -4,7 +4,9 @@ The index and the Schedule are built once and kept; the language can change at a
 they keep a reference to a catalogue text (t below) instead of the words, and said() puts the words,
 in the language chosen now, in place of each reference when a page reads them. A reference can sit
 inside a longer string (a name, " · ", then a reference) and its values can hold
-references of their own."""
+references of their own.
+"""
+
 from __future__ import annotations
 
 import json
@@ -22,7 +24,7 @@ def clean(value: str) -> str:
 
 
 _START, _END = "\x1f", "\x1e"
-_REFERENCE = re.compile(_START + "(.*?)" + _END, re.S)
+_REFERENCE = re.compile(_START + "(.*?)" + _END, re.DOTALL)
 
 
 def t(key: str, **params) -> str:
@@ -31,8 +33,11 @@ def t(key: str, **params) -> str:
 
 
 def t_count(key: str, n: int, **params) -> str:
-    """A reference to key counted n times: the form ("one", "few", "other"…) is chosen when it is put in words,
-    by the language of that moment (bunker_text.t_count); {n} is the count."""
+    """Create a reference to key counted n times.
+
+    The plural form ("one", "few", "other"…) is chosen when it is put in words, by the language of that
+    moment (bunker_text.t_count); {n} is the count.
+    """
     return _START + json.dumps([key, params, n], ensure_ascii=False, separators=(",", ":")) + _END
 
 
@@ -60,7 +65,7 @@ def _reference(encoded: str, language_version: int) -> str:
 
 
 def said(text):
-    """text with every reference in it put in words; anything else as it is."""
+    """Text with every reference in it put in words; anything else as it is."""
     if isinstance(text, str) and _START in text:
         return _REFERENCE.sub(_words, text)
     return text

@@ -1,30 +1,49 @@
 """Launcher UI for NavHobbyDev's standard presets, splits and configuration."""
+
 from __future__ import annotations
 
-from datetime import datetime
 import importlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
-
+import android_content as content
 import android_runtime as runtime
-from bunker_text import t
+import bunker_ui
+import msgpack
+import patcher
 import pod_file_cache
+from bunker_text import t
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import unpad
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from lunar_base.web import config
+from patcher import patch_masterdata as pm
+from patcher.master_digest import BUILDER_SELECTIONS, table_digest
 from pod_template_cache import page_templates as templates
-from web import config
+from tools import dump_masterdata
 
 router = APIRouter()
 # Each preset: its name for the patcher, and its words' key in Bunker's catalogue (a split's takes its number, n).
-PRESETS = [("Full", "pods.patcher.label.full"), ("Clear", "pods.patcher.label.story"), ("Gacha", "pods.patcher.label.gacha"),
-           ("Rec", "pods.patcher.label.record"), ("Var", "pods.patcher.label.variation"), ("Bonus", "pods.patcher.label.bonus")]
-SPLITS = [(f"{key}_{index}", "pods.patcher.label.split_" + key.lower()) for key, count in (("Gacha", 5), ("Rec", 5), ("Var", 4), ("Bonus", 4))
-          for index in range(1, count + 1)]
+PRESETS = [
+    ("Full", "pods.patcher.label.full"),
+    ("Clear", "pods.patcher.label.story"),
+    ("Gacha", "pods.patcher.label.gacha"),
+    ("Rec", "pods.patcher.label.record"),
+    ("Var", "pods.patcher.label.variation"),
+    ("Bonus", "pods.patcher.label.bonus"),
+]
+SPLITS = [
+    (f"{key}_{index}", "pods.patcher.label.split_" + key.lower())
+    for key, count in (("Gacha", 5), ("Rec", 5), ("Var", 4), ("Bonus", 4))
+    for index in range(1, count + 1)
+]
 # active.json's label: what made the master data, as an id the page puts in words (shown_label): a preset's key
 # ("Full", "Gacha_3"), RESTORED, or calendar_id(loop). Other text (Mods, Gift: "Imported master data" in the chosen
 # language) is shown as it is.
@@ -32,12 +51,33 @@ RESTORED = "restored"
 # The Content section's choices (android_content): active.json also keeps them, as "choices".
 CUSTOM = "custom"
 # Labels written before ids were kept (the English names of Bunker 1.x), read as their ids.
-LEGACY = {"All content": "Full", "Story": "Clear", "Gacha shops": "Gacha", "Record events": "Rec", "Variation events": "Var",
-          "Bonus quests": "Bonus", "Gacha 1": "Gacha_1", "Gacha 2": "Gacha_2", "Gacha 3": "Gacha_3", "Gacha 4": "Gacha_4",
-          "Gacha 5": "Gacha_5", "Record 1": "Rec_1", "Record 2": "Rec_2", "Record 3": "Rec_3", "Record 4": "Rec_4",
-          "Record 5": "Rec_5", "Variation 1": "Var_1", "Variation 2": "Var_2", "Variation 3": "Var_3", "Variation 4": "Var_4",
-          "Bonus 1": "Bonus_1", "Bonus 2": "Bonus_2", "Bonus 3": "Bonus_3", "Bonus 4": "Bonus_4",
-          "Restored snapshot": RESTORED}
+LEGACY = {
+    "All content": "Full",
+    "Story": "Clear",
+    "Gacha shops": "Gacha",
+    "Record events": "Rec",
+    "Variation events": "Var",
+    "Bonus quests": "Bonus",
+    "Gacha 1": "Gacha_1",
+    "Gacha 2": "Gacha_2",
+    "Gacha 3": "Gacha_3",
+    "Gacha 4": "Gacha_4",
+    "Gacha 5": "Gacha_5",
+    "Record 1": "Rec_1",
+    "Record 2": "Rec_2",
+    "Record 3": "Rec_3",
+    "Record 4": "Rec_4",
+    "Record 5": "Rec_5",
+    "Variation 1": "Var_1",
+    "Variation 2": "Var_2",
+    "Variation 3": "Var_3",
+    "Variation 4": "Var_4",
+    "Bonus 1": "Bonus_1",
+    "Bonus 2": "Bonus_2",
+    "Bonus 3": "Bonus_3",
+    "Bonus 4": "Bonus_4",
+    "Restored snapshot": RESTORED,
+}
 
 
 def calendar_id(loop):
@@ -67,7 +107,6 @@ def shown_label(label):
     if label == RESTORED:
         return t("pods.patcher.label.restored")
     if label == CUSTOM:
-        import android_content as content
         active = active_label()
         choices = active.get("choices") if isinstance(active, dict) else None
         try:
@@ -94,6 +133,7 @@ def active_label():
 
 
 def folder():
+    """Return the patcher data folder, creating it if needed."""
     path = config.DATA_DIR / "patcher"
     path.mkdir(exist_ok=True)
     return path
@@ -102,31 +142,38 @@ def folder():
 def _read_original_banners(stream):
     # The replay catalogue moves and replaces homes, including JP 52 and 68.
     # Always resolve the shipped layout against the verified original.
-    from patcher import patch_masterdata as pm
+
     preset = pm.BUILDER_DEFAULTS.get(pod_file_cache.sha256(stream).hex())
     if not preset:
         return None
-    import android_calendar
+    import android_calendar  # noqa: PLC0415 - avoids circular import with android_calendar
+
     toc, blob = android_calendar.read_master(stream.name)
-    banners = pm._load_decoded_table(toc, blob, "m_mom_banner")
+    banners = pm._load_decoded_table(toc, blob, "m_mom_banner")  # noqa: SLF001 - shared patcher table helper
     return {r[4].decode(): r[0] for r in banners if r[2] == 1 and r[4]}, pm.parse_id_list(preset["banners"])
 
 
 def original_banners():
+    """Return the original banners mapping and preset list, or None when unavailable."""
     if getattr(config, "DATA_DIR", None):
         return pod_file_cache.read(config.DATA_DIR / "patcher/origin.bin.e", _read_original_banners)
+    return None
 
 
 def _regional_banners(stock):
     """The bundled presets use Global home IDs. The same ID can open a JP quest."""
-    import android_content as content
-
     if not getattr(config, "MASTERDATA_DIR", None):
         return stock
     original = original_banners()
-    summons = original[0] if original else {r["BannerAssetName"]: r["MomBannerId"] for r in content._table("MomBanner")
-               if r.get("DestinationDomainType") == content.GACHA_DOMAIN and r.get("BannerAssetName")
-               and isinstance(r.get("MomBannerId"), int)}
+    summons = (
+        original[0]
+        if original
+        else {
+            r["BannerAssetName"]: r["MomBannerId"]
+            for r in content._table("MomBanner")  # noqa: SLF001 - shared read-only android_content helper
+            if r.get("DestinationDomainType") == content.GACHA_DOMAIN and r.get("BannerAssetName") and isinstance(r.get("MomBannerId"), int)
+        }
+    )
     # Abstract Captain is home 27 in JP and home 32 in Global. Use the game's
     # actual home records, independent of the launcher's display language.
     if summons.get("limited_34") != 27:
@@ -134,10 +181,19 @@ def _regional_banners(stock):
     # Global slots whose home IDs differ in the JP 3.7.1 master. Resolve by
     # asset, never by the text on the banner or its position in the list.
     assets = {
-        4: "limited_45", 12: "limited_44", 32: "limited_34", 35: "limited_38",
-        39: "limited_08", 49: "limited_40", 56: "limited_36", 57: "limited_31",
-        427: "step_up_530001", 477: "limited_414", 91005: "limited_47",
-        91028: "limited_91", 91042: "limited_9024",
+        4: "limited_45",
+        12: "limited_44",
+        32: "limited_34",
+        35: "limited_38",
+        39: "limited_08",
+        49: "limited_40",
+        56: "limited_36",
+        57: "limited_31",
+        427: "step_up_530001",
+        477: "limited_414",
+        91005: "limited_47",
+        91028: "limited_91",
+        91042: "limited_9024",
     }
     # Two Global homes have no JP equivalent. A partial table must not
     # permanently reduce the stored presets while extraction is in progress.
@@ -151,8 +207,11 @@ def _regional_banners(stock):
             return stock
         # Without a JP home, the server can still supply the summon (e.g.
         # limited_414). Keep each remaining exchange paired with its banner.
-        slots = [(summons[assets[h]] if h in assets else h, shop)
-                 for h, shop in zip(homes, paired) if h not in assets or assets[h] in summons]
+        slots = [
+            (summons[assets[h]] if h in assets else h, shop)
+            for h, shop in zip(homes, paired, strict=True)
+            if h not in assets or assets[h] in summons
+        ]
         cfg[key] = ", ".join(str(home) for home, _ in slots)
         cfg[shops] = ", ".join(str(shop) for _, shop in slots)
     return cfg
@@ -176,16 +235,15 @@ RECORD_EDITIONS = {
 
 
 def _record_editions(cfg, stock, shops):
-    import android_content as content
-
-    records = [r for r in content._table("EventQuestChapter")
-               if r.get("EventQuestType") == 1 and r.get("EventQuestChapterId")]
-    chapters = {r["EventQuestChapterId"] for r in records
-                if 0 < (r.get("StartDatetime") or 0) < content.FAR_FUTURE}
+    records = [r for r in content._table("EventQuestChapter") if r.get("EventQuestType") == 1 and r.get("EventQuestChapterId")]  # noqa: SLF001 - shared read-only android_content helper
+    chapters = {r["EventQuestChapterId"] for r in records if 0 < (r.get("StartDatetime") or 0) < content.FAR_FUTURE}
     # Global parked the first Cage run in 2099. Only opt in the original
     # sequence and exchange link. The later run uses chapter 510 and link 84.
-    if any((r["EventQuestChapterId"], r.get("BannerAssetId"), r.get("EventQuestLinkId"),
-            r.get("EventQuestSequenceGroupId")) == (500, 500, 1, 200001) for r in records):
+    if any(
+        (r["EventQuestChapterId"], r.get("BannerAssetId"), r.get("EventQuestLinkId"), r.get("EventQuestSequenceGroupId"))
+        == (500, 500, 1, 200001)
+        for r in records
+    ):
         chapters.add(500)
     if not chapters:
         return cfg
@@ -204,9 +262,7 @@ def _record_editions(cfg, stock, shops):
 
 def _content_defaults(cfg, stock):
     """Migrate the shipped presets and the previous monthly-only defaults."""
-    import android_content as content
-
-    shops = {row.get("ShopId") for row in content._table("Shop") if row.get("ShopGroupType") == 4}
+    shops = {row.get("ShopId") for row in content._table("Shop") if row.get("ShopGroupType") == 4}  # noqa: SLF001 - shared read-only android_content helper
     cfg = _record_editions(cfg, stock, shops)
     monthly = monthly_mama_shops(shops)
     if not shops.issuperset(monthly):
@@ -215,7 +271,9 @@ def _content_defaults(cfg, stock):
     exclusions = [k for k in stock["CONSUMABLES_ALL"] if k != "CONSUMABLES_TERM_MAMA"]
     # Leave hand-edited shop and expiry lists alone.
     if (cfg.get("SHOPS_EXTRA"), cfg.get("CONSUMABLES_ALL")) not in (
-            (stock["SHOPS_EXTRA"], stock["CONSUMABLES_ALL"]), (monthly_only, exclusions)):
+        (stock["SHOPS_EXTRA"], stock["CONSUMABLES_ALL"]),
+        (monthly_only, exclusions),
+    ):
         return cfg
     updated = dict(cfg)
     # Independent currencies, including the Afterparty -> Mama's Character
@@ -232,9 +290,14 @@ def _content_defaults(cfg, stock):
         updated["SHOPCONTENT_MEDAL"] = "300065:3002:242, 300066:3001:9001, 600505:2001:9001"
     # All named bonus chapters that ran in this edition. Keep the original
     # four split slots and omit the Global placeholders parked in 2099.
-    bonus = {row["EventQuestChapterId"] for row in content._table("EventQuestChapter")
-             if row.get("EventQuestType") == 9 and row.get("EventQuestChapterId", 0) >= 400000
-             and row.get("NameEventQuestTextId") and (row.get("StartDatetime") or 0) < content.FAR_FUTURE}
+    bonus = {
+        row["EventQuestChapterId"]
+        for row in content._table("EventQuestChapter")  # noqa: SLF001 - shared read-only android_content helper
+        if row.get("EventQuestType") == 9
+        and row.get("EventQuestChapterId", 0) >= 400000
+        and row.get("NameEventQuestTextId")
+        and (row.get("StartDatetime") or 0) < content.FAR_FUTURE
+    }
     bonus.difference_update(content.ids(stock, "EVENTS_BONUS_ALL"))
     for n, (start, stop) in enumerate(((1, 23), (23, 37), (37, 53), (53, 64)), 1):
         key = f"EVENTS_BONUS_{n}"
@@ -246,7 +309,7 @@ def _content_defaults(cfg, stock):
 
 
 def get_config():
-    import patcher
+    """Return the patcher configuration, migrating and writing defaults as needed."""
     path = folder() / "config.json"
     cfg = runtime.read_json(path)
     stock = json.loads((Path(patcher.__file__).parent / "config.json").read_text())
@@ -262,13 +325,14 @@ def get_config():
 
 
 def expand(cfg, key, seen=()):
+    """Expand a configuration value, resolving list references up to a depth limit."""
     if key in seen or len(seen) > 20:
         raise ValueError(t("pods.patcher.circular"))
     value = cfg.get(key, "")
     if isinstance(value, list):
         return ", ".join(expand(cfg, entry, (*seen, key)) for entry in value)
     if not isinstance(value, str):
-        raise ValueError(t("pods.patcher.bad_value"))
+        raise TypeError(t("pods.patcher.bad_value"))
     return value.strip()
 
 
@@ -282,16 +346,18 @@ PERMANENT_EVENT_TYPES = {6, 7, 8, 10, 11, 12}
 
 
 def permanent_chapters():
+    """Return sorted chapter ids of permanent event quest types."""
     rows = runtime.read_json(config.MASTERDATA_DIR / "EntityMEventQuestChapterTable.json", []) or []
     return sorted(r["EventQuestChapterId"] for r in rows if isinstance(r, dict) and r.get("EventQuestType") in PERMANENT_EVENT_TYPES)
 
 
 def medal_exchanges():
-    """Every shop selling for a summon medal or shard (m_gacha_medal). The
-    configuration lists the exchanges of its own summons only, but with the
-    calendar off Lunar Tear opens every summon (the weekly ones, the
-    multi-steps, those recovered from notices), and a summon gives its shard
-    only while its exchange is open."""
+    """Every shop selling for a summon medal or shard (m_gacha_medal).
+
+    The configuration lists the exchanges of its own summons only, but with the calendar off Lunar Tear opens
+    every summon (the weekly ones, the multi-steps, those recovered from notices), and a summon gives its shard
+    only while its exchange is open.
+    """
     table = lambda name: [r for r in runtime.read_json(config.MASTERDATA_DIR / f"EntityM{name}Table.json", []) or [] if isinstance(r, dict)]
     medals = {r.get("ConsumableItemId") for r in table("GachaMedal")}
     items = {r.get("ShopItemId") for r in table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") in medals}
@@ -301,18 +367,16 @@ def medal_exchanges():
 
 
 def arguments(preset, cfg):
-    from android_content import all_home_ids, earlier_main_shops, record_exchanges, ids
-
+    """Return patcher arguments for a preset and configuration."""
     if preset not in dict(PRESETS + SPLITS):
         raise ValueError(t("common.unknown_preset"))
     get = lambda key: expand(cfg, key)
     join = lambda *keys: ", ".join(get(k) for k in keys)
     events = get("EVENTS_MAIN")
-    banners = all_home_ids(cfg) + ", " + get("GACHA_EVENT")
+    banners = content.all_home_ids(cfg) + ", " + get("GACHA_EVENT")
     shops = join("SHOPS_MAIN", "SHOPS_EXTRA")
     if preset == "Full":
-        import android_content
-        return android_content.arguments(android_content.normal(android_content.everything(), cfg), cfg)
+        return content.arguments(content.normal(content.everything(), cfg), cfg)
     if preset == "Gacha":
         shops += ", " + get("SHOPS_GACHA_ALL")
     elif preset == "Rec":
@@ -332,34 +396,49 @@ def arguments(preset, cfg):
     if preset == "Gacha" or preset.startswith("Gacha_"):
         if preset.startswith("Gacha_"):
             # One part of the summons: its own exchanges only, as Content's Choose opens them.
-            import android_content
-            exchanges = android_content.summon_exchanges(cfg, android_content.ids(cfg, "GACHA_PREM_" + preset.split("_")[1]))
+
+            exchanges = content.summon_exchanges(cfg, content.ids(cfg, "GACHA_PREM_" + preset.split("_")[1]))
         else:
             exchanges = medal_exchanges()
         if exchanges:
             shops = ", ".join(filter(None, [shops, ", ".join(str(s) for s in exchanges)]))
-    extra = earlier_main_shops(cfg)
+    extra = content.earlier_main_shops(cfg)
     if preset == "Rec" or preset.startswith("Rec_"):
-        extra += record_exchanges(ids(cfg, "EVENTS_REC_" + (preset.partition("_")[2] or "ALL")))
+        extra += content.record_exchanges(content.ids(cfg, "EVENTS_REC_" + (preset.partition("_")[2] or "ALL")))
     if extra:
         shops = ", ".join(filter(None, [shops, *map(str, extra)]))
     permanent = permanent_chapters()
     if permanent:
         events = ", ".join(filter(None, [events, ", ".join(str(c) for c in permanent)]))
-    return ["--event-quests", events, "--banners", banners, "--premium-shops", get("SHOP_PREM"), "--exchange-shops", shops,
-            "--exclude-consumables", get("CONSUMABLES_ALL"), "--rewrite-shop-content", join("SHOPCONTENT_COMP", "SHOPCONTENT_MEDAL"),
-            "--rewrite-shop-count", get("SHOPCOUNT"), "--rewrite-shop-type", get("SHOPTYPE")]
+    return [
+        "--event-quests",
+        events,
+        "--banners",
+        banners,
+        "--premium-shops",
+        get("SHOP_PREM"),
+        "--exchange-shops",
+        shops,
+        "--exclude-consumables",
+        get("CONSUMABLES_ALL"),
+        "--rewrite-shop-content",
+        join("SHOPCONTENT_COMP", "SHOPCONTENT_MEDAL"),
+        "--rewrite-shop-count",
+        get("SHOPCOUNT"),
+        "--rewrite-shop-type",
+        get("SHOPTYPE"),
+    ]
 
 
 def validate_master(path):
-    from tools import dump_masterdata
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import unpad
-    import msgpack
+    """Validate that path contains a well-formed Bunker master data file."""
     raw = Path(path).read_bytes()
     if not 1_000_000 < len(raw) < 32_000_000:
         raise ValueError(t("pods.patcher.wrong_file"))
-    decoded = unpad(AES.new(bytes.fromhex(dump_masterdata.DEFAULT_KEY), AES.MODE_CBC, bytes.fromhex(dump_masterdata.DEFAULT_IV)).decrypt(raw), AES.block_size)
+    decoded = unpad(
+        AES.new(bytes.fromhex(dump_masterdata.DEFAULT_KEY), AES.MODE_CBC, bytes.fromhex(dump_masterdata.DEFAULT_IV)).decrypt(raw),
+        AES.block_size,
+    )
     try:
         msgpack.unpackb(decoded, raw=False, strict_map_key=False)
         raise ValueError(t("pods.patcher.no_tables"))
@@ -375,11 +454,14 @@ def validate_master(path):
 
 
 def master_history():
+    """Return saved master data snapshots, newest first."""
     return sorted(folder().glob("master_*.bin.e"), reverse=True)
 
 
 def activate(candidate, label, choices=None):
-    import android_challenges as challenges
+    """Validate and activate candidate master data, remembering its label and choices."""
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
+
     validate_master(candidate)
     master = config.find_master_data_bin()
     # Pyodide and native LZ4 can encode identical tables differently. Keep
@@ -403,27 +485,28 @@ def _replace_master(master, candidate, challenges):
     if newest and runtime.fingerprint(newest[0]) == runtime.fingerprint(source):
         backup = newest[0]  # the same data as the last snapshot (a language switched back and forth): no copy
     else:
-        backup = folder() / ("master_" + datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f") + ".bin.e")
+        backup = folder() / ("master_" + datetime.now(tz=UTC).astimezone().strftime("%Y-%m-%d_%H-%M-%S-%f") + ".bin.e")
         shutil.copyfile(source, backup)
         # Windows needs a writable descriptor to flush newly copied game data.
         with backup.open("r+b") as handle:
             os.fsync(handle.fileno())
         # This metadata is optional. A snapshot must remain usable without it.
         try:
-            import bunker_content
+            import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
+
             bunker_content.remember_snapshot(backup, runtime.read_json(folder() / "active.json"), runtime.fingerprint(source))
         except (OSError, TypeError, ValueError):
             pass
     with candidate.open("r+b") as handle:
         os.fsync(handle.fileno())
-    os.replace(candidate, master)
+    candidate.replace(master)
     try:
         runtime.prepare_data()
     except BaseException:
         # Keep the old playable master active if catalog preparation fails.
         rollback = master.with_suffix(".rollback")
         shutil.copyfile(backup, rollback)
-        os.replace(rollback, master)
+        rollback.replace(master)
         challenges.finish(master)  # the backup holds the game data without challenges
         (config.DATA_DIR / "catalog-version.json").unlink(missing_ok=True)
         runtime.prepare_data()
@@ -443,12 +526,13 @@ def _remember_active(master, label, choices):
             active["choices"] = choices if choices is not None else kept
     # The server closes the summons no home banner opens by them (content.json beside the save); game data
     # made any other way leaves them as the server has them.
-    import android_content as content
+
     content.publish(active.get("choices"), get_config())
     runtime.write_json(folder() / "active.json", active)
 
 
 def redirect(**kwargs):
+    """Redirect back to the patcher page with the given query parameters."""
     return RedirectResponse("/patcher?" + urlencode(kwargs), status_code=303)
 
 
@@ -458,22 +542,28 @@ def redirect(**kwargs):
 # markers in memory, so it is closed (android_runtime.CLOSES) and the markers
 # are cleared before it starts again (client-days.reset).
 def day_start_file():
+    """Path of the new-day start timestamp file."""
     return config.GAME_DB_PATH.parent / "day-start.json"
 
 
 def start_new_day(now_ms=None):
-    import android_calendar as calendar
+    """Record a new day start and mark the client's day markers for reset."""
+    import android_calendar as calendar  # noqa: PLC0415 - avoids circular import with android_calendar
+
     now_ms = calendar.now_ms() if now_ms is None else int(now_ms)
     pending = day_start_file().with_suffix(".tmp")
     pending.write_text(json.dumps({"pressedRealMillis": now_ms}) + "\n")
-    os.replace(pending, day_start_file())
+    pending.replace(day_start_file())
     calendar.mark_client_days_reset()
 
 
 def new_day_today(now_ms=None):
-    """Whether Start a new day was pressed on today's game day (it pauses the
-    challenge bonus until the next one, as gametime.NewDayPausesBonus)."""
-    import android_calendar as calendar
+    """Whether Start a new day was pressed on today's game day.
+
+    It pauses the challenge bonus until the next one, as gametime.NewDayPausesBonus.
+    """
+    import android_calendar as calendar  # noqa: PLC0415 - avoids circular import with android_calendar
+
     saved = runtime.read_json(day_start_file())
     pressed = saved.get("pressedRealMillis") if isinstance(saved, dict) else None
     if not isinstance(pressed, int) or pressed <= 0:
@@ -486,6 +576,7 @@ def new_day_today(now_ms=None):
 
 @router.post("/patcher/new-day")
 def new_day():
+    """Start a new game day and redirect back to the patcher page."""
     try:
         start_new_day()
     except Exception as exc:
@@ -495,13 +586,14 @@ def new_day():
 
 def new_design(request: Request) -> bool:
     """Use the launcher's local preference, independent of content and saves."""
-    from bunker_ui import enabled
-    return enabled(request)
+    return bunker_ui.enabled(request)
 
 
 @router.get("/patcher")
 def view(request: Request, message: str = "", error: str = ""):
-    import android_calendar as calendar
+    """Show the patcher page with presets, content choices and history."""
+    import android_calendar as calendar  # noqa: PLC0415 - avoids circular import with android_calendar
+
     state = calendar.read_state()
     schedule = start = None
     if state:
@@ -528,7 +620,7 @@ def view(request: Request, message: str = "", error: str = ""):
             if digest is not None and metadata.get("sha256") == digest.hex():
                 current = shown_label(metadata["label"])
         start = calendar.start_preview()
-    import android_content as content
+
     cfg = get_config()
     choices, known = current_choices(cfg)
     if not state and not metadata and known:
@@ -540,30 +632,48 @@ def view(request: Request, message: str = "", error: str = ""):
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
     extras = {}
     if visual:
-        import bunker_content
+        import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
+
         extras["file_data"] = bunker_content.files()
         if schedule:
             extras["chart"] = bunker_content.calendar_data(state, calendar.entries(), schedule["now"])
-    return templates.TemplateResponse(request, "patcher.html", {"active": "patcher", "current": current, **extras,
-        "summons_pending": not schedule and not content.has_summon_list(),
-        "choices": choices, "choices_known": known, "catalogue": catalogue, "families": [f for f, _, _ in content.FAMILIES],
-        "presets": [(key, preset_label(key)) for key, _ in PRESETS], "splits": [(key, preset_label(key)) for key, _ in SPLITS],
-        "configuration": json.dumps(cfg, indent=2), "history": [p.name for p in master_history()], "message": message, "error": error,
-        "calendar": schedule, "start": start, "loop_weeks": calendar.loop_weeks(state) if state else calendar.region_timeline().weeks, "new_design": visual})
+    return templates.TemplateResponse(
+        request,
+        "patcher.html",
+        {
+            "active": "patcher",
+            "current": current,
+            **extras,
+            "summons_pending": not schedule and not content.has_summon_list(),
+            "choices": choices,
+            "choices_known": known,
+            "catalogue": catalogue,
+            "families": [f for f, _, _ in content.FAMILIES],
+            "presets": [(key, preset_label(key)) for key, _ in PRESETS],
+            "splits": [(key, preset_label(key)) for key, _ in SPLITS],
+            "configuration": json.dumps(cfg, indent=2),
+            "history": [p.name for p in master_history()],
+            "message": message,
+            "error": error,
+            "calendar": schedule,
+            "start": start,
+            "loop_weeks": calendar.loop_weeks(state) if state else calendar.region_timeline().weeks,
+            "new_design": visual,
+        },
+    )
 
 
 def _builder_digest(stream):
-    from patcher.master_digest import table_digest, BUILDER_SELECTIONS
     try:
         digest = table_digest(stream.read())
-        return digest if digest in BUILDER_SELECTIONS else None
+        selected = digest if digest in BUILDER_SELECTIONS else None
     except (ValueError, TypeError, KeyError):
         return None
+    return selected
 
 
 def register_builder():
     """Remember a verified installation before language, challenges or updates rebuild it."""
-    from patcher.master_digest import BUILDER_SELECTIONS
     active = folder() / "active.json"
     data = config.GAME_DB_PATH.parent
     choice = data / "content.json"
@@ -588,7 +698,6 @@ def register_builder():
 
 def current_choices(cfg):
     """What the Content section shows: (the choices that made the game data, True), else (Everything, False)."""
-    import android_content as content
     active = active_label()
     master = config.find_master_data_bin()
     if isinstance(active, dict) and master.is_file() and active.get("sha256") == runtime.fingerprint(master):
@@ -613,11 +722,12 @@ def _build(args, label, choices=None):
         origin = folder() / "origin.bin.e"
         if not origin.exists():
             raise ValueError(t("pods.patcher.load_original"))
-        from patcher import patch_masterdata
-        patch_masterdata = importlib.reload(patch_masterdata)
-        log = runtime.cli(patch_masterdata, ["--input", origin, "--output", candidate, *args])
+
+        importlib.reload(pm)
+        log = runtime.cli(pm, ["--input", origin, "--output", candidate, *args])
         (folder() / "last-patch.log").write_text(log)
-        from android_calendar import expand_open_runs
+        from android_calendar import expand_open_runs  # noqa: PLC0415 - avoids circular import with android_calendar
+
         expand_open_runs(candidate)
         activate(candidate, label, choices)
     finally:
@@ -626,7 +736,6 @@ def _build(args, label, choices=None):
 
 def apply_choices(choices, cfg):
     """Builds the master data for the Content section's choices (android_content) and makes it the game's."""
-    import android_content as content
     choices = content.normal(choices, cfg)
     _build(content.arguments(choices, cfg), CUSTOM, choices)
     return choices
@@ -635,15 +744,16 @@ def apply_choices(choices, cfg):
 def apply_preset(preset, cfg):
     """Builds the master data for a preset from the original and makes it the game's."""
     if preset == "Full":
-        import android_content
-        apply_choices(android_content.everything(), cfg)
+        apply_choices(content.everything(), cfg)
         return
     _build(arguments(preset, cfg), preset)
 
 
 def reapply_preset():
-    """Builds the preset's master data again with this build's patcher when the
-    master data is still what that preset made (active.json). Returns True when it did."""
+    """Builds the preset's master data again with this build's patcher when the master data is still what that preset made.
+
+    The active label is in active.json. Returns True when it did.
+    """
     active = active_label()
     presets = dict(PRESETS + SPLITS)
     custom = isinstance(active, dict) and active.get("label") == CUSTOM and isinstance(active.get("choices"), dict)
@@ -665,11 +775,13 @@ def updated_file():
 
 
 def update_for(version):
-    """Brings the game data up to this build once per Bunker version: the
-    calendar's (android_calendar.read_state) or a preset's (reapply_preset).
-    The launchers call it before the server starts, so an update reaches the
-    game without opening Pod Programs. Returns True when it ran."""
-    import android_calendar as calendar
+    """Brings the game data up to this build once per Bunker version, calendar or preset.
+
+    The calendar's state is android_calendar.read_state; a preset's is reapply_preset. The launchers call it before
+    the server starts, so an update reaches the game without opening Pod Programs. Returns True when it ran.
+    """
+    import android_calendar as calendar  # noqa: PLC0415 - avoids circular import with android_calendar
+
     stamp = updated_file()
     if stamp.exists() and stamp.read_text().strip() == version:
         return False
@@ -681,44 +793,51 @@ def update_for(version):
 
 @router.post("/patcher/apply")
 def apply(preset: str = Form(""), choices: str = Form(""), configuration: str = Form("")):
-    import android_calendar as calendar
+    """Apply a content preset or custom configuration to the game data."""
+    import android_calendar as calendar  # noqa: PLC0415 - avoids circular import with android_calendar
+
     if calendar.read_state():
         return redirect(error=t("pods.patcher.calendar_on"))
     try:
         cfg = json.loads(configuration) if configuration.strip() else get_config()
-        if not isinstance(cfg, dict):
-            raise ValueError(t("pods.patcher.not_object"))
-        if choices.strip():
-            apply_choices(json.loads(choices), cfg)
-        else:
-            apply_preset(preset, cfg)
-        runtime.write_json(folder() / "config.json", cfg, indent=2)
+        _apply_configuration(preset, choices, cfg)
         return redirect(message=t("pods.patcher.applied", next=runtime.next_step()))
     except Exception as exc:
         return redirect(error=str(exc))
 
 
 @router.get("/patcher/content/search")
+def _apply_configuration(preset, choices, cfg):
+    if not isinstance(cfg, dict):
+        raise TypeError(t("pods.patcher.not_object"))
+    if choices.strip():
+        apply_choices(json.loads(choices), cfg)
+    else:
+        apply_preset(preset, cfg)
+    runtime.write_json(folder() / "config.json", cfg, indent=2)
+
+
 def content_search(facets: bool = False):
-    import bunker_content
+    """Return search index entries for the Content section, optionally with facets."""
+    import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
+
     return bunker_content.search_index(get_config(), facets=facets)
 
 
 @router.get("/patcher/content/item")
-def content_item(family: str, id: int):
+def content_item(family: str, id: int):  # noqa: A002 - public query parameter name
     """What a summon or event holds, for the Content section's popup (android_content.details)."""
-    import android_content as content
-    from fastapi import HTTPException
     if family not in [f for f, _, _ in content.FAMILIES]:
         raise HTTPException(404)
     try:
         return content.details(get_config(), family, id)
     except KeyError:
-        raise HTTPException(404)
+        raise HTTPException(404) from None
 
 
 @router.post("/patcher/restore")
 def restore(filename: str = Form(...)):
+    """Restore a saved master data snapshot as the active game data."""
     if filename not in [p.name for p in master_history()]:
         return redirect(error=t("pods.runtime.snapshot_not_found"))
     candidate = folder() / "candidate.bin.e"
@@ -733,12 +852,13 @@ def restore(filename: str = Form(...)):
 
 
 @router.post("/patcher/origin")
-def import_origin(source: UploadFile = File(...)):
+def import_origin(source: Annotated[UploadFile, File()]):
+    """Validate and import an uploaded original master data file."""
     candidate = folder() / "source.pending"
     try:
         data = source.file.read(32_000_001)
         if len(data) > 32_000_000:
-            raise ValueError(t("pods.patcher.too_large"))
+            return redirect(error=t("pods.patcher.too_large"))
         candidate.write_bytes(data)
         validate_master(candidate)
         origin = folder() / "origin.bin.e"
@@ -746,7 +866,7 @@ def import_origin(source: UploadFile = File(...)):
             if origin.read_bytes() == data:
                 return redirect(message=t("pods.patcher.original_updated"))
             shutil.copyfile(origin, folder() / "origin.previous.bin.e")
-        os.replace(candidate, origin)
+        candidate.replace(origin)
         return redirect(message=t("pods.patcher.original_updated"))
     except Exception as exc:
         return redirect(error=str(exc))
@@ -756,5 +876,7 @@ def import_origin(source: UploadFile = File(...)):
 
 @router.get("/patcher/export")
 def export():
-    import android_challenges as challenges
+    """Download the current master data without challenge changes."""
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
+
     return FileResponse(challenges.unchallenged_master(), filename="20240404193219.bin.e", media_type="application/octet-stream")

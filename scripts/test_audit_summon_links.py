@@ -1,3 +1,5 @@
+"""Tests for audit_summon_links.py: event notice matching and summon rule loading."""
+
 import pytest
 from audit_summon_links import add_rules, audit_events, build_catalog, exact_event_notices, go_map, matches_title
 
@@ -73,7 +75,7 @@ class TestNoticeLinks:
     def test_loader_map_is_read_and_missing_map_fails(self):
         assert go_map("pairs", "var pairs = map[int32]int32{46: 45, 151: 150}") == {46: 45, 151: 150}
         assert go_map("skip", "var skip = map[int32]bool{617: true, 1: false}", True) == {617: True, 1: False}
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Loader map not found: absent"):
             go_map("absent", "")
 
     def test_catalog_requires_medal_or_special_and_valid_exchange_window(self):

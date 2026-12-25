@@ -1,25 +1,58 @@
 #!/usr/bin/env python3
 """Assemble generated build sources from the exact submodule commits."""
+
 from pathlib import Path
 import hashlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import tarfile
 import tempfile
 
+from filter_catalog import generate
+from language_packs import write_shipped
+
 ROOT = Path(__file__).resolve().parents[1]
+LUNAR_BASE_NAMESPACE = "lunar_base"
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def relabel_lunar_base(python):
+    """Move upstream Lunar Base's web/ package under lunar_base.web.
+
+    Overlays and patches still mirror the upstream layout (web/...), so they
+    are applied first. This keeps upstream's ROOT pointing at the assembled
+    Python directory while making the imported package visibly upstream.
+    """
+    target = python / LUNAR_BASE_NAMESPACE
+    target.mkdir()
+    shutil.move(python / "web", target / "web")
+    (target / "__init__.py").write_text(
+        '"""Lunar Base files generated from the pinned upstream/lunar-base submodule."""\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    for source in (target / "web").rglob("*.py"):
+        text = source.read_text(encoding="utf-8")
+        text = text.replace(
+            "ROOT: Path = Path(__file__).resolve().parent.parent",
+            "# Bunker: assembled Python root, one level above lunar_base/ (beside top-level tools/).\n"
+            "ROOT: Path = Path(__file__).resolve().parents[2]",
+        )
+        text = text.replace('config.ROOT / "web"', 'config.ROOT / "lunar_base" / "web"')
+        text = text.replace("uvicorn web.app:app", "uvicorn lunar_base.web.app:app")
+        text = re.sub(r"^(\s*from )web(?=\.|\s+import\b)", r"\1lunar_base.web", text, flags=re.MULTILINE)
+        text = re.sub(r"^(\s*import )web(?=\.|\s|$)", r"\1lunar_base.web", text, flags=re.MULTILINE)
+        source.write_text(text, encoding="utf-8", newline="\n")
+
+
 def export(name, target, *paths):
-    archive = subprocess.check_output([
-        "git", "-C", str(ROOT / "upstream" / name), "archive", "HEAD", *paths
-    ])
+    archive = subprocess.check_output(["git", "-C", str(ROOT / "upstream" / name), "archive", "HEAD", *paths])
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:
         source.extractall(target, filter="data")
 
@@ -99,8 +132,7 @@ def prepare():
         base = stage / "base"
         export("lunar-base", base, "web", "tools", "LICENSE")
         patcher = stage / "patcher"
-        export("lunar-tear-masterdata-patcher", patcher,
-               "patch_masterdata.py", "config.json", "IDs.md", "LICENSE", "README.md")
+        export("lunar-tear-masterdata-patcher", patcher, "patch_masterdata.py", "config.json", "IDs.md", "LICENSE", "README.md")
 
         python = output / "android/app/src/main/python"
         python.mkdir(parents=True)
@@ -120,7 +152,6 @@ def prepare():
         shutil.copytree(ROOT / "overlays/server", output / "server", dirs_exist_ok=True)
         shutil.copytree(ROOT / "overlays/python", python, dirs_exist_ok=True)
         # The non-JNI Unity UI uses the same labels and traits as the Android view.
-        from filter_catalog import generate
         generate(ROOT / "android/summon-search.json", output / "android/app/src/main/cpp/filter_catalog.h")
         # Keep the desktop and iOS portrait cache restricted to the same roster.
         portraits = json.loads((ROOT / "android/summon-search.json").read_bytes())["_portraits"]
@@ -140,7 +171,6 @@ def prepare():
         # The offline launcher embeds exactly the same font files used by Pod Programs and Archive.
         shutil.copytree(python / "web/static/fonts", output / "server/mobile/overview/fonts", dirs_exist_ok=True)
         # The language packs Bunker ships, from the reviewed translations (Pod Programs › Language).
-        from language_packs import write_shipped
         write_shipped(ROOT / "translations", python / "shipped_languages")
         # Bunker's own English text, which Pod Programs and the Archive show (bunker_text.py).
         shutil.copyfile(ROOT / "translations/bunker/en.json", python / "bunker_en.json")
@@ -148,6 +178,7 @@ def prepare():
         shutil.copyfile(ROOT / "translations/bunker/en.json", output / "server/internal/bunkertext/en.json")
         for patch in sorted((ROOT / "patches").glob("*.patch")):
             subprocess.run(["git", "apply", "--directory=" + output.relative_to(ROOT).as_posix(), str(patch)], cwd=ROOT, check=True)
+        relabel_lunar_base(python)
 
         files = {str(path.relative_to(output)): digest(path) for path in output.rglob("*") if path.is_file()}
         # Validate the entire update before replacing any generated source.

@@ -1,13 +1,14 @@
 """Portable 3D scene descriptors and static checks. Import never runs the program."""
-from pathlib import Path
-from typing import Literal
+
 import hashlib
 import mmap
 import re
 import struct
 import zlib
+from pathlib import Path
+from typing import Literal
 
-from pydantic.v1 import StrictBool, StrictStr, conint, constr
+from pydantic.v1 import Field, StrictBool, StrictStr, conint, constr
 
 from .workshop import Id, Label, Model
 
@@ -26,7 +27,7 @@ class Scene(Model):
     id: Number
     environment: constr(strict=True, regex=r"^[a-z]{2}[0-9]{6}\Z")
     battle: StrictBool = False
-    actors: list[Actor] = []
+    actors: list[Actor] = Field(default_factory=list)
 
 
 class Legacy(Model):
@@ -46,7 +47,7 @@ class Stage(Model):
     quest: Number
     subtitle: Label
     banner: Resource
-    settings: list[Id] = []
+    settings: list[Id] = Field(default_factory=list)
     scenes: list[Scene]
 
     def check(self, mod):
@@ -60,8 +61,7 @@ class Stage(Model):
         for key in self.settings:
             if key not in mod.options or mod.options[key].type not in {"toggle", "slider", "select"}:
                 raise ValueError(f"Unsupported field option {key}")
-        if (not 1 <= len(self.scenes) <= 64 or
-                len({s.id for s in self.scenes}) != len(self.scenes)):
+        if not 1 <= len(self.scenes) <= 64 or len({s.id for s in self.scenes}) != len(self.scenes):
             raise ValueError("Use 1 to 64 distinct field scenes")
         for scene in self.scenes:
             if scene.actors and (not scene.battle or len({a.side for a in scene.actors}) != len(scene.actors)):
@@ -72,20 +72,25 @@ class Stage(Model):
         # its quest and the game must continue to own every battle.
         def rows(table):
             return [p["insert"] for p in record["patches"] if p["table"] == table and p.get("insert")]
-        groups = {r["EventQuestSequenceGroupId"] for r in rows("m_event_quest_chapter")
-                  if r.get("EventQuestChapterId") == self.chapter and r.get("EventQuestSequenceGroupId")}
+
+        groups = {
+            r["EventQuestSequenceGroupId"]
+            for r in rows("m_event_quest_chapter")
+            if r.get("EventQuestChapterId") == self.chapter and r.get("EventQuestSequenceGroupId")
+        }
         if not groups:
             raise ValueError("The field must insert its own chapter")
-        sequences = {r["EventQuestSequenceId"] for r in rows("m_event_quest_sequence_group")
-                     if r.get("EventQuestSequenceGroupId") in groups and r.get("EventQuestSequenceId")}
+        sequences = {
+            r["EventQuestSequenceId"]
+            for r in rows("m_event_quest_sequence_group")
+            if r.get("EventQuestSequenceGroupId") in groups and r.get("EventQuestSequenceId")
+        }
         if not any(r.get("QuestId") == self.quest for r in rows("m_quest")):
             raise ValueError("The field must insert its own quest")
-        if not any(r.get("EventQuestSequenceId") in sequences and r.get("QuestId") == self.quest
-                   for r in rows("m_event_quest_sequence")):
+        if not any(r.get("EventQuestSequenceId") in sequences and r.get("QuestId") == self.quest for r in rows("m_event_quest_sequence")):
             raise ValueError("Link the field's own chapter to its quest through a sequence group and sequence")
         scenes = {r["QuestSceneId"]: r for r in rows("m_quest_scene") if "QuestSceneId" in r}
-        battles = {r["QuestSceneId"] for r in rows("m_quest_scene_battle")
-                   if "QuestSceneId" in r and r.get("BattleGroupId")}
+        battles = {r["QuestSceneId"] for r in rows("m_quest_scene_battle") if "QuestSceneId" in r and r.get("BattleGroupId")}
         for scene in self.scenes:
             r = scenes.get(scene.id, {})
             if r.get("QuestId") != self.quest or r.get("QuestSceneType") != (3 if scene.battle else 4):
@@ -94,8 +99,9 @@ class Stage(Model):
                 raise ValueError(f"Field scene {scene.id} needs its own native battle row")
         values = record["values"]
         bound = self.dict()
-        bound["inputs"] = [list(mod.options[k].choices).index(values[k]) if mod.options[k].type == "select"
-                           else int(values[k]) for k in self.settings]
+        bound["inputs"] = [
+            list(mod.options[k].choices).index(values[k]) if mod.options[k].type == "select" else int(values[k]) for k in self.settings
+        ]
         record["stage"] = bound
 
 
@@ -110,7 +116,7 @@ class Reader:
 
     def take(self, n):
         self.skip(n)
-        return self.data[self.pos-n:self.pos]
+        return self.data[self.pos - n : self.pos]
 
     def text(self, optional=False):
         data = self.take(self.number(0 if optional else 1, 63))
@@ -122,7 +128,7 @@ class Reader:
         if self.pos != len(self.data):
             raise ValueError(f"Extra data in field {label}")
 
-    def number(self, low=0, high=0xffffffff):
+    def number(self, low=0, high=0xFFFFFFFF):
         value = struct.unpack("<I", self.take(4))[0]
         if not low <= value <= high:
             raise ValueError("Invalid field resource size or index")
@@ -186,7 +192,7 @@ def program(data):
         if index == target:
             entry = signature
         body = code.take(code.leb())
-        if len(body) < 2 or body[-1] != 0x0b:
+        if len(body) < 2 or body[-1] != 0x0B:
             raise ValueError("Incomplete field function body")
     code.finish("code")
     functions.finish("function declarations")
@@ -194,7 +200,7 @@ def program(data):
         if types.take(1) != b"\x60":
             raise ValueError("Use numeric WebAssembly function types")
         params, returns = types.take(types.leb()), types.take(types.leb())
-        if any(t not in (0x7c, 0x7d, 0x7e, 0x7f) for t in params + returns):
+        if any(t not in (0x7C, 0x7D, 0x7E, 0x7F) for t in params + returns):
             raise ValueError("Use numeric WebAssembly function types")
         if index == entry and (params != b"\x7f" or returns != b"\x7f"):
             raise ValueError("The field function must take and return one i32")
@@ -211,9 +217,9 @@ def image(data, key):
     pos, encoded = 8, False
     while pos + 12 <= len(data):
         length = struct.unpack_from(">I", data, pos)[0]
-        tag = data[pos+4:pos+8]
+        tag = data[pos + 4 : pos + 8]
         end = pos + 8 + length
-        if end + 4 > len(data) or zlib.crc32(data[pos+4:end]) != struct.unpack_from(">I", data, end)[0]:
+        if end + 4 > len(data) or zlib.crc32(data[pos + 4 : end]) != struct.unpack_from(">I", data, end)[0]:
             raise ValueError(f"Damaged image {key}")
         if tag == b"IDAT" and length:
             encoded = True
@@ -233,7 +239,7 @@ def geometry(r, rig, images):
         for joint in range(bones):
             r.skip(4)
             parent = r.number()
-            if parent != 0xffffffff and parent >= joint:
+            if parent != 0xFFFFFFFF and parent >= joint:
                 raise ValueError("Invalid field joint hierarchy")
         r.skip(bones * 64)
         for _ in range(clips):
@@ -259,6 +265,7 @@ def geometry(r, rig, images):
 
 
 def archive(path: Path, stage, platform, shader):
+    """Validate a portable field archive against its stage declaration and resource limits."""
     if path.stat().st_size < 4 or path.stat().st_size > 128 * 1024 * 1024:
         raise ValueError("Use a field archive up to 128 MiB")
     with path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
@@ -282,14 +289,19 @@ def archive(path: Path, stage, platform, shader):
             if kind == 1:
                 if length > 16 * 1024 * 1024:
                     raise ValueError(f"Oversized image {key}")
-                pixels += image(data[r.pos:end], key)
+                pixels += image(data[r.pos : end], key)
                 if pixels > 48 * 1024 * 1024:
                     raise ValueError("Field image budget exceeded")
             elif kind in (2, 3):
                 clips += 1
                 pcm += length * (1 if kind == 2 else 4)
-                if (not re.fullmatch(r"audio/[A-Za-z0-9_-]{1,48}", key) or length % 2 or
-                        length > 16 * 1024 * 1024 or pcm > 48 * 1024 * 1024 or clips > 128):
+                if (
+                    not re.fullmatch(r"audio/[A-Za-z0-9_-]{1,48}", key)
+                    or length % 2
+                    or length > 16 * 1024 * 1024
+                    or pcm > 48 * 1024 * 1024
+                    or clips > 128
+                ):
                     raise ValueError(f"Invalid or oversized audio {key}")
             elif kind in (4, 5):
                 models += int(kind == 5)
@@ -298,12 +310,15 @@ def archive(path: Path, stage, platform, shader):
                     raise ValueError(f"Incorrect geometry length for {key}")
                 if models > 12 or bank > 12 * 1024 * 1024:
                     raise ValueError("Use at most twelve field models with 12 MiB of motion data")
-            elif kind == 6 and key == "material/"+platform:
-                if length > 1024 * 1024 or hashlib.sha256(data[r.pos:r.pos+length]).hexdigest() != shader:
-                    raise ValueError("Use the shared, unmodified field material for this player")
+            elif (
+                kind == 6
+                and key == "material/" + platform
+                and (length > 1024 * 1024 or hashlib.sha256(data[r.pos : r.pos + length]).hexdigest() != shader)
+            ):
+                raise ValueError("Use the shared, unmodified field material for this player")
             r.pos = end
         for key in sorted(images):
             if resources.get(key) != 1:
                 raise ValueError(f"Missing field image {key}")
-        if resources.get("material/"+platform) != 6:
+        if resources.get("material/" + platform) != 6:
             raise ValueError("Missing field material for this player")

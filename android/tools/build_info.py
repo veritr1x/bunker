@@ -7,6 +7,7 @@ own, the libraries the launcher brought, and assets/chaquopy and assets/lunar.
 The notices (assets/notices/, notice_pack.py) stay unless the update brings a
 new pack; build.json's "notices" names the pack the APK carries.
 """
+
 import re
 
 # Bump when a release changes how the game itself is patched (its library,
@@ -38,7 +39,9 @@ def check_companion(companion):
     """A newer web patcher must not package an older on-device updater."""
     names = companion.namelist()
     if COMPANION_PATCH_ENTRY not in names or companion.read(COMPANION_PATCH_ENTRY).decode().strip() != str(GAME_PATCH):
-        raise RuntimeError("The launcher bundle is out of date for this game patch. Rebuild the launcher with this builder before packaging.")
+        raise RuntimeError(
+            "The launcher bundle is out of date for this game patch. Rebuild the launcher with this builder before packaging."
+        )
 
 
 NOT_ORIGINAL = "Not an original game APK: "
@@ -75,8 +78,13 @@ def describe(companion, game_dex, port_offset, notices=None, app_id=None, app_na
     app_id and app_name are a second copy's package and label, kept so updates keep them."""
     names = companion.namelist()
     version = companion.read(VERSION_ENTRY).decode().strip() if VERSION_ENTRY in names else "dev"
-    info = {"version": version, "gamePatch": GAME_PATCH, "portOffset": int(port_offset), "gameDex": int(game_dex),
-            "bunkerLibs": sorted(n for n in names if n.startswith("lib/arm64-v8a/"))}
+    info = {
+        "version": version,
+        "gamePatch": GAME_PATCH,
+        "portOffset": int(port_offset),
+        "gameDex": int(game_dex),
+        "bunkerLibs": sorted(n for n in names if n.startswith("lib/arm64-v8a/")),
+    }
     if notices:
         info["notices"] = notices
     if app_id:

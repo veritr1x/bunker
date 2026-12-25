@@ -21,23 +21,25 @@ served on the next port, its index beside the save folder (<data>/../archive), a
 /second/map; each device's launcher forwards those two ports here. Display and Controller are kept per platform
 (android_platforms.py), and each device fetches its own from bunker-server before Play.
 """
+
 from __future__ import annotations
 
 import argparse
 import contextlib
+import inspect
 import json
 import os
-from pathlib import Path
 import secrets
 import shutil
 import socket
 import sys
 import threading
-import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import android_runtime
+from bunker_http.serve import serve_in_thread
 
 _control = ""
 _token = ""
@@ -47,9 +49,13 @@ _lock = threading.Lock()
 
 def _call(path, body=None, method="POST"):
     """One control request. The answer as text, or raises OSError."""
-    request = urllib.request.Request(_control + path, data=body if body is not None else (b"" if method == "POST" else None),
-                                     method=method, headers={"X-Bunker-Token": _token})
-    with _lock, urllib.request.urlopen(request, timeout=600) as response:
+    request = urllib.request.Request(  # noqa: S310 - control URL is the trusted local bunker-server
+        _control + path,
+        data=body if body is not None else (b"" if method == "POST" else None),
+        method=method,
+        headers={"X-Bunker-Token": _token},
+    )
+    with _lock, urllib.request.urlopen(request, timeout=600) as response:  # noqa: S310 - control URL is the trusted local bunker-server
         return response.read().decode()
 
 
@@ -82,12 +88,16 @@ def _texture(bundle, target, size):
 
 
 def _convert(path, **fields):
-    """A converter's control request: "" or the error. Not behind _lock: a converter neither edits the save nor
-    stops the server, and the Archive's index takes a while, which an edit should not wait for."""
-    request = urllib.request.Request(_control + path, data=json.dumps({k: str(v) for k, v in fields.items()}).encode(),
-                                     method="POST", headers={"X-Bunker-Token": _token})
+    """A converter's control request: "" or the error.
+
+    Not behind _lock: a converter neither edits the save nor stops the server, and the Archive's index
+    takes a while, which an edit should not wait for.
+    """
+    request = urllib.request.Request(  # noqa: S310 - control URL is the trusted local bunker-server
+        _control + path, data=json.dumps({k: str(v) for k, v in fields.items()}).encode(), method="POST", headers={"X-Bunker-Token": _token}
+    )
     try:
-        with urllib.request.urlopen(request, timeout=600) as response:
+        with urllib.request.urlopen(request, timeout=600) as response:  # noqa: S310 - control URL is the trusted local bunker-server
             answer = json.loads(response.read().decode())
     except (OSError, ValueError) as error:
         return f"The server did not answer: {error}"
@@ -95,12 +105,15 @@ def _convert(path, **fields):
 
 
 def _packs(request):
-    """One texture-pack request (android_runtime.PACKS), through the server's control endpoint. Not behind _lock:
-    the page asks for an import's progress while a change may be waiting on the server."""
-    call = urllib.request.Request(_control + "/packs", data=json.dumps(request).encode(), method="POST",
-                                  headers={"X-Bunker-Token": _token})
+    """One texture-pack request (android_runtime.PACKS), through the server's control endpoint.
+
+    Not behind _lock: the page asks for an import's progress while a change may be waiting on the server.
+    """
+    call = urllib.request.Request(  # noqa: S310 - control URL is the trusted local bunker-server
+        _control + "/packs", data=json.dumps(request).encode(), method="POST", headers={"X-Bunker-Token": _token}
+    )
     try:
-        with urllib.request.urlopen(call, timeout=600) as response:
+        with urllib.request.urlopen(call, timeout=600) as response:  # noqa: S310 - control URL is the trusted local bunker-server
             return json.loads(response.read().decode())
     except (OSError, ValueError) as error:
         return {"ok": False, "error": {"code": "server", "detail": str(error)}}
@@ -108,11 +121,13 @@ def _packs(request):
 
 def converters():
     """The Archive's converters (android_archive.android_converters), through the server's control endpoint."""
-    return dict(decode=_texture,
-                sound=lambda bundle, target: _convert("/audio", bundle=bundle, target=target),
-                model=lambda actor, target: _convert("/model", actor=actor, target=target),
-                motion=lambda clip, actor, target: _convert("/motion", clip=clip, actor=actor, target=target),
-                scenario=lambda folder, target: _convert("/scenario", folder=folder, target=target))
+    return {
+        "decode": _texture,
+        "sound": lambda bundle, target: _convert("/audio", bundle=bundle, target=target),
+        "model": lambda actor, target: _convert("/model", actor=actor, target=target),
+        "motion": lambda clip, actor, target: _convert("/motion", clip=clip, actor=actor, target=target),
+        "scenario": lambda folder, target: _convert("/scenario", folder=folder, target=target),
+    }
 
 
 def _address(host, port):
@@ -127,38 +142,41 @@ def _bind(host, port):
 
 def _serve(app, sock, name):
     """Serves app on sock in a thread; returns once it answers."""
-    import uvicorn
-    server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, loop="asyncio", http="h11", lifespan="off"))
-    thread = threading.Thread(target=lambda: server.run(sockets=[sock]), name=name, daemon=True)
-    thread.start()
-    for _ in range(500):
-        if server.started:
-            return
-        if not thread.is_alive():
-            break
-        time.sleep(.02)
-    sock.close()
-    raise RuntimeError(f"{name} did not start.")
+    serve_in_thread(app, sock, name=name)
 
 
-def serve_others(app, data_root, asset_root, tools_root, listen, port, names=(), *,
-                 archive_factory=None, archive_converters=None, original_master_provider=None,
-                 platform_install=None, platform_router=None, day_reset_hook=None,
-                 second_tabs_router=None, second_map_router=None, second_battle_router=None,
-                 world_map=None):
+def serve_others(
+    app,
+    data_root,
+    asset_root,
+    tools_root,
+    listen,
+    port,
+    names=(),
+    *,
+    archive_factory=None,
+    archive_converters=None,
+    original_master_provider=None,
+    platform_install=None,
+    platform_router=None,
+    day_reset_hook=None,
+    second_tabs_router=None,
+    second_map_router=None,
+    second_battle_router=None,
+    world_map=None,
+):
     """--listen: the Archive on the port after Pod Programs', and the second screen's pages in Pod Programs.
 
     Composition is explicit: callers/tests may inject the Archive factory/converters/original-master provider,
     platform router/hook, second-screen routers and world-map converter instead of monkey-patching modules.
     Returns the platform day-reset disposer when one was installed.
     """
-    import inspect
-    import android_archive
-    import second_battle
-    import second_map
-    import second_tabs
-    from bunker_http import LegacyAdapter
-    from fastapi.responses import RedirectResponse
+    import android_archive  # noqa: PLC0415 - import only when --listen serving is composed
+    import second_battle  # noqa: PLC0415 - import only when --listen serving is composed
+    import second_map  # noqa: PLC0415 - import only when --listen serving is composed
+    import second_tabs  # noqa: PLC0415 - import only when --listen serving is composed
+    from bunker_http import LegacyAdapter  # noqa: PLC0415 - import only when --listen serving is composed
+    from fastapi.responses import RedirectResponse  # noqa: PLC0415 - import only when --listen serving is composed
 
     if original_master_provider is None:
         fallback_original = android_archive.original_master
@@ -169,7 +187,6 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port, names=(),
             return (origin, True) if origin.is_file() else fallback_original(assets, root)
     else:
         master_provider = original_master_provider
-    android_archive._tools_on_path()
     # Beside the save folder, where the server reads the game's names from the index (service.SetArchiveRoot).
     root = Path(data_root).resolve().parent / "archive"
     factory = android_archive.create_app if archive_factory is None else archive_factory
@@ -179,8 +196,7 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port, names=(),
     except (TypeError, ValueError) as exc:
         raise TypeError("Archive factory must accept original_master_provider= (provider-aware factory required)") from exc
     accepts_provider = any(
-        (p.name == "original_master_provider" and p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
-                                                              inspect.Parameter.KEYWORD_ONLY))
+        (p.name == "original_master_provider" and p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
         or p.kind is inspect.Parameter.VAR_KEYWORD
         for p in parameters
     )
@@ -190,8 +206,9 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port, names=(),
     archive_port = sock.getsockname()[1]
     try:
         # The index is built when the Archive is first opened (its setup page), not as this starts.
-        archive = factory(Path(asset_root), root, "", "", archive_converters, served=True, names=names,
-                          original_master_provider=master_provider)
+        archive = factory(
+            Path(asset_root), root, "", "", archive_converters, served=True, names=names, original_master_provider=master_provider
+        )
     except Exception:
         sock.close()
         raise
@@ -209,8 +226,10 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port, names=(),
     def open_archive(request):
         # Pod Programs' links into the Archive: the apps open them themselves; a browser goes to its port.
         query = "?" + request.url.query if request.url.query else ""
-        return RedirectResponse(_address(request.url.hostname or "127.0.0.1", archive_port) + "/"
-                                + request.path_params.get("path", "") + query, status_code=303)
+        return RedirectResponse(
+            _address(request.url.hostname or "127.0.0.1", archive_port) + "/" + request.path_params.get("path", "") + query, status_code=303
+        )
+
     routes = LegacyAdapter(app)
     routes.add_route("/bunker/archive", open_archive, methods=["GET"])
     routes.add_route("/bunker/archive/{path:path}", open_archive, methods=["GET"])
@@ -221,35 +240,59 @@ def serve_others(app, data_root, asset_root, tools_root, listen, port, names=(),
         if callable(installed):
             platform_dispose = installed
     else:
-        import android_platforms
+        import android_platforms  # noqa: PLC0415 - defer default platform installer until --listen setup
+
         platform_dispose = android_platforms.install(app, platform_router=platform_router, day_reset_hook=day_reset_hook)
     # The second screen: the same pages as on a phone's lower display (second_runtime.py), without live values.
-    android_runtime.WORLD_MAP = (world_map if world_map is not None
-                                 else (lambda bundle, target: _convert("/worldmap", bundle=bundle, target=target)))
+    android_runtime.WORLD_MAP = (
+        world_map if world_map is not None else (lambda bundle, target: _convert("/worldmap", bundle=bundle, target=target))
+    )
 
     def router_of(source):
         return getattr(source, "router", source)
-    routes.adopt_routes(router_of(second_tabs.router if second_tabs_router is None else second_tabs_router),
-                        exclude_paths={"/"})
+
+    routes.adopt_routes(router_of(second_tabs.router if second_tabs_router is None else second_tabs_router), exclude_paths={"/"})
     routes.include_router(router_of(second_map.router if second_map_router is None else second_map_router))
     routes.include_router(router_of(second_battle.router if second_battle_router is None else second_battle_router))
     return platform_dispose
 
 
-def start(data_root, asset_root, tools_root, original_master="", port=0, controller="", listen="", names=(), *,
-          app_factory=None, archive_factory=None, archive_converters=None, original_master_provider=None,
-          platform_install=None, platform_router=None, day_reset_hook=None,
-          second_tabs_router=None, second_map_router=None, second_battle_router=None, world_map=None):
-    """Prepare the editors and serve them on loopback, or on listen for other devices too. Returns the url and
-    token."""
+def start(
+    data_root,
+    asset_root,
+    tools_root,
+    original_master="",
+    port=0,
+    controller="",
+    listen="",
+    names=(),
+    *,
+    app_factory=None,
+    archive_factory=None,
+    archive_converters=None,
+    original_master_provider=None,
+    platform_install=None,
+    platform_router=None,
+    day_reset_hook=None,
+    second_tabs_router=None,
+    second_map_router=None,
+    second_battle_router=None,
+    world_map=None,
+):
+    """Prepare the editors and serve them on loopback, or on listen for other devices too.
+
+    Returns the url and token.
+    """
     patcher = Path(tools_root) / "patcher"
     patcher.mkdir(parents=True, exist_ok=True)
     origin = patcher / "origin.bin.e"
     if not origin.exists() and original_master and Path(original_master).is_file():
         pending = patcher / "origin.pending"
         shutil.copyfile(original_master, pending)
-        os.replace(pending, origin)
-    config = android_runtime.configure(data_root, asset_root, tools_root, _edit, lambda message: print(message, file=sys.stderr, flush=True))
+        pending.replace(origin)
+    config = android_runtime.configure(
+        data_root, asset_root, tools_root, _edit, lambda message: print(message, file=sys.stderr, flush=True)
+    )
     config.SHIM_LUNAR_TEAR_REF = "bunker-server"
     android_runtime.TEXTURE = _texture
     android_runtime.PACKS = _packs
@@ -263,7 +306,10 @@ def start(data_root, asset_root, tools_root, original_master="", port=0, control
     android_runtime.resume_game = lambda title=True: _result("/resume?title=" + ("1" if title else "0"))
     sock = _bind(listen or "127.0.0.1", port)
     # On every network this computer itself still opens the pages on loopback.
-    url = _address({"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1"}.get(listen, listen), sock.getsockname()[1])
+    url = _address(
+        {"": "127.0.0.1", "0.0.0.0": "127.0.0.1", "::": "::1"}.get(listen, listen),  # noqa: S104 - loopback alias, not bind
+        sock.getsockname()[1],
+    )
     token = secrets.token_urlsafe(32)
     # Without --listen the call is as it was: reincomp's players wrap create_app(token, origin).
     if app_factory is None:
@@ -275,23 +321,32 @@ def start(data_root, asset_root, tools_root, original_master="", port=0, control
     if controller:  # a host may also have set it on the app it wraps (reincomp's desktop_services.py)
         app.state.desktop_controller = controller
     if listen:
-        injected = {}
-        for name, value in (("archive_factory", archive_factory), ("archive_converters", archive_converters),
-                            ("original_master_provider", original_master_provider), ("platform_install", platform_install),
-                            ("platform_router", platform_router), ("day_reset_hook", day_reset_hook),
-                            ("second_tabs_router", second_tabs_router), ("second_map_router", second_map_router),
-                            ("second_battle_router", second_battle_router), ("world_map", world_map)):
-            if value is not None:
-                injected[name] = value
+        injected = {
+            name: value
+            for name, value in (
+                ("archive_factory", archive_factory),
+                ("archive_converters", archive_converters),
+                ("original_master_provider", original_master_provider),
+                ("platform_install", platform_install),
+                ("platform_router", platform_router),
+                ("day_reset_hook", day_reset_hook),
+                ("second_tabs_router", second_tabs_router),
+                ("second_map_router", second_map_router),
+                ("second_battle_router", second_battle_router),
+                ("world_map", world_map),
+            )
+            if value is not None
+        }
         serve_others(app, data_root, asset_root, tools_root, listen, sock.getsockname()[1], names, **injected)
     try:
         _serve(app, sock, "lunar-tools")
-    except RuntimeError:
-        raise RuntimeError("Pod Programs did not start.")
+    except RuntimeError as exc:
+        raise RuntimeError("Pod Programs did not start.") from exc
     return {"url": url, "token": token}
 
 
 def arguments(argv=None):
+    """Build the argument parser and return it with the parsed arguments."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", required=True)
     parser.add_argument("--assets", required=True)
@@ -309,7 +364,8 @@ def arguments(argv=None):
 
 
 def main():
-    global _control, _token
+    """Run Pod Programs from command-line arguments until standard input closes."""
+    global _control, _token  # noqa: PLW0603 - module-level control endpoint state
     parser, args = arguments()
     # Progress messages hold text a Windows console code page cannot encode.
     for stream in (sys.stdout, sys.stderr):
@@ -321,7 +377,10 @@ def main():
     port = args.port or (8090 + args.port_offset if args.listen else 0)
     if args.listen and not 0 < port < 65535:
         parser.error(f"Pod Programs' port {port} and the Archive's after it must be below 65536")
-    print(json.dumps(start(args.data, args.assets, args.tools, args.original_master, port, args.controller, args.listen, args.name)), flush=True)
+    print(
+        json.dumps(start(args.data, args.assets, args.tools, args.original_master, port, args.controller, args.listen, args.name)),
+        flush=True,
+    )
     sys.stdin.read()
 
 

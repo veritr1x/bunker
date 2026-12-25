@@ -1,9 +1,15 @@
 """The final layer of Bunker's reversible master-data transformation."""
+
+import shutil
+import tempfile
 from collections import defaultdict
 from contextvars import ContextVar
 from operator import itemgetter
+from pathlib import Path
 
 import msgpack
+from patcher import patch_masterdata
+from tools import dump_masterdata
 
 # Reapply uses the candidate selection. Publish it only after the rebuild succeeds.
 candidate = ContextVar("external_mod_patches", default=None)
@@ -38,14 +44,18 @@ _QUEST_INDEXES = {
 
 
 def operations(active):
+    """Flatten active mods' patches into (mod ID, patch) pairs in order."""
     return [(mod["id"], patch) for mod in active for patch in mod["patches"]]
 
 
 def selected():
+    """Return live patch operations from the candidate selection or saved state."""
     if candidate.get() is not None:
         return candidate.get()
-    from web import config
-    from . import state
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
+
+    from . import state  # noqa: PLC0415 - deferred to avoid circular import through external_mods package init
+
     return operations(state(config.DATA_DIR)["active"])
 
 
@@ -57,7 +67,7 @@ def _check(kind, value):
     if kind == "float":
         return type(value) in (int, float) and -3.4e38 <= value <= 3.4e38
     bits = 64 if kind == "long" else 32  # int and enum columns
-    return type(value) is int and -(1 << (bits-1)) <= value < (1 << (bits-1))
+    return type(value) is int and -(1 << (bits - 1)) <= value < (1 << (bits - 1))
 
 
 def _order_quests(rows, table, names):
@@ -93,8 +103,7 @@ def _edit(rows, columns, patch, table=None):
             index, kind = names[key]
             if ranges is not None and isinstance(value, dict):
                 lo, hi = value.get("min"), value.get("max")
-                if kind not in ("int", "long") or any(
-                        bound is not None and not _check(kind, bound) for bound in (lo, hi)):
+                if kind not in ("int", "long") or any(bound is not None and not _check(kind, bound) for bound in (lo, hi)):
                     raise ValueError(f"{key} needs integer bounds matching its column")
                 ranges.append((index, lo, hi))
                 continue
@@ -120,10 +129,12 @@ def _edit(rows, columns, patch, table=None):
                 raise ValueError(f"{name} needs an integer column to scale")
             index, kind = names[name]
             scales.append((index, kind, name, factor))
-        matches = [pos for pos, r in enumerate(rows)
-                   if all(i < len(r) and r[i] == v for i, v in match.items())
-                   and all(i < len(r) and (lo is None or r[i] >= lo) and (hi is None or r[i] <= hi)
-                           for i, lo, hi in ranges)]
+        matches = [
+            pos
+            for pos, r in enumerate(rows)
+            if all(i < len(r) and r[i] == v for i, v in match.items())
+            and all(i < len(r) and (lo is None or r[i] >= lo) and (hi is None or r[i] <= hi) for i, lo, hi in ranges)
+        ]
         if not matches:
             raise ValueError("No rows match")
         if patch["clone"] and len(matches) != 1:
@@ -160,9 +171,9 @@ def _edit(rows, columns, patch, table=None):
 
 
 def apply(toc, blob, changed):
-    from tools import dump_masterdata
-    from patcher import patch_masterdata
-    from . import effects, encounters
+    """Apply selected patches to master-data tables and validate encounter references."""
+    from . import effects, encounters  # noqa: PLC0415 - deferred to avoid package import-order cycle
+
     effects.validate_cast(toc, blob, changed)
     grouped = defaultdict(list)
     for mod, patch in selected():
@@ -174,7 +185,7 @@ def apply(toc, blob, changed):
         if table not in toc or table not in schemas:
             raise ValueError(f"{edits[0][0]} needs unavailable table {table}")
 
-        def mutate(raw):
+        def mutate(raw, edits=edits, table=table):
             rows = msgpack.unpackb(raw, raw=False)
             for mod, patch in edits:
                 try:
@@ -189,32 +200,28 @@ def apply(toc, blob, changed):
 
 def rebuild(patches, publish):
     """Use Bunker's clean copies, including calendar files. Keep rollback copies until commit."""
-    from pathlib import Path
-    import shutil
-    import tempfile
-    import android_challenges as challenges
-    import android_patcher
-    import android_runtime
-    from web import config
+    import android_challenges as challenges  # noqa: PLC0415 - deferred to avoid circular import with android_challenges
+    import android_patcher  # noqa: PLC0415 - deferred Android runtime dependency until rebuild
+    import android_runtime  # noqa: PLC0415 - deferred Android runtime dependency until rebuild
+    from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
 
     folder = android_patcher.folder()
-    loaded, copies = challenges._loaded_files(), challenges._copies()
+    loaded, copies = challenges._loaded_files(), challenges._copies()  # noqa: SLF001 - shared internal cache helpers
     files = set(loaded) | set(copies.values())
     # Bunker omits missing originals from _copies(). Never apply a second
     # layer to an already transformed master or a calendar variant.
-    missing = (challenges._state().get("copies") or {}).keys() - copies.keys()
+    missing = (challenges._state().get("copies") or {}).keys() - copies.keys()  # noqa: SLF001 - shared internal copy state
     if missing and any(android_runtime.fingerprint(path) in missing for path in loaded):
         raise ValueError("The clean master copy is missing. Restore a clean snapshot in Content first.")
     receipt = challenges.applied_challenges()
     master = config.find_master_data_bin()
-    if (receipt.get("master") == android_runtime.fingerprint(master)
-            and selected() and challenges.unchallenged_master() == master):
+    if receipt.get("master") == android_runtime.fingerprint(master) and selected() and challenges.unchallenged_master() == master:
         raise ValueError("The clean master copy is missing. Restore a clean snapshot in Content first.")
-    files.update([folder/"active.json", folder/"challenges.json"])
+    files.update([folder / "active.json", folder / "challenges.json"])
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         backups = {}
         for i, path in enumerate(files):
-            backups[path] = shutil.copyfile(path, Path(tmp)/str(i)) if path.is_file() else None
+            backups[path] = shutil.copyfile(path, Path(tmp) / str(i)) if path.is_file() else None
         token = candidate.set(patches)
         try:
             challenges.reapply()

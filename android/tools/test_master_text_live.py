@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""The pack's master texts in every game data the game loads, with Mods › Challenges: chosen, they reach the game
-data in use and the calendar's files; English gives back the game data exactly; with challenges, each is applied
-once and turning either off rebuilds from the untouched copy. Uses the real master data; skipped without it."""
+"""The pack's master texts in every game data the game loads, with Mods › Challenges.
+
+Chosen, they reach the game data in use and the calendar's files; English gives back the game data exactly; with challenges, each is applied once and turning either off rebuilds from the untouched copy. Uses the real master data; skipped without it.
+"""
 
 import json
 import re
@@ -19,8 +19,7 @@ import android_runtime
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from web import config
+from lunar_base.web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,7 +67,6 @@ class TestLive:
         ):
             monkeypatch.setattr(obj, name, value, raising=False)
         self.active = self.dir / "translation" / "active.json"
-        yield
 
     def choose(self, pack):
         if pack is None:
@@ -236,8 +234,10 @@ class TestLauncherImports:
 
 
 class TestGuardedChange:
-    """Choosing a language while the game runs beside Pod Programs: the server stops for the change, the game
-    data is rebuilt, the server starts again and the game goes back to its title (as a Mods change)."""
+    """Choosing a language while the game runs beside Pod Programs.
+
+    The server stops for the change, the game data is rebuilt, the server starts again and the game goes back to its title (as a Mods change).
+    """
 
     def test_the_change_runs_between_pause_and_resume(self, monkeypatch):
         calls = []

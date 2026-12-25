@@ -4,7 +4,8 @@ Every Pod Programs and Archive template is rendered in a pseudo language (each c
 What the page shows (its text, its title/placeholder/aria-label/alt attributes; not scripts or styles) may then
 hold letters only inside ⟦…⟧, apart from the NieR flavour lines (bunker_text_allow.json). Data a page would show
 is missing here (undefined values render empty), so this sees each page's own text; the catalogue lint
-(test_bunker_catalogue.py) reads every branch of the source."""
+(test_bunker_catalogue.py) reads every branch of the source.
+"""
 
 from __future__ import annotations
 

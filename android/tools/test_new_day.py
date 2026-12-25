@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Content › Start a new day: day-start.json for the server
-(gametime.StartOfDay), the client-days reset, and the game closed so it starts
-the new day fresh. Needs fastapi and jinja2."""
+"""Pod Programs › Content › Start a new day.
+
+day-start.json is for the server (gametime.StartOfDay); the client-days reset and the game is closed so it starts the new day fresh. Needs fastapi and jinja2.
+"""
 
 import json
 import tempfile
@@ -11,8 +11,7 @@ import android_calendar
 import android_patcher
 import android_runtime
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 

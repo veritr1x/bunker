@@ -19,6 +19,7 @@ image's texture) and a PNG to look at.
 
 Needs UnityPy, Pillow, numpy, opencv-python and astc-encoder-py; bundles are extracted with 7zz.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,6 +27,12 @@ import json
 from pathlib import Path
 
 import numpy as np
+
+from PIL import Image
+
+import recreate_banners as rb
+from build_event_notices import extract
+from export_asset_images import unmask
 
 LANGUAGES = ("en", "ko")
 TARGET, DONOR = 218, 462
@@ -40,16 +47,18 @@ def rel(lang, image):
 
 def text_mask(rgb, band, sides=SIDES, thresh=45):
     """The title text's pixels in band: brighter than the blurred background, grown to its glow."""
-    import cv2
+    import cv2  # noqa: PLC0415 - optional OpenCV dependency for image inpainting
+
     region = np.zeros(rgb.shape[:2], bool)
-    region[band[0]:band[1], sides[0]:sides[1]] = True
+    region[band[0] : band[1], sides[0] : sides[1]] = True
     background = cv2.medianBlur(rgb.astype(np.uint8), 31).mean(2)
     mask = region & (rgb.mean(2) - background > thresh)
     return cv2.dilate(mask.astype(np.uint8), np.ones((5, 5), np.uint8), iterations=2).astype(bool) & region
 
 
 def erase(rgb, mask):
-    import cv2
+    import cv2  # noqa: PLC0415 - optional OpenCV dependency for image inpainting
+
     return cv2.inpaint(rgb.astype(np.uint8), mask.astype(np.uint8) * 255, 9, cv2.INPAINT_TELEA).astype(float)
 
 
@@ -65,16 +74,14 @@ def swap_title(target, donor):
 
 
 def texture(assets: Path, path: str):
-    import UnityPy
-    from export_asset_images import unmask
+    import UnityPy  # noqa: PLC0415 - optional dependency for reading bundled art
+
     env = UnityPy.load(unmask((assets / path).read_bytes(), path))
     return np.asarray(next(o.read().image for o in env.objects if o.type.name == "Texture2D").convert("RGBA"))
 
 
 def main():
-    from PIL import Image
-    import recreate_banners as rb
-    from build_event_notices import extract
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dump", type=Path, required=True, help="resource_dump_android.7z")
     parser.add_argument("--assets", type=Path, required=True, help="Where its bundles go: DIR/revisions/0/assetbundle")

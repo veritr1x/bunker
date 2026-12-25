@@ -1,15 +1,14 @@
-#!/usr/bin/env python3
-"""Pod Programs › Mission Editor (android_missions.py): the list read from the
-game data and the save, and what a change sends to the editing shim, with the
-shim and backups stubbed. Needs the uv environment."""
+"""Pod Programs › Mission Editor (android_missions.py): the list read from the game data and the save, and what a change sends to the editing shim, with the shim and backups stubbed.
+
+Needs the uv environment.
+"""
 
 import json
 import sqlite3
 
 import android_missions as missions
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 NOW = 1_700_000_000_000
 TABLES = {
@@ -69,7 +68,6 @@ class TestMissionEditor:
         monkeypatch.setattr(missions, "_now", lambda: NOW)
         monkeypatch.setattr(missions, "_shim", shim)
         monkeypatch.setattr(missions, "_backup", lambda: self.backups.append(1) or "backup.db")
-        yield
 
     def test_list(self):
         view = self.m.view(1, 1)

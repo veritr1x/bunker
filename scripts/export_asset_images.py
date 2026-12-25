@@ -4,6 +4,7 @@
 Requires UnityPy and Pillow. The source is read only; PNGs, a searchable offline
 gallery and a provenance manifest are written to the output directory.
 """
+
 import argparse
 from collections import Counter, defaultdict
 import csv
@@ -11,15 +12,26 @@ import hashlib
 import importlib.metadata
 import json
 from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
 import re
 import sqlite3
 import sys
 import time
 import zipfile
 
-FAMILIES = {"characters": "character", "costumes": "costume", "weapons": "weapon", "companions": "companion",
-            "consumables": "consumable_item", "important_items": "important_item", "materials": "material",
-            "memoirs": "memory", "memoir_frames": "memory_frame", "debris": "thought"}
+FAMILIES = {
+    "characters": "character",
+    "costumes": "costume",
+    "weapons": "weapon",
+    "companions": "companion",
+    "consumables": "consumable_item",
+    "important_items": "important_item",
+    "materials": "material",
+    "memoirs": "memory",
+    "memoir_frames": "memory_frame",
+    "debris": "thought",
+}
 DEFAULT_FAMILIES = ("characters", "costumes", "weapons", "companions")
 
 
@@ -29,8 +41,7 @@ def sha256(path):
 
 def bundle_root(source):
     source = source.resolve(strict=True)
-    for candidate in (source, source / "assetbundle", source / "revisions/0/assetbundle",
-                      source / "assets/revisions/0/assetbundle"):
+    for candidate in (source, source / "assetbundle", source / "revisions/0/assetbundle", source / "assets/revisions/0/assetbundle"):
         if (candidate / "ui/costume").is_dir():
             return candidate
     raise ValueError("Choose the extracted assetbundle directory or its dump/revision parent")
@@ -67,11 +78,15 @@ def load_labels(database=None, master=None):
         return names, characters
     database = database.resolve(strict=True)
     with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as connection:
-        text = dict(connection.execute("SELECT key,value FROM text WHERE key LIKE 'costume.name.%' "
-                                       "OR key LIKE 'weapon.name.%' OR key LIKE 'companion.name.%' "
-                                       "OR key LIKE 'character.name.%' OR key LIKE 'consumable_item.name.%' "
-                                       "OR key LIKE 'important_item.name.%' OR key LIKE 'material.name.%' "
-                                       "OR key LIKE 'thought.name.%' OR key LIKE 'parts.group.name.%'"))
+        text = dict(
+            connection.execute(
+                "SELECT key,value FROM text WHERE key LIKE 'costume.name.%' "
+                "OR key LIKE 'weapon.name.%' OR key LIKE 'companion.name.%' "
+                "OR key LIKE 'character.name.%' OR key LIKE 'consumable_item.name.%' "
+                "OR key LIKE 'important_item.name.%' OR key LIKE 'material.name.%' "
+                "OR key LIKE 'thought.name.%' OR key LIKE 'parts.group.name.%'"
+            )
+        )
     for key, value in text.items():
         if not value.strip():
             continue
@@ -80,8 +95,9 @@ def load_labels(database=None, master=None):
             names[match[1]].add(value.strip())
         match = re.fullmatch(r"(consumable_item|important_item|material|thought)\.name\.(\d{6})", key)
         if match:
-            prefix = {"consumable_item": "consumable", "important_item": "important",
-                      "material": "material", "thought": "thought"}[match[1]]
+            prefix = {"consumable_item": "consumable", "important_item": "important", "material": "material", "thought": "thought"}[
+                match[1]
+            ]
             names[prefix + match[2]].add(value.strip())
     if master is not None:
         character_table = json.loads((master / "EntityMCharacterTable.json").read_text(encoding="utf-8"))
@@ -90,18 +106,18 @@ def load_labels(database=None, master=None):
             label = text.get("character.name." + str(row["NameCharacterTextId"]), "").strip()
             if label:
                 by_id[row["CharacterId"]] = label
-                names[f'character{row["CharacterAssetId"]:06d}'].add(label)
+                names[f"character{row['CharacterAssetId']:06d}"].add(label)
         costumes = json.loads((master / "EntityMCostumeTable.json").read_text(encoding="utf-8"))
         for row in costumes:
             label = by_id.get(row["CharacterId"])
             if label:
-                characters[f'ch{row["ActorSkeletonId"]:03d}{row["AssetVariationId"]:03d}'].add(label)
+                characters[f"ch{row['ActorSkeletonId']:03d}{row['AssetVariationId']:03d}"].add(label)
         parts = master / "EntityMPartsGroupTable.json"
         if parts.is_file():
             for row in json.loads(parts.read_text(encoding="utf-8")):
                 label = text.get("parts.group.name." + str(row["PartsGroupId"]), "").strip()
                 if label:
-                    names[f'memory{row["PartsGroupAssetId"]:03d}'].add(label)
+                    names[f"memory{row['PartsGroupAssetId']:03d}"].add(label)
     return names, characters
 
 
@@ -116,13 +132,13 @@ def write_json(path, value):
 
 
 def make_preview(output, rows, Image):
-    from PIL import ImageDraw, ImageFont
     groups = ("costumes", "weapons", "companions")
     preferred = {"costumes": "ch001003", "weapons": "wp001001", "companions": "cm005011"}
     if not any(r["family"] in groups for r in rows):
         available = {r["family"] for r in rows}
-        groups = tuple(f for f in ("characters", "memoirs", "consumables", "debris", "important_items", "materials", "memoir_frames")
-                       if f in available)[:3]
+        groups = tuple(
+            f for f in ("characters", "memoirs", "consumables", "debris", "important_items", "materials", "memoir_frames") if f in available
+        )[:3]
     samples = []
     for family in groups:
         options = [r for r in rows if r["family"] == family and r["variant"] == "full"]
@@ -144,11 +160,11 @@ def make_preview(output, rows, Image):
         with Image.open(output / row["file"]) as art:
             art = art.convert("RGBA")
             art.thumbnail((320, 420), Image.Resampling.LANCZOS)
-            position = (left + (360-art.width)//2, 50 + (420-art.height)//2)
+            position = (left + (360 - art.width) // 2, 50 + (420 - art.height) // 2)
             preview.paste(art, position, art)
         label = " / ".join(row["names"]) or row["asset"]
         draw.text((left + 22, 485), label[:30], font=font, fill="white")
-        draw.text((left + 22, 514), " / ".join(row["characters"]) or row["asset"], font=small, fill=(160,176,190))
+        draw.text((left + 22, 514), " / ".join(row["characters"]) or row["asset"], font=small, fill=(160, 176, 190))
     preview.save(output / "preview.jpg", quality=93)
 
 
@@ -166,9 +182,16 @@ def make_gallery(output, rows, image_module):
         with image_module.open(output / best["file"]) as image:
             image.thumbnail((240, 280), image_module.Resampling.LANCZOS)
             image.save(target, "WEBP", quality=85)
-        items.append({"family": family, "asset": asset, "name": " / ".join(best["names"]) or asset,
-                      "character": " / ".join(best["characters"]), "preview": target.relative_to(output).as_posix(),
-                      "variants": [{k: r[k] for k in ("variant", "file", "width", "height")} for r in variants]})
+        items.append(
+            {
+                "family": family,
+                "asset": asset,
+                "name": " / ".join(best["names"]) or asset,
+                "character": " / ".join(best["characters"]),
+                "preview": target.relative_to(output).as_posix(),
+                "variants": [{k: r[k] for k in ("variant", "file", "width", "height")} for r in variants],
+            }
+        )
     embedded = json.dumps(items, ensure_ascii=False).replace("<", "\\u003c")
     page = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Game artwork library</title><link rel="icon" href="data:,"><style>
@@ -189,8 +212,8 @@ function render(){const query=$('search').value.toLowerCase().trim(),family=$('f
 function image(){const v=current.variants[+$('variant').value];$('art').src=v.file;$('art').alt=current.name;$('size').textContent=v.width+' × '+v.height+' pixels';$('download').href=v.file;}
 $('grid').onclick=e=>{const tile=e.target.closest('[data-asset]');if(!tile)return;current=library.find(x=>x.asset===tile.dataset.asset&&x.family===tile.dataset.family);$('title').textContent=[current.character,current.name].filter(Boolean).join(' — ');$('variant').innerHTML=current.variants.map((v,i)=>'<option value="'+i+'">'+esc(v.variant)+'</option>').join('');image();$('modal').showModal();};$('variant').onchange=image;$('close').onclick=()=>$('modal').close();for(const id of ['search','family'])$(id).oninput=()=>{shown=120;render();};$('more').onclick=()=>{shown+=120;render();};render();</script></html>"""
     present_families = {row["family"] for row in rows}
-    old_options = '<option>costumes</option><option>characters</option><option>weapons</option><option>companions</option>'
-    new_options = ''.join(f'<option value="{f}">{f.replace("_", " ").title()}</option>' for f in FAMILIES if f in present_families)
+    old_options = "<option>costumes</option><option>characters</option><option>weapons</option><option>companions</option>"
+    new_options = "".join(f'<option value="{f}">{f.replace("_", " ").title()}</option>' for f in FAMILIES if f in present_families)
     (output / "index.html").write_text(page.replace("__DATA__", embedded).replace(old_options, new_options), encoding="utf-8")
     return items
 
@@ -208,34 +231,45 @@ def link_notice_images(output, rows, mapping_file):
             unresolved.append(reference["path"])
             continue
         image = min(by_asset[assets[0]], key=lambda r: rank.get(r["variant"], 99))
-        linked.append({"website_path": reference["path"], "asset": assets[0], "file": image["file"],
-                       "width": image["width"], "height": image["height"], "sha256": image["sha256"],
-                       "notice_ids": sorted({o["notice"] for o in reference["observations"]}),
-                       "mapping_scope": reference.get("mapping_scope", "named profile artwork"),
-                       "mapping_methods": sorted({o["mapping_method"] for o in reference["observations"]})})
-    write_json(output / "notice-image-map.json", {
-        "description": "Native game artwork alternatives; these are not the original notice website files or frames.",
-        "mapped": linked, "unresolved": unresolved})
+        linked.append(
+            {
+                "website_path": reference["path"],
+                "asset": assets[0],
+                "file": image["file"],
+                "width": image["width"],
+                "height": image["height"],
+                "sha256": image["sha256"],
+                "notice_ids": sorted({o["notice"] for o in reference["observations"]}),
+                "mapping_scope": reference.get("mapping_scope", "named profile artwork"),
+                "mapping_methods": sorted({o["mapping_method"] for o in reference["observations"]}),
+            }
+        )
+    write_json(
+        output / "notice-image-map.json",
+        {
+            "description": "Native game artwork alternatives; these are not the original notice website files or frames.",
+            "mapped": linked,
+            "unresolved": unresolved,
+        },
+    )
 
 
 def export(args):
     if args.python_deps:
         sys.path.insert(0, str(args.python_deps.resolve(strict=True)))
-    import UnityPy
-    from PIL import Image
+    import UnityPy  # noqa: PLC0415 - optional dependency for reading asset bundles
     source = bundle_root(args.source)
     output = args.output.resolve()
     if output == source or output.is_relative_to(source):
         raise ValueError("Choose an output directory outside the source data")
     output.mkdir(parents=True, exist_ok=True)
     labels, characters = load_labels(args.labels_db, args.master)
-    paths = [(family, path) for family in args.families
-             for path in sorted((source / "ui" / FAMILIES[family]).rglob("*.assetbundle"))]
+    paths = [(family, path) for family in args.families for path in sorted((source / "ui" / FAMILIES[family]).rglob("*.assetbundle"))]
     if not paths:
         raise ValueError("No image bundles found for the selected families")
     expected = len(paths)
     if args.limit is not None:
-        paths = paths[:args.limit]
+        paths = paths[: args.limit]
     manifest_path = output / "manifest.json"
     cached = defaultdict(list)
     if manifest_path.exists():
@@ -244,16 +278,26 @@ def export(args):
             cached[row["bundle"]].append(row)
     rows, errors, skipped = [], [], []
     start = time.monotonic()
-    state = {"format": 1, "source_root": str(source), "source_type": "Android Unity/Octo UI asset bundles",
-             "libraries": {name: importlib.metadata.version(name) for name in ("UnityPy", "Pillow")},
-             "expected_bundles": expected, "processed_bundles": 0, "complete": False,
-             "images": rows, "errors": errors, "bundles_without_images": skipped}
+    state = {
+        "format": 1,
+        "source_root": str(source),
+        "source_type": "Android Unity/Octo UI asset bundles",
+        "libraries": {name: importlib.metadata.version(name) for name in ("UnityPy", "Pillow")},
+        "expected_bundles": expected,
+        "processed_bundles": 0,
+        "complete": False,
+        "images": rows,
+        "errors": errors,
+        "bundles_without_images": skipped,
+    }
     for index, (family, path) in enumerate(paths, 1):
         relative = path.relative_to(source).as_posix()
         directory_asset = path.parent.name
         asset = directory_asset
         label_asset = directory_asset
-        source_name = re.fullmatch(r"((?:ch|wp|mw|cm)\d{6}|character\d{6}|consumable\d{6}|important\d{6}|material\d{6}|thought\d{6}|memory\d{3})_(.+)", path.stem)
+        source_name = re.fullmatch(
+            r"((?:ch|wp|mw|cm)\d{6}|character\d{6}|consumable\d{6}|important\d{6}|material\d{6}|thought\d{6}|memory\d{3})_(.+)", path.stem
+        )
         if source_name:
             filename_asset, variant = source_name.groups()
             label_asset = filename_asset
@@ -266,16 +310,28 @@ def export(args):
             # The dump includes one frame whose filename has an extra zero.
             if family == "memoir_frames" and re.fullmatch(r"memory_frame\d+_(?:full|standard)", path.stem):
                 variant = path.stem.rsplit("_", 1)[-1]
-        metadata = {"family": family, "asset": asset, "variant": variant,
-                    "names": sorted(labels[label_asset]), "characters": sorted(characters[label_asset]),
-                    "asset_directory": directory_asset, "named_asset": label_asset}
+        metadata = {
+            "family": family,
+            "asset": asset,
+            "variant": variant,
+            "names": sorted(labels[label_asset]),
+            "characters": sorted(characters[label_asset]),
+            "asset_directory": directory_asset,
+            "named_asset": label_asset,
+        }
         try:
             raw = path.read_bytes()
             digest = hashlib.sha256(raw).hexdigest()
             prior = cached.get(relative, [])
-            valid_cache = prior and all(r.get("source_sha256") == digest and r["asset"] == asset and r["variant"] == variant and
-                                       (output / r["file"]).resolve().is_relative_to(output) and
-                                       (output / r["file"]).is_file() and sha256(output / r["file"]) == r["sha256"] for r in prior)
+            valid_cache = prior and all(
+                r.get("source_sha256") == digest
+                and r["asset"] == asset
+                and r["variant"] == variant
+                and (output / r["file"]).resolve().is_relative_to(output)
+                and (output / r["file"]).is_file()
+                and sha256(output / r["file"]) == r["sha256"]
+                for r in prior
+            )
             if valid_cache:
                 rows.extend({**r, **metadata} for r in prior)
             else:
@@ -291,18 +347,30 @@ def export(args):
                     target = output / family / asset / (safe_name(path.stem) + suffix + ".png")
                     target.parent.mkdir(parents=True, exist_ok=True)
                     image.save(target, "PNG", compress_level=4)
-                    rows.append({**metadata, "file": target.relative_to(output).as_posix(), "width": image.width,
-                                 "height": image.height, "mode": image.mode, "texture": data.m_Name,
-                                 "object_type": obj.type.name, "object_id": obj.path_id,
-                                 "has_transparency": "A" in image.getbands() and image.getchannel("A").getextrema()[0] < 255,
-                                 "bundle": relative, "source_sha256": digest, "sha256": sha256(target), "bytes": target.stat().st_size})
+                    rows.append(
+                        {
+                            **metadata,
+                            "file": target.relative_to(output).as_posix(),
+                            "width": image.width,
+                            "height": image.height,
+                            "mode": image.mode,
+                            "texture": data.m_Name,
+                            "object_type": obj.type.name,
+                            "object_id": obj.path_id,
+                            "has_transparency": "A" in image.getbands() and image.getchannel("A").getextrema()[0] < 255,
+                            "bundle": relative,
+                            "source_sha256": digest,
+                            "sha256": sha256(target),
+                            "bytes": target.stat().st_size,
+                        }
+                    )
                 del env
         except Exception as error:
             errors.append({"bundle": relative, "error": str(error)})
         state["processed_bundles"] = index
         if index % 100 == 0 or index == len(paths):
             write_json(manifest_path, state)
-            print(f'{index}/{len(paths)} bundles; {len(rows)} PNGs; {len(errors)} errors', flush=True)
+            print(f"{index}/{len(paths)} bundles; {len(rows)} PNGs; {len(errors)} errors", flush=True)
     # Verify actual saved PNG bytes and pixels before producing the final catalog.
     for row in rows:
         file = output / row["file"]
@@ -314,16 +382,32 @@ def export(args):
     make_preview(output, rows, Image)
     if args.notice_mapping:
         link_notice_images(output, rows, args.notice_mapping)
-    state.update(complete=not errors and len(paths) == expected, validated_images=len(rows),
-                 image_counts=dict(Counter(r["family"] for r in rows)),
-                 asset_counts=dict(Counter(r["family"] for r in items)),
-                 elapsed_seconds=round(time.monotonic()-start, 1))
+    state.update(
+        complete=not errors and len(paths) == expected,
+        validated_images=len(rows),
+        image_counts=dict(Counter(r["family"] for r in rows)),
+        asset_counts=dict(Counter(r["family"] for r in items)),
+        elapsed_seconds=round(time.monotonic() - start, 1),
+    )
     write_json(manifest_path, state)
     with (output / "manifest.csv").open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle)
         writer.writerow(["family", "asset", "name", "character", "variant", "file", "width", "height", "sha256", "source_bundle"])
-        writer.writerows([r["family"], r["asset"], " / ".join(r["names"]), " / ".join(r["characters"]), r["variant"],
-                          r["file"], r["width"], r["height"], r["sha256"], r["bundle"]] for r in rows)
+        writer.writerows(
+            [
+                r["family"],
+                r["asset"],
+                " / ".join(r["names"]),
+                " / ".join(r["characters"]),
+                r["variant"],
+                r["file"],
+                r["width"],
+                r["height"],
+                r["sha256"],
+                r["bundle"],
+            ]
+            for r in rows
+        )
     (output / "README.txt").write_text(
         "Native game artwork exported from preserved Android data.\nOpen index.html for the offline gallery.\n"
         "The family/asset folders contain PNG images at their native sprite dimensions, preserving transparency.\n"
@@ -333,7 +417,9 @@ def export(args):
         "These are game-native images, not byte-exact replacements for differently framed notice website images.\n"
         "manifest.json records each source bundle, dimensions and source/output SHA-256. manifest.csv is a flat catalog.\n"
         "Previews are smaller WebPs for browsing; download the original PNG for the native resolution.\n"
-        "Original artwork belongs to Square Enix/Applibot and the respective collaboration rights holders.\n", encoding="utf-8")
+        "Original artwork belongs to Square Enix/Applibot and the respective collaboration rights holders.\n",
+        encoding="utf-8",
+    )
     if args.zip:
         archive_path = args.zip.resolve()
         if archive_path.is_relative_to(output):
@@ -345,14 +431,26 @@ def export(args):
             delivered.append(output / "notice-image-map.json")
         with zipfile.ZipFile(archive_path, "w") as archive:
             for file in delivered:
-                archive.write(file, file.relative_to(output).as_posix(),
-                              compress_type=zipfile.ZIP_STORED if file.suffix in (".png", ".webp") else zipfile.ZIP_DEFLATED)
+                archive.write(
+                    file,
+                    file.relative_to(output).as_posix(),
+                    compress_type=zipfile.ZIP_STORED if file.suffix in (".png", ".webp") else zipfile.ZIP_DEFLATED,
+                )
         with zipfile.ZipFile(archive_path) as archive:
             assert archive.testzip() is None
-        state_summary = {k: state[k] for k in ("complete", "processed_bundles", "validated_images", "image_counts", "asset_counts", "elapsed_seconds")}
-        write_json(archive_path.with_suffix(".json"), {**state_summary, "file": archive_path.name,
-                                                     "bytes": archive_path.stat().st_size, "sha256": sha256(archive_path)})
-    print(json.dumps({k: state[k] for k in ("complete", "processed_bundles", "validated_images", "image_counts", "asset_counts", "elapsed_seconds")}, indent=2))
+        state_summary = {
+            k: state[k] for k in ("complete", "processed_bundles", "validated_images", "image_counts", "asset_counts", "elapsed_seconds")
+        }
+        write_json(
+            archive_path.with_suffix(".json"),
+            {**state_summary, "file": archive_path.name, "bytes": archive_path.stat().st_size, "sha256": sha256(archive_path)},
+        )
+    print(
+        json.dumps(
+            {k: state[k] for k in ("complete", "processed_bundles", "validated_images", "image_counts", "asset_counts", "elapsed_seconds")},
+            indent=2,
+        )
+    )
     return 1 if errors else 0
 
 

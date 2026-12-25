@@ -55,6 +55,6 @@ jobs:
           enable-cache: true
           cache-python: true
       - run: uv sync --locked
-      # Static checks exclude generated sources (web/tools/patcher/shipped
-      # languages), so submodules and scripts/prepare.py are not needed here.
+      # Static checks exclude generated sources (lunar_base/web, tools, patcher,
+      # shipped languages), so submodules and scripts/prepare.py are not needed here.
       - run: uv run --locked python scripts/check_python_static.py

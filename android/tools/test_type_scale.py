@@ -1,5 +1,7 @@
-"""Pod Programs reads the same on every page, in portrait and landscape, light and dark: one type scale, form
-controls large enough that iOS does not zoom in on them, colours that follow the theme."""
+"""Pod Programs reads the same on every page, in portrait and landscape, light and dark.
+
+One type scale, form controls large enough that iOS does not zoom in on them, colours that follow the theme.
+"""
 
 import re
 from pathlib import Path
@@ -80,6 +82,6 @@ class TestReadable:
         card = re.search(r"\.gift-card\{[^}]*\}", PAGES["gift.html"]).group(0)
         assert "ellipsis" not in card
 
-    @pytest.mark.parametrize("name", ("memoir_editor.html", "upgrade_manager.html", "user_costumes.html"))
+    @pytest.mark.parametrize("name", ["memoir_editor.html", "upgrade_manager.html", "user_costumes.html"])
     def test_controls_shrink_to_their_column(self, name):
         assert not re.search(r"min-width:\s*[2-9]\d\dpx", PAGES[name]), name

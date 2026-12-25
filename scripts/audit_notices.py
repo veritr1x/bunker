@@ -5,6 +5,7 @@ This is an offline audit. It keeps missing original files separate from blank
 thumbnails, social-post stand-ins and supplemental artwork extracted from the game.
 Fetch the pinned pack with scripts/notices.py.
 """
+
 import argparse
 from collections import Counter
 import hashlib
@@ -68,9 +69,14 @@ def recovery_file(value, sources):
 def verified_recoveries(sources):
     """Only count files that still exist and match their recorded SHA-256."""
     rows = []
-    for name in ("recovered-images.json", "additional-recovered-images.json",
-                 "availability-image-replays.json", "remaining-cdx-image-replays.json",
-                 "browser-recovered-images.json", "background-recovered-images.json"):
+    for name in (
+        "recovered-images.json",
+        "additional-recovered-images.json",
+        "availability-image-replays.json",
+        "remaining-cdx-image-replays.json",
+        "browser-recovered-images.json",
+        "background-recovered-images.json",
+    ):
         path = sources / name
         if path.is_file():
             rows.extend(read_json(path))
@@ -136,8 +142,9 @@ def audit(pack, sources):
     recovered = verified_recoveries(sources)
     originals = []
     for path, row in sorted(inventory.items()):
-        originals.append({"path": path, **{k: sorted(v) if isinstance(v, set) else v for k, v in row.items()},
-                          "recovered": row["key"] in recovered})
+        originals.append(
+            {"path": path, **{k: sorted(v) if isinstance(v, set) else v for k, v in row.items()}, "recovered": row["key"] in recovered}
+        )
     game = read_json(sources / "game-banners/manifest.json") if (sources / "game-banners/manifest.json").exists() else []
     if not game and (sources / "image-manifests.json").is_file():
         game = read_json(sources / "image-manifests.json").get("game", [])
@@ -177,42 +184,65 @@ def audit(pack, sources):
         if not n.get("thumbnail_path") or n["notification_id"] not in notices:
             continue
         thumb = notices[n["notification_id"]].get("thumb", "")
-        style = ("blank" if not thumb else "social_post_stand_in" if thumb.startswith("tw_") else
-                 "source_thumbnail" if thumb == image_key(canonical_image_path(n["thumbnail_path"])) else
-                 "another_packed_image")
+        style = (
+            "blank"
+            if not thumb
+            else "social_post_stand_in"
+            if thumb.startswith("tw_")
+            else "source_thumbnail"
+            if thumb == image_key(canonical_image_path(n["thumbnail_path"]))
+            else "another_packed_image"
+        )
         thumb_styles[style] += 1
     return {
-        "pack": {"notice_count": len(notices), "image_count": sum(n.endswith(".webp") for n in names),
-                 "broken_local_image_references": sorted(pack_references - names),
-                 "unmapped_original_image_references": original_pack_references,
-                 "blank_thumbnails": sum(not n.get("thumb") for n in notices.values()),
-                 "stand_in_notices": sorted(stand_ins)},
-        "guide": {"notice_count": len(guide), "missing_from_pack": sorted(guide_ids - notices.keys()),
-                  "pack_only": sorted(notices.keys() - guide_ids), "thumbnail_styles_in_pack": dict(thumb_styles)},
-        "original_images": {"missing_from_pack": len(originals),
-                            "roles": dict(Counter("+".join(row["roles"]) for row in originals)),
-                            "validated_recovered_files": len(recovered),
-                            "unrecovered_original_paths": sum(not row["recovered"] for row in originals),
-                            "inventory": originals},
-        "game_artwork": {"validated_textures": len(game), "notice_ids": sorted(game_notices),
-                         "stand_in_notices_with_game_art": sorted(stand_ins & game_notices),
-                         "stand_in_notices_without_game_art": sorted(stand_ins - game_notices)},
-        "profile_artwork": {"validated_textures": len(verified_profiles),
-                            "mapped_original_paths": sorted({p for row in verified_profiles
-                                                              if row.get("mapping_scope") != "character identity only"
-                                                              for p in row["original_paths"]}),
-                            "entity_portrait_paths": sorted({p for row in verified_profiles
-                                                              if row.get("mapping_scope") == "character identity only"
-                                                              for p in row["original_paths"]}),
-                            "notice_ids": sorted({i for row in verified_profiles for i in row["notice_ids"]})},
-        "item_artwork": {"validated_textures": len(verified_icons),
-                         "mapped_original_paths": sorted({p for row in verified_icons if row["scope"] == "global"
-                                                          for p in row["original_paths"]}),
-                         "contextual_mapped_paths": sorted({p for row in verified_icons if row["scope"] == "notice"
-                                                            for p in row["original_paths"]}),
-                         "contextual_mappings": [{"paths": row["original_paths"], "notice_ids": row["notice_ids"],
-                                                  "asset": row["asset"]} for row in verified_icons if row["scope"] == "notice"],
-                         "notice_ids": sorted({i for row in verified_icons for i in row["notice_ids"]})},
+        "pack": {
+            "notice_count": len(notices),
+            "image_count": sum(n.endswith(".webp") for n in names),
+            "broken_local_image_references": sorted(pack_references - names),
+            "unmapped_original_image_references": original_pack_references,
+            "blank_thumbnails": sum(not n.get("thumb") for n in notices.values()),
+            "stand_in_notices": sorted(stand_ins),
+        },
+        "guide": {
+            "notice_count": len(guide),
+            "missing_from_pack": sorted(guide_ids - notices.keys()),
+            "pack_only": sorted(notices.keys() - guide_ids),
+            "thumbnail_styles_in_pack": dict(thumb_styles),
+        },
+        "original_images": {
+            "missing_from_pack": len(originals),
+            "roles": dict(Counter("+".join(row["roles"]) for row in originals)),
+            "validated_recovered_files": len(recovered),
+            "unrecovered_original_paths": sum(not row["recovered"] for row in originals),
+            "inventory": originals,
+        },
+        "game_artwork": {
+            "validated_textures": len(game),
+            "notice_ids": sorted(game_notices),
+            "stand_in_notices_with_game_art": sorted(stand_ins & game_notices),
+            "stand_in_notices_without_game_art": sorted(stand_ins - game_notices),
+        },
+        "profile_artwork": {
+            "validated_textures": len(verified_profiles),
+            "mapped_original_paths": sorted(
+                {p for row in verified_profiles if row.get("mapping_scope") != "character identity only" for p in row["original_paths"]}
+            ),
+            "entity_portrait_paths": sorted(
+                {p for row in verified_profiles if row.get("mapping_scope") == "character identity only" for p in row["original_paths"]}
+            ),
+            "notice_ids": sorted({i for row in verified_profiles for i in row["notice_ids"]}),
+        },
+        "item_artwork": {
+            "validated_textures": len(verified_icons),
+            "mapped_original_paths": sorted({p for row in verified_icons if row["scope"] == "global" for p in row["original_paths"]}),
+            "contextual_mapped_paths": sorted({p for row in verified_icons if row["scope"] == "notice" for p in row["original_paths"]}),
+            "contextual_mappings": [
+                {"paths": row["original_paths"], "notice_ids": row["notice_ids"], "asset": row["asset"]}
+                for row in verified_icons
+                if row["scope"] == "notice"
+            ],
+            "notice_ids": sorted({i for row in verified_icons for i in row["notice_ids"]}),
+        },
     }
 
 
@@ -225,11 +255,18 @@ def main():
     result = audit(args.pack, args.sources)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
-    print(json.dumps({"pack_notices": result["pack"]["notice_count"],
-                      "missing_notice_ids": result["guide"]["missing_from_pack"],
-                      "missing_original_paths": result["original_images"]["missing_from_pack"],
-                      "recovered_original_files": result["original_images"]["validated_recovered_files"],
-                      "game_art_notices": len(result["game_artwork"]["notice_ids"])}, indent=2))
+    print(
+        json.dumps(
+            {
+                "pack_notices": result["pack"]["notice_count"],
+                "missing_notice_ids": result["guide"]["missing_from_pack"],
+                "missing_original_paths": result["original_images"]["missing_from_pack"],
+                "recovered_original_files": result["original_images"]["validated_recovered_files"],
+                "game_art_notices": len(result["game_artwork"]["notice_ids"]),
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

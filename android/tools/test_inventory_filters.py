@@ -14,17 +14,17 @@ WEB = ROOT / "overlays/python/web"
 
 @pytest.fixture
 def inventory(page_factory):
-    env = Environment(loader=FileSystemLoader(str(WEB / "templates")))
+    env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
     bunker_text.install(env)
     items = [
-        dict(id=10, name="Amber", owned=True, rarity=40),
-        dict(id=11, name="Green", owned=False, rarity=40),
-        dict(id=12, name="Blue", owned=False, rarity=20),
+        {"id": 10, "name": "Amber", "owned": True, "rarity": 40},
+        {"id": 11, "name": "Green", "owned": False, "rarity": 40},
+        {"id": 12, "name": "Blue", "owned": False, "rarity": 20},
     ]
     metadata = {
-        10: dict(WeaponType=1, AttributeType=2),
-        11: dict(WeaponType=1, AttributeType=3),
-        12: dict(WeaponType=3, AttributeType=3),
+        10: {"WeaponType": 1, "AttributeType": 2},
+        11: {"WeaponType": 1, "AttributeType": 3},
+        12: {"WeaponType": 3, "AttributeType": 3},
     }
     app = SimpleNamespace(state=SimpleNamespace(weapon_catalogue=lambda: metadata))
     request_data = SimpleNamespace(app=app, state=SimpleNamespace(visual=True), cookies={"lunar_theme": "light"})
@@ -39,8 +39,8 @@ def inventory(page_factory):
         inventory_count=1,
         inventory_cap=20,
         groups=[
-            dict(key="other_r40", owned_count=1, total_count=2, rows=items[:2]),
-            dict(key="r20", owned_count=0, total_count=1, rows=items[2:]),
+            {"key": "other_r40", "owned_count": 1, "total_count": 2, "rows": items[:2]},
+            {"key": "r20", "owned_count": 0, "total_count": 1, "rows": items[2:]},
         ],
     )
     state = SimpleNamespace(html=html, errors=[], posts=[])
@@ -54,7 +54,7 @@ def inventory(page_factory):
                 state=SimpleNamespace(visual=True),
                 cookies={"lunar_theme": "dark"},
             )
-            item = dict(id=10, name="Amber", character_name="Fio", owned=True, rarity=40)
+            item = {"id": 10, "name": "Amber", "character_name": "Fio", "owned": True, "rarity": 40}
             page_html = env.get_template("user_costumes.html").render(
                 request=request,
                 active="costumes",
@@ -64,9 +64,12 @@ def inventory(page_factory):
                 total_count=1,
                 missing_count=0,
                 unlocked_karma_costume_count=int(unlocked),
-                groups=[dict(key="other_r40", owned_count=1, total_count=1, rows=[item])],
+                groups=[{"key": "other_r40", "owned_count": 1, "total_count": 1, "rows": [item]}],
                 karma_pools_json={
-                    1: [dict(odds_number=i, value=str(i), rarity=40, label=label) for i, label in enumerate(("Attack", "Defense"), 1)]
+                    1: [
+                        {"odds_number": i, "value": str(i), "rarity": 40, "label": label}
+                        for i, label in enumerate(("Attack", "Defense"), 1)
+                    ]
                 },
                 karma_costume_slots_json={10: {1: 1, 2: 1}},
                 karma_state_json={10: {1: 1}} if unlocked else {},
@@ -139,7 +142,7 @@ class TestInventoryFilters:
 
     @pytest.mark.parametrize(
         ("theme", "width"),
-        (("light", 1228), ("light", 390), ("dark", 1228), ("dark", 390)),
+        [("light", 1228), ("light", 390), ("dark", 1228), ("dark", 390)],
         ids=["light-1228", "light-390", "dark-1228", "dark-390"],
     )
     def test_gift_shortcut_stays_readable_while_hovered_and_pressed(self, inventory, theme, width):

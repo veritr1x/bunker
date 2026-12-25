@@ -1,5 +1,7 @@
-"""The Select box beside "1 time" on Bunker's All in One (summon_select.h): what it says and
-which taps are its own. The game's side is a stand-in; the box itself was tried in the game."""
+"""The Select box beside "1 time" on Bunker's All in One (summon_select.h): what it says and which taps are its own.
+
+The game's side is a stand-in; the box itself was tried in the game.
+"""
 
 import re
 import shutil
@@ -81,10 +83,10 @@ int main(int argc, char **argv) {
 @pytest.mark.skipif(not shutil.which("cc"), reason="requires a C compiler")
 def test_label_and_taps():
     source = SOURCE.read_text(encoding="utf-8")
-    code = [re.search(rf"^(?:static )?(?:int|void) \*?{name}\(.*?^}}\n", source, re.M | re.S)[0] for name in NAMES]
+    code = [re.search(rf"^(?:static )?(?:int|void) \*?{name}\(.*?^}}\n", source, re.MULTILINE | re.DOTALL)[0] for name in NAMES]
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch)
         (root / "save").mkdir()
         (root / "test.c").write_text(STUBS + "\n".join(code) + CHECKS, encoding="utf-8")
-        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Werror", str(root / "test.c"), "-o", str(root / "test")], check=True)
-        subprocess.run([str(root / "test"), str(root / "save")], check=True)
+        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Werror", str(root / "test.c"), "-o", str(root / "test")], check=True)  # noqa: S603, S607
+        subprocess.run([str(root / "test"), str(root / "save")], check=True)  # noqa: S603

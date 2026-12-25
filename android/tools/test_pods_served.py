@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs on a computer for the devices that play on it (desktop_runtime.py --listen): the pages answer by
-any name without the cookie, a change must still come from the pages themselves, the Archive's links lead to its
-port and the second screen's pages are there.
+"""Pod Programs on a computer for the devices that play on it (desktop_runtime.py --listen).
+
+The pages answer by any name without the cookie, a change must still come from the pages themselves, the Archive's
+links lead to its port and the second screen's pages are there.
 
 Needs fastapi and httpx (the uv environment) and the prepared Tools sources (scripts/prepare.py).
 """
@@ -414,6 +414,6 @@ class TestPacksBridge:
 class TestArguments:
     def test_pod_programs_and_the_archive_follow_the_servers_port_offset(self):
         base = ["--data", "d", "--assets", "a", "--tools", "t", "--control", "c"]
-        args = desktop_runtime.arguments([*base, "--listen", "0.0.0.0", "--port-offset", "7"])[1]
-        assert (args.listen, args.port_offset) == ("0.0.0.0", 7)
+        args = desktop_runtime.arguments([*base, "--listen", "0.0.0.0", "--port-offset", "7"])[1]  # noqa: S104 - checks the all-interfaces address
+        assert (args.listen, args.port_offset) == ("0.0.0.0", 7)  # noqa: S104 - checks the all-interfaces address
         assert desktop_runtime.arguments(base)[1].listen == ""

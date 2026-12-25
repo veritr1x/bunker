@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Every Bunker APK, built here or in the web builder, is signed with the one public Bunker key
-(web/signing/bunker-key.p12): any build installs over any other and keeps its data, and each can update
-itself (Updater.bunkerKey checks for that key)."""
+"""Every Bunker APK, built here or in the web builder, is signed with the one public Bunker key (web/signing/bunker-key.p12).
+
+Any build installs over any other and keeps its data, and each can update itself (Updater.bunkerKey checks for that key).
+"""
 
 from pathlib import Path
 

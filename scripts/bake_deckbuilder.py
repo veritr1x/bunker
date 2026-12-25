@@ -11,7 +11,15 @@ Each step writes its results and a readable report to .build/deckbuilder/bake/ (
 earlier steps' results from there. Needs the master data and bunker-edit, as the Deck Builder tests do
 (scripts/build_deckbuilder_fixtures.py --master --master-bin).
 """
+
 from __future__ import annotations
+import shutil, subprocess
+import random
+import multiprocessing as mp
+import itertools
+from array import array
+import collections
+import hashlib
 
 import argparse
 import json
@@ -24,20 +32,32 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "android/tools"))
 sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
 from deckbuilder_testlib import BUILD, cli_invoke, tables  # noqa: E402
-from deckbuilder import equip, experts as experts_mod, model, stage as stage_mod  # noqa: E402
+from deckbuilder import (  # noqa: E402
+    baked,
+    equip,
+    experts as experts_mod,
+    fighters,
+    generate,
+    model,
+    power,
+    screen,
+    sim,
+    stage as stage_mod,
+)
 
 import os as _os
-BAKE = Path(_os.environ.get("BAKE_DIR") or BUILD / "bake")     # an experiment bakes into its own folder
-META = int(_os.environ.get("BAKE_META") or 5)                  # expert meta decks the decks (and gear) are scored against
-META_TOP = int(_os.environ.get("BAKE_META_TOP") or 0)          # plus this many of the strongest decks of an earlier bake
+
+BAKE = Path(_os.environ.get("BAKE_DIR") or BUILD / "bake")  # an experiment bakes into its own folder
+META = int(_os.environ.get("BAKE_META") or 5)  # expert meta decks the decks (and gear) are scored against
+META_TOP = int(_os.environ.get("BAKE_META_TOP") or 0)  # plus this many of the strongest decks of an earlier bake
 TOP_FROM = Path(_os.environ.get("BAKE_TOP_FROM") or BUILD / "bake")
-CYTHON = BUILD / "cython"                      # the compiled simulator (scripts/bake_cython)
+CYTHON = BUILD / "cython"  # the compiled simulator (scripts/bake_cython)
 
 
 def compiled(check=True):
     """Swap in the Cython-compiled simulator (after sim.use): built from the current battle.py and
     scripts/bake_cython/battle_c.pxd when they are newer than the module. Needs Cython in the venv."""
-    import shutil, subprocess
+
     src = ROOT / "android/app/src/main/python/deckbuilder/sim/battle.py"
     pxd = ROOT / "scripts/bake_cython/battle_c.pxd"
     CYTHON.mkdir(parents=True, exist_ok=True)
@@ -45,15 +65,17 @@ def compiled(check=True):
     if not built or built[0].stat().st_mtime < max(src.stat().st_mtime, pxd.stat().st_mtime):
         for f in CYTHON.glob("battle_c.*"):
             f.unlink()
-        shutil.copy(src, CYTHON / "battle_c.py"); shutil.copy(pxd, CYTHON / "battle_c.pxd")
-        subprocess.run([str(Path(sys.executable).parent / "cythonize"), "-i", "-3", "-q", "battle_c.py"], cwd=CYTHON,
-                       check=True, capture_output=True)
+        shutil.copy(src, CYTHON / "battle_c.py")
+        shutil.copy(pxd, CYTHON / "battle_c.pxd")
+        subprocess.run(
+            [str(Path(sys.executable).parent / "cythonize"), "-i", "-3", "-q", "battle_c.py"], cwd=CYTHON, check=True, capture_output=True
+        )
     if str(CYTHON) not in sys.path:
         sys.path.insert(0, str(CYTHON))
-    import battle_c
-    import deckbuilder.sim as simpkg
+    import battle_c  # noqa: PLC0415 - compiled module loaded after sys.path setup
+
     sys.modules["deckbuilder.sim.battle"] = battle_c
-    simpkg.battle = battle_c
+    sim.battle = battle_c
     return battle_c
 
 
@@ -72,11 +94,13 @@ def universe(T) -> dict:
     costumes = sorted(c for c in T.idx("Costume", "CostumeId") if T.is_fieldable(c))
     sets = sorted(int(s) for s in r["memoir_sets"])
     memoirs = [m for s in sets for _, mains, subs in equip.ROLE_MEMOIRS.values() for m in equip.memoir_specs(s, mains, subs, T)]
-    return dict(costume_ids=costumes,
-                weapon_ids=sorted(int(w) for w in r["weapons"] if int(w) in known_w),
-                companion_ids=sorted(int(c) for c in r["companions"] if int(c) in known_c),
-                thought_ids=sorted(int(t) for t in r["debris"] if int(t) in known_t),
-                memoirs=memoirs)
+    return dict(
+        costume_ids=costumes,
+        weapon_ids=sorted(int(w) for w in r["weapons"] if int(w) in known_w),
+        companion_ids=sorted(int(c) for c in r["companions"] if int(c) in known_c),
+        thought_ids=sorted(int(t) for t in r["debris"] if int(t) in known_t),
+        memoirs=memoirs,
+    )
 
 
 def cmd_stage(args) -> None:
@@ -104,12 +128,17 @@ def cmd_stage(args) -> None:
     data = {
         "took_s": round(took, 1),
         "asked": {k: len(v) for k, v in plan.items()},
-        "staged": {"costumes": len(costumes), "weapons": len(weapons), "companions": one("select count(*) from user_companions")[0],
-                   "debris": one("select count(*) from user_thoughts")[0], "memoirs": one("select count(*) from user_parts")[0],
-                   "characters": one("select count(*) from user_characters")[0],
-                   "mythic_slab_abilities": one("select count(*) from user_character_board_abilities")[0],
-                   "awakening_rows": one("select count(*) from user_costume_awaken_status_ups")[0],
-                   "karma_rows": one("select count(*) from user_costume_lottery_effects")[0]},
+        "staged": {
+            "costumes": len(costumes),
+            "weapons": len(weapons),
+            "companions": one("select count(*) from user_companions")[0],
+            "debris": one("select count(*) from user_thoughts")[0],
+            "memoirs": one("select count(*) from user_parts")[0],
+            "characters": one("select count(*) from user_characters")[0],
+            "mythic_slab_abilities": one("select count(*) from user_character_board_abilities")[0],
+            "awakening_rows": one("select count(*) from user_costume_awaken_status_ups")[0],
+            "karma_rows": one("select count(*) from user_costume_lottery_effects")[0],
+        },
         "costume_level_caps_by_rarity": {str(k): v for k, v in sorted(cap.items())},
         "costumes_below_cap": below,
         "weapon_levels": sorted({lv for _, lv, _ in weapons}),
@@ -122,11 +151,11 @@ def cmd_stage(args) -> None:
 
 
 # ---------------------------------------------------------------- 2: gear
-_W = {}     # a worker's state: tables, experts, the stage in memory, the reference fighters
+_W = {}  # a worker's state: tables, experts, the stage in memory, the reference fighters
 
 
 def _worker_init(use_compiled=False):
-    from deckbuilder import sim
+
     T = tables()
     sim.use(T)
     if use_compiled:
@@ -136,15 +165,15 @@ def _worker_init(use_compiled=False):
     _W.update(T=T, ex=ex, st=st, refs=_references(T, ex, st), **_team_context(T, ex, st))
 
 
-PARTNER_LINEUPS = 4     # the experts' top lineups that lend a candidate its two teammates
+PARTNER_LINEUPS = 4  # the experts' top lineups that lend a candidate its two teammates
 
 
 def _team_context(T, ex, st):
     """Gear is judged in a team: the candidate with two teammates from each of the experts' top lineups (their own
     gear), against the meta decks (both openings). The deck is composed whole, so team-wide stats (a memoir set's
     team Attack, a support's party buffs) reach the teammates and theirs reach the candidate."""
-    from deckbuilder import generate
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     gen = generate.Generator(T, ex, st, st, meta_size=META)
     meta = [(name, battle._side(d, T)) for d, w, name in gen.meta()]
     lineups = sorted(ex.lineups(), key=lambda l: -l.weight)[:PARTNER_LINEUPS]
@@ -165,7 +194,8 @@ def _team_specs(costume_id, spec, pair):
 
 def _references(T, ex, st):
     """The experts' strongest costume of each element, with the default loadout: what every candidate fights."""
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     out = []
     for e in ("fire", "water", "wind", "light", "dark"):
         best = max((c for c in ex.costumes() if T.is_fieldable(c) and equip.element_of(c, T) == e), key=ex.weight)
@@ -185,8 +215,8 @@ def _score(spec, costume_id, beat=None):
     """(win share, margin) of the loadout in a team (_team_context): every teammate pair, every meta deck, both
     openings. With beat (the best so far): None as soon as the loadout cannot beat it even by winning every fight
     left (the same choice as running them all: a candidate is kept only when strictly better)."""
-    import random
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     total = len(_W["pairs"]) * len(_W["meta"]) * 2
     wins = margin = 0.0
     n = 0
@@ -194,9 +224,12 @@ def _score(spec, costume_id, beat=None):
         side = battle._side(_deck(_team_specs(costume_id, spec, pair)), _W["T"])
         for _, opp in _W["meta"]:
             for manual in (True, False):
-                b = battle.Battle(side, opp, random.Random(0), manual); b.logging = False
+                b = battle.Battle(side, opp, random.Random(0), manual)
+                b.logging = False
                 r = b.run()
-                wins += r["win"] == "A"; margin += r["hpA"] - r["hpD"]; n += 1
+                wins += r["win"] == "A"
+                margin += r["hpA"] - r["hpD"]
+                n += 1
                 if beat is not None and round((wins + total - n) / total, 4) < beat[0]:
                     return None
     return round(wins / n, 4), round(margin / n, 4)
@@ -238,7 +271,8 @@ def _gear_one(costume_id):
 
     def better(cand):
         nonlocal best, evaluations
-        sc = _score(cand, costume_id, beat=best); evaluations += 1
+        sc = _score(cand, costume_id, beat=best)
+        evaluations += 1
         if sc is not None and sc > best:
             best = sc
             return True
@@ -279,34 +313,54 @@ def _gear_one(costume_id):
     if spec.memoirs:
         g = T.idx("Parts", "PartsId")[piece("memoir", spec.memoirs[0])]["PartsGroupId"]
         memoir_set = T.idx("PartsGroup", "PartsGroupId")[g]["PartsSeriesId"]
-    return {"costume_id": costume_id, "name": T.costume_name(costume_id), "role": role,
-            "element": {v: k for k, v in equip.ELEM_ATTR.items()}.get(W.get(main_id, {}).get("AttributeType")),
-            "main_weapon": main_id, "subs": [piece("weapon", s) for s in spec.subs],
-            "companion": piece("companion", spec.companion), "memoir_set": memoir_set,
-            "memoir_mains": list(equip.ROLE_MEMOIRS[role][1]), "debris": piece("debris", spec.debris),
-            "default_score": default, "score": best, "evaluations": evaluations,
-            "candidates": {"mains": len(mains), "weapons": len(weapons), "companions": len(comps), "memoir_sets": len(sets),
-                           "debris": len(debris)}}
+    return {
+        "costume_id": costume_id,
+        "name": T.costume_name(costume_id),
+        "role": role,
+        "element": {v: k for k, v in equip.ELEM_ATTR.items()}.get(W.get(main_id, {}).get("AttributeType")),
+        "main_weapon": main_id,
+        "subs": [piece("weapon", s) for s in spec.subs],
+        "companion": piece("companion", spec.companion),
+        "memoir_set": memoir_set,
+        "memoir_mains": list(equip.ROLE_MEMOIRS[role][1]),
+        "debris": piece("debris", spec.debris),
+        "default_score": default,
+        "score": best,
+        "evaluations": evaluations,
+        "candidates": {
+            "mains": len(mains),
+            "weapons": len(weapons),
+            "companions": len(comps),
+            "memoir_sets": len(sets),
+            "debris": len(debris),
+        },
+    }
 
 
 def _force_score(spec, costume_id) -> int:
     """The Force of the loadout's deck: the costume (left) with the first expert lineup's two teammates (team-wide
     statuses reach them, as in the game's Force)."""
-    from deckbuilder import power
+
     st = _W["st"]
     keep = []
-    if spec.karma:                                     # the spec's own karma (force-gear's), on the staged costume for now
-        keep = st.db.execute("select slot_number, odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=?",
-                             (st.uid, spec.costume.uuid)).fetchall()
+    if spec.karma:  # the spec's own karma (force-gear's), on the staged costume for now
+        keep = st.db.execute(
+            "select slot_number, odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=?",
+            (st.uid, spec.costume.uuid),
+        ).fetchall()
         for slot, odds in spec.karma.items():
-            st.db.execute("update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
-                          (int(odds), st.uid, spec.costume.uuid, int(slot)))
+            st.db.execute(
+                "update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
+                (int(odds), st.uid, spec.costume.uuid, int(slot)),
+            )
     try:
         return power.deck_power(_deck(_team_specs(costume_id, spec, _W["pairs"][0])), _W["T"]).total
     finally:
         for slot, odds in keep:
-            st.db.execute("update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
-                          (odds, st.uid, spec.costume.uuid, slot))
+            st.db.execute(
+                "update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
+                (odds, st.uid, spec.costume.uuid, slot),
+            )
 
 
 def _force_gear_one(costume_id):
@@ -330,7 +384,8 @@ def _force_gear_one(costume_id):
 
     for w, u in mains.items():
         cand = spec._replace(main_weapon=R("weapon", u))
-        if better(cand): spec = cand
+        if better(cand):
+            spec = cand
     for i in range(2):
         for w, u in weapons.items():
             subs = list(spec.subs) + [None] * (2 - len(spec.subs))
@@ -338,25 +393,30 @@ def _force_gear_one(costume_id):
                 continue
             subs[i] = R("weapon", u)
             cand = spec._replace(subs=[x for x in subs if x])
-            if better(cand): spec = cand
+            if better(cand):
+                spec = cand
     for c, u in comps.items():
         cand = spec._replace(companion=R("companion", u))
-        if better(cand): spec = cand
+        if better(cand):
+            spec = cand
     memoir_role = role
     for s_ in sorted(int(x) for x in equip.rankings()["memoir_sets"]):
-        for r_ in (role, "force"):                     # the role's memoirs, or the Force build (equip.ROLE_MEMOIRS)
+        for r_ in (role, "force"):  # the role's memoirs, or the Force build (equip.ROLE_MEMOIRS)
             refs = equip._memoirs(equip._Picker(st, st, T, equip.Mode("best")), s_, r_, T)
             if len(refs) == 3:
                 cand = spec._replace(memoirs=refs)
-                if better(cand): spec, memoir_role = cand, r_
+                if better(cand):
+                    spec, memoir_role = cand, r_
     for t, u in debris.items():
         cand = spec._replace(debris=R("debris", u))
-        if better(cand): spec = cand
-    for _ in range(2):                                 # karma for Force: each slot's top-tier options in turn
+        if better(cand):
+            spec = cand
+    for _ in range(2):  # karma for Force: each slot's top-tier options in turn
         for slot, options in sorted(karma_options(costume_id, T).items()):
             for o in options:
                 cand = spec._replace(karma={**(spec.karma or {}), str(slot): o})
-                if better(cand): spec = cand
+                if better(cand):
+                    spec = cand
     piece = lambda kind, ref: st.piece_id(kind, ref.uuid) if ref else None
     W = T.idx("Weapon", "WeaponId")
     main_id = piece("weapon", spec.main_weapon)
@@ -364,33 +424,51 @@ def _force_gear_one(costume_id):
     if spec.memoirs:
         g = T.idx("Parts", "PartsId")[piece("memoir", spec.memoirs[0])]["PartsGroupId"]
         memoir_set = T.idx("PartsGroup", "PartsGroupId")[g]["PartsSeriesId"]
-    return {"costume_id": costume_id, "name": T.costume_name(costume_id), "role": role,
-            "element": {v: k for k, v in equip.ELEM_ATTR.items()}.get(W.get(main_id, {}).get("AttributeType")),
-            "main_weapon": main_id, "subs": [piece("weapon", x) for x in spec.subs], "companion": piece("companion", spec.companion),
-            "memoir_set": memoir_set, "memoir_role": memoir_role if spec.memoirs else None, "force_karma": spec.karma,
-            "debris": piece("debris", spec.debris), "default_force": default, "force": best}
+    return {
+        "costume_id": costume_id,
+        "name": T.costume_name(costume_id),
+        "role": role,
+        "element": {v: k for k, v in equip.ELEM_ATTR.items()}.get(W.get(main_id, {}).get("AttributeType")),
+        "main_weapon": main_id,
+        "subs": [piece("weapon", x) for x in spec.subs],
+        "companion": piece("companion", spec.companion),
+        "memoir_set": memoir_set,
+        "memoir_role": memoir_role if spec.memoirs else None,
+        "force_karma": spec.karma,
+        "debris": piece("debris", spec.debris),
+        "default_force": default,
+        "force": best,
+    }
 
 
 def cmd_forcegear(args) -> None:
     """Each costume's loadout with the most Force (2f_force_gear.json): for the Force list."""
-    import multiprocessing as mp
+
     T = tables()
     costumes = sorted(c for c in T.idx("Costume", "CostumeId") if T.is_fieldable(c))
     t0 = time.time()
     with mp.get_context("spawn").Pool(args.workers, initializer=_worker_init) as pool:
         out = sorted(pool.imap_unordered(_force_gear_one, costumes), key=lambda r: r["costume_id"])
     ok = [r for r in out if "error" not in r]
-    report("2f_force_gear", {"took_s": round(time.time() - t0, 1), "costumes": len(out), "errors": [r for r in out if "error" in r],
-                             "raised_over_default": sum(1 for r in ok if r["force"] > r["default_force"]),
-                             "strongest": [(r["name"], r["force"]) for r in sorted(ok, key=lambda r: -r["force"])[:10]], "loadouts": ok})
+    report(
+        "2f_force_gear",
+        {
+            "took_s": round(time.time() - t0, 1),
+            "costumes": len(out),
+            "errors": [r for r in out if "error" in r],
+            "raised_over_default": sum(1 for r in ok if r["force"] > r["default_force"]),
+            "strongest": [(r["name"], r["force"]) for r in sorted(ok, key=lambda r: -r["force"])[:10]],
+            "loadouts": ok,
+        },
+    )
 
 
 def cmd_gear(args) -> None:
-    import multiprocessing as mp
+
     T = tables()
     costumes = sorted(c for c in T.idx("Costume", "CostumeId") if T.is_fieldable(c))
     if args.limit:
-        costumes = costumes[:args.limit]
+        costumes = costumes[: args.limit]
     t0 = time.time()
     if args.compiled:
         check_compiled(20)
@@ -404,45 +482,63 @@ def cmd_gear(args) -> None:
     ok = [r for r in out if "error" not in r]
     name = lambda kind, i: T.name(kind, i) if i else None
     for r in ok:
-        r["names"] = {"main_weapon": name("weapons", r["main_weapon"]), "subs": [name("weapons", s) for s in r["subs"]],
-                      "companion": name("companions", r["companion"]), "debris": name("thoughts", r["debris"])}
-    report("2_gear", {
-        "took_s": round(time.time() - t0, 1), "costumes": len(out), "errors": [r for r in out if "error" in r],
-        "improved_over_default": sum(1 for r in ok if tuple(r["score"]) > tuple(r["default_score"])),
-        "evaluations": sum(r["evaluations"] for r in ok),
-        "strongest": [(r["name"], r["score"]) for r in sorted(ok, key=lambda r: r["score"], reverse=True)[:10]],
-        "loadouts": ok})
+        r["names"] = {
+            "main_weapon": name("weapons", r["main_weapon"]),
+            "subs": [name("weapons", s) for s in r["subs"]],
+            "companion": name("companions", r["companion"]),
+            "debris": name("thoughts", r["debris"]),
+        }
+    report(
+        "2_gear",
+        {
+            "took_s": round(time.time() - t0, 1),
+            "costumes": len(out),
+            "errors": [r for r in out if "error" in r],
+            "improved_over_default": sum(1 for r in ok if tuple(r["score"]) > tuple(r["default_score"])),
+            "evaluations": sum(r["evaluations"] for r in ok),
+            "strongest": [(r["name"], r["score"]) for r in sorted(ok, key=lambda r: r["score"], reverse=True)[:10]],
+            "loadouts": ok,
+        },
+    )
 
 
 # ---------------------------------------------------------------- 2k: karma
 def karma_options(costume_id, T) -> dict:
     """{slot: [odds numbers]}: each karma slot's top-tier options (the game's rarest roll of each effect)."""
     odds = T.grp("CostumeLotteryEffectOddsGroup", "CostumeLotteryEffectOddsGroupId")
-    return {le["SlotNumber"]: sorted(o["OddsNumber"] for o in odds.get(le["CostumeLotteryEffectOddsGroupId"], []) if o["RarityType"] == 40)
-            for le in T.T("CostumeLotteryEffect") if le["CostumeId"] == costume_id}
+    return {
+        le["SlotNumber"]: sorted(o["OddsNumber"] for o in odds.get(le["CostumeLotteryEffectOddsGroupId"], []) if o["RarityType"] == 40)
+        for le in T.T("CostumeLotteryEffect")
+        if le["CostumeId"] == costume_id
+    }
 
 
 def _karma_one(costume_id):
     """The best karma for the costume in its baked loadout: every combination of its slots' top-tier options, scored
     in a team (_score) against the meta, kept only when strictly better (win share, then margin) than the stage's own."""
-    import itertools
-    from deckbuilder import baked
+
     T, st = _W["T"], _W["st"]
     lo = _W["gear"].get(costume_id)
     if lo is None:
         return {"costume_id": costume_id, "error": "no baked loadout"}
     spec = baked.loadout_spec(lo, st, T)
     uuid = spec.costume.uuid
-    rows = {r["slot_number"]: r["odds_number"] for r in st.q("select slot_number, odds_number from user_costume_lottery_effects"
-                                                               " where user_id=? and user_costume_uuid=?", uuid)}
+    rows = {
+        r["slot_number"]: r["odds_number"]
+        for r in st.q("select slot_number, odds_number from user_costume_lottery_effects where user_id=? and user_costume_uuid=?", uuid)
+    }
     opts = {s: o for s, o in karma_options(costume_id, T).items() if s in rows and o}
     if not opts:
         return {"costume_id": costume_id, "name": T.costume_name(costume_id), "karma": {}, "evaluations": 0}
     slots = sorted(opts)
+
     def put(karma):
         for s, o in karma.items():
-            st.db.execute("update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
-                          (o, st.uid, uuid, s))
+            st.db.execute(
+                "update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
+                (o, st.uid, uuid, s),
+            )
+
     default = {s: rows[s] for s in slots}
     best_k, best = default, _score(spec, costume_id)
     first = best
@@ -452,12 +548,20 @@ def _karma_one(costume_id):
         if k == default:
             continue
         put(k)
-        sc = _score(spec, costume_id, beat=best); n += 1
+        sc = _score(spec, costume_id, beat=best)
+        n += 1
         if sc is not None and sc > best:
             best, best_k = sc, k
     put(default)
-    return {"costume_id": costume_id, "name": T.costume_name(costume_id), "karma": {str(s): o for s, o in best_k.items()},
-            "default": {str(s): o for s, o in default.items()}, "default_score": first, "score": best, "evaluations": n}
+    return {
+        "costume_id": costume_id,
+        "name": T.costume_name(costume_id),
+        "karma": {str(s): o for s, o in best_k.items()},
+        "default": {str(s): o for s, o in default.items()},
+        "default_score": first,
+        "score": best,
+        "evaluations": n,
+    }
 
 
 def _karma_worker_init(use_compiled=False):
@@ -467,11 +571,11 @@ def _karma_worker_init(use_compiled=False):
 
 def cmd_karma(args) -> None:
     """Each costume's best karma in its baked loadout (2k_karma.json); setkarma writes it into the stage."""
-    import multiprocessing as mp
+
     T = tables()
     costumes = sorted(gear_loadouts(with_karma=False))
     if args.limit:
-        costumes = costumes[:args.limit]
+        costumes = costumes[: args.limit]
     t0 = time.time()
     if args.compiled:
         check_compiled(20)
@@ -483,10 +587,18 @@ def cmd_karma(args) -> None:
                 print(f"  {i}/{len(costumes)} costumes, {time.time() - t0:.0f}s", flush=True)
     out.sort(key=lambda r: r["costume_id"])
     ok = [r for r in out if "error" not in r]
-    report("2k_karma", {"took_s": round(time.time() - t0, 1), "costumes": len(out), "errors": [r for r in out if "error" in r],
-                        "changed": sum(1 for r in ok if r["karma"] != r.get("default", r["karma"])),
-                        "improved": sum(1 for r in ok if r.get("score") and tuple(r["score"]) > tuple(r["default_score"])),
-                        "evaluations": sum(r["evaluations"] for r in ok), "karma": ok})
+    report(
+        "2k_karma",
+        {
+            "took_s": round(time.time() - t0, 1),
+            "costumes": len(out),
+            "errors": [r for r in out if "error" in r],
+            "changed": sum(1 for r in ok if r["karma"] != r.get("default", r["karma"])),
+            "improved": sum(1 for r in ok if r.get("score") and tuple(r["score"]) > tuple(r["default_score"])),
+            "evaluations": sum(r["evaluations"] for r in ok),
+            "karma": ok,
+        },
+    )
 
 
 def baked_karma() -> dict:
@@ -504,8 +616,10 @@ def cmd_setkarma(args) -> None:
     stage_mod.Stager(cli_invoke(BAKE / "stage.db"), T).set_karma(k)
     db = sqlite3.connect(f"file:{BAKE / 'stage.db'}?mode=ro", uri=True)
     got = {}
-    for c, s, o in db.execute("select c.costume_id, e.slot_number, e.odds_number from user_costume_lottery_effects e"
-                              " join user_costumes c using (user_costume_uuid)"):
+    for c, s, o in db.execute(
+        "select c.costume_id, e.slot_number, e.odds_number from user_costume_lottery_effects e"
+        " join user_costumes c using (user_costume_uuid)"
+    ):
         got.setdefault(c, {})[str(s)] = o
     report("2k_setkarma", {"costumes": len(k), "mismatched": sorted(c for c, v in k.items() if got.get(c) != v)})
 
@@ -527,7 +641,7 @@ def _with_karma(los: dict) -> dict:
 def fighter_cache(T, st):
     """The fighter cache with every costume's baked fighter, keyed (costume id, debris): a deck that gives a character
     another debris (baked.deck_loadouts) adds its fighter as it comes (deck_keys)."""
-    from deckbuilder import baked, fighters
+
     los = gear_loadouts()
     cache = fighters.FighterCache(T, st)
     for c, lo in los.items():
@@ -538,7 +652,7 @@ def fighter_cache(T, st):
 def deck_keys(lineup):
     """(fighter keys, loadouts) of a deck in slot order: a debris taken twice goes to the next (baked.deck_loadouts),
     as Deck Builder writes the deck."""
-    from deckbuilder import baked
+
     los = baked.deck_loadouts(lineup, _W["los"], _W["order"])
     keys = []
     for lo in los:
@@ -551,35 +665,52 @@ def deck_keys(lineup):
 
 def cmd_fighters(args) -> None:
     """Cached fighters for every costume, checked on a small sample: equal to decks built whole, and fighting the same."""
-    import random
-    from deckbuilder import baked
-    t0 = time.time(); _deck_worker_init(); fill = time.time() - t0
-    from deckbuilder.sim import battle
+
+    t0 = time.time()
+    _deck_worker_init()
+    fill = time.time() - t0
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     T, st = _W["T"], _W["st"]
-    rnd = random.Random(7); keys = sorted(_W["los"])
+    rnd = random.Random(7)
+    keys = sorted(_W["los"])
     lineups = [tuple(rnd.sample(keys, 3)) for _ in range(args.decks)]
     t0 = time.time()
     built = [battle._side(model.compose(st, st, [baked.loadout_spec(lo, st, T) for lo in deck_keys(l)[1]], 2, 7, T), T) for l in lineups]
     tb = time.time() - t0
-    t0 = time.time(); cached = [_W["cache"].side(deck_keys(l)[0]) for l in lineups]; tc = time.time() - t0
+    t0 = time.time()
+    cached = [_W["cache"].side(deck_keys(l)[0]) for l in lineups]
+    tc = time.time() - t0
     unequal = [list(l) for l, a, b in zip(lineups, built, cached) if a != b]
     fights_differ, n = [], 0
     for i in range(0, min(args.fights, len(lineups) - 1), 2):
         for manual in (True, False):
-            x = battle.Battle(cached[i], cached[i + 1], random.Random(0), manual); x.logging = False
-            y = battle.Battle(built[i], built[i + 1], random.Random(0), manual); y.logging = False
+            x = battle.Battle(cached[i], cached[i + 1], random.Random(0), manual)
+            x.logging = False
+            y = battle.Battle(built[i], built[i + 1], random.Random(0), manual)
+            y.logging = False
             n += 1
             if x.run() != y.run():
                 fights_differ.append([list(lineups[i]), list(lineups[i + 1]), manual])
-    report("3_fighters", {"costumes_cached": len(_W["los"]), "fill_s": round(fill, 2), "decks_checked": len(lineups),
-                          "decks_unequal": unequal, "fights_checked": n, "fights_differ": fights_differ,
-                          "ms_per_deck_built": round(1000 * tb / len(lineups), 2), "ms_per_deck_cached": round(1000 * tc / len(lineups), 3)})
+    report(
+        "3_fighters",
+        {
+            "costumes_cached": len(_W["los"]),
+            "fill_s": round(fill, 2),
+            "decks_checked": len(lineups),
+            "decks_unequal": unequal,
+            "fights_checked": n,
+            "fights_differ": fights_differ,
+            "ms_per_deck_built": round(1000 * tb / len(lineups), 2),
+            "ms_per_deck_cached": round(1000 * tc / len(lineups), 3),
+        },
+    )
 
 
 # ---------------------------------------------------------------- 4/5: decks
 def check_compiled(n=20) -> None:
     """The compiled simulator must score these decks exactly as the plain one: else stop."""
-    import random
+
     _deck_worker_init()
     combos = random.Random(3).sample(all_combos(sorted(_W["los"]), _W["char"]), n)
     plain = [bake_deck(c) for c in combos]
@@ -587,17 +718,22 @@ def check_compiled(n=20) -> None:
     _deck_worker_init(use_compiled=True)
     fast = [bake_deck(c) for c in combos]
     if plain != fast:
-        raise SystemExit(f"the compiled simulator differs from battle.py on {sum(a != b for a, b in zip(plain, fast))} of {n} decks: not used")
+        raise SystemExit(
+            f"the compiled simulator differs from battle.py on {sum(a != b for a, b in zip(plain, fast))} of {n} decks: not used"
+        )
     print(f"compiled simulator checked: identical on {n} decks", flush=True)
 
-RUNS = 4                # seeds per matchup, as the app scores (generate.Generator runs=4)
-SCALE = 10000           # win shares and margins are kept to 4 decimals, as the app rounds them
+
+RUNS = 4  # seeds per matchup, as the app scores (generate.Generator runs=4)
+SCALE = 10000  # win shares and margins are kept to 4 decimals, as the app rounds them
 
 
 class _CountingRandom(__import__("random").Random):
     """A Random that counts its draws: a fight that never draws ends the same for every seed."""
+
     def __init__(self, seed):
-        super().__init__(seed); self.draws = 0
+        super().__init__(seed)
+        self.draws = 0
 
     def random(self):
         self.draws += 1
@@ -611,7 +747,8 @@ class _CountingRandom(__import__("random").Random):
 def _matchup(att, dfn):
     """(win share, margin) of att against dfn, as battle.score gives it (RUNS seeds, both openings), running the
     other seeds only when the first drew a random number (else they end the same)."""
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     wins = margin = 0.0
     for manual in battle.OPENINGS:
         first = None
@@ -619,7 +756,8 @@ def _matchup(att, dfn):
             if first is not None and first[2] == 0:
                 r = first[0]
             else:
-                b = battle.Battle(att, dfn, __import__("random").Random(seed), manual); b.logging = False
+                b = battle.Battle(att, dfn, __import__("random").Random(seed), manual)
+                b.logging = False
                 r = b.run()
                 if first is None:
                     first = (r, None, b.chance_draws)
@@ -632,8 +770,8 @@ def _matchup(att, dfn):
 def _pair(side, opp, prep_d=None, prep_a=None):
     """(_matchup(side, opp), _matchup(opp, side)) with each defense fight taken from its attack fight mirrored when
     nothing in it depended on the roles (Battle.mirror_safe, no chance draws): the same sums, in the same order."""
-    import random
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     k = RUNS * len(battle.OPENINGS)
     first = {}
     wins = margin = 0.0
@@ -643,13 +781,15 @@ def _pair(side, opp, prep_d=None, prep_a=None):
             if once is not None:
                 r = once
             else:
-                b = battle.Battle(side, opp, random.Random(seed), manual, prepared=prep_d); b.logging = False
+                b = battle.Battle(side, opp, random.Random(seed), manual, prepared=prep_d)
+                b.logging = False
                 r = b.run()
                 if seed == 0:
                     first[manual] = (r, b.chance_draws == 0 and b.mirror_safe)
                     if b.chance_draws == 0:
                         once = r
-            wins += r["win"] == "A"; margin += r["hpA"] - r["hpD"]
+            wins += r["win"] == "A"
+            margin += r["hpA"] - r["hpD"]
     attack = (round(wins / k, 4), round(margin / k, 4))
     wins = margin = 0.0
     for manual in battle.OPENINGS:
@@ -659,11 +799,13 @@ def _pair(side, opp, prep_d=None, prep_a=None):
             if once is not None:
                 r = once
             else:
-                b = battle.Battle(opp, side, random.Random(seed), manual, prepared=prep_a); b.logging = False
+                b = battle.Battle(opp, side, random.Random(seed), manual, prepared=prep_a)
+                b.logging = False
                 r = b.run()
                 if seed == 0 and b.chance_draws == 0:
                     once = r
-            wins += r["win"] == "A"; margin += r["hpA"] - r["hpD"]
+            wins += r["win"] == "A"
+            margin += r["hpA"] - r["hpD"]
     return attack, (round(wins / k, 4), round(margin / k, 4))
 
 
@@ -675,19 +817,22 @@ def meta_top(ex) -> list:
     top = []
     for r in sorted(read_decks(TOP_FROM / "decks"), key=lambda r: (-r[3], -r[4])):
         if frozenset(r[:3]) not in known and len(top) < META_TOP:
-            known.add(frozenset(r[:3])); top.append(tuple(r[:3]))
+            known.add(frozenset(r[:3]))
+            top.append(tuple(r[:3]))
     return top
 
 
 def _deck_worker_init(use_compiled=False):
-    from deckbuilder import generate, sim
-    T = tables(); sim.use(T)
+
+    T = tables()
+    sim.use(T)
     if use_compiled:
         compiled()
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     ex = experts_mod.Experts.load(T)
     st = model.Save(model.snapshot(BAKE / "stage.db"), 1)
-    from deckbuilder import baked
+
     cache, los = fighter_cache(T, st)
     gen = generate.Generator(T, ex, st, st, meta_size=META)
     _W.update(T=T, st=st, cache=cache, los=los, order=baked.debris_order(los), gen=gen)
@@ -701,8 +846,18 @@ def _deck_worker_init(use_compiled=False):
         meta = [(m, 1 / len(meta), n) for m, _, n in meta]
     # each meta deck set up once per role (battle.prepare_side; None where that cannot stand in for setting it up)
     prepared = [(battle.prepare_side(m, "D"), battle.prepare_side(m, "A")) for m, _, _ in meta]
-    _W.update(T=T, ex=ex, st=st, cache=cache, los=los, order=baked.debris_order(los), gen=gen, meta=meta, prepared=prepared,
-              char={c: T.idx("Costume", "CostumeId")[c]["CharacterId"] for c in los})
+    _W.update(
+        T=T,
+        ex=ex,
+        st=st,
+        cache=cache,
+        los=los,
+        order=baked.debris_order(los),
+        gen=gen,
+        meta=meta,
+        prepared=prepared,
+        char={c: T.idx("Costume", "CostumeId")[c]["CharacterId"] for c in los},
+    )
 
 
 def bake_deck(combo) -> tuple:
@@ -714,52 +869,69 @@ def bake_deck(combo) -> tuple:
     aw = am = dw = dm = 0.0
     for (opp, w, _), (prep_d, prep_a) in zip(_W["meta"], _W.get("prepared") or [(None, None)] * len(_W["meta"])):
         (win, margin), (dwin, dmargin) = _pair(side, opp, prep_d, prep_a)
-        aw += w * win; am += w * margin
-        dw += w * (1 - dwin); dm -= w * dmargin
+        aw += w * win
+        am += w * margin
+        dw += w * (1 - dwin)
+        dm -= w * dmargin
     return lineup, round(aw, 4), round(am, 4), round(dw, 4), round(dm, 4), force
 
 
 def _app_deck(combo) -> tuple:
     """The same numbers the app's own way: the deck built whole, sim.score, power.deck_power."""
-    from deckbuilder import power, sim
-    from deckbuilder import baked
+
     T, st, gen = _W["T"], _W["st"], _W["gen"]
     lineup = gen.order(combo)
     deck = model.compose(st, st, [baked.loadout_spec(lo, st, T) for lo in deck_keys(lineup)[1]], 2, 7, T)
     aw = am = dw = dm = 0.0
     for (d, w, _), (_, _, _) in zip(gen.meta(), _W["meta"]):
         win, margin = sim.score(deck, d, T, runs=RUNS)
-        aw += w * win; am += w * margin
+        aw += w * win
+        am += w * margin
         win, margin = sim.score(d, deck, T, runs=RUNS)
-        dw += w * (1 - win); dm -= w * margin
+        dw += w * (1 - win)
+        dm -= w * margin
     return tuple(lineup), round(aw, 4), round(am, 4), round(dw, 4), round(dm, 4), power.deck_power(deck, T).total
 
 
 def all_combos(costumes, char):
-    import itertools
+
     return [c for c in itertools.combinations(costumes, 3) if len({char[x] for x in c}) == 3]
 
 
 def cmd_sample(args) -> None:
-    import random
-    _deck_worker_init()                                  # the plain simulator first: the app's way of scoring
+
+    _deck_worker_init()  # the plain simulator first: the app's way of scoring
     combos = all_combos(sorted(_W["los"]), _W["char"])
     rnd = random.Random(11)
     sample = rnd.sample(combos, args.decks)
-    check = sample[:args.check]
-    t0 = time.time(); app = [_app_deck(c) for c in check]; ta = time.time() - t0
-    if args.compiled:                                    # then the bake's way, with the compiled simulator
-        compiled(); _deck_worker_init(use_compiled=True)
-    t0 = time.time(); baked = [bake_deck(c) for c in sample]; tb = time.time() - t0
+    check = sample[: args.check]
+    t0 = time.time()
+    app = [_app_deck(c) for c in check]
+    ta = time.time() - t0
+    if args.compiled:  # then the bake's way, with the compiled simulator
+        compiled()
+        _deck_worker_init(use_compiled=True)
+    t0 = time.time()
+    baked = [bake_deck(c) for c in sample]
+    tb = time.time() - t0
     differ = [(list(b[0]), b[1:], a[1:]) for b, a in zip(baked, app) if tuple(b[0]) != a[0] or b[1:] != a[1:]]
     top = sorted(baked, key=lambda r: (-r[1], -r[2]))[:10]
     name = lambda l: " · ".join(_W["T"].character_name(c) for c in l)
-    report("4_sample", {"combos_total": len(combos), "sampled": len(sample), "checked_against_app": len(check),
-                        "differ_from_app": differ, "ms_per_deck_baked": round(1000 * tb / len(sample), 2), "compiled": args.compiled,
-                        "ms_per_deck_app_way": round(1000 * ta / len(check), 1),
-                        "estimate_full_bake_min_on_17_cores": round(len(combos) * tb / len(sample) / 17 / 60, 1),
-                        "attack_win_spread": sorted(__import__("collections").Counter(round(r[1], 1) for r in baked).items()),
-                        "top_attack_in_sample": [(name(r[0]), r[1], r[2], r[5]) for r in top]})
+    report(
+        "4_sample",
+        {
+            "combos_total": len(combos),
+            "sampled": len(sample),
+            "checked_against_app": len(check),
+            "differ_from_app": differ,
+            "ms_per_deck_baked": round(1000 * tb / len(sample), 2),
+            "compiled": args.compiled,
+            "ms_per_deck_app_way": round(1000 * ta / len(check), 1),
+            "estimate_full_bake_min_on_17_cores": round(len(combos) * tb / len(sample) / 17 / 60, 1),
+            "attack_win_spread": sorted(__import__("collections").Counter(round(r[1], 1) for r in baked).items()),
+            "top_attack_in_sample": [(name(r[0]), r[1], r[2], r[5]) for r in top],
+        },
+    )
 
 
 # ---------------------------------------------------------------- 5: the full bake
@@ -774,7 +946,7 @@ def _chunk_path(i: int) -> Path:
 def _bake_chunk(job):
     """Every deck whose lowest costume is costumes[i]: 8 int32 per deck (FIELDS; shares and margins x SCALE),
     written whole to its chunk file (a temp file renamed: a stopped bake leaves no half chunk)."""
-    from array import array
+
     i, combos = job
     rows = array("i")
     for c in combos:
@@ -789,19 +961,18 @@ def _bake_chunk(job):
 
 def read_decks(folder=None):
     """All baked decks as tuples of FIELDS (shares and margins back as fractions)."""
-    from array import array
+
     for path in sorted((folder or DECKS).glob("chunk_*.bin")):
         a = array("i")
         with open(path, "rb") as f:
             a.frombytes(f.read())
         for k in range(0, len(a), len(FIELDS)):
-            r = a[k:k + len(FIELDS)]
+            r = a[k : k + len(FIELDS)]
             yield (r[0], r[1], r[2], r[3] / SCALE, r[4] / SCALE, r[5] / SCALE, r[6] / SCALE, r[7])
 
 
 def cmd_bake(args) -> None:
-    import collections
-    import multiprocessing as mp
+
     if args.compiled:
         check_compiled(20)
     T = tables()
@@ -818,26 +989,39 @@ def cmd_bake(args) -> None:
     total = sum(len(v) for v in groups.values())
     left = sum(len(groups[i]) for i in pending)
     print(f"{total:,} decks in {len(groups)} chunks; {left:,} to bake in {len(pending)} chunks", flush=True)
-    t0 = time.time(); done = 0
+    t0 = time.time()
+    done = 0
     if pending:
         with mp.get_context("spawn").Pool(args.workers, initializer=_deck_worker_init, initargs=(args.compiled,)) as pool:
             for i, n in pool.imap_unordered(_bake_chunk, [(i, groups[i]) for i in pending]):
                 done += n
                 el = time.time() - t0
-                print(f"  {done:,}/{left:,} decks ({100 * done / left:.1f}%), {el / 60:.1f} min, about {el * (left - done) / max(done, 1) / 60:.1f} min left",
-                      flush=True)
+                print(
+                    f"  {done:,}/{left:,} decks ({100 * done / left:.1f}%), {el / 60:.1f} min, about {el * (left - done) / max(done, 1) / 60:.1f} min left",
+                    flush=True,
+                )
     took = time.time() - t0
     rows = list(read_decks())
     name = lambda r: " · ".join(T.character_name(c) for c in r[:3])
     top = lambda key, n=15: [(name(r), list(r[:3]), r[3], r[4], r[5], r[6], r[7]) for r in sorted(rows, key=key)[:n]]
     spread = lambda k: sorted(collections.Counter(round(r[k], 1) for r in rows).items())
-    report("5_bake", {
-        "decks": len(rows), "expected": total, "missing_chunks": [i for i in groups if not _chunk_path(i).exists()],
-        "took_min": round(took / 60, 1), "compiled": args.compiled,
-        "size_mb": round(sum(p.stat().st_size for p in DECKS.glob("chunk_*.bin")) / 1e6, 1),
-        "attack_win_spread": spread(3), "defense_win_spread": spread(5),
-        "top_attack": top(lambda r: (-r[3], -r[4], -r[7])), "top_defense": top(lambda r: (-r[5], -r[6], -r[7])),
-        "top_force": top(lambda r: -r[7], 10), "fields": FIELDS})
+    report(
+        "5_bake",
+        {
+            "decks": len(rows),
+            "expected": total,
+            "missing_chunks": [i for i in groups if not _chunk_path(i).exists()],
+            "took_min": round(took / 60, 1),
+            "compiled": args.compiled,
+            "size_mb": round(sum(p.stat().st_size for p in DECKS.glob("chunk_*.bin")) / 1e6, 1),
+            "attack_win_spread": spread(3),
+            "defense_win_spread": spread(5),
+            "top_attack": top(lambda r: (-r[3], -r[4], -r[7])),
+            "top_defense": top(lambda r: (-r[5], -r[6], -r[7])),
+            "top_force": top(lambda r: -r[7], 10),
+            "fields": FIELDS,
+        },
+    )
 
 
 # ---------------------------------------------------------------- the Force list
@@ -846,25 +1030,36 @@ DECKS_FORCE = BAKE / "decks_force"
 
 def force_loadouts():
     keys = ("costume_id", "role", "element", "main_weapon", "subs", "companion", "memoir_set", "memoir_role", "force_karma", "debris")
-    return _with_karma({r["costume_id"]: {k: r.get(k) for k in keys} for r in json.loads((BAKE / "2f_force_gear.json").read_text())["loadouts"]})
+    return _with_karma(
+        {r["costume_id"]: {k: r.get(k) for k in keys} for r in json.loads((BAKE / "2f_force_gear.json").read_text())["loadouts"]}
+    )
 
 
 def _force_worker_init():
     """A worker for the Force list: the same state as the decks' (_deck_worker_init), with the Force loadouts."""
-    from deckbuilder import baked, fighters, generate, sim
-    T = tables(); sim.use(T)
+
+    T = tables()
+    sim.use(T)
     ex = experts_mod.Experts.load(T)
     st = model.Save(model.snapshot(BAKE / "stage.db"), 1)
     los = force_loadouts()
     cache = fighters.FighterCache(T, st)
     for c, lo in los.items():
         cache.add((c, lo["debris"]), baked.loadout_spec(lo, st, T))
-    _W.update(T=T, ex=ex, st=st, cache=cache, los=los, order=baked.debris_order(los),
-              gen=generate.Generator(T, ex, st, st), char={c: T.idx("Costume", "CostumeId")[c]["CharacterId"] for c in los})
+    _W.update(
+        T=T,
+        ex=ex,
+        st=st,
+        cache=cache,
+        los=los,
+        order=baked.debris_order(los),
+        gen=generate.Generator(T, ex, st, st),
+        char={c: T.idx("Costume", "CostumeId")[c]["CharacterId"] for c in los},
+    )
 
 
 def _force_chunk(job):
-    from array import array
+
     i, combos = job
     rows = array("i")
     for c in combos:
@@ -878,19 +1073,18 @@ def _force_chunk(job):
 
 
 def read_force(folder=None):
-    from array import array
+
     for path in sorted((folder or DECKS_FORCE).glob("chunk_*.bin")):
         a = array("i")
         with open(path, "rb") as f:
             a.frombytes(f.read())
         for k in range(0, len(a), 4):
-            yield tuple(a[k:k + 3]), a[k + 3]
+            yield tuple(a[k : k + 3]), a[k + 3]
 
 
 def cmd_forcebake(args) -> None:
     """Every deck's Force with each costume's Force loadout (a debris taken twice goes to the next), for the Force list."""
-    import collections
-    import multiprocessing as mp
+
     T = tables()
     los = force_loadouts()
     costumes = sorted(los)
@@ -906,16 +1100,21 @@ def cmd_forcebake(args) -> None:
             pass
     rows = list(read_force())
     top = sorted(rows, key=lambda r: -r[1])[:10]
-    report("5f_force", {"decks": len(rows), "took_min": round((time.time() - t0) / 60, 1),
-                        "top": [(" · ".join(T.character_name(c) for c in l), f) for l, f in top]})
+    report(
+        "5f_force",
+        {
+            "decks": len(rows),
+            "took_min": round((time.time() - t0) / 60, 1),
+            "top": [(" · ".join(T.character_name(c) for c in l), f) for l, f in top],
+        },
+    )
 
 
 # ---------------------------------------------------------------- ship
 def cmd_ship(args) -> None:
     """The baked results into the app (deckbuilder/data/baked): the top decks per role, every costume's loadout, the
     fighter fingerprint the phone compares after preparing its stage."""
-    from deckbuilder import baked
-    from deckbuilder import fighters
+
     _deck_worker_init()
     los, flos, T, st = _W["los"], force_loadouts(), _W["T"], _W["st"]
     # the fingerprint over both loadout sets, built as the phone builds them (android_deckbuilder._baked_check)
@@ -924,31 +1123,52 @@ def cmd_ship(args) -> None:
         for c, lo in set_.items():
             keys[(label, c)] = (label, c, lo["debris"])
             cache.add(keys[(label, c)], baked.loadout_spec(lo, st, T))
-    from deckbuilder.sim import battle
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim submodules require sim.use(tables) before import
+
     # the experts' meta decks in the loadouts the bake equipped them with, shipped so the phone builds the same ones
     # (its stage may hold other pieces); checked to rebuild the opponents the bake fought
     md = baked.meta_decks(_W["gen"], _W["ex"], st, T)
     sides = [battle._side(baked.meta_deck(d, i, st, T), T) for i, d in enumerate(md)]
-    if sides != [m for m, _, _ in _W["meta"][:len(md)]]:
+    if sides != [m for m, _, _ in _W["meta"][: len(md)]]:
         raise SystemExit("the shipped meta loadouts do not rebuild the bake's opponents")
     fp = baked.fingerprint(cache, keys, sides)
     rows = (baked.Record(tuple(r[:3]), r[3], r[4], r[5], r[6], r[7]) for r in read_decks())
     src = ROOT / "android/app/src/main/python/deckbuilder/sim/battle.py"
-    path = baked.write(args.out, los, fp, rows, keep=args.keep,
-                       extra={"bake": json.loads((BAKE / "5_bake.json").read_text())["decks"], "simulator": _code_hash()},
-                       force_rows=read_force(), force_loadouts=flos, meta_decks=md, meta_top=_W["meta_top"])
+    path = baked.write(
+        args.out,
+        los,
+        fp,
+        rows,
+        keep=args.keep,
+        extra={"bake": json.loads((BAKE / "5_bake.json").read_text())["decks"], "simulator": _code_hash()},
+        force_rows=read_force(),
+        force_loadouts=flos,
+        meta_decks=md,
+        meta_top=_W["meta_top"],
+    )
     size = sum(p.stat().st_size for p in path.iterdir())
-    report("6_ship", {"out": str(path), "fingerprint": fp, "size_mb": round(size / 1e6, 2), "keep": args.keep,
-                      "decks": json.loads((path / "meta.json").read_text())["decks"]})
+    report(
+        "6_ship",
+        {
+            "out": str(path),
+            "fingerprint": fp,
+            "size_mb": round(size / 1e6, 2),
+            "keep": args.keep,
+            "decks": json.loads((path / "meta.json").read_text())["decks"],
+        },
+    )
 
 
 def _code_hash() -> str:
     """The simulator and Force code the bake ran (a stale bake shows as a different hash)."""
-    import hashlib
+
     h = hashlib.sha256()
     base = ROOT / "android/app/src/main/python/deckbuilder"
-    for p in sorted(list((base / "sim").glob("*.py")) + [base / f for f in ("power.py", "fighters.py", "baked.py", "equip.py", "model.py")]):
-        h.update(p.name.encode()); h.update(p.read_bytes())
+    for p in sorted(
+        list((base / "sim").glob("*.py")) + [base / f for f in ("power.py", "fighters.py", "baked.py", "equip.py", "model.py")]
+    ):
+        h.update(p.name.encode())
+        h.update(p.read_bytes())
     return h.hexdigest()[:16]
 
 
@@ -970,8 +1190,7 @@ def _rr_one(costume_id):
 
 
 def cmd_roundrobin(args) -> None:
-    import multiprocessing as mp
-    from deckbuilder import screen
+
     T = tables()
     gear = json.loads((BAKE / "2_gear.json").read_text())["loadouts"]
     costumes = sorted(r["costume_id"] for r in gear)
@@ -985,49 +1204,69 @@ def cmd_roundrobin(args) -> None:
     st = model.Save(model.snapshot(BAKE / "stage.db"), 1)
     ex = experts_mod.Experts.load(T)
     old_pool = screen.pool_by_strength(screen.strength(T, ex, st), T)
+
     def spearman(a, b):
-        keys = [k for k in a if k in b]; n = len(keys)
+        keys = [k for k in a if k in b]
+        n = len(keys)
         return round(1 - 6 * sum((a[k] - b[k]) ** 2 for k in keys) / (n * (n * n - 1)), 3)
+
     top60 = [c for c, _, _ in rows[:60]]
     name = T.costume_name
-    report("rr_roundrobin", {"took_s": round(took, 1), "costumes": len(rows),
-        "rank_agreement_with_team_gear_scores": spearman(rr_rank, team_rank),
-        "top60_overlap_with_current_pool": len(set(top60) & set(old_pool)),
-        "top20": [(name(c), a, d) for c, a, d in rows[:20]],
-        "in_current_pool_but_rr_rank_over_120": [(name(c), rr_rank[c]) for c in old_pool if rr_rank[c] > 120],
-        "rr_top60_not_in_current_pool": [(name(c), rr_rank[c]) for c in top60 if c not in old_pool],
-        "ranking": [(c, name(c), a, d) for c, a, d in rows]})
+    report(
+        "rr_roundrobin",
+        {
+            "took_s": round(took, 1),
+            "costumes": len(rows),
+            "rank_agreement_with_team_gear_scores": spearman(rr_rank, team_rank),
+            "top60_overlap_with_current_pool": len(set(top60) & set(old_pool)),
+            "top20": [(name(c), a, d) for c, a, d in rows[:20]],
+            "in_current_pool_but_rr_rank_over_120": [(name(c), rr_rank[c]) for c in old_pool if rr_rank[c] > 120],
+            "rr_top60_not_in_current_pool": [(name(c), rr_rank[c]) for c in top60 if c not in old_pool],
+            "ranking": [(c, name(c), a, d) for c, a, d in rows],
+        },
+    )
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("stage").set_defaults(fn=cmd_stage)
-    g = sub.add_parser("gear"); g.set_defaults(fn=cmd_gear)
+    g = sub.add_parser("gear")
+    g.set_defaults(fn=cmd_gear)
     g.add_argument("--limit", type=int, default=0, help="only the first N costumes (a trial run)")
     g.add_argument("--plain", dest="compiled", action="store_false", help="the plain simulator, not the compiled one")
     g.add_argument("--workers", type=int, default=max(1, (__import__("os").cpu_count() or 2) - 1))
-    fg = sub.add_parser("forcegear"); fg.set_defaults(fn=cmd_forcegear)
+    fg = sub.add_parser("forcegear")
+    fg.set_defaults(fn=cmd_forcegear)
     fg.add_argument("--workers", type=int, default=max(1, (__import__("os").cpu_count() or 2) - 1))
-    kk = sub.add_parser("karma"); kk.set_defaults(fn=cmd_karma)
+    kk = sub.add_parser("karma")
+    kk.set_defaults(fn=cmd_karma)
     kk.add_argument("--limit", type=int, default=0, help="only the first N costumes (a trial run)")
     kk.add_argument("--plain", dest="compiled", action="store_false", help="the plain simulator, not the compiled one")
     kk.add_argument("--workers", type=int, default=max(1, (__import__("os").cpu_count() or 2) - 1))
     sub.add_parser("setkarma").set_defaults(fn=cmd_setkarma)
-    f = sub.add_parser("fighters"); f.set_defaults(fn=cmd_fighters)
-    f.add_argument("--decks", type=int, default=300); f.add_argument("--fights", type=int, default=100)
-    fb = sub.add_parser("forcebake"); fb.set_defaults(fn=cmd_forcebake)
+    f = sub.add_parser("fighters")
+    f.set_defaults(fn=cmd_fighters)
+    f.add_argument("--decks", type=int, default=300)
+    f.add_argument("--fights", type=int, default=100)
+    fb = sub.add_parser("forcebake")
+    fb.set_defaults(fn=cmd_forcebake)
     fb.add_argument("--workers", type=int, default=max(1, (__import__("os").cpu_count() or 2) - 1))
-    sh = sub.add_parser("ship"); sh.set_defaults(fn=cmd_ship)
+    sh = sub.add_parser("ship")
+    sh.set_defaults(fn=cmd_ship)
     sh.add_argument("--out", type=Path, default=ROOT / "android/app/src/main/python/deckbuilder/data/baked")
     sh.add_argument("--keep", type=int, default=300000)
-    rr = sub.add_parser("roundrobin"); rr.set_defaults(fn=cmd_roundrobin)
+    rr = sub.add_parser("roundrobin")
+    rr.set_defaults(fn=cmd_roundrobin)
     rr.add_argument("--workers", type=int, default=max(1, (__import__("os").cpu_count() or 2) - 1))
-    bk = sub.add_parser("bake"); bk.set_defaults(fn=cmd_bake)
+    bk = sub.add_parser("bake")
+    bk.set_defaults(fn=cmd_bake)
     bk.add_argument("--workers", type=int, default=max(1, (__import__("os").cpu_count() or 2) - 1))
     bk.add_argument("--plain", dest="compiled", action="store_false", help="the plain simulator, not the compiled one")
-    sp = sub.add_parser("sample"); sp.set_defaults(fn=cmd_sample)
-    sp.add_argument("--decks", type=int, default=2000); sp.add_argument("--check", type=int, default=100)
+    sp = sub.add_parser("sample")
+    sp.set_defaults(fn=cmd_sample)
+    sp.add_argument("--decks", type=int, default=2000)
+    sp.add_argument("--check", type=int, default=100)
     sp.add_argument("--plain", dest="compiled", action="store_false", help="the plain simulator, not the compiled one")
     args = ap.parse_args()
     args.fn(args)

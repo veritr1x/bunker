@@ -10,6 +10,7 @@ Reduces the community's Arena knowledge to ids and weights (no text is kept):
 
 Credit: THIRD-PARTY-NOTICES.md ("Deck Builder expert data").
 """
+
 from __future__ import annotations
 
 import argparse
@@ -20,8 +21,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "android/app/src/main/python/deckbuilder/data/experts.json"
 TIER_WEIGHT = {"X": 1.0, "SSS": 0.9, "SS": 0.8, "S": 0.7, "A": 0.6, "B": 0.5, "C": 0.4}
-SUPPORT_TIERS = {"Offensive Support": "support_offense", "Defensive Support": "support_defense",
-                 "Agility Support": "support_agility", "Haste Support / Swiftness": "support_haste"}
+SUPPORT_TIERS = {
+    "Offensive Support": "support_offense",
+    "Defensive Support": "support_defense",
+    "Agility Support": "support_agility",
+    "Haste Support / Swiftness": "support_haste",
+}
 CATEGORY_ROLE = {"Turret": "turret", "Agility Snipers": "agility", "Support": "support"}
 SUPPORT_WEIGHT = 0.85
 VIDEO_WEIGHT = 0.8
@@ -36,7 +41,7 @@ def tierlists(path: Path) -> dict:
             category = CATEGORY_ROLE.get(line[3:].split(" (")[0].strip())
             continue
         if line.startswith("### Tier "):
-            tier = line[len("### Tier "):].strip()
+            tier = line[len("### Tier ") :].strip()
             continue
         m = re.match(r"^- (\d+) \|", line)
         if not (m and category and tier):
@@ -138,11 +143,19 @@ HEAD = re.compile(r"^\s*(\d+)\. \[([\w-]+) @ [^\]]*\] (.*)$")
 
 def video_decks(path: Path) -> list:
     out, cur = [], None
+
     def flush():
         if cur and len(cur["slots"]) == 3 and "ENEMY" not in cur["title"]:
             role = "defense" if "defense" in cur["title"].lower() else "attack"
-            out.append({"name": f"Video {cur['video']} #{cur['n']}", "costumes": [cur["slots"][s] for s in "LMR"],
-                        "source": f"video:{cur['video']}", "role": role})
+            out.append(
+                {
+                    "name": f"Video {cur['video']} #{cur['n']}",
+                    "costumes": [cur["slots"][s] for s in "LMR"],
+                    "source": f"video:{cur['video']}",
+                    "role": role,
+                }
+            )
+
     for line in path.read_text().splitlines():
         h = HEAD.match(line)
         if h:

@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Deck Builder's real Session (android_deckbuilder.Session) on
-a real save file, with bunker-edit standing in for the Android bridge: threads,
-opponents outside the stage, stage rebuilds and missing pieces."""
+"""Pod Programs › Deck Builder's real Session (android_deckbuilder.Session) on a real save file.
+
+bunker-edit stands in for the Android bridge: threads, opponents outside the stage, stage rebuilds and missing pieces.
+"""
 
 import json
 import sqlite3
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import android_deckbuilder as db
 import pytest
-from deckbuilder import equip, generate, model, power
+from deckbuilder import equip, generate, model, power, sim
 from deckbuilder_testlib import (
     BUILD,
     FIX,
@@ -26,8 +26,7 @@ from deckbuilder_testlib import (
     needs_stage,
     tables,
 )
-
-from web import config
+from lunar_base.web import config
 
 IPAD = "129f58f58f43"  # 20 costumes, quest deck 1/1 (34010, 34012, 34011)
 UNSTAGED = 10100  # Sickly Exile Rion: in no pool or expert lineup
@@ -41,7 +40,7 @@ def save_file(path: Path):
         if t["rows"]:
             cols = list(t["rows"][0])
             out.executemany(
-                f"insert into {name} ({','.join(cols)}) values ({','.join('?' * len(cols))})",
+                f"insert into {name} ({','.join(cols)}) values ({','.join('?' * len(cols))})",  # noqa: S608 - table names come from the test fixture
                 [tuple(r[c] for c in cols) for r in t["rows"]],
             )
     out.commit()
@@ -51,8 +50,6 @@ def save_file(path: Path):
 @needs_master
 class TestMatching:
     def test_live_levels_instead_of_staging_every_opponent_at_max(self, monkeypatch):
-        from deckbuilder import sim
-
         s = db.Session.__new__(db.Session)
         s.user_id, s.tables, s.lock = 4, tables(), threading.RLock()
         s._matches, s._against = {}, {}
@@ -144,8 +141,10 @@ class TestSession:
         return out.get("value")
 
     def test_reading_never_builds_the_stage(self):
-        """Building it loads master data the running server reads: only
-        POST /decks/prepare does (the game guard pauses the server for it)."""
+        """Building it loads master data the running server reads.
+
+        Only POST /decks/prepare does (the game guard pauses the server for it).
+        """
         with pytest.raises(db.StageNotReady):
             db.session(1)
         db.prepare(1)
@@ -174,8 +173,10 @@ class TestSession:
         assert "1" in json.loads(players.read_text())
 
     def test_against_an_opponent_outside_the_stage(self, monkeypatch):
-        """An opponent whose costumes the stage lacks is staged when asked for. (With the baked data shipped the stage
-        holds every playable costume, so this is the case without it.)"""
+        """An opponent whose costumes the stage lacks is staged when asked for.
+
+        With the baked data shipped the stage holds every playable costume, so this is the case without it.
+        """
         monkeypatch.setattr(db, "_baked", lambda: None)
         db.prepare(1)
         s = db.session(1)
@@ -191,8 +192,11 @@ class TestSession:
         assert page.items
 
     def test_the_baked_results_are_used_when_the_fighters_match(self):
-        """Prepared with the shipped baked data: the stage holds every baked piece, its fighters match the bake's
-        fingerprint, and All maxed against the general meta answers from the baked lists."""
+        """The baked results are used when the shipped data matches the stage.
+
+        Prepared with the shipped baked data: the stage holds every baked piece, its fighters match the bake's
+        fingerprint, and All maxed against the general meta answers from the baked lists.
+        """
         if db._baked() is None:
             pytest.skip("no baked data shipped")
         db.prepare(1)
@@ -234,16 +238,21 @@ class TestSession:
     def full_save(self):
         """The fixture's rows in a save with the server's whole schema (bunker-edit new-stage), so deck_write can load it."""
         self.save.unlink()
-        subprocess.run([str(_edit_tool()), "new-stage", str(self.save)], check=True, capture_output=True)
+        subprocess.run(  # noqa: S603 - fixed test command
+            [str(_edit_tool()), "new-stage", str(self.save)], check=True, capture_output=True
+        )
         con = sqlite3.connect(self.save)
         for name, t in json.loads((FIX / "saves" / f"{IPAD}.json").read_text()).items():
             cols = {r[1] for r in con.execute(f"pragma table_info({name})")}
             if not cols:
                 continue
-            con.execute(f"delete from {name} where user_id=1")
-            for row in t["rows"]:
-                row = {k: v for k, v in row.items() if k in cols}
-                con.execute(f"insert or replace into {name} ({','.join(row)}) values ({','.join('?' * len(row))})", tuple(row.values()))
+            con.execute(f"delete from {name} where user_id=1")  # noqa: S608 - table names come from the test fixture
+            for raw_row in t["rows"]:
+                row = {k: v for k, v in raw_row.items() if k in cols}
+                con.execute(
+                    f"insert or replace into {name} ({','.join(row)}) values ({','.join('?' * len(row))})",  # noqa: S608 - table names from the fixture
+                    tuple(row.values()),
+                )
         con.commit()
         con.close()
 
@@ -257,17 +266,22 @@ class TestSession:
             stage_path=str(Path(self.save).parent / "deckbuilder" / "stage.db"),
             master_data_path=str(MASTER_BIN),
         )
-        out = subprocess.run([str(_edit_tool())], input=json.dumps(body), capture_output=True, text=True)
+        out = subprocess.run(  # noqa: S603 - fixed test command
+            [str(_edit_tool())], input=json.dumps(body), capture_output=True, text=True, check=False
+        )
         result = json.loads(out.stdout.strip().splitlines()[-1])
         if not result.get("ok"):
             raise db.DeckBuilderError(result.get("error"))
         return result
 
     def test_all_maxed_writes_the_deck_it_ranks(self, monkeypatch):
-        """All maxed ranks a deck with the player's characters raised. This player has Rion (rank 1, no Mythic Slab)
+        """All maxed writes the deck it ranks.
+
+        All maxed ranks a deck with the player's characters raised. This player has Rion (rank 1, no Mythic Slab)
         through other costumes but not Oathbound Exile Rion: her deck's raise list offers Rion's rank and slab (ticked
         under All maxed), and with everything ticked the write summary's Force and win rate are the card's. Writing it
-        makes that deck in the save. Before, the write kept Rion as she was and the summary read below the card."""
+        makes that deck in the save. Before, the write kept Rion as she was and the summary read below the card.
+        """
         self.full_save()
         db.prepare(1)
         s = db.session(1)
@@ -295,9 +309,12 @@ class TestSession:
         assert save.one("select level from user_characters where user_id=? and character_id=?", rion)["level"] == 10
 
     def test_a_subjugation_loadout_raises_the_characters_it_ranks(self):
-        """A Subjugation loadout's decks are ranked as All maxed builds them (deckbuilder.subjugation: equip, Force of
+        """A Subjugation loadout raises the characters it ranks.
+
+        A Subjugation loadout's decks are ranked as All maxed builds them (deckbuilder.subjugation: equip, Force of
         each deck): Rion's character is offered to raise, and with everything ticked each deck's Force as written is
-        the ranked one."""
+        the ranked one.
+        """
         db.prepare(1)
         s = db.session(1)
         decks = []

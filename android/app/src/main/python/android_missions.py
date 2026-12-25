@@ -12,27 +12,39 @@ The server's own tracking (internal/missions) carries on from what is set
 here. A mission it measures from the save (a level reached, deck power)
 completes again by itself after a reset.
 """
+
 from __future__ import annotations
 
 import contextlib
-from functools import lru_cache
 import json
 import sqlite3
+from functools import lru_cache
 
+import android_gift
+import android_players
+import bunker_text
+from archive.regions import game_text
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-
-import bunker_text
+from lunar_base.web import config
 from pod_database import database_uri
 from pod_template_cache import page_templates as templates
-from web import config
+from tools import extract_names
 
 router = APIRouter()
 
 # MissionCategoryType (game client) and each tab's name in the catalogue, in the game's order.
-CATEGORIES = ((1, "pods.missions.tab.daily"), (2, "pods.missions.tab.normal"), (3, "pods.missions.tab.event"),
-              (4, "pods.missions.tab.limited"), (5, "pods.missions.tab.costume"), (6, "pods.missions.tab.story"),
-              (7, "pods.missions.tab.challenge"), (9, "pods.missions.tab.pass_daily"), (10, "pods.missions.tab.pass_special"))
+CATEGORIES = (
+    (1, "pods.missions.tab.daily"),
+    (2, "pods.missions.tab.normal"),
+    (3, "pods.missions.tab.event"),
+    (4, "pods.missions.tab.limited"),
+    (5, "pods.missions.tab.costume"),
+    (6, "pods.missions.tab.story"),
+    (7, "pods.missions.tab.challenge"),
+    (9, "pods.missions.tab.pass_daily"),
+    (10, "pods.missions.tab.pass_special"),
+)
 # MissionProgressStatusType (game client).
 IN_PROGRESS, CLEAR, RECEIVED = 1, 2, 9
 STATUSES = {"clear": CLEAR, "received": RECEIVED, "reset": IN_PROGRESS}
@@ -43,24 +55,26 @@ class MissionError(Exception):
 
 
 def _shim(payload):
-    from web.services import grant_service
+    from lunar_base.web.services import grant_service  # noqa: PLC0415 - Lunar Base web services require generated runtime config
+
     try:
-        return grant_service._invoke_shim(payload)
+        return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
     except grant_service.GrantError as exc:
         raise MissionError(str(exc)) from exc
 
 
 def _backup():
-    from web.services import backup_service
+    from lunar_base.web.services import backup_service  # noqa: PLC0415 - Lunar Base web services require generated runtime config
+
     return backup_service.create_backup(reason="mission editor").filename
 
 
 def _now():
-    import android_gift
     return android_gift.game_now()
 
 
 # --- The missions (master data and the game's text) -----------------------------
+
 
 def _version(path):
     stat = path.stat()
@@ -71,16 +85,14 @@ def _names():
     """Mission names by id from the game's text; extracted the first time, and again when the game data changes."""
     source = config.MASTERDATA_DIR / "EntityMMissionTable.json"
     path = config.NAMES_DIR / "missions.json"
-    try:
+    # The extractor exits when the game's text is not there: the names kept are used.
+    with contextlib.suppress(Exception, SystemExit):
         if not path.is_file() or path.stat().st_mtime_ns < source.stat().st_mtime_ns:
-            from tools import extract_names
-            from archive.regions import game_text
             config.NAMES_DIR.mkdir(parents=True, exist_ok=True)
             with contextlib.redirect_stdout(None):
-                extract_names.extract_kind("missions", config.MASTERDATA_DIR,
-                                           game_text(config.REVISIONS_DIR, extract_names), config.NAMES_DIR)
-    except (Exception, SystemExit):  # the extractor exits when the game's text is not there: the names kept are used
-        pass
+                extract_names.extract_kind(
+                    "missions", config.MASTERDATA_DIR, game_text(config.REVISIONS_DIR, extract_names), config.NAMES_DIR
+                )
     try:
         return _read_names(path, _version(path))
     except (OSError, ValueError):  # no names is no reason not to list the missions: they show by number
@@ -91,8 +103,11 @@ def _names():
 def _read_names(path, version):
     data = json.loads(path.read_bytes())
     records = data.get("records", []) if isinstance(data, dict) else []
-    return {r["id"]: r["name"] for r in records
-            if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("name_found") and r.get("name")}
+    return {
+        r["id"]: r["name"]
+        for r in records
+        if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("name_found") and r.get("name")
+    }
 
 
 def catalog():
@@ -116,9 +131,16 @@ def _catalog(paths, versions):
         if not g or g["MissionCategoryType"] not in known:
             continue
         t = term.get(m["MissionTermId"], {})
-        rows.append({"id": m["MissionId"], "category": g["MissionCategoryType"], "target": max(1, int(m["ClearConditionValue"] or 0)),
-                     "start": t.get("StartDatetime", 0), "end": t.get("EndDatetime", 0),
-                     "order": (g.get("SortOrderInLabel", 0), m["MissionGroupId"], m["SortOrderInMissionGroup"], m["MissionId"])})
+        rows.append(
+            {
+                "id": m["MissionId"],
+                "category": g["MissionCategoryType"],
+                "target": max(1, int(m["ClearConditionValue"] or 0)),
+                "start": t.get("StartDatetime", 0),
+                "end": t.get("EndDatetime", 0),
+                "order": (g.get("SortOrderInLabel", 0), m["MissionGroupId"], m["SortOrderInMissionGroup"], m["MissionId"]),
+            }
+        )
     rows.sort(key=lambda r: r["order"])
     return tuple(rows)
 
@@ -131,15 +153,21 @@ def progress(user_id):
     """What the save has of each mission: {id: (status, progress)}."""
     try:
         with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
-            return {m: (status, value) for m, status, value in db.execute(
-                "select mission_id, mission_progress_status_type, progress_value from user_missions where user_id = ?", (user_id,))}
+            return {
+                m: (status, value)
+                for m, status, value in db.execute(
+                    "select mission_id, mission_progress_status_type, progress_value from user_missions where user_id = ?", (user_id,)
+                )
+            }
     except sqlite3.Error:
         return {}
 
 
 def view(user_id: int, category: int = 0) -> dict:
-    """Each category's counts, and the missions of one category as
-    [id, name, target, open now, status, progress] rows."""
+    """Each category's counts, and the missions of one category as rows.
+
+    Rows are [id, name, target, open now, status, progress].
+    """
     now, saved, names = _now(), progress(user_id), _names()
     counts = {c: {"total": 0, "done": 0, "open": 0, "open_done": 0} for c, _ in CATEGORIES}
     # Keep the original per-tab counts intact. Reset also affects incomplete
@@ -163,16 +191,28 @@ def view(user_id: int, category: int = 0) -> dict:
         if len(extra["examples"]) < 5:
             extra["examples"].append([m["id"], names.get(m["id"]) or bunker_text.t("pods.missions.unnamed", id=m["id"])])
         if m["category"] == category:
-            rows.append([m["id"], names.get(m["id"]) or bunker_text.t("pods.missions.unnamed", id=m["id"]),
-                         m["target"], is_open, status, min(value, m["target"])])
+            rows.append(
+                [
+                    m["id"],
+                    names.get(m["id"]) or bunker_text.t("pods.missions.unnamed", id=m["id"]),
+                    m["target"],
+                    is_open,
+                    status,
+                    min(value, m["target"]),
+                ]
+            )
     return {"counts": counts, "rows": rows, "overview": overview}
 
 
 # --- Changes ------------------------------------------------------------------------
 
+
 def set_missions(user_id: int, status: str, ids=None, open_only: bool = False) -> dict:
-    """Completes ("clear", "received") or resets ("reset") the missions listed, or with ids None every mission
-    (open_only: those open now). Missions the change would not alter are left out; with none left nothing is written."""
+    """Complete ("clear", "received") or reset ("reset") the missions listed, or all with ids None.
+
+    open_only limits the selection to missions open now. Missions the change would not alter are left
+    out; with none left nothing is written.
+    """
     if status not in STATUSES:
         raise MissionError(bunker_text.t("pods.missions.bad_request"))
     if ids is not None and not (isinstance(ids, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in ids)):
@@ -196,25 +236,38 @@ def set_missions(user_id: int, status: str, ids=None, open_only: bool = False) -
     if not chosen:
         return {"ok": True, "changed": 0, "message": bunker_text.t("pods.missions.nothing_to_change")}
     backup = _backup()
-    result = _shim({"action": "set_missions", "db_path": str(config.GAME_DB_PATH), "user_id": int(user_id),
-                    "mission_edit": {"status": STATUSES[status], "missions": chosen}}) or {}
+    result = (
+        _shim(
+            {
+                "action": "set_missions",
+                "db_path": str(config.GAME_DB_PATH),
+                "user_id": int(user_id),
+                "mission_edit": {"status": STATUSES[status], "missions": chosen},
+            }
+        )
+        or {}
+    )
     changed = int(result.get("applied") or 0)
-    message = (bunker_text.t_count("pods.missions.reset_done", changed, backup=backup) if status == "reset"
-               else bunker_text.t_count("pods.missions.completed_done", changed, backup=backup))
+    message = (
+        bunker_text.t_count("pods.missions.reset_done", changed, backup=backup)
+        if status == "reset"
+        else bunker_text.t_count("pods.missions.completed_done", changed, backup=backup)
+    )
     return {"ok": True, "changed": changed, "backup": backup, "message": message}
 
 
 # --- Routes -------------------------------------------------------------------------
 
+
 @router.get("/missions")
 def open_player_in_use():
     """Programs › Mission Editor: the player the game plays as."""
-    import android_players
     return RedirectResponse(f"/users/{android_players.device_player() or 1}/missions", status_code=303)
 
 
 @router.get("/users/{user_id}/missions")
 def page(request: Request, user_id: int):
+    """Render the mission editor page for the categories present in the save."""
     counts = view(user_id)["counts"]
     tabs = [{"id": c, "name": bunker_text.t(key), **counts[c]} for c, key in CATEGORIES if counts[c]["total"]]
     return templates.TemplateResponse(request, "mission_editor.html", {"active": "missions", "user_id": user_id, "tabs": tabs})
@@ -222,11 +275,13 @@ def page(request: Request, user_id: int):
 
 @router.get("/users/{user_id}/missions/list")
 def list_route(user_id: int, category: int = 0):
+    """Return the mission view for the requested category."""
     return view(user_id, category)
 
 
 @router.post("/users/{user_id}/missions/set")
-def set_route(user_id: int, payload: dict = Body(...)):
+def set_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - FastAPI body dependency marker
+    """Apply mission changes from a JSON payload and report the result."""
     try:
         ids = None if payload.get("all") is True else payload.get("ids", [])
         out = set_missions(user_id, str(payload.get("status") or ""), ids, bool(payload.get("open_only")))

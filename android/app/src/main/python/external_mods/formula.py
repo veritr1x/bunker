@@ -1,15 +1,31 @@
 """Small integer expressions compiled to bounded postfix operations for the player."""
+
 import re
 
 # Keep opcode numbers in sync with host/mod_formula.h.
 UNARY = {"-": 2, "!": 3}
-BINARY = {op: (level, opcode) for opcode, (level, op) in enumerate([
-    (5, "+"), (5, "-"), (6, "*"), (6, "/"), (6, "%"),
-    (4, "<"), (4, "<="), (4, ">"), (4, ">="), (3, "=="), (3, "!="),
-    (2, "&&"), (1, "||"),
-], 5)}
-FUNCTIONS = {"abs": (4, 1), "min": (18, 2), "max": (19, 2),
-             "pick": (20, 3), "clamp": (21, 3)}
+BINARY = {
+    op: (level, opcode)
+    for opcode, (level, op) in enumerate(
+        [
+            (5, "+"),
+            (5, "-"),
+            (6, "*"),
+            (6, "/"),
+            (6, "%"),
+            (4, "<"),
+            (4, "<="),
+            (4, ">"),
+            (4, ">="),
+            (3, "=="),
+            (3, "!="),
+            (2, "&&"),
+            (1, "||"),
+        ],
+        5,
+    )
+}
+FUNCTIONS = {"abs": (4, 1), "min": (18, 2), "max": (19, 2), "pick": (20, 3), "clamp": (21, 3)}
 TOKEN = re.compile(r"\s*(\{[a-z][a-z0-9_-]*\}|[a-z][a-z0-9_]*|[0-9]+|<=|>=|==|!=|&&|\|\||[-+*/%<>()!,])")
 
 
@@ -48,7 +64,7 @@ def compile_formula(source, variables):
         elif token in UNARY:
             expression(7, depth + 1)
             program.append(UNARY[token])
-        elif token == "(":
+        elif token == "(":  # noqa: S105 - token is a formula lexeme, not a secret
             expression(1, depth + 1)
             take(")")
         elif token in FUNCTIONS and tokens[cursor] == "(":

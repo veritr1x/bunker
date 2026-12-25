@@ -8,6 +8,7 @@ default it uses the public Bunker build key in web/signing, which every web
 build shares so that one build can update another. v2 covers every Android
 version the game supports (7.0 and newer).
 """
+
 import argparse
 import hashlib
 import os
@@ -54,7 +55,7 @@ def _combine(chunks):
 
 
 def _section_chunks(section):
-    return [_chunk(section[position:position + CHUNK]) for position in range(0, len(section), CHUNK)]
+    return [_chunk(section[position : position + CHUNK]) for position in range(0, len(section), CHUNK)]
 
 
 def _digest(f, entries_end, central, eocd):
@@ -70,12 +71,15 @@ def _block(digest, key_pem, cert_der):
     """The APK Signing Block with the v2 signature over digest; returns it and the certificate."""
     key = RSA.import_key(Path(key_pem).read_bytes())
     cert = Path(cert_der).read_bytes()
-    signed_data = (_prefixed(_prefixed(struct.pack("<I", RSA_PKCS1_SHA256) + _prefixed(digest)))
-                   + _prefixed(_prefixed(cert)) + _prefixed(b""))
+    signed_data = (
+        _prefixed(_prefixed(struct.pack("<I", RSA_PKCS1_SHA256) + _prefixed(digest))) + _prefixed(_prefixed(cert)) + _prefixed(b"")
+    )
     signature = pkcs1_15.new(key).sign(SHA256.new(signed_data))
-    signer = (_prefixed(signed_data)
-              + _prefixed(_prefixed(struct.pack("<I", RSA_PKCS1_SHA256) + _prefixed(signature)))
-              + _prefixed(key.publickey().export_key("DER")))
+    signer = (
+        _prefixed(signed_data)
+        + _prefixed(_prefixed(struct.pack("<I", RSA_PKCS1_SHA256) + _prefixed(signature)))
+        + _prefixed(key.publickey().export_key("DER"))
+    )
     value = _prefixed(_prefixed(signer))
     pair = struct.pack("<QI", len(value) + 4, V2_BLOCK_ID) + value
     block_size = len(pair) + 8 + len(MAGIC)

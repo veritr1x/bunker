@@ -1,13 +1,14 @@
-#!/usr/bin/env python3
-"""Pod Programs › Players › Arena points (android_arena.py): the save is backed
-up before the editing shim's "set_arena_points" (bunker_arena_points.go), out
+"""Pod Programs › Players › Arena points (android_arena.py).
+
+The save is backed up before the editing shim's "set_arena_points" (bunker_arena_points.go), out
 of range points are refused before either, and the player page shows the
 points the save holds. The shim and backups are stubbed. Needs the uv
-environment."""
+environment.
+"""
 
 import json
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from urllib.parse import unquote_plus
 
@@ -16,10 +17,9 @@ import bunker_text
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from web.services import backup_service
-from web.services.userdata_service import UserDetail
-
-from web import config
+from lunar_base.web import config
+from lunar_base.web.services import backup_service
+from lunar_base.web.services.userdata_service import UserDetail
 
 
 def make_save(path, data=None):
@@ -105,7 +105,7 @@ class TestArenaPoints:
     def test_player_page_shows_points(self, arena_env, monkeypatch):
         bunker_text.install_everywhere()  # the page helpers the app installs at start-up (android_runtime.create_app)
         # Import after install_everywhere(): this module builds its Jinja2Templates at import.
-        from web.routes import users
+        from lunar_base.web.routes import users  # noqa: PLC0415 - import after install_everywhere() builds templates
 
         detail = UserDetail(
             user_id=1,
@@ -113,7 +113,7 @@ class TestArenaPoints:
             player_id=1,
             name="",
             message="",
-            register_at=datetime(2026, 1, 1),
+            register_at=datetime(2026, 1, 1, tzinfo=UTC),
             last_login_at=None,
             total_login_count=1,
             level=100,

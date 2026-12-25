@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The in-game Bunker button: its icon (bunker_icon.py) and its row and tap
-rules (bunker_button_layout.c). The C tests need a host C compiler (cc)."""
+"""The in-game Bunker button: its icon (bunker_icon.py) and its row and tap rules (bunker_button_layout.c).
+
+The C tests need a host C compiler (cc).
+"""
 
 import base64
 import io
@@ -21,7 +22,7 @@ from PIL import Image
 
 
 def header_png(text):
-    data = re.search(r"kBunkerIconPng\[\] = \{(.*?)\};", text, re.S).group(1)
+    data = re.search(r"kBunkerIconPng\[\] = \{(.*?)\};", text, re.DOTALL).group(1)
     return bytes(int(x) for x in data.split(","))
 
 
@@ -55,8 +56,10 @@ IOS_LAUNCHER = ROOT / "ios/launcher"
 
 
 class TestEmblemElsewhere:
-    """The emblem replaces Bunker's other marks: Android's notification and
-    shortcut icons, iOS's quick action and the web builder's tab icon."""
+    """The emblem replaces Bunker's other marks.
+
+    Android's notification and shortcut icons, iOS's quick action and the web builder's tab icon.
+    """
 
     def test_files_match_the_generator(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,10 +112,13 @@ class TestRules:
             main = Path(tmp) / "main.c"
             main.write_text('#include <stdio.h>\n#include "bunker_button_layout.h"\nint main(void) {\n' + body + "\nreturn 0; }\n")
             exe = Path(tmp) / "rules"
-            subprocess.run(
-                ["cc", "-std=c11", "-Wall", "-Werror", "-I", str(LAYOUT.parent), "-o", str(exe), str(main), str(LAYOUT)], check=True
+            cc = shutil.which("cc") or "cc"
+            subprocess.run(  # noqa: S603 - fixed test command
+                [cc, "-std=c11", "-Wall", "-Werror", "-I", str(LAYOUT.parent), "-o", str(exe), str(main), str(LAYOUT)], check=True
             )
-            return subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.split()
+            return subprocess.run(  # noqa: S603 - fixed test command
+                [str(exe)], check=True, capture_output=True, text=True
+            ).stdout.split()
 
     def gap(self, available, width, buttons, gap, min_gap):
         return float(

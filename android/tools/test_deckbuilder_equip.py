@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Deck Builder: equipping a lineup (deckbuilder/equip.py)."""
 
 import json
@@ -98,9 +97,10 @@ class TestEquip:
         assert power.character_stats(actors[0], tables())["crit"] >= 500
 
     def test_attacker_memoirs_stack_crit_like_the_game(self, equip_env):
-        """The attacker set at its fullest and legal: ATK% / crit rate / ATK% mains (only the second memoir may main
-        crit), crit rate 20% main + two 25% sub stats (their top), crit damage 36% + 12% + 12% sub stats (the game's
-        limits; NieR Re[in] Guide). Sarafa reaches 80% crit rate (52.5% with one roll per sub stat)."""
+        """The attacker set at its fullest and legal: ATK% / crit rate / ATK% mains.
+
+        Only the second memoir may main crit; crit rate 20% main + two 25% sub stats (their top), crit damage 36% + 12% + 12% sub stats (the game's limits; NieR Re[in] Guide). Sarafa reaches 80% crit rate (52.5% with one roll per sub stat).
+        """
         eq = equip.equip((SARAFA, RION, SARYU), equip.Mode("best"), equip_env.stage, equip_env.stage, tables(), equip_env.experts)
         subs = [
             (r["status_kind_type"], r["status_change_value"])
@@ -129,10 +129,12 @@ class TestEquip:
         assert eq.reasons[(SARAFA, "main_weapon")] == "Top-ranked Light weapon for this costume's weapon type. Light: +20% damage to Dark."
 
     def test_a_fighter_carries_its_subs_memoir_set_and_debris(self, equip_env):
-        """As the client collects them (power.Actor): both sub weapons' abilities, the memoir set bonus that is
-        active, and the debris, besides the costume's and the main weapon's."""
+        """As the client collects them (power.Actor).
+
+        Both sub weapons' abilities, the memoir set bonus that is active, and the debris, besides the costume's and the main weapon's.
+        """
         # sim submodules require sim.use(tables()) binding before import.
-        from deckbuilder.sim import units
+        from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables()) binding before import
 
         eq = equip.equip((SARAFA, RION, SARYU), equip.Mode("best"), equip_env.stage, equip_env.stage, tables(), equip_env.experts)
         _, actors, _ = power.actors_for(eq.deck, tables())

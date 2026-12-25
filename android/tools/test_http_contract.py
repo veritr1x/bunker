@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Characterization tests for the external HTTP contract.
 
 These pin current observable behaviour of Pod Programs, the Archive, the second
@@ -48,6 +47,7 @@ from fastapi.testclient import TestClient
 from http_testlib import configured_runtime, run_serializer_slot_probe
 
 PODS_ORIGIN = "http://testserver"
+LAN_HOST = "0.0.0.0"  # noqa: S104  # the LAN-serving path under test binds all interfaces
 PODS_CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
@@ -1168,7 +1168,7 @@ class TestExternalModsHTTP(HTTPTestBase):
         android_safe = c.get("/bunker/state").json()["safe"]
         assert "/external-mods/remove" in android_safe
         assert base_safe == android_runtime.LIVE_SAFE
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown player platform"):
             pages.install(android_runtime.create_app("token", PODS_ORIGIN), self.tools, "bogus")
 
     def test_not_installed_in_served_mode(self):
@@ -1448,7 +1448,7 @@ class TestPhase4MigrationHTTP(HTTPTestBase):
 
         def provider(assets, archive_root):
             calls["provider"] = (assets, archive_root)
-            return Path("/tmp/master"), True
+            return self.work / "master", True
 
         def archive_factory(*args, **kwargs):
             calls["factory"] = (args, kwargs)
@@ -1640,7 +1640,7 @@ class TestPhase4MigrationHTTP(HTTPTestBase):
         seen = {}
 
         def provider(assets, archive_root):
-            return Path("/tmp/master"), True
+            return self.work / "master", True
 
         def explicit_factory(assets, root, token, origin, archive_converters, *, served=False, names=(), original_master_provider=None):
             seen.update(provider=original_master_provider, served=served, names=names, converters=archive_converters)
@@ -1782,11 +1782,11 @@ class TestServedPodsHTTP(HTTPTestBase):
             patch.setattr(android_runtime, "WORLD_MAP", android_runtime.WORLD_MAP)
             patch.setattr(android_calendar, "mark_client_days_reset", android_calendar.mark_client_days_reset)
             dispose = desktop_runtime.serve_others(
-                app, str(self.work / "saves"), str(self.work / "server"), str(self.work / "tools"), "0.0.0.0", 8097, ("studio.local",)
+                app, str(self.work / "saves"), str(self.work / "server"), str(self.work / "tools"), LAN_HOST, 8097, ("studio.local",)
             )
             if dispose is not None:
                 self._cleanups.callback(dispose)
-        assert bind_calls == [("0.0.0.0", 8098)]
+        assert bind_calls == [(LAN_HOST, 8098)]
         assert (archive_call["served"], archive_call["names"]) == (True, ("studio.local",))
         provider = archive_call["original_master_provider"]
         origin_master = self.work / "tools" / "patcher" / "origin.bin.e"

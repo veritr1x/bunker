@@ -51,6 +51,7 @@ def run_static() -> int:
 
     test_files = {directory: _test_files(directory) for directory in TEST_DIRS}
     run([ruff, "check", "android/app/src/main/python"])
+    run([ruff, "format", "--check", "android/app/src/main/python"])
     run([ruff, "check", *[path for files in test_files.values() for path in files]])
     run([ruff, "format", "--check", *[path for files in test_files.values() for path in files]])
     run([mypy, "--config-file", "pyproject.toml", *mypy_python])
@@ -62,10 +63,6 @@ def run_static() -> int:
     strict = ["android/app/src/main/python/pod_static.py"]
     if (ROOT / "android/app/src/main/python/bunker_http").is_dir():
         strict.append("android/app/src/main/python/bunker_http")
-    # Clear pyproject's legacy/test per-file ignores so the strict Ruff profile
-    # applies to the owned production modules.
-    run([ruff, "check", "--config", "lint.per-file-ignores = {}", *strict])
-    run([ruff, "format", "--check", *strict])
     run([mypy, "--config-file", "pyproject.toml", *mypy_python, *strict])
     return 0
 

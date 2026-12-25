@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The Original calendar's "Show original dates" setting (android_calendar.py),
-with the game data build stubbed. Needs the uv environment."""
+"""The Original calendar's "Show original dates" setting (android_calendar.py), with the game data build stubbed.
+
+Needs the uv environment.
+"""
 
 import sqlite3
 import tempfile
@@ -9,8 +10,7 @@ from pathlib import Path
 import android_calendar as cal
 import android_patcher as ap
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 WEEK = cal.WEEK
 

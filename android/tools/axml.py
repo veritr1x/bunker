@@ -4,6 +4,7 @@ Enough to edit a compiled manifest without apktool or aapt2: elements,
 attributes (with typed values), namespaces and text. Pure Python, so it also
 runs in the browser under Pyodide.
 """
+
 import struct
 
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
@@ -82,18 +83,22 @@ def _read_pool(data, off):
     for o in offsets:
         p = base + o
         if flags & UTF8_FLAG:
-            n = data[p]; p += 2 if n & 0x80 else 1  # character count, then byte count
+            n = data[p]
+            p += 2 if n & 0x80 else 1  # character count, then byte count
             n = data[p]
             if n & 0x80:
-                n = ((n & 0x7F) << 8) | data[p + 1]; p += 2
+                n = ((n & 0x7F) << 8) | data[p + 1]
+                p += 2
             else:
                 p += 1
-            strings.append(bytes(data[p:p + n]).decode("utf-8"))
+            strings.append(bytes(data[p : p + n]).decode("utf-8"))
         else:
-            n = struct.unpack_from("<H", data, p)[0]; p += 2
+            n = struct.unpack_from("<H", data, p)[0]
+            p += 2
             if n & 0x8000:
-                n = ((n & 0x7FFF) << 16) | struct.unpack_from("<H", data, p)[0]; p += 2
-            strings.append(bytes(data[p:p + 2 * n]).decode("utf-16-le"))
+                n = ((n & 0x7FFF) << 16) | struct.unpack_from("<H", data, p)[0]
+                p += 2
+            strings.append(bytes(data[p : p + 2 * n]).decode("utf-16-le"))
     return strings, flags, size
 
 
@@ -124,8 +129,9 @@ def parse(data):
                 for i in range(count):
                     a = body + attr_start + i * attr_size
                     ans, aname, raw, _, _, dtype, value = struct.unpack_from("<IIIHBBI", data, a)
-                    el.attrs.append(Attr(s(aname), ns=s(ans), resid=ids[aname] if aname < len(ids) else 0,
-                                         raw=s(raw), type=dtype, data=value))
+                    el.attrs.append(
+                        Attr(s(aname), ns=s(ans), resid=ids[aname] if aname < len(ids) else 0, raw=s(raw), type=dtype, data=value)
+                    )
                 (stack[-1].children if stack else []).append(el)
                 if not stack:
                     root = el
@@ -146,21 +152,28 @@ def _encode_pool(strings, utf8):
     for s in strings:
         if utf8:
             raw = s.encode("utf-8")
+
             def length(n):
                 return bytes([n]) if n < 0x80 else bytes([0x80 | (n >> 8), n & 0xFF])
+
             blob = length(len(s)) + length(len(raw)) + raw + b"\0"
         else:
             raw = s.encode("utf-16-le")
             n = len(raw) // 2
             blob = (struct.pack("<H", n) if n < 0x8000 else struct.pack("<HH", 0x8000 | (n >> 16), n & 0xFFFF)) + raw + b"\0\0"
-        offsets.append(pos); blobs.append(blob); pos += len(blob)
+        offsets.append(pos)
+        blobs.append(blob)
+        pos += len(blob)
     data = b"".join(blobs)
     data += b"\0" * (-len(data) % 4)
     header = 28
     strings_start = header + 4 * len(strings)
     size = strings_start + len(data)
-    return struct.pack("<HHIIIIII", STRING_POOL, header, size, len(strings), 0, UTF8_FLAG if utf8 else 0, strings_start, 0) \
-        + struct.pack("<%dI" % len(strings), *offsets) + data
+    return (
+        struct.pack("<HHIIIIII", STRING_POOL, header, size, len(strings), 0, UTF8_FLAG if utf8 else 0, strings_start, 0)
+        + struct.pack("<%dI" % len(strings), *offsets)
+        + data
+    )
 
 
 def serialize(doc):
@@ -175,13 +188,15 @@ def serialize(doc):
     index = {}
     strings = []
     for name, resid in res_names:
-        index[(name, resid)] = len(strings); strings.append(name)
+        index[(name, resid)] = len(strings)
+        strings.append(name)
 
     def ref(s):
         if s is None:
             return NO_INDEX
         if s not in index:
-            index[s] = len(strings); strings.append(s)
+            index[s] = len(strings)
+            strings.append(s)
         return index[s]
 
     chunks = []
@@ -200,11 +215,17 @@ def serialize(doc):
             raw = ref(a.raw) if a.raw is not None else NO_INDEX
             value = raw if a.type == TYPE_STRING else a.data
             attrs += struct.pack("<IIIHBBI", ref(a.ns), name, raw, 8, 0, a.type, value)
-            if a.ns is None and a.name == "id": id_index = i
-            if a.ns is None and a.name == "class": class_index = i
-            if a.ns is None and a.name == "style": style_index = i
-        node(ELEM_START, el.line, struct.pack("<IIHHHHHH", ref(el.ns), ref(el.name), 20, 20, len(el.attrs),
-                                             id_index, class_index, style_index) + attrs)
+            if a.ns is None and a.name == "id":
+                id_index = i
+            if a.ns is None and a.name == "class":
+                class_index = i
+            if a.ns is None and a.name == "style":
+                style_index = i
+        node(
+            ELEM_START,
+            el.line,
+            struct.pack("<IIHHHHHH", ref(el.ns), ref(el.name), 20, 20, len(el.attrs), id_index, class_index, style_index) + attrs,
+        )
         for c in el.children:
             if isinstance(c, Element):
                 element(c)

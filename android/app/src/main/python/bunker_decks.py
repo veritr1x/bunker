@@ -4,19 +4,25 @@ The arena distribution is the installed, unfiltered simulation. A score beside
 a selected deck is recomputed for that composition and the chosen opponent.
 Viewing a filter preview must never replace the session entry used by Write.
 """
+
 from __future__ import annotations
 
+import re
+import zlib
 from collections import Counter
 from functools import lru_cache
-import zlib
+from itertools import islice
 
+import android_deckbuilder as decks
+from android_deckbuilder import _baked, _stage_baked_ok, _user, session
+from deckbuilder import bighunt, equip, generate, power
+from deckbuilder.baked import REC, SCALE
+from deckbuilder.text import shown
 from fastapi import HTTPException, Request
 
 
 @lru_cache(maxsize=4)
 def _curve(path, revision, costumes, direction):
-    from deckbuilder.baked import REC, SCALE
-
     raw = zlib.decompress(path.read_bytes())
     n = len(raw) // REC.size
     if not n or len(raw) % REC.size:
@@ -39,13 +45,11 @@ def _curve(path, revision, costumes, direction):
             appearances.update(team)
             if rank == 1:
                 leader = team
-    return {"total": n, "points": points, "bins": bins, "appearances": appearances,
-            "top": min(n, 1000), "leader": leader}
+    return {"total": n, "points": points, "bins": bins, "appearances": appearances, "top": min(n, 1000), "leader": leader}
 
 
 def chart(direction: str):
-    from android_deckbuilder import _baked, _stage_baked_ok
-
+    """Return the arena distribution chart and compatibility flag for direction."""
     if direction not in ("attack", "defense"):
         raise HTTPException(404)
     data = _baked()
@@ -53,15 +57,13 @@ def chart(direction: str):
         return {}
     file = data.path / (direction + ".bin.z")
     try:
-        return dict(_curve(file, file.stat().st_mtime_ns, tuple(data.costumes), direction),
-                    compatible=bool(_stage_baked_ok()))
+        return dict(_curve(file, file.stat().st_mtime_ns, tuple(data.costumes), direction), compatible=bool(_stage_baked_ok()))
     except (OSError, IndexError, ValueError, zlib.error):
         return {}
 
 
 @lru_cache(maxsize=1)
 def _roster(tables):
-    from deckbuilder import power
     kinds = power.HP, power.ATK, power.VIT, power.AGI, power.CRIT_RATIO, power.CRIT_ATK
     rarities = tables.idx("CostumeRarity", "RarityType")
     stats = {}
@@ -81,19 +83,21 @@ def _roster(tables):
 
 def _slots(base):
     # Keep all three positions. A blank slot is useful in a replacement review.
-    outfits = {row["user_deck_character_uuid"]: row["costume_id"] for row in base.q("""
+    outfits = {
+        row["user_deck_character_uuid"]: row["costume_id"]
+        for row in base.q("""
         SELECT dc.user_deck_character_uuid,c.costume_id FROM user_deck_characters dc
           JOIN user_costumes c USING (user_id, user_costume_uuid) WHERE dc.user_id=?
-    """)}
-    return {f"{row['deck_type']}:{row['user_deck_number']}":
-            [outfits.get(row[f"user_deck_character_uuid{i:02d}"]) for i in (1, 2, 3)]
-            for row in base.q("SELECT * FROM user_decks WHERE user_id=? AND deck_type IN (1,2,5)")}
+    """)
+    }
+    return {
+        f"{row['deck_type']}:{row['user_deck_number']}": [outfits.get(row[f"user_deck_character_uuid{i:02d}"]) for i in (1, 2, 3)]
+        for row in base.q("SELECT * FROM user_decks WHERE user_id=? AND deck_type IN (1,2,5)")
+    }
 
 
 def _bosses(s):
-    from bunker_ui import _table
-    from deckbuilder import bighunt
-    import re
+    from bunker_ui import _table  # noqa: PLC0415 - deferred: resolves bunker_ui helper at call time
 
     actors = {row["ActorId"]: row["ActorAssetId"] for row in _table("Actor")}
     costumes = s.tables.idx("Costume", "CostumeId")
@@ -108,25 +112,28 @@ def _bosses(s):
 
 
 def profile(user: int):
-    from android_deckbuilder import session, _user
-
+    """Return the Deck Builder profile data for user."""
     s = session(_user(user))
     with s.lock:
-        from web.services.memoir_service import SETS
+        from lunar_base.web.services.memoir_service import SETS  # noqa: PLC0415 - Lunar Base services read runtime-configured paths
+
         group_names = {m["group_id"]: group["name"] for group in SETS for m in group["memoirs"]}
-        return {"roster": _roster(s.tables), "sets": group_names, "destinations": s.slots(), "slots": _slots(s.base), "bosses": _bosses(s),
-                "owned": [r["costume_id"] for r in s.base.q("SELECT costume_id FROM user_costumes WHERE user_id=?")]}
+        return {
+            "roster": _roster(s.tables),
+            "sets": group_names,
+            "destinations": s.slots(),
+            "slots": _slots(s.base),
+            "bosses": _bosses(s),
+            "owned": [r["costume_id"] for r in s.base.q("SELECT costume_id FROM user_costumes WHERE user_id=?")],
+        }
 
 
 @lru_cache(maxsize=4)
 def _coverage(tables, catalog, fingerprint, direction):
     """Counts on a labelled reference sample, independent of user filters."""
-    from deckbuilder import generate
-    from deckbuilder.baked import REC
-    from itertools import islice
-
     blob = zlib.decompress((catalog.path / (direction + ".bin.z")).read_bytes())
     strategies, effects = Counter(), Counter()
+
     # Only these two generator methods are needed. Avoid retaining a live
     # session or its player database connection in the reference cache.
     class Reference:
@@ -147,23 +154,19 @@ def _coverage(tables, catalog, fingerprint, direction):
 
 
 def coverage(user: int, direction: str):
-    from android_deckbuilder import session, _user
-
+    """Return strategy and effect coverage counts for the user's cached build."""
     if direction not in ("attack", "defense"):
         raise HTTPException(404)
     s = session(_user(user))
     with s.lock:
-        data = s.gen._baked
+        data = s.gen._baked  # noqa: SLF001 - shared generator internals
         if not data:
             return {}
         return _coverage(s.tables, data, data.fingerprint, direction)
 
 
 def insight(user: int, key: str):
-    from android_deckbuilder import session, _user
-    from deckbuilder import equip, generate
-    from deckbuilder.text import shown
-
+    """Return win rates and character roles for a saved result or loadout."""
     s = session(_user(user))
     with s.lock:
         lo = s.find_loadout(key)
@@ -173,42 +176,43 @@ def insight(user: int, key: str):
         elif key in s.results:
             r, criteria = s.results[key]
             teams = [r.lineup]
-            rates = {kind: round(100 * (r.win_rate if kind == criteria.deck_for else
-                                       s.gen.rate(r.deck, criteria._replace(deck_for=kind))), 2)
-                     for kind in ("attack", "defense")}
+            rates = {
+                kind: round(100 * (r.win_rate if kind == criteria.deck_for else s.gen.rate(r.deck, criteria._replace(deck_for=kind))), 2)
+                for kind in ("attack", "defense")
+            }
         else:
             return {}
         roles = {}
         for lineup in teams:
             for cid in lineup:
                 flags = s.gen.flags(cid)
-                roles[cid] = {"role": equip.role(cid, s.experts),
-                              "effects": [shown(generate.EFFECT_LABEL[e]) for e in generate.EFFECTS if e in flags]}
+                roles[cid] = {
+                    "role": equip.role(cid, s.experts),
+                    "effects": [shown(generate.EFFECT_LABEL[e]) for e in generate.EFFECTS if e in flags],
+                }
         return {"rates": rates, "roles": roles}
 
 
 def preview(request: Request, user: int):
     """Use exactly the same filters as Results, without registering a write key."""
-    import android_deckbuilder as decks
     q = dict(request.query_params)
-    s = decks.session(decks._user(user))
+    s = decks.session(decks._user(user))  # noqa: SLF001 - shared session internals
     with s.lock:
         try:
             if q.get("deck_for") == "subjugation":
-                rows = s.subjugation(int(q.get("boss") or 1), int(q.get("difficulty") or 5),
-                                     decks.criteria_from(None, q))
+                rows = s.subjugation(int(q.get("boss") or 1), int(q.get("difficulty") or 5), decks.criteria_from(None, q))
                 return {"total": len(rows), "first": decks.loadout_card(s, rows[0]) if rows else None}
             criteria = decks.criteria_from(s, q)
-            s._staged(criteria)
+            s._staged(criteria)  # noqa: SLF001 - shared session internals
             page = s.gen.page(criteria, 0, 1)
-            return {"total": page.total, "first": decks.card(s, page.items[0]) if page.items else None,
-                    "relax": page.relax}
+            return {"total": page.total, "first": decks.card(s, page.items[0]) if page.items else None, "relax": page.relax}
         except decks.StageNotReady:
             # Only an explicit application of the filters should start preparation.
             return {"prepare": True}
 
 
 def install(app):
+    """Register the visual Deck Builder routes on app."""
     app.add_api_route("/decks/visual/coverage", coverage, methods=["GET"])
     app.add_api_route("/decks/visual/chart/{direction}", chart, methods=["GET"])
     app.add_api_route("/decks/visual/profile", profile, methods=["GET"])

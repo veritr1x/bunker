@@ -55,7 +55,7 @@ def fetch(url, expected, name):
         # GitHub's release downloads answer 504 now and then: a few tries, waiting longer each time.
         for attempt in range(5):
             try:
-                with urllib.request.urlopen(url, timeout=120) as response, open(partial, "wb") as out:
+                with urllib.request.urlopen(url, timeout=120) as response, open(partial, "wb") as out:  # noqa: S310 - pinned HTTPS release download
                     shutil.copyfileobj(response, out)
                 break
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
@@ -214,7 +214,7 @@ def main():
     args = parser.parse_args()
     platform = "iphonesimulator" if args.simulator else "iphoneos"
     sources = ROOT / "android/app/src/main/python"
-    if not (sources / "web/app.py").exists():
+    if not (sources / "lunar_base/web/app.py").exists():
         raise SystemExit("Generate the Tools sources first: uv run python scripts/prepare.py")
     xcframework = support()
     python = host_python()

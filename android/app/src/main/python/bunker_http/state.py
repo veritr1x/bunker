@@ -70,11 +70,13 @@ class RequestState:
 
 
 def find_request_state(request: Request) -> RequestState | None:
+    """Return the RequestState installed on this request, if any."""
     value = request.scope.get(STATE_KEY)
     return value if isinstance(value, RequestState) else None
 
 
 def request_state(request: Request) -> RequestState:
+    """Return this request's RequestState, or fail if it is missing."""
     state = find_request_state(request)
     if state is None:
         raise RuntimeError(_STATE_MISSING_MESSAGE)

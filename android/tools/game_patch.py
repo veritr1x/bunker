@@ -5,7 +5,9 @@ language label. Korean/English is the global nierspww client. Japanese has a
 separate method layout. Do not pass regional binaries to the upstream patcher's
 global-only, unchecked RVA writer.
 """
+
 import argparse
+import axml
 import hashlib
 from pathlib import Path
 import struct
@@ -22,20 +24,52 @@ PACKAGE_PREFIX = "com.square_enix.android_googleplay.niersp"
 # instruction, including their branch destinations (see docs/ANDROID-REGIONS.md).
 PROFILES = {
     "global": {
-        "label": "Global (English/Korean)", "package": PACKAGE_PREFIX + "ww", "domain": "com",
+        "label": "Global (English/Korean)",
+        "package": PACKAGE_PREFIX + "ww",
+        "domain": "com",
         "lib_sha256": "ff5c66ad2fdaa957fa005f1957988b3277331abefcdedcdb0c82e59ba2e80522",
         "metadata_sha256": "7ae75b594082b3a603a82f68d497d6c3aea30881b94496b2c11d8de71f8321d2",
-        "rvas": (0x35C8670, 0x279410C, 0x279420C, 0x4C27038, 0x2831CA8,
-                 0x282CE78, 0x2834028, 0x2831CAC, 0x2830834, 0x2F11900,
-                 0x361D54C, 0x2DEAF68, 0x2E1B278, 0x4910D4C, 0x361D500),
+        "rvas": (
+            0x35C8670,
+            0x279410C,
+            0x279420C,
+            0x4C27038,
+            0x2831CA8,
+            0x282CE78,
+            0x2834028,
+            0x2831CAC,
+            0x2830834,
+            0x2F11900,
+            0x361D54C,
+            0x2DEAF68,
+            0x2E1B278,
+            0x4910D4C,
+            0x361D500,
+        ),
     },
     "jp": {
-        "label": "Japanese", "package": PACKAGE_PREFIX + "jp", "domain": "jp",
+        "label": "Japanese",
+        "package": PACKAGE_PREFIX + "jp",
+        "domain": "jp",
         "lib_sha256": "37a0335eb3eef53610c0cfab41ee4e210d5f1eb363d3ddd417845996e2643cda",
         "metadata_sha256": "6004b4008cbe633b4391f8c86327564e337995a1336e4f35c98e1cc849acc048",
-        "rvas": (0x3622514, 0x274AC64, 0x274AD64, 0x4B55B5C, 0x2839CCC,
-                 0x2834E9C, 0x283C04C, 0x2839CD0, 0x2838858, 0x304F32C,
-                 0x366B620, 0x2DB90CC, 0x2DFBCB4, 0x4883AB0, 0x366B5D4),
+        "rvas": (
+            0x3622514,
+            0x274AC64,
+            0x274AD64,
+            0x4B55B5C,
+            0x2839CCC,
+            0x2834E9C,
+            0x283C04C,
+            0x2839CD0,
+            0x2838858,
+            0x304F32C,
+            0x366B620,
+            0x2DB90CC,
+            0x2DFBCB4,
+            0x4883AB0,
+            0x366B5D4,
+        ),
     },
 }
 
@@ -51,7 +85,9 @@ PATCHES = (
     ("purchase alert", "19000014"),
     ("purchase initialization wait", "1f2003d5"),
     ("title menu after service end", "c0035fd6"),
-    ("gRPC port", None), ("conductor port", None), ("calculator port", None),
+    ("gRPC port", None),
+    ("conductor port", None),
+    ("calculator port", None),
     ("offline reachability", "40008052c0035fd6"),
     # NetworkConfig's serialized _serverAddress overrides the metadata default
     # in the JP APK. Fall through to Config.Api's patched loopback host even
@@ -111,13 +147,15 @@ def patch_library(lib, profile, port_offset=0):
     port = 8003 + port_offset
     # Patch get_OriginalServerPort, not its four-byte get_ServerPort branch
     # wrapper: an eight-byte replacement there would corrupt the next getter.
-    overrides = (struct.pack("<II", 0x52800000 | port << 5, 0xD65F03C0),
-                 struct.pack("<I", 0x52800002 | port << 5),
-                 struct.pack("<I", 0x52800014 | port << 5))
+    overrides = (
+        struct.pack("<II", 0x52800000 | port << 5, 0xD65F03C0),
+        struct.pack("<I", 0x52800002 | port << 5),
+        struct.pack("<I", 0x52800014 | port << 5),
+    )
     for i, ((_, replacement), rva) in enumerate(zip(PATCHES, PROFILES[profile]["rvas"])):
         code = overrides[i - 10] if 10 <= i <= 12 else bytes.fromhex(replacement)
         offset = elf_offset(data, rva, len(code))
-        data[offset:offset + len(code)] = code
+        data[offset : offset + len(code)] = code
     return bytes(data)
 
 
@@ -139,8 +177,11 @@ def patch_library_file(path, profile, port_offset=0):
         if not isinstance(port_offset, int) or not 0 <= port_offset <= 57455:
             raise ValueError("Port offset must be a whole number from 0 to 57455")
         port = 8003 + port_offset
-        overrides = (struct.pack("<II", 0x52800000 | port << 5, 0xD65F03C0),
-                     struct.pack("<I", 0x52800002 | port << 5), struct.pack("<I", 0x52800014 | port << 5))
+        overrides = (
+            struct.pack("<II", 0x52800000 | port << 5, 0xD65F03C0),
+            struct.pack("<I", 0x52800002 | port << 5),
+            struct.pack("<I", 0x52800014 | port << 5),
+        )
         for i, ((_, replacement), rva) in enumerate(zip(PATCHES, PROFILES[profile]["rvas"])):
             code = overrides[i - 10] if 10 <= i <= 12 else bytes.fromhex(replacement)
             offset = None
@@ -174,7 +215,7 @@ def patch_metadata(metadata, profile, port_offset=0):
         length, index = struct.unpack_from("<II", metadata, at)
         if index + length > blob_size:
             raise RuntimeError("Invalid game metadata string literal")
-        raw = metadata[blob + index:blob + index + length]
+        raw = metadata[blob + index : blob + index + length]
         if raw == ("api." + suffix).encode():
             kind, new = "grpc", b"127.0.0.1"
         elif raw.startswith(b"https://"):
@@ -197,7 +238,7 @@ def patch_metadata(metadata, profile, port_offset=0):
             continue
         if len(new) > length:
             raise RuntimeError("Loopback endpoint does not fit game metadata")
-        data[blob + index:blob + index + length] = new + bytes(length - len(new))
+        data[blob + index : blob + index + length] = new + bytes(length - len(new))
         struct.pack_into("<I", data, at, len(new))
         found.add(kind)
     if found != {"grpc", "web", "master", "resources"}:
@@ -219,7 +260,6 @@ def main():
     p.add_argument("--auth-host", help="CLI only: also redirect decompiled Facebook login")
     args = p.parse_args()
     game = args.decoded_dir
-    import axml
     with zipfile.ZipFile(args.game_apk) as original:
         manifest = axml.parse(original.read("AndroidManifest.xml")).root
     profile = profile_for_manifest(manifest.get("package", ns=None).raw, manifest.get("versionName").raw)
@@ -229,7 +269,8 @@ def main():
     (game / LIB).write_bytes(lib)
     (game / METADATA).write_bytes(metadata)
     # Keep upstream's decompiler-dependent Facebook patches, never its RVA writer.
-    import assemble_apk
+    import assemble_apk  # noqa: PLC0415 - avoids circular import with assemble_apk
+
     upstream = assemble_apk.load("patch_apk", assemble_apk.SCRIPTS / "android/patch_apk.py")
     upstream.patch_manifest(str(game / "AndroidManifest.xml"))
     upstream.create_network_security_config(str(game / "res/xml"))

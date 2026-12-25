@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-"""Deck Builder → Arena computer players: the deck table and the player's
-score (deckbuilder/ladder.py)."""
+"""Deck Builder → Arena computer players: the deck table and the player's score (deckbuilder/ladder.py)."""
 
 import json
 from pathlib import Path

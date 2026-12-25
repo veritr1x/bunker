@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""When the launchers update the game data before the server starts
-(DataUpdate.java on Android, LunarTools.m on iOS). The Java test needs a JDK
-(javac and java on PATH)."""
+"""When the launchers update the game data before the server starts (DataUpdate.java on Android, LunarTools.m on iOS).
+
+The Java test needs a JDK (javac and java on PATH).
+"""
 
 import shutil
 import subprocess
@@ -31,9 +31,9 @@ def needed():
                 "package org.veritr1x.bunker;\npublic class Main { public static void main(String[] args) {\n"
                 "System.out.println(DataUpdate.needed(new java.io.File(args[0]), new java.io.File(args[1]), args[2]));\n} }\n"
             )
-            subprocess.run(["javac", "-d", tmp, str(JAVA), str(main)], check=True)
-            out = subprocess.run(
-                ["java", "-cp", tmp, "org.veritr1x.bunker.Main", f"{tmp}/saves", f"{tmp}/tools", "1.6.3"],
+            subprocess.run(["javac", "-d", tmp, str(JAVA), str(main)], check=True)  # noqa: S603, S607
+            out = subprocess.run(  # noqa: S603
+                ["java", "-cp", tmp, "org.veritr1x.bunker.Main", f"{tmp}/saves", f"{tmp}/tools", "1.6.3"],  # noqa: S607
                 check=True,
                 capture_output=True,
                 text=True,

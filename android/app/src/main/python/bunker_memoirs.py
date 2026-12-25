@@ -1,7 +1,11 @@
 """Memoirs displayed by Variation quests, shared by the Archive and Pod Programs."""
+
 from __future__ import annotations
 
 from collections import defaultdict
+
+from archive.schedule import event_title
+from bunker_text import t
 
 
 def variation_groups(parts, display_items, chapters):
@@ -24,16 +28,12 @@ def event_sets(standard):
     Two crossover chapters reuse pieces from different series. Those panels
     must not advertise a shared bonus, or change the series of an owned piece.
     """
-    from archive.schedule import event_title
-    from bunker_ui import _table, names
-    from bunker_text import t
+    from bunker_ui import _table, names  # noqa: PLC0415 - deferred: resolves bunker_ui helpers at call time
 
     parts = _table("Parts")
-    variants = {p["PartsGroupId"]: p["PartsId"] for p in parts
-                if p["RarityType"] == 40 and p["PartsInitialLotteryId"] == 1}
+    variants = {p["PartsGroupId"]: p["PartsId"] for p in parts if p["RarityType"] == 40 and p["PartsInitialLotteryId"] == 1}
     series = {s["series_id"]: s for s in standard}
-    sets = {p["PartsGroupId"]: series[p["PartsSeriesId"]] for p in _table("PartsGroup")
-            if p["PartsSeriesId"] in series}
+    sets = {p["PartsGroupId"]: series[p["PartsSeriesId"]] for p in _table("PartsGroup") if p["PartsSeriesId"] in series}
     titles, pieces = names("event"), names("memoir")
     result = []
     for chapter, groups in variation_groups(parts, _table("EventQuestDisplayItemGroup"), _table("EventQuestChapter")):
@@ -44,19 +44,38 @@ def event_sets(standard):
             title = t("archive.schedule.numbered", kind=t("archive.schedule.variation"), n=chapter)
         same = len({sets[g]["series_id"] for g in groups}) == 1
         info = sets[groups[0]] if same else {}
-        memoirs = [dict(group_id=g, part_id=variants[g], series=sets[g]["name"],
-                        name=pieces.get(variants[g], {}).get("name") or f"#{g}") for g in groups]
-        result.append(dict(id=chapter, name=event_title(title), event=True, series_id=info.get("series_id"),
-                           bonus_2=info.get("bonus_2", ""), bonus_3=info.get("bonus_3", ""), memoirs=memoirs))
+        memoirs = [
+            {
+                "group_id": g,
+                "part_id": variants[g],
+                "series": sets[g]["name"],
+                "name": pieces.get(variants[g], {}).get("name") or f"#{g}",
+            }
+            for g in groups
+        ]
+        result.append(
+            {
+                "id": chapter,
+                "name": event_title(title),
+                "event": True,
+                "series_id": info.get("series_id"),
+                "bonus_2": info.get("bonus_2", ""),
+                "bonus_3": info.get("bonus_3", ""),
+                "memoirs": memoirs,
+            }
+        )
     return sorted(result, key=lambda s: s["name"].casefold())
 
 
 def inventory_names(standard):
     """Index owned pieces by exact part id across every rarity and lottery variant."""
-    from bunker_ui import _table, names
+    from bunker_ui import _table, names  # noqa: PLC0415 - deferred: resolves bunker_ui helpers at call time
 
     series = {s["series_id"]: s["name"] for s in standard}
     groups = {p["PartsGroupId"]: series.get(p["PartsSeriesId"], "") for p in _table("PartsGroup")}
     labels = names("memoir")
-    return {p["PartsId"]: (groups.get(p["PartsGroupId"], ""), labels[p["PartsId"]]["name"])
-            for p in _table("Parts") if labels.get(p["PartsId"], {}).get("name")}
+    return {
+        p["PartsId"]: (groups.get(p["PartsGroupId"], ""), labels[p["PartsId"]]["name"])
+        for p in _table("Parts")
+        if labels.get(p["PartsId"], {}).get("name")
+    }

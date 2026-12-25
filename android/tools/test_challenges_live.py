@@ -1,9 +1,7 @@
-#!/usr/bin/env python3
-"""Mods › Challenges in every game data the game loads: activate (presets,
-calendar loops, restores, the gift text), the calendar's next-loop and
-original-dates files, and a change on the Mods page. A challenge is applied
-once, never twice, and turning them off gives back the game data exactly.
-Uses the real master data; skipped without it."""
+"""Mods › Challenges in every game data the game loads.
+
+Activate (presets, calendar loops, restores, the gift text), the calendar's next-loop and original-dates files, and a change on the Mods page. A challenge is applied once, never twice, and turning them off gives back the game data exactly. Uses the real master data; skipped without it.
+"""
 
 import shutil
 import tempfile
@@ -17,8 +15,7 @@ import android_mods
 import android_patcher as patcher
 import android_runtime
 import pytest
-
-from web import config
+from lunar_base.web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = ROOT / "inputs/20240404193219.bin.e"
@@ -120,7 +117,7 @@ class TestLive:
         # moment, so each must be challenged before it takes its place.
         self.mods(hardEnemies=2)
         self.activate_copy_of(ORIGINAL)
-        placed, replace = [], cal.os.replace
+        placed, replace = [], Path.replace
 
         def watch(src, dst):
             replace(src, dst)
@@ -131,7 +128,7 @@ class TestLive:
             m.setattr(cal, "build_master", lambda origin, output, *a, **k: shutil.copyfile(ORIGINAL, output))
             m.setattr(cal, "origin_file", lambda: ORIGINAL)
             m.setattr(cal, "open_chapters", lambda state: None)
-            m.setattr(cal.os, "replace", watch)
+            m.setattr(Path, "replace", watch)
             cal.prepare_next({"loop": 1, "loopStart": cal.LAUNCH})
             cal.build_view({"loop": 1, "loopStart": cal.LAUNCH})
         assert sorted(placed) == sorted([(cal.next_file().name, live_master.level * 2), (cal.view_file().name, live_master.level * 2)])

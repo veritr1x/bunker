@@ -124,5 +124,5 @@ class Check {
 """,
                 encoding="utf-8",
             )
-            subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp, JAVA, runner], check=True)
-            subprocess.run(["java", "-cp", tmp, "org.veritr1x.bunker.Check"], check=True)
+            subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp, JAVA, runner], check=True)  # noqa: S603, S607
+            subprocess.run(["java", "-cp", tmp, "org.veritr1x.bunker.Check"], check=True)  # noqa: S603, S607

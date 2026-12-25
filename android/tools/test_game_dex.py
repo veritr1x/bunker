@@ -29,7 +29,7 @@ class TestGameDex:
 
     def test_more_than_nine_dex_files_pass(self):
         names = ["classes.dex"] + [f"classes{n}.dex" for n in range(2, 12)]
-        assert build_info.check_game_dex(apk({n: DEX for n in names})) == 11
+        assert build_info.check_game_dex(apk(dict.fromkeys(names, DEX))) == 11
 
     def test_zero_filled_dex_is_refused(self):
         # A re-packed APK seen in the wild: Android stops loading at such a file, so a launcher added after it never loads.

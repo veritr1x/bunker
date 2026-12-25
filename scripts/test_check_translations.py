@@ -1,3 +1,5 @@
+"""Tests for check_translations.py: translation file checks and layout rules."""
+
 import contextlib
 import io
 import json
@@ -289,7 +291,7 @@ class TestFontCoverage:
 
     def test_invisible_format_characters_pass(self, translations):
         # The game's own English uses U+2060 (word joiner); no font draws it, and none needs to.
-        path = translations.write("game/ui/pt.json", {"c": "A⁠B C​D"})
+        path = translations.write("game/ui/pt.json", {"c": "A\u2060B C\u200bD"})
         assert check_file(path, TEMPLATE, coverage=SHOWN) == []
 
     def test_separate_accent_marks(self, translations):

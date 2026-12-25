@@ -1,3 +1,5 @@
+"""Tests for language_packs.py: building and shipping language packs."""
+
 import contextlib
 import io
 import json

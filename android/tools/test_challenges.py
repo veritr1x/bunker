@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Mods › Challenges: the game data changes behind Hard enemies,
-Weakness only and Slow skills. Uses the real master data; skipped without it.
-Needs the uv environment and prepared sources."""
+"""Pod Programs › Mods › Challenges: the game data changes behind Hard enemies, Weakness only and Slow skills.
+
+Uses the real master data; skipped without it. Needs the uv environment and prepared sources.
+"""
 
 import math
 import tempfile

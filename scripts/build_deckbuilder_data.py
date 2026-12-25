@@ -10,7 +10,9 @@ text is shipped):
 Usage: build_deckbuilder_data.py --master <JSON dump dir> --texts <texts_en.json>
 (texts_en.json: the English text bundles as {text key: string}).
 """
+
 from __future__ import annotations
+import csv
 
 import argparse
 import json
@@ -32,7 +34,9 @@ def text_mods(text: str) -> dict:
         m["low_dyn"] += float(x.group(1)) / 100
     for x in re.finditer(r"Damage up by ([\d.]+)% when HP is above (\d+)%", text):
         m["high_static"].append((float(x.group(1)) / 100, int(x.group(2)) / 100))
-    for x in re.finditer(r"(?:by up to|max) ([\d.]+)%\)? when your HP is 70% or higher|70% or higher, dmg up the higher your HP \(max ([\d.]+)%\)", text):
+    for x in re.finditer(
+        r"(?:by up to|max) ([\d.]+)%\)? when your HP is 70% or higher|70% or higher, dmg up the higher your HP \(max ([\d.]+)%\)", text
+    ):
         m["high_dyn"] += float(x.group(1) or x.group(2)) / 100
     for x in re.finditer(r"Damage up by ([\d.]+)% on chain attacks of (\d) or more", text):
         m["pursuit"].append((float(x.group(1)) / 100, int(x.group(2))))
@@ -62,11 +66,13 @@ def rankings(research: Path) -> dict:
     weapons [element, weapon type, main score, sub score], companions
     [element, score], debris [element or null, kind, score], memoir sets score,
     costumes score (the research's arena_score: damage, support, status and timing)."""
-    import csv
+
     rd = lambda f: list(csv.DictReader(open(research / f)))
     num = lambda v: round(float(v or 0), 4)
-    weapons = {r["weapon_id"]: [r["element"], int(r["weapon_type"]), num(r["main_score_with_status"]), num(r["sub_weapon_score"])]
-               for r in rd("weapons_ranked.csv")}
+    weapons = {
+        r["weapon_id"]: [r["element"], int(r["weapon_type"]), num(r["main_score_with_status"]), num(r["sub_weapon_score"])]
+        for r in rd("weapons_ranked.csv")
+    }
     companions = {r["companion_id"]: [r["element"], num(r["score_with_status"])] for r in rd("companions_ranked.csv")}
     debris = {}
     for r in rd("debris_ranked.csv"):

@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-"""Content's Choose names on copies of private game inputs: every summon tile has a name, none "Summons #N",
-and no two the same.
+"""Content's Choose names on copies of private game inputs: every summon tile has a name, none "Summons #N", and no two the same.
 
 The game data is prepared as an install prepares it (android_runtime.prepare_data, from the original master
 and the game's text in --assets), then Choose's tiles are read in a fresh process state that has only the
@@ -46,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="content-names-") as work_dir:
     import android_runtime
 
     android_runtime.configure(data, server, work / "tools", lambda *a: "{}", print)
-    from web import config
+    from lunar_base.web import config
 
     if args.pods:
         config.MASTERDATA_DIR, config.NAMES_DIR = args.pods.resolve() / "masterdata", args.pods.resolve() / "names"

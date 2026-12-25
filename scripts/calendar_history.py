@@ -19,7 +19,11 @@ for a loop on the Japanese timeline (android_calendar.JAPAN).
 
 Needs pycryptodome, msgpack and lz4.
 """
+
 from __future__ import annotations
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import unpad
+import msgpack
 
 import argparse
 import ast
@@ -37,11 +41,11 @@ if not (PYTHON / "tools/dump_masterdata.py").exists():
     sys.path.insert(0, str(ROOT / "upstream/lunar-base"))
 from tools import dump_masterdata as dm  # noqa: E402
 
-LAUNCH = 1627437600000      # 28 July 2021, 02:00 UTC
-REAL = 1609459200000        # earlier dates are placeholders
-FOREVER = 1717200000000     # 1 June 2024: later dates mean "never ends" or "never starts"
+LAUNCH = 1627437600000  # 28 July 2021, 02:00 UTC
+REAL = 1609459200000  # earlier dates are placeholders
+FOREVER = 1717200000000  # 1 June 2024: later dates mean "never ends" or "never starts"
 GLOBAL_LAUNCH = LAUNCH
-JP_LAUNCH = 1613617200000   # 18 February 2021, 03:00 UTC (12:00 JST): JP launch
+JP_LAUNCH = 1613617200000  # 18 February 2021, 03:00 UTC (12:00 JST): JP launch
 REGION = "global"
 # Whether a run whose end moved while it ran keeps only its last end (JP);
 # Global keeps earlier runs and uses the final extension for chapter 507.
@@ -58,9 +62,7 @@ def rotating():
 
 
 def load(path):
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import unpad
-    import msgpack
+
     plain = unpad(AES.new(bytes.fromhex(dm.DEFAULT_KEY), AES.MODE_CBC, bytes.fromhex(dm.DEFAULT_IV)).decrypt(Path(path).read_bytes()), 16)
     try:
         msgpack.unpackb(plain, raw=False, strict_map_key=False)
@@ -111,10 +113,22 @@ JP_RUNS = {
     **{("m_quest_schedule", key): [[JP_LAUNCH, 1632535199000]] for key in ("2", "4", "6", "8", "10", "12", "42")},
 }
 REGIONS = {
-    "global": {"LAUNCH": GLOBAL_LAUNCH, "CORRECTIONS": CORRECTIONS, "RUNS": RUNS, "LAUNCH_RUNS": LAUNCH_RUNS,
-               "REVISED_ENDS": False, "OUT": "calendar_history.json"},
-    "jp": {"LAUNCH": JP_LAUNCH, "CORRECTIONS": {}, "RUNS": JP_RUNS, "LAUNCH_RUNS": {},
-           "REVISED_ENDS": True, "OUT": "calendar_history_jp.json"},
+    "global": {
+        "LAUNCH": GLOBAL_LAUNCH,
+        "CORRECTIONS": CORRECTIONS,
+        "RUNS": RUNS,
+        "LAUNCH_RUNS": LAUNCH_RUNS,
+        "REVISED_ENDS": False,
+        "OUT": "calendar_history.json",
+    },
+    "jp": {
+        "LAUNCH": JP_LAUNCH,
+        "CORRECTIONS": {},
+        "RUNS": JP_RUNS,
+        "LAUNCH_RUNS": {},
+        "REVISED_ENDS": True,
+        "OUT": "calendar_history_jp.json",
+    },
 }
 
 
@@ -205,7 +219,11 @@ def build(masters):
         if table not in final_toc or len(dates) != 2:
             continue
         rows = dm.decompress_table(final_blob, *final_toc[table])
-        shape[table] = (key_columns(rows, set(dates)), dates, {tuple(r[i] for i in key_columns(rows, set(dates))): tuple(r[i] for i in dates) for r in rows})
+        shape[table] = (
+            key_columns(rows, set(dates)),
+            dates,
+            {tuple(r[i] for i in key_columns(rows, set(dates))): tuple(r[i] for i in dates) for r in rows},
+        )
     seen = {table: {} for table in shape}
     # The times of the files that had each (table, key) live when published.
     live_at, times = {}, [t for t in map(file_time, masters) if t is not None]
@@ -235,8 +253,13 @@ def build(masters):
         for key, runs in seen[table].items():
             if key not in final:
                 continue
-            lost = {run for run in runs if run != final[key] and (not live(final[key]) or run[-1] < final[key][0])
-                    and was_live(run, live_at.get((table, key), set()), times)}
+            lost = {
+                run
+                for run in runs
+                if run != final[key]
+                and (not live(final[key]) or run[-1] < final[key][0])
+                and was_live(run, live_at.get((table, key), set()), times)
+            }
             if lost and REVISED_ENDS:
                 lost = last_ends(lost, latest.get((table, key), {}))
             if lost:
@@ -259,7 +282,10 @@ def main():
     if not masters:
         raise SystemExit("No .bin.e files in " + str(args.masters))
     tables = apply_corrections(build(masters))
-    data = {"source": f"{len(masters)} {'Japanese' if REGION == 'jp' else 'global'} master data files, {masters[0].name[:8]} to {masters[-1].name[:8]}", "tables": tables}
+    data = {
+        "source": f"{len(masters)} {'Japanese' if REGION == 'jp' else 'global'} master data files, {masters[0].name[:8]} to {masters[-1].name[:8]}",
+        "tables": tables,
+    }
     args.out.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n")
     print(f"{args.out}: {sum(len(t['rows']) for t in tables.values())} rows in {len(tables)} tables")
 

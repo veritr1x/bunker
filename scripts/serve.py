@@ -7,13 +7,22 @@
 
 Without --server it runs .build/bunker-server, built with Go if missing. Both programs' output is shown here;
 Ctrl+C, or either one ending, stops both."""
+
 import argparse, contextlib, importlib.util, json, os, secrets, socket, subprocess, sys, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "android/app/src/main/python/desktop_runtime.py"
-PACKAGES = {"fastapi": "fastapi", "uvicorn": "uvicorn", "jinja2": "jinja2", "multipart": "python-multipart",
-            "msgpack": "msgpack", "lz4": "lz4", "Crypto": "pycryptodome", "fontTools": "fonttools"}
+PACKAGES = {
+    "fastapi": "fastapi",
+    "uvicorn": "uvicorn",
+    "jinja2": "jinja2",
+    "multipart": "python-multipart",
+    "msgpack": "msgpack",
+    "lz4": "lz4",
+    "Crypto": "pycryptodome",
+    "fontTools": "fonttools",
+}
 PORTS = ((8003, "game"), (8080, "game files, settings"), (3000, "accounts"), (8090, "Pod Programs"), (8091, "Archive"))
 
 
@@ -25,14 +34,16 @@ def server_program():
         env = dict(os.environ, GOBIN=str(tools), PATH=str(tools) + os.pathsep + os.environ["PATH"])
         steps = [["go", "build", "-o", str(built), "./cmd/bunker-server"]]
         if not (ROOT / "server/gen/proto").is_dir():  # a new checkout: its generated code first, as scripts/build.py
-            steps = [["go", "install", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"],
-                     ["go", "install", "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1"], ["make", "proto"]] + steps
+            steps = [
+                ["go", "install", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"],
+                ["go", "install", "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1"],
+                ["make", "proto"],
+            ] + steps
         try:
             for step in steps:
                 subprocess.run(step, cwd=ROOT / "server", env=env, check=True)
         except (OSError, subprocess.CalledProcessError) as e:
-            sys.exit(f"serve.py: bunker-server could not be built ({e}); install Go, protoc and make, or give "
-                     "--server <bunker-server>")
+            sys.exit(f"serve.py: bunker-server could not be built ({e}); install Go, protoc and make, or give --server <bunker-server>")
     return str(built)
 
 
@@ -55,24 +66,48 @@ def main(argv=None):
     parser.add_argument("--tools", help="Pod Programs' own files (default: pod-programs beside --data)")
     parser.add_argument("--listen", default="0.0.0.0")
     parser.add_argument("--port-offset", type=int, default=0)
-    parser.add_argument("--name", action="append", default=[], metavar="HOST",
-                        help="another name this computer is reached by, for the pages opened in a browser (repeatable)")
+    parser.add_argument(
+        "--name",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="another name this computer is reached by, for the pages opened in a browser (repeatable)",
+    )
     parser.add_argument("--server")
     args = parser.parse_args(argv)
     missing = [package for module, package in PACKAGES.items() if importlib.util.find_spec(module) is None]
     if missing:
-        parser.error(f"Pod Programs needs {', '.join(missing)} in {sys.executable}: "
-                     "run `uv sync --locked` and start with `uv run python scripts/serve.py ...`")
-    if not (ROOT / "server").is_dir() or not (RUNTIME.parent / "web").is_dir():
+        parser.error(
+            f"Pod Programs needs {', '.join(missing)} in {sys.executable}: "
+            "run `uv sync --locked` and start with `uv run python scripts/serve.py ...`"
+        )
+    if not (ROOT / "server").is_dir() or not (RUNTIME.parent / "lunar_base" / "web").is_dir():
         subprocess.run([sys.executable, str(ROOT / "scripts/prepare.py")], check=True)
     tools, offset = args.tools or str(Path(args.data).resolve().parent / "pod-programs"), str(args.port_offset)
     env = dict(os.environ, BUNKER_CONTROL_TOKEN=secrets.token_urlsafe(24), PYTHONUTF8="1")
     # Their own process group: Ctrl+C reaches this script, which then closes their standard input.
-    group = dict(stdin=subprocess.PIPE, env=env, start_new_session=True,
-                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-    children = [subprocess.Popen([args.server or server_program(), "-data", args.data, "-assets", args.assets,
-                                  "-listen", args.listen, "-port-offset", offset, "-control", "127.0.0.1:0", "-stdin"],
-                                 stdout=subprocess.PIPE, text=True, **group)]
+    group = dict(stdin=subprocess.PIPE, env=env, start_new_session=True, creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    children = [
+        subprocess.Popen(
+            [
+                args.server or server_program(),
+                "-data",
+                args.data,
+                "-assets",
+                args.assets,
+                "-listen",
+                args.listen,
+                "-port-offset",
+                offset,
+                "-control",
+                "127.0.0.1:0",
+                "-stdin",
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+            **group,
+        )
+    ]
     try:
         for line in children[0].stdout:
             print(line, end="", flush=True)
@@ -81,12 +116,34 @@ def main(argv=None):
         else:
             return children[0].wait() or 1
         threading.Thread(target=lambda: [print(rest, end="", flush=True) for rest in children[0].stdout], daemon=True).start()
-        children.append(subprocess.Popen([sys.executable, str(RUNTIME), "--data", args.data, "--assets", args.assets,
-                                          "--tools", tools, "--control", json.loads(line)["control"],
-                                          "--listen", args.listen, "--port-offset", offset,
-                                          *(part for name in args.name for part in ("--name", name))], **group))
-        print(f"\nOther devices: Server = {' or '.join(addresses(args.listen))}, port offset {offset}. Open these ports:\n"
-              + "".join(f"  {port + args.port_offset}  {what}\n" for port, what in PORTS) + "Ctrl+C stops both.", flush=True)
+        children.append(
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    str(RUNTIME),
+                    "--data",
+                    args.data,
+                    "--assets",
+                    args.assets,
+                    "--tools",
+                    tools,
+                    "--control",
+                    json.loads(line)["control"],
+                    "--listen",
+                    args.listen,
+                    "--port-offset",
+                    offset,
+                    *(part for name in args.name for part in ("--name", name)),
+                ],
+                **group,
+            )
+        )
+        print(
+            f"\nOther devices: Server = {' or '.join(addresses(args.listen))}, port offset {offset}. Open these ports:\n"
+            + "".join(f"  {port + args.port_offset}  {what}\n" for port, what in PORTS)
+            + "Ctrl+C stops both.",
+            flush=True,
+        )
         while all(child.poll() is None for child in children):
             time.sleep(0.2)
     except KeyboardInterrupt:

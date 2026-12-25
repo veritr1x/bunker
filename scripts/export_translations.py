@@ -7,6 +7,7 @@ English is the template translators work from; Japanese and Korean (the game's o
 are kept beside it as context. Other files in the output folder (translators' language
 files) are never touched. The same dump always gives byte-identical files.
 """
+
 from __future__ import annotations
 
 import argparse

@@ -1,6 +1,6 @@
-#!/usr/bin/env python3
-"""Original calendar on copies of private game inputs: switch on, next update,
-speed, jump preview, a loop ending and switching off.
+"""Original calendar on copies of private game inputs.
+
+Covers switch on, next update, speed, jump preview, a loop ending and switching off.
 
 Run with the uv environment (`uv sync --locked`).
 No input is modified; everything runs in a temporary folder.

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unit tests for the strictly typed shared HTTP core (bunker_http).
 
 Covers auth/Host/Origin admission modes and precedence, CSP/nosniff/cache and
@@ -27,6 +26,7 @@ import bunker_http.guard as bunker_guard
 import bunker_http.headers as bunker_headers
 import bunker_http.legacy as bunker_legacy
 import bunker_http.middleware as bunker_middleware
+import bunker_http.serve as bunker_serve
 import bunker_http.state as bunker_state
 import bunker_http.static as bunker_static
 import bunker_http.types as bunker_types
@@ -1377,7 +1377,7 @@ class TestGuard(HTTPTestBase):
             texts=GuardTexts(t=text),
             control=control,
             safe_paths=lambda: {"/api/safe"},
-            closes_paths=lambda: set(),
+            closes_paths=set,
         )
         app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
         app.add_api_route("/api/action", _ok_route, methods=["POST"])
@@ -1576,8 +1576,8 @@ class TestInnerMiddleware(HTTPTestBase):
         guard = GameGuard(
             texts=GuardTexts(t=text),
             control=control,
-            safe_paths=lambda: set(),
-            closes_paths=lambda: set(),
+            safe_paths=set,
+            closes_paths=set,
         )
 
         async def early(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -1704,7 +1704,7 @@ class TestSerializerMiddleware(HTTPTestBase):
         asyncio.run(exercise())
 
     def test_serialize_requests_supports_concurrent_bypass_slots(self) -> None:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="bypass_slots must be at least 1"):
             serialize_requests(bypass_slots=0)
         fixture = _app_fixture(
             self,
@@ -1782,6 +1782,49 @@ class TestReloadMiddleware(HTTPTestBase):
         assert quiet_calls == ["reload"]
 
 
+class TestServeInThread:
+    def test_serves_on_a_bound_socket_and_returns_server_and_thread(self) -> None:
+        async def app(scope, receive, send):
+            await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain")]})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        server, thread = bunker_serve.serve_in_thread(app, sock, name="test-serve")
+        try:
+            with socket.create_connection(("127.0.0.1", sock.getsockname()[1]), timeout=5) as conn:
+                conn.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+                answer = b""
+                while chunk := conn.recv(4096):
+                    answer += chunk
+            assert answer.startswith(b"HTTP/1.1 200 OK")
+            assert answer.endswith(b"2\r\nok\r\n0\r\n\r\n")
+            assert thread.name == "test-serve"
+            assert thread.daemon
+        finally:
+            server.should_exit = True
+            thread.join(5)
+            assert not thread.is_alive()
+
+    def test_closes_socket_and_raises_when_the_server_does_not_start(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        class FakeServer:
+            started = False
+
+            def __init__(self, config) -> None:
+                self.config = config
+
+            def run(self, sockets=None) -> None:
+                return None
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(bunker_serve, "Config", lambda *args, **kwargs: object())
+        monkeypatch.setattr(bunker_serve, "Server", FakeServer)
+        with pytest.raises(RuntimeError, match="test-serve did not start"):
+            bunker_serve.serve_in_thread(FastAPI(), sock, name="test-serve")
+        assert sock.fileno() == -1
+
+
 class TestLegacyAdapter(HTTPTestBase):
     def test_legacy_router_is_surrounded_by_core_auth_headers_guard_and_errors(self) -> None:
         text = FakeText()
@@ -1792,7 +1835,7 @@ class TestLegacyAdapter(HTTPTestBase):
             texts=GuardTexts(t=text),
             control=control,
             safe_paths=lambda: safe_paths,
-            closes_paths=lambda: set(),
+            closes_paths=set,
         )
         fixture = _app_fixture(
             self,

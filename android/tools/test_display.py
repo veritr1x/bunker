@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pod Programs → Display, and the instructions display_patch.c rewrites.
 
 The settings tests need fastapi (the uv environment) and the
@@ -15,6 +14,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import android_display
 import bunker_text
 import pytest
 from fastapi import FastAPI
@@ -28,9 +28,6 @@ HAVE_CC = bool(shutil.which("cc") or shutil.which("gcc"))
 class TestSettings:
     @pytest.fixture(autouse=True)
     def display_settings(self):
-        # Optional fastapi-backed UI dependency: imported lazily so compiler-only tests run without it.
-        import android_display
-
         self.display = android_display
         self.dir = tempfile.TemporaryDirectory()
         try:
@@ -134,13 +131,13 @@ class TestSettings:
             ("hdr_hue", "181"),
             ("hdr_color", "1\nfps=120"),
         ):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="Unknown display setting"):
                 self.display.write_settings("60", "native", "full", self.conf, scene={key: value})
             assert previous == self.conf.read_bytes()
 
     def test_keep_shape_is_ios_only_and_saved_when_offered(self, monkeypatch):
         # Android offers stretching only; iPhone and iPad add "fit" (ios_runtime).
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("30", "default", "full", self.conf, window="fit")
         with monkeypatch.context() as m:
             m.setattr(self.display, "WINDOW", self.display.WINDOW + self.display.WINDOW_IOS)
@@ -181,7 +178,7 @@ class TestSettings:
             "window": "stretch",
             "frame_stats": "off",
         }
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("30", "default", "full", self.conf, textures="tiny")
 
     def test_resolutions_above_the_screen_are_saved(self):
@@ -208,9 +205,9 @@ class TestSettings:
         }
 
     def test_unknown_values_are_refused_and_ignored(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("240", "native", "safe", self.conf)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("60", "native", "wide", self.conf)
         self.conf.write_text("fps=240\nresolution=8k\nscreen=wide\nnoise\n")
         assert self.display.read_settings(self.conf) == {
@@ -246,7 +243,7 @@ class TestSettings:
         assert self.conf.read_text() == expected
         assert self.display.read_settings(self.conf)["idle"] == "off"
         assert self.display.read_settings(self.conf)["heat"] == "off"
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("120", "native", "full", self.conf, idle="sometimes")
 
     def test_upscaling_is_saved_where_offered(self, monkeypatch):
@@ -254,7 +251,7 @@ class TestSettings:
         for upscaler in ("fsr", "sgsr"):
             self.display.write_settings("60", "default", "full", self.conf, upscale=upscaler)
             assert self.display.read_settings(self.conf)["upscale"] == upscaler
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("60", "1080", "full", self.conf, upscale="metalfx")
         with monkeypatch.context() as m:
             m.setattr(self.display, "UPSCALE", self.display.UPSCALE[:1] + self.display.UPSCALE_IOS)
@@ -268,7 +265,7 @@ class TestSettings:
         self.display.write_settings("60", "1440", "full", self.conf, shadows="off", bloom="off")
         settings = self.display.read_settings(self.conf)
         assert (settings["shadows"], settings["reflections"], settings["bloom"]) == ("off", "on", "off")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("60", "1440", "full", self.conf, bloom="half")
 
 
@@ -276,13 +273,13 @@ class TestEncodings:
     def test_power_saving_is_patched_at_every_rate(self):
         """The game's 10 frames a second become the chosen rate, or its own 30 when none is chosen."""
         source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
-        always = re.search(r"static int sites\(.*?\n\}", source, re.S).group().split("if (fps) {")[0]
+        always = re.search(r"static int sites\(.*?\n\}", source, re.DOTALL).group().split("if (fps) {")[0]
         assert "(Site){0x2C7AC68, 0x%08xu, mov_w(9, fps ? fps : 30)}" % (0x52800000 | 10 << 5 | 9) in always
 
     def test_highest_preset_immediates(self):
-        """orr x11, x11, #(size << 32) for each size display_patch.c can choose."""
+        """Orr x11, x11, #(size << 32) for each size display_patch.c can choose."""
         source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
-        body = re.search(r"static uint32_t orr_x11_size\(int size\) \{(.*?)\n\}", source, re.S).group(1)
+        body = re.search(r"static uint32_t orr_x11_size\(int size\) \{(.*?)\n\}", source, re.DOTALL).group(1)
         chosen = {name: int(word, 16) for name, word in re.findall(r"case (\w+): return 0x([0-9a-f]+)u;", body)}
         sizes = {"H540": 3, "H640": 4, "FullHD": 6, "WQHD": 7}
         assert set(chosen) == set(sizes)
@@ -292,7 +289,7 @@ class TestEncodings:
 
 def orr_x11(value):
     """The A64 instruction orr x11, x11, #value, for a value that is one run of set bits."""
-    ones = bin(value).count("1")
+    ones = value.bit_count()
     low = (value & -value).bit_length() - 1
     assert value == ((1 << ones) - 1) << low
     return 0xB2400000 | ((64 - low) % 64) << 16 | (ones - 1) << 10 | 11 << 5 | 11
@@ -337,12 +334,17 @@ int main(void) {
             cpp = ROOT / "android/app/src/main/cpp"
             # Avoid loading another toolchain's libwinpthread from PATH.
             link = ["-static"] if os.name == "nt" else ["-pthread"]
-            subprocess.run(
+            subprocess.run(  # noqa: S603
                 [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "badge_pace.c"), *link],
                 check=True,
             )
             text = "".join(f"{badge:x} {label:x} {second}\n" for badge, label, second in calls)
-            return [int(x) for x in subprocess.run([str(binary)], input=text, capture_output=True, text=True, check=True).stdout.split()]
+            return [
+                int(x)
+                for x in subprocess.run(  # noqa: S603 - fixed test command
+                    [str(binary)], input=text, capture_output=True, text=True, check=True
+                ).stdout.split()
+            ]
 
     def test_once_a_second_per_badge(self):
         # Two badges, 120 frames each second for three seconds.
@@ -386,7 +388,7 @@ int main(void) {
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
-        subprocess.run(
+        subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_pace.c")],
             check=True,
         )
@@ -401,7 +403,7 @@ class TestRenderPace:
         """frames: (current, delta, touching, battle, thermal) per frame; current None follows the last answer."""
         out, last = [], 1
         # Each frame's current interval is the one decided the frame before, unless the game sets its own.
-        with subprocess.Popen([str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+        with subprocess.Popen([str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:  # noqa: S603
             for current, delta, touching, battle, thermal in frames:
                 proc.stdin.write(f"{fps} {last if current is None else current} {delta} {touching} {battle} {thermal} {idle} {heat}\n")
                 proc.stdin.flush()
@@ -485,7 +487,7 @@ int main(int argc, char **argv) {
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
-        subprocess.run(
+        subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_supersample.c")],
             check=True,
         )
@@ -497,7 +499,9 @@ class TestSupersampling:
     """render_supersample.c's size above the screen's own, built for this computer."""
 
     def size(self, binary, width, height, percent):
-        out = subprocess.run([str(binary), str(width), str(height), str(percent)], check=True, capture_output=True, text=True).stdout
+        out = subprocess.run(  # noqa: S603 - fixed test command
+            [str(binary), str(width), str(height), str(percent)], check=True, capture_output=True, text=True
+        ).stdout
         return tuple(int(n) for n in out.split())
 
     def test_twice_and_one_and_a_half_times_the_screen(self, supersampling_binary):
@@ -541,9 +545,6 @@ class TestSupersampling:
         assert ios.index("if (supersample) upscale = NO;") < ios.index("if (upscale || LTSceneRequested()) LTUpscaleStart(upscale);")
 
     def test_the_page_offers_both_sizes_above_the_screen(self, supersampling_binary, monkeypatch):
-        # Optional UI dependency: keep local so compiler-only tests run without prepared sources.
-        import android_display
-
         app = FastAPI()
         app.include_router(android_display.router)
         with tempfile.TemporaryDirectory() as folder, monkeypatch.context() as m:
@@ -575,7 +576,7 @@ int main(int argc, char **argv) {
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
-        subprocess.run(
+        subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_effects.c")],
             check=True,
         )
@@ -591,7 +592,9 @@ class TestRenderEffects:
         raw = []
         for rate, size, *flags in entries:
             raw += list(rate.to_bytes(4, "little")) + list(size.to_bytes(4, "little")) + flags
-        out = subprocess.run([str(binary), str(off), *(f"{b:x}" for b in raw)], check=True, capture_output=True, text=True).stdout.strip()
+        out = subprocess.run(  # noqa: S603 - fixed test command
+            [str(binary), str(off), *(f"{b:x}" for b in raw)], check=True, capture_output=True, text=True
+        ).stdout.strip()
         data = bytes.fromhex(out)
         return [
             (int.from_bytes(data[i : i + 4], "little"), int.from_bytes(data[i + 4 : i + 8], "little"), *data[i + 8 : i + 12])
@@ -645,7 +648,7 @@ int main(int argc, char **argv) {
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "android/app/src/main/cpp"
-        subprocess.run(
+        subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "flying_mom.c")], check=True
         )
         yield binary
@@ -656,7 +659,7 @@ class TestFlyingMom:
     """flying_mom.c's step clock and internal-call decoding, built for this computer."""
 
     def frames(self, binary, count, delta, touches=()):
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603 - fixed test command
             [str(binary), "clock", str(count), str(delta), *map(str, touches)], check=True, capture_output=True, text=True
         ).stdout.split("\n")[:count]
         return [None if line == "-" else float(line.split()[1]) for line in out]
@@ -695,7 +698,7 @@ class TestFlyingMom:
         assert abs(sum(s for s in steps if s is not None) - 240 / 120) <= 1 / 30 + 1e-6
 
     def slot(self, binary, address, words):
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603 - fixed test command
             [str(binary), "slot", hex(address), *(hex(w) for w in words)], check=True, capture_output=True, text=True
         ).stdout
         return int(out, 16)

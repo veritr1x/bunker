@@ -1,5 +1,7 @@
-"""The "i" that opens an explanation looks the same everywhere: an 18px circle with a thin border and a bold
-italic serif "i", with a 44px tap area around it (Pod Programs, the Archive, the Android and iOS launchers)."""
+"""The "i" that opens an explanation looks the same everywhere.
+
+It is an 18px circle with a thin border and a bold italic serif "i", with a 44px tap area around it (Pod Programs, the Archive, the Android and iOS launchers).
+"""
 
 import re
 from pathlib import Path

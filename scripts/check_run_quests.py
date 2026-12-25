@@ -11,6 +11,7 @@ the exchange is dropped; the last run plays the original quests.
 
 Exits 1 and lists the problems when any check fails.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -24,33 +25,61 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
 
 
-TABLES = ("m_event_quest_chapter", "m_event_quest_sequence_group", "m_event_quest_sequence", "m_quest", "m_quest_scene",
-          "m_quest_pickup_reward_group", "m_battle_drop_reward", "m_quest_release_condition_list", "m_quest_release_condition_group",
-          "m_quest_release_condition_quest_clear", "m_event_quest_link", "m_shop", "m_shop_item_cell_group", "m_shop_item_cell",
-          "m_shop_item", "m_consumable_item", "m_event_quest_display_item_group", "m_quest_bonus", "m_quest_bonus_weapon_group",
-          "m_quest_bonus_effect_group", "m_quest_bonus_drop_reward")
+TABLES = (
+    "m_event_quest_chapter",
+    "m_event_quest_sequence_group",
+    "m_event_quest_sequence",
+    "m_quest",
+    "m_quest_scene",
+    "m_quest_pickup_reward_group",
+    "m_battle_drop_reward",
+    "m_quest_release_condition_list",
+    "m_quest_release_condition_group",
+    "m_quest_release_condition_quest_clear",
+    "m_event_quest_link",
+    "m_shop",
+    "m_shop_item_cell_group",
+    "m_shop_item_cell",
+    "m_shop_item",
+    "m_consumable_item",
+    "m_event_quest_display_item_group",
+    "m_quest_bonus",
+    "m_quest_bonus_weapon_group",
+    "m_quest_bonus_effect_group",
+    "m_quest_bonus_drop_reward",
+)
 
 
 def check(rows, runs, cal):
     """Problems found (strings) and a summary, from the calendar's tables (rows by name) and event_run_data()."""
     problems, summary = [], collections.Counter()
     by = lambda name, key: {r[key]: r for r in rows[name]}
+
     def grouped(name, key):
         out = collections.defaultdict(list)
         for r in rows[name]:
             out[r[key]].append(r)
         return out
+
     chapters = by("m_event_quest_chapter", "EventQuestChapterId")
     quests = by("m_quest", "QuestId")
-    groups, sequences = grouped("m_event_quest_sequence_group", "EventQuestSequenceGroupId"), grouped("m_event_quest_sequence", "EventQuestSequenceId")
+    groups, sequences = (
+        grouped("m_event_quest_sequence_group", "EventQuestSequenceGroupId"),
+        grouped("m_event_quest_sequence", "EventQuestSequenceId"),
+    )
     scenes = grouped("m_quest_scene", "QuestId")
     scene_rows = {name: collections.Counter(r["QuestSceneId"] for r in rows[name]) for name in cal.COPY_SCENE_TABLES if name in rows}
     pickups, drops = grouped("m_quest_pickup_reward_group", "QuestPickupRewardGroupId"), by("m_battle_drop_reward", "BattleDropRewardId")
-    lists, cgroups = grouped("m_quest_release_condition_list", "QuestReleaseConditionListId"), grouped("m_quest_release_condition_group", "QuestReleaseConditionGroupId")
+    lists, cgroups = (
+        grouped("m_quest_release_condition_list", "QuestReleaseConditionListId"),
+        grouped("m_quest_release_condition_group", "QuestReleaseConditionGroupId"),
+    )
     clears = by("m_quest_release_condition_quest_clear", "QuestReleaseConditionId")
     links = by("m_event_quest_link", "EventQuestLinkId")
-    cal.regional_run_medals(runs, {key: (r["DestinationDomainType"], r["DestinationDomainId"], r["PossessionType"], r["PossessionId"])
-                                   for key, r in links.items()})
+    cal.regional_run_medals(
+        runs,
+        {key: (r["DestinationDomainType"], r["DestinationDomainId"], r["PossessionType"], r["PossessionId"]) for key, r in links.items()},
+    )
     previews = grouped("m_event_quest_display_item_group", "EventQuestDisplayItemGroupId")
     bonus = by("m_quest_bonus", "QuestBonusId")
     weapons = grouped("m_quest_bonus_weapon_group", "QuestBonusWeaponGroupId")
@@ -67,17 +96,27 @@ def check(rows, runs, cal):
         shop = shops.get(shop_id)
         if not shop:
             return set()
-        return {shop_items[i]["PriceId"] for c in cells[shop["ShopItemCellGroupId"]] for i in (x["ShopItemId"] for x in items[c["ShopItemCellId"]])
-                if i in shop_items and shop_items[i]["PriceType"] == 1}
+        return {
+            shop_items[i]["PriceId"]
+            for c in cells[shop["ShopItemCellGroupId"]]
+            for i in (x["ShopItemId"] for x in items[c["ShopItemCellId"]])
+            if i in shop_items and shop_items[i]["PriceType"] == 1
+        }
 
     def weapon_rewards(quest):
         group = bonus.get(quest["QuestBonusId"], {}).get("QuestBonusWeaponGroupId")
         for weapon in weapons[group]:
-            pays = [rewards[e["QuestBonusEffectId"]] for e in effects[weapon["QuestBonusEffectGroupId"]]
-                    if e["QuestBonusType"] == cal.DROP_REWARD]
+            pays = [
+                rewards[e["QuestBonusEffectId"]]
+                for e in effects[weapon["QuestBonusEffectGroupId"]]
+                if e["QuestBonusType"] == cal.DROP_REWARD
+            ]
             if pays:
-                yield (weapon["WeaponId"], weapon["LimitBreakCountLowerLimit"],
-                       [(p["PossessionType"], p["PossessionId"], p["AdditionalCount"]) for p in pays])
+                yield (
+                    weapon["WeaponId"],
+                    weapon["LimitBreakCountLowerLimit"],
+                    [(p["PossessionType"], p["PossessionId"], p["AdditionalCount"]) for p in pays],
+                )
 
     # Include single and last runs. Some difficulties give several tiers,
     # and the original JP chapter 500 bonuses give all three on every quest.
@@ -86,8 +125,12 @@ def check(rows, runs, cal):
         if not link or chapter["StartDatetime"] >= chapter["EndDatetime"]:
             continue
         played = [quests[q] for q in chapter_quests(chapter) if q in quests]
-        paid = {d["PossessionId"] for q in played for row in pickups[q["QuestPickupRewardGroupId"]]
-                if (d := drops[row["BattleDropRewardId"]])["PossessionType"] == cal.CONSUMABLE_ITEM}
+        paid = {
+            d["PossessionId"]
+            for q in played
+            for row in pickups[q["QuestPickupRewardGroupId"]]
+            if (d := drops[row["BattleDropRewardId"]])["PossessionType"] == cal.CONSUMABLE_ITEM
+        }
         shown = {r["PossessionId"] for r in previews[chapter["EventQuestDisplayItemGroupId"]] if r["PossessionType"] == cal.CONSUMABLE_ITEM}
         if not shown or shown - paid or link["PossessionId"] not in paid:
             problems.append(f"chapter {chapter_id}: preview {shown} or link {link['PossessionId']} disagrees with drops {paid}")
@@ -134,28 +177,43 @@ def check(rows, runs, cal):
                     continue
                 own, theirs = scenes[copy], scenes[original]
                 if len(own) != len(theirs) or {s["QuestSceneId"] - step for s in own} != {s["QuestSceneId"] for s in theirs}:
-                    problems.append(f"quest {copy}: scenes {[s['QuestSceneId'] for s in own]} do not copy {[s['QuestSceneId'] for s in theirs]}")
+                    problems.append(
+                        f"quest {copy}: scenes {[s['QuestSceneId'] for s in own]} do not copy {[s['QuestSceneId'] for s in theirs]}"
+                    )
                 for name, counts in scene_rows.items():
                     for s in theirs:
                         if counts[s["QuestSceneId"] + step] != counts[s["QuestSceneId"]]:
-                            problems.append(f"quest {copy}: {name} has {counts[s['QuestSceneId'] + step]} rows for scene "
-                                            f"{s['QuestSceneId'] + step}, the original {counts[s['QuestSceneId']]}")
+                            problems.append(
+                                f"quest {copy}: {name} has {counts[s['QuestSceneId'] + step]} rows for scene "
+                                f"{s['QuestSceneId'] + step}, the original {counts[s['QuestSceneId']]}"
+                            )
                 summary["scene copies"] += len(own)
-                shown = [(drops[p["BattleDropRewardId"]]["PossessionType"], drops[p["BattleDropRewardId"]]["PossessionId"], drops[p["BattleDropRewardId"]]["Count"])
-                         for p in sorted(pickups[quests[copy]["QuestPickupRewardGroupId"]], key=lambda p: p["SortOrder"])]
+                shown = [
+                    (
+                        drops[p["BattleDropRewardId"]]["PossessionType"],
+                        drops[p["BattleDropRewardId"]]["PossessionId"],
+                        drops[p["BattleDropRewardId"]]["Count"],
+                    )
+                    for p in sorted(pickups[quests[copy]["QuestPickupRewardGroupId"]], key=lambda p: p["SortOrder"])
+                ]
                 recorded_drops = [tuple(d) for d in (run.get("drops") or {}).get(str(original), [])]
                 if recorded_drops and shown != recorded_drops:
                     problems.append(f"quest {copy}: shows drops {shown}, the run had {recorded_drops}")
                 key = run.get("bonus", {}).get(str(original))
-                expected = [(weapon, level, list(map(tuple, pays))) for kind, weapon, level, pays in run.get("bonuses", {}).get(key, [])
-                            if kind == "weapon"]
+                expected = [
+                    (weapon, level, list(map(tuple, pays)))
+                    for kind, weapon, level, pays in run.get("bonuses", {}).get(key, [])
+                    if kind == "weapon"
+                ]
                 if sorted(weapon_rewards(quests[copy])) != sorted(expected):
                     problems.append(f"quest {copy}: resonant weapon rewards differ from the recorded run")
                 for kind, item, _ in shown:
                     if kind == 6 and _is_medal(rows, item):
                         dropped.add(item)
                         if item not in currencies and item != medal:
-                            problems.append(f"quest {copy}: drops medal {item}, neither the event's ({medal}) nor taken by exchange {shop} ({sorted(currencies)})")
+                            problems.append(
+                                f"quest {copy}: drops medal {item}, neither the event's ({medal}) nor taken by exchange {shop} ({sorted(currencies)})"
+                            )
                 listed = quests[copy]["QuestReleaseConditionListId"]
                 for row in lists.get(listed, []):
                     for cond in cgroups[row["QuestReleaseConditionGroupId"]]:
@@ -189,8 +247,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--master", type=Path, required=True, help="The original 20240404193219.bin.e")
     args = parser.parse_args()
-    import android_calendar as cal
-    from tools import dump_masterdata
+    import android_calendar as cal  # noqa: PLC0415 - deferred until main runs
+    from tools import dump_masterdata  # noqa: PLC0415 - deferred until main runs
+
     schemas = dump_masterdata.load_schemas()
     with tempfile.TemporaryDirectory() as temp:
         built = Path(temp) / "calendar.bin.e"

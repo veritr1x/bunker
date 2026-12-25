@@ -4,6 +4,7 @@ import json
 import zipfile
 
 import sync_notice_prices as sync
+from rich_notice_content import GEM, RichNotices
 
 OLD = (
     '<section><h3>Summons Details</h3><div class="information_table"><table style="width:100%"><thead><tr><th>Type</th>'
@@ -74,8 +75,6 @@ class TestSync:
             assert "3,000 paid gems" in json.loads(z.read("notices.json"))["notices"][0]["body"]
 
     def test_wording_matches_the_pack_builder(self):
-        from rich_notice_content import GEM, RichNotices
-
         assert sync.GEM == GEM
         for s in (
             {"guar": "r3w"},

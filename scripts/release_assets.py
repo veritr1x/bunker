@@ -8,6 +8,7 @@ launcher, the iOS launcher framework and the iOS Tools runtime. They never hold
 game files or master data. update.json lists each bundle's size and SHA-256
 for the launcher's self-update, and the game patch version (build_info.py).
 """
+
 import argparse
 import hashlib
 import json
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / "web"))
 sys.path.insert(0, str(ROOT / "android/tools"))
 import build_info  # noqa: E402
 import build_site  # noqa: E402
+import notice_pack  # noqa: E402
 
 
 def _sha256(path):
@@ -40,8 +42,11 @@ def make(version, companion_apk, framework_dir, python_dir, out_dir, notices=Non
     framework_version = json.loads((Path(framework_dir) / "build.json").read_text())["version"]
     if built != version or framework_version != version:
         raise ValueError(f"Bundles are version {built} (Android) and {framework_version} (iOS), not {version}")
-    files = {"android": f"bunker-android-{version}.zip", "iosFramework": f"bunker-ios-framework-{version}.zip",
-             "iosPython": f"bunker-ios-python-{version}.zip"}
+    files = {
+        "android": f"bunker-android-{version}.zip",
+        "iosFramework": f"bunker-ios-framework-{version}.zip",
+        "iosPython": f"bunker-ios-python-{version}.zip",
+    }
     build_site.android_bundle(companion_apk, out / files["android"])
     build_site.folder_bundle(framework_dir, out / files["iosFramework"], "LunarTear.framework/")
     build_site.folder_bundle(python_dir, out / files["iosPython"])
@@ -57,7 +62,6 @@ def make(version, companion_apk, framework_dir, python_dir, out_dir, notices=Non
         # Launchers before 1.4 accept only notices.json and img/ in the pack they
         # update with ("notices"); a pack with the web app (web/) is listed only
         # for 1.4 and later ("noticePack"), so an older launcher keeps its pack.
-        import notice_pack  # android/tools: what an Android launcher accepts in the pack it updates with
         for _ in notice_pack.entries(notices):
             pass
         with zipfile.ZipFile(notices) as pack:
@@ -86,14 +90,16 @@ def changelog_section(text, version):
 def downloads(version):
     """The end of the release notes: what each file is for."""
     docs = "https://github.com/veritr1x/bunker/blob/main/docs"
-    return (f"### Downloads\n"
-            f"- To build the game for your phone or PC, open the [web builder](https://veritr1x.github.io/bunker/).\n"
-            f"- `Bunker-{version}.exe` plays the Android build in an emulator on Windows ([guide]({docs}/WINDOWS.md)).\n"
-            f"- `Bunker-{version}-linux-x86_64` and `Bunker-{version}-linux-arm64` do the same on Linux, "
-            f"or use Waydroid ([guide]({docs}/LINUX.md)).\n"
-            f"- The `bunker-server-{version}-*` files are the server alone, for Windows, Linux and macOS "
-            f"([guide]({docs}/REMOTE.md)).\n"
-            f"- You don't need the `.zip` files and `update.json`. Bunker uses them to update itself.")
+    return (
+        f"### Downloads\n"
+        f"- To build the game for your phone or PC, open the [web builder](https://veritr1x.github.io/bunker/).\n"
+        f"- `Bunker-{version}.exe` plays the Android build in an emulator on Windows ([guide]({docs}/WINDOWS.md)).\n"
+        f"- `Bunker-{version}-linux-x86_64` and `Bunker-{version}-linux-arm64` do the same on Linux, "
+        f"or use Waydroid ([guide]({docs}/LINUX.md)).\n"
+        f"- The `bunker-server-{version}-*` files are the server alone, for Windows, Linux and macOS "
+        f"([guide]({docs}/REMOTE.md)).\n"
+        f"- You don't need the `.zip` files and `update.json`. Bunker uses them to update itself."
+    )
 
 
 def unwrap(text):
@@ -107,9 +113,15 @@ def unwrap(text):
             continue
         # Only "1." interrupts a paragraph with a numbered list. Wrapped
         # sentences can end in a year or revision number followed by a period.
-        continued = out and out[-1] and not fenced and line.strip() and not out[-1].startswith(("#", "```")) \
-            and not re.match(r"\s*([-*+]|1\.)\s|#", line) \
+        continued = (
+            out
+            and out[-1]
+            and not fenced
+            and line.strip()
+            and not out[-1].startswith(("#", "```"))
+            and not re.match(r"\s*([-*+]|1\.)\s|#", line)
             and not (ordered.match(out[-1]) and ordered.match(line))
+        )
         if continued:
             out[-1] += " " + line.strip()
         else:

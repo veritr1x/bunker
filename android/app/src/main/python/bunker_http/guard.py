@@ -65,6 +65,7 @@ def _empty_registered_paths() -> set[str]:
 
 
 def restart_devices_requested() -> bool:
+    """Whether the running game's devices were asked to restart."""
     return RESTART_DEVICES.get()
 
 

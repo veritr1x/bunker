@@ -1,3 +1,5 @@
+"""Tests for make_noto_subsets.py: font codepoint subsets and committed files."""
+
 import io
 import json
 import re

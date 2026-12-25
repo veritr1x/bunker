@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The patcher leaves replaced daily mission sets and monthly passes on their
-own dates, so only the newest of each stays open. Synthetic rows."""
+"""The patcher leaves replaced daily mission sets and monthly passes on their own dates, so only the newest of each stays open.
+
+Synthetic rows.
+"""
 
 from patcher import patch_masterdata as pm
 

@@ -1,11 +1,13 @@
 """Shared dates for the Calendar chart, its launch preview and Archive links."""
-from functools import lru_cache
+
 import json
+from functools import lru_cache
 from pathlib import Path
 
 
 @lru_cache(maxsize=1)
 def rules():
+    """The generated calendar summon rules."""
     return json.loads((Path(__file__).parent.parent / "calendar_summons.json").read_bytes())
 
 
@@ -17,6 +19,7 @@ RERUN_TITLES = {10107: "Weekly Summons A · Lars", 10108: "Weekly Summons B · G
 
 
 def event_history(region):
+    """Event quest chapter rows recorded for one region, or empty when unavailable."""
     if not region:
         return {}
     filename = "calendar_history_jp.json" if region == "jp" else "calendar_history.json"
@@ -27,9 +30,11 @@ def event_history(region):
 
 
 def date_ranges(final, lost, keep_runs=False):
-    """The (start, end) ranges a row opens in a loop. One that ends up open for
-    good opens from its first run, unless keep_runs (an Abyss Tower, which
-    reran before it stayed); otherwise every run it had, in order."""
+    """The (start, end) ranges a row opens in a loop.
+
+    One that ends up open for good opens from its first run, unless keep_runs (an Abyss Tower, which reran before it
+    stayed); otherwise every run it had, in order.
+    """
     start, end = final
     if not lost:
         return [final]
@@ -43,15 +48,17 @@ def date_ranges(final, lost, keep_runs=False):
 def region(banners):
     # Same region markers as the server. Partial and legacy tables can
     # still show their own ads without gaining unrelated fixed dates.
+    """The region named by the selected region marker banner, or None."""
     for b in banners:
-        if (b.get("DestinationDomainType") == 1 and b.get("DestinationDomainId") == 34
-                and b.get("BannerAssetName") == "limited_34"):
+        if b.get("DestinationDomainType") == 1 and b.get("DestinationDomainId") == 34 and b.get("BannerAssetName") == "limited_34":
             return {27: "jp", 32: "global"}.get(b.get("MomBannerId"))
+    return None
 
 
 def schedule(native, banners, jp, offset, medals):
-    """Resolve window precedence before deriving twins. Inputs and results
-    are keyed by destination ID. Native rows already include the loop shift.
+    """Resolve window precedence before deriving twins.
+
+    Inputs and results are keyed by destination ID. Native rows already include the loop shift.
     """
     data = rules()
     runs = dict(native)
@@ -59,9 +66,12 @@ def schedule(native, banners, jp, offset, medals):
     # from the chapter-linked event boxes.
     for b in banners:
         ident = b["DestinationDomainId"]
-        if (ident in (200001, 200002, 200003) and b["DestinationDomainType"] == 1
-                and b["BannerAssetName"] == f"common_{ident}"
-                and b["StartDatetime"] - offset < b["EndDatetime"] - offset < 1717200000000):
+        if (
+            ident in (200001, 200002, 200003)
+            and b["DestinationDomainType"] == 1
+            and b["BannerAssetName"] == f"common_{ident}"
+            and b["StartDatetime"] - offset < b["EndDatetime"] - offset < 1717200000000
+        ):
             runs[ident] = b["BannerAssetName"], b["StartDatetime"], b["EndDatetime"]
     if jp:
         # Override inactive placeholders (especially #93), then prefer archived windows.

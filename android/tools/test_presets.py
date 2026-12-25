@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Content presets (android_patcher.arguments): which event
-chapters a preset keeps. Needs the uv environment."""
+"""Pod Programs › Content presets (android_patcher.arguments): which event chapters a preset keeps.
+
+Needs the uv environment.
+"""
 
 import hashlib
 import json
@@ -9,9 +10,8 @@ from pathlib import Path
 import android_calendar
 import android_patcher as ap
 import pytest
+from lunar_base.web import config
 from patcher import patch_masterdata
-
-from web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,8 +49,8 @@ def shops(arguments):
 
 def kept(arguments):
     ids = set()
-    for part in arguments[arguments.index("--event-quests") + 1].split(","):
-        part = part.strip()
+    for raw_part in arguments[arguments.index("--event-quests") + 1].split(","):
+        part = raw_part.strip()
         if "-" in part:
             low, high = part.split("-")
             ids |= set(range(int(low), int(high) + 1))
@@ -65,7 +65,6 @@ class TestPresets:
         self.dir = tmp_path
         (self.dir / "EntityMEventQuestChapterTable.json").write_text(json.dumps(CHAPTERS))
         monkeypatch.setattr(config, "MASTERDATA_DIR", self.dir, raising=False)
-        yield
 
     def test_every_preset_keeps_the_permanent_chapters(self):
         # A preset left them out: Dark Memories and Recollections of Dusk were empty.
@@ -130,7 +129,6 @@ class TestUpdate:
         monkeypatch.setattr(ap, "apply_preset", lambda preset, cfg: self.applied.append(preset))
         monkeypatch.setattr(ap, "get_config", lambda: CONFIG)
         (self.dir / "tools").mkdir()
-        yield
 
     def made_by(self, label, data=b"made by Story"):
         ap.runtime.write_json(

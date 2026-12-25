@@ -69,7 +69,6 @@ class TestBuildIpa:
             z.writestr("Frameworks/new.module.framework/new.module.origin", "python/y.fwork")
             z.writestr("python/app/new.py", "new code")
         self.output = self.work / "Bunker-1.1.0.ipa"
-        yield
 
     def build(self, sha_framework=None, sha_python=None):
         return bunker_ios_update.build_ipa(

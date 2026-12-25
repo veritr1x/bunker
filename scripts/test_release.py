@@ -1,3 +1,5 @@
+"""Tests for release.py: release version and changelog checks."""
+
 import pytest
 import release as r
 

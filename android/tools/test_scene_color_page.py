@@ -22,7 +22,7 @@ HEADING = '<h2 class="bracket-header"'
 @pytest.fixture
 def display(page_factory):
     def open_page(width, height, theme="dark", section="", extra=""):
-        env = Environment(loader=FileSystemLoader(str(WEB / "templates")))
+        env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
         bunker_text.install(env)
         request_data = SimpleNamespace(
             cookies={"lunar_theme": theme},
@@ -69,7 +69,7 @@ def preview(display):
         slider.scroll_into_view_if_needed()
         return page, slider, page.locator(".dp-grip")
 
-    yield open_preview
+    return open_preview
 
 
 class TestSections:

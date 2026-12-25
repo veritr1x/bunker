@@ -1,5 +1,7 @@
-"""Pod Programs' explanations wait behind a small round "i" (templates/_info.html), in portrait and landscape,
-beside the heading, label or control they explain. Only what the page needs to be used stays out."""
+"""Pod Programs' explanations wait behind a small round "i" (templates/_info.html).
+
+They sit in portrait and landscape beside the heading, label or control they explain. Only what the page needs to be used stays out.
+"""
 
 import re
 from pathlib import Path
@@ -15,7 +17,7 @@ INFO = (WEB / "templates/_info.html").read_text(encoding="utf-8")
 PAGE = lambda name: (WEB / "templates" / name).read_text(encoding="utf-8")
 
 
-def RENDER(name, **context):
+def render_page(name, **context):
     """A page as the player sees it, in English (the app's templates get t from bunker_text)."""
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(WEB / "templates")), autoescape=True)
     bunker_text.install(env)
@@ -57,13 +59,13 @@ class TestInfoIcon:
     def test_a_choice_name_keeps_its_icon_beside_it(self):
         # A block <strong> pushed the "i" after "Original calendar" onto a line of its own.
         css = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
-        rule = re.search(r"^\.choice strong \{([^}]*)\}", css, re.M).group(1)
+        rule = re.search(r"^\.choice strong \{([^}]*)\}", css, re.MULTILINE).group(1)
         assert "display: block" not in rule
 
     def test_a_button_row_keeps_space_below(self):
         # Without it a panel after Save (Language › Load a pack) sat on the button in landscape.
         css = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
-        rule = re.search(r"^\.actions \{([^}]*)\}", css, re.M).group(1)
+        rule = re.search(r"^\.actions \{([^}]*)\}", css, re.MULTILINE).group(1)
         assert re.search(r"margin: 16px 0;", rule)
 
     def test_the_icon_overrides_the_general_summary_style(self):
@@ -116,7 +118,7 @@ class TestInfoIcon:
             '{{ info(t("pods.decks.what_i_own_info"), "owned-only") }}</div>' in db
         )
         assert '<p class="help owned-only">{{ allow[0] }}<select id="allow">' in db  # it holds the Allow menu
-        upgrades = RENDER("upgrade_manager.html", user_id=1, karma_options={}, karma_defaults={})
+        upgrades = render_page("upgrade_manager.html", user_id=1, karma_options={}, karma_defaults={})
         assert re.search(r'id="karma-fill-name">Fill All Karma Slots</span>', upgrades)
         assert re.search(r'<details class="info"><summary[^>]*>i</summary><div><p>Sets every unlocked karma slot.*\[R40/30/20\]', upgrades)
         assert '<span>{{ t("pods.mods.bonus") }}{{ info(t("pods.mods.bonus_info")) }}' in PAGE("mods.html")
@@ -130,7 +132,7 @@ class TestInfoIcon:
 class TestBackupNote:
     def test_kept_backups_are_counted(self):
         # The retention is a setting: one backup kept reads "backup", not "backups".
-        page = lambda n: RENDER(
+        page = lambda n: render_page(
             "backup.html", request=None, active="backups", backups=[], retention=n, game_db_exists=True, lunar_tear_running=""
         )
         assert "The latest 1 backup is kept." in page(1)
@@ -140,7 +142,7 @@ class TestBackupNote:
 class TestPageLanguage:
     def test_the_page_says_its_language(self):
         # Screen readers and hyphenation follow <html lang>: the language the page's words are in.
-        page = lambda: RENDER(
+        page = lambda: render_page(
             "backup.html", request=None, active="backups", backups=[], retention=10, game_db_exists=True, lunar_tear_running=""
         )
         assert '<html lang="en">' in page()
@@ -170,7 +172,7 @@ class TestPlayerLinks:
             inventory_counts=[],
             stackables=[],
         )
-        page = RENDER("user_detail.html", u=u)
+        page = render_page("user_detail.html", u=u)
         row = page[page.index('<div class="actions">') :]
         row = row[: row.index("</div>")]
         for name in ("Items", "Costumes", "Weapons", "Upgrades", "Memoirs", "Story Jump", "Missions"):

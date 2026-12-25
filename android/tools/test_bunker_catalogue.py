@@ -2,7 +2,8 @@
 
 Every key a page or module uses exists, every key in the catalogue is used, each call passes the placeholders
 its English names, and the pages and modules already moved to the catalogue (CONVERTED, CONVERTED_PY) show no
-English of their own. The NieR flavour lines (bunker_text_allow.json) stay English everywhere."""
+English of their own. The NieR flavour lines (bunker_text_allow.json) stay English everywhere.
+"""
 
 from __future__ import annotations
 
@@ -118,8 +119,10 @@ LOGGED = re.compile(r"(Log\.[dewiv]|NativeBridge\.log|Log\.wtf)\(")
 
 
 def java_english(path: Path) -> list[tuple[int, str]]:
-    """Words people read in a launcher Java file: literals with letters that are not code-like, outside log
-    calls, the flavour, and the Java allowlist."""
+    """Words people read in a launcher Java file.
+
+    Literals with letters that are not code-like, outside log calls, the flavour, and the Java allowlist.
+    """
     text = path.read_text(encoding="utf-8")
     allowed = ALLOWED | set(ALLOW.get("java", []))
     # What log calls say stays English: the literals between a Log…( and its closing parenthesis.
@@ -183,11 +186,11 @@ OBJC_LOGGED = re.compile(r"\b(NSLog|LunarLog|LTDisplayLog|LTAppLog|GameLog)\(")
 # Files whose words only reach the exported log ([App] and [Display] lines), never the screen.
 OBJC_LOG_ONLY = {"LunarWindow.m"}
 # Literals that are code, not words (the Python a launcher runs): between these two comments.
-OBJC_CODE = re.compile(r"// bunker-text: code\b.*?// bunker-text: end", re.S)
+OBJC_CODE = re.compile(r"// bunker-text: code\b.*?// bunker-text: end", re.DOTALL)
 
 
 def blank_comments(text: str) -> str:
-    """text with its // and /* */ comments turned to spaces (offsets kept), string literals untouched."""
+    """Text with its // and /* */ comments turned to spaces (offsets kept), string literals untouched."""
     out, i, n = list(text), 0, len(text)
     while i < n:
         if text[i] == '"':
@@ -225,9 +228,11 @@ def objc_calls():
 
 
 def objc_english(path: Path) -> list[tuple[int, str]]:
-    """Words people read in an iOS launcher file, as java_english: every literal (@"…", a C string, each piece of
-    a joined literal) outside log calls, outside the code blocks marked for the lint, not flavour and not in the
-    objc allowlist."""
+    """Words people read in an iOS launcher file, as java_english.
+
+    Every literal (@"…", a C string, each piece of a joined literal) outside log calls, outside the code blocks
+    marked for the lint, not flavour and not in the objc allowlist.
+    """
     text = path.read_text(encoding="utf-8")
     allowed = ALLOWED | set(ALLOW.get("objc", []))
     skipped = [(m.start(), m.end()) for m in OBJC_CODE.finditer(text)]
@@ -263,9 +268,10 @@ def core_calls():
 
 
 def calls():
-    """(file, key, plural, keyword names) for every t()/t_count()/t_around()/plural_forms() call with a literal
-    key (t_around's slot, its second argument, counts as a name; plural_forms leaves every placeholder to the
-    page's script)."""
+    """(file, key, plural, keyword names) for every t()/t_count()/t_around()/plural_forms() call with a literal key.
+
+    t_around's slot, its second argument, counts as a name; plural_forms leaves every placeholder to the page's script.
+    """
     for path in SOURCES:
         text = path.read_text(encoding="utf-8")
         for match in CALL.finditer(text):
@@ -295,9 +301,11 @@ GO_KEY = re.compile(r"(\b(?:T|TOr|Count)\(\s*|\bsay\(\s*(?:words,\s*)?)?\"((?:in
 
 
 def go_calls():
-    """Every catalogue key the server and launcher name in Go. A key passed straight to T/Count/say has the names of
-    the map after it (to the end of the statement, or the next key); a key held in a variable or a table
-    first is trusted to get its placeholders."""
+    """Every catalogue key the server and launcher name in Go.
+
+    A key passed straight to T/Count/say has the names of the map after it (to the end of the statement, or the next key);
+    a key held in a variable or a table first is trusted to get its placeholders.
+    """
     for path in GO_SOURCES:
         text = path.read_text(encoding="utf-8")
         for match in GO_KEY.finditer(text):
@@ -323,9 +331,10 @@ def has_letter(text: str) -> bool:
 
 # A query or one of its clauses, whichever helper runs it: not text anyone reads.
 SQL = re.compile(
-    r"^\s*(select|insert|update|delete|with|from|where|order by|group by)\b|\b\w+\s*(=|<|>|<=|>=|!=|in|like)\s*\?|\?\s*,\s*\?", re.I
+    r"^\s*(select|insert|update|delete|with|from|where|order by|group by)\b|\b\w+\s*(=|<|>|<=|>=|!=|in|like)\s*\?|\?\s*,\s*\?",
+    re.IGNORECASE,
 )
-JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.S)
+JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.DOTALL)
 STRING = re.compile(r"\"([^\"\\]*)\"|'([^'\\]*)'")
 
 
@@ -378,8 +387,10 @@ def template_english(path: Path) -> list[str]:
 
 
 class _Strings(ast.NodeVisitor):
-    """String constants a module shows: returned, passed, stored or put in a dict (not docstrings, logging,
-    patterns, dict keys or lookups)."""
+    """String constants a module shows: returned, passed, stored or put in a dict.
+
+    Not docstrings, logging, patterns, dict keys or lookups.
+    """
 
     QUIET: ClassVar[set[str]] = {
         "debug",
@@ -486,18 +497,20 @@ class _Strings(ast.NodeVisitor):
             self.found.append((node.lineno, text))
 
 
-SCRIPT = re.compile(r"<script[^>]*>(.*?)</script>", re.S)
+SCRIPT = re.compile(r"<script[^>]*>(.*?)</script>", re.DOTALL)
 # A comment: "//" starting a line or after code (not inside "http://"), or /* … */.
-JS_COMMENT = re.compile(r"(^|[\s;{}(,])//[^\n]*|/\*.*?\*/", re.S)
+JS_COMMENT = re.compile(r"(^|[\s;{}(,])//[^\n]*|/\*.*?\*/", re.DOTALL)
 JS_STRING = re.compile(r"\"((?:[^\"\\\n]|\\.)*)\"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`")
 
 
 def script_english(path: Path) -> list[str]:
-    """English in a template's page scripts: string literals that read as words people see (two words or more,
-    with a capital or sentence punctuation or three words), not selectors, CSS, keys or code."""
+    """English in a template's page scripts: string literals that read as words people see.
+
+    Two words or more, with a capital or sentence punctuation or three words, not selectors, CSS, keys or code.
+    """
     found = []
-    for block in SCRIPT.findall(path.read_text(encoding="utf-8")):
-        block = JINJA.sub('""', block)
+    for raw_block in SCRIPT.findall(path.read_text(encoding="utf-8")):
+        block = JINJA.sub('""', raw_block)
         block = JS_COMMENT.sub(lambda m: m.group(1) or "", block)
         for match in JS_STRING.finditer(block):
             text = next(g for g in match.groups() if g is not None)
@@ -535,9 +548,11 @@ class TestCatalogue:
     def test_params_match(self):
         wrong = []
         for path, key, plural, names in calls():
-            for k in [f"{key}.one", f"{key}.other"] if plural else [key]:
-                if k in ENGLISH and not fields(ENGLISH[k]) <= names:
-                    wrong.append(f"{path.relative_to(ROOT)}: {k} needs {sorted(fields(ENGLISH[k]))}, gets {sorted(names)}")
+            wrong.extend(
+                f"{path.relative_to(ROOT)}: {k} needs {sorted(fields(ENGLISH[k]))}, gets {sorted(names)}"
+                for k in ([f"{key}.one", f"{key}.other"] if plural else [key])
+                if k in ENGLISH and not fields(ENGLISH[k]) <= names
+            )
         assert wrong == []
 
     def test_every_bunker_template_set_has_t(self):
@@ -657,7 +672,7 @@ class TestCatalogue:
     def test_upstream_routes_add_no_new_english(self):
         # lunar-base's routes keep a few English messages players only see after a malformed request
         # (bunker_text_allow.json "upstream"). A lunar-base update that adds English shows up here.
-        routes = PY / "web/routes"
+        routes = PY / "lunar_base/web/routes"
         if not routes.is_dir():
             pytest.skip("run scripts/prepare.py first")
         found = {text for path in routes.glob("*.py") for _, text in python_english(path)}

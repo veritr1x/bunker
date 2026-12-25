@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-"""Deck Builder acceptance (design §11): agreement with the experts, the
-opening check, and exact Force, on the real engine and data."""
+"""Deck Builder acceptance (design §11): agreement with the experts, the opening check, and exact Force, on the real engine and data."""
 
 from types import SimpleNamespace
 

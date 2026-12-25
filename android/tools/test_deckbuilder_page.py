@@ -1,7 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Deck Builder (android_deckbuilder.py): the page, results,
-detail, opponents, write and rescore routes. Needs the uv environment and
-scripts/prepare.py (like test_gift.py)."""
+"""Pod Programs › Deck Builder (android_deckbuilder.py): the page, results, detail, opponents, write and rescore routes.
+
+Needs the uv environment and scripts/prepare.py (like test_gift.py).
+"""
 
 import json
 import re
@@ -281,8 +281,10 @@ class TestPage:
         assert db.criteria_from(None, {"mode": "owned", "allow": "5"}).mode.allow_missing == 5
 
     def test_the_switches_are_even_grids_across_the_panel(self):
-        """Attack and Defense take equal halves with Subjugation across below; every switch spans the panel, its
-        buttons bare of the browser's own look (iOS insets a selected button)."""
+        """Attack and Defense take equal halves with Subjugation across below.
+
+        Every switch spans the panel, its buttons bare of the browser's own look (iOS insets a selected button).
+        """
         html = self.c.get("/decks", params={"user": 1}).text
         assert ".seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%;border:1px solid currentColor}" in html
         assert "-webkit-appearance:none;appearance:none;margin:0;border-radius:0;box-shadow:none" in html
@@ -379,8 +381,10 @@ class TestPage:
         assert "Theoretical" not in html
 
     def test_all_maxed_ticks_every_raise(self):
-        """All maxed counts the player's own costumes and characters fully raised, so the write raises them
-        unless unticked; What I own leaves them unticked."""
+        """All maxed counts the player's own costumes and characters fully raised, so the write raises them unless unticked.
+
+        What I own leaves them unticked.
+        """
         html = self.c.get("/decks", params={"user": 1}).text
         assert 'if (state.mode === "best") document.querySelectorAll("#w-raise input").forEach(b => (b.checked = true));' in html
         assert '"mythic_slab": "Mythic Slab"' in html  # the catalogue's words, in TXT.field
@@ -458,8 +462,10 @@ class TestPage:
         assert 'winRate: "Win rate"' in html
 
     def test_write_opens_the_deck_picker(self):
-        """The deck list appears only after WRITE DECK: Arena and Loadout decks on tabs, each deck a tile naming what
-        it holds; the picks are listed as what they replace before REPLACE writes."""
+        """The deck list appears only after WRITE DECK.
+
+        Arena and Loadout decks on tabs, each deck a tile naming what it holds; the picks are listed as what they replace before REPLACE writes.
+        """
         html = self.c.get("/decks", params={"user": 1}).text
         assert 'onclick="openPick()">WRITE DECK</button>' in html
         assert '<div id="w-pick" hidden>' in html
@@ -517,11 +523,13 @@ class TestPage:
         assert self.session.raised == [[], [35036]]
 
     def test_page_and_write_refresh_the_arena_data(self, monkeypatch):
-        """Opening the page and writing a deck refresh the ladder's data
-        (deck table when the master data changed, the player's score)."""
+        """Opening the page and writing a deck refresh the ladder's data.
+
+        Covers the deck table when the master data changed, and the player's score.
+        """
         seen = []
         with monkeypatch.context() as patch:
-            patch.setattr(db, "refresh_arena", lambda user: seen.append(user))
+            patch.setattr(db, "refresh_arena", seen.append)
             self.c.get("/decks", params={"user": 1})
             self.c.post("/decks/write", json={"user": 1, "key": db.result_key(self.session.result), "slots": [2], "raise": []})
         assert seen == [1, 1]
@@ -536,7 +544,7 @@ class TestPage:
 
     def test_routes_ask_for_prepare_when_the_stage_is_not_ready(self, monkeypatch):
         def not_ready(user):
-            raise db.StageNotReady()
+            raise db.StageNotReady
 
         with monkeypatch.context() as patch:
             patch.setattr(db, "session", not_ready)
@@ -550,12 +558,12 @@ class TestPage:
 
     @pytest.mark.parametrize(
         "body",
-        (
+        [
             {"user": 1, "slots": [16]},
             {"user": 1, "slots": [0]},
             {"user": 1, "slots": [2], "raise": [99999]},
             {"user": "two", "slots": [2]},
-        ),
+        ],
     )
     def test_write_validates_the_request(self, body):
         key = db.result_key(self.session.result)

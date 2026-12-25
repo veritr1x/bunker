@@ -1,3 +1,5 @@
+"""Tests for notices.py: fetching and syncing the pinned notice pack."""
+
 import hashlib
 import json
 import zipfile

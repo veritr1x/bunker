@@ -91,7 +91,7 @@ class TestPrivacy:
             replacement = bytes.fromhex(site["replacement"])
             assert patched[offset : offset + len(replacement)] == replacement
         assert privacy.patch_library(patched, profile="jp") == patched
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Telemetry site outside executable ELF data"):
             privacy.patch_library(data)  # Never apply global SDK addresses to JP.
 
     def test_manifest_removals_preserve_sdk_settings_and_other_components(self):
@@ -130,7 +130,7 @@ class TestPrivacy:
             first = path.read_bytes()
             privacy.harden_text_manifest(path)
             assert first == path.read_bytes()
-            root = ET.parse(path).getroot()
+            root = ET.parse(path).getroot()  # noqa: S314 - test parses its own manifest fixture
             name = "{" + axml.ANDROID_NS + "}name"
             assert [x.get(name) for x in root.findall("uses-permission")] == ["android.permission.INTERNET"]
             app = root.find("application")

@@ -1,6 +1,4 @@
-"""The launcher's overview keeps its place while the server starts, a program opens, files are imported or the game
-must restart: the page shows each of these itself (overlays/server/mobile/overview), and neither Android nor iOS goes
-back to the classic page unless it is chosen or the overview cannot load."""
+"""The launcher's overview keeps its place while the server starts, a program opens, files are imported or the game must restart: the page shows each of these itself (overlays/server/mobile/overview), and neither Android nor iOS goes back to the classic page unless it is chosen or the overview cannot load."""
 
 import json
 import re

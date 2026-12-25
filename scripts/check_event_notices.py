@@ -9,6 +9,7 @@ abilities and barrier skills, and each resonant weapon with its medal counts.
 
   check_event_notices.py --pack NOTICES.ZIP --masters DIR [--deckbuilder .build/deckbuilder]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -76,8 +77,9 @@ def main():
     with zipfile.ZipFile(args.pack) as z:
         notices = json.loads(z.read("notices.json"))["notices"]
     masters = sorted(args.masters.glob("*.bin.e"))
-    facts_of = F.Facts(masters, args.deckbuilder / "master", args.deckbuilder / "names", F.Images(Path("/nonexistent")),
-                       [n["title"] for n in notices])
+    facts_of = F.Facts(
+        masters, args.deckbuilder / "master", args.deckbuilder / "names", F.Images(Path("/nonexistent")), [n["title"] for n in notices]
+    )
     history = json.loads((ch.PYTHON / "calendar_history.json").read_text())["tables"]["m_event_quest_chapter"]["rows"]
     final = facts_of.tables_at(facts_of.times[-1])
     by_name = {}

@@ -1,9 +1,10 @@
-#!/usr/bin/env python3
-"""Pod Programs › Item Editor › Set (android_items.py): an amount becomes the
-item's count. The save is backed up before the editing shim's
+"""Pod Programs › Item Editor › Set (android_items.py): an amount becomes the item's count.
+
+The save is backed up before the editing shim's
 "set_possession_batch" (bunker_set_items.go); amounts out of range are refused
 before either. Every amount row has Set beside Grant. The shim and backups are
-stubbed. Needs the uv environment."""
+stubbed. Needs the uv environment.
+"""
 
 import re
 import tempfile
@@ -15,9 +16,8 @@ import bunker_ui
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from web.services import backup_service, memoir_service, weapon_service
-
-from web import config
+from lunar_base.web import config
+from lunar_base.web.services import backup_service, memoir_service, weapon_service
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -112,22 +112,22 @@ class TestGearEditors:
         assert backup_calls == ["weapon-editor"]
 
     def test_variations_resolve_display_and_owned_variants_without_assuming_part_ids(self, monkeypatch):
-        # web.routes builds Jinja2Templates at import; keep after app tests install text into templates.
-        from web.routes import memoir_editor
+        # lunar_base.web.routes builds Jinja2Templates at import; keep after app tests install text into templates.
+        from lunar_base.web.routes import memoir_editor  # noqa: PLC0415 - import after app tests install template text
 
         memoirs = memoir_service
         groups = (401, 407, 413)
         tables = {
             "Parts": [
-                dict(PartsId=i + base, PartsGroupId=g, RarityType=rarity, PartsInitialLotteryId=1)
+                {"PartsId": i + base, "PartsGroupId": g, "RarityType": rarity, "PartsInitialLotteryId": 1}
                 for i, g in enumerate(groups)
                 for base, rarity in ((10, 10), (80, 40))
             ],
-            "PartsGroup": [dict(PartsGroupId=g, PartsSeriesId=i + 1) for i, g in enumerate(groups)],
+            "PartsGroup": [{"PartsGroupId": g, "PartsSeriesId": i + 1} for i, g in enumerate(groups)],
             "EventQuestDisplayItemGroup": [
-                dict(EventQuestDisplayItemGroupId=5, PossessionType=4, PossessionId=i, SortOrder=i) for i in (12, 11, 10, 10)
+                {"EventQuestDisplayItemGroupId": 5, "PossessionType": 4, "PossessionId": i, "SortOrder": i} for i in (12, 11, 10, 10)
             ],
-            "EventQuestChapter": [dict(EventQuestChapterId=i, EventQuestType=2, EventQuestDisplayItemGroupId=5) for i in (317, 333)],
+            "EventQuestChapter": [{"EventQuestChapterId": i, "EventQuestType": 2, "EventQuestDisplayItemGroupId": 5} for i in (317, 333)],
         }
         names = {
             "event": {317: {"name": "Variation: A. Phantom"}},
@@ -151,7 +151,7 @@ class TestGearEditors:
         assert {s["id"] for s in events} == {317, 333}
         assert memoirs.get_set(317)["name"] == "Variation: Aurora Phantom"
         assert not any(s["series_id"] or s["bonus_2"] or s["bonus_3"] for s in events)
-        specs = [dict(group_id=g, primary_key="atk_pct", subs=[]) for g in groups]
+        specs = [{"group_id": g, "primary_key": "atk_pct", "subs": []} for g in groups]
         with pytest.raises(memoirs.MemoirError):
             memoirs.grant_set(1, 317, specs, 997)
         with pytest.raises(memoirs.MemoirError):
@@ -170,7 +170,7 @@ class TestPage:
     def test_every_amount_row_has_set_beside_grant(self):
         text = (ROOT / "overlays/python/web/templates/user_items.html").read_text()
         amount_rows = re.findall(
-            r'<input type="number"[^>]*data-amount>\s*<button type="submit">.*?</button>\s*(<button[^>]*>)?', text, re.S
+            r'<input type="number"[^>]*data-amount>\s*<button type="submit">.*?</button>\s*(<button[^>]*>)?', text, re.DOTALL
         )
         assert len(amount_rows) == 3  # each tab's rows, paid gems, free gems
         for after in amount_rows:

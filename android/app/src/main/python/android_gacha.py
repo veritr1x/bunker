@@ -7,32 +7,37 @@ values. Deleting the file, or Reset, brings back Lunar Tear's rates.
 The Special Gift Roulette's chances go to roulette_rates.json beside it, read
 by the server on the next spin (internal/gacha/roulette.go).
 """
+
 from __future__ import annotations
 
 import json
-import os
 import time
 from pathlib import Path
-from threading import Lock
 from tempfile import NamedTemporaryFile
+from threading import Lock
 from urllib.parse import urlencode
 
+import bunker_text
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
-
-import bunker_text
+from lunar_base.web import config
 from pod_template_cache import page_templates as templates
-from web import config
 
 router = APIRouter()
-DEFAULTS = {"fourStarPercent": 5.0, "threeStarPercent": 15.0, "fourStarCostumeShare": 40.0,
-            "threeStarCostumeShare": round(100 / 3, 4), "featuredPercent": 35.0, "stepUpBoost": True, "multiMinRarity": 3}
+DEFAULTS = {
+    "fourStarPercent": 5.0,
+    "threeStarPercent": 15.0,
+    "fourStarCostumeShare": 40.0,
+    "threeStarCostumeShare": round(100 / 3, 4),
+    "featuredPercent": 35.0,
+    "stepUpBoost": True,
+    "multiMinRarity": 3,
+}
 # (name, title, values); the title is a catalogue key, translated on the page.
 PRESETS = [
     ("default", "pods.gacha.preset.default", {}),
     ("generous", "pods.gacha.preset.generous", {"fourStarPercent": 15.0, "threeStarPercent": 30.0}),
-    ("featured", "pods.gacha.preset.featured",
-     {"fourStarPercent": 10.0, "featuredPercent": 100.0, "multiMinRarity": 4}),
+    ("featured", "pods.gacha.preset.featured", {"fourStarPercent": 10.0, "featuredPercent": 100.0, "multiMinRarity": 4}),
 ]
 
 
@@ -57,20 +62,23 @@ def _publish_rates(path, pending=None):
                 if pending is None:
                     path.unlink(missing_ok=True)
                 else:
-                    os.replace(pending, path)
-                return
+                    pending.replace(path)
             except PermissionError as exc:
                 # A Windows reader may briefly hold the destination without delete sharing.
                 if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 5:
                     raise
-                time.sleep(.001 * 2**attempt)
+                time.sleep(0.001 * 2**attempt)
+            else:
+                return
 
 
 def roulette_path():
+    """Return the path to the saved roulette rates file."""
     return config.GAME_DB_PATH.parent / "roulette_rates.json"
 
 
 def validate_roulette(percents):
+    """Validate roulette percentages, raising ValueError when invalid."""
     if len(percents) != len(ROULETTE_GEMS) or any(not 0 <= p <= 100 for p in percents):
         raise ValueError(bunker_text.t("pods.gacha.error_roulette_range"))
     if abs(sum(percents) - 100) > 0.001:
@@ -83,34 +91,37 @@ def read_roulette(path=None):
     try:
         percents = [float(p) for p in _read_rates(path or roulette_path())["percents"]]
         validate_roulette(percents)
-        return percents
     except (OSError, ValueError, TypeError, KeyError):
         return list(ROULETTE_DEFAULTS)
+    return percents
 
 
 def _write_rates(path, data):
-    temp = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                              prefix=path.name + ".", suffix=".tmp", delete=False)
-    pending = Path(temp.name)
+    pending = None
     try:
-        with temp:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False) as temp:
+            pending = Path(temp.name)
             json.dump(data, temp, indent=2)
             temp.write("\n")
         _publish_rates(path, pending)
     finally:
-        pending.unlink(missing_ok=True)
+        if pending is not None:
+            pending.unlink(missing_ok=True)
 
 
 def write_roulette(percents, path=None):
+    """Validate and write roulette chances to disk."""
     validate_roulette(percents)
     _write_rates(path or roulette_path(), {"percents": percents})
 
 
 def rates_path():
+    """Return the path to the saved gacha rates file."""
     return config.GAME_DB_PATH.parent / "gacha_rates.json"
 
 
 def validate(s):
+    """Validate gacha rate settings, raising ValueError when invalid."""
     if not 0.1 <= s["fourStarPercent"] <= 100:
         raise ValueError(bunker_text.t("pods.gacha.error_four_rate"))
     if s["threeStarPercent"] < 0 or s["fourStarPercent"] + s["threeStarPercent"] > 100:
@@ -133,32 +144,48 @@ def read_settings(path=None):
         for k in ("fourStarPercent", "threeStarPercent", "fourStarCostumeShare", "threeStarCostumeShare", "featuredPercent"):
             merged[k] = float(merged[k])
         validate(merged)
-        return merged
     except (OSError, ValueError, TypeError, KeyError):
         return settings
+    return merged
 
 
 def write_settings(settings, path=None):
+    """Validate and write gacha rate settings to disk."""
     validate(settings)
     _write_rates(path or rates_path(), settings)
 
 
 def reset(path=None):
+    """Delete saved gacha rates so the defaults apply."""
     _publish_rates(path or rates_path())
 
 
 @router.get("/gacha")
 def view(request: Request, message: str = "", error: str = ""):
+    """Render the gacha rates page with current settings and roulette chances."""
     s = read_settings()
-    return templates.TemplateResponse(request, "gacha.html", {"active": "gacha", "settings": s, "presets": PRESETS,
-        "two_star": round(100 - s["fourStarPercent"] - s["threeStarPercent"], 3), "message": message, "error": error,
-        "roulette": list(zip(ROULETTE_GEMS, read_roulette())), "roulette_defaults": ROULETTE_DEFAULTS,
-        "preset_values": {key: {**DEFAULTS, **values} for key, _, values in PRESETS}})
+    return templates.TemplateResponse(
+        request,
+        "gacha.html",
+        {
+            "active": "gacha",
+            "settings": s,
+            "presets": PRESETS,
+            "two_star": round(100 - s["fourStarPercent"] - s["threeStarPercent"], 3),
+            "message": message,
+            "error": error,
+            "roulette": list(zip(ROULETTE_GEMS, read_roulette(), strict=False)),
+            "roulette_defaults": ROULETTE_DEFAULTS,
+            "preset_values": {key: {**DEFAULTS, **values} for key, _, values in PRESETS},
+        },
+    )
 
 
 @router.post("/gacha/roulette")
-def save_roulette(g10: str = Form(""), g30: str = Form(""), g50: str = Form(""),
-                  g100: str = Form(""), g3000: str = Form(""), action: str = Form("save")):
+def save_roulette(
+    g10: str = Form(""), g30: str = Form(""), g50: str = Form(""), g100: str = Form(""), g3000: str = Form(""), action: str = Form("save")
+):
+    """Save or reset the roulette chances from the submitted form."""
     if action == "reset":
         reset(roulette_path())
         return redirect(message=bunker_text.t("pods.gacha.roulette_reset"))
@@ -174,12 +201,28 @@ def save_roulette(g10: str = Form(""), g30: str = Form(""), g50: str = Form(""),
 
 
 @router.post("/gacha")
-def save(four: float = Form(...), three: float = Form(...), four_costume: float = Form(...), three_costume: float = Form(...),
-         featured: float = Form(...), guarantee: int = Form(...), stepup: str = Form("")):
+def save(
+    four: float = Form(...),
+    three: float = Form(...),
+    four_costume: float = Form(...),
+    three_costume: float = Form(...),
+    featured: float = Form(...),
+    guarantee: int = Form(...),
+    stepup: str = Form(""),
+):
+    """Save gacha rate settings from the submitted form."""
     try:
-        write_settings({"fourStarPercent": four, "threeStarPercent": three, "fourStarCostumeShare": four_costume,
-                        "threeStarCostumeShare": three_costume, "featuredPercent": featured, "stepUpBoost": stepup == "on",
-                        "multiMinRarity": guarantee})
+        write_settings(
+            {
+                "fourStarPercent": four,
+                "threeStarPercent": three,
+                "fourStarCostumeShare": four_costume,
+                "threeStarCostumeShare": three_costume,
+                "featuredPercent": featured,
+                "stepUpBoost": stepup == "on",
+                "multiMinRarity": guarantee,
+            }
+        )
     except Exception as exc:
         return redirect(error=str(exc))
     return redirect(message=bunker_text.t("pods.gacha.saved"))
@@ -187,6 +230,7 @@ def save(four: float = Form(...), three: float = Form(...), four_costume: float 
 
 @router.post("/gacha/preset")
 def preset(name: str = Form(...)):
+    """Apply a named preset or redirect with an unknown-preset error."""
     for key, _, values in PRESETS:
         if key == name:
             if not values:
@@ -198,4 +242,5 @@ def preset(name: str = Form(...)):
 
 
 def redirect(**kwargs):
+    """Redirect to the gacha page with the given query parameters."""
     return RedirectResponse("/gacha?" + urlencode(kwargs), status_code=303)

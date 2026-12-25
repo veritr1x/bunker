@@ -36,7 +36,12 @@ finds the one that follows you by its actor, not by a place in a scene, so
 their own actor rows take the chosen model, and the server serves that
 model's walk under their controller's name (bunker_story_characters.go).
 """
+
 from __future__ import annotations
+
+import android_runtime as runtime
+import bunker_text
+from patcher import patch_masterdata as pm
 
 # The main characters, by their own costumes: the ones the story follows (you walk its maps and the Cage as
 # most of them). "Play the story as" sets all of these at once.
@@ -76,9 +81,11 @@ def normal(settings):
 
 
 def effective(everyone, picks):
-    """What the page's choices come to, as normal() keeps it. everyone: the costume for every main character
-    (0: as the story has them); picks: {"<character>": "" (as everyone, or as the story has them for the
-    others) | KEEP | costume}."""
+    """What the page's choices come to, as normal() keeps it.
+
+    everyone: the costume for every main character (0: as the story has them); picks: {"<character>": "" (as
+    everyone, or as the story has them for the others) | KEEP | costume}.
+    """
     out = {}
     for character in CHARACTERS:
         pick = picks.get(str(character)) or ""
@@ -105,6 +112,7 @@ def picked(settings):
 
 
 def active(settings):
+    """Whether any story character replacement is enabled."""
     return bool(choices(settings))
 
 
@@ -114,8 +122,8 @@ def _row(columns, record):
 
 def apply(toc, blob, changed, settings):
     """Puts the stand-ins into the game data. Returns how many protagonists were replaced."""
-    import android_challenges as ch
-    from patcher import patch_masterdata as pm
+    import android_challenges as ch  # noqa: PLC0415 - avoids circular import with android_challenges
+
     chosen = choices(settings)
     if not chosen:
         return 0
@@ -145,9 +153,20 @@ def apply(toc, blob, changed, settings):
     if not pairs and not recast:
         return 0
     if recast:
-        ch._rewrite(toc, blob, changed, "m_actor", lambda row: {
-            "ActorAssetId": actors[recast[row["ActorId"]]]["ActorAssetId"],
-            "AnimatorAssetPath": actors[recast[row["ActorId"]]]["AnimatorAssetPath"]} if row["ActorId"] in recast else None)
+        ch._rewrite(  # noqa: SLF001 - shared internal table rewriter
+            toc,
+            blob,
+            changed,
+            "m_actor",
+            lambda row: (
+                {
+                    "ActorAssetId": actors[recast[row["ActorId"]]]["ActorAssetId"],
+                    "AnimatorAssetPath": actors[recast[row["ActorId"]]]["AnimatorAssetPath"],
+                }
+                if row["ActorId"] in recast
+                else None
+            ),
+        )
     if not pairs:
         return replaced
     animations, controllers = rec("m_actor_animation"), rec("m_actor_animation_controller")
@@ -158,8 +177,14 @@ def apply(toc, blob, changed, settings):
     for source, model in pairs.items():
         actor = stand_in[source] = next_actor
         next_actor += 1
-        new_actors.append({**actors[source], "ActorId": actor, "ActorAssetId": actors[model]["ActorAssetId"],
-                           "AnimatorAssetPath": actors[model]["AnimatorAssetPath"]})
+        new_actors.append(
+            {
+                **actors[source],
+                "ActorId": actor,
+                "ActorAssetId": actors[model]["ActorAssetId"],
+                "AnimatorAssetPath": actors[model]["AnimatorAssetPath"],
+            }
+        )
         own, shown = family(source), family(model)
         if own.startswith(PLAIN) or shown.startswith(PLAIN):
             # Mama's kind on either side: the shown model's own gestures and controllers, as they are.
@@ -178,38 +203,38 @@ def apply(toc, blob, changed, settings):
             path = r["AssetPath"]
             if own != shown and path.startswith(f"{GESTURES}{own}_"):
                 # The server's copy of the gesture at the model's size (translation/motions.go: scaledClipPath).
-                path = f"{GESTURES}{shown}_from_{own}_" + path[len(f"{GESTURES}{own}_"):]
+                path = f"{GESTURES}{shown}_from_{own}_" + path[len(f"{GESTURES}{own}_") :]
             new_animations.append({**r, "ActorAnimationId": next_animation, "ActorId": actor, "AssetPath": path})
             next_animation += 1
         for r in controllers:
             if r["ActorId"] == source:
                 new_controllers.append({**r, "ActorAnimationControllerId": next_controller, "ActorId": actor})
                 next_controller += 1
-    for table, rows in (("m_actor", new_actors), ("m_actor_animation", new_animations),
-                        ("m_actor_animation_controller", new_controllers)):
+    for table, rows in (("m_actor", new_actors), ("m_actor_animation", new_animations), ("m_actor_animation_controller", new_controllers)):
         if rows:
             names = ch.columns(table)
             packed = [_row(names, r) for r in rows]
             pm.apply_to_table(toc, blob, changed, table, lambda b, packed=packed: pm.add_table_rows(b, packed))
-    ch._rewrite(toc, blob, changed, "m_actor_object",
-                lambda row: {"ActorId": stand_in[row["ActorId"]]} if row["ActorId"] in stand_in else None)
+    ch._rewrite(  # noqa: SLF001 - shared internal table rewriter
+        toc, blob, changed, "m_actor_object", lambda row: {"ActorId": stand_in[row["ActorId"]]} if row["ActorId"] in stand_in else None
+    )
     return replaced
 
 
 def side():
     """Mama, Papa and Carrier for the page: [{id, name}]."""
-    import bunker_text
     t = bunker_text.t
     names = (t("pods.mods.story_side.mama"), t("pods.mods.story_side.papa"), t("pods.mods.story_side.carrier"))
-    return [{"id": ident, "name": name} for ident, name in zip(SIDE, names)]
+    return [{"id": ident, "name": name} for ident, name in zip(SIDE, names, strict=True)]
 
 
 def options():
-    """The page's lists, by the game's own names: the main characters, the other story characters and the
-    costumes to choose from. ([{id, name}], [{id, name}], [(character, [{id, name}])]); empty until the game's
-    names were read."""
-    import android_runtime as runtime
-    from web import config
+    """Return the page's lists by the game's own names: main characters, other story characters, and costume choices.
+
+    Each list is [{id, name}]; choices are [(character, [{id, name}])]; all are empty until the game's names were read.
+    """
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
+
     data = runtime.read_json(config.NAMES_DIR / "playable_costumes.json", {}) or {}
     records = [r for r in data.get("records", []) if isinstance(r, dict) and r.get("name_found") and r.get("name") and r.get("id")]
     label = lambda r: f"{r['character_name']} ({r['name']})" if r.get("character_name") else r["name"]

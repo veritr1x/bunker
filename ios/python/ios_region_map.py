@@ -116,20 +116,20 @@ JP_PATCHED = {
 # lunar-scripts' changes for the Japanese game: (what, offset, original, replacement);
 # a replacement "port:wN" loads the gRPC port into wN ("port:w0ret" also returns it).
 JP_GAME = (
-    ('ToNativeCredentials (ChannelCredentialsExtensions)', 0x1637BDC, 'f44fbea9fd7b01a9', '000080d2c0035fd6'),
-    ('ToNativeCredentials (CallCredentialsExtensions)', 0x163D2DC, 'f44fbea9fd7b01a9', '000080d2c0035fd6'),
-    ('HandleNet.Encrypt', 0x183F224, 'f657bda9f44f01a9', 'e00301aac0035fd6'),
-    ('HandleNet.Decrypt', 0x183F31C, 'f657bda9f44f01a9', 'e00301aac0035fd6'),
-    ('Octo.Loader.OctoAPI.GetListAes', 0x39D0B68, 'ff4301d1f85f01a9', '000080d2c0035fd6'),
-    ('PurchaseRealProductAsync.MoveNext (inlined IsInitialized check)', 0x17E21E0, '28160034', '1f2003d5'),
-    ('PurchaseRealProductAsync.MoveNext (skip CheckPurchasingAlert)', 0x17E21E4, '610a43a9', '17000014'),
-    ('Purchaser.IsExistProduct', 0x17DD424, 'ff4301d1f65702a9', '20008052c0035fd6'),
-    ('Purchaser.<BuyProduct>d__24.MoveNext (null _storeController)', 0x17E460C, '351900b4', '751400b4'),
-    ('TitleScreen.InitializeMenuButton', 0x1ABF9FC, 'ff0301d1', 'c0035fd6'),
-    ('InitializeApiClient port', 0x2422FDC, 'e20300aa', 'port:w2'),
-    ('CalculatorNetworking port', 0x17C24C4, 'f40302aa', 'port:w20'),
-    ('NetworkConfig.get_OriginalServerPort', 0x17C99A8, 'f44fbea9fd7b01a9', 'port:w0ret'),
-    ('NetworkConfig.get_OriginalServerAddress (serialized host)', 0x17C995C, '80010034', '1f2003d5'),
+    ("ToNativeCredentials (ChannelCredentialsExtensions)", 0x1637BDC, "f44fbea9fd7b01a9", "000080d2c0035fd6"),
+    ("ToNativeCredentials (CallCredentialsExtensions)", 0x163D2DC, "f44fbea9fd7b01a9", "000080d2c0035fd6"),
+    ("HandleNet.Encrypt", 0x183F224, "f657bda9f44f01a9", "e00301aac0035fd6"),
+    ("HandleNet.Decrypt", 0x183F31C, "f657bda9f44f01a9", "e00301aac0035fd6"),
+    ("Octo.Loader.OctoAPI.GetListAes", 0x39D0B68, "ff4301d1f85f01a9", "000080d2c0035fd6"),
+    ("PurchaseRealProductAsync.MoveNext (inlined IsInitialized check)", 0x17E21E0, "28160034", "1f2003d5"),
+    ("PurchaseRealProductAsync.MoveNext (skip CheckPurchasingAlert)", 0x17E21E4, "610a43a9", "17000014"),
+    ("Purchaser.IsExistProduct", 0x17DD424, "ff4301d1f65702a9", "20008052c0035fd6"),
+    ("Purchaser.<BuyProduct>d__24.MoveNext (null _storeController)", 0x17E460C, "351900b4", "751400b4"),
+    ("TitleScreen.InitializeMenuButton", 0x1ABF9FC, "ff0301d1", "c0035fd6"),
+    ("InitializeApiClient port", 0x2422FDC, "e20300aa", "port:w2"),
+    ("CalculatorNetworking port", 0x17C24C4, "f40302aa", "port:w20"),
+    ("NetworkConfig.get_OriginalServerPort", 0x17C99A8, "f44fbea9fd7b01a9", "port:w0ret"),
+    ("NetworkConfig.get_OriginalServerAddress (serialized host)", 0x17C995C, "80010034", "1f2003d5"),
 )
 # il2cpp_init's offset: the launcher tells the games apart by it (LunarDisplay.m).
 IL2CPP_INIT = {"global": 0x1717C50, "jp": 0x12DF0A0}

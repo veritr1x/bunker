@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
-"""The second screen's battle data (second_battle.py): the live values the game writes during a fight, which
-fight the save is in, and the quest's card. Needs the uv environment."""
+"""The second screen's battle data (second_battle.py): the live values the game writes during a fight, which fight the save is in, and the quest's card.
+
+Needs the uv environment.
+"""
 
 import ast
 import contextlib
@@ -570,7 +571,6 @@ class TestRoutes(Case):
             monkeypatch.setattr(second_battle, name, value)
         self.client = TestClient(second_runtime.create_app("token", "http://testserver"))
         self.client.cookies.set("lunar_second", "token")
-        yield
 
     def state(self):
         return self.client.get("/second/state").json()

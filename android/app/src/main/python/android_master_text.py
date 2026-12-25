@@ -8,6 +8,7 @@ gift row (m_gift_text 90000, "From Bunker, with love.", added by the patcher) ta
 Applied as a layer with Mods › Challenges (android_challenges.transform): the game data keeps an untouched copy, so
 English again gives back the game data exactly.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -28,8 +29,11 @@ BUNKER_GIFT_KEY = "pods.gift.sender_in_game"
 
 
 def texts(pack: dict) -> dict[str, str]:
-    """The pack's words for the game data: "<table>.<id>" → text, only for the five tables, only non-empty strings
-    (a loaded pack is untrusted), and Bunker's gift row from the pack's bunker section."""
+    """The pack's words for the game data: "<table>.<id>" → text.
+
+    Only the five tables and non-empty strings are included (a loaded pack is untrusted), plus Bunker's
+    gift row from the pack's bunker section.
+    """
     out = {}
     master = pack.get("master") if isinstance(pack, dict) else None
     if isinstance(master, dict):
@@ -66,7 +70,8 @@ def fingerprint(words: dict[str, str]) -> str:
 
 def apply(toc, blob, changed, words: dict[str, str]) -> int:
     """Puts words in the English rows (into changed, as the challenges do). Returns how many rows changed."""
-    import android_challenges as challenges
+    import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
+
     count = 0
     for table, (id_column, text_column) in TABLES.items():
         mine = {int(key.rpartition(".")[2]): text for key, text in words.items() if key.rpartition(".")[0] == table}
@@ -78,8 +83,9 @@ def apply(toc, blob, changed, words: dict[str, str]) -> int:
             if row.get("LanguageType") == ENGLISH and text is not None and text != row.get(text_column):
                 return {text_column: text}
             return None
+
         trial = dict(changed)  # a table no row of which changes stays out of changed
-        n = challenges._rewrite(toc, blob, trial, table, change)
+        n = challenges._rewrite(toc, blob, trial, table, change)  # noqa: SLF001 - shared master-data rewriter
         if n:
             changed.update(trial)
             count += n

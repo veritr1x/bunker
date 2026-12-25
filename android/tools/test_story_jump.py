@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
-"""Pod Programs › Story Jump: the Original calendar opening the chapter a save
-was jumped to (android_calendar.py) and the page (android_story.py), with the
-editing shim, backups and game data builds stubbed. Needs the uv
-environment."""
+"""Pod Programs › Story Jump: the Original calendar opening the chapter a save was jumped to (android_calendar.py) and the page (android_story.py), with the editing shim, backups and game data builds stubbed.
+
+Needs the uv environment.
+"""
 
 import json
 import sqlite3
@@ -20,8 +19,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jinja2 import Environment, FileSystemLoader
-
-from web import config
+from lunar_base.web import config
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "overlays/python/web"
@@ -313,7 +311,7 @@ def _story_view(route, taken, settled=False):
     }
 
 
-SIZES = pytest.mark.parametrize("size", ((1280, 720), (844, 390), (390, 844), (340, 700)), ids=lambda size: f"{size[0]}x{size[1]}")
+SIZES = pytest.mark.parametrize("size", [(1280, 720), (844, 390), (390, 844), (340, 700)], ids=lambda size: f"{size[0]}x{size[1]}")
 
 
 class TestRouteChoice:
@@ -326,7 +324,7 @@ class TestRouteChoice:
         assert not self.errors
 
     def open(self, view, width=1280, height=720, fragment=""):
-        env = Environment(loader=FileSystemLoader(str(WEB / "templates")))
+        env = Environment(loader=FileSystemLoader(str(WEB / "templates")))  # noqa: S701
         bunker_text.install(env)
         request = SimpleNamespace(
             app=SimpleNamespace(state=SimpleNamespace()), state=SimpleNamespace(visual=True), cookies={"lunar_theme": "light"}

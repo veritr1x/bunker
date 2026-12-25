@@ -1,9 +1,11 @@
 """Lazy Pod Programs templates and build-time Jinja bytecode for Calendar and Archive pages."""
+
+import threading
 from functools import lru_cache
 from pathlib import Path
 from pickle import UnpicklingError
-import threading
 
+import bunker_text
 from jinja2 import FileSystemBytecodeCache
 from jinja2.bccache import Bucket
 from starlette.templating import Jinja2Templates
@@ -44,14 +46,14 @@ class LazyTemplates:
 
     def _build(self):
         if self._directory is None:
-            from web import config
-            directory = config.ROOT / "web" / "templates"
+            from lunar_base.web import config  # noqa: PLC0415 - Lunar Base web config is generated at runtime
+
+            directory = config.ROOT / "lunar_base" / "web" / "templates"
         else:
             directory = self._directory
         templates = Jinja2Templates(directory=str(directory))
         if self._bytecode_cache_name is not None:
             templates.env.bytecode_cache = PodTemplateCache(self._bytecode_cache_name)
-        import bunker_text
         bunker_text.install(templates)  # Bunker's own text, in the chosen language
         return templates
 
@@ -66,6 +68,7 @@ class LazyTemplates:
         return templates
 
     def __getattr__(self, name):
+        """Resolve template environment attributes after building the environment lazily."""
         return getattr(self._get_templates(), name)
 
 
@@ -74,7 +77,8 @@ calendar_templates = LazyTemplates(bytecode_cache_name="calendar-templates")
 
 
 def archive_templates(directory):
-    from archive.content import plain, prose, quoted, rich
+    """Build Archive templates with Bunker's text filters and bytecode cache."""
+    from archive.content import plain, prose, quoted, rich  # noqa: PLC0415 - deferred until archive templates; keeps Archive content out of the Pod Programs template cache
 
     templates = Jinja2Templates(directory=str(directory))
     templates.env.filters.update(plain=plain, prose=lru_cache(maxsize=512)(prose), quoted=quoted, rich=rich)
@@ -83,6 +87,7 @@ def archive_templates(directory):
 
 
 def compile_templates(env, names):
+    """Compile named templates into the environment's bytecode cache."""
     cache = env.bytecode_cache
     Path(cache.directory).mkdir(exist_ok=True)
     for name in names:
@@ -94,9 +99,8 @@ def compile_templates(env, names):
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent
-    calendar = Jinja2Templates(directory=str(root / "web" / "templates")).env
+    calendar = Jinja2Templates(directory=str(root / "lunar_base" / "web" / "templates")).env
     calendar.bytecode_cache = PodTemplateCache("calendar-templates")
-    compile_templates(calendar, ("base.html", "_info.html", "_calendar_update_choice.html",
-                                 "calendar_jump.html", "calendar_next.html"))
+    compile_templates(calendar, ("base.html", "_info.html", "_calendar_update_choice.html", "calendar_jump.html", "calendar_next.html"))
     archive = archive_templates(root / "archive" / "templates").env
     compile_templates(archive, archive.list_templates(extensions=["html"]))

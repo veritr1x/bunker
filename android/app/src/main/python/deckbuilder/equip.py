@@ -1,20 +1,24 @@
-"""Equipping a lineup: the data picks every piece (weapons, companion, debris,
-memoirs) for the lineup the experts chose, and overrules an expert's piece only
-when the data backs it (a simulated win rate) and the reason can be stated.
+"""Equipping a lineup from the research data and expert loadouts.
 
-Candidates come from data/rankings.json (the research's static scores), the
-pieces themselves from the staging save (fully raised by the server) or, in
-"What I own", from the player's save.
+The data picks every piece (weapons, companion, debris, memoirs) for the lineup the experts chose, and overrules an
+expert's piece only when the data backs it (a simulated win rate) and the reason can be stated.
+
+Candidates come from data/rankings.json (the research's static scores), the pieces themselves from the staging save
+(fully raised by the server) or, in "What I own", from the player's save.
 """
+
 from __future__ import annotations
 
+import functools
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import NamedTuple
 
 import bunker_text
-from deckbuilder import model, raise_
+
+from deckbuilder import model, raise_, sim
 from deckbuilder.text import Later
 
 DATA = Path(__file__).resolve().parent / "data" / "rankings.json"
@@ -27,34 +31,46 @@ ELEMENTS = tuple(ELEM_ATTR)
 # list's build (no fighting role uses it): flat ATK / DEF mains and HP% at its top with ATK% and DEF%, the stats
 # Force counts most (power.parts_status_power).
 ROLE_MEMOIRS = {
-    "attacker": (10, ("attack_pct", "crit_rate", "attack_pct"),
-                 (["crit_rate"] * 5 + ["crit_damage"] * 2 + ["hp_pct", "agility"],
-                  ["crit_damage"] * 6 + ["attack_pct", "hp_pct", "agility"],
-                  ["crit_rate"] * 5 + ["crit_damage"] * 2 + ["hp_pct", "agility"])),
-    "support": (17, ("hp_pct", "defense_pct", "hp_pct"),
-                (["defense_pct"] * 5 + ["crit_rate"] * 2 + ["attack_pct", "agility"],
-                 ["hp_pct"] * 5 + ["crit_rate"] * 2 + ["attack_pct", "agility"],
-                 ["defense_pct"] * 5 + ["crit_rate"] * 2 + ["attack_pct", "agility"])),
-    "force": (10, ("attack", "defense", "attack"),
-              (["hp_pct"] * 5 + ["attack_pct"] * 2 + ["defense_pct"] * 2,) * 3),
+    "attacker": (
+        10,
+        ("attack_pct", "crit_rate", "attack_pct"),
+        (
+            ["crit_rate"] * 5 + ["crit_damage"] * 2 + ["hp_pct", "agility"],
+            ["crit_damage"] * 6 + ["attack_pct", "hp_pct", "agility"],
+            ["crit_rate"] * 5 + ["crit_damage"] * 2 + ["hp_pct", "agility"],
+        ),
+    ),
+    "support": (
+        17,
+        ("hp_pct", "defense_pct", "hp_pct"),
+        (
+            ["defense_pct"] * 5 + ["crit_rate"] * 2 + ["attack_pct", "agility"],
+            ["hp_pct"] * 5 + ["crit_rate"] * 2 + ["attack_pct", "agility"],
+            ["defense_pct"] * 5 + ["crit_rate"] * 2 + ["attack_pct", "agility"],
+        ),
+    ),
+    "force": (10, ("attack", "defense", "attack"), (["hp_pct"] * 5 + ["attack_pct"] * 2 + ["defense_pct"] * 2,) * 3),
 }
 # A stat a memoir set's bonus lowers, as the page names it (catalogue keys, translated when shown).
-STAT_LABEL = {"Vitality": "pods.decks.stat_label.def", "Attack": "pods.decks.stat_label.atk", "Hp": "pods.decks.stat_label.hp",
-              "Agility": "pods.decks.stat_label.agility", "CriticalRatio": "pods.decks.stat_label.crit_rate",
-              "CriticalAttack": "pods.decks.stat_label.crit_damage"}
-_rankings = None
+STAT_LABEL = {
+    "Vitality": "pods.decks.stat_label.def",
+    "Attack": "pods.decks.stat_label.atk",
+    "Hp": "pods.decks.stat_label.hp",
+    "Agility": "pods.decks.stat_label.agility",
+    "CriticalRatio": "pods.decks.stat_label.crit_rate",
+    "CriticalAttack": "pods.decks.stat_label.crit_damage",
+}
 
 
+@functools.cache
 def rankings() -> dict:
-    global _rankings
-    if _rankings is None:
-        _rankings = json.loads(DATA.read_text())
-    return _rankings
+    """The research's static weapon, companion, debris and memoir-set rankings."""
+    return json.loads(DATA.read_text())
 
 
 class Mode(NamedTuple):
-    kind: str                 # "owned" (What I own) or "best" (All maxed)
-    allow_missing: int = 0    # What I own: pieces that may be added, fully raised
+    kind: str  # "owned" (What I own) or "best" (All maxed)
+    allow_missing: int = 0  # What I own: pieces that may be added, fully raised
 
 
 @dataclass
@@ -71,12 +87,13 @@ class Override:
 class Equipped:
     deck: model.Deck
     specs: list
-    reasons: dict = field(default_factory=dict)       # (costume_id, slot) -> why
+    reasons: dict = field(default_factory=dict)  # (costume_id, slot) -> why
     overrides: list = field(default_factory=list)
-    to_add: list = field(default_factory=list)        # PieceRefs taken from the stage
+    to_add: list = field(default_factory=list)  # PieceRefs taken from the stage
 
 
 def role(costume_id, experts) -> str:
+    """The fighting role ("attacker" or "support") for this costume's expert tags."""
     r = experts.roles(costume_id)
     if r & {"turret", "agility"}:
         return "attacker"
@@ -86,6 +103,7 @@ def role(costume_id, experts) -> str:
 
 
 def element_of(costume_id, tables, expert_loadout=None) -> str:
+    """The costume's own element, else its expert-listed main weapon's, defaulting to dark."""
     e = tables.costume_element(costume_id)
     if e:
         return e
@@ -103,57 +121,71 @@ BEATS = {"dark": "light", "light": "dark", "fire": "wind", "wind": "water", "wat
 
 
 def _element(element: str) -> str:
-    return bunker_text.t(f"common.element.{element}", default=element)   # new game data: its own name
+    return bunker_text.t(f"common.element.{element}", default=element)  # new game data: its own name
 
 
 def element_note(element: str) -> str:
-    """What a main weapon's element does: in the Arena a character takes its main weapon's element, which deals
-    x1.2 damage to the element it beats and x0.8 to the one that beats it (dark and light beat each other)."""
+    """Main weapon element advantage note.
+
+    What a main weapon's element does: in the Arena a character takes its main weapon's element, which deals x1.2 damage to the
+    element it beats and x0.8 to the one that beats it (dark and light beat each other).
+    """
     if element not in BEATS:
         return ""
     weak = [k for k, v in BEATS.items() if v == element and BEATS.get(element) != k]
     if weak:
-        return bunker_text.t("pods.decks.element_note", element=_element(element), beats=_element(BEATS[element]),
-                             weak=_element(weak[0]))
+        return bunker_text.t("pods.decks.element_note", element=_element(element), beats=_element(BEATS[element]), weak=_element(weak[0]))
     return bunker_text.t("pods.decks.element_note_one", element=_element(element), beats=_element(BEATS[element]))
 
 
 def main_weapon_reason(source: str, element: str, owned: bool) -> Later:
-    """The ⓘ note on a main weapon: why it was picked, then what its element does (element_note). source: "ranked"
-    (top of the rankings), "expert" (the experts' loadout), "yours" (the player's own, used instead of adding one),
-    "fights" or "force" (the bake's pick: the most simulated wins, the most Force); element: the weapon's own.
-    Made when shown (deckbuilder.text)."""
+    """Reason text for a picked main weapon.
+
+    The ⓘ note on a main weapon: why it was picked, then what its element does (element_note). source: "ranked" (top of the
+    rankings), "expert" (the experts' loadout), "yours" (the player's own, used instead of adding one), "fights" or "force" (the
+    bake's pick: the most simulated wins, the most Force); element: the weapon's own. Made when shown (deckbuilder.text).
+    """
     mine = owned and source not in ("yours", "fights", "force")
 
     def make():
         t = bunker_text.t
-        first = {"ranked": lambda: (t("pods.decks.weapon.ranked_owned", element=_element(element)) if mine
-                                    else t("pods.decks.weapon.ranked", element=_element(element))),
-                 "expert": lambda: t("pods.decks.weapon.expert_owned") if mine else t("pods.decks.weapon.expert"),
-                 "yours": lambda: t("pods.decks.weapon.yours"),
-                 "fights": lambda: t("pods.decks.weapon.fights"),
-                 "force": lambda: t("pods.decks.weapon.force")}[source]()
+        first = {
+            "ranked": lambda: (
+                t("pods.decks.weapon.ranked_owned", element=_element(element))
+                if mine
+                else t("pods.decks.weapon.ranked", element=_element(element))
+            ),
+            "expert": lambda: t("pods.decks.weapon.expert_owned") if mine else t("pods.decks.weapon.expert"),
+            "yours": lambda: t("pods.decks.weapon.yours"),
+            "fights": lambda: t("pods.decks.weapon.fights"),
+            "force": lambda: t("pods.decks.weapon.force"),
+        }[source]()
         note = element_note(element)
         return t("pods.decks.weapon.reason", first=first, note=note) if note else t("pods.decks.weapon.reason_plain", first=first)
+
     return Later(make)
 
 
 def main_candidates(element, weapon_type):
+    """Main-weapon ids of this element and weapon type, highest-ranked first."""
     w = rankings()["weapons"]
     return [int(k) for k, v in sorted(w.items(), key=lambda kv: -kv[1][2]) if v[0] == element and v[1] == weapon_type]
 
 
 def sub_candidates(element):
+    """Sub-weapon ids of this element, highest-ranked first."""
     w = rankings()["weapons"]
     return [int(k) for k, v in sorted(w.items(), key=lambda kv: -kv[1][3]) if v[0] == element]
 
 
 def companion_candidates(element):
+    """Companion ids of this element, highest-ranked first."""
     c = rankings()["companions"]
     return [int(k) for k, v in sorted(c.items(), key=lambda kv: -kv[1][1]) if v[0] == element]
 
 
 def debris_candidates(element, kind):
+    """Debris ids of this kind and element, highest-ranked first."""
     d = rankings()["debris"]
     return [int(k) for k, v in sorted(d.items(), key=lambda kv: -kv[1][2]) if v[0] in (element, None) and v[1] == kind]
 
@@ -162,8 +194,8 @@ def top_sets(tables, n=3, exclude=()):
     """The best-scored memoir sets whose bonus has no drawback for its wearer."""
     ranked = sorted(rankings()["memoir_sets"].items(), key=lambda kv: -kv[1])
     out = []
-    for sid, _ in ranked:
-        sid = int(sid)
+    for raw_sid, _ in ranked:
+        sid = int(raw_sid)
         if sid in exclude or _bonus_drawbacks(sid, tables) or len(set_groups(sid, tables)) < 3:
             continue
         out.append(sid)
@@ -173,6 +205,7 @@ def top_sets(tables, n=3, exclude=()):
 
 
 def set_groups(series_id, tables, n=3):
+    """The first n memoir groups (pictures) of a memoir set."""
     return raise_.parts_group_of_set(series_id, tables)[:n]
 
 
@@ -181,15 +214,18 @@ def memoir_specs(series_id, mains, subs, tables):
     for i, main in enumerate(mains):
         if not raise_.main_allowed(main, i):
             raise ValueError(f"{main} cannot main memoir {i + 1} of a set (raise_.MAINS_BY_POSITION)")
-    return [raise_.memoir_spec(raise_.top_parts_id(g, tables), main, list(sub), tables)
-            for g, main, sub in zip(set_groups(series_id, tables), mains, subs)]
+    return [
+        raise_.memoir_spec(raise_.top_parts_id(g, tables), main, list(sub), tables)
+        for g, main, sub in zip(set_groups(series_id, tables), mains, subs, strict=False)
+    ]
 
 
 def stage_plan(lineups, tables, experts, extra_sets=(), k=2) -> dict:
-    """What the staging save must hold to equip these lineups in any element:
-    the costumes, the top weapons, companions and debris of every element, and
-    the memoir sets each role uses (plus expert and extra sets)."""
-    from deckbuilder import sim
+    """Pieces the staging save must hold for these lineups.
+
+    What the staging save must hold to equip these lineups in any element: the costumes, the top weapons, companions and debris of
+    every element, and the memoir sets each role uses (plus expert and extra sets).
+    """
     sim.use(tables)
     costumes = sorted({c for lineup in lineups for c in lineup})
     weapons, comps, thoughts, sets = set(), set(), set(), {10, 17, *extra_sets, *top_sets(tables)}
@@ -198,7 +234,7 @@ def stage_plan(lineups, tables, experts, extra_sets=(), k=2) -> dict:
         for e in ELEMENTS:
             weapons.update(main_candidates(e, wt)[:k])
     for e in ELEMENTS:
-        weapons.update(sub_candidates(e)[:k + 2])
+        weapons.update(sub_candidates(e)[: k + 2])
         comps.update(companion_candidates(e)[:k])
         for kind in ("gauge", "weapon_stats", "other"):
             thoughts.update(debris_candidates(e, kind)[:1])
@@ -213,12 +249,17 @@ def stage_plan(lineups, tables, experts, extra_sets=(), k=2) -> dict:
                 thoughts.add(lo["debris"])
     known_w, known_c, known_t = tables.idx("Weapon", "WeaponId"), tables.idx("Companion", "CompanionId"), tables.idx("Thought", "ThoughtId")
     memoirs = [m for s in sorted(sets) for _, mains, subs in ROLE_MEMOIRS.values() for m in memoir_specs(s, mains, subs, tables)]
-    return dict(costume_ids=costumes, weapon_ids=sorted(w for w in weapons if w in known_w),
-                companion_ids=sorted(c for c in comps if c in known_c), thought_ids=sorted(t for t in thoughts if t in known_t),
-                memoirs=memoirs)
+    return {
+        "costume_ids": costumes,
+        "weapon_ids": sorted(w for w in weapons if w in known_w),
+        "companion_ids": sorted(c for c in comps if c in known_c),
+        "thought_ids": sorted(t for t in thoughts if t in known_t),
+        "memoirs": memoirs,
+    }
 
 
 # ---------------------------------------------------------------- picking
+
 
 def _chain(weapon_id, tables) -> list:
     """Every id of a weapon's evolution chain (an owned weapon may be at any step)."""
@@ -252,11 +293,13 @@ class _Picker:
         self.used = set()
 
     def ref(self, kind, source, **where):
-        """A piece matching where from source, one not used yet in this deck. A
-        staged weapon, memoir or companion may serve twice (the write adds a
-        copy per use); a costume, a debris and any piece the player owns may not."""
+        """A piece matching where from source, one not used yet in this deck.
+
+        A staged weapon, memoir or companion may serve twice (the write adds a copy per use); a costume, a debris and any
+        piece the player owns may not.
+        """
         save = self.stage if source == "stage" else self.base
-        table, ucol, icol = model.KINDS[kind]
+        table, ucol, _icol = model.KINDS[kind]
         if kind == "weapon" and source == "save" and "weapon_id" in where:
             chain = _chain(where.pop("weapon_id"), self.tables)
             where_sql = f" and weapon_id in ({','.join('?' * len(chain))})"
@@ -265,7 +308,7 @@ class _Picker:
             where_sql, args = "", []
         cond = "".join(f" and {k}=?" for k in where) + where_sql
         order = "level desc, " if kind in ("weapon", "companion", "memoir") else ""
-        rows = save.q(f"select {ucol} u from {table} where user_id=?{cond} order by {order}{ucol}", *where.values(), *args)
+        rows = save.q(f"select {ucol} u from {table} where user_id=?{cond} order by {order}{ucol}", *where.values(), *args)  # noqa: S608 - identifiers come from model.KINDS
         for r in rows:
             if (source, r["u"]) not in self.used:
                 self.used.add((source, r["u"]))
@@ -290,7 +333,9 @@ def _owned_weapon_of_type(pick, weapon_type, element, tables):
     """The player's best weapon this costume can main: its own element first."""
     weapons = tables.idx("Weapon", "WeaponId")
     attr = ELEM_ATTR.get(element)
-    rows = pick.base.q("select user_weapon_uuid u, weapon_id w, level from user_weapons where user_id=? order by level desc, user_weapon_uuid")
+    rows = pick.base.q(
+        "select user_weapon_uuid u, weapon_id w, level from user_weapons where user_id=? order by level desc, user_weapon_uuid"
+    )
     fits = [r for r in rows if weapons.get(r["w"], {}).get("WeaponType") == weapon_type and ("save", r["u"]) not in pick.used]
     fits.sort(key=lambda r: (weapons[r["w"]]["AttributeType"] != attr, -r["level"]))
     if not fits:
@@ -301,24 +346,27 @@ def _owned_weapon_of_type(pick, weapon_type, element, tables):
 
 def _bonus_drawbacks(series_id, tables):
     """The stats a memoir set's 3-piece bonus lowers on its wearer, as "DEF −30%"."""
-    from deckbuilder.sim import units
+    from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables) binding before import
+
     out = []
     for r in tables.T("PartsSeriesBonusAbilityGroup"):
         s = tables.idx("PartsSeries", "PartsSeriesId").get(series_id)
         if not s or r["PartsSeriesBonusAbilityGroupId"] != s["PartsSeriesBonusAbilityGroupId"] or r["SetCount"] != 3:
             continue
         ops, _, _ = units.passive_ops([(r["AbilityId"], r["AbilityLevel"])], "dark")
-        for o in ops:
-            if o["op"] == "buff" and o["value"] < 0 and o["scope"] == "self_01":
-                out.append(_drawback(o["key"], round(-o["value"] * 100)))
+        out.extend(
+            _drawback(o["key"], round(-o["value"] * 100)) for o in ops if o["op"] == "buff" and o["value"] < 0 and o["scope"] == "self_01"
+        )
     return out
 
 
 def _drawback(key, percent) -> Later:
     """A lowered stat, as "DEF −30%"."""
+
     def make():
         label = STAT_LABEL.get(key)
         return bunker_text.t("pods.decks.drawback", stat=bunker_text.t(label) if label else key, n=percent)
+
     return Later(make)
 
 
@@ -331,7 +379,7 @@ def _and(items) -> str:
 def _memoirs(pick, series_id, role_name, tables):
     _, mains, _ = ROLE_MEMOIRS[role_name]
     refs = []
-    for g, main in zip(set_groups(series_id, tables), mains):
+    for g, main in zip(set_groups(series_id, tables), mains, strict=False):
         parts_id = raise_.top_parts_id(g, tables)
         main_id = raise_.main_status_id(*raise_.STATS[main], tables)
         r = pick.ref("memoir", "stage", parts_id=parts_id, parts_status_main_id=main_id)
@@ -340,12 +388,26 @@ def _memoirs(pick, series_id, role_name, tables):
     return refs
 
 
-def equip(lineup, mode: Mode, base: model.Save, stage: model.Save, tables, experts, target=None,
-          rate: Callable | None = None, elements=(None, None, None), expert=None, deck_type=2, deck_number=1,
-          main_rank: Callable[[int], float] | None = None) -> Equipped:
-    """main_rank: weapon id -> a score; when given, main weapons are tried best score first (Subjugation ranks
-    them by boss damage) and the experts' Arena picks are not preferred."""
-    from deckbuilder import sim
+def equip(
+    lineup,
+    mode: Mode,
+    base: model.Save,
+    stage: model.Save,
+    tables,
+    experts,
+    target=None,
+    rate: Callable | None = None,
+    elements=(None, None, None),
+    expert=None,
+    deck_type=2,
+    deck_number=1,
+    main_rank: Callable[[int], float] | None = None,
+) -> Equipped:
+    """Equip a lineup using the expert loadout and data rankings.
+
+    main_rank: weapon id -> a score; when given, main weapons are tried best score first (Subjugation ranks them by boss damage)
+    and the experts' Arena picks are not preferred.
+    """
     sim.use(tables)
     if rate is None and target is not None:
         rate = lambda deck: sim.win_rate(deck, target, tables)
@@ -356,7 +418,9 @@ def equip(lineup, mode: Mode, base: model.Save, stage: model.Save, tables, exper
         lo = loadouts.get(str(c)) or {}
         e = elements[i] or element_of(c, tables, lo)
         r = role(c, experts)
-        costume = pick.ref("costume", "stage" if mode.kind == "best" else "save", costume_id=c) or pick.ref("costume", "stage", costume_id=c)
+        costume = pick.ref("costume", "stage" if mode.kind == "best" else "save", costume_id=c) or pick.ref(
+            "costume", "stage", costume_id=c
+        )
         wt = _weapon_type(c, tables)
         picked = [w for w in (lo.get("weapons") or [])[:1] if w and rankings()["weapons"].get(str(w), [None])[0] == e]
         candidates = main_candidates(e, wt)
@@ -365,7 +429,7 @@ def equip(lineup, mode: Mode, base: model.Save, stage: model.Save, tables, exper
         main, main_id = pick.first("weapon", picked + candidates, "weapon_id")
         source = "expert" if main_id is not None and main_id in picked else "ranked"
         if mode.kind == "owned" and (main is None or (main.source == "stage" and mode.allow_missing == 0)):
-            mine = _owned_weapon_of_type(pick, wt, e, tables)   # an owned weapon of the type before adding one
+            mine = _owned_weapon_of_type(pick, wt, e, tables)  # an owned weapon of the type before adding one
             if mine:
                 (main, main_id), source = mine, "yours"
         subs_ids = [w for w in sub_candidates(e) if w != main_id]
@@ -377,7 +441,11 @@ def equip(lineup, mode: Mode, base: model.Save, stage: model.Save, tables, exper
                 subs_ids = [w for w in subs_ids if w != sid]
         comp, _ = pick.first("companion", ([lo["companion"]] if lo.get("companion") else []) + companion_candidates(e), "companion_id")
         kind = "gauge" if r == "attacker" else "weapon_stats"
-        debris, _ = pick.first("debris", ([lo["debris"]] if lo.get("debris") else []) + debris_candidates(e, kind) + debris_candidates(e, "other"), "thought_id")
+        debris, _ = pick.first(
+            "debris",
+            ([lo["debris"]] if lo.get("debris") else []) + debris_candidates(e, kind) + debris_candidates(e, "other"),
+            "thought_id",
+        )
         series = lo.get("memoir_set") or ROLE_MEMOIRS[r][0]
         memoirs = _memoirs(pick, series, r, tables)
         specs.append(model.CharacterSpec(costume, main, subs, comp, memoirs, debris))
@@ -391,7 +459,7 @@ def equip(lineup, mode: Mode, base: model.Save, stage: model.Save, tables, exper
         specs = _limit_missing(specs, mode.allow_missing, base, stage, tables)
     deck = model.compose(base, stage, specs, deck_type, deck_number, tables, raise_all=mode.kind == "best")
     overrides = []
-    for i, (c, r, series, expert_set) in enumerate(plan):
+    for i, (c, r, _series, expert_set) in enumerate(plan):
         default = ROLE_MEMOIRS[r][0]
         if not expert_set or expert_set == default:
             continue
@@ -411,11 +479,21 @@ def equip(lineup, mode: Mode, base: model.Save, stage: model.Save, tables, exper
                 best = (r_alt, alt_set, alt_specs, alt)
         if best:
             r_alt, alt_set, specs, deck = best
-            overrides.append(Override(c, "memoirs", expert_set, alt_set,
-                                      _override_reason(expert_set, alt_set, drawbacks, r_alt, r_exp),
-                                      {"win_rate": {"expert": r_exp, "data": r_alt}, "drawbacks": drawbacks}))
-            reasons[(c, "memoirs")] = Later(lambda alt_set=alt_set, expert_set=expert_set: bunker_text.t(
-                "pods.decks.memoir.override", set=alt_set, expert_set=expert_set))
+            overrides.append(
+                Override(
+                    c,
+                    "memoirs",
+                    expert_set,
+                    alt_set,
+                    _override_reason(expert_set, alt_set, drawbacks, r_alt, r_exp),
+                    {"win_rate": {"expert": r_exp, "data": r_alt}, "drawbacks": drawbacks},
+                )
+            )
+            reasons[(c, "memoirs")] = Later(
+                lambda alt_set=alt_set, expert_set=expert_set: bunker_text.t(
+                    "pods.decks.memoir.override", set=alt_set, expert_set=expert_set
+                )
+            )
     return Equipped(deck, specs, reasons, overrides, model.missing_pieces(specs))
 
 
@@ -428,8 +506,16 @@ def _memoir_reason(series, role_name) -> Later:
 
 
 def _override_reason(expert_set, alt_set, drawbacks, r_alt, r_exp) -> Later:
-    return Later(lambda: bunker_text.t("pods.decks.memoir.override_reason", expert_set=expert_set, stats=_and(drawbacks),
-                                       set=alt_set, data=f"{r_alt:.0%}", expert=f"{r_exp:.0%}"))
+    return Later(
+        lambda: bunker_text.t(
+            "pods.decks.memoir.override_reason",
+            expert_set=expert_set,
+            stats=_and(drawbacks),
+            set=alt_set,
+            data=f"{r_alt:.0%}",
+            expert=f"{r_exp:.0%}",
+        )
+    )
 
 
 def _score(ref, save, tables):
@@ -447,13 +533,15 @@ def _score(ref, save, tables):
 
 
 def _limit_missing(specs, allow, base, stage, tables):
-    """What I own: keep at most `allow` stage pieces, the ones that gain most
-    over the player's best owned alternative; the rest fall back to owned
-    pieces or stay empty."""
+    """Limit how many stage pieces an owned deck may add.
+
+    What I own: keep at most `allow` stage pieces, the ones that gain most over the player's best owned alternative; the rest fall
+    back to owned pieces or stay empty.
+    """
     gains = []
     for i, s in enumerate(specs):
         if s.main_weapon and s.main_weapon.source == "stage":
-            gains.append((float("inf"), i, "main_weapon", None))   # every character needs one: it comes first
+            gains.append((float("inf"), i, "main_weapon", None))  # every character needs one: it comes first
         for slot in ("companion", "debris"):
             ref = getattr(s, slot)
             if ref and ref.source == "stage":
@@ -462,7 +550,7 @@ def _limit_missing(specs, allow, base, stage, tables):
             if ref.source == "stage":
                 gains.append((_score(ref, stage, tables), i, "subs", n))
         if s.memoirs and any(m.source == "stage" for m in s.memoirs):
-            gains.append((0.5, i, "memoirs", None))     # a memoir set counts as its pieces
+            gains.append((0.5, i, "memoirs", None))  # a memoir set counts as its pieces
     gains.sort(key=lambda g: -g[0])
     keep, budget = set(), allow
     for g in gains:

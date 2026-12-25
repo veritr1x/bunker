@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Prints Bunker's version: VERSION on a commit tagged v<VERSION>, else <VERSION>+dev.<commit>."""
+
 from pathlib import Path
 import re
 import subprocess

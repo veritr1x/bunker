@@ -6,6 +6,7 @@ older than three seconds are not shown. The quest's card (its name, missions, en
 comes from the save and the game's tables: the save has no single "current quest", so the fight is placed from its
 quest rows, the server's notes and the battle flag (current).
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -16,34 +17,69 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, Request
-
+import android_players
+import second_tabs
+from archive.regions import game_text
 from bunker_text import t
+from deckbuilder import model
+from deckbuilder.tables import Tables
+from fastapi import APIRouter, Request
 from pod_database import database_uri
+from tools import extract_names
 
 router = APIRouter()
 
-STALE_MS = 3000            # live values older than this are not shown
-ACTIVE = 1                 # model.UserQuestStateType Active: the quest is in play
-QUEST_DECK, ARENA_DECK = 1, 2   # model.DeckType
+STALE_MS = 3000  # live values older than this are not shown
+ACTIVE = 1  # model.UserQuestStateType Active: the quest is in play
+QUEST_DECK, ARENA_DECK = 1, 2  # model.DeckType
 QUEST_COPY_BASE, QUEST_COPY_STEP = 1_000_000_000, 10_000_000  # store.OriginalQuest: an earlier run's copy of a quest
-BOSS = 2                   # m_battle_npc_deck_character_type BattleEnemyType
-ALL_MISSIONS = 9999        # the mission for clearing the others: the game's quest screen does not list it
+BOSS = 2  # m_battle_npc_deck_character_type BattleEnemyType
+ALL_MISSIONS = 9999  # the mission for clearing the others: the game's quest screen does not list it
 # m_weapon AttributeType -> the simulator's element name
 ELEMENTS = {1: "dark", 2: "fire", 3: "light", 5: "water", 6: "wind"}
-ELEMENT_NAMES = {"dark": "common.element.dark", "fire": "common.element.fire", "light": "common.element.light",
-                 "water": "common.element.water", "wind": "common.element.wind"}
+ELEMENT_NAMES = {
+    "dark": "common.element.dark",
+    "fire": "common.element.fire",
+    "light": "common.element.light",
+    "water": "common.element.water",
+    "wind": "common.element.wind",
+}
 # The element that does more damage to each (the simulator's ADV, deckbuilder/sim/rules.py: its module needs the
 # simulator's whole data loaded, so the five pairs are kept here and a test holds the two together).
 WEAK_TO = {"dark": "light", "light": "dark", "fire": "water", "water": "wind", "wind": "fire"}
-KIND_NAMES = {"main": "pods.second.battle.kind.main", "event": "pods.second.battle.kind.event", "extra": "pods.second.battle.kind.extra",
-              "bighunt": "pods.second.battle.kind.bighunt", "arena": "pods.second.battle.kind.arena", "other": "pods.second.battle.kind.other"}
+KIND_NAMES = {
+    "main": "pods.second.battle.kind.main",
+    "event": "pods.second.battle.kind.event",
+    "extra": "pods.second.battle.kind.extra",
+    "bighunt": "pods.second.battle.kind.bighunt",
+    "arena": "pods.second.battle.kind.arena",
+    "other": "pods.second.battle.kind.other",
+}
 # The game's WeaponType
-WEAPON_NAMES = {1: "pods.second.battle.weapon.sword", 2: "pods.second.battle.weapon.spear", 3: "pods.second.battle.weapon.large_sword",
-                4: "pods.second.battle.weapon.fist", 5: "pods.second.battle.weapon.staff", 6: "pods.second.battle.weapon.gun"}
+WEAPON_NAMES = {
+    1: "pods.second.battle.weapon.sword",
+    2: "pods.second.battle.weapon.spear",
+    3: "pods.second.battle.weapon.large_sword",
+    4: "pods.second.battle.weapon.fist",
+    5: "pods.second.battle.weapon.staff",
+    6: "pods.second.battle.weapon.gun",
+}
 # model.PossessionType -> the names file its ids are in (plain and "enhanced" pieces alike)
-POSSESSION_KINDS = {1: "costumes", 7: "costumes", 2: "weapons", 8: "weapons", 3: "companions", 9: "companions", 4: "parts", 10: "parts",
-                    5: "materials", 6: "consumables", 13: "important_items", 14: "thoughts", 16: "premium_items"}
+POSSESSION_KINDS = {
+    1: "costumes",
+    7: "costumes",
+    2: "weapons",
+    8: "weapons",
+    3: "companions",
+    9: "companions",
+    4: "parts",
+    10: "parts",
+    5: "materials",
+    6: "consumables",
+    13: "important_items",
+    14: "thoughts",
+    16: "premium_items",
+}
 PAID_GEM, FREE_GEM = 11, 12
 # What a quest mission's {0} stands for, by QuestMissionConditionType; any other type's is the number itself.
 MISSION_CHARACTER, MISSION_ELEMENT, MISSION_WEAPON = (4, 61), (5, 19), (10, 65)
@@ -52,9 +88,13 @@ NO_ONE_DOWN = 1  # "Clear with {0} or fewer incapacitations": with 0 the game sa
 
 # --- The live values ----------------------------------------------------------------------
 
+
 def live(path, now_ms: int) -> dict | None:
-    """The values the game wrote, or None: no file, not what the game writes, or older than three seconds (the
-    fight is over, the game is closed, or its clock and ours disagree)."""
+    """The values the game wrote, or None when there is no usable recent file.
+
+    None when there is no file, not what the game writes, or older than three seconds (the fight is
+    over, the game is closed, or its clock and ours disagree).
+    """
     try:
         data = json.loads(Path(path).read_bytes())
     except (OSError, ValueError):
@@ -67,6 +107,7 @@ def live(path, now_ms: int) -> dict | None:
 
 
 # --- Which fight --------------------------------------------------------------------------
+
 
 def _ext(db, user_id) -> dict:
     """Bunker's own notes in the save (store.ExtState); {} when there are none."""
@@ -93,36 +134,51 @@ def _one(db, sql, user_id, default=0):
         row = db.execute(sql, (user_id,)).fetchone()
     except sqlite3.Error:
         return default
-    return row[0] if row and len(row) == 1 else row if row else default
+    return row[0] if row and len(row) == 1 else row or default
 
 
-def current(save, user_id) -> dict | None:
-    """The fight or quest the save is in: {"kind": "main" | "event" | "extra" | "bighunt" | "arena",
-    "quest_id", "deck_type", "deck_number", "fighting"} (an Arena fight also has "opponent": costume ids, a
-    Subjugation one "big_hunt_quest_id"). None when nothing is in play. "fighting" is the
-    save's battle flag: a story quest stays in play between its fights."""
+def current(save, user_id) -> dict | None:  # noqa: PLR0911 - one return per save state
+    """The fight or quest the save is in.
+
+    Returns {"kind": "main" | "event" | "extra" | "bighunt" | "arena", "quest_id", "deck_type",
+    "deck_number", "fighting"} (an Arena fight also has "opponent": costume ids, a Subjugation one
+    "big_hunt_quest_id"). None when nothing is in play. "fighting" is the save's battle flag: a story
+    quest stays in play between its fights.
+    """
     if user_id is None:
         return None
     try:
         with contextlib.closing(sqlite3.connect(database_uri(save, "mode=ro"), uri=True)) as db:
             db.execute("BEGIN")
             fighting = bool(_one(db, "select is_active from user_battle where user_id = ?", user_id))
-            quest = db.execute("select quest_id, user_deck_number, latest_start_datetime from user_quests where user_id = ?"
-                               " and quest_state_type = ? order by latest_start_datetime desc, quest_id desc limit 1", (user_id, ACTIVE)).fetchone()
+            quest = db.execute(
+                "select quest_id, user_deck_number, latest_start_datetime from user_quests where user_id = ?"
+                " and quest_state_type = ? order by latest_start_datetime desc, quest_id desc limit 1",
+                (user_id, ACTIVE),
+            ).fetchone()
             if quest is None and _one(db, "select progress_quest_scene_id from user_main_quest where user_id = ?", user_id):
                 # A cleared quest stays cleared while it is played again; the save keeps the scene it is at until it
                 # is finished or quit. The quest is the one started last.
-                quest = db.execute("select quest_id, user_deck_number, latest_start_datetime from user_quests where user_id = ? and latest_start_datetime > 0"
-                                   " order by latest_start_datetime desc, quest_id desc limit 1", (user_id,)).fetchone()
+                quest = db.execute(
+                    "select quest_id, user_deck_number, latest_start_datetime from user_quests where user_id = ? and latest_start_datetime > 0"
+                    " order by latest_start_datetime desc, quest_id desc limit 1",
+                    (user_id,),
+                ).fetchone()
             event = _one(db, "select current_quest_id from user_event_quest where user_id = ?", user_id)
             extra = _one(db, "select current_quest_id from user_extra_quest where user_id = ?", user_id)
-            hunt = _one(db, "select current_big_hunt_quest_id, deck_type, deck_number, latest_version from user_big_hunt_state where user_id = ?",
-                        user_id, None)
+            hunt = _one(
+                db,
+                "select current_big_hunt_quest_id, deck_type, deck_number, latest_version from user_big_hunt_state where user_id = ?",
+                user_id,
+                None,
+            )
             ext = _ext(db, user_id)
             # An Arena battle started and not finished (upstream's pvp_battles, Bunker 2.8.0 on).
             try:
-                arena = db.execute("select defender_costume_ids from pvp_battles where attacker_user_id = ? and state = 0"
-                                   " order by battle_id desc limit 1", (user_id,)).fetchone()
+                arena = db.execute(
+                    "select defender_costume_ids from pvp_battles where attacker_user_id = ? and state = 0 order by battle_id desc limit 1",
+                    (user_id,),
+                ).fetchone()
             except sqlite3.Error:
                 arena = None
     except sqlite3.Error:
@@ -137,30 +193,53 @@ def current(save, user_id) -> dict | None:
             costumes = json.loads(arena[0])
         except (ValueError, TypeError):
             costumes = []
-        return {"kind": "arena", "quest_id": None, "deck_type": ARENA_DECK, "deck_number": noted[1], "fighting": True,
-                "opponent": [c for c in costumes if _int(c)] if isinstance(costumes, list) else []}
+        return {
+            "kind": "arena",
+            "quest_id": None,
+            "deck_type": ARENA_DECK,
+            "deck_number": noted[1],
+            "fighting": True,
+            "opponent": [c for c in costumes if _int(c)] if isinstance(costumes, list) else [],
+        }
     if fighting and _int(pvp.get("opponent")) and noted[0] == ARENA_DECK:  # a save from Bunker 2.7.0 or earlier
         costumes = _part(pvp, "battleDeck").get("costumes")
-        return {"kind": "arena", "quest_id": None, "deck_type": ARENA_DECK, "deck_number": noted[1], "fighting": True,
-                "opponent": [c for c in costumes if _int(c)] if isinstance(costumes, list) else []}
+        return {
+            "kind": "arena",
+            "quest_id": None,
+            "deck_type": ARENA_DECK,
+            "deck_number": noted[1],
+            "fighting": True,
+            "opponent": [c for c in costumes if _int(c)] if isinstance(costumes, list) else [],
+        }
     if hunt and hunt[0] and (quest is None or _int(hunt[3]) >= _int(quest[2])):
-        return {"kind": "bighunt", "quest_id": None, "big_hunt_quest_id": hunt[0], "deck_type": hunt[1], "deck_number": hunt[2],
-                "fighting": fighting}
+        return {
+            "kind": "bighunt",
+            "quest_id": None,
+            "big_hunt_quest_id": hunt[0],
+            "deck_type": hunt[1],
+            "deck_number": hunt[2],
+            "fighting": fighting,
+        }
     if quest is None:
         # The battle flag alone places nothing: the server leaves it on when a fight is quit.
         return None
     # The deck of the waves fought so far is the server's note; before the first wave, the quest's own row.
     mine = noted[0] and noted[1] and noted[0] != ARENA_DECK
-    return {"kind": "event" if quest[0] == event else "extra" if quest[0] == extra else "main", "quest_id": quest[0],
-            "deck_type": noted[0] if mine else QUEST_DECK, "deck_number": noted[1] if mine else quest[1],
-            "fighting": fighting}
+    return {
+        "kind": "event" if quest[0] == event else "extra" if quest[0] == extra else "main",
+        "quest_id": quest[0],
+        "deck_type": noted[0] if mine else QUEST_DECK,
+        "deck_number": noted[1] if mine else quest[1],
+        "fighting": fighting,
+    }
 
 
 # --- The card -----------------------------------------------------------------------------
 
+
 def _name(tables, kind, item) -> str:
     """A name from the game's text, or "" when it has none."""
-    return tables.name(kind, item) if tables._names(kind).get(item) else ""
+    return tables.name(kind, item) if tables._names(kind).get(item) else ""  # noqa: SLF001 - table lookup helper
 
 
 def _mission_text(tables, mission) -> str:
@@ -168,8 +247,12 @@ def _mission_text(tables, mission) -> str:
     if "{0}" not in text:
         return text
     kind, value = mission.get("QuestMissionConditionType"), mission.get("ConditionValue", 0)
-    group = sorted(tables.grp("QuestMissionConditionValueGroup", "QuestMissionConditionValueGroupId").get(
-        mission.get("QuestMissionConditionValueGroupId"), ()), key=lambda r: r["SortOrder"])
+    group = sorted(
+        tables.grp("QuestMissionConditionValueGroup", "QuestMissionConditionValueGroupId").get(
+            mission.get("QuestMissionConditionValueGroupId"), ()
+        ),
+        key=lambda r: r["SortOrder"],
+    )
     values = [r["ConditionValue"] for r in group] or [value]
     if kind == NO_ONE_DOWN and value == 0:
         return t("pods.second.battle.mission.none_down")
@@ -190,7 +273,9 @@ def _mission_text(tables, mission) -> str:
 def _missions(tables, quest, done) -> list:
     out = []
     by_id = tables.idx("QuestMission", "QuestMissionId")
-    for row in sorted(tables.grp("QuestMissionGroup", "QuestMissionGroupId").get(quest.get("QuestMissionGroupId"), ()), key=lambda r: r["SortOrder"]):
+    for row in sorted(
+        tables.grp("QuestMissionGroup", "QuestMissionGroupId").get(quest.get("QuestMissionGroupId"), ()), key=lambda r: r["SortOrder"]
+    ):
         mission = by_id.get(row["QuestMissionId"])
         if not mission or mission.get("QuestMissionConditionType") == ALL_MISSIONS:
             continue
@@ -207,7 +292,9 @@ def _npc(tables):
     return {
         "decks": {(r["BattleNpcId"], r["DeckType"], r["BattleNpcDeckNumber"]): r for r in tables.T("BattleNpcDeck")},
         "members": {key(r, "BattleNpcDeckCharacterUuid"): r for r in tables.T("BattleNpcDeckCharacter")},
-        "bosses": {key(r, "BattleNpcDeckCharacterUuid") for r in tables.T("BattleNpcDeckCharacterType") if r.get("BattleEnemyType") == BOSS},
+        "bosses": {
+            key(r, "BattleNpcDeckCharacterUuid") for r in tables.T("BattleNpcDeckCharacterType") if r.get("BattleEnemyType") == BOSS
+        },
         "costumes": {key(r, "BattleNpcCostumeUuid"): r["CostumeId"] for r in tables.T("BattleNpcCostume")},
         "weapons": {key(r, "BattleNpcWeaponUuid"): r["WeaponId"] for r in tables.T("BattleNpcWeapon")},
     }
@@ -217,8 +304,10 @@ def _enemy(tables, npc, npc_id, uuid) -> dict | None:
     member = npc["members"].get((npc_id, uuid))
     if not member:
         return None
-    out = {"name": _name(tables, "costumes", npc["costumes"].get((npc_id, member.get("BattleNpcCostumeUuid")))),
-           "boss": (npc_id, uuid) in npc["bosses"]}
+    out = {
+        "name": _name(tables, "costumes", npc["costumes"].get((npc_id, member.get("BattleNpcCostumeUuid")))),
+        "boss": (npc_id, uuid) in npc["bosses"],
+    }
     weapon = tables.idx("Weapon", "WeaponId").get(npc["weapons"].get((npc_id, member.get("MainBattleNpcWeaponUuid"))))
     element = ELEMENTS.get(weapon.get("AttributeType")) if weapon else None
     if element:
@@ -238,7 +327,11 @@ def _waves(tables, quest_id) -> list:
             for wave in sorted(tables.grp("BattleGroup", "BattleGroupId").get(link["BattleGroupId"], ()), key=lambda r: r["WaveNumber"]):
                 battle = battles.get(wave["BattleId"])
                 deck = npc["decks"].get((battle["BattleNpcId"], battle["DeckType"], battle["BattleNpcDeckNumber"])) if battle else None
-                enemies = [_enemy(tables, npc, battle["BattleNpcId"], deck.get(f"BattleNpcDeckCharacterUuid{i:02d}")) for i in (1, 2, 3)] if deck else []
+                enemies = (
+                    [_enemy(tables, npc, battle["BattleNpcId"], deck.get(f"BattleNpcDeckCharacterUuid{i:02d}")) for i in (1, 2, 3)]
+                    if deck
+                    else []
+                )
                 enemies = [e for e in enemies if e]
                 if enemies:
                     out.append(enemies)
@@ -254,23 +347,32 @@ def _possession(tables, kind, item) -> str:
 
 
 def _drops(tables, quest) -> dict:
-    """What the quest's own screen lists: the first-clear rewards and the drops it shows. (What may also drop is
-    the server's to say: it is worked out there, from tables this side does not read.)"""
+    """The drops the quest's own screen lists: first-clear rewards and pickup rewards.
+
+    What may also drop is the server's to say: it is worked out there, from tables this side does not
+    read.
+    """
     out = {}
-    first = [{"name": _possession(tables, r["PossessionType"], r["PossessionId"]), "count": r.get("Count", 0)}
-             for r in sorted(tables.grp("QuestFirstClearRewardGroup", "QuestFirstClearRewardGroupId").get(quest.get("QuestFirstClearRewardGroupId"), ()),
-                             key=lambda r: r["SortOrder"])]
+    first = [
+        {"name": _possession(tables, r["PossessionType"], r["PossessionId"]), "count": r.get("Count", 0)}
+        for r in sorted(
+            tables.grp("QuestFirstClearRewardGroup", "QuestFirstClearRewardGroupId").get(quest.get("QuestFirstClearRewardGroupId"), ()),
+            key=lambda r: r["SortOrder"],
+        )
+    ]
     rewards = tables.idx("BattleDropReward", "BattleDropRewardId")
     pickup = []
-    for row in sorted(tables.grp("QuestPickupRewardGroup", "QuestPickupRewardGroupId").get(quest.get("QuestPickupRewardGroupId"), ()),
-                      key=lambda r: r["SortOrder"]):
+    for row in sorted(
+        tables.grp("QuestPickupRewardGroup", "QuestPickupRewardGroupId").get(quest.get("QuestPickupRewardGroupId"), ()),
+        key=lambda r: r["SortOrder"],
+    ):
         reward = rewards.get(row["BattleDropRewardId"])
         if reward:
             pickup.append({"name": _possession(tables, reward["PossessionType"], reward["PossessionId"]), "count": reward.get("Count", 0)})
     for key, items in (("first_clear", first), ("pickup", pickup)):
-        items = [i for i in items if i["name"]]
-        if items:
-            out[key] = items
+        kept = [i for i in items if i["name"]]
+        if kept:
+            out[key] = kept
     return out
 
 
@@ -278,19 +380,32 @@ def _deck(tables, save, user_id, deck_type, deck_number) -> list:
     """The deck brought, as the Deck Builder shows a deck: each character's portrait and the icons of what it holds."""
     if not deck_type or not deck_number:
         return []
-    from deckbuilder import model
+
     out = []
     try:
         with contextlib.closing(model.connect_ro(save)) as db:
             for character in model.Deck(model.Save(db, user_id), deck_type, deck_number).characters():
                 if character is None or not character.costume or not character.costume.id:
                     continue
-                pieces = [("weapon", character.main_weapon)] + [("weapon", w) for w in character.subs] + [("companion", character.companion)] \
-                    + [("memoir", m) for m in character.memoirs] + [("debris", character.debris)]
+                pieces = (
+                    [("weapon", character.main_weapon)]
+                    + [("weapon", w) for w in character.subs]
+                    + [("companion", character.companion)]
+                    + [("memoir", m) for m in character.memoirs]
+                    + [("debris", character.debris)]
+                )
                 names = {"weapon": "weapons", "companion": "companions", "memoir": "parts", "debris": "thoughts"}
-                out.append({"name": _name(tables, "costumes", character.costume.id), "portrait": f"/decks/portrait/{character.costume.id}.png",
-                            "pieces": [{"kind": kind, "name": _name(tables, names[kind], piece.id), "icon": f"/decks/icon/{kind}/{piece.id}.png"}
-                                       for kind, piece in pieces if piece and piece.id]})
+                out.append(
+                    {
+                        "name": _name(tables, "costumes", character.costume.id),
+                        "portrait": f"/decks/portrait/{character.costume.id}.png",
+                        "pieces": [
+                            {"kind": kind, "name": _name(tables, names[kind], piece.id), "icon": f"/decks/icon/{kind}/{piece.id}.png"}
+                            for kind, piece in pieces
+                            if piece and piece.id
+                        ],
+                    }
+                )
     except (sqlite3.Error, OSError, KeyError, TypeError):
         return []
     return out
@@ -299,17 +414,25 @@ def _deck(tables, save, user_id, deck_type, deck_number) -> list:
 def _done_missions(save, user_id, quest_id) -> set:
     try:
         with contextlib.closing(sqlite3.connect(database_uri(save, "mode=ro"), uri=True)) as db:
-            return {m for (m,) in db.execute("select quest_mission_id from user_quest_missions where user_id = ? and quest_id = ? and is_clear != 0",
-                                             (user_id, quest_id))}
+            return {
+                m
+                for (m,) in db.execute(
+                    "select quest_mission_id from user_quest_missions where user_id = ? and quest_id = ? and is_clear != 0",
+                    (user_id, quest_id),
+                )
+            }
     except sqlite3.Error:
         return set()
 
 
 def card(tables, save, user_id, current: dict) -> dict:
-    """The fight's card: {"name", "kind", "missions": [{"text", "done"}], "waves": [[{"name", "boss", "element",
+    """The fight's card as a dictionary.
+
+    Contains {"name", "kind", "missions": [{"text", "done"}], "waves": [[{"name", "boss", "element",
     "element_name", "weak_to", "weak_name"}]], "drops": {"first_clear": [{"name", "count"}], "pickup": […]},
-    "deck": [{"name", "portrait", "pieces": [{"kind", "name", "icon"}]}]}. A key is absent when there is nothing
-    for it: an Arena fight has no missions or drops, an enemy without a known weapon no element."""
+    "deck": [{"name", "portrait", "pieces": [{"kind", "name", "icon"}]}]}. A key is absent when there is
+    nothing for it: an Arena fight has no missions or drops, an enemy without a known weapon no element.
+    """
     kind, quest_id = current["kind"], current.get("quest_id")
     out = {"name": t(KIND_NAMES[kind]) if kind in ("arena", "bighunt", "other") else "", "kind": kind}
     quests = tables.idx("Quest", "QuestId")
@@ -346,26 +469,34 @@ def card(tables, save, user_id, current: dict) -> dict:
 
 # --- The page's routes --------------------------------------------------------------------
 
+
 @lru_cache(maxsize=2)
 def _tables_for(master, names, version):
-    from deckbuilder.tables import Tables
     return Tables(master, names)
 
 
 def _stamp(path):
     try:
         stat = Path(path).stat()
-        return stat.st_size, stat.st_mtime_ns
     except OSError:
         return None
+    return stat.st_size, stat.st_mtime_ns
 
 
 def _tables():
     """The game's tables and names; made again when the installed game data changes."""
-    from web import config
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+
     _names_ready()
-    stamps = tuple(_stamp(p) for p in (config.MASTERDATA_DIR / "EntityMQuestTable.json", config.NAMES_DIR / "quests.json",
-                                       config.NAMES_DIR / "quest_missions.json", config.NAMES_DIR / "costumes.json"))
+    stamps = tuple(
+        _stamp(p)
+        for p in (
+            config.MASTERDATA_DIR / "EntityMQuestTable.json",
+            config.NAMES_DIR / "quests.json",
+            config.NAMES_DIR / "quest_missions.json",
+            config.NAMES_DIR / "costumes.json",
+        )
+    )
     return _tables_for(config.MASTERDATA_DIR, config.NAMES_DIR, stamps)
 
 
@@ -373,36 +504,39 @@ _names_checked = None
 
 
 def _names_ready():
-    """The quests' and their missions' names are not among those Pod Programs prepares: taken from the game's text
-    the first time, and again when the game data changes (as android_missions does for its own)."""
-    global _names_checked
-    from web import config
+    """Ensure quest and mission names exist, extracting them when the game data changes.
+
+    They are not among those Pod Programs prepares: taken from the game's text the first time, and again
+    when the game data changes (as android_missions does for its own).
+    """
+    global _names_checked  # noqa: PLW0603 - module-level names stamp
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+
     source = _stamp(config.MASTERDATA_DIR / "EntityMQuestTable.json")
     if source is None or source == _names_checked:
         return
     _names_checked = source
     for kind in ("quests", "quest_missions"):
         path = config.NAMES_DIR / f"{kind}.json"
-        try:
+        # The extractor exits when the game's text is not there: the card shows without names.
+        with contextlib.suppress(Exception, SystemExit):
             if path.is_file() and path.stat().st_mtime_ns >= source[1]:
                 continue
-            from tools import extract_names
-            from archive.regions import game_text
+
             config.NAMES_DIR.mkdir(parents=True, exist_ok=True)
             with contextlib.redirect_stdout(None):
                 extract_names.extract_kind(kind, config.MASTERDATA_DIR, game_text(config.REVISIONS_DIR, extract_names), config.NAMES_DIR)
-        except (Exception, SystemExit):  # the extractor exits when the game's text is not there: the card shows without names
-            pass
 
 
 def _save():
-    import android_players
-    from web import config
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+
     return str(config.GAME_DB_PATH), android_players.device_player()
 
 
 def _live_path():
-    from web import config
+    from lunar_base.web import config  # noqa: PLC0415 - lazy Lunar Base config import
+
     return Path(config.GAME_DB_PATH).parent / "battle.now"  # FilesStore.data: DisplayPatch.battleLivePaths
 
 
@@ -424,8 +558,11 @@ def _card(now):
 
 
 def battle_on() -> bool:
-    """Whether a fight is running now: the game is writing live values. The save's battle flag does not say so: the
-    server leaves it on when a fight is quit or the game is closed in one."""
+    """Whether a fight is running now: the game is writing live values.
+
+    The save's battle flag does not say so: the server leaves it on when a fight is quit or the game is
+    closed in one.
+    """
     try:
         return live(_live_path(), _now_ms()) is not None
     except Exception:  # a save being replaced, a player not chosen yet: no fight
@@ -434,7 +571,7 @@ def battle_on() -> bool:
 
 @router.get("/second/battle")
 async def battle_tab(request: Request):
-    import second_tabs
+    """Render the Battle tab page."""
     return second_tabs.page(request, "second_battle.html", "battle")
 
 
@@ -447,5 +584,5 @@ async def battle_state():
         shown = _card(now) if now else None
     except Exception:
         return {"live": None, "card": None, "version": ""}
-    version = hashlib.sha1(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:12] if shown else ""
+    version = hashlib.sha1(json.dumps(shown, sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:12] if shown else ""
     return {"live": values, "card": shown, "version": version}

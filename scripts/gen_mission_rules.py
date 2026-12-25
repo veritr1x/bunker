@@ -26,6 +26,7 @@ Japanese variants without rebuilding the English text rules:
   uv run python scripts/gen_mission_rules.py --master-json GLOBAL_DIR --bind-existing
     --regional-master-json JAPANESE_DIR
 """
+
 import argparse
 import collections
 import json
@@ -37,15 +38,47 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # MissionClearConditionType values from the game client.
 SIMPLE = {
-    5: "weapon_enhance", 9: "costume_enhance", 12: "companion_enhance", 13: "parts_enhance",
-    15: "pvp_play", 16: "pvp_win", 17: "pvp_streak", 21: "shop_buy", 22: "user_level", 23: "login",
-    25: "mission_clear", 27: "favorite_character", 28: "max_deck_power",
-    30: "all_daily", 31: "mama_tap", 32: "cage_walk", 35: "defeat_boss", 36: "battle_retire",
-    37: "battle_annihilated", 38: "data_transfer", 39: "library", 41: "costume_skill_level", 42: "costume_ability_level",
-    44: "weapon_skill_level", 45: "weapon_ability_level", 50: "cheer_friend", 51: "big_hunt_play", 52: "big_hunt_knockdown",
-    55: "defeat_wizard", 60: "report", 65: "stamina", 67: "login_from_unlock", 68: "all_daily", 69: "pvp_rank",
-    70: "weapon_awaken", 72: "lottery_slot", 73: "lottery_draw", 74: "pvp_streak_from_unlock",
-    57: "title_transition", 58: "weapon_protect", 59: "explore_score_total",
+    5: "weapon_enhance",
+    9: "costume_enhance",
+    12: "companion_enhance",
+    13: "parts_enhance",
+    15: "pvp_play",
+    16: "pvp_win",
+    17: "pvp_streak",
+    21: "shop_buy",
+    22: "user_level",
+    23: "login",
+    25: "mission_clear",
+    27: "favorite_character",
+    28: "max_deck_power",
+    30: "all_daily",
+    31: "mama_tap",
+    32: "cage_walk",
+    35: "defeat_boss",
+    36: "battle_retire",
+    37: "battle_annihilated",
+    38: "data_transfer",
+    39: "library",
+    41: "costume_skill_level",
+    42: "costume_ability_level",
+    44: "weapon_skill_level",
+    45: "weapon_ability_level",
+    50: "cheer_friend",
+    51: "big_hunt_play",
+    52: "big_hunt_knockdown",
+    55: "defeat_wizard",
+    60: "report",
+    65: "stamina",
+    67: "login_from_unlock",
+    68: "all_daily",
+    69: "pvp_rank",
+    70: "weapon_awaken",
+    72: "lottery_slot",
+    73: "lottery_draw",
+    74: "pvp_streak_from_unlock",
+    57: "title_transition",
+    58: "weapon_protect",
+    59: "explore_score_total",
 }
 # Exploration option groups (types 26 and 29), named in the missions: Shooting is explore group 1
 # (explores 1 Normal, 11 Hard; the first, from launch), Flying Mama group 2 (2 Normal, 12 Hard; added 2021-08).
@@ -70,8 +103,15 @@ DIFFICULTY = {"normal": 1, "hard": 2, "very hard": 3, "ex hard": 4}
 
 
 def condition(mission):
-    return [mission[key] for key in ("MissionClearConditionType", "MissionClearConditionGroupId",
-                                    "MissionClearConditionOptionGroupId", "MissionClearConditionOptionDetailGroupId")]
+    return [
+        mission[key]
+        for key in (
+            "MissionClearConditionType",
+            "MissionClearConditionGroupId",
+            "MissionClearConditionOptionGroupId",
+            "MissionClearConditionOptionDetailGroupId",
+        )
+    ]
 
 
 def write_rules(path, rules):
@@ -127,26 +167,28 @@ class Names:
 
     def __init__(self, master: Path, texts: dict[str, str]):
         self.texts = texts
-        self.event_chapters = collections.defaultdict(set)   # name -> event chapter ids
-        self.main_chapters = collections.defaultdict(set)    # name -> main chapter ids
-        self.main_by_number = {}                              # season-1 chapter number -> main chapter id
-        self.main_last = {}                                   # (main chapter id, difficulty) -> last quest's place
-        self.costumes = collections.defaultdict(set)          # "rion (yuletide exile)", "yuletide exile" -> ids
+        self.event_chapters = collections.defaultdict(set)  # name -> event chapter ids
+        self.main_chapters = collections.defaultdict(set)  # name -> main chapter ids
+        self.main_by_number = {}  # season-1 chapter number -> main chapter id
+        self.main_last = {}  # (main chapter id, difficulty) -> last quest's place
+        self.costumes = collections.defaultdict(set)  # "rion (yuletide exile)", "yuletide exile" -> ids
         self.weapons = collections.defaultdict(set)
         self.characters = collections.defaultdict(set)
         self.character_quest_chapters = collections.defaultdict(list)  # character id -> event chapters
-        self.event_quests = collections.defaultdict(list)    # (event type, quest name) -> [(quest id, chapter id)]
+        self.event_quests = collections.defaultdict(list)  # (event type, quest name) -> [(quest id, chapter id)]
         self.chapter_characters = collections.defaultdict(set)
 
         for c in load(master, "MEventQuestChapter"):
-            for key in (f"quest.event.chapter_title.{c['NameEventQuestTextId']}",
-                        f"quest.event.dungeon.chapter_title.{c['NameEventQuestTextId']}"):
+            for key in (
+                f"quest.event.chapter_title.{c['NameEventQuestTextId']}",
+                f"quest.event.dungeon.chapter_title.{c['NameEventQuestTextId']}",
+            ):
                 if key in texts:
                     title = norm(texts[key])
                     self.event_chapters[title].add(c["EventQuestChapterId"])
                     for prefix in ("record: ", "variation: ", "dungeon: "):
                         if title.startswith(prefix):
-                            self.event_chapters[title[len(prefix):]].add(c["EventQuestChapterId"])
+                            self.event_chapters[title[len(prefix) :]].add(c["EventQuestChapterId"])
         quest_names = {q["QuestId"]: texts.get(f"quest.name.{q['NameQuestTextId']}", "") for q in load(master, "MQuest")}
         sequences = collections.defaultdict(list)
         for s in load(master, "MEventQuestSequence"):
@@ -212,7 +254,8 @@ class Names:
         for name, ids in table.items():
             parts = name.split()
             if len(parts) == len(words) and all(
-                    a == b or (a.endswith(".") and len(a) == 2 and b.startswith(a[0])) for a, b in zip(parts, words)):
+                a == b or (a.endswith(".") and len(a) == 2 and b.startswith(a[0])) for a, b in zip(parts, words)
+            ):
                 return ids
         return set()
 
@@ -248,7 +291,10 @@ def quest_filter(name: str, n: Names, opt: int) -> dict | None:
     s = re.sub(r" \(skip tickets cannot be used\.?\)\.?$", "", s)
     q: dict = {}
     # Day-of-week, guerrilla and Dark Memory quests count difficulty from Easy.
-    if m := re.fullmatch(r"clear (?:(monday|tuesday|wednesday|thursday|friday|saturday|sunday) quest|(.+) guerrilla|1 dark memory quest) ?(?:on )?\(?(easy|normal|hard)\)?", s):
+    if m := re.fullmatch(
+        r"clear (?:(monday|tuesday|wednesday|thursday|friday|saturday|sunday) quest|(.+) guerrilla|1 dark memory quest) ?(?:on )?\(?(easy|normal|hard)\)?",
+        s,
+    ):
         q["diff"] = [{"easy": 1, "normal": 2, "hard": 3}[m[3]]]
         q["event_types"] = [4] if m[1] else [5] if m[2] else [7]
         return q
@@ -256,7 +302,9 @@ def quest_filter(name: str, n: Names, opt: int) -> dict | None:
         q.update(event_types=[3], order=int(m[1]))
         return q
     # "Clear Levania Dark Lair: Hard", "Clear Argo's Dark Coin Quest (Easy) 10 times": quests of a character's Dark Memory.
-    if m := re.fullmatch(r"clear (.+?)(?:'s)? (dark lair|dark coin quest|ex ticket quest)(?:: | \()(easy|normal|hard)\)?(?: \d+ times?)?", s):
+    if m := re.fullmatch(
+        r"clear (.+?)(?:'s)? (dark lair|dark coin quest|ex ticket quest)(?:: | \()(easy|normal|hard)\)?(?: \d+ times?)?", s
+    ):
         if ids := n.dark_memory_quests(m[1], f"{m[2]}: {m[3]}"):
             q["quests"] = ids
             return q
@@ -290,11 +338,16 @@ def quest_filter(name: str, n: Names, opt: int) -> dict | None:
         (r"clear (a|\d+) main quests?( on hard)?", lambda m: q.setdefault("main", True)),
         (r"clear main quests?", lambda m: q.setdefault("main", True)),
         (r"clear a main quest or (a )?story quest", lambda m: q.update(main=True, event_types=[6])),
-        (r"clear (a|\d+) story quests?", lambda m: q.setdefault("main", True)),  # the main story: the game gives these the main quests' own condition
+        (
+            r"clear (a|\d+) story quests?",
+            lambda m: q.setdefault("main", True),
+        ),  # the main story: the game gives these the main quests' own condition
         (r"clear a guerrilla quest", lambda m: q.setdefault("event_types", [5])),
         (r"clear (a|\d+) (subquests?|event quests?)", lambda m: q.setdefault("event", True)),
-        (r"clear (a|\d+) normal event quest|clear (a|\d+) hard event quest|clear (a|\d+) very hard event quest",
-         lambda m: q.setdefault("event", True)),
+        (
+            r"clear (a|\d+) normal event quest|clear (a|\d+) hard event quest|clear (a|\d+) very hard event quest",
+            lambda m: q.setdefault("event", True),
+        ),
         (r"clear (a )?daily quests?", lambda m: q.setdefault("event_types", [4])),
         (r"clear (\d+ )?daily challenges?", lambda m: q.setdefault("event_types", [4])),
         (r"clear guerrilla quests?", lambda m: q.setdefault("event_types", [5])),
@@ -474,8 +527,9 @@ def main():
                 # "Enhance Spear of Freezing Mist's weapon skills 1 time", "Enhance Dark Fists' skills 3 times";
                 # one ascension mission names only the weapon: "Flurry of Indulgence Dagger 1 times".
                 s = norm(name)
-                m = (re.search(r"(?:with|enhance|evolve|ascend) (.+?)(?:'s|')?(?: weapon)?(?: skills)?(?: \d+ times?| \d+ time\(s\)| once)?$", s)
-                     or re.fullmatch(r"(.+?) \d+ times?", s))
+                m = re.search(
+                    r"(?:with|enhance|evolve|ascend) (.+?)(?:'s|')?(?: weapon)?(?: skills)?(?: \d+ times?| \d+ time\(s\)| once)?$", s
+                ) or re.fullmatch(r"(.+?) \d+ times?", s)
                 ids = names.weapon_ids(m[1]) if m else []
                 if not ids:
                     unknown[kind_type] += 1
@@ -484,7 +538,10 @@ def main():
         elif kind_type in COSTUME_KINDS:
             rule["k"] = COSTUME_KINDS[kind_type]
             if mission["MissionClearConditionOptionGroupId"]:
-                m = re.search(r"(?:with|enhance|ascend|awaken) (.+?)(?:'s)?(?: \(([^)]*)\))?(?:'s)?(?: skills)?(?: \d+ times?| \d+ time\(s\)| once)?$", norm(name))
+                m = re.search(
+                    r"(?:with|enhance|ascend|awaken) (.+?)(?:'s)?(?: \(([^)]*)\))?(?:'s)?(?: skills)?(?: \d+ times?| \d+ time\(s\)| once)?$",
+                    norm(name),
+                )
                 ids = []
                 if m:
                     ids = names.costume_ids(f"{m[1]} ({m[2]})" if m[2] else m[1])
@@ -532,8 +589,11 @@ def main():
                 rule["bh"], rule["ch"] = BIG_HUNT_LOADOUT[mission["MissionId"]]
             elif mission["MissionClearConditionOptionGroupId"]:
                 m = re.search(r"in manifestation: (\w+) cursed god$", norm(name))
-                boss = [b["BigHuntBossId"] for b in load(args.master_json, "MBigHuntBoss")
-                        if m and b["AttributeType"] == BOSS_ATTRIBUTE.get(m[1])]
+                boss = [
+                    b["BigHuntBossId"]
+                    for b in load(args.master_json, "MBigHuntBoss")
+                    if m and b["AttributeType"] == BOSS_ATTRIBUTE.get(m[1])
+                ]
                 if not boss:
                     unknown[kind_type] += 1
                     continue

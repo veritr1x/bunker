@@ -4,6 +4,7 @@ The device has no plural data (no Intl, no Babel), so the rules for whole number
 languages translators are likely to bring (CLDR 44). Any other language uses English's rule: "one" for 1,
 "other" for everything else. Page scripts use the browser's Intl.PluralRules, which follows the same data.
 """
+
 from __future__ import annotations
 
 CATEGORIES = ("zero", "one", "two", "few", "many", "other")
@@ -114,8 +115,20 @@ RULES = {
     **dict.fromkeys(("fr", "pt", "hy", "ff", "kab", "hi", "bn", "gu", "kn", "mr", "zu", "am", "fa", "as"), _one_for_0_1),
     **dict.fromkeys(("ru", "uk", "be"), _east_slavic),
     **dict.fromkeys(("hr", "sr", "bs"), _south_slavic),
-    "pl": _polish, "cs": _czech, "sk": _czech, "lt": _lithuanian, "lv": _latvian, "ro": _romanian, "mo": _romanian,
-    "sl": _slovenian, "ar": _arabic, "he": _hebrew, "iw": _hebrew, "ga": _irish, "cy": _welsh, "is": _icelandic,
+    "pl": _polish,
+    "cs": _czech,
+    "sk": _czech,
+    "lt": _lithuanian,
+    "lv": _latvian,
+    "ro": _romanian,
+    "mo": _romanian,
+    "sl": _slovenian,
+    "ar": _arabic,
+    "he": _hebrew,
+    "iw": _hebrew,
+    "ga": _irish,
+    "cy": _welsh,
+    "is": _icelandic,
     "mk": _icelandic,
 }
 # Regions whose rule differs from their language's.
@@ -123,6 +136,7 @@ REGIONS = {"pt-pt": _one_for_1}
 
 
 def rule(language: str):
+    """Return the plural rule function for a language tag."""
     tag = (language or "en").replace("_", "-").lower()
     parts = tag.split("-")
     for depth in range(len(parts), 0, -1):
@@ -140,4 +154,4 @@ def category(language: str, n: int) -> str:
 def categories(language: str) -> frozenset[str]:
     """Every category language uses for whole numbers."""
     pick = rule(language)
-    return frozenset(pick(n) for n in range(0, 1200))
+    return frozenset(pick(n) for n in range(1200))

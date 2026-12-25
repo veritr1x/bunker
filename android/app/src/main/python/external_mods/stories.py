@@ -1,10 +1,15 @@
 """Flatten enabled stories for the Unity player. No web content or mod-supplied paths."""
+
 import struct
+
+from .manifest import Cue
+from .scene_codec import extension
 
 INDEX = "external-scenes.bin"
 
 
 def encode(active):
+    """Encode enabled story menus and scenes into the RCS binary index."""
     # Local scene keys may repeat between packs. Resolve to absolute slots now,
     # preserving load order and the author's choice order.
     menu, scenes, campaigns = [], [], []
@@ -15,25 +20,45 @@ def encode(active):
         assets = mod["assets"]
         if mod.get("campaign"):
             campaigns.append((mod, keys))
-        for entry in mod["menu"]:
-            menu.append((entry["title"], entry["description"], keys[entry["scene"]],
-                         entry.get("slot", "both"), entry.get("direct", False)))
+        menu.extend(
+            (entry["title"], entry["description"], keys[entry["scene"]], entry.get("slot", "both"), entry.get("direct", False))
+            for entry in mod["menu"]
+        )
         for scene in mod["scenes"].values():
             actor = mod["characters"].get(scene["speaker"], {})
-            scenes.append(((mod["name"], actor.get("name", ""), scene["text"],
-                            assets.get(scene["image"], ""), assets.get(actor.get("portrait"), ""),
-                            assets.get(scene["music"], "")),
-                           [(label, keys[key]) for key, label in scene["choices"].items()],
-                           scene.get("walk"), keys, assets))
+            scenes.append(
+                (
+                    (
+                        mod["name"],
+                        actor.get("name", ""),
+                        scene["text"],
+                        assets.get(scene["image"], ""),
+                        assets.get(actor.get("portrait"), ""),
+                        assets.get(scene["music"], ""),
+                    ),
+                    [(label, keys[key]) for key, label in scene["choices"].items()],
+                    scene.get("walk"),
+                    keys,
+                    assets,
+                )
+            )
     if not menu:
         return b""
     pictures = [(i, w, assets) for i, (_, _, w, _, assets) in enumerate(scenes) if w and w.get("picturebook")]
     extended = pictures or campaigns or any(slot != "both" or direct for *_, slot, direct in menu)
-    articulated = bool(pictures) or any(direct for *_, direct in menu) or any(
-        p.get("parent") or p.get("frames") or any(p.get("pivot", ())) or p.get("texture")
-        for mod, _ in campaigns for parts in mod["campaign"]["models"].values() for p in parts)
-    formulas = articulated or any(a.get("guard") or a.get("calc") or a.get("run")
-                   for mod, _ in campaigns for a in mod["campaign"]["actions"].values())
+    articulated = (
+        bool(pictures)
+        or any(direct for *_, direct in menu)
+        or any(
+            p.get("parent") or p.get("frames") or any(p.get("pivot", ())) or p.get("texture")
+            for mod, _ in campaigns
+            for parts in mod["campaign"]["models"].values()
+            for p in parts
+        )
+    )
+    formulas = articulated or any(
+        a.get("guard") or a.get("calc") or a.get("run") for mod, _ in campaigns for a in mod["campaign"]["actions"].values()
+    )
     out = bytearray(b"RCS6" if pictures else b"RCS5" if articulated else b"RCS4" if formulas else b"RCS3" if extended else b"RCS2")
 
     def word(n):
@@ -73,7 +98,7 @@ def encode(active):
             for key in ("width", "spawn", "floor", "height", "frames"):
                 word(walk[key])
             word(int(walk["guide"]))
-            for point in walk["bounds"] or (40, walk["width"]-40):
+            for point in walk["bounds"] or (40, walk["width"] - 40):
                 word(point)
             count(walk["stops"])
             for stop in walk["stops"]:
@@ -81,12 +106,10 @@ def encode(active):
                 text(stop["label"])
                 word(keys[stop["scene"]])
     if extended:
-        from .scene_codec import extension
         if len(campaigns) > 256:
             raise ValueError("At most 256 active campaigns")
         extension(out, menu, campaigns, word, text, formulas, articulated)
     if pictures:
-        from .manifest import Cue
         count(pictures)
         defaults = Cue().dict()
         for index, walk, assets in pictures:
@@ -114,6 +137,7 @@ def encode(active):
 
 def publish(tools, data, save, extra=()):
     """Swap the game index only after building the complete selection."""
+
     def write(path, value):
         if value is None:
             path.unlink(missing_ok=True)
@@ -121,6 +145,7 @@ def publish(tools, data, save, extra=()):
             pending = path.with_suffix(".tmp")
             pending.write_bytes(value)
             pending.replace(path)
+
     undo = []
     try:
         for path, value in [(tools / INDEX, data or None), *extra]:

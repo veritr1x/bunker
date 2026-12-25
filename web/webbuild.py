@@ -4,21 +4,24 @@ The page mirrors the repository under /repo, mounts the player's own files
 read-only under /input and the prebuilt bundles under /bundles. Nothing is
 uploaded anywhere; everything runs in the browser.
 """
+
 import contextlib
-import os
 import re
-from pathlib import Path
 import shutil
 import sys
 import zipfile
+from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "android/tools"))
+sys.path.insert(0, str(REPO / "ios/python"))
 sys.path.insert(0, str(REPO / "ios/tools"))
 
 import apk_sign  # noqa: E402
 import assemble_apk  # noqa: E402
+import ios_regions  # noqa: E402
 import ipa_stream  # noqa: E402
+import master_region  # noqa: E402
 
 MASTER = "20240404193219.bin.e"
 
@@ -28,7 +31,8 @@ def game_damage(error, game):
 
     A zip entry whose bytes no longer match its CRC, or a file that is no longer a
     zip at all, means the APK or IPA was cut short or changed on its way to this
-    device: building again from the same file fails the same way."""
+    device: building again from the same file fails the same way.
+    """
     if not isinstance(error, zipfile.BadZipFile):
         return None
     try:
@@ -41,8 +45,10 @@ def game_damage(error, game):
         return None  # Another archive (a bundle), or a fault the game file cannot explain.
     where = f" ({entry[1]} does not match its checksum)" if entry else ""
     kind = "IPA" if str(game).lower().endswith(".ipa") else "APK"
-    return (f"The game {kind} is damaged{where}: it was probably cut short or changed while it was downloaded "
-            f"or copied. Get the original 3.7.1 {kind} again, copy it to this device again, and build again.")
+    return (
+        f"The game {kind} is damaged{where}: it was probably cut short or changed while it was downloaded "
+        f"or copied. Get the original 3.7.1 {kind} again, copy it to this device again, and build again."
+    )
 
 
 @contextlib.contextmanager
@@ -67,23 +73,37 @@ def addresses(port_offset=0):
 # A second copy (the builder's App ID and Name): web/app_identity.js checks the same rules
 # as the player types, with the same messages; web/app_identity_cases.json holds both to them.
 APP_ID_RULES = {
-    "android": (re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+"), 127,  # resources.arsc holds the package name in 128 UTF-16 units
-                "The App ID must be at least two parts separated by dots, each starting with a letter and using only letters, digits and _ (Android)."),
-    "ios": (re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"), 155,
-            "The App ID must be at least two parts separated by dots, using only letters, digits and - (iOS)."),
+    "android": (
+        re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+"),
+        127,  # resources.arsc holds the package name in 128 UTF-16 units
+        "The App ID must be at least two parts separated by dots, each starting with a letter and using only letters, digits and _ (Android).",
+    ),
+    "ios": (
+        re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"),
+        155,
+        "The App ID must be at least two parts separated by dots, using only letters, digits and - (iOS).",
+    ),
 }
-GAME_IDS = {"com.square_enix.android_googleplay.nierspww", "com.square_enix.android_googleplay.nierspjp", "com.square-enix.nierspww",
-            "com.square-enix.nierspjp"}
+GAME_IDS = {
+    "com.square_enix.android_googleplay.nierspww",
+    "com.square_enix.android_googleplay.nierspjp",
+    "com.square-enix.nierspww",
+    "com.square-enix.nierspjp",
+}
 NAME_LIMIT = 30
 
 
-PORT_WARNING = ("With port offset 0 this copy uses the same ports as the other: only one can run at a time. Stop the other "
-                "copy's server before opening this one, or give this copy its own offset (for example 10000).")
+PORT_WARNING = (
+    "With port offset 0 this copy uses the same ports as the other: only one can run at a time. Stop the other "
+    "copy's server before opening this one, or give this copy its own offset (for example 10000)."
+)
 
 
 def check_app_identity(platform, app_id, app_name, port_offset, log=print):
     """The App ID and Name for a second copy, trimmed (None when empty); raises ValueError with the page's message.
-    A second copy on the default ports builds, with a warning in the log."""
+
+    A second copy on the default ports builds, with a warning in the log.
+    """
     app_id, app_name = (app_id or "").strip() or None, (app_name or "").strip() or None
     if app_id:
         pattern, limit, message = APP_ID_RULES[platform]
@@ -101,8 +121,11 @@ def check_app_identity(platform, app_id, app_name, port_offset, log=print):
 
 
 def build_android(apk, master, companion, output, log=print, port_offset=0, notices=None, app_id=None, app_name=None):
-    """output is a path, or a function that takes the signed APK in pieces: it is then signed
-    as it is written and never held whole (a browser keeps every file in memory)."""
+    """Build the signed Android APK.
+
+    Output is a path, or a function that takes the signed APK in pieces: it is then
+    signed as it is written and never held whole (a browser keeps every file in memory).
+    """
     addresses(port_offset)  # Validate before the slow steps.
     app_id, app_name = check_app_identity("android", app_id, app_name, port_offset, log)
     if not notices or not Path(notices).is_file():
@@ -117,12 +140,30 @@ def _assemble_android(apk, master, companion, output, log, port_offset, notices,
     if callable(output):
         pieces = _Pieces(output)
         log("Signing with the public Bunker key as the APK is written…")
-        assemble_apk.assemble(Path(apk), Path(master), Path(companion), apk_sign.StreamSigner(pieces), log=log,
-                              port_offset=int(port_offset), notices=notices, app_id=app_id, app_name=app_name)
+        assemble_apk.assemble(
+            Path(apk),
+            Path(master),
+            Path(companion),
+            apk_sign.StreamSigner(pieces),
+            log=log,
+            port_offset=int(port_offset),
+            notices=notices,
+            app_id=app_id,
+            app_name=app_name,
+        )
         pieces.flush()
     else:
-        assemble_apk.assemble(Path(apk), Path(master), Path(companion), Path(output), log=log, port_offset=int(port_offset),
-                              notices=notices, app_id=app_id, app_name=app_name)
+        assemble_apk.assemble(
+            Path(apk),
+            Path(master),
+            Path(companion),
+            Path(output),
+            log=log,
+            port_offset=int(port_offset),
+            notices=notices,
+            app_id=app_id,
+            app_name=app_name,
+        )
         log("Signing with the public Bunker key…")
         apk_sign.sign(Path(output))
 
@@ -155,16 +196,14 @@ def _build_ios(ipa, master, framework_zip, python_zip, output, log=print, port_o
     """Builds the unsigned IPA without unpacking the game (ipa_stream): a browser holds every file in memory.
 
     output is a path, or a function that takes the IPA in pieces. The bundles are
-    moved into the app or deleted once unpacked."""
+    moved into the app or deleted once unpacked.
+    """
     grpc, http, auth = addresses(port_offset)
     app_id, app_name = check_app_identity("ios", app_id, app_name, port_offset, log)
     work = Path("/work/ios")
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     try:
-        sys.path.insert(0, str(REPO / "ios/python"))
-        import ios_regions
-        import master_region
         region = ios_regions.identify_ipa(ipa)  # the Global or the Japanese game, by its code
         log(f"Game: {ios_regions.REGIONS[region]['label']} 3.7.1 IPA.")
         warning = master_region.pairing_warning(region, Path(master).read_bytes(), ios_regions.REGIONS[region]["label"])
@@ -184,25 +223,33 @@ def _build_ios(ipa, master, framework_zip, python_zip, output, log=print, port_o
         log("Adding the launcher and Tools…")
         with zipfile.ZipFile(framework_zip) as bundle:
             bundle.extractall(work / "framework")
-        os.remove(framework_zip)
+        Path(framework_zip).unlink()
         framework = work / "framework/LunarTear.framework"
         (framework / MASTER).write_bytes(patched_master)
         (framework / "original-master.bin.e").write_bytes(original)
         del original, patched_master
         with zipfile.ZipFile(python_zip) as bundle:
             bundle.extractall(work / "python")
-        os.remove(python_zip)
+        Path(python_zip).unlink()
         packager = assemble_apk.load("package_ipa", REPO / "ios/tools/package_ipa.py")
         app = next((edited / "Payload").glob("*.app"))
-        packager.prepare_app(app, framework, work / "python", Path(notices) if notices else None,
-                             bundle_id=app_id, port_offset=int(port_offset), move=True, display_name=app_name)
+        packager.prepare_app(
+            app,
+            framework,
+            work / "python",
+            Path(notices) if notices else None,
+            bundle_id=app_id,
+            port_offset=int(port_offset),
+            move=True,
+            display_name=app_name,
+        )
         log("Writing the IPA…")
         if callable(output):
             pieces = _Pieces(output)
             ipa_stream.write_ipa(ipa, edited, pieces)
             pieces.flush()
         else:
-            with open(output, "wb") as out:
+            with Path(output).open("wb") as out:
                 ipa_stream.write_ipa(ipa, edited, out)
     finally:
         shutil.rmtree(work, ignore_errors=True)

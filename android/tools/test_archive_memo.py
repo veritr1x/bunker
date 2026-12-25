@@ -1,3 +1,5 @@
+"""Tests for archive.memo's per-instance memoisation."""
+
 import gc
 import weakref
 

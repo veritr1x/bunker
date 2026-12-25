@@ -8,6 +8,10 @@ game's full-width Cyrillic and Greek, and Rodin and Talking get the Simplified
 Chinese characters Japanese does not use. Only fontTools is used, so this also
 runs in the browser builder (Pyodide).
 """
+import unicodedata
+import zipfile
+import argparse
+
 import io
 import json
 import logging
@@ -17,6 +21,15 @@ import shutil
 import struct
 import tempfile
 from pathlib import Path
+from fontTools import subset
+from fontTools.merge import Merger
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib.scaleUpem import scale_upem
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,8 +43,7 @@ MARK_CJK_UNIFIED_SANS = f"{MARK} (cjk-unified-sans)"
 _UNIFIED_MARKS = frozenset((MARK_CJK_UNIFIED, MARK_CJK_UNIFIED_SERIF, MARK_CJK_UNIFIED_SANS))
 _MARK_RE = re.compile(rf"{re.escape(MARK)}(?: \([^)]*\))?")
 # Tables the game's text system does not use; layout tables cannot be merged across these fonts.
-DROP = ("GSUB", "GPOS", "GDEF", "BASE", "vhea", "vmtx", "VORG", "kern", "JSTF", "MATH", "DSIG", "STAT",
-        "HVAR", "MVAR", "meta")
+DROP = ("GSUB", "GPOS", "GDEF", "BASE", "vhea", "vmtx", "VORG", "kern", "JSTF", "MATH", "DSIG", "STAT", "HVAR", "MVAR", "meta")
 # Punctuation inside Latin REPLACE_RANGES (0x2010..0x2027) that native CJK game fonts
 # (Rodin/Talking) draw full-width (1000 em) and vertically centered: — ‘ ’ “ ” …
 # Kept on proportional Latin Noto by default to avoid 1000-em spacing regressions in
@@ -70,12 +82,18 @@ def cjk_unified_fonts(*, story_serif: bool = True) -> tuple[GameFont, ...]:
     story_cjk = "NotoSerifSC-Unified-450.ttf" if story_serif else "NotoSansSC-Unified-400.ttf"
     story_face = "serif" if story_serif else "sans"
     return (
-        GameFont("FOT-RodinPro-DB", "NotoSans-600.ttf", None, keep_cjk_punct=True,
-                 replace_cjk="NotoSansSC-Unified-600.ttf", cjk_face="sans"),
-        GameFont("A-OTF-TalkingStd-Regular", "NotoSans-400.ttf", None, keep_cjk_punct=True,
-                 replace_cjk=story_cjk, cjk_face=story_face),
-        GameFont("MPFBCalifornianText-Roman", "NotoSerif-400.ttf", None, keep_cjk_punct=False,
-                 replace_cjk="NotoSerifSC-Unified-400.ttf", cjk_face="serif"),
+        GameFont(
+            "FOT-RodinPro-DB", "NotoSans-600.ttf", None, keep_cjk_punct=True, replace_cjk="NotoSansSC-Unified-600.ttf", cjk_face="sans"
+        ),
+        GameFont("A-OTF-TalkingStd-Regular", "NotoSans-400.ttf", None, keep_cjk_punct=True, replace_cjk=story_cjk, cjk_face=story_face),
+        GameFont(
+            "MPFBCalifornianText-Roman",
+            "NotoSerif-400.ttf",
+            None,
+            keep_cjk_punct=False,
+            replace_cjk="NotoSerifSC-Unified-400.ttf",
+            cjk_face="serif",
+        ),
     )
 
 
@@ -88,8 +106,7 @@ def noto_cjk_unified(name: str, *, directory: Path | None = None) -> bytes:
     path = folder / name
     if not path.is_file():
         raise FileNotFoundError(
-            f"Missing unified CJK subset {path}; generate it with: "
-            f"uv run python scripts/make_noto_subsets.py --cjk-unified"
+            f"Missing unified CJK subset {path}; generate it with: uv run python scripts/make_noto_subsets.py --cjk-unified"
         )
     return path.read_bytes()
 
@@ -101,7 +118,7 @@ def _replace_ranges(*, keep_cjk_punct: bool = False) -> frozenset[int]:
 
 
 def _open(data: bytes):
-    from fontTools.ttLib import TTFont
+
     return TTFont(io.BytesIO(data))
 
 
@@ -126,9 +143,6 @@ def _font_marks(font) -> set[str]:
 
 def _to_glyf(font):
     """CFF outlines to TrueType ones (as fontTools' otf2ttf snippet), for fonts the merger can combine."""
-    from fontTools.pens.cu2quPen import Cu2QuPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-    from fontTools.ttLib import newTable
 
     if "glyf" in font:
         return font
@@ -146,9 +160,21 @@ def _to_glyf(font):
     del font["CFF "]
     font["maxp"] = maxp = newTable("maxp")
     maxp.tableVersion = 0x00010000
-    for attr in ("maxZones", "maxTwilightPoints", "maxStorage", "maxFunctionDefs", "maxInstructionDefs",
-                 "maxStackElements", "maxSizeOfInstructions", "maxComponentElements", "maxPoints", "maxContours",
-                 "maxCompositePoints", "maxCompositeContours", "maxComponentDepth"):
+    for attr in (
+        "maxZones",
+        "maxTwilightPoints",
+        "maxStorage",
+        "maxFunctionDefs",
+        "maxInstructionDefs",
+        "maxStackElements",
+        "maxSizeOfInstructions",
+        "maxComponentElements",
+        "maxPoints",
+        "maxContours",
+        "maxCompositePoints",
+        "maxCompositeContours",
+        "maxComponentDepth",
+    ):
         setattr(maxp, attr, 0)
     maxp.maxZones = 1
     font["head"].glyphDataFormat = 0
@@ -159,7 +185,6 @@ def _to_glyf(font):
 
 def _bounds(font, char: str) -> tuple[float, float, float, float] | None:
     """The bounding box (xMin, yMin, xMax, yMax) of a character's outline, or None if the font lacks it."""
-    from fontTools.pens.boundsPen import BoundsPen
 
     name = font.getBestCmap().get(ord(char))
     if name is None:
@@ -191,9 +216,6 @@ def _match_cjk_metrics(font, game_center: float, *, samples: tuple[str, ...] = C
 
     Returns the vertical shift (dy) applied in font units.
     """
-    from fontTools.pens.recordingPen import DecomposingRecordingPen
-    from fontTools.pens.transformPen import TransformPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
 
     noto_center = _cjk_vertical_center(font, samples)
     if noto_center is None:
@@ -230,10 +252,6 @@ def _match_heights(font, game: tuple[float, float]) -> None:
     Noto's letters differ in size from each game font's (Californian's are smaller, Rodin's larger),
     so added letters would look too big or too small beside the game's own. Accented letters are
     decomposed first, so the accent scales with its letter."""
-    import unicodedata
-    from fontTools.pens.recordingPen import DecomposingRecordingPen
-    from fontTools.pens.transformPen import TransformPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
 
     noto = _letter_heights(font, "Н", "х")  # Cyrillic En and small ha: the subsets have no Latin H, x
     if not noto:
@@ -258,11 +276,8 @@ def _match_heights(font, game: tuple[float, float]) -> None:
         hmtx[name] = (round(hmtx[name][0] * factor), getattr(glyph, "xMin", 0))
 
 
-def _cut(data: bytes, codepoints: set[int], units_per_em: int, heights: tuple[float, float] | None = None,
-         cjk_center: float | None = None):
+def _cut(data: bytes, codepoints: set[int], units_per_em: int, heights: tuple[float, float] | None = None, cjk_center: float | None = None):
     """The Noto font reduced to codepoints and scaled to the game font's units per em (and letter heights)."""
-    from fontTools import subset
-    from fontTools.ttLib.scaleUpem import scale_upem
 
     font = _open(data)
     for tag in DROP:
@@ -284,9 +299,15 @@ def _cut(data: bytes, codepoints: set[int], units_per_em: int, heights: tuple[fl
     return io.BytesIO(_bytes(font))
 
 
-def merge_font(game: bytes, replace: bytes, add: bytes | None = None, *,
-               keep_cjk_punct: bool = False, replace_cjk: bytes | None = None,
-               cjk_face: str | None = None) -> bytes:
+def merge_font(
+    game: bytes,
+    replace: bytes,
+    add: bytes | None = None,
+    *,
+    keep_cjk_punct: bool = False,
+    replace_cjk: bytes | None = None,
+    cjk_face: str | None = None,
+) -> bytes:
     """game with replace's letters in the replaced ranges and add's letters it lacks, as TrueType.
 
     When keep_cjk_punct is True, U+2014/2018/2019/201C/201D/2026 stay out of Latin replacement.
@@ -295,7 +316,6 @@ def merge_font(game: bytes, replace: bytes, add: bytes | None = None, *,
     target mode's marker is returned unchanged; default-marked fonts can still upgrade to
     replace_cjk, while switching between unified faces (e.g. serif <-> sans) is rejected so callers
     rebuild from original unpatched game fonts."""
-    from fontTools.merge import Merger
 
     font = _open(game)
     if replace_cjk is not None:
@@ -365,8 +385,10 @@ def merge_font(game: bytes, replace: bytes, add: bytes | None = None, *,
         quiet.setLevel(level)
     # The merger takes the tallest ascent and deepest descent of all fonts; keep the game's, so text
     # (English included) sits and spaces exactly as before.
-    for table, fields in (("hhea", ("ascent", "descent", "lineGap")),
-                          ("OS/2", ("sTypoAscender", "sTypoDescender", "sTypoLineGap", "usWinAscent", "usWinDescent"))):
+    for table, fields in (
+        ("hhea", ("ascent", "descent", "lineGap")),
+        ("OS/2", ("sTypoAscender", "sTypoDescender", "sTypoLineGap", "usWinAscent", "usWinDescent")),
+    ):
         if table in font and table in merged:
             for field in fields:
                 setattr(merged[table], field, getattr(font[table], field))
@@ -416,17 +438,22 @@ def _parse(handle):
         type_tree = meta[p] != 0
         p += 1
         classes = []
-        (count,) = struct.unpack_from("<i", meta, p); p += 4
+        (count,) = struct.unpack_from("<i", meta, p)
+        p += 4
         for _ in range(count):
-            (class_id,) = struct.unpack_from("<i", meta, p); p += 4 + 1 + 2
+            (class_id,) = struct.unpack_from("<i", meta, p)
+            p += 4 + 1 + 2
             if class_id == 114:
                 p += 16
             p += 16
             if type_tree:
-                nodes, strings = struct.unpack_from("<ii", meta, p); p += 8 + nodes * 32 + strings
-                (deps,) = struct.unpack_from("<i", meta, p); p += 4 + deps * 4
+                nodes, strings = struct.unpack_from("<ii", meta, p)
+                p += 8 + nodes * 32 + strings
+                (deps,) = struct.unpack_from("<i", meta, p)
+                p += 4 + deps * 4
             classes.append(class_id)
-        (count,) = struct.unpack_from("<i", meta, p); p += 4
+        (count,) = struct.unpack_from("<i", meta, p)
+        p += 4
         objects = []
         for _ in range(count):
             p = (p + 3) & ~3
@@ -458,17 +485,21 @@ def _read_exactly(handle, size: int) -> bytes:
 def _font_span(body: bytes) -> tuple[str, int, int] | None:
     """m_Name, and where m_FontData's font starts and how long it is (None: a Font without data)."""
     (length,) = struct.unpack_from("<i", body, 0)
-    name = body[4:4 + length].decode("utf-8", "replace")
+    name = body[4 : 4 + length].decode("utf-8", "replace")
     i = (4 + length + 3) & ~3
     while i + 8 <= len(body):
         (size,) = struct.unpack_from("<i", body, i)
         start = i + 4
-        if size >= 12 and start + size <= len(body) and body[start:start + 4] in SFNT_TAGS:
+        if size >= 12 and start + size <= len(body) and body[start : start + 4] in SFNT_TAGS:
             (tables,) = struct.unpack_from(">H", body, start + 4)
-            directory = body[start + 12:start + 12 + tables * 16]
-            if tables and len(directory) == tables * 16 and all(
-                    offset + length <= size for offset, length in
-                    (struct.unpack_from(">II", directory, k * 16 + 8) for k in range(tables))):
+            directory = body[start + 12 : start + 12 + tables * 16]
+            if (
+                tables
+                and len(directory) == tables * 16
+                and all(
+                    offset + length <= size for offset, length in (struct.unpack_from(">II", directory, k * 16 + 8) for k in range(tables))
+                )
+            ):
                 return name, start, size
         i += 4
     return name, -1, 0
@@ -492,8 +523,7 @@ def read_fonts(path: Path) -> dict[str, bytes]:
     """m_Name → font file of every Font object in a Unity serialized file."""
     with open(path, "rb") as handle:
         _, objects, data_offset = _parse(handle)
-        return {name: body[start:start + size]
-                for name, (_, body, start, size) in _font_objects(handle, objects, data_offset).items()}
+        return {name: body[start : start + size] for name, (_, body, start, size) in _font_objects(handle, objects, data_offset).items()}
 
 
 def replace_fonts(src: Path, dst: Path, fonts: dict[str, bytes]) -> None:
@@ -510,7 +540,7 @@ def replace_fonts(src: Path, dst: Path, fonts: dict[str, bytes]) -> None:
             rest = (start + size + 3) & ~3
             piece = struct.pack("<i", len(data)) + data
             piece += b"\0" * ((-len(piece)) % 4)
-            bodies[o.path_id] = body[:start - 4] + piece + body[rest:]
+            bodies[o.path_id] = body[: start - 4] + piece + body[rest:]
         with open(dst, "wb") as out:
             out.write(meta)
             position = 0
@@ -538,8 +568,7 @@ def replace_fonts(src: Path, dst: Path, fonts: dict[str, bytes]) -> None:
             out.write(meta)
 
 
-def _font_plan(*, keep_cjk_punct: bool = False, cjk_unified: bool = False,
-               story_serif: bool = True) -> tuple[GameFont, ...]:
+def _font_plan(*, keep_cjk_punct: bool = False, cjk_unified: bool = False, story_serif: bool = True) -> tuple[GameFont, ...]:
     if cjk_unified:
         return cjk_unified_fonts(story_serif=story_serif)
     if keep_cjk_punct:
@@ -547,8 +576,7 @@ def _font_plan(*, keep_cjk_punct: bool = False, cjk_unified: bool = False,
     return GAME_FONTS
 
 
-def _load_subsets(font_specs: tuple[GameFont, ...], *,
-                  cjk_dir: Path | None = None) -> dict[str, tuple[bytes, bytes | None, bytes | None]]:
+def _load_subsets(font_specs: tuple[GameFont, ...], *, cjk_dir: Path | None = None) -> dict[str, tuple[bytes, bytes | None, bytes | None]]:
     """Preflight and load every Noto subset required by font_specs before modifying any files."""
     loaded = {}
     for g in font_specs:
@@ -595,9 +623,15 @@ def _install_fonts(staged: list[tuple[Path, Path]]) -> None:
                 backup.unlink(missing_ok=True)
 
 
-def patch_game_fonts(paths: list[Path], log=print, *, keep_cjk_punct: bool = False,
-                     cjk_unified: bool = False, story_serif: bool = True,
-                     cjk_dir: Path | None = None) -> None:
+def patch_game_fonts(
+    paths: list[Path],
+    log=print,
+    *,
+    keep_cjk_punct: bool = False,
+    cjk_unified: bool = False,
+    story_serif: bool = True,
+    cjk_dir: Path | None = None,
+) -> None:
     """Adds the letters to the GAME_FONTS found in these Unity files, in place."""
     font_specs = _font_plan(keep_cjk_punct=keep_cjk_punct, cjk_unified=cjk_unified, story_serif=story_serif)
     resolved_paths = [Path(path) for path in paths]
@@ -648,10 +682,10 @@ def patch_game_fonts(paths: list[Path], log=print, *, keep_cjk_punct: bool = Fal
         log(message)
 
 
-def coverage(apk: Path, *, keep_cjk_punct: bool = False, cjk_unified: bool = False,
-             story_serif: bool = True, cjk_dir: Path | None = None) -> dict:
+def coverage(
+    apk: Path, *, keep_cjk_punct: bool = False, cjk_unified: bool = False, story_serif: bool = True, cjk_dir: Path | None = None
+) -> dict:
     """The characters the game can show once the letters are added: every game font's characters together."""
-    import zipfile
 
     font_specs = _font_plan(keep_cjk_punct=keep_cjk_punct, cjk_unified=cjk_unified, story_serif=story_serif)
     subsets = _load_subsets(font_specs, cjk_dir=cjk_dir)
@@ -695,36 +729,42 @@ def coverage(apk: Path, *, keep_cjk_punct: bool = False, cjk_unified: bool = Fal
 
 
 def main(argv=None):
-    import argparse
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    command = commands.add_parser("coverage", help="write the characters the game can show (fonts/coverage.json), "
-                                                   "which scripts/check_translations.py checks translations against")
+    command = commands.add_parser(
+        "coverage",
+        help="write the characters the game can show (fonts/coverage.json), "
+        "which scripts/check_translations.py checks translations against",
+    )
     command.add_argument("--apk", type=Path, required=True, help="the game APK")
     command.add_argument("--out", type=Path, default=ROOT / "fonts/coverage.json")
-    command.add_argument("--keep-cjk-punct", action="store_true",
-                         help="preserve native full-width — ‘ ’ “ ” … in CJK game fonts (Rodin/Talking)")
-    command.add_argument("--cjk-unified", action="store_true",
-                         help="use unified Simplified Chinese subsets (NotoSansSC / NotoSerifSC)")
-    command.add_argument("--story-sans", action="store_true",
-                         help="with --cjk-unified, use NotoSansSC instead of NotoSerifSC for story dialogue")
-    command.add_argument("--cjk-dir", type=Path,
-                         help="directory holding --cjk-unified subsets (default: fonts/noto-cjk-unified/)")
+    command.add_argument(
+        "--keep-cjk-punct", action="store_true", help="preserve native full-width — ‘ ’ “ ” … in CJK game fonts (Rodin/Talking)"
+    )
+    command.add_argument("--cjk-unified", action="store_true", help="use unified Simplified Chinese subsets (NotoSansSC / NotoSerifSC)")
+    command.add_argument(
+        "--story-sans", action="store_true", help="with --cjk-unified, use NotoSansSC instead of NotoSerifSC for story dialogue"
+    )
+    command.add_argument("--cjk-dir", type=Path, help="directory holding --cjk-unified subsets (default: fonts/noto-cjk-unified/)")
     patch_cmd = commands.add_parser(
         "patch",
         help="patch Unity font files in place (recommended to run on original unpatched game fonts)",
     )
     patch_cmd.add_argument("paths", type=Path, nargs="+", help="Unity serialized files containing the game fonts")
-    patch_cmd.add_argument("--keep-cjk-punct", action="store_true",
-                           help="preserve native full-width — ‘ ’ “ ” … in CJK game fonts (Rodin/Talking)")
-    patch_cmd.add_argument("--cjk-unified", action="store_true",
-                           help="use unified Simplified Chinese subsets (NotoSansSC / NotoSerifSC); "
-                                "building from original unpatched game fonts is recommended")
-    patch_cmd.add_argument("--story-sans", action="store_true",
-                           help="with --cjk-unified, use NotoSansSC instead of NotoSerifSC for story dialogue")
-    patch_cmd.add_argument("--cjk-dir", type=Path,
-                           help="directory holding --cjk-unified subsets (default: fonts/noto-cjk-unified/)")
+    patch_cmd.add_argument(
+        "--keep-cjk-punct", action="store_true", help="preserve native full-width — ‘ ’ “ ” … in CJK game fonts (Rodin/Talking)"
+    )
+    patch_cmd.add_argument(
+        "--cjk-unified",
+        action="store_true",
+        help="use unified Simplified Chinese subsets (NotoSansSC / NotoSerifSC); "
+        "building from original unpatched game fonts is recommended",
+    )
+    patch_cmd.add_argument(
+        "--story-sans", action="store_true", help="with --cjk-unified, use NotoSansSC instead of NotoSerifSC for story dialogue"
+    )
+    patch_cmd.add_argument("--cjk-dir", type=Path, help="directory holding --cjk-unified subsets (default: fonts/noto-cjk-unified/)")
     args = parser.parse_args(argv)
     if args.command == "patch":
         patch_game_fonts(
@@ -743,8 +783,7 @@ def main(argv=None):
         cjk_dir=args.cjk_dir,
     )
     lines = ",\n  ".join(json.dumps(r) for r in result["ranges"])
-    args.out.write_text(f'{{"apk": {json.dumps(result["apk"])},\n "fonts": {json.dumps(result["fonts"])},\n'
-                        f' "ranges": [\n  {lines}\n ]}}\n')
+    args.out.write_text(f'{{"apk": {json.dumps(result["apk"])},\n "fonts": {json.dumps(result["fonts"])},\n "ranges": [\n  {lines}\n ]}}\n')
     print(f"{args.out}: {sum(b - a + 1 for a, b in result['ranges'])} characters in {len(result['fonts'])} fonts")
 
 

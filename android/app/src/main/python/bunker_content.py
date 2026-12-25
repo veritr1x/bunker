@@ -3,32 +3,47 @@
 Keep the choices, calendar clock and interval arithmetic in the same modules
 that apply them. This layer only adds presentation metadata and links.
 """
+
 from collections import Counter, defaultdict
 from functools import lru_cache
 
+import android_calendar as cal
+import android_content as c
+import android_patcher as p
+import android_runtime as runtime
+import bunker_ui
+from archive.schedule import EARLIEST
 from bunker_text import t
 
 
 @lru_cache(maxsize=1)
 def _draws(path, changed):
-    import android_runtime
-    data = android_runtime.read_json(path)
+    data = runtime.read_json(path)
     if not isinstance(data, dict):
         return {}
 
     def valid(draw):
-        return (isinstance(draw, dict) and draw.get("currency") in (1, 2, 3)
-                and isinstance(draw.get("n"), int) and draw["n"] > 0
-                and isinstance(draw.get("price"), int) and draw["price"] >= 0
-                and all(isinstance(draw.get(k, 0), int) for k in ("item", "step", "stars", "fixed", "limit"))
-                and isinstance(draw.get("guarantee", ""), str)
-                and isinstance(draw.get("bonuses", []), list))
+        return (
+            isinstance(draw, dict)
+            and draw.get("currency") in (1, 2, 3)
+            and isinstance(draw.get("n"), int)
+            and draw["n"] > 0
+            and isinstance(draw.get("price"), int)
+            and draw["price"] >= 0
+            and all(isinstance(draw.get(k, 0), int) for k in ("item", "step", "stars", "fixed", "limit"))
+            and isinstance(draw.get("guarantee", ""), str)
+            and isinstance(draw.get("bonuses", []), list)
+        )
 
     # This file is optional. A damaged entry must not break browsing every other banner.
     result = {}
     for key, row in data.items():
-        if (not isinstance(row, dict) or not isinstance(row.get("asset"), str) or not row["asset"]
-                or not isinstance(row.get("medal", 0), int)):
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("asset"), str)
+            or not row["asset"]
+            or not isinstance(row.get("medal", 0), int)
+        ):
             continue
         info = {"asset": row["asset"], "medal": row.get("medal"), "only": row.get("only") is True}
         for field in ("costumes", "weapons"):
@@ -42,8 +57,7 @@ def _draws(path, changed):
 
 def draw_catalogue():
     """The optional server snapshot. Older servers still have exchange and event data."""
-    import android_content as c
-    path = c._save_dir() / "summon-details.json"
+    path = c._save_dir() / "summon-details.json"  # noqa: SLF001 - shared read-only android_content helpers
     try:
         return _draws(path, path.stat().st_mtime_ns)
     except OSError:
@@ -52,8 +66,6 @@ def draw_catalogue():
 
 def summon_info(entry, rows):
     """Read the actual summon, separately from the shard shop shared by multiple banners."""
-    import android_content as c
-    from bunker_ui import entry as archive_entry, names
     data = draw_catalogue()
 
     def lookup(row):
@@ -73,36 +85,40 @@ def summon_info(entry, rows):
         if not all(isinstance(v, int) and v > 0 for v in (kind, pid, count)):
             return None
         family = {5: "material", 6: "consumable"}.get(kind)
-        row = names(family).get(pid) if family else None
+        row = bunker_ui.names(family).get(pid) if family else None
         if row and row.get("name_found"):
-            return {"name": c._plain(row["name"]), "family": family, "id": pid,
-                    "link": archive_entry(family, row), "n": count}
+            return {"name": c._plain(row["name"]), "family": family, "id": pid, "link": bunker_ui.entry(family, row), "n": count}  # noqa: SLF001 - shared read-only android_content helpers
         return None
 
-    featured = c._cards([(c.COSTUME, i) for i in info.get("costumes", [])]
-                        + [(c.WEAPON, i) for i in info.get("weapons", [])])
+    featured = c._cards([(c.COSTUME, i) for i in info.get("costumes", [])] + [(c.WEAPON, i) for i in info.get("weapons", [])])  # noqa: SLF001 - shared read-only android_content helpers
     if entry.get("japanese"):
         for card in featured:
-            card["name"] = c._plain(card["name"])
+            card["name"] = c._plain(card["name"])  # noqa: SLF001 - shared read-only android_content helpers
     medal = info.get("medal")
-    related = [{"id": r["id"], "name": r["name"], "ref": r["ref"]} for r in rows
-               if medal and r["id"] != entry["id"] and lookup(r).get("medal") == medal]
-    shard = names("consumable").get(medal, {})
+    related = [
+        {"id": r["id"], "name": r["name"], "ref": r["ref"]}
+        for r in rows
+        if medal and r["id"] != entry["id"] and lookup(r).get("medal") == medal
+    ]
+    shard = bunker_ui.names("consumable").get(medal, {})
     draws = []
     for draw in info.get("draws", []):
-        bonuses = [reward(b.get("PossessionType"), b.get("PossessionId"), b.get("Count"))
-                   for b in draw.get("bonuses", []) if isinstance(b, dict)]
-        ticket = names("consumable").get(draw.get("item"), {}) if draw["currency"] == 1 else {}
-        draws.append({**draw, "bonuses": [item for item in bonuses if item],
-                      "ticket": c._plain(ticket.get("name") or "")})
-    return {"draws": draws, "featured": featured, "only": bool(info.get("only")),
-            "shared": related, "shard": c._plain(shard.get("name")) if shard.get("name_found") else ""}
+        bonuses = [
+            reward(b.get("PossessionType"), b.get("PossessionId"), b.get("Count")) for b in draw.get("bonuses", []) if isinstance(b, dict)
+        ]
+        ticket = bunker_ui.names("consumable").get(draw.get("item"), {}) if draw["currency"] == 1 else {}
+        draws.append({**draw, "bonuses": [item for item in bonuses if item], "ticket": c._plain(ticket.get("name") or "")})  # noqa: SLF001 - shared read-only android_content helpers
+    return {
+        "draws": draws,
+        "featured": featured,
+        "only": bool(info.get("only")),
+        "shared": related,
+        "shard": c._plain(shard.get("name")) if shard.get("name_found") else "",  # noqa: SLF001 - shared read-only android_content helpers
+    }
 
 
 def browse_info(catalogue, runs, paid, chapters):
     """Attach original dates and quest counts only to the visual picker, never to saved choices."""
-    import android_content as c
-    from archive.schedule import EARLIEST
 
     def date(row, start):
         # Several unused rows carry a year-2099 sentinel. Leave them undated.
@@ -117,9 +133,9 @@ def browse_info(catalogue, runs, paid, chapters):
 
     # Count each sequence once. Opening the details of every event would
     # read all of the first-clear rewards over a hundred times.
-    counts = Counter(r["EventQuestSequenceId"] for r in c._table("EventQuestSequence") if "EventQuestSequenceId" in r)
+    counts = Counter(r["EventQuestSequenceId"] for r in c._table("EventQuestSequence") if "EventQuestSequenceId" in r)  # noqa: SLF001 - shared read-only android_content helpers
     groups = defaultdict(list)
-    for group in c._table("EventQuestSequenceGroup"):
+    for group in c._table("EventQuestSequenceGroup"):  # noqa: SLF001 - shared read-only android_content helpers
         groups[group.get("EventQuestSequenceGroupId")].append(group)
     for family in c.EVENTS:
         for row in catalogue[family]:
@@ -127,31 +143,29 @@ def browse_info(catalogue, runs, paid, chapters):
             date(row, chapter.get("StartDatetime"))
             levels = groups.get(chapter.get("EventQuestSequenceGroupId"), ())
             if levels:
-                row["levels"] = [c._level(n) for n in sorted({g["DifficultyType"] for g in levels if g.get("DifficultyType")})]
+                row["levels"] = [c._level(n) for n in sorted({g["DifficultyType"] for g in levels if g.get("DifficultyType")})]  # noqa: SLF001 - shared read-only android_content helpers
                 row["quests"] = sum(counts[g.get("EventQuestSequenceId")] for g in levels)
 
 
 def search_index(cfg, *, facets=False):
     """Join all shard and paired shops once, rather than loading a popup per banner."""
-    import android_content as c
-
-    banner = {r["MomBannerId"]: r for r in c._table("MomBanner")}
+    banner = {r["MomBannerId"]: r for r in c._table("MomBanner")}  # noqa: SLF001 - shared read-only android_content helpers
     medals = c.summon_medals()
     prices = defaultdict(set)
-    for r in c._table("ShopItem"):
+    for r in c._table("ShopItem"):  # noqa: SLF001 - shared read-only android_content helpers
         if r.get("PriceType") == 1:
             prices[r["PriceId"]].add(r["ShopItemId"])
     products = defaultdict(list)
-    for r in c._table("ShopItemContentPossession"):
+    for r in c._table("ShopItemContentPossession"):  # noqa: SLF001 - shared read-only android_content helpers
         kind = r["PossessionType"]
         if kind in (c.COSTUME, c.WEAPON):
             products[r["ShopItemId"]].append((kind, r["PossessionId"]))
-    cells = {r["ShopItemCellId"]: r["ShopItemId"] for r in c._table("ShopItemCell")}
+    cells = {r["ShopItemCellId"]: r["ShopItemId"] for r in c._table("ShopItemCell")}  # noqa: SLF001 - shared read-only android_content helpers
     groups = defaultdict(list)
-    for r in c._table("ShopItemCellGroup"):
+    for r in c._table("ShopItemCellGroup"):  # noqa: SLF001 - shared read-only android_content helpers
         groups[r["ShopItemCellGroupId"]].append(cells.get(r["ShopItemCellId"]))
     offers, exchanges = {}, defaultdict(list)
-    for r in c._table("Shop"):
+    for r in c._table("Shop"):  # noqa: SLF001 - shared read-only android_content helpers
         ids = groups.get(r.get("ShopItemCellGroupId"), ())
         offers[r["ShopId"]] = [p for i in ids for p in products.get(i, ())]
         for i in ids:
@@ -174,9 +188,9 @@ def search_index(cfg, *, facets=False):
     for r in c.extra_summons(cfg) or ():
         sources[r["key"]] = (r["id"], r["asset"])
         keys[r["key"]] = shops(r["medal"])
-    characters = c._names("characters")
-    actors = {r["CostumeId"]: characters.get(r.get("CharacterId"), "") for r in c._table("Costume")}
-    names = {c.COSTUME: c._names("costumes"), c.WEAPON: c._names("weapons")}
+    characters = c._names("characters")  # noqa: SLF001 - shared read-only android_content helpers
+    actors = {r["CostumeId"]: characters.get(r.get("CharacterId"), "") for r in c._table("Costume")}  # noqa: SLF001 - shared read-only android_content helpers
+    names = {c.COSTUME: c._names("costumes"), c.WEAPON: c._names("weapons")}  # noqa: SLF001 - shared read-only android_content helpers
     draws = draw_catalogue()
     result = {}
     for item, found in keys.items():
@@ -194,19 +208,20 @@ def search_index(cfg, *, facets=False):
         lineup = {names[c.COSTUME].get(i, "") for i in info.get("costumes", [])}
         lineup.update(names[c.WEAPON].get(i, "") for i in info.get("weapons", []))
         names_found = " ".join(sorted((words | cast | featured | lineup) - {""}))
-        result[item] = ({"text": names_found, "cast": sorted(cast - {""}), "equipment": bool(words)}
-                        if facets else names_found)
+        result[item] = {"text": names_found, "cast": sorted(cast - {""}), "equipment": bool(words)} if facets else names_found
         if facets and info:
             phases = info.get("draws", [])
-            result[item].update(featured=sorted(featured - {""}), steps=any(p.get("step") for p in phases),
-                                ticket=any(p.get("currency") == 1 for p in phases),
-                                free=any(p.get("price") == 0 for p in phases))
+            result[item].update(
+                featured=sorted(featured - {""}),
+                steps=any(p.get("step") for p in phases),
+                ticket=any(p.get("currency") == 1 for p in phases),
+                free=any(p.get("price") == 0 for p in phases),
+            )
     return result
 
 
 def calendar_data(state, items, now):
     """The whole loop, in game milliseconds. Date formatting can shift independently."""
-    import android_calendar as cal
     start, end = state["loopStart"], cal.loop_end(state)
     labels = cal.kind_names()
     available = cal.available_banners()
@@ -214,15 +229,33 @@ def calendar_data(state, items, now):
     for e in items:
         if e.kind not in (*cal.TIMELINE_KINDS, "pass") or e.start >= end or e.end <= start:
             continue
-        rows.append([e.kind, e.name or (labels[e.kind][1] if e.kind in labels else ""),
-                     e.start, e.end, e.ref, e.art if e.art and available(e.art) else ""])
-    return {"now": now, "start": start, "end": end, "launch": cal.launch_of(state), "week": cal.week_of(state, now),
-            "weeks": cal.loop_weeks(state), "loop": state["loop"], "original": bool(state.get("originalDates")),
-            "day": cal.DAY, "labels": {k: labels[k][0] for k in cal.TIMELINE_KINDS}, "rows": rows}
+        rows.append(
+            [
+                e.kind,
+                e.name or (labels[e.kind][1] if e.kind in labels else ""),
+                e.start,
+                e.end,
+                e.ref,
+                e.art if e.art and available(e.art) else "",
+            ]
+        )
+    return {
+        "now": now,
+        "start": start,
+        "end": end,
+        "launch": cal.launch_of(state),
+        "week": cal.week_of(state, now),
+        "weeks": cal.loop_weeks(state),
+        "loop": state["loop"],
+        "original": bool(state.get("originalDates")),
+        "day": cal.DAY,
+        "labels": {k: labels[k][0] for k in cal.TIMELINE_KINDS},
+        "rows": rows,
+    }
 
 
 def preview_page(request, state, items, now, view):
-    import bunker_ui
+    """Render the calendar preview page when the visual calendar is enabled."""
     if not bunker_ui.enabled(request):
         return {}
     data = calendar_data(state, items, now)
@@ -232,9 +265,9 @@ def preview_page(request, state, items, now, view):
 
 def launch_banners(items, real=None):
     """Intersect the original runs with the first half-open calendar week.
+
     A banner already open at the start belongs here even if it began earlier.
     """
-    import android_calendar as cal
     real = cal.now_ms() if real is None else real
     state = cal.new_state(real)
     now = cal.original(state, cal.game_now(state, real))
@@ -245,23 +278,28 @@ def launch_banners(items, real=None):
     for e in sorted(items, key=lambda e: (e.start, e.end, e.ref)):
         if e.kind not in ("summon", "event") or e.start >= end or e.end <= start or e.end <= e.start:
             continue
-        rows.append({"kind": e.kind, "name": e.name or labels[e.kind][1], "ref": e.ref,
-                     "art": e.art if e.art and available(e.art) else "", "start": e.start, "end": e.end})
-    return {"now": now, "start": start, "end": end, "rows": rows,
-            "labels": {k: labels[k][0] for k in ("summon", "event")}}
+        rows.append(
+            {
+                "kind": e.kind,
+                "name": e.name or labels[e.kind][1],
+                "ref": e.ref,
+                "art": e.art if e.art and available(e.art) else "",
+                "start": e.start,
+                "end": e.end,
+            }
+        )
+    return {"now": now, "start": start, "end": end, "rows": rows, "labels": {k: labels[k][0] for k in ("summon", "event")}}
 
 
 def remember_snapshot(backup, before, source_sha):
     """Associate only a verified label with a dated backup. Legacy snapshots can be unlabeled."""
-    import android_runtime as runtime
     if isinstance(before, dict) and before.get("sha256") == source_sha and isinstance(before.get("label"), str):
         runtime.write_json(backup.with_suffix(".preview.json"), {k: before[k] for k in ("sha256", "label", "choices") if k in before})
 
 
 def files():
-    import android_patcher as p
-    import android_runtime as runtime
-    from web import config
+    """List saved master-data snapshots with their verified labels and choices."""
+    from lunar_base.web import config  # noqa: PLC0415 - uses runtime-configured Lunar Base web config
 
     def info(path):
         try:
@@ -281,7 +319,6 @@ def files():
             if saved["label"] == p.CUSTOM and isinstance(saved.get("choices"), dict):
                 row["choices"] = saved["choices"]
             else:
-                import android_content as c
                 row["choices"] = c.from_preset(saved["label"], p.get_config())
         rows.append(row)
     return {"history": rows, "origin": info(p.folder() / "origin.bin.e"), "current": info(config.find_master_data_bin())}
