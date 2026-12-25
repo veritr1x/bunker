@@ -6,6 +6,8 @@ Needs the uv environment and scripts/prepare.py (like test_gift.py).
 import json
 import re
 import sqlite3
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -417,10 +419,40 @@ class TestPage:
         more = self.c.get("/decks/results", params={"user": 1, "deck_for": "subjugation", "boss": 1, "offset": 6}).json()
         assert more["items"] == []
 
+    def test_the_arena_refresh_stands_aside_for_a_request(self):
+        """The refresh simulates hundreds of decks under the session's lock: a request made meanwhile goes first."""
+        s = db.Session.__new__(db.Session)
+        s.lock, s.results = threading.RLock(), {}
+        order, holding = [], threading.Event()
+
+        def refresh():
+            with s.lock:
+                db._stand_aside(s)  # nobody there: carries on
+                holding.set()
+                while not s.waiting:
+                    time.sleep(0.005)
+                db._stand_aside(s)
+                order.append("refresh")
+
+        def request():
+            holding.wait(5)
+            s.find("a deck")
+            order.append("request")
+
+        threads = [threading.Thread(target=f) for f in (refresh, request)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        assert order == ["request", "refresh"]
+        assert s.waiting == 0
+
     def test_the_session_caches_subjugation_by_criteria(self, monkeypatch):
         """The real Session (not the fake): its cache key holds the criteria's minimum stats (a dict)."""
         boss = SimpleNamespace(id=1, fights={5: object()})
-        stub = SimpleNamespace(tables=None, gen=None, _subjugation={}, loadouts={}, _staged=lambda criteria: None)
+        stub = SimpleNamespace(
+            tables=None, gen=None, _subjugation={}, loadouts={}, _staged=lambda criteria: None, lock=threading.RLock(), waiting=0
+        )
         lo = self.session.loadout
         runs = []
         with monkeypatch.context() as patch:

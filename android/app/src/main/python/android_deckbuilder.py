@@ -19,6 +19,7 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from pathlib import Path
 from typing import Annotated
 
@@ -95,6 +96,8 @@ def _stage_dir() -> Path:
 
 class Session:
     """One player's Deck Builder: master data, experts, save, stage, generator and last results by key."""
+
+    waiting = 0  # requests using or waiting for the session: the Arena refresh stands aside for them (_stand_aside)
 
     def __init__(self, user_id: int):
         path = stage_ready()
@@ -444,19 +447,62 @@ class Session:
             return []
 
 
+_waiting_lock = threading.Lock()
+
+
 def _locked(fn):
-    """A Session is used by one thread at a time (requests and the Arena refresh)."""
+    """A Session is used by one thread at a time (requests and the Arena refresh).
+
+    A request is counted from before it waits until it is done, so the refresh can tell one is there (_stand_aside).
+    """
 
     @functools.wraps(fn)
     def run(self, *a, **kw):
-        with self.lock:
-            return fn(self, *a, **kw)
+        with _waiting_lock:
+            self.waiting += 1
+        try:
+            with self.lock:
+                return fn(self, *a, **kw)
+        finally:
+            with _waiting_lock:
+                self.waiting -= 1
 
     return run
 
 
-for _name in ("page", "find", "tiles", "detail", "force", "raisable", "rescore", "against", "opponents", "slots"):
+for _name in (
+    "page",
+    "find",
+    "tiles",
+    "detail",
+    "force",
+    "raisable",
+    "rescore",
+    "against",
+    "opponents",
+    "slots",
+    "subjugation",
+    "loadout_detail",
+    "loadout_force",
+    "loadout_raisable",
+):
     setattr(Session, _name, _locked(getattr(Session, _name)))
+
+
+def _stand_aside(s: Session) -> None:
+    """Called by the Arena refresh while it holds s.lock: lets every request there is through, then takes the lock again.
+
+    The refresh simulates hundreds of decks; a page asked for meanwhile waits for one of them at most, and runs
+    alone (two threads simulating at once each run at half speed).
+    """
+    if not s.waiting:
+        return
+    s.lock.release()
+    try:
+        while s.waiting:
+            time.sleep(0.01)
+    finally:
+        s.lock.acquire()
 
 
 def _stage_files():
@@ -692,8 +738,16 @@ def _refresh_arena_now(user_id: int) -> None:
     with s.lock:
         if ladder.needs_export(decks, sig):
             ladder.export_table(
-                s.tables, s.experts, s.stage, decks, size=ARENA_TABLE_SIZE, pool=s.gen.pool(equip.Mode("best")), master_sha=sig
-            )  # the pool the stage holds
+                s.tables,
+                s.experts,
+                s.stage,
+                decks,
+                size=ARENA_TABLE_SIZE,
+                pool=s.gen.pool(equip.Mode("best")),  # the pool the stage holds
+                master_sha=sig,
+                between=lambda: _stand_aside(s),
+            )
+        _stand_aside(s)
         ladder.write_player_score(players, user_id, ladder.score_player(s.base, s.tables, s.experts, s.stage))
 
 

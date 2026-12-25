@@ -65,7 +65,7 @@ def _deck(costume_id, schema, tables, can_awaken) -> model.Deck:
             )
         )
     model._write_deck(con, uid, specs, 2, 1)  # noqa: SLF001 - model internal save writer
-    return model.Deck(model.Save(con, uid), 2, 1)
+    return model.Deck(model.Save(con, uid), 2, 1, sides={})  # its own save, not written to again
 
 
 def strength(tables, experts, schema) -> list[Strength]:

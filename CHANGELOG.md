@@ -7,6 +7,7 @@ under its heading, down to the previous release.
 ## Unreleased
 
 - Story Jump shows what a jump would clear and give at once, without pausing the game.
+- Deck Builder prepares in about half the time, and its lists load about three times as fast. The first list no longer waits for the Arena ladder.
 - A Hidden Story whose condition is complete can be read even when an earlier one of its chapter is still locked. Tap its sphere again to collect it.
 
 ## 2.12.0 (2026-12-25)

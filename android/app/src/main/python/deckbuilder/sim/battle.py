@@ -930,7 +930,13 @@ def mirror(r):
 def _side(deck, tables, *, actual_levels=False):
     from deckbuilder.sim import units  # noqa: PLC0415 - requires sim.use(tables) binding/reload
 
-    return {slot: t for slot, t in units.units_for(deck, tables, actual_levels=actual_levels) if t is not None}
+    kept = getattr(deck, "sides", None)  # a composed deck keeps its fighters (model.Deck.sides): fights only read them
+    if kept is not None and actual_levels in kept and kept[actual_levels][0] is tables:
+        return kept[actual_levels][1]
+    side = {slot: t for slot, t in units.units_for(deck, tables, actual_levels=actual_levels) if t is not None}
+    if kept is not None:
+        kept[actual_levels] = (tables, side)
+    return side
 
 
 def _arena_sides(attacker, defender, tables):

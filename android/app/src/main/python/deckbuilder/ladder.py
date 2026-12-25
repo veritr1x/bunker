@@ -91,8 +91,11 @@ def power_curve(decks, buckets=5) -> list:
     return curve
 
 
-def export_table(tables, experts, stage, out: Path, size=300, pool=None, master_sha="", meta_size=5, runs=2) -> None:
-    """Evaluate sampled decks and write the Arena deck table JSON to out."""
+def export_table(tables, experts, stage, out: Path, size=300, pool=None, master_sha="", meta_size=5, runs=2, between=None) -> None:
+    """Evaluate sampled decks and write the Arena deck table JSON to out.
+
+    between() is called after each deck: where the caller lets waiting work through (the table takes a while).
+    """
     sim.use(tables)
     gen = generate.Generator(tables, experts, stage, stage, pool=pool, meta_size=meta_size, runs=runs)
     criteria = generate.Criteria()
@@ -102,6 +105,8 @@ def export_table(tables, experts, stage, out: Path, size=300, pool=None, master_
     decks = []
     for lineup in picked:
         r = gen.evaluate(lineup, criteria)
+        if between is not None:
+            between()
         if r is None:
             continue
         decks.append({"quality": r.win_rate, "power": r.force, "lineup": list(lineup), "characters": character_json(r.deck)})

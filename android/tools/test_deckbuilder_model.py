@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from deckbuilder import equip, experts, model, power, stage
-from deckbuilder_testlib import FIX, cli_invoke, needs_master, needs_stage, open_save, save_decks, stage_dir, tables
+from deckbuilder_testlib import FIX, cli_invoke, needs_master, needs_stage, open_save, save_decks, stage_dir, tables, use_sim
 
 SNAP = "2d981f327817"  # the late-game snapshot (decks 215842, 197235, ...)
 SARAFA, RION, SARYU = 35036, 33029, 34048
@@ -56,6 +56,41 @@ class TestComposeFromSave:
         assert a.key() == b.key()
         swapped = [specs[0]._replace(main_weapon=specs[1].main_weapon), *specs[1:]]
         assert model.compose(base, None, swapped, 2, 9, tables()).key() != a.key()
+
+    def test_every_deck_starts_from_one_copy_of_the_players_rows(self):
+        """A search composes hundreds of decks from one save: its rows are read once, and again after a write to it."""
+        base = model.Save(snapshot_con(), 1)
+        specs = deck_specs(base, 1, 1)
+        first = model.compose(base, None, specs, 2, 9, tables())
+        kept = model._own_rows(base, None)
+        again = model.compose(base, None, specs, 2, 9, tables())
+        assert model._own_rows(base, None) is kept
+        assert again.save.db is not first.save.db, "two decks share a save"
+        dump = lambda deck: list(deck.save.db.iterdump())
+        assert dump(again) == dump(first)
+        # what a deck adds stays in that deck
+        assert not list(kept.execute("select 1 from user_decks where deck_type=2 and user_deck_number=9"))
+        level = base.one("select level from user_costumes where user_id=? and costume_id=31029")["level"]
+        base.db.execute("update user_costumes set level=? where costume_id=31029", (level - 1,))
+        changed = model.compose(base, None, specs, 2, 9, tables())
+        assert changed.save.one("select level from user_costumes where user_id=? and costume_id=31029")["level"] == level - 1
+        del base._own_rows
+        assert dump(model.compose(base, None, specs, 2, 9, tables())) == dump(changed)
+
+    def test_a_composed_deck_builds_its_fighters_once(self):
+        """Every fight of a deck reads the same fighters; a deck over a save that may change builds them each time."""
+        base = model.Save(snapshot_con(), 1)
+        with use_sim():
+            from deckbuilder.sim import battle  # noqa: PLC0415 - bound to the master data by use_sim
+
+            deck = model.compose(base, None, deck_specs(base, 1, 1), 2, 9, tables())
+            side = battle._side(deck, tables())
+            assert battle._side(deck, tables()) is side
+            assert battle._side(deck, tables(), actual_levels=True) is not side
+            assert deck.sides[False][0] is tables(), "fighters are kept for the master data they were built from"
+            live = model.Deck(base, 1, 1)
+            assert battle._side(live, tables()) is not battle._side(live, tables())
+            assert battle._side(live, tables()) == side
 
     def test_slots_labels(self):
         con = snapshot_con()

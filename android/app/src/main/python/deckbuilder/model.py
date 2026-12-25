@@ -208,6 +208,9 @@ class Deck:
     save: Save
     deck_type: int
     deck_number: int
+    # The fighters built from this deck (deckbuilder.sim.battle._side), kept for a deck nothing writes to once it
+    # is made (compose): a deck is scored against many opponents, and its fighters are the same in every fight.
+    sides: dict | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def from_inputs(cls, inputs: dict) -> Deck:
@@ -403,6 +406,28 @@ def _costume_character(save: Save, costume_uuid):
     return r["costume_id"] if r else None
 
 
+def _own_rows(base: Save, stage: Save | None) -> sqlite3.Connection:
+    """An in-memory save of base's own rows in the deck tables, which every composed deck starts as a copy of.
+
+    Made once and copied page by page after (a search composes hundreds of decks from the same save), and made
+    again when base was written to since or the stage is another.
+    """
+    kept = getattr(base, "_own_rows", None)
+    if kept is not None and kept[0] == base.db.total_changes and kept[1] is stage:
+        return kept[2]
+    con = sqlite3.connect(":memory:", check_same_thread=False)
+    for t in TABLES:
+        sql = base.table_sql(t) or (stage.table_sql(t) if stage else None)
+        if not sql:
+            continue
+        con.execute(sql)
+        if base.has(t):
+            _insert(con, t, base.q(f"select * from {t} where user_id=?"))  # noqa: S608 - identifiers come from TABLES
+    con.commit()
+    base._own_rows = (base.db.total_changes, stage, con)  # noqa: SLF001 - this module's own cache on its Save
+    return con
+
+
 def compose(
     base: Save, stage: Save | None, specs: list, deck_type: int, deck_number: int, tables, raises: list[int] = (), raise_all: bool = False
 ) -> Deck:
@@ -413,13 +438,7 @@ def compose(
     """
     con = sqlite3.connect(":memory:", check_same_thread=False)
     uid = base.uid
-    for t in TABLES:
-        sql = base.table_sql(t) or (stage.table_sql(t) if stage else None)
-        if not sql:
-            continue
-        con.execute(sql)
-        if base.has(t):
-            _insert(con, t, base.q(f"select * from {t} where user_id=?"))  # noqa: S608 - identifiers come from TABLES
+    _own_rows(base, stage).backup(con)
     src = {"save": base, "stage": stage or base}
 
     def as_owned(ref):
@@ -471,7 +490,7 @@ def compose(
                     (int(odds), uid, spec.costume.uuid, int(slot)),
                 )
     _write_deck(con, uid, specs, deck_type, deck_number)
-    return Deck(Save(con, uid), deck_type, deck_number)
+    return Deck(Save(con, uid), deck_type, deck_number, sides={})
 
 
 def _character_id(save: Save, costume_uuid, tables):
