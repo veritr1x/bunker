@@ -1241,7 +1241,7 @@
   "pods.controller.guide.move.title": "移动与光标",
   "pods.controller.guide.on_controller": "手柄",
   "pods.controller.guide.pad_picture": "高亮显示当前主题按键的手柄示意图",
-  "pods.controller.guide.prompt.keys": "键盘：Enter。",
+  "pods.controller.guide.prompt.keys": "键盘：E 或 Enter。",
   "pods.controller.guide.prompt.text": "地图上出现可调查、进入或对话的标记时，光标静止 1 秒后按 {a} 即可交互。",
   "pods.controller.guide.prompt.title": "调查与对话",
   "pods.controller.guide.scene_picture": "按键在画面中对应位置的示意图",

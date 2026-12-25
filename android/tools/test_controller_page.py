@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import android_controller
 import bunker_text
 import desktop_runtime
+import input_bindings
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -322,6 +323,29 @@ class TestDesktop:
         assert "mouse wheel" in topic
         assert "W, A, S, D" not in topic
         assert "Enter" in html.split("Dialogs</h3>")[1].split("</section>")[0]
+
+    def test_use_in_the_field_is_e_on_a_computer_and_enter_on_a_phone(self, make_client):
+        html = make_client(desktop_pods=True, desktop_controller="windows").get("/controller").text
+        assert "On the keyboard: E or Enter." in html
+        for platform, key in (("windows", "E"), ("linux", "E"), ("android", "Enter"), ("ios", "Enter")):
+            data = input_bindings.layout(platform)
+            assert data["keys"][data["rows"]["field"][0][2]] == key
+            assert data["keys"][data["rows"]["menus"][3][2]] == "Enter"
+
+    def test_keys_saved_while_use_was_enter_are_kept(self, tmp_path):
+        slot = {name: code + 32 for name, code in input_bindings.KEYS.items()}
+        conf = tmp_path / "controller.conf"
+        for saved, computer in (
+            # Use was moved from Enter to X.
+            ({"Enter": "X"}, {"E": "X"}),
+            # E was given to running, so Use stays on Enter.
+            ({"R": "E"}, {"R": "E", "E": "Enter"}),
+            # Neither key was touched.
+            ({"M": "B"}, {"M": "B"}),
+        ):
+            conf.write_text("".join(f"bind.0.{slot[key]}={slot[now]}\n" for key, now in saved.items()))
+            for platform, expected in (("windows", computer), ("linux", computer), ("android", saved)):
+                assert input_bindings.read(conf, platform) == {f"bind.0.{slot[key]}": slot[now] for key, now in expected.items()}
 
     def test_every_button_has_a_key(self):
         assert set(self.controller.KEYS) == {row["id"] for row in self.controller.LAYOUT} | {"dpad"}

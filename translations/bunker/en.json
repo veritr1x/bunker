@@ -1474,7 +1474,7 @@
   "pods.controller.guide.move.title": "Moving and the cursor",
   "pods.controller.guide.on_controller": "On the controller",
   "pods.controller.guide.pad_picture": "A controller with this topic's buttons lit",
-  "pods.controller.guide.prompt.keys": "On the keyboard: Enter.",
+  "pods.controller.guide.prompt.keys": "On the keyboard: E or Enter.",
   "pods.controller.guide.prompt.text": "When the field shows its mark over something to examine, enter or talk to, {a} uses it once the cursor has been still for a second.",
   "pods.controller.guide.prompt.title": "Examining and talking",
   "pods.controller.guide.scene_picture": "A sketch of where the buttons act on the screen",

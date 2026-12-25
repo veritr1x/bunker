@@ -1023,7 +1023,7 @@
   "pods.controller.guide.move.title": "Déplacement et curseur",
   "pods.controller.guide.on_controller": "Sur la manette",
   "pods.controller.guide.pad_picture": "Une manette avec les boutons de ce sujet allumés",
-  "pods.controller.guide.prompt.keys": "Au clavier : Entrée.",
+  "pods.controller.guide.prompt.keys": "Au clavier : E ou Entrée.",
   "pods.controller.guide.prompt.text": "Quand une marque s'affiche au-dessus d'une chose à examiner, d'un lieu où entrer ou de quelqu'un à qui parler, {a} l'utilise dès que le curseur est immobile depuis une seconde.",
   "pods.controller.guide.prompt.title": "Examiner et parler",
   "pods.controller.guide.scene_picture": "Un croquis de l'endroit où les boutons agissent à l'écran",

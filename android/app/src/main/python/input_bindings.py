@@ -60,13 +60,18 @@ ACTIONS = {
 }
 
 
+def default_key(platform, scope, action, key):
+    """On a computer the field's own key for Use is E. Enter, its key on the phones, still confirms there."""
+    return "E" if platform in ("windows", "linux") and (scope, action) == ("field", "use") else key
+
+
 def layout(platform):
     """Build the editable rows, allowed inputs, and labels for the platform's controls."""
     rows, allowed = {}, {}
     for scope in SCREENS:
         items = []
         for action, pad, key in ACTIONS[scope]:
-            items.append([action, pad, KEYS[key] + 32])
+            items.append([action, pad, KEYS[default_key(platform, scope, action, key)] + 32])
         rows[scope] = items
         # The launcher, Back, movement D-pad, free-camera chord and system
         # hotkeys are escape routes or gestures rather than action buttons.
@@ -121,6 +126,17 @@ def validate(changes, platform):
     return result
 
 
+def carry_over(changes, platform):
+    """Keep what was saved on a computer while Enter was the field's key for Use."""
+    enter, use = f"bind.0.{KEYS['Enter'] + 32}", KEYS[default_key(platform, "field", "use", "Enter")] + 32
+    if enter == f"bind.0.{use}":
+        return
+    if enter in changes:
+        changes.setdefault(f"bind.0.{use}", changes.pop(enter))
+    elif use in [value for name, value in changes.items() if name.startswith("bind.0.")]:
+        changes.setdefault(f"bind.0.{use}", KEYS["Enter"] + 32)  # E already does something else
+
+
 def read(path, platform):
     """Read saved binding changes from the configuration file, ignoring unreadable data."""
     try:
@@ -129,6 +145,7 @@ def read(path, platform):
             name, sep, value = line.partition("=")
             if sep and name.startswith("bind."):
                 changes[name] = int(value)
+        carry_over(changes, platform)
         return validate(changes, platform)
     except (OSError, ValueError):
         return {}
