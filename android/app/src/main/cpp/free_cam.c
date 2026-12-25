@@ -6,7 +6,8 @@
 // MethodInfo.methodPointer, as battle_mods.c does with the battle HUD's Update. The game's own method runs first;
 // while the free camera is on, the brain's output camera is then given the free pose instead, so the frame is
 // drawn from it. TURN puts the brain's transform back before movement is read on the next frame, since
-// the game uses it as a reference for the stick. No game code is changed (iOS cannot write code pages).
+// the game uses it as a reference for the stick. An inertial TRAIL leaves it, so forward runs away from the
+// view. No game code is changed (iOS cannot write code pages).
 // The desktop players run the game's code translated and see every managed call, so they do not hook: they call
 // free_cam_prepare once IL2CPP is up and free_cam_late after each CinemachineBrain.LateUpdate.
 //
@@ -413,6 +414,15 @@ static void remember_scene_camera(void *transform) {
     follow.restore = 1;
 }
 
+// An inertial profile is a third-person camera: the player turns it, then expects forward to run away from it.
+// Its turn toward her facing is capped, so a held stick curves instead of spinning. The other moving shots
+// stay out of the stick's way.
+static int scene_camera_steers(void) {
+    FreeCamMode mode = free_cam_mode();
+    return mode == FREE_CAM_RELATIVE ||
+           (mode == FREE_CAM_PROFILE && __atomic_load_n(&use_profile, __ATOMIC_ACQUIRE) != 2);
+}
+
 void free_cam_begin_frame(void) {
     if (!follow.restore) return;
     follow.restore = 0;
@@ -512,7 +522,7 @@ static void tick(void *brain) {
         }
         free_cam_pose_step(&pose, &input, delta ? *(float *)unboxed(delta) : 0);
     }
-    if (free_cam_mode() == FREE_CAM_RELATIVE || free_cam_mode() == FREE_CAM_PROFILE) {
+    if (scene_camera_steers()) {
         remember_scene_camera(transform);
         if (refused) return;
     }
