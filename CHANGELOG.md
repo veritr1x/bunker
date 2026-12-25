@@ -8,62 +8,35 @@ under its heading, down to the previous release.
 
 ## 2.11.0 (2026-12-25)
 
-The Archive now plays the game’s live-drawn stories. Its 3D viewer shows every set with the game’s own sky, light and effects, and hair and cloth move as they do in the game. You can choose what **Bunker’s All in One** gives you. Stamina, Arena rewards and lost items keep working after you turn the calendar off, and Pod Programs is easier to read on every screen. On Windows and Linux, this version comes with re[in]comp 1.10.0.
+The Windows and Linux builds come with [re[in]comp 1.10.0](https://github.com/veritr1x/reincomp/releases/tag/v1.10.0).
+
+### New
+
+- **Archive stories:** watch 45 Records, 21 Dark Memories and 12 Recollections of Dusk, with voices, music and sounds.
+- **3D viewer:** sets have the game’s own sky, light and effects, and hair and cloth move. You can put several costumes in one scene, change the sky and go full screen. If it runs slowly, turn off **High detail**.
+- **Bunker’s All in One:** tap **Select** to choose which characters, weapon types, costumes or weapons you can draw.
+- **Unlimited frame rate:** a new choice under **Pod Programs › Display**.
+- **Story Jump:** both routes of The Sun and the Moon now work.
 
 ### Summons
 
-- **Choose what Bunker’s All in One gives.** A **Select** box now stands beside **1 time**. Tap it and tick any mix of characters, weapon types, and exact costumes or weapons. The free summons then give only those, each with the same chance. The box shows your choice, and your save keeps it until you change it. **Reset** brings back the full list.
-- **Guaranteed 4★ weapons.** On summons that guarantee a 4★ weapon, that slot now gives the weapon together with its character 40% of the time, as in Japan’s rate tables. Before, it never brought a character. This covers 10 Million Downloads, the Arena, crossover and Holiday multi-step summons, New Year’s Lucky Bag Vols. 1 and 2, and others whose wording allows a character. Summons that say weapon only are unchanged.
-- **Chapter summon boxes** keep track of what you have drawn. Before, every draw came from a full box, so a box never ran down. The first draw after this update starts from a full box, and the boxes still refill on the first of each month.
-- **Event summon boxes** from 2021 and 2022 use the prize counts seen in Japanese recordings, for Bronze levels 3 to 6 and the first Silver box.
-- **Month-End Multi-Step Summons (May 2022)** replaces the paid crossover summon that stood in its place. It takes any gems, has four steps, repeats up to four times, and draws its 4★ characters from ten selected ones. Its new artwork is made from the game’s own.
-- **2nd Anniversary and Appreciation Gala free summons.** The tenth draw now always gives 3★ or better, as in Japan’s rate tables. Like Japan’s, their character lists now leave out the most recent costumes.
-- **Elemental Summons (October and November 2021)** now feature every character in the original notices. Wind, Light and Dark were missing some in both months, and Water in November.
-- **JP Jumpstart** opens on December 20, 2021, as it did in Japan. Its last step now picks from all eight selected characters, and always gives one of them.
-- **JP Mama’s Dream** now has Japan’s gem prize stock in all three runs: August 2023, December 2023 and February 2024. **JP Paid Only: Abstract Girl Summons** can be used three times, as in Japan, instead of five.
-- **JP New Year’s Lucky Bags** is the new English name of the three Grab Bag summons. They are now only in Everything Open, because no record shows them running in Japan. The Original calendar no longer opens them in January 2022.
-- **Abstract Girl, its paid-only twin and the Golden Week free summon** now open with a full first panel, rebuilt from the game’s own art to match Japanese recordings. The panels also show without the notice pack. Turning the page on the Golden Week summon no longer leaves the stage empty, and the titles above the paid-only Abstract Girl and Golden Week summons are no longer cut off.
+- Many summons with a guaranteed 4★ weapon now include its character 40% of the time.
+- Chapter summon boxes remember what you have drawn.
+- Added the Month-End Multi-Step Summons from May 2022.
+- Corrected several other summons, such as Elemental Summons, JP Jumpstart and JP Mama’s Dream.
+- JP New Year’s Lucky Bags now only appear in Everything Open.
 
-### Rewards, the Arena and the Cage
+### Fixes
 
-- **After you turn the calendar off.** If you had played on a later date of the Original calendar and then turned it off, several things stayed stuck until the real date caught up. Stamina and Arena BP showed 0, the free Exploration run stayed locked, the Arena paid no weekly rewards, and picked-up lost items left their spots empty. Now stamina and BP refill from what you had left, the free run is back within 8 hours, each Arena week and season pays again when it ends, and lost items start to pile up again right away.
-- **Arena opponents.** Every battle, won or lost, again brings three new opponents near your new rank, for free. Since 2.8.0, the same three had stayed until you paid 5 BP to refresh them.
-- **Ascending Blackhorn weapons.** The five Blackhorn weapons from the Subjugation missions can now be ascended. Each step takes ten of their own material, and the server refused any number above four with “Process failed”.
-- **Lunar Tear 1.0.5** is now the base of Bunker’s server, and it checks what you ascend with. A weapon takes only its own materials, or copies of itself at any stage of evolution. A costume takes ten of one material, not a mix of its own pieces and generic ones. Bunker still accepts several weapon steps at once. Lunar Scripts and the master-data patcher are on their latest versions too, and nothing in the game changes because of them.
-- **Rewards after a Dark Scarecrow.** The Rewards window that opens in the Cage has room for twelve items. A first win could bring more, and the rest spilled out below it. When there are too many, gems from the first clear and the missions now share one icon with their total. A few quests can still drop more different items than fit, such as Quests 7 and 10 of Chapter 8, *Piles of Leaves*. There the window leaves out the most common materials, but you still receive them.
-- **Automatic Conversion window.** When a tenth Piece: Black Pearl, Zenith’s Brilliance or Adamant turns into the whole item, the game’s window now also shows after quests, missions and the gift box. Before, it showed only on summons with a limited price, such as the daily free ones.
-- **Lost items in Mama’s Room.** The Map no longer says lost items are piling up while you still have story to play. The game only puts them in the room once you reach the end of the available story. Until then they keep building up, to three, and wait for you there. The first time, they lie there as a single light, as the game’s introduction expects, and picking it up gives you all of them. The second screen’s map follows the same rule, and no longer lists them right after you pick them up.
-- **Golden Week posters.** The 2021 weekday quests and the 2022 challenge quests now match the posters seen in Japanese recordings. The 2022 posters also appear in the game, where they were missing.
-
-### Stories, movies and sounds in the Archive
-
-- **Watch the game’s live stories.** The game draws 45 Records, 21 Dark Memories and 12 Recollections of Dusk live, so there was no movie to show. **Play the story** on their pages now plays them from start to finish, with pictures, words, voices, music and sounds, a slider, full screen and a list of parts. For 34 Dark Memories chapters the game files have the picture but no usable timing, so Bunker reads their lines over it in order. Particles and a few moving pictures are left out, and the picture stays bright where the game darkens it behind the words. Ten lines in the Archive no longer end in a stray colon.
-- **Movies.** Each cutscene title in the three seasons now plays its own video and shows its chapter. Before, titles such as *I want to... my dad.* opened the short gameplay clips from Mama’s news. Those clips are now under Announcements and Other clips. The title-screen movies also show their own pictures. Scenes the game has twice are listed once, and clips without a title are named after the characters in them. The storybook and victory videos inside the game’s app are there too.
-- **Languages and subtitles.** Every movie uses the version made for the game’s language. In English, 27 were showing the Japanese one, so three Season 3 cutscenes had no English text. The game’s own subtitles now show on the cutscenes that have them, in English, Japanese or Korean. On an iPhone they don’t show in the system’s full-screen player.
-- **Silent sounds.** On devices that can’t play the Ogg sound format, such as older iPhones, about one voice in fifty and 26 music and menu tracks refused to play. They play now.
-
-### The Archive’s 3D viewer
-
-- **The game’s own skies and scenery.** Every set now has its real sky and distance haze instead of invented ones. Pieces that were missing from 48 sets are back, such as towers, screens, clouds and the network world’s blocks. Floors and walls mix their textures as in the game, signs and crystals glow, and water and clouds move. The light is the game’s too: the sun and its shadows, fine relief, reflections on shiny surfaces, swaying cloth, and particles such as fire, snow and smoke, with heat haze, glass and holograms where the game has them. Each set also has the game’s own final colours. Distant scenery that was cut off is back, and a wider view shows more of each set. Sets convert again the first time you open them.
-- **Hair and cloth physics.** Hair, skirts, sleeves and ribbons now swing with each motion, using the game’s own spring settings for every costume, enemy and equipped weapon that has them. Pausing holds them still for a photo. On a weapon’s own page, its tassels and chains hang down.
-- **Group scenes.** The new Group tab puts more costumes beside the first, as many as your device can handle. Each has its own place, height, size, motion, speed, outfit, weapon and face.
-- **Swap the sky.** Under Scene › Sky, put any set’s sky behind another. Bunker remembers your choice for each set.
-- **High detail.** A new button beside Spin and Reset sharpens the scene, the character and the weapon. It draws more pixels and uses the sets’ full-size textures, so it needs more graphics power and memory. It is on unless you turn it off, and Bunker remembers your choice.
-- **Full screen.** A new button lets the model fill the whole screen, without the bars and playback controls. Press it again, or use Escape or Back, to leave. The buttons over the model are now icons only, and fade when you leave them alone. A touch, the mouse or a key brings them back.
-- **Weapon grips.** When you equip a weapon, characters whose battle pose leaves the hand open now close their fingers around it.
-- **Fixes.** Skirts, sashes, scarves and hair no longer flicker as the model turns. Models convert again the first time you open them. The viewer’s tabs keep their icons when you hold a phone sideways.
-
-### Pod Programs and your device
-
-- **Display › Frame rate › Unlimited.** On Windows and Linux, the game can now draw as many frames as the computer manages, past the screen’s refresh rate. It uses more power and makes more heat. On phones and tablets, it runs at the screen’s own maximum.
-- **Power saving in the game’s settings** no longer drops to 10 frames a second. It keeps the frame rate you chose in Pod Programs, or the game’s own 30, and so does the **Low** graphics setting. Power saving still turns graphics effects off, but it saves less battery than before.
-- **Display › Frame rate overlay.** Its small labels, such as **FPS** and the resolution, stay readable. After a while they had turned into pieces of other letters. A 1% low of 100 or more no longer touches its label.
-- **Story Jump: both routes.** You can now switch between Hina’s and Yuzuki’s routes while your story is in The Sun and the Moon, or reach The People and the World through either. Quests you already cleared stay cleared. Before, picking the other route blocked every jump. The choice of route shows only for The Sun and the Moon, and lines up with the rest of its bar.
-- **Editing after an update.** Editing your save before you start the game no longer fails with errors such as “no such table: user_mission_pass_points”. The save is backed up and brought up to date first.
-- **MuMu Player.** The Archive and the Bunker server no longer close by themselves at random. MuMu’s ARM translation could corrupt them while they worked.
-- **Easier to read.** The smallest text in Pod Programs and the Archive is now 12 pixels. Some labels were only 9. Faint hints and disabled buttons stand out more, and selected rows stay readable in the light theme. Long names move to a new line, or break with a hyphen, instead of being cut off. On the Controller page in Chinese, the letters on the drawn Xbox controller no longer overlap.
-- **Tidier bars.** The row with buttons such as **Undo** and **Save** stays on the bottom edge of the window on every page, however long the page is. The Archive’s list of collections does the same on windows wide enough to show it. Tabs, page names and buttons under the header sit in the middle of their bar, and update messages on the home page have even room around their text and buttons.
-- **The Archive’s home page** fits on phones held sideways.
+- Stamina, BP, Arena rewards and lost items no longer get stuck after you turn the calendar off.
+- Every Arena battle brings three new opponents again.
+- You can ascend the five Blackhorn weapons from the Subjugation missions.
+- Cutscenes in the Archive play under the right title and in your game’s language, with subtitles where the game has them.
+- Power saving no longer drops the game to 10 FPS.
+- Editing your save right after an update no longer fails.
+- The Archive and the Bunker server no longer close at random in MuMu Player.
+- Pod Programs and the Archive are easier to read on every screen.
+- Smaller fixes for reward windows, lost items, event posters and sounds on older iPhones.
 
 ## 2.10.2 (2026-12-23)
 

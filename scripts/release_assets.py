@@ -85,19 +85,15 @@ def changelog_section(text, version):
 
 def downloads(version):
     """The end of the release notes: what each file is for."""
+    docs = "https://github.com/veritr1x/bunker/blob/main/docs"
     return (f"### Downloads\n"
-            f"- `Bunker-{version}.exe` plays the Android build on Windows, in Google's Android Emulator. "
-            f"Put it in one folder with your `bunker.apk` and `resource_dump_android.7z`. "
-            f"See [Windows](https://github.com/veritr1x/bunker/blob/main/docs/WINDOWS.md).\n"
-            f"- `Bunker-{version}-linux-x86_64` and `Bunker-{version}-linux-arm64` do the same on Linux. "
-            f"With Waydroid installed they use Waydroid: they install `bunker.apk` and put the game files "
-            f"into it, with no shared folder to mount. "
-            f"See [Linux](https://github.com/veritr1x/bunker/blob/main/docs/LINUX.md).\n"
-            f"- The `bunker-server-{version}-*` files are the Lunar Tear server alone, for a game that runs on "
-            f"the computer itself: Windows, Linux and macOS, x86-64 and ARM64. "
-            f"Run one with `-data <save folder> -assets <game files folder>`.\n"
-            f"- The `bunker-*.zip` files and `update.json` are for the Bunker's own updates. "
-            f"You don't need to download them.")
+            f"- To build the game for your phone or PC, open the [web builder](https://veritr1x.github.io/bunker/).\n"
+            f"- `Bunker-{version}.exe` plays the Android build in an emulator on Windows ([guide]({docs}/WINDOWS.md)).\n"
+            f"- `Bunker-{version}-linux-x86_64` and `Bunker-{version}-linux-arm64` do the same on Linux, "
+            f"or use Waydroid ([guide]({docs}/LINUX.md)).\n"
+            f"- The `bunker-server-{version}-*` files are the server alone, for Windows, Linux and macOS "
+            f"([guide]({docs}/REMOTE.md)).\n"
+            f"- You don't need the `.zip` files and `update.json`. Bunker uses them to update itself.")
 
 
 def unwrap(text):
