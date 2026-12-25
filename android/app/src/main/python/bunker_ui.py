@@ -18,7 +18,6 @@ from urllib.parse import quote
 
 import android_runtime
 import bunker_text
-from android_deckbuilder import _portrait_source, _tables_for
 from archive.media import Textures
 from archive.regions import event_art, event_campaign, revision_root
 from deckbuilder import power, raise_
@@ -258,6 +257,8 @@ def pictures(family, key, large, languages):  # noqa: PLR0911 - candidate genera
 
 @lru_cache(maxsize=2)
 def _textures(revision, cache):
+    from android_deckbuilder import _portrait_source  # noqa: PLC0415 - loads lunar_base.web.config, which the Archive must not do
+
     source = _portrait_source()
     if source and source[0] == revision:
         return Textures(revision / "assetbundle", cache, source[1])
@@ -604,6 +605,8 @@ def catalog(family: str):
 
 @lru_cache(maxsize=1)
 def _master(path, changed):
+    from android_deckbuilder import _tables_for  # noqa: PLC0415 - loads lunar_base.web.config, which the Archive must not do
+
     return _tables_for(android_runtime.fingerprint(path))
 
 

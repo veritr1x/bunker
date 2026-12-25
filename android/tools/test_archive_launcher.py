@@ -4,7 +4,10 @@ The Archive's page shows that same build. Needs fastapi and jinja2.
 """
 
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -40,6 +43,20 @@ def fake_build(release: threading.Event, calls: list):
         return {}
 
     return build
+
+
+class TestImport:
+    def test_the_archive_loads_without_the_settings_of_pod_programs(self):
+        """The launcher may ask for the index before android_runtime.configure() has named the folders.
+
+        lunar_base.web.config looks for them once, when it is loaded.
+        """
+        code = "import sys, android_archive; print('lunar_base.web.config' in sys.modules)"
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "android/app/src/main/python")}
+        run = subprocess.run(  # noqa: S603 - runs this Python with fixed code
+            [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+        )
+        assert run.stdout.strip() == "False"
 
 
 class TestLauncherIndex:
