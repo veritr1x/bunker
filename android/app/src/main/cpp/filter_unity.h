@@ -206,8 +206,35 @@ static void *filter_go(void *component) {
     return component ? filter_invoke(m_component_go,component,NULL) : NULL;
 }
 
+// The frame of the game's Rates button, as an image under root. The game keeps
+// that artwork in memory on every page, though Subquests has no such button on
+// most of its tabs. NULL where it is not found: Bunker's frame is used then.
+static void *filter_pill;
+static void *filter_game_frame(void *root) {
+    void *image=find_class("UnityEngine.UI","Image");
+    Method *all=find_method(find_class("UnityEngine","Resources"),"FindObjectsOfTypeAll",1,"System.Type");
+    void *kind=find_class("UnityEngine","Sprite");
+    Method *sprite=find_method(image,"set_sprite",1,NULL), *type=find_method(image,"set_type",1,NULL);
+    if (!all || !kind || !sprite || !type) return NULL;
+    void *sprites=filter_invoke(all,NULL,(void *[]){type_of(kind)}), *frame=NULL;
+    for (size_t i=0;!frame && i<array_length(sprites);i++)
+        if (named(array_item(sprites,i),"parts_button_normal_sub")) frame=array_item(sprites,i);
+    if (!frame) return NULL;
+    uint8_t no=0;
+    int sliced=1;
+    void *go=il2cpp.object_new(k_gameobject);
+    filter_invoke(m_go_ctor,go,(void *[]){il2cpp.string_new("filter_frame")});
+    void *made=filter_invoke(m_add_component,go,(void *[]){type_of(image)});
+    if (!made) return NULL;
+    filter_invoke(m_set_parent,filter_invoke(m_go_tr,go,NULL),(void *[]){root,&no});
+    filter_invoke(sprite,made,(void *[]){frame});
+    filter_invoke(type,made,(void *[]){&sliced});
+    return made;
+}
+
 // Beside the Subquests title: a copy of the header's own button, which keeps
-// the native tap handler and press animation, under Bunker's frame.
+// the native tap handler and press animation, under the game's frame of its
+// Rates button or, where that is not found, Bunker's.
 static int filter_make(FilterControl *cell, void *original, void *parent) {
     uint8_t no=0;
     void *go=filter_copy(original,parent,"bunker_filter");
@@ -389,6 +416,7 @@ static void filter_trigger(void *header, int shown) {
         panel.in_row=shown==1 && filter_make_rates(&panel.opener);
         if (!panel.in_row && !filter_make(&panel.opener,filter_go(notice),canvas)) return;
         go=panel.opener.go;
+        filter_pill=NULL;
         panel.trigger=search_ui.hold(go,0);
     }
     FilterControl *c=&panel.opener;
@@ -419,15 +447,28 @@ static void filter_trigger(void *header, int shown) {
     float y=h/2-(quests ? 31 : tablet ? 88.5f : 85)*unit;
     float width=quests ? 56 : tablet ? 84 : 78;
     float height=quests || tablet ? 28 : 26;
+    // With the game's frame the button is the Summons one at two thirds its
+    // size, and narrower, to fit between the title and the player's level.
+    // Looked for again each time Subquests shows, until the game has loaded it.
+    if (quests && !filter_pill && (filter_pill=filter_game_frame(filter_invoke(m_go_tr,go,NULL)))) {
+        // Under the badge and the lettering, which filter_make put last.
+        int first=0;
+        filter_invoke(m_sibling,filter_invoke(m_component_tr,filter_pill,NULL),(void *[]){&first});
+    }
+    float pill=filter_pill ? 26/39.f : 0;
+    if (pill) width=63, height=39*pill;
     filter_place(go,x,y,width,height,unit);
     filter_place(filter_go(c->fill),0,0,width,height,1);
-    filter_paint(c->fill,SKIN_FRAME);
+    filter_visible(filter_go(c->fill),!pill);
+    if (pill) filter_place(filter_go(filter_pill),0,0,width/pill,39,pill);
+    else filter_paint(c->fill,SKIN_FRAME);
     filter_visible(filter_go(c->mark),active);
     if (active) {
         filter_place(filter_go(c->mark),width/2-8,8,14,14,1);
         filter_paint(c->mark,SKIN_BADGE);
     }
     filter_caption(c,"Filter",0,width,quests ? 13 : tablet ? 15 : 14.5f,0,0);
+    if (pill) filter_caption(c,"Filter",0,width,17*pill,0,0);
     float paper[]={.902f,.886f,.816f,1};
     filter_invoke(panel.color,c->text,(void *[]){paper});
     filter_visible(go,1);
