@@ -160,6 +160,7 @@ void waveSwitch() {
     assert(configured());
     assert(!o.begin(&conductor,&battle,26,1) && checks==1);
     assert(o.begin(&conductor,&battle,29,2) && checks==2);
+    assert(o.fight.pace==1);
     assert(std::remove(settingsPath)==0);
     assert(o.begin(&conductor,&battle,49,2) && checks==2);
     assert(!o.begin(&conductor,&battle,77,3) && checks==3);
@@ -172,6 +173,108 @@ void waveSwitch() {
     assert(!o.begin(&conductor,&battle,91,5));
     o.reset();
     assert(!self);
+}
+
+// Enemy attack kinds, the locked target, later waves, assist switches,
+// companions and the run of hits.
+void pressure() {
+    static_assert(advantage(Affinity::Fire,Affinity::Wind)==1 && advantage(Affinity::Wind,Affinity::Fire)==-1);
+    static_assert(advantage(Affinity::Light,Affinity::Dark)==1 && advantage(Affinity::Dark,Affinity::Light)==1);
+    static_assert(advantage(Affinity::Water,Affinity::None)==0 && advantage(Affinity::Unknown,Affinity::Fire)==0);
+    static_assert(strike(97,0)==Strike::Normal && strike(97,1)==Strike::Heavy && strike(99,1)==Strike::Quick);
+    static_assert(lead(Strike::Normal,0)==windup && lead(Strike::Heavy,0)==45 && lead(Strike::Quick,0)==27);
+    // Even the shortest warning leaves the whole dodge window.
+    static_assert(lead(Strike::Quick,2)>invulnerable);
+    static_assert(weaponOf(4)==Weapon::Fist && weaponOf(6)==Weapon::Gun && weaponOf(7)==Weapon::Unknown);
+
+    Roster r;
+    r.members[0]={1,1,1000,true,true,false};
+    r.members[1]={2,2,1000,true,true,false};
+    r.members[2]={97,1,1000,false,true,false};
+    r.members[3]={99,2,1000,false,true,false};
+    r.count=4;
+    auto warn=[&](Battle &f,Id control) {
+        for (int i=0;i<400 && !f.incoming;++i) f.advance(r,control,1);
+        return f.incoming;
+    };
+    Battle f;
+    assert(warn(f,1)==97 && f.clock(97)->kind==Strike::Normal && f.strikeAt-f.tick==windup);
+    assert(f.display(r,1).threatKind==Strike::Normal && !f.display(r,1).assist);
+    // Too early: an ordinary switch.
+    f.select(2);
+    assert(!f.assist(1) && !f.guarded(97,1));
+    f.select(1);
+    f.advance(r,1,windup-assistLead);
+    f.select(2);
+    assert(f.assist(1) && f.guarded(97,1) && f.guarded(97,2));
+    assert(f.clock(2)->readyAt<=f.tick && f.display(r,1).assist);
+    f.select(1);
+    assert(!f.assist(2));
+    f.advance(r,1,assistLead);
+    f.focus=97;
+    f.started(r.members[2]);
+    assert(!f.incoming && f.clock(97)->attacks==1 && f.clock(97)->readyAt==f.tick+140*85/100);
+    f.advance(r,1,assistShown);
+    assert(!f.display(r,1).assist);
+    // The enemy beside the locked target waits longer.
+    f.started(r.members[3]);
+    assert(f.clock(99)->readyAt==f.tick+140*110/100);
+    // Its second attack is heavy: a longer warning and a longer rest.
+    assert(warn(f,1)==97 && f.clock(97)->kind==Strike::Heavy && f.strikeAt-f.tick==45);
+    assert(f.display(r,1).threatKind==Strike::Heavy);
+    f.started(r.members[2]);
+    assert(f.clock(97)->readyAt==f.tick+140*5/4*85/100);
+    // A queued skill keeps the plain warning.
+    f.clock(99)->kind=Strike::Quick;
+    f.announce(99);
+    assert(f.clock(99)->kind==Strike::Normal && f.strikeAt-f.tick==windup);
+
+    Battle late;
+    late.pace=2;
+    assert(warn(late,1)==97 && late.strikeAt-late.tick==windup-8);
+    late.started(r.members[2]);
+    assert(late.clock(97)->readyAt==late.tick+140*80/100);
+
+    // Companions hold back while the player attacks.
+    Battle team;
+    team.advance(r,1,1);
+    team.started(r.members[1]);
+    assert(team.clock(2)->readyAt==team.tick+126);
+    team.started(r.members[0]);
+    assert(team.clock(1)->readyAt==team.tick+46);
+    team.started(r.members[1]);
+    assert(team.clock(2)->readyAt==team.tick+126*14/10);
+    team.advance(r,1,supportWindow);
+    team.started(r.members[1]);
+    assert(team.clock(2)->readyAt==team.tick+126);
+
+    // The run of hits.
+    Battle run;
+    run.advance(r,1,1);
+    run.landed(1,2);
+    run.landed(2,97);
+    assert(!run.combo);
+    for (int i=0;i<4;++i) run.landed(1,97);
+    assert(run.combo==4 && !run.surge && run.display(r,1).combo==4);
+    run.landed(1,99);
+    assert(run.combo==5 && run.surge);
+    run.started(r.members[0]);
+    assert(!run.surge && run.clock(1)->readyAt==run.tick+23);
+    run.landed(97,2);
+    assert(run.combo==5);
+    run.landed(97,1);
+    assert(!run.combo);
+    run.weapon=Weapon::Staff;
+    for (int i=0;i<4;++i) run.landed(1,97);
+    assert(run.surge);
+    run.surge=false;
+    run.advance(r,1,comboGap+1);
+    assert(!run.combo);
+    run.weapon=Weapon::Fist;
+    run.started(r.members[0]);
+    assert(run.clock(1)->readyAt==run.tick+46*85/100);
+    run.edge=-1;
+    assert(run.display(r,1).edge==-1);
 }
 
 // Unity 2019.4 method and slot identity must both match. A class layout
@@ -205,5 +308,6 @@ int main() {
     cancellation();
     controller();
     waveSwitch();
+    pressure();
     checkedSlots();
 }

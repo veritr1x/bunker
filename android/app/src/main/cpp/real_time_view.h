@@ -8,6 +8,7 @@
 #include "real_time_touch.h"
 #include "mod_quick_view.h"
 #include <cmath>
+#include <string_view>
 
 namespace bunker::battle {
 struct Point { float x, y; };
@@ -16,6 +17,10 @@ struct Colour { float r,g,b,a; };
 constexpr Colour paper{.96f,.93f,.84f,1.f}, ivory{.91f,.87f,.74f,1.f};
 constexpr Colour brass{.83f,.75f,.56f,1.f}, soot{.13f,.12f,.10f,1.f};
 constexpr Colour grey{.73f,.70f,.64f,1.f}, neutral{1,1,1,1};
+
+// The game's own battle sounds for the dodge prompt and an assist switch.
+enum Chime { Warn, Slip, Chimes };
+constexpr std::u16string_view chimeClips[Chimes]{u"se_bt_warning_01",u"se_bt_avoid_01"};
 
 struct View {
     Unity u{};
@@ -117,7 +122,12 @@ struct View {
         QuickView<Piece> quick;
         Object root{}, face{}, rect{};
         Tag self{}, lock{};
-        Piece strip{}, alert{}, cue{};
+        Piece strip{}, alert{}, cue{}, combo{};
+        // Already loaded clips and the game's effects channel, if found.
+        Object playSound{};
+        uint32_t audioManager=0, chime[Chimes]{};
+        bool soundsTried=false;
+        int cueSound=0;
         Piece member[3]{}, portrait{}, lockOn{};
         int selected = 0;
         unsigned wave = 0;
@@ -326,6 +336,9 @@ struct View {
         v.alert=motif(v.self.group.rect,0,29,112,26,Inlay::Cue);
         v.cue=piece(v.alert.rect,0,0,112,26,soot,"DODGE",14);
         show(v.alert,false);
+        // Below the game's own combo and damage panel at the right edge.
+        v.combo=piece(v.rect,halfX-112,18,150,30,ivory,"2 HITS",19);
+        show(v.combo,false);
         v.portrait=motif(v.rect,0,0,148,148,Inlay::Portrait);
         show(v.portrait,false);
         if (touch) touchStrip(w,h,party);
@@ -368,8 +381,62 @@ struct View {
         }
     }
 
+    // The manager handles mute, duplicate sounds and disabled audio. A
+    // missing class or clip leaves the battle silent, never switched off.
+    void bindSounds() {
+        v.soundsTried=true;
+        Unity audio=u;
+        audio.report=nullptr;
+        auto manager=audio.klass("Dark.Audio","AudioManager");
+        auto managers=audio.call(find,nullptr,{audio.type(manager)});
+        if (audio.failed || !managers || !Unity::read<uintptr_t>(managers,24)) return;
+        auto instance=Unity::read<Object>(managers,32);
+        auto name=audio.method(audio.klass("UnityEngine","Object"),"get_name");
+        auto all=audio.method(audio.klass("UnityEngine","Resources"),"FindObjectsOfTypeAll",1);
+        auto clips=audio.call(all,nullptr,{audio.type(audio.klass("UnityEngine","AudioClip"))});
+        v.playSound=audio.method(manager,"PlayOneShotSe",2);
+        if (audio.failed || !instance || !clips) return;
+        const auto count=Unity::read<uintptr_t>(clips,24);
+        if (!count || count>8192) return;
+        bool rung=false;
+        for (uintptr_t i=0;i<count;++i) {
+            auto clip=Unity::read<Object>(clips,32+i*sizeof(Object));
+            if (!clip || !Unity::read<Object>(clip,16)) continue;
+            auto label=audio.call(name,clip);
+            if (audio.failed || !label) return;
+            const int length=Unity::read<int>(label,16);
+            auto chars=static_cast<char *>(label)+20;
+            for (int b=0;b<Chimes;++b)
+                if (!v.chime[b] && length==int(chimeClips[b].size()) &&
+                    !std::memcmp(chars,chimeClips[b].data(),length*2)) {
+                    v.chime[b]=u.gchandle_new(clip,0);
+                    rung=true;
+                }
+        }
+        if (!rung) return;
+        v.audioManager=u.gchandle_new(instance,0);
+        if (u.report) u.report("Real-time battles: battle sounds ready");
+    }
+    void sound(Chime which,float volume) {
+        if (!v.audioManager || !v.chime[which]) return;
+        auto manager=u.gchandle_get_target(v.audioManager);
+        auto clip=u.gchandle_get_target(v.chime[which]);
+        if (!manager || !clip || !Unity::read<Object>(manager,16) || !Unity::read<Object>(clip,16)) return;
+        Unity audio=u;
+        audio.report=nullptr;
+        audio.call(v.playSound,manager,{clip,&volume});
+    }
+    void dropSounds() {
+        for (auto &chime:v.chime) {
+            if (chime) u.gchandle_free(chime);
+            chime=0;
+        }
+        if (v.audioManager) u.gchandle_free(v.audioManager);
+        v.audioManager=0;
+    }
     void release() {
         clearPortrait();
+        dropSounds();
         inlay.release(u,destroy);
         if (!handle) return;
         if (Unity::read<Object>(u.gchandle_get_target(handle),16)) {
@@ -451,6 +518,7 @@ struct View {
             !Unity::read<Object>(u.gchandle_get_target(handle),16))) release();
         if (!handle && !build(w,h,d.pad,touch,d.canSwitch)) { release(); return; }
         if (!visible) { u.set(active,v.root,true); visible = true; }
+        if (!v.soundsTried) bindSounds();
         v.quick.render(*this,d.bar,touch);
         if (!touch && d.pad!=v.pad) {
             v.pad=d.pad;
@@ -464,7 +532,11 @@ struct View {
         auto camera = u.call(main), map = u.call(actorMap);
         Mark me = locate(camera,map,d.player,true), enemy = locate(camera,map,d.target,false);
         const bool cue = d.warning>=0 && d.warning<invulnerable && !d.guarded && !d.dodgeLeft;
-        const bool warning=cue || d.evadeLeft || d.guarded || d.dashLeft;
+        const bool warning=cue || d.evadeLeft || d.guarded || d.dashLeft || d.assist;
+        // One sound when the dodge prompt lights up or a switch covers a fighter.
+        const int cueKey=d.assist ? -1 : cue ? int(d.threat) : 0;
+        if (cueKey && cueKey!=v.cueSound) sound(d.assist ? Slip : Warn,d.assist ? .55f : .4f);
+        v.cueSound=cueKey;
         if (me.valid && enemy.valid && std::abs(me.at.x-enemy.at.x)<110 &&
             std::abs(me.at.y-enemy.at.y)<(warning ? 75.f : 50.f)) {
             float above=me.at.y+(warning ? 80.f : 60.f);
@@ -473,12 +545,21 @@ struct View {
         marker(v.self,me,d.health,true);
         show(v.alert,me.valid && warning);
         if (v.alert.on) {
-            const bool success=d.evadeLeft || d.guarded || d.dashLeft;
+            const bool success=d.evadeLeft || d.guarded || d.dashLeft || d.assist;
             paint(v.alert,success ? ivory : neutral);
-            write(v.cue,d.evadeLeft ? "EVADED" : success ? "DODGING" :
+            write(v.cue,d.assist ? "ASSIST" : d.evadeLeft ? "EVADED" : success ? "DODGING" :
+                  d.threatKind==Strike::Heavy ? "HEAVY" : d.threatKind==Strike::Quick ? "QUICK" :
                   touch ? "DODGE" : d.pad ? "B   DODGE" : "K   DODGE");
         }
         marker(v.lock,enemy,d.targetHealth,false);
+        write(v.lock.label,d.edge>0 ? "WEAK" : d.edge<0 ? "RESIST" : "TARGET");
+        show(v.combo,d.combo>=2);
+        if (v.combo.on) {
+            static char hits[100][12];
+            const int n=std::min(d.combo,99);
+            if (!hits[n][0]) std::snprintf(hits[n],sizeof hits[n],"%d HITS",n);
+            write(v.combo,hits[n]);
+        }
         const auto centre = enemy.centre;
         const bool brackets = enemy.valid && !enemy.side && std::isfinite(centre.x) && std::isfinite(centre.y) &&
             std::abs(centre.x)<halfX-22 && centre.y<halfY-60 && centre.y>-halfY*.48f;

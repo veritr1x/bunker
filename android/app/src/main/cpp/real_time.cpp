@@ -72,7 +72,7 @@ void update(Object self,Object method) {
 }
 bool calculate(Object self,Object method) {
     bool evaded=originalCalculate(self,method);
-    return evaded || (installed && orders.dodge(self));
+    return installed ? orders.resolve(self,evaded) : evaded;
 }
 void destroy(Object self,Object method) {
     if (installed && orders.conductor && orders.u.gchandle_get_target(orders.conductor)==self) {

@@ -14,6 +14,36 @@ constexpr int maxActors = 16;
 constexpr int windup = 36, invulnerable = 20, dodgeRecovery = 48, dashDuration = 10;
 constexpr int inputBuffer = 20;
 constexpr int maxActions = 3;
+// A switch this close to an enemy's strike covers the fighter who leaves.
+constexpr int assistLead = 8, assistShown = 24;
+constexpr int comboGap = 90, supportWindow = 75;
+
+// An enemy's regular attack comes in three kinds. A quick one gives a
+// shorter warning and a shorter rest, a heavy one a longer warning and rest.
+enum class Strike : uint8_t { Normal, Quick, Heavy };
+constexpr Strike strike(Id id,int attacks) {
+    // Every enemy opens with a plain attack, then follows its own order.
+    const int turn=attacks ? int((id+attacks)%3) : 0;
+    return turn==2 ? Strike::Heavy : turn==1 ? Strike::Quick : Strike::Normal;
+}
+// Later waves (pace 1 and 2) warn for a shorter time.
+constexpr int lead(Strike kind,int pace) {
+    const int base=windup-4*pace;
+    return kind==Strike::Quick ? base*3/4 : kind==Strike::Heavy ? base*5/4 : base;
+}
+
+// Dark.Generated.Type.AttributeType and WeaponType, as the game numbers them.
+enum class Affinity : uint8_t { Unknown, Dark, Fire, Light, None, Water, Wind };
+constexpr int advantage(Affinity mine,Affinity theirs) {
+    constexpr auto beats=[](Affinity a,Affinity b) {
+        return (a==Affinity::Fire && b==Affinity::Wind) || (a==Affinity::Wind && b==Affinity::Water) ||
+               (a==Affinity::Water && b==Affinity::Fire) || (a==Affinity::Light && b==Affinity::Dark) ||
+               (a==Affinity::Dark && b==Affinity::Light);
+    };
+    return beats(mine,theirs) ? 1 : beats(theirs,mine) ? -1 : 0;
+}
+enum class Weapon : uint8_t { Unknown, Sword, Spear, Greatsword, Fist, Staff, Gun };
+constexpr Weapon weaponOf(int type) { return type>=1 && type<=6 ? Weapon(type) : Weapon::Unknown; }
 
 enum class Story : uint32_t {
     Main=1, Sub=2, Event=3, Arena=4, Content=5, Extra=6, BigHunt=7,
@@ -48,6 +78,11 @@ struct Display {
     uint8_t partyMask = 0, partySize = 0;
     bool cleared = false;
     QuickBar bar{};
+    Strike threatKind = Strike::Normal;
+    // The run of hits, how the fighter's affinity meets the target's (1, 0
+    // or -1) and whether a switch has just covered a fighter.
+    int combo = 0, edge = 0;
+    bool assist = false;
 };
 
 struct Actor {
@@ -120,12 +155,23 @@ struct Clock {
     int flows = 0;
     bool ally = false, basic = false;
     int readyAt = 0, manualAt = 0, dodgeAt = -dodgeRecovery, evadedAt = -60;
+    int attacks = 0;
+    Strike kind = Strike::Normal;
 };
 
 struct Battle {
     int tick = 0;
     Id control = 0, incoming = 0, preparing = 0;
     int strikeAt = 0, nextWarning = 0, nextStart = 0, bufferedUntil = 0;
+    // Later waves press harder: 0, 1 or 2.
+    int pace = 0;
+    // The locked target, and the controlled fighter's weapon and affinity edge against it.
+    Id focus = 0;
+    int edge = 0;
+    Weapon weapon = Weapon::Unknown;
+    int combo = 0, comboAt = -comboGap;
+    bool surge = false;
+    int actedAt = -supportWindow, assistAt = -dodgeRecovery;
     std::array<Clock,maxActors> clocks{};
 
     Clock *clock(Id id) {
@@ -204,6 +250,7 @@ struct Battle {
         if (!enemy || !enemy->active) incoming = 0;
         for (auto &c : clocks)
             if (c.id != incoming && !c.flows) c.dodgedBy = {};
+        if (tick-comboAt > comboGap) combo = 0;
         if (!incoming && tick >= nextWarning) {
             int earliest = tick + windup + 1;
             for (int i=0; i<roster.count; ++i) {
@@ -213,10 +260,46 @@ struct Battle {
                 if (!c.flows && c.readyAt < earliest) {
                     incoming = a.id;
                     earliest = c.readyAt;
-                    strikeAt = tick + windup;
                 }
             }
+            if (auto *c = clock(incoming)) {
+                c->kind = strike(incoming,c->attacks);
+                strikeAt = tick + lead(c->kind,pace);
+            }
         }
+    }
+
+    // A switch just before a strike takes the fighter who leaves out of its
+    // way, covers the one who steps in and lets that fighter attack at once.
+    bool assist(Id from) {
+        auto *attacker = clock(incoming);
+        auto *c = clock(control);
+        if (!attacker || !c || !from || from==control || tick-assistAt < dodgeRecovery ||
+            strikeAt-tick > assistLead || guarded(incoming,from)) return false;
+        for (Id id : {from,control})
+            for (auto &actor : attacker->dodgedBy) if (!actor || actor==id) {
+                actor = id;
+                break;
+            }
+        assistAt = tick;
+        c->readyAt = std::min(c->readyAt,tick);
+        return true;
+    }
+    bool assisted() const { return tick-assistAt < assistShown; }
+
+    // The game works out a skill's hits when the skill starts. Count the
+    // controlled fighter's, and end the run when that fighter is hit.
+    void landed(Id from,Id to) {
+        auto *source = clock(from), *victim = clock(to);
+        if (!source || !victim || source->ally == victim->ally) return;
+        if (to == control) combo = 0;
+        if (from != control) return;
+        if (tick-comboAt > comboGap) combo = 0;
+        comboAt = tick;
+        // Every fifth hit in a row halves the next rest. A staff or a gun
+        // needs only four.
+        const int step = weapon==Weapon::Staff || weapon==Weapon::Gun ? 4 : 5;
+        if (++combo%step == 0) surge = true;
     }
 
     // A queued hostile skill outranks the next basic attack. Keep any
@@ -228,6 +311,7 @@ struct Battle {
             if (auto *next = clock(id)) next->dodgedBy = c->dodgedBy;
             c->dodgedBy = {};
         }
+        if (auto *next = clock(id)) next->kind = Strike::Normal;
         incoming = id;
     }
 
@@ -290,7 +374,27 @@ struct Battle {
         c->basic = basic;
         const int base = a.id == control ? 46 : (a.ally ? 126 : 140);
         const int agility = std::clamp(a.agility,700,1500);
-        c->readyAt = tick + base*1000/agility;
+        int rest = base*1000/agility;
+        if (!a.ally) {
+            if (basic) {
+                if (c->kind == Strike::Heavy) rest = rest*5/4;
+                if (c->kind == Strike::Quick) rest = rest*4/5;
+                ++c->attacks;
+            }
+            // The locked target presses the fighter in front of it. The
+            // others wait a little longer for their turn.
+            rest = rest*(100-10*pace)/100;
+            if (focus) rest = a.id == focus ? rest*85/100 : rest*110/100;
+        } else if (a.id == control) {
+            actedAt = tick;
+            if (weapon == Weapon::Fist) rest = rest*85/100;
+            if (surge) rest /= 2;
+            surge = false;
+        } else if (tick-actedAt < supportWindow) {
+            // Companions leave room while the player is attacking.
+            rest = rest*14/10;
+        }
+        c->readyAt = tick + rest;
         c->manualAt = tick + 46000/agility;
         nextStart = tick + 9;
         if (a.id == control) bufferedUntil = 0;
@@ -314,6 +418,10 @@ struct Battle {
         d.threat = incoming;
         d.portrait = r.presenter(control);
         d.attacking = c->flows != 0;
+        if (auto *enemy = clock(incoming)) d.threatKind = enemy->kind;
+        d.combo = combo;
+        d.edge = edge;
+        d.assist = assisted();
         for (int i=0;i<r.count;++i) {
             const auto &member = r.members[i];
             if (member.ally) ++d.partySize;

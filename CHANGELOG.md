@@ -6,6 +6,10 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- Real-time battles on Android, iPhone and iPad: enemies mix quick and heavy attacks with plain ones, your target attacks more often and later waves leave less time to dodge.
+- Real-time battles on Android, iPhone and iPad: a switch just before an attack lands is an assist. The attack misses and the new fighter can attack at once.
+- Real-time battles on Android, iPhone and iPad: the target shows WEAK or RESIST, a counter shows your hits in a row and every fifth hit halves the wait before your next attack. Companions wait longer while you attack.
+- Real-time battles on Android, iPhone and iPad play the game's warning sound with the dodge prompt and its avoid sound on an assist.
 - **Archive** has Voice and Text menus on story scenes, played stories, character voice samples and movies: choose English, Japanese or Korean for each, wherever the game files have them. The choice is kept, and the Japanese game starts in Japanese. A line the chosen language lacks stays in the other one. Search and the names of stories, characters and costumes follow the Text menu. The Archive prepares itself once more after the update, for under a minute.
 - **Battle mods** work in every battle: the MODS button now shows in quests, the story and Subjugation as it does in the Arena, and No Death, One Hit and Zero Cooldown apply there once you turn them on. The Story Battles row is gone from BATTLE MODS, and a pack's `storyBattles` control no longer changes anything.
 - **Library › Character Stories** show each character's own stories and pictures again. Rion's page had Noelle's, Saryu to 10H had the text "unknown" on a blank page, and after a change in Pod Programs › Content every character did. Your game data is rebuilt once when this version first starts.

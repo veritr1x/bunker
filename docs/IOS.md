@@ -268,6 +268,9 @@ the right. **Dodge** dashes in the direction you are moving. Release the
 stick first for a backstep. **Target** cycles enemies and **Switch** changes
 party members. A solid diamond marks you and an open diamond marks your
 target. Tutorials, auto-repeat, Arena and Big Hunt keep their original rules.
+Enemies mix **QUICK** and **HEAVY** attacks, a switch just before an attack
+lands is an **ASSIST** that makes it miss, and a counter shows your hits in a
+row. [Play](PLAY.md#battles-and-camera) has the rules.
 
 ## Controller
 

@@ -25,6 +25,9 @@ struct Orders {
     Object evadeClass{}, calculate{}, fromActor{}, toActor{}, setEvaded{}, controller{}, speed{}, resetSpeed{};
     size_t tutorial{}, sequence{}, enabled{}, isRetiring{}, endingCheck{}, needAi{}, needCompanion{}, needCool{};
     size_t machines{}, link{}, queue{}, forced{}, velocity{};
+    // Optional: without them every fighter is neutral and has no weapon rule.
+    Object attribute{}, mainWeapon{}, weaponStatus{}, weaponKind{};
+    Id traitsOf = 0, traitsAgainst = 0;
     void (*store)(Object,Object *,Object){};
     uint32_t conductor = 0;
     uint32_t dashHandle = 0;
@@ -154,7 +157,48 @@ struct Orders {
         target=u.method(p,"FieldTurnBattlePartyTargetActorHash",1);
         onTarget=u.method(p,"FieldTurnBattlePartyChangeTargetActorCallback",1);
         select=u.method(u.klass(tb,"CalculatorParty"),"SetActiveTargetActor",2);
-        return !u.failed;
+        if (u.failed) return false;
+        auto optional=[&](const char *ns,const char *name,const char *call,int arity) -> Object {
+            size_t n=0;
+            auto assemblies=u.domain_get_assemblies(u.domain_get(),&n);
+            for (size_t i=0;i<n;++i)
+                if (auto found=u.class_from_name(u.assembly_get_image(assemblies[i]),ns,name))
+                    return u.class_get_method_from_name(found,call,arity);
+            return nullptr;
+        };
+        attribute=optional(tb,"CalculatorActor","GetActorAttribute",1);
+        mainWeapon=optional(tb,"FieldActor","FieldTurnBattleActorDataMainWeapon",1);
+        weaponStatus=optional("Dark","DataBattleWeapon","get_WeaponStatus",0);
+        weaponKind=optional("Dark.Status","DataWeaponStatus","get_WeaponType",0);
+        return true;
+    }
+
+    // A failed optional read must not switch real-time battles off.
+    Object ask(Object method,Object self,Object argument=nullptr) {
+        if (!method || u.failed) return nullptr;
+        Object ex=nullptr;
+        Object args[]{argument};
+        auto value=u.runtime_invoke(method,self,argument ? args : nullptr,&ex);
+        return ex ? nullptr : value;
+    }
+    // The controlled fighter's main weapon and how its affinity meets the
+    // target's, read once per pairing.
+    void traits(Object mine,Object theirs,Id target) {
+        if (fight.control==traitsOf && target==traitsAgainst) return;
+        traitsOf=fight.control;
+        traitsAgainst=target;
+        fight.edge=0;
+        fight.weapon=Weapon::Unknown;
+        if (!mine) return;
+        int own=0, other=0, type=0;
+        if (auto box=ask(attribute,nullptr,mine)) own=u.value<int>(box);
+        if (auto box=theirs ? ask(attribute,nullptr,theirs) : nullptr) other=u.value<int>(box);
+        if (auto weapon=ask(mainWeapon,nullptr,mine))
+            if (auto stats=ask(weaponStatus,weapon))
+                if (auto box=ask(weaponKind,stats)) type=u.value<int>(box);
+        if (own>0 && own<=6 && other>0 && other<=6)
+            fight.edge=advantage(Affinity(own),Affinity(other));
+        fight.weapon=weaponOf(type);
     }
 
     static bool flag(Object object,size_t offset) { return Unity::read<uint8_t>(object,offset)!=0; }
@@ -238,6 +282,7 @@ struct Orders {
         runningWave=false;
         hide();
         fight={};
+        traitsOf=traitsAgainst=0;
     }
 
     bool begin(Object self,Object battle,int at,unsigned n) {
@@ -254,6 +299,8 @@ struct Orders {
         const bool lesson=Unity::read<Object>(mgr,sequence)!=nullptr;
         runningWave=supported(Story(u.value<int>(u.call(story))),unsigned(integer(battleType,battle)),
                               yes(master,battle),u.value<bool>(u.call(repeat)),lesson);
+        // Later waves of a quest press harder.
+        fight.pace=std::clamp(int(n)-1,0,2);
         if (runningWave && u.report) u.report("Real-time battles: normal quest wave");
         return runningWave;
     }
@@ -314,19 +361,23 @@ struct Orders {
 
     // Apply this after the normal skill lottery so its RNG stream is unchanged.
     // The same hit computation handles multi-hit skills and status effects.
-    bool dodge(Object computer) {
-        if (!live || !computer || u.failed) return false;
+    // Returns whether the hit misses.
+    bool resolve(Object computer,bool evaded) {
+        if (!live || !computer || u.failed) return evaded;
         Object victim=u.call(toActor,computer);
         auto id=Id(integer(hash,victim));
-        auto *clock=fight.clock(id);
-        if (!clock || !clock->ally) return false;
         Object attacker=u.call(fromActor,computer);
         auto from=Id(integer(hash,attacker));
-        if (!from || yes(mine,attacker) || !fight.avoids(from,id)) return false;
-        u.set(setEvaded,computer,true);
-        if (u.failed) return false;
-        clock->evadedAt=fight.tick;
-        return true;
+        auto *clock=fight.clock(id);
+        if (u.failed || !clock || !from) return evaded;
+        if (!evaded && clock->ally && !yes(mine,attacker) && fight.avoids(from,id)) {
+            u.set(setEvaded,computer,true);
+            if (u.failed) return false;
+            clock->evadedAt=fight.tick;
+            return true;
+        }
+        if (!evaded) fight.landed(from,id);
+        return evaded;
     }
 
     // Respect movement overrides owned by cutscenes, skills and knockback.
@@ -462,7 +513,10 @@ struct Orders {
             if (auto to=r.neighbour(focus,keys.change)) {
                 swap(player,r.get(to));
                 auto id=Id(integer(hash,u.call(current)));
-                if (r.find(id)) fight.select(id);
+                if (r.find(id)) {
+                    fight.select(id);
+                    if (fight.assist(focus) && u.report) u.report("Real-time battles: assist switch");
+                }
             }
         }
         auto *selected=r.find(fight.control);
@@ -470,6 +524,9 @@ struct Orders {
         if (selected && selected->active) fight.input(keys);
         auto d=fight.display(r,wave,count,sourceId);
         d.target=lock(r,!keys.cancel && keys.cycle);
+        fight.focus=d.target;
+        traits(r.get(fight.control),r.get(d.target),d.target);
+        d.edge=fight.edge;
         d.health=percent(r.get(fight.control));
         d.targetHealth=percent(r.get(d.target));
         d.cleared=!r.enemyAlive;

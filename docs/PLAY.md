@@ -94,6 +94,15 @@ depend on your score, and fixed-party story fights keep their original difficult
   On desktop, use **WASD**, **J**, **K**, **T** and **Q / E** respectively.
   A controller uses the left stick, **X / Square**, **B / Circle**, right stick
   click and the shoulder buttons. Party skills keep their usual controls.
+  On Android, iPhone and iPad, each enemy opens with a plain attack and then mixes
+  in **QUICK** ones, which warn for less time, and **HEAVY** ones, which warn for
+  longer. Your target attacks more often than the enemies beside it, and later
+  waves leave less time to dodge.
+  Switch just before an attack lands for an **ASSIST**: it misses both fighters and the
+  new one can attack at once. Companions wait longer while you attack.
+  The target reads **WEAK** or **RESIST** by the game's affinities. A counter shows
+  your hits in a row: every fifth (fourth with a staff or gun) halves the wait before
+  your next attack, and fists always wait less. Being hit ends the run.
 - **Battle mods** (in the game, not Pod Programs): in every battle (the Arena, quests, the
   story, Subjugation) a **MODS** button beside
   fast-forward opens **BATTLE MODS**, the game's own dialog, with No death (your characters
