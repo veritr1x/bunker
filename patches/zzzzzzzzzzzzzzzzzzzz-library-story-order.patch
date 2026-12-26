@@ -1,0 +1,36 @@
+Leave an event chapter's SortOrder as the original data has it.
+
+The game builds the names of a chapter's story texts and Library art from its
+type and SortOrder: Rion's first Character Story is
+quest.event.chapter.story.06.0001.0001 with ui/library/event_quest_type_06/bg00010001.
+Ranking SortOrder by the chapter's place in the list sent every Character Story
+to another character's pages, and those past the last one to the text
+"unknown" with no picture. The lists follow DisplaySortOrder, which is still
+ranked.
+
+diff --git a/android/app/src/main/python/patcher/patch_masterdata.py b/android/app/src/main/python/patcher/patch_masterdata.py
+--- a/android/app/src/main/python/patcher/patch_masterdata.py
++++ b/android/app/src/main/python/patcher/patch_masterdata.py
+@@ -13,7 +13,9 @@ forced to 2020 so the client hides it. A category left as None keeps the old
+ 
+ When a category is given as a list (CLI flags or a list in SELECTED_IDS),
+ visible rows are also re-ranked in that exact listed order.
+-  - m_event_quest_chapter: SortOrder (col 2) + DisplaySortOrder (col 10)
++  - m_event_quest_chapter: DisplaySortOrder (col 10). SortOrder (col 2) stays as
++                           it is: the game names a chapter's story texts and
++                           Library art by it
+   - m_mom_banner:          SortOrderDesc (col 1), gacha banners only
+                            (higher value first; list[0] gets the highest rank)
+   - m_shop:                SortOrderInShopGroup (col 2), ranks restart per group
+@@ -1375,7 +1377,10 @@ def main():
+         return read_int(blob, col_pos[2]) == BANNER_DOMAIN_GACHA
+ 
+     if selection_order['event_quests']:
+-        apply_list_order('m_event_quest_chapter', {2, 10},
++        # DisplaySortOrder places a chapter in the lists. SortOrder is part of the
++        # names of its story texts and Library art (quest.event.chapter.story.06.0001.0001,
++        # ui/library/event_quest_type_06/bg00010001), so it keeps the original value.
++        apply_list_order('m_event_quest_chapter', {10},
+                          selection_order['event_quests'])
+     if selection_order['banners']:
+         # SortOrderDesc: client shows higher values first, so invert ranks

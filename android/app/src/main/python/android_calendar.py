@@ -1075,6 +1075,9 @@ def expand_open_runs(path):
             pm.apply_to_table(toc, blob, changed, name, lambda b: copy_chapter_rows(b, copies))
 
     # Keep editions together in order, without colliding with the next chapter.
+    # Only DisplaySortOrder places a chapter. SortOrder is part of the names of its story texts and Library art
+    # (quest.event.chapter.story.06.0001.0001, ui/library/event_quest_type_06/bg00010001), so an edition keeps its
+    # chapter's.
     stride = max(map(len, runs.values()))
     cols = {name: i for i, _, name in schemas[table][1]}
 
@@ -1085,10 +1088,9 @@ def expand_open_runs(path):
             if str(ch) in variations:
                 cells[cols["BannerAssetId"]] = msgpack.packb(ch)
             edition, base = divmod(ch, COPY_STEP)
-            for name in ("SortOrder", "DisplaySortOrder"):
-                i = cols[name]
-                order = msgpack.unpackb(cells[i]) * stride
-                cells[i] = msgpack.packb(order + len(copies.get(base, ())) - edition)
+            i = cols["DisplaySortOrder"]
+            order = msgpack.unpackb(cells[i]) * stride
+            cells[i] = msgpack.packb(order + len(copies.get(base, ())) - edition)
             rows.append(header + b"".join(cells))
         return _table(rows)
 
