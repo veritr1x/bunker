@@ -62,6 +62,34 @@ def score(attacker, defender, tables, runs: int | None = None) -> tuple[float, f
     return battle.score(attacker, defender, tables, runs=runs)
 
 
+def score_sides(pairs, runs: int | None = None) -> list:
+    """battle.score_sides for every (attacker side, defender side), after use(tables).
+
+    All of them go to the server's compiled simulator in one request where there is one (sim.compiled), else each is
+    fought here: the numbers are the same.
+    """
+    from deckbuilder.sim import battle, compiled  # noqa: PLC0415 - fetch reloaded battle module after use(tables)
+
+    pairs = list(pairs)
+    out = compiled.scores(pairs, runs)
+    if out is None:
+        out = [battle.score_sides(a, d, runs) for a, d in pairs]
+    return out
+
+
+def waves(party, unit, phases, phase: int, gauge: float, seeds) -> list:
+    """subjugation_battle.wave of one party for every seed, without each fighter's own damage ("per")."""
+    from deckbuilder.sim import compiled  # noqa: PLC0415 - fetch reloaded battle module after use(tables)
+    from deckbuilder.sim import subjugation_battle as sb  # noqa: PLC0415 - fetch reloaded battle module after use(tables)
+
+    out = compiled.waves([(party, unit, phases, phase, gauge, s) for s in seeds])
+    if out is None:
+        out = [sb.wave(party, unit, phases[phase], gauge=gauge, seed=s) for s in seeds]
+        for r in out:
+            r.pop("per", None)
+    return out
+
+
 def boss_phase(party, boss, phase, tables, seed: int = 0) -> dict:
     """One Subjugation phase (deckbuilder.bighunt): damage dealt, knock-downs, time lasted."""
     use(tables)

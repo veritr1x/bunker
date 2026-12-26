@@ -168,7 +168,7 @@ class Battle:
         # mirror_safe: nothing here depended on which side attacks (no turn-order tie between the sides, no close
         # time-out, no start passive reaching the other side; with chance_draws == 0 as well, the same fight with the
         # roles and openings swapped ends the same, mirrored: mirror()). Only the queue/hybrid engine is checked.
-        self.mirror_safe = P["ENGINE"] == "queue" and P["ACTION_MODEL"] == "hybrid"
+        self.mirror_safe = P["ENGINE"] == "queue" and P["ACTION_MODEL"] in ("hybrid", "game")
         use = prepared
         if use is not None and reaches_enemy((dfn if use.side == "A" else att).values()):
             use = None
@@ -178,6 +178,12 @@ class Battle:
         }
         self.combo = rules.Combo(P["COMBO"] != "off", P["COMBO_COUNT_NA"], P["COMBO_RESET"])
         self._combo_target = False
+        self.taken_add = 0.0  # what the target adds to the attacker's element bonuses of statuses (a boss's resist)
+        self.ws_hold = None  # the side whose weapon skill cooldowns stand still for now (Subjugation)
+        self._skill_corr = None  # the damage corrections of the skill that is hitting (units.skill_corr), None for a normal attack
+        for units_ in self.sides.values():
+            for u in units_:
+                self.gather_corr(u, units_)
         self.first_kill = None
         self.na_done = 0
         self.batch_left = None
@@ -196,6 +202,49 @@ class Battle:
             for u in self.sides[side]:
                 u.hp = u.maxhp
                 u.na = self.na_interval(u) * P["FIRST_NA_FRAC"]
+
+    def gather_corr(self, u, party):
+        """Put together a fighter's damage corrections (units.skill_corr): its own and the party-wide ones of its side.
+
+        Element bonuses, as the client adds them: 1 + the Mythic Slab's share + every adding bonus for the fighter's element + the
+        largest of the "largest only" ones. Damage of an element taken: the adding ones and the strongest "largest only" cut.
+        """
+        parts = []
+        own = u.t.get("corr")
+        if own:
+            parts.append(own["self"])
+        for a in party:
+            c = a.t.get("corr")
+            if c:
+                parts.append(c["party"])
+        cum = 0.0 if own and own.get("board") else P["BOARD_ELEM_DMG"]
+        top = 0.0
+        shared = 0.0  # the adding bonuses the whole party has (its companions' hits get these, not the fighter's own)
+        recv = {}
+        u.c_hp, u.c_always, u.c_hit, u.c_crit = [], [], [], []
+        for c in parts:
+            for el, v, largest in c["attr"]:
+                if el != u.elem:
+                    continue
+                if largest:
+                    top = max(top, v)
+                else:
+                    cum += v
+                    if c is not parts[0] or not own:
+                        shared += v
+            for el, v, largest in c["recv"]:
+                r = recv.setdefault(el, [0.0, 0.0])
+                if largest:
+                    r[1] = min(r[1], v)
+                else:
+                    r[0] += v
+            u.c_hp += c["hp"]
+            u.c_always += c["always"]
+            u.c_hit += c["hit"]
+            u.c_crit += c["crit"]
+        u.attr_deal = 1 + cum + top
+        u.attr_party = 1 + shared + top
+        u.recv = {el: r[0] + r[1] for el, r in recv.items()}
 
     # ---------- helpers ----------
     def allies(self, u):
@@ -300,8 +349,17 @@ class Battle:
             if self.rng.random() > o.get("prob", 1):
                 return
             for a in self.scope(src, o["scope"], target):
-                a.bf = [b for b in a.bf if not (b["key"] == o["key"] and b["src"] == id(o))]
-                a.bf.append({"key": o["key"], "v": o["value"], "left": o["frames"], "src": id(o)})
+                # one stack of buffs and one of debuffs per stat: powers add, the longer lifetime stays (the client's AddBuff)
+                stack = None
+                for b in a.bf:
+                    if b["key"] == o["key"] and (b["v"] > 0) == (o["value"] > 0):
+                        stack = b
+                        break
+                if stack is None:
+                    a.bf.append({"key": o["key"], "v": o["value"], "left": o["frames"], "src": id(o)})
+                else:
+                    stack["v"] += o["value"]
+                    stack["left"] = max(stack["left"], o["frames"])
         elif op == "status":
             if o.get("prob", 1) < 1:
                 self.chance_draws += 1
@@ -384,32 +442,63 @@ class Battle:
                 for b in pos[-o["n"] :]:
                     a.bf.remove(b)
 
-    def hit(self, u, tgt, power, hits_in_skill, normal=False, pierce=False, comp_atk=None):
+    def hit(self, u, tgt, power, hits_in_skill, normal=False, pierce=False, comp_atk=None, idx=1):
         if not tgt.alive:
             return
         if normal and self.has(tgt, "defiance"):
             return
         # Stats floor at the client's minimums (power.K_MIN: Attack 1, crit rate 0, crit damage x1, DEF 1): debuffs
         # past -100% must not turn a hit into a heal.
-        atk = max(1.0, (comp_atk or u.atk) * (1 + _bsum(u, "Attack") + u.team_atk))
+        atk = max(1.0, (comp_atk or u.atk) * (1 + rules.buffed(_bsum(u, "Attack")) + u.team_atk))
         crit = max(0.0, min(1, u.t["crit"] + _bsum(u, "CriticalRatio") + u.team_crit))
         cd = max(1.0, u.t["critdmg"] + _bsum(u, "CriticalAttack") + u.team_cdmg)
-        m = 1 + crit * (cd - 1)
+        sc = self._skill_corr
+        own = comp_atk is None  # a companion's hit has none of its owner's critical hits and own bonuses (recorded)
+        m = 1 + crit * (cd - 1) if own else 1.0
+        if own and (u.c_crit or (sc and sc["crit"])):
+            # multipliers that hold only for a critical hit, or only for a plain one: the average over the two
+            on = off = 1.0
+            for rows in (u.c_crit, sc["crit"] if sc else ()):
+                for critical, v in rows:
+                    if critical:
+                        on *= v
+                    else:
+                        off *= v
+            m = crit * cd * on + (1 - crit) * off
         m *= ADV.get((u.elem, tgt.elem), 1.0)
-        m *= 1 + P["BOARD_ELEM_DMG"]  # character board: own-element damage +9% (every character)
+        # element bonuses of passives: the attacker's for its element, less what the target takes off that element
+        m *= max(0.0, (u.attr_deal if own else u.attr_party) + tgt.recv.get(u.elem, 0.0))
+        r = u.hp / u.maxhp
+        hpf = 1.0  # HP bonuses add up
+        for rows in (u.c_hp if own else (), sc["hp"] if sc else ()):
+            for high, th, v in rows:
+                if high:
+                    if r >= th:
+                        hpf += v * ((r - th) / (1 - th)) if th < 1 else v
+                elif r <= th:
+                    hpf += v * ((th - r) / th) if th > 0 else v
+        m *= hpf
+        for rows in (u.c_always if own else (), sc["always"] if sc else ()):
+            for v, op, th in rows:  # damage multipliers multiply; op: 0 always, 1 at or above an HP share, 2 at or below
+                if op == 0 or (op == 1 and r >= th) or (op == 2 and r <= th):
+                    m *= v
+        for rows in (u.c_hit if own else (), sc["hit"] if sc else ()):
+            for lo, up, at, v in rows:  # a multiplier for one hit of a skill with lo to up hits
+                if at == idx and lo <= hits_in_skill <= up:
+                    m *= v
+        sa = self.taken_add  # element bonuses of statuses add up: the attacker's and what the target's make it take
         add = 0.0
         for s in u.st:
             p = s["p"]
             for el, kind, v in p.get("attr", []):
                 if kind == "dealt" and ELEMN.get(el) == u.elem:
-                    m *= v
+                    sa += v - 1
             add += p.get("dealt_add", 0) if p.get("ben") else 0
             if p.get("chain") and hits_in_skill >= p["chain"][0]:
                 add += (p["chain"][1] - 1) * P["CHAIN_WEIGHT"]
             if p.get("hit_mult"):
                 m *= p["hit_mult"]
         mods = u.t["mods"]
-        r = u.hp / u.maxhp
         for x, th in mods["low_static"]:
             if r < th:
                 add += x
@@ -430,10 +519,12 @@ class Battle:
         for s in tgt.st:
             for el, kind, v in s["p"].get("attr", []):
                 if kind == "taken" and ELEMN.get(el) == u.elem:
-                    m *= v
-        dfv = max(1.0, tgt.df * (1 + _bsum(tgt, "Vitality") + tgt.team_def))
+                    sa += v - 1
+        m *= max(0.0, 1 + sa)
+        dfv = max(1.0, tgt.df * (1 + rules.buffed(_bsum(tgt, "Vitality")) + tgt.team_def))
         if self._combo_target and not normal:
             m *= self.combo.coef(u.side)
+            self.combo.hit(u.side)
         # Damage cuts (Indomitable) do not multiply together: the strongest one
         # applies; every active one still uses up a hit.
         cuts = [s for s in tgt.st if s["p"].get("taken_mult") is not None and (s["cnt"] is None or s["cnt"] > 0)]
@@ -503,6 +594,7 @@ class Battle:
                 target = prov[0] if prov else max(es, key=lambda e: (self.reliance(e), -e.hp / e.maxhp))
         sk = u.t["cs"] if ops is u.t["cs"]["ops"] else next((w for w in u.t["wskills"] if w["ops"] is ops), None)
         self._combo_target = bool(sk and sk.get("combo", True))
+        self._skill_corr = sk.get("corr") if sk else u.t["comp"].get("corr") if u.t["comp"] and ops is u.t["comp"]["ops"] else None
         if self.logging:
             if ops is u.t["cs"]["ops"]:
                 lab = "CS " + u.t["cs"]["name"]
@@ -518,11 +610,12 @@ class Battle:
                 if len(tg) == 1 and "enemy" in o["scope"]:
                     target = tg[0]
                 for t_ in tg:
-                    for _ in range(o["hits"]):
-                        self.hit(u, t_, o["power"], hits_in_skill, pierce=o["pierce"], comp_atk=comp_atk)
+                    for k in range(o["hits"]):
+                        self.hit(u, t_, o["power"], hits_in_skill, pierce=o["pierce"], comp_atk=comp_atk, idx=o.get("h0", 1) + k)
             else:
                 self.apply(u, o, target)
-        self.combo.on_action(u.side, any(o["op"] == "dmg" for o in ops))
+        self.combo.on_action(u.side, self._combo_target and any(o["op"] == "dmg" for o in ops))
+        self._skill_corr = None
         self._log_action()
 
     def _log_action(self):
@@ -559,8 +652,8 @@ class Battle:
             if es:
                 tgt = self.pick(u)
                 n = max(1, round(hits))
-                for _ in range(n):
-                    self.hit(u, tgt, pw / n, n, normal=True)
+                for k in range(n):
+                    self.hit(u, tgt, pw / n, n, normal=True, idx=k + 1)
                 u.gauge += P["GAUGE_NA"].get(min(5, n), 50)
             u.na = self.na_interval(u)
             u.lock = P["LOCK_NA"]
@@ -597,12 +690,12 @@ class Battle:
                 if u.t["cs"]["timed"]:
                     u.gauge += step_size
                 for b in u.bf:
-                    b["left"] -= step_size
+                    b["left"] -= step_size * P["LIFE_RATE"]
                 u.bf = [b for b in u.bf if b["left"] > 0]
                 for s in u.st:
                     if s["left"] is not None:
                         before = s["left"]
-                        s["left"] -= step_size
+                        s["left"] -= step_size * P["LIFE_RATE"]
                         if s["p"].get("regen") and int(before // P["TICK_FRAMES"]) != int(s["left"] // P["TICK_FRAMES"]):
                             u.hp = min(u.maxhp, u.hp + s["p"]["regen"] * u.maxhp)
                 u.st = [s for s in u.st if s["left"] is None or s["left"] > 0]
@@ -610,22 +703,24 @@ class Battle:
 
     def tick(self, step):
         cooldown = step * P["CD_RATE"]
+        life = step * P["LIFE_RATE"]
         for side in ("A", "D"):
             for u in self.sides[side]:
                 if not u.alive:
                     continue
-                u.w = [x - cooldown for x in u.w]
+                if side != self.ws_hold:
+                    u.w = [x - cooldown for x in u.w]
                 if u.comp is not None:
                     u.comp -= cooldown
                 if u.t["cs"]["timed"]:
                     u.gauge += cooldown
                 for b in u.bf:
-                    b["left"] -= step
+                    b["left"] -= life
                 u.bf = [b for b in u.bf if b["left"] > 0]
                 for s in u.st:
                     if s["left"] is not None:
                         before = s["left"]
-                        s["left"] -= step
+                        s["left"] -= life
                         if s["p"].get("regen") and int(before // P["TICK_FRAMES"]) != int(s["left"] // P["TICK_FRAMES"]):
                             u.hp = min(u.maxhp, u.hp + s["p"]["regen"] * u.maxhp)
                 u.st = [s for s in u.st if s["left"] is None or s["left"] > 0]
@@ -716,7 +811,110 @@ class Battle:
                 u.first_act = self.t
             self.tick(int(P["OPEN_ANIM"] * P["FPS"]))
 
+    def run_game(self):
+        """Play the fight as the recorded Arena fights go: one action at a time.
+
+        A skill that is ready goes before any normal attack, the one ready first going first (same moment: defender or
+        attacker by TIE_ORDER, then GAME_SLOT_ORDER, a companion's skill before its owner's). With no skill ready the
+        fighters take their normal attacks in turns, fastest first. An action lasts by its kind (GAME_* frames: normal
+        attacks by their hit count), and a knock-out adds GAME_KILL.
+        """
+        end = self.frames
+        self.run_opening()
+        tie = {"D": 0, "A": 1} if P["TIE_ORDER"] == "defender_first" else {"A": 0, "D": 1}
+        so = {s: i for i, s in enumerate(P["GAME_SLOT_ORDER"])}
+        turn = []
+        while self.t < end:
+            if not any(u.alive for u in self.sides["A"]) or not any(u.alive for u in self.sides["D"]):
+                break
+            standing = sum(u.alive for s in ("A", "D") for u in self.sides[s])
+            best = None
+            first = {}  # by side: when its earliest ready skill was ready
+            for side in ("A", "D"):
+                for u in self.sides[side]:
+                    if not u.alive or self.has(u, "stun") or not self.enemies(u):
+                        continue
+                    if u.gauge >= u.t["cs"]["gauge"] * u.gmult:
+                        if u.cs_ready is None:
+                            u.cs_ready = self.t
+                        key = (u.cs_ready, tie[side], so[u.slot], 1)
+                        first[side] = min(first.get(side, key[0]), key[0])
+                        if best is None or key < best[0]:
+                            best = (key, u, "cs", None)
+                    else:
+                        u.cs_ready = None
+                    for i, x in enumerate(u.w):
+                        if x <= 0:
+                            key = (self.t + x / P["CD_RATE"], tie[side], so[u.slot], 2 + i)
+                            first[side] = min(first.get(side, key[0]), key[0])
+                            if best is None or key < best[0]:
+                                best = (key, u, "ws", i)
+                    if u.comp is not None and u.comp <= 0:
+                        key = (self.t + u.comp / P["CD_RATE"], tie[side], so[u.slot], 0)
+                        first[side] = min(first.get(side, key[0]), key[0])
+                        if best is None or key < best[0]:
+                            best = (key, u, "comp", None)
+            if len(first) == 2 and first["A"] == first["D"]:
+                self.mirror_safe = False  # a tie between sides
+            if best is not None:
+                _, u, kind, i = best
+                if kind == "cs":
+                    u.gauge = 0
+                    u.cs_ready = None
+                    self.run_ops(u, u.t["cs"]["ops"], u.t["cs"]["hits"])
+                    dur = P["GAME_CS"]
+                elif kind == "ws":
+                    ws = u.t["wskills"][i]
+                    u.w[i] = ws["cd"] * u.wmult
+                    self.run_ops(u, ws["ops"], ws["hits"])
+                    u.gauge += P["GAUGE_WS"]
+                    dur = P["GAME_WS"]
+                else:
+                    self.run_ops(u, u.t["comp"]["ops"], 1, comp_atk=u.t["comp"]["atk"])
+                    u.gauge += P["GAUGE_COMP"]
+                    u.comp = u.t["comp"]["cd"]
+                    dur = P["GAME_COMP"]
+            else:
+                if not turn:
+                    turn = self.turn_order()
+                u = None
+                while turn:
+                    c = turn.pop(0)
+                    if not c.alive:
+                        continue
+                    stunned = self.has(c, "stun")
+                    self.count_turn(c)
+                    if not stunned and self.enemies(c):
+                        u = c
+                        break
+                if u is None:
+                    self.tick(P["STEP"])
+                    continue
+                pw, hits = u.t["na"]
+                tgt = self.pick(u)
+                n = max(1, round(hits))
+                hp_before = tgt.hp
+                for k in range(n):
+                    self.hit(u, tgt, pw / n, n, normal=True, idx=k + 1)
+                if self.logging:
+                    name = tgt.t["name"].split()[0]
+                    self.log.append(
+                        f"{self.t / P['FPS']:5.1f}s {u.side}{u.slot} {u.t['name'][:28]:<28} {'normal attack':<34} "
+                        f"{tgt.side}{tgt.slot} {name} {int(-(hp_before - tgt.hp)):+d}{' KO' if not tgt.alive else ''}"
+                    )
+                u.gauge += P["GAUGE_NA"].get(min(5, n), 50)
+                self.na_done += 1
+                dur = P["GAME_NA_BASE"] + P["GAME_NA_HIT"] * min(5, n)
+            if u.first_act is None:
+                u.first_act = self.t
+            if sum(x.alive for s in ("A", "D") for x in self.sides[s]) < standing:
+                dur += P["GAME_KILL"]
+            self.tick(dur)
+
     def run_queue(self):
+        if P["ACTION_MODEL"] == "game":
+            self.run_game()
+            return
         end = self.frames
         turn = []
         if P["ACTION_MODEL"] == "hybrid":
@@ -804,8 +1002,8 @@ class Battle:
             tgt = self.pick(u)
             n = max(1, round(hits))
             hp_before = tgt.hp
-            for _ in range(n):
-                self.hit(u, tgt, pw / n, n, normal=True)
+            for k in range(n):
+                self.hit(u, tgt, pw / n, n, normal=True, idx=k + 1)
             if self.logging:
                 name = tgt.t["name"].split()[0]
                 self.log.append(
@@ -967,8 +1165,12 @@ def score(attacker, defender, tables, runs=None):
     (win share, margin) for the attacker over `runs` seeds and both openings. margin: the attacker's remaining HP share minus the
     defender's, averaged over the fights (-1..1); it tells apart decks with the same win share.
     """
+    return score_sides(*_arena_sides(attacker, defender, tables), runs)
+
+
+def score_sides(att, dfn, runs=None):
+    """score() for two built sides ({slot: fighter}). The compiled simulator runs the same (sim.compiled.scores)."""
     n = runs or P["runs"]
-    att, dfn = _arena_sides(attacker, defender, tables)
     wins = margin = 0.0
     for manual in OPENINGS:
         once = None  # seed 0's fight, when no draw in it could change anything: every seed plays it

@@ -9,6 +9,14 @@ under its heading, down to the previous release.
 - Story Jump shows what a jump would clear and give at once, without pausing the game.
 - Deck Builder prepares in about half the time, and its lists load about three times as fast. The first list no longer waits for the Arena ladder.
 - A Hidden Story whose condition is complete can be read even when an earlier one of its chapter is still locked. Tap its sphere again to collect it.
+- Deck Builder runs its fights in the game's server: its lists and its strength ranking load faster, with the same results.
+- Deck Builder's fights count the game's own damage bonuses from weapons, companions, karma and the Mythic Slab, as recorded Arena fights show them.
+- Deck Builder's Arena fights go as recorded fights do: a ready skill goes before any normal attack, and buffs of one stat add up as in the game.
+- Deck Builder's Subjugation scores follow three fights recorded hit by hit: Auto casts character and companion skills, weapon skill cooldowns wait while the party's skills play, and the boss takes its turns as recorded.
+- A companion's skill hits with its fighter's attack, as in the game. It was far too weak before.
+- Deck Builder's Subjugation scores count the bonus costumes of each boss: about twenty costumes of the element it is weak to fight with up to 50% more attack and faster weapon skills.
+- Deck Builder's Subjugation scores let the party's companions cast one at a time in turns, as in the game. They all cast together before, which made scores too high.
+- Deck Builder has seven more strategies to filter by: Chain, Haste, Sustain, Element boost, Control, Heavy hitters and Speed team. "Removes buffs" joins the effects a deck must have.
 
 ## 2.12.0 (2026-12-25)
 

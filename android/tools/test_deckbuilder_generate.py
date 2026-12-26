@@ -60,7 +60,7 @@ class TestGenerate:
                 assert r.data_pick is not None, r.lineup
                 assert r.data_pick.beats == below[0].name
                 assert r.data_pick.by > 0
-            elif not r.expert:
+            elif not r.expert and below:  # with no expert deck left on this page, the one it beats is further down
                 assert r.data_pick is None, r.lineup
             if r.expert:
                 assert r.data_pick is None
@@ -181,3 +181,78 @@ class TestGenerate:
         page = data.gen.page(c, 0, 6)
         assert (page.total, page.items, page.exhausted) == (0, [], True)
         assert page.relax in ("must_have", "exclude", "elements")
+
+
+@needs_stage
+class TestFightsInBatches:
+    def test_a_block_scored_at_once_ranks_as_decks_scored_one_by_one(self, generate_data):
+        data = generate_data
+        criteria = generate.Criteria(deck_for="attack", mode=equip.Mode("best"), against=data.top_defense)
+        lineups = list(data.gen.lineups(criteria))[:8]
+        one_by_one = [data.gen.evaluate(lineup, criteria) for lineup in lineups]
+        deferred = []
+        together = [data.gen.evaluate(lineup, criteria, defer=deferred) for lineup in lineups]
+        assert all((r.win_rate, r.margin) == (0.0, 0.0) for r in together if r)
+        data.gen.settle_results(deferred)
+        assert not deferred
+        assert [(r.win_rate, r.margin) for r in together if r] == [(r.win_rate, r.margin) for r in one_by_one if r]
+
+    def test_the_compiled_simulator_gives_the_same_page(self, generate_data):
+        from deckbuilder.sim import compiled  # noqa: PLC0415 - sim modules need sim.use(tables), which the generator did
+        from deckbuilder_testlib import _edit_tool  # noqa: PLC0415 - only this test needs the tool
+
+        data = generate_data
+        criteria = generate.Criteria(deck_for="defense", mode=equip.Mode("best"), against=data.top_defense, exclude=(LARS,))
+        asked = []
+        run = compiled.cli_runner(_edit_tool())
+        compiled.set_runner(lambda payload: asked.append(len(payload["arena"])) or run(payload))
+        try:
+            with_go = [(r.lineup, r.win_rate, r.margin) for r in data.gen.page(criteria, 0, 6).items]
+            if not compiled.available():
+                pytest.skip("this bunker-edit does not know fights (built before the compiled simulator)")
+        finally:
+            compiled.set_runner(None)
+        data.gen._cache.clear()
+        assert with_go == [(r.lineup, r.win_rate, r.margin) for r in data.gen.page(criteria, 0, 6).items]
+        assert asked and max(asked) > 1  # more than one deck's fights in a request
+
+
+@needs_stage
+class TestNewStrategies:
+    def test_every_strategy_has_a_name_and_a_reason(self):
+        from deckbuilder import explain  # noqa: PLC0415 - imported late as generate does (circular import)
+
+        for s in generate.STRATEGIES[1:]:
+            assert str(generate.STRATEGY_NAME[s]) and not str(generate.STRATEGY_NAME[s]).startswith("pods.")
+            assert not explain._short(s, None, "fire").startswith("pods.")
+        for e in generate.EFFECTS:
+            assert not str(generate.EFFECT_LABEL[e]).startswith("pods.")
+
+    def test_the_game_plans_still_name_a_deck_first(self, generate_data):
+        gen = generate_data.gen
+        old = ("compromise_counter", "dauntless", "tank", "stall", "mono", "burst")
+        seen = set()
+        for lineup in gen.lineups(generate.Criteria(mode=equip.Mode("best"))):
+            got = gen.strategies(lineup, gen._elements(lineup, generate.Criteria()))
+            assert got and set(got) <= set(generate.STRATEGIES[1:]) and len(set(got)) == len(got)
+            first_new = next((i for i, s in enumerate(got) if s not in old), len(got))
+            if any(s in old for s in got):
+                assert first_new > 0  # a deck one of the game plans fits is still named by it
+                assert all(s not in old or s == "burst" for s in got[first_new:])
+            seen |= set(got)
+        assert seen - set(old)  # the pool has decks the new labels fit
+
+    def test_a_strategy_filter_keeps_the_decks_it_fits(self, generate_data):
+        gen = generate_data.gen
+        base = generate.Criteria(mode=equip.Mode("best"))
+        every = list(gen.lineups(base))
+        for s in ("chain", "haste", "sustain", "element", "control", "turret", "speed"):
+            c = generate.Criteria(mode=equip.Mode("best"), strategy=s)
+            fits = [x for x in every if s in gen.strategies(x, gen._elements(x, c))]
+            assert sorted(gen.lineups(c)) == sorted(fits)
+
+    def test_removes_buffs_is_an_effect_a_deck_can_be_asked_for(self):
+        t = tables()
+        have = [c for c in t.idx("Costume", "CostumeId") if t.is_fieldable(c) and "remove_buffs" in generate.costume_flags(c, t)]
+        assert have  # the game has costumes that strip the enemy's buffs
+        assert "remove_buffs" in generate.EFFECTS

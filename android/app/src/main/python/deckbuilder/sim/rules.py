@@ -1,13 +1,14 @@
 """Rules of the Arena simulation: every tunable (PARAMS), elements and swappable parts.
 
 The swappable parts are chosen by name in PARAMS:
-- ORDER: who acts next -> battle.Battle.run_queue implements "queue", "turn" and "hybrid" (P["ACTION_MODEL"]); opening order in opening_order()
+- ORDER: who acts next -> battle.Battle.run_game ("game", the default) and run_queue ("queue", "turn" and "hybrid") (P["ACTION_MODEL"]); opening order in opening_order()
 - COMBO: team combo counter and its damage coefficient (EntityMComboCalculationSetting) -> Combo
 - DAMAGE: damage formula -> DAMAGE_FORMULAS
 """
 
 import functools
 import math
+import struct
 
 from deckbuilder.sim.data import T
 
@@ -57,8 +58,10 @@ class Combo:
 
     Coefficient table from EntityMComboCalculationSetting (master data): lower limit -> damage permil. The on-screen
     COMBO n uses the row with lower limit n-1 (checked on Fo5jCU4TIxc: COMBO 5 = 125%, COMBO 9 = 137%, COMBO 14 = 162%).
-    Counting rule (not in data; parameters): every damaging action of a side adds 1 (normal attacks too if count_na); the
-    counter resets when the other side acts (reset='other_side_acts') or never within the fight (reset='never').
+    Counting rule, as the recorded Arena fights show it: every hit of a skill that counts toward the combo
+    (IsComboCalculationTarget; normal attacks do not) adds 1, and a hit is scaled by the hits landed before it (four hits:
+    100%, 103%, 106%, 109%; from the 20th on 200%). The counter resets when the other side lands such a skill
+    (reset='other_side_acts') or never within the fight (reset='never'). Normal attacks neither count nor reset.
     """
 
     def __init__(self, enabled=True, count_na=True, reset="other_side_acts"):
@@ -71,20 +74,22 @@ class Combo:
     def coef(self, side):
         if not self.enabled:
             return 1.0
-        n = max(0, self.count[side] - 1)
+        n = self.count[side]
         by = self.by_count
         if not by:
             return 1.0
         return by[n] if n < len(by) else by[-1]
 
+    def hit(self, side):
+        """A skill hit of this side has landed."""
+        self.count[side] += 1
+
     def on_action(self, side, damaging, normal=False):
-        if not self.enabled:
+        """A side has acted; damaging = a skill that counts toward the combo dealt damage."""
+        if not self.enabled or normal or not damaging:
             return
-        other = "D" if side == "A" else "A"
         if self.reset == "other_side_acts":
-            self.count[other] = 0
-        if damaging and (self.count_na or not normal):
-            self.count[side] += 1
+            self.count["D" if side == "A" else "A"] = 0
 
 
 # ---------------- damage ----------------
@@ -99,20 +104,60 @@ def dmg_subtract(atk, power, mult, dfv, params, pierce=False):
     return base * power * mult
 
 
-def _takeoff(x):
-    return 2 * (1 - 1 / (2 - math.exp(-x)))
+_F32 = struct.Struct("f")
 
 
-def base_damage(atk, dfv):
+def _f32(x):
+    """Round x to single precision, as the client's float arithmetic rounds after every step."""
+    return _F32.unpack(_F32.pack(x))[0]
+
+
+def _takeoff32(x, scale):
+    """Return scale * (1 - 1 / (2 - exp(-x))) in the client's single precision; the exponential itself is taken in double."""
+    e = _f32(math.exp(_f32(-x)))
+    return _f32(scale * _f32(1.0 - _f32(1.0 / _f32(2.0 - e))))
+
+
+def base_damage(atk, dfv, pierce=False):
     """Compute the client's base damage for an ATK/DEF pair.
 
-    The client's base damage, CalculatorMath.GetBaseDamage (0x324A8D0; constants read from the binary): ATK against DEF scales a
-    hit by 0.5x to 2x, and the result eases toward 300,000 (Takeoff, FloorToInt).
+    The client's base damage, CalculatorMath.GetBaseDamage (0x324A8D0), as the recorded Arena fights give it (exact on every
+    attack/defence pair recorded): with m the smaller of ATK and DEF, r = (ATK + m) / (DEF + m) scales the hit, and the result
+    eases toward 300,000 (Takeoff, FloorToInt). Whole numbers in, single-precision steps. A hit that ignores DEF keeps the
+    ratio this simulator always gave it (about 2; the client's own ignore-DEF variant is not recorded yet).
     """
-    m = max(atk, dfv)
-    r = (atk + m) / (dfv + m)
-    s = 200 * atk * _takeoff(r / 400)
-    return math.floor(300000 * _takeoff(s / 600000))
+    a = max(1, int(atk))
+    d = max(1, int(dfv))
+    m = max(a, d) if pierce else min(a, d)
+    r = _f32(_f32(a + m) / _f32(d + m))
+    s = _f32(_f32(a) * _takeoff32(_f32(r / 400.0), 400.0))
+    return math.floor(_takeoff32(_f32(s / 600000.0), 600000.0))
+
+
+BUFF_CURVE_TOP = 5000
+
+
+@functools.cache
+def buff_curve():
+    """What attack and defence buffs are worth, in thousandths, for a total power of 0 to BUFF_CURVE_TOP thousandths.
+
+    The client's CalculatorBuff.CalculateTotalBuffPowerPermil (0x3500198): a fighter holds one stack of buffs and one of
+    debuffs per stat, their powers added; attack and defence take the net power p through 25 * p^0.3 + 0.3 * p (so two
+    "-50%" make -49.8%, one makes -31.1%); the other stats take it as it is. Checked on recorded fights (200, 500, 700 and
+    1000 give 182, 311, 388 and 498).
+    """
+    out = []
+    for p in range(BUFF_CURVE_TOP + 1):
+        q = _f32(math.pow(float(p), _f32(0.3)))
+        out.append(int(_f32(_f32(q * 25.0) + _f32(_f32(0.3) * p))))
+    return out
+
+
+def buffed(total):
+    """The share an attack or defence buff total (as a share, negative for debuffs) really adds: see buff_curve."""
+    p = min(BUFF_CURVE_TOP, round(abs(total) * 1000))
+    v = buff_curve()[p] / 1000
+    return v if total >= 0 else -v
 
 
 HIT_CAP = 1_500_000  # CalculateAttackSkillExec clamps a hit (0x34F6248)
@@ -120,7 +165,7 @@ HIT_CAP = 1_500_000  # CalculateAttackSkillExec clamps a hit (0x34F6248)
 
 def dmg_game(atk, power, mult, dfv, params, pierce=False):
     """The client's damage: base damage x skill power x the multipliers, at most HIT_CAP. Pierce ignores DEF."""
-    return min(HIT_CAP, base_damage(atk, 1 if pierce else max(dfv, 1)) * power * mult)
+    return min(HIT_CAP, base_damage(atk, 1 if pierce else max(dfv, 1), pierce) * power * mult)
 
 
 DAMAGE_FORMULAS = {"def_k": dmg_def_k, "subtract": dmg_subtract, "game": dmg_game}
@@ -177,7 +222,7 @@ PARAMS = {
     "AGI_DOUBLE_RATIO": 2.0,  # a unit with >= this x the slowest unit's agility gets a second normal attack per turn
     "SKILLS_FIRST": True,  # ready skills resolve before the next normal attack
     "READY_GRANULE": 15,
-    "ACTION_MODEL": "hybrid",  # "hybrid" (default): start-of-battle skills resolve at once (sim_rules.opening_order), then units act on
+    "ACTION_MODEL": "game",  # "game" (default): one action at a time as recorded Arena fights go (Battle.run_game); "hybrid": start-of-battle skills resolve at once (sim_rules.opening_order), then units act on
     #   their agility-ordered turns (skill if ready, else normal attack); "queue" and "turn" kept for comparison
     "ATTACKER_MANUAL": True,  # hybrid: the attacker taps start skills by hand -> attacker first (Fo5jCU4TIxc); False = Auto -> defender first
     "COMBO": "table",
@@ -193,6 +238,11 @@ PARAMS = {
     "OPENING_NA": 0,
     "INTERLEAVE": True,  # queue model: skills ready at a normal-attack boundary resolve as a batch, then the next normal attack (stops skills starving normal attacks)                     # queue model: number of normal attacks (agility order) that happen before any skill can resolve at battle start                 # skills that became ready within the same 0.5 s count as simultaneous (tie order applies)
 }
+# ACTION_MODEL "game": frames an action lasts, measured on recorded Arena fights (a frame is two of the game's updates)
+# LIFE_RATE: buffs and statuses with a lifetime in frames lose this much of it a frame: the data counts the game's updates,
+# two to a frame here (recorded: a 1350-frame debuff was gone 22 s after its cast, not 45)
+PARAMS.update(LIFE_RATE=2.0)
+PARAMS.update(GAME_NA_BASE=10, GAME_NA_HIT=10, GAME_WS=50, GAME_CS=50, GAME_COMP=38, GAME_KILL=17, GAME_SLOT_ORDER=("R", "M", "L"))
 P = PARAMS
 PARAMS.setdefault("runs", 8)  # seeds per win-rate estimate
 

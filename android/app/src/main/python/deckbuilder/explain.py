@@ -37,6 +37,13 @@ def _short(strategy, target, element):
         "stall": lambda: t("pods.decks.reason.stall"),
         "mono": lambda: t("pods.decks.reason.mono", element=t(f"pods.decks.element_in_text.{element}", default=element)),
         "burst": lambda: t("pods.decks.reason.burst"),
+        "chain": lambda: t("pods.decks.reason.chain"),
+        "haste": lambda: t("pods.decks.reason.haste"),
+        "sustain": lambda: t("pods.decks.reason.sustain"),
+        "element": lambda: t("pods.decks.reason.element"),
+        "control": lambda: t("pods.decks.reason.control"),
+        "turret": lambda: t("pods.decks.reason.turret"),
+        "speed": lambda: t("pods.decks.reason.speed"),
     }[strategy]()
 
 

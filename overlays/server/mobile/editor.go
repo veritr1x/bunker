@@ -9,6 +9,7 @@ import (
 
 	"lunar-tear/server/internal/bunkerversion"
 	"lunar-tear/server/internal/database"
+	"lunar-tear/server/internal/fightsim"
 	"lunar-tear/server/internal/lunarbase"
 	"lunar-tear/server/internal/store"
 )
@@ -16,7 +17,14 @@ import (
 // Edit executes Lunar Base against this app's save, only while gameplay is
 // stopped (reads that change nothing excepted).
 // Never accept a database path supplied by a web request.
+//
+// Deck Builder's fights ("fights": internal/fightsim) come this way too. They
+// read no save and no game file, so they are answered at once, whatever the
+// server is doing.
 func Edit(dataRoot, assetRoot, raw string) string {
+	if fightsim.IsRequest([]byte(raw)) {
+		return fightsim.Answer([]byte(raw))
+	}
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
 	fail := func(message string) string {

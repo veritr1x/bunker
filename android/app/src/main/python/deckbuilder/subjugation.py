@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from deckbuilder import bighunt, equip, generate, power
+from deckbuilder import bighunt, equip, generate, power, sim
 
 SEEDS = 5
 
@@ -96,7 +96,7 @@ def _run(gen, lineup, criteria, unit, fight, phase, gauge=0.0) -> BossDeck:
         main_rank=lambda w: weapon_damage(w, gen.tables),
     )
     party = battle._side(eq.deck, gen.tables)  # noqa: SLF001 - battle internal side builder
-    runs = [sb.wave(party, unit, fight.phases[max(phase - 1, 0)], gauge=gauge, seed=s) for s in range(SEEDS)]
+    runs = sim.waves(party, unit, fight.phases, max(phase - 1, 0), gauge, range(SEEDS))
     r = sorted(runs, key=lambda x: x["damage"])[len(runs) // 2]  # the median run
     name = " · ".join(gen.tables.character_name(c) for c in lineup)
     strategies = gen.strategies(lineup, els)

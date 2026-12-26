@@ -82,13 +82,30 @@ def strength(tables, experts, schema) -> list[Strength]:
         )
         if best is not None:
             refs.append(_deck(best, schema, tables, can_awaken))
-    out = []
+    from deckbuilder.sim import battle  # noqa: PLC0415 - sim modules must be imported after sim.use(tables)
+
+    out, fielded, pairs = [], [], []
     for cid in playable:
         try:
             d = _deck(cid, schema, tables, can_awaken)
-            scores = [sim.score(d, r, tables, runs=1) for r in refs]
+            mine = [battle._arena_sides(d, r, tables) for r in refs]  # noqa: SLF001 - the simulator's side builder
         except (IndexError, KeyError, TypeError):
             continue  # a costume the data cannot field (no active skill)
+        fielded.append(cid)
+        pairs.append(mine)
+    try:
+        flat = sim.score_sides([p for mine in pairs for p in mine], runs=1)  # every costume's fights at once
+        every = [flat[i * len(refs) : (i + 1) * len(refs)] for i in range(len(fielded))]
+    except (IndexError, KeyError, TypeError):  # a costume whose fight the simulator cannot run: one by one, without it
+        every = []
+        for mine in pairs:
+            try:
+                every.append(sim.score_sides(mine, runs=1))
+            except (IndexError, KeyError, TypeError):
+                every.append(None)
+    for cid, scores in zip(fielded, every, strict=True):
+        if scores is None:
+            continue
         n = len(scores) or 1
         out.append(Strength(cid, round(sum(s[0] for s in scores) / n, 4), round(sum(s[1] for s in scores) / n, 4)))
     out.sort(key=lambda s: (-s.win, -s.margin, s.costume_id))

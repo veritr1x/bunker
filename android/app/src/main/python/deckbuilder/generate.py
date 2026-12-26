@@ -30,7 +30,7 @@ CACHE_SIZE = 8  # criteria kept with their ranked results
 MIN_STATS_SCAN = 240  # candidates tried before saying no deck meets the minimum stats
 BLOCK = 24
 DEFAULT_POOL = 60
-EFFECTS = ("compromise", "cleanse", "revive", "provoke", "dauntless", "indomitable", "from_start")
+EFFECTS = ("compromise", "cleanse", "revive", "provoke", "dauntless", "indomitable", "from_start", "remove_buffs")
 # The names the page shows, in the language chosen when shown (deckbuilder.text).
 EFFECT_LABEL = {
     "compromise": Later(lambda: bunker_text.t("pods.decks.effect.compromise")),
@@ -40,8 +40,26 @@ EFFECT_LABEL = {
     "dauntless": Later(lambda: bunker_text.t("pods.decks.effect.dauntless")),
     "indomitable": Later(lambda: bunker_text.t("pods.decks.effect.indomitable")),
     "from_start": Later(lambda: bunker_text.t("pods.decks.effect.from_start")),
+    "remove_buffs": Later(lambda: bunker_text.t("pods.decks.effect.remove_buffs")),
 }
-STRATEGIES = ("any", "stall", "burst", "dauntless", "compromise_counter", "tank", "mono")
+# The first six are the game plans a deck is named by; the rest name what else a deck is built around, and name a deck
+# only when none of the first six fits it.
+STRATEGIES = (
+    "any",
+    "stall",
+    "burst",
+    "dauntless",
+    "compromise_counter",
+    "tank",
+    "mono",
+    "chain",
+    "haste",
+    "sustain",
+    "element",
+    "control",
+    "turret",
+    "speed",
+)
 STRATEGY_NAME = {
     "compromise_counter": Later(lambda: bunker_text.t("pods.decks.strategy.compromise_counter")),
     "dauntless": Later(lambda: bunker_text.t("pods.decks.strategy.team_dauntless")),
@@ -49,7 +67,15 @@ STRATEGY_NAME = {
     "stall": Later(lambda: bunker_text.t("pods.decks.strategy.stall")),
     "mono": Later(lambda: bunker_text.t("pods.decks.strategy.mono")),
     "burst": Later(lambda: bunker_text.t("pods.decks.strategy.burst")),
+    "chain": Later(lambda: bunker_text.t("pods.decks.strategy.chain")),
+    "haste": Later(lambda: bunker_text.t("pods.decks.strategy.haste")),
+    "sustain": Later(lambda: bunker_text.t("pods.decks.strategy.sustain")),
+    "element": Later(lambda: bunker_text.t("pods.decks.strategy.element")),
+    "control": Later(lambda: bunker_text.t("pods.decks.strategy.control")),
+    "turret": Later(lambda: bunker_text.t("pods.decks.strategy.turret")),
+    "speed": Later(lambda: bunker_text.t("pods.decks.strategy.speed")),
 }
+ROLE_TEAM = 2  # costumes of one expert role that make a deck a team of that role
 ADVANTAGE = {("dark", "light"), ("light", "dark"), ("fire", "wind"), ("wind", "water"), ("water", "fire")}
 
 
@@ -168,6 +194,19 @@ def costume_flags(costume_id, tables) -> set:
                 out.add("revive")
             if o["op"] == "advance" and o.get("which") == "cs" and o.get("frac", 0) >= 1.0:
                 out.add("from_start")
+            enemy = "enemy" in (o.get("scope") or "")
+            if st.get("chain"):
+                out.add("chain")
+            if (o["op"] == "cdmult" and o.get("mult", 1) < 1) or (o["op"] == "advance" and 0 < o.get("frac", 0) < 1.0):
+                out.add("haste")
+            if (o["op"] == "heal" and o.get("ratio", 0) > 0) or st.get("regen", 0) > 0:
+                out.add("heal")
+            if st.get("ben") and any(side == "dealt" and v > 0 for _, side, v in st.get("attr") or ()):
+                out.add("element_boost")
+            if enemy and (st.get("stun") or st.get("hit_mult", 1) < 1):
+                out.add("control")
+            if enemy and o["op"] == "removebuff" and o.get("positive"):
+                out.add("remove_buffs")
         _FLAGS[key] = out
     return _FLAGS[key]
 
@@ -185,6 +224,7 @@ class Generator:
         self._baked_results = {}
         self._meta = None
         self._cache = {}  # criteria key -> state
+        self._shapes = {}  # costume id -> (a turret, fast): the experts' roles the team-shape strategies read
 
     # -------------------------------------------------------------- costumes
     def pool(self, mode) -> list:
@@ -221,7 +261,31 @@ class Generator:
             out.append("stall")
         if len(set(elements)) == 1:
             out.append("mono")
-        if "from_start" in eff or not out:
+        if "from_start" in eff:
+            out.append("burst")
+        if "chain" in eff:
+            out.append("chain")
+        if "haste" in eff:
+            out.append("haste")
+        if "heal" in eff:
+            out.append("sustain")
+        if "element_boost" in eff and len(set(elements)) < len(elements):
+            out.append("element")
+        if "control" in eff:
+            out.append("control")
+        turrets = fast = 0
+        for c in lineup:
+            shape = self._shapes.get(c)
+            if shape is None:  # a list filtered by strategy asks this for every baked deck
+                r = self.experts.roles(c)
+                shape = self._shapes[c] = ("turret" in r, bool(r & {"agility", "support_agility"}))
+            turrets += shape[0]
+            fast += shape[1]
+        if turrets >= ROLE_TEAM:
+            out.append("turret")
+        if fast >= ROLE_TEAM:
+            out.append("speed")
+        if not out:
             out.append("burst")
         return out
 
@@ -364,28 +428,55 @@ class Generator:
         (win rate, margin) of the deck, weighted over the opponents (meta() unless given as (deck, weight, name); both openings;
         sim.score).
         """
+        return self.settle([self.outcome_job(deck, criteria, opponents)])[0]
+
+    def outcome_job(self, deck, criteria, opponents=None) -> tuple:
+        """The fights outcome() runs, with the deck's fighters built now: settle() runs them, alone or many decks' at once."""
+        from deckbuilder.sim import battle  # noqa: PLC0415 - sim modules must be imported after sim.use(tables)
+
         targets = (
             [(criteria.against, 1.0)]
             if criteria.against is not None
             else [(d, w) for d, w, _ in (opponents if opponents is not None else self.meta())]
         )
-        r = m = 0.0
-        for t, w in targets:
-            if criteria.deck_for == "defense":
-                win, margin = sim.score(t, deck, self.tables, runs=self.runs)
-                r += w * (1 - win)
-                m -= w * margin
-            else:
-                win, margin = sim.score(deck, t, self.tables, runs=self.runs)
-                r += w * win
-                m += w * margin
-        return round(r, 4), round(m, 4)
+        defense = criteria.deck_for == "defense"
+        pairs = [battle._arena_sides(t, deck, self.tables) if defense else battle._arena_sides(deck, t, self.tables) for t, _ in targets]  # noqa: SLF001 - the simulator's side builder
+        return pairs, [w for _, w in targets], defense
+
+    def settle(self, jobs) -> list:
+        """[(win rate, margin)] of each outcome_job: every fight of every job in one request to the compiled simulator."""
+        scores = iter(sim.score_sides([p for pairs, _, _ in jobs for p in pairs], self.runs))
+        out = []
+        for pairs, weights, defense in jobs:
+            r = m = 0.0
+            for _, w in zip(pairs, weights, strict=True):
+                win, margin = next(scores)
+                if defense:
+                    r += w * (1 - win)
+                    m -= w * margin
+                else:
+                    r += w * win
+                    m += w * margin
+            out.append((round(r, 4), round(m, 4)))
+        return out
+
+    def settle_results(self, deferred) -> None:
+        """Give the results of evaluate(defer=...) their win rate and margin."""
+        if deferred:
+            for (r, _), (win, margin) in zip(deferred, self.settle([job for _, job in deferred]), strict=True):
+                r.win_rate, r.margin = win, margin
+            deferred.clear()
 
     def rate(self, deck, criteria) -> float:
         """The deck's win rate against the opponents its list was ranked against (the bake's for a baked list)."""
         return self.outcome(deck, criteria, self.baked_opponents() if self.baked_applies(criteria) else None)[0]
 
-    def evaluate(self, lineup, criteria) -> Result | None:
+    def evaluate(self, lineup, criteria, defer=None) -> Result | None:
+        """The lineup equipped and scored.
+
+        With defer (a list): its fights are left for settle_results(defer), which runs many decks' fights at once; until
+        then its win rate and margin are 0.
+        """
         expert = next((expert for expert in self.experts.lineups() if expert.costumes == lineup), None)
         els = self._elements(lineup, criteria)
         eq = equip.equip(
@@ -423,8 +514,9 @@ class Generator:
         name = " · ".join(self.tables.character_name(c) for c in lineup)
         from deckbuilder.explain import short_reason  # noqa: PLC0415 - deferred to avoid circular import with deckbuilder.explain
 
-        win_rate, margin = self.outcome(eq.deck, criteria)
-        return Result(
+        job = self.outcome_job(eq.deck, criteria)
+        win_rate, margin = (0.0, 0.0) if defer is not None else self.settle([job])[0]
+        result = Result(
             rank=0,
             lineup=lineup,
             name=name,
@@ -442,6 +534,9 @@ class Generator:
             why=short_reason(strategies[0], els, tags, criteria.against, self.tables),
             equipped=eq,
         )
+        if defer is not None:
+            defer.append((result, job))
+        return result
 
     def added(self, staged) -> int:
         """Count the pieces a write would add to the player's save.
@@ -488,10 +583,10 @@ class Generator:
     def _grow(self, st, criteria, need):
         while len(st["ranked"]) < need and not st["done"]:
             size = FIRST_BLOCK if not st["ranked"] else BLOCK
-            block = []
+            block, deferred = [], []
             for lineup in st["it"]:
                 st["scanned"] += 1
-                r = self.evaluate(lineup, criteria)
+                r = self.evaluate(lineup, criteria, defer=deferred)
                 if r is not None:
                     block.append(r)
                 if len(block) >= size:
@@ -501,6 +596,7 @@ class Generator:
                     break
             else:
                 st["done"] = True
+            self.settle_results(deferred)
             block.sort(key=self._sort_key(criteria))
             self._label(st["ranked"], block)
             st["ranked"].extend(block)

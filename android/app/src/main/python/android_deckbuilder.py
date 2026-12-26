@@ -32,6 +32,7 @@ from deckbuilder import baked, bighunt, equip, experts, explain, fighters, gener
 from deckbuilder import experts as experts_mod
 from deckbuilder.model import ARENA_DECKS, QUEST, QUEST_DECKS
 from deckbuilder.opponent import ArenaDeck
+from deckbuilder.sim import compiled as compiled_sim
 from deckbuilder.tables import Tables
 from deckbuilder.text import shown
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -43,7 +44,7 @@ from pod_template_cache import page_templates as templates
 router = APIRouter()
 ARENA = 2
 ARENA_TABLE_SIZE = 300  # decks in the Arena deck table
-EFFECTS = ("compromise", "cleanse", "revive", "provoke", "dauntless", "indomitable", "from_start")
+EFFECTS = generate.EFFECTS
 _lock = threading.Lock()
 _sessions: dict = {}
 
@@ -74,6 +75,11 @@ def _shim(payload):
         return grant_service._invoke_shim(payload)  # noqa: SLF001 - shared internal shim runner
     except grant_service.GrantError as exc:
         raise DeckBuilderError(str(exc)) from exc
+
+
+# The fights go to the game's server, whose compiled simulator gives the Python simulator's numbers many times as
+# fast; where it cannot be asked they run here (deckbuilder.sim.compiled).
+compiled_sim.set_runner(_shim)
 
 
 def _backup():
