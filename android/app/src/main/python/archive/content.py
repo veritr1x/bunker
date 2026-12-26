@@ -246,8 +246,9 @@ class Archive:
                 def words(table, column):
                     found = column
                     if shown != self.game_language:  # one of regions.LANGUAGES
-                        found = f"COALESCE((SELECT value FROM main.text_local WHERE lang = '{shown}' AND key = main.{table}.key), {column})"  # noqa: S608
-                    return f"translated(key, {found})" if game else found
+                        local = f"SELECT value FROM main.text_local WHERE lang = '{shown}' AND key = main.{table}.key"  # noqa: S608
+                        found = f"COALESCE(({local}),{column})"
+                    return f"translated(key,{found})" if game else found
 
                 def translated(key, original):
                     value = game.get(key)

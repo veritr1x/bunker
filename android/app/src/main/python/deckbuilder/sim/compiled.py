@@ -85,8 +85,8 @@ def rules_json() -> dict:
     """The rules' numbers and tables, as the request carries them."""
     from deckbuilder.sim import rules  # noqa: PLC0415 - sim modules are reloaded by use(tables)
 
-    p = {k: (list(v) if isinstance(v, tuple) else v) for k, v in rules.P.items()}
-    p["GAUGE_NA"] = {str(k): v for k, v in rules.P["GAUGE_NA"].items()}
+    p: dict = {k: (list(v) if isinstance(v, tuple) else v) for k, v in rules.P.items()}
+    p["GAUGE_NA"] = {str(k): v for k, v in dict(p["GAUGE_NA"]).items()}
     return {
         "P": p,
         "combo": rules._combo_table()[1],  # noqa: SLF001 - the table the Combo class reads

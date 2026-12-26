@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# One program for a device that plays on a Lunar Tear server (android_lunar): each button asks the launcher's
    forwarder, which acts on the server as the game's player. #}
-{% set title = t("pods.home.story_jump") if view == "story" else t("pods.lunar." + view) %}
+{% set title = {"copy": t("pods.lunar.copy"), "gems": t("pods.lunar.gems"), "packs": t("pods.lunar.packs"), "levelup": t("pods.lunar.levelup"), "story": t("pods.home.story_jump"), "missions": t("pods.lunar.missions")}[view] %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <style>

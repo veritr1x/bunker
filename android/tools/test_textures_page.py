@@ -441,7 +441,7 @@ class TestTexturesPage:
 class TestProgramsPage:
     def test_textures_is_offered(self):
         templates = ROOT / "overlays/python/web/templates"
-        assert 'program("/textures"' in (templates / "index.html").read_text(encoding="utf-8")
+        assert '("/textures", t("pods.home.textures")' in (templates / "index.html").read_text(encoding="utf-8")
         assert 'href="/textures"' in (templates / "base.html").read_text(encoding="utf-8")
 
     def test_the_app_serves_the_page(self, monkeypatch):

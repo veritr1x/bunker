@@ -133,7 +133,7 @@ def weakness(boss_elem) -> str | None:
     return next((a for (a, d), v in rules.ADV.items() if d == boss_elem and v > 1), None)
 
 
-_ENTERED = {}  # (a fighter's passives, the bonus abilities, its element) -> (the passives, the passives with the bonus)
+_ENTERED: dict = {}  # (a fighter's passives, the bonus abilities, its element) -> (the passives, the passives with the bonus)
 
 
 def with_bonus(party, boss):
