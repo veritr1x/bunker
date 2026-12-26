@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/status"
 )
 
 // The game reaches the server on fixed loopback ports, written into the game
@@ -118,8 +120,12 @@ func SelfTest() string {
 	if active != nil {
 		probe = active.probe
 	}
+	f := forwarding
 	lifecycle.Unlock()
-	checks := []check{checkGame(probe), checkHTTP("assets", 8080, probe), checkHTTP("accounts", 3000, probe)}
+	checks := []check{checkGame(probe, false), checkHTTP("assets", 8080, probe), checkHTTP("accounts", 3000, probe)}
+	if f != nil && f.server(true) == serverLunarTear {
+		checks = lunarTearChecks(f)
+	}
 	ok := true
 	for _, c := range checks {
 		ok = ok && c.OK
@@ -128,7 +134,9 @@ func SelfTest() string {
 	return string(b)
 }
 
-func checkGame(probe *pairedClient) check {
+// checkGame asks the game port's health service. A Lunar Tear server
+// (lunarTear) has none, and says so as a gRPC server does.
+func checkGame(probe *pairedClient, lunarTear bool) check {
 	c := check{Name: "game", Port: 8003 + offset()}
 	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 	if probe != nil {
@@ -146,6 +154,8 @@ func checkGame(probe *pairedClient) check {
 	defer cancel()
 	r, e := grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})
 	switch {
+	case lunarTear && status.Code(e) == codes.Unimplemented:
+		c.OK = true
 	case e != nil:
 		c.Detail = "no answer from the game service: " + e.Error()
 	case r.Status != grpc_health_v1.HealthCheckResponse_SERVING:

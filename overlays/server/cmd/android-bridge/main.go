@@ -42,6 +42,13 @@ func LunarSelfTest() *C.char { return C.CString(mobile.SelfTest()) }
 //export LunarForward
 func LunarForward(host *C.char) *C.char { return C.CString(mobile.Forward(C.GoString(host))) }
 
+// LunarServerKind is "lunar-tear" while LunarForward plays on a Lunar Tear
+// server as its own project runs it, "bunker" on Bunker's, "" otherwise.
+// Such a server has no Archive: the launcher opens this device's own.
+//
+//export LunarServerKind
+func LunarServerKind() *C.char { return C.CString(mobile.ServerKind()) }
+
 // LunarSync, while LunarForward runs, writes this device's Display and
 // Controller settings (toolsDir), the day markers' clearing (savesDir) and the
 // language pack (serverRoot/translation) from the computer's server, as Pod

@@ -144,7 +144,7 @@ func TestForwardLogsAnUnreachableServerOnce(t *testing.T) {
 	f := &forwarder{conns: map[net.Conn]bool{}, done: make(chan struct{})}
 	for range 3 {
 		here, there := net.Pipe()
-		f.pipe(here, to)
+		f.pipe(here, to, 8003)
 		there.Close()
 	}
 	if n := strings.Count(lines.String(), "[Forward]"); n != 1 {

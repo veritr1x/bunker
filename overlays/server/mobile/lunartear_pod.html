@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en"{{THEME}}>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Pod Programs</title>
+<style>
+/* The look of Bunker's own Pod Programs (web/static/css/automata.css): the same paper, ink, type scale, tabs, bracketed
+   titles, framed program list and controls, so this page reads as the same place. */
+:root {
+  --mono: ui-monospace, "SF Mono", Menlo, "Roboto Mono", "Droid Sans Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+  --bg-cream: #d3ceb8; --bg-cream-dark: #c4bea6; --fg-dark: #3a372f; --fg-mid: #4f4b40; --accent: #3a372f; --panel: #d8d3bd;
+  --danger: #6b0a0a; --success: #3a4d24; --line: rgba(58, 55, 47, 0.35); --grid-line: rgba(58, 55, 47, 0.05);
+  --fs-label: 12px; --fs-small: 13px; --fs-body: 15px; --fs-input: 16px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg-cream: #191813; --bg-cream-dark: #2e2c25; --fg-dark: #d9d3ba; --fg-mid: #a8a28b; --accent: #d9d3ba; --panel: #201f19;
+  --danger: #e0806c; --success: #a9ae86; --line: rgba(217, 211, 186, 0.28); --grid-line: rgba(217, 211, 186, 0.035);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-cream: #191813; --bg-cream-dark: #2e2c25; --fg-dark: #d9d3ba; --fg-mid: #a8a28b; --accent: #d9d3ba; --panel: #201f19;
+    --danger: #e0806c; --success: #a9ae86; --line: rgba(217, 211, 186, 0.28); --grid-line: rgba(217, 211, 186, 0.035);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; background: var(--bg-cream); color: var(--fg-dark); font-family: var(--sans); font-size: var(--fs-body);
+  line-height: 1.45; min-height: 100vh; -webkit-text-size-adjust: 100%; }
+body { padding-bottom: 64px; }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; background:
+  repeating-linear-gradient(to bottom, transparent 0, transparent 2px, var(--grid-line) 2px, var(--grid-line) 3px),
+  repeating-linear-gradient(to right, transparent 0, transparent 2px, var(--grid-line) 2px, var(--grid-line) 3px); }
+a { color: inherit; }
+nav.primary { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 10px 12px 0; border-bottom: 1px solid var(--accent);
+  scrollbar-width: none; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+nav.primary::-webkit-scrollbar { display: none; }
+nav.primary a { color: var(--fg-dark); white-space: nowrap; padding: 12px 12px; font-family: var(--mono); font-size: var(--fs-label);
+  letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; }
+nav.primary a.active, nav.primary a:hover { background: var(--accent); color: var(--bg-cream); }
+nav.primary a.close { margin-left: auto; }
+@media (min-width: 601px) { nav.primary { flex-wrap: wrap; overflow-x: visible; } }
+main { max-width: 1100px; margin: 0 auto; padding: 8px 16px 0; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+main h1 { display: flex; align-items: center; gap: 10px; margin: 24px 0 16px; font-size: var(--fs-body); font-weight: 700; letter-spacing: 0.3em;
+  text-transform: uppercase; color: var(--accent); }
+main h1::before { content: "["; }
+main h1::after { content: "]"; flex: 1; padding-left: 10px; text-align: right;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat left 10px bottom 0.45em / calc(100% - 10px - 1.1em) 1px; }
+:root[data-theme="dark"] main h1 { text-shadow: 0 0 8px rgba(217, 211, 186, 0.22); }
+p { margin: 10px 0; max-width: 70ch; }
+.panel > p:first-child { margin-top: 0; }
+.banner { padding: 12px 16px; margin: 16px 0; border-left: 4px solid var(--accent); font-family: var(--mono); font-size: var(--fs-label);
+  background: var(--panel); overflow-wrap: anywhere; }
+.panel .banner { background: var(--bg-cream); margin-bottom: 0; }
+.banner.error { border-left-color: var(--danger); color: var(--danger); }
+.panel, .tool-grid { position: relative; background: var(--panel); border: 2px solid var(--accent); }
+.panel { margin: 14px 0; padding: 16px; }
+.panel::before, .panel::after, .tool-grid::before, .tool-grid::after { content: ""; position: absolute; width: 12px; height: 12px; }
+.panel::before, .tool-grid::before { top: -6px; left: -6px; border-top: 3px solid var(--accent); border-left: 3px solid var(--accent); }
+.panel::after, .tool-grid::after { bottom: -6px; right: -6px; border-bottom: 3px solid var(--accent); border-right: 3px solid var(--accent); }
+.tool-grid { display: flex; flex-direction: column; padding: 0 16px; margin: 14px 0; }
+.tool-grid a, .tool-grid > .off { display: flex; flex-direction: column; gap: 2px; position: relative; padding: 12px 24px 12px 0; min-height: 44px;
+  border-bottom: 1px solid var(--line); color: var(--fg-dark); font-weight: 700; font-size: var(--fs-body); text-decoration: none; }
+.tool-grid > .off { opacity: 0.45; }
+.tool-grid a:last-child, .tool-grid > .off:last-child { border-bottom: none; }
+.tool-grid a::after { content: "\203A"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-family: var(--mono); font-weight: 400; }
+.tool-grid span span, .tool-grid a span { font-family: var(--mono); font-size: var(--fs-label); font-weight: 400; color: var(--fg-mid); text-transform: lowercase; }
+@media (min-width: 601px) {
+  .tool-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .tool-grid a, .tool-grid > .off { padding: 7px 24px 7px 0; min-height: 0; }
+  .tool-grid > :nth-last-child(2) { border-bottom: none; }
+}
+input, select, button { min-height: 44px; max-width: 100%; }
+button { display: inline-block; background: var(--accent); color: var(--bg-cream); border: none; padding: 10px 18px; font-family: inherit;
+  font-size: var(--fs-label); font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer; border-radius: 0; }
+button.secondary { background: transparent; color: var(--accent); border: 2px solid var(--accent); }
+button:disabled { background: var(--bg-cream-dark); color: var(--fg-mid); border-color: transparent; cursor: not-allowed; }
+input[type="number"], select { background: transparent; color: var(--fg-dark); border: 2px solid var(--accent); padding: 8px 10px; border-radius: 0;
+  font-family: var(--mono); font-size: var(--fs-input); }
+select { width: 100%; max-width: 420px; }
+select option { background: var(--bg-cream); color: var(--fg-dark); }
+label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.12em; text-transform: uppercase; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 0; }
+.back { display: inline-block; margin-top: 8px; padding: 12px 0; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; }
+.credit { font-family: var(--mono); font-size: var(--fs-label); color: var(--fg-mid); }
+</style>
+</head>
+<body>
+<nav class="primary">
+  <a href="#home">Programs</a>
+  <a href="#copy">Save copy</a>
+  <a href="#gems">Gems</a>
+  <a href="#packs">Paid packs</a>
+  <a href="#levelup">Level up</a>
+  <a href="#story">Story Jump</a>
+  <a class="close" href="/bunker/close">Close</a>
+</nav>
+<main>
+<div class="banner" id="gate" hidden></div>
+
+<section data-view="home">
+<h1>Pod Programs</h1>
+<div class="banner">&gt; Playing on the Lunar Tear server at {{HOST}}. These programs act on your save there, as the game itself does; the ones that need Bunker's own server are off.</div>
+<div class="tool-grid">
+  <a href="#copy">Save copy <span>Keep a copy of your save on this device</span></a>
+  <a href="#gems">Gems <span>Top up from the free gem packs</span></a>
+  <a href="#packs">Paid packs <span>Gold &amp; materials from the shop's packs</span></a>
+  <a href="#levelup">Level up <span>Costumes &amp; weapons, with what you own</span></a>
+  <a href="#story">Story Jump <span>Skip ahead to a chapter</span></a>
+  <span class="off" aria-disabled="true">Content patcher <span>Events &amp; shops · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Save data <span>Back up &amp; restore · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Display <span>Frame rate &amp; resolution · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Controller <span>Buttons guide &amp; settings · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Language <span>Play in another language · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Texture packs <span>sharper art &amp; textures · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Summon rates <span>★4 &amp; featured odds · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Mods <span>Gameplay settings &amp; presets · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Gift <span>Send yourself anything · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Deck Builder <span>Arena decks, explained · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Players <span>Profile &amp; inventory · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Items <span>Gems, gold &amp; materials · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Costumes <span>Costumes &amp; karma · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Weapons <span>Weapons &amp; evolutions · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Upgrades <span>Characters &amp; equipment · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Memoirs <span>Sets &amp; stats · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true">Missions <span>Complete or reset · needs Bunker's server</span></span>
+</div>
+<p class="credit">Bunker · on a Lunar Tear server</p>
+</section>
+
+<section data-view="copy" hidden>
+<h1>Save copy</h1>
+<div class="panel">
+<p>Read your whole save from the server and keep a copy on this device, in Bunker's own save format. Nothing is sent back, and a save this device already has is not touched.</p>
+<div class="actions"><button id="mirror">Copy my save here</button></div>
+<div class="banner out" id="mirrorOut" hidden></div>
+</div>
+<div class="panel" id="adoptBox" hidden>
+<p>To play that copy without the server, make it this device's own save, then set Server back to this device. <span id="adoptWarn"></span></p>
+<div class="actions"><button id="adopt" class="secondary">Play this copy on this device</button></div>
+<div class="banner out" id="adoptOut" hidden></div>
+</div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="gems" hidden>
+<h1>Gems</h1>
+<div class="panel">
+<p>A private server gives paid purchases for free, so Bunker can raise your gems by buying gem packs.</p>
+<div class="actions"><label>Reach <input id="gemTarget" type="number" min="1" step="1000" value="10000" style="width:9rem"> gems</label><button id="gems">Top up</button></div>
+<div class="banner out" id="gemsOut" hidden></div>
+</div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="packs" hidden>
+<h1>Paid packs</h1>
+<div class="panel">
+<p>The shop's limited real-money packs are free here too: gold, enhancement and skill materials. This buys each one as often as the server allows; packs you already have are skipped.</p>
+<div class="actions"><button id="packs">Claim the paid packs</button></div>
+<div class="banner out" id="packsOut" hidden></div>
+</div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="levelup" hidden>
+<h1>Level up</h1>
+<div class="panel">
+<p>Spend your enhancement materials and gold on your costumes and weapons, highest level first, until each is at its cap or the materials or the gold run out.</p>
+<div class="actions"><button id="levelup">Level up costumes and weapons</button></div>
+<div class="banner out" id="levelupOut" hidden></div>
+</div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="story" hidden>
+<h1>Story Jump</h1>
+<div class="panel">
+<p>Clear the main story up to a chapter by replaying each quest the way the game reports it. You get every quest's rewards along the way.</p>
+<div class="actions"><select id="target"><option value="">Loading chapters&hellip;</option></select></div>
+<div class="actions"><button id="preview" class="secondary">Preview</button><button id="jump">Jump</button></div>
+<div class="banner out" id="storyOut" hidden></div>
+</div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+</main>
+<script>
+var B="/bunker/lunar/";
+function get(p){return fetch(B+p).then(function(r){return r.json()})}
+function post(p){return fetch(B+p,{method:"POST",headers:{"X-Bunker-Pod":"1"}}).then(function(r){return r.json()})}
+function show(id,msg,err){var e=document.getElementById(id);e.textContent=msg;e.hidden=!msg;e.className="banner out"+(err?" error":"")}
+function busy(on){on=on||!ready;["mirror","gems","preview","jump","packs","levelup","adopt"].forEach(function(i){document.getElementById(i).disabled=on})}
+
+var ready=false,hasOwn=false,adopted=false;
+function poll(){
+  get("status").then(function(s){
+    document.getElementById("adoptBox").hidden=!s.copy&&!adopted;
+    document.getElementById("adoptWarn").textContent=s.ownSave?"The save this device has now is kept as a backup, in place of the backup before it.":"";
+    hasOwn=s.ownSave;
+    var gate=document.getElementById("gate");
+    if(s.signedIn&&s.ready){
+      if(!ready){ready=true;gate.hidden=true;busy(false);loadTargets()}
+    }else{
+      gate.hidden=false;
+      gate.textContent="> "+(s.signedIn?"Preparing this device\u2019s files\u2026":"Open the game once so Bunker learns this device\u2019s player. Then these programs can be used.");
+    }
+  }).catch(function(){}).then(function(){setTimeout(poll,1500)})
+}
+
+function loadTargets(){
+  get("story/targets").then(function(r){
+    var sel=document.getElementById("target");sel.innerHTML="";
+    if(!r.ok){show("storyOut",r.error||"Could not read the chapters.",true);return}
+    r.targets.forEach(function(t){var o=document.createElement("option");o.value=t.quest+":"+t.route;o.textContent=t.label;sel.appendChild(o)})
+  })
+}
+function picked(){var v=document.getElementById("target").value.split(":");return "quest="+v[0]+"&route="+v[1]}
+
+document.getElementById("mirror").addEventListener("click",function(){
+  busy(true);show("mirrorOut","Copying\u2026");
+  post("mirror").then(function(r){busy(false);show("mirrorOut",r.ok?("A copy of your save (level "+r.level+") is on this device."):(r.error||"Could not copy."),!r.ok)})
+});
+document.getElementById("gems").addEventListener("click",function(){
+  var t=document.getElementById("gemTarget").value;busy(true);show("gemsOut","Buying\u2026");
+  post("gems?target="+encodeURIComponent(t)).then(function(r){busy(false);show("gemsOut",r.ok?("Paid gems: "+r.paidGems+" (bought "+r.bought+" packs)."+(r.bought?" The game returns to its title screen.":"")):(r.error||"Could not top up."),!r.ok)})
+});
+document.getElementById("packs").addEventListener("click",function(){
+  busy(true);show("packsOut","Buying\u2026 this is many purchases and can take a minute.");
+  post("packs").then(function(r){busy(false);show("packsOut",r.ok?(r.bought?("Bought "+r.bought+" packs: gold "+r.before.gold+" \u2192 "+r.after.gold+", materials "+r.before.materials+" \u2192 "+r.after.materials+", paid gems "+r.before.paidGems+" \u2192 "+r.after.paidGems+". The game returns to its title screen."):"You already have every pack the server allows."):(r.error||"Could not buy the packs."),!r.ok)})
+});
+document.getElementById("levelup").addEventListener("click",function(){
+  busy(true);show("levelupOut","Levelling\u2026");
+  post("levelup").then(function(r){busy(false);show("levelupOut",r.ok?((r.costumes+r.weapons)?(r.costumes+" costume(s) and "+r.weapons+" weapon(s) gained levels for "+r.gold+" gold"+(r.stopped?"; it stopped because "+r.stopped:"")+". The game returns to its title screen."):("Nothing gained a level"+(r.stopped?": "+r.stopped:": everything is at its cap, or there are no materials")+".")):(r.error||"Could not level up."),!r.ok)})
+});
+document.getElementById("adopt").addEventListener("click",function(){
+  if(!confirm(hasOwn?"Replace this device's own save with the copy? The save it has now is kept as a backup.":"Make the copy this device's own save?"))return;
+  busy(true);show("adoptOut","Working\u2026");
+  post("adopt").then(function(r){busy(false);adopted=r.ok||adopted;show("adoptOut",r.ok?"Done. Set Server back to this device to play it.":(r.error||"Could not do that."),!r.ok)})
+});
+document.getElementById("preview").addEventListener("click",function(){
+  if(!document.getElementById("target").value)return;busy(true);show("storyOut","Checking\u2026");
+  get("story/preview?"+picked()).then(function(r){busy(false);show("storyOut",r.ok?(r.count+" quest(s) would be cleared to reach there."):(r.error||"Could not preview."),!r.ok)})
+});
+document.getElementById("jump").addEventListener("click",function(){
+  if(!document.getElementById("target").value)return;busy(true);show("storyOut","Jumping\u2026 this plays through each quest and can take a minute.");
+  post("story/jump?"+picked()).then(function(r){busy(false);show("storyOut",r.ok?("Done: "+r.cleared+" quest(s) cleared. The game returns to its title screen."):(r.error||"Could not jump."),!r.ok)})
+});
+
+poll();
+
+// One program at a time, as on Bunker's own Pod Programs: the address picks it.
+function view(){
+  var name=(location.hash||"#home").slice(1),found=false;
+  document.querySelectorAll("main>section").forEach(function(s){var on=s.dataset.view===name;found=found||on;s.hidden=!on});
+  if(!found){name="home";document.querySelector('main>section[data-view="home"]').hidden=false}
+  document.querySelectorAll("nav.primary>a").forEach(function(a){a.classList.toggle("active",a.getAttribute("href")==="#"+name)});
+  window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",view);view();busy(false);
+</script>
+</body></html>

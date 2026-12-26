@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en"{{THEME}}>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Archive</title>
+<style>
+/* The look of Bunker's own Pod Programs (web/static/css/automata.css): the same paper, ink, type scale, tabs, bracketed
+   titles, framed program list and controls, so this page reads as the same place. */
+:root {
+  --mono: ui-monospace, "SF Mono", Menlo, "Roboto Mono", "Droid Sans Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+  --bg-cream: #d3ceb8; --bg-cream-dark: #c4bea6; --fg-dark: #3a372f; --fg-mid: #4f4b40; --accent: #3a372f; --panel: #d8d3bd;
+  --danger: #6b0a0a; --success: #3a4d24; --line: rgba(58, 55, 47, 0.35); --grid-line: rgba(58, 55, 47, 0.05);
+  --fs-label: 12px; --fs-small: 13px; --fs-body: 15px; --fs-input: 16px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg-cream: #191813; --bg-cream-dark: #2e2c25; --fg-dark: #d9d3ba; --fg-mid: #a8a28b; --accent: #d9d3ba; --panel: #201f19;
+  --danger: #e0806c; --success: #a9ae86; --line: rgba(217, 211, 186, 0.28); --grid-line: rgba(217, 211, 186, 0.035);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-cream: #191813; --bg-cream-dark: #2e2c25; --fg-dark: #d9d3ba; --fg-mid: #a8a28b; --accent: #d9d3ba; --panel: #201f19;
+    --danger: #e0806c; --success: #a9ae86; --line: rgba(217, 211, 186, 0.28); --grid-line: rgba(217, 211, 186, 0.035);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; background: var(--bg-cream); color: var(--fg-dark); font-family: var(--sans); font-size: var(--fs-body);
+  line-height: 1.45; min-height: 100vh; -webkit-text-size-adjust: 100%; }
+body { padding-bottom: 64px; }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; background:
+  repeating-linear-gradient(to bottom, transparent 0, transparent 2px, var(--grid-line) 2px, var(--grid-line) 3px),
+  repeating-linear-gradient(to right, transparent 0, transparent 2px, var(--grid-line) 2px, var(--grid-line) 3px); }
+a { color: inherit; }
+nav.primary { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 10px 12px 0; border-bottom: 1px solid var(--accent);
+  scrollbar-width: none; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+nav.primary::-webkit-scrollbar { display: none; }
+nav.primary a { color: var(--fg-dark); white-space: nowrap; padding: 12px 12px; font-family: var(--mono); font-size: var(--fs-label);
+  letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; }
+nav.primary a.active, nav.primary a:hover { background: var(--accent); color: var(--bg-cream); }
+nav.primary a.close { margin-left: auto; }
+@media (min-width: 601px) { nav.primary { flex-wrap: wrap; overflow-x: visible; } }
+main { max-width: 1100px; margin: 0 auto; padding: 8px 16px 0; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+main h1 { display: flex; align-items: center; gap: 10px; margin: 24px 0 16px; font-size: var(--fs-body); font-weight: 700; letter-spacing: 0.3em;
+  text-transform: uppercase; color: var(--accent); }
+main h1::before { content: "["; }
+main h1::after { content: "]"; flex: 1; padding-left: 10px; text-align: right;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat left 10px bottom 0.45em / calc(100% - 10px - 1.1em) 1px; }
+:root[data-theme="dark"] main h1 { text-shadow: 0 0 8px rgba(217, 211, 186, 0.22); }
+p { margin: 10px 0; max-width: 70ch; }
+.panel > p:first-child { margin-top: 0; }
+.banner { padding: 12px 16px; margin: 16px 0; border-left: 4px solid var(--accent); font-family: var(--mono); font-size: var(--fs-label);
+  background: var(--panel); overflow-wrap: anywhere; }
+.panel .banner { background: var(--bg-cream); margin-bottom: 0; }
+.banner.error { border-left-color: var(--danger); color: var(--danger); }
+.panel, .tool-grid { position: relative; background: var(--panel); border: 2px solid var(--accent); }
+.panel { margin: 14px 0; padding: 16px; }
+.panel::before, .panel::after, .tool-grid::before, .tool-grid::after { content: ""; position: absolute; width: 12px; height: 12px; }
+.panel::before, .tool-grid::before { top: -6px; left: -6px; border-top: 3px solid var(--accent); border-left: 3px solid var(--accent); }
+.panel::after, .tool-grid::after { bottom: -6px; right: -6px; border-bottom: 3px solid var(--accent); border-right: 3px solid var(--accent); }
+.tool-grid { display: flex; flex-direction: column; padding: 0 16px; margin: 14px 0; }
+.tool-grid a, .tool-grid > .off { display: flex; flex-direction: column; gap: 2px; position: relative; padding: 12px 24px 12px 0; min-height: 44px;
+  border-bottom: 1px solid var(--line); color: var(--fg-dark); font-weight: 700; font-size: var(--fs-body); text-decoration: none; }
+.tool-grid > .off { opacity: 0.45; }
+.tool-grid a:last-child, .tool-grid > .off:last-child { border-bottom: none; }
+.tool-grid a::after { content: "\203A"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-family: var(--mono); font-weight: 400; }
+.tool-grid span span, .tool-grid a span { font-family: var(--mono); font-size: var(--fs-label); font-weight: 400; color: var(--fg-mid); text-transform: lowercase; }
+@media (min-width: 601px) {
+  .tool-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .tool-grid a, .tool-grid > .off { padding: 7px 24px 7px 0; min-height: 0; }
+  .tool-grid > :nth-last-child(2) { border-bottom: none; }
+}
+input, select, button { min-height: 44px; max-width: 100%; }
+button { display: inline-block; background: var(--accent); color: var(--bg-cream); border: none; padding: 10px 18px; font-family: inherit;
+  font-size: var(--fs-label); font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer; border-radius: 0; }
+button.secondary { background: transparent; color: var(--accent); border: 2px solid var(--accent); }
+button:disabled { background: var(--bg-cream-dark); color: var(--fg-mid); border-color: transparent; cursor: not-allowed; }
+input[type="number"], select { background: transparent; color: var(--fg-dark); border: 2px solid var(--accent); padding: 8px 10px; border-radius: 0;
+  font-family: var(--mono); font-size: var(--fs-input); }
+select { width: 100%; max-width: 420px; }
+select option { background: var(--bg-cream); color: var(--fg-dark); }
+label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.12em; text-transform: uppercase; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 0; }
+.back { display: inline-block; margin-top: 8px; padding: 12px 0; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; }
+.credit { font-family: var(--mono); font-size: var(--fs-label); color: var(--fg-mid); }
+</style>
+<style>a.button { display: inline-flex; align-items: center; min-height: 44px; background: var(--accent); color: var(--bg-cream); padding: 10px 18px;
+  font-size: var(--fs-label); font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase; text-decoration: none; }</style>
+</head>
+<body>
+<nav class="primary">
+  <a class="active" href="#">Archive</a>
+  <a class="close" href="/bunker/close">Close</a>
+</nav>
+<main>
+<h1>Archive</h1>
+<div class="banner">&gt; Playing on the Lunar Tear server at {{HOST}}.</div>
+<div class="panel"><p>A Lunar Tear server has no Archive. This device opens its own instead once it has the game files: import them here, then open the Archive again.</p><div class="actions"><a class="button" href="/bunker/close">Close</a></div></div>
+</main>
+</body></html>

@@ -30,6 +30,12 @@ NSString *LTPlayOnServer(NSString *host, NSString *toolsRoot, NSString *saves, N
     return @"";
 }
 
+/** Whether the forwarder plays on a Lunar Tear server as its own project runs it (mobile/lunar_tear.go). It has no
+ *  Archive and no Pod Programs: the forwarder shows a page saying so, and the launcher opens this device's own Archive. */
+BOOL LTServerIsLunarTear(void) {
+    return [Take(LunarServerKind()) isEqualToString:@"lunar-tear"];
+}
+
 /** The computer's pages through the forwarder: Pod Programs at 8090, the Archive at 8091, plus the build's offset. */
 NSString *LTServerPage(int port) {
     NSNumber *offset = [NSBundle.mainBundle objectForInfoDictionaryKey:@"LunarPortOffset"];

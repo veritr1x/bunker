@@ -54,6 +54,14 @@ class TestServerSetting:
         )
         assert "(HasCatalog() || host) ? StartServer()" in body(LAUNCHER, "static void BecameActive(void)")
 
+    def test_a_lunar_tear_server_opens_this_devices_own_archive(self):
+        # Such a server has no Archive (mobile/lunar_tear.go): the device's own, once its game files are here.
+        assert '[Take(LunarServerKind()) isEqualToString:@"lunar-tear"]' in body(REMOTE, "BOOL LTServerIsLunarTear(void)")
+        assert (
+            "if (LTServerHost() && !(LTServerIsLunarTear() && HasCatalog() && FileSize(MasterPath()) > 0)) {"
+            in body(LAUNCHER, "- (void)openArchiveAt:(NSString *)path from:(UIViewController *)presenter")
+        )
+
     def test_pages_are_the_computers_through_the_forwarder(self):
         assert '@"http://127.0.0.1:%d", port + offset.intValue' in REMOTE
         assert 'objectForInfoDictionaryKey:@"LunarPortOffset"' in body(REMOTE, "NSString *LTServerPage(int port)")

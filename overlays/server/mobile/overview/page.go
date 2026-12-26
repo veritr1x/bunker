@@ -46,6 +46,12 @@ func fontFace(weight string, data []byte) string {
 		base64.StdEncoding.EncodeToString(data) + ") format('woff2')}\n"
 }
 
+// FontFaces is the pages' type (Source Code Pro, with its licence) as style
+// rules that carry the fonts themselves, for a page served without files.
+func FontFaces() string {
+	return "/*" + fontLicense + "*/\n" + fontFace("400", regular) + fontFace("500", medium) + fontFace("600", semibold)
+}
+
 var style = "/*" + fontLicense + "*/\n" +
 	fontFace("400", regular) + fontFace("500", medium) + fontFace("600", semibold) + homeStyle
 

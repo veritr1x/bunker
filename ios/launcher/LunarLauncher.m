@@ -98,6 +98,7 @@ void LTAppLog(NSString *line);  // LunarWindow.m: an "[App]" line in the server 
 NSString *LTServerHost(void);  // LunarRemote.m: the computer to play on, nil for this device
 NSString *LTPlayOnServer(NSString *host, NSString *toolsRoot, NSString *saves, NSString *serverRoot);
 NSString *LTServerPage(int port);
+BOOL LTServerIsLunarTear(void);  // LunarRemote.m
 void LTAskServer(UIViewController *presenter, void (^changed)(void));
 /** Bunker's version, from the app's Info.plist (package_ipa.py), or "dev". */
 static NSString *BunkerVersion(void) {
@@ -2373,7 +2374,9 @@ static const CGFloat kInfoSize = 18;
 }
 // The Archive, on its home page or a timeline link's page, over the launcher or Pod Programs.
 - (void)openArchiveAt:(NSString *)path from:(UIViewController *)presenter {
-    if (LTServerHost()) {  // the computer's Archive, as Pod Programs
+    // The computer's Archive, as Pod Programs. A Lunar Tear server has none: this device's own, once its game
+    // files are here; without them the forwarder's page says so.
+    if (LTServerHost() && !(LTServerIsLunarTear() && HasCatalog() && FileSize(MasterPath()) > 0)) {
         __weak UIViewController *from = presenter;
         __weak typeof(self) weakSelf = self;
         [presenter presentViewController:LTArchiveBrowser(LTServerPage(8091), @"-", path, ^(BOOL programs) {

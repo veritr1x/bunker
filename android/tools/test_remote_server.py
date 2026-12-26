@@ -103,7 +103,6 @@ class TestPages:
         assert '"http://127.0.0.1:" + (8091 + Ports.offset(c))' in remote
         for screen, url in (
             ("ToolsActivity.java", "RemoteServer.pages(this)"),
-            ("ArchiveActivity.java", "RemoteServer.archive(this)"),
             ("SecondScreenActivity.java", "RemoteServer.pages(this)"),
         ):
             text = source(screen)
@@ -111,6 +110,20 @@ class TestPages:
             assert re.search(
                 r"if\((remote|RemoteServer\.active\(this\))\)\{\s*(loaded=true;)?origin=" + re.escape(url) + r";[^}]*return;\s*\}", text
             ), screen
+
+    def test_the_archive_is_the_computers_or_this_devices_on_a_lunar_tear_server(self):
+        # A Lunar Tear server as its own project runs it has no Archive: the forwarder says which server it is
+        # (mobile/lunar_tear.go), and this device's own opens when its game files are here.
+        text = source("ArchiveActivity.java")
+        start = text.index("if(RemoteServer.active(this)){")
+        remote = text[start : text.index("private void startOwn(){")]
+        assert "final String remote=RemoteServer.archive(this);" in remote
+        assert "final boolean own=files&&lunarTear(remote);" in remote and "final boolean files=FilesStore.ready(this);" in remote
+        assert "if(own){startOwn();return;}\n                    origin=remote;" in remote
+        assert 'new java.net.URL(archive+"/bunker/server")' in remote
+        assert '"lunar-tear".equals(' in remote
+        assert remote.rstrip().endswith("/** This device's own Archive, from its game files. */")
+        assert "return;\n        }\n        startOwn();\n    }" in remote
 
     def test_pod_programs_close_without_stopping_the_forwarder(self):
         assert (

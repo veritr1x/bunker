@@ -41,6 +41,7 @@ func Sync(toolsDir, savesDir, serverRoot string) string {
 	lifecycle.Lock()
 	host := ""
 	var paired *forwarder
+	f := forwarding
 	if forwarding != nil {
 		host = forwarding.host
 		if forwarding.paired != nil {
@@ -62,7 +63,11 @@ func Sync(toolsDir, savesDir, serverRoot string) string {
 			return err.Error()
 		}
 	}
-	if e := syncSettings(host, toolsDir, savesDir, serverRoot); e != nil {
+	settings := func() error { return syncSettings(host, toolsDir, savesDir, serverRoot) }
+	if f.server(true) == serverLunarTear {
+		settings = func() error { return syncLunarTear(host, toolsDir, savesDir) }
+	}
+	if e := settings(); e != nil {
 		log.Printf("[Sync] %v", e)
 		return e.Error()
 	}
@@ -103,16 +108,9 @@ func syncSettings(host, toolsDir, savesDir, serverRoot string) error {
 			return e
 		}
 	}
-	seen := filepath.Join(toolsDir, "client-days.seen")
 	generation := cmp.Or(s.Server, host) + " " + strconv.FormatInt(s.ClientDays, 10)
-	if b, _ := os.ReadFile(seen); string(b) != generation {
-		empty := ""
-		if e := place(filepath.Join(savesDir, "client-days.reset"), &empty); e != nil {
-			return e
-		}
-		if e := place(seen, &generation); e != nil {
-			return e
-		}
+	if e := clearDaysOnce(filepath.Join(toolsDir, "client-days.seen"), savesDir, generation); e != nil {
+		return e
 	}
 	if serverRoot == "" {
 		return nil
@@ -139,6 +137,19 @@ func syncSettings(host, toolsDir, savesDir, serverRoot string) error {
 		return place(pack, &text)
 	}
 	return nil
+}
+
+// clearDaysOnce asks the game to clear its day markers (client-days.reset in
+// savesDir) unless seen already holds this generation, which it then keeps.
+func clearDaysOnce(seen, savesDir, generation string) error {
+	if b, _ := os.ReadFile(seen); string(b) == generation {
+		return nil
+	}
+	empty := ""
+	if e := place(filepath.Join(savesDir, "client-days.reset"), &empty); e != nil {
+		return e
+	}
+	return place(seen, &generation)
 }
 
 // place writes text to path through a temporary file, or removes path for nil.

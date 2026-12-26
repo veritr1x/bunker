@@ -11,6 +11,12 @@ import (
 // A host playing on another computer passes no data folder: the save is there,
 // so the page shows navigation only, without this device's player.
 func LauncherHome(data, assets, tools string) string {
+	// Remember where this device's game data is, even when playing elsewhere
+	// (data is then ""): the Lunar Tear Pod Programs page reads it to mirror
+	// the save and to find the master data (lunartear_pod.go).
+	if assets != "" {
+		deviceAssets.Store(assets)
+	}
 	snapshot := overview.Guest()
 	if data != "" {
 		var ok bool

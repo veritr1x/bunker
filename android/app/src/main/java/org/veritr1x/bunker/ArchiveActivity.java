@@ -131,11 +131,39 @@ public final class ArchiveActivity extends ControllerActivity {
         applyCompact(getResources().getConfiguration());
         // A computer's Archive (RemoteServer): opened through the forwarder, without starting one here.
         if(RemoteServer.active(this)){
-            origin=RemoteServer.archive(this);
-            CookieManager.getInstance().setCookie(origin,"lunar_design="+(MainActivity.newDesign(this)?"new":"classic")+"; Path=/; SameSite=Strict");
-            CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict",ok->web.loadUrl(origin+start()));
+            final String remote=RemoteServer.archive(this);
+            final boolean files=FilesStore.ready(this);
+            new Thread(()->{
+                // A Lunar Tear server has none: this device's own, when its game files are here; else the forwarder's page says so.
+                final boolean own=files&&lunarTear(remote);
+                runOnUiThread(()->{
+                    if(isFinishing())return;
+                    if(own){startOwn();return;}
+                    origin=remote;
+                    CookieManager.getInstance().setCookie(origin,"lunar_design="+(MainActivity.newDesign(this)?"new":"classic")+"; Path=/; SameSite=Strict");
+                    CookieManager.getInstance().setCookie(origin,"lunar_theme="+(look.dark?"dark":"light")+"; Path=/; SameSite=Strict",ok->web.loadUrl(origin+start()));
+                });
+            },"archive-server").start();
             return;
         }
+        startOwn();
+    }
+    /** Whether the forwarder plays on a Lunar Tear server as its own project runs it (mobile/lunar_tear.go): its Archive port then says so. */
+    private static boolean lunarTear(String archive){
+        java.net.HttpURLConnection connection=null;
+        try{
+            connection=(java.net.HttpURLConnection)new java.net.URL(archive+"/bunker/server").openConnection();
+            connection.setConnectTimeout(1500);connection.setReadTimeout(3000);
+            if(connection.getResponseCode()!=200||!String.valueOf(connection.getContentType()).startsWith("application/json"))return false;
+            try(java.io.InputStream in=connection.getInputStream()){
+                byte[] body=new byte[512];int n=in.read(body);
+                return n>0&&"lunar-tear".equals(new JSONObject(new String(body,0,n,"UTF-8")).optString("server"));
+            }
+        }catch(Exception e){return false;}
+        finally{if(connection!=null)connection.disconnect();}
+    }
+    /** This device's own Archive, from its game files. */
+    private void startOwn(){
         final File assets=FilesStore.root(this),data=new File(getFilesDir(),"archive");
         new Thread(()->{
             try{

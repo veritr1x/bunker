@@ -24,7 +24,12 @@ type forwarder struct {
 	playerSaves atomic.Pointer[string]
 	profileMu   sync.Mutex
 	paired      *pairedClient
-	host        string // the computer, as the launcher named it
+	host        string       // the computer, as the launcher named it
+	address     string       // the same without a paired server's key: where its ports are
+	kind        atomic.Int32 // Bunker's server or a Lunar Tear server (lunar_tear.go)
+	uuid        atomic.Value // the game's own device id, caught from its sign-in (lunar_uuid.go)
+	probing     sync.Mutex
+	probed      time.Time
 	listeners   []net.Listener
 	mu          sync.Mutex
 	conns       map[net.Conn]bool
@@ -55,7 +60,7 @@ func Forward(host string) string {
 	if err != nil {
 		return err.Error()
 	}
-	f := &forwarder{paired: paired, host: host, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	f := &forwarder{paired: paired, host: host, address: address, conns: map[net.Conn]bool{}, done: make(chan struct{})}
 	if forwarding != nil {
 		// A resumed app must use the paired key even before the next Sync.
 		if forwarding.host == host && paired != nil {
@@ -77,7 +82,7 @@ func Forward(host string) string {
 			return e.Error()
 		}
 		f.listeners = append(f.listeners, l)
-		go f.serve(l, net.JoinHostPort(address, fmt.Sprint(port+offset())))
+		go f.serve(l, net.JoinHostPort(address, fmt.Sprint(port+offset())), port)
 	}
 	forwarding = f
 	if !here { // a server here writes the game's marker itself
@@ -106,19 +111,27 @@ func forwardedHost() string {
 	return ""
 }
 
-func (f *forwarder) serve(l net.Listener, to string) {
+func (f *forwarder) serve(l net.Listener, to string, port int) {
 	for {
 		c, e := l.Accept()
 		if e != nil {
 			return // closed
 		}
-		go f.pipe(c, to)
+		go f.pipe(c, to, port)
 	}
 }
 
 // pipe copies one connection both ways until both sides have finished.
-func (f *forwarder) pipe(c net.Conn, to string) {
+// A Lunar Tear server's missing parts are answered here instead (standIn).
+func (f *forwarder) pipe(c net.Conn, to string, port int) {
 	defer c.Close()
+	done, from := f.standIn(c, port)
+	if done {
+		return
+	}
+	if port == 8003 {
+		from = f.sniffGameUUID(from)
+	}
 	var s net.Conn
 	var e error
 	if f.paired != nil {
@@ -138,15 +151,15 @@ func (f *forwarder) pipe(c net.Conn, to string) {
 		return
 	}
 	defer f.untrack(c, s)
-	done := make(chan struct{})
+	sent := make(chan struct{})
 	go func() {
-		io.Copy(s, c)
+		io.Copy(s, from)
 		closeWrite(s)
-		close(done)
+		close(sent)
 	}()
 	io.Copy(c, s)
 	closeWrite(c)
-	<-done
+	<-sent
 }
 
 // closeWrite tells c's other end that nothing more comes, and still reads from it.

@@ -73,3 +73,31 @@ on the device again; its own save is untouched.
   the game's next start.
 
 The second screen's Map, Battle and Bunker pages are served, without live values yet.
+
+## A Lunar Tear server
+
+The server named on a device can also be a plain [Lunar Tear](https://github.com/Walter-Sparrow/lunar-tear)
+server, as its own wizard starts it, on its usual ports: 8003 (game), 8080 (game files) and 3000 (accounts,
+optional). Enter its name or IP address as above; Bunker notices by itself which kind of server answers.
+
+- **The game** plays on that server, with its save, its master data and its rules. Bunker's own changes to the
+  game's content, such as the event calendar and its summons, are not there.
+- The server must announce an address the device can reach (its `--public-addr` and `--octo-url`, which the
+  wizard sets): the game talks to that address after its first call.
+- **Pod Programs** looks as it does on a Bunker server and acts on your live save on the server, as the
+  game itself does, once you have opened the game once so Bunker learns the device's player. It can:
+  - **copy that save to this device**, in Bunker's own save format (nothing is sent back, and a save the
+    device already has is not touched), and then **make that copy the device's own save** to play it on
+    the device's server; the save it replaces is kept as the backup;
+  - **top up gems** — a private server grants paid purchases for free, so Bunker buys gem packs;
+  - **claim the paid packs** — the shop's limited real-money packs (gold, enhancement and skill
+    materials), each as often as the server allows;
+  - **level up** costumes and weapons with the materials and gold you own;
+  - **jump the main story** to the end of any chapter by replaying each quest the way the game reports it.
+
+  After a change the game returns to its title screen and loads it. The programs that need Bunker's own
+  server (the calendar, banners, Deck Builder, the editors, saved settings) are listed but off; the device
+  keeps its own Display, Controller and language.
+- **The Archive** opens from the device's own game files on Android, iPhone and iPad, once they are imported
+  there. Without them, and on Windows and Linux, it shows a note.
+- A build with a port offset reaches the Lunar Tear server on its ports plus the same offset.

@@ -45,7 +45,12 @@ func ImportSaves(dataRoot, source string) string {
 	return ""
 }
 
-func importSaves(dataRoot, source string) error {
+func importSaves(dataRoot, source string) error { return importSavesFor(dataRoot, source, "") }
+
+// importSavesFor is importSaves for a device that may never have played on
+// its own server: with no player here to take the game's ID from, the
+// imported player gets device, the ID the game was seen to sign in with.
+func importSavesFor(dataRoot, source, device string) error {
 	stage := dataRoot + ".importing"
 	os.RemoveAll(stage)
 	if e := os.MkdirAll(stage, 0700); e != nil {
@@ -78,8 +83,9 @@ func importSaves(dataRoot, source string) error {
 	if e := checkSave(filepath.Join(stage, "game.db"), true); e != nil {
 		return fmt.Errorf("game.db %w", e)
 	}
-	device, e := devicePlayer(filepath.Join(dataRoot, "game.db"))
-	if e != nil {
+	if here, e := devicePlayer(filepath.Join(dataRoot, "game.db")); e == nil {
+		device = here
+	} else if device == "" {
 		return e
 	}
 	if e := adoptDevice(filepath.Join(stage, "game.db"), device); e != nil {

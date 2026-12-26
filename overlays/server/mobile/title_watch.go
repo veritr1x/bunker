@@ -37,6 +37,9 @@ func (f *forwarder) watchTitle(poll time.Duration, platform string) {
 		if dir := f.playerSaves.Load(); dir != nil {
 			_ = f.refreshPlayer(*dir)
 		}
+		if f.server(false) == serverLunarTear {
+			continue // it keeps no settings, and nobody changes its game from Pod Programs
+		}
 		resp, e := client.Get("http://" + local(8080) + "/bunker/settings/" + platform)
 		if e != nil {
 			continue
