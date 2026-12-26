@@ -294,26 +294,31 @@ static inline void ac_follow(const AcParams *p, AcState *s, float dt, const floa
 // trails it through the follow step, so it cut corners through a gate edge or a ledge (in one scripted sweep, 13 of
 // 900 steps had the near plane inside a mesh). After the follow, the shown camera gets
 // the same rules: 0.25 m in front of a hit on the line from the look-at, and a 0.25 m sphere that includes floors.
-static inline void ac_guard(const AcParams *p, AcState *s, AcCast cast, void *ctx) {
+static inline void ac_guard_at(const AcParams *p, const float look[3], float cam[3], AcCast cast, void *ctx) {
     float dir[3], l, nrm[3], h;
-    h = ac_cast_to(cast, ctx, AC_ARM, s->look, s->cam, AC_CLEAR, dir, &l, nrm);
-    if (h >= 0 && h - AC_CLEAR < l) { float t = fmaxf(h - AC_CLEAR, p->arm_min); for (int i = 0; i < 3; i++) s->cam[i] = s->look[i] + dir[i] * t; }
-    float bx = s->cam[0] - s->look[0], bz = s->cam[2] - s->look[2], bl = sqrtf(bx * bx + bz * bz);
+    h = ac_cast_to(cast, ctx, AC_ARM, look, cam, AC_CLEAR, dir, &l, nrm);
+    if (h >= 0 && h - AC_CLEAR < l) { float t = fmaxf(h - AC_CLEAR, p->arm_min); for (int i = 0; i < 3; i++) cam[i] = look[i] + dir[i] * t; }
+    float bx = cam[0] - look[0], bz = cam[2] - look[2], bl = sqrtf(bx * bx + bz * bz);
     if (bl > 1e-4f) {
         bx /= bl; bz /= bl;
         float dirs[5][3] = { { bz, 0, -bx }, { -bz, 0, bx }, { bx, 0, bz }, { 0, 1, 0 }, { 0, -1, 0 } }, push[3] = { 0, 0, 0 };
         for (int k = 0; k < 5; k++) {
-            h = cast(ctx, AC_PUSH, s->cam, dirs[k], AC_CLEAR, nrm);
+            h = cast(ctx, AC_PUSH, cam, dirs[k], AC_CLEAR, nrm);
             if (h < 0) continue;
-            float gap = h * fabsf(dirs[k][0] * nrm[0] + dirs[k][1] * nrm[1] + dirs[k][2] * nrm[2]), over = AC_CLEAR - gap;
-            if (over > 0.005f) for (int i = 0; i < 3; i++) push[i] += nrm[i] * over;
+            // Back along the cast by what it lacks. Along the surface normal, a cast straight down past a stair
+            // riser gave a 0.2 m sideways push that was gone a centimetre later, so the camera snapped.
+            float over = AC_CLEAR - h;
+            if (over > 0.005f) for (int i = 0; i < 3; i++) push[i] -= dirs[k][i] * over;
         }
         if (push[0] || push[1] || push[2]) {
-            float q[3] = { s->cam[0] + push[0], s->cam[1] + push[1], s->cam[2] + push[2] };
-            h = ac_cast_to(cast, ctx, AC_ARM, s->look, q, 0, dir, &l, nrm);   // never pushed through something else
-            if (h < 0) memcpy(s->cam, q, sizeof q);
+            float q[3] = { cam[0] + push[0], cam[1] + push[1], cam[2] + push[2] };
+            h = ac_cast_to(cast, ctx, AC_ARM, look, q, 0, dir, &l, nrm);   // never pushed through something else
+            if (h < 0) memcpy(cam, q, sizeof q);
         }
     }
+}
+static inline void ac_guard(const AcParams *p, AcState *s, AcCast cast, void *ctx) {
+    ac_guard_at(p, s->look, s->cam, cast, ctx);
     ac_shown(s);
 }
 // The whole frame, for callers with nothing to decide between the halves.

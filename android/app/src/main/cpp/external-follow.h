@@ -72,7 +72,12 @@ static inline void external_motion_step(ExternalFollow *state, FreeCamPose *pose
         cam[0] += right * cosf(heading);
         cam[2] -= right * sinf(heading);
     }
-    if (cfg->collision && cast) ac_collide(&p, actor->position, look, cam, cast, context);
+    if (cfg->collision && cast) {
+        ac_collide(&p, actor->position, look, cam, cast, context);
+        // The guard's rules for the desired camera too, so the follow never aims at a spot the guard rejects: over a
+        // stair the shown camera crept there and was pushed back several times a second.
+        ac_guard_at(&p, look, cam, cast, context);
+    }
     ac_follow(&p, s, dt, look, cam);
     if (cfg->collision && cast) ac_guard(&p, s, cast, context);
     memcpy(pose->position, s->cam, sizeof s->cam);
