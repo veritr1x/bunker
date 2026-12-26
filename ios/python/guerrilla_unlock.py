@@ -16,7 +16,7 @@ The method's epilogue jumps to new code that does
 and then the epilogue. That code goes in TitleScreen.InitializeMenuButton, whose
 first instruction lunar-scripts' ios/patch_ipa.py turns into "ret" (the end-of-
 service bypass), so the rest of it never runs. The same as the Android build
-(android/app/src/main/cpp/guerrilla_unlock.c). File offsets in the 3.7.1
+(native/guerrilla_unlock.c). File offsets in the 3.7.1
 UnityFramework; applied with text_buffer.patch_words.
 """
 

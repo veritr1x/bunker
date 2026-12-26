@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-SOURCE = Path(__file__).resolve().parents[1] / "app/src/main/cpp/summon_select.h"
+SOURCE = Path(__file__).resolve().parents[2] / "native/summon_select.h"
 NAMES = ("bunker_select_directory", "select_target", "select_read_label", "select_tap")
 
 STUBS = r"""

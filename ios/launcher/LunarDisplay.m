@@ -1,6 +1,6 @@
 // Frame rate and resolution chosen in Pod Programs, for the iPhone and iPad build.
 //
-// Android rewrites a few game instructions (android/app/src/main/cpp/display_patch.c).
+// Android rewrites a few game instructions (native/display_patch.c).
 // iOS does not let an app change its code, so this does the same with data and
 // calls, through the game's IL2CPP API, once per frame on Unity's main thread:
 //

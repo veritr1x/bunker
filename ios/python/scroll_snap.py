@@ -6,7 +6,7 @@ each frame's step is so small that, far down a long list, it is below the
 position's float precision: the list stops just short, keeps a small speed,
 and IsScrolling stays true, so the Summon buttons ignore taps. The load of
 the 0.01 limit becomes "fmov s1, #1.0" (1 unit, invisible). Same change as
-the Android build (android/app/src/main/cpp/display_patch.c, kSnapArrive).
+the Android build (native/display_patch.c, kSnapArrive).
 
 File offset in the 3.7.1 UnityFramework; applied with text_buffer.patch_text_buffer.
 """

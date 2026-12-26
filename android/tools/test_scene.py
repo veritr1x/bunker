@@ -9,7 +9,7 @@ import pytest
 
 CC = shutil.which("cc") or shutil.which("gcc") or "cc"
 TOOLS = Path(__file__).resolve().parent
-CPP = TOOLS.parent / "app/src/main/cpp"
+CPP = TOOLS.parents[1] / "native"
 HAVE_CC = bool(shutil.which("cc") or shutil.which("gcc"))
 
 

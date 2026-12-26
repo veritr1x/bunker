@@ -272,13 +272,13 @@ class TestSettings:
 class TestEncodings:
     def test_power_saving_is_patched_at_every_rate(self):
         """The game's 10 frames a second become the chosen rate, or its own 30 when none is chosen."""
-        source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
+        source = (ROOT / "native/display_patch.c").read_text()
         always = re.search(r"static int sites\(.*?\n\}", source, re.DOTALL).group().split("if (fps) {")[0]
         assert "(Site){0x2C7AC68, 0x%08xu, mov_w(9, fps ? fps : 30)}" % (0x52800000 | 10 << 5 | 9) in always
 
     def test_highest_preset_immediates(self):
         """Orr x11, x11, #(size << 32) for each size display_patch.c can choose."""
-        source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
+        source = (ROOT / "native/display_patch.c").read_text()
         body = re.search(r"static uint32_t orr_x11_size\(int size\) \{(.*?)\n\}", source, re.DOTALL).group(1)
         chosen = {name: int(word, 16) for name, word in re.findall(r"case (\w+): return 0x([0-9a-f]+)u;", body)}
         sizes = {"H540": 3, "H640": 4, "FullHD": 6, "WQHD": 7}
@@ -297,13 +297,13 @@ def orr_x11(value):
 
 def patch_sites():
     """(rva, original word) for every site in display_patch.c."""
-    source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
+    source = (ROOT / "native/display_patch.c").read_text()
     return [(int(rva, 16), int(word, 16)) for rva, word in re.findall(r"\(Site\)\{(0x[0-9A-F]+), (0x[0-9a-f]+)u", source)]
 
 
 def hook_sites():
     """(rva, four original words) for each hook in display_patch.c."""
-    source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
+    source = (ROOT / "native/display_patch.c").read_text()
     words = {
         name: [int(w, 16) for w in re.findall(r"0x([0-9a-f]{8})u", body)]
         for name, body in re.findall(r"static const uint32_t (\w+)\[4\] = \{([^}]*)\}", source)
@@ -317,7 +317,7 @@ def run_pace(source, harness, text=""):
         main = Path(temp) / "harness.c"
         main.write_text(harness)
         binary = Path(temp) / ("harness.exe" if os.name == "nt" else "harness")
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         link = ["-static"] if os.name == "nt" else ["-pthread"]
         subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(main), str(cpp / source), *link], check=True
@@ -408,7 +408,7 @@ int main(void) {
 }
 """)
             binary = Path(temp) / ("harness.exe" if os.name == "nt" else "harness")
-            cpp = ROOT / "android/app/src/main/cpp"
+            cpp = ROOT / "native"
             # Avoid loading another toolchain's libwinpthread from PATH.
             link = ["-static"] if os.name == "nt" else ["-pthread"]
             subprocess.run(  # noqa: S603
@@ -464,7 +464,7 @@ int main(void) {
 }
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_pace.c")],
             check=True,
@@ -533,13 +533,13 @@ class TestRenderPace:
 class TestUpscalers:
     def test_display_conf_names_match_render_scale(self):
         java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
-        header = (ROOT / "android/app/src/main/cpp/render_scale.h").read_text()
+        header = (ROOT / "native/render_scale.h").read_text()
         assert 'case "fsr": return 1;' in java
         assert 'case "sgsr": return 2;' in java
         assert "RENDER_SCALE_FSR = 1, RENDER_SCALE_SGSR = 2" in header
 
     def test_shaders_keep_their_licences(self):
-        shaders = (ROOT / "android/app/src/main/cpp/render_scale_shaders.h").read_text()
+        shaders = (ROOT / "native/render_scale_shaders.h").read_text()
         assert "Advanced Micro Devices" in shaders
         assert "BSD-3-Clause" in shaders
         for name in ("fidelityfx-fsr1.txt", "snapdragon-gsr.txt"):
@@ -563,7 +563,7 @@ int main(int argc, char **argv) {
 }
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_supersample.c")],
             check=True,
@@ -652,7 +652,7 @@ int main(int argc, char **argv) {
 }
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_effects.c")],
             check=True,
@@ -724,7 +724,7 @@ int main(int argc, char **argv) {
 }
 """)
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         subprocess.run(  # noqa: S603
             [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "flying_mom.c")], check=True
         )

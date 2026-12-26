@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parent / "app/src/main/cpp"
+SOURCE = HERE.parents[1] / "native"
 
 
 @pytest.mark.skipif(not shutil.which("c++"), reason="needs a C++17 compiler")

@@ -83,7 +83,7 @@ class Chunks(io.RawIOBase):
 
 class TestMap:
     def test_free_camera_checks_game_names_but_ignores_button_labels(self):
-        names = hook_names(ROOT / "android/app/src/main/cpp/free_cam_ui.c")
+        names = hook_names(ROOT / "native/free_cam_ui.c")
         assert b"AutoRunButtonAction" in names
         assert b"_autoRunButton" in names
         assert b"TURN" not in names
@@ -139,7 +139,7 @@ class TestMap:
         assert "!bunker_game_japanese && voice_language_init(" in source
         assert "-DBUNKER_GAME_REGION" in (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
         for name in ("bunker_button.c", "battle_mods_ui.c"):
-            c = (ROOT / "android/app/src/main/cpp" / name).read_text(encoding="utf-8")
+            c = (ROOT / "native" / name).read_text(encoding="utf-8")
             assert re.search(r"#if defined\(__ANDROID__\) \|\| defined\(BUNKER_GAME_REGION\)\n\s+if \(bunker_game_japanese\)", c)
 
 
@@ -317,7 +317,7 @@ class TestRealGames:
         # The launcher's hooks look the game's classes, methods and fields up by name. Every name the
         # Global game has is in the Japanese one, but IronSource's (its ads, left alone there).
         names = {region: set(re.findall(rb"[A-Za-z_<>.`0-9$|]+", real_games.metadata[region])) for region in real_games.metadata}
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         sources = [ROOT / "ios/launcher/LunarDisplay.m", ROOT / "ios/launcher/LunarLauncher.m"] + [
             cpp / f"{n}.c"
             for n in (

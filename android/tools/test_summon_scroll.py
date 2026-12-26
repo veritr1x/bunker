@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-CPP = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
+CPP = Path(__file__).resolve().parents[2] / "native"
 
 
 @pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")

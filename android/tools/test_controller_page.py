@@ -84,7 +84,7 @@ class TestSettings:
     def test_the_c_reader_and_the_page_agree_on_keys_and_values(self):
         # controller_rules.c parses the same words, and the native controller (desktop-move.h) its own:
         # a choice the page offers must be one they know.
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         source = (cpp / "controller_rules.c").read_text() + (cpp / "desktop-move.h").read_text()
         for key, options in self.controller.OPTIONS.items():
             assert f'"{key}"' in source or f'"{key}="' in source, key
@@ -230,7 +230,7 @@ class TestPage:
 
     def test_the_layout_matches_the_rules_the_game_uses(self):
         # One row per button of controller_rules.c's layout table, plus the four that never change.
-        source = (ROOT / "android/app/src/main/cpp/controller_rules.c").read_text()
+        source = (ROOT / "native/controller_rules.c").read_text()
         table = re.search(r"layout\[PAD_BTN_COUNT\]\[3\] = \{(.*?)\};", source, re.DOTALL).group(1)
         buttons = {name.lower() for name in re.findall(r"\[PAD_BTN_(\w+)\]", table)}
         assert buttons - {row["id"] for row in self.controller.LAYOUT} == set()

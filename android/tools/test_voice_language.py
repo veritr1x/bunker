@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CPP = ROOT / "android/app/src/main/cpp"
+CPP = ROOT / "native"
 SOURCE = CPP / "voice_language_step.c"
 
 # One check per input line: asked name_entry screen choice saved cancel. One output line per check:
@@ -137,8 +137,8 @@ class TestWiring:
 
     def test_android_builds_and_starts_it(self):
         build = (ROOT / "android/tools/build_native.sh").read_text()
-        assert "cpp/voice_language.c" in build
-        assert "cpp/voice_language_step.c" in build
+        assert "native/voice_language.c" in build
+        assert "native/voice_language_step.c" in build
         patch = (CPP / "display_patch.c").read_text()
         assert "if (!bunker_game_japanese && battle_mods_path[0]) {" in patch
         assert '"%.*s/voice_language.asked"' in patch
@@ -146,8 +146,8 @@ class TestWiring:
 
     def test_ios_builds_and_starts_it(self):
         build = (ROOT / "ios/tools/build_framework.sh").read_text()
-        assert "cpp/voice_language.c" in build
-        assert "cpp/voice_language_step.c" in build
+        assert "native/voice_language.c" in build
+        assert "native/voice_language_step.c" in build
         display = (ROOT / "ios/launcher/LunarDisplay.m").read_text()
         assert '@"saves/voice_language.asked"' in display
         assert "voice_language_init(IL2CPPSymbol, GameLog, voiceMarker.fileSystemRepresentation, 1)" in display

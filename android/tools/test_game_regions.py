@@ -185,7 +185,7 @@ class TestOriginalApks:
 
     def test_menu_fixes_guard_the_global_binary(self):
         # menu_fixes.c leaves the Japanese game alone: its sites are checked against the Global library only.
-        source = (ROOT / "android/app/src/main/cpp/menu_fixes.c").read_text()
+        source = (ROOT / "native/menu_fixes.c").read_text()
         sites = re.findall(r"\{(0x[0-9A-F]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", source)
         assert len(sites) == 7
         assert "if (bunker_game_japanese) return 0;" in source
@@ -199,7 +199,7 @@ class TestOriginalApks:
                 assert struct.unpack_from("<I", lib, offset)[0] == int(word, 16), a
 
     def test_runtime_patch_guards_match_both_original_binaries(self):
-        cpp = ROOT / "android/app/src/main/cpp"
+        cpp = ROOT / "native"
         header = (cpp / "game_region.h").read_text()
         mapping = {int(a, 16): int(b, 16) for a, b in re.findall(r"case (0x[0-9A-F]+): return (0x[0-9A-F]+);", header)}
         body = header.split("static inline uint32_t game_original", 1)[1].split("static inline uint32_t game_patched", 1)[0]
@@ -281,18 +281,18 @@ class TestGimmickCapacity:
     """The world map's gimmick tables hold 4096 rows instead of 1024 (gimmick_capacity.c)."""
 
     def test_raises_every_gimmick_table_from_1024_to_4096(self):
-        source = (ROOT / "android/app/src/main/cpp/gimmick_capacity.c").read_text()
+        source = (ROOT / "native/gimmick_capacity.c").read_text()
         ((rva, original, patched),) = re.findall(r"\{(0x[0-9A-F]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", source)
         assert rva == "0x2D3FFCC"  # WorldMapGimmickModel..cctor
         assert orr_w_wzr_bitmask(int(original, 16)) == (10, 1024)
         assert orr_w_wzr_bitmask(int(patched, 16)) == (10, 4096)
 
     def test_japanese_build_has_the_same_instruction(self):
-        header = (ROOT / "android/app/src/main/cpp/game_region.h").read_text()
+        header = (ROOT / "native/game_region.h").read_text()
         assert "case 0x2D3FFCC: return 0x2CBE520;" in header
 
     def test_display_patch_applies_it(self):
-        source = (ROOT / "android/app/src/main/cpp/display_patch.c").read_text()
+        source = (ROOT / "native/display_patch.c").read_text()
         assert "gimmick_capacity_raise(base, write_word)" in source
         build = (ROOT / "android/tools/build_native.sh").read_text()
         assert "gimmick_capacity.c" in build

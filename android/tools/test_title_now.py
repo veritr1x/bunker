@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CPP = ROOT / "android/app/src/main/cpp"
+CPP = ROOT / "native"
 
 # The game as title_now.c sees it. Commands on stdin, one per line:
 #   init          title_now_init with the marker path (argv[1])
@@ -214,7 +214,7 @@ class TestWiring:
     """Android, iOS and the desktop players (reincomp) start it with the marker beside the saves."""
 
     def test_android_and_ios_start_it(self):
-        assert "cpp/title_now.c" in (ROOT / "android/tools/build_native.sh").read_text()
+        assert "native/title_now.c" in (ROOT / "android/tools/build_native.sh").read_text()
         assert "title_now_init(game_symbol, bunker_log, title_marker)" in (CPP / "display_patch.c").read_text()
-        assert "cpp/title_now.c" in (ROOT / "ios/tools/build_framework.sh").read_text()
+        assert "native/title_now.c" in (ROOT / "ios/tools/build_framework.sh").read_text()
         assert '@"saves/title.now"' in (ROOT / "ios/launcher/LunarDisplay.m").read_text()

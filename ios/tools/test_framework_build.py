@@ -44,11 +44,11 @@ def compiles(name: str, target: str) -> subprocess.CompletedProcess:
             target,
             "-Werror=implicit-function-declaration",
             "-I",
-            str(ROOT / "android/app/src/main/cpp"),
+            str(ROOT / "native"),
             str(ROOT / "ios/launcher/LunarUpscale.m"),
             str(ROOT / "ios/launcher/LunarScene.m"),
             str(ROOT / "ios/launcher/LunarDisplay.m"),
-            str(ROOT / "android/app/src/main/cpp/scene_lighting.c"),
+            str(ROOT / "native/scene_lighting.c"),
         ],
         capture_output=True,
         text=True,
@@ -77,7 +77,7 @@ def check_player(name, target):
             "-Wextra",
             "-Werror",
             "-Wno-error=#warnings",
-            str(ROOT / "android/app/src/main/cpp/real_time.cpp"),
+            str(ROOT / "native/real_time.cpp"),
         ],
         capture_output=True,
         text=True,
@@ -108,7 +108,7 @@ def scene_shader():
         return ast.literal_eval("(" + initializer + ")")
 
     source = "ios/launcher/LunarScene.m"
-    return part(source, "start") + part("android/app/src/main/cpp/scene_grade.h", "kSceneGrade") + part(source, "finish")
+    return part(source, "start") + part("native/scene_grade.h", "kSceneGrade") + part(source, "finish")
 
 
 class TestSceneShader:

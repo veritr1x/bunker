@@ -8,7 +8,7 @@ just before the call (it already is) becomes the cap:
 
     mov w8, #999 / cmp w0, w8 / csel w0, w0, w8, le / b <the call>
 
-Same change as the Android build (android/app/src/main/cpp/remain_days.c).
+Same change as the Android build (native/remain_days.c).
 File offsets in the 3.7.1 UnityFramework; applied with text_buffer.patch_text_buffer.
 """
 

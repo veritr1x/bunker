@@ -7,7 +7,7 @@ Applibot.Text.ArtStringBuilder checks for space before writing formatted text:
 It doubles only once, so text more than twice the buffer's size runs past its
 end into the next object. The summon confirmation does this soon after the game
 starts and the next asset unload crashes on the damaged text (the summon crash,
-also on Android; see android/app/src/main/cpp/text_buffer.c). Each of the 58
+also on Android; see native/text_buffer.c). Each of the 58
 checks now grows to buffer.Length + position + needed: "lsl w1, wLen, #1"
 becomes "add w1, wLen, wNeeded".
 

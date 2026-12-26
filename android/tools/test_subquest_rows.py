@@ -192,7 +192,7 @@ int main(void) {
 @pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
 class TestSubquestRows:
     def run_c(self, main, *flags):
-        cpp = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
+        cpp = Path(__file__).resolve().parents[2] / "native"
         with tempfile.TemporaryDirectory() as scratch:
             test = Path(scratch) / "rows.c"
             test.write_text(STUBS + main, encoding="utf-8")

@@ -12,7 +12,7 @@ becomes 4096 in each lane:
 
     movi v1.4s, #0x4, lsl #8 -> movi v1.4s, #0x10, lsl #8
 
-Same change as the Android build (android/app/src/main/cpp/gimmick_capacity.c).
+Same change as the Android build (native/gimmick_capacity.c).
 File offset in the 3.7.1 UnityFramework (WorldMapGimmickModel..cctor, from its
 IL2CPP metadata); applied with text_buffer.patch_text_buffer.
 """

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "android/app/src/main/cpp/arena_season.c"
+SOURCE = ROOT / "native/arena_season.c"
 DAY, WEEK = 24 * 3600 * 1000, 7 * 24 * 3600 * 1000
 FAR = int(datetime(2099, 1, 1, tzinfo=UTC).timestamp() * 1000)
 GMT8 = timezone(timedelta(hours=-8))

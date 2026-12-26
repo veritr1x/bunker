@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "android/app/src/main/cpp/free_cam_pose.c"
+SOURCE = ROOT / "native/free_cam_pose.c"
 
 
 def run(body, files=None):
@@ -436,7 +436,7 @@ class TestWiring:
     def test_android_builds_and_starts_it(self):
         build = (ROOT / "android/tools/build_native.sh").read_text()
         for name in ("free_cam.c", "free_cam_pose.c", "free_cam_ui.c"):
-            assert "cpp/" + name in build
+            assert "native/" + name in build
         patch = (CPP / "display_patch.c").read_text()
         assert '"%.*s/free_cam.conf"' in patch
         assert "free_cam_touch(1);" in patch
@@ -459,7 +459,7 @@ class TestWiring:
     def test_ios_builds_and_starts_it(self):
         build = (ROOT / "ios/tools/build_framework.sh").read_text()
         for name in ("free_cam.c", "free_cam_pose.c", "free_cam_ui.c"):
-            assert "cpp/" + name in build
+            assert "native/" + name in build
         display = (ROOT / "ios/launcher/LunarDisplay.m").read_text()
         assert '@"saves/free_cam.conf"' in display
         assert "free_cam_touch(1);" in display

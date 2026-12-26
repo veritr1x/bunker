@@ -12,7 +12,7 @@ from pathlib import Path
 import game_patch
 import pytest
 
-CPP = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
+CPP = Path(__file__).resolve().parents[2] / "native"
 CC = shutil.which("cc") or shutil.which("gcc")
 
 

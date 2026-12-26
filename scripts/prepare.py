@@ -152,7 +152,7 @@ def prepare():
         shutil.copytree(ROOT / "overlays/server", output / "server", dirs_exist_ok=True)
         shutil.copytree(ROOT / "overlays/python", python, dirs_exist_ok=True)
         # The non-JNI Unity UI uses the same labels and traits as the Android view.
-        generate(ROOT / "android/summon-search.json", output / "android/app/src/main/cpp/filter_catalog.h")
+        generate(ROOT / "android/summon-search.json", output / "native/filter_catalog.h")
         # Keep the desktop and iOS portrait cache restricted to the same roster.
         portraits = json.loads((ROOT / "android/summon-search.json").read_bytes())["_portraits"]
         (output / "server/mobile/filter_portraits.json").write_text(

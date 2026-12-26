@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "android/app/src/main/cpp/battle_mods_settings.c"
+SOURCE = ROOT / "native/battle_mods_settings.c"
 
 
 def run(body, files=None):

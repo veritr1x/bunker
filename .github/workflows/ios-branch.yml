@@ -13,7 +13,7 @@ on:
       - "overlays/**"
       - "patches/**"
       - "app/**"
-      - "android/app/src/main/cpp/scene_*"
+      - "native/scene_*"
       - "scripts/unit_tests.py"
       - "scripts/check_python_static.py"
       - "pyproject.toml"

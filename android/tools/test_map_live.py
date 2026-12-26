@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CPP = ROOT / "android/app/src/main/cpp"
+CPP = ROOT / "native"
 SOURCE = CPP / "map_live_format.c"
 
 
@@ -117,8 +117,8 @@ class TestWiring:
 
     def test_built_into_the_games_library(self):
         line = next(entry for entry in (ROOT / "android/tools/build_native.sh").read_text().splitlines() if "libbunkerdisplay.so" in entry)
-        assert "cpp/map_live.c" in line
-        assert "cpp/map_live_format.c" in line
+        assert "native/map_live.c" in line
+        assert "native/map_live_format.c" in line
 
     def test_read_once_a_frame_on_unitys_thread(self):
         frame = (CPP / "audio_resume.c").read_text().split("static void frame(const void *method) {", 1)[1].split("\n}\n", 1)[0]

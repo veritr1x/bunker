@@ -87,7 +87,7 @@ int main(void) {
 @pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
 class TestUiLists:
     def test_only_free_oversized_lists_are_trimmed(self):
-        cpp = Path(__file__).resolve().parents[1] / "app/src/main/cpp"
+        cpp = Path(__file__).resolve().parents[2] / "native"
         with tempfile.TemporaryDirectory() as scratch:
             test = Path(scratch) / "lists.c"
             test.write_text(TEST, encoding="utf-8")

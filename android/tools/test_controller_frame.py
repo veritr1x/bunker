@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-CPP = Path(__file__).resolve().parents[2] / "android/app/src/main/cpp"
+CPP = Path(__file__).resolve().parents[2] / "native"
 
 # A game with nothing in it: every lookup finds nothing, and each lookup of a class is counted.
 HARNESS = r"""

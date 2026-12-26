@@ -1,5 +1,5 @@
 // Bunker PR #28, reiou77. Unmodified mathematical integrator for the opt-in camera profile.
-// https://github.com/veritr1x/bunker/blob/78922021b39cd54f5e410f2559ad445cd1a64337/android/app/src/main/cpp/free_cam_automata.h
+// https://github.com/veritr1x/bunker/blob/78922021b39cd54f5e410f2559ad445cd1a64337/native/free_cam_automata.h
 /*
 MIT License
 

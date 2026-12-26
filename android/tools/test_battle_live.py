@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CPP = ROOT / "android/app/src/main/cpp"
+CPP = ROOT / "native"
 SOURCE = CPP / "battle_live_format.c"
 
 STATE = r"""
@@ -257,7 +257,7 @@ class TestHook:
     @pytest.mark.parametrize("name", ["battle_live.c", "battle_live_format.c"])
     def test_built_into_the_library(self, name):
         build = (ROOT / "android/tools/build_native.sh").read_text()
-        assert "../android/app/src/main/cpp/" + name in build
+        assert "../native/" + name in build
 
     def test_given_its_paths_beside_the_saves(self):
         java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()

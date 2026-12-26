@@ -11,7 +11,7 @@ import android_platforms
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CPP = ROOT / "android/app/src/main/cpp"
+CPP = ROOT / "native"
 HAVE_CC = bool(shutil.which("cc"))
 
 
@@ -253,6 +253,6 @@ class TestBuilds:
         for script in ("android/tools/build_native.sh", "ios/tools/build_framework.sh"):
             text = (ROOT / script).read_text()
             for name in ("frame_stats.c", "frame_stats_rules.c"):
-                assert "/cpp/" + name in text, script
+                assert "/native/" + name in text, script
         assert "overlay ? frame_stats_frame : NULL" in (ROOT / "ios/launcher/LunarDisplay.m").read_text()
         assert "|| supersample || overlay) ? every_frame : NULL" in (CPP / "display_patch.c").read_text()

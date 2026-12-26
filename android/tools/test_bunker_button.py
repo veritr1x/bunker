@@ -15,8 +15,8 @@ import bunker_icon
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-HEADER = ROOT / "android/app/src/main/cpp/bunker_icon.h"
-LAYOUT = ROOT / "android/app/src/main/cpp/bunker_button_layout.c"
+HEADER = ROOT / "native/bunker_icon.h"
+LAYOUT = ROOT / "native/bunker_button_layout.c"
 
 from PIL import Image
 

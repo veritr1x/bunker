@@ -16,7 +16,7 @@ import game_patch
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("--global-dir", type=Path, required=True)
 p.add_argument("--jp-dir", type=Path, required=True)
-p.add_argument("--output", type=Path, default=root / "android/app/src/main/cpp/game_region.h")
+p.add_argument("--output", type=Path, default=root / "native/game_region.h")
 args = p.parse_args()
 
 g = (args.global_dir / "libil2cpp.so").read_bytes()
@@ -38,7 +38,7 @@ def signature(m):
 for m in jmethods:
     by_signature.setdefault(signature(m), []).append(m)
 sources = {
-    name: (root / "android/app/src/main/cpp" / name).read_text()
+    name: (root / "native" / name).read_text()
     for name in ["display_patch.c", "text_buffer.c", "remain_days.c", "camera_edge.c", "guerrilla_unlock.c", "gimmick_capacity.c"]
 }
 mapping = {}
