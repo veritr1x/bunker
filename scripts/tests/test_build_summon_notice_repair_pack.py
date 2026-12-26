@@ -7,7 +7,7 @@ from pathlib import Path
 import build_summon_notice_repair_pack as repair
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE_PATH = ROOT / "inputs/summon-notice-repair-evidence.json"
 EVIDENCE = json.loads(EVIDENCE_PATH.read_text(encoding="utf-8")) if EVIDENCE_PATH.exists() else None
 TARGETS = {r["gacha_id"]: r for r in EVIDENCE["reconstructed"]} if EVIDENCE else {}

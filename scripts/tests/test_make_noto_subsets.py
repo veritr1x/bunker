@@ -11,7 +11,7 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-NOTO = Path(__file__).resolve().parents[1] / "fonts/noto"
+NOTO = Path(__file__).resolve().parents[2] / "fonts/noto"
 UNIFIED = subsets.CJK_UNIFIED_OUT
 LATIN = ("NotoSans-400.ttf", "NotoSans-600.ttf", "NotoSerif-400.ttf")
 HAN = ("NotoSansSC-400.ttf", "NotoSansSC-600.ttf")

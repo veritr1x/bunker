@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import build_notice_templates as templates
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "inputs/bunker-notices-complete-generated.zip"
 EXACT_AND_CAMPAIGN = sorted({**templates.EXACT, **templates.CAMPAIGN}.items())
 

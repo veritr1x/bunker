@@ -11,7 +11,7 @@ from audit_reconstructed_notice_fidelity import audit
 from bs4 import BeautifulSoup
 from rich_notice_content import RichNotices
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "inputs/bunker-notices-template-based.zip"
 
 

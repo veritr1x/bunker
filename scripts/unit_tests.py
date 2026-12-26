@@ -155,8 +155,8 @@ def pytest_run(directory: str, tests: tuple[str, ...], *, xdist: bool = False) -
 
 
 def run_suite() -> int:
-    pytest_run("scripts", ("test_shared_mods",))
-    pytest_run("scripts", SCRIPTS_SUITE, xdist=True)
+    pytest_run("scripts/tests", ("test_shared_mods",))
+    pytest_run("scripts/tests", SCRIPTS_SUITE, xdist=True)
     pytest_run("android/tests", ANDROID_SUITE, xdist=True)
     # One process for all browser tests, as the shared browser fixture expects.
     pytest_run("android/tests", ANDROID_BROWSER)

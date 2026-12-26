@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 from rich_notice_content import soup
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "inputs/bunker-notices-template-based.zip"
 
 

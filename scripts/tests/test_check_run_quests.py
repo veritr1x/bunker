@@ -13,7 +13,7 @@ import check_run_quests as check
 import pytest
 from tools import dump_masterdata
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MASTER = Path(os.environ.get("BUNKER_TEST_MASTER", ROOT / "inputs/20240404193219.bin.e"))
 
 

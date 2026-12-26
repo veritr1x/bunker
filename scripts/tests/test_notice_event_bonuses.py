@@ -68,11 +68,11 @@ class TestRecoverBonuses:
         assert periods(r) == [(1629943200000, 1630893599000)]
 
     @pytest.mark.skipif(
-        not (Path(__file__).resolve().parents[1] / "inputs/summon-notice-event-bonuses.json").is_file(),
+        not (Path(__file__).resolve().parents[2] / "inputs/summon-notice-event-bonuses.json").is_file(),
         reason="Requires the locally recovered historical bonus evidence.",
     )
     def test_real_prisoner_snapshot_has_own_event_and_no_later_season(self):
-        path = Path(__file__).resolve().parents[1] / "inputs/summon-notice-event-bonuses.json"
+        path = Path(__file__).resolve().parents[2] / "inputs/summon-notice-event-bonuses.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         r = next(r for r in data["entries"] if r["gacha_id"] == 39)
         assert len(r["events"]) == 1

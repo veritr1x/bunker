@@ -7,7 +7,7 @@ from pathlib import Path
 import build_remaining_summon_notices as generated
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PATH = ROOT / "inputs/remaining-summon-notice-evidence.json"
 DATA = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else None
 ROWS = {r["gacha_id"]: r for r in DATA["generated"]} if DATA else {}

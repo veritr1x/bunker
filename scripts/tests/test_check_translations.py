@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from check_translations import SHOWN_BY_GAME, check_file, check_tree, load_coverage, main
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = {"a": "Hello {0}", "b": "<i>Hi</i> there\\nnow", "c": "Plain"}
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 # Must match serve.PACKAGES.
 PACKAGES = ("fastapi", "uvicorn", "jinja2", "multipart", "msgpack", "lz4", "Crypto", "fontTools")
 WAIT_SECONDS = 30

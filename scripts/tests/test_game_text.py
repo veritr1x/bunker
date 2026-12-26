@@ -7,7 +7,7 @@ import game_text
 import pytest
 from game_text import BundleError, Text, area_of, bundle_rank, read_language
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DUMP = Path(os.environ.get("BUNKER_DUMP", ROOT / "client/android-dump/revisions/0"))
 
 

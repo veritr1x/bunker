@@ -12,7 +12,7 @@ from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 from master_text import MASTER_TEXT_TABLES, load_master_tables, texts_from_tables
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MASTER = Path(os.environ.get("BUNKER_MASTER", ROOT / "inputs/20240404193219.bin.e"))
 
 

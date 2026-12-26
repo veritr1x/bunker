@@ -1,9 +1,9 @@
-"""Shared pytest setup for scripts/ tests."""
+"""Shared pytest setup for scripts/tests."""
 
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 REPO_PATHS = (
     ROOT / "scripts",
     ROOT / "android/tools",

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import unit_tests
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load_toml(path: Path) -> dict:
@@ -127,7 +127,7 @@ class TestUvConfig:
 
     def test_unit_test_suite_lists_existing_files(self):
         groups = (
-            ("scripts", ("test_shared_mods", *unit_tests.SCRIPTS_SUITE)),
+            ("scripts/tests", ("test_shared_mods", *unit_tests.SCRIPTS_SUITE)),
             (
                 "android/tests",
                 (*unit_tests.ANDROID_SUITE, *unit_tests.ANDROID_BROWSER, "test_archive_launcher", "test_pod_static"),
