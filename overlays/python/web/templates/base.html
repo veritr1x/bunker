@@ -165,7 +165,7 @@
     <script>
     (() => {
       const decks = location.pathname.startsWith("/decks");
-      const changes = decks ? "#w-go,#w-yes" : 'form[method="post" i] :is(button,input:not([type=hidden]),select,textarea),.p-main,.pl-danger,.grant-form :is(button,input,select),.me-acts button,.ms-mark input,.v-tile-select,.up-row';
+      const changes = decks ? "#w-go,#w-yes" : 'form[method="post" i] :is(button,input:not([type=hidden]),select,textarea),.p-main,.pl-danger,.grant-form :is(button,input,select),.me-acts button,.ms-mark input,.v-tile-select,.v-gear-bulk button,.up-row';
       const why = {{ t("pods.lunar.refused")|tojson }};
       let queued = false;
       const off = () => {
@@ -175,7 +175,7 @@
           if (control.title !== why) control.title = why;
         }
       };
-      const soon = () => { if (!queued) { queued = true; requestAnimationFrame(off); } };
+      const soon = () => { if (!queued) { queued = true; queueMicrotask(off); } };
       new MutationObserver(soon).observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"]});
       document.addEventListener("DOMContentLoaded", off);
     })();
