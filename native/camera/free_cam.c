@@ -25,7 +25,7 @@
 #include "free_cam.h"
 #include "external-follow.h"
 #ifdef BUNKER_REAL_TIME
-#include "real_time.h"
+#include "../real_time/real_time.h"
 #endif
 #include "free_cam_ui.h"
 

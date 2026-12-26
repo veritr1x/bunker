@@ -1,6 +1,6 @@
 #pragma once
 #include "mod_story_data.h"
-#include "real_time_view.h"
+#include "../real_time/real_time_view.h"
 #include <map>
 
 namespace reincomp::stories {

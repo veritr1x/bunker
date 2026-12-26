@@ -16,7 +16,7 @@
 // eglGetProcAddress and dlsym). Each slot is checked to hold that function
 // first; on anything else nothing is changed.
 #include "egl_sync.h"
-#include "unity_start.h"
+#include "../unity_start.h"
 #include "render_scale.h"
 
 #include <android/log.h>

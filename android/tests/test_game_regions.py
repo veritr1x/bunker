@@ -185,7 +185,7 @@ class TestOriginalApks:
 
     def test_menu_fixes_guard_the_global_binary(self):
         # menu_fixes.c leaves the Japanese game alone: its sites are checked against the Global library only.
-        source = (ROOT / "native/menu_fixes.c").read_text()
+        source = (ROOT / "native/ui/menu_fixes.c").read_text()
         sites = re.findall(r"\{(0x[0-9A-F]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", source)
         assert len(sites) == 7
         assert "if (bunker_game_japanese) return 0;" in source
@@ -207,7 +207,7 @@ class TestOriginalApks:
         for region, path in self.apks():
             with zipfile.ZipFile(path) as apk:
                 lib = apk.read(game_patch.LIB)
-            for name in ["text_buffer.c", "remain_days.c", "display_patch.c", "camera_edge.c", "gimmick_capacity.c"]:
+            for name in ["ui/text_buffer.c", "ui/remain_days.c", "display_patch.c", "camera/camera_edge.c", "gimmick_capacity.c"]:
                 source = (cpp / name).read_text()
                 for a, word in re.findall(r"\{(0x[0-9A-F]+), (0x[0-9a-f]+)u", source):
                     rva, expected = int(a, 16), int(word, 16)

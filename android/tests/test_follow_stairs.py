@@ -15,8 +15,8 @@ PROGRAM = """
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "free_cam_pose.h"
-#include "external-follow.h"
+#include "camera/free_cam_pose.h"
+#include "camera/external-follow.h"
 
 static float stair(void *ctx, int kind, const float from[3], const float dir[3], float len, float nrm[3]) {
     (void)ctx;
@@ -59,7 +59,8 @@ def test_camera_rests_over_a_stair(tmp_path, rate):
     main.write_text(PROGRAM)
     cc = shutil.which("cc") or "cc"
     subprocess.run(  # noqa: S603 - fixed test command
-        [cc, "-std=c11", "-Wall", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(CPP / "free_cam_pose.c"), "-lm"], check=True
+        [cc, "-std=c11", "-Wall", "-Werror", "-I", str(CPP), "-o", str(exe), str(main), str(CPP / "camera/free_cam_pose.c"), "-lm"],
+        check=True,
     )
     largest_step = subprocess.run(  # noqa: S603 - fixed test command
         [str(exe), str(rate)], check=True, capture_output=True, text=True

@@ -1,7 +1,7 @@
 // Continuous third-person framing for a pack's TRAIL profile. All dimensions
 // in the pack are centimetres. The anchor is the actor root, never a bone.
 #pragma once
-#include "external-player.h"
+#include "../external-player.h"
 #include "free_cam_pose.h"
 #include "external-inertia.h"
 #include <math.h>

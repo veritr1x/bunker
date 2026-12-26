@@ -35,9 +35,9 @@
 // If anything is missing the game runs as it was; an exception from the game
 // stops the mods for that battle. Every finding is one log line.
 #include "battle_mods.h"
-#include "external-player.h"
+#include "../external-player.h"
 #ifdef BUNKER_REAL_TIME
-#include "real_time.h"
+#include "../real_time/real_time.h"
 #endif
 #ifdef __ANDROID__
 #include "battle_live.h"  // the second screen's live values: Android only

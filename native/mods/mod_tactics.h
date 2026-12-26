@@ -2,7 +2,7 @@
 // Both adapters use their own native Battle and Roster. This layer can
 // prioritize eligible actors and suggest inputs. It never creates orders,
 // selects invalid targets, or advances a cooldown until a dequeue succeeds.
-#include "real_time_battle.h"
+#include "../real_time/real_time_battle.h"
 #include "mod_session.h"
 #include "mod_techniques.h"
 #include <filesystem>

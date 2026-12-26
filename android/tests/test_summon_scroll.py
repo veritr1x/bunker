@@ -15,7 +15,9 @@ class TestSummonScroll:
     def check(self, body):
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / "drag.c"
-            main.write_text('#include "summon_scroll.h"\n#include <assert.h>\nint main(void) { SummonDrag drag = {0};\n' + body + "\n}\n")
+            main.write_text(
+                '#include "ui/summon_scroll.h"\n#include <assert.h>\nint main(void) { SummonDrag drag = {0};\n' + body + "\n}\n"
+            )
             exe = Path(tmp) / "drag"
             subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, "-lm", "-o", exe], check=True)  # noqa: S603, S607  # fixed test command
             subprocess.run([exe], check=True)  # noqa: S603  # fixed test command

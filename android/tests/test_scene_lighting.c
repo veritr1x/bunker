@@ -1,6 +1,6 @@
 // Exercise the shared iOS/Android lighting loop with the game replacing
 // its light values between Update and the render, as it does in the Cage.
-#include "scene_lighting.c"
+#include "render/scene_lighting.c"
 #include <assert.h>
 
 static int scene, size, maximum, writes, count, pictures;

@@ -60,7 +60,7 @@ static void *class_of(void *type) { return type; }
 static int inits;
 static void class_init(void *k) { assert(k == &closed); inits++; }
 static void static_get(void *field, void *out) { reads++; *(void **)out = &pool; }
-#include "ui_lists.h"
+#include "ui/ui_lists.h"
 int main(void) {
     ui_lists_tick(1000);  // the player has none of the calls: nothing happens
     assert(!made && !trims);

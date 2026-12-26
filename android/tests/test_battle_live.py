@@ -14,7 +14,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CPP = ROOT / "native"
-SOURCE = CPP / "battle_live_format.c"
+SOURCE = CPP / "battle/battle_live_format.c"
 
 STATE = r"""
 BattleLive s;
@@ -35,7 +35,7 @@ def run(body):
     with tempfile.TemporaryDirectory() as tmp:
         main = Path(tmp) / "main.c"
         main.write_text(
-            '#include <stdio.h>\n#include <string.h>\n#include "battle_live_format.h"\nint main(void) {\n' + body + "\nreturn 0; }\n"
+            '#include <stdio.h>\n#include <string.h>\n#include "battle/battle_live_format.h"\nint main(void) {\n' + body + "\nreturn 0; }\n"
         )
         exe = Path(tmp) / "live"
         cc = shutil.which("cc") or "cc"
@@ -236,25 +236,25 @@ class TestHook:
     """The reader runs from Battle Mods' hook in every kind of battle, on Android, and only reads."""
 
     def test_called_before_the_arena_only_return(self):
-        text = (CPP / "battle_mods.c").read_text()
+        text = (CPP / "battle/battle_mods.c").read_text()
         tick = text[text.index("static void tick(void) {") :]
         call = tick.index("battle_live_tick(record);")
         assert call < tick.index("if (!record || refused) return;")
         assert re.search("#ifdef __ANDROID__\\s*$", tick[:call])
 
     def test_reads_only(self):
-        text = (CPP / "battle_live.c").read_text()
+        text = (CPP / "battle/battle_live.c").read_text()
         # No accessor with a value to set (the game's setters take the record and one or two more arguments).
         for name, args in re.findall(r'find\(\w+, "(\w+)", (\d)\)', text):
             assert args == "1", name
         assert "set_" not in text
 
     def test_each_fighter_is_read_once(self):
-        text = (CPP / "battle_live.c").read_text()
+        text = (CPP / "battle/battle_live.c").read_text()
         walk = text[text.index("static int read_battle(") : text.index("// --- The file")]
         assert "if (!actor || battle_live_seen(&seen, actor)) continue;" in walk
 
-    @pytest.mark.parametrize("name", ["battle_live.c", "battle_live_format.c"])
+    @pytest.mark.parametrize("name", ["battle/battle_live.c", "battle/battle_live_format.c"])
     def test_built_into_the_library(self, name):
         build = (ROOT / "android/tools/build_native.sh").read_text()
         assert "../native/" + name in build

@@ -6,7 +6,7 @@
 #include "real_time_battle.h"
 #include "real_time_art.h"
 #include "real_time_touch.h"
-#include "mod_quick_view.h"
+#include "../mods/mod_quick_view.h"
 #include <cmath>
 #include <string_view>
 

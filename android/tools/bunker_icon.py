@@ -4,7 +4,7 @@ simplified — an upright blade, two blades sweeping down and out, a hollow
 diamond at the centre and a small diamond below — drawn like the game's own
 header icons (cream strokes on a dark diamond plate).
 
-Writes native/bunker_icon.h, the PNG the in-game Bunker
+Writes native/ui/bunker_icon.h, the PNG the in-game Bunker
 button shows (bunker_button.c). The plate and colours were matched on a
 device against the game's Notices icon. Also writes the emblem everywhere
 else Bunker shows a mark (asset_files): Android's notification and shortcut
@@ -12,6 +12,7 @@ icons, iOS's quick action (a template image) and the web builder's tab icon.
 
     uv run python android/tools/bunker_icon.py
 """
+
 import base64
 
 from pathlib import Path
@@ -20,7 +21,7 @@ import io
 from PIL import Image, ImageDraw
 
 root = Path(__file__).resolve().parents[2]
-HEADER = root / "native/bunker_icon.h"
+HEADER = root / "native/ui/bunker_icon.h"
 
 SIZE = 128
 PLATE = (36, 28, 19, 196)  # the game's plate: dark brown, a little see-through

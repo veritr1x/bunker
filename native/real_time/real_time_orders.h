@@ -4,7 +4,7 @@
 #pragma once
 #include "real_time_unity.h"
 #include "real_time_battle.h"
-#include "mod_tactics.h"
+#include "../mods/mod_tactics.h"
 
 namespace bunker::battle {
 struct Orders {

@@ -15,7 +15,7 @@ CPP = ROOT / "native"
 HAVE_CC = bool(shutil.which("cc"))
 
 
-def run(body, top='#include "frame_stats.h"'):
+def run(body, top='#include "render/frame_stats.h"'):
     """Compiles body into main() beside frame_stats_rules.c and returns what it prints."""
     with tempfile.TemporaryDirectory() as tmp:
         main = Path(tmp) / "main.c"
@@ -36,7 +36,7 @@ def run(body, top='#include "frame_stats.h"'):
                 "-o",
                 str(exe),
                 str(main),
-                str(CPP / "frame_stats_rules.c"),
+                str(CPP / "render/frame_stats_rules.c"),
             ],
             check=True,
         )
@@ -184,7 +184,7 @@ class TestNumbers:
 
 
 # TextMeshPro as the overlay sees it: setting the text a component already has does nothing.
-TEXTS = """#include "frame_stats.c"
+TEXTS = """#include "render/frame_stats.c"
 static char objects[PARTS][32], held[PARTS][FRAME_STATS_WORD];
 static int laid_out[PARTS];
 static void *text_of(const char *text) { return (void *)text; }
@@ -230,7 +230,7 @@ class TestSetting:
 
     def test_the_page_and_the_game_name_the_corners_alike(self):
         names = [key for key, _ in display.FRAME_STATS]
-        assert ", ".join(f'"{name}"' for name in names) in (CPP / "frame_stats_rules.c").read_text()
+        assert ", ".join(f'"{name}"' for name in names) in (CPP / "render/frame_stats_rules.c").read_text()
 
     def test_offered_on_every_platform(self):
         for platform in android_platforms.PLATFORMS:
@@ -252,7 +252,7 @@ class TestBuilds:
     def test_both_phone_builds_have_it_and_feed_it(self):
         for script in ("android/tools/build_native.sh", "ios/tools/build_framework.sh"):
             text = (ROOT / script).read_text()
-            for name in ("frame_stats.c", "frame_stats_rules.c"):
+            for name in ("render/frame_stats.c", "render/frame_stats_rules.c"):
                 assert "/native/" + name in text, script
         assert "overlay ? frame_stats_frame : NULL" in (ROOT / "ios/launcher/LunarDisplay.m").read_text()
         assert "|| supersample || overlay) ? every_frame : NULL" in (CPP / "display_patch.c").read_text()

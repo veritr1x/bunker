@@ -31,7 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)  // Android, iOS
-#include "game_region.h"
+#include "../game_region.h"
 #endif
 
 typedef struct { void *pointer; } Method;

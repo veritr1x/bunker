@@ -1,6 +1,6 @@
 #pragma once
 #include "mod_quickbar.h"
-#include "real_time_art.h"
+#include "../real_time/real_time_art.h"
 #include <string>
 
 namespace bunker::battle {

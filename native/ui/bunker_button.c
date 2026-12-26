@@ -25,9 +25,9 @@
 // copy is Instantiate(Object) + Transform.SetParent, and the emblem is a
 // RawImage with a Texture2D over the hidden icon image.
 #include "bunker_button.h"
-#include "controller_actions.h"
-#include "arena_season.h"
-#include "big_hunt_season.h"
+#include "../input/controller_actions.h"
+#include "../battle/arena_season.h"
+#include "../battle/big_hunt_season.h"
 #include "notice_dots.h"
 #include "bunker_button_layout.h"
 #include "bunker_icon.h"
@@ -36,7 +36,7 @@
 #include "summon_scroll.h"
 #endif
 #if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)  // Android, iOS
-#include "game_region.h"
+#include "../game_region.h"
 #endif
 
 #include <pthread.h>

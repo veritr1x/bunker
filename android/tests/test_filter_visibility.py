@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-SOURCE = Path(__file__).resolve().parents[2] / "native/in_game_filter.h"
+SOURCE = Path(__file__).resolve().parents[2] / "native/ui/in_game_filter.h"
 HAVE_CC = bool(shutil.which("cc"))
 
 # Unity's hierarchy as the two checks see it: every node is its own transform,

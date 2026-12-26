@@ -24,7 +24,7 @@
 // game's IL2CPP metadata. Every word is checked first; on any unknown
 // instruction nothing is changed.
 #include "camera_edge.h"
-#include "game_region.h"
+#include "../game_region.h"
 
 static const struct { uint32_t rva, original, patched; } kSites[] = {
     {0x3808EDC, 0x9455bba7u, 0x97bda3bdu},  // bl Screen.get_width -> bl GetCurrentAspectRatioWithoutBlackBelt (0x2771DD0)

@@ -2,11 +2,11 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
-#include "controller_actions.h"
-#include "free_cam.h"
-#include "mobile_bindings.h"
+#include "input/controller_actions.h"
+#include "camera/free_cam.h"
+#include "input/mobile_bindings.h"
 #ifdef BUNKER_REAL_TIME
-#include "real_time.h"
+#include "real_time/real_time.h"
 #endif
 
 // GCKeyCode uses the USB keyboard page. Keep OS and app shortcuts available.

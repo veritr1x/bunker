@@ -18,7 +18,7 @@ class TestPortableFilter:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             generate(ROOT / "android/summon-search.json", root / "filter_catalog.h")
-            shutil.copyfile(ROOT / "native/filter_options.h", root / "filter_options.h")
+            shutil.copyfile(ROOT / "native/ui/filter_options.h", root / "filter_options.h")
             (root / "test.c").write_text(
                 r"""
 #include <assert.h>

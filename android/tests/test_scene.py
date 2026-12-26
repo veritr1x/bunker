@@ -66,7 +66,7 @@ class TestScene:
         reason="needs the EGL and GLES development packages",
     )
     def test_gles_pixels_and_state(self, build):
-        binary = build("test_scene_gles", CPP / "scene_gles.c", CPP / "scene_lighting.c", "-lEGL", "-lGLESv2")
+        binary = build("test_scene_gles", CPP / "render/scene_gles.c", CPP / "render/scene_lighting.c", "-lEGL", "-lGLESv2")
         result = subprocess.run(  # noqa: S603 - fixed test command
             [binary], env={**os.environ, "EGL_PLATFORM": "surfaceless", "LIBGL_ALWAYS_SOFTWARE": "1"}, check=False
         )

@@ -22,7 +22,7 @@ class TestLoadout:
         program = r"""
 #include <assert.h>
 #include <string.h>
-#include "menu_fixes.h"
+#include "ui/menu_fixes.h"
 int bunker_game_japanese;
 static struct { uint8_t header[16]; int32_t length; uint16_t text[96]; } path;
 static int type, prefab, calls;
@@ -70,7 +70,7 @@ int main(void) {
             main, exe = Path(tmp) / "main.c", Path(tmp) / "loadout.exe"
             main.write_text(program)
             subprocess.run(  # noqa: S603 - fixed argv of local C test build
-                [CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, CPP / "menu_fixes.c", "-o", exe],
+                [CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", CPP, main, CPP / "ui/menu_fixes.c", "-o", exe],
                 check=True,
             )
             subprocess.run([exe], check=True)  # noqa: S603

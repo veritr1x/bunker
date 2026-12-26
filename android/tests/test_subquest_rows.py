@@ -110,7 +110,7 @@ static void position(void *o,float *v) {
     v[1]=scroll-(o==&content?0:10*((Object *)o-root));
 }
 static void local(void *o,const float *p,float *v) { v[1]=p[1]; }
-#include "subquest_rows.h"
+#include "ui/subquest_rows.h"
 """
 
 PHONE = r"""

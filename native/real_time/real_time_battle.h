@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include "mod_quickbar.h"
+#include "../mods/mod_quickbar.h"
 
 namespace bunker::battle {
 

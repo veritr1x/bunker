@@ -13,14 +13,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CPP = ROOT / "native"
-SOURCE = CPP / "map_live_format.c"
+SOURCE = CPP / "ui/map_live_format.c"
 
 
 def run(body):
     with tempfile.TemporaryDirectory() as tmp:
         main = Path(tmp) / "main.c"
         main.write_text(
-            '#include <stdio.h>\n#include <string.h>\n#include <math.h>\n#include "map_live_format.h"\nint main(void) {\n'
+            '#include <stdio.h>\n#include <string.h>\n#include <math.h>\n#include "ui/map_live_format.h"\nint main(void) {\n'
             + body
             + "\nreturn 0; }\n"
         )
@@ -117,8 +117,8 @@ class TestWiring:
 
     def test_built_into_the_games_library(self):
         line = next(entry for entry in (ROOT / "android/tools/build_native.sh").read_text().splitlines() if "libbunkerdisplay.so" in entry)
-        assert "native/map_live.c" in line
-        assert "native/map_live_format.c" in line
+        assert "native/ui/map_live.c" in line
+        assert "native/ui/map_live_format.c" in line
 
     def test_read_once_a_frame_on_unitys_thread(self):
         frame = (CPP / "audio_resume.c").read_text().split("static void frame(const void *method) {", 1)[1].split("\n}\n", 1)[0]
@@ -142,7 +142,7 @@ class TestWiring:
     def test_reads_the_games_fields_by_name(self):
         # No fixed offsets into the game's objects: the field is looked up, so another build of the game either
         # has it or the reader says so and writes nothing.
-        reader = (CPP / "map_live.c").read_text()
+        reader = (CPP / "ui/map_live.c").read_text()
         assert "class_get_field_from_name(" in reader
         assert '"_previousPosition"' in reader
         assert '"GetUserActorManpokei"' in reader

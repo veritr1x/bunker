@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "native/free_cam_pose.c"
+SOURCE = ROOT / "native/camera/free_cam_pose.c"
 
 
 def run(body, files=None):
@@ -334,7 +334,7 @@ class TestHud:
         ) == [1, 1, 1, 0, 1, 0, 0, 1]
 
 
-CPP = SOURCE.parent
+CPP = ROOT / "native"
 
 
 @pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")
@@ -344,7 +344,7 @@ class TestTurnInput:
         # the TURN view into the next input sample makes a held stick spin.
         source = r"""
 #include <assert.h>
-#include "free_cam.c"
+#include "camera/free_cam.c"
 typedef struct { void *header[2]; float data[4]; } Box;
 static Box at={{0},{2,5,7}}, rotation={{0},{0,0,0,1}};
 static void *camera[3];
@@ -418,7 +418,7 @@ int main(void) {
                     str(exe),
                     str(main),
                     str(SOURCE),
-                    str(CPP / "free_cam_ui.c"),
+                    str(CPP / "camera/free_cam_ui.c"),
                     "-lm",
                     "-pthread",
                 ],
@@ -435,7 +435,7 @@ class TestWiring:
 
     def test_android_builds_and_starts_it(self):
         build = (ROOT / "android/tools/build_native.sh").read_text()
-        for name in ("free_cam.c", "free_cam_pose.c", "free_cam_ui.c"):
+        for name in ("camera/free_cam.c", "camera/free_cam_pose.c", "camera/free_cam_ui.c"):
             assert "native/" + name in build
         patch = (CPP / "display_patch.c").read_text()
         assert '"%.*s/free_cam.conf"' in patch
@@ -444,7 +444,7 @@ class TestWiring:
 
     def test_android_controller(self):
         pad = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/PadInput.java").read_text()
-        core = (CPP / "free_cam.c").read_text()
+        core = (CPP / "camera/free_cam.c").read_text()
         for name in ("freeCamToggle", "freeCamFollow", "freeCamActive", "freeCamPad"):
             assert "private static native " in pad
             assert " " + name + "(" in pad
@@ -458,7 +458,7 @@ class TestWiring:
 
     def test_ios_builds_and_starts_it(self):
         build = (ROOT / "ios/tools/build_framework.sh").read_text()
-        for name in ("free_cam.c", "free_cam_pose.c", "free_cam_ui.c"):
+        for name in ("camera/free_cam.c", "camera/free_cam_pose.c", "camera/free_cam_ui.c"):
             assert "native/" + name in build
         display = (ROOT / "ios/launcher/LunarDisplay.m").read_text()
         assert '@"saves/free_cam.conf"' in display
@@ -476,7 +476,7 @@ class TestWiring:
         assert "free_camera" not in (ROOT / "overlays/python/desktop_runtime.py").read_text()
 
     def test_no_game_code_is_patched(self):
-        for name in ("free_cam.c", "free_cam_ui.c"):
+        for name in ("camera/free_cam.c", "camera/free_cam_ui.c"):
             source = (CPP / name).read_text()
             for word in ("mprotect", "mmap", "__builtin___clear_cache", "dlopen"):
                 assert word not in source

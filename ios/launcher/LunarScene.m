@@ -2,8 +2,8 @@
 // Unity's final image, after optional MetalFX. Never reinterpret the game's
 // BGRA texture as floating point or ask it to render with a new pixel format.
 #import "LunarScene.h"
-#include "scene_grade.h"
-#include "scene_lighting.h"
+#include "render/scene_grade.h"
+#include "render/scene_lighting.h"
 #include <stdatomic.h>
 
 void LTDisplayLog(NSString *line);

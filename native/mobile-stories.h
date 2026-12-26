@@ -1,7 +1,7 @@
 #pragma once
 // Compiled into Bunker's ARM64 player. The mod only supplies the same local
 // scene index and content-addressed media that the desktop player reads.
-#include "mod_story.h"
+#include "mods/mod_story.h"
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -9,7 +9,7 @@
 #include "host/fields/handheld.h"
 #include "host/fields/game_runtime.h"
 extern "C" {
-#include "controller_actions.h"
+#include "input/controller_actions.h"
 }
 #endif
 

@@ -458,9 +458,14 @@ def assemble(apk, master, companion_apk, output, log=print, port_offset=0, notic
         try:
             lib, metadata = patch_game_files(game, patched_files, port_offset)
             log("Updating the manifest…")
-            manifest, game_activity = patch_manifest(game.read("AndroidManifest.xml"), companion.read("AndroidManifest.xml"), port_offset,
-                                                     app_id=app_id, app_name=app_name,
-                                                     version_code=build_info.companion_version_code(companion))
+            manifest, game_activity = patch_manifest(
+                game.read("AndroidManifest.xml"),
+                companion.read("AndroidManifest.xml"),
+                port_offset,
+                app_id=app_id,
+                app_name=app_name,
+                version_code=build_info.companion_version_code(companion),
+            )
             log("Patching master data…")
             original_master = Path(master).read_bytes()
             patched_master = patch_master(original_master)
@@ -547,9 +552,14 @@ def update(installed_apk, companion_apk, output, log=print, notices=None):
         log("Updating the manifest…")
         identity = axml.parse(game.read("assets/lunar/game-manifest.xml")).root
         profile = game_patch.profile_for_manifest(identity.get("package", ns=None).raw, identity.get("versionName").raw)
-        manifest, _ = patch_manifest(game.read("assets/lunar/game-manifest.xml"), companion.read("AndroidManifest.xml"),
-                                     old["portOffset"], app_id=old.get("appId"), app_name=old.get("appName"),
-                                     version_code=build_info.companion_version_code(companion))
+        manifest, _ = patch_manifest(
+            game.read("assets/lunar/game-manifest.xml"),
+            companion.read("AndroidManifest.xml"),
+            old["portOffset"],
+            app_id=old.get("appId"),
+            app_name=old.get("appName"),
+            version_code=build_info.companion_version_code(companion),
+        )
         # The game's fonts stay as built, so does the licence of the letters added to them.
         kept = {
             "assets/lunar/" + MASTER,

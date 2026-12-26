@@ -1,6 +1,6 @@
 // The phones' native controller bridge (mobile-pad.h), compiled as real_time.cpp compiles it, against a
 // stand-in for Bunker's core and a resolver that finds no game: the two threads' hand-over and what is owned.
-#include "mobile-pad.h"
+#include "input/mobile-pad.h"
 #include <cassert>
 #include <cstdio>
 static PadState shownState{};

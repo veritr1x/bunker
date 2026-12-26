@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-LAYOUT = Path(__file__).resolve().parents[2] / "native/notice_dots_layout.c"
+LAYOUT = Path(__file__).resolve().parents[2] / "native/ui/notice_dots_layout.c"
 
 
 @pytest.mark.skipif(not shutil.which("cc"), reason="needs a C compiler")

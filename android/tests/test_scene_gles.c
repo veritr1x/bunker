@@ -1,5 +1,5 @@
 // EGL test of the shipping mobile shaders. No display, Unity or game data required.
-#include "scene_gles.h"
+#include "render/scene_gles.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <assert.h>

@@ -8,6 +8,7 @@ game's full-width Cyrillic and Greek, and Rodin and Talking get the Simplified
 Chinese characters Japanese does not use. Only fontTools is used, so this also
 runs in the browser builder (Pyodide).
 """
+
 import unicodedata
 import zipfile
 import argparse

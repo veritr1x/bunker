@@ -44,7 +44,7 @@ static int find_offset(void *k, const char *name, size_t *at) {
     *at = k == &event_class ? offsetof(Event, dragging) : offsetof(Graphic, color);
     return 0;
 }
-#include "quest_pace.h"
+#include "ui/quest_pace.h"
 static void animate(void *self, Method *m) { ((void (*)(void *, Method *))m->pointer)(self, m); }
 static void cast(Event *e) { ((void (*)(void *, void *, void *, Method *))caster[60])(caster, e, NULL, &ray_method); }
 int main(void) {

@@ -1,6 +1,6 @@
 #include "controller_actions.h"
 #ifdef BUNKER_REAL_TIME
-#include "real_time.h"
+#include "../real_time/real_time.h"
 #endif
 #include <stdatomic.h>
 #include <stdint.h>
@@ -477,7 +477,7 @@ static struct {
     Kept screen, roulette;
 } startup;
 
-#include "external-player.h"
+#include "../external-player.h"
 void bunker_startup_load(const char *path) {
     drop(&startup.screen);
     drop(&startup.roulette);

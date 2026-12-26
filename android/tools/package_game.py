@@ -38,12 +38,18 @@ def run(*args):
 
 def apktool_versions(text, version_code):
     """Apktool can override manifest values from its decoded SDK and version info."""
+
     def replace(match):
         key = match["key"]
         value = 28 if key == "minSdkVersion" else version_code
-        return f'{match["prefix"]}{match["quote"]}{value}{match["quote"]}'
-    return re.sub(r"""^(?P<prefix>[ \t]*(?P<key>minSdkVersion|versionCode):[ \t]*)(?P<quote>['"]?)\d+(?P=quote)(?=[ \t]*(?:#.*)?$)""",
-                  replace, text, flags=re.MULTILINE)
+        return f"{match['prefix']}{match['quote']}{value}{match['quote']}"
+
+    return re.sub(
+        r"""^(?P<prefix>[ \t]*(?P<key>minSdkVersion|versionCode):[ \t]*)(?P<quote>['"]?)\d+(?P=quote)(?=[ \t]*(?:#.*)?$)""",
+        replace,
+        text,
+        flags=re.MULTILINE,
+    )
 
 
 def patch_local_reachability(game):
@@ -103,22 +109,30 @@ def signing_args(tools, output):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--decoded-dir",type=Path,required=True)
-    p.add_argument("--companion-apk",type=Path,required=True)
-    p.add_argument("--game-apk",type=Path,required=True,help="The original game APK (its manifest and dex count go into build.json)")
-    p.add_argument("--sdk",type=Path,default=Path(os.environ.get("ANDROID_HOME",str(Path.home()/"Library/Android/sdk"))))
-    p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--port-offset",type=int,default=0,help="The offset the game was patched with (ports 8003/8080/3000)")
-    p.add_argument("--notices",type=Path,default=Path(__file__).resolve().parents[2]/"inputs/bunker-notices.zip",help="The notice pack (scripts/notices.py) for the game's Notices screen")
-    args=p.parse_args()
-    args.notices=args.notices.resolve(strict=True)
-    root=Path(__file__).resolve().parents[2]
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--decoded-dir", type=Path, required=True)
+    p.add_argument("--companion-apk", type=Path, required=True)
+    p.add_argument("--game-apk", type=Path, required=True, help="The original game APK (its manifest and dex count go into build.json)")
+    p.add_argument("--sdk", type=Path, default=Path(os.environ.get("ANDROID_HOME", str(Path.home() / "Library/Android/sdk"))))
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--port-offset", type=int, default=0, help="The offset the game was patched with (ports 8003/8080/3000)")
+    p.add_argument(
+        "--notices",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "inputs/bunker-notices.zip",
+        help="The notice pack (scripts/notices.py) for the game's Notices screen",
+    )
+    args = p.parse_args()
+    args.notices = args.notices.resolve(strict=True)
+    root = Path(__file__).resolve().parents[2]
     with zipfile.ZipFile(args.companion_apk) as bundle:
         build_info.check_companion(bundle)
         version_code = build_info.companion_version_code(bundle)
-    game=args.decoded_dir.resolve();output=args.output.resolve();output.parent.mkdir(parents=True,exist_ok=True)
-    settings=game/"assets/bin/Data/globalgamemanagers";settings.write_bytes(patch_unity_connect(settings.read_bytes()))
+    game = args.decoded_dir.resolve()
+    output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    settings = game / "assets/bin/Data/globalgamemanagers"
+    settings.write_bytes(patch_unity_connect(settings.read_bytes()))
     # Letters the game's fonts lack (Polish, Vietnamese, Greek, Simplified Chinese…), from fonts/noto/.
     game_fonts.patch_game_fonts([game / name for name in game_fonts.ANDROID_FONT_FILES])
     library = game / "lib/arm64-v8a/libil2cpp.so"
@@ -126,12 +140,16 @@ def main():
         identity = axml.parse(original_apk.read("AndroidManifest.xml")).root
     region = game_patch.profile_for_manifest(identity.get("package", ns=None).raw, identity.get("versionName").raw)
     privacy.patch_library_file(library, profile=region)
-    manifest=game/"AndroidManifest.xml";tree=ET.parse(manifest);doc=tree.getroot();app=doc.find("application")
+    manifest = game / "AndroidManifest.xml"
+    tree = ET.parse(manifest)
+    doc = tree.getroot()
+    app = doc.find("application")
     doc.set(attr("versionCode"), str(version_code))
-    if app is None: raise RuntimeError("Game manifest has no application")
-    package=doc.attrib["package"]
-    old=app.find("meta-data[@"+attr("name")+"='org.veritr1x.bunker.GAME_ACTIVITY']")
-    original=old.get(attr("value")) if old is not None else None
+    if app is None:
+        raise RuntimeError("Game manifest has no application")
+    package = doc.attrib["package"]
+    old = app.find("meta-data[@" + attr("name") + "='org.veritr1x.bunker.GAME_ACTIVITY']")
+    original = old.get(attr("value")) if old is not None else None
     for activity in list(app.findall("activity")):
         if activity.get(attr("name")) == "org.veritr1x.bunker.MainActivity":
             app.remove(activity)

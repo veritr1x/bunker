@@ -5,6 +5,7 @@ so the name says nothing.
 The rule is the server's (overlays/server/internal/service/bunker_region_test.go): login
 bonus 2 is each game's launch bonus, Japan's ending 2021-03-31, Global's opening in July 2021.
 """
+
 import argparse
 
 import importlib.util

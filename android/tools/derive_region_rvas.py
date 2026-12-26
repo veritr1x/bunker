@@ -39,7 +39,14 @@ for m in jmethods:
     by_signature.setdefault(signature(m), []).append(m)
 sources = {
     name: (root / "native" / name).read_text()
-    for name in ["display_patch.c", "text_buffer.c", "remain_days.c", "camera_edge.c", "guerrilla_unlock.c", "gimmick_capacity.c"]
+    for name in [
+        "display_patch.c",
+        "ui/text_buffer.c",
+        "ui/remain_days.c",
+        "camera/camera_edge.c",
+        "guerrilla_unlock.c",
+        "gimmick_capacity.c",
+    ]
 }
 mapping = {}
 for source in sources.values():
@@ -64,9 +71,9 @@ for source in sources.values():
             b = offsets[0]
         mapping[a] = b
 
-triples = re.findall(r"\{(0x[0-9A-Fa-f]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", sources["text_buffer.c"])
+triples = re.findall(r"\{(0x[0-9A-Fa-f]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", sources["ui/text_buffer.c"])
 overrides = []
-triples += re.findall(r"\{(0x[0-9A-Fa-f]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", sources["camera_edge.c"])
+triples += re.findall(r"\{(0x[0-9A-Fa-f]+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)u\}", sources["camera/camera_edge.c"])
 for ra, old, new in triples:
     a, old, new = int(ra, 16), int(old, 16), int(new, 16)
     b = mapping[a]
@@ -94,7 +101,7 @@ for ra, old, new in triples:
         overrides.append((a, jp_old, jp_new))
 
 # The remaining patches and hook prologues must be byte-for-byte identical.
-for name in ["display_patch.c", "remain_days.c", "gimmick_capacity.c"]:
+for name in ["display_patch.c", "ui/remain_days.c", "gimmick_capacity.c"]:
     s = sources[name]
     for ra, old in re.findall(r"\{(0x[0-9A-Fa-f]+), (0x[0-9a-f]+)u", s):
         a, old = int(ra, 16), int(old, 16)

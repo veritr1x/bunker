@@ -28,7 +28,7 @@ HOST = r"""
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include "title_now.h"
+#include "ui/title_now.h"
 
 static double clock_now = 1000;
 int fake_clock_gettime(clockid_t id, struct timespec *t) {
@@ -138,7 +138,7 @@ def title_host():
                 "-o",
                 str(exe),
                 str(main),
-                str(CPP / "title_now.c"),
+                str(CPP / "ui/title_now.c"),
             ],
             check=True,
         )
@@ -214,7 +214,7 @@ class TestWiring:
     """Android, iOS and the desktop players (reincomp) start it with the marker beside the saves."""
 
     def test_android_and_ios_start_it(self):
-        assert "native/title_now.c" in (ROOT / "android/tools/build_native.sh").read_text()
+        assert "native/ui/title_now.c" in (ROOT / "android/tools/build_native.sh").read_text()
         assert "title_now_init(game_symbol, bunker_log, title_marker)" in (CPP / "display_patch.c").read_text()
-        assert "native/title_now.c" in (ROOT / "ios/tools/build_framework.sh").read_text()
+        assert "native/ui/title_now.c" in (ROOT / "ios/tools/build_framework.sh").read_text()
         assert '@"saves/title.now"' in (ROOT / "ios/launcher/LunarDisplay.m").read_text()

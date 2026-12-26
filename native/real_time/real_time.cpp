@@ -2,12 +2,12 @@
 // startup, from the first full EventSystem.Update on the Unity thread.
 #include "real_time.h"
 #ifdef REINCOMP_MOBILE_STORIES
-#include "mobile-stories.h"
-#include "mobile-pad.h"
+#include "../mobile-stories.h"
+#include "../input/mobile-pad.h"
 #endif
 #include "real_time_handheld.h"
-#include "external-player.h"
-#include "controller_rules.h"
+#include "../external-player.h"
+#include "../input/controller_rules.h"
 #include <atomic>
 #include <ctime>
 

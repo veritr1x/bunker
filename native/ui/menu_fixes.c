@@ -19,7 +19,7 @@
 // unknown instruction nothing is changed. The Japanese library is laid out
 // differently and these sites have not been located in it.
 #include "menu_fixes.h"
-#include "game_region.h"
+#include "../game_region.h"
 
 #include <string.h>
 

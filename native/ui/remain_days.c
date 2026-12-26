@@ -12,7 +12,7 @@
 // RVAs from the 3.7.1 ARM64 game's IL2CPP metadata. Every word is checked first;
 // on any unknown instruction nothing is changed.
 #include "remain_days.h"
-#include "game_region.h"
+#include "../game_region.h"
 
 static const struct { uint32_t rva, original, patched; } kSites[] = {
     {0x2967CE8, 0xf94002a8u, 0x52807ce8u},  // GetRemainTimeString: ldr x8, [x21] -> mov w8, #999

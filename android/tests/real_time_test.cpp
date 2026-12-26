@@ -1,6 +1,6 @@
 // No game or Unity installation is needed. Exercise the same input and
 // per-wave selection paths that run in the Android and iOS libraries.
-#include "real_time.cpp"
+#include "real_time/real_time.cpp"
 #include <cassert>
 #include <fstream>
 

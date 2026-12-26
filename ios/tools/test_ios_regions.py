@@ -83,7 +83,7 @@ class Chunks(io.RawIOBase):
 
 class TestMap:
     def test_free_camera_checks_game_names_but_ignores_button_labels(self):
-        names = hook_names(ROOT / "native/free_cam_ui.c")
+        names = hook_names(ROOT / "native/camera/free_cam_ui.c")
         assert b"AutoRunButtonAction" in names
         assert b"_autoRunButton" in names
         assert b"TURN" not in names
@@ -138,7 +138,7 @@ class TestMap:
         assert "!bunker_game_japanese && roulette_ads_init(" in source
         assert "!bunker_game_japanese && voice_language_init(" in source
         assert "-DBUNKER_GAME_REGION" in (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
-        for name in ("bunker_button.c", "battle_mods_ui.c"):
+        for name in ("ui/bunker_button.c", "battle/battle_mods_ui.c"):
             c = (ROOT / "native" / name).read_text(encoding="utf-8")
             assert re.search(r"#if defined\(__ANDROID__\) \|\| defined\(BUNKER_GAME_REGION\)\n\s+if \(bunker_game_japanese\)", c)
 

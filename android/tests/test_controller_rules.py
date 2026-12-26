@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "native/controller_rules.c"
+SOURCE = ROOT / "native/input/controller_rules.c"
 
 
 def run(body, files=None):

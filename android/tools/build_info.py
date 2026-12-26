@@ -104,6 +104,7 @@ def is_bunker_entry(name, info):
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--version-code", metavar="BUNKER_VERSION")
     version = parser.parse_args().version_code

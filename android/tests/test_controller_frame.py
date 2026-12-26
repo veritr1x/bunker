@@ -19,7 +19,7 @@ HARNESS = r"""
 #include <string.h>
 #include <stdint.h>
 #include <stddef.h>
-#include "controller_actions.h"
+#include "input/controller_actions.h"
 static int lookups, domains;
 static void *domain_get(void) { ++domains; return (void *)1; }
 static void *one_assembly[] = {(void *)2};
@@ -55,7 +55,7 @@ WORLD = r"""
 #include <stdint.h>
 #include <stddef.h>
 #include <unistd.h>
-#include "controller_actions.h"
+#include "input/controller_actions.h"
 typedef struct { void *pointer; } Method;
 static struct Kind { const char *name; int count; } looked[256];
 static int kinds;
@@ -180,8 +180,8 @@ def run(body, harness=HARNESS):
                 "-o",
                 str(exe),
                 str(main),
-                str(CPP / "controller_actions.c"),
-                str(CPP / "controller_rules.c"),
+                str(CPP / "input/controller_actions.c"),
+                str(CPP / "input/controller_rules.c"),
                 "-lm",
             ],
             check=True,

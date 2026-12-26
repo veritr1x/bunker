@@ -1,6 +1,6 @@
 // The native controller rules every player shares (pad-native.h), with a fake game side.
 // g++ -std=c++17 pad-native.cpp && ./a.out
-#include "pad-native.h"
+#include "input/pad-native.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>

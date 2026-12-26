@@ -1,6 +1,6 @@
 // Included in the pinned camera driver after its Unity touch helpers.
 #if defined(BUNKER_REAL_TIME) || defined(REINCOMP_CAMERA_VM)
-#include "external-program.h"
+#include "../external-program.h"
 #endif
 static int follow_recenter;
 

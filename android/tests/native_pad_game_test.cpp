@@ -1,7 +1,7 @@
 // Compiles the native controller's game side as the Linux player and the phones do (pad-native-game.h),
 // with a resolver that finds no game: every entry must answer "nothing here" without touching memory.
 // g++ -std=c++17 pad-native-game.cpp && ./a.out   (Linux or another POSIX system)
-#include "pad-native-game.h"
+#include "input/pad-native-game.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>

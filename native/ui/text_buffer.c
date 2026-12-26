@@ -19,7 +19,7 @@
 // RVAs from the 3.7.1 ARM64 game's IL2CPP metadata. Every word is checked first;
 // on any unknown instruction nothing is changed.
 #include "text_buffer.h"
-#include "game_region.h"
+#include "../game_region.h"
 
 static const struct { uint32_t rva, original, patched; } kSites[] = {
     {0x38B1744, 0x531f7941u, 0x0b0b0141u},  // AppendArguments<Argument1<bool>>

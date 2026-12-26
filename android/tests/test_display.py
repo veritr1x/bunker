@@ -399,7 +399,7 @@ class TestBadgePace:
             harness.write_text(r"""
 #include <stdio.h>
 #include <stdint.h>
-#include "badge_pace.h"
+#include "ui/badge_pace.h"
 static BadgePace pace;
 int main(void) {
     unsigned long long self, label; long long second;
@@ -412,7 +412,7 @@ int main(void) {
             # Avoid loading another toolchain's libwinpthread from PATH.
             link = ["-static"] if os.name == "nt" else ["-pthread"]
             subprocess.run(  # noqa: S603
-                [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "badge_pace.c"), *link],
+                [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "ui/badge_pace.c"), *link],
                 check=True,
             )
             text = "".join(f"{badge:x} {label:x} {second}\n" for badge, label, second in calls)
@@ -454,7 +454,7 @@ def render_pace_binary():
         # Reads "fps current delta touching battle thermal idle heat" lines; prints each frame's interval.
         harness.write_text(r"""
 #include <stdio.h>
-#include "render_pace.h"
+#include "render/render_pace.h"
 int main(void) {
     RenderPace pace = {0};
     int fps, current, touching, battle, thermal, idle, heat; float delta;
@@ -466,7 +466,7 @@ int main(void) {
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "native"
         subprocess.run(  # noqa: S603
-            [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_pace.c")],
+            [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render/render_pace.c")],
             check=True,
         )
         yield binary
@@ -533,13 +533,13 @@ class TestRenderPace:
 class TestUpscalers:
     def test_display_conf_names_match_render_scale(self):
         java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
-        header = (ROOT / "native/render_scale.h").read_text()
+        header = (ROOT / "native/render/render_scale.h").read_text()
         assert 'case "fsr": return 1;' in java
         assert 'case "sgsr": return 2;' in java
         assert "RENDER_SCALE_FSR = 1, RENDER_SCALE_SGSR = 2" in header
 
     def test_shaders_keep_their_licences(self):
-        shaders = (ROOT / "native/render_scale_shaders.h").read_text()
+        shaders = (ROOT / "native/render/render_scale_shaders.h").read_text()
         assert "Advanced Micro Devices" in shaders
         assert "BSD-3-Clause" in shaders
         for name in ("fidelityfx-fsr1.txt", "snapdragon-gsr.txt"):
@@ -553,7 +553,7 @@ def supersampling_binary():
         harness.write_text(r"""
 #include <stdio.h>
 #include <stdlib.h>
-#include "render_supersample.h"
+#include "render/render_supersample.h"
 int main(int argc, char **argv) {
     if (argc != 4) return 2;
     int32_t width = atoi(argv[1]), height = atoi(argv[2]);
@@ -565,7 +565,7 @@ int main(int argc, char **argv) {
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "native"
         subprocess.run(  # noqa: S603
-            [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_supersample.c")],
+            [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render/render_supersample.c")],
             check=True,
         )
         yield binary
@@ -640,7 +640,7 @@ def render_effects_binary():
         harness.write_text(r"""
 #include <stdio.h>
 #include <stdlib.h>
-#include "render_effects.h"
+#include "render/render_effects.h"
 int main(int argc, char **argv) {
     int off = atoi(argv[1]); size_t n = (size_t)(argc - 2) / 12;
     uint8_t entries[12 * 8];
@@ -654,7 +654,7 @@ int main(int argc, char **argv) {
         binary = Path(tmp) / ("harness.exe" if os.name == "nt" else "harness")
         cpp = ROOT / "native"
         subprocess.run(  # noqa: S603
-            [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render_effects.c")],
+            [CC, "-Wall", "-Wextra", "-Werror", "-I", str(cpp), "-o", str(binary), str(harness), str(cpp / "render/render_effects.c")],
             check=True,
         )
         yield binary

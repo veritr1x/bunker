@@ -1,5 +1,5 @@
 #pragma once
-#include "real_time_battle.h"
+#include "../real_time/real_time_battle.h"
 #include "mod_session.h"
 
 namespace bunker::battle {
