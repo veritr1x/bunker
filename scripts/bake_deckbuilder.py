@@ -1536,14 +1536,17 @@ def cmd_variants(args) -> None:
             best = max(scored[l], key=lambda x: (x[a], x[b], [-v for v in x[0]]))
             better += (best[a], best[b]) > (base[a], base[b])
             gain += best[a] - base[a]
-            picks.append({"lineup": list(l), "choice": list(best[0]), "win": best[a], "margin": best[b], "base_win": base[a], "base_margin": base[b]})
+            picks.append(
+                {"lineup": list(l), "choice": list(best[0]), "win": best[a], "margin": best[b], "base_win": base[a], "base_margin": base[b]}
+            )
         out[role] = picks
         summary[role] = {
             "decks": len(picks),
             "improved": better,
             "mean_win_gain": round(gain / max(len(picks), 1), 4),
             "most_improved": [
-                (name(p["lineup"]), p["choice"], p["base_win"], p["win"]) for p in sorted(picks, key=lambda p: p["base_win"] - p["win"])[:10]
+                (name(p["lineup"]), p["choice"], p["base_win"], p["win"])
+                for p in sorted(picks, key=lambda p: p["base_win"] - p["win"])[:10]
             ],
         }
     report(
