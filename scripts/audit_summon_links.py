@@ -228,7 +228,7 @@ def run(master_dir, text_db, pack_path, compare_pack, output):
     data, comparison = pack(pack_path), pack(compare_pack)
     rules = json.loads(read(ROOT / "overlays/server/internal/masterdata/summon_rules.json"))
     boxes = json.loads(read(ROOT / "overlays/server/internal/masterdata/summon_events.json"))["events"]
-    patch = read(ROOT / "patches/lunar-tear-vanilla.patch")
+    patch = read(ROOT / "patches/180-lunar-tear-vanilla.patch")
     special = read(ROOT / "overlays/server/internal/masterdata/gacha_special.go")
     # Record the actual consumers as evidence of link precedence and absent event mapping.
     for name in (

@@ -23,7 +23,7 @@ import (
 )
 
 // BunkerGiftTextId is the m_gift_text row "From Bunker, with love." that the
-// master-data patcher adds (patches/bunker-gift-text.patch).
+// master-data patcher adds (patches/020-bunker-gift-text.patch).
 const BunkerGiftTextId int32 = 90000
 
 // BunkerGiftExpiry is when Bunker gifts expire: 2099-12-31 23:59:59 UTC, in

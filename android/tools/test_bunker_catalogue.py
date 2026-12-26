@@ -43,7 +43,7 @@ SOURCES = [
     *(PY / "archive").glob("*.py"),
     *(PY / "deckbuilder").glob("*.py"),
     ROOT / "ios/python/ios_runtime.py",
-    *(ROOT / "patches").glob("lunar-base-*.patch"),
+    *(ROOT / "patches").glob("[0-9][0-9][0-9]-lunar-base-*.patch"),
 ]
 CALL = re.compile(r"\b(t_count|t_around|plural_forms|t)\(\s*[\"']([a-z0-9_.-]+)[\"']((?:[^()]|\([^()]*\))*)\)")
 FORMS = re.compile(r"\bplural_forms\(\s*[\"']([a-z0-9_.-]+)[\"']\s*\)")

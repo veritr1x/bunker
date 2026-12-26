@@ -1,7 +1,7 @@
 """Pod Programs › Gift: send yourself anything the game can hold.
 
 It arrives in the game's own Gift Box as "From Bunker, with love." (m_gift_text
-GIFT_TEXT_ID, patches/bunker-gift-text.patch), never expires, and is claimed
+GIFT_TEXT_ID, patches/020-bunker-gift-text.patch), never expires, and is claimed
 there under the game's own rules. The gift is written by the editing shim's
 "send_gift" action (server/internal/lunarbase/bunker_gift.go), which also says
 how much of a thing can still be claimed ("gift_room").
