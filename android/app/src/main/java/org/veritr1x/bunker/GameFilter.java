@@ -54,6 +54,7 @@ final class GameFilter {
     private volatile long ping;
     private volatile int kind;
     private volatile boolean covered;
+    private volatile int skills;
     private GameFilterOptions applied = new GameFilterOptions();
     private volatile int[] indices;
     private int pending, requestedGeneration;
@@ -124,15 +125,21 @@ final class GameFilter {
     }
 
     // Called by Unity to request the catalog (-1) or apply matching indices (-2).
-    // Covered: a game message is passing where the button sits, and this view
+    // Covered: a game message or a summon's movie is passing where the button sits, and this view
     // would otherwise stay on top of it.
-    static int poll(int kind, int generation, boolean covered) {
+    // Skills: the game's Skills button shows on this summon, in the Filter's place,
+    // and where the Filter stands instead: see place().
+    static int poll(int kind, int generation, boolean covered, int skills) {
         GameFilter f = current.get();
         if (f == null) return 0;
         f.ping = SystemClock.uptimeMillis();
         if (covered != f.covered) {
             f.covered = covered;
             main.post(f::uncover);
+        }
+        if (skills != f.skills) {
+            f.skills = skills;
+            main.post(f::place);
         }
         if (generation != f.generation || kind != f.kind) {
             main.post(() -> {
@@ -168,6 +175,23 @@ final class GameFilter {
         if (kind != 0) open.setVisibility(covered ? View.GONE : View.VISIBLE);
     }
 
+    // Subquests stays beside its title. Summons sits between Collection and Rates,
+    // where the game shows its Skills button on some summons: there the Filter
+    // stands under Collection (1) or under Rates (3), whichever Mama's words do not
+    // hang from, or in Collection's place where Collection is hidden (2).
+    private void place() {
+        if (kind == 0 || open.getParent() == null) return;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)open.getLayoutParams();
+        boolean quests = kind == 2;
+        params.gravity = Gravity.TOP | (quests ? Gravity.LEFT : Gravity.RIGHT);
+        params.leftMargin = quests ? unit(224) : 0;
+        params.width = unit(quests ? 56 : 84);
+        params.height = unit(quests ? 29 : 28);
+        params.rightMargin = quests ? 0 : unit(skills == 0 ? 111 : skills == 3 ? 26 : 229);
+        params.topMargin = unit(quests ? 16 : skills == 1 || skills == 3 ? 116 : 74);
+        open.setLayoutParams(params);
+    }
+
     private void show(int page, int token) {
         if (game.isDestroyed() || game.isFinishing()) return;
         if (open.getParent() == null) addButton();
@@ -183,20 +207,12 @@ final class GameFilter {
         boolean entering = open.getVisibility() != View.VISIBLE;
         open.setVisibility(page == 0 || covered ? View.GONE : View.VISIBLE);
         if (page == 0) return;
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)open.getLayoutParams();
-        // Subquests stays beside its title. Summons sits between Collection and Rates.
         boolean quests = page == 2;
-        params.gravity = Gravity.TOP | (quests ? Gravity.LEFT : Gravity.RIGHT);
-        params.leftMargin = quests ? unit(224) : 0;
-        params.width = unit(quests ? 56 : 84);
-        params.height = unit(quests ? 29 : 28);
-        params.rightMargin = quests ? 0 : unit(111);
-        params.topMargin = unit(quests ? 16 : 74);
         open.setAutoSizeTextTypeUniformWithConfiguration(unit(10),unit(quests?13:16),1,TypedValue.COMPLEX_UNIT_PX);
         open.setBackground(new FilterFrame(scale(),BUTTON));
         open.setSelected(applied.active());
         open.bringToFront();
-        open.setLayoutParams(params);
+        place();
         if (entering) {
             // Unity's SurfaceView reserves the button bounds at layout time.
             // Keep the outer rim inside this rectangle for the entire fade.

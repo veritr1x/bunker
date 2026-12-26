@@ -30,7 +30,7 @@ static void *filter_invoke(Method *m, void *o, void **args) {
     if (!strcmp(m,"count")) { box.value=n->count; return &box; }
     if (!strcmp(m,"child")) return n->child[*(int *)args[0]];
     if (!strcmp(m,"active")) { box.value=n->active; return &box; }
-    if (!strcmp(m,"message")) return n->message ? n : NULL;
+    if (!strcmp(m,"message")) return n->message==(strstr(args[0],"MomPromotion") ? 2 : 1) ? n : NULL;
     return n;
 }
 static int unboxed_bool(void *b) { return b && FIELD(b,16,int); }
@@ -61,6 +61,13 @@ int main(void) {
     assert(!filter_notified(&buttons));
     Node loose={"buttons",.active=1};
     assert(!filter_notified(&loose));
+
+    assert(!filter_film(&buttons));  // a message is not a movie
+    Node film={"mom_promotion",.active=1,.message=2};
+    add(&hud,&film);
+    assert(filter_film(&buttons) && !filter_notified(&buttons));
+    film.active=0;
+    assert(!filter_film(&buttons));
     return 0;
 }
 """
@@ -72,11 +79,82 @@ class TestFilterVisibility:
         source = SOURCE.read_text(encoding="utf-8")
         code = [
             re.search(rf"^static int {name}\(.*?^}}\n", source, re.MULTILINE | re.DOTALL)[0]
-            for name in ("filter_covered", "filter_notified")
+            for name in ("filter_covered", "filter_passing", "filter_notified", "filter_film")
         ]
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             (root / "test.c").write_text(STUBS + "\n".join(code) + CHECKS, encoding="utf-8")
+            subprocess.run(  # noqa: S603
+                ["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-missing-field-initializers", str(root / "test.c"), "-o", str(root / "test")],  # noqa: S607
+                check=True,
+            )
+            subprocess.run([str(root / "test")], check=True)  # noqa: S603
+
+
+# The summon screen's view as the Skills check sees it: two faders, and three parts with a place.
+SKILLS = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#define FIELD(obj, offset, type) (*(type *)((char *)(obj)+(offset)))
+typedef const char Method;
+typedef struct { float alpha; } Fader;
+typedef struct { float x; } Part;
+typedef struct { Fader *movie, *collection; Part *words, *bonus, *rates; } View;
+typedef struct { View *view; } Page;
+static struct { uint64_t header[2]; float value; } box;
+static Method *m_component_tr="self";
+static void *find_class(const char *ns, const char *name) { return (void *)name; }
+static Method *find_method(void *k, const char *name, int args, void *types) { return name; }
+static void *filter_invoke(Method *m, void *o, void **args) {
+    if (!strcmp(m,"self")) return o;
+    box.value=!strcmp(m,"get_alpha") ? ((Fader *)o)->alpha : ((Part *)o)->x;
+    return &box;
+}
+static void *filter_ref(void *o, const char *name) {
+    if (!o) return NULL;
+    if (!strcmp(name,"_view")) return ((Page *)o)->view;
+    if (!strcmp(name,"_promotionMovieCanvasGroup")) return ((View *)o)->movie;
+    if (!strcmp(name,"_collectionBonusButtonCanvasGroup")) return ((View *)o)->collection;
+    if (!strcmp(name,"_momText")) return ((View *)o)->words;
+    if (!strcmp(name,"_collectionBonusButton")) return ((View *)o)->bonus;
+    if (!strcmp(name,"_rateInfoButton")) return ((View *)o)->rates;
+    return NULL;
+}
+"""
+
+SKILLS_CHECKS = r"""
+int main(void) {
+    Fader movie={0}, collection={1};
+    Part words={5}, bonus={-3}, rates={4};
+    View view={&movie,&collection,&words,&bonus,&rates};
+    assert(filter_skills(&view)==0);   // no promotion movie: the middle place is free
+    movie.alpha=.3f;                   // Skills fades in with the row
+    assert(filter_skills(&view)==1);   // Mama's words hang under Rates: under Collection
+    words.x=-2;                        // a wide phone: they hang under Collection
+    assert(filter_skills(&view)==3);
+    view.words=NULL;                   // nothing to go by
+    assert(filter_skills(&view)==1);
+    collection.alpha=0;                // a summon without a Collection bonus
+    assert(filter_skills(&view)==2);
+    view.movie=NULL;
+    assert(filter_skills(&view)==0 && filter_skills(NULL)==0);
+    return 0;
+}
+"""
+
+
+@pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
+class TestFilterBesideSkills:
+    def test_skills_takes_the_middle_place(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        code = [
+            re.search(rf"^static int {name}\(.*?^}}\n", source, re.MULTILINE | re.DOTALL)[0]
+            for name in ("filter_fading_in", "filter_across", "filter_skills")
+        ]
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "test.c").write_text(SKILLS + "\n".join(code) + SKILLS_CHECKS, encoding="utf-8")
             subprocess.run(  # noqa: S603
                 ["cc", "-std=gnu11", "-Wall", "-Werror", "-Wno-missing-field-initializers", str(root / "test.c"), "-o", str(root / "test")],  # noqa: S607
                 check=True,

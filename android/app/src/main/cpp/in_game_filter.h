@@ -91,14 +91,45 @@ static int filter_covered(void *page) {
     return 0;
 }
 
+static int filter_fading_in(void *fader) {
+    static Method *get_alpha;
+    if (!get_alpha) get_alpha = find_method(find_class("UnityEngine","CanvasGroup"), "get_alpha", 0, NULL);
+    void *alpha = fader && get_alpha ? filter_invoke(get_alpha, fader, NULL) : NULL;
+    return alpha && FIELD(alpha,16,float) > 0;
+}
+
+// How far right a component stands, in the world all of a screen's parts share.
+static int filter_across(void *component, float *x) {
+    static Method *get_position;
+    if (!get_position) get_position = find_method(find_class("UnityEngine","Transform"), "get_position", 0, NULL);
+    void *tr = component ? filter_invoke(m_component_tr, component, NULL) : NULL;
+    void *at = tr && get_position ? filter_invoke(get_position, tr, NULL) : NULL;
+    if (!at) return 0;
+    *x = FIELD(at,16,float);
+    return 1;
+}
+
+// A summon with a promotion movie shows the game's Skills button between
+// Collection and Rates, where the Filter button is. The Filter then stands
+// under one of the two: the one Mama's words do not hang from, which depends
+// on the shape of the screen. 0: no Skills. 1: under Collection. 2: Collection
+// is hidden, in its place. 3: under Rates.
+static int filter_skills(void *view) {
+    if (!filter_fading_in(filter_ref(view, "_promotionMovieCanvasGroup"))) return 0;
+    if (!filter_fading_in(filter_ref(view, "_collectionBonusButtonCanvasGroup"))) return 2;
+    float words, collection, rates;
+    if (!filter_across(filter_ref(view, "_momText"), &words) ||
+        !filter_across(filter_ref(view, "_collectionBonusButton"), &collection) ||
+        !filter_across(filter_ref(view, "_rateInfoButton"), &rates)) return 1;
+    float left = words-collection, right = words-rates;
+    return left*left < right*right ? 3 : 1;
+}
+
 #ifdef __ANDROID__
-// Mission and limited-sale messages slide over the page title. Unity draws them
-// above its own Filter button, but Android's button is a view above the game.
-// The message is an active child of the headupdisplay object while it plays.
-// Only Subquests puts the button there; the one on Summons is on the right.
-static int filter_notified(void *header) {
-    static void *klass;
-    if (!klass) klass = find_class("Dark.View.HeadUpDisplay.Mission", "MissionAchievementNotificationAction");
+// Messages and movies the game plays over a page. Unity draws them above its
+// own Filter button, but Android's button is a view above the game. Each is an
+// active child of the headupdisplay object while it plays.
+static int filter_passing(void *header, void *klass) {
     void *hud = klass ? filter_invoke(m_component_tr, header, NULL) : NULL;
     for (int i = 0; hud && i < 8 && !named(filter_invoke(m_component_go, hud, NULL), "headupdisplay"); i++)
         hud = filter_invoke(m_parent, hud, NULL);
@@ -112,9 +143,24 @@ static int filter_notified(void *header) {
     return 0;
 }
 
+// Mission and limited-sale messages slide over the page title.
+// Only Subquests puts the button there; the one on Summons is on the right.
+static int filter_notified(void *header) {
+    static void *klass;
+    if (!klass) klass = find_class("Dark.View.HeadUpDisplay.Mission", "MissionAchievementNotificationAction");
+    return filter_passing(header, klass);
+}
+
+// The Skills button of a summon plays its movie over the whole screen.
+static int filter_film(void *header) {
+    static void *klass;
+    if (!klass) klass = find_class("Dark.View.HeadUpDisplay.MomPromotion", "MomPromotionAction");
+    return filter_passing(header, klass);
+}
+
 static void filter_setup(JNIEnv *env, jclass cls) {
     search_ui.ready = -1;
-    search_ui.poll = (*env)->GetStaticMethodID(env, cls, "poll", "(IIZ)I");
+    search_ui.poll = (*env)->GetStaticMethodID(env, cls, "poll", "(IIZI)I");
     if (!search_ui.poll) { (*env)->ExceptionClear(env); return; }
     search_ui.results = (*env)->GetStaticMethodID(env, cls, "results", "(III[Ljava/lang/String;[I[I)V");
     if (!search_ui.results) { (*env)->ExceptionClear(env); return; }
@@ -487,8 +533,10 @@ static void filter_tick(void *header) {
         if (dialogs && unboxed_bool(filter_invoke(search_ui.dialog_open, dialogs, NULL))) shown = 0;
     }
 #ifdef __ANDROID__
+    int skills = shown == 1 ? filter_skills(filter_ref(page, "_view")) : 0;
+    int covered = shown == 2 ? filter_notified(header) : skills && filter_film(header);
     int request = (*env)->CallStaticIntMethod(env, cls, search_ui.poll, shown, search_ui.generation,
-                                                (jboolean)(shown == 2 && filter_notified(header)));
+                                                (jboolean)covered, skills);
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
 #else
     int request = unity_filter_poll(header, shown);

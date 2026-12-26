@@ -11,6 +11,8 @@ under its heading, down to the previous release.
 - A Hidden Story whose condition is complete can be read even when an earlier one of its chapter is still locked. Tap its sphere again to collect it.
 - Force Bonus now applies with a Restricted Deck, as in Character Quests, and always counts the party's current force.
 - The Subquests Filter button has the frame of the game's own buttons, like the one on Summons (desktop and iPhone).
+- Summons that had a skill preview show the game's Skills button again, between Collection and Rates.
+- On such a summon the Filter button moves under Collection or Rates, whichever is clear of Mama's words, and hides while the preview plays.
 
 ## 2.12.0 (2026-12-25)
 
