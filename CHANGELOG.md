@@ -4,33 +4,42 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.13.0 (2026-12-27)
 
-- Real-time battles on Android, iPhone and iPad: enemies mix quick and heavy attacks with plain ones, your target attacks more often and later waves leave less time to dodge.
-- Real-time battles on Android, iPhone and iPad: a switch just before an attack lands is an assist. The attack misses and the new fighter can attack at once.
-- Real-time battles on Android, iPhone and iPad: the target shows WEAK or RESIST, a counter shows your hits in a row and every fifth hit halves the wait before your next attack. Companions wait longer while you attack.
-- Real-time battles on Android, iPhone and iPad play the game's warning sound with the dodge prompt and its avoid sound on an assist.
-- **Archive** has Voice and Text menus on story scenes, played stories, character voice samples and movies: choose English, Japanese or Korean for each, wherever the game files have them. The choice is kept, and the Japanese game starts in Japanese. A line the chosen language lacks stays in the other one. Search and the names of stories, characters and costumes follow the Text menu. The Archive prepares itself once more after the update, for under a minute.
-- **Battle mods** work in every battle: the MODS button now shows in quests, the story and Subjugation as it does in the Arena, and No Death, One Hit and Zero Cooldown apply there once you turn them on. The Story Battles row is gone from BATTLE MODS, and a pack's `storyBattles` control no longer changes anything.
-- **Library › Character Stories** show each character's own stories and pictures again. Rion's page had Noelle's, Saryu to 10H had the text "unknown" on a blank page, and after a change in Pod Programs › Content every character did. Your game data is rebuilt once when this version first starts.
-- Story Jump shows what a jump would clear and give at once, without pausing the game.
-- Deck Builder prepares in about half the time, and its lists load about three times as fast. The first list no longer waits for the Arena ladder.
+The Windows and Linux builds come with [re[in]comp 1.12.0](https://github.com/veritr1x/reincomp/releases/tag/v1.12.0).
+
+### New
+
+- **Archive languages:** story scenes, played stories, character voice samples and movies have Voice and Text menus. Choose English, Japanese or Korean for each, wherever the game files have them. Search and the names of stories, characters and costumes follow the Text menu. The Archive prepares itself once more after the update, for under a minute.
+- **Battle mods in every battle:** the MODS button now shows in quests, the story and Subjugation as it does in the Arena, and No Death, One Hit and Zero Cooldown apply there once you turn them on. The Story Battles row is gone, and a pack's `storyBattles` control no longer changes anything.
+- **Lunar Tear servers (Android, iPhone and iPad):** Server can name a plain Lunar Tear server. The game plays there and the Archive opens from this device's own game files. Pod Programs can copy your save to this device, top up gems, claim the shop's paid packs, level up costumes and weapons, jump the main story, claim finished missions' rewards and show your player, items, costumes and weapons. Display and Controller work, and the launcher's home shows your player.
+
+### Real-time battles on Android, iPhone and iPad
+
+- Enemies mix quick and heavy attacks with plain ones, your target attacks more often and later waves leave less time to dodge.
+- A switch just before an attack lands is an assist: the attack misses and the new fighter can attack at once.
+- The target shows WEAK or RESIST, a counter shows your hits in a row and every fifth hit halves the wait before your next attack. Companions wait longer while you attack.
+- The game's warning sound plays with the dodge prompt, and its avoid sound on an assist.
+
+### Deck Builder
+
+- It prepares in about half the time and its lists load about three times as fast. The first list no longer waits for the Arena ladder.
+- Fights run in the game's server and count the game's own damage bonuses from weapons, companions, karma and the Mythic Slab.
+- Arena fights go as recorded fights do: a ready skill goes before any normal attack, and buffs of one stat add up.
+- Subjugation scores follow fights recorded hit by hit. They count each boss's bonus costumes, and companions cast one at a time instead of all together, which made scores too high.
+- A companion's skill hits with its fighter's attack. It was far too weak before.
+- Seven more strategies to filter by: Chain, Haste, Sustain, Element boost, Control, Heavy hitters and Speed team. "Removes buffs" joins the effects a deck must have.
+- It answers in a few seconds when few decks meet the minimum stats asked for. It could take minutes.
+
+### Fixes
+
+- **Library › Character Stories** show each character's own stories and pictures again. Your game data is rebuilt once when this version first starts.
 - A Hidden Story whose condition is complete can be read even when an earlier one of its chapter is still locked. Tap its sphere again to collect it.
 - Force Bonus now applies with a Restricted Deck, as in Character Quests, and always counts the party's current force.
-- The Subquests Filter button has the frame of the game's own buttons, like the one on Summons (desktop and iPhone).
-- Summons that had a skill preview show the game's Skills button again, between Collection and Rates.
-- On such a summon the Filter button moves under Collection or Rates, whichever is clear of Mama's words, and hides while the preview plays.
-- Server can name a plain Lunar Tear server, too: the game plays there, the Archive opens from this device's own game files, and Pod Programs can copy your save to this device and play it here, top up gems, claim the shop's paid packs, level up costumes and weapons, jump the main story, claim finished missions' rewards, show your player, items, costumes and weapons, and set the device's Display and Controller; the launcher's home shows your player there (Android, iPhone and iPad).
-- On a Lunar Tear server, a device that has the game files opens its own Pod Programs: the Lunar Tear programs lead the usual list, Display and Controller work, and the save's pages and Deck Builder show a copy of your save, read only (Android, iPhone and iPad).
-- Deck Builder runs its fights in the game's server: its lists and its strength ranking load faster, with the same results.
-- Deck Builder's fights count the game's own damage bonuses from weapons, companions, karma and the Mythic Slab, as recorded Arena fights show them.
-- Deck Builder's Arena fights go as recorded fights do: a ready skill goes before any normal attack, and buffs of one stat add up as in the game.
-- Deck Builder's Subjugation scores follow three fights recorded hit by hit: Auto casts character and companion skills, weapon skill cooldowns wait while the party's skills play, and the boss takes its turns as recorded.
-- A companion's skill hits with its fighter's attack, as in the game. It was far too weak before.
-- Deck Builder's Subjugation scores count the bonus costumes of each boss: about twenty costumes of the element it is weak to fight with up to 50% more attack and faster weapon skills.
-- Deck Builder's Subjugation scores let the party's companions cast one at a time in turns, as in the game. They all cast together before, which made scores too high.
-- Deck Builder answers in a few seconds when few decks meet the minimum stats asked for. It could take minutes.
-- Deck Builder has seven more strategies to filter by: Chain, Haste, Sustain, Element boost, Control, Heavy hitters and Speed team. "Removes buffs" joins the effects a deck must have.
+- Story Jump shows what a jump would clear and give at once, without pausing the game.
+- Summons that had a skill preview show the game's Skills button again, and the Filter button stays clear of it.
+- The Subquests Filter button has the frame of the game's own buttons (desktop and iPhone).
+- **Follow camera** packs with an inertial TRAIL profile steer by the view and rest steadily over stairs (thanks to reiou77).
 
 ## 2.12.0 (2026-12-25)
 
