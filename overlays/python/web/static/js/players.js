@@ -61,7 +61,7 @@
     let chosen=people.find(u=>u.id===initial)||active||people[0], section=0,generation=0;
     const cache=new Map(), original=box("pl-original");
     const help=$("h1 details.info",directory);
-    for(const node of [...main.children])if(!node.matches("style,script,#bunker-live,[data-notice]"))original.append(node);
+    for(const node of [...main.children])if(!node.matches("style,script,#bunker-live,[data-notice],[data-lunar-copy]"))original.append(node);
     original.hidden=true;
     if(direct)cache.set(direct,original);
     const list=box("p-list pl-list");

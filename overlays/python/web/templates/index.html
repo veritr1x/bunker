@@ -17,7 +17,7 @@
 {% else %}<a href="{{ href }}">{{ name }} <span>{{ about }}</span></a>{% endif %}
 {%- endmacro %}
 {% macro bunker_only(href, name, about) -%}
-{% if lunar %}<span class="off" data-program="{{ href }}" aria-disabled="true">{{ name }} <span>{{ about }} · {{ t("pods.lunar.needs_bunker") }}</span></span>
+{% if lunar %}<span class="off" data-program="{{ href }}" aria-disabled="true">{{ name }} <span>{{ t("pods.lunar.needs_bunker") }}</span></span>
 {% else %}{{ program(href, name, about, False) }}{% endif %}
 {%- endmacro %}
 <div class="tool-grid"{% if lunar %} data-first-group="{{ t("pods.lunar.group") }}"{% endif %}>
