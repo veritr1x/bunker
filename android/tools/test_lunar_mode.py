@@ -141,7 +141,15 @@ class TestPages:
         page = (TEMPLATES / "base.html").read_text(encoding="utf-8")
         script = page[page.index("data-lunar-copy") : page.index("{% if message %}")]
         # the classic forms, the new design's action buttons, and only the write in Deck Builder
-        for control in ('form[method="post" i]', ".p-main", ".grant-form", ".me-acts button", ".ms-mark input", ".v-gear-bulk button", '"#w-go,#w-yes"'):
+        for control in (
+            'form[method="post" i]',
+            ".p-main",
+            ".grant-form",
+            ".me-acts button",
+            ".ms-mark input",
+            ".v-gear-bulk button",
+            '"#w-go,#w-yes"',
+        ):
             assert control in script, control
         assert 'attributeFilter: ["disabled"]' in script  # a page's own script cannot turn one on again
         assert "queueMicrotask(off)" in script  # at once, also while the page is not being drawn
