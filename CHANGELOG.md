@@ -6,6 +6,7 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Archive** has Voice and Text menus on story scenes, played stories, character voice samples and movies: choose English, Japanese or Korean for each, wherever the game files have them. The choice is kept, and the Japanese game starts in Japanese. A line the chosen language lacks stays in the other one. Search and the names of stories, characters and costumes follow the Text menu. The Archive prepares itself once more after the update, for under a minute.
 - **Battle mods** work in every battle: the MODS button now shows in quests, the story and Subjugation as it does in the Arena, and No Death, One Hit and Zero Cooldown apply there once you turn them on. The Story Battles row is gone from BATTLE MODS, and a pack's `storyBattles` control no longer changes anything.
 - **Library › Character Stories** show each character's own stories and pictures again. Rion's page had Noelle's, Saryu to 10H had the text "unknown" on a blank page, and after a change in Pod Programs › Content every character did. Your game data is rebuilt once when this version first starts.
 - Story Jump shows what a jump would clear and give at once, without pausing the game.

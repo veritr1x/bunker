@@ -28,7 +28,7 @@ from .media import MEDIA_FILES, MEDIA_WORKERS, catalog_root
 from .memo import memo
 from .objects import model_id
 from .performances import SHARED_CLIPS, SHARED_RIGS, playable, story_label
-from .regions import language_root
+from .regions import CHOICE, installed, language_root
 from .schedule import Schedule, Stored, event_title, month_short
 from .search_index import find_rows
 from .words import clean, said
@@ -156,7 +156,9 @@ class Archive:
     def __init__(self, db_path: Path, revision: Path, app_movies=None):
         self.db_path, self.revision, self.app_movies = Path(db_path), Path(revision), app_movies
         self.art_root = os.fspath(self.revision / "assetbundle")
+        # The index's own languages: its text, and the voice files its lines name.
         self.game_language = language_root(self.revision / "assetbundle", "text").name
+        self.voice_language = language_root(self.revision / "assetbundle", "voice", self.game_language).name
         self.wal_path = self.db_path.with_name(self.db_path.name + "-wal")
 
     def _index_version(self):
@@ -164,36 +166,109 @@ class Archive:
         return version(self.db_path), version(self.wal_path)
 
     def localized_index_version(self):
-        return self._index_version(), text_revision()
+        return self._index_version(), text_revision(), self.language("text"), self.language("voice")
+
+    def languages(self, family: str) -> tuple[str, ...]:
+        """The languages the game files have for "text" or "voice": what a reader can choose from."""
+        return installed(self.revision / "assetbundle", family)
+
+    @memo(version=_index_version)
+    def _japanese_edition(self) -> bool:
+        # As draws.edition: the first event banner leads to a different chapter on the two masters.
+        return any(
+            r.get("MomBannerId") == 1 and r.get("DestinationDomainType") == 21 and r.get("DestinationDomainId") == 10
+            for r in self.master("m_mom_banner")
+        )
+
+    def edition_language(self, family: str) -> str:
+        """What the pages use until the reader chooses: Japanese in the Japanese game, else the index's own."""
+        own = self.voice_language if family == "voice" else self.game_language
+        try:
+            if own != "ja" and "ja" in self.languages(family) and self._japanese_edition():
+                return "ja"
+        except sqlite3.Error:  # no index yet
+            pass
+        return own
+
+    def language(self, family: str) -> str:
+        """The game language this request reads ("text") or hears ("voice")."""
+        choice = CHOICE.get()
+        if choice is None:
+            return self.voice_language if family == "voice" else self.game_language
+        chosen = choice[family == "voice"]
+        return chosen if chosen and chosen in self.languages(family) else self.edition_language(family)
+
+    def spoken(self, path: str | None) -> str | None:
+        """A voice file in the language heard now; the index's own where the game has no such file."""
+        heard, own = self.language("voice"), f"voice/{self.voice_language}/"
+        if not path or heard == self.voice_language or not path.startswith(own):
+            return path
+        other = f"voice/{heard}/{path[len(own) :]}"
+        return other if (self.revision / "assetbundle" / other).is_file() else path
+
+    @memo(version=localized_index_version)
+    def speakers(self) -> dict[str, str]:
+        """The names the index keeps in its own language (a line's speaker, a story's title) -> in the one read now."""
+        shown = self.language("text")
+        if shown == self.game_language:
+            return {}
+        with self.db(own=True) as db:
+            return dict(
+                db.execute(
+                    "SELECT e.value, l.value FROM text e JOIN text_local l ON l.key = e.key AND l.lang = ? "
+                    "WHERE e.key LIKE 'actor.object.name.%' OR e.key LIKE 'character.name.%' "
+                    "OR e.key LIKE 'quest.event.chapter_title.%'",
+                    (shown,),
+                )
+            )
+
+    def titled(self, title: str | None) -> str | None:
+        """A story's title from the index, in the language read now and with Bunker's own words put in."""
+        return said(self.speakers().get(title, title))
 
     @contextlib.contextmanager
-    def db(self, *, localized=False):
-        """A read-only connection, closed when the block ends."""
+    def db(self, *, localized=False, own=False):
+        """A read-only connection, closed when the block ends.
+
+        Its game text is in the reader's language; localized adds the language pack's. own: as the index has it.
+        """
         db = sqlite3.connect(database_uri(self.db_path, "mode=ro"), uri=True)
         db.row_factory = sqlite3.Row
         try:
             # Shadow the original tables only on this read connection. Previews, length
             # filters and search must all see the same text as the scene itself.
-            game = game_texts() if localized else None
-            if game:
+            # Every read is in the reader's game language, so a page never mixes two.
+            shown = self.game_language if own else self.language("text")
+            # A language pack translates what the pages show unasked, not another language the reader chose.
+            game = game_texts() if localized and (CHOICE.get() is None or shown == self.edition_language("text")) else None
+            if game or shown != self.game_language:
+
+                def words(table, column):
+                    found = column
+                    if shown != self.game_language:  # one of regions.LANGUAGES
+                        found = f"COALESCE((SELECT value FROM main.text_local WHERE lang = '{shown}' AND key = main.{table}.key), {column})"  # noqa: S608
+                    return f"translated(key, {found})" if game else found
 
                 def translated(key, original):
                     value = game.get(key)
                     return clean(value) if value else original
 
-                db.create_function("translated", 2, translated)
+                if game:
+                    db.create_function("translated", 2, translated)
                 db.execute(
-                    "CREATE TEMP VIEW line AS SELECT rowid AS rowid, scene, seq, "
-                    "translated(key, text) AS text, voice, key, speaker FROM main.line"
+                    f"CREATE TEMP VIEW line AS SELECT rowid AS rowid, scene, seq, {words('line', 'text')} AS text, "  # noqa: S608
+                    "voice, key, speaker FROM main.line"
                 )
-                db.execute("CREATE TEMP VIEW text AS SELECT rowid AS rowid, key, translated(key, value) AS value, folder FROM main.text")
+                db.execute(
+                    f"CREATE TEMP VIEW text AS SELECT rowid AS rowid, key, {words('text', 'value')} AS value, folder FROM main.text"  # noqa: S608
+                )
             yield db
         finally:
             db.close()
 
     @memo(version=_index_version)
     def master(self, table: str) -> list[dict]:
-        with self.db() as db:
+        with self.db(own=True) as db:  # also read to find the reader's language
             row = db.execute("SELECT value FROM meta WHERE key=?", ("master:" + table,)).fetchone()
         return json.loads(row[0]) if row else []
 
@@ -283,13 +358,13 @@ class Archive:
             """,
                 (kind, kind),
             ).fetchall()
-        return [{**dict(r), "title": said(r["title"]), "preview": plain(r["preview"], 90)} for r in rows]
+        return [{**dict(r), "title": self.titled(r["title"]), "preview": plain(r["preview"], 90)} for r in rows]
 
     def group_title(self, kind: str, grp: str) -> str:
         """The story's name (a character, an event), or "" when the index has none."""
         with self.db() as db:
             row = db.execute("SELECT title FROM story_group WHERE kind=? AND grp=?", (kind, grp)).fetchone()
-        return said(row[0]) if row else ""
+        return self.titled(row[0]) if row else ""
 
     def scenes(self, *, area=None, season=None, chapter=None, kind=None, grp=None) -> list[dict]:
         where, args = [], []
@@ -310,8 +385,9 @@ class Archive:
             row = db.execute("SELECT * FROM scene WHERE id=?", (scene_id,)).fetchone()
             if not row:
                 return None
+            names = self.speakers()
             lines = [
-                {"text": r[0], "voice": r[1], "speaker": r[2]}
+                {"text": r[0], "voice": self.spoken(r[1]), "speaker": names.get(r[2], r[2])}
                 for r in db.execute("SELECT text, voice, speaker FROM line WHERE scene=? ORDER BY seq", (scene_id,))
             ]
             if row["area"] == "main":
@@ -626,7 +702,7 @@ class Archive:
         return found
 
     def movie_subtitles(self, name: str) -> list[dict]:
-        """The subtitles of one cut, the game language's first.
+        """The subtitles of one cut, first those in the language read now.
 
         A cut without any in that language has its words in the picture (mm03010101_en), so it gets none.
         """
@@ -634,9 +710,10 @@ class Archive:
         for movie in (name, self.movie_base(name)):
             for lang in self._subtitled().get(movie, ()):
                 have.setdefault(lang, movie)
-        if self.game_language not in have:
+        shown = self.language("text")
+        if shown not in have:
             return []
-        order = dict.fromkeys((self.game_language, *SUBTITLE_NAMES))
+        order = dict.fromkeys((shown, *SUBTITLE_NAMES))
         return [{"lang": lang, "label": SUBTITLE_NAMES[lang], "movie": have[lang]} for lang in order if lang in have]
 
     def subtitle_track(self, movie: str, lang: str) -> str:
@@ -716,12 +793,14 @@ class Archive:
     }
 
     def pick_movie(self, base: str, files: dict) -> dict | None:
-        """Prefer the installed game language and fall back to the available cuts."""
-        cuts = self.MOVIE_CUTS
-        if self.game_language == "ja":
-            cuts = ("_ja", "", "_javoice_entext", "_javoice_kotext", *cuts)
-        elif self.game_language == "ko":
-            cuts = ("_ko", "_envoice_kotext", "_javoice_kotext", *cuts)
+        """Prefer the cut in the languages read and heard now and fall back to the available cuts."""
+        text, voice = self.language("text"), self.language("voice")
+        cuts = (f"_{voice}voice_{text}text",)
+        if text == "ja":
+            cuts += ("_ja", "", "_javoice_entext", "_javoice_kotext")
+        elif text == "ko":
+            cuts += ("_ko", "_envoice_kotext", "_javoice_kotext")
+        cuts += self.MOVIE_CUTS
         for name in (base, *(again for again, first in self.REPEATED_MOVIES.items() if first == base)):
             for cut in cuts:
                 if name + cut in files:
@@ -901,7 +980,7 @@ class Archive:
             return {"lines": [], "records": []}
         with self.db(localized=True) as db:
             lines, records = find_rows(db, query, limit)
-        return {"lines": [{**dict(r), "title": said(r["title"])} for r in lines], "records": [dict(r) for r in records]}
+        return {"lines": [{**dict(r), "title": self.titled(r["title"])} for r in lines], "records": [dict(r) for r in records]}
 
     # ---- Characters -----------------------------------------------------------
     @memo(version=localized_index_version)
@@ -971,7 +1050,8 @@ class Archive:
         voices, counts = [], {}
         for kind, path in rows:
             counts[kind] = counts.get(kind, 0) + 1
-            voices.append({"label": t("archive.characters.voice_numbered", kind=self.voice_kind(kind), n=counts[kind]), "path": path})
+            label = t("archive.characters.voice_numbered", kind=self.voice_kind(kind), n=counts[kind])
+            voices.append({"label": label, "path": self.spoken(path)})
         return voices
 
     def character(self, character_id: int, *, full_art: bool = True) -> dict | None:
@@ -1183,9 +1263,14 @@ class Archive:
                 continue
             if not out or out[-1]["family"] != r["family"]:
                 out.append(
-                    {"family": r["family"], "section": self.MODEL_SECTIONS[r["section"]], "name": said(r["family_name"]), "models": []}
+                    {
+                        "family": r["family"],
+                        "section": self.MODEL_SECTIONS[r["section"]],
+                        "name": self.titled(r["family_name"]),
+                        "models": [],
+                    }
                 )
-            out[-1]["models"].append({"asset": r["asset"], "name": said(r["name"])})
+            out[-1]["models"].append({"asset": r["asset"], "name": self.titled(r["name"])})
         unnamed = 0
         for family in out:
             if len(family["models"]) == 1 and family["models"][0]["name"]:
@@ -1249,7 +1334,7 @@ class Archive:
             return self.library_group(grp)
         if category == "photos":
             return t("archive.gallery.photos")
-        title = self.group_title("vid", grp) if event_titles is None else said(event_titles.get(grp))
+        title = self.group_title("vid", grp) if event_titles is None else self.titled(event_titles.get(grp))
         return title or t("archive.gallery.event", n=grp)
 
     def gallery(self, category: str) -> list[dict]:

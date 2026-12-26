@@ -1,8 +1,12 @@
 """Select installed game bundles, independently of the Bunker interface language."""
 
+import contextvars
 from pathlib import Path
 
 LANGUAGES = ("en", "ja", "ko")
+# What the reader of this request chose to read and to hear: (text, voice), each a language or "".
+# None outside a request, where the index's own language is used.
+CHOICE = contextvars.ContextVar("archive_game_language", default=None)
 
 # English translations of JP quest.event.chapter_title entries missing in
 # Global. All four Golden Week chapters refer to a single text key.
@@ -19,6 +23,11 @@ def language_root(bundles: Path, family: str, preferred="en") -> Path:
     base = bundles / family
     choices = dict.fromkeys((preferred, *LANGUAGES))
     return next((base / key for key in choices if key in LANGUAGES and (base / key).is_dir()), base / "en")
+
+
+def installed(bundles: Path, family: str) -> tuple[str, ...]:
+    """The languages the game files have for text or voice."""
+    return tuple(key for key in LANGUAGES if (bundles / family / key).is_dir())
 
 
 def revision_root(asset_root: Path) -> Path:

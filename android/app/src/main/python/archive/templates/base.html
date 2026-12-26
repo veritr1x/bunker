@@ -139,6 +139,15 @@
   window.archiveAudio = (player, url) => player.canPlayType('audio/ogg; codecs="vorbis"') ? url : url + "&pcm=1";
   </script>
   {% endif %}
+  <script>
+  // _tongues.html: the reader's game languages are kept for a year, and the page is read again in them.
+  document.addEventListener("change", e => {
+    const menu = e.target.closest?.("select[data-tongue]");
+    if (!menu || !/^[a-z]{2}$/.test(menu.value)) return;
+    document.cookie = "archive_" + menu.dataset.tongue + "=" + menu.value + "; Path=/; Max-Age=31536000; SameSite=Strict";
+    location.reload();
+  });
+  </script>
   <main>
     {% if visual|default(false) and current_collection is defined %}{% include "_collection.html" %}{% endif %}
     {% block content %}{% endblock %}

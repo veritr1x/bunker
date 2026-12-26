@@ -34,11 +34,11 @@ from .regions import LANGUAGES, language_root
 from .search_index import build_search_index
 from .words import clean, t
 
-FORMAT = 30  # Every movie name of the catalogue, and the subtitles of the cutscenes.
+FORMAT = 31  # Story lines in every installed language.
 RECORD_TABLES = ("m_catalog_weapon", "m_event_quest_display_item_group")
 SCENE_AREAS = ("main", "sub", "side")
-# Languages besides English whose names the server's pages can show (the
-# Anecdotes' panel sheets in the game's language). Story lines use their original keys at read time.
+# Languages besides English whose words the pages can show (the Anecdotes' panel sheets in the game's
+# language, a story read in Japanese). A language pack's story lines use their original keys at read time.
 LOCAL_LANGUAGES = ("ja", "ko")
 MASTER_TABLES = (
     "m_report",
@@ -97,16 +97,20 @@ def mask_name(bundle: Path, assetbundle_root: Path) -> str:
     return ")".join(bundle.relative_to(assetbundle_root).with_suffix("").parts)
 
 
-def index_local_text(db, assetbundle: Path, read=None, progress=lambda done, total: None) -> int:
-    """Japanese and Korean text, except story lines, into text_local. Returns the bundles it could not read."""
+def index_local_text(db, assetbundle: Path, read=None, progress=lambda done, total: None, *, base="", story_only=False) -> int:
+    """Japanese and Korean text into text_local. Returns the bundles it could not read.
+
+    Story lines too, so a scene reads in any installed language; the lines of base, the index's own
+    language, are in line already. story_only adds just those lines to an index that has the rest.
+    """
     read = read or read_text_bundle
-    bundles = [
-        b
-        for lang in LOCAL_LANGUAGES
-        if (assetbundle / "text" / lang).is_dir()
-        for b in sorted((assetbundle / "text" / lang).rglob("*.assetbundle"))
-        if b.relative_to(assetbundle / "text" / lang).parts[0] not in SCENE_AREAS
-    ]
+    bundles = []
+    for lang in LOCAL_LANGUAGES:
+        root = assetbundle / "text" / lang
+        for b in sorted(root.rglob("*.assetbundle")) if root.is_dir() else []:
+            story = b.relative_to(root).parts[0] in SCENE_AREAS
+            if not (story and lang == base) and (story or not story_only):
+                bundles.append(b)
     failures = 0
     for done, bundle in enumerate(bundles, 1):
         lang = bundle.relative_to(assetbundle / "text").parts[0]
@@ -845,7 +849,7 @@ def _schedule_rows(path: Path, revision: Path):
     return [("schedule:" + tab, json.dumps(groups, ensure_ascii=False, separators=(",", ":"))) for tab, groups in plan.tabs.items()]
 
 
-def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict):
+def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict, progress=lambda done, total: None):
     """Backfill missing tables without extracting thousands of unchanged text bundles."""
     if not path.is_file():
         return None
@@ -854,22 +858,22 @@ def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict):
             db.execute("BEGIN IMMEDIATE")
             meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('signature', 'summary')"))
             old = json.loads(meta["signature"])
-            if old not in ({**expected, "format": v} for v in (19, 20, 21, 22, 23, 24, 25, 29)):
+            if old not in ({**expected, "format": v} for v in (19, 20, 21, 22, 23, 24, 25, 29, 30)):
                 return None
             summary = json.loads(meta["summary"])
-            if old["format"] == 29:  # only its movies are out of date
+            if old["format"] < 29:
+                # Read through Archive before writing, while its other connections can still read.
+                rows = _schedule_rows(path, revision)
+                if old["format"] == 19:
+                    build_search_index(db)
+                db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
+                db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
+                for table, rows in load_tables(master, RECORD_TABLES).items():
+                    db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", ("master:" + table, json.dumps(rows)))
+            if old["format"] < 30:  # its movies are out of date
                 index_movies(db, revision)
-                db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
-                return summary
-            # Read through Archive before writing, while its other connections can still read.
-            rows = _schedule_rows(path, revision)
-            if old["format"] == 19:
-                build_search_index(db)
-            db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
-            db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
-            for table, rows in load_tables(master, RECORD_TABLES).items():
-                db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", ("master:" + table, json.dumps(rows)))
-            index_movies(db, revision)
+            assetbundle = revision / "assetbundle"
+            index_local_text(db, assetbundle, progress=progress, base=language_root(assetbundle, "text").name, story_only=True)
             db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
             return summary
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError):
@@ -908,7 +912,13 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         raise FileNotFoundError(bunker_text.t("archive.setup.no_english"))
     if not master.is_file():
         raise FileNotFoundError(bunker_text.t("archive.setup.no_master"))
-    previous = _upgrade_index(db_path, revision, master, signature(revision, master))
+    previous = _upgrade_index(
+        db_path,
+        revision,
+        master,
+        signature(revision, master),
+        lambda done, total: progress(done, total, bunker_text.t("archive.setup.other_languages")),
+    )
     if previous is not None:
         return previous
     started = time.time()
@@ -952,7 +962,10 @@ def build(revision: Path, master: Path, db_path: Path, progress=lambda done, tot
         if done % 50 == 0 or done == len(bundles):
             progress(done, len(bundles), bunker_text.t("archive.setup.story_text"))
     failures += index_local_text(
-        db, assetbundle, progress=lambda done, total: progress(done, total, bunker_text.t("archive.setup.other_languages"))
+        db,
+        assetbundle,
+        progress=lambda done, total: progress(done, total, bunker_text.t("archive.setup.other_languages")),
+        base=text_root.name,
     )
     progress(len(bundles), len(bundles), bunker_text.t("archive.setup.master_data"))
     tables = load_master(master)

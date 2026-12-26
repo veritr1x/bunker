@@ -15,11 +15,12 @@
 
       </video>
     </div>
-    <div class="ac-foot">
+    <div class="ac-foot at-row">
       <div class="au-titles">
         <h1>{{ current.title }}</h1>
         <p>{{ current.subtitle }}</p>
       </div>
+      {% include "_tongues.html" %}
       {% if not current.shape %}<button type="button" data-native-player data-icon="fit" hidden>{{ t("archive.movies.full_screen") }}</button>{% endif %}
 
     </div>

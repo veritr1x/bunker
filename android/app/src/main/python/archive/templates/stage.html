@@ -24,11 +24,12 @@
         <button type="button" data-wide data-icon="fit" data-enter="{{ t('archive.movies.full_screen') }}" data-exit="{{ t('archive.viewer.exit_full_screen') }}" aria-pressed="false" aria-label="{{ t('archive.movies.full_screen') }}" title="{{ t('archive.movies.full_screen') }}"></button>
       </div>
     </div>
-    <div class="ac-foot">
+    <div class="ac-foot at-row">
       <div class="au-titles">
         <h1>{{ chapter.heading }}</h1>
         <p>{{ chapter.section }}</p>
       </div>
+      {% include "_tongues.html" %}
     </div>
   </section>
   <nav class="ac-list" aria-label="{{ t_count('common.visual.part_count', parts|length) }}">

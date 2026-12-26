@@ -39,8 +39,9 @@
         <div class="au-prose">{{ item.text|prose|safe }}</div>
       </article>
     {% elif reading %}
-      <div class="au-legend au-speaker">
+      <div class="au-legend au-speaker at-row">
         <h2 class="v-label">{{ t("archive.story.scene", n='%02d'|format(scene.position)) }}</h2>
+        {% include "_tongues.html" %}
         {% if sounds and voices %}
         <button type="button" class="v-subtle" id="play-scene" data-icon="play" data-play="{{ t('archive.story.play_scene') }}" data-stop="{{ t('archive.story.stop') }}" aria-pressed="false"><span>{{ t("archive.story.play_scene") }}</span></button>
         {% endif %}

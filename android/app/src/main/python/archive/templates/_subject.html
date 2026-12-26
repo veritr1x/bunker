@@ -87,8 +87,9 @@
     {% endif %}
     {% if is_person and sounds and character.voices %}
       <div class="af-player">
-        <div class="af-bar">
+        <div class="af-bar at-row">
           <h2>{{ t("archive.visual.samples") }}</h2>
+          {% include "_tongues.html" %}
           <select class="af-line" aria-label="{{ t('archive.characters.voice') }}">
           {% for v in character.voices %}<option value="{{ snd(v.path) }}">{{ v.label }}</option>{% endfor %}
           </select>

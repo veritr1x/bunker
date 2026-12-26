@@ -26,7 +26,7 @@ from archive.app_movies import AppMovies
 from archive.content import Archive, plain, prose, quoted, rich
 from archive.exhibits import collection
 from archive.media import Models
-from archive.regions import event_campaign
+from archive.regions import CHOICE, event_campaign
 from archive.schedule import LAUNCH, Schedule, away, span
 from archive.search_index import build_search_index
 from archive.words import resolve, said
@@ -107,9 +107,9 @@ class TestStoryPack:
 
 
 class TestLocalText:
-    """Japanese and Korean names, for pages shown in the game's language."""
+    """Japanese and Korean names and story lines, for pages shown in the game's language."""
 
-    def test_indexes_names_but_not_story_lines(self):
+    def test_indexes_names_and_the_story_lines_of_other_languages(self):
         with tempfile.TemporaryDirectory() as folder:
             assetbundle = Path(folder)
             for lang, area in (("ja", "possession"), ("ko", "mission"), ("ja", "main"), ("ru", "possession")):
@@ -127,13 +127,109 @@ class TestLocalText:
                     raise ValueError("not a bundle")
                 return [("a", words[bundle.parent.relative_to(root / "text").as_posix()])]
 
-            db = sqlite3.connect(":memory:")
-            db.execute("CREATE TABLE text_local(lang TEXT, key TEXT, value TEXT, PRIMARY KEY(lang, key))")
-            index.index_local_text(db, assetbundle, read=read)
-            assert sorted(db.execute("SELECT lang, key, value FROM text_local")) == [
-                ("ja", "consumable_item.name.117004", "1202110期x"),
-                ("ko", "mission.name.1", "수락"),
-            ]
+            names = [("ja", "consumable_item.name.117004", "1202110期x"), ("ko", "mission.name.1", "수락")]
+            line = ("ja", "story.line.1", "あ")
+            # A Japanese index has its own story lines already; an older index lacks only the lines.
+            for how, found in (({"base": "en"}, [names[0], line, names[1]]), ({"base": "ja"}, names), ({"story_only": True}, [line])):
+                db = sqlite3.connect(":memory:")
+                db.execute("CREATE TABLE text_local(lang TEXT, key TEXT, value TEXT, PRIMARY KEY(lang, key))")
+                index.index_local_text(db, assetbundle, read=read, **how)
+                assert sorted(db.execute("SELECT lang, key, value FROM text_local")) == found
+
+
+class TestReaderLanguages:
+    """A scene read and heard in the game language its reader chose (regions.CHOICE)."""
+
+    @pytest.fixture(autouse=True)
+    def _reset_bunker_text(self):
+        yield
+        bunker_text.use(None)
+
+    @staticmethod
+    def archive(root, banner=17):
+        for folder in ("text/en", "text/ja", "voice/en", "voice/ja"):
+            (root / "assetbundle" / folder).mkdir(parents=True)
+        (root / "assetbundle/voice/ja/a.assetbundle").write_bytes(b"")
+        with sqlite3.connect(root / "index.db") as db:
+            db.executescript("""
+                CREATE TABLE meta(key PRIMARY KEY, value);
+                CREATE TABLE scene(id INTEGER PRIMARY KEY, area, kind, season, chapter, grp, name, sort, lines);
+                CREATE TABLE line(scene, seq, text, voice, key, speaker);
+                CREATE TABLE text(key PRIMARY KEY, value, folder);
+                CREATE TABLE text_local(lang, key, value, PRIMARY KEY(lang, key));
+                INSERT INTO scene VALUES (1, 'main', 'main', 1, 1, 'a000', 'Prologue', 1, 2);
+                INSERT INTO line VALUES (1, 1, 'Hello', 'voice/en/a.assetbundle', 'k1', 'Mama');
+                INSERT INTO line VALUES (1, 2, 'Only English', 'voice/en/b.assetbundle', 'k2', 'Girl');
+                INSERT INTO text VALUES ('actor.object.name.1', 'Mama', 'actor');
+                INSERT INTO text_local VALUES ('ja', 'k1', 'こんにちは'), ('ja', 'actor.object.name.1', 'ママ');
+            """)
+            rows = [{"MomBannerId": 1, "DestinationDomainType": 21, "DestinationDomainId": banner}]
+            db.execute("INSERT INTO meta VALUES ('master:m_mom_banner', ?)", (json.dumps(rows),))
+        db.close()
+        return Archive(root / "index.db", root)
+
+    @staticmethod
+    def read(archive, choice):
+        token = CHOICE.set(choice)
+        try:
+            return [(row["text"], row["voice"], row["speaker"]) for row in archive.scene(1)["lines"]]
+        finally:
+            CHOICE.reset(token)
+
+    ENGLISH = (("Hello", "voice/en/a.assetbundle", "Mama"), ("Only English", "voice/en/b.assetbundle", "Girl"))
+    # A line the other language lacks stays as the index has it.
+    JAPANESE = (("こんにちは", "voice/ja/a.assetbundle", "ママ"), ENGLISH[1])
+
+    def test_text_and_voice_are_chosen_apart(self, tmp_path):
+        archive = self.archive(tmp_path)
+        for choice in (None, ("", ""), ("en", "en"), ("ru", "../x")):
+            assert self.read(archive, choice) == list(self.ENGLISH)
+        assert self.read(archive, ("ja", "ja")) == list(self.JAPANESE)
+        assert self.read(archive, ("ja", "")) == [(*self.JAPANESE[0][:1], self.ENGLISH[0][1], "ママ"), self.ENGLISH[1]]
+        assert self.read(archive, ("", "ja")) == [("Hello", "voice/ja/a.assetbundle", "Mama"), self.ENGLISH[1]]
+        assert archive.languages("text") == archive.languages("voice") == ("en", "ja")
+
+    def test_search_and_story_titles_follow_the_text(self, tmp_path):
+        archive = self.archive(tmp_path)
+        with sqlite3.connect(tmp_path / "index.db") as db:
+            db.executescript("""
+                CREATE TABLE story_group(kind, grp, title);
+                INSERT INTO story_group VALUES ('main', 'a000', 'Mama');
+            """)
+            build_search_index(db)
+        db.close()
+        token = CHOICE.set(("ja", ""))
+        try:
+            found = archive.search("こんにち")["lines"]
+            assert [(row["text"], row["title"]) for row in found] == [("こんにちは", "ママ")]
+            assert archive.search("Hello")["lines"] == []
+            assert archive.group_title("main", "a000") == "ママ"
+        finally:
+            CHOICE.reset(token)
+        assert [row["text"] for row in archive.search("Hello")["lines"]] == ["Hello"]
+        assert archive.group_title("main", "a000") == "Mama"
+
+    def test_the_japanese_game_starts_in_japanese(self, tmp_path):
+        archive = self.archive(tmp_path, banner=10)
+        assert self.read(archive, ("", "")) == list(self.JAPANESE)
+        assert self.read(archive, ("en", "en")) == list(self.ENGLISH)
+        assert self.read(archive, None) == list(self.ENGLISH)  # the index itself is built in its own language
+
+    def test_a_language_pack_does_not_translate_a_chosen_language(self, tmp_path):
+        archive = self.archive(tmp_path)
+        bunker_text.use(None, game={"k1": "Bonjour"})
+        assert self.read(archive, ("", ""))[0][0] == "Bonjour"
+        assert self.read(archive, ("ja", ""))[0][0] == "こんにちは"
+
+    def test_a_movie_cut_follows_both(self, tmp_path):
+        archive = self.archive(tmp_path)
+        files = {"mm1_envoice_entext": 1, "mm1_javoice_entext": 2, "mm1_ja": 3}
+        for choice, cut in ((("", ""), 1), (("en", "ja"), 2), (("ja", "en"), 3)):
+            token = CHOICE.set(choice)
+            try:
+                assert archive.pick_movie("mm1", files) == cut
+            finally:
+                CHOICE.reset(token)
 
 
 class TestParsing:

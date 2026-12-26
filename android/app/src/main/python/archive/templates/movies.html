@@ -2,6 +2,7 @@
 {% block content %}
 <h1>{{ t("archive.menu.movies") }}</h1>
 {% if current %}
+<div class="voicebar">{% include "_tongues.html" %}</div>
 <figure class="player">
   <video src="/media/movie/{{ current.file }}" controls autoplay playsinline preload="metadata"{% if current.shape %} controlslist="nofullscreen" style="width:min(100%,{{ (60 * current.shape)|round(2) }}vh);aspect-ratio:{{ current.shape|round(4) }};object-fit:cover;object-position:top"{% endif %}>
     {% for s in current.subtitles %}<track kind="subtitles" srclang="{{ s.lang }}" label="{{ s.label }}" src="/media/subtitles/{{ s.movie }}/{{ s.lang }}.vtt"{% if loop.first %} default{% endif %}>{% endfor %}

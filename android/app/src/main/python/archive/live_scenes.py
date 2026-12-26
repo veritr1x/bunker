@@ -69,9 +69,10 @@ def _cover(part: dict, start: float) -> str:
 
 def parts(archive, kind: str, grp: str) -> list[dict]:
     """Every part of a story, ready to play, or [] when it isn't in the table or its lines aren't in the game files."""
+    names = archive.speakers()
     with archive.db(localized=True) as db:
         lines = {
-            r[0]: {"text": rich(r[1]), "speaker": r[2] or "", "voice": r[3] or ""}
+            r[0]: {"text": rich(r[1]), "speaker": names.get(r[2], r[2]) or "", "voice": archive.spoken(r[3]) or ""}
             for r in db.execute(
                 "SELECT line.key, line.text, line.speaker, line.voice FROM line JOIN scene ON scene.id=line.scene "
                 "WHERE scene.kind=? AND scene.grp=? ORDER BY scene.sort, scene.id, line.seq",

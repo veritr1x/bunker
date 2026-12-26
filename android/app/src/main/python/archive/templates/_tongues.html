@@ -1,0 +1,13 @@
+{#- The game languages to hear and read this page in (app.py tongues). base.html keeps the choice and reloads. #}
+{% set rows = tongues() %}
+{% if rows %}
+<div class="at-tongues">
+  {% for row in rows %}
+  <label class="at-tongue"><span>{{ row.label }}</span>
+    <select data-tongue="{{ row.family }}">
+      {% for code, name in row.choices %}<option value="{{ code }}" lang="{{ code }}"{% if code == row.now %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+</div>
+{% endif %}

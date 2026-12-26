@@ -19,18 +19,18 @@ from bunker_http import (
 )
 from bunker_text import t
 from bunker_ui import enabled
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pod_template_cache import archive_templates
 
 from . import almanac, catalogue, cinema, discovery, draws, exhibits, index, live_scenes, portfolios, soundtrack, volumes
-from .content import KINDS, Archive, kind_name
+from .content import KINDS, SUBTITLE_NAMES, Archive, kind_name
 from .locations import LOCATIONS, skies, stage_group
 from .media import MODEL_VERSION, MOTION_VERSION, SIZES, VERSION, Models, Motions, Sounds, Textures, Waves
 from .objects import OBJECTS, object_rows, object_tab, object_tabs
 from .performances import expressions
-from .regions import CAMPAIGN_IMAGES
+from .regions import CAMPAIGN_IMAGES, CHOICE
 from .schedule import TABS as SCHEDULE_TABS
 from .schedule import with_additional_summons
 from .words import resolve
@@ -54,6 +54,14 @@ def language_reload(language: Path | None) -> InnerMiddlewareFactory:
             bunker_text.reload(language)
 
     return reload_middleware(skip=skip, reload=reload)
+
+
+async def reader_languages(request: Request) -> None:
+    """The game languages this reader chose to read and hear (templates/_tongues.html), for all the request reads.
+
+    Not a plain def: the route runs with a copy of this function's context only when FastAPI awaits it.
+    """
+    CHOICE.set((request.cookies.get("archive_text", ""), request.cookies.get("archive_voice", "")))
 
 
 def sections() -> list[tuple[str, str, str]]:
@@ -216,6 +224,22 @@ def install_archive_app(
         mtn=lambda asset, clip: f"/media/motion/{asset}/{clip}.json?v={MOTION_VERSION}",
         has_model=lambda asset: model is not None and models.has(asset),
     )
+
+    def tongues():
+        """The languages a page can be heard and read in, where the game files give a choice."""
+        rows = (("voice", t("archive.characters.voice")), ("text", t("archive.story.text_language")))
+        # Each language as it calls itself, and its code for a reader who cannot read that.
+        names = {c: name if c == "en" else f"{name} ({'jp' if c == 'ja' else c})" for c, name in SUBTITLE_NAMES.items()}
+        return [
+            {"family": family, "label": label, "now": archive.language(family), "choices": [(c, names[c]) for c in have]}
+            for family, label in rows
+            if (family == "text" or sound is not None) and len(have := archive.languages(family)) > 1
+        ]
+
+    templates.env.globals["tongues"] = tongues
+    # Every Archive route below reads in the reader's languages; other routes of a shared app do not.
+    chosen = Depends(reader_languages)
+    app.router.dependencies.append(chosen)
 
     def idle_motion(subject):
         if motion is None or not motions.ready(subject):
@@ -601,6 +625,14 @@ def install_archive_app(
         need_index(request)
         groups = archive.movies()
         current = next((m for g in groups for m in g["items"] if m["file"] == play), None)
+        if current is None and play:
+            # The reader changed language on this page: the same movie is now listed in another cut.
+
+            def film(file):
+                base = archive.movie_base(file.removesuffix(".mp4"))
+                return archive.REPEATED_MOVIES.get(base, base)
+
+            current = next((m for g in groups for m in g["items"] if film(m["file"]) == film(play)), None)
         if enabled(request):
             section = collection(archive.localized_index_version(), "movies", t("archive.menu.movies"), None)
             data = cinema.reels(archive, section, groups, current, request.query_params)
@@ -1242,3 +1274,5 @@ def install_archive_app(
             results = discovery.search(archive, q, story_index(version) if q else {}, catalog, sections()[1:], request.query_params)
             return page(request, "search.html", "home", q=q, **results)
         return page(request, "search.html", "home", q=q, results=archive.search(q))
+
+    app.router.dependencies.remove(chosen)
