@@ -132,3 +132,48 @@ func TestAdoptCopyMakesItThisDevicesSave(t *testing.T) {
 		t.Fatalf("player %q", got)
 	}
 }
+
+// The launcher's home shows the player of the save copy, but only on the
+// server the copy came from.
+func TestHomeShowsTheCopyOfItsOwnServer(t *testing.T) {
+	Stop()
+	root := t.TempDir()
+	made, saves := filepath.Join(root, "made"), filepath.Join(root, "saves")
+	newSaves(t, made, "the-games-id", 2)
+	dir := filepath.Join(saves, MirrorDir)
+	os.MkdirAll(dir, 0o755)
+	if e := copyFile(filepath.Join(made, "game.db"), filepath.Join(dir, "game.db")); e != nil {
+		t.Fatal(e)
+	}
+	f := &forwarder{host: "play.example", address: "127.0.0.9"}
+	f.kind.Store(serverLunarTear)
+	before := titleSaves.Load()
+	lifecycle.Lock()
+	forwarding = f
+	lifecycle.Unlock()
+	titleSaves.Store(&saves)
+	defer func() {
+		lifecycle.Lock()
+		forwarding = nil
+		lifecycle.Unlock()
+		titleSaves.Store(before)
+	}()
+	if lunarTearPlayer() != nil {
+		t.Fatal("a copy that names no server is shown")
+	}
+	os.WriteFile(filepath.Join(dir, mirrorHost), []byte("other.example"), 0o644)
+	if lunarTearPlayer() != nil {
+		t.Fatal("another server's copy is shown")
+	}
+	os.WriteFile(filepath.Join(dir, mirrorHost), []byte("play.example"), 0o644)
+	if lunarTearPlayer() == nil {
+		t.Fatal("this server's copy is not shown")
+	}
+	if page := LauncherHome("", "", ""); !strings.Contains(page, "<html") {
+		t.Fatalf("no home page: %.200s", page)
+	}
+	f.kind.Store(serverBunker)
+	if lunarTearPlayer() != nil {
+		t.Fatal("the copy is shown on Bunker's own server")
+	}
+}

@@ -23,6 +23,8 @@ func LauncherHome(data, assets, tools string) string {
 		if snapshot, ok = localPlayer(data); !ok {
 			return ""
 		}
+	} else if player := lunarTearPlayer(); player != nil {
+		snapshot = player
 	}
 	defer releaseMemorySoon()
 	html, err := snapshot.Render(data, assets, tools)

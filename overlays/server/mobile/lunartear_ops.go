@@ -167,6 +167,10 @@ func MirrorSave(uuid, savesDir string) string {
 		os.Remove(fresh)
 		return opError(err)
 	}
+	// Whose server the copy is from: the launcher's home shows it only there.
+	if f := currentForward(); f != nil {
+		os.WriteFile(filepath.Join(dir, mirrorHost), []byte(f.host), 0o644)
+	}
 	log.Printf("[LunarTear] copied the save to %s (player %d)", game, user.UserId)
 	b, _ := json.Marshal(map[string]any{"ok": true, "player": user.Profile.Name, "level": user.Status.Level, "path": game, "skipped": report.Skipped})
 	return string(b)

@@ -133,7 +133,17 @@ type Snapshot struct {
 func Guest() *Snapshot { return &Snapshot{player: profile{Guest: true}} }
 
 func Read(data string) (*Snapshot, error) {
-	p, saved, err := readSave(filepath.Join(data, "game.db"))
+	p, saved, err := readSave(filepath.Join(data, "game.db"), false)
+	if err != nil {
+		return nil, err
+	}
+	return &Snapshot{p, saved}, nil
+}
+
+// ReadCopy reads the player from a copy of one player's save that came from
+// another server (a Lunar Tear server): it holds that player and no sign-in.
+func ReadCopy(dir string) (*Snapshot, error) {
+	p, saved, err := readSave(filepath.Join(dir, "game.db"), true)
 	if err != nil {
 		return nil, err
 	}

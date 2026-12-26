@@ -62,7 +62,10 @@ type inventory struct {
 	costumes, weapons, quests, daily map[int]bool
 }
 
-func readSave(path string) (profile, inventory, error) {
+// readSave reads the player of the save at path: the one who signed in last,
+// or with lone the only one there, for a copy of one player's save that holds
+// no sign-in.
+func readSave(path string, lone bool) (profile, inventory, error) {
 	var p profile
 	var saved inventory
 	info, err := os.Stat(path)
@@ -96,9 +99,13 @@ func readSave(path string) (profile, inventory, error) {
 	// Match android_players.device_selection. After "new player", the latest
 	// device ID can have no owner. Do not fall back to a different player.
 	var id int64
+	who := "SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1"
+	if lone {
+		who = "SELECT uuid FROM users ORDER BY user_id LIMIT 1"
+	}
 	err = tx.QueryRowContext(ctx, "SELECT u.user_id, COALESCE(p.name,''), COALESCE(p.favorite_costume_id,0), "+
 		"COALESCE(s.level,0), COALESCE(g.free_gem,0), COALESCE(g.paid_gem,0), COALESCE(c.count,0) "+
-		"FROM (SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1) AS last "+
+		"FROM ("+who+") AS last "+
 		"JOIN users u ON u.uuid=last.uuid "+
 		"LEFT JOIN user_profile p ON p.user_id=u.user_id LEFT JOIN user_status s ON s.user_id=u.user_id "+
 		"LEFT JOIN user_gem g ON g.user_id=u.user_id "+

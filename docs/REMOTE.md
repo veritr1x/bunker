@@ -98,6 +98,10 @@ optional). Enter its name or IP address as above; Bunker notices by itself which
   After a change the game returns to its title screen and loads it. The programs that need Bunker's own
   server (the calendar, banners, Deck Builder, the editors, saved settings) are listed but off; the device
   keeps its own Display, Controller and language.
+- **The launcher's home** shows your player on that server (name, level, gems, gold, stamina, daily
+  missions, costumes and weapons) once you have opened the game once. Bunker reads them from a copy of the
+  save, which it takes again whenever the home is shown while the game is signed in. Its cards open the
+  matching program where there is one.
 - **The Archive** opens from the device's own game files on Android, iPhone and iPad, once they are imported
   there. Without them, and on Windows and Linux, it shows a note.
 - A build with a port offset reaches the Lunar Tear server on its ports plus the same offset.
