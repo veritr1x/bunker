@@ -1,7 +1,7 @@
 // Battle mods, for Android and iOS (the iOS launcher builds this file too):
 // No death, One hit and Zero cooldown, applied live, each battle frame, in
-// Arena battles, and in every other battle (quests, the story) only while
-// Story battles is on (story=on, off unless the player asks: issue 26). The choices are in battle_mods.conf beside the saves
+// every battle: the Arena, quests and the story. Each is off until the player
+// turns it on. The choices are in battle_mods.conf beside the saves
 // (battle_mods_settings.c); the MODS button and popup are battle_mods_ui.c.
 //
 // The game works battles out on the device. Each frame, after the HUD's own
@@ -15,12 +15,12 @@
 //   a GC handle until Unity destroys it. Its _userdata is the battle's record.
 //   (TurnbaseFrameCounterController._instance, which Display uses, is null in
 //   the Arena.)
-// - Arena or not: KernelTurnBattle.IsCurrentStoryIsPvp(), once per battle.
-//   Outside the Arena nothing is touched unless Story battles is on. There the
+// - Arena or not: KernelTurnBattle.IsCurrentStoryIsPvp(), once per battle,
+//   for the log. Outside the Arena the
 //   player's party is found the same way (a guest or a party the story supplies
 //   has the battle's hash too; team 1 otherwise). A fight the story means to be
-//   lost, or an enemy meant to survive a hit, may not play out as written:
-//   that is why it is the player's choice.
+//   lost, or an enemy meant to survive a hit, may not play out as written
+//   while a mod is on: the MODS button there turns it off.
 // - Fighters: FieldBattle ListParameterTeam -> FieldTeam parties ->
 //   FieldParty actors. The player's party is the one whose PartyHash is the
 //   battle's CurrentPlayerDeckPartyHash. Filler slots (max HP 1,234,567,890)
@@ -94,7 +94,7 @@ static char settings_path[1024];
 static BattleMods mods;    // the settings
 static BattleMods personal;
 static ExternalPlayer profile;
-static BattleMods active;  // what this frame applies: the settings where the mods apply, else all off
+static BattleMods active;  // what this frame applies
 
 static void say(const char *message) {
     if (report) report(message);
@@ -213,7 +213,6 @@ static void *item(uint8_t *items, int i) { return *(void **)(items + 32 + 8 * i)
 static uint32_t held;           // GC handle on the BattleContext
 static void *battle;            // its record, for this battle
 static int arena = -1;          // -1 not known yet
-static int offered;             // outside the Arena: Story battles was on during this battle
 static int sides_known;      // the player's party is found (or the fallback taken) for this battle
 static int32_t player_hash;  // the battle's CurrentPlayerDeckPartyHash
 static int player_hash_found; // the game gave one
@@ -227,7 +226,6 @@ static struct { void *actor; int32_t real_max; } recorded[MAX_ACTORS];
 static void new_battle(void *record) {
     battle = record;
     arena = -1;
-    offered = 0;
     refused = 0;
     sides_known = 0;
     memset(recorded, 0, sizeof recorded);
@@ -365,14 +363,10 @@ static void tick(void) {
     if (!record || refused) return;
     if (arena < 0) {
         arena = unbox(call(game.is_pvp, NULL), 0) & 0xff;
-        say(arena ? "Battle mods: Arena battle"
-                  : mods.story ? "Battle mods: not an Arena battle; Story battles is on"
-                               : "Battle mods: not an Arena battle; left as it is");
+        say(arena ? "Battle mods: Arena battle" : "Battle mods: not an Arena battle");
     }
     if (refused) return;
-    if (!arena && mods.story) offered = 1;
-    // Outside the Arena the mods are off unless Story battles is on; switched off mid-battle, what No death raised is given back.
-    active = battle_mods_effective(&mods, arena);
+    active = mods;
     // Nothing on and nothing to give back: leave the battle alone.
     if (!active.no_death && !active.one_hit && !active.zero_cooldown && !any_recorded()) return;
     void *bargs[] = {record};
@@ -415,7 +409,7 @@ void *battle_mods_context(void) {
 
 int battle_mods_in_arena(void) { return battle && arena == 1 && !refused; }
 
-int battle_mods_available(void) { return battle && !refused && (arena == 1 || (arena == 0 && (offered || mods.story))); }
+int battle_mods_available(void) { return battle && !refused && arena >= 0; }
 
 static void update_hook(void *self, Method *m) {
     update_original(self, m);
@@ -434,7 +428,6 @@ void battle_mods_set(BattleMods next) {
     if (profile.no_death < 0) personal.no_death = next.no_death;
     if (profile.one_hit < 0) personal.one_hit = next.one_hit;
     if (profile.zero_cooldown < 0) personal.zero_cooldown = next.zero_cooldown;
-    if (profile.story < 0) personal.story = next.story;
     if (battle_mods_save(settings_path, &personal)) say("Battle mods: the settings could not be saved");
 }
 
@@ -462,8 +455,8 @@ static void *install(void *unused) {
     update_original = (void (*)(void *, Method *))game.update->pointer;
     game.update->pointer = (void *)update_hook;
     char line[160];
-    snprintf(line, sizeof line, "Battle mods: ready (no death %s, one hit %s, zero cooldown %s, story battles %s)",
-             mods.no_death ? "on" : "off", mods.one_hit ? "on" : "off", mods.zero_cooldown ? "on" : "off", mods.story ? "on" : "off");
+    snprintf(line, sizeof line, "Battle mods: ready (no death %s, one hit %s, zero cooldown %s)",
+             mods.no_death ? "on" : "off", mods.one_hit ? "on" : "off", mods.zero_cooldown ? "on" : "off");
     say(line);
     return NULL;
 }
@@ -477,7 +470,6 @@ int battle_mods_init(void *(*resolve)(const char *name), void (*log)(const char 
     mods.no_death = external_switch(personal.no_death, profile.no_death);
     mods.one_hit = external_switch(personal.one_hit, profile.one_hit);
     mods.zero_cooldown = external_switch(personal.zero_cooldown, profile.zero_cooldown);
-    mods.story = external_switch(personal.story, profile.story);
 #ifdef BUNKER_REAL_TIME
     real_time_init(resolve, log, path);
 #endif

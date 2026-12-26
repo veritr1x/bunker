@@ -36,7 +36,7 @@ PLAYER = {
     "noDeath": "No Death",
     "oneHit": "One Hit",
     "zeroCooldown": "Zero Cooldown",
-    "storyBattles": "Story Battles",
+    "storyBattles": "Story Battles",  # accepted for older packs; the battle mods work in every battle now
 }
 LABELS = {**SWITCHES, **NUMBERS, **PLAYER, "storyCharacters": "Choose for each character"}
 DATA = ("storyCharacters", "hardEnemies", "weaknessOnly", "slowSkills")

@@ -6,6 +6,7 @@ under its heading, down to the previous release.
 
 ## Unreleased
 
+- **Battle mods** work in every battle: the MODS button now shows in quests, the story and Subjugation as it does in the Arena, and No Death, One Hit and Zero Cooldown apply there once you turn them on. The Story Battles row is gone from BATTLE MODS, and a pack's `storyBattles` control no longer changes anything.
 - Story Jump shows what a jump would clear and give at once, without pausing the game.
 - Deck Builder prepares in about half the time, and its lists load about three times as fast. The first list no longer waits for the Arena ladder.
 - A Hidden Story whose condition is complete can be read even when an earlier one of its chapter is still locked. Tap its sphere again to collect it.

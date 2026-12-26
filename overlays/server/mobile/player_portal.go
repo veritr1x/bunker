@@ -55,7 +55,6 @@ var clientKeys = []preference{
 	{Key: "noDeath", Label: "No death"},
 	{Key: "oneHit", Label: "One hit"},
 	{Key: "zeroCooldown", Label: "Zero cooldown"},
-	{Key: "storyBattles", Label: "Battle mods in story battles"},
 }
 
 func overrides(raw string) map[string]bool {

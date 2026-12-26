@@ -23,7 +23,8 @@ static inline ExternalPlayer external_read_player(FILE *file) {
         {"skipStartup", &p.startup, 0, 1}, {"skipMamaNews", &p.news, 0, 1},
         {"hideRewardCounts", &p.counts, 0, 1}, {"hideRoulette", &p.roulette, 0, 1},
         {"noDeath", &p.no_death, 0, 1}, {"oneHit", &p.one_hit, 0, 1},
-        {"zeroCooldown", &p.zero_cooldown, 0, 1}, {"storyBattles", &p.story, 0, 1},
+        {"zeroCooldown", &p.zero_cooldown, 0, 1},
+        {"storyBattles", &p.story, 0, 1},  // read for older packs; the battle mods work in every battle now
         {"follow.distance", &p.distance, 100, 1500}, {"follow.height", &p.height, 30, 400},
         {"follow.pitch", &p.pitch, -20, 65}, {"follow.fov", &p.fov, 25, 95},
         {"follow.tracking", &p.tracking, 0, 100}, {"follow.shoulder", &p.shoulder, -150, 150},

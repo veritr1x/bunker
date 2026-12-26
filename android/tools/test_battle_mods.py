@@ -1,4 +1,4 @@
-"""Arena battle mods: the settings file and the rules the battle hook applies each frame (battle_mods_settings.c).
+"""Battle mods: the settings file and the rules the battle hook applies each frame (battle_mods_settings.c).
 
 Needs a host C compiler (cc).
 """
@@ -31,7 +31,7 @@ def run(body, files=None):
         return out, saved
 
 
-PRINT = 'printf("%d %d %d %d %d", r, m.no_death, m.one_hit, m.zero_cooldown, m.story);'
+PRINT = 'printf("%d %d %d %d", r, m.no_death, m.one_hit, m.zero_cooldown);'
 
 
 def check_calls(cases):
@@ -48,33 +48,32 @@ class TestSettings:
         return [int(x) for x in out.split()][1:]
 
     def test_parse(self):
-        assert self.parse("no_death=on\none_hit=off\r\nzero_cooldown=on\nfoo=on\n") == [1, 0, 1, 0]
-        assert self.parse("") == [0, 0, 0, 0]
-        assert self.parse("no_death=ON") == [0, 0, 0, 0]  # the value is exact
-        assert self.parse("  one_hit = on  \n\n") == [0, 1, 0, 0]
+        assert self.parse("no_death=on\none_hit=off\r\nzero_cooldown=on\nfoo=on\n") == [1, 0, 1]
+        assert self.parse("") == [0, 0, 0]
+        assert self.parse("no_death=ON") == [0, 0, 0]  # the value is exact
+        assert self.parse("  one_hit = on  \n\n") == [0, 1, 0]
 
-    def test_story_is_off_unless_asked_for(self):
-        # A file written before Story battles existed has no story line: the mods stay the Arena's.
-        assert self.parse("no_death=on\none_hit=on\nzero_cooldown=on\n") == [1, 1, 1, 0]
-        assert self.parse("story=on\n") == [0, 0, 0, 1]
-        assert self.parse("story=yes\n") == [0, 0, 0, 0]
+    def test_an_older_files_story_line_changes_nothing(self):
+        # The mods work in every battle now: the line that once asked for that is skipped, on or off.
+        assert self.parse("no_death=on\nstory=off\none_hit=on\n") == [1, 1, 0]
+        assert self.parse("story=on\n") == [0, 0, 0]
 
     def test_round_trip(self):
         out, saved = run(
-            'BattleMods s = {1, 1, 0, 1}; int w = battle_mods_save("mods.conf", &s);'
+            'BattleMods s = {1, 1, 0}; int w = battle_mods_save("mods.conf", &s);'
             'BattleMods m; int r = battle_mods_load("mods.conf", &m); printf("%d ", w); ' + PRINT
         )
-        assert out.split() == ["0", "0", "1", "1", "0", "1"]
-        assert saved["mods.conf"] == "no_death=on\none_hit=on\nzero_cooldown=off\nstory=on\n"
+        assert out.split() == ["0", "0", "1", "1", "0"]
+        assert saved["mods.conf"] == "no_death=on\none_hit=on\nzero_cooldown=off\n"
 
     def test_missing_or_truncated_file(self):
-        out, _ = run('BattleMods m = {1, 1, 1, 1}; int r = battle_mods_load("missing.conf", &m); ' + PRINT)
-        assert out.split() == ["-1", "0", "0", "0", "0"]
-        out, _ = run('BattleMods m = {1, 1, 1, 1}; int r = battle_mods_load("cut.conf", &m); ' + PRINT, {"cut.conf": "no_dea"})
-        assert out.split()[1:] == ["0", "0", "0", "0"]
+        out, _ = run('BattleMods m = {1, 1, 1}; int r = battle_mods_load("missing.conf", &m); ' + PRINT)
+        assert out.split() == ["-1", "0", "0", "0"]
+        out, _ = run('BattleMods m = {1, 1, 1}; int r = battle_mods_load("cut.conf", &m); ' + PRINT, {"cut.conf": "no_dea"})
+        assert out.split()[1:] == ["0", "0", "0"]
 
     def test_format_too_small(self):
-        out, _ = run('BattleMods s = {0, 0, 0, 0}; char b[8]; printf("%d", battle_mods_format(&s, b, sizeof b));')
+        out, _ = run('BattleMods s = {0, 0, 0}; char b[8]; printf("%d", battle_mods_format(&s, b, sizeof b));')
         assert out == "-1"
 
 
@@ -105,61 +104,6 @@ class TestRules:
 
     def test_filler(self):
         check_calls({"battle_mods_is_filler(1234567890)": 1, "battle_mods_is_filler(421632)": 0})
-
-
-@pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
-class TestStoryBattles:
-    """Outside the Arena the mods work only while Story battles is on."""
-
-    def effective(self, arena, *, no_death, one_hit, zero_cooldown, story):
-        mods = f"{no_death}, {one_hit}, {zero_cooldown}, {story}"
-        out, _ = run(
-            f"BattleMods s = {{{mods}}}; BattleMods m = battle_mods_effective(&s, {arena}); "
-            f"int r = battle_mods_applies({arena}, s.story); {PRINT}"
-        )
-        fields = ("applies", "no_death", "one_hit", "zero_cooldown", "story")
-        return dict(zip(fields, map(int, out.split()), strict=True))
-
-    def test_arena_is_as_before_whatever_story_is(self):
-        assert self.effective(1, no_death=1, one_hit=1, zero_cooldown=1, story=0) == {
-            "applies": 1,
-            "no_death": 1,
-            "one_hit": 1,
-            "zero_cooldown": 1,
-            "story": 0,
-        }
-        assert self.effective(1, no_death=1, one_hit=0, zero_cooldown=1, story=1) == {
-            "applies": 1,
-            "no_death": 1,
-            "one_hit": 0,
-            "zero_cooldown": 1,
-            "story": 1,
-        }
-
-    def test_other_battles_are_left_alone_by_default(self):
-        assert self.effective(0, no_death=1, one_hit=1, zero_cooldown=1, story=0) == {
-            "applies": 0,
-            "no_death": 0,
-            "one_hit": 0,
-            "zero_cooldown": 0,
-            "story": 0,
-        }
-
-    def test_other_battles_take_the_mods_when_story_is_on(self):
-        assert self.effective(0, no_death=1, one_hit=1, zero_cooldown=1, story=1) == {
-            "applies": 1,
-            "no_death": 1,
-            "one_hit": 1,
-            "zero_cooldown": 1,
-            "story": 1,
-        }
-        assert self.effective(0, no_death=0, one_hit=1, zero_cooldown=0, story=1) == {
-            "applies": 1,
-            "no_death": 0,
-            "one_hit": 1,
-            "zero_cooldown": 0,
-            "story": 1,
-        }
 
 
 @pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
