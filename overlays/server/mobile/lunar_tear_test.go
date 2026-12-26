@@ -171,7 +171,7 @@ func TestLunarTearServerPages(t *testing.T) {
 	// Pod Programs looks like Bunker's own: its programs, and the ones that
 	// need Bunker's server shown but off. The Archive is a short notice.
 	for port, parts := range map[int][]string{
-		8090: {`data-design="visual"`, "<h1>Pod Programs</h1>", "Lunar Tear server at 127.0.0.2.", `<a href="#story" class="v-program">`, `<span class="v-program off" aria-disabled="true">`, `href="/bunker/close"`, "font/woff2;base64,"},
+		8090: {`data-design="visual"`, "<h1>Pod Programs</h1>", "Lunar Tear server at 127.0.0.2.", `<a href="#story" class="v-program">`, `<span class="v-program off" aria-disabled="true">`, `href="/bunker/close"`, "font/woff2;base64,", `"/story":"story"`, `id="away"`},
 		8091: {`data-design="visual"`, "<h1>Archive</h1>", "Lunar Tear server at 127.0.0.2.", "has no Archive", `<a class="button" href="/bunker/close">Close</a>`},
 	} {
 		resp, body := fetch(t, "http://"+local(port)+"/pods?tab=1")

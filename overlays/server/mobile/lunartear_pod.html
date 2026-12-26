@@ -102,6 +102,7 @@ label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.
 </nav>
 <main>
 <div class="banner" id="gate" hidden></div>
+<div class="banner" id="away" hidden></div>
 
 <section data-view="home">
 <h1>Pod Programs</h1>
@@ -261,6 +262,17 @@ function view(){
   document.querySelectorAll("nav.primary>a").forEach(function(a){a.classList.toggle("active",a.getAttribute("href")==="#"+name)});
   window.scrollTo(0,0);
 }
+// A card on the launcher's home asks for one of Bunker's programs by its path. The ones with a
+// counterpart here open it; for the rest, the list says why not.
+(function(){
+  var here={"/story":"story","/items":"gems","/backups":"copy"};
+  var names={"/users":"Players","/patcher":"Content patcher","/missions":"Missions","/decks":"Deck Builder","/costumes":"Costumes","/weapons":"Weapons","/display":"Display"};
+  var asked=location.pathname.replace(/\/+$/,"");
+  if(!asked||location.hash.length>1)return;
+  history.replaceState(null,"",here[asked]?"/#"+here[asked]:"/");
+  if(!here[asked])show("away",(names[asked]||"That program")+" needs Bunker's own server. On a Lunar Tear server these programs work:");
+})();
+window.addEventListener("hashchange",function(){document.getElementById("away").hidden=true});
 window.addEventListener("hashchange",view);view();busy(false);
 </script>
 </body></html>
