@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-CPP = Path(__file__).resolve().parents[2] / "android/app/src/main/cpp"
+CPP = Path(__file__).resolve().parents[2] / "native"
 
 # The camera looks along +z. Behind it: a tread 1.55 m up beyond z = -3.6, a riser that leans back 14 degrees, and
 # level ground from -3.54 on. Casts straight down see it. The probe from the chest does not.

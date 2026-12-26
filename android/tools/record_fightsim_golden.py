@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT / "app"))
 from deckbuilder import bighunt, model, screen, sim  # noqa: E402
 from deckbuilder.tables import Tables  # noqa: E402
 
-FIX = ROOT / "android/tools/fixtures/deckbuilder"
+FIX = ROOT / "android/tests/fixtures/deckbuilder"
 BUILD = ROOT / ".build/deckbuilder"
 MASTER = Path(os.environ.get("DECKBUILDER_MASTER") or BUILD / "master")
 NAMES = Path(os.environ.get("DECKBUILDER_NAMES") or BUILD / "names")
