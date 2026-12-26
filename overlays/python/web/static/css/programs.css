@@ -1015,3 +1015,5 @@ summary:hover .v-chapter-art img {transform:scale(1.07)}
  :root[data-page=gift] .gift-row .note {grid-column:2;text-align:left;justify-self:start;margin:0;line-height:1.1;font-size:13px}
  :root[data-page=gift] .gift-row .note:empty {display:none}
 }
+/* The bar above already names Pod Programs: the list's own heading stays for screen readers only. */
+:root[data-service="pods"] .v-intro h1 {position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap}

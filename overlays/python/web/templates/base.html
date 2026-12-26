@@ -160,6 +160,26 @@
     {% set lunar_host = request and request.app and request.app.state.lunar_tear %}
     {% if lunar_host and request.url.path != "/" and not (request.url.path.startswith("/display") or request.url.path.startswith("/controller") or request.url.path.startswith("/lunar")) %}
     <div class="banner" data-lunar-copy>&gt; {{ t("pods.lunar.read_only", host=lunar_host) }}</div>
+    {# What would change the save is off, and stays off when a page's own script turns it on again. Deck Builder
+       still prepares its lists; only writing a deck into the game is off. #}
+    <script>
+    (() => {
+      const decks = location.pathname.startsWith("/decks");
+      const changes = decks ? "#w-go,#w-yes" : 'form[method="post" i] :is(button,input:not([type=hidden]),select,textarea),.p-main,.pl-danger,.grant-form :is(button,input,select),.me-acts button,.ms-mark input,.v-tile-select,.up-row';
+      const why = {{ t("pods.lunar.refused")|tojson }};
+      let queued = false;
+      const off = () => {
+        queued = false;
+        for (const control of document.querySelectorAll(changes)) {
+          if (!control.disabled) control.disabled = true;
+          if (control.title !== why) control.title = why;
+        }
+      };
+      const soon = () => { if (!queued) { queued = true; requestAnimationFrame(off); } };
+      new MutationObserver(soon).observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"]});
+      document.addEventListener("DOMContentLoaded", off);
+    })();
+    </script>
     {% endif %}
     {% if message %}<div class="banner success" data-notice="success">&gt; {{ message }}</div>{% endif %}
     {% if error %}<div class="banner error" data-notice="error">&gt; {{ t("pods.menu.error", error=error) }}</div>{% endif %}

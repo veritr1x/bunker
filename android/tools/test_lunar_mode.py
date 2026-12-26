@@ -137,6 +137,15 @@ class TestPages:
         for program in ("display", "controller", "users", "items", "costumes", "weapons", "decks"):
             assert re.search(r'\{\{ program\("/' + program + '"', page), program
 
+    def test_what_would_change_the_save_is_off_on_its_pages(self):
+        page = (TEMPLATES / "base.html").read_text(encoding="utf-8")
+        script = page[page.index("data-lunar-copy") : page.index("{% if message %}")]
+        # the classic forms, the new design's action buttons, and only the write in Deck Builder
+        for control in ('form[method="post" i]', ".p-main", ".grant-form", ".me-acts button", ".ms-mark input", '"#w-go,#w-yes"'):
+            assert control in script, control
+        assert 'attributeFilter: ["disabled"]' in script  # a page's own script cannot turn one on again
+        assert "{% endif %}" in script[script.index("</script>") :]  # only where the note is: not Display or Controller
+
     def test_every_program_has_its_part_of_the_page_and_its_words(self):
         page = (TEMPLATES / "lunar.html").read_text(encoding="utf-8")
         for button in ("mirror", "adopt", "gems", "packs", "levelup", "preview", "jump", "claim"):
