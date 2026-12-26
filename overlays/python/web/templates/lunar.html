@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{# One program for a device that plays on a Lunar Tear server (android_lunar): each button asks the launcher's
+   forwarder, which acts on the server as the game's player. #}
+{% set title = t("pods.home.story_jump") if view == "story" else t("pods.lunar." + view) %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<style>
+  .lt-out{margin:12px 0 0;overflow-wrap:anywhere}
+  .lt-out[hidden],.lt-gate[hidden],.lt-box[hidden]{display:none}
+  .lt-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
+  .lt-acts+.lt-acts{margin-top:10px}
+  .lt-acts label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .lt-acts button{width:auto}
+  .lt-acts input[type=number]{width:9rem}
+  .lt-acts select{width:100%;max-width:420px}
+  .panel>p:first-child{margin-top:0}
+</style>
+<h1 data-side>{{ title }}</h1>
+<div class="banner lt-gate" id="gate" hidden></div>
+{% if view == "copy" %}
+<div class="panel">
+  <p>{{ t("pods.lunar.copy_text") }}</p>
+  <div class="lt-acts"><button type="button" id="mirror" disabled>{{ t("pods.lunar.mirror") }}</button></div>
+  <div class="banner lt-out" id="out" hidden></div>
+</div>
+<div class="panel lt-box" id="adoptBox" hidden>
+  <p>{{ t("pods.lunar.adopt_text") }} <span id="adoptWarn"></span></p>
+  <div class="lt-acts"><button type="button" id="adopt" class="secondary" disabled>{{ t("pods.lunar.adopt") }}</button></div>
+  <div class="banner lt-out" id="adoptOut" hidden></div>
+</div>
+{% elif view == "gems" %}
+<div class="panel">
+  <p>{{ t("pods.lunar.gems_text") }}</p>
+  <div class="lt-acts"><label>{{ t("pods.lunar.gems_reach") }} <input id="gemTarget" type="number" min="1" step="1000" value="10000"> {{ t("pods.lunar.gems_unit") }}</label><button type="button" id="gems" disabled>{{ t("pods.lunar.gems_top_up") }}</button></div>
+  <div class="banner lt-out" id="out" hidden></div>
+</div>
+{% elif view == "packs" %}
+<div class="panel">
+  <p>{{ t("pods.lunar.packs_text") }}</p>
+  <div class="lt-acts"><button type="button" id="packs" disabled>{{ t("pods.lunar.packs_claim") }}</button></div>
+  <div class="banner lt-out" id="out" hidden></div>
+</div>
+{% elif view == "levelup" %}
+<div class="panel">
+  <p>{{ t("pods.lunar.levelup_text") }}</p>
+  <div class="lt-acts"><button type="button" id="levelup" disabled>{{ t("pods.lunar.levelup_run") }}</button></div>
+  <div class="banner lt-out" id="out" hidden></div>
+</div>
+{% elif view == "story" %}
+<div class="panel">
+  <p>{{ t("pods.lunar.story_text") }}</p>
+  <div class="lt-acts"><select id="target" aria-label="{{ title }}"><option value="">{{ t("pods.lunar.loading_chapters") }}</option></select></div>
+  <div class="lt-acts"><button type="button" id="preview" class="secondary" disabled>{{ t("pods.lunar.preview") }}</button><button type="button" id="jump" disabled>{{ t("pods.lunar.jump") }}</button></div>
+  <div class="banner lt-out" id="out" hidden></div>
+</div>
+{% else %}
+<div class="panel">
+  <p>{{ t("pods.lunar.missions_text") }}</p>
+  <div class="lt-acts"><button type="button" id="claim" disabled>{{ t("pods.lunar.claim") }}</button><a class="button secondary" href="/missions">{{ t("pods.lunar.claim_see") }}</a></div>
+  <div class="banner lt-out" id="out" hidden></div>
+</div>
+{% endif %}
+<script type="application/json" id="lunar-words">{{ words|tojson }}</script>
+<script>
+(function(){
+  var W=JSON.parse(document.getElementById("lunar-words").textContent),B="/lunar/api/",ready=false,hasOwn=false,adopted=false;
+  function $(id){return document.getElementById(id)}
+  function say(key,values){return W[key].replace(/\{(\w+)\}/g,function(m,name){return values&&name in values?values[name]:m})}
+  function get(p){return fetch(B+p).then(function(r){return r.json()})}
+  function post(p){return fetch(B+p,{method:"POST",headers:{"Accept":"application/json"}}).then(function(r){return r.json()})}
+  function show(id,text,error){var e=$(id);e.textContent=text?"> "+text:"";e.hidden=!text;e.classList.toggle("error",!!error)}
+  var buttons=["mirror","adopt","gems","packs","levelup","preview","jump","claim"].map($).filter(Boolean);
+  function busy(on){buttons.forEach(function(b){b.disabled=on||!ready})}
+  // An action: its button, what it asks, and what to say for its answer. The game then loads the change at its title screen.
+  function action(id,ask,done,working,out){
+    var b=$(id);if(!b)return;
+    b.addEventListener("click",function(){
+      var path=ask();if(!path)return;
+      busy(true);show(out||"out",say(working||"working"));
+      post(path).then(function(r){busy(false);show(out||"out",r.ok?done(r):(r.error||say("failed")),!r.ok)})
+        .catch(function(){busy(false);show(out||"out",say("failed"),true)});
+    });
+  }
+  function title(text,changed){return changed?text+" "+say("title_next"):text}
+  action("mirror",function(){return "mirror"},function(r){$("adoptBox").hidden=false;return say("mirror_done",{level:r.level})});
+  action("adopt",function(){return confirm(say(hasOwn?"adopt_confirm_replace":"adopt_confirm"))?"adopt":""},function(){adopted=true;return say("adopt_done")},"working","adoptOut");
+  action("gems",function(){return "gems?target="+encodeURIComponent($("gemTarget").value)},function(r){return title(say("gems_done",{gems:r.paidGems,packs:r.bought}),r.bought)});
+  action("packs",function(){return "packs"},function(r){
+    return r.bought?title(say("packs_done",{packs:r.bought,gold0:r.before.gold,gold1:r.after.gold,materials0:r.before.materials,materials1:r.after.materials,gems0:r.before.paidGems,gems1:r.after.paidGems}),true):say("packs_none")},"packs_working");
+  action("levelup",function(){return "levelup"},function(r){
+    var stopped=r.stopped?" "+say("levelup_stopped",{reason:r.stopped}):"";
+    return r.costumes+r.weapons?title(say("levelup_done",{costumes:r.costumes,weapons:r.weapons,gold:r.gold})+stopped,true):say("levelup_none")+stopped});
+  function picked(){var v=$("target").value.split(":");return v[0]?"quest="+v[0]+"&route="+v[1]:""}
+  action("jump",function(){return picked()&&"story/jump?"+picked()},function(r){return title(say("jump_done",{quests:r.cleared}),r.cleared)},"story_working");
+  action("claim",function(){return "missions"},function(r){
+    var left=r.left?" "+say("claim_left",{left:r.left}):"";
+    return r.claimed?title(say("claim_done",{missions:r.claimed,rewards:r.rewards})+left,true):(r.left?say("claim_left",{left:r.left}):say("claim_none"))});
+  if($("preview"))$("preview").addEventListener("click",function(){
+    if(!picked())return;busy(true);show("out",say("working"));
+    get("story/preview?"+picked()).then(function(r){busy(false);show("out",r.ok?say("preview_done",{quests:r.count}):(r.error||say("failed")),!r.ok)})
+      .catch(function(){busy(false);show("out",say("failed"),true)});
+  });
+  function chapters(){
+    var list=$("target");if(!list)return;
+    get("story/targets").then(function(r){
+      list.innerHTML="";
+      if(!r.ok){show("out",r.error||say("failed"),true);return}
+      r.targets.forEach(function(c){var o=document.createElement("option");o.value=c.quest+":"+c.route;o.textContent=c.label;list.appendChild(o)});
+    }).catch(function(){});
+  }
+  // The programs wait until the game has signed in once: the forwarder acts as its player.
+  function poll(){
+    get("status").then(function(s){
+      if(s.ok===false){show("gate",s.error,true);return}
+      if($("adoptBox")){$("adoptBox").hidden=!s.copy&&!adopted;$("adoptWarn").textContent=s.ownSave?say("adopt_warn"):"";hasOwn=s.ownSave}
+      if(s.signedIn&&s.ready){
+        show("gate","");
+        if(!ready){ready=true;busy(false);chapters()}
+      }else show("gate",say("open_game"));
+    }).catch(function(){}).then(function(){if(!ready)setTimeout(poll,1500)});
+  }
+  poll();
+})();
+</script>
+{% endblock %}

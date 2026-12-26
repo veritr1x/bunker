@@ -620,8 +620,12 @@ def create_app(token, origin, served=False, names=()):
     return factory.build()
 
 
-def start(data_root, asset_root, tools_root, reporter):
-    """Start the embedded Pod Programs server and return its URL and token JSON."""
+def start(data_root, asset_root, tools_root, reporter, lunar=""):
+    """Start the embedded Pod Programs server and return its URL and token JSON.
+
+    lunar: this device plays on a Lunar Tear server, and this is the address of the forwarder's programs on
+    it. data_root is then the folder of the copy of the save, and the programs run as android_lunar says.
+    """
     global _server, _thread, _base_url, _token, TEXTURE, PACKS  # noqa: PLW0603 - runtime server/bridge state
     if _thread and _thread.is_alive():
         return json.dumps({"url": _base_url, "token": _token})
@@ -637,6 +641,11 @@ def start(data_root, asset_root, tools_root, reporter):
     resume_game = lambda title=True: str(service.inEnglish(service.resumeForTools(bool(title))))
     TEXTURE = native.texture
     PACKS = lambda request: json.loads(str(native.packs(str(asset_root), json.dumps(request))))
+    if lunar:
+        # No server of this device's runs, and no page changes the save: nothing is closed or paused.
+        game_live = lambda: False
+        close_game = pause_game = lambda: ""
+        resume_game = lambda title=True: ""
     configure(data_root, asset_root, tools_root, native.edit, reporter.report)
     prepare_data()
 
@@ -648,6 +657,11 @@ def start(data_root, asset_root, tools_root, reporter):
     from external_mods import pages  # noqa: PLC0415 - route module loaded only when starting the server
 
     pages.install(app, Path(tools_root), "android")
+    if lunar:
+        import android_lunar  # noqa: PLC0415 - only a device on a Lunar Tear server loads it
+
+        android_lunar.install(app, str(lunar))
+        android_lunar.refresh()  # the pages show the save as the server has it now
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
     app.state.real_time_battles = "touch"
@@ -721,3 +735,5 @@ def stop():
         if _thread.is_alive():
             raise RuntimeError(t("pods.runtime.editor_finishing"))
     _server = _thread = None
+    if "android_lunar" in sys.modules:
+        sys.modules["android_lunar"].leave()

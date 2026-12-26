@@ -31,7 +31,11 @@ public final class ToolsRuntime {
         FilesStore.noticeSource(context);
         File directory=directory(context);
         if(!Python.isStarted())Python.start(new AndroidPlatform(context));
-        String result=Python.getInstance().getModule("android_runtime").callAttr("start",FilesStore.data(context).getAbsolutePath(),FilesStore.root(context).getAbsolutePath(),directory.getAbsolutePath(),reporter).toString();
+        // On a Lunar Tear server (ToolsActivity.ownOnLunarTear) the programs show the copy of the save the forwarder
+        // keeps (lunar-tear/game.db in the save folder) and ask the forwarder for every change: android_lunar.py.
+        boolean lunar=RemoteServer.active(context);
+        File saves=lunar?new File(FilesStore.data(context),"lunar-tear"):FilesStore.data(context);
+        String result=Python.getInstance().getModule("android_runtime").callAttr("start",saves.getAbsolutePath(),FilesStore.root(context).getAbsolutePath(),directory.getAbsolutePath(),reporter,lunar?RemoteServer.pages(context):"").toString();
         JSONObject state=new JSONObject(result);url=state.getString("url");token=state.getString("token");
     }
     static File directory(Context context) { return new File(context.getFilesDir(),"tools"); }

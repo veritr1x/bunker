@@ -112,4 +112,13 @@ optional). Enter its name or IP address as above; Bunker notices by itself which
   matching program where there is one (Story Jump, Missions, the player, Items, Costumes, Weapons, Display).
 - **The Archive** opens from the device's own game files on Android, iPhone and iPad, once they are imported
   there. Without them, and on Windows and Linux, it shows a note.
+- **With the game files on the device** (Android, iPhone and iPad), Pod Programs is the device's own, in
+  its usual list. A first group, Lunar Tear, holds the programs above that act on the server (the save
+  copy, gems, paid packs, levelling up, Story Jump and mission rewards). Display and Controller work as
+  ever. Players, Items, Costumes, Weapons, Upgrades, Memoirs, Missions and Deck Builder show the copy of
+  your save, with the game's names and pictures, and change nothing: a note on each page says so, and the
+  copy is taken again when Pod Programs opens and after each Lunar Tear program. Deck Builder suggests
+  decks from that copy but cannot write one into the game. The content patcher, Summon rates, Mods, Gift,
+  Language, Texture packs and Save data need Bunker's own server and are listed but off. Without the game
+  files, and on Windows and Linux, the simpler page described above stands in.
 - A build with a port offset reaches the Lunar Tear server on its ports plus the same offset.

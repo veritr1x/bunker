@@ -133,14 +133,16 @@ static NSDictionary *CallRuntimeLocked(NSString *function, NSArray *arguments) {
     return result ?: @{@"ok": @NO, @"error": Said(@"launcher.ios.tools.no_answer")};
 }
 
-NSString *LTToolsStart(NSString *saves, NSString *serverRoot, NSString *toolsRoot, NSString *originalMaster,
+// lunar: on a Lunar Tear server, the address of the forwarder's programs; saves is then the folder of the copy of
+// the save (ios_runtime.start, android_lunar.py). Else @"".
+NSString *LTToolsStart(NSString *saves, NSString *serverRoot, NSString *toolsRoot, NSString *originalMaster, NSString *lunar,
                        NSString **url, NSString **token, void (^progress)(NSString *text)) {
     gProgress = progress;
     if (progress) progress(Said(@"launcher.detail.opening_tools"));
     NSString *error = LoadPython();
     if (error.length) { gProgress = nil; return error; }
     [NSFileManager.defaultManager createDirectoryAtPath:toolsRoot withIntermediateDirectories:YES attributes:nil error:nil];
-    NSDictionary *result = CallRuntime(@"start", @[saves, serverRoot, toolsRoot, originalMaster ?: @""]);
+    NSDictionary *result = CallRuntime(@"start", @[saves, serverRoot, toolsRoot, originalMaster ?: @"", lunar ?: @""]);
     gProgress = nil;
     if (![result[@"ok"] boolValue]) return result[@"error"];
     NSDictionary *state = [NSJSONSerialization JSONObjectWithData:[result[@"value"] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];

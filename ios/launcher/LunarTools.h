@@ -12,7 +12,7 @@ NSString *LTDisplayTheme(void);
 // Starts Python on first use, then the editors. Blocks; call off the main
 // thread with the game server stopped. Returns "" and sets url and token, or
 // an error. progress receives status text on the calling thread.
-NSString *LTToolsStart(NSString *saves, NSString *serverRoot, NSString *toolsRoot, NSString *originalMaster,
+NSString *LTToolsStart(NSString *saves, NSString *serverRoot, NSString *toolsRoot, NSString *originalMaster, NSString *lunar,
                        NSString **url, NSString **token, void (^progress)(NSString *text));
 // Stops the editors. Blocks until the current edit finishes. Returns "" or an error.
 NSString *LTToolsStop(void);

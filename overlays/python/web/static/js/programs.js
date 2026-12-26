@@ -48,7 +48,13 @@
     if (!original) return;
     const programs = new Map([...original.children].map(node => [(node.dataset.program || node.getAttribute("href")).slice(1),node]));
     const groups = [["display","controller","language","textures","mods","backups"],["patcher","gacha","users","gift","story","missions"],["decks","items","costumes","weapons","upgrades","memoirs"]];
-    const icons = {display:"display", controller:"pad", language:"story", textures:"layers", mods:"options", backups:"case", patcher:"time",
+    const titles = [...t.groups];
+    // On a Lunar Tear server (index.html): its own programs, in a group of their own, first.
+    if (original.dataset.firstGroup) {
+      groups.unshift([...programs.keys()].filter(key => key.startsWith("lunar/")));
+      titles.unshift(original.dataset.firstGroup);
+    }
+    const icons = {"lunar/copy":"case","lunar/gems":"diamond","lunar/packs":"case","lunar/levelup":"options","lunar/story":"story","lunar/missions":"check",display:"display", controller:"pad", language:"story", textures:"layers", mods:"options", backups:"case", patcher:"time",
       gacha:"diamond",users:"user",gift:"case",story:"story",missions:"check",decks:"grid",items:"case",costumes:"user",weapons:"diamond",upgrades:"options",memoirs:"photo"};
     const searchBox = search(t.find), input = $("input",searchBox);
     const top = make("div","v-directory-top"), title = $("h1",main), intro = make("div","v-intro");
@@ -62,7 +68,7 @@
     original.className = "v-directory";
     groups.forEach((keys,i)=>{
       const group = make("section","v-directory-group");
-      const h = label(t.groups[i]); const n = make("small");
+      const h = label(titles[i]); const n = make("small");
       h.append(n); group.append(h);
       keys.forEach(key=>{
         const node = programs.get(key);

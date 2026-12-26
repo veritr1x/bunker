@@ -156,6 +156,11 @@
       {{ info(t("pods.mods.live_info") if active == "mods" else t("pods.menu.live_info")) }}
     </div>
     {% endif %}
+    {# On a Lunar Tear server (android_lunar) the pages of the save show a copy: say so on each. #}
+    {% set lunar_host = request and request.app and request.app.state.lunar_tear %}
+    {% if lunar_host and request.url.path != "/" and not (request.url.path.startswith("/display") or request.url.path.startswith("/controller") or request.url.path.startswith("/lunar")) %}
+    <div class="banner" data-lunar-copy>&gt; {{ t("pods.lunar.read_only", host=lunar_host) }}</div>
+    {% endif %}
     {% if message %}<div class="banner success" data-notice="success">&gt; {{ message }}</div>{% endif %}
     {% if error %}<div class="banner error" data-notice="error">&gt; {{ t("pods.menu.error", error=error) }}</div>{% endif %}
     {% block content %}{% endblock %}

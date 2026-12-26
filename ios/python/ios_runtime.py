@@ -223,8 +223,12 @@ def _log_edits(app):
     return traced
 
 
-def start(data_root, asset_root, tools_root, original_master):
-    """Prepare the editors and serve them on loopback. Returns url and token as JSON."""
+def start(data_root, asset_root, tools_root, original_master, lunar=""):
+    """Prepare the editors and serve them on loopback. Returns url and token as JSON.
+
+    lunar: this device plays on a Lunar Tear server, and this is the address of the forwarder's programs on
+    it. data_root is then the folder of the copy of the save (android_lunar).
+    """
     global _server, _thread
     if _thread and _thread.is_alive():
         return json.dumps(_state)
@@ -239,6 +243,11 @@ def start(data_root, asset_root, tools_root, original_master):
     android_runtime.close_game = _close_game
     android_runtime.pause_game = lambda: _launcher(_process.LunarToolsPauseGame)
     android_runtime.resume_game = lambda title=True: _launcher(_process.LunarToolsResumeGame, 1 if title else 0)
+    if lunar:
+        # No server of this device's runs, and no page changes the save: nothing is closed or paused.
+        android_runtime.game_live = lambda: False
+        android_runtime.close_game = android_runtime.pause_game = lambda: ""
+        android_runtime.resume_game = lambda title=True: ""
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -248,6 +257,11 @@ def start(data_root, asset_root, tools_root, original_master):
     from external_mods import pages  # noqa: PLC0415 - deferred until the app exists
 
     pages.install(app, Path(tools_root), "ios")
+    if lunar:
+        import android_lunar  # noqa: PLC0415 - only a device on a Lunar Tear server loads it
+
+        android_lunar.install(app, str(lunar))
+        android_lunar.refresh()  # the pages show the save as the server has it now
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
     app.state.real_time_battles = "touch"
@@ -325,6 +339,8 @@ def stop():
             raise RuntimeError("An editor is still saving. Close Pod Programs again.")
     _server = _thread = None
     _state.clear()
+    if "android_lunar" in sys.modules:
+        sys.modules["android_lunar"].leave()
 
 
 # The updater and the modules it imports (the game fixes it applies to UnityFramework).

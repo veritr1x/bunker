@@ -14,6 +14,7 @@ under its heading, down to the previous release.
 - Summons that had a skill preview show the game's Skills button again, between Collection and Rates.
 - On such a summon the Filter button moves under Collection or Rates, whichever is clear of Mama's words, and hides while the preview plays.
 - Server can name a plain Lunar Tear server, too: the game plays there, the Archive opens from this device's own game files, and Pod Programs can copy your save to this device and play it here, top up gems, claim the shop's paid packs, level up costumes and weapons, jump the main story, claim finished missions' rewards, show your player, items, costumes and weapons, and set the device's Display and Controller; the launcher's home shows your player there (Android, iPhone and iPad).
+- On a Lunar Tear server, a device that has the game files opens its own Pod Programs: the Lunar Tear programs lead the usual list, Display and Controller work, and the save's pages and Deck Builder show a copy of your save, read only (Android, iPhone and iPad).
 
 ## 2.12.0 (2026-12-25)
 

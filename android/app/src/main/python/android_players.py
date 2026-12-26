@@ -31,6 +31,11 @@ def _device_id(db):
     return row[0] if row else None
 
 
+# A copy of a save from a Lunar Tear server (android_lunar) holds one player and no sign-in: that player is
+# the one the game plays as.
+LONE_PLAYER = False
+
+
 def device_selection(db):
     """Return whether a sign-in exists and which saved player currently holds it."""
     try:
@@ -38,6 +43,8 @@ def device_selection(db):
             "SELECT u.user_id FROM (SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1) AS last "
             "LEFT JOIN users AS u ON u.uuid = last.uuid"
         ).fetchone()
+        if row is None and LONE_PLAYER:
+            row = db.execute("SELECT user_id FROM users ORDER BY user_id LIMIT 1").fetchone()
     except sqlite3.Error:
         return False, None
     return row is not None, row[0] if row else None

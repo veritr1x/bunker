@@ -2316,7 +2316,10 @@ static const CGFloat kInfoSize = 18;
 - (void)openTools { [self openToolsAt:@"/"]; }
 - (void)openToolsAt:(NSString *)destination {
     NSString *host = LTServerHost();
-    if (host) {
+    // A Lunar Tear server has no Pod Programs: this device's own open, over the copy of the save the forwarder
+    // keeps, when its game files are here (android_lunar.py); else the forwarder's page stands in for them.
+    BOOL lunar = host && LTServerIsLunarTear() && HasCatalog() && FileSize(MasterPath()) > 0;
+    if (host && !lunar) {
         if ([host containsString:@"~"]) destination = nil;  // a shared server's page asks for the player first
         // The computer's Pod Programs, through the forwarder: nothing here stops, and no Python starts. Its pages
         // take no cookie (desktop_runtime.py --listen), so any token will do.
@@ -2331,8 +2334,9 @@ static const CGFloat kInfoSize = 18;
     }
     gToolsOpen = YES;
     // With the game running, Pod Programs opens beside it; the first change that
-    // needs the game closed stops it then (LunarToolsCloseGame).
-    BOOL live = Running();
+    // needs the game closed stops it then (LunarToolsCloseGame). On a Lunar Tear server nothing here is ever
+    // stopped: the forwarder plays on, and no page changes a save of this device.
+    BOOL live = lunar || Running();
     gToolsBesideGame = live;
     gToolsPaused = NO;
     gToolsBackedUp = NO;
@@ -2344,7 +2348,8 @@ static const CGFloat kInfoSize = 18;
             NSString *error = TakeString(LunarPrepareBackup((char *)gSaves.fileSystemRepresentation));
             if (error.length) return error;
         }
-        return LTToolsStart(gSaves, gServerRoot, ToolsRoot(), original, &url, &token, ^(NSString *text) {
+        return LTToolsStart(lunar ? [gSaves stringByAppendingPathComponent:@"lunar-tear"] : gSaves, gServerRoot, ToolsRoot(), original,
+                            lunar ? LTServerPage(8090) : @"", &url, &token, ^(NSString *text) {
             dispatch_async(dispatch_get_main_queue(), ^{ gMessage = text; [self refresh]; });
         });
     } done:^(NSString *error) {

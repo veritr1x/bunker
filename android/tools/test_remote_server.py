@@ -101,15 +101,24 @@ class TestPages:
         remote = source("RemoteServer.java")
         assert '"http://127.0.0.1:" + (8090 + Ports.offset(c))' in remote
         assert '"http://127.0.0.1:" + (8091 + Ports.offset(c))' in remote
-        for screen, url in (
-            ("ToolsActivity.java", "RemoteServer.pages(this)"),
-            ("SecondScreenActivity.java", "RemoteServer.pages(this)"),
-        ):
-            text = source(screen)
-            # opened before this device's own runtime would start, which is then left out
-            assert re.search(
-                r"if\((remote|RemoteServer\.active\(this\))\)\{\s*(loaded=true;)?origin=" + re.escape(url) + r";[^}]*return;\s*\}", text
-            ), screen
+        text = source("SecondScreenActivity.java")
+        # opened before this device's own runtime would start, which is then left out
+        assert re.search(r"if\(RemoteServer\.active\(this\)\)\{\s*origin=RemoteServer\.pages\(this\);[^}]*return;\s*\}", text)
+
+    def test_pod_programs_are_the_computers_unless_a_lunar_tear_server_and_the_files_are_here(self):
+        text = source("ToolsActivity.java")
+        remote = text[text.index("remote=RemoteServer.active(this);") : text.index("private void startOwn()")]
+        assert "final String pages=RemoteServer.pages(this);" in remote
+        # this device's own start only with its game files and the forwarder's Lunar Tear programs answering
+        assert "final boolean own=files&&ownOnLunarTear(pages);" in remote
+        assert "if(own){remote=false;startOwn();return;}" in remote
+        # else the computer's pages, and this device's runtime is left out
+        assert re.search(r"loaded=true;origin=pages;.*web\.loadUrl\(origin\+", remote, re.DOTALL)
+        assert remote.rstrip().endswith("startOwn();\n    }\n    /** This device's own Pod Programs. */")
+        assert '"/bunker/lunar/status"' in text  # only a Lunar Tear forwarder answers it with JSON
+        runtime = source("ToolsRuntime.java")
+        assert 'new File(FilesStore.data(context),"lunar-tear")' in runtime  # the copy of the save, never the device's own
+        assert 'lunar?RemoteServer.pages(context):""' in runtime
 
     def test_the_archive_is_the_computers_or_this_devices_on_a_lunar_tear_server(self):
         # A Lunar Tear server as its own project runs it has no Archive: the forwarder says which server it is

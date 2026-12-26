@@ -2,8 +2,13 @@
 {% from "_info.html" import info %}
 {% block title %}{{ t("pods.menu.title") }}{% endblock %}
 {% block content %}
-<h1>{{ t("pods.menu.title") }}{{ info(t("pods.home.info")) }}</h1>
-{% if not game_db_exists %}
+{# On a Lunar Tear server (android_lunar): its own programs come first, the pages of the save show a copy, and
+   what needs Bunker's server is off. #}
+{% set lunar = request and request.app and request.app.state.lunar_tear %}
+<h1>{{ t("pods.menu.title") }}{{ info(t("pods.lunar.home", host=lunar) if lunar else t("pods.home.info")) }}</h1>
+{% if not game_db_exists and lunar %}
+<div class="banner">&gt; {{ t("pods.lunar.open_game") }}</div>
+{% elif not game_db_exists %}
 <div class="banner error">&gt; {{ t("pods.home.no_save") }}{{ info(t("pods.home.no_save_info")) }}</div>
 {% endif %}
 {# The editors need a save; without one they are shown, but off. #}
@@ -11,16 +16,28 @@
 {% if needs_save and not game_db_exists %}<span class="off" data-program="{{ href }}" aria-disabled="true">{{ name }} <span>{{ about }} · {{ t("pods.home.needs_save") }}</span></span>
 {% else %}<a href="{{ href }}">{{ name }} <span>{{ about }}</span></a>{% endif %}
 {%- endmacro %}
-<div class="tool-grid">
-  {{ program("/patcher", t("pods.home.patcher"), t("pods.home.patcher_about"), False) }}
-  {{ program("/backups", t("pods.home.backups"), t("pods.home.backups_about"), False) }}
+{% macro bunker_only(href, name, about) -%}
+{% if lunar %}<span class="off" data-program="{{ href }}" aria-disabled="true">{{ name }} <span>{{ about }} · {{ t("pods.lunar.needs_bunker") }}</span></span>
+{% else %}{{ program(href, name, about, False) }}{% endif %}
+{%- endmacro %}
+<div class="tool-grid"{% if lunar %} data-first-group="{{ t("pods.lunar.group") }}"{% endif %}>
+  {% if lunar %}
+  <a href="/lunar/copy">{{ t("pods.lunar.copy") }} <span>{{ t("pods.lunar.copy_about") }}</span></a>
+  <a href="/lunar/gems">{{ t("pods.lunar.gems") }} <span>{{ t("pods.lunar.gems_about") }}</span></a>
+  <a href="/lunar/packs">{{ t("pods.lunar.packs") }} <span>{{ t("pods.lunar.packs_about") }}</span></a>
+  <a href="/lunar/levelup">{{ t("pods.lunar.levelup") }} <span>{{ t("pods.lunar.levelup_about") }}</span></a>
+  <a href="/lunar/story">{{ t("pods.home.story_jump") }} <span>{{ t("pods.home.story_jump_about") }}</span></a>
+  <a href="/lunar/missions">{{ t("pods.lunar.missions") }} <span>{{ t("pods.lunar.missions_about") }}</span></a>
+  {% endif %}
+  {{ bunker_only("/patcher", t("pods.home.patcher"), t("pods.home.patcher_about")) }}
+  {{ bunker_only("/backups", t("pods.home.backups"), t("pods.home.backups_about")) }}
   {{ program("/display", t("pods.home.display"), t("pods.home.display_about"), False) }}
   {% if not (request and request.app.state.desktop_pods and not request.app.state.desktop_controller and not request.app.state.served) %}{{ program("/controller", t("pods.home.controller"), t("pods.home.controller_about"), False) }}{% endif %}
-  {{ program("/language", t("pods.home.language"), t("pods.home.language_about"), False) }}
-  {{ program("/textures", t("pods.home.textures"), t("pods.home.textures_about"), False) }}
-  {{ program("/gacha", t("pods.home.gacha"), t("pods.home.gacha_about"), False) }}
-  {{ program("/mods", t("pods.home.mods"), t("pods.home.mods_packs_about") if request and request.app and request.app.state.external_mods else t("pods.home.mods_about"), False) }}
-  {{ program("/gift", t("pods.home.gift"), t("pods.home.gift_about")) }}
+  {{ bunker_only("/language", t("pods.home.language"), t("pods.home.language_about")) }}
+  {{ bunker_only("/textures", t("pods.home.textures"), t("pods.home.textures_about")) }}
+  {{ bunker_only("/gacha", t("pods.home.gacha"), t("pods.home.gacha_about")) }}
+  {{ bunker_only("/mods", t("pods.home.mods"), t("pods.home.mods_packs_about") if request and request.app and request.app.state.external_mods else t("pods.home.mods_about")) }}
+  {% if lunar %}{{ bunker_only("/gift", t("pods.home.gift"), t("pods.home.gift_about")) }}{% else %}{{ program("/gift", t("pods.home.gift"), t("pods.home.gift_about")) }}{% endif %}
   {{ program("/decks", t("pods.home.decks"), t("pods.home.decks_about")) }}
   {{ program("/users", t("pods.home.users"), t("pods.home.users_about")) }}
   {{ program("/items", t("pods.home.items"), t("pods.home.items_about")) }}
@@ -28,7 +45,7 @@
   {{ program("/weapons", t("pods.home.weapons"), t("pods.home.weapons_about")) }}
   {{ program("/upgrades", t("pods.home.upgrades"), t("pods.home.upgrades_about")) }}
   {{ program("/memoirs", t("pods.home.memoirs"), t("pods.home.memoirs_about")) }}
-  {{ program("/story", t("pods.home.story_jump"), t("pods.home.story_jump_about")) }}
+  {% if not lunar %}{{ program("/story", t("pods.home.story_jump"), t("pods.home.story_jump_about")) }}{% endif %}
   {{ program("/missions", t("pods.home.missions"), t("pods.home.missions_about")) }}
 </div>
 <p class="credit">{{ t("pods.home.credit") }}</p>

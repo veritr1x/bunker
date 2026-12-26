@@ -133,14 +133,46 @@ public final class ToolsActivity extends ControllerActivity {
         applyCompact(getResources().getConfiguration());
         remote=RemoteServer.active(this);
         if(remote){
-            loaded=true;origin=RemoteServer.pages(this);
-            setAppearance();
-            web.loadUrl(origin+(RemoteServer.host(this).contains("~")?"/":startPath));  // a shared server's page asks for the player first
+            final String pages=RemoteServer.pages(this);
+            final boolean files=FilesStore.ready(this);
+            new Thread(()->{
+                // A Lunar Tear server has no Pod Programs: this device's own open, over a copy of the save, when its
+                // game files are here; else the forwarder's page stands in for them.
+                final boolean own=files&&ownOnLunarTear(pages);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    if(own){remote=false;startOwn();return;}
+                    loaded=true;origin=pages;
+                    setAppearance();
+                    web.loadUrl(origin+(RemoteServer.host(this).contains("~")?"/":startPath));  // a shared server's page asks for the player first
+                });
+            },"tools-server").start();
             return;
         }
+        startOwn();
+    }
+    /** This device's own Pod Programs. */
+    private void startOwn(){
         bound=bindService(new Intent(this,ServerService.class),connection,BIND_AUTO_CREATE);
         startForegroundService(new Intent(this,ServerService.class).setAction(ServerService.TOOLS));
         handler.postDelayed(poll,300);
+    }
+    /** Whether the forwarder's programs for a Lunar Tear server answer at pages, with the game's player known or a
+     *  copy of the save already here: then this device's own Pod Programs have a save to show. */
+    private static boolean ownOnLunarTear(String pages){
+        java.net.HttpURLConnection connection=null;
+        try{
+            connection=(java.net.HttpURLConnection)new java.net.URL(pages+"/bunker/lunar/status").openConnection();
+            connection.setConnectTimeout(1500);connection.setReadTimeout(3000);
+            if(connection.getResponseCode()!=200||!String.valueOf(connection.getContentType()).startsWith("application/json"))return false;
+            try(java.io.InputStream in=connection.getInputStream()){
+                byte[] body=new byte[1024];int n=in.read(body);
+                if(n<=0)return false;
+                org.json.JSONObject status=new org.json.JSONObject(new String(body,0,n,"UTF-8"));
+                return status.has("signedIn")&&(status.optBoolean("signedIn")||status.optBoolean("copy"));
+            }
+        }catch(Exception e){return false;}
+        finally{if(connection!=null)connection.disconnect();}
     }
     private void syncTheme(){
         if(isFinishing()||isDestroyed())return;
