@@ -93,6 +93,12 @@ func (f *forwarder) server(fresh bool) int32 {
 	}
 	found := probeServer(f.address)
 	f.probed = time.Now()
+	if found == serverUnknown && kind != serverUnknown {
+		// No clear answer this once (a slow network, a busy server): a server
+		// does not stop being what it was, so one missed answer must not turn
+		// the launcher's check against it.
+		return kind
+	}
 	if found == serverLunarTear && kind != serverLunarTear {
 		log.Printf("%s is a Lunar Tear server: it has no Pod Programs, Archive or settings for devices", f.host)
 	}

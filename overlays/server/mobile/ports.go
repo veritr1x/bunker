@@ -122,9 +122,13 @@ func SelfTest() string {
 	}
 	f := forwarding
 	lifecycle.Unlock()
-	checks := []check{checkGame(probe, false), checkHTTP("assets", 8080, probe), checkHTTP("accounts", 3000, probe)}
+	// Which server it is comes first: a Lunar Tear server has no accounts
+	// port, and waiting for one there can make the question itself time out.
+	var checks []check
 	if f != nil && f.server(true) == serverLunarTear {
 		checks = lunarTearChecks(f)
+	} else {
+		checks = []check{checkGame(probe, false), checkHTTP("assets", 8080, probe), checkHTTP("accounts", 3000, probe)}
 	}
 	ok := true
 	for _, c := range checks {

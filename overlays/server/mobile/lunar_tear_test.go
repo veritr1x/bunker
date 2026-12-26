@@ -109,6 +109,18 @@ func TestForwardPlaysOnALunarTearServer(t *testing.T) {
 }
 
 // Its game plays without the account service.
+// One missed answer does not make a known Lunar Tear server unknown again.
+func TestAKnownServerStaysKnownWithoutAnAnswer(t *testing.T) {
+	f := &forwarder{host: "nowhere", address: "127.0.0.9"} // nothing listens there
+	if got := f.server(true); got != serverUnknown {
+		t.Fatalf("a server that never answered: %d", got)
+	}
+	f.kind.Store(serverLunarTear)
+	if got := f.server(true); got != serverLunarTear {
+		t.Fatalf("a Lunar Tear server that missed one answer became %d", got)
+	}
+}
+
 func TestLunarTearServerWithoutAccounts(t *testing.T) {
 	Stop()
 	lunarTear(t, false)
