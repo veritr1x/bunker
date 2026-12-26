@@ -175,6 +175,27 @@ class TestGenerate:
         page = data.gen.page(self.criteria(data, min_stats={"agi": 10**9}), 0, 6)
         assert (page.total, page.items, page.exhausted, page.relax) == (0, [], True, "min_stats")
 
+    def test_min_stats_met_by_few_decks_tries_a_bounded_number_a_request(self, generate_data, monkeypatch):
+        """Found in the app after a bake changed the gear.
+
+        Three decks met the Agility asked for, and the page tried every lineup for a full block (minutes).
+        """
+        data = generate_data
+        gen = generate.Generator(tables(), data.experts, data.stage, data.stage, pool=POOL, meta_size=1, runs=1)
+        monkeypatch.setattr(generate, "MIN_STATS_SCAN", 12)
+        real, tried = gen.evaluate, []
+
+        def evaluate(lineup, criteria, **kw):
+            tried.append(lineup)
+            return real(lineup, criteria._replace(min_stats={}), **kw) if len(tried) == 1 else None
+
+        monkeypatch.setattr(gen, "evaluate", evaluate)
+        c = self.criteria(data, min_stats={"agi": 1})
+        page = gen.page(c, 0, 6)
+        assert (len(page.items), page.exhausted, len(tried)) == (1, False, 12)
+        page = gen.page(c, 0, 6)  # the next request tries on, finds nothing more and ends the list
+        assert (len(page.items), page.exhausted, len(tried)) == (1, True, 24)
+
     def test_generate_no_match(self, generate_data):
         data = generate_data
         c = self.criteria(data, must_have=frozenset({"compromise"}), exclude=frozenset({NY_YUDIL}), elements=("fire", "fire", "fire"))

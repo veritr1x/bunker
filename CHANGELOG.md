@@ -16,6 +16,7 @@ under its heading, down to the previous release.
 - A companion's skill hits with its fighter's attack, as in the game. It was far too weak before.
 - Deck Builder's Subjugation scores count the bonus costumes of each boss: about twenty costumes of the element it is weak to fight with up to 50% more attack and faster weapon skills.
 - Deck Builder's Subjugation scores let the party's companions cast one at a time in turns, as in the game. They all cast together before, which made scores too high.
+- Deck Builder answers in a few seconds when few decks meet the minimum stats asked for. It could take minutes.
 - Deck Builder has seven more strategies to filter by: Chain, Haste, Sustain, Element boost, Control, Heavy hitters and Speed team. "Removes buffs" joins the effects a deck must have.
 
 ## 2.12.0 (2026-12-25)

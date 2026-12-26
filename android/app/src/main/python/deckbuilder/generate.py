@@ -27,7 +27,7 @@ from deckbuilder.text import Later
 
 FIRST_BLOCK = 48
 CACHE_SIZE = 8  # criteria kept with their ranked results
-MIN_STATS_SCAN = 240  # candidates tried before saying no deck meets the minimum stats
+MIN_STATS_SCAN = 240  # candidates one request tries for decks that meet the minimum stats
 BLOCK = 24
 DEFAULT_POOL = 60
 EFFECTS = ("compromise", "cleanse", "revive", "provoke", "dauntless", "indomitable", "from_start", "remove_buffs")
@@ -581,18 +581,28 @@ class Generator:
         return self._cache[key]
 
     def _grow(self, st, criteria, need):
+        """Rank more lineups until `need` are ranked.
+
+        With minimum stats, one call tries at most MIN_STATS_SCAN candidates: few decks may meet them, and trying
+        every lineup for a full block took minutes. What it found is shown; the next page tries on, and a call that
+        finds nothing ends the list.
+        """
+        tried = 0
         while len(st["ranked"]) < need and not st["done"]:
             size = FIRST_BLOCK if not st["ranked"] else BLOCK
             block, deferred = [], []
+            short = False
             for lineup in st["it"]:
                 st["scanned"] += 1
+                tried += 1
                 r = self.evaluate(lineup, criteria, defer=deferred)
                 if r is not None:
                     block.append(r)
                 if len(block) >= size:
                     break
-                if criteria.min_stats and not st["ranked"] and not block and st["scanned"] >= MIN_STATS_SCAN:
-                    st["done"] = True  # nothing meets the minimum stats this far: say so rather than scan on
+                if criteria.min_stats and tried >= MIN_STATS_SCAN:
+                    short = True
+                    st["done"] = not block  # nothing meets the minimum stats this far: say so rather than scan on
                     break
             else:
                 st["done"] = True
@@ -600,6 +610,8 @@ class Generator:
             block.sort(key=self._sort_key(criteria))
             self._label(st["ranked"], block)
             st["ranked"].extend(block)
+            if short:
+                break
 
     def _label(self, ranked, block):
         start = len(ranked)
