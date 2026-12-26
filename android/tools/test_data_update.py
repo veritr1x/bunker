@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker/DataUpdate.java"
 IOS = ROOT / "ios/launcher/LunarTools.m"
-PYTHON = ROOT / "android/app/src/main/python/android_patcher.py"
+PYTHON = ROOT / "app/android_patcher.py"
 
 
 @pytest.fixture

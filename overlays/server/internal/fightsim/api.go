@@ -1,6 +1,6 @@
 // Package fightsim runs Deck Builder's fights: the Arena fight and the
 // Subjugation wave of Pod Programs' Python simulator
-// (android/app/src/main/python/deckbuilder/sim), ported statement by
+// (app/deckbuilder/sim), ported statement by
 // statement so that every result is the same number, about 25 to 50 times
 // as fast.
 //

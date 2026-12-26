@@ -9,7 +9,7 @@ import pytest
 from jinja2 import Environment, FileSystemLoader
 
 ROOT = Path(__file__).resolve().parents[2]
-ARCHIVE = ROOT / "android/app/src/main/python/archive"
+ARCHIVE = ROOT / "app/archive"
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker"
 QUERY = "(orientation: landscape) and (max-height: 599px) and (min-width: 560px)"
 

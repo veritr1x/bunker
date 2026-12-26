@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 import jinja2
 import pytest
 
-STATIC = Path(__file__).resolve().parents[2] / "android/app/src/main/python/archive/static"
+STATIC = Path(__file__).resolve().parents[2] / "app/archive/static"
 
 
 def triangle():

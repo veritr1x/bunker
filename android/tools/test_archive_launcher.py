@@ -52,7 +52,7 @@ class TestImport:
         lunar_base.web.config looks for them once, when it is loaded.
         """
         code = "import sys, android_archive; print('lunar_base.web.config' in sys.modules)"
-        env = {**os.environ, "PYTHONPATH": str(ROOT / "android/app/src/main/python")}
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "app")}
         run = subprocess.run(  # noqa: S603 - runs this Python with fixed code
             [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
         )

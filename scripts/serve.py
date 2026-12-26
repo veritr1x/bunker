@@ -12,7 +12,7 @@ import argparse, contextlib, importlib.util, json, os, secrets, socket, subproce
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = ROOT / "android/app/src/main/python/desktop_runtime.py"
+RUNTIME = ROOT / "app/desktop_runtime.py"
 PACKAGES = {
     "fastapi": "fastapi",
     "uvicorn": "uvicorn",

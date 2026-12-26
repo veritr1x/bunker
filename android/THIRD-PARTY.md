@@ -3,7 +3,7 @@
 Lunar Base is a pinned submodule from <https://github.com/NMeliksah/lunar-base>, commit
 `b39154099b8f09f5926239e5838abc37260b9b9b` (version 2.10.0).
 The build copies its MIT license and third-party notices into
-`app/src/main/python/lunar_base/web/`, importable as `lunar_base.web`, so
+`../app/lunar_base/web/`, importable as `lunar_base.web`, so
 references visibly name the upstream module. Android changes are maintained in `../overlays/`
 and `../patches/` (which keep the upstream `web/` layout); generated copies are ignored by Git.
 The Go grant engine is generated in `../server/internal/lunarbase/`, with its license. Android grant validation rejects batches which would overflow
@@ -16,7 +16,7 @@ The content patcher is a pinned submodule from
 <https://github.com/NavHobbyDev/lunar-tear-masterdata-patcher>, commit
 `ab64a74403a427749bed6271159ad8cfaf750f8f`.
 The build copies its source, MIT license, config, README and ID reference into
-`app/src/main/python/patcher/`. The launcher exposes all six standard presets
+`../app/patcher/`. The launcher exposes all six standard presets
 and all eighteen advanced splits, generating a selected variant on demand.
 
 Both upstream projects identify `lunar-scripts` as the source of some included
@@ -41,7 +41,7 @@ pinned submodule, used to patch local copies of the APK and master data.
 All four exact commits are recorded in `../upstream.lock.json` and Git's submodule entries.
 The launcher does not execute a downloaded grant binary or expose editing on LAN.
 
-Deck Builder expert data (`app/src/main/python/deckbuilder/data/experts.json`)
+Deck Builder expert data (`../app/deckbuilder/data/experts.json`)
 is reduced to costume, weapon, memoir set, companion and debris ids with
 weights, from the community PvP tier lists and Arena loadouts on
 [nierrein.guide](https://nierrein.guide/tierlists/pvp) (tier lists managed by

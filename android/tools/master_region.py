@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # The prepared copy (scripts/prepare.py) is the one the browser builder carries; the submodule's otherwise.
 PATCHERS = (
-    ROOT / "android/app/src/main/python/patcher/patch_masterdata.py",
+    ROOT / "app/patcher/patch_masterdata.py",
     ROOT / "upstream/lunar-tear-masterdata-patcher/patch_masterdata.py",
 )
 JAPANESE_LAUNCH_END = 1617235200000  # 2021-04-01 00:00 UTC, in ms

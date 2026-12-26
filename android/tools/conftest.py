@@ -10,7 +10,7 @@ from playwright.sync_api import Error, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 REPO_PATHS = (
     Path(__file__).resolve().parent,
-    ROOT / "android/app/src/main/python",
+    ROOT / "app",
     ROOT / "upstream/lunar-base/tools",
     ROOT / "ios/python",
     ROOT / "scripts",

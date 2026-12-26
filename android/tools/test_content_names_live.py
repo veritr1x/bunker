@@ -32,7 +32,7 @@ parser.add_argument("--summon-list", type=Path, required=True, help="The server'
 args = parser.parse_args()
 if not args.pods and not (args.assets and args.original_master):
     parser.error("give --assets and --original-master, or --pods")
-sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
+sys.path.insert(0, str(ROOT / "app"))
 
 with tempfile.TemporaryDirectory(prefix="content-names-") as work_dir:
     work = Path(work_dir)
@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix="content-names-") as work_dir:
     import android_content as content
     import android_patcher as patcher
 
-    cfg = patcher._regional_banners(json.loads((ROOT / "android/app/src/main/python/patcher/config.json").read_text()))
+    cfg = patcher._regional_banners(json.loads((ROOT / "app/patcher/config.json").read_text()))
     tiles = content.catalogue(cfg)["summons"]
     unnamed = [(t["id"], t["name"]) for t in tiles if t["name"].startswith("Summons #")]
     names = [t["name"] for t in tiles]

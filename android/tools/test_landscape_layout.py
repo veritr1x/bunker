@@ -84,7 +84,7 @@ class TestPages:
 class TestHoleOverlap:
     def test_only_tabs_whose_text_is_beside_the_hole_step_aside(self):
         # A tab's padding reaching a few pixels into the hole's band moved it (Language, under the hole).
-        pages = [ROOT / "overlays/python/web/templates/base.html", ROOT / "android/app/src/main/python/archive/templates/base.html"]
+        pages = [ROOT / "overlays/python/web/templates/base.html", ROOT / "app/archive/templates/base.html"]
         for page in pages:
             script = page.read_text(encoding="utf-8")
             assert "const pad = parseFloat(getComputedStyle(a).paddingTop) || 0;" in script, page

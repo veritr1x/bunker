@@ -1,7 +1,7 @@
-diff --git a/android/app/src/main/python/patcher/patch_masterdata.py b/android/app/src/main/python/patcher/patch_masterdata.py
+diff --git a/app/patcher/patch_masterdata.py b/app/patcher/patch_masterdata.py
 index 07cdb66..ff101b2 100644
---- a/android/app/src/main/python/patcher/patch_masterdata.py
-+++ b/android/app/src/main/python/patcher/patch_masterdata.py
+--- a/app/patcher/patch_masterdata.py
++++ b/app/patcher/patch_masterdata.py
 @@ -1214,6 +1214,18 @@ def main():
          more = f" (+{len(term_ref_resolved) - 12} more)" if len(term_ref_resolved) > 12 else ""
          print(f"    term-ref redirects (item->term): {preview}{more}")

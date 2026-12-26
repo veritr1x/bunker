@@ -4,10 +4,10 @@ The patcher numbers chapters by their place in the list, so listing them here
 too gives game data that no longer matches the standalone builder's
 (BUILDER_DEFAULTS in patch_masterdata.py), by which a new install is known.
 
-diff --git a/android/app/src/main/python/patcher/config.json b/android/app/src/main/python/patcher/config.json
+diff --git a/app/patcher/config.json b/app/patcher/config.json
 index cc6ee40d515915c8aacd0292a2b3b02791787e67..869b9147ac1de24c6360d4ea0525173f6a37ab99 100644
---- a/android/app/src/main/python/patcher/config.json
-+++ b/android/app/src/main/python/patcher/config.json
+--- a/app/patcher/config.json
++++ b/app/patcher/config.json
 @@ -1,7 +1,7 @@
  {
    "INPUT": "origin.bin.e",

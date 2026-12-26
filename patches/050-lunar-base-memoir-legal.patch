@@ -1,7 +1,7 @@
-diff --git a/android/app/src/main/python/web/routes/memoir_editor.py b/android/app/src/main/python/web/routes/memoir_editor.py
+diff --git a/app/web/routes/memoir_editor.py b/app/web/routes/memoir_editor.py
 index f648863..aae7197 100644
---- a/android/app/src/main/python/web/routes/memoir_editor.py
-+++ b/android/app/src/main/python/web/routes/memoir_editor.py
+--- a/app/web/routes/memoir_editor.py
++++ b/app/web/routes/memoir_editor.py
 @@ -49,6 +49,14 @@ def _err(message: str, status: int = 400) -> JSONResponse:
      return JSONResponse({"ok": False, "error": message}, status_code=status)
  
@@ -46,10 +46,10 @@ index f648863..aae7197 100644
      except memoir_service.MemoirError as e:
          return _err(str(e))
      except FileNotFoundError as e:
-diff --git a/android/app/src/main/python/web/services/memoir_service.py b/android/app/src/main/python/web/services/memoir_service.py
+diff --git a/app/web/services/memoir_service.py b/app/web/services/memoir_service.py
 index 8273b82..e99b2a1 100644
---- a/android/app/src/main/python/web/services/memoir_service.py
-+++ b/android/app/src/main/python/web/services/memoir_service.py
+--- a/app/web/services/memoir_service.py
++++ b/app/web/services/memoir_service.py
 @@ -404,8 +404,54 @@ def _validate_memoir_payload(memoir: dict) -> None:
              raise MemoirError(f"unknown sub_key: {s.get('sub_key')!r}")
  

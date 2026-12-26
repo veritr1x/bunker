@@ -53,7 +53,7 @@ def serve_tree(tmp_path):
     fake_server = tmp_path / "server/fake-server"
     fake_server.write_text(stand_in("fake-server", start='print(\'{"control":"http://127.0.0.1:4567"}\', flush=True)'))
     fake_server.chmod(0o755)
-    python = tmp_path / "android/app/src/main/python"
+    python = tmp_path / "app"
     (python / "lunar_base" / "web").mkdir(parents=True)
     (python / "desktop_runtime.py").write_text(stand_in("runtime"))
     return tmp_path
@@ -139,7 +139,7 @@ def test_one_command_starts_both_and_ends_both_when_one_ends(serve_tree, start_s
     out, _ = serve.communicate(timeout=WAIT_SECONDS)
     assert serve.returncode == 3, out
     server = read_log(serve_tree, "server/fake-server.log")
-    runtime = read_log(serve_tree, "android/app/src/main/python/runtime.log")
+    runtime = read_log(serve_tree, "app/runtime.log")
     assert ast.literal_eval(server[0]) == [
         "-data",
         str(serve_tree / "saves"),
@@ -178,12 +178,12 @@ def test_ctrl_c_stops_both(serve_tree, start_serve):
     serve = start_serve("--listen", "192.0.2.7")
     shown = wait_for_output(serve, "Ctrl+C")
     assert "Server = 192.0.2.7," in shown
-    wait_for_file(serve, serve_tree / "android/app/src/main/python/runtime.log")
+    wait_for_file(serve, serve_tree / "app/runtime.log")
     serve.send_signal(signal.SIGINT)
     out, _ = serve.communicate(timeout=WAIT_SECONDS)
     assert serve.returncode == 0, out
     assert read_log(serve_tree, "server/fake-server.log")[2:] == ["stopped"]
-    assert read_log(serve_tree, "android/app/src/main/python/runtime.log")[2:] == ["stopped"]
+    assert read_log(serve_tree, "app/runtime.log")[2:] == ["stopped"]
 
 
 def test_missing_packages_are_named(serve_tree, fake_packages, start_serve):

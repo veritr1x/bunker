@@ -88,7 +88,7 @@ class TestToggle:
     """The page: a "Game-legal only" toggle, off by default, that both write paths send."""
 
     PAGE = (Path(__file__).resolve().parents[2] / "overlays/python/web/templates/memoir_editor.html").read_text()
-    ROUTE = (Path(__file__).resolve().parents[1] / "app/src/main/python/lunar_base/web/routes/memoir_editor.py").read_text()
+    ROUTE = (Path(__file__).resolve().parents[2] / "app/lunar_base/web/routes/memoir_editor.py").read_text()
 
     def test_the_toggle_is_there_and_off(self):
         assert '<input type="checkbox" id="legal-only">' in self.PAGE

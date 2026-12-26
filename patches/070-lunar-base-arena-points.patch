@@ -1,6 +1,6 @@
-diff --git a/android/app/src/main/python/web/routes/users.py b/android/app/src/main/python/web/routes/users.py
---- a/android/app/src/main/python/web/routes/users.py
-+++ b/android/app/src/main/python/web/routes/users.py
+diff --git a/app/web/routes/users.py b/app/web/routes/users.py
+--- a/app/web/routes/users.py
++++ b/app/web/routes/users.py
 @@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
  import bunker_text
  from web import config
@@ -16,9 +16,9 @@ diff --git a/android/app/src/main/python/web/routes/users.py b/android/app/src/m
 +            "arena_points": android_arena.current_points(user_id),  # Bunker: Arena points
          },
      )
-diff --git a/android/app/src/main/python/web/templates/user_detail.html b/android/app/src/main/python/web/templates/user_detail.html
---- a/android/app/src/main/python/web/templates/user_detail.html
-+++ b/android/app/src/main/python/web/templates/user_detail.html
+diff --git a/app/web/templates/user_detail.html b/app/web/templates/user_detail.html
+--- a/app/web/templates/user_detail.html
++++ b/app/web/templates/user_detail.html
 @@ -30,6 +30,13 @@
      <dt>{{ t("pods.player.name") }}</dt>          <dd>{% if u.name %}{{ u.name }}{% else %}<span style="color:var(--fg-mid)">{{ t("pods.player.unset") }}</span>{% endif %}</dd>
      <dt>{{ t("pods.player.message") }}</dt>       <dd>{% if u.message %}{{ u.message }}{% else %}<span style="color:var(--fg-mid)">{{ t("pods.player.none") }}</span>{% endif %}</dd>

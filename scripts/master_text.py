@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "upstream/lunar-base/tools"))
-sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
+sys.path.insert(0, str(ROOT / "app"))
 # Pod Programs' Archive reads the master data the same way; one loader serves both.
 from archive.index import load_tables  # noqa: E402
 

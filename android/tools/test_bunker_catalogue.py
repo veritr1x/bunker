@@ -21,7 +21,7 @@ import pytest
 from pod_template_cache import LazyTemplates, PodTemplateCache, calendar_templates, page_templates
 
 ROOT = Path(__file__).resolve().parents[2]
-PY = ROOT / "android/app/src/main/python"
+PY = ROOT / "app"
 POD = ROOT / "overlays/python/web/templates"
 ARCHIVE = PY / "archive/templates"
 ENGLISH = json.loads((ROOT / "translations/bunker/en.json").read_text(encoding="utf-8"))

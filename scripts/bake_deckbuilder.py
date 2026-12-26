@@ -32,7 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "android/tools"))
-sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
+sys.path.insert(0, str(ROOT / "app"))
 from deckbuilder_testlib import BUILD, _edit_tool, cli_invoke, tables  # noqa: E402
 from deckbuilder import (  # noqa: E402
     baked,
@@ -60,7 +60,7 @@ def compiled(check=True):
     """Swap in the Cython-compiled simulator (after sim.use): built from the current battle.py and
     scripts/bake_cython/battle_c.pxd when they are newer than the module. Needs Cython in the venv."""
 
-    src = ROOT / "android/app/src/main/python/deckbuilder/sim/battle.py"
+    src = ROOT / "app/deckbuilder/sim/battle.py"
     pxd = ROOT / "scripts/bake_cython/battle_c.pxd"
     CYTHON.mkdir(parents=True, exist_ok=True)
     built = sorted(CYTHON.glob("battle_c.*.so"))
@@ -1664,7 +1664,7 @@ def cmd_ship(args) -> None:
         raise SystemExit("the shipped meta loadouts do not rebuild the bake's opponents")
     fp = baked.fingerprint(cache, keys, sides)
     rows = (baked.Record(tuple(r[:3]), r[3], r[4], r[5], r[6], r[7]) for r in read_decks())
-    src = ROOT / "android/app/src/main/python/deckbuilder/sim/battle.py"
+    src = ROOT / "app/deckbuilder/sim/battle.py"
     path = baked.write(
         args.out,
         los,
@@ -1694,7 +1694,7 @@ def _code_hash() -> str:
     """The simulator and Force code the bake ran (a stale bake shows as a different hash)."""
 
     h = hashlib.sha256()
-    base = ROOT / "android/app/src/main/python/deckbuilder"
+    base = ROOT / "app/deckbuilder"
     for p in sorted(
         list((base / "sim").glob("*.py")) + [base / f for f in ("power.py", "fighters.py", "baked.py", "equip.py", "model.py")]
     ):
@@ -1797,7 +1797,7 @@ def main():
     fb.add_argument("--workers", type=int, default=max(1, (__import__("os").cpu_count() or 2) - 1))
     sh = sub.add_parser("ship")
     sh.set_defaults(fn=cmd_ship)
-    sh.add_argument("--out", type=Path, default=ROOT / "android/app/src/main/python/deckbuilder/data/baked")
+    sh.add_argument("--out", type=Path, default=ROOT / "app/deckbuilder/data/baked")
     sh.add_argument("--keep", type=int, default=300000)
     rr = sub.add_parser("roundrobin")
     rr.set_defaults(fn=cmd_roundrobin)

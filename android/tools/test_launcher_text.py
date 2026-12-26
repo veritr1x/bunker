@@ -50,7 +50,7 @@ class TestPack:
         # A pack with the game's texts is some 15 MB (Italiano: 15,304,020 bytes); at 8 MB the launcher stayed English.
         text = source("Texts.java")
         assert re.search(r"MAX_PACK\s*=\s*64L\s*\*\s*1024\s*\*\s*1024", text)
-        assert "MAX_PACK_BYTES = 64 << 20" in (ROOT / "android/app/src/main/python/bunker_language.py").read_text(encoding="utf-8")
+        assert "MAX_PACK_BYTES = 64 << 20" in (ROOT / "app/bunker_language.py").read_text(encoding="utf-8")
 
     def test_only_the_launchers_words_are_held(self):
         # The file is streamed: the game's and the master data's texts are passed over, and the launcher's own
@@ -307,7 +307,7 @@ public class Main { public static void main(String[] a) {
         assert "Texts.said(" not in resume
         assert "Texts.t(" not in resume
         assert "public static String inEnglish(String said)" in service
-        runtime = (ROOT / "android/app/src/main/python/android_runtime.py").read_text(encoding="utf-8")
+        runtime = (ROOT / "app/android_runtime.py").read_text(encoding="utf-8")
         assert "resume_game = lambda title=True: str(service.inEnglish(service.resumeForTools(bool(title))))" in runtime
 
     def test_the_launcher_shows_the_detail_in_words(self):

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REPO_PATHS = (
     ROOT / "ios/tools",
     ROOT / "ios/python",
-    ROOT / "android/app/src/main/python",
+    ROOT / "app",
     ROOT / "android/tools",
 )
 

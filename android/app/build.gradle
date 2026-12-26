@@ -11,6 +11,8 @@ if (embeddedMsgpack == null) {
 def embeddedMsgpackVersion = embeddedMsgpack.split('==', 2)[1].split(';', 2)[0].trim()
 
 chaquopy {
+    // The shared Python app (Pod Programs, Archive, Deck Builder) lives at the repository root.
+    sourceSets { main { srcDir "../../app" } }
     defaultConfig {
         version = '3.11'
         extractPackages 'external_mods', 'lunar_base', 'tools', 'patcher', 'archive', 'bunker_tools'

@@ -2,7 +2,7 @@ package fightsim
 
 import "math"
 
-// The Arena fight of Deck Builder's simulator (android/app/src/main/python/deckbuilder/sim/battle.py: (Battle, queue engine, hybrid action model), statement by statement.
+// The Arena fight of Deck Builder's simulator (app/deckbuilder/sim/battle.py: (Battle, queue engine, hybrid action model), statement by statement.
 // A product that is then added or subtracted is written float64(x*y): Go may otherwise fuse the two into one
 // operation (it does on ARM, and on x86 built with GOAMD64=v3), which rounds once where Python rounds twice.
 

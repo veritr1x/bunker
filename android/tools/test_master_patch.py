@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = ROOT / "inputs/20240404193219.bin.e"
-POD_PROGRAMS = ROOT / "android/app/src/main/python/patcher/patch_masterdata.py"
+POD_PROGRAMS = ROOT / "app/patcher/patch_masterdata.py"
 
 
 class TestMasterPatch:

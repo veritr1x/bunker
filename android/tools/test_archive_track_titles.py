@@ -121,7 +121,7 @@ def test_the_player_shows_the_title_and_keeps_the_number(archive):
 
 def test_the_plain_list_shows_the_title_and_keeps_the_number(archive):
     env = jinja2.Environment(
-        loader=jinja2.FileSystemLoader(str(ROOT / "android/app/src/main/python/archive/templates")),
+        loader=jinja2.FileSystemLoader(str(ROOT / "app/archive/templates")),
         autoescape=True,
         undefined=jinja2.StrictUndefined,
     )
@@ -186,7 +186,7 @@ def test_an_album_card_shows_its_cover_where_the_file_is(archive, monkeypatch):
     assert rows[1]["tiles"][0]["cover"] == "albums/automata.jpg" and rows[1]["lines"] == 1
     assert [tile["cover"] for tile in rows[0]["tiles"] + rows[2]["tiles"]] == ["", "", "", ""]
     assert not soundtrack.covered("") and not soundtrack.covered("albums/none.jpg")
-    source = (ROOT / "android/app/src/main/python/archive/templates/collection.html").read_text(encoding="utf-8")
+    source = (ROOT / "app/archive/templates/collection.html").read_text(encoding="utf-8")
     assert '<img class="af-visual af-cover" src="{{ asset(cover) }}"' in source
 
 
@@ -199,10 +199,10 @@ def test_the_classic_page_lists_the_tracks_by_album(archive):
         ("Ambience", ["6118"]),
         ("Other", ["2147", "9001"]),
     ]
-    env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROOT / "android/app/src/main/python/archive/templates"), autoescape=True)
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROOT / "app/archive/templates"), autoescape=True)
     env.globals.update(t=bunker_text.t, t_count=bunker_text.t_count, snd=str)
     html = env.get_template("_music_tracks.html").render(groups=sections)
     assert html.index("NieR:Automata Original Soundtrack") < html.index("Birth of a Wish") < html.index("Ambience")
     # The page offers both groupings and marks the one shown.
-    source = (ROOT / "android/app/src/main/python/archive/templates/music.html").read_text(encoding="utf-8")
+    source = (ROOT / "app/archive/templates/music.html").read_text(encoding="utf-8")
     assert '<a href="/music?tab=albums"{% if tab|default("") == "albums" %} class="on"{% endif %}>' in source

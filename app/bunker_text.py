@@ -21,7 +21,7 @@ import bunker_plurals
 _HERE = Path(__file__).resolve().parent
 # From the repository (tests, tools): translations/, which a prepared copy would lag behind. On the device:
 # the copy beside this file (scripts/prepare.py).
-_CATALOGUES = (*tuple(p / "translations/bunker/en.json" for p in _HERE.parents[4:5]), _HERE / "bunker_en.json")
+_CATALOGUES = (*tuple(p / "translations/bunker/en.json" for p in _HERE.parents[0:1]), _HERE / "bunker_en.json")
 
 _english: dict[str, str] | None = None
 _extra: dict[str, str] = {}

@@ -3,7 +3,7 @@
 translations/languages.json lists the languages: {"pt-BR": {"name": "Português (Brasil)", "ship": true}}.
 A shipped language's pack merges every translations/game/<area>/<code>.json and translations/master/<code>.json
 into the file Pod Programs offers and the server reads (overlays/server/internal/translation/pack.go).
-scripts/prepare.py writes them to android/app/src/main/python/shipped_languages/, which the Android and
+scripts/prepare.py writes them to app/shipped_languages/, which the Android and
 iOS builds both carry.
 """
 

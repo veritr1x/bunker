@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-OUTPUT = HERE.parents[1] / "android/app/src/main/python/archive/draws.json"
+OUTPUT = HERE.parents[1] / "app/archive/draws.json"
 
 
 def read(path):

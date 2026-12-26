@@ -1,6 +1,6 @@
-diff --git a/android/app/src/main/python/web/services/weapon_service.py b/android/app/src/main/python/web/services/weapon_service.py
---- a/android/app/src/main/python/web/services/weapon_service.py
-+++ b/android/app/src/main/python/web/services/weapon_service.py
+diff --git a/app/web/services/weapon_service.py b/app/web/services/weapon_service.py
+--- a/app/web/services/weapon_service.py
++++ b/app/web/services/weapon_service.py
 @@ -33,7 +33,7 @@
  also grant the evolved R50, but per game convention their stories 2-4 are
  deferred to the upgrade stage where we will track max-level explicitly.
@@ -57,9 +57,9 @@ diff --git a/android/app/src/main/python/web/services/weapon_service.py b/androi
  
      Each granted weapon may carry extra_story_unlocks (e.g. Dark Memory R50,
      where stories 2-4 unlock at evolution milestones we skipped by granting
-diff --git a/android/app/src/main/python/web/routes/weapon_editor.py b/android/app/src/main/python/web/routes/weapon_editor.py
---- a/android/app/src/main/python/web/routes/weapon_editor.py
-+++ b/android/app/src/main/python/web/routes/weapon_editor.py
+diff --git a/app/web/routes/weapon_editor.py b/app/web/routes/weapon_editor.py
+--- a/app/web/routes/weapon_editor.py
++++ b/app/web/routes/weapon_editor.py
 @@ -7,7 +7,7 @@
  Two key differences from the Costume Editor:
  - GrantWeapon does NOT self-skip already-owned weapons (each call inserts a

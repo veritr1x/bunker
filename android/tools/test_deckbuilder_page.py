@@ -202,7 +202,7 @@ class TestPage:
         bunker_text.install(env)
         home = env.get_template("index.html").render(game_db_exists=True, active="home", message="", error="")
         assert '<a href="/decks">Deck Builder <span>' in home
-        assert "android_deckbuilder" in (ROOT / "android/app/src/main/python/android_runtime.py").read_text(encoding="utf-8")
+        assert "android_deckbuilder" in (ROOT / "app/android_runtime.py").read_text(encoding="utf-8")
 
     def test_page_renders(self):
         r = self.c.get("/decks", params={"user": 1})

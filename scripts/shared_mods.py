@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-APP = Path(__file__).resolve().parents[1] / "android/app/src/main/python"
+APP = Path(__file__).resolve().parents[1] / "app"
 sys.path.insert(0, str(APP))
 
 

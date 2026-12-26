@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deck Builder's expert data: android/app/src/main/python/deckbuilder/data/experts.json.
+"""Deck Builder's expert data: app/deckbuilder/data/experts.json.
 
 Reduces the community's Arena knowledge to ids and weights (no text is kept):
   --tierlists  nierrein.guide PvP tier lists (resolved to costume ids)
@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "android/app/src/main/python/deckbuilder/data/experts.json"
+OUT = ROOT / "app/deckbuilder/data/experts.json"
 TIER_WEIGHT = {"X": 1.0, "SSS": 0.9, "SS": 0.8, "S": 0.7, "A": 0.6, "B": 0.5, "C": 0.4}
 SUPPORT_TIERS = {
     "Offensive Support": "support_offense",

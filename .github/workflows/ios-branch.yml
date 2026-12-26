@@ -12,7 +12,7 @@ on:
       - "ios/**"
       - "overlays/**"
       - "patches/**"
-      - "android/app/src/main/python/**"
+      - "app/**"
       - "android/app/src/main/cpp/scene_*"
       - "scripts/unit_tests.py"
       - "scripts/check_python_static.py"

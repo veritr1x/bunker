@@ -1,5 +1,5 @@
 // Which plural form a language uses for a whole number (CLDR categories): a C copy of
-// android/app/src/main/python/bunker_plurals.py, for the iOS launcher (iOS has no public plural rules).
+// app/bunker_plurals.py, for the iOS launcher (iOS has no public plural rules).
 // ios/tools/test_lt_text.py checks it against Python for every language and every n in 0..1199.
 #pragma once
 

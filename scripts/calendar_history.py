@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON = ROOT / "android/app/src/main/python"
+PYTHON = ROOT / "app"
 sys.path.insert(0, str(PYTHON))
 # tools/ there is copied from the lunar-base submodule by prepare.py; a fresh
 # checkout (CI's unit tests) has only the submodule.

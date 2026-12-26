@@ -471,7 +471,7 @@ class TestWiring:
         assert "free_cam_pad(left, right, _bindings.lt, _bindings.rt, !!(_mask & MB_BIT(PAD_BTN_A)), (float)dt);" in pad
 
     def test_the_pages_offer_it_where_the_game_has_it(self):
-        for runtime in ("android/app/src/main/python/android_runtime.py", "ios/python/ios_runtime.py"):
+        for runtime in ("app/android_runtime.py", "ios/python/ios_runtime.py"):
             assert "app.state.free_camera = True" in (ROOT / runtime).read_text()
         assert "free_camera" not in (ROOT / "overlays/python/desktop_runtime.py").read_text()
 

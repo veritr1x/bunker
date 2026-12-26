@@ -2,7 +2,7 @@
 """Deck Builder's shipped data that is read from game text (numbers only, no
 text is shipped):
 
-  android/app/src/main/python/deckbuilder/data/ability_mods.json
+  app/deckbuilder/data/ability_mods.json
       per AbilityDetailId, the damage modifiers its English description states
       and no data field holds: damage up below/above an HP ratio, chain
       (pursuit) bonuses, a full-HP bonus, and a permanent self agility %.
@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "android/app/src/main/python/deckbuilder/data/ability_mods.json"
+OUT = ROOT / "app/deckbuilder/data/ability_mods.json"
 
 
 def text_mods(text: str) -> dict:
@@ -58,7 +58,7 @@ def build(master: Path, texts: Path) -> dict:
     return out
 
 
-RANKINGS_OUT = ROOT / "android/app/src/main/python/deckbuilder/data/rankings.json"
+RANKINGS_OUT = ROOT / "app/deckbuilder/data/rankings.json"
 
 
 def rankings(research: Path) -> dict:

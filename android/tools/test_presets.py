@@ -15,7 +15,7 @@ from patcher import patch_masterdata
 
 ROOT = Path(__file__).resolve().parents[2]
 
-CONFIG = json.loads((ROOT / "android/app/src/main/python/patcher/config.json").read_text())
+CONFIG = json.loads((ROOT / "app/patcher/config.json").read_text())
 # EventQuestType: 1 marathon (limited), 6 character, 7 Dark Memories, 8 cage,
 # 10 Abyss Tower, 11 Recollections of Dusk, 12 Labyrinth.
 CHAPTERS = [

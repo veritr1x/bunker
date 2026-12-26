@@ -1,5 +1,5 @@
---- a/android/app/src/main/python/patcher/patch_masterdata.py
-+++ b/android/app/src/main/python/patcher/patch_masterdata.py
+--- a/app/patcher/patch_masterdata.py
++++ b/app/patcher/patch_masterdata.py
 @@ -1034,6 +1034,11 @@
  
  # --- Main ---

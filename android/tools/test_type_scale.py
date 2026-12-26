@@ -12,7 +12,7 @@ WEB = Path(__file__).resolve().parents[2] / "overlays/python/web"
 CSS = (WEB / "static/css/automata.css").read_text(encoding="utf-8")
 PAGES = {p.name: p.read_text(encoding="utf-8") for p in (WEB / "templates").glob("*.html")}
 EVERY = {"automata.css": CSS, **PAGES}
-ARCHIVE = Path(__file__).resolve().parents[1] / "app/src/main/python/archive/static"
+ARCHIVE = Path(__file__).resolve().parents[2] / "app/archive/static"
 DESIGN = {
     f"{p.parts[-3]}/{p.name}": p.read_text(encoding="utf-8") for p in sorted([*(WEB / "static").rglob("*.css"), *ARCHIVE.glob("*.css")])
 }

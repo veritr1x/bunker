@@ -338,7 +338,7 @@ def build(parser, args):
         assets = work / "ios/master"
         assets.mkdir(parents=True, exist_ok=True)
     patched_master = assets / "20240404193219.bin.e"
-    run(python, ROOT / "android/app/src/main/python/patcher/patch_masterdata.py", "--input", master, "--output", patched_master, env=env)
+    run(python, ROOT / "app/patcher/patch_masterdata.py", "--input", master, "--output", patched_master, env=env)
     env["LUNAR_TEST_MASTER"] = str(patched_master)
     # Bunker's own tests replay the live service's dates, so they read the original data.
     env["BUNKER_TEST_MASTER"] = str(Path(master).resolve())

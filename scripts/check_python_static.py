@@ -50,8 +50,8 @@ def run_static() -> int:
         subprocess.run(command, cwd=ROOT, check=True)
 
     test_files = {directory: _test_files(directory) for directory in TEST_DIRS}
-    run([ruff, "check", "android/app/src/main/python"])
-    run([ruff, "format", "--check", "android/app/src/main/python"])
+    run([ruff, "check", "app"])
+    run([ruff, "format", "--check", "app"])
     run([ruff, "check", *[path for files in test_files.values() for path in files]])
     run([ruff, "format", "--check", *[path for files in test_files.values() for path in files]])
     run([mypy, "--config-file", "pyproject.toml", *mypy_python])
@@ -60,9 +60,9 @@ def run_static() -> int:
     for directory, files in test_files.items():
         run([mypy, "--config-file", "pyproject.toml", *mypy_python, *files])
 
-    strict = ["android/app/src/main/python/pod_static.py"]
-    if (ROOT / "android/app/src/main/python/bunker_http").is_dir():
-        strict.append("android/app/src/main/python/bunker_http")
+    strict = ["app/pod_static.py"]
+    if (ROOT / "app/bunker_http").is_dir():
+        strict.append("app/bunker_http")
     run([mypy, "--config-file", "pyproject.toml", *mypy_python, *strict])
     return 0
 

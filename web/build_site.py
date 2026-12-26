@@ -50,7 +50,7 @@ PYTHON = [
     "ios/python/text_buffer.py",
     "upstream/lunar-scripts/android/patch_apk.py",
     "upstream/lunar-scripts/ios/patch_ipa.py",
-    "android/app/src/main/python/patcher/patch_masterdata.py",  # prepared: scripts/prepare.py
+    "app/patcher/patch_masterdata.py",  # prepared: scripts/prepare.py
     "web/signing/bunker-key.pem",
     "web/signing/bunker-cert.der",
     # The letters game_fonts.py adds to the game's fonts, and their licence.

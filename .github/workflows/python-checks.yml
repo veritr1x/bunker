@@ -3,7 +3,7 @@ name: Python checks
 on:
   pull_request:
     paths:
-      - "android/app/src/main/python/**"
+      - "app/**"
       - "android/tools/test_*.py"
       - "android/tools/conftest.py"
       - "android/tools/*_testlib.py"
@@ -23,7 +23,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "android/app/src/main/python/**"
+      - "app/**"
       - "android/tools/test_*.py"
       - "android/tools/conftest.py"
       - "android/tools/*_testlib.py"

@@ -211,7 +211,7 @@ class TestLauncherImports:
         )
         tools = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/ToolsRuntime.java").read_text()
         assert 'callAttr("layer_game_data"' in tools
-        runtime = (ROOT / "android/app/src/main/python/android_runtime.py").read_text()
+        runtime = (ROOT / "app/android_runtime.py").read_text()
         body = runtime[runtime.index("def layer_game_data(") :]
         assert "reapply_texts()" in body[: body.index("\ndef ", 1)]
 
@@ -266,15 +266,13 @@ class TestGuardedChange:
 
 class TestWiring:
     def test_every_change_of_language_rebuilds_the_texts(self):
-        language = (ROOT / "android/app/src/main/python/android_language.py").read_text()
+        language = (ROOT / "app/android_language.py").read_text()
         assert language.count("challenges.reapply_texts()") >= 2  # choose, remove the one in use
-        for runtime in ("android/app/src/main/python/android_runtime.py", "ios/python/ios_runtime.py"):
+        for runtime in ("app/android_runtime.py", "ios/python/ios_runtime.py"):
             text = (ROOT / runtime).read_text()
             # after the preset or calendar update (which already brings the texts), and never stopping the update
             body = text[text.index("def update_data") :]
             body = body[: body.index("\ndef ", 1)]
             assert body.index("update_for(version)") < body.index("reapply_texts()"), runtime
             assert "except Exception" in body[body.index("update_for(version)") :], runtime
-        assert (
-            '"/language"' not in (ROOT / "android/app/src/main/python/android_runtime.py").read_text().split("LIVE_SAFE")[1].split(")")[0]
-        )
+        assert '"/language"' not in (ROOT / "app/android_runtime.py").read_text().split("LIVE_SAFE")[1].split(")")[0]

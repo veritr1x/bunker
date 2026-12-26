@@ -22,7 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 POD = ROOT / "overlays/python/web/templates"
-ARCHIVE = ROOT / "android/app/src/main/python/archive/templates"
+ARCHIVE = ROOT / "app/archive/templates"
 ALLOW = json.loads((Path(__file__).with_name("bunker_text_allow.json")).read_text(encoding="utf-8"))
 CONVERTED = json.loads((Path(__file__).with_name("bunker_text_converted.json")).read_text(encoding="utf-8"))
 BRACKETED = re.compile(r"⟦[^⟦⟧]*⟧")

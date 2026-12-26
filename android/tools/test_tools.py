@@ -28,7 +28,7 @@ parser.add_argument("--original-master", type=Path, required=True)
 args = parser.parse_args()
 for name in ("save", "assets", "master", "original_master"):
     setattr(args, name, getattr(args, name).resolve(strict=True))
-sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
+sys.path.insert(0, str(ROOT / "app"))
 import android_runtime
 from android_patcher import activate, folder, master_history
 from fastapi.testclient import TestClient

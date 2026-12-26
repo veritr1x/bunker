@@ -7,7 +7,7 @@ import pytest
 from jinja2 import Environment, FileSystemLoader
 
 ROOT = Path(__file__).resolve().parents[2]
-ARCHIVE = ROOT / "android/app/src/main/python/archive"
+ARCHIVE = ROOT / "app/archive"
 SCRIPTS = ROOT / "overlays/python/web/static/js"
 
 

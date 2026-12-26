@@ -88,11 +88,11 @@ timeout = 120
 target-version = "py311"
 line-length = 140
 extend-exclude = [
-    "android/app/src/main/python/lunar_base",
-    "android/app/src/main/python/tools",
-    "android/app/src/main/python/patcher",
-    "android/app/src/main/python/shipped_languages",
-    "android/app/src/main/python/bunker_tools",
+    "app/lunar_base",
+    "app/tools",
+    "app/patcher",
+    "app/shipped_languages",
+    "app/bunker_tools",
 ]
 
 [tool.ruff.lint]
@@ -186,7 +186,7 @@ ignore = [
 [tool.mypy]
 python_version = "3.11"
 files = [
-    "android/app/src/main/python",
+    "app",
     "android/tools/test_http_contract.py",
     "android/tools/test_bunker_http.py",
     "android/tools/http_testlib.py",
@@ -195,7 +195,7 @@ files = [
 exclude_gitignore = true
 # Resolve sibling runtime modules and test helpers from every checked directory.
 mypy_path = [
-    "android/app/src/main/python",
+    "app",
     "android/tools",
     "ios/tools",
     "ios/python",

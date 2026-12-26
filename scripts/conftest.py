@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO_PATHS = (
     ROOT / "scripts",
     ROOT / "android/tools",
-    ROOT / "android/app/src/main/python",
+    ROOT / "app",
     ROOT / "upstream/lunar-base/tools",
     ROOT / ".build/notice-audit/python",
 )

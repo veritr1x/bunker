@@ -1,6 +1,6 @@
-diff --git a/android/app/src/main/python/patcher/patch_masterdata.py b/android/app/src/main/python/patcher/patch_masterdata.py
---- a/android/app/src/main/python/patcher/patch_masterdata.py
-+++ b/android/app/src/main/python/patcher/patch_masterdata.py
+diff --git a/app/patcher/patch_masterdata.py b/app/patcher/patch_masterdata.py
+--- a/app/patcher/patch_masterdata.py
++++ b/app/patcher/patch_masterdata.py
 @@ -446,4 +446,26 @@
          return ('extend' if row_id in selection else 'expire'), 'banners'
      return classify

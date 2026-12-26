@@ -1,7 +1,7 @@
-diff --git a/android/app/src/main/python/patcher/patch_masterdata.py b/android/app/src/main/python/patcher/patch_masterdata.py
+diff --git a/app/patcher/patch_masterdata.py b/app/patcher/patch_masterdata.py
 index 5ec486d..07cdb66 100644
---- a/android/app/src/main/python/patcher/patch_masterdata.py
-+++ b/android/app/src/main/python/patcher/patch_masterdata.py
+--- a/app/patcher/patch_masterdata.py
++++ b/app/patcher/patch_masterdata.py
 @@ -139,7 +139,6 @@ PATCH_COLUMNS = {
      'm_costume_collection_bonus': [(6, 'EndDatetime')],
      'm_dokan': [(4, 'EndDatetime')],

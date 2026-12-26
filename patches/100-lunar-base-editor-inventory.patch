@@ -1,6 +1,6 @@
-diff --git a/android/app/src/main/python/web/services/weapon_service.py b/android/app/src/main/python/web/services/weapon_service.py
---- a/android/app/src/main/python/web/services/weapon_service.py
-+++ b/android/app/src/main/python/web/services/weapon_service.py
+diff --git a/app/web/services/weapon_service.py b/app/web/services/weapon_service.py
+--- a/app/web/services/weapon_service.py
++++ b/app/web/services/weapon_service.py
 @@ -3,8 +3,7 @@
  The catalog is built at startup by walking `EntityMWeaponEvolutionGroupTable`
  and joining against `data/names/weapons.json` (produced by extract_names.py).
@@ -73,9 +73,9 @@ diff --git a/android/app/src/main/python/web/services/weapon_service.py b/androi
      if not requested:
          # Either nothing matched the catalog or every requested weapon is owned.
          return BatchOutcome(succeeded=0, duration_ms=0, granted_ids=[])
-diff --git a/android/app/src/main/python/web/services/memoir_service.py b/android/app/src/main/python/web/services/memoir_service.py
---- a/android/app/src/main/python/web/services/memoir_service.py
-+++ b/android/app/src/main/python/web/services/memoir_service.py
+diff --git a/app/web/services/memoir_service.py b/app/web/services/memoir_service.py
+--- a/app/web/services/memoir_service.py
++++ b/app/web/services/memoir_service.py
 @@ -313,15 +313,16 @@
  
  
@@ -105,9 +105,9 @@ diff --git a/android/app/src/main/python/web/services/memoir_service.py b/androi
              "parts_group_id": mem_def["group_id"],
              "parts_status_main_id": int(primary["main_id"]),
              "level": MEMOIR_MAX_LEVEL,
-diff --git a/android/app/src/main/python/web/routes/memoir_editor.py b/android/app/src/main/python/web/routes/memoir_editor.py
---- a/android/app/src/main/python/web/routes/memoir_editor.py
-+++ b/android/app/src/main/python/web/routes/memoir_editor.py
+diff --git a/app/web/routes/memoir_editor.py b/app/web/routes/memoir_editor.py
+--- a/app/web/routes/memoir_editor.py
++++ b/app/web/routes/memoir_editor.py
 @@ -70,12 +70,14 @@
  
  

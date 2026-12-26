@@ -1,6 +1,6 @@
-diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/src/main/python/tools/extract_names.py
---- a/android/app/src/main/python/tools/extract_names.py
-+++ b/android/app/src/main/python/tools/extract_names.py
+diff --git a/app/tools/extract_names.py b/app/tools/extract_names.py
+--- a/app/tools/extract_names.py
++++ b/app/tools/extract_names.py
 @@ -752,9 +752,17 @@
      if not mask_buffer:
          return buffer
@@ -43,9 +43,9 @@ diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/sr
              try:
                  mask = text_bundle_mask(text_root, bundle_file)
                  decrypted = decrypt_text_bundle(bundle_file.read_bytes(), mask)
-diff --git a/android/app/src/main/python/web/routes/memoir_editor.py b/android/app/src/main/python/web/routes/memoir_editor.py
---- a/android/app/src/main/python/web/routes/memoir_editor.py
-+++ b/android/app/src/main/python/web/routes/memoir_editor.py
+diff --git a/app/web/routes/memoir_editor.py b/app/web/routes/memoir_editor.py
+--- a/app/web/routes/memoir_editor.py
++++ b/app/web/routes/memoir_editor.py
 @@ -69,6 +69,31 @@
      return RedirectResponse(url="/users", status_code=303)
  
@@ -126,9 +126,9 @@ diff --git a/android/app/src/main/python/web/routes/memoir_editor.py b/android/a
          },
      )
  
-diff --git a/android/app/src/main/python/web/routes/upgrade_manager.py b/android/app/src/main/python/web/routes/upgrade_manager.py
---- a/android/app/src/main/python/web/routes/upgrade_manager.py
-+++ b/android/app/src/main/python/web/routes/upgrade_manager.py
+diff --git a/app/web/routes/upgrade_manager.py b/app/web/routes/upgrade_manager.py
+--- a/app/web/routes/upgrade_manager.py
++++ b/app/web/routes/upgrade_manager.py
 @@ -68,27 +68,40 @@
  @router.get("/users/{user_id}/upgrades", response_class=HTMLResponse)
  def upgrade_manager_view(request: Request, user_id: int):
@@ -196,9 +196,9 @@ diff --git a/android/app/src/main/python/web/routes/upgrade_manager.py b/android
          },
      )
  
-diff --git a/android/app/src/main/python/web/routes/users.py b/android/app/src/main/python/web/routes/users.py
---- a/android/app/src/main/python/web/routes/users.py
-+++ b/android/app/src/main/python/web/routes/users.py
+diff --git a/app/web/routes/users.py b/app/web/routes/users.py
+--- a/app/web/routes/users.py
++++ b/app/web/routes/users.py
 @@ -27,10 +27,17 @@
      return RedirectResponse(url=f"{target}{qs}", status_code=303)
  
@@ -254,9 +254,9 @@ diff --git a/android/app/src/main/python/web/routes/users.py b/android/app/src/m
 +            "can_select": can_select,
          },
      )
-diff --git a/android/app/src/main/python/web/services/backup_service.py b/android/app/src/main/python/web/services/backup_service.py
---- a/android/app/src/main/python/web/services/backup_service.py
-+++ b/android/app/src/main/python/web/services/backup_service.py
+diff --git a/app/web/services/backup_service.py b/app/web/services/backup_service.py
+--- a/app/web/services/backup_service.py
++++ b/app/web/services/backup_service.py
 @@ -101,12 +101,19 @@
  def list_backups() -> list[BackupInfo]:
      """Return all backups, newest first."""
@@ -295,9 +295,9 @@ diff --git a/android/app/src/main/python/web/services/backup_service.py b/androi
      stem = p.stem  # backup_YYYY-MM-DDTHH-MM-SS_reason
      parts = stem.split("_", 2)
      ts_str = parts[1] if len(parts) > 1 else ""
-diff --git a/android/app/src/main/python/web/services/karma_service.py b/android/app/src/main/python/web/services/karma_service.py
---- a/android/app/src/main/python/web/services/karma_service.py
-+++ b/android/app/src/main/python/web/services/karma_service.py
+diff --git a/app/web/services/karma_service.py b/app/web/services/karma_service.py
+--- a/app/web/services/karma_service.py
++++ b/app/web/services/karma_service.py
 @@ -76,6 +76,7 @@
  _defaults_cache: dict[int, tuple[int, int]] | None = None
  _pool_cache: dict[int, list[KarmaPoolEntry]] | None = None
@@ -391,9 +391,9 @@ diff --git a/android/app/src/main/python/web/services/karma_service.py b/android
          pools.setdefault(gid, []).append(KarmaPoolEntry(
              odds_number=int(row["OddsNumber"]),
              effect_type=et,
-diff --git a/android/app/src/main/python/web/services/userdata_service.py b/android/app/src/main/python/web/services/userdata_service.py
---- a/android/app/src/main/python/web/services/userdata_service.py
-+++ b/android/app/src/main/python/web/services/userdata_service.py
+diff --git a/app/web/services/userdata_service.py b/app/web/services/userdata_service.py
+--- a/app/web/services/userdata_service.py
++++ b/app/web/services/userdata_service.py
 @@ -13,6 +13,7 @@
  from datetime import datetime
  from typing import Iterator
@@ -563,9 +563,9 @@ diff --git a/android/app/src/main/python/web/services/userdata_service.py b/andr
          row = conn.execute(
              "SELECT COUNT(*) AS c FROM user_costumes WHERE user_id = ?",
              (user_id,),
-diff --git a/android/app/src/main/python/web/templates/user_detail.html b/android/app/src/main/python/web/templates/user_detail.html
---- a/android/app/src/main/python/web/templates/user_detail.html
-+++ b/android/app/src/main/python/web/templates/user_detail.html
+diff --git a/app/web/templates/user_detail.html b/app/web/templates/user_detail.html
+--- a/app/web/templates/user_detail.html
++++ b/app/web/templates/user_detail.html
 @@ -6,15 +6,15 @@
    <a href="/users">&larr; {{ t("pods.player.all_users") }}</a>
  </p>

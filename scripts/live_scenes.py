@@ -4,7 +4,7 @@
 Record events (2d/ev), Dark Memories (2d/ec) and Recollections of Dusk (2d/lc) are not movies. Each part is a
 Unity scene: a few pictures, and a timeline that shows and fades them, starts music and sounds, and stops at every
 cue while the lines there are read. This writes those timelines to
-android/app/src/main/python/archive/live_scenes.json: asset names, line keys, places and times only. The words,
+app/archive/live_scenes.json: asset names, line keys, places and times only. The words,
 pictures, voices and music stay in the player's own game files.
 
     python scripts/live_scenes.py <game files>                 # every story
@@ -27,7 +27,7 @@ from pathlib import Path
 
 from export_asset_images import bundle_root, unmask
 
-OUT = Path(__file__).resolve().parents[1] / "android/app/src/main/python/archive/live_scenes.json"
+OUT = Path(__file__).resolve().parents[1] / "app/archive/live_scenes.json"
 KINDS = {"ev": "vid", "ec": "eid", "lc": "lid"}  # the scene's folder, and the kind of story its lines belong to
 # What the game's camera shows, in Unity units (orthographic size 3.75 at 16:9), and a full picture's size.
 VIEW = (13.333, 7.5)

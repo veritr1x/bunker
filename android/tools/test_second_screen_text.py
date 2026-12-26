@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 JAVA = ROOT / "android/app/src/main/java/org/veritr1x/bunker"
-PYTHON = ROOT / "android/app/src/main/python"
+PYTHON = ROOT / "app"
 WEB = ROOT / "overlays/python/web"
 CATALOGUE = json.loads((ROOT / "translations/bunker/en.json").read_text(encoding="utf-8"))
 KEY = re.compile(r'"((?:launcher|pods)\.second\.[a-z0-9_.]+|launcher\.menu\.second)"')

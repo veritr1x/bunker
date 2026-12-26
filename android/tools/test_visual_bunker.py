@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def design_page(content, *sheets, page="data-page='backups'"):
-    folders = {"archive": ROOT / "android/app/src/main/python/archive/static", "": ROOT / "overlays/python/web/static/css"}
+    folders = {"archive": ROOT / "app/archive/static", "": ROOT / "overlays/python/web/static/css"}
     files = [folders[name.rpartition("/")[0]] / name.rpartition("/")[2] for name in sheets]
     css = "</style><style>".join(file.read_text(encoding="utf-8") for file in files)
     return (

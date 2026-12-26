@@ -134,7 +134,7 @@ def prepare():
         patcher = stage / "patcher"
         export("lunar-tear-masterdata-patcher", patcher, "patch_masterdata.py", "config.json", "IDs.md", "LICENSE", "README.md")
 
-        python = output / "android/app/src/main/python"
+        python = output / "app"
         python.mkdir(parents=True)
         shutil.copytree(base / "web", python / "web")
         (python / "tools").mkdir()
@@ -162,11 +162,11 @@ def prepare():
                         python / "japanese_campaigns.json")
         write_calendar_summons(output / "server/internal/masterdata", python / "calendar_summons.json")
         # The server embeds the approved quest art from the same files the Archive serves.
-        shutil.copytree(ROOT / "android/app/src/main/python/archive/static/quest_art",
+        shutil.copytree(ROOT / "app/archive/static/quest_art",
                         output / "server/internal/translation/quest_art")
         for asset in ("limited_12.png", "limited_16.png", "panel_11.png", "panel_12.png", "panel_16.png",
                       "title_12.png", "title_16.png"):
-            shutil.copyfile(ROOT / "android/app/src/main/python/campaign_art" / asset,
+            shutil.copyfile(ROOT / "app/campaign_art" / asset,
                             output / "server/internal/translation/quest_art" / asset)
         # The offline launcher embeds exactly the same font files used by Pod Programs and Archive.
         shutil.copytree(python / "web/static/fonts", output / "server/mobile/overview/fonts", dirs_exist_ok=True)

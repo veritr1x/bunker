@@ -26,7 +26,7 @@ parser.add_argument("--save", type=Path, required=True)
 parser.add_argument("--assets", type=Path, required=True, help="Assets directory with revisions/")
 parser.add_argument("--original-master", type=Path, required=True)
 args = parser.parse_args()
-sys.path.insert(0, str(ROOT / "android/app/src/main/python"))
+sys.path.insert(0, str(ROOT / "app"))
 
 with tempfile.TemporaryDirectory(prefix="calendar-") as tmp:
     work = Path(tmp)

@@ -771,7 +771,7 @@ class TestInfoIcon:
     def render(self):
         def render(name, **values):
             env = jinja2.Environment(
-                loader=jinja2.FileSystemLoader(str(ROOT / "android/app/src/main/python/archive/templates")),
+                loader=jinja2.FileSystemLoader(str(ROOT / "app/archive/templates")),
                 autoescape=True,
                 undefined=jinja2.StrictUndefined,
             )
@@ -890,9 +890,7 @@ class TestInfoIcon:
             assert ("Dates may include Pod Programs changes." in html) == (not original)
 
     def test_info_takes_markup_from_a_call_block(self):
-        env = jinja2.Environment(
-            loader=jinja2.FileSystemLoader(str(ROOT / "android/app/src/main/python/archive/templates")), autoescape=True
-        )
+        env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(ROOT / "app/archive/templates")), autoescape=True)
         bunker_text.install(env)
         html = env.from_string('{% from "_info.html" import info %}{% call info() %}<b>{{ x }}</b>{% endcall %}|{{ info(x) }}').render(
             x="<&>"

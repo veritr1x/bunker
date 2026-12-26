@@ -1,6 +1,6 @@
-diff --git a/android/app/src/main/python/tools/extract_names.py b/android/app/src/main/python/tools/extract_names.py
---- a/android/app/src/main/python/tools/extract_names.py
-+++ b/android/app/src/main/python/tools/extract_names.py
+diff --git a/app/tools/extract_names.py b/app/tools/extract_names.py
+--- a/app/tools/extract_names.py
++++ b/app/tools/extract_names.py
 @@ -1030,7 +1030,7 @@
  
  def text_bundle_mask(text_root: Path, file_path: Path) -> str:

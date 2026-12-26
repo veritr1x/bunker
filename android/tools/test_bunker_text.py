@@ -354,7 +354,7 @@ class TestTemplates:
 
     def _run_script(self, script):
         done = subprocess.run(  # noqa: S603
-            [sys.executable, "-c", script, str(ROOT / "android/app/src/main/python")],
+            [sys.executable, "-c", script, str(ROOT / "app")],
             capture_output=True,
             text=True,
             encoding="utf-8",

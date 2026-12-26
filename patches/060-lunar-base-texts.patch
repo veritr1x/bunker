@@ -1,7 +1,7 @@
-diff --git a/android/app/src/main/python/web/routes/backup.py b/android/app/src/main/python/web/routes/backup.py
+diff --git a/app/web/routes/backup.py b/app/web/routes/backup.py
 index db987fc..680f2a9 100644
---- a/android/app/src/main/python/web/routes/backup.py
-+++ b/android/app/src/main/python/web/routes/backup.py
+--- a/app/web/routes/backup.py
++++ b/app/web/routes/backup.py
 @@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, Request
  from fastapi.responses import HTMLResponse, RedirectResponse
  from fastapi.templating import Jinja2Templates
@@ -51,10 +51,10 @@ index db987fc..680f2a9 100644
 -        parts.append("Game server is back up.")
 +        parts.append(bunker_text.t("pods.backup.server_up"))
      return _redirect("/backups", message=" ".join(parts))
-diff --git a/android/app/src/main/python/web/routes/costume_editor.py b/android/app/src/main/python/web/routes/costume_editor.py
+diff --git a/app/web/routes/costume_editor.py b/app/web/routes/costume_editor.py
 index 9fa7e55..d8ee805 100644
---- a/android/app/src/main/python/web/routes/costume_editor.py
-+++ b/android/app/src/main/python/web/routes/costume_editor.py
+--- a/app/web/routes/costume_editor.py
++++ b/app/web/routes/costume_editor.py
 @@ -16,6 +16,7 @@ from fastapi import APIRouter, Body, Request
  from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
  from fastapi.templating import Jinja2Templates
@@ -98,10 +98,10 @@ index 9fa7e55..d8ee805 100644
 +        return _err(bunker_text.t("pods.backup.failed", error=e), status=500)
  
      return _ok(outcome.succeeded, outcome.duration_ms, outcome.granted_ids)
-diff --git a/android/app/src/main/python/web/routes/item_editor.py b/android/app/src/main/python/web/routes/item_editor.py
+diff --git a/app/web/routes/item_editor.py b/app/web/routes/item_editor.py
 index 216714f..7f49533 100644
---- a/android/app/src/main/python/web/routes/item_editor.py
-+++ b/android/app/src/main/python/web/routes/item_editor.py
+--- a/app/web/routes/item_editor.py
++++ b/app/web/routes/item_editor.py
 @@ -15,6 +15,7 @@ from fastapi import APIRouter, Body, Request
  from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
  from fastapi.templating import Jinja2Templates
@@ -155,10 +155,10 @@ index 216714f..7f49533 100644
      return _ok(outcome.succeeded, outcome.duration_ms, _results_from_plan(plan))
  
  
-diff --git a/android/app/src/main/python/web/routes/memoir_editor.py b/android/app/src/main/python/web/routes/memoir_editor.py
+diff --git a/app/web/routes/memoir_editor.py b/app/web/routes/memoir_editor.py
 index aae7197..30d250e 100644
---- a/android/app/src/main/python/web/routes/memoir_editor.py
-+++ b/android/app/src/main/python/web/routes/memoir_editor.py
+--- a/app/web/routes/memoir_editor.py
++++ b/app/web/routes/memoir_editor.py
 @@ -19,6 +19,7 @@ from fastapi import APIRouter, Body, Request
  from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
  from fastapi.templating import Jinja2Templates
@@ -201,10 +201,10 @@ index aae7197..30d250e 100644
 -        return _err(f"Backup failed: {e}", status=500)
 +        return _err(bunker_text.t("pods.backup.failed", error=e), status=500)
      return _ok(outcome)
-diff --git a/android/app/src/main/python/web/routes/upgrade_manager.py b/android/app/src/main/python/web/routes/upgrade_manager.py
+diff --git a/app/web/routes/upgrade_manager.py b/app/web/routes/upgrade_manager.py
 index 0d5c9fd..cf9a403 100644
---- a/android/app/src/main/python/web/routes/upgrade_manager.py
-+++ b/android/app/src/main/python/web/routes/upgrade_manager.py
+--- a/app/web/routes/upgrade_manager.py
++++ b/app/web/routes/upgrade_manager.py
 @@ -23,6 +23,7 @@ from fastapi import APIRouter, Request
  from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
  from fastapi.templating import Jinja2Templates
@@ -310,10 +310,10 @@ index 0d5c9fd..cf9a403 100644
 -        return _err(f"Backup failed: {e}", status=500)
 +        return _err(bunker_text.t("pods.backup.failed", error=e), status=500)
      return _ok(outcome)
-diff --git a/android/app/src/main/python/web/routes/users.py b/android/app/src/main/python/web/routes/users.py
+diff --git a/app/web/routes/users.py b/app/web/routes/users.py
 index 9af0a56..c439e46 100644
---- a/android/app/src/main/python/web/routes/users.py
-+++ b/android/app/src/main/python/web/routes/users.py
+--- a/app/web/routes/users.py
++++ b/app/web/routes/users.py
 @@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
  from fastapi.responses import HTMLResponse, RedirectResponse
  from fastapi.templating import Jinja2Templates
@@ -331,10 +331,10 @@ index 9af0a56..c439e46 100644
      return templates.TemplateResponse(
          request,
          "user_detail.html",
-diff --git a/android/app/src/main/python/web/routes/weapon_editor.py b/android/app/src/main/python/web/routes/weapon_editor.py
+diff --git a/app/web/routes/weapon_editor.py b/app/web/routes/weapon_editor.py
 index 70bf162..a5e7679 100644
---- a/android/app/src/main/python/web/routes/weapon_editor.py
-+++ b/android/app/src/main/python/web/routes/weapon_editor.py
+--- a/app/web/routes/weapon_editor.py
++++ b/app/web/routes/weapon_editor.py
 @@ -20,6 +20,7 @@ from fastapi import APIRouter, Body, Request
  from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
  from fastapi.templating import Jinja2Templates

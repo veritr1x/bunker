@@ -229,7 +229,7 @@ func checkSummonBundles(t *testing.T, s *Notices, dump string, images map[string
 // Calendar and Content show campaign_art's card where the game shows the
 // embedded banner. Remaking one without the other leaves the old summon there.
 func TestCampaignCardsMatchBanners(t *testing.T) {
-	cards, _ := filepath.Glob("../../../android/app/src/main/python/campaign_art/*.png")
+	cards, _ := filepath.Glob("../../../app/campaign_art/*.png")
 	if len(cards) == 0 {
 		t.Skip("requires the repository's campaign art")
 	}

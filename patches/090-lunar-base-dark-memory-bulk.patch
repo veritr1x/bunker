@@ -1,7 +1,7 @@
-diff --git a/android/app/src/main/python/web/services/weapon_service.py b/android/app/src/main/python/web/services/weapon_service.py
+diff --git a/app/web/services/weapon_service.py b/app/web/services/weapon_service.py
 index 285d3999..41d3a927 100644
---- a/android/app/src/main/python/web/services/weapon_service.py
-+++ b/android/app/src/main/python/web/services/weapon_service.py
+--- a/app/web/services/weapon_service.py
++++ b/app/web/services/weapon_service.py
 @@ -254,6 +254,32 @@ def get_catalog() -> list[WeaponRecord]:
      return out
  
@@ -50,10 +50,10 @@ index 285d3999..41d3a927 100644
      if not missing:
          return BatchOutcome(succeeded=0, duration_ms=0, granted_ids=[])
      return grant_weapons(user_id, missing, owned_ids, inventory_count)
-diff --git a/android/app/src/main/python/web/routes/weapon_editor.py b/android/app/src/main/python/web/routes/weapon_editor.py
+diff --git a/app/web/routes/weapon_editor.py b/app/web/routes/weapon_editor.py
 index a5e7679b..405f58aa 100644
---- a/android/app/src/main/python/web/routes/weapon_editor.py
-+++ b/android/app/src/main/python/web/routes/weapon_editor.py
+--- a/app/web/routes/weapon_editor.py
++++ b/app/web/routes/weapon_editor.py
 @@ -73,7 +73,9 @@ def weapon_editor_view(
  
      total_owned = sum(g["owned_count"] for g in groups)
@@ -79,10 +79,10 @@ index a5e7679b..405f58aa 100644
      except weapon_service.WeaponError as e:
          return _err(str(e))
      except FileNotFoundError as e:
-diff --git a/android/app/src/main/python/web/services/upgrade_service.py b/android/app/src/main/python/web/services/upgrade_service.py
+diff --git a/app/web/services/upgrade_service.py b/app/web/services/upgrade_service.py
 index 0af96150..59d12f65 100644
---- a/android/app/src/main/python/web/services/upgrade_service.py
-+++ b/android/app/src/main/python/web/services/upgrade_service.py
+--- a/app/web/services/upgrade_service.py
++++ b/app/web/services/upgrade_service.py
 @@ -413,7 +413,7 @@ def upgrade_all_companions(user_id: int) -> UpgradeOutcome:
      )
  
@@ -115,10 +115,10 @@ index 0af96150..59d12f65 100644
      }, timeout=600)
      duration_ms = int((time.monotonic() - started) * 1000)
      return UpgradeOutcome(
-diff --git a/android/app/src/main/python/web/routes/upgrade_manager.py b/android/app/src/main/python/web/routes/upgrade_manager.py
+diff --git a/app/web/routes/upgrade_manager.py b/app/web/routes/upgrade_manager.py
 index 6f7214db..780ae9a6 100644
---- a/android/app/src/main/python/web/routes/upgrade_manager.py
-+++ b/android/app/src/main/python/web/routes/upgrade_manager.py
+--- a/app/web/routes/upgrade_manager.py
++++ b/app/web/routes/upgrade_manager.py
 @@ -224,9 +224,9 @@ def upgrade_all_companions_endpoint(user_id: int) -> JSONResponse:
  
  
