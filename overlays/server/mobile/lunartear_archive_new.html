@@ -442,6 +442,19 @@ main #target { width: 100%; max-width: 420px; }
 main .banner.out { margin: 12px 0 0; overflow-wrap: anywhere; }
 main #gate, main #away { margin: 0 0 14px; }
 .v-program.off { cursor: default; }
+.absent { display: none !important; }
+/* A page longer than the screen: the bar keeps the paper behind it, as the foot line does. */
+.v-more .v-head { background-color: var(--paper); background-image: var(--weave); background-size: 4px 4px; }
+main .look { overflow-x: auto; margin-top: 12px; }
+main .look table { width: 100%; border-collapse: collapse; }
+main .look th, main .look td { text-align: left; padding: 7px 0; border-bottom: 1px solid var(--line); }
+main .look th { font-size: var(--fs-label); text-transform: uppercase; font-weight: 400; }
+main .look th + th, main .look td + td { text-align: right; padding-left: 12px; white-space: nowrap; }
+main .look th:first-child, main .look td:first-child { width: 100%; overflow-wrap: anywhere; }
+main .look tr:last-child td { border-bottom: none; }
+main .device { margin-bottom: 14px; }
+main .device label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+main .v-intro a { color: inherit; }
 main > .v-intro { max-width: 760px; }
 main > .panel { max-width: 760px; }
 </style>

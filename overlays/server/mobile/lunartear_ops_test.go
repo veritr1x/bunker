@@ -1,7 +1,9 @@
 package mobile
 
 import (
+	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/store"
 )
 
 func TestPlanGemPurchasesReachesTargetFewestFirst(t *testing.T) {
@@ -175,5 +178,103 @@ func TestHomeShowsTheCopyOfItsOwnServer(t *testing.T) {
 	f.kind.Store(serverBunker)
 	if lunarTearPlayer() != nil {
 		t.Fatal("the copy is shown on Bunker's own server")
+	}
+}
+
+// A look at the save lists what is there, with the device's names where it
+// has them, and the missions whose rewards wait come first.
+func TestLookAtTheSave(t *testing.T) {
+	tools := t.TempDir()
+	os.MkdirAll(filepath.Join(tools, "names"), 0o755)
+	os.WriteFile(filepath.Join(tools, "names", "weapons.json"), []byte(`{"records":[{"id":7,"name":"Old Sword"}]}`), 0o644)
+	before := deviceTools.Load()
+	deviceTools.Store(tools)
+	defer func() {
+		if before != nil {
+			deviceTools.Store(before)
+		}
+	}()
+	user := &store.UserState{
+		Weapons:         map[string]store.WeaponState{"a": {UserWeaponUuid: "a", WeaponId: 7, Level: 3}, "b": {UserWeaponUuid: "b", WeaponId: 9, Level: 40}},
+		ConsumableItems: map[int32]int32{1: 250, 5: 0},
+		Materials:       map[int32]int32{100001: 4},
+		Missions: map[int32]store.UserMissionState{
+			1: {MissionId: 1, MissionProgressStatusType: 9}, 2: {MissionId: 2, MissionProgressStatusType: 2, ProgressValue: 5}, 3: {MissionId: 3, MissionProgressStatusType: 1},
+		},
+	}
+	if got := finished(user); len(got) != 1 || got[0] != 2 {
+		t.Fatalf("finished missions: %v", got)
+	}
+	rows := func(what string) string {
+		l, e := lookAt(user, what)
+		if e != nil {
+			t.Fatal(e)
+		}
+		b, _ := json.Marshal(l.Rows)
+		return string(b)
+	}
+	if got := rows("weapons"); got != `[["Weapon 9","40","0"],["Old Sword","3","0"]]` {
+		t.Fatalf("weapons: %s", got)
+	}
+	if got := rows("items"); got != `[["Item 1","Item","250"],["Material 100001","Material","4"]]` {
+		t.Fatalf("items: %s", got)
+	}
+	if got := rows("missions"); got != `[["Mission 2","Reward waiting","5"],["Mission 3","In progress","0"],["Mission 1","Done","0"]]` {
+		t.Fatalf("missions: %s", got)
+	}
+	// A computer's player keeps the names beside the folder its settings are in.
+	data := t.TempDir()
+	os.MkdirAll(filepath.Join(data, "pods", "names"), 0o755)
+	os.WriteFile(filepath.Join(data, "pods", "names", "weapons.json"), []byte(`{"records":[{"id":9,"name":"New Sword"}]}`), 0o644)
+	deviceTools.Store(filepath.Join(data, "remote", "pods"))
+	if got := rows("weapons"); got != `[["New Sword","40","0"],["Weapon 7","3","0"]]` {
+		t.Fatalf("a computer's names: %s", got)
+	}
+	if got := rows("costumes"); got != `[]` {
+		t.Fatalf("costumes: %s", got)
+	}
+	if _, e := lookAt(user, "everything"); e == nil {
+		t.Fatal("an unknown look is answered")
+	}
+}
+
+// A phone's Display settings are changed in its own file; the lines these
+// pages do not know stay as they are, and a computer's player has no such page.
+func TestDeviceSettingsKeepTheRestOfTheFile(t *testing.T) {
+	tools := t.TempDir()
+	before, phone := deviceTools.Load(), devicePhone
+	deviceTools.Store(tools)
+	defer func() {
+		devicePhone = phone
+		if before != nil {
+			deviceTools.Store(before)
+		}
+	}()
+	devicePhone = false
+	if got := DeviceSettings("display"); !strings.Contains(got, "in its launcher") {
+		t.Fatalf("a computer's player: %s", got)
+	}
+	devicePhone = true
+	conf := filepath.Join(tools, "display.conf")
+	os.WriteFile(conf, []byte("fps=60\nresolution=7000\nupscale=fsr\nframe_stats=top_left\nhdr_peak=900\n"), 0o644)
+	if got := DeviceSettings("display"); !strings.Contains(got, `"key":"fps","label":"Frame rate","value":"60"`) || !strings.Contains(got, `"key":"resolution","label":"Resolution","value":"default"`) {
+		t.Fatalf("read: %s", got)
+	}
+	if got := SetDevice("display", url.Values{"fps": {"1"}}); !strings.Contains(got, "no such choice") {
+		t.Fatalf("an unknown choice: %s", got)
+	}
+	if got := SetDevice("display", url.Values{"fps": {"120"}, "bloom": {"off"}, "frame_stats": {"off"}}); !strings.Contains(got, `"ok":true`) {
+		t.Fatalf("write: %s", got)
+	}
+	got, _ := os.ReadFile(conf)
+	want := "fps=120\nresolution=default\nscreen=full\ntextures=full\nidle=off\nheat=off\nshadows=on\nreflections=on\nbloom=off\nupscale=fsr\nhdr_peak=900\n"
+	if string(got) != want {
+		t.Fatalf("display.conf:\n%s", got)
+	}
+	if got := SetDevice("controller", url.Values{"dead_zone": {"large"}}); !strings.Contains(got, `"value":"large"`) {
+		t.Fatalf("controller: %s", got)
+	}
+	if got := DeviceSettings("language"); !strings.Contains(got, `"error"`) {
+		t.Fatalf("an unknown file: %s", got)
 	}
 }

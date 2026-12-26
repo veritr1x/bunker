@@ -13,7 +13,7 @@ under its heading, down to the previous release.
 - The Subquests Filter button has the frame of the game's own buttons, like the one on Summons (desktop and iPhone).
 - Summons that had a skill preview show the game's Skills button again, between Collection and Rates.
 - On such a summon the Filter button moves under Collection or Rates, whichever is clear of Mama's words, and hides while the preview plays.
-- Server can name a plain Lunar Tear server, too: the game plays there, the Archive opens from this device's own game files, and Pod Programs can copy your save to this device and play it here, top up gems, claim the shop's paid packs, level up costumes and weapons, and jump the main story; the launcher's home shows your player there (Android, iPhone and iPad).
+- Server can name a plain Lunar Tear server, too: the game plays there, the Archive opens from this device's own game files, and Pod Programs can copy your save to this device and play it here, top up gems, claim the shop's paid packs, level up costumes and weapons, jump the main story, claim finished missions' rewards, show your player, items, costumes and weapons, and set the device's Display and Controller; the launcher's home shows your player there (Android, iPhone and iPad).
 
 ## 2.12.0 (2026-12-25)
 

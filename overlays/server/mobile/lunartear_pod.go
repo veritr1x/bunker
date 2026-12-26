@@ -25,8 +25,10 @@ import (
 // forwarder serves this page in their place (standIn, lunar_tear.go) and backs
 // it with the ops in lunartear_ops.go, which act as the player the game plays
 // (the id caught from its sign-in, lunar_uuid.go). The page runs on the device,
-// over loopback, and offers the three things those ops can do on a stock
-// server: copy the live save to this device, top up gems, and jump the story.
+// over loopback, and offers what those ops can do on a stock server (the
+// save copy, gems, paid packs, level up, story jump, mission rewards),
+// read-only looks at the save (lunartear_look.go) and, on a phone or tablet,
+// the device's own Display and Controller (lunartear_device.go).
 //
 // The page is the same on every launcher (Android, iOS): each opens Pod
 // Programs as a web page on the Pod Programs port, so this one page is their
@@ -154,7 +156,7 @@ func podAllowed(req *http.Request) string {
 	}
 	switch req.URL.Path {
 	case "/bunker/lunar/mirror", "/bunker/lunar/gems", "/bunker/lunar/story/jump",
-		"/bunker/lunar/packs", "/bunker/lunar/levelup", "/bunker/lunar/adopt":
+		"/bunker/lunar/packs", "/bunker/lunar/levelup", "/bunker/lunar/adopt", "/bunker/lunar/missions", "/bunker/lunar/device/set":
 		if req.Method != http.MethodPost || req.Header.Get(podHeader) == "" {
 			return "this action comes from the Pod Programs page only"
 		}
@@ -188,12 +190,19 @@ func (f *forwarder) podOp(req *http.Request) string {
 			"host":     f.host,
 			"copy":     exists(MirrorDir, "game.db"), // a copy of the save is here
 			"ownSave":  exists("game.db"),            // this device has a save of its own
+			"device":   deviceFile("display") != "",  // its Display and Controller settings are set here
 		})
 		return string(b)
 	}
+	switch req.URL.Path { // this device's own settings: no player, no server
+	case "/bunker/lunar/device":
+		return DeviceSettings(q.Get("file"))
+	case "/bunker/lunar/device/set":
+		return SetDevice(q.Get("file"), q)
+	}
 	switch req.URL.Path {
 	case "/bunker/lunar/mirror", "/bunker/lunar/gems", "/bunker/lunar/story/targets", "/bunker/lunar/story/preview", "/bunker/lunar/story/jump",
-		"/bunker/lunar/packs", "/bunker/lunar/levelup", "/bunker/lunar/adopt":
+		"/bunker/lunar/packs", "/bunker/lunar/levelup", "/bunker/lunar/adopt", "/bunker/lunar/missions", "/bunker/lunar/look":
 	default:
 		return opError(fmt.Errorf("unknown Pod Programs request"))
 	}
@@ -207,6 +216,12 @@ func (f *forwarder) podOp(req *http.Request) string {
 			return AdoptCopy(deviceSaves())
 		}
 		return MirrorSave("", deviceSaves())
+	}
+	switch req.URL.Path { // these two need no master data
+	case "/bunker/lunar/missions":
+		return ClaimMissions("")
+	case "/bunker/lunar/look":
+		return LookAt("", q.Get("what"))
 	}
 	master, err := masterData()
 	if err != nil {
@@ -281,9 +296,8 @@ var lunarTearPodHTML string
 var lunarTearPodNewHTML string
 
 // lunarTearPodPage is Pod Programs for a Lunar Tear server, in the look of
-// Bunker's own: the programs that work there (the save copy, gems, paid
-// packs, level up, story jump), which wait for the game to sign in, and the
-// ones that need Bunker's server, shown but off. It comes in Pod Programs'
+// Bunker's own: the programs that work there, which wait for the game to
+// sign in, and the ones that need Bunker's server, shown but off. It comes in Pod Programs'
 // two designs, as the launcher asks (the lunar_design cookie): the new one,
 // or the classic one. Both run the same script on the same element ids.
 func lunarTearPodPage(host string, dark, classic bool) string {

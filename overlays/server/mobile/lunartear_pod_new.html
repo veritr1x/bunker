@@ -442,6 +442,19 @@ main #target { width: 100%; max-width: 420px; }
 main .banner.out { margin: 12px 0 0; overflow-wrap: anywhere; }
 main #gate, main #away { margin: 0 0 14px; }
 .v-program.off { cursor: default; }
+.absent { display: none !important; }
+/* A page longer than the screen: the bar keeps the paper behind it, as the foot line does. */
+.v-more .v-head { background-color: var(--paper); background-image: var(--weave); background-size: 4px 4px; }
+main .look { overflow-x: auto; margin-top: 12px; }
+main .look table { width: 100%; border-collapse: collapse; }
+main .look th, main .look td { text-align: left; padding: 7px 0; border-bottom: 1px solid var(--line); }
+main .look th { font-size: var(--fs-label); text-transform: uppercase; font-weight: 400; }
+main .look th + th, main .look td + td { text-align: right; padding-left: 12px; white-space: nowrap; }
+main .look th:first-child, main .look td:first-child { width: 100%; overflow-wrap: anywhere; }
+main .look tr:last-child td { border-bottom: none; }
+main .device { margin-bottom: 14px; }
+main .device label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+main .v-intro a { color: inherit; }
 </style>
 </head>
 <body>
@@ -467,7 +480,7 @@ main #gate, main #away { margin: 0 0 14px; }
 <div class="banner" id="away" hidden></div>
 <section data-view="home">
 <div class="v-directory-top"><div class="v-intro"><h1>Pod Programs</h1><p>Playing on the Lunar Tear server at {{HOST}}. These programs act on your save there, as the game itself does; the ones that need Bunker's own server are off.</p></div><label class="v-search"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6"></path></svg><input type="search" placeholder="Find a program" aria-label="Find a program"><kbd>/</kbd></label></div>
-<div class="v-directory"><section class="v-directory-group"><h2 class="v-label">Lunar Tear<small>05</small></h2><a href="#copy" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Save copy <span>Copy it to this device</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#gems" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Gems <span>Free gem packs</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#packs" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Paid packs <span>Gold &amp; materials</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#levelup" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h12m4 0h2M3 18h5m4 0h9M6 4h4v4H6zm9 6h4v4h-4zm-7 6h4v4H8z"></path></svg><div class="v-program-name">Level up <span>Costumes &amp; weapons</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#story" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 4h16v16H4zM8 4v16m3-12h6m-6 4h6"></path></svg><div class="v-program-name">Story Jump <span>Skip ahead to a chapter</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a></section><section class="v-directory-group"><h2 class="v-label">System<small>06</small></h2><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 3h20v14H2zM12 17v4m-5 0h10"></path></svg><div class="v-program-name">Display <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M7 6h10q3 0 4 6l1 5q0 4-5-1l-1-1H8l-1 1q-5 5-5 1l1-5q1-6 4-6zm0 3v4m-2-2h4m6 0h.5m2-2h.5"></path></svg><div class="v-program-name">Controller <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 4h16v16H4zM8 4v16m3-12h6m-6 4h6"></path></svg><div class="v-program-name">Language <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 7 12 2l10 5-10 5Z M2 12l10 5 10-5M2 17l10 5 10-5"></path></svg><div class="v-program-name">Texture packs <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h12m4 0h2M3 18h5m4 0h9M6 4h4v4H6zm9 6h4v4h-4zm-7 6h4v4H8z"></path></svg><div class="v-program-name">Mods <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Save data <span>needs Bunker's server</span></div></span></section><section class="v-directory-group"><h2 class="v-label">Progress<small>05</small></h2><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 6v6l4 2"></path></svg><div class="v-program-name">Content patcher <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M12 2l9 10-9 10-9-10Zm0 5 4 5-4 5-4-5Z"></path></svg><div class="v-program-name">Summon rates <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0"></path></svg><div class="v-program-name">Players <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Gift <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 12l6 6 12-13"></path></svg><div class="v-program-name">Missions <span>needs Bunker's server</span></div></span></section><section class="v-directory-group"><h2 class="v-label">Inventory<small>06</small></h2><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"></path></svg><div class="v-program-name">Deck Builder <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Items <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0"></path></svg><div class="v-program-name">Costumes <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M12 2l9 10-9 10-9-10Zm0 5 4 5-4 5-4-5Z"></path></svg><div class="v-program-name">Weapons <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h12m4 0h2M3 18h5m4 0h9M6 4h4v4H6zm9 6h4v4h-4zm-7 6h4v4H8z"></path></svg><div class="v-program-name">Upgrades <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 4h18v16H3zm0 13 6-6 5 5 2-2 5 5M17 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0"></path></svg><div class="v-program-name">Memoirs <span>needs Bunker's server</span></div></span></section></div>
+<div class="v-directory"><section class="v-directory-group"><h2 class="v-label">Lunar Tear<small>06</small></h2><a href="#copy" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Save copy <span>Copy it to this device</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#gems" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Gems <span>Free gem packs</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#packs" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Paid packs <span>Gold &amp; materials</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#levelup" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h12m4 0h2M3 18h5m4 0h9M6 4h4v4H6zm9 6h4v4h-4zm-7 6h4v4H8z"></path></svg><div class="v-program-name">Level up <span>Costumes &amp; weapons</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#story" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 4h16v16H4zM8 4v16m3-12h6m-6 4h6"></path></svg><div class="v-program-name">Story Jump <span>Skip ahead to a chapter</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#missions" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 12l6 6 12-13"></path></svg><div class="v-program-name">Missions <span>Claim finished rewards</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a></section><section class="v-directory-group"><h2 class="v-label">System<small>06</small></h2><a href="#display" class="v-program absent" data-needs="device"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 3h20v14H2zM12 17v4m-5 0h10"></path></svg><div class="v-program-name">Display <span>Frame rate &amp; resolution</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><span class="v-program off" aria-disabled="true" data-lacks="device"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 3h20v14H2zM12 17v4m-5 0h10"></path></svg><div class="v-program-name">Display <span>set in the launcher</span></div></span><a href="#controller" class="v-program absent" data-needs="device"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M7 6h10q3 0 4 6l1 5q0 4-5-1l-1-1H8l-1 1q-5 5-5 1l1-5q1-6 4-6zm0 3v4m-2-2h4m6 0h.5m2-2h.5"></path></svg><div class="v-program-name">Controller <span>Stick &amp; buttons</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><span class="v-program off" aria-disabled="true" data-lacks="device"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M7 6h10q3 0 4 6l1 5q0 4-5-1l-1-1H8l-1 1q-5 5-5 1l1-5q1-6 4-6zm0 3v4m-2-2h4m6 0h.5m2-2h.5"></path></svg><div class="v-program-name">Controller <span>set in the launcher</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 4h16v16H4zM8 4v16m3-12h6m-6 4h6"></path></svg><div class="v-program-name">Language <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 7 12 2l10 5-10 5Z M2 12l10 5 10-5M2 17l10 5 10-5"></path></svg><div class="v-program-name">Texture packs <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h12m4 0h2M3 18h5m4 0h9M6 4h4v4H6zm9 6h4v4h-4zm-7 6h4v4H8z"></path></svg><div class="v-program-name">Mods <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Save data <span>needs Bunker's server</span></div></span></section><section class="v-directory-group"><h2 class="v-label">Progress<small>04</small></h2><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 6v6l4 2"></path></svg><div class="v-program-name">Content patcher <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M12 2l9 10-9 10-9-10Zm0 5 4 5-4 5-4-5Z"></path></svg><div class="v-program-name">Summon rates <span>needs Bunker's server</span></div></span><a href="#players" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0"></path></svg><div class="v-program-name">Players <span>Your player, read only</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Gift <span>needs Bunker's server</span></div></span></section><section class="v-directory-group"><h2 class="v-label">Inventory<small>06</small></h2><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"></path></svg><div class="v-program-name">Deck Builder <span>needs Bunker's server</span></div></span><a href="#items" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M2 4h20v4H2zm2 4v12h16V8m-11 4h6"></path></svg><div class="v-program-name">Items <span>What you own, read only</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#costumes" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0"></path></svg><div class="v-program-name">Costumes <span>Levels, read only</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><a href="#weapons" class="v-program"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M12 2l9 10-9 10-9-10Zm0 5 4 5-4 5-4-5Z"></path></svg><div class="v-program-name">Weapons <span>Levels, read only</span></div><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"></path></svg></a><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h12m4 0h2M3 18h5m4 0h9M6 4h4v4H6zm9 6h4v4h-4zm-7 6h4v4H8z"></path></svg><div class="v-program-name">Upgrades <span>needs Bunker's server</span></div></span><span class="v-program off" aria-disabled="true"><svg viewBox="0 0 24 24" class="v-icon" aria-hidden="true"><path d="M3 4h18v16H3zm0 13 6-6 5 5 2-2 5 5M17 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0"></path></svg><div class="v-program-name">Memoirs <span>needs Bunker's server</span></div></span></section></div>
 </section>
 <section data-view="copy" data-title="Save copy" hidden>
 <div class="v-intro"><h1>Save copy</h1><p>Read your whole save from the server and keep a copy on this device, in Bunker's own save format. Nothing is sent back, and a save this device already has is not touched.</p></div>
@@ -493,6 +506,42 @@ main #gate, main #away { margin: 0 0 14px; }
 <div class="panel"><div class="actions"><select id="target"><option value="">Loading chapters&hellip;</option></select></div>
 <div class="actions"><button type="button" id="preview" class="secondary">Preview</button><button type="button" id="jump">Jump</button></div><div class="banner out" id="storyOut" hidden></div></div>
 </section>
+<section data-view="missions" data-title="Missions" data-look="missions" hidden>
+<div class="v-intro"><h1>Missions</h1><p>Collect the rewards of every mission you have finished, the way the game's own claim-all does. The server decides what each one gives.</p></div>
+<div class="panel"><div class="actions"><button type="button" id="claim">Claim finished rewards</button></div><div class="banner out" id="claimOut" hidden></div></div>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="missions">Read again</button></div>
+<div class="banner out" id="lookOut-missions" hidden></div><div class="look" id="look-missions"></div></div>
+</section>
+<section data-view="players" data-title="Players" data-look="player" hidden>
+<div class="v-intro"><h1>Players</h1><p>Your player as the server has it now. Read only.</p></div>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="player">Read again</button></div>
+<div class="banner out" id="lookOut-player" hidden></div><div class="look" id="look-player"></div></div>
+</section>
+<section data-view="items" data-title="Items" data-look="items" hidden>
+<div class="v-intro"><h1>Items</h1><p>The items and materials you own, as the server has them now. Read only; <a href="#gems">Gems</a> tops up your gems.</p></div>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="items">Read again</button></div>
+<div class="banner out" id="lookOut-items" hidden></div><div class="look" id="look-items"></div></div>
+</section>
+<section data-view="costumes" data-title="Costumes" data-look="costumes" hidden>
+<div class="v-intro"><h1>Costumes</h1><p>The costumes you own, highest level first. Read only; <a href="#levelup">Level up</a> raises them.</p></div>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="costumes">Read again</button></div>
+<div class="banner out" id="lookOut-costumes" hidden></div><div class="look" id="look-costumes"></div></div>
+</section>
+<section data-view="weapons" data-title="Weapons" data-look="weapons" hidden>
+<div class="v-intro"><h1>Weapons</h1><p>The weapons you own, highest level first. Read only; <a href="#levelup">Level up</a> raises them.</p></div>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="weapons">Read again</button></div>
+<div class="banner out" id="lookOut-weapons" hidden></div><div class="look" id="look-weapons"></div></div>
+</section>
+<section data-view="display" data-title="Display" data-device="display" hidden>
+<div class="v-intro"><h1>Display</h1><p>This device's own display settings. They stay on this device and the game uses them from its next start.</p></div>
+<div class="panel"><div class="device" id="device-display"></div>
+<div class="actions"><button type="button" id="save-display" data-save="display">Save</button></div><div class="banner out" id="deviceOut-display" hidden></div></div>
+</section>
+<section data-view="controller" data-title="Controller" data-device="controller" hidden>
+<div class="v-intro"><h1>Controller</h1><p>This device's own controller settings. They stay on this device and the game uses them from its next start.</p></div>
+<div class="panel"><div class="device" id="device-controller"></div>
+<div class="actions"><button type="button" id="save-controller" data-save="controller">Save</button></div><div class="banner out" id="deviceOut-controller" hidden></div></div>
+</section>
 </main>
 <footer><span class="sign-line v-directory-sign"><p class="credit">Bunker · on a Lunar Tear server</p>Operator link // Standing by</span></footer>
 <script>
@@ -500,7 +549,7 @@ var B="/bunker/lunar/";
 function get(p){return fetch(B+p).then(function(r){return r.json()})}
 function post(p){return fetch(B+p,{method:"POST",headers:{"X-Bunker-Pod":"1"}}).then(function(r){return r.json()})}
 function show(id,msg,err){var e=document.getElementById(id);e.textContent=msg;e.hidden=!msg;e.className="banner out"+(err?" error":"")}
-function busy(on){on=on||!ready;["mirror","gems","preview","jump","packs","levelup","adopt"].forEach(function(i){document.getElementById(i).disabled=on})}
+function busy(on){on=on||!ready;["mirror","gems","preview","jump","packs","levelup","adopt","claim"].forEach(function(i){document.getElementById(i).disabled=on})}
 
 var ready=false,hasOwn=false,adopted=false;
 function poll(){
@@ -508,9 +557,11 @@ function poll(){
     document.getElementById("adoptBox").hidden=!s.copy&&!adopted;
     document.getElementById("adoptWarn").textContent=s.ownSave?"The save this device has now is kept as a backup, in place of the backup before it.":"";
     hasOwn=s.ownSave;
+    document.querySelectorAll('[data-needs="device"]').forEach(function(e){e.classList.toggle("absent",!s.device)});
+    document.querySelectorAll('[data-lacks="device"]').forEach(function(e){e.classList.toggle("absent",!!s.device)});
     var gate=document.getElementById("gate");
     if(s.signedIn&&s.ready){
-      if(!ready){ready=true;gate.hidden=true;busy(false);loadTargets()}
+      if(!ready){ready=true;gate.hidden=true;busy(false);loadTargets();opened()}
     }else{
       gate.hidden=false;
       gate.textContent="> "+(s.signedIn?"Preparing this device\u2019s files\u2026":"Open the game once so Bunker learns this device\u2019s player. Then these programs can be used.");
@@ -557,6 +608,53 @@ document.getElementById("jump").addEventListener("click",function(){
   post("story/jump?"+picked()).then(function(r){busy(false);show("storyOut",r.ok?("Done: "+r.cleared+" quest(s) cleared. The game returns to its title screen."):(r.error||"Could not jump."),!r.ok)})
 });
 
+// A read-only look at the save: a table the server's answer fills.
+function cell(tag,text){var e=document.createElement(tag);e.textContent=text;return e}
+function look(what){
+  var box=document.getElementById("look-"+what),out="lookOut-"+what;
+  if(!ready)return;
+  show(out,"Reading\u2026");
+  get("look?what="+what).then(function(r){
+    box.innerHTML="";
+    if(!r.ok){show(out,r.error||"Could not read your save.",true);return}
+    show(out,r.rows.length?(r.note||""):"Nothing here yet.");
+    if(!r.rows.length)return;
+    var t=document.createElement("table");
+    if(r.columns.join("")){var h=t.createTHead().insertRow();r.columns.forEach(function(c){h.appendChild(cell("th",c))})}
+    var b=t.createTBody();
+    r.rows.forEach(function(row){var tr=b.insertRow();row.forEach(function(v){tr.appendChild(cell("td",v))})});
+    box.appendChild(t);
+  }).catch(function(){show(out,"Could not read your save.",true)})
+}
+document.querySelectorAll("[data-again]").forEach(function(b){b.addEventListener("click",function(){look(b.dataset.again)})});
+document.getElementById("claim").addEventListener("click",function(){
+  busy(true);show("claimOut","Claiming\u2026");
+  post("missions").then(function(r){busy(false);show("claimOut",r.ok?(r.claimed?("Claimed "+r.claimed+" mission(s), "+r.rewards+" reward(s)."+(r.left?" "+r.left+" could not be claimed; their time may be over.":"")+" The game returns to its title screen."):(r.left?"None of the "+r.left+" finished mission(s) could be claimed; their time may be over.":"No finished missions are waiting.")):(r.error||"Could not claim."),!r.ok);look("missions")})
+});
+// This device's own settings: a list of choices, kept in its files.
+function device(name,r){
+  var box=document.getElementById("device-"+name),save=document.getElementById("save-"+name);
+  box.innerHTML="";save.disabled=!r.ok;
+  if(!r.ok){show("deviceOut-"+name,r.error||"Could not read the settings.",true);return}
+  r.settings.forEach(function(s){
+    var l=document.createElement("label"),sel=document.createElement("select");sel.name=s.key;
+    s.choices.forEach(function(c){var o=cell("option",c.label);o.value=c.value;o.selected=c.value===s.value;sel.appendChild(o)});
+    l.appendChild(cell("span",s.label));l.appendChild(sel);box.appendChild(l)
+  })
+}
+document.querySelectorAll("[data-save]").forEach(function(b){b.addEventListener("click",function(){
+  var name=b.dataset.save,q="";
+  document.querySelectorAll("#device-"+name+" select").forEach(function(s){q+="&"+s.name+"="+encodeURIComponent(s.value)});
+  b.disabled=true;
+  post("device/set?file="+name+q).then(function(r){device(name,r);if(r.ok)show("deviceOut-"+name,"Saved. The game uses it from its next start.")}).catch(function(){b.disabled=false;show("deviceOut-"+name,"Could not save.",true)})
+})});
+// What the open page needs read.
+function opened(){
+  var s=document.querySelector("main>section:not([hidden])");if(!s)return;
+  if(s.dataset.look)look(s.dataset.look);
+  if(s.dataset.device){var n=s.dataset.device;show("deviceOut-"+n,"");get("device?file="+n).then(function(r){device(n,r)})}
+}
+
 poll();
 
 // One program at a time, as on Bunker's own Pod Programs: the address picks it.
@@ -570,15 +668,15 @@ function view(){
 // A card on the launcher's home asks for one of Bunker's programs by its path. The ones with a
 // counterpart here open it; for the rest, the list says why not.
 (function(){
-  var here={"/story":"story","/items":"gems","/backups":"copy"};
-  var names={"/users":"Players","/patcher":"Content patcher","/missions":"Missions","/decks":"Deck Builder","/costumes":"Costumes","/weapons":"Weapons","/display":"Display"};
+  var here={"/story":"story","/items":"items","/backups":"copy","/users":"players","/missions":"missions","/costumes":"costumes","/weapons":"weapons","/display":"display"};
+  var names={"/patcher":"Content patcher","/decks":"Deck Builder"};
   var asked=location.pathname.replace(/\/+$/,"");
   if(!asked||location.hash.length>1)return;
   history.replaceState(null,"",here[asked]?"/#"+here[asked]:"/");
   if(!here[asked])show("away",(names[asked]||"That program")+" needs Bunker's own server. On a Lunar Tear server these programs work:");
 })();
 window.addEventListener("hashchange",function(){document.getElementById("away").hidden=true});
-window.addEventListener("hashchange",view);view();busy(false);
+window.addEventListener("hashchange",function(){view();opened()});view();busy(false);opened();
 
 // The new design's parts that Pod Programs' own script would add: the page's name in the bar, the way back, the search, the theme.
 (function(){
@@ -592,6 +690,7 @@ window.addEventListener("hashchange",view);view();busy(false);
   // A page longer than the screen: the foot line gets the paper behind it, as in Pod Programs.
   function more(){var r=document.documentElement;r.classList.remove("v-more");r.classList.toggle("v-more",r.scrollHeight>innerHeight+1)}
   window.addEventListener("resize",more);
+  new MutationObserver(more).observe(document.querySelector("main"),{childList:true,subtree:true});
   window.addEventListener("hashchange",bar);bar();
   var find=document.querySelector(".v-search input");
   find.addEventListener("input",function(){

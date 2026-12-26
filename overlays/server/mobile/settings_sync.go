@@ -57,6 +57,9 @@ func Sync(toolsDir, savesDir, serverRoot string) string {
 		return "Not playing on a computer's server"
 	}
 	titleSaves.Store(&savesDir) // title_watch.go
+	if toolsDir != "" {
+		deviceTools.Store(toolsDir) // lunartear_look.go: the names of the game's things
+	}
 	if paired != nil {
 		paired.playerSaves.Store(&savesDir)
 		if err := paired.refreshPlayer(savesDir); err != nil {

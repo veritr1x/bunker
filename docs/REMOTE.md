@@ -93,15 +93,23 @@ optional). Enter its name or IP address as above; Bunker notices by itself which
   - **claim the paid packs** — the shop's limited real-money packs (gold, enhancement and skill
     materials), each as often as the server allows;
   - **level up** costumes and weapons with the materials and gold you own;
-  - **jump the main story** to the end of any chapter by replaying each quest the way the game reports it.
+  - **jump the main story** to the end of any chapter by replaying each quest the way the game reports it;
+  - **claim the rewards of finished missions**, all at once, with the game's own call. The server decides
+    what each gives and leaves out the ones whose time is over.
 
-  After a change the game returns to its title screen and loads it. The programs that need Bunker's own
-  server (the calendar, banners, Deck Builder, the editors, saved settings) are listed but off; the device
-  keeps its own Display, Controller and language.
+  After a change the game returns to its title screen and loads it.
+- **Players, Items, Costumes, Weapons and Missions** show what the server has for your player, read only.
+  Names come from the device's game files; without them, and for missions, a number stands in.
+- **Display and Controller** on Android, iPhone and iPad set the device's own choices (frame rate,
+  resolution, effects, stick and buttons), which the game uses from its next start. The upscaler, the
+  scene's colours and the button bindings stay as they were. A Windows or Linux player sets these in its
+  launcher.
+- The programs that need Bunker's own server (the calendar, banners, Deck Builder, the editors, Language)
+  are listed but off.
 - **The launcher's home** shows your player on that server (name, level, gems, gold, stamina, daily
   missions, costumes and weapons) once you have opened the game once. Bunker reads them from a copy of the
   save, which it takes again whenever the home is shown while the game is signed in. Its cards open the
-  matching program where there is one.
+  matching program where there is one (Story Jump, Missions, the player, Items, Costumes, Weapons, Display).
 - **The Archive** opens from the device's own game files on Android, iPhone and iPad, once they are imported
   there. Without them, and on Windows and Linux, it shows a note.
 - A build with a port offset reaches the Lunar Tear server on its ports plus the same offset.

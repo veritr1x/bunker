@@ -171,7 +171,8 @@ func TestLunarTearServerPages(t *testing.T) {
 	// Pod Programs looks like Bunker's own: its programs, and the ones that
 	// need Bunker's server shown but off. The Archive is a short notice.
 	for port, parts := range map[int][]string{
-		8090: {`data-design="visual"`, "<h1>Pod Programs</h1>", "Lunar Tear server at 127.0.0.2.", `<a href="#story" class="v-program">`, `<span class="v-program off" aria-disabled="true">`, `href="/bunker/close"`, "font/woff2;base64,", `"/story":"story"`, `id="away"`},
+		8090: {`data-design="visual"`, "<h1>Pod Programs</h1>", "Lunar Tear server at 127.0.0.2.", `<a href="#story" class="v-program">`, `<span class="v-program off" aria-disabled="true">`, `href="/bunker/close"`, `<a href="#missions" class="v-program">`, `data-look="costumes"`, `id="claim"`,
+			`data-device="display"`, `class="v-program absent" data-needs="device"`, `"/users":"players"`, "font/woff2;base64,", `"/story":"story"`, `id="away"`},
 		8091: {`data-design="visual"`, "<h1>Archive</h1>", "Lunar Tear server at 127.0.0.2.", "has no Archive", `<a class="button" href="/bunker/close">Close</a>`},
 	} {
 		resp, body := fetch(t, "http://"+local(port)+"/pods?tab=1")
@@ -219,7 +220,8 @@ func TestLunarTearServerPages(t *testing.T) {
 	}
 	body, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
-	for _, part := range []string{`<html lang="en" data-theme="dark">`, `<nav class="primary">`, `<a href="#story">Story Jump `, `<span class="off" aria-disabled="true">Deck Builder `} {
+	for _, part := range []string{`<html lang="en" data-theme="dark">`, `<nav class="primary">`, `<a href="#story">Story Jump `, `<span class="off" aria-disabled="true">Deck Builder `,
+		`<a href="#players">Players `, `data-look="weapons"`, `data-device="controller"`} {
 		if !strings.Contains(string(body), part) || strings.Contains(string(body), "{{") {
 			t.Fatalf("the classic design: no %q in %.600s", part, body)
 		}

@@ -17,6 +17,9 @@ func LauncherHome(data, assets, tools string) string {
 	if assets != "" {
 		deviceAssets.Store(assets)
 	}
+	if tools != "" {
+		deviceTools.Store(tools)
+	}
 	snapshot := overview.Guest()
 	if data != "" {
 		var ok bool

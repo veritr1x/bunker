@@ -86,6 +86,16 @@ select { width: 100%; max-width: 420px; }
 select option { background: var(--bg-cream); color: var(--fg-dark); }
 label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.12em; text-transform: uppercase; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 0; }
+.absent { display: none !important; }
+.look { overflow-x: auto; margin-top: 12px; }
+.look table { width: 100%; border-collapse: collapse; }
+.look th, .look td { text-align: left; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.look th { font-size: var(--fs-label); text-transform: uppercase; }
+.look th + th, .look td + td { text-align: right; padding-left: 12px; white-space: nowrap; }
+.look th:first-child, .look td:first-child { width: 100%; overflow-wrap: anywhere; }
+.look tr:last-child td { border-bottom: none; }
+.device label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.device { margin-bottom: 12px; }
 .back { display: inline-block; margin-top: 8px; padding: 12px 0; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; }
 .credit { font-family: var(--mono); font-size: var(--fs-label); color: var(--fg-mid); }
 </style>
@@ -113,23 +123,25 @@ label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.
   <a href="#packs">Paid packs <span>Gold &amp; materials from the shop's packs</span></a>
   <a href="#levelup">Level up <span>Costumes &amp; weapons, with what you own</span></a>
   <a href="#story">Story Jump <span>Skip ahead to a chapter</span></a>
+  <a href="#missions">Missions <span>Claim finished rewards</span></a>
+  <a href="#players">Players <span>Your player · read only</span></a>
+  <a href="#items">Items <span>What you own · read only</span></a>
+  <a href="#costumes">Costumes <span>Levels &amp; ascensions · read only</span></a>
+  <a href="#weapons">Weapons <span>Levels &amp; ascensions · read only</span></a>
+  <a href="#display" class="absent" data-needs="device">Display <span>Frame rate &amp; resolution · this device</span></a>
+  <a href="#controller" class="absent" data-needs="device">Controller <span>Stick &amp; buttons · this device</span></a>
   <span class="off" aria-disabled="true">Content patcher <span>Events &amp; shops · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Save data <span>Back up &amp; restore · needs Bunker's server</span></span>
-  <span class="off" aria-disabled="true">Display <span>Frame rate &amp; resolution · needs Bunker's server</span></span>
-  <span class="off" aria-disabled="true">Controller <span>Buttons guide &amp; settings · needs Bunker's server</span></span>
+  <span class="off" aria-disabled="true" data-lacks="device">Display <span>Frame rate &amp; resolution · set in the launcher</span></span>
+  <span class="off" aria-disabled="true" data-lacks="device">Controller <span>Buttons guide &amp; settings · set in the launcher</span></span>
   <span class="off" aria-disabled="true">Language <span>Play in another language · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Texture packs <span>sharper art &amp; textures · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Summon rates <span>★4 &amp; featured odds · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Mods <span>Gameplay settings &amp; presets · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Gift <span>Send yourself anything · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Deck Builder <span>Arena decks, explained · needs Bunker's server</span></span>
-  <span class="off" aria-disabled="true">Players <span>Profile &amp; inventory · needs Bunker's server</span></span>
-  <span class="off" aria-disabled="true">Items <span>Gems, gold &amp; materials · needs Bunker's server</span></span>
-  <span class="off" aria-disabled="true">Costumes <span>Costumes &amp; karma · needs Bunker's server</span></span>
-  <span class="off" aria-disabled="true">Weapons <span>Weapons &amp; evolutions · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Upgrades <span>Characters &amp; equipment · needs Bunker's server</span></span>
   <span class="off" aria-disabled="true">Memoirs <span>Sets &amp; stats · needs Bunker's server</span></span>
-  <span class="off" aria-disabled="true">Missions <span>Complete or reset · needs Bunker's server</span></span>
 </div>
 <p class="credit">Bunker · on a Lunar Tear server</p>
 </section>
@@ -189,13 +201,70 @@ label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.
 </div>
 <a class="back" href="#home">&lsaquo; Programs</a>
 </section>
+
+<section data-view="players" data-look="player" hidden>
+<h1>Players</h1>
+<p>Your player as the server has it now. Read only.</p>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="player">Read again</button></div>
+<div class="banner out" id="lookOut-player" hidden></div><div class="look" id="look-player"></div></div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="items" data-look="items" hidden>
+<h1>Items</h1>
+<p>The items and materials you own, as the server has them now. Read only; <a href="#gems">Gems</a> tops up your gems.</p>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="items">Read again</button></div>
+<div class="banner out" id="lookOut-items" hidden></div><div class="look" id="look-items"></div></div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="costumes" data-look="costumes" hidden>
+<h1>Costumes</h1>
+<p>The costumes you own, highest level first. Read only; <a href="#levelup">Level up</a> raises them.</p>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="costumes">Read again</button></div>
+<div class="banner out" id="lookOut-costumes" hidden></div><div class="look" id="look-costumes"></div></div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="weapons" data-look="weapons" hidden>
+<h1>Weapons</h1>
+<p>The weapons you own, highest level first. Read only; <a href="#levelup">Level up</a> raises them.</p>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="weapons">Read again</button></div>
+<div class="banner out" id="lookOut-weapons" hidden></div><div class="look" id="look-weapons"></div></div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="missions" data-look="missions" hidden>
+<h1>Missions</h1>
+<p>Collect the rewards of every mission you have finished, the way the game's own claim-all does. The server decides what each one gives.</p>
+<div class="panel"><div class="actions"><button type="button" id="claim">Claim finished rewards</button></div><div class="banner out" id="claimOut" hidden></div></div>
+<div class="panel"><div class="actions"><button type="button" class="secondary" data-again="missions">Read again</button></div>
+<div class="banner out" id="lookOut-missions" hidden></div><div class="look" id="look-missions"></div></div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="display" data-device="display" hidden>
+<h1>Display</h1>
+<p>This device's own display settings. They stay on this device and the game uses them from its next start.</p>
+<div class="panel"><div class="device" id="device-display"></div>
+<div class="actions"><button type="button" id="save-display" data-save="display">Save</button></div><div class="banner out" id="deviceOut-display" hidden></div></div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
+
+<section data-view="controller" data-device="controller" hidden>
+<h1>Controller</h1>
+<p>This device's own controller settings. They stay on this device and the game uses them from its next start.</p>
+<div class="panel"><div class="device" id="device-controller"></div>
+<div class="actions"><button type="button" id="save-controller" data-save="controller">Save</button></div><div class="banner out" id="deviceOut-controller" hidden></div></div>
+<a class="back" href="#home">&lsaquo; Programs</a>
+</section>
 </main>
 <script>
 var B="/bunker/lunar/";
 function get(p){return fetch(B+p).then(function(r){return r.json()})}
 function post(p){return fetch(B+p,{method:"POST",headers:{"X-Bunker-Pod":"1"}}).then(function(r){return r.json()})}
 function show(id,msg,err){var e=document.getElementById(id);e.textContent=msg;e.hidden=!msg;e.className="banner out"+(err?" error":"")}
-function busy(on){on=on||!ready;["mirror","gems","preview","jump","packs","levelup","adopt"].forEach(function(i){document.getElementById(i).disabled=on})}
+function busy(on){on=on||!ready;["mirror","gems","preview","jump","packs","levelup","adopt","claim"].forEach(function(i){document.getElementById(i).disabled=on})}
 
 var ready=false,hasOwn=false,adopted=false;
 function poll(){
@@ -203,9 +272,11 @@ function poll(){
     document.getElementById("adoptBox").hidden=!s.copy&&!adopted;
     document.getElementById("adoptWarn").textContent=s.ownSave?"The save this device has now is kept as a backup, in place of the backup before it.":"";
     hasOwn=s.ownSave;
+    document.querySelectorAll('[data-needs="device"]').forEach(function(e){e.classList.toggle("absent",!s.device)});
+    document.querySelectorAll('[data-lacks="device"]').forEach(function(e){e.classList.toggle("absent",!!s.device)});
     var gate=document.getElementById("gate");
     if(s.signedIn&&s.ready){
-      if(!ready){ready=true;gate.hidden=true;busy(false);loadTargets()}
+      if(!ready){ready=true;gate.hidden=true;busy(false);loadTargets();opened()}
     }else{
       gate.hidden=false;
       gate.textContent="> "+(s.signedIn?"Preparing this device\u2019s files\u2026":"Open the game once so Bunker learns this device\u2019s player. Then these programs can be used.");
@@ -252,6 +323,53 @@ document.getElementById("jump").addEventListener("click",function(){
   post("story/jump?"+picked()).then(function(r){busy(false);show("storyOut",r.ok?("Done: "+r.cleared+" quest(s) cleared. The game returns to its title screen."):(r.error||"Could not jump."),!r.ok)})
 });
 
+// A read-only look at the save: a table the server's answer fills.
+function cell(tag,text){var e=document.createElement(tag);e.textContent=text;return e}
+function look(what){
+  var box=document.getElementById("look-"+what),out="lookOut-"+what;
+  if(!ready)return;
+  show(out,"Reading\u2026");
+  get("look?what="+what).then(function(r){
+    box.innerHTML="";
+    if(!r.ok){show(out,r.error||"Could not read your save.",true);return}
+    show(out,r.rows.length?(r.note||""):"Nothing here yet.");
+    if(!r.rows.length)return;
+    var t=document.createElement("table");
+    if(r.columns.join("")){var h=t.createTHead().insertRow();r.columns.forEach(function(c){h.appendChild(cell("th",c))})}
+    var b=t.createTBody();
+    r.rows.forEach(function(row){var tr=b.insertRow();row.forEach(function(v){tr.appendChild(cell("td",v))})});
+    box.appendChild(t);
+  }).catch(function(){show(out,"Could not read your save.",true)})
+}
+document.querySelectorAll("[data-again]").forEach(function(b){b.addEventListener("click",function(){look(b.dataset.again)})});
+document.getElementById("claim").addEventListener("click",function(){
+  busy(true);show("claimOut","Claiming\u2026");
+  post("missions").then(function(r){busy(false);show("claimOut",r.ok?(r.claimed?("Claimed "+r.claimed+" mission(s), "+r.rewards+" reward(s)."+(r.left?" "+r.left+" could not be claimed; their time may be over.":"")+" The game returns to its title screen."):(r.left?"None of the "+r.left+" finished mission(s) could be claimed; their time may be over.":"No finished missions are waiting.")):(r.error||"Could not claim."),!r.ok);look("missions")})
+});
+// This device's own settings: a list of choices, kept in its files.
+function device(name,r){
+  var box=document.getElementById("device-"+name),save=document.getElementById("save-"+name);
+  box.innerHTML="";save.disabled=!r.ok;
+  if(!r.ok){show("deviceOut-"+name,r.error||"Could not read the settings.",true);return}
+  r.settings.forEach(function(s){
+    var l=document.createElement("label"),sel=document.createElement("select");sel.name=s.key;
+    s.choices.forEach(function(c){var o=cell("option",c.label);o.value=c.value;o.selected=c.value===s.value;sel.appendChild(o)});
+    l.appendChild(cell("span",s.label));l.appendChild(sel);box.appendChild(l)
+  })
+}
+document.querySelectorAll("[data-save]").forEach(function(b){b.addEventListener("click",function(){
+  var name=b.dataset.save,q="";
+  document.querySelectorAll("#device-"+name+" select").forEach(function(s){q+="&"+s.name+"="+encodeURIComponent(s.value)});
+  b.disabled=true;
+  post("device/set?file="+name+q).then(function(r){device(name,r);if(r.ok)show("deviceOut-"+name,"Saved. The game uses it from its next start.")}).catch(function(){b.disabled=false;show("deviceOut-"+name,"Could not save.",true)})
+})});
+// What the open page needs read.
+function opened(){
+  var s=document.querySelector("main>section:not([hidden])");if(!s)return;
+  if(s.dataset.look)look(s.dataset.look);
+  if(s.dataset.device){var n=s.dataset.device;show("deviceOut-"+n,"");get("device?file="+n).then(function(r){device(n,r)})}
+}
+
 poll();
 
 // One program at a time, as on Bunker's own Pod Programs: the address picks it.
@@ -265,14 +383,14 @@ function view(){
 // A card on the launcher's home asks for one of Bunker's programs by its path. The ones with a
 // counterpart here open it; for the rest, the list says why not.
 (function(){
-  var here={"/story":"story","/items":"gems","/backups":"copy"};
-  var names={"/users":"Players","/patcher":"Content patcher","/missions":"Missions","/decks":"Deck Builder","/costumes":"Costumes","/weapons":"Weapons","/display":"Display"};
+  var here={"/story":"story","/items":"items","/backups":"copy","/users":"players","/missions":"missions","/costumes":"costumes","/weapons":"weapons","/display":"display"};
+  var names={"/patcher":"Content patcher","/decks":"Deck Builder"};
   var asked=location.pathname.replace(/\/+$/,"");
   if(!asked||location.hash.length>1)return;
   history.replaceState(null,"",here[asked]?"/#"+here[asked]:"/");
   if(!here[asked])show("away",(names[asked]||"That program")+" needs Bunker's own server. On a Lunar Tear server these programs work:");
 })();
 window.addEventListener("hashchange",function(){document.getElementById("away").hidden=true});
-window.addEventListener("hashchange",view);view();busy(false);
+window.addEventListener("hashchange",function(){view();opened()});view();busy(false);opened();
 </script>
 </body></html>
