@@ -28,6 +28,10 @@ func TestEditWhileTheServerRuns(t *testing.T) {
 	if got := Edit(dir, dir, `{"action":"gift_room","user_id":1}`); strings.Contains(got, "Stop the game server") {
 		t.Fatalf("the gift room read was refused: %s", got)
 	}
+	// Deck Builder's fights read no save: they are answered while the game is played.
+	if got := Edit(dir, dir, `{"action":"fights","rules":{}}`); strings.Contains(got, "Stop the game server") || !strings.Contains(got, "is ported") {
+		t.Fatalf("a fights request while the server runs: %s", got)
+	}
 	// Deck Builder's matching list only reads the save too.
 	if got := Edit(dir, dir, `{"action":"arena_matching","user_id":1}`); strings.Contains(got, "Stop the game server") {
 		t.Fatalf("the matching list read was refused: %s", got)

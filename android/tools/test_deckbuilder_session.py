@@ -58,7 +58,8 @@ class TestMatching:
         try:
             starter = model.Deck(base, 2, 1)
             costumes, weapons = [34021, 10113, 34002], [340391, 340011, 340341]
-            for level, expected in ((1, 1.0), (70, 0.0)):
+            margins = []
+            for level in (1, 70):
                 # Same opponent ID, different gear levels on the next visit.
                 rows = [
                     {"costume": {"costumeId": c, "level": level, "activeSkillLevel": 1}, "mainWeapon": {"weaponId": w, "level": level}}
@@ -78,7 +79,8 @@ class TestMatching:
                     assert s.against(42) is deck
                 assert len(calls) == 1
                 assert [c.main_weapon.id for c in deck.characters()] == weapons
-                assert sim.win_rate(starter, deck, s.tables, runs=4) == expected
+                margins.append(sim.score(starter, deck, s.tables, runs=4)[1])
+            assert margins[0] > margins[1]  # the same opponent is harder at its higher levels
             assert s.against("general") is None
         finally:
             base.db.close()

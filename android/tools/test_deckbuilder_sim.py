@@ -59,19 +59,26 @@ class TestMechanics:
         return mechanics.battle.Battle(att, dfn, seeded(0))
 
     def test_base_damage_is_the_clients(self, mechanics):
-        """CalculatorMath.GetBaseDamage (0x324A8D0): DEF at most halves a hit, and the base tops out near 300,000."""
+        """CalculatorMath.GetBaseDamage (0x324A8D0), as real Arena fights recorded it: attack, defence and the client's own base."""
         base = mechanics.rules.base_damage
-        assert base(50000, 428400) == 26041
-        assert base(50000, 50000) == 44274
-        assert base(50000, 10000) == 68520
-        assert base(10**7, 1) < 300000
+        for attack, defence, recorded in (
+            (10221, 32515, 4821),
+            (15266, 19836, 12811),
+            (34438, 34036, 31761),
+            (50490, 15124, 85251),
+            (20361, 34036, 14642),
+        ):
+            assert base(attack, defence) == recorded
+        assert base(50000, 50000) == 44275
+        assert base(10**7, 1) == 300000  # the base tops out at 300,000
+        assert base(50000, 1, True) == 79377  # a hit that ignores DEF
         assert mechanics.rules.P["DAMAGE"] == "game"
 
     def test_a_hit_is_capped_at_1_5_million(self, mechanics):
         """CalculateAttackSkillExec clamps a hit to 1,500,000 (0x34F6248)."""
         f = mechanics.rules.DAMAGE_FORMULAS["game"]
         assert f(50000, 1000.0, 1.0, 50000, mechanics.rules.P) == 1_500_000
-        assert f(50000, 1.0, 1.0, 50000, mechanics.rules.P) == 44274
+        assert f(50000, 1.0, 1.0, 50000, mechanics.rules.P) == 44275
 
     def test_element_coefficients(self, mechanics):
         adv = mechanics.rules.ADV
@@ -318,12 +325,18 @@ class TestMechanics:
     def test_combo_multiplier(self, mechanics):
         c = mechanics.rules.Combo()
         rows = dict(c.table)
-        c.count["A"] = 20
+        assert c.coef("A") == rows.get(0, 1.0)  # a skill's first hit
+        for _ in range(4):  # recorded: the hits of a four-hit skill deal 100%, 103%, 106%, 109%, the next skill's first 125%
+            c.hit("A")
+        assert c.coef("A") == 1.25
+        c.count["A"] = 19
         assert c.coef("A") == 2.0
-        c.count["A"] = 6  # on-screen COMBO 6 uses the row for 5
-        assert c.coef("A") == max(v for lo, v in c.table if lo <= 5)
-        c.count["A"] = 1
-        assert c.coef("A") == rows.get(0, 1.0)
+        c.count["A"] = 40
+        assert c.coef("A") == 2.0
+        c.on_action("D", True, normal=True)  # a normal attack does not end the other side's combo
+        assert c.count["A"] == 40
+        c.on_action("D", True)  # a skill of the other side does
+        assert c.count["A"] == 0
 
     def test_cooldown_and_buff_clocks(self, mechanics):
         b = self.fight(mechanics, {"L": template(1)}, {"L": template(2)})
@@ -332,7 +345,7 @@ class TestMechanics:
         u.bf = [{"key": "Attack", "v": 0.1, "left": 300, "src": 1}]
         b.tick(30)  # one second
         assert u.w == [540.0]  # weapon cooldown: 60 per second (60 fps logic)
-        assert u.bf[0]["left"] == 270  # buffs: 30 per second
+        assert u.bf[0]["left"] == 240  # buffs: 60 per second too (recorded fights)
 
 
 # The video openings (opening_check.py of the research): attacker deck (L, M, R),
@@ -471,6 +484,9 @@ class TestWinTime:
         sarafa = next(u for u in b.sides["A"] if u.cid == 35036)
         saryu = next(u for u in b.sides["D"] if u.cid == 34048)
         sarafa.hp, saryu.st, sarafa.t = sarafa.maxhp * 0.01, [], dict(sarafa.t, crit=1.0)
+        # the video player's karma is not known: the deck here rolls "damage x1.6 at 60% HP or less", left out of this hit
+        assert sarafa.c_always == [[1.6, 2, 0.6]]
+        sarafa.c_always = []
         ws = sarafa.t["wskills"][0]
         hp0 = saryu.hp
         b.hit(sarafa, saryu, next(o for o in ws["ops"] if o["op"] == "dmg")["power"], ws["hits"])

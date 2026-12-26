@@ -6,6 +6,7 @@ deckbuilder.power.character_stats, so they are the game's.
 
 # ruff: noqa: F403, F405 - shared simulator tables/decoders are star-imported by design
 import collections
+import functools
 import re
 
 from deckbuilder import power
@@ -25,6 +26,7 @@ WEAPON = idx("Weapon", "WeaponId")
 WSG = grp("WeaponSkillGroup", "WeaponSkillGroupId")
 WAG = grp("WeaponAbilityGroup", "WeaponAbilityGroupId")
 COMP = idx("Companion", "CompanionId")
+COMP_ABG = grp("CompanionAbilityGroup", "CompanionAbilityGroupId")
 DEFSKILL = grp("CostumeDefaultSkillGroup", "CostumeDefaultSkillGroupId")
 DEFLOT = grp("CostumeDefaultSkillLotteryGroup", "CostumeDefaultSkillLotteryGroupId")
 DMA_ALW = idx("SkillDamageMultiplyDetailAlways", "SkillDamageMultiplyDetailId")
@@ -134,6 +136,7 @@ def compile_skill(d, owner_elem, passive=False):
                     "scope": scope,
                     "power": a.get("SkillPower", 0) / 1000 * em,
                     "hits": nh,
+                    "h0": g["SkillHitStartIndex"],
                     "pierce": bt == "AttackIgnoreVitality",
                 }
             )
@@ -228,6 +231,125 @@ def ability_list(cid):
     return out
 
 
+# ---------------- damage corrections (the client's own, from the master data) ----------------
+# What the recorded Arena fights show a hit is multiplied by, beside its base damage, power, critical, element and combo
+# (each from the client's own method, hit by hit):
+#   element bonuses of skills (CalculateSkillAttributeDamageCorrectionValue): 1 + every adding bonus + the largest of the
+#     "largest only" ones (party-wide companion abilities); the Mythic Slab's 9% is one of the adding ones
+#   HP bonuses (CalculateDamageCorrectionHpRatioValue): 1 + every bonus at the fighter's HP share
+#   damage multipliers (CalculateDamageMultiplyCorrectionValues): each one multiplies
+_HIT_ROWS = grp("SkillDamageMultiplyHitIndexValueGroup", "SkillDamageMultiplyHitIndexValueGroupId")
+_DM_HIT = idx("SkillDamageMultiplyDetailHitIndex", "SkillDamageMultiplyDetailId")
+_DM_CRIT = idx("SkillDamageMultiplyDetailCritical", "SkillDamageMultiplyDetailId")
+_COND = grp("SkillBehaviourActivationConditionGroup", "SkillBehaviourActivationConditionGroupId")
+_COND_HP = idx("SkillBehaviourActivationConditionHpRatio", "SkillBehaviourActivationConditionId")
+_PARTY_SCOPE = 104  # SkillTargetScopeAssetCalculatorId of "the whole party"; 103 is the fighter itself
+
+
+def empty_corr():
+    """No damage corrections: the shape skill_corr fills."""
+    return {"attr": [], "recv": [], "hp": [], "always": [], "hit": [], "crit": []}
+
+
+def _hp_condition(group_id):
+    """(op, share) of a condition group that only asks for an HP share (op 1: at least, 2: at most), (0, 0) for none, None if it asks for more."""
+    out = (0, 0.0)
+    for c in _COND.get(group_id, []):
+        kind = c["SkillBehaviourActivationConditionType"]
+        if kind in (1, 12):  # none; 12 comes with every passive of this kind
+            continue
+        h = _COND_HP.get(c["SkillBehaviourActivationConditionId"]) if kind == 6 else None
+        if not h or out[0]:
+            return None
+        op = {1: 1, 2: 1, 3: 2, 4: 2}.get(h["SkillBehaviourActivationConditionHpRatioThresholdType"])
+        if not op:
+            return None
+        out = (op, h["ThresholdRatioPermil"] / 1000)
+    return out
+
+
+def skill_corr(d, method):
+    """The damage corrections among a skill's behaviours: {"self": ..., "party": ...}, each as empty_corr().
+
+    method: the ActivationMethodType to read (3: a passive that always holds; 7: a part of an active skill, in force while that
+    skill hits). Left out, because no recorded fight shows how they work: corrections of damage taken that are multipliers,
+    multipliers that ask for a buff, a status or a weapon type, and conditions other than the fighter's own HP share.
+    """
+    out = {"self": empty_corr(), "party": empty_corr()}
+    if not d:
+        return out
+    for g in SBG.get(d["SkillBehaviourGroupId"], []):
+        b = SB.get(g["SkillBehaviourId"])
+        if not b:
+            continue
+        am = ACTMETH.get(b["SkillBehaviourActivationMethodId"])
+        if not am or am["ActivationMethodType"] != method:
+            continue
+        bt = BTYPE.get(b["SkillBehaviourType"])
+        a = ACT.get(bt, {}).get(b["SkillBehaviourActionId"]) if bt else None
+        if not a:
+            continue
+        to = out["party" if b["SkillTargetScopeAssetCalculatorId"] == _PARTY_SCOPE else "self"]
+        cond = _hp_condition(am["SkillBehaviourActivationConditionGroupId"])
+        if bt == "AttributeDamageCorrection":
+            el = ELEM.get(a["AttributeType"])
+            if el and cond == (0, 0.0):
+                key = "attr" if a["CorrectionTargetDamageType"] == 1 else "recv"
+                to[key].append([el, (a["CorrectionValuePermil"] - 1000) / 1000, a["DamageCorrectionOverlapType"] == 2])
+        elif bt == "DamageCorrectionHpRatio":
+            if cond is not None:
+                to["hp"].append(
+                    [
+                        a["DamageCorrectionHpRatioType"] == 2,
+                        a["ActivationThresholdHpRatioPermil"] / 1000,
+                        (a["CorrectionMaxValuePermil"] - 1000) / 1000,
+                    ]
+                )
+        elif bt == "DamageMultiply" and a["DamageMultiplyTargetType"] == 2 and cond is not None:
+            dm, kind = a["SkillDamageMultiplyDetailId"], a["DamageMultiplyDetailType"]
+            if kind == 1 and dm in DMA_ALW:
+                to["always"].append([DMA_ALW[dm]["DamageMultiplyCoefficientValuePermil"] / 1000, cond[0], cond[1]])
+            elif kind == 2 and dm in _DM_CRIT and cond == (0, 0.0):
+                to["crit"].append([bool(_DM_CRIT[dm]["IsCritical"]), _DM_CRIT[dm]["DamageMultiplyCoefficientValuePermil"] / 1000])
+            elif kind == 3 and dm in _DM_HIT and cond == (0, 0.0):
+                for r in _HIT_ROWS.get(_DM_HIT[dm]["SkillDamageMultiplyHitIndexValueGroupId"], []):
+                    if r["DamageMultiplyCoefficientValuePermil"] != 1000:
+                        to["hit"].append(
+                            [
+                                r["TotalHitCountConditionLower"],
+                                r["TotalHitCountConditionUpper"],
+                                r["HitIndex"],
+                                r["DamageMultiplyCoefficientValuePermil"] / 1000,
+                            ]
+                        )
+    return out
+
+
+def merge_corr(parts):
+    """Several skill_corr() results as one."""
+    out = {"self": empty_corr(), "party": empty_corr()}
+    for x in parts:
+        for scope in ("self", "party"):
+            for k, rows in x[scope].items():
+                out[scope][k] += rows
+    return out
+
+
+def passive_corr(abil):
+    """The always-on damage corrections of a list of (ability id, level)."""
+    parts = []
+    for aid, lv in abil:
+        d = ability_detail(aid, lv)
+        if not d:
+            continue
+        for g in ABG.get(d["AbilityBehaviourGroupId"], []):
+            b = ABH.get(g["AbilityBehaviourId"])
+            p = AB_PASSIVE.get(b["AbilityBehaviourActionId"]) if b and b["AbilityBehaviourType"] == 1 else None
+            if p:
+                parts.append(skill_corr(SD.get(p["SkillDetailId"]), 3))
+    return merge_corr(parts)
+
+
 def passive_ops(abil, elem):
     """Battle-start ops and team stat passives from a list of (ability id, level)."""
     ops = []
@@ -254,6 +376,35 @@ def passive_ops(abil, elem):
     return ops, team, merge_mods(mods)
 
 
+@functools.cache
+def _hit_shares():
+    """{hits in a normal attack: [(first hit index, share of the power), ...]} (BattleSkillBehaviourHitDamageConfiguration)."""
+    out = {}
+    for r in T("BattleSkillBehaviourHitDamageConfiguration"):
+        if r["SkillCategoryType"] == 3:  # normal attacks: the only category the table holds
+            out.setdefault(r["HitCount"], []).append((r["HitIndexLowerLimit"], r["DamageCoefficientValuePermil"] / 1000))
+    return {n: sorted(rows) for n, rows in out.items()}
+
+
+def hit_share(total, hits):
+    """What `hits` hits of a normal attack with `total` hits deal together, in full hits.
+
+    The client scales each hit of a normal attack by its place (GetHitIndexCoefficient 0x34F64F0; recorded: 2 hits deal
+    0.6 + 1, 5 hits 0.3 + 0.4 + 0.5 + 0.7 + 1): the row with the highest first hit index at or below the hit's index.
+    """
+    rows = _hit_shares().get(total)
+    if not rows:
+        return float(hits)
+    share = 0.0
+    for i in range(1, hits + 1):
+        c = 1.0
+        for lo, v in rows:
+            if i >= lo:
+                c = v
+        share += c
+    return share
+
+
 def default_attack(cid, elem):
     """Expected normal attack: (expected power per action, expected hits)."""
     gid = COSTUME[cid]["CostumeDefaultSkillGroupId"]
@@ -264,8 +415,8 @@ def default_attack(cid, elem):
     pw = hits = 0.0
     for r in rows:
         ops = compile_skill(SD.get(r["SkillDetailId"]), elem)
-        p = sum(o["power"] * o["hits"] for o in ops if o["op"] == "dmg")
         h = sum(o["hits"] for o in ops if o["op"] == "dmg") or 1
+        p = sum(o["power"] * hit_share(h, o["hits"]) for o in ops if o["op"] == "dmg")
         pw += p * r["ProbabilityWeight"] / tot
         hits += h * r["ProbabilityWeight"] / tot
     return (pw or 1.0), (hits or 1.0)
@@ -302,6 +453,16 @@ def gear_abilities(actor):
     return out
 
 
+def companion_abilities(companion_id, actor):
+    """(ability id, level) of the companion's ability: the save's, or at the highest companion level."""
+    if actor is not None:
+        x = actor.companion["ability"] if actor.companion else None
+        return [(x.ability_id, x.level)] if x is not None else []
+    slots = sorted(COMP_ABG.get(COMP[companion_id]["CompanionAbilityGroupId"], []), key=lambda g: g["SlotNumber"])
+    level = max((r["AbilityLevel"] for r in T("CompanionAbilityLevel")), default=1)
+    return [(slots[0]["AbilityId"], level)] if slots else []
+
+
 def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_level=15, extra_abilities=(), actor=None):
     """A unit: the costume's character skill and passives, its main weapon's skills and abilities, its companion's skill, the sub weapons', memoir set's and debris' abilities (extra_abilities), and its real stats."""
     c = COSTUME[cid]
@@ -314,6 +475,7 @@ def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_leve
     else:
         abil = ability_list(cid)
     pops, team, mods = passive_ops(abil, elem)
+    every = list(abil)  # every ability whose passives hold in the fight
     wskills = []
     if main_weapon_id and main_weapon_id in WEAPON:
         w = WEAPON[main_weapon_id]
@@ -333,13 +495,16 @@ def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_leve
                         "ops": compile_skill(d, elem),
                         "hits": d["SkillHitCount"],
                         "combo": d["IsComboCalculationTarget"],
+                        "corr": skill_corr(d, 7)["self"],
                     }
                 )
+        every += wab
         o2, t2, m2 = passive_ops(wab, elem)
         pops += o2
         team += t2
         mods = merge_mods([mods, m2])
     if extra_abilities:
+        every += list(extra_abilities)
         o3, t3, m3 = passive_ops(list(extra_abilities), elem)
         pops += o3
         team += t3
@@ -349,7 +514,15 @@ def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_leve
         skill = actor.companion["skill"] if actor else None
         d = skill_detail_at(COMP[companion_id]["SkillId"], skill[1] if skill else 15)
         if d:
-            comp = {"cd": d["SkillCooltimeValue"] or 1110, "ops": compile_skill(d, elem), "atk": float(stats.get("comp_atk") or 800)}
+            comp = {
+                "cd": d["SkillCooltimeValue"] or 1110,
+                "ops": compile_skill(d, elem),
+                "atk": float(stats["atk"]),  # recorded: a companion's skill hits with its owner's attack
+                "corr": skill_corr(d, 7)["self"],
+            }
+        every += companion_abilities(companion_id, actor)
+    # the client's own damage corrections replace the ones read from ability texts; the agility share stays
+    mods = merge_mods([{"agi_pct": mods["agi_pct"]}])
     na_pow, na_hits = default_attack(cid, elem)
     name = f"{(N_COSTUME.get(cid) or {}).get('character_name', '')} {nm(N_COSTUME, cid)}" if N_COSTUME else f"costume {cid}"
     return with_stats(
@@ -364,6 +537,7 @@ def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_leve
                 "ops": compile_skill(csd, elem),
                 "hits": csd["SkillHitCount"],
                 "combo": csd["IsComboCalculationTarget"],
+                "corr": skill_corr(csd, 7)["self"],
             },
             # team stat passives (ability statuses) are already in stats: power
             # counts every status of the deck, party-wide ones included
@@ -372,6 +546,8 @@ def build_unit(cid, elem, stats, main_weapon_id=None, companion_id=None, cs_leve
             "passives": pops,
             "team": collections.Counter(),
             "mods": mods,
+            # board: the save's own Mythic Slab abilities are among them (else the fight adds the slab's element share itself)
+            "corr": passive_corr(every) | {"board": actor is not None},
             "na": (na_pow, na_hits),
         },
         stats,
@@ -394,7 +570,9 @@ def with_stats(t, stats):
         critdmg=stats["critdmg"] / 1000,
     )
     if t.get("comp") is not None:
-        t["comp"] = dict(t["comp"], atk=float(stats.get("comp_atk") or 800))
+        t["comp"] = dict(t["comp"], atk=float(stats["atk"]))
+    if "atk_bases" in stats:  # what a quest's bonus goes by (subjugation_battle.with_bonus)
+        t["lb"], t["atk_bases"] = stats["lb"], stats["atk_bases"]
     return t
 
 

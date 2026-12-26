@@ -263,15 +263,32 @@ def costume_status_settings(m, costume_id):
     return {k: (base[b], calc[f]) for k, (b, f) in keys.items()}
 
 
+def _kept(m, kind, key, make):
+    """A piece's base status depends on its id and level alone: worked out once per Tables, handed out as a copy."""
+    kept = m.__dict__.setdefault("_base_status", {})
+    got = kept.get((kind, key))
+    if got is None:
+        got = kept[kind, key] = make()
+    return dict(got)
+
+
 def costume_base_status(m, costume_id, level):
     """GetCostumeBaseStatus 0x2A1518C -> CalcCostumeStatus 0x2A16AF0."""
-    thr = m.config("COSTUME_STATUS_FUNCTION_THRESHOLD_LEVEL")
-    coef = m.config("COSTUME_STATUS_FUNCTION_THRESHOLD_OVER_COEFFICIENT")
-    return {k: growth_status(m, b, f, level, thr, coef) for k, (b, f) in costume_status_settings(m, costume_id).items()}
+
+    def make():
+        thr = m.config("COSTUME_STATUS_FUNCTION_THRESHOLD_LEVEL")
+        coef = m.config("COSTUME_STATUS_FUNCTION_THRESHOLD_OVER_COEFFICIENT")
+        return {k: growth_status(m, b, f, level, thr, coef) for k, (b, f) in costume_status_settings(m, costume_id).items()}
+
+    return _kept(m, "costume", (costume_id, level), make)
 
 
 def weapon_base_status(m, weapon_id, level):
     """GetWeaponBaseStatus 0x2A16BF4 -> CalcWeaponStatus 0x2A171FC."""
+    return _kept(m, "weapon", (weapon_id, level), lambda: _weapon_base_status(m, weapon_id, level))
+
+
+def _weapon_base_status(m, weapon_id, level):
     w = m.idx("Weapon", "WeaponId")[weapon_id]
     base = m.idx("WeaponBaseStatus", "WeaponBaseStatusId")[w["WeaponBaseStatusId"]]
     calc = m.idx("WeaponStatusCalculation", "WeaponStatusCalculationId")[w["WeaponStatusCalculationId"]]
@@ -286,6 +303,10 @@ def weapon_base_status(m, weapon_id, level):
 
 def companion_base_status(m, companion_id, level):
     """GetCompanionBaseStatus 0x2A17490 -> CompanionServal.calcStatusValue 0x2921AD8 (no growth curve)."""
+    return _kept(m, "companion", (companion_id, level), lambda: _companion_base_status(m, companion_id, level))
+
+
+def _companion_base_status(m, companion_id, level):
     c = m.idx("Companion", "CompanionId")[companion_id]
     base = m.idx("CompanionBaseStatus", "CompanionBaseStatusId")[c["CompanionBaseStatusId"]]
     calc = m.idx("CompanionStatusCalculation", "CompanionStatusCalculationId")[c["CompanionStatusCalculationId"]]
@@ -964,7 +985,7 @@ def character_stats(actor, tables) -> dict:
 
     A character's battle stats from the same pipeline as Force: the costume's status (abilities, board, awakening, karma, level
     bonus) plus its weapons' and companion's HP/ATK/DEF, plus its memoirs' main and sub stats (flat values added, percentages of
-    the costume's). Ratios in permil. Keys: hp, atk, df, agi, crit, critdmg, eva, comp_atk.
+    the costume's base status). Ratios in permil. Keys: hp, atk, df, agi, crit, critdmg, eva, comp_atk.
     """
     if actor is None or actor.empty:
         return None
@@ -975,6 +996,9 @@ def character_stats(actor, tables) -> dict:
         if name in s:
             for k in (ATK, HP, VIT):
                 tot[k] += s[name][k]
+    # GetPartsStatusDiff 0x2A15668: flat values summed; percentages summed, then taken once of the costume's level-only base status
+    # (not of its finished status), as the game's own numbers show
+    parts = []
     for x in actor.memories:
         items = list(x["subs"])
         mn = x["main"]
@@ -982,11 +1006,11 @@ def character_stats(actor, tables) -> dict:
             f = tables.nf(mn["StatusNumericalFunctionId"])
             val = i32(calc_parameter(f[0], f[1], x["level"]) + mn["StatusChangeInitialValue"]) if f else mn["StatusChangeInitialValue"]
             items.append((mn["StatusKindType"], mn["StatusCalculationType"], val))
-        for kind, calc, val in items:
-            if kind not in KINDS:
-                continue
-            tot[kind] += val if calc == ADD else permil(c[kind], val)
-    return {
+        parts += [(calc, {kind: val}) for kind, calc, val in items if kind in KINDS]
+    diff = status_diff_lists(actor.costume_breakdown["base"], parts)
+    for k in KINDS:
+        tot[k] += diff[k]
+    out = {
         "hp": tot[HP],
         "atk": tot[ATK],
         "df": tot[VIT],
@@ -996,6 +1020,30 @@ def character_stats(actor, tables) -> dict:
         "eva": tot[EVA],
         "comp_atk": s["companion"][ATK] if "companion" in s else 0,
     }
+    if "lb" in actor.costume:  # the player's own fighter: what a quest's bonus goes by (an Arena opponent has none)
+        out["lb"], out["atk_bases"] = actor.costume["lb"], percent_attack_bases(actor, tables)
+    return out
+
+
+def percent_attack_bases(actor, m) -> tuple:
+    """The attack values a percent status of every piece counts: the costume's, each weapon's and the companion's own.
+
+    A quest's bonus ability (deckbuilder.bighunt) is such a status.
+    """
+    c = actor.costume
+    out = [costume_base_status(m, c["id"], c["level"])[ATK]]
+    for w, is_main in ((actor.main, True), (actor.sub1, False), (actor.sub2, False)):
+        if not w:
+            continue
+        v = weapon_base_status(m, w["id"], w["level"])[ATK]
+        if w["type"] != c["skillful"]:
+            v = tdiv(v, 2)
+        if not is_main:
+            v = tdiv(v, 2)
+        out.append(v)
+    if actor.companion:
+        out.append(companion_base_status(m, actor.companion["id"], actor.companion["level"])[ATK])
+    return tuple(out)
 
 
 def deck_power_from_save(db_path, user_id, deck_type, deck_number, tables) -> PowerResult:

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import http.client
 import inspect
 import json
 import os
@@ -35,6 +36,7 @@ import socket
 import sys
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -68,9 +70,43 @@ def _result(path, body=None):
     return "" if answer.get("ok") else str(answer.get("error") or "The server refused.")
 
 
+# Deck Builder sends its fights (deckbuilder.sim.compiled) in hundreds of small requests, and a new connection
+# costs each one several milliseconds: they share one kept connection. A fights request changes nothing, so it
+# is sent again when the kept connection turns out to be closed; a save's edit never is.
+_FIGHTS = '{"action": "fights"'
+_fights = None  # (control URL, http.client.HTTPConnection)
+
+
+def _call_fights(body):
+    """A fights request on the kept connection. The answer as text, or raises OSError."""
+    global _fights  # noqa: PLW0603 - the kept connection
+    with _lock:
+        for again in (True, False):
+            if _fights is None or _fights[0] != _control:
+                url = urllib.parse.urlsplit(_control)
+                _fights = (_control, http.client.HTTPConnection(url.hostname, url.port, timeout=600))
+            connection = _fights[1]
+            try:
+                connection.request("POST", "/edit", body, {"X-Bunker-Token": _token})
+                response = connection.getresponse()
+                text = response.read().decode()
+            except (http.client.HTTPException, OSError) as error:
+                connection.close()
+                _fights = None
+                if not again:
+                    raise OSError(str(error)) from error
+                continue
+            if response.status != 200:
+                raise OSError(f"HTTP {response.status}")
+            return text
+    raise OSError("no answer")
+
+
 def _edit(data_root, asset_root, request):
     # The server uses its own save and game files: the two roots are not sent.
     try:
+        if request.startswith(_FIGHTS):
+            return _call_fights(request.encode())
         return _call("/edit", request.encode())
     except OSError as error:
         return json.dumps({"ok": False, "error": f"The server did not answer: {error}"})

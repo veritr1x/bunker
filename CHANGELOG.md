@@ -18,6 +18,15 @@ under its heading, down to the previous release.
 - On such a summon the Filter button moves under Collection or Rates, whichever is clear of Mama's words, and hides while the preview plays.
 - Server can name a plain Lunar Tear server, too: the game plays there, the Archive opens from this device's own game files, and Pod Programs can copy your save to this device and play it here, top up gems, claim the shop's paid packs, level up costumes and weapons, jump the main story, claim finished missions' rewards, show your player, items, costumes and weapons, and set the device's Display and Controller; the launcher's home shows your player there (Android, iPhone and iPad).
 - On a Lunar Tear server, a device that has the game files opens its own Pod Programs: the Lunar Tear programs lead the usual list, Display and Controller work, and the save's pages and Deck Builder show a copy of your save, read only (Android, iPhone and iPad).
+- Deck Builder runs its fights in the game's server: its lists and its strength ranking load faster, with the same results.
+- Deck Builder's fights count the game's own damage bonuses from weapons, companions, karma and the Mythic Slab, as recorded Arena fights show them.
+- Deck Builder's Arena fights go as recorded fights do: a ready skill goes before any normal attack, and buffs of one stat add up as in the game.
+- Deck Builder's Subjugation scores follow three fights recorded hit by hit: Auto casts character and companion skills, weapon skill cooldowns wait while the party's skills play, and the boss takes its turns as recorded.
+- A companion's skill hits with its fighter's attack, as in the game. It was far too weak before.
+- Deck Builder's Subjugation scores count the bonus costumes of each boss: about twenty costumes of the element it is weak to fight with up to 50% more attack and faster weapon skills.
+- Deck Builder's Subjugation scores let the party's companions cast one at a time in turns, as in the game. They all cast together before, which made scores too high.
+- Deck Builder answers in a few seconds when few decks meet the minimum stats asked for. It could take minutes.
+- Deck Builder has seven more strategies to filter by: Chain, Haste, Sustain, Element boost, Control, Heavy hitters and Speed team. "Removes buffs" joins the effects a deck must have.
 
 ## 2.12.0 (2026-12-25)
 

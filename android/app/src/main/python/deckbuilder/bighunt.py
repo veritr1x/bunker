@@ -18,7 +18,7 @@ import sqlite3
 import uuid as uuid_mod
 from typing import NamedTuple
 
-from deckbuilder import model
+from deckbuilder import model, power
 
 GAME_FPS = 60
 BOSS_HP = 1e15  # the boss does not fall in Subjugation
@@ -69,6 +69,7 @@ class Boss(NamedTuple):
     element: str
     name: str
     fights: dict  # difficulty → Fight
+    bonus: dict  # costume id → [(limit breaks from, ((ability id, level), ...))] ascending: the quests' bonus costumes
 
 
 _cache: dict = {}
@@ -154,7 +155,35 @@ def _read(tables) -> list[Boss]:
     out = []
     for r in sorted(table("BigHuntBoss"), key=lambda r: r["BigHuntBossId"]):
         e = ELEMENTS.get(r["AttributeType"], "dark")
-        out.append(Boss(r["BigHuntBossId"], e, NAMES.get(e, f"Boss {r['BigHuntBossId']}"), fights.get(r["BigHuntBossId"], {})))
+        b = r["BigHuntBossId"]
+        out.append(Boss(b, e, NAMES.get(e, f"Boss {b}"), fights.get(b, {}), _bonus(table, b)))
+    return out
+
+
+def _bonus(table, boss_id) -> dict:
+    """The boss's bonus costumes: every quest of a boss names the same ones (about twenty of the element it is weak to).
+
+    Recorded: such a costume fights with half again its attack at four limit breaks and its weapon skills 10% sooner.
+    """
+    group = next((r["BigHuntQuestGroupId"] for r in table("BigHuntBossQuest") if r["BigHuntBossId"] == boss_id), None)
+    hunts = {r["BigHuntQuestId"] for r in table("BigHuntQuestGroup") if r["BigHuntQuestGroupId"] == group}
+    quests = {r["QuestId"] for r in table("BigHuntQuest") if r["BigHuntQuestId"] in hunts}
+    ids = {r["QuestBonusId"] for r in table("Quest") if r["QuestId"] in quests}
+    settings = {r["QuestBonusCostumeSettingGroupId"] for r in table("QuestBonus") if r["QuestBonusId"] in ids} - {0}
+    if not settings:
+        return {}
+    ability = {r["QuestBonusEffectId"]: (r["AbilityId"], r["Level"]) for r in table("QuestBonusAbility")}
+    effects = {}
+    for r in sorted(table("QuestBonusEffectGroup"), key=lambda r: r["SortOrder"]):
+        if r["QuestBonusType"] == 1 and r["QuestBonusEffectId"] in ability:
+            effects.setdefault(r["QuestBonusEffectGroupId"], []).append(ability[r["QuestBonusEffectId"]])
+    out = {}
+    for r in table("QuestBonusCostumeSettingGroup"):
+        got = effects.get(r["QuestBonusEffectGroupId"])
+        if r["QuestBonusCostumeSettingGroupId"] in settings and got:
+            out.setdefault(r["CostumeId"], []).append((r["LimitBreakCountLowerLimit"], tuple(got)))
+    for rows in out.values():
+        rows.sort()
     return out
 
 
@@ -188,4 +217,20 @@ def boss_unit(fight: Fight, schema, tables) -> dict:
     model._write_deck(con, uid, [spec], 2, 1)  # noqa: SLF001 - model internal save writer
     t = dict(units.units_for(model.Deck(save, 2, 1), tables))["L"]
     t["hp"] = BOSS_HP
+    t["bonus"] = _unit_bonus(boss(tables, fight.boss_id), tables)
     return t
+
+
+def _unit_bonus(found, tables) -> dict:
+    """The boss's bonus costumes as a fight reads them: costume id → [(limit breaks from, attack ‰, abilities)]."""
+    out = {}
+    for costume_id, rows in (found.bonus if found else {}).items():
+        for lb, abilities in rows:
+            permil = sum(
+                st["value"][power.ATK]
+                for ability_id, level in abilities
+                for st in power.Ability(tables, ability_id, level, "quest").statuses
+                if st["change"] == power.MUL and st["org"] == 4 and st["scope"] == 1 and st["attr"] == 8
+            )
+            out.setdefault(costume_id, []).append((lb, permil, abilities))
+    return out

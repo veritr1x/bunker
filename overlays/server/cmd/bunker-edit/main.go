@@ -4,14 +4,21 @@
 //
 //	bunker-edit new-stage <path>     an empty save holding only player 1
 //	bunker-edit < request.json       one action, as the Android bridge sends it
+//	bunker-edit serve                fights requests, one a line, until input ends
+//
+// A request for fights ("action": "fights", internal/fightsim) needs no save:
+// Deck Builder's bake and tests run their fights through it.
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 
+	"lunar-tear/server/internal/fightsim"
 	"lunar-tear/server/internal/lunarbase"
 )
 
@@ -22,17 +29,49 @@ func main() {
 		}
 		reply(true, "")
 	}
+	if len(os.Args) == 2 && os.Args[1] == "serve" {
+		serve()
+	}
 	raw, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		reply(false, err.Error())
 	}
-	out := lunarbase.Execute(raw)
+	var out string
+	if fightsim.IsRequest(raw) {
+		out = fightsim.Answer(raw)
+	} else {
+		out = lunarbase.Execute(raw)
+	}
 	fmt.Println(out)
 	var r struct {
 		OK bool `json:"ok"`
 	}
 	if json.Unmarshal([]byte(out), &r) != nil || !r.OK {
 		os.Exit(1)
+	}
+}
+
+// serve answers fights requests until its input ends: one request a line,
+// one reply a line. Any other request is refused, as it would need a save.
+func serve() {
+	in := bufio.NewReaderSize(os.Stdin, 1<<20)
+	out := bufio.NewWriterSize(os.Stdout, 1<<20)
+	for {
+		raw, err := in.ReadBytes('\n')
+		if len(bytes.TrimSpace(raw)) > 0 {
+			if fightsim.IsRequest(raw) {
+				out.WriteString(fightsim.Answer(raw))
+			} else {
+				out.WriteString(`{"ok":false,"error":"serve answers fights requests only"}`)
+			}
+			out.WriteByte('\n')
+			if out.Flush() != nil {
+				os.Exit(1)
+			}
+		}
+		if err != nil {
+			os.Exit(0)
+		}
 	}
 }
 

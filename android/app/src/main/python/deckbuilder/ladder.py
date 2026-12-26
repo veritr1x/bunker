@@ -102,14 +102,18 @@ def export_table(tables, experts, stage, out: Path, size=300, pool=None, master_
     lineups = list(gen.lineups(criteria))
     step = max(1, len(lineups) / max(1, size))
     picked = [lineups[int(i * step)] for i in range(min(size, len(lineups)))]
-    decks = []
+    decks, deferred, rows = [], [], []
     for lineup in picked:
-        r = gen.evaluate(lineup, criteria)
+        r = gen.evaluate(lineup, criteria, defer=deferred)  # its fights wait: a block's go to the simulator at once
+        if r is not None:
+            rows.append((r, {"power": r.force, "lineup": list(lineup), "characters": character_json(r.deck)}))
+        if len(deferred) >= generate.BLOCK:
+            gen.settle_results(deferred)
         if between is not None:
             between()
-        if r is None:
-            continue
-        decks.append({"quality": r.win_rate, "power": r.force, "lineup": list(lineup), "characters": character_json(r.deck)})
+    gen.settle_results(deferred)
+    for r, row in rows:
+        decks.append({"quality": r.win_rate, **row})
     decks.sort(key=lambda d: (-d["quality"], -d["power"], d["lineup"]))
     data = {"version": 1, "master_sha256": master_sha, "decks": decks, "power_to_quality": power_curve(decks)}
     Path(out).parent.mkdir(parents=True, exist_ok=True)
