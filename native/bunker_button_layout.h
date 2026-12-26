@@ -1,5 +1,5 @@
 // The in-game Bunker button's rules (bunker_button.c), kept apart so they can
-// be tested on a computer (android/tools/test_bunker_button.py).
+// be tested on a computer (android/tests/test_bunker_button.py).
 #pragma once
 
 // The gap between the top row's buttons so that `buttons` of `button_width`

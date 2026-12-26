@@ -1,4 +1,4 @@
-"""Shared setup for android/tools/test_deckbuilder_*.py.
+"""Shared setup for android/tests/test_deckbuilder_*.py.
 
 The game's master data is not in the repository. Real-data tests read the JSON
 dump from DECKBUILDER_MASTER, or .build/deckbuilder/master (filled by
@@ -23,7 +23,7 @@ from deckbuilder.tables import Tables
 
 ROOT = Path(__file__).resolve().parents[2]
 
-FIX = ROOT / "android/tools/fixtures/deckbuilder"
+FIX = ROOT / "android/tests/fixtures/deckbuilder"
 BUILD = ROOT / ".build/deckbuilder"
 MASTER = Path(os.environ.get("DECKBUILDER_MASTER") or BUILD / "master")
 MASTER_BIN = Path(os.environ.get("DECKBUILDER_MASTER_BIN") or BUILD / "master.bin.e")

@@ -1,6 +1,6 @@
 // Bunker's own words for the iOS launcher: the English catalogue (translations/bunker/en.json) with a pack's
 // translations over it, as bunker_text.py (Pod Programs, the Archive) and BunkerText.java (Android) do.
-// Foundation only: ios/tools/test_lt_text.py runs it on macOS against android/tools/bunker_text_cases.json.
+// Foundation only: ios/tools/test_lt_text.py runs it on macOS against android/tests/bunker_text_cases.json.
 #import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN

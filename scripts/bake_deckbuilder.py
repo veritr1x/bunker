@@ -32,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "android/tools"))
+sys.path.insert(0, str(ROOT / "android/tests"))
 sys.path.insert(0, str(ROOT / "app"))
 from deckbuilder_testlib import BUILD, _edit_tool, cli_invoke, tables  # noqa: E402
 from deckbuilder import (  # noqa: E402

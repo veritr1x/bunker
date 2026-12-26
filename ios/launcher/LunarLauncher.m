@@ -434,7 +434,7 @@ static void DropEmptyCachedAssets(void) {
 // client-days.reset beside the save and closes the game if it runs (it keeps
 // them in memory too), and the markers are cleared here before it starts
 // again. Same keys as Android's ClientDays.KEYS
-// (android/tools/test_client_days.py).
+// (android/tests/test_client_days.py).
 static const char *kClientDayKeys[] = {
     "login_bonus_spanning_day_key", "roulette_badge_spanning_day_key",
     "mom_promotion_spanning_day_key", "function_promotion_spanning_day_key",

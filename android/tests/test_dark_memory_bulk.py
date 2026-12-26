@@ -3,7 +3,7 @@
 See patches/090-lunar-base-dark-memory-bulk.patch.
 
 Run after scripts/prepare.py:
-    uv run python -m pytest android/tools/test_dark_memory_bulk.py
+    uv run python -m pytest android/tests/test_dark_memory_bulk.py
 """
 
 import json

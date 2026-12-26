@@ -302,7 +302,7 @@ player 1 and the prepared resources. The test makes its own working copies:
 
 ```sh
 uv sync --locked
-uv run --locked python android/tools/test_tools.py \
+uv run --locked python android/tests/test_tools.py \
   --save /path/to/game.db \
   --assets /path/to/prepared/assets \
   --master android/app/src/main/assets/lunar/20240404193219.bin.e \

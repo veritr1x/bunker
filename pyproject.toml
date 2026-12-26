@@ -187,9 +187,9 @@ ignore = [
 python_version = "3.11"
 files = [
     "app",
-    "android/tools/test_http_contract.py",
-    "android/tools/test_bunker_http.py",
-    "android/tools/http_testlib.py",
+    "android/tests/test_http_contract.py",
+    "android/tests/test_bunker_http.py",
+    "android/tests/http_testlib.py",
 ]
 # Generated package copies are gitignored and absent in a clean checkout.
 exclude_gitignore = true
@@ -197,6 +197,7 @@ exclude_gitignore = true
 mypy_path = [
     "app",
     "android/tools",
+    "android/tests",
     "ios/tools",
     "ios/python",
     "scripts",

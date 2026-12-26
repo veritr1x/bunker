@@ -10,7 +10,7 @@ import (
 )
 
 // The cases every implementation of Bunker's text passes (bunker_text.py, BunkerText.java, LTText.m).
-const sharedCases = "../../../android/tools/bunker_text_cases.json"
+const sharedCases = "../../../android/tests/bunker_text_cases.json"
 
 type sharedCase struct {
 	Name        string            `json:"name"`

@@ -157,10 +157,10 @@ def pytest_run(directory: str, tests: tuple[str, ...], *, xdist: bool = False) -
 def run_suite() -> int:
     pytest_run("scripts", ("test_shared_mods",))
     pytest_run("scripts", SCRIPTS_SUITE, xdist=True)
-    pytest_run("android/tools", ANDROID_SUITE, xdist=True)
+    pytest_run("android/tests", ANDROID_SUITE, xdist=True)
     # One process for all browser tests, as the shared browser fixture expects.
-    pytest_run("android/tools", ANDROID_BROWSER)
-    pytest_run("android/tools", ("test_archive_launcher", "test_pod_static"))
+    pytest_run("android/tests", ANDROID_BROWSER)
+    pytest_run("android/tests", ("test_archive_launcher", "test_pod_static"))
     pytest_run("ios/tools", IOS_SUITE, xdist=True)
     pytest_run("web", ("test_build_site",))
     # The release notes: CHANGELOG.md has a section for VERSION.

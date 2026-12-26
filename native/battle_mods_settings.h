@@ -1,6 +1,6 @@
 // Battle mods (every battle's: the Arena, quests, the story): the settings file and the rules the battle hook applies
 // each frame (battle_mods.c). No game code here, so the host tests build it
-// (android/tools/test_battle_mods.py).
+// (android/tests/test_battle_mods.py).
 #ifndef BATTLE_MODS_SETTINGS_H
 #define BATTLE_MODS_SETTINGS_H
 

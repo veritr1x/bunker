@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = ROOT / "translations/bunker/en.json"
-CONVERTED = ROOT / "android/tools/bunker_text_converted.json"
+CONVERTED = ROOT / "android/tests/bunker_text_converted.json"
 LOCK = ROOT / ".bunker_catalogue.lock"
 
 

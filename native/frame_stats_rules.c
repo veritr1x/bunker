@@ -1,5 +1,5 @@
 // The frame rate overlay's numbers (frame_stats.c draws them). No game, so
-// android/tools/test_frame_stats.py runs it on a computer.
+// android/tests/test_frame_stats.py runs it on a computer.
 #include "frame_stats.h"
 
 #include <stdio.h>

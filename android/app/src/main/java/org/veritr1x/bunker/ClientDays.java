@@ -12,7 +12,7 @@ package org.veritr1x.bunker;
  * (GameProcessProvider). The game then treats the day as a new one.
  */
 final class ClientDays {
-    // Key names from the 3.7.1 game code (android/tools/test_client_days.py).
+    // Key names from the 3.7.1 game code (android/tests/test_client_days.py).
     // The iOS launcher clears the same keys (kClientDayKeys).
     static final String[] KEYS = {
         "login_bonus_spanning_day_key", "roulette_badge_spanning_day_key",

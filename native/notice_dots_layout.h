@@ -1,5 +1,5 @@
 // The rule behind Mama's notice dots (notice_dots.c), kept apart so it can be
-// tested on a computer (android/tools/test_notice_dots.py).
+// tested on a computer (android/tests/test_notice_dots.py).
 #pragma once
 
 // Which of `count` dots to show when only `slots` fit: the first one shown.

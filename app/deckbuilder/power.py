@@ -3,7 +3,7 @@
 Port of Dark.Calculator.CalculatorPower and the stat pipeline it calls
 (CalculatorStatusOutgame, CalculatorStatus, Subsystem.Serval.*); each step
 names its RVA. POWER.md has the derivation. Verified against the power the
-game stored in saves (android/tools/test_deckbuilder_power.py).
+game stored in saves (android/tests/test_deckbuilder_power.py).
 
 Inputs are a save (real or synthesized by deckbuilder.model): the user's
 rows of the tables the client reads, through model.Save.

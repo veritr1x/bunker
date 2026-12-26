@@ -129,7 +129,7 @@ class TestUvConfig:
         groups = (
             ("scripts", ("test_shared_mods", *unit_tests.SCRIPTS_SUITE)),
             (
-                "android/tools",
+                "android/tests",
                 (*unit_tests.ANDROID_SUITE, *unit_tests.ANDROID_BROWSER, "test_archive_launcher", "test_pod_static"),
             ),
             ("ios/tools", unit_tests.IOS_SUITE),

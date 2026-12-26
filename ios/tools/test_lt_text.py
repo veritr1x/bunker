@@ -1,6 +1,6 @@
 """The iOS launcher's words (LTText.m, LTPlurals.c) do what bunker_text.py and BunkerText.java do.
 
-The shared cases (android/tools/bunker_text_cases.json), Python's plural rules for every language, Python's
+The shared cases (android/tests/bunker_text_cases.json), Python's plural rules for every language, Python's
 numbers, the Said references and sizes. Compiled for macOS with clang and Foundation; skipped elsewhere.
 """
 
@@ -20,7 +20,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 LAUNCHER = ROOT / "ios/launcher"
-CASES = json.loads((ROOT / "android/tools/bunker_text_cases.json").read_text(encoding="utf-8"))
+CASES = json.loads((ROOT / "android/tests/bunker_text_cases.json").read_text(encoding="utf-8"))
 MAC = platform.system() == "Darwin" and shutil.which("clang")
 
 

@@ -1,7 +1,7 @@
 // Package bunkertext is the text Bunker's server puts into the game (the summon details, the notices'
 // tabs and labels, the panel pages), in the language of the active pack, with the same rules as
 // Pod Programs and both launchers (bunker_text.py, BunkerText.java, LTText.m; the cases in
-// android/tools/bunker_text_cases.json): English when a translation is missing, empty or broken
+// android/tests/bunker_text_cases.json): English when a translation is missing, empty or broken
 // (a placeholder it lacks or adds, a stray brace), CLDR plural forms, numbers the language's way.
 //
 // The English catalogue is translations/bunker/en.json (scripts/prepare.py copies it beside this file).

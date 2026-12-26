@@ -25,7 +25,7 @@ SOFTWARE.
 */
 // Free camera, AUTOMATA follow mode: NieR:Automata's third-person field camera, rebuilt from that game's code and
 // fitted to camera traces recorded in it with the same stick input. free_cam.c runs it on the scene camera; this
-// file has no game or engine calls, so android/tools/test_free_cam_automata.py runs it on the host.
+// file has no game or engine calls, so android/tests/test_free_cam_automata.py runs it on the host.
 //
 // The camera keeps a commanded yaw and pitch, builds a desired look-at and camera position from them (ac_desired),
 // pushes both out of the geometry (ac_collide), then moves the shown pair a fixed share of the gap each tick

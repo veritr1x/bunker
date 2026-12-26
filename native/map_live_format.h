@@ -1,7 +1,7 @@
 // The player's place the game's process writes for the second screen's map
 // (map_live.c), as one line of JSON, and the facing worked out from how the
 // character moved. No game code here: the host test
-// (android/tools/test_map_live.py) builds this file alone.
+// (android/tests/test_map_live.py) builds this file alone.
 #ifndef MAP_LIVE_FORMAT_H
 #define MAP_LIVE_FORMAT_H
 

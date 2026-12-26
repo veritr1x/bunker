@@ -1,6 +1,6 @@
 // The live battle values the game's process writes for the second screen
 // (battle_live.c), as one line of JSON. No game code here: the host test
-// (android/tools/test_battle_live.py) builds this file alone.
+// (android/tests/test_battle_live.py) builds this file alone.
 #ifndef BATTLE_LIVE_FORMAT_H
 #define BATTLE_LIVE_FORMAT_H
 

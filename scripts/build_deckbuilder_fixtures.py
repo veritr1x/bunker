@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Deck Builder test data (android/tools/test_deckbuilder_*.py).
+"""Deck Builder test data (android/tests/test_deckbuilder_*.py).
 
-Writes, under --out (default android/tools/fixtures/deckbuilder):
+Writes, under --out (default android/tests/fixtures/deckbuilder):
   decks/<name>.json   one per distinct deck state found in the saves: the
                       user's rows of every table the Force calculation reads,
                       and the power the game itself stored. Game ids, levels
@@ -28,7 +28,7 @@ import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUT = ROOT / "android/tools/fixtures/deckbuilder"
+DEFAULT_OUT = ROOT / "android/tests/fixtures/deckbuilder"
 DEFAULT_MASTER_OUT = ROOT / ".build/deckbuilder/master"
 
 # The save tables the Force calculation reads (deckbuilder/power.py).

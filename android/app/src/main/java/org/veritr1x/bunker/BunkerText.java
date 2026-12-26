@@ -14,7 +14,7 @@ import java.util.Set;
  * (translations/bunker/en.json) with a pack's translations over it. A loaded pack is untrusted, so a
  * translation is used only when its placeholders are exactly the English's (same names, no format spec);
  * otherwise the English is shown. Plain Java: Texts.java feeds it on the device, the tests on any JVM
- * (android/tools/test_bunker_text_java.py runs bunker_text_cases.json, the same cases as Python).
+ * (android/tests/test_bunker_text_java.py runs bunker_text_cases.json, the same cases as Python).
  */
 final class BunkerText {
     /** The language's plural rule: the category of a whole number, and every category it uses for whole numbers. */

@@ -545,7 +545,7 @@ class TestDeviceBuild(UpdateFiles):
     def device_build(self, update_files):
         self.bunker_update = bunker_update
         package = types.ModuleType("bunker_tools")
-        package.__path__ = [str(Path(__file__).resolve().parent)]
+        package.__path__ = [str(ROOT / "android/tools")]
         before_tools = sys.modules.get("bunker_tools")
         sys.modules["bunker_tools"] = package
         try:

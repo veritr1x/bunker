@@ -4,9 +4,9 @@ on:
   pull_request:
     paths:
       - "app/**"
-      - "android/tools/test_*.py"
-      - "android/tools/conftest.py"
-      - "android/tools/*_testlib.py"
+      - "android/tests/test_*.py"
+      - "android/tests/conftest.py"
+      - "android/tests/*_testlib.py"
       - "ios/tools/test_*.py"
       - "ios/tools/conftest.py"
       - "scripts/test_*.py"
@@ -24,9 +24,9 @@ on:
     branches: [main]
     paths:
       - "app/**"
-      - "android/tools/test_*.py"
-      - "android/tools/conftest.py"
-      - "android/tools/*_testlib.py"
+      - "android/tests/test_*.py"
+      - "android/tests/conftest.py"
+      - "android/tests/*_testlib.py"
       - "ios/tools/test_*.py"
       - "ios/tools/conftest.py"
       - "scripts/test_*.py"

@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TEST_DIRS = ("scripts", "android/tools", "ios/tools", "web")
+TEST_DIRS = ("scripts", "android/tests", "ios/tools", "web")
 
 
 def _test_files(directory: str) -> list[str]:
