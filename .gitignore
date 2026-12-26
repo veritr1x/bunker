@@ -60,6 +60,7 @@ xcuserdata/
 ios/devtools/LunarDevice.xcodeproj/
 /app/bunker_tools/
 /app/bunker_en.json
+/app/desktop_runtime.py
 /app/japanese_campaigns.json
 /app/calendar_summons.json
 /native/filter_catalog.h

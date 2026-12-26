@@ -41,6 +41,7 @@ import urllib.request
 from pathlib import Path
 
 import android_runtime
+import bunker_warm
 from bunker_http.serve import serve_in_thread
 
 _control = ""
@@ -378,6 +379,7 @@ def start(
         _serve(app, sock, "lunar-tools")
     except RuntimeError as exc:
         raise RuntimeError("Pod Programs did not start.") from exc
+    bunker_warm.start(config)
     return {"url": url, "token": token}
 
 

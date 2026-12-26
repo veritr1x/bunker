@@ -2,9 +2,9 @@
 // The game's iOS and Android clients each load only their own bundles, so
 // game files for the other platform install but leave the game loading.
 //
-// The same file lives in overlays/server/mobile/bundleplatform and
-// windows/bundleplatform; a test in windows/ fails when they differ. The
-// unmasking and bundle layout follow mobile/unityasset/bundle.go.
+// The server uses this package too: scripts/prepare.py copies it to
+// server/mobile/bundleplatform. The unmasking and bundle layout follow
+// mobile/unityasset/bundle.go.
 package bundleplatform
 
 import (

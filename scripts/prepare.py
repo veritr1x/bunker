@@ -58,8 +58,7 @@ def export(name, target, *paths):
 
 
 def validate_update(root: Path, previous: dict[str, str], files: dict[str, str]) -> None:
-    # A checkout can update a tracked copy (desktop_runtime.py) along with
-    # its overlay. It is safe if it matches either side of the update.
+    # A file on disk is safe to replace if it matches either side of the update.
     for name in previous.keys() | files.keys():
         target = root / name
         if not target.exists() or digest(target) in (previous.get(name), files.get(name)):
@@ -150,6 +149,9 @@ def prepare():
             (grant / path.name).write_text(path.read_text().replace("package main", "package lunarbase"), newline="\n")
         shutil.copy2(base / "LICENSE", grant / "LICENSE")
         shutil.copytree(ROOT / "overlays/server", output / "server", dirs_exist_ok=True)
+        # The setup program (windows/) and the server read game files with the same two packages.
+        for package in ("remotefile", "bundleplatform"):
+            shutil.copytree(ROOT / "windows" / package, output / "server/mobile" / package)
         shutil.copytree(ROOT / "overlays/python", python, dirs_exist_ok=True)
         # The non-JNI Unity UI uses the same labels and traits as the Android view.
         generate(ROOT / "android/summon-search.json", output / "native/filter_catalog.h")

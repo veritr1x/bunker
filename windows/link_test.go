@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,23 +16,6 @@ import (
 	"bunker/windows/bundleplatform"
 	"bunker/windows/remotefile"
 )
-
-// The setup program and the Bunker share remotefile; the copies must not drift.
-func TestRemotefileCopiesMatch(t *testing.T) {
-	mobile := filepath.Join("..", "overlays", "server", "mobile", "remotefile")
-	names, _ := filepath.Glob(filepath.Join(mobile, "*.go"))
-	mine, _ := filepath.Glob(filepath.Join("remotefile", "*.go"))
-	if len(names) == 0 || len(names) != len(mine) {
-		t.Fatalf("mobile has %d files, windows/remotefile %d", len(names), len(mine))
-	}
-	for _, name := range names {
-		a, _ := os.ReadFile(name)
-		b, err := os.ReadFile(filepath.Join("remotefile", filepath.Base(name)))
-		if err != nil || string(a) != string(b) {
-			t.Errorf("windows/remotefile/%s differs from %s: copy it over", filepath.Base(name), name)
-		}
-	}
-}
 
 func serve(t *testing.T, path string) string {
 	t.Helper()
@@ -168,21 +150,5 @@ func TestUnpackRefusesIOSDump(t *testing.T) {
 	android := makeZip(t, map[string]string{"revisions/0/list.bin": "\x08\x01", "revisions/0/assetbundle/ui/one.assetbundle": testBundle(bundleplatform.Android)})
 	if err := extractGameFiles(android, t.TempDir()); err != nil {
 		t.Fatalf("Android dump: %v", err)
-	}
-}
-
-func TestBundleplatformCopiesMatch(t *testing.T) {
-	mobile := filepath.Join("..", "overlays", "server", "mobile", "bundleplatform")
-	names, _ := filepath.Glob(filepath.Join(mobile, "*.go"))
-	mine, _ := filepath.Glob(filepath.Join("bundleplatform", "*.go"))
-	if len(names) == 0 || len(names) != len(mine) {
-		t.Fatalf("mobile has %d files, windows/bundleplatform %d", len(names), len(mine))
-	}
-	for _, name := range names {
-		a, _ := os.ReadFile(name)
-		b, err := os.ReadFile(filepath.Join("bundleplatform", filepath.Base(name)))
-		if err != nil || string(a) != string(b) {
-			t.Errorf("windows/bundleplatform/%s differs from %s: copy it over", filepath.Base(name), name)
-		}
 	}
 }

@@ -6,9 +6,8 @@
 // Links to archive.org, Google Drive and Mega are worked out to their files
 // (hosts.go, mega.go); any other server must accept range requests.
 //
-// This package uses only the standard library. The same files live in
-// overlays/server/mobile/remotefile and windows/remotefile, and a test in
-// windows/ fails when they differ.
+// This package uses only the standard library. The server uses it too:
+// scripts/prepare.py copies it to server/mobile/remotefile.
 package remotefile
 
 import (
