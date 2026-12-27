@@ -32,10 +32,10 @@ private inputs or the IL2CPP dumps are included in Git or the published builder.
 - Regional RVAs cover gRPC credentials, encryption passthrough, Octo plain
   lists, purchase checks, the title menu, all three gRPC-port overrides and
   offline reachability. Writes map RVAs through executable ELF load segments.
-- Force the API hostname getter to use the patched metadata default. Japanese
+- The API hostname getter is forced to use the patched metadata default. Japanese
   serializes `api.app.nierreincarnation.jp` in a Unity asset, which otherwise
-  overrides that default and sends login to the original server. Patch the
-  original port getter instead of its four-byte branch wrapper, preserving the
+  overrides that default and sends login to the original server. The original port getter is
+  patched instead of its four-byte branch wrapper, preserving the
   adjacent method and supporting callers of either getter.
 - Endpoint edits operate on whole IL2CPP string literals. Japanese `.jp`
   addresses, including its credential-bearing web literal, become loopback

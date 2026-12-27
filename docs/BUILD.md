@@ -171,7 +171,8 @@ summon prices match `summon_rules.json` (`scripts/notice_tools/sync_notice_price
 The pack also carries the one event banner no game file kept: Record: Garden of
 Benediction's 2021 banner, recreated by `scripts/notice_tools/recreate_banners.py` from the
 resource dump (`web/bunker/banners/<language>/event_banner_900.astc`: Android launchers accept only
-`notices.json`, `img/*.webp` and `web/` files in the pack they update with, and releases check it). The server builds
+`notices.json`, `img/*.webp` and `web/` files in a pack they update from, and each release checks
+the pack for this). The server builds
 the banner's bundles from the player's own game files and that image
 (`overlays/server/internal/translation/banners.go`). It carries Mama's News images, too: the
 2021 welcome-back pages the calendar restores for returning players survive only in Japanese, so
