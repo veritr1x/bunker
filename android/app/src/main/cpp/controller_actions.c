@@ -23,6 +23,11 @@ JNIEXPORT jint JNICALL Java_org_veritr1x_bunker_PadInput_mappedInputs(
     }
     return (jint)result;
 }
+JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gamePad(
+        JNIEnv *env, jclass cls, jboolean field, jfloat lx, jfloat ly, jfloat rx, jfloat ry, jfloat lt, jfloat rt) {
+    (void)env; (void)cls;
+    mb_game_pad(field,lx,ly,rx,ry,lt,rt);
+}
 #endif
 
 typedef struct { void *pointer; } Method;

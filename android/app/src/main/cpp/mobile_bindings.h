@@ -127,6 +127,17 @@ static inline unsigned mb_sample(MobileBindings *m,int scope,unsigned held,uint6
     return out;
 }
 
+// A mod's control program reads the whole controller while the player walks in
+// a field. Sticks count right and up as positive, after the player's dead zones.
+static inline void mb_game_pad(int field,float lx,float ly,float rx,float ry,float lt,float rt) {
+#if defined(BUNKER_REAL_TIME) && (defined(__ANDROID__) || defined(__APPLE__))
+    extern void rein_game_pad(int,float,float,float,float,float,float,float) __attribute__((weak));
+    if (rein_game_pad) rein_game_pad(field,lx,ly,rx,ry,lt,rt,0);
+#else
+    (void)field; (void)lx; (void)ly; (void)rx; (void)ry; (void)lt; (void)rt;
+#endif
+}
+
 // The game checks keyboard focus and applies the direct-action keyboard
 // rules in menus and battles. Field walk, run and skip use the pad actions.
 static inline int mb_request(const MobileBindings *m,int button) {

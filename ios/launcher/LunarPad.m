@@ -270,10 +270,13 @@ static NSString *gSettingsPath;
         if (free_cam_active()) scope = CB_CAMERA;
         GCExtendedGamepad *p = _controller.extendedGamepad;
         mask = mb_sample(&_bindings, scope, raw, KeyboardState(), p.leftTrigger.value, p.rightTrigger.value);
+        CGPoint move = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));
+        CGPoint aim = Axis(p.rightThumbstick, MIN(.9, .265 * _settings.dead_zone));
+        mb_game_pad(p && scope == CB_FIELD, move.x, -move.y, aim.x, -aim.y, p.leftTrigger.value, p.rightTrigger.value);
         if ([GCKeyboard.coalescedKeyboard.keyboardInput buttonForKeyCode:(GCKeyCode)41].isPressed)
             mask |= MB_BIT(PAD_BTN_B); // Escape
         if ((raw & MB_BIT(PAD_BTN_L3)) && (raw & MB_BIT(PAD_BTN_R3))) mask |= MB_BIT(MB_TOGGLE);
-    }
+    } else mb_game_pad(0, 0, 0, 0, 0, 0, 0);
     if (_launcherButton.isPressed) mask |= MB_BIT(Launcher);
     if (reset) _mask = mask;
     unsigned pressed = mask & ~_mask, released = _mask & ~mask;
@@ -504,6 +507,7 @@ static NSString *gSettingsPath;
     _menuButton = nil;
     _bindings.started = 0;
     _bindings.block_keys = _bindings.block_pad = 0;
+    mb_game_pad(0, 0, 0, 0, 0, 0, 0);
     _controller = nil; _window = nil; _size = CGSizeZero;
 }
 - (void)start {
