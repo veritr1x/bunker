@@ -261,8 +261,8 @@ class TestSettings:
         self.conf.write_text("upscale=metalfx\nwindow=stretch\n")  # an iPhone setting read on Android
         assert self.display.read_settings(self.conf)["upscale"] == "off"
 
-    def test_reincomp_can_put_its_own_choices_in(self, monkeypatch):
-        # As install() in reincomp's desktop_display.py does, by these names.
+    def test_older_reincomp_can_put_its_own_choices_in(self, monkeypatch):
+        # As install() in desktop_display.py of reincomp 1.12.1 and older does, by these names.
         monkeypatch.setattr(self.display, "FPS", [("165", "165 FPS")])
         monkeypatch.setattr(self.display, "RESOLUTIONS", [("1080", "1080p"), ("2160", "2160p")])
         monkeypatch.setattr(self.display, "UPSCALE", [("off", "Off"), ("fsr31", "AMD FSR 3.1")])

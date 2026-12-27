@@ -248,7 +248,7 @@ class TestPlatformSettings:
             assert (current["idle"], current["heat"]) == ("on", choices.get("heat", "off"))
 
     def test_windows_and_linux_are_reincomps_players(self):
-        # reincomp's desktop_display.install: its choices, and its file (Android's settings, then the upscaler's and the window's).
+        # What its launcher reads from display.conf (desktopDisplay in its launcher/display.go), and the file's lines.
         values = lambda platform: {key: [v for v, _ in choices] for key, choices in self.settings.options(platform).items()}
         windows, linux = values("windows"), values("linux")
         assert windows["fps"] == linux["fps"] == ["30", "60", "90", "120", "144", "165", "max", "1000"]

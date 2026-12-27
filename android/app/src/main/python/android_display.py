@@ -135,8 +135,8 @@ def defaults(platform):
 
 
 PLATFORM = "android"  # this device's own page; ios_runtime makes it "ios"
-# The names reincomp's desktop_display.py knows. It puts its computer's own choices in DEFAULTS, FPS, RESOLUTIONS and
-# UPSCALE, and its page has the rest.
+# For the Display page of reincomp 1.12.1 and older, which puts its own choices in DEFAULTS, FPS, RESOLUTIONS and UPSCALE
+# and shows the rest. Anything newer takes options() and defaults().
 DEFAULTS = defaults(PLATFORM)
 FPS, RESOLUTIONS, UPSCALE, TEXTURES, IDLE, EFFECT, FRAME_STATS = map(
     options(PLATFORM).get, ("fps", "resolution", "upscale", "textures", "idle", "shadows", "frame_stats")
