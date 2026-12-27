@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CPP = ROOT / "android/app/src/main/cpp"
+CPP = ROOT / "native/input"
 
 PROGRAM = """
 #include <stdio.h>

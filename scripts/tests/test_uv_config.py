@@ -55,7 +55,8 @@ class TestUvConfig:
 
     def test_pytest_runner_configuration(self):
         options = _load_toml(ROOT / "pyproject.toml")["tool"]["pytest"]["ini_options"]
-        assert options["addopts"] == ["-ra", "--strict-markers", "--durations=20"]
+        assert options["addopts"] == ["-ra", "--strict-markers", "--strict-config", "--durations=20"]
+        assert options["xfail_strict"] is True
         assert options["asyncio_mode"] == "auto"
         assert options["asyncio_default_fixture_loop_scope"] == "function"
         assert options["asyncio_default_test_loop_scope"] == "function"
@@ -125,24 +126,15 @@ class TestUvConfig:
         assert '"--locked"' in build_python
         assert "ios/python/requirements.txt" not in build_python
 
-    def test_unit_test_suite_lists_existing_files(self):
-        groups = (
-            ("scripts/tests", ("test_shared_mods", *unit_tests.SCRIPTS_SUITE)),
-            (
-                "android/tests",
-                (*unit_tests.ANDROID_SUITE, *unit_tests.ANDROID_BROWSER, "test_archive_launcher", "test_pod_static"),
-            ),
-            ("ios/tools", unit_tests.IOS_SUITE),
-            ("web", ("test_build_site",)),
-        )
-        for directory, names in groups:
+    def test_unit_test_suite_finds_its_tests(self):
+        # Only the files that need a process of their own are named, and each of them exists.
+        for directory, names in (("android/tests", unit_tests.ANDROID_BROWSER), *unit_tests.ALONE.items()):
             for name in names:
                 assert (ROOT / directory / f"{name}.py").is_file(), f"{directory}/{name}.py"
-        assert "test_uv_config" in unit_tests.SCRIPTS_SUITE
-        assert "test_android_auto_deploy" in unit_tests.ANDROID_SUITE
-        assert "test_ios_auto_deploy" in unit_tests.IOS_SUITE
-        assert "test_daily_sets" in unit_tests.ANDROID_SUITE
-        assert "test_mission_windows" in unit_tests.ANDROID_SUITE
+        runner = (ROOT / "scripts/unit_tests.py").read_text(encoding="utf-8")
+        assert "_SUITE" not in runner
+        for directory in ("scripts/tests", "android/tests", "ios/tools", "web"):
+            assert f'pytest_run("{directory}"' in runner, directory
 
     def test_pyproject_holds_the_static_check_profiles(self):
         data = _load_toml(ROOT / "pyproject.toml")

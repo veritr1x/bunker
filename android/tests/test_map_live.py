@@ -146,7 +146,3 @@ class TestWiring:
         assert "class_get_field_from_name(" in reader
         assert '"_previousPosition"' in reader
         assert '"GetUserActorManpokei"' in reader
-
-    def test_in_the_suite(self):
-        suite = (ROOT / "scripts/unit_tests.py").read_text()
-        assert '"test_map_live"' in suite

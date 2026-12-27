@@ -76,8 +76,10 @@ lint = [
 addopts = [
     "-ra",
     "--strict-markers",
+    "--strict-config",
     "--durations=20",
 ]
+xfail_strict = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 asyncio_default_test_loop_scope = "function"

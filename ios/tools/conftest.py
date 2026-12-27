@@ -12,6 +12,7 @@ REPO_PATHS = (
     ROOT / "ios/python",
     ROOT / "app",
     ROOT / "android/tools",
+    ROOT / "android/tests",
 )
 
 

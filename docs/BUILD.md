@@ -85,7 +85,9 @@ Windows. On a fresh checkout or after updating the sources, initialize the
 submodules and run `scripts/prepare.py` to generate the modules the tests import.
 For browser coverage, install Chromium first with
 `uv run --locked python -m playwright install chromium`. Browser tests skip
-when no supported browser is available.
+when no supported browser is available. The suite runs every `test_*.py` in
+`scripts/tests`, `android/tests`, `ios/tools` and `web`; a new test file needs
+no entry anywhere.
 
 ```sh
 git submodule update --init --recursive

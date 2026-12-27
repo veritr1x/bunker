@@ -228,5 +228,5 @@ class TestJapaneseRuns:
         for tower, counts in floors.items():
             assert len(counts) == len(history[tower])
         # The server reads the same Japanese runs.
-        server = Path(cal.__file__).resolve().parents[5] / "overlays/server/internal/masterdata/event_runs_jp.json"
+        server = Path(cal.__file__).resolve().parents[1] / "overlays/server/internal/masterdata/event_runs_jp.json"
         assert server.read_bytes() == cal.JAPAN.event_runs.read_bytes()

@@ -265,6 +265,7 @@ class TestKeptConnection:
         monkeypatch.setattr(runtime, "_control", "http://127.0.0.1:9")
         assert json.loads(runtime._edit(None, None, json.dumps({"action": "fights"})))["ok"] is False
 
+    @needs_master
     def test_a_request_names_its_action_first(self, env):
         _battle, compiled, _sb, sides = env
         text = json.dumps(dict(compiled.request(sides[:2], arena=[[0, 1]]), threads=0, backup_dir="x"))
