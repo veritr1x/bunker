@@ -24,7 +24,7 @@ when it is chosen, or when the overview cannot load. Auto deploy can
 skip the launcher. On desktop use `-launcher` on Windows or
 `./Play.sh --launcher` on Linux to bring it up explicitly.
 
-In portrait, scroll below the player, Deploy, Pod Programs and Archive.
+In portrait, scroll down past the player, Deploy, Pod Programs and Archive to reach the rest.
 In landscape and on desktop, these actions stay together on the left.
 Use **System** for game files, Lunar Tear, backups, Archive and the motion
 control. Reduced motion and hidden views pause animation. **Options** keeps
@@ -75,7 +75,7 @@ drag to pan. The 100% button fits the whole image again.
 - **Deck Builder** covers Attack, Defense and Subjugation. Choose owned or
   maxed equipment and adjust filters. Cards show positions, costumes,
   strategy, force and the estimated result. Pin a team and compare another
-  team against it. Archive links stay separate from grant controls.
+  team against it.
 - **Costumes** reads all collection bonus groups from the installed master.
   Select a series in **All groups** and combine it with a character,
   ownership, rarity or search filter to narrow the catalogue.
@@ -123,8 +123,7 @@ frontend build or hosted web service is needed.
    pictures, font and first status are on screen. Update status without
    reloading the document or moving keyboard focus.
    Set `busy` during a step: the page dims and shows `notice` only if it takes
-   longer than about a second, so turn taps away yourself. `play` replaces
-   Deploy's words, `remote` names the computer played on, and `update` holds
+   longer than about a second, so block taps yourself. `play` replaces the label on Deploy, `remote` names the computer played on, and `update` holds
    the banner for an update or an import.
 5. Dispatch only known actions. Phones intercept `bunker-home://tap/<action>`
    in the main frame. Desktop verifies the sender is the active frame.

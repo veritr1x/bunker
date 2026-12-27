@@ -110,7 +110,7 @@ Display › Textures to Half.
 
 ## How a player adds a pack
 
-In Pod Programs › Texture packs: a link to the zip, or a file on the device. A link must point to a
+In Pod Programs › Texture packs, give a link to the zip or choose a file on the device. A link must point to a
 host that serves byte ranges (the same hosts a link to the game files can use). A new pack is off
 until it is switched on; switching sends the game to its title screen, where it downloads the
 changed files.

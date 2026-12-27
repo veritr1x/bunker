@@ -96,8 +96,8 @@ xcrun devicectl device install app --device <device UDID> bunker-signed.ipa
 
 The builder and the web builder take the Japanese 3.7.1 IPA as well as the
 Global one, just as they take the Japanese APK. They tell the two apart by the game's
-code (UnityFramework), not by the file's name; a bundle ID that is one game's
-own must agree with it. Give the Japanese game its own master data,
+code (UnityFramework), not by the file's name; a bundle ID that belongs to one of the games must
+match that game. Give the Japanese game its own master data,
 `20240405123139.bin.e`: the build says which master data the game takes and
 warns when it is given the other game's, judged by the master data's contents.
 

@@ -255,7 +255,7 @@ Some original rates, prices, prize weights and exact campaign hours remain uncon
 
 ### Saves
 
-- A save made from an official account's tables carries on where the account stopped instead of starting three screens over. Subjugation Battles show the account's scores: those of its last schedule count for the one open now, and its last week's for this week. A Fate Board the account had climbed stays climbed at the first visit, and starts over with the seasons after that, as for any player. The Arena starts from the points and win streak of the account's last week instead of 0. Import the tables again to get this for a save imported with an earlier version. [2a63183]
+- A save made from an official account's tables carries on where the account stopped instead of going back three screens. Subjugation Battles show the account's scores: those of its last schedule count for the one open now, and its last week's for this week. A Fate Board the account had climbed stays climbed at the first visit, and starts over with the seasons after that, as for any player. The Arena starts from the points and win streak of the account's last week instead of 0. Import the tables again to get this for a save imported with an earlier version. [2a63183]
 
 ### Summons
 
@@ -597,7 +597,7 @@ This release fixes the end of chapter 7, increases weapon storage and makes file
 
 ## 1.17.2 (2026-12-11)
 
-With Hina or Yuzuki replaced by a story character, the tower's scenes of the second season lead on again.
+With Hina or Yuzuki replaced by a story character, the tower's scenes of the second season continue again.
 
 - **Story characters:** with the walker of The Sun and the Moon replaced (Hina or Yuzuki), "The Moon V" stopped after the platform's ride: you could walk, but the Black Scarecrow could not be reached. Sixteen of the tower's scenes switch a part that only Hina's and Yuzuki's own models have, and the scene's setup stopped there with any other model. The server now serves those scenes without that switch for a replaced walker. Seen with 9S in "The Moon V"; the other fifteen scenes are covered by a test on the game's files, not played. Reported as reincomp issue 25.
 
@@ -682,7 +682,7 @@ Pod Programs' Content section chooses summons and events by family or one by one
 
 - Pod Programs: Content replaces its presets and their unnamed "smaller splits" with Summons, Record events, Variation events and Bonus quests, each All, None or Choose…. Choose shows the game's own banners with a name filter; each banner's "i" shows what it holds (a summon's exchange lineup, an event's quests, exchange lineup and first-clear rewards), and a costume or weapon there opens its Archive page. Medal exchanges follow their summons and Record shops their events unless their box is cleared; None for summons leaves only the event summon open. There are quick picks Everything and Story only, Custom for anything else, and a count of what is open in each family. A saved preset shows as the choices that build the same game data, and the choices are rebuilt after an update as presets were. [8573077a]
 - Pod Programs: a player's page has a red Delete player button that removes the player and everything it holds from the save, after a backup (Save Data, "Player Delete"). The player the game signs in as is not deleted: start a new player or use another one first. [6037869a, 1e22a0a4]
-- Web builder: a game APK or IPA damaged on its way to the device (an entry that no longer matches its checksum, or a file cut short) is named as such, with what to do, instead of a zipfile traceback; the builder's own errors show as their sentence. [055a920a]
+- Web builder: a game APK or IPA damaged on its way to the device (an entry that no longer matches its checksum, or a file cut short) is named as such, with what to do, instead of a zipfile traceback; the builder's own errors show their message. [055a920a]
 
 ## 1.14.1 (2026-12-03)
 
@@ -1347,8 +1347,8 @@ replays each run with its own medals and exchange.
 - Limited-time packs open as they did, one player at a time. With the
   Original calendar every pack (Jumpstart, the chapter completion packs,
   The Sun and The Moon packs at each difficulty, the Overture packs) opened
-  on the loop's first day for about two years, the 1.10.1 fix sending them
-  for their whole sale period. Now each opens when the player does what
+  on the loop's first day for about two years, because the 1.10.1 fix sent them for their whole
+  sale period. Now each opens when the player does what
   opened it, while the calendar has it on sale, for its own hours, once:
   a completion pack on clearing its chapter at its difficulty (72 hours;
   the Overtures 24), at the next login for a chapter cleared before, as the
@@ -1390,7 +1390,7 @@ replays each run with its own medals and exchange.
   (Info.plist, the Unity settings, UnityFramework) 1980-01-01 00:00, and
   IPAs built or signed on a Mac dated every file that way; installed, they read as
   1979 in a time zone further west, and the next update refused them. The
-  updater dates them now and takes older dates as 1980, and IPAs built or
+  updater now sets their date and treats older dates as 1980, and IPAs built or
   signed on a Mac keep each file's date. An app updated in the game before
   this needs one install with the web builder (same bundle ID, so the save
   stays); the update after that works. [7753994]
@@ -1468,7 +1468,7 @@ missions. Memoir Editor has a Game-legal only toggle.
 - The simulator hits as the game does: the client's own damage formula
   (DEF can at most halve a hit; a hit is at most 1,500,000), in place of
   a guess calibrated on one video hit; the same hit now comes out within
-  7% of the video. All maxed was baked again for these.
+  7% of the video. All maxed was built again for these changes.
 - Deck Builder's Subjugation damage is simulated as the game plays it on
   Auto, and checked against fights recorded on the emulator: a whole D5
   fight comes out within half again of the game's (it predicted five
@@ -1480,8 +1480,8 @@ missions. Memoir Editor has a Game-legal only toggle.
   without one hands its gauge to the next; weapon cooldowns at the game's
   pace; on Auto only weapon skills fire (never character or companion
   skills); units act one at a time in agility rounds, the boss's turn
-  holding the rest. Decks main weapons of the boss's weakness, the
-  hardest-hitting first.
+  holding the rest. It picks main weapons that match the boss's weakness, the hardest-hitting
+  first.
 - **Story Jump** (Programs › Story Jump): bring a save forward to the
   start of a main-story chapter, or to a quest in one, without playing
   through what comes before. Each skipped quest is cleared as the server
@@ -2983,8 +2983,8 @@ Everything before this date is part of 1.0.0 too.
 - Labyrinth seasons now change. When you open a labyrinth in a new season,
   it pays the last season's reward for the furthest stage (the game plays it
   as the reach reward). Then the climb starts again: its quests and stage
-  clear rewards reset, and accumulation rewards stay. It no longer showed
-  every milestone.
+  clear rewards reset, and accumulation rewards stay. Before, a labyrinth stopped showing every
+  milestone after its season changed.
 - Item shop: an early restock costs the gems the game shows (10, 30, 50 ...
   500, by the day's refresh count). The count starts at 1 each day, because
   the game failed to price a refresh at 0. The 17 items are the whole lineup
@@ -3156,7 +3156,7 @@ Content › Schedule can replay the live service from global launch (28 July
 - The ticket draw takes the Premium Summon Ticket (item 1002), not Gold.
   [77c1b59]
 - Each summon's pity ceiling comes from its medal (50, 100, 150 or 200).
-- Summons with a placeholder 2099 row (50, 58) are listed once and open.
+- Summons with a placeholder 2099 row (50, 58) are listed once and can be opened.
 - With the calendar, featured items match catalog terms on original dates.
 - The server sends the shard conversion popup until the next game start.
   The game only shows it when you open Summons, not when you return to it.

@@ -10,7 +10,7 @@ Google's emulator, so each player downloads it from Google and accepts Google's 
 
 Experimental. Tested on Windows 11 with a Ryzen 7 7800X3D: the first start set up the emulator,
 added the 21 GB of game files and opened the game. The game plays in the field with the keyboard,
-and the music comes back after the Bunker or another app.
+and the music returns when you come back from the Bunker or another app.
 
 ## What you need
 

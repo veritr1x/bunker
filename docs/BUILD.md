@@ -376,4 +376,4 @@ the bundles and publishes the GitHub release. The current web builder stays live
 reincomp builds and tests Windows and Linux. After it uploads both builds and pushes the matching
 pins to main, the reincomp publisher dispatches `pages.yml`. A manual rerun takes a released
 Bunker tag or defaults to the latest release. Deployment requires verified Android and iOS bundles,
-the matching Windows kit and runtime, and a published Linux archive matching its size and SHA-256.
+the matching Windows kit and runtime, and a published Linux archive whose size and SHA-256 match the release's file.

@@ -32,8 +32,8 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
   everything maxed. Each deck shows its characters and gear, why each piece was picked, the
   game's exact Force and its win rate. Filter by element, strategy, effects and characters,
   and sort by best match, Force or fewest pieces to add. Write a deck to the Arena or Loadout deck
-  you pick; a snapshot is taken first. All maxed is ranked from all 3.2 million decks of the
-  playable costumes, fought ahead of time in their best gear and karma.
+  you pick; a snapshot is taken first. All maxed ranks all 3.2 million decks that the playable
+  costumes can form. Each was fought ahead of time in its best gear and karma.
 
 - **Story Jump**: bring a save forward to the start of a main-story chapter, or a quest in
   one, without playing what comes before. Every quest before it counts as cleared and gives
@@ -100,7 +100,7 @@ depend on your score, and fixed-party story fights keep their original difficult
   waves leave less time to dodge.
   Switch just before an attack lands for an **ASSIST**: it misses both fighters and the
   new one can attack at once. Companions wait longer while you attack.
-  The target reads **WEAK** or **RESIST** by the game's affinities. A counter shows
+  The target reads **WEAK** or **RESIST** according to the game's affinities. A counter shows
   your hits in a row: every fifth (fourth with a staff or gun) halves the wait before
   your next attack, and fists always wait less. Being hit ends the run.
 - **Battle mods** (in the game, not Pod Programs): in every battle (the Arena, quests, the

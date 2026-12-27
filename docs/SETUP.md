@@ -86,7 +86,7 @@ uv run --locked python scripts/prepare_assets.py --source ~/Downloads/android-du
 
 1. Install the APK, from the web builder or your own build.
 
-2. Open it and tap **Choose** under **Game files**. Then choose the resource dump's `.7z` or an extracted folder, to copy or use in place, or paste a link to the `.7z` (a progress bar shows the time left).
+2. Open it and tap **Choose** under **Game files**. Then choose the resource dump's `.7z` or an extracted folder, which Bunker copies or uses in place, or paste a link to the `.7z` (a progress bar shows the time left).
 
 3. Tap **Deploy**. The server starts and the game opens.
 
@@ -104,7 +104,7 @@ place. See [Android import options](BUILD.md#4-prepare-the-phones-game-files).
 
 1. Install the IPA, from the web builder or your own build, signed with Sideloadly, AltStore or your own certificate.
 
-2. Open it and tap **Choose** under **Game files**. Then choose the resource dump's `.7z` or an extracted folder, to copy or use in place, or paste a link to the `.7z` (a progress bar shows the time left).
+2. Open it and tap **Choose** under **Game files**. Then choose the resource dump's `.7z` or an extracted folder, which Bunker copies or uses in place, or paste a link to the `.7z` (a progress bar shows the time left).
 
 3. The server starts and the game continues. A three-finger double-tap opens the launcher during play
    (⌘B with a keyboard). Long-pressing the NieR icon on the Home Screen offers **Bunker menu**,
@@ -202,7 +202,7 @@ app.
 - **Later** hides the notice until the app next starts. **Skip** hides that version until a newer
   one is released.
 - **Check for updates now** in the ⋮ menu checks straight away and shows a skipped version again.
-  **Check for updates** turns the automatic check off.
+  Clearing **Check for updates** turns the automatic check off.
 
 - **Android:** Update rebuilds the app on the phone. Android then asks you to confirm the
   install. The first time, allow NieR to install apps. Only builds signed with the public Bunker
