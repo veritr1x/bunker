@@ -5,8 +5,8 @@ from contextvars import ContextVar
 
 import mod_settings
 
-# What a pack may set of Bunker's own mods comes from their table, so a new mod is offered to packs too.
-_PACKS = {key: kind for key, kind in mod_settings.KIND.items() if key not in mod_settings.NOT_IN_PACKS}
+# A pack may set each of Bunker's own mods: they come from the mods' table, so a new mod is offered to packs too.
+_PACKS = mod_settings.KIND
 SWITCHES = {key: mod_settings.NAMES[key] for key, kind in _PACKS.items() if kind == "bool"}
 NUMBERS = {key: mod_settings.NAMES[key] for key, kind in _PACKS.items() if kind in ("multiplier", "hard", "storyall")}
 PLAYER = {
@@ -22,7 +22,7 @@ PLAYER = {
     "storyBattles": "Story Battles",  # accepted for older packs; the battle mods work in every battle now
 }
 LABELS = {**SWITCHES, **NUMBERS, **PLAYER, "storyCharacters": mod_settings.NAMES["storyCharacters"]}
-DATA = ("storyCharacters", *(key for key in mod_settings.CHALLENGE_KEYS if key in _PACKS))
+DATA = ("storyCharacters", *mod_settings.CHALLENGE_KEYS)
 MAIN = (10105, 10112, 10111, 10113, 10114, 10104)
 SIDE = (-4001001, -4004001, -4002001)
 OTHERS = (10115, 10100, 10103, 10120, 10106, 10121, 10118, 10108, 10102, 10110, 10116, 10117, 10107, 10109, 10101, 10119)

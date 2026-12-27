@@ -1,6 +1,6 @@
 """The gameplay mods' settings: one table for the Mods page, the server's file and mod packs.
 
-android_mods shows and saves them, and external_mods.effects takes from here what a mod pack may set, so a
+android_mods shows and saves them, and external_mods.effects offers every one of them to mod packs, so a
 setting added here reaches both. This module imports nothing: re[in]comp's mod tools load it outside the app.
 """
 
@@ -93,7 +93,5 @@ NAMES = {
     "weaknessOnly": "Weakness only",
     "slowSkills": "Slow skills",
 }
-# Settings a mod pack cannot set yet: no pack has been tried with them. Every other one is offered to packs.
-NOT_IN_PACKS = ("shopPacksUnlimited", "allInOne", "freeHiddenStories", "hardEnemiesSubjugation")
 if list(NAMES) != KEYS:
     raise RuntimeError("mod_settings: NAMES needs one name for each setting of GROUPS, in the same order")

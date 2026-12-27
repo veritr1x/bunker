@@ -140,10 +140,10 @@ class TestSettings:
     def test_packs_take_their_settings_from_the_table(self):
         titles = {key: title for _, mods in android_mods.GROUPS for key, _, title, _ in mods}
         assert {key: bunker_text.t(title) for key, title in titles.items()} == mod_settings.NAMES
-        offered = set(android_mods.KEYS) - set(mod_settings.NOT_IN_PACKS)
+        offered = set(android_mods.KEYS)
         assert {*effects.SWITCHES, *effects.NUMBERS, "storyCharacters"} == offered
         assert set(effects.NUMBERS) == {"rewardMultiplier", "expMultiplier", "hardEnemies", "storyCharacter"}
-        assert effects.DATA == ("storyCharacters", "hardEnemies", "weaknessOnly", "slowSkills")
+        assert ("storyCharacters", *android_mods.CHALLENGE_KEYS) == effects.DATA
         assert all(effects.LABELS[key] == mod_settings.NAMES[key] for key in offered)
 
     def test_a_pack_is_held_to_the_tables_values(self):
@@ -152,7 +152,22 @@ class TestSettings:
             with pytest.raises(ValueError, match="Invalid value"):
                 effects._check(key, bad)
         with pytest.raises(ValueError, match="Unknown effect"):
-            effects._check("allInOne", True)
+            effects._check("noSuchMod", True)
+
+    def test_packs_reach_the_settings_added_after_the_first_packs(self):
+        later = {"shopPacksUnlimited": True, "allInOne": True, "freeHiddenStories": True, "hardEnemiesSubjugation": True}
+        pack = {"id": "later", "effects": {**later, "hardEnemies": 2}}
+        policy, player = effects.plan([pack])
+        assert policy["settings"] == {**later, "hardEnemies": 2}
+        assert not player
+        # What the server reads is what the Mods page would have saved, so its own check passes.
+        merged = effects.effective(dict(android_mods.OFF), policy)
+        android_mods.validate({key: merged[key] for key in android_mods.KEYS})
+        assert all(merged[key] is True for key in later)
+        # Including Subjugation bosses changes the game data, as it does from the Mods page.
+        assert effects.data_settings(policy) == {"hardEnemies": 2, "hardEnemiesSubjugation": True}
+        with pytest.raises(ValueError, match="both control"):
+            effects.plan([pack, {"id": "other", "effects": {"allInOne": False}}])
 
     def test_subjugation_is_opt_in_and_does_not_change_rewards(self):
         self.path.write_text('{"hardEnemies": 2}')

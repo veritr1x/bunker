@@ -43,3 +43,22 @@ func TestExternalServerPacks(t *testing.T) {
 		t.Fatal("modified the original preferences")
 	}
 }
+
+// A pack may set every mod of the Mods page, the later ones too (app/mod_settings.py).
+func TestExternalPacksSetTheLaterMods(t *testing.T) {
+	data := []byte(`{"challenge":1,"grants":[],"settings":{"allInOne":true,"freeHiddenStories":true,"hardEnemies":2,"hardEnemiesSubjugation":true,"shopPacksUnlimited":true}}`)
+	base := Settings{StaminaFree: true}
+	current, err := mergeExternal(data, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !current.AllInOne || !current.FreeHiddenStories || !current.ShopPacksUnlimited || !current.HardEnemiesSubjugation || current.HardEnemies != 2 {
+		t.Fatalf("the pack's mods were not all taken: %+v", current)
+	}
+	if !current.StaminaFree || !current.Comfort() {
+		t.Fatal("the player's own mod was lost, or the pack's comfort mods do not count")
+	}
+	if base.AllInOne || base.FreeHiddenStories || base.ShopPacksUnlimited || base.HardEnemiesSubjugation {
+		t.Fatal("modified the original preferences")
+	}
+}
