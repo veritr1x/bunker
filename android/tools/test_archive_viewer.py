@@ -161,6 +161,55 @@ class TestViewer:
         assert gap > 0.1
         assert restored
 
+    def test_springs_follow_the_body(self, page_factory):
+        """A strand no motion keys hangs fully at half ratio, and below the model's floor when the body is there."""
+        page = page_factory()
+        page.route(
+            "**/*",
+            lambda route: (
+                route.fulfill(
+                    path=STATIC / urlparse(route.request.url).path.removeprefix("/ui/test/archive-static/"), content_type="text/javascript"
+                )
+                if "archive-static" in route.request.url
+                else route.fulfill(body=IMPORTS, content_type="text/html")
+            ),
+        )
+        page.goto("http://bunker.test/")
+        full, half, keyed, sunk, low = page.evaluate("""async () => {
+            const THREE = await import("three");
+            const {springs} = await import("/ui/test/archive-static/springs.js");
+            function hang(ratio, height, keyed) {
+                const model = new THREE.Group(), associations = new Map();
+                const bones = [0, 1, 2].map(i => {
+                    const bone = new THREE.Bone();
+                    bone.position.set(i ? .2 : 0, i ? 0 : height, 0);
+                    associations.set(bone, {nodes: i});
+                    return bone;
+                });
+                model.add(bones[0]); bones[0].add(bones[1]); bones[1].add(bones[2]);
+                const foot = new THREE.Bone();
+                foot.position.y = height > 0 ? -height : -1; // on the floor, or wherever the body has sunk to
+                bones[0].add(foot);
+                const settings = {rate: 30, ratio, gravity: [0, -10, 0], ground: 0,
+                    bones: [1].map(node => ({node, stiffness: 5, drag: .4, force: [0, 0, 0], angular: 0, radius: .01, colliders: []}))};
+                const cloth = springs(model, {json: {extras: {springs: [settings]}}, associations});
+                for (let i = 0; i < 300; i++) {
+                    cloth.restore();
+                    // A motion that keys the bone writes a new pose every frame.
+                    if (keyed) bones[1].quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), i % 2 ? 1e-3 : 0);
+                    cloth.apply(1 / 60);
+                }
+                model.updateMatrixWorld(true);
+                return bones[2].getWorldPosition(new THREE.Vector3()).y - height;
+            }
+            return [hang(1, 1), hang(.5, 1), hang(.5, 1, true), hang(1, -1.5), hang(1, .1)];
+        }""")
+        assert full < -0.15
+        assert abs(half - full) < 0.01
+        assert full * 0.3 > keyed > full * 0.8
+        assert sunk < -0.15
+        assert abs(low + 0.09) < 0.005  # the strand lies on the floor, not under it
+
     def test_equipped_weapon_springs(self, page_factory):
         """A tassel hangs from the hand holding it, on one weapon and on both of a pair, and rests again per clip."""
         page = page_factory()

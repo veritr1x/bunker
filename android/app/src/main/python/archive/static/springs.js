@@ -77,6 +77,11 @@ export function springs(model, parser, root = model) {
     return {...s, bones, links, used: colliders.filter(c => c.bone), step: 1 / (s.rate || 30), spare: 0};
   }).filter(g => g.bones.length);
   if (!groups.length) return null;
+  // Some motions carry the body far below where the model stands (a landing ends 1.5 m down), and the
+  // floor is shown under its feet. Hair must be able to hang as low as the body goes.
+  const sprung = new Set(groups.flatMap(g => g.bones.map(b => b.bone))), body = [];
+  const loose = o => { for (; o; o = o.parent) if (sprung.has(o)) return true; return false; };
+  root.traverse(o => { if (o.isBone && !loose(o)) body.push(o); });
 
   // Every tip goes back to where the motion alone would put it.
   function rewind(group) {
@@ -131,6 +136,8 @@ export function springs(model, parser, root = model) {
       c.inverse.copy(c.matrix).invert();
       c.scale = c.matrix.getMaxScaleOnAxis();
     }
+    let floor = base + (group.ground || 0) * grow;
+    if (group.ground !== undefined) for (const o of body) floor = Math.min(floor, o.matrixWorld.elements[13]);
     for (const b of group.bones) {
       const {bone, tip, last} = b, length = b.length * grow, radius = b.radius * grow;
       head.setFromMatrixPosition(bone.matrixWorld);
@@ -148,7 +155,7 @@ export function springs(model, parser, root = model) {
       tip.setLength(length).add(head);
 
       let hit = false;
-      if (group.ground !== undefined && tip.y < base + group.ground * grow + radius) { tip.y = base + group.ground * grow + radius; hit = true; }
+      if (group.ground !== undefined && tip.y < floor + radius) { tip.y = floor + radius; hit = true; }
       if (group.collide && !hit) hit = touch(tip, head, length, radius, b.colliders);
       if (group.limits && (b.y || b.z)) {
         const e = b.pivot.matrixWorld.elements;
@@ -168,7 +175,11 @@ export function springs(model, parser, root = model) {
       aim.subVectors(tip, head).applyQuaternion(world.invert()).normalize();
       b.before.copy(b.now);
       blend.copy(b.animated).invert().multiply(b.initial).multiply(turn.setFromUnitVectors(b.axis, aim));
-      b.now.rotateTowards(turn.identity().slerp(blend, group.ratio), FASTEST * dt);
+      // The game blends from the pose the bone already has. A motion that keys the bone gives it a new
+      // pose each frame, so the swing stays partial; almost none do, and there each step closes part of
+      // what is left until the bone lies where its tip is, clear of the body.
+      if (b.keyed > 0) { b.keyed -= dt; turn.identity(); } else turn.copy(b.now);
+      b.now.rotateTowards(turn.slerp(blend, group.ratio), FASTEST * dt);
       bone.quaternion.copy(b.animated).multiply(b.now);
       bone.updateMatrixWorld(true);
     }
@@ -185,13 +196,14 @@ export function springs(model, parser, root = model) {
     }
   }
 
-  let shown = false, fresh = 1;
+  let shown = false, given = false, fresh = 1;
   return {
     // The mixer only writes a bone when its motion changes it. Give each bone
     // back its own pose before the mixer runs, or the two add up.
     restore() {
       if (!shown) return;
       shown = false;
+      given = true;
       for (const {bones} of groups) for (const b of bones) b.bone.quaternion.copy(b.animated);
     },
     // After a cut to another pose, start from cloth that has had this many seconds to come to rest.
@@ -201,7 +213,10 @@ export function springs(model, parser, root = model) {
       grow = root.getWorldScale(moved).x / born;
       base = root.parent?.matrixWorld.elements[13] || 0;
       // Two groups can share a bone, so note every pose before moving any.
-      for (const {bones} of groups) for (const b of bones) b.animated.copy(b.bone.quaternion);
+      for (const {bones} of groups) for (const b of bones) {
+        if (given && !b.animated.equals(b.bone.quaternion)) b.keyed = .5; // the motion moved it; a held key may repeat
+        b.animated.copy(b.bone.quaternion);
+      }
       for (const group of groups) {
         let steps;
         if (fresh) { rewind(group); steps = Math.round(fresh / group.step); }
@@ -219,6 +234,7 @@ export function springs(model, parser, root = model) {
         }
       }
       fresh = 0;
+      given = false;
       shown = true;
     }
   };
