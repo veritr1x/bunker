@@ -116,7 +116,7 @@ footer.pager .button { display: inline-flex; align-items: center; min-height: 44
 @container (max-width: 880px) {
   .at-tongues { order: 9; flex: 1 0 100%; }
   .at-tongue { flex: 1 1 0; flex-direction: column; align-items: stretch; gap: 4px; }
-  .at-tongue span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
+  .at-tongue span { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
   :root[data-design] main .at-tongue select, .at-tongue select { width: 100%; }
 }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: transparent; color: var(--fg-dark); border: 1px solid var(--accent);
