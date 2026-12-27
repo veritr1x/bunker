@@ -15,6 +15,8 @@ REPO_PATHS = (
     ROOT / "upstream/lunar-base/tools",
     ROOT / "ios/python",
     ROOT / "scripts",
+    ROOT / "scripts/notice_tools",
+    ROOT / "scripts/deck_tools",
     ROOT / "web",
 )
 
@@ -24,6 +26,13 @@ def pytest_configure(config):
         value = str(path)
         if value not in sys.path:
             sys.path.insert(0, value)
+
+
+def pytest_collection_modifyitems(items):
+    """Mark every test that takes the browser as e2e, so scripts/unit_tests.py runs them apart."""
+    for item in items:
+        if "browser" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.e2e)
 
 
 @pytest.fixture(scope="class")

@@ -29,7 +29,7 @@ import (
 //
 //   - ui)quest)<lang>)banner)event_banner_900, the event screen: banner 512's
 //     bundle with the recreated image from the notice pack
-//     (web/bunker/banners/<lang>/event_banner_900.astc, scripts/recreate_banners.py;
+//     (web/bunker/banners/<lang>/event_banner_900.astc, scripts/notice_tools/recreate_banners.py;
 //     notice pack 6 had it at banners/, which launchers' pack check refused);
 //     Japanese 512 was never redrawn and keeps its own image.
 //   - ui)quest)<lang>)mom_banner)event_mom_banner_900, the strip: banner

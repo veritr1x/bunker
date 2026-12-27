@@ -18,7 +18,7 @@ import sqlite3
 import unicodedata
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DAY = 86_400_000
 FOREVER = 1717200000000  # 2024-06-01: later master dates are placeholders.
 KINDS = {

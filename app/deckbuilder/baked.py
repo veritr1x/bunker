@@ -1,4 +1,4 @@
-"""All maxed results baked at build time (scripts/bake_deckbuilder.py).
+"""All maxed results baked at build time (scripts/deck_tools/bake_deckbuilder.py).
 
 Every three-costume deck of every playable costume, each costume in the gear its own search chose, simulated against
 the general meta as Attack and as Defense.

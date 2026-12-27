@@ -1,7 +1,7 @@
 """What experienced Arena players picked (data/experts.json).
 
 Ids and weights are reduced from the nierrein.guide tier lists, and loadouts and decks are read from Arena videos
-(scripts/build_deckbuilder_experts.py).
+(scripts/deck_tools/build_deckbuilder_experts.py).
 
 Experts pick the lineup; the data equips it, and may overrule an expert choice only with a stated reason
 (deckbuilder.equip, deckbuilder.generate).

@@ -95,13 +95,35 @@ uv run --locked python scripts/prepare.py
 uv run --locked python scripts/unit_tests.py
 ```
 
-To run the static checks or just the tests under `scripts/`, use the
-corresponding command below.
+To run part of the suite, name groups or paths. The groups are `scripts`,
+`android`, `ios`, `web` and `e2e`, the tests that drive a real browser.
+
+```sh
+uv run --locked python scripts/unit_tests.py android web        # two groups
+uv run --locked python scripts/unit_tests.py e2e                # browser tests only
+uv run --locked python scripts/unit_tests.py android/tests/test_mods.py
+uv run --locked python scripts/unit_tests.py -k display         # by test name
+uv run --locked python scripts/unit_tests.py -n 0               # one process
+uv run --locked python scripts/unit_tests.py android -- -x --lf # the rest goes to pytest
+```
+
+A test that takes the `browser` fixture is marked `e2e` by itself. Mark a test
+file that starts its own server with `pytestmark = pytest.mark.serial`. Both
+kinds run in one process each; the rest run side by side.
+
+The static checks are a command of their own:
 
 ```sh
 uv run --locked python scripts/check_python_static.py
-uv run --locked python -m pytest scripts
 ```
+
+On every pull request, `tests.yml` runs this suite, the server's Go tests and
+the Windows and Linux launcher's tests. The server tests that read the game's
+master data skip there; `scripts/build.py` runs them with it.
+
+`scripts/` holds the commands you run. The tools that rebuild the in-game
+notices are in `scripts/notice_tools`, and those that bake Deck Builder's data
+in `scripts/deck_tools`.
 
 `scripts/unit_tests.sh` and `scripts/check_python_static.sh` are Unix wrappers
 around the Python test and static check runners.
@@ -143,22 +165,22 @@ uv run --locked python scripts/notices.py
 
 It downloads the file named in `notices.lock.json` to `inputs/bunker-notices-pinned.zip`
 and writes `inputs/bunker-notices.zip` from it, with the reconstructed notices'
-summon prices brought in line with `summon_rules.json` (`scripts/sync_notice_prices.py`).
+summon prices brought in line with `summon_rules.json` (`scripts/notice_tools/sync_notice_prices.py`).
 `build.py` does the same and uses that file. To use another path, pass `--notices`.
 
 The pack also carries the one event banner no game file kept: Record: Garden of
-Benediction's 2021 banner, recreated by `scripts/recreate_banners.py` from the
+Benediction's 2021 banner, recreated by `scripts/notice_tools/recreate_banners.py` from the
 resource dump (`web/bunker/banners/<language>/event_banner_900.astc`: Android launchers accept only
 `notices.json`, `img/*.webp` and `web/` files in the pack they update with, and releases check it). The server builds
 the banner's bundles from the player's own game files and that image
 (`overlays/server/internal/translation/banners.go`). It carries Mama's News images, too: the
 2021 welcome-back pages the calendar restores for returning players survive only in Japanese, so
-the game drew them pink in English and Korean. `scripts/recreate_promotions.py` swaps the Japanese
+the game drew them pink in English and Korean. `scripts/notice_tools/recreate_promotions.py` swaps the Japanese
 title of one for the game's own English lettering (`web/bunker/promotion/<language>/prm218.astc`), and
 the server builds that and the other missing pages from another language's bundle. It also carries the notices
-rebuilt for home banners whose announcement was not recovered: `scripts/build_event_notices.py`
+rebuilt for home banners whose announcement was not recovered: `scripts/notice_tools/build_event_notices.py`
 builds the next pack from the pinned one, the weekly game data, the resource dump and Deck
-Builder's master data, and `scripts/check_event_notices.py` compares the facts it uses with the
+Builder's master data, and `scripts/notice_tools/check_event_notices.py` compares the facts it uses with the
 official notices that survive. Its `jpOnly` section holds an article for each Japan-only summon Global
 can opt into, which the server shows only while that summon is open; re[in]comp's
 `build/native_player/summons/pack_notices.py` adds it. Releases list the pack once,
@@ -288,7 +310,7 @@ Master-data changes have a separate history of the latest 10 versions.
   Updates download it only when a release brings a different pack.
 - `app/deckbuilder/`: Pod Programs › Deck Builder (the simulator, Force,
   equipping, the generator). `deckbuilder/data/baked/` is All maxed's ranked decks, built ahead of
-  time by `scripts/bake_deckbuilder.py` (stage, gear, karma, setkarma, bake, forcegear,
+  time by `scripts/deck_tools/bake_deckbuilder.py` (stage, gear, karma, setkarma, bake, forcegear,
   forcebake, ship; several hours on a desktop) and committed, so a build needs no bake. Bake again
   only after changing the simulator, Force or equipping: Deck Builder compares the bake's
   fingerprint with the device's stage and searches live if they differ.

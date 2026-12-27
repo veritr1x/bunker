@@ -33,6 +33,8 @@ from pathlib import Path
 import numpy as np
 
 from PIL import Image
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the tools shared with other scripts
 from export_asset_images import unmask
 
 RECREATED = 900

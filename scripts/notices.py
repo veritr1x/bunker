@@ -6,7 +6,7 @@ not kept in this repository. notices.lock.json pins the published file by
 address, size and SHA-256; this downloads it to inputs/bunker-notices-pinned.zip
 and writes inputs/bunker-notices.zip from it, where scripts/build.py, the web
 builder and releases pick it up. That copy has the reconstructed notices'
-summon prices brought in line with the summon rules (sync_notice_prices.py),
+summon prices brought in line with the summon rules (notice_tools/sync_notice_prices.py),
 so a price corrected there reaches the Notices screen without a new pack.
 
   notices.py            fetch the pinned pack (kept if the copy already matches) and sync it
@@ -18,10 +18,12 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import time
 import urllib.error
 import urllib.request
-import sync_notice_prices
+sys.path.insert(0, str(Path(__file__).resolve().parent / "notice_tools"))
+import sync_notice_prices  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "notices.lock.json"

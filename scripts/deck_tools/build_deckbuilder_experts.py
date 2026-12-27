@@ -18,7 +18,7 @@ import json
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "app/deckbuilder/data/experts.json"
 TIER_WEIGHT = {"X": 1.0, "SSS": 0.9, "SS": 0.8, "S": 0.7, "A": 0.6, "B": 0.5, "C": 0.4}
 SUPPORT_TIERS = {

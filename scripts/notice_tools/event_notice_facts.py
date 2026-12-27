@@ -18,6 +18,7 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the tools shared with other scripts
 import calendar_history as ch
 import event_runs as er
 from PIL import Image

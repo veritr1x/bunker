@@ -11,7 +11,7 @@ format (rich_notice_content), and writes a new pack. A row's "Other" cell is
 kept when its step and draws are unchanged (its bonus items and icons), with
 the use limit brought up to date.
 
-    uv run python scripts/sync_notice_prices.py --source-pack inputs/bunker-notices.zip --output inputs/bunker-notices-synced.zip
+    uv run python scripts/notice_tools/sync_notice_prices.py --source-pack inputs/bunker-notices.zip --output inputs/bunker-notices-synced.zip
 """
 
 import argparse
@@ -191,7 +191,7 @@ def sync(pack, rules):
     return changed
 
 
-RULES = Path(__file__).resolve().parents[1] / "overlays/server/internal/masterdata/summon_rules.json"
+RULES = Path(__file__).resolve().parents[2] / "overlays/server/internal/masterdata/summon_rules.json"
 
 
 def write(source, output, rules=RULES):

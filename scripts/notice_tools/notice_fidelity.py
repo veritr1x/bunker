@@ -6,7 +6,7 @@ import build_summon_notice_repair_pack as common
 from pathlib import Path
 from bs4 import BeautifulSoup
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def esc(s):

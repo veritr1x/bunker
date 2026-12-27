@@ -10,13 +10,13 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".build/notice-audit/python"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".build/notice-audit/python"))
 from bs4 import BeautifulSoup
 import build_summon_notice_repair_pack as common
 import build_remaining_summon_notices as generated
 from rich_notice_content import RichNotices, export_game_previews
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SYNTH = common.SYNTHETIC_BASE
 MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 DATE = re.compile(r"([A-Za-z]+)\.?\s+(\d{1,2})\s+(\d{1,2}):(\d{2})")

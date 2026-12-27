@@ -12,6 +12,9 @@ import shared_mods
 from external_mods import activate, install_pack, scan
 from external_mods.pages import Selection
 
+# It starts its own server: scripts/unit_tests.py runs it outside the side-by-side processes.
+pytestmark = pytest.mark.serial
+
 PLATFORMS = ("android", "ios", "linux", "windows")
 
 

@@ -7,7 +7,7 @@ corrections below were checked visually against the native panel/overview.
 import json, re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 NAMES = [
     "Piece: Zenith's Brilliance",

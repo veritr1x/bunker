@@ -5,7 +5,7 @@ from pathlib import Path
 
 import build_summon_notice_repair_pack as common
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".build/notice-audit/python"))
 from bs4 import BeautifulSoup
 

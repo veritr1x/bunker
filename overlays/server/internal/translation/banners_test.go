@@ -275,7 +275,7 @@ func listItemBody(id, path string, size, crc uint64, md5 string) []byte {
 }
 
 // With the game files (ARCHIVE_DUMP, an extracted revisions/0) and the
-// recreated image (BANNER_IMAGE, scripts/recreate_banners.py's en .astc).
+// recreated image (BANNER_IMAGE, scripts/notice_tools/recreate_banners.py's en .astc).
 func TestRealBannersOpenInTheGame(t *testing.T) {
 	assets := dumpRevision(t)
 	image, err := os.ReadFile(os.Getenv("BANNER_IMAGE"))

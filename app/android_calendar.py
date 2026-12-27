@@ -623,7 +623,7 @@ def tower_floors(chapters, groups, sequences, group_col, floors):
     return _table(chapter_rows), _table(keep(groups) + new_groups), _table(keep(sequences) + new_sequences)
 
 
-# A rerun event's earlier runs as they were (scripts/event_runs.py): each its
+# A rerun event's earlier runs as they were (scripts/notice_tools/event_runs.py): each its
 # own exchange and medal (EventQuestLink), the medal its page shows and the
 # quests it had. The final game data keeps the last run's only. The server
 # pays each run's drops and quest bonuses from the same file.
@@ -1197,7 +1197,7 @@ def apply_run_quests(toc, blob, changed, schemas, runs):
         pm.apply_to_table(toc, blob, changed, name, lambda b, packed=packed: packed)
 
 
-# The banner each run showed (scripts/event_banners.py): the final game data
+# The banner each run showed (scripts/notice_tools/event_banners.py): the final game data
 # keeps the last run's, which for a rerun says "Resurrected". chapters: base
 # chapter -> banner per run (None: the final one); home: home-screen banner
 # row -> the image its restored first run showed; notices: home-screen banner

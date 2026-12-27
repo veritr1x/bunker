@@ -16,7 +16,7 @@ import re
 from urllib.parse import urlsplit
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class ImagePaths(HTMLParser):

@@ -27,7 +27,7 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "android/tests/fixtures/deckbuilder"
 DEFAULT_MASTER_OUT = ROOT / ".build/deckbuilder/master"
 

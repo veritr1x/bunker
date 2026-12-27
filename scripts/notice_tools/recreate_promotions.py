@@ -32,6 +32,8 @@ from PIL import Image
 
 import recreate_banners as rb
 from build_event_notices import extract
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the tools shared with other scripts
 from export_asset_images import unmask
 
 LANGUAGES = ("en", "ko")

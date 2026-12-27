@@ -8,11 +8,13 @@ import sqlite3
 import hashlib, html, io, json, re, sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".build/notice-audit/python"))
 from bs4 import BeautifulSoup
 from PIL import Image
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the tools shared with other scripts
 from export_asset_images import unmask
 
 import build_summon_notice_repair_pack as common

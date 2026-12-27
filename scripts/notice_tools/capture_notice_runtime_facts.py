@@ -9,8 +9,8 @@ import concurrent.futures, hashlib, json, re, sys, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / ".build/notice-audit/python"), str(ROOT / "scripts")]
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / ".build/notice-audit/python"), str(ROOT / "scripts"), str(ROOT / "scripts/notice_tools")]
 import grpc
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory, json_format
 import google.protobuf.timestamp_pb2

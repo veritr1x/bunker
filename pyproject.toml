@@ -84,6 +84,10 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 asyncio_default_test_loop_scope = "function"
 timeout = 120
+markers = [
+    "e2e: drives a real browser (set by android/tests/conftest.py for every test that takes the browser)",
+    "serial: starts its own server, so it runs outside the side-by-side processes",
+]
 
 
 [tool.ruff]
@@ -203,6 +207,8 @@ mypy_path = [
     "ios/tools",
     "ios/python",
     "scripts",
+    "scripts/notice_tools",
+    "scripts/deck_tools",
     "web",
 ]
 # Strict modules must fail on missing imports (see the override below); optional

@@ -48,4 +48,4 @@ weights, from the community PvP tier lists and Arena loadouts on
 .astonishing, nimbusEXP, .keziah and emperor_of_mankind on Discord) and from
 Arena decks shown in community videos. No text from those sources is included.
 `deckbuilder/data/ability_mods.json` holds only numbers read from the game's
-ability descriptions (`scripts/build_deckbuilder_data.py`).
+ability descriptions (`scripts/deck_tools/build_deckbuilder_data.py`).

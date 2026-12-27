@@ -6,6 +6,7 @@ import json
 import tomllib
 from pathlib import Path
 
+import pytest
 import unit_tests
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -128,13 +129,42 @@ class TestUvConfig:
 
     def test_unit_test_suite_finds_its_tests(self):
         # Only the files that need a process of their own are named, and each of them exists.
-        for directory, names in (("android/tests", unit_tests.ANDROID_BROWSER), *unit_tests.ALONE.items()):
-            for name in names:
-                assert (ROOT / directory / f"{name}.py").is_file(), f"{directory}/{name}.py"
-        runner = (ROOT / "scripts/unit_tests.py").read_text(encoding="utf-8")
-        assert "_SUITE" not in runner
-        for directory in ("scripts/tests", "android/tests", "ios/tools", "web"):
-            assert f'pytest_run("{directory}"' in runner, directory
+        # No test file is named in the runner: markers say which tests need a process of their own.
+        assert unit_tests.GROUPS == {"scripts": "scripts/tests", "android": "android/tests", "ios": "ios/tools", "web": "web"}
+        for directory in unit_tests.GROUPS.values():
+            assert any((ROOT / directory).glob("test_*.py")), directory
+        markers = _load_toml(ROOT / "pyproject.toml")["tool"]["pytest"]["ini_options"]["markers"]
+        assert [marker.split(":")[0] for marker in markers] == list(unit_tests.APART)
+        assert "pytest.mark.e2e" in (ROOT / "android/tests/conftest.py").read_text(encoding="utf-8")
+        for path in ("scripts/tests/test_shared_mods.py", "android/tests/test_archive_launcher.py", "android/tests/test_pod_static.py"):
+            assert "pytestmark = pytest.mark.serial" in (ROOT / path).read_text(encoding="utf-8"), path
+
+    def test_unit_test_suite_takes_pytest_options(self, monkeypatch):
+        runs = []
+
+        def record(directory, *arguments, workers="0"):
+            runs.append((directory, arguments, workers))
+            return True
+
+        monkeypatch.setattr(unit_tests, "pytest_run", record)
+        monkeypatch.setattr(unit_tests, "check_changelog", lambda: runs.append("changelog"))
+        assert unit_tests.main([]) == 0
+        assert [run[0] for run in runs[:-1]] == [*(d for d in unit_tests.GROUPS.values() for _ in range(2)), "android/tests"]
+        assert runs[0] == ("scripts/tests", ("-m", "not e2e and not serial"), "auto")
+        assert runs[-2:] == [("android/tests", ("-m", "e2e"), "0"), "changelog"]
+        runs.clear()
+        assert unit_tests.main(["web", "-k", "site", "-n", "0", "--", "-x", "--lf"]) == 0
+        assert runs == [
+            ("web", ("-m", "not e2e and not serial", "-x", "--lf", "-k", "site"), "0"),
+            ("web", ("-m", "serial", "-x", "--lf", "-k", "site"), "0"),
+        ]
+        runs.clear()
+        assert unit_tests.main(["e2e", "android/tests/test_mods.py"]) == 0
+        assert runs == [("android/tests", ("-m", "e2e"), "0"), ("android/tests", ("test_mods.py",), "0")]
+        with pytest.raises(SystemExit, match="not a group"):
+            unit_tests.main(["README.md"])
+        monkeypatch.setattr(unit_tests, "pytest_run", lambda *_, **__: False)
+        assert unit_tests.main(["-k", "nothing-has-this-name"]) == 1
 
     def test_pyproject_holds_the_static_check_profiles(self):
         data = _load_toml(ROOT / "pyproject.toml")

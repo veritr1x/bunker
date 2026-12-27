@@ -10,7 +10,7 @@ import (
 	"lunar-tear/server/internal/gametime"
 )
 
-// Bunker: a rerun event's earlier runs as they were (scripts/event_runs.py,
+// Bunker: a rerun event's earlier runs as they were (scripts/notice_tools/event_runs.py,
 // event_runs.json). Each run had its own medal: its quests dropped it and its
 // quest bonuses paid it. The final game data keeps the last run's drops and
 // bonuses only. The Original calendar replays each run as a chapter copy

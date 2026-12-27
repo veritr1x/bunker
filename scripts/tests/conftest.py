@@ -6,6 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REPO_PATHS = (
     ROOT / "scripts",
+    ROOT / "scripts/notice_tools",
+    ROOT / "scripts/deck_tools",
     ROOT / "android/tools",
     ROOT / "app",
     ROOT / "upstream/lunar-base/tools",

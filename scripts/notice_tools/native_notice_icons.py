@@ -10,9 +10,11 @@ from pathlib import Path
 
 from PIL import Image
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the tools shared with other scripts
 from export_asset_images import unmask
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 WEAPON_TYPES = {1: "sword", 2: "spear", 3: "bigsword", 4: "fist", 5: "staff", 6: "gun"}
 ELEMENTS = {1: "dark", 2: "fire", 3: "light", 5: "water", 6: "wind"}
 RARITIES = {10: "bronze", 20: "silver", 30: "gold", 40: "rainbow", 50: "rainbow"}

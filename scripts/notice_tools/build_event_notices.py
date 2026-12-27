@@ -38,6 +38,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the tools shared with other scripts
 import calendar_history as ch
 import event_banners as eb
 import event_notice_pages as pages

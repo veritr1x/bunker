@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Bake Deck Builder's All maxed search at build time, in checkpoints.
 
-    uv run python scripts/bake_deckbuilder.py stage      # 1: stage every costume and equippable item, fully raised
-    uv run python scripts/bake_deckbuilder.py gear       # 2: each costume's best loadout, every candidate per slot
-    uv run python scripts/bake_deckbuilder.py widegear   # 2w: every costume with every weapon and its best memoir sets
-    uv run python scripts/bake_deckbuilder.py fighters   # 3: cached fighters, checked against building decks directly
-    uv run python scripts/bake_deckbuilder.py sample     # 4: a sample of decks, checked against the generator
-    uv run python scripts/bake_deckbuilder.py bake       # 5: every deck, in resumable chunks on every core
-    uv run python scripts/bake_deckbuilder.py variants   # 5v: the top decks with each character's other kept loadouts
+    uv run python scripts/deck_tools/bake_deckbuilder.py stage      # 1: stage every costume and equippable item, fully raised
+    uv run python scripts/deck_tools/bake_deckbuilder.py gear       # 2: each costume's best loadout, every candidate per slot
+    uv run python scripts/deck_tools/bake_deckbuilder.py widegear   # 2w: every costume with every weapon and its best memoir sets
+    uv run python scripts/deck_tools/bake_deckbuilder.py fighters   # 3: cached fighters, checked against building decks directly
+    uv run python scripts/deck_tools/bake_deckbuilder.py sample     # 4: a sample of decks, checked against the generator
+    uv run python scripts/deck_tools/bake_deckbuilder.py bake       # 5: every deck, in resumable chunks on every core
+    uv run python scripts/deck_tools/bake_deckbuilder.py variants   # 5v: the top decks with each character's other kept loadouts
 
 Each step writes its results and a readable report to .build/deckbuilder/bake/ (BAKE below) and reads the
 earlier steps' results from there. Needs the master data and bunker-edit, as the Deck Builder tests do
-(scripts/build_deckbuilder_fixtures.py --master --master-bin).
+(scripts/deck_tools/build_deckbuilder_fixtures.py --master --master-bin).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "android/tools"))
 sys.path.insert(0, str(ROOT / "android/tests"))
 sys.path.insert(0, str(ROOT / "app"))
@@ -54,15 +54,15 @@ BAKE = Path(_os.environ.get("BAKE_DIR") or BUILD / "bake")  # an experiment bake
 META = int(_os.environ.get("BAKE_META") or 5)  # expert meta decks the decks (and gear) are scored against
 META_TOP = int(_os.environ.get("BAKE_META_TOP") or 0)  # plus this many of the strongest decks of an earlier bake
 TOP_FROM = Path(_os.environ.get("BAKE_TOP_FROM") or BUILD / "bake")
-CYTHON = BUILD / "cython"  # the compiled simulator (scripts/bake_cython)
+CYTHON = BUILD / "cython"  # the compiled simulator (scripts/deck_tools/bake_cython)
 
 
 def compiled(check=True):
     """Swap in the Cython-compiled simulator (after sim.use): built from the current battle.py and
-    scripts/bake_cython/battle_c.pxd when they are newer than the module. Needs Cython in the venv."""
+    scripts/deck_tools/bake_cython/battle_c.pxd when they are newer than the module. Needs Cython in the venv."""
 
     src = ROOT / "app/deckbuilder/sim/battle.py"
-    pxd = ROOT / "scripts/bake_cython/battle_c.pxd"
+    pxd = ROOT / "scripts/deck_tools/bake_cython/battle_c.pxd"
     CYTHON.mkdir(parents=True, exist_ok=True)
     built = sorted(CYTHON.glob("battle_c.*.so"))
     if not built or built[0].stat().st_mtime < max(src.stat().st_mtime, pxd.stat().st_mtime):

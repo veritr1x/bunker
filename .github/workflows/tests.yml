@@ -1,0 +1,74 @@
+# Every test that needs no game files, on each pull request, so a change is not first tested at a
+# release. Ruff and mypy are in python-checks.yml; the builds are in release.yml and pages.yml.
+name: Tests
+
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python and browser tests
+    # On main, pages.yml runs the same suite before it publishes.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-python: true
+      - run: uv sync --locked
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      - run: uv run --locked python -m playwright install --with-deps --only-shell chromium
+      - run: uv run --locked python scripts/prepare.py
+      - name: Tests
+        run: uv run --locked python scripts/unit_tests.py
+
+  server:
+    name: Server tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/toolchain
+      - name: Prepare sources
+        run: |
+          uv run --locked python scripts/prepare.py
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1
+          make -C server proto
+      # The tests that read the game's master data skip here: it is not in the repository.
+      # scripts/build.py runs them with it.
+      - name: Test the server
+        run: |
+          cd server
+          go vet ./...
+          go test ./...
+
+  launcher:
+    name: Windows and Linux launcher tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25.8"
+          cache-dependency-path: windows/go.sum
+      - run: cd windows && go vet ./... && go test ./...

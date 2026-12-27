@@ -2,7 +2,7 @@
 
 The game's master data is not in the repository. Real-data tests read the JSON
 dump from DECKBUILDER_MASTER, or .build/deckbuilder/master (filled by
-scripts/build_deckbuilder_fixtures.py --master), and are skipped without it.
+scripts/deck_tools/build_deckbuilder_fixtures.py --master), and are skipped without it.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ NAMES = Path(os.environ.get("DECKBUILDER_NAMES") or BUILD / "names")
 EDIT = BUILD / ("bunker-edit.exe" if os.name == "nt" else "bunker-edit")
 HAVE_MASTER = (MASTER / "EntityMCostumeTable.json").exists()
 needs_master = pytest.mark.skipif(
-    not HAVE_MASTER, reason=f"no master data in {MASTER} (run scripts/build_deckbuilder_fixtures.py --master)"
+    not HAVE_MASTER, reason=f"no master data in {MASTER} (run scripts/deck_tools/build_deckbuilder_fixtures.py --master)"
 )
 
 

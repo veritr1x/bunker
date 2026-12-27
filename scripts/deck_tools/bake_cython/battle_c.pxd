@@ -1,5 +1,5 @@
 # Cython declarations for the bake's compiled copy of deckbuilder/sim/battle.py (the source is unchanged).
-# Used by scripts/bake_deckbuilder.py (compiled()): fields of the unit and battle classes, and the hot methods.
+# Used by scripts/deck_tools/bake_deckbuilder.py (compiled()): fields of the unit and battle classes, and the hot methods.
 cimport cython
 
 cdef class U:
