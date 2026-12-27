@@ -4,6 +4,8 @@ import json
 import tempfile
 from pathlib import Path
 
+import bunker_language
+import pod_file_cache
 import pytest
 from bunker_language import ENGLISH_TEXTS, MAX_PACK_BYTES, Languages, PackError, PackInfo, read_pack
 
@@ -212,3 +214,33 @@ class TestLanguages:
         assert self.languages.status() == {"state": "off"}
         (self.translation / "status.json").write_text('{"state":"ready","bundles":1}')
         assert self.languages.status() == {"state": "ready", "bundles": 1}
+
+
+class TestPacksReadOnce:
+    def test_a_pack_is_read_again_only_when_its_file_changes(self, tmp_path, monkeypatch):
+        # Counting a pack's texts reads all of it: the next run takes the count from beside the choice.
+        shipped, translation = tmp_path / "shipped", tmp_path / "translation"
+        shipped.mkdir()
+        (shipped / "pt-BR.json").write_bytes(pack(game={"a": "x", "b": "y"}))
+        read = []
+        read_pack_once = bunker_language.read_pack
+        monkeypatch.setattr(bunker_language, "read_pack", lambda *a, **k: read.append(1) or read_pack_once(*a, **k))
+
+        def next_run():
+            pod_file_cache._values.clear()  # as a run that has read nothing yet
+            return Languages(translation, shipped, tmp_path / "data" / "language.json").packs()
+
+        first = next_run()
+        assert [(p.source, p.language, p.name, p.version, p.texts, p.path) for p in first] == [
+            ("shipped", "pt-BR", "Português", "1", 2, shipped / "pt-BR.json")
+        ]
+        assert next_run() == first
+        assert len(read) == 1
+        (shipped / "pt-BR.json").write_bytes(pack(game={"a": "x", "b": "y", "c": "z"}))
+        assert [p.texts for p in next_run()] == [3]
+        assert len(read) == 2
+        # What is kept is only a shortcut: damaged, the packs are read as before.
+        (tmp_path / "data" / "language-packs.json").write_text('{"shipped/pt-BR.json": [1, ["x"]]}', encoding="utf-8")
+        assert [p.texts for p in next_run()] == [3]
+        # Without a place for the choice nothing is kept.
+        assert [p.texts for p in Languages(translation, shipped).packs()] == [3]

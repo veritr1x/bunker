@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import contextlib
 import json
+import threading
+import time
 from pathlib import Path
 from string import Formatter
 
@@ -221,6 +223,35 @@ def install(target) -> None:
     env.globals.update(t=t, t_count=t_count, t_around=t_around, plural_forms=plural_forms, text_language=language, number=number)
 
 
+_compiled_folder: Path | None = None
+
+
+def keep_compiled(folder: Path | None) -> None:
+    """Keep compiled templates in folder between runs (see install_everywhere); None keeps them for this run only."""
+    global _compiled_folder  # noqa: PLW0603 - set once, as the runtime learns where its data is
+    _compiled_folder = Path(folder) if folder else None
+
+
+_shared = []  # the environments that share what they compile (install_everywhere)
+
+
+def compile_templates() -> None:
+    """Compile every template of the pages now rather than as the first page of each asks (bunker_warm).
+
+    One environment per folder is enough: the others take what it compiled.
+    """
+    done = set()
+    for env in tuple(_shared):
+        folders = tuple(getattr(env.loader, "searchpath", ()))
+        if not folders or folders in done:
+            continue
+        done.add(folders)
+        for name in env.list_templates(extensions=("html",)):
+            with contextlib.suppress(Exception):  # a template that does not compile says so on its own page
+                env.get_template(name)
+            time.sleep(0)  # between two templates a page being asked for takes its turn
+
+
 def install_everywhere() -> None:
     """Every Jinja2Templates made from now on gets t and t_count.
 
@@ -231,11 +262,62 @@ def install_everywhere() -> None:
 
     if getattr(Jinja2Templates, "_bunker_text", False):
         return
+    from jinja2 import BytecodeCache  # noqa: PLC0415 - deferred until template installation
+    from jinja2 import __version__ as jinja_version  # noqa: PLC0415 - deferred until template installation
+
+    class Compiled(BytecodeCache):
+        """One compilation of a template for every Jinja2Templates that reads the same file, kept between runs.
+
+        Each makes an environment of its own, and each compiled base.html and what it includes again: about
+        a third of a second the first time a program of another module was opened. The key is the file's
+        path and its text, so an edited template compiles again. In the folder keep_compiled names, the
+        compilation outlasts the run: the first page of the next one loads it rather than compiling.
+        """
+
+        def __init__(self):
+            self.code = {}
+
+        @staticmethod
+        def _file(bucket):
+            return _compiled_folder / f"{jinja_version}-{bucket.key}.cache" if _compiled_folder else None
+
+        def load_bytecode(self, bucket):
+            key = bucket.key, bucket.checksum
+            path = self._file(bucket)
+            if key not in self.code and path:
+                try:
+                    with path.open("rb") as stream:
+                        bucket.load_bytecode(stream)  # nothing, when another Python or another text wrote it
+                except (OSError, ValueError, EOFError, TypeError):
+                    bucket.reset()
+                if bucket.code is None:
+                    return
+                self.code[key] = bucket.code
+            bucket.code = self.code.get(key)
+
+        def dump_bytecode(self, bucket):
+            self.code[bucket.key, bucket.checksum] = bucket.code
+            path = self._file(bucket)
+            if path:
+                pending = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with pending.open("wb") as stream:
+                        bucket.write_bytecode(stream)
+                    pending.replace(path)
+                except OSError:
+                    pending.unlink(missing_ok=True)
+
+    compiled = Compiled()
     original = Jinja2Templates.__init__
 
     def _init(self, *args, **kwargs):
         original(self, *args, **kwargs)
         install(self)
+        # Only the environments Starlette makes itself are alike enough to share what they compile.
+        if not kwargs.keys() - {"directory", "context_processors"} and self.env.bytecode_cache is None:
+            self.env.bytecode_cache = compiled
+            _shared.append(self.env)
 
     Jinja2Templates.__init__ = _init
     Jinja2Templates._bunker_text = True  # noqa: SLF001 - marker attribute on the template class

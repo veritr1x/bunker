@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import struct
 from functools import lru_cache
 from urllib.parse import quote, urlencode
@@ -62,6 +64,15 @@ def duration(folder, name, size):
     return result
 
 
+def _lengths(path):
+    """The lengths reels has read from the films, {file: [size, length]}, as it keeps them beside the index."""
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return kept if isinstance(kept, dict) else {}
+
+
 def reels(archive, section, groups, current, params):
     """Build the movie browser list or the selected movie detail view."""
     options = section["buckets"][0]
@@ -72,6 +83,9 @@ def reels(archive, section, groups, current, params):
         group = next(str(i) for i, g in enumerate(groups) if current in g["items"])
     query = params.get("find", params.get("q", ""))
     items = []
+    lengths_path = archive.db_path.with_name("movie-lengths.json")
+    lengths = _lengths(lengths_path)
+    known = dict(lengths)
     for i, shelf in enumerate(groups):
         if group and str(i) != group:
             continue
@@ -79,7 +93,14 @@ def reels(archive, section, groups, current, params):
             name = m["file"]
             # A video inside the app may have to be copied out of it first.
             inside = archive.movie_path(name) if m.get("shape") else None
-            duration_label = duration(inside.parent if inside else archive.revision / "resources", name, m["size"])
+            # Asking the file means opening it, and the list has every film: slow the first time in a run.
+            kept = known.get(name)
+            if isinstance(kept, list) and kept[:1] == [m["size"]] and len(kept) == 2 and isinstance(kept[1], str):
+                duration_label = kept[1]
+            else:
+                duration_label = duration(inside.parent if inside else archive.revision / "resources", name, m["size"])
+                if duration_label:
+                    lengths[name] = [m["size"], duration_label]
             parts = [duration_label, m.get("when", ""), t("archive.movies.size", mb=round(m["size"] / 1048576, 1))]
             items.append(
                 dict(
@@ -93,6 +114,11 @@ def reels(archive, section, groups, current, params):
                     filter=" ".join([m["title"], shelf["name"], m.get("when", ""), name]),
                 )
             )
+    if lengths != known:
+        with contextlib.suppress(OSError):
+            pending = lengths_path.with_name("." + lengths_path.name + ".tmp")
+            pending.write_text(json.dumps(lengths), encoding="utf-8")
+            pending.replace(lengths_path)
     if not current:
         return {
             "section": section,

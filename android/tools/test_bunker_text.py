@@ -278,6 +278,46 @@ class TestTemplates:
         with bunker_text.extra({"test.n.one": "{n} thing", "test.n.other": "{n} things"}):
             assert self.render(Jinja2Templates(directory=str(self.dir))) == "Close|2 things|Close"
 
+    def test_templates_share_what_they_compile(self, monkeypatch):
+        # Each module's Jinja2Templates reads the same base.html: it is compiled once, and again when edited.
+        bunker_text.install_everywhere()
+        compiled = []
+        compile_source = jinja2.Environment.compile
+        monkeypatch.setattr(jinja2.Environment, "compile", lambda env, *a, **k: compiled.append(1) or compile_source(env, *a, **k))
+        with bunker_text.extra({"test.n.one": "{n} thing", "test.n.other": "{n} things"}):
+            first = self.render(Jinja2Templates(directory=str(self.dir)))
+            assert self.render(Jinja2Templates(directory=str(self.dir))) == first
+            assert len(compiled) == 1
+            page = self.dir / "page.html"
+            page.write_text(page.read_text(encoding="utf-8") + "!", encoding="utf-8")
+            assert self.render(Jinja2Templates(directory=str(self.dir))) == first + "!"
+        assert len(compiled) == 2
+
+    def test_compiled_templates_outlast_the_run(self, monkeypatch, tmp_path):
+        # In the folder the runtime names, the next run's first page loads what this one compiled.
+        bunker_text.install_everywhere()
+        compiled = []
+        compile_source = jinja2.Environment.compile
+        monkeypatch.setattr(jinja2.Environment, "compile", lambda env, *a, **k: compiled.append(1) or compile_source(env, *a, **k))
+        bunker_text.keep_compiled(tmp_path / "templates")
+        try:
+            with bunker_text.extra({"test.n.one": "{n} thing", "test.n.other": "{n} things"}):
+                templates = Jinja2Templates(directory=str(self.dir))
+                first = self.render(templates)
+                assert len(compiled) == 1
+                assert len(list((tmp_path / "templates").glob("*.cache"))) == 1
+                templates.env.bytecode_cache.code.clear()  # as a run that has compiled nothing yet
+                assert self.render(Jinja2Templates(directory=str(self.dir))) == first
+                assert len(compiled) == 1
+                # A file that is not what was written is compiled over.
+                next((tmp_path / "templates").glob("*.cache")).write_bytes(b"not a template")
+                templates.env.bytecode_cache.code.clear()
+                assert self.render(Jinja2Templates(directory=str(self.dir))) == first
+                assert len(compiled) == 2
+                bunker_text.compile_templates()  # every template of the folder, ahead of its page
+        finally:
+            bunker_text.keep_compiled(None)
+
     def test_install_one(self):
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(self.dir)), autoescape=True)
         bunker_text.install(env)

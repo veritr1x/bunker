@@ -9,6 +9,7 @@ into translation/packs/. A loaded pack comes from strangers: it is read with the
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from dataclasses import dataclass, replace
@@ -93,6 +94,14 @@ def _description(stream):
         return None
 
 
+def _kept_description(was) -> bool:
+    """Whether was is an entry packs() wrote: [file identity, [language, name, version, texts]]."""
+    if not (isinstance(was, list) and len(was) == 2 and isinstance(was[1], list) and len(was[1]) == 4):
+        return False
+    language, name, version, texts = was[1]
+    return all(isinstance(v, str) for v in (language, name, version)) and type(texts) is int
+
+
 SHIPPED_DIR = Path(__file__).resolve().parent / "shipped_languages"
 
 
@@ -113,6 +122,8 @@ class Languages:
         self.shipped_dir = Path(shipped_dir)
         # A shipped pack chosen: kept so that a Bunker update's revised pack replaces the active copy (refresh).
         self.choice_path = Path(choice_path) if choice_path else None
+        # Beside the choice: what each pack file held when it was last read (packs).
+        self.described_path = self.choice_path.with_name("language-packs.json") if self.choice_path else None
         self.loaded_dir = self.translation_dir / "packs"
         self.active_path = self.translation_dir / "active.json"
         self.status_path = self.translation_dir / "status.json"
@@ -122,13 +133,34 @@ class Languages:
 
     def packs(self) -> list[PackInfo]:
         """Shipped packs, then loaded ones, each by language; unreadable files are left out."""
+        kept = self._described()
+        seen = {}
         found = []
         for source in ("shipped", "loaded"):
             for path in sorted(self._folder(source).glob("*.json")):
-                info = pod_file_cache.read(path, _description)
+                # Counting a pack's texts reads all of it, some 15 MB each: once per file, not once per run.
+                key, stamp = f"{source}/{path.name}", pod_file_cache.version(path)
+                was = kept.get(key)
+                if stamp and _kept_description(was) and was[0] == list(stamp):
+                    info = PackInfo(source, *was[1], path)
+                else:
+                    info = pod_file_cache.read(path, _description)
+                if info and stamp:
+                    seen[key] = [list(stamp), [info.language, info.name, info.version, info.texts]]
                 if info and path.stem == info.language:
                     found.append(replace(info, source=source, path=path))
+        if seen != kept and self.described_path:
+            with contextlib.suppress(OSError):
+                _write(self.described_path, json.dumps(seen).encode())
         return found
+
+    def _described(self) -> dict:
+        """What packs() last read from each file, by "source/name": the file's identity, then its description."""
+        try:
+            kept = json.loads(self.described_path.read_bytes()) if self.described_path else {}
+        except (OSError, ValueError):
+            return {}
+        return kept if isinstance(kept, dict) else {}
 
     def load(self, data: bytes) -> PackInfo:
         """Keep a pack the player chose, replacing a loaded pack of the same language."""

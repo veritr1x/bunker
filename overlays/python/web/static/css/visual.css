@@ -73,18 +73,19 @@
 @keyframes v-light {from {transform:translate(-3%,-2%)} to {transform:translate(6%,4%)}}
 @keyframes v-breathe {from {transform:scale(.99);opacity:.86} to {transform:scale(1.015);opacity:1}}
 @keyframes v-orbit {to {transform:rotate(1turn)}}
-/* Retain the previous frame until the new document is painted, then bring
-   the new one in over it, quickly. The old page stays whole underneath, which
-   avoids the white midpoint of a crossfade in embedded browsers. */
+/* Retain the previous frame until the new document is painted, which avoids a white moment between two
+   pages in embedded browsers. The transition itself moves nothing and so is over at once: while one runs,
+   the picture of the page lies over the page and takes its clicks, and Back pressed just after arriving
+   did nothing. */
 @view-transition {navigation:auto}
-::view-transition-group(root),::view-transition-old(root) {animation:none;mix-blend-mode:normal}
-::view-transition-new(root) {animation:v-arrive .14s ease-out both;mix-blend-mode:normal}
-@keyframes v-arrive {from {opacity:0}}
-:root[data-motion=off]::view-transition-new(root) {animation:none}
-@media (prefers-reduced-motion:reduce) {::view-transition-new(root) {animation:none}}
-/* A page that arrives without the previous one to come in over (the first of a visit, or the app showing
-   its pages again) comes in the same way. */
-:root.v-arriving body>main {animation:v-arrive .14s ease-out both}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*) {animation:none;mix-blend-mode:normal}
+/* What is under the header moves a little as the page appears, so a quick change still reads as one: from
+   the right going in, from the left going back (appearance.js says which, and starts it). The header
+   keeps its place, and the page can be used from its first frame. */
+@keyframes v-arrive {from {opacity:0;translate:var(--arrive,16px) 0}}
+:root[data-arrive=back] {--arrive:-16px}
+:root.v-arriving body>main {animation:v-arrive .22s cubic-bezier(.2,.7,.3,1) both}
+@media (prefers-reduced-motion:reduce) {:root.v-arriving body>main {animation:none}}
 :root.v-starting:not(.v-ready) body>:is(nav.primary,main,footer) {visibility:hidden}
 .v-ambient::before,.v-ambient .v-compass {animation-delay:var(--scenery-delay,0s)}
 @keyframes v-rise {from {translate:0 4px} to {translate:0 0}}

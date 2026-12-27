@@ -35,6 +35,23 @@ def _roots(web: Path, archive: Path | None) -> dict[str, Path]:
     return roots
 
 
+_digests: dict[Path, tuple[tuple[int, int], bytes]] = {}
+
+
+def _file_digest(path: Path) -> bytes:
+    """Return the SHA-256 of a packaged file, read once while its size and time stay as they are.
+
+    The phone builds its app again at every opening of Pod Programs, and reading every file of the pages
+    was a third of that.
+    """
+    stat = path.stat()
+    stamp = stat.st_size, stat.st_mtime_ns
+    kept = _digests.get(path)
+    if kept is None or kept[0] != stamp:
+        kept = _digests[path] = stamp, hashlib.sha256(path.read_bytes()).digest()
+    return kept[1]
+
+
 def compute_static_prefix(web: Path | str, archive: Path | str | None = None) -> str:
     """Digest the packaged UI trees into the shared ``/ui/<prefix>`` URL."""
     roots = _roots(Path(web), None if archive is None else Path(archive))
@@ -44,7 +61,7 @@ def compute_static_prefix(web: Path | str, archive: Path | str | None = None) ->
         for path in sorted(root.rglob("*")):
             if path.is_file():
                 digest.update(path.relative_to(root).as_posix().encode())
-                digest.update(hashlib.sha256(path.read_bytes()).digest())
+                digest.update(_file_digest(path))
     return "/ui/" + digest.hexdigest()[:16]
 
 

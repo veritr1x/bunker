@@ -31,6 +31,7 @@ from pathlib import Path
 import android_runtime as runtime
 import bunker_ui
 import patcher
+import pod_file_cache
 from archive.regions import game_text
 from archive.schedule import LAUNCH, MEDAL_ITEMS, SHARED_MEDALS, day, event_title, month_short
 from archive.words import said
@@ -43,6 +44,7 @@ from tools import extract_names
 FAMILIES = (("summons", "GACHA_PREM", 5), ("record", "EVENTS_REC", 5), ("variation", "EVENTS_VAR", 4), ("bonus", "EVENTS_BONUS", 4))
 EVENTS = ("record", "variation", "bonus")
 MODES = ("all", "none", "choose")
+_KEPT_TABLE_BYTES = 1 << 20  # a table this small stays read (see _table)
 COSTUME, WEAPON = 1, 2
 # The summons beyond the home banners: their key is SUMMON_KEY + summon id (summon ids stay under 10 million,
 # MomBannerIds under 100,000). The server lists them in LIST_FILE and reads the choices from CHOICE_FILE.
@@ -566,8 +568,37 @@ def paired_shops(cfg, family, prefix, chosen):
 # ---- What the page shows ------------------------------------------------------------------------
 
 
+def _rows(stream):
+    try:
+        return tuple(r for r in json.loads(stream.read().decode("utf-8")) or [] if isinstance(r, dict))
+    except (ValueError, TypeError):
+        return ()
+
+
 def _table(name):
-    return [r for r in runtime.read_json(config.MASTERDATA_DIR / f"EntityM{name}Table.json", []) or [] if isinstance(r, dict)]
+    """A master data table's rows, to read and not to change: the same ones until the file changes.
+
+    One opening of the page asks for MomBanner alone some ten times, and reading them was half its time.
+    A large table (Costume is 10 MB) is read each time instead, as only one item's details ask for it.
+    """
+    path = config.MASTERDATA_DIR / f"EntityM{name}Table.json"
+    try:
+        small = path.stat().st_size <= _KEPT_TABLE_BYTES
+    except OSError:
+        return ()
+    if small:
+        return pod_file_cache.read(path, _rows) or ()
+    return tuple(r for r in runtime.read_json(path, []) or [] if isinstance(r, dict))
+
+
+def warm():
+    """Read the tables the page itself reads, ahead of its first opening (bunker_warm)."""
+    for name in ("MomBanner", "EventQuestChapter", "EventQuestSequence", "EventQuestSequenceGroup"):
+        _table(name)
+    # And the notice pack's thumbnails, which the page reads for a campaign whose art is not installed.
+    import android_calendar  # noqa: PLC0415 - as catalogue, which imports it when it is asked
+
+    android_calendar.campaign_thumb("ui/gacha/en/limited_0/banner.assetbundle")
 
 
 def _records(kind):

@@ -7,6 +7,7 @@ try:
     import fcntl
 except ImportError:  # Windows has no fcntl; the file-locking test is Unix-only.
     fcntl = None  # type: ignore[assignment]
+import hashlib
 import re
 import threading
 
@@ -120,3 +121,47 @@ class TestPrepareTogether:
             fcntl.flock(other, fcntl.LOCK_UN)
         thread.join(5)
         assert outcome == ["no master data"]
+
+
+class TestFingerprintsKept:
+    """A file is read once for its fingerprint, in this run and the next (the phone starts anew at every opening)."""
+
+    @pytest.fixture(autouse=True)
+    def _kept(self, tmp_path, monkeypatch):
+        self.kept = tmp_path / "fingerprints.json"
+        self.file = tmp_path / "master.bin"
+        self.file.write_bytes(b"one")
+        monkeypatch.setattr(android_runtime, "_fingerprints", {"path": self.kept, "kept": None})
+        self.read = []
+        real = android_runtime.pod_file_cache.sha256
+        monkeypatch.setattr(android_runtime.pod_file_cache, "sha256", lambda stream: self.read.append(1) or real(stream))
+
+    def next_run(self):
+        android_runtime._fingerprints["kept"] = None
+        android_runtime.pod_file_cache._values.clear()
+
+    def test_next_run_does_not_read_the_file_again(self):
+        first = android_runtime.fingerprint(self.file)
+        assert first == hashlib.sha256(b"one").hexdigest()
+        self.next_run()
+        assert android_runtime.fingerprint(self.file) == first
+        assert len(self.read) == 1
+
+    def test_changed_file_is_read_again(self):
+        android_runtime.fingerprint(self.file)
+        self.file.write_bytes(b"other")
+        self.next_run()
+        assert android_runtime.fingerprint(self.file) == hashlib.sha256(b"other").hexdigest()
+        assert len(self.read) == 2
+
+    def test_damaged_record_is_ignored(self):
+        self.kept.write_text('{"x": 1, "' + str(self.file).replace("\\", "\\\\") + '": ["no", 5]}', encoding="utf-8")
+        assert android_runtime.fingerprint(self.file) == hashlib.sha256(b"one").hexdigest()
+        self.kept.write_text("not json", encoding="utf-8")
+        self.next_run()
+        assert android_runtime.fingerprint(self.file) == hashlib.sha256(b"one").hexdigest()
+
+    def test_without_a_place_to_keep_them_nothing_is_written(self, monkeypatch):
+        monkeypatch.setattr(android_runtime, "_fingerprints", {"path": None, "kept": None})
+        assert android_runtime.fingerprint(self.file) == hashlib.sha256(b"one").hexdigest()
+        assert not self.kept.exists()

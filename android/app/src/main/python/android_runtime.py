@@ -18,11 +18,14 @@ import shutil
 import socket
 import sqlite3
 import sys
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
 import bunker_language
 import bunker_text
+import bunker_warm
+import pod_file_cache
 from archive.regions import game_text
 from bunker_text import t
 from pod_database import database_uri
@@ -84,9 +87,63 @@ def write_json(path, value, **options):
     pending.replace(path)
 
 
+# Fingerprints kept on disk: the master data, its copies and candidates; the oldest go first.
+_KEPT_FINGERPRINTS = 64
+_fingerprints = {"path": None, "kept": None}
+_fingerprints_lock = threading.Lock()
+
+
+def keep_fingerprints(path):
+    """Keep fingerprints in this file from one run to the next (configure())."""
+    with _fingerprints_lock:
+        _fingerprints.update(path=Path(path), kept=None)
+
+
+def _kept_fingerprints():
+    # {path: [the file's identity, its digest]}; anything else in the file counts as nothing kept.
+    kept = _fingerprints["kept"]
+    if kept is None:
+        kept = {}
+        with contextlib.suppress(OSError, ValueError):
+            was = json.loads(_fingerprints["path"].read_text(encoding="utf-8"))
+            if isinstance(was, dict):
+                kept = {name: entry for name, entry in was.items() if isinstance(entry, list) and len(entry) == 2}
+        _fingerprints["kept"] = kept
+    return kept
+
+
 def fingerprint(path):
-    """Return the SHA-256 hex digest of a file's bytes."""
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    """Return the SHA-256 hex digest of a file's bytes, read once while the file stays as it is.
+
+    The master data is asked for at every start and by several pages each time they open, and the phone starts
+    Pod Programs in a new process at every opening: the digest is kept in memory and, once configure() names
+    a file, on disk, under the file's identity (pod_file_cache.version).
+    """
+    path = Path(path)
+    stamp = pod_file_cache.version(path)
+    name = str(path)
+    if stamp is not None and _fingerprints["path"] is not None:
+        with _fingerprints_lock:
+            was = _kept_fingerprints().get(name)
+        if was and was[0] == list(stamp) and isinstance(was[1], str):
+            return was[1]
+    digest = pod_file_cache.read(path, pod_file_cache.sha256)
+    if digest is None:  # as before for a file that cannot be read: the error says why
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    value = digest.hex()
+    if stamp is not None and _fingerprints["path"] is not None and pod_file_cache.version(path) == stamp:
+        with _fingerprints_lock:
+            kept = _kept_fingerprints()
+            kept.pop(name, None)
+            kept[name] = [list(stamp), value]
+            while len(kept) > _KEPT_FINGERPRINTS:
+                kept.pop(next(iter(kept)))
+            # Not being able to keep it only costs the next run the reading.
+            with contextlib.suppress(OSError):
+                pending = _fingerprints["path"].with_name(_fingerprints["path"].name + ".tmp")
+                pending.write_text(json.dumps(kept), encoding="utf-8")
+                pending.replace(_fingerprints["path"])
+    return value
 
 
 def configure(data_root, asset_root, tools_root, native, reporter=None):
@@ -110,6 +167,8 @@ def configure(data_root, asset_root, tools_root, native, reporter=None):
     config.SHIM_LUNAR_TEAR_REF = "Bundled Android server (9e88aeb)"
     config.find_master_data_bin = lambda: config.RELEASE_DIR / "20240404193219.bin.e"
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    bunker_text.keep_compiled(config.DATA_DIR / "templates")
+    keep_fingerprints(config.DATA_DIR / "fingerprints.json")
     sys.path.insert(0, str(config.ROOT / "tools"))
     adapt_services()
     return config
@@ -646,7 +705,7 @@ def start(data_root, asset_root, tools_root, reporter, lunar=""):
         game_live = lambda: False
         close_game = pause_game = lambda: ""
         resume_game = lambda title=True: ""
-    configure(data_root, asset_root, tools_root, native.edit, reporter.report)
+    config = configure(data_root, asset_root, tools_root, native.edit, reporter.report)
     prepare_data()
 
     sock = socket.socket()
@@ -671,6 +730,7 @@ def start(data_root, asset_root, tools_root, reporter, lunar=""):
         _server, _thread = serve_in_thread(app, sock, name="lunar-tools")
     except RuntimeError as exc:
         raise RuntimeError(t("pods.runtime.could_not_start")) from exc
+    bunker_warm.start(config)
     return json.dumps({"url": _base_url, "token": _token})
 
 

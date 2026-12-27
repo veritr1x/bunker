@@ -12,6 +12,9 @@
    in a row as high as the other bars under a title. */
 :root[data-design] .mod-sources { min-height: var(--strip, 45px); }
 :root[data-design] .mod-sources > * { font-size: var(--fs-small); }
+/* A page whose first bar joins the title's line has no space above it (panels.css).
+   These tabs come first instead, and keep the page's own space on both pages. */
+:root[data-design][data-page] body > main:has(> .mod-sources) { --main-top: var(--gap); }
 .mod-sources [aria-current] { border-color: currentColor; }
 .mod-sources a { color: var(--muted, inherit); }
 /* The global link hover inverts both colours. Keep the surface and the

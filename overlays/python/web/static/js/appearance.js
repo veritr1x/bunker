@@ -82,8 +82,8 @@
       });
     });
   }
-  // A page with no previous one to come in over still arrives, briefly: the first of a visit (its
-  // reveal has no transition) and the pages shown again by the app around them.
+  // Every page arrives, briefly: one opened from another, the first of a visit and the pages shown
+  // again by the app around them. The page moves itself (visual.css says why not a view transition).
   function arrive() {
     if (root.dataset.motion === "off") return;
     root.classList.remove("v-arriving");
@@ -91,7 +91,22 @@
     root.classList.add("v-arriving");
     setTimeout(() => root.classList.remove("v-arriving"), 400);
   }
-  addEventListener("pagereveal", event => { if (!event.viewTransition) arrive(); });
+  // Back to the page this one was opened from, by history or by a link up to it (a program's Back to
+  // the list): the page comes in from the other side.
+  function backward() {
+    const move = window.navigation?.activation;
+    if (!move?.from) return false;
+    if (move.navigationType === "traverse") return move.entry.index < move.from.index;
+    try {
+      const from = new URL(move.from.url);
+      const here = location.pathname.replace(/\/$/, ""), there = from.pathname.replace(/\/$/, "");
+      return from.origin === location.origin && there !== here && there.startsWith(here + "/");
+    } catch (_) { return false; }
+  }
+  addEventListener("pagereveal", event => {
+    if (backward()) root.dataset.arrive = "back"; else delete root.dataset.arrive;
+    arrive();
+  });
   window.chrome?.webview?.addEventListener?.("message", ({data}) => {
     if (data?.type === "bunker-visibility" && data.visible === true) arrive();
   });
