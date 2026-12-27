@@ -31,8 +31,8 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 from lunar_base.web import config
 
-PLATFORMS = ("android", "ios", "windows", "linux")
-DESKTOP = ("windows", "linux")
+PLATFORMS, DESKTOP = android_display.PLATFORMS, android_display.DESKTOP
+options, defaults = android_display.options, android_display.defaults
 
 
 def names():
@@ -43,72 +43,6 @@ def names():
         "windows": bunker_text.t("pods.platform.windows"),
         "linux": bunker_text.t("pods.platform.linux"),
     }
-
-
-# reincomp's players (its desktop_display.py): their frame rates and resolutions, FSR 3.1, FSR 4 and DLSS on
-# Windows, the upscaler's quality and sharpening and the window's mode, written after Android's settings.
-DESKTOP_FPS = [(str(rate), f"pods.display.option.fps_{rate}") for rate in (30, 60, 90, 120, 144, 165)] + [
-    ("max", "pods.display.option.fps_max"),
-    android_display.UNLIMITED,
-]
-DESKTOP_RESOLUTIONS = (
-    [("default", "pods.display.option.res_desktop_default")]
-    + [(str(edge), f"pods.display.option.res_{edge}") for edge in (540, 640, 720, 900, 1080, 1440, 2160)]
-    + [("native", "pods.display.option.res_native")]
-)
-WINDOWS_UPSCALE = [
-    ("off", "pods.display.option.upscale_off"),
-    ("fsr31", "pods.display.option.upscale_fsr31"),
-    ("fsr4", "pods.display.option.upscale_fsr4"),
-    ("dlss", "pods.display.option.upscale_dlss"),
-]
-DESKTOP_SUPERSAMPLE = [(scale, "pods.display.option.supersample_" + scale) for scale in ("off", "150", "200")]
-FSR_QUALITY = [(str(n), f"pods.display.option.fsr_quality_{n}") for n in range(5)]
-FSR_SHARPNESS = [(str(n), "") for n in range(101)]
-WINDOW_MODES = [
-    ("windowed", "pods.display.option.window_windowed"),
-    ("borderless", "pods.display.option.window_borderless"),
-    ("exclusive", "pods.display.option.window_exclusive"),
-]
-
-
-def options(platform):
-    """The display choices a platform's game takes, in display.conf's order; one choice is written, not shown."""
-    d = android_display.ANDROID
-    table = {key: list(d[key]) for key in d if key != "defaults"}
-    if platform == "ios":  # as ios_runtime._adapt_patcher makes them on an iPhone or iPad
-        table.update(
-            textures=d["textures"][:1],
-            upscale=d["upscale"][:1] + android_display.UPSCALE_IOS,
-            window=d["window"][:1] + android_display.WINDOW_IOS,
-        )
-    elif platform in DESKTOP:
-        table.update(
-            fps=DESKTOP_FPS,
-            resolution=DESKTOP_RESOLUTIONS,
-            screen=d["screen"][:1],
-            heat=d["heat"][:1],
-            upscale=WINDOWS_UPSCALE,
-            supersample=DESKTOP_SUPERSAMPLE,
-        )
-        table.update(fsr_quality=FSR_QUALITY, fsr_sharpness=FSR_SHARPNESS, window_mode=WINDOW_MODES)
-        if platform == "linux":  # cast shadows are available, reflections and bloom follow the game
-            table.update(upscale=d["upscale"][:1], idle=d["idle"][:1], **{name: d[name][:1] for name in ("reflections", "bloom")})
-    return table
-
-
-def defaults(platform):
-    """What a platform's game does with nothing saved."""
-    if platform in DESKTOP:
-        return {
-            **android_display.ANDROID["defaults"],
-            "fps": "144",
-            "fsr_quality": "1",
-            "fsr_sharpness": "20",
-            "window_mode": "windowed",
-            "supersample": "off",
-        }
-    return dict(android_display.ANDROID["defaults"])
 
 
 def folder(platform):
@@ -149,32 +83,18 @@ def _write(path, text):
 
 def read_display(platform):
     """Read a platform's display settings, filling defaults for missing or invalid lines."""
-    allowed = options(platform)
     try:
         lines = (folder(platform) / "display.conf").read_text(encoding="utf-8").splitlines()
     except (OSError, ValueError):
         lines = ()
-    settings = defaults(platform)
-    for line in lines:
-        key, _, value = line.partition("=")
-        if key.strip() in allowed and value.strip() in dict(allowed[key.strip()]):
-            settings[key.strip()] = value.strip()
-    return settings
+    return android_display.parse(lines, options(platform), defaults(platform))
 
 
 def write_display(platform, choices, scene=None):
-    """Write validated display settings for a platform to its display.conf."""
-    allowed, settings = options(platform), read_display(platform)
-    for key, value in choices.items():
-        if value is None:  # not on the page: kept
-            continue
-        if key not in allowed or value not in dict(allowed[key]):
-            raise ValueError(bunker_text.t("pods.display.unknown_setting"))
-        settings[key] = value
+    """Write validated display settings for a platform to its display.conf. A setting not in choices is kept."""
+    lines = android_display.conf_lines(read_display(platform), options(platform), choices)
     path = folder(platform) / "display.conf"
-    # These optional lines are left out when off.
-    lines = (f"{key}={settings[key]}\n" for key in allowed if key not in ("supersample", "frame_stats") or settings[key] != "off")
-    _write(path, "".join(lines) + android_display.scene_lines(path, scene))
+    _write(path, lines + android_display.scene_lines(path, scene))
 
 
 def generation_path():
@@ -206,7 +126,6 @@ def _saved(platform):
 def display_view(request: Request, platform: str = "", message: str = "", error: str = ""):
     """Render the display settings page for the chosen platform."""
     platform = chosen(request, platform)
-    table = options(platform)
     return android_display.templates.TemplateResponse(
         request,
         "display.html",
@@ -214,20 +133,8 @@ def display_view(request: Request, platform: str = "", message: str = "", error:
             **android_display.scene_options(folder(platform) / "display.conf"),
             "active": "display",
             "settings": read_display(platform),
-            "fps_options": table["fps"],
-            "resolution_options": table["resolution"],
-            "screen_options": table["screen"],
-            "texture_options": table["textures"],
-            "idle_options": table["idle"],
-            "heat_options": table["heat"],
-            "effect_options": table["reflections"],
-            "upscale_options": table["upscale"],
-            "window_options": table["window"],
-            "frame_stats_options": table["frame_stats"],
+            "offered": options(platform),
             "result": None,
-            "supersample_options": table.get("supersample", []),
-            "window_mode_options": table.get("window_mode", []),
-            "fsr_quality_options": table.get("fsr_quality", []),
             "platform": platform,
             "platforms": names().items(),
             "message": message,
@@ -237,52 +144,12 @@ def display_view(request: Request, platform: str = "", message: str = "", error:
 
 
 @router.post("/display")
-def display_save(
-    platform: str = Form(...),
-    fps: str = Form(...),
-    resolution: str = Form(...),
-    screen: str = Form(None),
-    textures: str = Form(None),
-    idle: str = Form(None),
-    heat: str = Form(None),
-    shadows: str = Form(None),
-    reflections: str = Form(None),
-    bloom: str = Form(None),
-    upscale: str = Form(None),
-    window: str = Form(None),
-    window_mode: str = Form(None),
-    fsr_quality: str = Form(None),
-    fsr_sharpness: str = Form(None),
-    supersample: str = Form(None),
-    scene: android_display.SceneForm = None,
-    frame_stats: str = Form(None),
-):
+def display_save(choices: android_display.DisplayForm, platform: str = Form(...), scene: android_display.SceneForm = None):
     """Save display settings from the submitted form and redirect back."""
     if platform not in PLATFORMS:
         return _redirect("/display", "android", error=bunker_text.t("pods.platform.unknown"))
     try:
-        write_display(
-            platform,
-            {
-                "fps": fps,
-                "resolution": resolution,
-                "screen": screen,
-                "textures": textures,
-                "idle": idle,
-                "heat": heat,
-                "shadows": shadows,
-                "reflections": reflections,
-                "bloom": bloom,
-                "upscale": upscale,
-                "window": window,
-                "window_mode": window_mode,
-                "fsr_quality": fsr_quality,
-                "fsr_sharpness": fsr_sharpness,
-                "supersample": supersample,
-                "frame_stats": frame_stats,
-            },
-            scene,
-        )
+        write_display(platform, choices, scene)
     except Exception as exc:
         return _redirect("/display", platform, error=str(exc))
     return _redirect("/display", platform, message=_saved(platform))

@@ -51,8 +51,7 @@ class TestIosMessages:
         self.ios_runtime = ios_runtime
         for module in (android_patcher, android_display, android_calendar, android_mods):
             monkeypatch.setattr(module, "redirect", module.redirect)
-        for name in ("TEXTURES", "UPSCALE", "WINDOW"):
-            monkeypatch.setattr(android_display, name, getattr(android_display, name))
+        monkeypatch.setattr(android_display, "PLATFORM", android_display.PLATFORM)
         ios_runtime._adapt_patcher()
 
     def test_pod_log_includes_refusals_and_totals_only(self, monkeypatch):
@@ -86,8 +85,10 @@ class TestIosMessages:
 
     def test_display_offers_ios_choices(self):
         # MetalFX in place of Android's upscalers, and keeping the game's shape in a window or on a TV.
-        assert [key for key, _ in android_display.UPSCALE] == ["off", "metalfx"]
-        assert [key for key, _ in android_display.WINDOW] == ["stretch", "fit"]
+        offered = android_display._offered()
+        assert [key for key, _ in offered["upscale"]] == ["off", "metalfx"]
+        assert [key for key, _ in offered["window"]] == ["stretch", "fit"]
+        assert offered == android_display.options("ios")  # as a computer's server offers them
 
     def test_mods_messages(self, monkeypatch):
         with monkeypatch.context() as patch_live:

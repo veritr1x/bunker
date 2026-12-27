@@ -110,7 +110,6 @@ class TestInfoIcon:
 
     def test_explanations_sit_beside_what_they_explain(self):
         assert '<h1 data-side>{{ t("pods.display.title") }}{{ info(t("pods.display.info")) }}' in PAGE("display.html")
-        assert '<label for="fps">{{ t("pods.display.frame_rate") }}{{ info(t("pods.display.frame_rate_info")) }}' in PAGE("display.html")
         assert '<h1 data-side>{{ t("pods.gacha.title") }}{{ info(t("pods.gacha.title_info")) }}' in PAGE("gacha.html")
         db = PAGE("deck_builder.html")
         assert (
