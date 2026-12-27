@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = ROOT / "inputs/20240404193219.bin.e"
 HINA, YUZUKI, GIRL = 10113, 10114, 10105  # protagonists, by their costumes
 TWO_B, RION, HINA_OTHER = 24003, 10100, 31031  # Praying Battler, Sickly Exile, another Hina costume
+FIO, FIO_OTHER = 10112, 33005  # The Girl of Light, and her Summer Girl (ch019010)
 
 
 class TestChoices:
@@ -179,6 +180,26 @@ class TestGameData:
             assert a["ActorId"] == stand_in.get(b["ActorId"], b["ActorId"])
             moved += b["ActorId"] in stand_in
         assert moved >= 8  # the girl three times (once as the opening's), Hina five
+
+    def test_the_look_a_map_hides_by_name_keeps_its_model(self, master_data):
+        # The last chapter's map switches ch019051 off by its model's name: as a stand-in it showed a second Fio.
+        n, changed = master_data.apply({str(FIO): FIO_OTHER})
+        assert n == 1
+        before = {r["ActorId"]: r for r in master_data.rows("m_actor")}
+        after = {r["ActorId"]: r for r in master_data.rows("m_actor", changed)}
+        unseen = [a for a, r in before.items() if r["ActorAssetId"] in story.UNSEEN]
+        assert unseen == [1019051] and unseen[0] in master_data.placed()
+        looks = [a for a, r in before.items() if r["ActorAssetId"].startswith("ch019") and a in master_data.placed()]
+        seen = [a for a in looks if a not in unseen and before[a]["ActorAssetId"] != "ch019010"]
+        assert 1019050 in seen  # the one you walk the last chapter as
+        assert len(set(after) - set(before)) == len(seen)
+        was = {r["ActorObjectId"]: r["ActorId"] for r in master_data.rows("m_actor_object")}
+        now = {r["ActorObjectId"]: r["ActorId"] for r in master_data.rows("m_actor_object", changed)}
+        for thing, actor in was.items():
+            if actor in unseen:
+                assert now[thing] == actor
+            elif actor in seen:
+                assert after[now[thing]]["ActorAssetId"] == "ch019010"
 
     def test_transform_writes_game_data_the_tools_read_back(self, master_data):
         with tempfile.TemporaryDirectory() as tmp:

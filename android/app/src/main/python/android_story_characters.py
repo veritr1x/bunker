@@ -13,6 +13,12 @@ ch004002, the one you walk the Cage as ch004001), each an actor of its own.
 Every look of the protagonist's model family that the story places gets a
 stand-in, so the choice holds from the first scene on.
 
+One look is never seen: ch019051 walks behind Fio through the last chapter,
+and that map's script (maintw001012_01, actor_invisible) switches its model
+off by the scene path of the model's own name. Under another model's name
+the path finds nothing and the story shows a second Fio (reincomp issue 57),
+so it gets no stand-in (UNSEEN).
+
 A model walks with its own family's field motions (3d/motion/<family>/
 tw01_<family>_ac). Families that have none (2B, 9S, A2 and other guests)
 walk like Hina or Yuzuki. The protagonist's own clips (gestures, the story's
@@ -58,6 +64,9 @@ PLAIN = "ma"  # model families with a body of their own kind: nothing of a perso
 KEEP = "original"  # a character's choice on the page: stay as the story has them, whatever "Play the story as" says
 GESTURES = "general)anim_tw_"  # a field gesture's clip: general)anim_tw_<family>_<move>
 FAMILY = 5  # of a model's asset id: "ch004" of "ch004001", the character whatever the look
+# Looks a map hides by the model's name, so they keep their model: every such path in the game's event maps
+# (eventmap/, 2,220 bundles, all read 2026-12-27) names ch019051 or ch051053, and only the first is a protagonist's.
+UNSEEN = frozenset({"ch019051"})
 
 
 def choices(settings):
@@ -148,7 +157,8 @@ def apply(toc, blob, changed, settings):
                     recast.setdefault(look, model)
             continue
         for look in sorted(actors):
-            if look in placed and family(look) in families and actors[look]["ActorAssetId"] != actors[model]["ActorAssetId"]:
+            shown = actors[look]["ActorAssetId"]
+            if look in placed and family(look) in families and shown not in UNSEEN and shown != actors[model]["ActorAssetId"]:
                 pairs.setdefault(look, model)
     if not pairs and not recast:
         return 0

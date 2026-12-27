@@ -401,8 +401,9 @@ NONE_APPLIED = {
     "texts": "",
 }
 # How android_story_characters makes its stand-ins: 1 every look of a protagonist; 2 gestures by the names of
-# the server's copies at the model's size, without the protagonist's default stand, walk and run.
-STORY_LOOKS = 2
+# the server's copies at the model's size, without the protagonist's default stand, walk and run; 3 not the look
+# a map hides by its model's name.
+STORY_LOOKS = 3
 # What Mods saves into the game data: a change to any of these builds it again.
 DATA_MODS = (*CHALLENGES, "hardEnemiesSubjugation", "storyCharacters")
 
