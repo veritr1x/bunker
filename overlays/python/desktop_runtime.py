@@ -134,18 +134,35 @@ def update_game_data(version=None):
 
     The phones' launchers do this before their server starts (android_patcher.update_for). A computer keeps the game
     data it has across updates, so data made before a patcher fix kept the fault: Library stories named "unknown".
-    Not while the game plays, which has read the data: the next start does it. True when it ran.
+    The server is running by now: it stops for the change and starts again after it, as for a change made on a page
+    (android_runtime.pause_game). True when it ran.
     """
     version = _version() if version is None else version
-    if not version or _live():
+    if not version:
         return False
     import android_patcher  # noqa: PLC0415 - avoids circular import with android_patcher
 
+    try:
+        if android_patcher.updated_file().read_text().strip() == version:
+            return False  # done for this version: the server is left alone
+    except OSError:
+        pass
+    live = _live()
+    if live:
+        error = _result("/pause")
+        if error:
+            print(f"Game data not updated: {error}", file=sys.stderr, flush=True)
+            return False
     try:
         return android_patcher.update_for(version)
     except Exception as error:  # Pod Programs must still open; the next start tries again
         print(f"Game data not updated: {error}", file=sys.stderr, flush=True)
         return False
+    finally:
+        if live:
+            error = _result("/resume?title=1")
+            if error:
+                print(f"The server did not start again after the game data was updated: {error}", file=sys.stderr, flush=True)
 
 
 def _texture(bundle, target, size):

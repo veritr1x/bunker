@@ -12,10 +12,12 @@ import pytest
 
 
 @pytest.fixture
-def calls(monkeypatch):
+def calls(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(android_patcher, "update_for", lambda version: seen.append(version) or True)
+    monkeypatch.setattr(android_patcher, "updated_file", lambda: tmp_path / "data.updated")
     monkeypatch.setattr(desktop_runtime, "_live", lambda: False)
+    monkeypatch.setattr(desktop_runtime, "_result", lambda path, body=None: seen.append(path) or "")
     return seen
 
 
@@ -39,8 +41,21 @@ class TestUpdate:
         assert desktop_runtime.update_game_data("2.14.0")
         assert calls == ["2.14.0"]
 
-    def test_not_while_the_game_plays(self, calls, monkeypatch):
+    def test_a_running_server_stops_for_it_and_starts_again(self, calls, monkeypatch):
         monkeypatch.setattr(desktop_runtime, "_live", lambda: True)
+        assert desktop_runtime.update_game_data("2.14.0")
+        assert calls == ["/pause", "2.14.0", "/resume?title=1"]
+
+    def test_a_server_that_does_not_stop_keeps_its_data(self, calls, monkeypatch, capsys):
+        monkeypatch.setattr(desktop_runtime, "_live", lambda: True)
+        monkeypatch.setattr(desktop_runtime, "_result", lambda path, body=None: "busy")
+        assert not desktop_runtime.update_game_data("2.14.0")
+        assert calls == []
+        assert "Game data not updated: busy" in capsys.readouterr().err
+
+    def test_a_version_already_done_leaves_the_server_alone(self, calls, tmp_path, monkeypatch):
+        monkeypatch.setattr(desktop_runtime, "_live", lambda: True)
+        (tmp_path / "data.updated").write_text("2.14.0")
         assert not desktop_runtime.update_game_data("2.14.0")
         assert calls == []
 
@@ -49,13 +64,14 @@ class TestUpdate:
         assert not desktop_runtime.update_game_data()
         assert calls == []
 
-    def test_a_failed_build_leaves_pod_programs_to_open(self, monkeypatch, capsys):
+    def test_a_failed_build_starts_the_server_again_and_leaves_pod_programs_to_open(self, calls, monkeypatch, capsys):
         def fail(version):
             raise ValueError("no original")
 
         monkeypatch.setattr(android_patcher, "update_for", fail)
-        monkeypatch.setattr(desktop_runtime, "_live", lambda: False)
+        monkeypatch.setattr(desktop_runtime, "_live", lambda: True)
         assert not desktop_runtime.update_game_data("2.14.0")
+        assert calls == ["/pause", "/resume?title=1"]
         assert "Game data not updated: no original" in capsys.readouterr().err
 
     def test_pod_programs_runs_it_as_it_starts(self):
