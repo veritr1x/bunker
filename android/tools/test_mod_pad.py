@@ -58,3 +58,7 @@ def test_both_phones_send_them_only_in_the_field():
     assert "Java_org_veritr1x_bunker_PadInput_gamePad(" in (CPP / "controller_actions.c").read_text(encoding="utf-8")
     pad = (ROOT / "ios/launcher/LunarPad.m").read_text(encoding="utf-8")
     assert "mb_game_pad(p && scope == CB_FIELD, move.x, -move.y, aim.x, -aim.y," in pad
+
+
+def test_the_iphone_links_without_the_program_host():
+    assert " -Wl,-U,_rein_game_pad " in (ROOT / "ios/tools/build_framework.sh").read_text(encoding="utf-8")
