@@ -120,6 +120,34 @@ def _live():
         return False
 
 
+def _version():
+    """Return this build's Bunker version from the VERSION file beside app/ (its first line, "Bunker 2.14.0"), else ""."""
+    try:
+        words = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").split("\n", 1)[0].split()
+    except OSError:
+        return ""
+    return words[-1] if words else ""
+
+
+def update_game_data(version=None):
+    """Build the game data again once after an update, with this build's Content patcher.
+
+    The phones' launchers do this before their server starts (android_patcher.update_for). A computer keeps the game
+    data it has across updates, so data made before a patcher fix kept the fault: Library stories named "unknown".
+    Not while the game plays, which has read the data: the next start does it. True when it ran.
+    """
+    version = _version() if version is None else version
+    if not version or _live():
+        return False
+    import android_patcher  # noqa: PLC0415 - avoids circular import with android_patcher
+
+    try:
+        return android_patcher.update_for(version)
+    except Exception as error:  # Pod Programs must still open; the next start tries again
+        print(f"Game data not updated: {error}", file=sys.stderr, flush=True)
+        return False
+
+
 def _texture(bundle, target, size):
     return _result("/texture", json.dumps({"bundle": str(bundle), "target": str(target), "size": int(size)}).encode())
 
@@ -337,6 +365,8 @@ def start(
     with contextlib.redirect_stdout(sys.stderr):
         android_runtime.prepare_data()
     android_runtime.game_live = _live
+    with contextlib.redirect_stdout(sys.stderr):
+        update_game_data()
     # A change the game reads only as it starts cannot be made while the game is open here.
     android_runtime.close_game = lambda: "Close the game, make this change from the Bunker, then start the game again."
     android_runtime.pause_game = lambda: _result("/pause")
