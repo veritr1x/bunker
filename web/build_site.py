@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import struct
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -147,10 +148,45 @@ def published_jp(info, metadata):
     ):
         raise ValueError("The published Japanese desktop site must match this release")
     check_linux_release(info["linuxRelease"], metadata, "jp")
-    return {k: info[k] for k in ("separateSite", "windows", "reincompVersion", "windowsRuntime", "linuxRelease")}
+    release = {k: info[k] for k in ("separateSite", "windows", "reincompVersion", "windowsRuntime", "linuxRelease")}
+    if "switchRelease" in info:
+        release["switchRelease"] = check_switch_release(info["switchRelease"], "jp")
+    return release
 
 
-def windows_bundle(source, target, bunker_version, region="global"):
+def check_switch_release(pin, region):
+    if (not isinstance(pin, dict) or pin.get("region") != region or pin.get("format") != 1
+            or not isinstance(pin.get("size"), int) or not 4096 <= pin["size"] <= PAGES_LIMIT
+            or not isinstance(pin.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])):
+        raise ValueError("The Switch runtime must match the game region")
+    return {key: pin[key] for key in ("region", "format", "size", "sha256")}
+
+
+def switch_release(out, source, region="global", *, emulator=False):
+    """Only accept a matching player template, never a player's downloaded game."""
+    if region not in DESKTOP_APKS or not 4096 <= source.stat().st_size <= PAGES_LIMIT:
+        raise ValueError("Expected a Switch runtime without game data")
+    data = source.read_bytes()
+    offset = struct.unpack_from("<I", data, 24)[0]
+    if data[16:20] != b"NRO0" or offset < 4096 or offset % 4096 or offset + 56 > len(data):
+        raise ValueError("Invalid Switch NRO header")
+    magic, version, icon, icon_size, nacp, nacp_size, romfs, size = struct.unpack_from("<4sI6Q", data, offset)
+    if (magic != b"ASET" or version or romfs or size or icon != 56 or nacp != icon + icon_size
+            or nacp_size != 0x4000 or offset + nacp + nacp_size != len(data)):
+        raise ValueError("Expected a Switch runtime without game data")
+    kind = "emu" if emulator else "device"
+    marker = f"BUNKER_NX_RUNTIME/1/{region}/{kind}\0".encode()
+    if data.count(marker, 0, offset) != 1:
+        raise ValueError(f"Expected the {region} Switch {kind} runtime")
+    pin = check_switch_release({"region": region, "format": 1, "size": len(data),
+                                "sha256": hashlib.sha256(data).hexdigest()}, region)
+    folder = out / "switch"
+    folder.mkdir(exist_ok=True, parents=True)
+    (folder / f"{region}.nro").write_bytes(data)
+    return pin
+
+
+def windows_bundle(source, target, bunker_version, region="global", *, master_only=False):
     source = source.resolve(strict=True)
     manifest = json.loads((source / "kit.json").read_text(encoding="utf-8"))
     files = manifest.get("files")
@@ -178,6 +214,10 @@ def windows_bundle(source, target, bunker_version, region="global"):
             or path.suffix.lower() in {".apk", ".ipa", ".so", ".bin", ".e", ".db", ".exe", ".pak"}
         ):
             raise ValueError(f"Unexpected file in public Windows compiler kit: {name}")
+        if master_only and not (path.suffix == ".mjs" or name.startswith("pyodide/") or name in {
+            "game-plan.json", "link/runtime-link.json", "master-worker.js", "patch_masterdata.py", "master_digest.py"
+        }):
+            continue
         member = (source / path).resolve(strict=True)
         if not member.is_relative_to(source) or member.stat().st_size > PAGES_LIMIT:
             raise ValueError(f"Invalid Windows compiler file: {name}")
@@ -195,7 +235,8 @@ def windows_bundle(source, target, bunker_version, region="global"):
     if region == "jp" or "masterName" in plan or "masterSHA256" in plan:
         if (plan.get("masterName"), plan.get("masterSHA256")) != DESKTOP_MASTERS[region]:
             raise ValueError(f"Wrong master data in the {region} desktop kit")
-    shutil.copyfile(source / "kit.json", target / "kit.json")
+    if not master_only:
+        shutil.copyfile(source / "kit.json", target / "kit.json")
     return reincomp
 
 
@@ -318,11 +359,40 @@ def check_output(out):
     return total
 
 
+def switch_site(out, inputs, *, emulator=False):
+    """Build just the Switch page and the existing browser master-data tools."""
+    if not inputs:
+        raise ValueError("Supply a Switch runtime and its matching browser kit")
+    if out.exists() and any(out.iterdir()):
+        raise ValueError("Choose an empty directory for the Switch builder")
+    out.mkdir(parents=True, exist_ok=True)
+    version = (ROOT / "VERSION").read_text().strip()
+    metadata = {"version": version, "switchOnly": True, "emulator": emulator}
+    for region, (kit, runtime) in inputs.items():
+        if not kit or not runtime:
+            raise ValueError(f"Supply the matching {region} Switch runtime and browser kit")
+        target = out / ("windows-jp" if region == "jp" else "windows")
+        reincomp = windows_bundle(kit, target, version, region, master_only=True)
+        if not all((target / name).is_file() for name in ["compiler.mjs", "master-worker.js", "patch_masterdata.py",
+                                                          "master_digest.py", "pyodide/pyodide.js"]):
+            raise ValueError("The kit has no browser master-data tools")
+        release = metadata if region == "global" else metadata.setdefault("jp", {})
+        release["reincompVersion"] = reincomp
+        release["switchRelease"] = switch_release(out, runtime, region, emulator=emulator)
+    if "global" in inputs and "jp" in inputs and metadata["reincompVersion"] != metadata["jp"]["reincompVersion"]:
+        raise ValueError("Global and Japanese kits must match the same re[in]comp release")
+    for name in ("index.html", "app_identity.js", "app.js", "desktop-inputs.js", "game-apk.js",
+                 "switch-worker.js", "switch-nro.mjs"):
+        shutil.copy2(ROOT / "web" / name, out / name)
+    (out / "version.json").write_text(json.dumps(metadata))
+    return check_output(out)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--companion-apk", type=Path, required=True, help="android/app build output")
-    p.add_argument("--framework", type=Path, required=True, help="LunarTear.framework from ios/tools/build_framework.sh")
-    p.add_argument("--python", type=Path, required=True, help="Output of ios/tools/build_python.py")
+    p.add_argument("--companion-apk", type=Path, help="android/app build output")
+    p.add_argument("--framework", type=Path, help="LunarTear.framework from ios/tools/build_framework.sh")
+    p.add_argument("--python", type=Path, help="Output of ios/tools/build_python.py")
     p.add_argument("--output", type=Path, help="Defaults to .build/site or .build/private-site for a prepared runtime")
     p.add_argument("--windows-kit", type=Path, help="Public Windows browser compiler bundle from re[in]comp")
     p.add_argument("--windows-runtime", type=Path, help="Include a matching precompiled game runtime in the output site")
@@ -332,6 +402,10 @@ def main():
     p.add_argument("--windows-jp-runtime", type=Path, help="Prepared Windows runtime for the Japanese kit")
     p.add_argument("--windows-jp-first-launch", action="store_true", help="Explicitly build a Japanese site for compilation by the downloaded EXE")
     p.add_argument("--linux-jp-release", type=Path, help="Native Japanese Linux release pin")
+    p.add_argument("--switch-runtime", type=Path, help="Global Switch NRO template without game data")
+    p.add_argument("--switch-jp-runtime", type=Path, help="Japanese Switch NRO template without game data")
+    p.add_argument("--switch-only", action="store_true", help="Build a standalone Switch site with matching browser kits")
+    p.add_argument("--switch-emulator", action="store_true", help="Use emulator templates for a local Switch-only site")
     p.add_argument("--jp-output", type=Path, help="Stage JP separately for the same-origin /reincomp/ project site")
     p.add_argument("--jp-companion", type=Path, help="Verified desktop-jp.json of the published /reincomp/ site")
     p.add_argument("--notices", type=Path, default=ROOT / "inputs/bunker-notices.zip", help="Pinned notice pack (scripts/notices.py)")
@@ -339,6 +413,25 @@ def main():
     local_kit = ROOT / ".build/windows-kit"
     if args.windows_kit is None and (local_kit / "kit.json").is_file():
         args.windows_kit = local_kit
+    if args.switch_only:
+        out = (args.output or ROOT / ".build/switch-site").resolve()
+        inputs = {}
+        if args.switch_runtime:
+            inputs["global"] = args.windows_kit, args.switch_runtime
+        if args.switch_jp_runtime:
+            inputs["jp"] = args.windows_jp_kit, args.switch_jp_runtime
+        try:
+            total = switch_site(out, inputs, emulator=args.switch_emulator)
+        except (KeyError, OSError, ValueError) as error:
+            p.error(str(error))
+        print(f"Switch builder ready at {out} ({total / 1048576:.0f} MB)")
+        return
+    if args.switch_emulator:
+        p.error("--switch-emulator is only available with --switch-only")
+    if not all((args.companion_apk, args.framework, args.python)):
+        p.error("The full site requires --companion-apk, --framework and --python")
+    if (args.switch_runtime and not args.windows_kit) or (args.switch_jp_runtime and not args.windows_jp_kit):
+        p.error("A Switch runtime requires its matching Windows browser kit for master data")
     if not args.notices.is_file():
         p.error("The notice pack is missing. Run uv run python scripts/notices.py before building the site.")
     if args.windows_first_launch and (not args.windows_kit or args.windows_runtime):
@@ -368,6 +461,8 @@ def main():
         args.windows_jp_runtime,
         args.linux_release,
         args.linux_jp_release,
+        args.switch_runtime,
+        args.switch_jp_runtime,
         args.jp_companion,
         args.companion_apk,
         args.framework,
@@ -388,6 +483,8 @@ def main():
         "game-apk.js",
         "linux-worker.js",
         "linux-play.sh",
+        "switch-worker.js",
+        "switch-nro.mjs",
     ):
         shutil.copy2(ROOT / "web" / name, out / name)
     shutil.copytree(ROOT / "web/originals", out / "originals", ignore=shutil.ignore_patterns("*.py", "__pycache__"))
@@ -406,11 +503,15 @@ def main():
         if args.windows_kit:
             metadata.update(desktop_release(out, version, args.windows_kit, args.windows_runtime, args.linux_release,
                                             first_launch=args.windows_first_launch))
+            if args.switch_runtime:
+                metadata["switchRelease"] = switch_release(out, args.switch_runtime)
         if args.jp_companion:
             metadata["jp"] = published_jp(json.loads(args.jp_companion.read_bytes()), metadata)
         if args.windows_jp_kit:
             metadata["jp"] = desktop_release(jp_out, version, args.windows_jp_kit, args.windows_jp_runtime,
                                              args.linux_jp_release, "jp", first_launch=args.windows_jp_first_launch)
+            if args.switch_jp_runtime:
+                metadata["jp"]["switchRelease"] = switch_release(jp_out, args.switch_jp_runtime, "jp")
             if args.windows_kit and metadata.get("reincompVersion") != metadata["jp"].get("reincompVersion"):
                 raise ValueError("Global and Japanese kits must match the same re[in]comp release")
             if args.jp_output:

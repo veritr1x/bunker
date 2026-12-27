@@ -14,22 +14,32 @@ const gameChecks = new WeakMap();
 // The Bunker version this site builds (version.json, written by build_site.py).
 fetch("version.json").then((r) => r.ok ? r.json() : null).then((v) => {
   site = v;
-  for (const target of ["windows", "linux"]) {
+  if (site?.switchOnly) {
+    document.querySelectorAll("input[name=platform]").forEach(r => {
+      r.checked = r.value === "switch";
+      r.closest("label").hidden = !r.checked;
+    });
+    $("switch-option").style.gridColumn = "1 / -1";
+    if (site.emulator) $("switch-title").textContent = "SWITCH EMULATOR";
+  }
+  for (const target of ["windows", "linux", "switch"]) {
     $(target + "-regions").textContent = availableRegions(target)
       .map(region => region === "jp" ? "JP" : "Global").join(" / ");
   }
-  $("linux-option").hidden = !availableRegions("linux").length;
+  for (const target of ["linux", "switch"]) {
+    $(target + "-option").hidden = !availableRegions(target).length;
+  }
   update();
 }).catch(() => {});
 
 const platform = () => document.querySelector("input[name=platform]:checked").value;
 
-// The two desktop releases are optional. A Global-only kit must not offer JP
-// inputs just because the mobile builder or the other desktop supports them.
+// Each optional player is available only for regions with a matching kit.
 function availableRegions(target) {
-  if (target !== "windows" && target !== "linux") return ["global", "jp"];
+  if (!["windows", "linux", "switch"].includes(target)) return ["global", "jp"];
   return ["global", "jp"].filter(region => {
     const release = region === "jp" ? site?.jp : site;
+    if (target === "switch") return !!release?.switchRelease;
     return target === "linux" ? !!release?.linuxRelease : release?.windows === true;
   });
 }
@@ -75,7 +85,7 @@ function desktopSelection() {
   const regions = availableRegions(platform());
   const release = (region || regions[0]) === "jp" ? site?.jp : site;
   const unavailable = profile && site && !regions.includes(region)
-    ? `This builder does not include the ${profile.label} ${platform() === "linux" ? "Linux" : "Windows"} release.` : "";
+    ? `This builder does not include the ${profile.label} ${({windows: "Windows", linux: "Linux", switch: "Switch"})[platform()]} release.` : "";
   const error = game.error || master.error || pairError(game.region, master.region) || unavailable;
   const pending = game.checking || master.checking;
   const ready = !!(game.region && master.region && !error && regions.includes(region));
@@ -86,13 +96,15 @@ function update() {
   const ios = platform() === "ios";
   const windows = platform() === "windows";
   const linux = platform() === "linux";
-  const desktop = windows || linux;
+  const nx = platform() === "switch";
+  const desktop = windows || linux || nx;
   const selection = desktop ? desktopSelection() : ios ? {} : androidSelection();
   const {profile, error, pending} = selection;
   const {windows: windowsAvailable, windowsRuntime, windowsFirstLaunch, linuxRelease, reincompVersion} = selection.release || {};
   const bunkerVersion = site?.version;
   if (bunkerVersion) $("bunker-version").textContent = desktop && reincompVersion
     ? "BUILDS REINCOMP " + reincompVersion + " · BUNKER " + bunkerVersion : "BUILDS BUNKER " + bunkerVersion;
+  $("archive-help").hidden = nx;
   $("ports").hidden = desktop;
   $("custom-name").hidden = desktop;
   const regions = availableRegions(platform());
@@ -109,7 +121,10 @@ function update() {
       return `<code>${masterName}</code> for ${label}`;
     }).join(" or ") + "." : "Choose the matching original master data.";
   const identity = checkIdentity();
-  $("build-help").textContent = linux
+  $("build-help").textContent = nx
+    ? site?.emulator ? "Build a Switch NRO for local emulator tests. It needs the extracted revisions/0 folder on your emulated SD card."
+      : "Build a Switch homebrew NRO in your browser. Copy it and your extracted revisions/0 folder to the SD card. First launch prepares the game and can take several minutes."
+    : linux
     ? `Builds a Linux TAR from your two files. The first start downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Choose your resource dump when you play.`
     : windows
     ? (windowsRuntime ? "Builds the Windows game in your browser. The first build downloads about 630 MB. Choose your game resources in the launcher."
@@ -133,7 +148,7 @@ function update() {
 
 // A second copy's App ID and Name (app_identity.js; the build checks the same rules again).
 function checkIdentity() {
-  if (["windows", "linux"].includes(platform())) return { ok: true, appId: null, appName: null };
+  if (["windows", "linux", "switch"].includes(platform())) return { ok: true, appId: null, appName: null };
   const ios = platform() === "ios";
   $("app-id-hint").textContent = ios ? "iOS: letters, digits and -, in parts separated by dots."
     : "Android: letters, digits and _, in parts separated by dots, each starting with a letter.";
@@ -168,10 +183,10 @@ $("build").addEventListener("click", () => {
   if (building) return;
   const ios = platform() === "ios", game = ios ? $("game").files[0] : chosenGame().file, master = $("master").files[0];
   if (!game || !master) { log("Choose the game file and the master data first."); return; }
-  const desktop = ["windows", "linux"].includes(platform());
+  const desktop = ["windows", "linux", "switch"].includes(platform());
   const selection = desktop ? desktopSelection() : {};
   if (desktop && !selection.ready) return;
-  const {windowsRuntime, windowsFirstLaunch, linuxRelease} = selection.release || {};
+  const {windowsRuntime, windowsFirstLaunch, linuxRelease, switchRelease} = selection.release || {};
   if (ios && !game.name.toLowerCase().endsWith(".ipa")) { log("Choose the game .ipa file."); return; }
   if (!desktop && game.name === master.name) { log("Choose two different files."); return; }
   const portOffset = desktop ? 0 : Number($("port-offset").value || 0);
@@ -192,7 +207,7 @@ $("build").addEventListener("click", () => {
   });
   worker.onerror = (event) => endBuild("Build failed: " + event.message);
   worker.onmessage = handleMessage;
-  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, windowsFirstLaunch, linuxRelease,
+  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, windowsFirstLaunch, linuxRelease, switchRelease,
     separateSite: selection.release?.separateSite === true, appId: identity.appId, appName: identity.appName });
 });
 
@@ -225,6 +240,15 @@ function handleMessage({ data }) {
     $("play-windows").hidden = !name.endsWith(".apk");
     $("install-windows").hidden = !name.endsWith(".exe");
     $("install-linux").hidden = !name.endsWith(".tar");
+    $("install-switch").hidden = !name.endsWith(".nro");
+    if (name.endsWith(".nro")) {
+      $("switch-install-type").textContent = site?.emulator
+        ? "Start this test NRO in your emulator with access to localhost."
+        : "Start the NRO in full-memory homebrew mode.";
+      const folder = "sdmc:/switch/" + name.slice(0, -4) + "/";
+      $("switch-nro-path").textContent = folder + name;
+      $("switch-assets-path").textContent = folder + "revisions/0/list.bin";
+    }
     $("sign-ios").hidden = !name.endsWith(".ipa");
     $("result").style.display = "block";
     endBuild("Done.");
