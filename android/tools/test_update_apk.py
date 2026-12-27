@@ -640,7 +640,7 @@ class TestDeviceBuild(UpdateFiles):
     def test_the_release_tools_build_the_update(self):
         apk = self.build(*self.release_bundle(self.RELEASE_TOOLS))
         assert apk.read_bytes() == b"built by the release, signed by the release"
-        assert sorted(p.name for p in (self.work / "update/tools").iterdir()) == [
+        assert sorted(p.name for p in (self.work / "update/tools").iterdir() if p.name != "__pycache__") == [
             "apk_sign.py",
             "assemble_apk.py",
             "build_info.py",
