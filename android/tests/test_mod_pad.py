@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 CPP = ROOT / "native/input"
 
@@ -33,7 +35,8 @@ void rein_game_pad(int field, float lx, float ly, float rx, float ry, float lt, 
 
 def run(tmp_path, host, flags=()):
     cc = shutil.which("cc")
-    assert cc, "a host C compiler is needed"
+    if not cc:
+        pytest.skip("requires a C compiler")
     source, program = tmp_path / "main.c", tmp_path / "pad"
     source.write_text(PROGRAM.replace("%s", host, 1), encoding="utf-8")
     subprocess.run(  # noqa: S603 - fixed test command
