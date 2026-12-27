@@ -228,6 +228,45 @@ class TestFrame:
         assert peak <= 2
         assert total > 6
 
+    def test_what_a_search_found_is_remembered_for_a_second(self):
+        # With the game's handles to keep what was found, a steady watch searches for each kind once a
+        # second (four kinds here) where it searched four times a second.
+        world = WORLD.replace(
+            "static void *resolve(const char *name) {",
+            """static void *held[64];
+static uint32_t hold(void *obj, int pinned) { static uint32_t n; (void)pinned; held[++n & 63] = obj; return n & 63; }
+static void *holding(uint32_t handle) { return held[handle]; }
+static void release(uint32_t handle) { held[handle] = NULL; }
+static void *resolve(const char *name) {
+    if (!strcmp(name, "il2cpp_gchandle_new")) return (void *)hold;
+    if (!strcmp(name, "il2cpp_gchandle_get_target")) return (void *)holding;
+    if (!strcmp(name, "il2cpp_gchandle_free")) return (void *)release;""",
+        )
+        assert world != WORLD
+        total, seconds = map(
+            float,
+            run(
+                r"""
+            bunker_pad_prepare(resolve);
+            int total = 0;
+            struct timespec from, to;
+            for (int i = 0; i < 340; ++i) {
+                PadState state;
+                if (i == 40) clock_gettime(CLOCK_MONOTONIC, &from);  // the first look takes everything at once
+                int before = lookups("Object");
+                bunker_pad_state(&state);
+                bunker_pad_frame(NULL, 0);
+                usleep(8000);
+                if (i >= 40) total += lookups("Object") - before;
+            }
+            clock_gettime(CLOCK_MONOTONIC, &to);
+            printf("%d %f", total, (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) / 1e9);""",
+                world.replace("#include <unistd.h>", "#include <unistd.h>\n#include <time.h>"),
+            ),
+        )
+        assert seconds >= 2
+        assert 0 < total <= 4 * (seconds + 1)
+
     def test_news_only_leaves_the_intro_movies_and_feature_introductions_alone(self):
         out = run(
             r"""

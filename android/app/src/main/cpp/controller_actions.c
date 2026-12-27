@@ -204,9 +204,49 @@ static int enabled(void *obj, const char *name) {
     return unbox(get(obj, name, 0, NULL), &yes, sizeof yes) && yes;
 }
 static int active(void *obj) { return obj && enabled(obj, "get_isActiveAndEnabled"); }
+// FindObjectsOfType walks every object of the scene: on the field of a Nintendo Switch (emulated) one
+// search took 11 ms, and the looks at the screen made 22 a second. So what a look's search found is
+// remembered, each kind for a second: the next looks test those same objects again (whether each is
+// active, open, visible) without searching. A remembered object that has been destroyed (a scene has
+// gone) makes the search run again at once; an object made since is found within the second. Anything a
+// press acts on searches afresh, and what it finds is remembered too.
+#define SEEN_MS 1000
+static struct { uint32_t (*strong)(void *, int); void *(*target)(uint32_t); void (*release)(uint32_t); } finds;
+static struct { const char *ns, *name; uint32_t handle; uint64_t at; } seen[16];
+static int looking;  // while a look at the screen runs
+static void *item(void *array, uintptr_t i);
+// Unity clears an object's native pointer when it is destroyed.
+static int destroyed(void *obj) {
+    static void *pointer;
+    if (!pointer) pointer = api.class_get_field_from_name(klass("UnityEngine", "Object"), "m_CachedPtr");
+    void *native = NULL;
+    if (obj && pointer) api.field_get_value(obj, pointer, &native);
+    return !native;
+}
 static void *instances(const char *ns, const char *name) {
+    int slot = -1;
+    uint64_t time = milliseconds();
+    if (finds.strong && finds.target && finds.release)
+        for (int i = 0; i < (int)(sizeof seen / sizeof *seen); ++i) {
+            if (seen[i].name && !strcmp(seen[i].name, name) && !strcmp(seen[i].ns, ns)) { slot = i; break; }
+            if (!seen[i].name) {
+                if (looking) { seen[i].ns = ns; seen[i].name = name; slot = i; }
+                break;
+            }
+        }
+    if (looking && slot >= 0 && seen[slot].handle && time - seen[slot].at < SEEN_MS) {
+        void *found = finds.target(seen[slot].handle);
+        uintptr_t count = found ? api.array_length(found) : 0, j = 0;
+        while (j < count && !destroyed(item(found, j))) ++j;
+        if (found && j == count) return found;
+    }
     void *result = NULL, *type = as_type(klass(ns, name));
     if (type) invoke(klass("UnityEngine","Object"), NULL, "FindObjectsOfType", 1, (void *[]){type}, &result);
+    if (slot >= 0) {
+        if (seen[slot].handle) finds.release(seen[slot].handle);
+        seen[slot].handle = result ? finds.strong(result, 0) : 0;
+        seen[slot].at = time;
+    }
     return result;
 }
 static void *item(void *array, uintptr_t i) {
@@ -1172,7 +1212,11 @@ static void frame(void *self, int covered) {
     menu_after_in();
     // Keys act on the screen that is really showing, so once one is used the screen is watched either way.
     // The first key looks at once: until then, with "direct buttons" off, the screen was not being told apart.
-    if (due) look(time, direct || keys, keys != keys_seen);
+    if (due) {
+        looking = 1;
+        look(time, direct || keys, keys != keys_seen);
+        looking = 0;
+    }
     keys_seen = keys;
     Touch t = {0};
     if (scrolled && touch(&t, self)) {
@@ -1237,6 +1281,9 @@ void bunker_pad_prepare(void *(*resolve)(const char *)) {
     *(void **)&handles.weak = resolve("il2cpp_gchandle_new_weakref");
     *(void **)&handles.target = resolve("il2cpp_gchandle_get_target");
     *(void **)&handles.release = resolve("il2cpp_gchandle_free");
+    // Without these every look searches, as before.
+    *(void **)&finds.strong = resolve("il2cpp_gchandle_new");
+    finds.target = handles.target; finds.release = handles.release;
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     // The desktop players prepare this module on their first Unity frame.
     // Their save directories match Pod Programs' GAME_DB_PATH on each host.
