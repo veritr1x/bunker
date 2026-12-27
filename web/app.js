@@ -122,8 +122,8 @@ function update() {
     }).join(" or ") + "." : "Choose the matching original master data.";
   const identity = checkIdentity();
   $("build-help").textContent = nx
-    ? site?.emulator ? "Build a Switch NRO for local emulator tests. It needs the extracted revisions/0 folder on your emulated SD card."
-      : "Build a Switch homebrew NRO in your browser. Copy it and your extracted revisions/0 folder to the SD card. First launch prepares the game and can take several minutes."
+    ? site?.emulator ? "Build a test NRO in your browser. Copy it and the extracted revision/0 folder to your emulator’s SD card."
+      : "Build a Switch homebrew NRO in your browser. Copy it and the extracted revision/0 folder to your SD card. Setup may take several minutes on first launch."
     : linux
     ? `Builds a Linux TAR from your two files. The first start downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Choose your resource dump when you play.`
     : windows
@@ -247,7 +247,7 @@ function handleMessage({ data }) {
         : "Start the NRO in full-memory homebrew mode.";
       const folder = "sdmc:/switch/" + name.slice(0, -4) + "/";
       $("switch-nro-path").textContent = folder + name;
-      $("switch-assets-path").textContent = folder + "revisions/0/list.bin";
+      $("switch-assets-path").textContent = folder + "revision/0/list.bin";
     }
     $("sign-ios").hidden = !name.endsWith(".ipa");
     $("result").style.display = "block";

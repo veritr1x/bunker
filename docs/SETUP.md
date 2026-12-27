@@ -2,7 +2,7 @@
 
 [Open the builder](https://veritr1x.github.io/bunker/) · [Game files](#game-files) · [Updates](#updating) · [Troubleshooting](#troubleshooting)
 
-[Android](#play-on-android) · [iPhone and iPad](#play-on-iphone-or-ipad) · [Mac](#play-on-a-mac) · [Windows](#play-on-windows) · [Linux](#play-on-linux)
+[Android](#play-on-android) · [iPhone and iPad](#play-on-iphone-or-ipad) · [Mac](#play-on-a-mac) · [Windows](#play-on-windows) · [Linux](#play-on-linux) · [Switch homebrew](SWITCH.md)
 
 ## Build in your browser
 
