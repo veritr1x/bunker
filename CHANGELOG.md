@@ -4,6 +4,16 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.13.1 (2026-12-27)
+
+The Windows and Linux builds come with [re[in]comp 1.12.1](https://github.com/veritr1x/reincomp/releases/tag/v1.12.1).
+
+### Fixes
+
+- **Android:** Update works again. Bunker 2.12.0 and 2.13.0 can't update themselves: build this version in the [web builder](https://veritr1x.github.io/bunker/) and install it over the app. Your save stays.
+- **Android:** an update is built by the new version's own tools, as on iPhone and iPad.
+- **Controller:** X turns auto-run on and off in the field while the AUTO button is hidden.
+
 ## 2.13.0 (2026-12-27)
 
 The Windows and Linux builds come with [re[in]comp 1.12.0](https://github.com/veritr1x/reincomp/releases/tag/v1.12.0).

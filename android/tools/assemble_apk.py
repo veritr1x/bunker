@@ -37,7 +37,6 @@ import build_info  # noqa: E402
 import notice_pack  # noqa: E402
 import privacy  # noqa: E402
 import game_patch  # noqa: E402
-import game_fonts  # noqa: E402
 from axml import Attr, Element  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -133,8 +132,20 @@ def patch_game_files(game, work, port_offset=0):
     return work / LIB, work / METADATA
 
 
+def font_tools():
+    """game_fonts.py, loaded only by a full build.
+
+    It needs fontTools, which the app does not carry: an update on the device keeps the game's
+    fonts as built and must not load it.
+    """
+    import game_fonts  # noqa: PLC0415 - needs fontTools; an update on the device has none
+
+    return game_fonts
+
+
 def patch_font_entries(game, work, log=print):
     """Copies of the game's font files with the letters added (game_fonts.py): APK entry name → patched copy."""
+    game_fonts = font_tools()
     patched = {}
     names = set(game.namelist())
     for name in game_fonts.ANDROID_FONT_FILES:
@@ -497,7 +508,7 @@ def assemble(apk, master, companion_apk, output, log=print, port_offset=0, notic
                 writer.add("assets/lunar/" + MASTER, patched_master)
                 writer.add("assets/lunar/original-master.bin.e", original_master)
                 writer.add(LICENSE_ENTRY, lunar_tear_license(companion))
-                writer.add("assets/lunar/NOTO_OFL.txt", (game_fonts.NOTO / "OFL.txt").read_bytes())
+                writer.add("assets/lunar/NOTO_OFL.txt", (font_tools().NOTO / "OFL.txt").read_bytes())
                 if notices:
                     log("Adding the notices…")
                     for name, data, kind in notice_pack.entries(notices):

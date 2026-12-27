@@ -1,6 +1,7 @@
 """Rebuilding an installed Bunker APK with a newer launcher (assemble_apk.update)."""
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import tempfile
 import types
 import zipfile
 from pathlib import Path
+from typing import ClassVar
 
 import assemble_apk
 import axml
@@ -600,3 +602,120 @@ class TestDeviceBuild(UpdateFiles):
         )
         assert apk.is_file()
         assert b"APK Sig Block 42" in apk.read_bytes()
+
+    def release_bundle(self, tools):
+        """The bundle of a release whose Python carries tools (name -> source) as bunker_tools."""
+        python = io.BytesIO()
+        with zipfile.ZipFile(python, "w") as z:
+            for name, source in tools.items():
+                z.writestr("bunker_tools/" + name, source)
+        bundle = self.companion()
+        with zipfile.ZipFile(bundle, "a") as z:
+            z.writestr("assets/chaquopy/app.imy", python.getvalue())
+        return bundle, hashlib.sha256(bundle.read_bytes()).hexdigest()
+
+    def build(self, bundle, digest, reporter=lambda m: None):
+        keys = ROOT / "web/signing"
+        return Path(
+            self.bunker_update.build_android(
+                self.installed(), bundle, digest, self.work / "update", keys / "bunker-key.pem", keys / "bunker-cert.der", reporter
+            )
+        )
+
+    RELEASE_TOOLS: ClassVar[dict[str, str | bytes]] = {
+        # The release's assembler imports its own helper as it builds, as the real one imports axml.
+        "assemble_apk.py": "def update(installed, bundle, output, log=print, notices=None):\n"
+        "    import build_info\n    output.write_bytes(build_info.MARK)\n",
+        "build_info.py": "MARK = b'built by the release'\n",
+        "apk_sign.py": "def sign(apk, key, cert):\n    apk.write_bytes(apk.read_bytes() + b', signed by the release')\n",
+        "assemble_apk.pyc": b"not python",
+        "telemetry_patches.json": "{}",
+    }
+
+    def check_installed_tools_back(self):
+        assert sys.modules["assemble_apk"] is assemble_apk
+        assert sys.modules["build_info"] is build_info
+        assert not any(path.startswith(str(self.work)) for path in sys.path)
+
+    def test_the_release_tools_build_the_update(self):
+        apk = self.build(*self.release_bundle(self.RELEASE_TOOLS))
+        assert apk.read_bytes() == b"built by the release, signed by the release"
+        assert sorted(p.name for p in (self.work / "update/tools").iterdir()) == [
+            "apk_sign.py",
+            "assemble_apk.py",
+            "build_info.py",
+            "telemetry_patches.json",
+        ]
+        self.check_installed_tools_back()
+
+    def test_the_release_tools_build_when_this_apps_cannot_load(self, monkeypatch):
+        """2.12.0 and 2.13.0: their own assembler needed fontTools. From 2.13.1 the release's builds instead."""
+        broken = self.work / "installed-tools"
+        broken.mkdir()
+        (broken / "assemble_apk.py").write_text("import fontTools\n")
+        (broken / "apk_sign.py").write_text("def sign(apk, key, cert): pass\n")
+        monkeypatch.setattr(sys.modules["bunker_tools"], "__path__", [str(broken)])
+        monkeypatch.setitem(sys.modules, "fontTools", None)
+        apk = self.build(*self.release_bundle(self.RELEASE_TOOLS))
+        assert apk.read_bytes() == b"built by the release, signed by the release"
+
+    @pytest.mark.parametrize(
+        "tools",
+        [
+            {},  # a release before 2.13.1 read as one without tools
+            {"assemble_apk.py": RELEASE_TOOLS["assemble_apk.py"]},  # no signer
+            {**RELEASE_TOOLS, "assemble_apk.py": "raise RuntimeError('broken release')\n"},
+            {**RELEASE_TOOLS, "assemble_apk.py": "update = None\n"},
+        ],
+    )
+    def test_this_apps_tools_build_when_the_releases_do_not_load(self, tools):
+        apk = self.build(*self.release_bundle(tools))
+        assert b"APK Sig Block 42" in apk.read_bytes()
+        self.check_installed_tools_back()
+
+    def test_a_bundle_without_python_is_built_by_this_app(self):
+        bundle = self.companion()
+        apk = self.build(bundle, hashlib.sha256(bundle.read_bytes()).hexdigest())
+        assert b"APK Sig Block 42" in apk.read_bytes()
+        self.check_installed_tools_back()
+
+    def test_a_bundle_that_is_not_the_release_runs_nothing_from_it(self):
+        bundle, _ = self.release_bundle({**self.RELEASE_TOOLS, "assemble_apk.py": "raise SystemExit('ran')\n"})
+        with pytest.raises(RuntimeError, match="damaged"):
+            self.build(bundle, "0" * 64)
+        assert not (self.work / "update/tools").exists()
+
+    def test_tools_are_written_only_side_by_side(self):
+        bundle, digest = self.release_bundle({**self.RELEASE_TOOLS, "../escape.py": "x = 1\n", "deep/inner.py": "x = 1\n"})
+        self.build(bundle, digest)
+        assert not (self.work / "update/escape.py").exists()
+        assert not (self.work / "update/tools/deep").exists()
+
+    def test_a_failed_build_puts_this_apps_tools_back(self):
+        tools = {
+            **self.RELEASE_TOOLS,
+            "assemble_apk.py": "def update(*a, **k):\n    raise RuntimeError('This update needs the web builder')\n",
+        }
+        with pytest.raises(RuntimeError, match="web builder"):
+            self.build(*self.release_bundle(tools))
+        self.check_installed_tools_back()
+
+    def test_builds_without_fonttools(self, monkeypatch):
+        """The app carries no fontTools (it is a build tool): 2.12.0 and 2.13.0 loaded it and could not update."""
+        for name in ("assemble_apk", "game_fonts"):  # loaded anew, as the app's first update does
+            monkeypatch.delitem(sys.modules, name, raising=False)
+        monkeypatch.setitem(sys.modules, "fontTools", None)  # importing it now fails, as on the device
+        bundle = self.companion()
+        apk = Path(
+            self.bunker_update.build_android(
+                self.installed(),
+                bundle,
+                hashlib.sha256(bundle.read_bytes()).hexdigest(),
+                self.work / "update",
+                ROOT / "web/signing/bunker-key.pem",
+                ROOT / "web/signing/bunker-cert.der",
+                lambda m: None,
+            )
+        )
+        assert b"APK Sig Block 42" in apk.read_bytes()
+        assert "game_fonts" not in sys.modules
