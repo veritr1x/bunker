@@ -133,12 +133,7 @@ def _adapt_patcher():
     import android_controller  # noqa: PLC0415 - deferred until Tools runtime adapts modules
 
     android_controller.TOUCHPAD = True
-    # Texture size goes to Unity on the game's command line, which only Android's launcher sets.
-    android_display.TEXTURES = android_display.TEXTURES[:1]
-    # Upscaling: MetalFX on iPhone and iPad (LunarUpscale.m) in place of Android's FSR 1 and SGSR.
-    android_display.UPSCALE = android_display.UPSCALE[:1] + android_display.UPSCALE_IOS
-    # A window of another shape (Stage Manager, a TV): stretch, or keep the game's shape (LunarWindow.m).
-    android_display.WINDOW = android_display.WINDOW[:1] + android_display.WINDOW_IOS
+    android_display.PLATFORM = "ios"
 
 
 def _prepare(data_root, asset_root, tools_root, original_master):

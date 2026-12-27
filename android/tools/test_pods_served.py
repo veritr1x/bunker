@@ -15,6 +15,7 @@ from pathlib import Path
 
 import android_archive
 import android_calendar
+import android_display
 import android_platforms
 import android_players
 import android_runtime
@@ -252,11 +253,11 @@ class TestPlatformSettings:
         windows, linux = values("windows"), values("linux")
         assert windows["fps"] == linux["fps"] == ["30", "60", "90", "120", "144", "165", "max", "1000"]
         assert values("android")["fps"] == values("ios")["fps"] == ["30", "60", "90", "120", "max", "1000"]
-        assert windows["resolution"] == ["default", "540", "640", "720", "900", "1080", "1440", "2160", "native"]
+        assert windows["resolution"] == linux["resolution"] == ["540", "640", "720", "900", "1080", "1440", "2160", "native"]
         assert windows["upscale"] == ["off", "fsr31", "fsr4", "dlss"]
         assert (windows["screen"], windows["heat"], windows["window"]) == (["full"], ["off"], ["stretch"])
-        assert list(windows)[-3:] == ["fsr_quality", "fsr_sharpness", "window_mode"]
-        assert (linux["upscale"], linux["idle"], linux["shadows"], linux["bloom"]) == (["off"], ["off"], ["on", "off"], ["on"])
+        assert linux["upscale"] == ["off", "fsr31", "dlss"]
+        assert (linux["idle"], linux["shadows"], linux["bloom"]) == (["off"], ["on", "off"], ["on"])
         english = bunker_text.english()
         for platform in self.settings.PLATFORMS:
             table = values(platform)
@@ -282,11 +283,6 @@ class TestPlatformSettings:
             == "fps=165\nresolution=1440\nscreen=full\ntextures=full\nidle=off\nheat=off\nshadows=on\nreflections=on\n"
             "bloom=on\nupscale=dlss\nwindow=stretch\nfsr_quality=3\nfsr_sharpness=20\nwindow_mode=borderless\n"
         )
-        page = self.c.get("/display?platform=linux").text
-        assert 'name="window_mode"' in page
-        assert 'name="fsr_quality"' not in page  # no upscaler on Linux yet
-        assert 'name="shadows"' in page
-        assert 'name="bloom"' not in page
         # The separate keyboard guide can include the word "Key" anywhere.
         # Only desktop players get a keyboard column in the controller table.
         key = bunker_text.t("pods.controller.column.key")
@@ -298,6 +294,29 @@ class TestPlatformSettings:
                 assert (f"<th>{key}</th>" in html) == desktop
                 assert (f'data-label="{key}"' in html) == desktop
 
+    def test_a_page_has_every_setting_its_platform_can_change(self):
+        for platform in self.settings.PLATFORMS:
+            page = self.c.get("/display?platform=" + platform).text
+            assert '<label for="fps">Frame rate<details class="info">' in page
+            offered = self.settings.options(platform)
+            for key in android_display.SETTINGS:
+                assert (f'name="{key}"' in page) == (len(offered.get(key, ())) > 1), (platform, key)
+
+    def test_reincomps_switches_are_saved_only_when_changed(self):
+        # The keys and values reincomp's launcher reads (desktopDisplay in its launcher/display.go).
+        changed = {"vsync": "on", "texture_compression": "off", "renderer": "software"}
+        usual = {"vsync": "off", "texture_compression": "on", "renderer": "gpu"}
+        for platform in ("windows", "linux"):
+            path = self.settings.folder(platform) / "display.conf"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("fps=144\nresolution=default\n")  # its 1600 x 900 window, from before reincomp 1.11
+            assert self.settings.read_display(platform)["resolution"] == "1080"
+            form = {"platform": platform, "fps": "144", "resolution": "1080"}
+            self.c.post("/display", data={**form, **changed}, follow_redirects=False)
+            assert "vsync=on\ntexture_compression=off\nrenderer=software\n" in path.read_text()
+            self.c.post("/display", data={**form, **usual}, follow_redirects=False)
+            assert not any(key + "=" in path.read_text() for key in usual)
+
     def test_desktop_supersampling_is_optional_and_mobile_uses_resolution(self):
         base = {"fps": "60", "resolution": "1080"}
         for platform in ("windows", "linux"):
@@ -305,8 +324,7 @@ class TestPlatformSettings:
             page = self.c.get("/display?platform=" + platform).text
             assert 'name="supersample"' in page
             assert page.index('name="fps"') < page.index('name="supersample"')
-            if platform == "windows":
-                assert page.index('name="upscale"') < page.index('name="supersample"')
+            assert page.index('name="upscale"') < page.index('name="supersample"')
             assert "Not recommended" in page
             fields = {**base, "platform": platform}
             for scale in ("150", "200"):

@@ -140,7 +140,7 @@ class TestSettings:
         with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("30", "default", "full", self.conf, window="fit")
         with monkeypatch.context() as m:
-            m.setattr(self.display, "WINDOW", self.display.WINDOW + self.display.WINDOW_IOS)
+            m.setattr(self.display, "PLATFORM", "ios")
             self.display.write_settings("60", "1080", "full", self.conf, upscale="off", window="fit")
             assert self.conf.read_text().endswith("upscale=off\nwindow=fit\n")
             assert self.display.read_settings(self.conf)["window"] == "fit"
@@ -254,12 +254,23 @@ class TestSettings:
         with pytest.raises(ValueError, match="Unknown display setting"):
             self.display.write_settings("60", "1080", "full", self.conf, upscale="metalfx")
         with monkeypatch.context() as m:
-            m.setattr(self.display, "UPSCALE", self.display.UPSCALE[:1] + self.display.UPSCALE_IOS)
+            m.setattr(self.display, "PLATFORM", "ios")
             self.display.write_settings("60", "1080", "full", self.conf, upscale="metalfx")
             assert self.display.read_settings(self.conf)["upscale"] == "metalfx"
             assert self.display.read_settings(self.conf.with_name("none"))["upscale"] == "off"
         self.conf.write_text("upscale=metalfx\nwindow=stretch\n")  # an iPhone setting read on Android
         assert self.display.read_settings(self.conf)["upscale"] == "off"
+
+    def test_reincomp_can_put_its_own_choices_in(self, monkeypatch):
+        # As install() in reincomp's desktop_display.py does, by these names.
+        monkeypatch.setattr(self.display, "FPS", [("165", "165 FPS")])
+        monkeypatch.setattr(self.display, "RESOLUTIONS", [("1080", "1080p"), ("2160", "2160p")])
+        monkeypatch.setattr(self.display, "UPSCALE", [("off", "Off"), ("fsr31", "AMD FSR 3.1")])
+        monkeypatch.setitem(self.display.DEFAULTS, "resolution", "1080")
+        assert self.display.read_settings(self.conf.with_name("none"))["resolution"] == "1080"
+        self.display.write_settings("165", "2160", "full", self.conf, upscale="fsr31")
+        saved = self.display.read_settings(self.conf)
+        assert (saved["fps"], saved["resolution"], saved["upscale"]) == ("165", "2160", "fsr31")
 
     def test_effects_can_be_turned_off(self):
         self.display.write_settings("60", "1440", "full", self.conf, shadows="off", bloom="off")

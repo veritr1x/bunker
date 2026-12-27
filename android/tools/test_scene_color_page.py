@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
+import android_display
 import bunker_text
 import pytest
 from jinja2 import Environment, FileSystemLoader
@@ -35,7 +36,7 @@ def display(page_factory):
                 active="display",
                 request=request_data,
                 settings={},
-                fps_options=[("60", "60")],
+                offered=android_display.options("android"),
                 scene=defaultdict(lambda: 100),
                 scene_levels=defaultdict(lambda: (100, 0, 200)),
             )

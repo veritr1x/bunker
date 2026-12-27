@@ -7,7 +7,7 @@ Writes tools/display.conf, which the game's process reads before Unity starts
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from urllib.parse import urlencode
 
 import bunker_text
@@ -17,88 +17,165 @@ from lunar_base.web import config
 from pod_template_cache import page_templates as templates
 
 router = APIRouter()
-# Each choice: its value in display.conf, and its words' key in Bunker's catalogue (bunker_text: translated as the page is drawn).
-# Unlimited is the most reincomp's players take. A phone's own limit is its screen (DisplayPatch.frameRate, LunarDisplay.m),
-# also in an app from before this choice, which reads the number.
-UNLIMITED = ("1000", "pods.display.option.fps_unlimited")
-FPS = [
-    ("30", "pods.display.option.fps_30"),
-    ("60", "pods.display.option.fps_60"),
-    ("90", "pods.display.option.fps_90"),
-    ("120", "pods.display.option.fps_120"),
-    ("max", "pods.display.option.fps_max"),
-    UNLIMITED,
-]
-RESOLUTIONS = [
-    ("540", "pods.display.option.res_540"),
-    ("640", "pods.display.option.res_640"),
-    ("default", "pods.display.option.res_default"),
-    ("1080", "pods.display.option.res_1080"),
-    ("1440", "pods.display.option.res_1440"),
-    ("native", "pods.display.option.res_native"),
-    # Above the screen's own (render_supersample.c): drawn larger and shrunk to the screen, for smoother edges.
-    ("native150", "pods.display.option.res_native150"),
-    ("native200", "pods.display.option.res_native200"),
-]
-SCREENS = [("full", "pods.display.option.screen_full"), ("safe", "pods.display.option.screen_safe")]
-# Unity's texture-mipmap-skip-level, on the game's command line (DisplayPatch.unityArguments): each
-# step halves the width and height of every texture with mipmaps; menus have none.
-TEXTURES = [
-    ("full", "pods.display.option.textures_full"),
-    ("half", "pods.display.option.textures_half"),
-    ("quarter", "pods.display.option.textures_quarter"),
-]
-# Keep the chosen rate unless the player opts into idle or heat pacing (render_pace.c).
-IDLE = [("off", "pods.display.option.keep_rate"), ("on", "pods.display.option.idle_on")]
-HEAT = [("off", "pods.display.option.keep_rate"), ("on", "pods.display.option.heat_on")]
-# The game's effects (render_effects.c): each costs GPU time every frame, more at high resolutions.
-EFFECT = [("on", "pods.display.option.effect_on"), ("off", "pods.display.option.effect_off")]
-EFFECTS = ("shadows", "reflections", "bloom")
-# Below the screen's own resolution the picture is stretched to the screen. Android can use FSR 1 or
-# SGSR instead (render_scale.c); iPhone and iPad MetalFX (LunarUpscale.m), which ios_runtime puts in their place.
-UPSCALE = [
-    ("off", "pods.display.option.upscale_off"),
-    ("fsr", "pods.display.option.upscale_fsr"),
-    ("sgsr", "pods.display.option.upscale_sgsr"),
-]
-UPSCALE_IOS = [("metalfx", "pods.display.option.upscale_metalfx")]
-# In a window of another shape (an iPad's Stage Manager window, an external display such as a TV)
-# the picture is stretched to it; iPhone and iPad can keep its shape with black bars instead
-# (LunarWindow.m, LunarUpscale.m), which ios_runtime offers.
-# A card with the frame rate, frame times and resolution in a corner of the game (frame_stats.c), on every platform.
-FRAME_STATS = [
-    (corner, "pods.display.option.frame_stats_" + corner) for corner in ("off", "top_left", "top_right", "bottom_left", "bottom_right")
-]
-WINDOW = [("stretch", "pods.display.option.window_stretch")]
-WINDOW_IOS = [("fit", "pods.display.option.window_fit")]
-DEFAULTS = {
-    "fps": "30",
-    "resolution": "default",
-    "screen": "full",
-    "textures": "full",
-    "idle": "off",
-    "heat": "off",
-    "shadows": "on",
-    "reflections": "on",
-    "bloom": "on",
-    "upscale": "off",
-    "window": "stretch",
-    "frame_stats": "off",
+PHONES = ("android", "ios")
+DESKTOP = ("windows", "linux")  # reincomp's players
+PLATFORMS = PHONES + DESKTOP
+
+
+class Choice(NamedTuple):
+    """One value of a setting."""
+
+    value: str
+    words: str  # their key in Bunker's catalogue
+    platforms: tuple = PLATFORMS  # whose game takes it
+
+
+class Setting(NamedTuple):
+    """One line of display.conf."""
+
+    default: str
+    choices: list
+    platforms: tuple = PLATFORMS
+    desktop: str = ""  # the default of reincomp's players, where it is another
+    optional: bool = False  # the line is left out at the default
+
+
+def _choices(name, *values, platforms=PLATFORMS):
+    return [Choice(value, f"pods.display.option.{name}_{value}", platforms) for value in values]
+
+
+NOT_LINUX = ("android", "ios", "windows")  # reflections, bloom and idle follow the game there
+
+# Every setting of every platform's game, in display.conf's order. Each platform has the part its game takes (options):
+# this device's own page, and android_platforms.py's for the devices that play on a computer's server. A new setting
+# needs its row here, its words in translations/bunker/en.json and its place in display.html.
+# Not here: scene colour and shadows (SCENE_LEVELS below, the same on every platform), and what works only where the
+# player runs its own server (reincomp's desktop_display.py): its graphics cards and preparing shaders.
+SETTINGS = {
+    # Unlimited (1000) is the most reincomp's players take. A phone's own limit is its screen (DisplayPatch.frameRate,
+    # LunarDisplay.m), also in an app from before this choice, which reads the number.
+    "fps": Setting(
+        "30",
+        [
+            *_choices("fps", "30", "60", "90", "120"),
+            *_choices("fps", "144", "165", platforms=DESKTOP),
+            *_choices("fps", "max"),
+            Choice("1000", "pods.display.option.fps_unlimited"),
+        ],
+        desktop="144",
+    ),
+    "resolution": Setting(
+        "default",
+        [
+            *_choices("res", "540", "640"),
+            *_choices("res", "default", platforms=PHONES),
+            *_choices("res", "720", "900", platforms=DESKTOP),
+            *_choices("res", "1080", "1440"),
+            *_choices("res", "2160", platforms=DESKTOP),
+            *_choices("res", "native"),
+            # Above the screen's own (render_supersample.c): drawn larger and shrunk to the screen, for smoother edges.
+            *_choices("res", "native150", "native200", platforms=PHONES),
+        ],
+        desktop="1080",
+    ),
+    "screen": Setting("full", [*_choices("screen", "full"), *_choices("screen", "safe", platforms=PHONES)]),
+    # Unity's texture-mipmap-skip-level, on the game's command line (DisplayPatch.unityArguments), which iOS has no
+    # part in: each step halves the width and height of every texture with mipmaps; menus have none.
+    "textures": Setting(
+        "full",
+        [*_choices("textures", "full"), *_choices("textures", "half", "quarter", platforms=("android", *DESKTOP))],
+    ),
+    # Keep the chosen rate unless the player opts into idle or heat pacing (render_pace.c).
+    "idle": Setting("off", [Choice("off", "pods.display.option.keep_rate"), *_choices("idle", "on", platforms=NOT_LINUX)]),
+    "heat": Setting("off", [Choice("off", "pods.display.option.keep_rate"), *_choices("heat", "on", platforms=PHONES)]),
+    # The game's effects (render_effects.c): each costs GPU time every frame, more at high resolutions.
+    "shadows": Setting("on", _choices("effect", "on", "off")),
+    "reflections": Setting("on", [*_choices("effect", "on"), *_choices("effect", "off", platforms=NOT_LINUX)]),
+    "bloom": Setting("on", [*_choices("effect", "on"), *_choices("effect", "off", platforms=NOT_LINUX)]),
+    # Below the screen's own resolution the picture is stretched to the screen. Android can use FSR 1 or SGSR instead
+    # (render_scale.c), iPhone and iPad MetalFX (LunarUpscale.m), and reincomp's players FSR or DLSS.
+    "upscale": Setting(
+        "off",
+        [
+            *_choices("upscale", "off"),
+            *_choices("upscale", "fsr", "sgsr", platforms=("android",)),
+            *_choices("upscale", "metalfx", platforms=("ios",)),
+            *_choices("upscale", "fsr31", platforms=DESKTOP),
+            *_choices("upscale", "fsr4", platforms=("windows",)),
+            *_choices("upscale", "dlss", platforms=DESKTOP),
+        ],
+    ),
+    # In a window of another shape (an iPad's Stage Manager window, an external display such as a TV) the picture is
+    # stretched to it; iPhone and iPad can keep its shape with black bars instead (LunarWindow.m, LunarUpscale.m).
+    "window": Setting("stretch", [*_choices("window", "stretch"), *_choices("window", "fit", platforms=("ios",))]),
+    # A card with the frame rate, frame times and resolution in a corner of the game (frame_stats.c).
+    "frame_stats": Setting("off", _choices("frame_stats", "off", "top_left", "top_right", "bottom_left", "bottom_right"), optional=True),
+    "supersample": Setting("off", _choices("supersample", "off", "150", "200"), DESKTOP, optional=True),
+    "fsr_quality": Setting("1", _choices("fsr_quality", "0", "1", "2", "3", "4"), DESKTOP),
+    "fsr_sharpness": Setting("20", [Choice(str(n), "") for n in range(101)], DESKTOP),
+    "window_mode": Setting("windowed", _choices("window", "windowed", "borderless", "exclusive"), DESKTOP),
+    "vsync": Setting("off", _choices("vsync", "off", "on"), DESKTOP, optional=True),
+    "texture_compression": Setting("on", _choices("texture_compression", "on", "off"), DESKTOP, optional=True),
+    "renderer": Setting("gpu", _choices("renderer", "gpu", "software"), DESKTOP, optional=True),
 }
-# As defined here, before ios_runtime or a Windows or Linux player changes them: android_platforms.py's tables.
-ANDROID = {
-    "fps": FPS,
-    "resolution": RESOLUTIONS,
-    "screen": SCREENS,
-    "textures": TEXTURES,
-    "idle": IDLE,
-    "heat": HEAT,
-    **dict.fromkeys(EFFECTS, EFFECT),
-    "upscale": UPSCALE,
-    "window": WINDOW,
-    "frame_stats": FRAME_STATS,
-    "defaults": dict(DEFAULTS),
-}
+
+
+def options(platform):
+    """The settings a platform's game takes, each with its choices there; one choice is written, not shown."""
+    return {
+        key: [(choice.value, choice.words) for choice in setting.choices if platform in choice.platforms]
+        for key, setting in SETTINGS.items()
+        if platform in setting.platforms
+    }
+
+
+def defaults(platform):
+    """What a platform's game does with nothing saved."""
+    return {key: (platform in DESKTOP and SETTINGS[key].desktop) or SETTINGS[key].default for key in options(platform)}
+
+
+PLATFORM = "android"  # this device's own page; ios_runtime makes it "ios"
+# The names reincomp's desktop_display.py knows. It puts its computer's own choices in DEFAULTS, FPS, RESOLUTIONS and
+# UPSCALE, and its page has the rest.
+DEFAULTS = defaults(PLATFORM)
+FPS, RESOLUTIONS, UPSCALE, TEXTURES, IDLE, EFFECT, FRAME_STATS = map(
+    options(PLATFORM).get, ("fps", "resolution", "upscale", "textures", "idle", "shadows", "frame_stats")
+)
+
+
+def _offered():
+    """The choices on this device's own page."""
+    if PLATFORM == "ios":
+        return options(PLATFORM)
+    return {**options(PLATFORM), "fps": FPS, "resolution": RESOLUTIONS, "upscale": UPSCALE}
+
+
+async def display_form(request: Request):
+    """Collect the settings that were submitted. One that is not on the page is not among them."""
+    return {key: value for key, value in (await request.form()).items() if key in SETTINGS}
+
+
+DisplayForm = Annotated[dict, Depends(display_form)]
+
+
+def parse(lines, offered, settings):
+    """Return settings with what display.conf's lines say, where it is offered."""
+    settings = dict(settings)
+    for line in lines:
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if key in offered and value in dict(offered[key]):
+            settings[key] = value
+    return settings
+
+
+def conf_lines(settings, offered, choices):
+    """Build display.conf's lines from settings and the changes to them, which must be offered."""
+    for key, value in choices.items():
+        if key not in offered or value not in dict(offered[key]):
+            raise ValueError(bunker_text.t("pods.display.unknown_setting"))
+    settings = {**settings, **choices}
+    return "".join(f"{key}={settings[key]}\n" for key in offered if not SETTINGS[key].optional or settings[key] != SETTINGS[key].default)
 
 
 # The same keys are used in the local and remote player profiles, including
@@ -169,7 +246,7 @@ def scene_options(path):
     choices = {key: options[0] for key, options in SCENE_CHOICES.items()}
     choices.update({key: str(level[0]) for key, level in SCENE_LEVELS.items()})
     choices.update(_stored_scene(path))
-    return {"scene": choices, "scene_levels": SCENE_LEVELS, "shadow_options": EFFECT}
+    return {"scene": choices, "scene_levels": SCENE_LEVELS}
 
 
 def scene_lines(path, changes):
@@ -200,65 +277,15 @@ def read_settings(path=None):
 
 def parse_settings(lines):
     """Read the supported choices from one snapshot of display.conf."""
-    settings = dict(DEFAULTS)
-    allowed = {
-        "fps": dict(FPS),
-        "resolution": dict(RESOLUTIONS),
-        "screen": dict(SCREENS),
-        "textures": dict(TEXTURES),
-        "idle": dict(IDLE),
-        "heat": dict(HEAT),
-        **{name: dict(EFFECT) for name in EFFECTS},
-        "upscale": dict(UPSCALE),
-        "window": dict(WINDOW),
-        "frame_stats": dict(FRAME_STATS),
-    }
-    for line in lines:
-        key, _, value = line.partition("=")
-        key, value = key.strip(), value.strip()
-        if key in allowed and value in allowed[key]:
-            settings[key] = value
-    return settings
+    return parse(lines, _offered(), DEFAULTS)
 
 
-def write_settings(
-    fps,
-    resolution,
-    screen,
-    path=None,
-    textures="full",
-    idle="off",
-    heat="off",
-    shadows="on",
-    reflections="on",
-    bloom="on",
-    upscale="off",
-    window="stretch",
-    scene=None,
-    frame_stats="off",
-):
-    """Validate and atomically write display settings, preserving other scene settings."""
-    if (
-        fps not in dict(FPS)
-        or resolution not in dict(RESOLUTIONS)
-        or screen not in dict(SCREENS)
-        or textures not in dict(TEXTURES)
-        or idle not in dict(IDLE)
-        or heat not in dict(HEAT)
-        or any(v not in dict(EFFECT) for v in (shadows, reflections, bloom))
-        or upscale not in dict(UPSCALE)
-        or window not in dict(WINDOW)
-        or frame_stats not in dict(FRAME_STATS)
-    ):
-        raise ValueError(bunker_text.t("pods.display.unknown_setting"))
+def write_settings(fps, resolution, screen, path=None, scene=None, **choices):
+    """Validate and atomically write display settings, preserving other scene settings. The rest get their defaults."""
+    lines = conf_lines(DEFAULTS, _offered(), {"fps": fps, "resolution": resolution, "screen": screen, **choices})
     path = path or conf_path()
     pending = path.with_name(path.name + ".tmp")
-    pending.write_text(
-        f"fps={fps}\nresolution={resolution}\nscreen={screen}\ntextures={textures}\nidle={idle}\nheat={heat}\n"
-        f"shadows={shadows}\nreflections={reflections}\nbloom={bloom}\nupscale={upscale}\nwindow={window}\n"
-        + (f"frame_stats={frame_stats}\n" if frame_stats != "off" else "")
-        + scene_lines(path, scene)
-    )
+    pending.write_text(lines + scene_lines(path, scene))
     pending.replace(path)
 
 
@@ -289,16 +316,7 @@ def view(request: Request, message: str = "", error: str = ""):
             **scene_options(conf_path()),
             "active": "display",
             "settings": read_settings(),
-            "fps_options": FPS,
-            "resolution_options": RESOLUTIONS,
-            "screen_options": SCREENS,
-            "texture_options": TEXTURES,
-            "idle_options": IDLE,
-            "heat_options": HEAT,
-            "effect_options": EFFECT,
-            "upscale_options": UPSCALE,
-            "window_options": WINDOW,
-            "frame_stats_options": FRAME_STATS,
+            "offered": _offered(),
             "result": last_result(),
             "message": message,
             "error": error,
@@ -307,38 +325,10 @@ def view(request: Request, message: str = "", error: str = ""):
 
 
 @router.post("/display")
-def save(
-    fps: str = Form(...),
-    resolution: str = Form(...),
-    screen: str = Form("full"),
-    textures: str = Form("full"),
-    idle: str = Form("off"),
-    heat: str = Form("off"),
-    shadows: str = Form("on"),
-    reflections: str = Form("on"),
-    bloom: str = Form("on"),
-    upscale: str = Form("off"),
-    window: str = Form("stretch"),
-    scene: SceneForm = None,
-    frame_stats: str = Form("off"),
-):
+def save(choices: DisplayForm, fps: str = Form(...), resolution: str = Form(...), scene: SceneForm = None):
     """Validate and save the submitted display settings."""
     try:
-        write_settings(
-            fps,
-            resolution,
-            screen,
-            textures=textures,
-            idle=idle,
-            heat=heat,
-            shadows=shadows,
-            reflections=reflections,
-            bloom=bloom,
-            upscale=upscale,
-            window=window,
-            scene=scene,
-            frame_stats=frame_stats,
-        )
+        write_settings(**{"screen": "full", **choices, "fps": fps, "resolution": resolution}, scene=scene)
         # The status describes the previous choices until the game opens again.
         (config.DATA_DIR / "display.status").unlink(missing_ok=True)
     except Exception as exc:

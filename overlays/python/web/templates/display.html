@@ -6,63 +6,47 @@
 <h1 data-side>{{ t("pods.display.title") }}{{ info(t("pods.display.info")) }}</h1>
 {% if result and not result.ok %}<div class="banner error" data-notice="error">&gt; {{ t("pods.display.failed", error=result.error) }}</div>{% endif %}
 {% with extra = "" %}{% include "_platform_choice.html" %}{% endwith %}
+{#- A setting is on the page where the platform's game has more than one choice for it (android_display.SETTINGS). #}
+{% macro choice(key, label, about="") -%}
+  {% if offered[key]|length > 1 %}<div class="setting">
+      <label for="{{ key }}">{{ label }}{% if about %}{{ info(about) }}{% endif %}</label>
+      <select name="{{ key }}" id="{{ key }}">{% for value, title in offered[key] %}<option value="{{ value }}"{% if settings[key] == value %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
+    </div>{% endif %}
+{%- endmacro %}
 <form action="/display" method="post">
   {% if platform %}<input type="hidden" name="platform" value="{{ platform }}">{% endif %}
   <h2 class="bracket-header" data-toc>{{ t("pods.display.frame_rate") }}</h2>
   <div class="panel">
-    <div class="setting">
-      <label for="fps">{{ t("pods.display.frame_rate") }}{{ info(t("pods.display.frame_rate_info")) }}</label>
-      <select name="fps" id="fps">{% for key, title in fps_options %}<option value="{{ key }}"{% if settings.fps == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>
-    {% if not platform or idle_options|length > 1 %}<div class="setting">
-      <label for="idle">{{ t("pods.display.idle") }}{{ info(t("pods.display.idle_info")) }}</label>
-      <select name="idle" id="idle">{% for key, title in idle_options %}<option value="{{ key }}"{% if settings.idle == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>{% endif %}
-    {% if not platform or heat_options|length > 1 %}<div class="setting">
-      <label for="heat">{{ t("pods.display.heat") }}{{ info(t("pods.display.heat_info")) }}</label>
-      <select name="heat" id="heat">{% for key, title in heat_options %}<option value="{{ key }}"{% if settings.heat == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>{% endif %}
-    <div class="setting">
-      <label for="frame_stats">{{ t("pods.display.frame_stats") }}{{ info(t("pods.display.frame_stats_info")) }}</label>
-      <select name="frame_stats" id="frame_stats">{% for key, title in frame_stats_options %}<option value="{{ key }}"{% if settings.frame_stats == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>
+    {{ choice("fps", t("pods.display.frame_rate"), t("pods.display.frame_rate_info")) }}
+    {{ choice("vsync", t("pods.display.vsync"), t("pods.display.vsync_info")) }}
+    {{ choice("idle", t("pods.display.idle"), t("pods.display.idle_info")) }}
+    {{ choice("heat", t("pods.display.heat"), t("pods.display.heat_info")) }}
+    {{ choice("frame_stats", t("pods.display.frame_stats"), t("pods.display.frame_stats_info")) }}
   </div>
 
   <h2 class="bracket-header" data-toc>{{ t("pods.display.resolution") }}</h2>
   <div class="panel">
-    <div class="setting">
-      <label for="resolution">{{ t("pods.display.resolution") }}{{ info(t("pods.display.resolution_info")) }}</label>
-      <select name="resolution" id="resolution">{% for key, title in resolution_options %}<option value="{{ key }}"{% if settings.resolution == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>
-    {% if upscale_options|length > 1 %}<div class="setting">
-      <label for="upscale">{{ t("pods.display.upscaling") }}{{ info(t("pods.display.upscaling_info")) }}</label>
-      <select name="upscale" id="upscale">{% for key, title in upscale_options %}<option value="{{ key }}"{% if settings.upscale == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>{% endif %}
-    {% if texture_options|length > 1 %}<div class="setting">
-      <label for="textures">{{ t("pods.display.textures") }}{{ info(t("pods.display.textures_info")) }}</label>
-      <select name="textures" id="textures">{% for key, title in texture_options %}<option value="{{ key }}"{% if settings.textures == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>{% endif %}{% if window_mode_options %}
-    {#- reincomp's players on Windows and Linux (android_platforms.py): the window, and the upscaler's quality and sharpening. #}
-    <div class="setting">
-      <label for="window_mode">{{ t("pods.display.window_mode") }}</label>
-      <select name="window_mode" id="window_mode">{% for key, title in window_mode_options %}<option value="{{ key }}"{% if settings.window_mode == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>
-    {% if upscale_options|length > 1 %}<div class="setting">
-      <label for="fsr_quality">{{ t("pods.display.fsr_quality") }}{{ info(t("pods.display.fsr_quality_info")) }}</label>
-      <select name="fsr_quality" id="fsr_quality">{% for key, title in fsr_quality_options %}<option value="{{ key }}"{% if settings.fsr_quality == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>
-    <div class="setting">
+    {{ choice("resolution", t("pods.display.resolution"), t("pods.display.resolution_info")) }}
+    {{ choice("upscale", t("pods.display.upscaling"), t("pods.display.upscaling_info")) }}
+    {{ choice("fsr_quality", t("pods.display.fsr_quality"), t("pods.display.fsr_quality_info") if "fsr4" in offered.upscale|map(attribute=0) else t("pods.display.fsr_quality_linux_info")) }}
+    {% if offered.fsr_sharpness %}<div class="setting">
       <label for="fsr_sharpness">{{ t("pods.display.fsr_sharpness") }}</label>
       <input type="number" name="fsr_sharpness" id="fsr_sharpness" min="0" max="100" step="1" value="{{ settings.fsr_sharpness }}">
-    </div>{% endif %}{% endif %}
+    </div>{% endif %}
+    {{ choice("textures", t("pods.display.textures"), t("pods.display.textures_info")) }}
+    {{ choice("texture_compression", t("pods.display.texture_compression"), t("pods.display.texture_compression_info")) }}
+    {{ choice("window_mode", t("pods.display.window_mode")) }}
   </div>
 
-  {% if not platform or effect_options|length > 1 %}<h2 class="bracket-header" data-toc>{{ t("pods.display.effects") }}</h2>
+  {% if offered.renderer %}<h2 class="bracket-header" data-toc>{{ t("pods.display.rendering") }}</h2>
   <div class="panel">
-    {% for name, title, about in [("reflections", t("pods.display.reflections"), ""), ("bloom", t("pods.display.bloom"), t("pods.display.bloom_info"))] %}<div class="setting">
-      <label for="{{ name }}">{{ title }}{% if about %}{{ info(about) }}{% endif %}</label>
-      <select name="{{ name }}" id="{{ name }}">{% for key, label in effect_options %}<option value="{{ key }}"{% if settings[name] == key %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select>
-    </div>{% endfor %}
+    {{ choice("renderer", t("pods.display.renderer"), t("pods.display.renderer_info")) }}
+  </div>{% endif %}
+
+  {% if offered.reflections|length > 1 %}<h2 class="bracket-header" data-toc>{{ t("pods.display.effects") }}</h2>
+  <div class="panel">
+    {{ choice("reflections", t("pods.display.reflections")) }}
+    {{ choice("bloom", t("pods.display.bloom"), t("pods.display.bloom_info")) }}
   </div>{% endif %}
 
 
@@ -113,12 +97,7 @@
   </div>
   <h2 class="bracket-header" data-toc>{{ t("pods.display.scene_shadows") }}</h2>
   <div class="panel scene-panel">
-    <div class="setting">
-      <label for="shadows">{{ t("pods.display.shadows") }}</label>
-      <select id="shadows" name="shadows">
-        {% for key, label in shadow_options %}<option value="{{ key }}"{% if settings.shadows == key %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}
-      </select>
-    </div>
+    {{ choice("shadows", t("pods.display.shadows")) }}
     <div id="cast-shadow"{% if settings.shadows == "off" %} hidden{% endif %}>
       <div class="setting">
         <label for="shadow_map">{{ t("pods.display.shadow_map") }}</label>
@@ -177,20 +156,14 @@
     })();
   </script>
 
-  {% if not platform or screen_options|length > 1 or window_options|length > 1 %}<h2 class="bracket-header" data-toc>{{ t("pods.display.screen") }}</h2>
+  {% if offered.screen|length > 1 or offered.window|length > 1 %}<h2 class="bracket-header" data-toc>{{ t("pods.display.screen") }}</h2>
   <div class="panel">
-    {% if not platform or screen_options|length > 1 %}<div class="setting">
-      <label for="screen">{{ t("pods.display.screen_area") }}{{ info(t("pods.display.screen_area_info")) }}</label>
-      <select name="screen" id="screen">{% for key, title in screen_options %}<option value="{{ key }}"{% if settings.screen == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>{% endif %}
-    {% if window_options|length > 1 %}<div class="setting">
-      <label for="window">{{ t("pods.display.window") }}{{ info(t("pods.display.window_info")) }}</label>
-      <select name="window" id="window">{% for key, title in window_options %}<option value="{{ key }}"{% if settings.window == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}</select>
-    </div>{% endif %}
+    {{ choice("screen", t("pods.display.screen_area"), t("pods.display.screen_area_info")) }}
+    {{ choice("window", t("pods.display.window"), t("pods.display.window_info")) }}
   </div>{% endif %}
 
-  {% set mobile_scale = "native150" in resolution_options|map(attribute=0)|list %}
-  {% if supersample_options or mobile_scale %}
+  {% set mobile_scale = "native150" in offered.resolution|map(attribute=0)|list %}
+  {% if offered.supersample or mobile_scale %}
   <div class="panel dp-sampling"{% if mobile_scale %} hidden{% endif %}>
     <div class="setting">
       <label for="supersample">{{ t("pods.display.supersampling") }}
@@ -229,7 +202,7 @@
       </script>
       {% else %}
       <select id="supersample" name="supersample">
-        {% for key, title in supersample_options %}<option value="{{ key }}"{% if settings.supersample == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}
+        {% for key, title in offered.supersample %}<option value="{{ key }}"{% if settings.supersample == key %} selected{% endif %}>{{ t(title) }}</option>{% endfor %}
       </select>
       {% endif %}
     </div>
