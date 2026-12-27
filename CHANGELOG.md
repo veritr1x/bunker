@@ -4,6 +4,30 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.14.0 (2026-12-27)
+
+The Windows and Linux builds come with [re[in]comp 1.13.0](https://github.com/veritr1x/reincomp/releases/tag/v1.13.0).
+
+### New
+
+- **Mod packs** can set every mod on the Mods page, including Story characters and the Challenges.
+- **Mod packs:** a pack's control program receives the controller's sticks and triggers (thanks to reiou77).
+
+### Faster
+
+- Pod Programs' pages open faster, and a click right after a page arrives is no longer lost.
+- The controller code searches the screen less often during play.
+
+### Fixes
+
+- **Archive:** the Voice menu offers English and Japanese only, since the game was never voiced in Korean. The Text menu keeps Korean.
+- **Archive viewer:** hair hangs off the body, down to where a motion carries it.
+- **Deck Builder:** writing a Force deck sets its karma on costumes you own, so the deck has the Force the list showed.
+- **Story characters:** the Finale no longer shows two of the chosen character.
+- **Library (Windows and Linux):** Event Stories and Character Stories show their own text and art after an update. The game data is now built again once after each update, as on phones.
+- Pod Programs' Back button works again.
+- Grammar and wording fixes in the app's English texts and the guides.
+
 ## 2.13.1 (2026-12-27)
 
 The Windows and Linux builds come with [re[in]comp 1.12.1](https://github.com/veritr1x/reincomp/releases/tag/v1.12.1).
