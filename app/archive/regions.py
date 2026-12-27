@@ -4,6 +4,8 @@ import contextvars
 from pathlib import Path
 
 LANGUAGES = ("en", "ja", "ko")
+# The game was never voiced in Korean: voice/ko is the Japanese dub again, for the game's Korean text.
+VOICES = ("en", "ja")
 # What the reader of this request chose to read and to hear: (text, voice), each a language or "".
 # None outside a request, where the index's own language is used.
 CHOICE = contextvars.ContextVar("archive_game_language", default=None)
@@ -25,8 +27,16 @@ def language_root(bundles: Path, family: str, preferred="en") -> Path:
     return next((base / key for key in choices if key in LANGUAGES and (base / key).is_dir()), base / "en")
 
 
+def voice_folder(bundles: Path, language: str) -> Path:
+    """Where a voice language's files are. Japanese is voice/ko in files that have no voice/ja."""
+    folder = bundles / "voice" / language
+    return bundles / "voice" / "ko" if language == "ja" and not folder.is_dir() else folder
+
+
 def installed(bundles: Path, family: str) -> tuple[str, ...]:
     """The languages the game files have for text or voice."""
+    if family == "voice":
+        return tuple(key for key in VOICES if voice_folder(bundles, key).is_dir())
     return tuple(key for key in LANGUAGES if (bundles / family / key).is_dir())
 
 

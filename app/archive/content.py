@@ -28,7 +28,7 @@ from .media import MEDIA_FILES, MEDIA_WORKERS, catalog_root
 from .memo import memo
 from .objects import model_id
 from .performances import SHARED_CLIPS, SHARED_RIGS, playable, story_label
-from .regions import CHOICE, installed, language_root
+from .regions import CHOICE, installed, language_root, voice_folder
 from .schedule import Schedule, Stored, event_title, month_short
 from .search_index import find_rows
 from .words import clean, said
@@ -203,7 +203,7 @@ class Archive:
         heard, own = self.language("voice"), f"voice/{self.voice_language}/"
         if not path or heard == self.voice_language or not path.startswith(own):
             return path
-        other = f"voice/{heard}/{path[len(own) :]}"
+        other = f"voice/{voice_folder(self.revision / 'assetbundle', heard).name}/{path[len(own) :]}"
         return other if (self.revision / "assetbundle" / other).is_file() else path
 
     @memo(version=localized_index_version)

@@ -189,6 +189,20 @@ class TestReaderLanguages:
         assert self.read(archive, ("", "ja")) == [("Hello", "voice/ja/a.assetbundle", "Mama"), self.ENGLISH[1]]
         assert archive.languages("text") == archive.languages("voice") == ("en", "ja")
 
+    def test_korean_is_read_but_never_heard(self, tmp_path):
+        archive = self.archive(tmp_path)
+        for family in ("text", "voice"):
+            (tmp_path / "assetbundle" / family / "ko").mkdir()
+        (tmp_path / "assetbundle" / "voice" / "ko" / "a.assetbundle").write_bytes(b"")
+        assert archive.languages("text") == ("en", "ja", "ko")
+        assert archive.languages("voice") == ("en", "ja")
+        assert self.read(archive, ("", "ko")) == list(self.ENGLISH)
+        # Files without voice/ja: Japanese is heard from voice/ko, the same dub.
+        (tmp_path / "assetbundle" / "voice" / "ja" / "a.assetbundle").unlink()
+        (tmp_path / "assetbundle" / "voice" / "ja").rmdir()
+        assert archive.languages("voice") == ("en", "ja")
+        assert self.read(archive, ("", "ja")) == [("Hello", "voice/ko/a.assetbundle", "Mama"), self.ENGLISH[1]]
+
     def test_search_and_story_titles_follow_the_text(self, tmp_path):
         archive = self.archive(tmp_path)
         with sqlite3.connect(tmp_path / "index.db") as db:
