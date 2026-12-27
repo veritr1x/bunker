@@ -283,6 +283,7 @@ module = [
     "bunker_tools",
     "bunker_tools.*",
     "dump_masterdata",
+    "desktop_runtime",
     "fontTools",
     "fontTools.*",
     "java",
