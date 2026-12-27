@@ -1039,6 +1039,26 @@ static int story_skip(void) {
     }
     return 0;
 }
+// The field hides the auto-run button with its other buttons while nothing is touched, and a press finds
+// nothing there. The button only turns the game's auto-run on or off, so that is done directly then:
+// in a scene where the button works, with nothing blocking it and no dialog or question open.
+static int field_auto_run(Touch *t) {
+    void *kernel = klass("Dark", "KernelGameplay"), *status = NULL, *box = NULL;
+    void *found = instances("Dark.View.HeadUpDisplay.Menu", "AutoRunButtonAction");
+    int32_t scene = 0;
+    uint8_t running = 0;
+    if (now.screen != PAD_SCREEN_FIELD || front_dialog() || choice(3) || choice(2) || picture_book() || !kernel) return 0;
+    if (!invoke(klass("Dark", "KernelState"), NULL, "get_SceneStatus", 0, NULL, &status) || !status ||
+        !unbox(get(status, "get_CurrentSceneType", 0, NULL), &scene, sizeof scene) || scene != 1) return 0;
+    for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
+        void *obj = item(found, j);
+        if (!active(obj) || number(obj, "_blockState") || !uncovered(field(obj, "_autoRunButton"), t)) continue;
+        if (!invoke(kernel, NULL, "IsAutoPlaying", 0, NULL, &box) || !unbox(box, &running, 1)) return 0;
+        PAD_LOG("auto_run: hidden, running %d", running);
+        return invoke(kernel, NULL, running ? "DisableAutoActorPlayer" : "EnableAutoActorPlayer", 0, NULL, NULL);
+    }
+    return 0;
+}
 static void act(int action, Touch *t) {
     static const Binding auto_run = {"Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction","_autoRunButton"},
         companion = {"Dark.View.HeadUpDisplay","BattleCompanionSkillChangeView","_skillButton"},
@@ -1050,7 +1070,7 @@ static void act(int action, Touch *t) {
     switch (action) {
     case PAD_ACT_SKIP: if (!skip(t)) traced("story skip", story_skip()); break;
     case PAD_ACT_BACK: go_back(); break;
-    case PAD_ACT_AUTO_RUN: traced("auto_run", press_any(&auto_run, 1, t)); break;
+    case PAD_ACT_AUTO_RUN: traced("auto_run", press_any(&auto_run, 1, t) || field_auto_run(t)); break;
     case PAD_ACT_WALK_TOGGLE: now.walking = !now.walking; publish(); break;
     case PAD_ACT_SKILL_1:
         if (!traced("companion 1", companion_skill(0, t)) && now.selected >= 0) traced("skill 1", weapon_skill(now.selected, 0, t));
