@@ -98,6 +98,9 @@
   #log:empty { display: none; }
   #result { display: none; }
   #download { align-self: flex-start; text-decoration: none; background: var(--command); color: var(--on-command); padding: 14px 20px; font-weight: 700; letter-spacing: .2em; font-size: 13px; }
+  @media (max-width: 480px) {
+    #download[download$=".nro"] { letter-spacing: .05em; padding-inline: 12px; text-wrap: balance; }
+  }
   .note { font-size: 14px; }
   #windows-files { display: flex; flex-direction: column; gap: 12px; }
   #windows-files[hidden] { display: none; }
