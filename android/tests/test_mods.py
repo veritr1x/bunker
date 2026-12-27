@@ -17,7 +17,9 @@ import android_mods
 import android_runtime
 import android_story_characters as story
 import bunker_text
+import mod_settings
 import pytest
+from external_mods import effects
 from jinja2 import Environment, FileSystemLoader
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -134,6 +136,23 @@ class TestSettings:
         assert groups["World"] == ["freeHiddenStories", "storyFriends", "storyCharacter", "storyCharacters"]
         assert groups["Challenges"] == ["hardEnemies", "hardEnemiesSubjugation", "weaknessOnly", "slowSkills"]
         assert tuple(groups["Challenges"]) == android_mods.CHALLENGE_KEYS
+
+    def test_packs_take_their_settings_from_the_table(self):
+        titles = {key: title for _, mods in android_mods.GROUPS for key, _, title, _ in mods}
+        assert {key: bunker_text.t(title) for key, title in titles.items()} == mod_settings.NAMES
+        offered = set(android_mods.KEYS) - set(mod_settings.NOT_IN_PACKS)
+        assert {*effects.SWITCHES, *effects.NUMBERS, "storyCharacters"} == offered
+        assert set(effects.NUMBERS) == {"rewardMultiplier", "expMultiplier", "hardEnemies", "storyCharacter"}
+        assert effects.DATA == ("storyCharacters", "hardEnemies", "weaknessOnly", "slowSkills")
+        assert all(effects.LABELS[key] == mod_settings.NAMES[key] for key in offered)
+
+    def test_a_pack_is_held_to_the_tables_values(self):
+        for key, good, bad in (("hardEnemies", 1.5, 4), ("rewardMultiplier", 10, 11), ("staminaFree", True, 1)):
+            assert effects._check(key, good) == good
+            with pytest.raises(ValueError, match="Invalid value"):
+                effects._check(key, bad)
+        with pytest.raises(ValueError, match="Unknown effect"):
+            effects._check("allInOne", True)
 
     def test_subjugation_is_opt_in_and_does_not_change_rewards(self):
         self.path.write_text('{"hardEnemies": 2}')

@@ -25,74 +25,13 @@ from external_mods import effects as external_effects
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from lunar_base.web import config
+from mod_settings import CHALLENGE_KEYS, GROUPS, HARD_ENEMIES, KEYS, KIND, MAX_MULTIPLIER
 from pod_template_cache import page_templates as templates
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter()
 
 COMFORT_MOD = "https://github.com/NavHobbyDev/lunar-tear-comfort-mod"
-MAX_MULTIPLIER = 10
-
-# (group, [(key, kind, title, what it does)]). kind is "bool", "multiplier"
-# (×1–×10), "hard" (Hard enemies), "storyall" (Play the story as: one costume for every main character) or
-# "story" (the costume each story character is shown as, which is what the game data and the server use; the
-# page works it out from "storyall" and the choices per character: android_story_characters). Keys match
-# internal/mods.Settings. A group's
-# title is the catalogue's "pods.mods.group.<group>"; titles and what each mod
-# does are catalogue keys, translated when the page shows them.
-GROUPS = [
-    (
-        "quests",
-        [
-            ("staminaFree", "bool", "pods.mods.mod.stamina_free", "pods.mods.mod.stamina_free_info"),
-            ("unlimitedDailyPlays", "bool", "pods.mods.mod.unlimited_daily_plays", "pods.mods.mod.unlimited_daily_plays_info"),
-            ("freeSkips", "bool", "pods.mods.mod.free_skips", "pods.mods.mod.free_skips_info"),
-            ("rewardMultiplier", "multiplier", "pods.mods.mod.reward_multiplier", "pods.mods.mod.reward_multiplier_info"),
-            ("expMultiplier", "multiplier", "pods.mods.mod.exp_multiplier", "pods.mods.mod.exp_multiplier_info"),
-        ],
-    ),
-    (
-        "items",
-        [
-            ("staminaItemsToGold", "bool", "pods.mods.mod.stamina_items_to_gold", "pods.mods.mod.stamina_items_to_gold_info"),
-            ("ticketsToGems", "bool", "pods.mods.mod.tickets_to_gems", "pods.mods.mod.tickets_to_gems_info"),
-            ("shopUnlimited", "bool", "pods.mods.mod.shop_unlimited", "pods.mods.mod.shop_unlimited_info"),
-            ("shopPacksUnlimited", "bool", "pods.mods.mod.shop_packs_unlimited", "pods.mods.mod.shop_packs_unlimited_info"),
-            ("lostItemGems", "bool", "pods.mods.mod.lost_item_gems", "pods.mods.mod.lost_item_gems_info"),
-        ],
-    ),
-    (
-        "summons",
-        [
-            ("allInOne", "bool", "pods.mods.mod.all_in_one", "pods.mods.mod.all_in_one_info"),
-            ("noDuplicateFourStar", "bool", "pods.mods.mod.no_duplicate_four_star", "pods.mods.mod.no_duplicate_four_star_info"),
-            ("pityRewards", "bool", "pods.mods.mod.pity_rewards", "pods.mods.mod.pity_rewards_info"),
-        ],
-    ),
-    (
-        "world",
-        [
-            ("freeHiddenStories", "bool", "pods.mods.mod.free_hidden_stories", "pods.mods.mod.free_hidden_stories_info"),
-            ("storyFriends", "bool", "pods.mods.mod.story_friends", "pods.mods.mod.story_friends_info"),
-            ("storyCharacter", "storyall", "pods.mods.mod.story_character", "pods.mods.mod.story_character_info"),
-            ("storyCharacters", "story", "pods.mods.mod.story_characters", "pods.mods.mod.story_characters_info"),
-        ],
-    ),
-    (
-        "challenges",
-        [
-            ("hardEnemies", "hard", "pods.mods.mod.hard_enemies", "pods.mods.mod.hard_enemies_scope"),
-            ("hardEnemiesSubjugation", "bool", "pods.mods.mod.include_subjugation", "pods.mods.mod.include_subjugation_info"),
-            ("weaknessOnly", "bool", "pods.mods.mod.weakness_only", "pods.mods.mod.weakness_only_info"),
-            ("slowSkills", "bool", "pods.mods.mod.slow_skills", "pods.mods.mod.slow_skills_info"),
-        ],
-    ),
-]
-KEYS = [key for _, mods in GROUPS for key, *_ in mods]
-KIND = {key: kind for _, mods in GROUPS for key, kind, *_ in mods}
-CHALLENGE_KEYS = ("hardEnemies", "hardEnemiesSubjugation", "weaknessOnly", "slowSkills")
-# Hard enemies: the enemies' strength and the reward bonus it pays.
-HARD_ENEMIES = {1.5: 2, 2: 3, 3: 4, 5: 6}
 OFF = {
     key: (1 if KIND[key] in ("multiplier", "hard") else {} if KIND[key] == "story" else 0 if KIND[key] == "storyall" else False)
     for key in KEYS

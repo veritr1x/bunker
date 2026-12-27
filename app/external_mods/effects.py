@@ -3,29 +3,12 @@
 import json
 from contextvars import ContextVar
 
-import android_story_characters as story
+import mod_settings
 
-# The keys here are shared with Bunker v2.0.6 and the authoring CLI.
-SWITCHES = {
-    "staminaFree": "Free stamina",
-    "unlimitedDailyPlays": "Unlimited daily plays",
-    "freeSkips": "Free skips",
-    "staminaItemsToGold": "Stamina items become gold",
-    "ticketsToGems": "Premium tickets become gems",
-    "shopUnlimited": "Unlimited shop stock",
-    "lostItemGems": "Lost Items give gems",
-    "noDuplicateFourStar": "No duplicate ★4",
-    "pityRewards": "Medals become gems",
-    "storyFriends": "Friends from the story",
-    "weaknessOnly": "Weakness only",
-    "slowSkills": "Slow skills",
-}
-NUMBERS = {
-    "rewardMultiplier": "Reward multiplier",
-    "expMultiplier": "EXP multiplier",
-    "hardEnemies": "Hard enemies",
-    "storyCharacter": "Play the story as",
-}
+# What a pack may set of Bunker's own mods comes from their table, so a new mod is offered to packs too.
+_PACKS = {key: kind for key, kind in mod_settings.KIND.items() if key not in mod_settings.NOT_IN_PACKS}
+SWITCHES = {key: mod_settings.NAMES[key] for key, kind in _PACKS.items() if kind == "bool"}
+NUMBERS = {key: mod_settings.NAMES[key] for key, kind in _PACKS.items() if kind in ("multiplier", "hard", "storyall")}
 PLAYER = {
     "realTimeBattles": "Real-time battles",
     "skipStartup": "Skip startup",
@@ -38,8 +21,8 @@ PLAYER = {
     "zeroCooldown": "Zero Cooldown",
     "storyBattles": "Story Battles",  # accepted for older packs; the battle mods work in every battle now
 }
-LABELS = {**SWITCHES, **NUMBERS, **PLAYER, "storyCharacters": "Choose for each character"}
-DATA = ("storyCharacters", "hardEnemies", "weaknessOnly", "slowSkills")
+LABELS = {**SWITCHES, **NUMBERS, **PLAYER, "storyCharacters": mod_settings.NAMES["storyCharacters"]}
+DATA = ("storyCharacters", *(key for key in mod_settings.CHALLENGE_KEYS if key in _PACKS))
 MAIN = (10105, 10112, 10111, 10113, 10114, 10104)
 SIDE = (-4001001, -4004001, -4002001)
 OTHERS = (10115, 10100, 10103, 10120, 10106, 10121, 10118, 10108, 10102, 10110, 10116, 10117, 10107, 10109, 10101, 10119)
@@ -79,10 +62,10 @@ def _check(key, value, limits=None):
         valid = type(value) is bool
     elif key in ("storyCharacter", "storyCharacters"):
         valid = costume(value)
-    elif key == "hardEnemies":
-        valid = type(value) in (int, float) and value in (1, 1.5, 2, 3, 5)
-    elif key in ("rewardMultiplier", "expMultiplier"):
-        valid = type(value) is int and 1 <= value <= 10
+    elif _PACKS.get(key) == "hard":
+        valid = type(value) in (int, float) and value in (1, *mod_settings.HARD_ENEMIES)
+    elif _PACKS.get(key) == "multiplier":
+        valid = type(value) is int and 1 <= value <= mod_settings.MAX_MULTIPLIER
     else:
         raise ValueError(f"Unknown effect {key}")
     if not valid:
@@ -237,6 +220,8 @@ def claims(mod):
 
 def costume_choices():
     """Read local names once for the whole catalog, including translated names and side characters."""
+    import android_story_characters as story  # noqa: PLC0415 - mod tools outside the app load this module without it
+
     main, others, groups = story.options()
     side = story.side()
     return {"roles": {str(row["id"]): row["name"] for row in main + others + side}, "groups": [("Companions", side), *groups]}
