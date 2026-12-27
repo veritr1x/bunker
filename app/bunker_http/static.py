@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -36,6 +37,8 @@ def _roots(web: Path, archive: Path | None) -> dict[str, Path]:
 
 
 _digests: dict[Path, tuple[tuple[int, int], bytes]] = {}
+# How old a file must be before its time stamp is trusted to show a later change (file clocks tick coarsely).
+_SETTLED_NS = 2_000_000_000
 
 
 def _file_digest(path: Path) -> bytes:
@@ -47,9 +50,16 @@ def _file_digest(path: Path) -> bytes:
     stat = path.stat()
     stamp = stat.st_size, stat.st_mtime_ns
     kept = _digests.get(path)
-    if kept is None or kept[0] != stamp:
-        kept = _digests[path] = stamp, hashlib.sha256(path.read_bytes()).digest()
-    return kept[1]
+    if kept is not None and kept[0] == stamp:
+        return kept[1]
+    digest = hashlib.sha256(path.read_bytes()).digest()
+    # A file written a moment ago can be written again with the same size inside one tick of the file
+    # clock, and would then look unchanged. Such a file is read again next time rather than remembered.
+    if time.time_ns() - stat.st_mtime_ns > _SETTLED_NS:
+        _digests[path] = stamp, digest
+    else:
+        _digests.pop(path, None)
+    return digest
 
 
 def compute_static_prefix(web: Path | str, archive: Path | str | None = None) -> str:

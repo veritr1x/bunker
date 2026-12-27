@@ -1,10 +1,13 @@
 """Cache only reusable assets, with a fresh URL for each packaged UI."""
 
+import os
+import time
 from pathlib import Path
 from urllib.parse import urljoin
 
 import pod_static
 import pytest
+from bunker_http import static
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
@@ -72,6 +75,22 @@ class TestStaticAssets:
             updated, _ = serve()
             assert updated != original
             original = updated
+
+    def test_a_file_rewritten_within_one_tick_of_the_file_clock_is_seen(self):
+        path = self.web / "css/test.css"
+        before, stamp = static._file_digest(path), path.stat().st_mtime_ns
+        path.write_bytes(b"two")
+        os.utime(path, ns=(stamp, stamp))  # the same size and the same time, as two quick writes can leave it
+        assert static._file_digest(path) != before
+
+    def test_only_a_settled_file_is_remembered(self):
+        fresh, settled = self.web / "css/test.css", self.web / "fonts/test.woff2"
+        long_ago = time.time_ns() - 60_000_000_000
+        os.utime(settled, ns=(long_ago, long_ago))
+        digests = {path: static._file_digest(path) for path in (fresh, settled)}
+        assert settled in static._digests
+        assert fresh not in static._digests
+        assert static._file_digest(settled) == digests[settled]
 
     @pytest.mark.parametrize(
         "url",
