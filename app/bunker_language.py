@@ -14,6 +14,7 @@ import json
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TypeGuard
 
 import pod_file_cache
 from bunker_text import t
@@ -94,7 +95,7 @@ def _description(stream):
         return None
 
 
-def _kept_description(was) -> bool:
+def _kept_description(was) -> TypeGuard[list]:
     """Whether was is an entry packs() wrote: [file identity, [language, name, version, texts]]."""
     if not (isinstance(was, list) and len(was) == 2 and isinstance(was[1], list) and len(was[1]) == 4):
         return False
@@ -142,7 +143,8 @@ class Languages:
                 key, stamp = f"{source}/{path.name}", pod_file_cache.version(path)
                 was = kept.get(key)
                 if stamp and _kept_description(was) and was[0] == list(stamp):
-                    info = PackInfo(source, *was[1], path)
+                    language, name, version, texts = was[1]
+                    info = PackInfo(source, language, name, version, texts, path)
                 else:
                     info = pod_file_cache.read(path, _description)
                 if info and stamp:

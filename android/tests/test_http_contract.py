@@ -1682,6 +1682,7 @@ class TestPhase4MigrationHTTP(HTTPTestBase):
     def test_desktop_start_uses_injected_app_factory(self, monkeypatch):
         app = FastAPI()
         calls = []
+        warmed = []
 
         def app_factory(*args, **kwargs):
             calls.append((args, kwargs))
@@ -1709,11 +1710,14 @@ class TestPhase4MigrationHTTP(HTTPTestBase):
             patch.setattr(android_runtime, "close_game", android_runtime.close_game)
             patch.setattr(android_runtime, "pause_game", android_runtime.pause_game)
             patch.setattr(android_runtime, "resume_game", android_runtime.resume_game)
+            # Not run here: its thread would still read this test's folder while the folder is removed.
+            patch.setattr(desktop_runtime.bunker_warm, "start", warmed.append)
             started = desktop_runtime.start(str(self.saves), str(self.assets), str(self.tools), app_factory=app_factory)
         args, kwargs = calls[0]
         assert args == (started["token"], started["url"])
         assert kwargs == {}
         assert app.state.desktop_pods
+        assert len(warmed) == 1
 
 
 class TestServedPodsHTTP(HTTPTestBase):

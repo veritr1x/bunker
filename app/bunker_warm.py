@@ -11,15 +11,16 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import bunker_language
 import bunker_text
 
-_more = []
+_more: list[Callable[[], object]] = []
 
 
-def also(step) -> None:
+def also(step: Callable[[], object]) -> None:
     """A host's own step (reincomp starts the Archive), run after Bunker's."""
     _more.append(step)
 
