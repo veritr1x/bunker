@@ -50,8 +50,8 @@ type deckCharSpec struct {
 	Companion  *pieceRef  `json:"companion"`
 	Memoirs    []pieceRef `json:"memoirs"`
 	Debris     *pieceRef  `json:"debris"`
-	// Karma {slot: odds number} for a costume copied from the stage, in place of the staged costume's (Deck
-	// Builder's Force list chooses karma for Force); a costume the player owns keeps theirs.
+	// Karma {slot: odds number} for the deck's costume, in place of the staged costume's or the player's own (Deck
+	// Builder's Force list chooses karma for Force). A slot the costume has not unlocked is unlocked with it.
 	Karma map[string]int32 `json:"karma"`
 }
 
@@ -267,6 +267,7 @@ func applyDeckWrite(u, stage *store.UserState, spec deckWriteSpec, env deckWrite
 
 	// ---- write ----
 	uuids := make([][]string, len(spec.Characters)) // per character, per ref: the uuid in the save
+	ownKarma := map[string]map[string]int32{}       // the player's own costume uuid -> the karma its character carries
 	for i, c := range spec.Characters {
 		if c == nil {
 			continue
@@ -274,13 +275,20 @@ func applyDeckWrite(u, stage *store.UserState, spec deckWriteSpec, env deckWrite
 		for _, r := range c.refs() {
 			if r.ref.Source == "save" {
 				uuids[i] = append(uuids[i], r.ref.UUID)
+				if r.kind == "costume" && len(c.Karma) > 0 {
+					ownKarma[r.ref.UUID] = c.Karma
+				}
 				continue
 			}
 			_, owned := ownedCostume(u, stage.Costumes[r.ref.UUID].CostumeId)
 			to := copyPiece(u, stage, r.kind, r.ref.UUID, env, now)
 			uuids[i] = append(uuids[i], to)
-			if r.kind == "costume" && !owned && len(c.Karma) > 0 {
-				setKarma(u, to, c.Karma, now)
+			if r.kind == "costume" && len(c.Karma) > 0 {
+				if owned {
+					ownKarma[to] = c.Karma
+				} else {
+					setKarma(u, to, c.Karma, now)
+				}
 			}
 		}
 	}
@@ -290,6 +298,9 @@ func applyDeckWrite(u, stage *store.UserState, spec deckWriteSpec, env deckWrite
 			continue
 		}
 		raiseCostume(u, stage, id, env, now)
+	}
+	for mine, karma := range ownKarma { // after the raises: a raise gives the costume the staged costume's karma
+		setKarma(u, mine, karma, now)
 	}
 	for _, id := range spec.StainedGlass {
 		u.ImportantItems[id] = max(u.ImportantItems[id], stage.ImportantItems[id])
@@ -374,8 +385,10 @@ func copyPiece(u, s *store.UserState, kind, from string, env deckWriteEnv, now i
 	return ""
 }
 
-// setKarma sets costume uuid's karma slots ({slot: odds number}) in u.
+// setKarma sets costume uuid's karma slots ({slot: odds number}) in u. A slot the costume has not unlocked is
+// unlocked with it.
 func setKarma(u *store.UserState, uuid string, karma map[string]int32, now int64) {
+	c, known := u.Costumes[uuid]
 	for slot, odds := range karma {
 		n, err := strconv.Atoi(slot)
 		if err != nil {
@@ -383,6 +396,12 @@ func setKarma(u *store.UserState, uuid string, karma map[string]int32, now int64
 		}
 		k := store.CostumeLotteryEffectKey{UserCostumeUuid: uuid, SlotNumber: int32(n)}
 		u.CostumeLotteryEffects[k] = store.CostumeLotteryEffectState{UserCostumeUuid: uuid, SlotNumber: int32(n), OddsNumber: odds, LatestVersion: now}
+		if known && c.CostumeLotteryEffectUnlockedSlotCount < int32(n) {
+			c.CostumeLotteryEffectUnlockedSlotCount, c.LatestVersion = int32(n), now
+		}
+	}
+	if known {
+		u.Costumes[uuid] = c
 	}
 }
 

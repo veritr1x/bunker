@@ -171,7 +171,7 @@ class CharacterSpec(NamedTuple):
     companion: PieceRef | None
     memoirs: list  # up to three memoir PieceRefs
     debris: PieceRef | None
-    karma: dict | None = None  # {slot: odds number}: this karma instead of the staged costume's (the Force list's)
+    karma: dict | None = None  # {slot: odds number}: this karma instead of the costume's own (the Force list's)
 
     def pieces(self):
         yield self.costume
@@ -483,11 +483,17 @@ def compose(
         con.execute("delete from user_important_items where user_id=? and important_item_id=?", (uid, item_id))
         _insert(con, "user_important_items", [{"user_id": uid, "important_item_id": item_id, "count": count}])
     for spec in specs:
-        if spec is not None and spec.karma and spec.costume and spec.costume.source == "stage":
+        if spec is not None and spec.karma and spec.costume:  # also on the player's own costume; unlocks a slot it lacks
             for slot, odds in spec.karma.items():
                 con.execute(
-                    "update user_costume_lottery_effects set odds_number=? where user_id=? and user_costume_uuid=? and slot_number=?",
-                    (int(odds), uid, spec.costume.uuid, int(slot)),
+                    "insert into user_costume_lottery_effects (user_id, user_costume_uuid, slot_number, odds_number) values (?,?,?,?) "
+                    "on conflict (user_id, user_costume_uuid, slot_number) do update set odds_number=excluded.odds_number",
+                    (uid, spec.costume.uuid, int(slot), int(odds)),
+                )
+                con.execute(
+                    "update user_costumes set costume_lottery_effect_unlocked_slot_count=? "
+                    "where user_id=? and user_costume_uuid=? and costume_lottery_effect_unlocked_slot_count<?",
+                    (int(slot), uid, spec.costume.uuid, int(slot)),
                 )
     _write_deck(con, uid, specs, deck_type, deck_number)
     return Deck(Save(con, uid), deck_type, deck_number, sides={})

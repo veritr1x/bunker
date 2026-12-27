@@ -2,6 +2,7 @@ package lunarbase
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -265,6 +266,61 @@ func TestDeckWriteKarmaOverride(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, map[int32]int32{1: 5, 2: 1, 3: 7}) {
 		t.Fatalf("written karma %v", got)
+	}
+	if s.CostumeLotteryEffects[store.CostumeLotteryEffectKey{UserCostumeUuid: "s-100", SlotNumber: 1}].OddsNumber != 1 {
+		t.Fatal("the stage's karma changed")
+	}
+}
+
+// A costume the player owns gets the character's karma too, raised or not: a slot it has not unlocked is
+// unlocked with it, and its other slots stay as they are.
+func TestDeckWriteKarmaOnAnOwnedCostume(t *testing.T) {
+	const raw = `{"slots":[{"deck_type":1,"number":3,"power":1}],
+ "characters":[{"costume":{"uuid":"s-100","source":"stage"},"karma":{"1":5,"3":7}}],"raise":[%s]}`
+	states := func() (*store.UserState, *store.UserState) {
+		u, s := deckWriteStates()
+		if s.CostumeLotteryEffects == nil {
+			s.CostumeLotteryEffects = map[store.CostumeLotteryEffectKey]store.CostumeLotteryEffectState{}
+		}
+		if u.CostumeLotteryEffects == nil {
+			u.CostumeLotteryEffects = map[store.CostumeLotteryEffectKey]store.CostumeLotteryEffectState{}
+		}
+		for slot := int32(1); slot <= 3; slot++ {
+			k := store.CostumeLotteryEffectKey{UserCostumeUuid: "s-100", SlotNumber: slot}
+			s.CostumeLotteryEffects[k] = store.CostumeLotteryEffectState{UserCostumeUuid: "s-100", SlotNumber: slot, OddsNumber: 1}
+		}
+		k := store.CostumeLotteryEffectKey{UserCostumeUuid: "c-own", SlotNumber: 1}
+		u.CostumeLotteryEffects[k] = store.CostumeLotteryEffectState{UserCostumeUuid: "c-own", SlotNumber: 1, OddsNumber: 2}
+		return u, s
+	}
+	karma := func(u *store.UserState) map[int32]int32 {
+		got := map[int32]int32{}
+		for k, x := range u.CostumeLotteryEffects {
+			if k.UserCostumeUuid == "c-own" {
+				got[k.SlotNumber] = x.OddsNumber
+			}
+		}
+		return got
+	}
+	u, s := states()
+	if err := apply(u, s, writeSpec(t, fmt.Sprintf(raw, "100")), store.PossessionLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := karma(u); !reflect.DeepEqual(got, map[int32]int32{1: 5, 2: 1, 3: 7}) {
+		t.Fatalf("raised: written karma %v", got)
+	}
+	u, s = states()
+	if err := apply(u, s, writeSpec(t, fmt.Sprintf(raw, "")), store.PossessionLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := karma(u); !reflect.DeepEqual(got, map[int32]int32{1: 5, 3: 7}) {
+		t.Fatalf("not raised: written karma %v", got)
+	}
+	if n := u.Costumes["c-own"].CostumeLotteryEffectUnlockedSlotCount; n != 3 {
+		t.Fatalf("not raised: %d karma slots unlocked", n)
+	}
+	if u.Costumes["c-own"].Level != 50 {
+		t.Fatal("not raised: the costume's level changed")
 	}
 	if s.CostumeLotteryEffects[store.CostumeLotteryEffectKey{UserCostumeUuid: "s-100", SlotNumber: 1}].OddsNumber != 1 {
 		t.Fatal("the stage's karma changed")
