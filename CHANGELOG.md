@@ -36,7 +36,7 @@ The Windows and Linux builds come with [re[in]comp 1.12.0](https://github.com/ve
 - It prepares in about half the time and its lists load about three times as fast. The first list no longer waits for the Arena ladder.
 - Fights run in the game's server and count the game's own damage bonuses from weapons, companions, karma and the Mythic Slab.
 - Arena fights go as recorded fights do: a ready skill goes before any normal attack, and buffs of one stat add up.
-- Subjugation scores follow fights recorded hit by hit. They count each boss's bonus costumes, and companions cast one at a time instead of all together, which made scores too high.
+- Subjugation scores follow fights recorded hit by hit. They count each boss's bonus costumes, and companions cast one at a time instead of all together. Casting all together made scores too high.
 - A companion's skill hits with its fighter's attack. It was far too weak before.
 - Seven more strategies to filter by: Chain, Haste, Sustain, Element boost, Control, Heavy hitters and Speed team. "Removes buffs" joins the effects a deck must have.
 - It answers in a few seconds when few decks meet the minimum stats asked for. It could take minutes.
@@ -44,7 +44,7 @@ The Windows and Linux builds come with [re[in]comp 1.12.0](https://github.com/ve
 ### Fixes
 
 - **Library › Character Stories** show each character's own stories and pictures again. Your game data is rebuilt once when this version first starts.
-- A Hidden Story whose condition is complete can be read even when an earlier one of its chapter is still locked. Tap its sphere again to collect it.
+- A Hidden Story whose condition is complete can be read even when an earlier one in its chapter is still locked. Tap its sphere again to collect it.
 - Force Bonus now applies with a Restricted Deck, as in Character Quests, and always counts the party's current force.
 - Story Jump shows what a jump would clear and give at once, without pausing the game.
 - Summons that had a skill preview show the game's Skills button again, and the Filter button stays clear of it.
@@ -190,13 +190,13 @@ Some original rates, prices, prize weights and exact campaign hours remain uncon
 
 ### Builders
 
-- Installs made by the desktop builders on Bunker 2.8.0 are recognised again: Pod Programs' Content section shows the builder's choices and the overview its counts. Closing replaced daily and pass windows changed the master tables those builds carry. [aa03656]
+- Installs made by the desktop builders on Bunker 2.8.0 are recognised again: Pod Programs' Content section shows the builder's choices and the overview its counts. Closing the replaced daily and pass windows changed the master tables those builds carry. [aa03656]
 
 ## 2.8.0 (2026-12-21)
 
 ### Mods
 
-- **Unlimited packs** in Pod Programs › Mods › Items & shops: packs priced in money can be bought again and again, also ones you could buy only once, and packs already sold out are back in stock. **Unlimited shop stock** still keeps lifetime limits, so the Comfort preset stays the Comfort Mod's. [d2cd192]
+- **Unlimited packs** in Pod Programs › Mods › Items & shops: packs priced in money can be bought again and again, including ones you could buy only once, and packs already sold out are back in stock. **Unlimited shop stock** still keeps lifetime limits, so the Comfort preset stays the Comfort Mod's. [d2cd192]
 
 ### Updates
 
@@ -206,7 +206,7 @@ Some original rates, prices, prize weights and exact campaign hours remain uncon
 
 - Character quest missions whose quest is already cleared count as done, for saves imported from an official account and for saves from earlier versions. [6da5358]
 - The 10x summon ticket takes the ten-draw button, merging pieces keeps its pop-up record, the two listed dark materials drop one in a thousand, and a level-up adds the new maximum to stamina. [6da5358]
-- An Anecdote's back arrow closes the page, Hidden Story steps keep their place, and daily and pass windows that a newer one replaced close. [6da5358]
+- An Anecdote's back arrow closes the page, Hidden Story steps keep their place, and daily and pass windows that a newer one replaced now close. [6da5358]
 
 ### Server
 
@@ -674,13 +674,13 @@ Content decides every summon on the Summons screen, event login bonuses give the
 
 A new player chooses the voice language before the name.
 
-- Game: the first time a new player's name entry comes up on a device, the game's own Settings > Game screen opens over it with only the voice choice (English or Japanese). The choice applies at once, without the restart the game asks for when the voice is changed in its settings; Cancel keeps the voice as it was. Asked once per device (the marker voice_language.asked beside the saves); players who are not new never see it, and the Japanese game is left as it is. Android and iOS; the C code can be built into the desktop players too. [fd70de71, 9abf04fb]
+- Game: the first time a new player's name entry comes up on a device, the game's own Settings > Game screen opens over it with only the voice choice (English or Japanese). The choice applies at once, without the restart the game asks for when the voice is changed in its settings; Cancel keeps the voice as it was. It is asked once per device (the marker voice_language.asked beside the saves); players who are not new never see it, and the Japanese game is left as it is. Android and iOS; the C code can be built into the desktop players too. [fd70de71, 9abf04fb]
 
 ## 1.15.0 (2026-12-03)
 
 Pod Programs' Content section chooses summons and events by family or one by one, with the game's banners and what each holds, and a saved player can be deleted.
 
-- Pod Programs: Content replaces its presets and their unnamed "smaller splits" with Summons, Record events, Variation events and Bonus quests, each All, None or Choose…. Choose shows the game's own banners with a name filter; each banner's "i" shows what it holds (a summon's exchange lineup, an event's quests, exchange lineup and first-clear rewards), and a costume or weapon there opens its Archive page. Medal exchanges follow their summons and Record shops their events unless their box is cleared; None for summons leaves only the event summon open. Quick picks Everything and Story only, Custom for anything else, and a count of what is open in each family. A saved preset shows as the choices that build the same game data, and the choices are rebuilt after an update as presets were. [8573077a]
+- Pod Programs: Content replaces its presets and their unnamed "smaller splits" with Summons, Record events, Variation events and Bonus quests, each All, None or Choose…. Choose shows the game's own banners with a name filter; each banner's "i" shows what it holds (a summon's exchange lineup, an event's quests, exchange lineup and first-clear rewards), and a costume or weapon there opens its Archive page. Medal exchanges follow their summons and Record shops their events unless their box is cleared; None for summons leaves only the event summon open. There are quick picks Everything and Story only, Custom for anything else, and a count of what is open in each family. A saved preset shows as the choices that build the same game data, and the choices are rebuilt after an update as presets were. [8573077a]
 - Pod Programs: a player's page has a red Delete player button that removes the player and everything it holds from the save, after a backup (Save Data, "Player Delete"). The player the game signs in as is not deleted: start a new player or use another one first. [6037869a, 1e22a0a4]
 - Web builder: a game APK or IPA damaged on its way to the device (an entry that no longer matches its checksum, or a file cut short) is named as such, with what to do, instead of a zipfile traceback; the builder's own errors show as their sentence. [055a920a]
 
@@ -1004,7 +1004,7 @@ place, and tabs that open while Deck Builder prepares.
   empties it). The save is backed up first, as for a grant.
 - The tab strip keeps its place from page to page, and the open tab is always
   in view: on a phone it started from the first tab on every page.
-- Deck Builder: a tab tapped while it prepares its pieces opens. The page's
+- Deck Builder: a tab tapped while it prepares its pieces now opens. The page's
   reload once they were ready cancelled the tap.
 
 ### Game
@@ -1045,7 +1045,7 @@ Re[in]carnation".
 ### Bunker menu
 - The sign-off is split: the Bunker's main page closes with "End of
   transmission // Glory to mankind", and Pod Programs and the Archive with
-  "Operator link // Standing by". The web builder closes as the main page.
+  "Operator link // Standing by". The web builder closes as the main page does.
 
 ### Web builder
 - The headline reads "Relive NieR Re[in]carnation".
@@ -1122,7 +1122,7 @@ them; releases now list a single notice pack.
 
 ## 1.12.2 (2026-11-14)
 
-Auto deploy on iPhone and iPad. ⋮ → Auto deploy works as on Android: turned
+Auto deploy on iPhone and iPad. ⋮ → Auto deploy works as on Android: when turned
 off, the Bunker opens at each launch until you tap Deploy.
 
 ## 2026-11-14 (after 1.12.1)
@@ -1226,7 +1226,7 @@ the web builder, is signed with the same public key.
 - The game's fonts gain the letters of Latin languages (Polish, Czech,
   Turkish, Vietnamese…), Cyrillic, Greek and Simplified Chinese.
 - Translations live in `translations/` and come by pull request, checked
-  automatically; `CONTRIBUTING.md` walks translators through it. Two small
+  automatically; `CONTRIBUTING.md` guides translators through it. Two small
   examples, not shipped: Brazilian Portuguese and Simplified Chinese.
 
 ### Original calendar
@@ -1290,7 +1290,7 @@ log says how the app was used and why it last stopped.
   orientation. This has been so since 1.10.3.
 
 ### Development
-- `scripts/release.py` cuts a release: it checks main, the version and the
+- `scripts/release.py` makes a release: it checks main, the version and the
   changelog, runs the unit tests, commits, tags and pushes. CI and it run one
   test list, `scripts/unit_tests.sh`, which now includes Deck Builder's page in
   a headless browser. [fb2dbb3]
@@ -1388,7 +1388,7 @@ replays each run with its own medals and exchange.
 - An update made in the game no longer fails with "ZIP does not support
   timestamps before 1980". The updater dated the files it changes
   (Info.plist, the Unity settings, UnityFramework) 1980-01-01 00:00, and
-  IPAs built or signed on a Mac dated every file so; installed, they read as
+  IPAs built or signed on a Mac dated every file that way; installed, they read as
   1979 in a time zone further west, and the next update refused them. The
   updater dates them now and takes older dates as 1980, and IPAs built or
   signed on a Mac keep each file's date. An app updated in the game before
@@ -1629,7 +1629,7 @@ name, at the prices they show.
   gems only; 554 is one free 10x; 600-605, 609 and 610 a free 10x every
   day. [a906ed5] Ten paid-only twins whose own notices name a shard get it.
   [b81b4df]
-- Every summon in the Global and Japanese masters checked against its
+- Every summon in the Global and Japanese masters was checked against its
   notice and art: 17 more give their shard, among them the Healer & Support
   summons and their reruns, the May 2023 weekly summons, the DQX, Tale of
   Resistance and Never-Ending Adventure multi-steps and the free
@@ -1774,7 +1774,7 @@ back to level 1.
   from a premium summon until you own every one; every 100 summon medals
   become 1,000 paid gems and 100 Mama Points in the gift box. Presets:
   Original (every mod off) and Comfort (every mod on, ×10). Changes apply
-  without a restart, also while the game runs. Most mods come from the
+  without a restart, even while the game runs. Most mods come from the
   Lunar Tear Comfort Mod by NavHobbyDev (MIT). [2160919] [86aa0f4]
 
 ### Server
@@ -2407,7 +2407,7 @@ stories fill the screen. The guides show their pictures (notice pack 3).
 ### Anecdotes
 - The sub-quest guides and the Anecdotes' How to Play pages show their
   pictures, from notice pack 3. [f2b976b] [9af79be]
-- The completed sheet's story marks every panel's word, also where the
+- The completed sheet's story marks every panel's word, even where the
   story uses a longer form of it ("nightmares", "wished"). [b0a3a65]
 
 ## 1.4.0 (2026-10-29)
@@ -2513,7 +2513,7 @@ say.
   event's last run: silver and gold medals of events reopened from an
   earlier run were not valid yet, story events' summon tickets were valid
   in another year than the event, and three 2021 events dropped medals
-  never valid. Every item an event gives is now valid from its first run
+  that were never valid. Every item an event gives is now valid from its first run
   to its last (100 medals and tickets). [3f0934d]
 - With the Original calendar, a story event's summon stays open for every
   run of the event. Its 2023 reruns had no summon to spend their tickets

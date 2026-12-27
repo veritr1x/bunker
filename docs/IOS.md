@@ -19,7 +19,7 @@ The standard Python bundle includes External Mods. The framework build requires 
 - The launcher screen appears when game files are missing or the server
   fails. A three-finger double-tap during play opens it at any time, and so
   does **Bunker menu** when you long-press the app icon on the Home Screen.
-- With the radios off, Unity sees no network and refuses downloads. Like the
+- With the radios off, Unity sees no network and refuses downloads. As in the
   Android build, the launcher tells only Unity that a local network exists.
 
 ## Build
@@ -49,12 +49,12 @@ This writes an unsigned `artifacts/bunker.ipa`. Sideloadly or
 AltStore can sign and install it with your Apple ID.
 
 **Pick one bundle ID and keep it.** iOS keeps an app's saves and game files
-under its bundle ID: an IPA signed with another ID installs as a second app,
-empty, and deleting an app deletes its data. Keep the game's own ID,
+under its bundle ID: an IPA signed with another ID installs as a second,
+empty app, and deleting an app deletes its data. Keep the game's own ID,
 `com.square-enix.NieRSPww` (`com.square-enix.NieRSPjp` for the Japanese game),
-if your profile allows it (a wildcard profile does); otherwise use one ID of
-your team's for every build and update. Without `--bundle-id` the IPA keeps the
-game's own ID. The Global and the Japanese game have different IDs, so they
+if your profile allows it (a wildcard profile does); otherwise use one of
+your team's IDs for every build and update. Without `--bundle-id` the IPA keeps the
+game's own ID. The Global and Japanese games have different IDs, so they
 install side by side, each with its own saves and game files.
 For a second copy beside the first, give the web builder's **Custom name** a
 different App ID (and a name, so the two icons differ), then sign the IPA with
@@ -95,7 +95,7 @@ xcrun devicectl device install app --device <device UDID> bunker-signed.ipa
 ## The Japanese game
 
 The builder and the web builder take the Japanese 3.7.1 IPA as well as the
-Global one, as they do the Japanese APK. They tell the two apart by the game's
+Global one, just as they take the Japanese APK. They tell the two apart by the game's
 code (UnityFramework), not by the file's name; a bundle ID that is one game's
 own must agree with it. Give the Japanese game its own master data,
 `20240405123139.bin.e`: the build says which master data the game takes and
@@ -111,19 +111,19 @@ lunar-scripts' `ios/patch_ipa.py`, unchanged. The Japanese game also needs:
 
 - its endpoints rewritten as whole metadata literals, including a web address
   that carries credentials, as for its APK;
-- its `NetworkConfig` asset's server name, which would win over the metadata,
-  passed over, so the game signs in to Bunker's server;
+- its `NetworkConfig` asset's server name, which would override the metadata,
+  ignored, so the game signs in to Bunker's server;
 - no Facebook changes: the Japanese game has no Facebook frameworks.
 
-At run time the launcher tells the games apart by where `il2cpp_init` lies.
+At run time the launcher tells the games apart by where `il2cpp_init` is.
 As on Android, the Japanese game shows バンカー on the Bunker button and
-Japanese words on the MODS screen, and it is left as it is where its APK is: no
+Japanese words on the MODS screen, and it is left unchanged where its APK is: no
 roulette ad hook (it has no IronSource) and no voice step for a new player. The
 in-app updater makes its changes at the Japanese game's places too.
 
 Its game files are the iOS resource dump, as for the Global game. Like the
 Japanese APK, it is experimental: its builds were checked against both games'
-binaries and by the tests below, not yet played on an iPhone, iPad or Mac. See
+binaries and by the tests below, but not yet played on an iPhone, iPad or Mac. See
 [Android regions](ANDROID-REGIONS.md) for what was checked on the Japanese APK.
 
 To check every address against your own IPAs and master data (nothing is
@@ -147,14 +147,14 @@ folder, then run
 
 From 1.0.0, the launcher looks for a newer release when it opens. It checks
 only when online, and ⋮ › Check for updates turns it off. **Later** hides the
-notice until the app next starts, **Skip** hides that version until a newer one,
+notice until the app next starts, **Skip** hides that version until there is a newer one,
 and ⋮ › Check for updates now shows it again. **Update** downloads
 Bunker's launcher framework and Python runtime from the release. It then builds
 `Bunker-<version>.ipa` from the installed app, in Documents (Files › On My
 iPhone/iPad › NieR). It copies the game's files and leaves out the old
 signatures. UnityFramework gets Bunker's current game fixes on the way, so an
-app built before a fix gets it with the update. The updater is the installed
-app's, so a fix it doesn't know yet arrives with the update after.
+app built before a fix gets it with the update. The updater belongs to the installed
+app, so a fix it does not know yet arrives with the following update.
 Then the share sheet opens. SideStore or AltStore can sign and install the IPA on
 the device. Or copy it to a Mac and sideload it with the same bundle ID and
 team, so the saves stay. The new version deletes the IPA when it first
@@ -209,9 +209,9 @@ content presets, as on Android) is on the Bunker itself. Tap **⋮** for:
 
 - **Display**: light, dark or the system setting (the default).
 - **Stop Lunar Tear** or **Start Lunar Tear**, and **Check Lunar Tear**.
-- **Auto deploy**: on (the default), the game opens with the Bunker hidden. Off,
+- **Auto deploy**: when on (the default), the game opens with the Bunker hidden. When off,
   the Bunker opens over the game at each launch until you tap **Deploy**, as on
-  Android. Lunar Tear starts with the app either way: it has to be up before the
+  Android. Lunar Tear starts with the app either way: it must be running before the
   game starts.
 - **Server**: this device (the default), or the name or IP address of a computer
   that runs `bunker-server -listen`. Lunar Tear then passes the game on to that
@@ -268,15 +268,15 @@ the right. **Dodge** dashes in the direction you are moving. Release the
 stick first for a backstep. **Target** cycles enemies and **Switch** changes
 party members. A solid diamond marks you and an open diamond marks your
 target. Tutorials, auto-repeat, Arena and Big Hunt keep their original rules.
-Enemies mix **QUICK** and **HEAVY** attacks, a switch just before an attack
-lands is an **ASSIST** that makes it miss, and a counter shows your hits in a
+Enemies mix **QUICK** and **HEAVY** attacks. A switch just before an attack
+lands is an **ASSIST** that makes it miss. A counter shows your hits in a
 row. [Play](PLAY.md#battles-and-camera) has the rules.
 
 ## Controller
 
 The buttons are listed in the README and in Pod Programs → Controller. On a PlayStation controller
 the Create button opens the battle menu and the game's Menu. iOS normally uses that button for
-screenshots and recordings; the game switches that off while it has the controller and puts it back
+screenshots and recordings; the game switches that off while it has the controller and restores it
 when the app leaves the foreground or the controller disconnects. The DualSense touchpad moves the
 cursor, and pressing it taps.
 

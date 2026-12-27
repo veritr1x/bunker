@@ -1,12 +1,12 @@
 # Contributing a translation
 
 NieR Re[in]carnation only ever spoke English, Japanese and Korean. Bunker can
-show it in any language whose letters the game's fonts have, and everything
-needed is a set of plain text files in [`translations/`](translations/). You
+show it in any language whose letters the game's fonts have, and all it
+needs is a set of plain text files in [`translations/`](translations/). You
 don't need to build anything or know how to code: if you can edit a text file
 and use GitHub, you can translate.
 
-This page walks you through it. The rules for the files themselves (which keys,
+This page explains the steps. The rules for the files themselves (which keys,
 placeholders, plural forms, line breaks) are in
 [`translations/README.md`](translations/README.md); read it before you start.
 
@@ -33,7 +33,7 @@ partial translation is fine: anything you leave out stays in English.
 | `game/library/`, `game/story_*/` | The Library and the story | about 24,000 |
 | `game/shop/`, `game/ability/`, `game/skill/` | The shop, abilities and skills (much of it repeats with other numbers) | about 92,000 |
 
-A good first pull request is `bunker/` or the menus in `game/ui/`: small, and
+A good first pull request is `bunker/` or the menus in `game/ui/`: they are small and
 seen on every screen.
 
 ## 3. Translate

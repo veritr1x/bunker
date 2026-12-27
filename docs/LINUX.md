@@ -21,7 +21,7 @@ and nothing to set up again after Waydroid restarts.
   and says so if it is missing.
 - `sudo`: Waydroid's root shell needs it to put the game files into the Bunker's storage.
   Bunker asks for your password once, at the start.
-- About 21 GB of free space for the game files in Waydroid. The 15 GB `.7z` comes on top of
+- About 21 GB of free space for the game files in Waydroid. The 15 GB `.7z` is in addition to
   that, and you can delete it afterwards.
 - The same files as for Android: `bunker.apk` from the
   [web builder](https://veritr1x.github.io/bunker/) and `resource_dump_android.7z`.

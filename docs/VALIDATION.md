@@ -2,7 +2,7 @@
 
 ## Texture packs on the Windows and Linux players, and an upload another view of the page deleted — 2026-12-13
 
-- On: one Windows computer (Windows 11, GeForce RTX 4090) and its Linux side (WSL 2, Ubuntu 24.04, same GPU through Mesa's d3d12 driver, game in a 1280×720 Xvfb window). Players: reincomp 0.7.3's with the server and Pod Programs built from this commit's parent; no release made. No phone, iPhone or iPad, and no Linux computer without WSL.
+- On: one Windows computer (Windows 11, GeForce RTX 4090) and its Linux side (WSL 2, Ubuntu 24.04, same GPU through Mesa's d3d12 driver, game in a 1280×720 Xvfb window). Players: those of reincomp 0.7.3, with the server and Pod Programs built from this commit's parent; no release was made. No phone, iPhone or iPad, and no Linux computer without WSL.
 - A 21.5 GB pack (43,155 files, ASTC 6×6, textures up to 4096) was sent to each player through the Texture packs page's own requests (`/textures/upload` in 32 MB pieces, `/textures/upload/finish`, `/textures/progress`, `/textures/switch`), not through a browser.
 - Linux: upload 191 s, import 83 s. Switched on: log "43155 files from the packs switched on", the game returned to its title, asked for 69 MB then 226.83 MB, and the field's floor near the camera was visibly finer (same spot, same camera). No conversion failure in the player's logs.
 - Windows: the first attempt failed at 7.7 GB with `409 {"size":0}`: a view of the page (opened in the game's own Bunker during the upload) removed an upload whenever no import was running. With this change (an upload that took a piece within the last 60 seconds is left alone): upload 276 s, import 214 s, same result in the game. No `.error` file among the converted bundles.
@@ -13,9 +13,9 @@
 
 - On: host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac). No phone, iPhone, iPad or desktop player.
 - The fault, before this change: with a 23 GB pack on, the packs were changed while the game was closed. At every later start the game showed "Failed to connect. Retrying." before its title, with packs on or off. It asked for one title picture again and again (`ui/still/season1/...`): the server sent the original file (198,818 bytes) to a game whose list named the pack's (1,160,137 bytes).
-- Host tests: `go test ./...` in `server/` passes but for `mobile.TestMissingAssetsDoesNotOpenPorts` (port 3000 held by another program). The four new tests in `internal/translation` fail without the change and pass with it. `android/tools/test_textures_page.py` (35) passes.
+- Host tests: `go test ./...` in `server/` passes except for `mobile.TestMissingAssetsDoesNotOpenPorts` (port 3000 held by another program). The four new tests in `internal/translation` fail without the change and pass with it. `android/tools/test_textures_page.py` (35) passes.
 - Emulator, with the change: the game took a list with two packs on; the second was switched off in `enabled.json` with the game closed; at the next start the log reads "49393 files of the list the game holds ([hd-2k bake-span]), until it takes the list", the title came up, the game took the new list (`held.android.json` then names one pack) and the field loaded.
-- Pack order (Move up, Move down): `go test ./mobile/` and `test_textures_page.py` (40) pass. Emulator, two packs on: Move up on the second wrote `["bake-v4-6x6","hd-2k"]` to `enabled.json` and the page listed them so; Move down put it back. The game was not started between the two.
+- Pack order (Move up, Move down): `go test ./mobile/` and `test_textures_page.py` (40) pass. Emulator, two packs on: Move up on the second wrote `["bake-v4-6x6","hd-2k"]` to `enabled.json` and the page listed them in that order; Move down put it back. The game was not started between the two.
 - Not checked on a device: a pack removed while the game holds its list (host tests only: its files stay, it is not listed, and they go after the next list), iOS, a computer serving several devices (the packs remembered are those of the last list given to any of them), and a pack replaced by another build under the same id while the game holds the first (its files are replaced at once, so the game could ask for bytes that are gone).
 
 ## Display: one and a half and two times the screen's resolution — 2026-12-13
@@ -23,14 +23,14 @@
 - On: host tests, one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac, screen 2856×1280) and one iPhone 18 Pro Max (iOS 27.2, screen 2868×1320). No Android phone, iPad or desktop player.
 - Host tests: `android/tools/test_display.py` (52, 3 skipped without the game library), ios/tools (100) and `scripts/check_translations.py` pass. `LunarDisplay.m` and `render_supersample.c` compile for an iPhone (`clang -fsyntax-only`). The whole of android/tools has 21 failures in `test_type_scale`, `test_calendar_timeline`, `test_archive` and `test_story_jump`; they fail the same way without this change.
 - Emulator: `resolution=native200` logs "Supersampling: 5712x2560 drawn for a 2856x1280 screen", `native150` "4284x1920 drawn". Screenshots stay 2856×1280. Edges in the field (hat brim, hair, bandages, leaves) are smooth at two times, in between at 1.5, stair-stepped at the screen's own resolution. Taps on the field's menu button, Loadout and a character's equipment landed at their on-screen places.
-- iPhone 18 Pro Max, a build signed for the device, `resolution=native` then `native200`: `display.status` reads `ok`; the same spot in the first chapter's field is stair-stepped at native and smooth at two times. Screenshots stay 2868×1320. The title's tap and the field's menu button answered. Frame rate, heat and memory were not measured, and `native150` was not run.
+- iPhone 18 Pro Max, a build signed for the device, `resolution=native` then `native200`: `display.status` reads `ok`; the same spot in the first chapter's field is stair-stepped at native and smooth at two times. Screenshots stay 2868×1320. The title's tap and the field's menu button worked. Frame rate, heat and memory were not measured, and `native150` was not run.
 - Tried first and dropped: the render pipeline's own scale (LWRP `m_RenderScale` 1.5 and 2); the screen showed a part of the larger picture, enlarged.
 - Not checked: an Android phone (frame rate, heat, memory, how its compositor shrinks the picture), an iPad, battles, story scenes, a Japanese build, a screen whose larger size passes 8192 pixels, and the option together with FSR 1 or SGSR (the upscaler is left out above the screen's resolution; only the code path was read).
 
 ## Texture packs, and the language pack's deleted builds — 2026-12-12
 
 - On: host tests and one Android emulator (Android 16 ARM64, Google APIs image, on an Apple silicon Mac; game drawn at 5712×2560). No phone, iPhone, iPad or desktop player.
-- Host tests: `go test ./...` and `go vet ./...` in `server/` pass, but for `mobile.TestMissingAssetsDoesNotOpenPorts` (port 3000 held). android/tools (724), ios/tools (64) and web (23) pass; scripts (260) pass but for `test_serve.test_one_command_starts_both_and_ends_both_when_one_ends`, which fails on `main` too on macOS (`/private/var` against `/var`).
+- Host tests: `go test ./...` and `go vet ./...` in `server/` pass, except for `mobile.TestMissingAssetsDoesNotOpenPorts` (port 3000 held). android/tools (724), ios/tools (64) and web (23) pass; scripts (260) pass except for `test_serve.test_one_command_starts_both_and_ends_both_when_one_ends`, which fails on `main` too on macOS (`/private/var` against `/var`).
 - Emulator, with test packs of two characters' colour textures at twice the size, the 3D Viewer as the check and the game's download cache read after each step:
   - Add by link (listed off), switch on, switch off while the game runs (title screen, originals shown).
   - Remove while off, add the same files under another name and switch on while the game runs: no wait at loading, no cache entry broken or pointing at the removed pack. This left the game at "Loading… 50%" before.
@@ -42,7 +42,7 @@
   - Build with the review's fixes: both packs removed (one on, one off), the same pack added again and switched on: shown, no wait, no cache entry broken.
   - The Story characters mod with a character pack on (the story played as Dimos, Departed Gunman): the field loaded with him in the protagonist's place; the served list names the language build, the banners, the packs and the motions.
 - Not run: a link import interrupted and resumed, and an unfinished pack's Discard (the test packs are too small to stop between files; host tests cover both); a file upload refused for lack of room; a pack that stops fitting after the game files change (host test only).
-- Not checked: an iPhone or iPad (its bridge call is unrun); the Windows and Linux players, their converter with a pack's bundles and its cache; a computer serving both platforms' files; a real phone's memory with large packs; packs of several GB.
+- Not checked: an iPhone or iPad (its bridge call was not run); the Windows and Linux players, their converter with a pack's bundles and its cache; a computer serving both platforms' files; a real phone's memory with large packs; packs of several GB.
 
 ## One server, every device (docs/REMOTE.md) — 2026-12-10
 
@@ -57,7 +57,7 @@
 ## Battle mods in story battles — 2026-12-10
 
 - Host only: no emulator, device or desktop player was used.
-- android/tools/test_battle_mods.py (24 pass with test_title_now.py): `story=on|off` is read and written, a file without the line reads as off, the Arena gets the chosen mods whatever Story Battles is, other battles get them only with it on. battle_mods.c, battle_mods_settings.c and battle_mods_ui.c compile with gcc -std=gnu11 -Wall -Wextra.
+- android/tools/test_battle_mods.py (24 pass with test_title_now.py): `story=on|off` is read and written, a file without the line reads as off, the Arena gets the chosen mods whatever Story Battles is set to, other battles get them only with it on. battle_mods.c, battle_mods_settings.c and battle_mods_ui.c compile with gcc -std=gnu11 -Wall -Wextra.
 - Not checked: the dialog's four rows on a screen (the rows are 1.2 button heights apart where three were 1.5), the MODS button in a quest's HUD, and the player's party being found in a story battle with a guest or a party the story supplies.
 
 ## Content's unnamed summons — 2026-12-05
@@ -71,14 +71,14 @@
 ## Content's summon names in Choose — 2026-12-05
 
 - Host only: no emulator, device or desktop player was used.
-- Host tests: test_content_choices.py's SummonTiles fail without the change (the two Abstract Ruler summons get their own titles, a paid-only twin named by its shard gets "Paid gems", weekly summons the month and free summon days the day they first ran, no two tiles alike, also without the game text). bunker_content_summons_test.go checks the list's first runs and paid-only summons. Go tests and `scripts/unit_tests.sh` pass as in the entry above.
-- Global game data (20240404193219), calendar off, the global English game text (translations/game/shop/en.json) standing in for the game's text bundles. Before: 465 tiles, 290 of them sharing 96 names (two "Paid Only: Abstract Ruler Summons", 105 weekly summons on 11 names). After: all 465 named apart, 165 of them with a date, "Paid gems" or a summon number. Without the game text the names are apart as well (221 marked).
+- Host tests: test_content_choices.py's SummonTiles fail without the change (the two Abstract Ruler summons get their own titles, a paid-only twin named by its shard gets "Paid gems", weekly summons get the month and free summon days the day they first ran, no two tiles alike, also without the game text). bunker_content_summons_test.go checks the list's first runs and paid-only summons. Go tests and `scripts/unit_tests.sh` pass as in the entry above.
+- Global game data (20240404193219), calendar off, the global English game text (translations/game/shop/en.json) standing in for the game's text bundles. Before: 465 tiles, 290 of them sharing 96 names (two "Paid Only: Abstract Ruler Summons", 105 weekly summons on 11 names). After: all 465 have different names, 165 of them with a date, "Paid gems" or a summon number. Without the game text the names differ as well (221 marked).
 - Not checked: the Choose page itself on a device, and other languages' month names.
 
 ## Event login bonuses catch up the days the calendar skips — 2026-12-05
 
 - Host only: no emulator, device or desktop player was used.
-- bunker_login_bonus_test.go on the global game data (20240404193219), card 9 (open 11-17 August 2021, seven stamps); the tests fail without the change. At 7 weeks a week, a login the next real day on 18 August gives all seven stamps although the card has ended (none before); away two real days, six; Next week on the same real day, seven (one before); away nine real days at speed 1 and then Next week, the jumped week's five days (none before); away five real days at speed 1, only today's stamp, as before. Nothing is caught up on a first login, after the clock went back, or on another calendar than the last login's; a new loop carries on; with the calendar off nothing is stamped and the saved login clock is cleared.
+- bunker_login_bonus_test.go on the global game data (20240404193219), card 9 (open 11-17 August 2021, seven stamps); the tests fail without the change. At 7 weeks a week, a login the next real day on 18 August gives all seven stamps although the card has ended (none before); away two real days, six; Next week on the same real day, seven (one before); away nine real days at speed 1 and then Next week, the jumped week's five days (none before); away five real days at speed 1, only today's stamp, as before. Nothing is caught up on a first login, after the clock went back, or on a calendar other than the last login's; a new loop carries on; with the calendar off nothing is stamped and the saved login clock is cleared.
 - Go tests of the whole server pass with BUNKER_TEST_MASTER set, except server/mobile's TestMissingAssetsDoesNotOpenPorts (port 3000 held); `scripts/unit_tests.sh` passes.
 
 ## Content's Summons choice on every summon — 2026-12-05
@@ -100,11 +100,11 @@
 
 - No two-screen device was used. Everything was seen on an Android 16 emulator (a copy of bunker_api36) with a simulated second display of 1240 by 1080 at 240 dpi, the game 3.7.1 with the 20240404193219 game data, and the option set to On (Auto takes only a display Android calls built in, which a simulated one is not).
 - Host tests: 267 pass in the ten second-screen test files; `scripts/unit_tests.sh` passes. Connected tests on the emulator: 20 of 21 pass, SecondDisplayTest among them; `UpdaterTest.testPlayerFacingErrors` fails as it does on main.
-- Opening and closing: the second screen opened about 3 s after the game started, in a process of its own (129 MB with the map shown), and the game kept the focus. Opened in the same moment as the game, the game was drawn sideways; fixed by a wait of 2.5 s after the game's process appears. Removing the display closed the screen and ended its process; putting it back reopened it. Stopping the server closed it.
+- Opening and closing: the second screen opened about 3 s after the game started, in a process of its own (129 MB with the map shown), and the game kept the focus. When the second screen opened at the same moment as the game, the game was drawn sideways; fixed by a wait of 2.5 s after the game's process appears. Removing the display closed the screen and ended its process; putting it back reopened it. Stopping the server closed it.
 - Map: the save's chapter showed with start points, scarecrows and pickups. Places were compared with the game's own Map screen for two of the four ways a picture can be turned (chapters 15 and 16); the other two rest on the same formula. Moving, icon cards and the chapter list worked. Two-finger zoom, and a pickup going from not found to found, were seen only in a desktop browser against the same pages.
-- Player's place: written five times a second while the second screen was open (`saves/map.now`), read from the game's step counter. The pin sat on the first scarecrow's icon when standing there and followed a short walk; a drag let go of it. The arrow is the way last walked, so it does not turn while the character stands. Not seen: the pin in Mama's Room (host tests only), after a change of level or chapter, on a map turned the other two ways, during the game's auto-walk, and with the character on a moving platform.
+- Player's place: written five times a second while the second screen was open (`saves/map.now`), read from the game's step counter. The pin sat on the first scarecrow's icon when standing there and followed a short walk; a drag let go of it. The arrow shows the direction last walked, so it does not turn while the character stands. Not seen: the pin in Mama's Room (host tests only), after a change of level or chapter, on a map turned the other two ways, during the game's auto-walk, and with the character on a moving platform.
 - Notices and counts: the Notices button, its list and the chapter list showed the pickups left. Tapping a line to open its chapter was not tried on the emulator.
-- Battle: live values were written in a story quest, a three-wave event quest and an Arena battle, only while the second screen was open; the file went within 2 s of removing the screen's marker and within 3 s of the game going to the background. "Paused" was never seen. In each fight the Battle tab opened about 2 s after the first values, bars and waves followed, the card showed missions, enemies and drops (the Arena card the opponent's three characters), the result showed Won or Lost, then the Map came back. With the game killed mid-fight the bars were gone within 3 s.
+- Battle: live values were written in a story quest, a three-wave event quest and an Arena battle, only while the second screen was open; the file was gone within 2 s of removing the screen's marker and within 3 s of the game going to the background. "Paused" was never seen. In each fight the Battle tab opened about 2 s after the first values, bars and waves followed, the card showed missions, enemies and drops (the Arena card the opponent's three characters), the result showed Won or Lost, then the Map came back. With the game killed mid-fight the bars were gone within 3 s.
 - Deck on the card: shown for a quest in play outside a fight; none during a story quest that uses the game's temporary deck. In the Arena none was shown on the emulator; the card now takes the deck the server notes at the wave's start, checked against a save taken during an Arena fight, not seen again on the screen.
 - Bunker tab: the launcher, Pod Programs and the Archive each opened on the lower display and closed back. The game kept animating and its audio player stayed started (read from `dumpsys audio`, not heard); after each close the game was the focused window and a held W walked the character. DEPLOY on the lower launcher brought the running game forward without restarting it. With the choice Off, or with one display and Auto, the Bunker button opened the launcher over the game as before; with one display no `:second` process ran and neither `saves/second.on` nor `saves/battle.now` was made.
 - Covered by host tests only (changed after a review): an opponent or a Subjugation quest left noted by a game closed mid-fight no longer names a later quest's fight; a map read while its files were missing, or a kept map file cut off mid-write, is read again; the game opened from the launcher on the main display goes where the launcher is; changing the choice between Auto and On leaves an open screen open.
@@ -117,7 +117,7 @@
 - The fix on the game data (`TestSkipPriceOnTheGameData`): that skip costs 7 during a half-stamina campaign. Old and new prices differ for 189 of 4,500 skippable quests on the emulator's data and date, and for none of 3,453 on a default install. The same skip on the Windows build (reincomp 0.5.1 under CrossOver, default data) was charged the 7 it showed.
 - Arena force, from a player's log on 1.12.27: the defense deck was Arena deck 3, whose force the game never sent, and the list showed opponents at 100 and 104. `TestProfilePowerIgnoresTheUnreportedPlaceholder` covers it.
 - Host tests: `scripts/unit_tests.sh` passes; `go test ./...` passes except one test that needs port 3000 (held on this Mac).
-- Not checked: neither fix in the game itself (no build was installed), the refused skip's "Process failed" screen, and the reporting player's own log for the skip.
+- Not checked: either fix in the game itself (no build was installed), the refused skip's "Process failed" screen, and the reporting player's own log for the skip.
 
 ## The desktop builds' server and Pod Programs changes on Android and iOS — 2026-11-30
 
@@ -143,7 +143,7 @@
 
 ## Launcher Auto deploy on iOS — 2026-11-14
 
-- iPad Pro (M4): ⋮ shows Auto deploy: On. Turned off, after the app was closed and opened again the Bunker opened over the game and Deploy went to the game. Turned on again, a restart opened the game directly, as before.
+- iPad Pro (M4): ⋮ shows Auto deploy: On. With it turned off, after the app was closed and opened again, the Bunker opened over the game and Deploy went to the game. With it turned on again, a restart opened the game directly, as before.
 
 ## Arena battle mods and Pod Programs › Arena points — 2026-11-13
 
@@ -172,7 +172,7 @@
 ## iPad window, external display and updates in the game — 2026-11-09
 
 - iPad Pro 11-inch (M4) with Stage Manager and a 16:9 TV (3008×1692 points) on a cable, a build of a8671e8: the game's window took the sizes it was dragged to; full screen on the TV the game drew 1920×1080 at the 1080 setting (1566×1080 stretched before). In a window resized on the iPad the picture followed (1400×720, 1335×720, back to 1045×720).
-- Updates in the game: "ZIP does not support timestamps before 1980" reproduced on this Mac (a file dated 1980-01-01 00:00 in India time, Python in UTC). iOS tests pass in UTC, India, Los Angeles and Kiritimati (39). On the iPad, a dev build of 7753994 updated to a 1.10.2 test release served from this Mac: the game built Bunker-1.10.2.ipa with no entry dated 1980-01-01, the zip checked clean; signed and installed, it opened as 1.10.2. The Bunker menu with that update offered kept its two full-width columns (60a6c42).
+- Updates in the game: "ZIP does not support timestamps before 1980" reproduced on this Mac (a file dated 1980-01-01 00:00 in India time, Python in UTC). iOS tests pass in UTC, India, Los Angeles and Kiritimati (39). On the iPad, a dev build of 7753994 updated to a 1.10.2 test release served from this Mac: the game built Bunker-1.10.2.ipa with no entry dated 1980-01-01, the zip checked clean; signed and installed, it opened as 1.10.2. The Bunker menu, with that update offered, kept its two full-width columns (60a6c42).
 - The web builder's IPAs keep the game's and the build's dates, so they were never affected.
 - Not checked: an install through SideStore or AltStore, and an iPhone.
 
@@ -201,7 +201,7 @@
 
 - Server Go tests with the patched game data and a save from 2026-10-06: 417 pass, ten of them new. The same four tests fail as without these changes (TestBattle, TestEventSummonsOnTheGameData, TestLabyrinthSeasonsMoveOn, TestEventLoginBonusesStampDaily).
 - Android 16 emulator (bunker_api36), calendar off, the save from 2026-11-08, the APK built at bc369ac and signed with the web build key: sign-in sent every table with no new pop-up; a Subjugation battle left open was resumed and finished (FinishBigHuntQuest OK), a Subjugation mission cleared during it; the Sun/Moon map loaded with its ornaments. No errors in the log. The Premium Shop showed the same limited packs as on 1.10.0.
-- The same save edited as turning the calendar off after a jump leaves it (things done on a day in Dec 2028). On 1.10.0: no login bonus, the roulette at 0 draws, "Clear a quest 5 times" stuck at 5/5 and "Log in" missions at 0/1. On this build: quest missions started over at 0/5, every daily "Log in" mission cleared, the roulette showed its 6 draws; with the game's day markers cleared (client-days.reset) the login bonus appeared and took its stamp. The game then showed limited-sale banners ending in 2099 (their dates come only from IUserLimitedOpen).
+- The same save, edited to the state that turning the calendar off after a jump leaves it in (things done on a day in Dec 2028). On 1.10.0: no login bonus, the roulette at 0 draws, "Clear a quest 5 times" stuck at 5/5 and "Log in" missions at 0/1. On this build: quest missions started over at 0/5, every daily "Log in" mission cleared, the roulette showed its 6 draws; with the game's day markers cleared (client-days.reset) the login bonus appeared and took its stamp. The game then showed limited-sale banners ending in 2099 (their dates come only from IUserLimitedOpen).
 - Variation: Blazing Dynast (chapter 321), Quest 1, cleared twice: the second clear added memoir 9114 (series 456, rarity 30) beside the quest's own. Dungeon: The Witch's Memories, 1st Floor, under its drop-rate campaign: each of its four memoirs ×2 (92 to 100 memoirs).
 
 ## Auto-repeat with the calendar on — 2026-11-08
@@ -212,7 +212,7 @@
 
 ## Launcher Auto deploy — 2026-11-08
 
-- Android emulator: ⋮ shows AUTO DEPLOY: ON by default. Turned off, a normal launch stayed on the launcher with Lunar Tear standing by after 15 s. Turned on again, a normal launch opened the game.
+- Android emulator: ⋮ shows AUTO DEPLOY: ON by default. With it turned off, a normal launch stayed on the launcher with Lunar Tear standing by after 15 s. With it turned on again, a normal launch opened the game.
 
 ## Deck Builder — 2026-11-08
 
@@ -274,7 +274,7 @@
 
 ## Back to the title screen at once — 2026-11-06
 
-- Android 16 emulator, the APK built at 9fea028: an item grant in Pod Programs beside the game wrote saves/title.now; after Close and Deploy, with no touch in the game, it showed "Process failed. Returning to title screen." at once and the marker was gone. Tap to Start signed in, gold up by 1, and no call was failed in between. iPad: the same, as checked by the player.
+- Android 16 emulator, the APK built at 9fea028: an item grant in Pod Programs beside the game wrote saves/title.now; after Close and Deploy, with no touch in the game, it showed "Process failed. Returning to title screen." at once and the marker was gone. Tap to Start signed in, gold up by 1, and no call failed in between. iPad: the same, as checked by the player.
 - interceptor tests: the marker is written with a request, removed by the redirect and by signing in, a removed marker lets the next call through, a marker that could not be written still redirects, and a stale one is removed when Lunar Tear starts.
 - Not checked: a change while a battle runs (the dialog should wait for the battle to end).
 
@@ -315,7 +315,7 @@
 ## Mods — 2026-11-05
 
 - Go tests: `internal/mods` (no file means no mods, the file is read again when it changes, an invalid file turns every mod off), `questflow` (the multiplier scales consumables, materials and free gems but not memoirs, costumes or important items, nor Dark Memory quests; the player level never falls back), `service` (unlimited stock only for daily, weekly and monthly restocks; Lost Item gems only for Lost Items), `gacha` (owned ★4 swapped for missing ones only in premium summons; medals traded in whole hundreds), `runtime` (stamina items to gold and tickets to gems only with their mods). Python: the Mods page and mods.json (8 tests).
-- Android 16 emulator, the save from 2026-11-03, the game running beside Pod Programs: the Comfort preset saved with no prompt and no restart. Anniversary Eve Pack D (50 stamina items, 30 skip tickets, 980 paid gems) gave 6,000 gold instead of the stamina items; Remaining went 3 to 2. Skipping Story Quest 1-3 cost no stamina, paid 1,000 gold (100 ×10) and showed its two drops as 10 each. A 10-summon of Mama's Exciting Festival ran with every mod on.
+- Android 16 emulator, the save from 2026-11-03, the game running beside Pod Programs: the Comfort preset saved with no prompt and no restart. Anniversary Eve Pack D (50 stamina items, 30 skip tickets, 980 paid gems) gave 6,000 gold instead of the stamina items; Remaining went from 3 to 2. Skipping Story Quest 1-3 cost no stamina, paid 1,000 gold (100 ×10) and showed its two drops as 10 each. A 10-summon of Mama's Exciting Festival ran with every mod on.
 - That skip also showed the save's level 100 falling to 1 (the save had been edited to level 100 with 0 exp). With this build the same skip showed Player Lv. 100 ▶ 100.
 - Not checked in the game: restocking shop items, tickets arriving as gems, Lost Items, a duplicate ★4 swap and the medal trade (the summon used has no medals). Unit tests cover them.
 

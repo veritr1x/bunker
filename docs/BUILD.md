@@ -84,7 +84,7 @@ Run the full suite from the repository root on Linux or macOS, or in WSL on
 Windows. On a fresh checkout or after updating the sources, initialize the
 submodules and run `scripts/prepare.py` to generate the modules the tests import.
 For browser coverage, install Chromium first with
-`uv run --locked python -m playwright install chromium`. Browser tests skip
+`uv run --locked python -m playwright install chromium`. Browser tests are skipped
 when no supported browser is available. The suite runs every `test_*.py` in
 `scripts/tests`, `android/tests`, `ios/tools` and `web`; a new test file needs
 no entry anywhere.
@@ -107,11 +107,11 @@ uv run --locked python scripts/unit_tests.py -n 0               # one process
 uv run --locked python scripts/unit_tests.py android -- -x --lf # the rest goes to pytest
 ```
 
-A test that takes the `browser` fixture is marked `e2e` by itself. Mark a test
+A test that takes the `browser` fixture is marked `e2e` automatically. Mark a test
 file that starts its own server with `pytestmark = pytest.mark.serial`. Both
 kinds run in one process each; the rest run side by side.
 
-The static checks are a command of their own:
+The static checks have their own command:
 
 ```sh
 uv run --locked python scripts/check_python_static.py
@@ -119,11 +119,11 @@ uv run --locked python scripts/check_python_static.py
 
 On every pull request, `tests.yml` runs this suite, the server's Go tests and
 the Windows and Linux launcher's tests. The server tests that read the game's
-master data skip there; `scripts/build.py` runs them with it.
+master data are skipped there; `scripts/build.py` runs them with it.
 
 `scripts/` holds the commands you run. The tools that rebuild the in-game
 notices are in `scripts/notice_tools`, and those that bake Deck Builder's data
-in `scripts/deck_tools`.
+are in `scripts/deck_tools`.
 
 `scripts/unit_tests.sh` and `scripts/check_python_static.sh` are Unix wrappers
 around the Python test and static check runners.
@@ -150,8 +150,8 @@ lint, and signs the combined APK.
 
 Your APK is **`artifacts/bunker.apk`**. Its checksum is in
 `artifacts/SHA256SUMS`. It is signed with the public Bunker key
-(`web/signing/bunker-key.p12`), as the web builder signs, so every build, local or
-from the web builder, installs over the last, keeps the app's data and can update
+(`web/signing/bunker-key.p12`), the same key the web builder uses. So every build, local or
+from the web builder, installs over the last one, keeps the app's data and can update
 itself. The key is public: anyone's build can install over yours. To prevent that,
 re-sign the APK with a key of your own and keep using it. Git ignores game files.
 
@@ -164,8 +164,8 @@ uv run --locked python scripts/notices.py
 ```
 
 It downloads the file named in `notices.lock.json` to `inputs/bunker-notices-pinned.zip`
-and writes `inputs/bunker-notices.zip` from it, with the reconstructed notices'
-summon prices brought in line with `summon_rules.json` (`scripts/notice_tools/sync_notice_prices.py`).
+and writes `inputs/bunker-notices.zip` from it, after making the reconstructed notices'
+summon prices match `summon_rules.json` (`scripts/notice_tools/sync_notice_prices.py`).
 `build.py` does the same and uses that file. To use another path, pass `--notices`.
 
 The pack also carries the one event banner no game file kept: Record: Garden of
@@ -178,7 +178,7 @@ the banner's bundles from the player's own game files and that image
 the game drew them pink in English and Korean. `scripts/notice_tools/recreate_promotions.py` swaps the Japanese
 title of one for the game's own English lettering (`web/bunker/promotion/<language>/prm218.astc`), and
 the server builds that and the other missing pages from another language's bundle. It also carries the notices
-rebuilt for home banners whose announcement was not recovered: `scripts/notice_tools/build_event_notices.py`
+rebuilt for home banners whose announcements were not recovered: `scripts/notice_tools/build_event_notices.py`
 builds the next pack from the pinned one, the weekly game data, the resource dump and Deck
 Builder's master data, and `scripts/notice_tools/check_event_notices.py` compares the facts it uses with the
 official notices that survive. Its `jpOnly` section holds an article for each Japan-only summon Global
@@ -302,14 +302,14 @@ Master-data changes have a separate history of the latest 10 versions.
 - `web/originals/`: what split downloads of the game lack, the manifest and signature of the
   original APK. `web/game-apk.js` and `android/tools/game_apk.py` use them to put it together again.
 - `android/tools/assemble_apk.py`: builds the APK by editing the original's files directly (with
-  `axml.py` for the manifest), with no apktool or Android SDK. The web builder runs it in the browser.
+  `axml.py` for the manifest), without apktool or the Android SDK. The web builder runs it in the browser.
 - `overlays/`, `patches/`: mobile adaptations applied to upstream sources. Both platforms share the embedded server.
 - `server/` and the third-party Python packages: generated, ignored build inputs.
 - `notices.lock.json`, `scripts/notices.py`: the pinned notice pack. Android builds carry it under
   `assets/notices/` and the server reads it from the installed APK; iOS builds carry `notices.zip`.
   Updates download it only when a release brings a different pack.
 - `app/deckbuilder/`: Pod Programs › Deck Builder (the simulator, Force,
-  equipping, the generator). `deckbuilder/data/baked/` is All maxed's ranked decks, built ahead of
+  equipping, the generator). `deckbuilder/data/baked/` holds All maxed's ranked decks, built ahead of
   time by `scripts/deck_tools/bake_deckbuilder.py` (stage, gear, karma, setkarma, bake, forcegear,
   forcebake, ship; several hours on a desktop) and committed, so a build needs no bake. Bake again
   only after changing the simulator, Force or equipping: Deck Builder compares the bake's
@@ -363,15 +363,15 @@ before every release and on every push to main.
 
 To cut a release, write its `CHANGELOG.md` section first (`## 1.10.5 (YYYY-MM-DD)`, a summary,
 and the dated sections under it; README.md and docs/VALIDATION.md may change with it). The release
-commit takes those and VERSION, then run:
+commit takes those and VERSION. Then run:
 
 ```sh
 uv run --locked python scripts/release.py 1.10.5 --dry-run   # the checks and the tests, nothing written
 uv run --locked python scripts/release.py 1.10.5 --push      # commit "Release 1.10.5", tag v1.10.5, push both
 ```
 
-It releases only from main as it is on GitHub, after the tests pass, and only a version after
-VERSION with a CHANGELOG section dated today. The pushed tag starts `release.yml`, which builds
+It releases only from main as it is on GitHub, after the tests pass, and only a version later than
+VERSION that has a CHANGELOG section dated today. The pushed tag starts `release.yml`, which builds
 the bundles and publishes the GitHub release. The current web builder stays live while
 reincomp builds and tests Windows and Linux. After it uploads both builds and pushes the matching
 pins to main, the reincomp publisher dispatches `pages.yml`. A manual rerun takes a released

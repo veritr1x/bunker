@@ -2,7 +2,7 @@
 
 A texture pack replaces some of the game's files with others, most often larger textures. Players
 add packs in **Pod Programs › Texture packs** and switch each one on or off. Bunker ships no pack
-and names none: a pack is something a player brings, as the game files are.
+and names none: a pack is something a player brings, like the game files.
 
 This page is for people who make packs.
 
@@ -82,9 +82,9 @@ When a pack is added:
 - `pack.json` is read first. A pack whose index is not valid, or that does not fit the game files
   on the device, is refused before its bundles are downloaded.
 - The zip must hold exactly `pack.json` and one file under `bundles/` for each entry of the index,
-  named by its object id. Anything else, or a missing file, refuses the pack.
-- Each file is checked against the index's `size` and `md5` as it is written. A file that differs
-  refuses the pack and nothing of it is kept.
+  named by its object id. If there is anything else, or a file is missing, the pack is refused.
+- Each file is checked against the index's `size` and `md5` as it is written. If a file differs,
+  the pack is refused and none of it is kept.
 
 Each time the server starts, a pack that is switched on is checked again: if it no longer fits (the
 player changed game files) or one of its files is missing, none of it is served.
@@ -105,12 +105,12 @@ language pack rebuilt is the language pack's, whatever the texture packs hold.
 A texture twice as large on each side takes about four times the memory while it is loaded, on the
 device and on its graphics chip. `scale` tells Bunker how large a pack is, so the page can warn on
 devices with little memory. On Windows and Linux the players keep textures uncompressed, which
-costs more again. A player whose game closes by itself can switch packs off, or set
+takes even more memory. A player whose game closes by itself can switch packs off, or set
 Display › Textures to Half.
 
 ## How a player adds a pack
 
-In Pod Programs › Texture packs: a link to the zip, or a file on the device. A link must be to a
+In Pod Programs › Texture packs: a link to the zip, or a file on the device. A link must point to a
 host that serves byte ranges (the same hosts a link to the game files can use). A new pack is off
 until it is switched on; switching sends the game to its title screen, where it downloads the
 changed files.
@@ -118,7 +118,7 @@ changed files.
 ## Changes while the game is closed
 
 The game asks for the files its start needs (the picture on its title screen) before it asks which
-files changed, and takes only the files it was last told of. So Bunker remembers which packs the game
-was last told of and goes on sending their files until the game asks again, at its title screen. A
+files changed, and takes only the files it was last told about. So Bunker remembers which packs the game
+was last told about and goes on sending their files until the game asks again, at its title screen. A
 pack removed meanwhile is gone from the page at once; its files are deleted when the game next starts.
 A pack added again under the same id replaces the files at once.

@@ -49,7 +49,7 @@ phone, hold the first one to choose two). The page puts the original APK togethe
   detected automatically. Japanese support is experimental; emulator startup and
   opening gameplay are checked. See [Android regions](ANDROID-REGIONS.md).
 - **The Japanese IPA** (`com.square-enix.NieRSPjp`) builds too, detected by its code, with
-  `20240405123139.bin.e`. It is experimental and not yet played on a device; see
+  `20240405123139.bin.e`. It is experimental and has not yet been played on a device; see
   [The Japanese game](IOS.md#the-japanese-game).
 
 ## Game files
@@ -73,7 +73,7 @@ copies only revision 0. But it needs about 49 GB free while extracting.
 
 Android and iOS files are different. Use the dump for your platform.
 
-Optional: the following turns the extraction into a ready `assets` folder and checks
+Optional: the following command turns the extracted files into a ready `assets` folder and checks
 it. Use it when you copy files into the app with Finder, because Finder skips the
 app's own import.
 
@@ -86,7 +86,7 @@ uv run --locked python scripts/prepare_assets.py --source ~/Downloads/android-du
 
 1. Install the APK, from the web builder or your own build.
 
-2. Open it and tap **Choose** under **Game files**, then choose the resource dump's `.7z` or an extracted folder, to copy or use in place, or paste a link to the `.7z` (a progress bar shows the time left).
+2. Open it and tap **Choose** under **Game files**. Then choose the resource dump's `.7z` or an extracted folder, to copy or use in place, or paste a link to the `.7z` (a progress bar shows the time left).
 
 3. Tap **Deploy**. The server starts and the game opens.
 
@@ -104,9 +104,9 @@ place. See [Android import options](BUILD.md#4-prepare-the-phones-game-files).
 
 1. Install the IPA, from the web builder or your own build, signed with Sideloadly, AltStore or your own certificate.
 
-2. Open it and tap **Choose** under **Game files**, then choose the resource dump's `.7z` or an extracted folder, to copy or use in place, or paste a link to the `.7z` (a progress bar shows the time left).
+2. Open it and tap **Choose** under **Game files**. Then choose the resource dump's `.7z` or an extracted folder, to copy or use in place, or paste a link to the `.7z` (a progress bar shows the time left).
 
-3. The server starts and the game continues. Three-finger double-tap opens the launcher during play
+3. The server starts and the game continues. A three-finger double-tap opens the launcher during play
    (⌘B with a keyboard). Long-pressing the NieR icon on the Home Screen offers **Bunker menu**,
    which opens the launcher too.
 
@@ -179,8 +179,8 @@ list. Your active player stays signed in. Choose **Pod Programs → Players**
 to switch. Importing the same file again adds another copy of each player.
 
 You can also import a dump of an official account's user tables in a ZIP of
-`EntityIUser…Table.json` files, as the save tools written before the end of
-service made. The imported player keeps their level,
+`EntityIUser…Table.json` files, as made by the save tools written before the end of
+service. The imported player keeps their level,
 costumes, weapons, memoirs, decks and progress. Missions keep the progress the
 game counted. A dump has no gift box, friends or summon pity counts, so those
 start empty, and the player gets a new ID. It has no play history either: the

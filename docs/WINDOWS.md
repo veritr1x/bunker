@@ -17,11 +17,11 @@ and the music comes back after the Bunker or another app.
 - Windows 10 or 11, 64-bit, on an Intel or AMD processor. Windows on ARM does not work.
 - Virtualization turned on in the BIOS (it usually is), and **Windows Hypervisor Platform**
   ticked in **Turn Windows features on or off**. Restart after ticking it.
-- About 16 GB of memory, 8 GB at least. The phone gets 8 GB on a computer with 24 GB or
-  more, 6 GB from 12 GB, and 4 GB otherwise. With 4 GB, Android can run out of memory and
+- About 16 GB of memory, and at least 8 GB. The phone gets 8 GB on a computer with 24 GB or
+  more, 6 GB on one with 12 GB or more, and 4 GB otherwise. With 4 GB, Android can run out of memory and
   show **NieR isn't responding**.
 - About 30 GB of free space: 7 GB for the emulator and 21 GB for the game files in the phone.
-  The 15 GB `.7z` comes on top of that.
+  The 15 GB `.7z` needs space in addition to that.
 - The same files as for Android: the original 3.7.1 ARM64 APK, the master data and
   `resource_dump_android.7z`.
 
@@ -44,7 +44,7 @@ and the music comes back after the Bunker or another app.
 7. You no longer need the `.7z`. Delete it or keep it as a backup. Bunker does not copy the
    same archive twice.
 
-While it works, `Bunker.exe` shows each step, how far it is and the time left:
+While it works, `Bunker.exe` shows each step, its progress and the time left:
 
 ```
   LUNAR TEAR // WINDOWS
@@ -92,7 +92,7 @@ Keyboard controls in the game:
 | **Shift** with a movement key | Walk instead of run |
 | **Ctrl+B** | Open the Bunker (like ⌘B on a Mac) |
 
-They work in the game window only, and on Android phones and tablets with a keyboard too.
+They work only in the game window. They also work on Android phones and tablets with a keyboard.
 
 The emulator passes a held key on as a stream of taps, and forgets a held key when you press
 another. So while the emulator is open, `Bunker.exe` keeps a small helper running that reads
@@ -117,7 +117,7 @@ phone is already running, `Bunker.exe` just opens the game again.
 ## Saves
 
 The save is inside the phone, as on Android. In the Bunker, use ⋮ → **Export save backup** to
-back it up and **Import save backup** to append its players after starting the game once. Existing players stay in place. Backups also move between Windows and a
+back it up and **Import save backup** to add a backup's players after you start the game once. Existing players stay in place. Backups also move between Windows and a
 phone.
 
 ## The folder
@@ -181,7 +181,7 @@ The files go to the phone as one tar stream through `adb exec-in`. The phone's o
 unpacks them. It is an x86 program, so translation does not slow it down. Nothing is written
 to the computer's disk. adb carries about 30 MB/s from the emulator. Copying the files one by
 one with `adb push` reached 21 MB/s, and writing through the phone's shared storage
-(`/sdcard`) only 4 MB/s.
+(`/sdcard`) reached only 4 MB/s.
 
 The stream goes straight into the Bunker's private game files folder. That needs adb to run as
 root, which Google APIs images allow. Then `Bunker.exe` does what the Bunker does after an

@@ -2,7 +2,7 @@
 
 The CLI and web builder use the same region profiles in
 `android/tools/game_patch.py`. Region selection is automatic: the APK's compiled
-manifest supplies its package and version, then SHA-256 identifies both original
+manifest supplies its package and version, then SHA-256 identifies both the original
 `libil2cpp.so` and `global-metadata.dat`. An unknown or mixed pair is refused
 before an output APK is written. Renaming an APK does not affect detection.
 
@@ -56,7 +56,7 @@ private inputs or the IL2CPP dumps are included in Git or the published builder.
   Analytics, Crashlytics and Adjust entry points have separately checked guards.
 - `GAME_PATCH` stays 1. For Global, the shared patcher differs from the old one
   only at the port getter (now patched without touching the next method) and
-  the API host branch (Japanese only needs it); both old builds keep working,
+  the API host branch (only Japanese needs it); both old builds keep working,
   and in-place updates re-apply the privacy patches, so Global and iOS
   players update in the app.
 - CLI builds fetch the pinned notice pack when absent; web builds require it
@@ -86,9 +86,9 @@ uv run python android/tools/derive_region_rvas.py --global-dir /private/global \
 ## Known gaps
 
 Japanese support is experimental: login, opening gameplay, summons, an Arena
-battle, notices and the main menus were checked on an emulator, not a full
+battle, notices and the main menus were checked on an emulator, but not a full
 campaign or a physical phone with its radios off. Subjugation's season label
-shows `unknown` in Japanese and Korean, as do Japanese's Arena result heading
+shows `unknown` in Japanese and Korean, as do the Japanese Arena result heading
 and fourth Missions tab. Notices are the recovered English archive, not
 Japanese or Korean translations. Japanese has no video-ad roulette hook; its
 roulette behaviour is unverified.

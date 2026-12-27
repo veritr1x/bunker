@@ -4,7 +4,7 @@ This is an opt-in development feature. The existing [single-save server](REMOTE.
 
 ## Set up the host
 
-Use the updated Bunker checkout and binaries on both ends. Older launchers do not understand a pinned server address. The Apple silicon Mac uses the iOS app and iOS game assets. A Mac can also run the standalone server.
+Use the updated Bunker checkout and binaries on both ends. Older launchers do not understand a pinned server address. An Apple silicon Mac uses the iOS app and iOS game assets. A Mac can also run the standalone server.
 
 1. Follow [the import steps](REMOTE.md#1-start-the-server) with a separate copy of the game assets. Use the correct game edition and include the iOS dump if an Apple device will play. Publishing a pack can rebuild this copy of the master data.
 2. Create a new, private save directory through the account command below. Use a separate account for each player. An existing single-save game.db cannot be converted by these commands.
@@ -25,7 +25,7 @@ Allow TCP ports 8003, 8080, 3000 and 8090 only from trusted devices. Add the sam
 - In **Server** on phones or **Modify server → Another computer** on Windows and Linux, enter the full address including the public key. On iPhone, iPad and Mac the Server option is under Lunar Tear.
 - Open **Pod Programs**, enter your account and password and give the installation a name. Wait a few seconds for sync, then choose **Deploy**. Sign-in is remembered for this installation and host.
 - To move a game, finish the current battle first. On the new device choose **Switch to this device** and start the game within five minutes. Opening the launcher or pairing by itself leaves the old game running. Successful game authentication replaces the old session. Its next request will be rejected. Other accounts stay online.
-- Use **Remove** to revoke a paired device or **Sign out** to unpair this installation. To return to local play clear the server field. A server restart clears active games and pending switches. Paired devices remain registered.
+- Use **Remove** to revoke a paired device or **Sign out** to unpair this installation. To return to local play, clear the server field. A server restart clears active games and pending switches. Paired devices remain registered.
 
 ## Mod settings
 

@@ -59,26 +59,26 @@ step 4 (repeatable).
 - **iPhone and iPad:** ⋮ › Lunar Tear › Server. iOS asks once to use the local network.
 - **Windows and Linux (reincomp):** ⋮ › Modify server › Another computer, then the Server host. In reincomp 0.7.1 and earlier: ⋮ › Server ports, then the Server host.
 
-A device needs no game files of its own while a remote server is named. Empty the setting to play
+A device needs no game files of its own while a remote server is named. Clear the setting to play
 on the device again; its own save is untouched.
 
 ## What comes from the server
 
-- **The save.** It has one player: the device that signed in last plays, and another still in
+- **The save.** It has one player: the device that signed in last plays, and any other device still in
   the game returns to the title screen.
 - **Pod Programs and the Archive**, opened from each launcher as before. A change in Pod Programs
   that returns the game to its title screen does so on every device within a few seconds.
 - **Display and Controller**, kept apart for Android, iOS, Windows and Linux and set in the
-  server's Pod Programs from that device. They, the day reset and the language pack apply at
+  server's Pod Programs from that device. These settings, the day reset and the language pack apply at
   the game's next start.
 
-The second screen's Map, Battle and Bunker pages are served, without live values yet.
+The second screen's Map, Battle and Bunker pages are served, but without live values yet.
 
 ## A Lunar Tear server
 
 The server named on a device can also be a plain [Lunar Tear](https://github.com/Walter-Sparrow/lunar-tear)
-server, as its own wizard starts it, on its usual ports: 8003 (game), 8080 (game files) and 3000 (accounts,
-optional). Enter its name or IP address as above; Bunker notices by itself which kind of server answers.
+server, started by its own wizard, on its usual ports: 8003 (game), 8080 (game files) and 3000 (accounts,
+optional). Enter its name or IP address as above; Bunker detects automatically which kind of server answers.
 
 - **The game** plays on that server, with its save, its master data and its rules. Bunker's own changes to the
   game's content, such as the event calendar and its summons, are not there.
@@ -95,11 +95,11 @@ optional). Enter its name or IP address as above; Bunker notices by itself which
   - **level up** costumes and weapons with the materials and gold you own;
   - **jump the main story** to the end of any chapter by replaying each quest the way the game reports it;
   - **claim the rewards of finished missions**, all at once, with the game's own call. The server decides
-    what each gives and leaves out the ones whose time is over.
+    what each gives and leaves out the ones that have expired.
 
   After a change the game returns to its title screen and loads it.
 - **Players, Items, Costumes, Weapons and Missions** show what the server has for your player, read only.
-  Names come from the device's game files; without them, and for missions, a number stands in.
+  Names come from the device's game files; without them, and for missions, a number is shown instead.
 - **Display and Controller** on Android, iPhone and iPad set the device's own choices (frame rate,
   resolution, effects, stick and buttons), which the game uses from its next start. The upscaler, the
   scene's colours and the button bindings stay as they were. A Windows or Linux player sets these in its
@@ -115,10 +115,10 @@ optional). Enter its name or IP address as above; Bunker notices by itself which
 - **With the game files on the device** (Android, iPhone and iPad), Pod Programs is the device's own, in
   its usual list. A first group, Lunar Tear, holds the programs above that act on the server (the save
   copy, gems, paid packs, levelling up, Story Jump and mission rewards). Display and Controller work as
-  ever. Players, Items, Costumes, Weapons, Upgrades, Memoirs, Missions and Deck Builder show the copy of
+  usual. Players, Items, Costumes, Weapons, Upgrades, Memoirs, Missions and Deck Builder show the copy of
   your save, with the game's names and pictures, and change nothing: a note on each page says so, and the
   copy is taken again when Pod Programs opens and after each Lunar Tear program. Deck Builder suggests
   decks from that copy but cannot write one into the game. The content patcher, Summon rates, Mods, Gift,
   Language, Texture packs and Save data need Bunker's own server and are listed but off. Without the game
-  files, and on Windows and Linux, the simpler page described above stands in.
+  files, and on Windows and Linux, the simpler page described above is shown instead.
 - A build with a port offset reaches the Lunar Tear server on its ports plus the same offset.

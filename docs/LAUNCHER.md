@@ -61,8 +61,8 @@ drag to pan. The 100% button fits the whole image again.
   can still limit performance.
   **Frame rate overlay** shows the frame rate, frame time, the slowest 1%
   and a 10-second graph in a corner of the game, with the resolution, the
-  upscaler that is running and the cap under them. Phones take a change the
-  next time the game opens; the desktop players take it at once.
+  upscaler that is running and the cap under them. Phones apply a change the
+  next time the game opens; the desktop players apply it at once.
 - **Content** starts with Everything open, Custom banners and Follow the
   calendar. Inspect a banner by selecting the artwork. Use the checkbox
   to change availability. All, Open and Closed only filter the list.
@@ -102,12 +102,12 @@ frontend build or hosted web service is needed.
 
 1. Store a local boolean that defaults to true. Offer it in the original
    options menu and reopen that menu on the overview's `options` action.
-   When disabled, discard pending loads, remove the overview and skip
+   When it is disabled, discard pending loads, remove the overview and skip
    rendering. For both Pod Programs and Archive, phone WebViews set `lunar_design` to
    `new` or `classic` before navigation. Desktop can instead supply
    `app.state.new_design`, a function reading the current boolean
    (`newDesign` in re[in]comp’s `data/launcher.json`).
-2. When enabled, call `mobile.LauncherHome(data, assets, tools)` off the UI thread for a local
+2. When it is enabled, call `mobile.LauncherHome(data, assets, tools)` off the UI thread for a local
    installation, including the initial empty state. Supply the directory containing `game.db`,
    the server root containing `assets/`, and the Pod Programs data directory.
    Pass an empty data folder while playing on another computer: the page then

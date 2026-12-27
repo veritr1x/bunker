@@ -28,4 +28,4 @@ Run `uv run python -m pytest android/tests/test_privacy.py` and
 environment first with `uv sync --locked`).
 Synthetic fixtures cover manifest preservation, binary guards, repeated updates,
 compression, signing and failure cleanup. Tests requiring the original game APK
-skip when it is absent.
+are skipped when it is absent.

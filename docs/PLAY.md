@@ -25,24 +25,24 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
 
 - **Gift**: send yourself anything the game can hold, from gems and summon tickets to
   characters, weapons, memoirs and debris, sorted by what each is for. It arrives in the game's
-  own Gift Box as "From Bunker, with love." and is claimed there like any other gift, with the
+  own Gift Box as "From Bunker, with love." Claim it there like any other gift, with the
   game still running.
 
 - **Deck Builder**: decks for the Arena and for Subjugation, from what you own or with
   everything maxed. Each deck shows its characters and gear, why each piece was picked, the
-  game's exact Force and its win rate; filter by element, strategy, effects and characters,
-  sort by best match, Force or fewest pieces to add, and write it to the Arena or Loadout deck
-  you pick, with a snapshot taken first. All maxed is ranked from all 3.2 million decks of the
+  game's exact Force and its win rate. Filter by element, strategy, effects and characters,
+  and sort by best match, Force or fewest pieces to add. Write a deck to the Arena or Loadout deck
+  you pick; a snapshot is taken first. All maxed is ranked from all 3.2 million decks of the
   playable costumes, fought ahead of time in their best gear and karma.
 
 - **Story Jump**: bring a save forward to the start of a main-story chapter, or a quest in
   one, without playing what comes before. Every quest before it counts as cleared and gives
   its first-clear rewards (the characters, weapons, companions and gems the story gives), the
   story tutorials before it are done, and the game picks up there. Season 2 asks which route, and a
-  save still in season 2 can switch to the other one;
-  a preview lists what a jump gives, and a snapshot is taken first. Forward only.
+  save still in season 2 can switch to the other one.
+  A preview lists what a jump gives, and a snapshot is taken first. Forward only.
 
-- **Mission Editor**: every mission by category, with what the save has done of each. Tick one
+- **Mission Editor**: every mission by category, with the save's progress on each. Tick one
   to complete it, ready to claim in the game or as already claimed; untick it to reset it.
   Whole categories, or every mission, can be completed or reset at once. A snapshot is taken
   first.
@@ -127,13 +127,13 @@ depend on your score, and fixed-party story fights keep their original difficult
 
 - **Display**: frame rate up to the screen's maximum refresh rate, or **Unlimited** on a computer
   (a phone or tablet stops at its screen's rate), and resolution up to the
-  screen's own, or one and a half or two times it: the game draws larger and the picture is
-  shrunk to the screen, which smooths the stair-stepped edges of its 3D at the cost of that
+  screen's own, or one and a half or two times it. For those, the game draws larger and shrinks
+  the picture to the screen. This smooths the stair-stepped edges of its 3D at the cost of that
   many more pixels every frame. Walking, battles and the Flying Mama minigame keep their normal speed.
   Experimental: it uses more battery.
   At 120 fps, 1080p is easier on the GPU than the screen's own resolution.
-  On an iPad with Stage Manager the game's window can be resized, or moved to an external
-  display such as a TV and made full screen there; the picture is stretched to the window,
+  On an iPad with Stage Manager you can resize the game's window, or move it to an external
+  display such as a TV and make it full screen there. The picture stretches to the window,
   or keeps the game's shape with black bars.
 
   **Scene color** adjusts saturation, hue, warmth, contrast and midtones in 3D scenes.
@@ -180,7 +180,7 @@ depend on your score, and fixed-party story fights keep their original difficult
   iPad and reincomp's Windows and Linux players. Each launcher has a Server setting for the
   computer's name or IP address. A device that names a server needs no game files of its own:
   the save, Pod Programs, the Archive, and the Display and Controller settings come from the
-  server. For one player, with no password and no encryption, on a network you trust.
+  server. It is for one player on a network you trust, with no password and no encryption.
   See [one server](REMOTE.md).
 
 - **Arena**: battles against computer players on a ladder of 5,000, with decks
@@ -189,7 +189,7 @@ depend on your score, and fixed-party story fights keep their original difficult
   rewards. Each season lasts four weeks, then the next starts from 0 points
   with a new ladder; your final rank pays the season's rank reward. Once
   Deck Builder has been opened, computer players field its decks, matched to
-  how strong yours are. Opens after quest 61, as in the original.
+  how strong yours are. It opens after quest 61, as in the original.
 
 - **Summon rates** (Pod Programs, experimental): the ★4 and ★3 rates, the
   costume and featured shares, the 10-draw guarantee and the multi-step boost;
@@ -213,7 +213,7 @@ depend on your score, and fixed-party story fights keep their original difficult
 
 - **Voice language** (in the game, not Pod Programs): a new player chooses English or
   Japanese voices before entering a name, on the game's own Settings > Game screen cut down
-  to the voice choice. It applies at once, without a restart, and is asked once per device.
+  to the voice choice. The choice applies at once, without a restart, and the game asks once per device.
 
 ### Translations
 
@@ -221,7 +221,7 @@ The game and Bunker can be played in languages the game never had: its menus, it
 
 The Archive applies your chosen pack to scene text, choices, previews and search results as you browse.
 Global uses English game bundles and JP uses Japanese bundles. Keep Global set to English. If the
-Language page asks you to return to the title screen, do so once the pack is ready to load the new
+Language page asks you to return to the title screen, do so once the pack is ready. This loads the new
 dialogue in the game. Missing translations keep the original line.
 
 ## Controllers
