@@ -5,7 +5,6 @@ import sqlite3
 from contextlib import closing
 from typing import Literal
 
-from pod_database import database_uri
 from pydantic.v1 import BaseModel, StrictBool, StrictFloat, StrictInt, conint, constr
 
 from .formula import compile_formula
@@ -595,6 +594,8 @@ def signed_in(active):
     key = None
     if db.is_file():
         try:
+            from pod_database import database_uri  # noqa: PLC0415 - the mod tools load this module without the app
+
             with closing(sqlite3.connect(database_uri(db, "mode=ro"), uri=True)) as conn:
                 row = conn.execute(
                     "SELECT user_id, register_datetime FROM users WHERE uuid = (SELECT uuid FROM sessions ORDER BY rowid DESC LIMIT 1)"

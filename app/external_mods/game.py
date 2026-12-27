@@ -35,7 +35,7 @@ class Costume(Model):
 
 class GameProgram(Model):
     file: Name
-    abi: Literal[1, 2] = 1  # 2: the guest uses the RGH2 frame with speed and images
+    abi: Literal[1, 2, 3] = 1  # 2: the RGH2 frame with speed and images. 3: RGH3, which adds the whole controller
     actor: Name | None = None
     animations: conlist(Animation, max_items=64) = Field(default_factory=list)
     costumes: conlist(Costume, max_items=8) = Field(default_factory=list)
@@ -45,8 +45,8 @@ class GameProgram(Model):
 
     @root_validator(skip_on_failure=True)
     def validate_actor(cls, fields):  # noqa: N805 - Pydantic v1 root validator receives the model class
-        if fields["images"] and fields["abi"] != 2:
-            raise ValueError('Overlay images need "abi": 2')
+        if fields["images"] and fields["abi"] == 1:
+            raise ValueError('Overlay images need "abi": 2 or 3')
         if len(set(fields["images"])) != len(fields["images"]):
             raise ValueError("Use distinct overlay image names")
         if fields["clipBundle"] and not any(a.pack for a in fields["animations"]):
@@ -87,8 +87,8 @@ def encode(active, cache):
         if not 0 < len(raw) <= 512 * 1024:
             raise ValueError("Invalid game program size")
         name = lambda value: (value or "").encode("ascii")
-        # Keep RGH1 for packs without "abi": 2, so they run unchanged on older players.
-        tag = b"RGH2" if spec.abi == 2 else b"RGH1"
+        # Each abi has its own tag, so older packs run unchanged on older players.
+        tag = b"RGH%d" % spec.abi
         out = bytearray(struct.pack("<4s64sII", tag, name(spec.actor), len(spec.animations), len(spec.costumes)))
         for a in spec.animations:
             out += struct.pack("<64s64s", name(a.clip), name(a.state))
@@ -96,7 +96,7 @@ def encode(active, cache):
             out += struct.pack("<I", len(c.parts))
             for p in c.parts:
                 out += struct.pack("<64s64sI", name(p.source), name(p.target), ("variant", "materials", "mesh").index(p.mode))
-        if spec.abi == 2:
+        if spec.abi > 1:
             files = [(image, (cache / row["assets"][image]).read_bytes()) for image in spec.images]
             images(files)
             out += struct.pack("<I", len(files))

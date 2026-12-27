@@ -2,7 +2,6 @@
 
 from zipfile import BadZipFile
 
-import bunker_text
 from fastapi import HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -48,6 +47,8 @@ def install(app, tools, platform=PLATFORM):
     if guard is not None:
         guard.register_safe_paths(*safe)
     templates = Jinja2Templates(directory=[str(ROOT), str(SHARED_TEMPLATES)])
+    import bunker_text  # noqa: PLC0415 - the mod tools load this module without the app
+
     bunker_text.install(templates)
     # Match the manifest order on both first render and Refresh.
     templates.env.policies["json.dumps_kwargs"] = {"sort_keys": False}

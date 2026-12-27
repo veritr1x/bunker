@@ -8,8 +8,6 @@ from operator import itemgetter
 from pathlib import Path
 
 import msgpack
-from patcher import patch_masterdata
-from tools import dump_masterdata
 
 # Reapply uses the candidate selection. Publish it only after the rebuild succeeds.
 candidate = ContextVar("external_mod_patches", default=None)
@@ -180,6 +178,10 @@ def apply(toc, blob, changed):
         grouped[patch["table"]].append((mod, patch))
     if not grouped:
         return
+    # The mod tools load this package without Bunker's patcher and table tools; only a rebuild in the app needs them.
+    from patcher import patch_masterdata  # noqa: PLC0415
+    from tools import dump_masterdata  # noqa: PLC0415
+
     schemas = dump_masterdata.load_schemas()
     for table, edits in grouped.items():
         if table not in toc or table not in schemas:
