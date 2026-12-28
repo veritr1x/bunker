@@ -89,7 +89,8 @@
     const find=button("p-main rk-find",w.findAttack,()=>navigate("rank"));
     const summary=make("small");
     const setupFoot=box("p-foot p-dock rk-setup-foot",aside(summary),filter,find);
-    build.append(stage,setupFoot);
+    const leaders=box("rk-leaders");
+    build.append(stage,box("rk-space",leaders),setupFoot);
     function refreshSetup(){
       hint.textContent=state.mode==="owned"?w.sourceOwned:w.sourceBest;
       const label=[w.findAttack,w.findDefense,w.findBoss][kind()];
@@ -100,7 +101,7 @@
       const current=ranks[0],ids=(target?.costumes||lineup(current).map(t=>t.id)).filter(Boolean);
       enemy.hidden=boss();
       const line=target?target.name:aim.value==="general"?w.general:asText("#against");
-      const sub=target?(target.names||[]).join(" · "):current?current.title+" · "+fmt(win(current)):lastError||w.simulate;
+      const sub=target?(target.names||[]).join(" · "):current?current.title+" · "+fmt(win(current)):lastError||(api.done?w.noMatches:w.simulate);
       enemy.replaceChildren(...[portraits(ids),box("",make("b","",line),make("small","",sub))].filter(Boolean));
       model.replaceChildren();
       const entry=profile.bosses?.[bossPick.value+":"+level.value];
@@ -143,6 +144,8 @@
       if(leaving==="rank"&&!split&&(name!=="rank"||opening))gridY=window.scrollY;
       if(save&&(name!==leaving||opening)){
         const data={rk:name,mode:rankMode(),detail};
+        // A setup shortcut opens the inspector with the usual grid one step behind it.
+        if(name==="rank"&&leaving==="build"&&detail)history.pushState({...data,detail:false},"");
         if(opening||(name==="rank"&&leaving==="build")||(name!=="build"&&name!=="rank"&&leaving==="rank"))history.pushState(data,"");
         else history.replaceState(data,"");
       }
@@ -226,7 +229,7 @@
       frame.title=[tile.slot,el,tile.name,tile.new&&w.newPiece].filter(Boolean).join(" · ");
       if(tile.new)frame.append(make("small","rk-add","+"));
       if(compact)return frame;
-      frame.append(make("span","rk-place",tile.slot),make("small","rk-color",el));
+      frame.append(make("span","rk-place",tile.slot),make("small","rk-color e-"+tile.element,el));
       return box("rk-person",frame,make("b","",name),costume&&make("small","",costume));
     }
     const minis=tiles=>box("rk-strip",...tiles.map(t=>rankPortrait(t,true)));
@@ -241,19 +244,18 @@
       const label=leaders.length===1?w.phaseLead.replace("{n}",count(leaders[0].phase)):w.phaseTie;
       return label.replace("{share}",count(Math.round(100*peak/c.damage)));
     }
-    function drawResult(c){
-      const {node}=c;
+    function drawResult(c,node=c.node,detail=split){
       const wave=c.decks?.[phase], entry=wave||c;
       const label=c.decks?txt.damageLabel:txt.winRateShort;
       const value=c.decks?big(c.damage):fmt(win(c));
       const number=make("b","rk-no","#"+count(c.rank));
       const score=box("rk-row-value",make("b","",value),make("small","",label));
-      const fewest=split&&!wave&&state.sort==="fewest";
+      const fewest=detail&&!wave&&state.sort==="fewest";
       const force=box("rk-power",make("span","",fewest?txt.toAdd:txt.force),make("b","",count(fewest?c.to_add:c.force)));
       const strategy=make("b","rk-strategy",c.decks?phaseLead(c):entry.strategy||rowTitle(c));
       const about=entry.tiles.map(t=>[t.slot,elementName(t.element),t.name,t.new?w.newPiece:""].filter(Boolean).join(" ")).join(" · ");
       node.setAttribute("aria-label",[w.rank,c.rank,strategy.textContent,about,label,value,txt.force,count(c.force),...(wave?[]:[txt.toAdd,count(c.to_add)])].join(" · "));
-      if(split){
+      if(detail){
         const info=box("rk-brief",make("b","",rowTitle(c)),make("small","",wave?w.phase+" "+wave.phase+" · "+big(wave.damage):entry.strategy));
         node.replaceChildren(number,minis(entry.tiles),info,score,force);
       }else{
@@ -267,6 +269,17 @@
         node.replaceChildren(head,body,box("rk-card-base",force,other));
       }
       node.title=c.why||rowTitle(c);
+    }
+    function drawLeaders(){
+      const top=ranks.slice(0,3);
+      leaders.replaceChildren();
+      if(!top.length)return;
+      leaders.append(make("h2","v-label",w.top+" "+count(top.length)+" · "+names[kind()]));
+      for(const c of top){
+        const pick=button("rk-pick",w.inspect,()=>chooseRank(c));
+        drawResult(c,pick,false);
+        leaders.append(pick);
+      }
     }
     function layoutResults(detail){
       split=detail;
@@ -318,7 +331,7 @@
       active=c;member=0;equipment=0;
       selected(c.node,true);
       if(!open)return;
-      if(!split)navigate("rank",true,true);
+      if(!split||screen==="build")navigate("rank",true,true);
       else{scrollActive(c.node,list);showRank()}
     }
     cards.addEventListener("click",e=>{
@@ -395,6 +408,34 @@
       compare.disabled=ranks.length<2;
       foot.append(compare,detailsButton(),writeButton());animate(right);
     }
+    // Archive can recreate this document. Keep only the controls and lineup
+    // keys on its history entry, then resolve them against fresh results.
+    const saved=V.archiveTrail(()=>({
+      user,choices:api.choices(),screen,split,phase,member,equipment,gridY,
+      active:active?.key,pinned:pinned?.key,first:first?.key,second:second?.key,visitingPair,
+      offset:api.offset,scroll:list.scrollTop,y:window.scrollY
+    }));
+    let returning=saved?.user===user?saved:null;
+    function restoreView(done){
+      // Replay More decks only for pages that were open before the visit.
+      if(!done&&api.offset<returning.offset){api.load(false);return}
+      const prev=returning;returning=null;
+      const byKey=key=>ranks.find(c=>c.key===key);
+      const current=byKey(prev.active);
+      pinned=byKey(prev.pinned);first=byKey(prev.first);second=byKey(prev.second);
+      if(current){
+        chooseRank(current,false);
+        phase=prev.phase;member=prev.member;equipment=prev.equipment;
+        visitingPair=!!(prev.visitingPair&&first&&second);
+      }
+      syncPin();
+      const resume=current&&(prev.screen!=="compare"||first&&second);
+      navigate(resume?prev.screen:"rank",false,prev.split);
+      gridY=prev.gridY;
+      list.scrollTop=prev.scroll;
+      if(screen==="rank"&&current)current.node.focus({preventScroll:true});
+      window.scrollTo(0,prev.y);
+    }
     function finish(r,done){
       // The first request may finish before this enhancement takes over.
       // Adopt those native buttons, then render subsequent pages directly.
@@ -403,11 +444,17 @@
       more.hidden=done;more.disabled=false;
       limit.hidden=!!ranks.length;
       if(r){total=r.total;indexed=!!r.indexed}
-      refreshSetup();if(screen==="rank")showRank();else if(screen==="compare")drawFocus();
+      if(!leaders.childElementCount)drawLeaders();
+      refreshSetup();
+      if(returning)restoreView(done);
+      else if(screen==="rank")showRank();
+      else if(screen==="compare")drawFocus();
     }
     api.reset=()=>{
+      if(returning&&returning.query!==query().toString())returning=null;
       active=null;pinned=first=second=null;indexed=false;visitingPair=false;syncPin();inspections.clear();ranks=[];total=0;lastError="";phase=0;member=0;equipment=0;gridY=0;more.hidden=true;
       $("#count").textContent=w.simulate;limit.hidden=false;list.scrollTop=0;
+      leaders.replaceChildren();
       rank.classList.add("rk-empty");right.hidden=false;layoutButton.disabled=true;chartButton.hidden=true;
       if(screen==="rank"){right.replaceChildren(title(w.simulate));clearFoot(foot)}
       refreshSetup();
@@ -1017,6 +1064,7 @@
         if(id!==loadId)return;
         roster=meta.rows;profile=p;
         for(const c of ranks)drawResult(c);
+        drawLeaders();
         for(const el of $$(".v-deck-art",modes)){
           const id=el.src.match(/costume\/(\d+)\//)?.[1],entry=roster[id];
           if(el.closest(".rk-banner"))continue;
@@ -1034,6 +1082,11 @@
     form.addEventListener("change",refreshSetup);
     if($(".rc",cards)){lastQuery=query().toString();finish(null,api.done)}
     else more.hidden=true;
-    switchFilter(0);navigate("build",false);loadProfile();
+    if(returning){
+      api.restoreChoices(returning.choices);
+      returning.query=query().toString();
+      if(returning.screen==="build")returning=null;
+    }
+    switchFilter(0);navigate(returning?"rank":"build",false,returning?.split);loadProfile();
   };
 })();

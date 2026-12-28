@@ -28,6 +28,46 @@
 .rk-minis {gap:4px;flex:none;justify-content:flex-start}
 .rk-minis>* {flex:none;width:clamp(32px,3.5vw,61px);aspect-ratio:1;background:var(--soft);object-fit:cover;object-position:top;border:1px solid var(--line)}
 .rk-minis>i {border:1px dashed var(--rule)}
+/* Use only the free space above the dock. Wrapped controls and short windows
+   reduce the preview before they change the height of the setup page. */
+:root[data-page=decks] main>.rk-build::after {flex-grow:0}
+.rk-space {flex:1 0 0;container:deck-space / size;display:grid;align-items:center}
+.rk-leaders {display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7em clamp(9px,1.5vw,22px)}
+.rk-leaders .v-label {grid-column:1/-1;margin:0;color:var(--muted)}
+:root[data-page=decks] .rk-leaders button.rk-pick {
+  display:grid;min-width:0;margin:0;padding:0 .8em .7em;--action:0px;
+  border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 83%,transparent);
+  font:var(--fs-small)/1.3 var(--sans);color:var(--ink);text-align:left;letter-spacing:0;text-transform:none;
+  transition:background .18s,border-color .18s
+}
+:root[data-page=decks] .rk-leaders button.rk-pick:is(:hover,:focus-visible) {background:var(--tint);border-color:var(--brass)}
+.rk-pick .rk-card-base,.rk-pick .rk-person>small {display:none}
+.rk-pick .rk-person>.rk-picture {height:min(50cqh,9cqw)}
+.rk-pick .rk-person>b,.rk-pick .rk-strategy,.rk-pick .rk-wave-label>* {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rk-pick .rk-wave-row {min-height:0;grid-template-columns:auto min(32%,49cqh) minmax(0,1fr) auto}
+@container deck-space (min-width:1000px) and (min-height:76px) {
+  .rk-leaders {display:grid}
+}
+@container deck-space (min-height:17em) {
+  .rk-pick .rk-person>small {display:block}
+}
+@container deck-space (min-height:21em) {
+  .rk-pick .rk-card-base {display:flex;padding-top:.7em}
+}
+/* A shallow gap fits just the rank, portraits and score. */
+@container deck-space (height < 14em) {
+  .rk-leaders .v-label,.rk-pick :is(.rk-strategy,.rk-person>b,.rk-wave-row>:not(.rk-strip)) {display:none}
+  :root[data-page=decks] .rk-leaders button.rk-pick {grid-template-columns:auto 1fr auto;gap:.7em;align-items:center;padding:.4em .7em}
+  .rk-pick .rk-card-head {display:contents}
+  .rk-pick .rk-row-value {grid-column:3;grid-row:1}
+  .rk-pick .rk-team {justify-self:center;max-width:min(215cqh,100%)}
+  .rk-pick .rk-person>.rk-picture {height:auto;aspect-ratio:1;margin:0}
+  .rk-pick .rk-waves {grid-template:1fr / repeat(3,1fr);align-self:center}
+  .rk-pick .rk-wave-row {display:contents}
+}
+@container deck-space (height < 9em) {
+  .rk-pick :is(.rk-place,.rk-color) {display:none}
+}
 /* Browse full lineups first. Keep the active unit, score and force together
    in a smaller list when inspecting a deck. */
 .rk-layout {grid-template-columns:minmax(310px,.91fr) minmax(0,1.09fr)}
@@ -39,9 +79,9 @@
 :root[data-page=decks] .rk-rank .sort {display:flex;align-items:center;gap:.7em;max-width:100%;font-size:inherit;margin:0}
 :root[data-page=decks] .rk-rank .sort select {min-height:42px;width:auto;min-width:0;margin:0}
 :root[data-page=decks] .rk-rank .rk-browse-chart {border-color:transparent}
-.rk-scroll {min-height:190px;max-height:max(280px,calc(var(--room) - max(42px,var(--control,43px)) - clamp(10px,1.5vh,18px) - var(--note,0px)))}
+.rk-scroll {--rank-gap:clamp(12px,1.15vw,26px);min-height:190px;max-height:max(280px,calc(var(--room) - max(42px,var(--control,43px)) - clamp(10px,1.5vh,18px) - var(--note,0px)))}
 @media(max-width:1050px),(max-height:560px){.rk-rank {--note:calc(var(--gap) + 1.5*var(--fs-small))}}
-.rk-scroll .rk-more {width:100%;margin-top:12px}
+:root[data-page=decks] .rk-scroll button.rk-more {width:100%;margin-top:var(--rank-gap)}
 @media(min-width:1400px) and (min-height:740px) {
   :root[data-page=decks] .rk-build .db-controls {row-gap:.77em}
   :root[data-page=decks] .rk-build .db-controls :is(.seg[data-name=mode] button,select) {min-height:var(--control);font-size:var(--fs-small)}
@@ -90,7 +130,7 @@
 .rk-rank[data-layout=cards] .rk-scroll {overflow:visible;max-height:none;min-height:0}
 :root[data-page=decks] .rk-rank[data-layout=cards] #cards {
   grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(290px,26vw,414px)),1fr));
-  gap:clamp(12px,1.15vw,26px);align-items:stretch
+  gap:var(--rank-gap);align-items:stretch
 }
 .rk-rank[data-layout=cards] .rk-rank-row {
   display:grid;background:color-mix(in srgb,var(--surface) 83%,transparent);border:1px solid var(--line);
@@ -141,7 +181,7 @@
 .rk-rank.rk-empty .rk-right {border:0;padding:1em 0}
 .rk-rank.rk-empty .rk-left {display:none}
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  .rk-rank-row .rc:is(:hover,:focus-visible) .rk-picture .rk-face {transform:scale(1.07)}
+  :is(.rk-rank-row .rc,.rk-pick):is(:hover,:focus-visible) .rk-picture .rk-face {transform:scale(1.07)}
 }
 @container (max-width:480px){
   :root[data-page=decks] .rk-rank[data-layout=details] #cards .rc {grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"num team value" "faces faces power";padding:.62em;gap:.42em .55em}
@@ -158,7 +198,7 @@
 .rk-caption small {display:block;font:500 var(--fs-label)/1.3 var(--sans);margin-top:2px}
 .rk-tag {display:flex;align-items:center;gap:5px;position:absolute;top:5px;left:5px;max-width:calc(100% - 50px);background:#11100dda;color:#f8f1df;padding:4px 6px;font:var(--fs-label)/1.3 var(--sans);overflow-wrap:anywhere}
 .rk-tag:before {content:"";flex:none;width:8px;height:8px;transform:rotate(45deg);background:var(--el,#eac888)}
-:root[data-page=decks] .rk-tag.e-light {color:#1b1a14}
+:root[data-page=decks] :is(.rk-tag,.rk-color).e-light {color:#1b1a14}
 .rk-tag.e-light:before {background:currentColor}
 :root[data-page=decks] :is(.db-lbl,.w-h,.pc-h,.role,.ds-name small,.w-sl small:not(.warn),.pc small,.read-more,.f-count) {opacity:1;color:var(--muted)}
 .rk-new {position:absolute;top:34px;left:5px;background:#11100dda;font:600 16px/20px var(--mono);width:20px;text-align:center;color:#e5d4a7}

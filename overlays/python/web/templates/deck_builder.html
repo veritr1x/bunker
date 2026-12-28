@@ -756,14 +756,39 @@ let leaving = false;
 addEventListener("beforeunload", () => { leaving = true; });
 document.addEventListener("click", e => { if (e.target.closest("a[href]:not([href^='#'])")) leaving = true; }, true);
 if (document.documentElement.dataset.design === "visual" && !PREPARING) {
+  const controls = [...document.querySelectorAll("#allow,#against,#boss,#difficulty,#sort,input[data-min]")];
   $("cards").deckUI = {state,query,cards,clearFilters,load,sheet,openDetail,closeDetail,closePick,rescore,
     user: USER,txt: TXT,big,elementName,
     players: {{ players|tojson }},opponents: {{ opponents|tojson }},bosses: {{ bosses|tojson }},
+    choices: () => ({state, pickedOpponent, values: Object.fromEntries(controls.map(el => [el.id || el.dataset.min, el.value]))}),
+    restoreChoices(saved) {
+      Object.assign(state, saved.state);
+      pickedOpponent = saved.pickedOpponent;
+      for (const el of controls) {
+        const value = saved.values[el.id || el.dataset.min];
+        if (el.options && ![...el.options].some(o => o.value === value)) continue;
+        el.value = value;
+        if (el.dataset.min) document.querySelector(`[data-show="${el.dataset.min}"]`).textContent = +value ? num(+value) : "—";
+      }
+      document.querySelectorAll(".seg[data-name],.chips[data-name]").forEach(group => {
+        const choice = state[group.dataset.name];
+        group.querySelectorAll("button[data-v]").forEach(b => {
+          const on = Array.isArray(choice) ? choice.includes(b.dataset.v) : choice === b.dataset.v;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+      });
+      document.body.classList.toggle("subj", SUBJ());
+      document.body.classList.toggle("owned", state.mode === "owned");
+      countFilters();
+    },
     get offset(){return offset},
     get done(){return done},get busy(){return busy},get chosen(){return chosen}
   };
 }
 if (PREPARING) prepare(null).then(ok => { if (ok && !leaving) location.reload(); });
+// On an Archive return, let the deferred editor restore the criteria before the first search.
+else if ($("cards").deckUI && history.state?.archiveView) document.addEventListener("DOMContentLoaded", () => load(true), {once: true});
 else load(true);
 </script>
 {% endblock %}

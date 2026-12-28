@@ -23,7 +23,7 @@ PNG = bytes.fromhex(
 
 
 def deck(i):
-    tile = lambda n: {"element": "fire", "new": False, "name": f"C{n}", "id": n, "slot": n}
+    tile = lambda n: {"element": ("light", "water", "fire")[n - 1], "new": False, "name": f"C{n}", "id": n, "slot": n}
     return {
         "key": f"k{i}",
         "rank": i + 1,
@@ -31,6 +31,8 @@ def deck(i):
         "strategy": "Burst",
         "win_pct": 50,
         "force": 100000,
+        "to_add": 0,
+        "variants": 0,
         "tiles": [tile(1), tile(2), tile(3)],
     }
 
@@ -64,8 +66,14 @@ def open_deck_builder_page(page_factory, deck_builder_html, portrait_requests):
 
         def answer(route):
             url = urlparse(route.request.url)
-            if url.path == "/static/js/navigation.js":
-                route.fulfill(path=str(ROOT / "overlays/python/web/static/js/navigation.js"))
+            if url.path.startswith("/static/"):
+                route.fulfill(path=str(TEMPLATES.parent / url.path.lstrip("/")))
+            elif url.path == "/program-catalog/costume":
+                route.fulfill(json={"rows": {str(n): {"character": f"C{n}", "link": f"/costume/{n}"} for n in range(1, 4)}})
+            elif url.path in ("/decks/visual/profile", "/decks/detail", "/decks/visual/insight"):
+                route.fulfill(json={})
+            elif url.path.startswith("/bunker/archive/"):
+                route.fulfill(content_type="text/html", body='<button onclick="history.back()">Deck Builder</button>')
             elif url.path == "/decks/results":
                 q = parse_qs(url.query)
                 offset, limit = int(q["offset"][0]), int(q["limit"][0])
@@ -93,9 +101,91 @@ def open_deck_builder_page(page_factory, deck_builder_html, portrait_requests):
     return open_page
 
 
+@pytest.fixture
+def visual_decks(open_deck_builder_page, deck_builder_template):
+    html = deck_builder_template.render(
+        active="decks",
+        players=[(1, "Player")],
+        user=1,
+        preparing=False,
+        bosses=[],
+        opponents=[],
+        slots=[],
+        request={"state": {"visual": True}, "cookies": {}, "app": {"state": {"desktop_pods": True}}},
+    )
+    page = open_deck_builder_page(2560, 1440, html=html)
+    page.set_default_timeout(5000)
+    page.locator(".rk-pick").first.wait_for()
+    return page
+
+
 class TestDeckBuilderPage:
     def decks(self, page):
         return page.locator("#cards .rc").count()
+
+    def test_setup_previews_fit_the_gap_and_open_the_matching_result(self, visual_decks):
+        page = visual_decks
+        assert page.locator(".rk-pick .rk-no").all_text_contents() == ["#1", "#2", "#3"]
+        assert page.locator(".rk-leaders").evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            return r.top >= document.querySelector('.db-controls').getBoundingClientRect().bottom &&
+                   r.bottom <= document.querySelector('.rk-setup-foot').getBoundingClientRect().top &&
+                   document.documentElement.scrollHeight <= innerHeight;
+        }""")
+        page.set_viewport_size({"width": 1280, "height": 720})
+        assert not page.locator(".rk-pick").first.is_visible()
+        page.set_viewport_size({"width": 2560, "height": 1440})
+        page.locator(".rk-pick").nth(1).click()
+        assert page.locator('.rc[aria-pressed="true"] .rk-no').inner_text() == "#2"
+        backgrounds = "els => els.map(el => getComputedStyle(el).backgroundColor)"
+        colors = page.locator(".rk-right .rk-tag").evaluate_all(backgrounds)
+        assert len(set(colors)) == 3
+        page.locator(".rk-layout-toggle").click()
+        page.locator("#cards .rk-team").first.wait_for()
+        assert page.locator("#cards .rc").nth(1).locator(".rk-color").evaluate_all(backgrounds) == colors
+        assert page.locator("#cards").evaluate("""el => {
+            const gap = document.querySelector('.rk-more').getBoundingClientRect().top - el.getBoundingClientRect().bottom;
+            return gap > 0 && Math.abs(gap - parseFloat(getComputedStyle(el).rowGap)) < 1;
+        }""")
+
+    def test_changing_selection_removes_stale_previews(self, visual_decks):
+        page = visual_decks
+
+        def results(route):
+            query = parse_qs(urlparse(route.request.url).query)
+            items = [deck(0), deck(1)] if query["deck_for"] == ["defense"] else []
+            route.fulfill(json={"items": items, "total": len(items), "exhausted": True})
+
+        page.route("**/decks/results?*", results)
+        page.locator('[data-name="deck_for"] [data-v="defense"]').click()
+        page.locator(".rk-pick").first.wait_for()
+        assert page.locator(".rk-pick .rk-no").all_text_contents() == ["#1", "#2"]
+        page.locator('[data-name="mode"] [data-v="owned"]').click()
+        page.locator('[data-name="deck_for"] [data-v="attack"]').click()
+        page.wait_for_function("document.querySelector('#cards').deckUI.done")
+        assert page.locator(".rk-pick").count() == 0
+        assert "No matches" in page.locator(".rk-enemy").inner_text()
+
+    def test_archive_return_restores_later_page_and_criteria(self, visual_decks):
+        page = visual_decks
+        page.locator('[data-name="deck_for"] [data-v="defense"]').click()
+        page.locator(".rk-find").click()
+        page.select_option("#sort", "force")
+        page.locator(".rk-more").click()
+        page.locator("#cards .rc").nth(17).click()
+        page.locator(".rk-pin").nth(17).click()
+        scroll = page.locator(".rk-scroll").evaluate("el => el.scrollTop")
+        assert scroll > 0
+        page.locator(".rk-right .v-archive").last.click()
+        page.get_by_role("button", name="Deck Builder").click()
+        page.locator('.rk-rank[data-layout="details"] .rc[data-key="k17"][aria-pressed="true"]').wait_for()
+        assert page.locator(".rk-scroll").evaluate("el => el.scrollTop") == scroll
+        assert page.locator(".rk-pin").nth(17).get_attribute("aria-pressed") == "true"
+        assert page.locator("#sort").input_value() == "force"
+        assert page.locator('.rk-top .p-tab[aria-pressed="true"]').inner_text() == "Defense"
+        page.locator(".rk-layout-toggle").click()
+        page.locator(".rk-rank[data-layout=cards]").wait_for()
+        assert self.decks(page) == 24
 
     def test_owned_decks_default_to_a_match_and_respect_manual_choice(self, open_deck_builder_page, deck_builder_template):
         html = deck_builder_template.render(
