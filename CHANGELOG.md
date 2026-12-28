@@ -4,6 +4,22 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+### New
+
+- Added [Switch homebrew](docs/SWITCH.md) to the web builder alongside Android, iPhone/iPad/Mac, Windows and Linux. The Switch tab packages your own matching Global or Japanese APK and master file locally.
+- Added **Unlimited** to Display on Switch, Android and iOS. The screen, driver and available processing power still affect the frame rate.
+- The five-platform builder now includes the Python tools for Android and Apple builds. Once the site is available locally, those builds can run without a connection to the Python package server.
+- Restored Japanese home cards, event posters, regional summon groups, replay strips and Anecdotes media. Content and the Archive timeline now show when cards appeared.
+
+### Fixes
+
+- Stopped updating destroyed notification badges during scene changes.
+- Maximum Force missions now count saved parties.
+- Archive Schedule keeps the selected run when the window changes size and fits the list to the available space.
+- Corrected the New Year's Grab Bag titles and kept support for older Lucky Bag notices.
+
 ## 2.14.0 (2026-12-27)
 
 The Windows and Linux builds come with [re[in]comp 1.13.0](https://github.com/veritr1x/reincomp/releases/tag/v1.13.0).

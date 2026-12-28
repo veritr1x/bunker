@@ -11,6 +11,7 @@ Use your own **version 3.7.1** game files. The builder processes the game and ma
 | Where you play | Original game file | Resource pack for first launch |
 | --- | --- | --- |
 | Android, Windows or Linux | ARM64 APK, also split (`.apkm`, `.xapk` or `.apks`) | `resource_dump_android.7z` |
+| [Switch homebrew](docs/SWITCH.md) (experimental) | ARM64 APK | Extracted Android `revision/0` directory |
 | iPhone, iPad or Apple silicon Mac | Decrypted IPA | `resource_dump_ios.7z` |
 
 Match the master data to your edition.
@@ -24,7 +25,7 @@ Match the master data to your edition.
 
 1. [Choose your platform](https://veritr1x.github.io/bunker/), select the game file and matching master data, then choose **Build**.
 2. Install or open your build as shown below.
-3. In Bunker, select **Game files → Choose**, pick the resource pack and wait for the import. Select **Deploy** if the game doesn't open automatically.
+3. For Switch, follow the [SD card setup](docs/SWITCH.md#make-your-nro). On other platforms, select **Game files → Choose** in Bunker, pick the resource pack and wait for the import. Select **Deploy** if the game doesn't open automatically.
 
 <a name="5-get-the-game-files-onto-the-device-about-21-gb"></a>
 
@@ -37,6 +38,7 @@ Allow about **25 GB free** in addition to the archive for a local import. You ca
 | <a name="play-on-a-mac"></a>[Apple silicon Mac](docs/SETUP.md#play-on-a-mac) | Sign the iPad app with a profile that includes your Mac. |
 | <a name="play-on-windows"></a>[Windows x64](docs/SETUP.md#play-on-windows) | Keep the EXE and PAK together. Open the EXE. |
 | <a name="play-on-linux"></a>[Linux x64](docs/SETUP.md#play-on-linux) | Extract the TAR and run `./Play.sh`. The first launch downloads the runtime. |
+| [Switch homebrew](docs/SWITCH.md) | Use a Switch-enabled builder. Copy the NRO and `revision/0` together, then start in full-memory homebrew mode. |
 
 Windows and Linux use [re[in]comp](https://github.com/veritr1x/reincomp). Keep Global and Japanese installs in separate folders.
 
