@@ -298,7 +298,7 @@ func TestJPCalendarPlacements(t *testing.T) {
 	windows := map[int32][2]int64{
 		9100015: {1616209200000, 1617159599000},
 		93:      {1634695200000, changeover},
-		// No recording or post shows the Lucky Bags, so only Everything Open
+		// No recording or post shows the Grab Bags, so only Everything Open
 		// has them, with the pool of New Year 2022.
 		9100125: {newYear}, 9100126: {newYear}, 9100127: {newYear},
 		9604001: {1639965600000, changeover},
@@ -316,7 +316,7 @@ func TestJPCalendarPlacements(t *testing.T) {
 				continue
 			}
 			if calendar && want[1] == 0 {
-				t.Fatal("the calendar opened a Lucky Bag", n.Id)
+				t.Fatal("the calendar opened a Grab Bag", n.Id)
 			}
 			if !calendar {
 				if n.PoolThrough != want[0] {

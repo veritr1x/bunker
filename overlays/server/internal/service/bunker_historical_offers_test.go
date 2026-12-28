@@ -63,7 +63,7 @@ func TestHistoricalJPOffers(t *testing.T) {
 					e := findCatalogEntry(cat.GachaEntries, id)
 					if calendar && id >= 9100125 && id <= 9100127 {
 						if e != nil {
-							t.Fatal("the calendar offers a Lucky Bag")
+							t.Fatal("the calendar offers a Grab Bag")
 						}
 						return // Everything Open only
 					}
@@ -161,7 +161,7 @@ func TestHistoricalJPOffers(t *testing.T) {
 						t.Fatal("missing skill materials")
 					}
 					if id == 9100127 && u.user.Gacha.BannerStates[id].MedalCount != 10 {
-						t.Fatal("missing Lucky Bag medals")
+						t.Fatal("missing Grab Bag medals")
 					}
 					clock(at + day)
 					reject()

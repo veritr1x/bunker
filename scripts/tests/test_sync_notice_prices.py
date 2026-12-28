@@ -36,15 +36,15 @@ class TestSync:
         data = pack()
         articles = data["jpOnly"] = []
         for volume in range(1, 4):
-            title = f"Paid-Only New Year's Grab Bag Summons Vol. {volume}"
+            title = f"Paid-Only New Year's Lucky Bag Summons Vol. {volume}"
             articles.append({"id": 1_909_100_124 + volume, "asset": f"limited_{124 + volume}", "title": title, "body": title})
         wrong = dict(articles[0], asset="limited_126")
         articles.append(wrong)
         for _ in range(2):
             sync.sync(data, RULES)
             for volume, article in enumerate(articles[:3], 1):
-                assert article["title"] == article["body"] == f"Paid-Only New Year's Lucky Bag Summons Vol. {volume}"
-            assert "Grab Bag" in wrong["title"] and "Grab Bag" in wrong["body"]
+                assert article["title"] == article["body"] == f"Paid-Only New Year's Grab Bag Summons Vol. {volume}"
+            assert "Lucky Bag" in wrong["title"] and "Lucky Bag" in wrong["body"]
 
     def test_a_reconstructed_notice_follows_its_summons_rule(self):
         p = pack(**{"1500000186": OLD, "187": OLD, "1500000188": OLD})

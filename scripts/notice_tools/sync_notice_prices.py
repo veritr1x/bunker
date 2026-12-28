@@ -171,21 +171,21 @@ def render(steps, old_rows):
     )
 
 
-def _sync_lucky_bags(pack):
-    # Pack 9 used the old English name. The service also checks the asset
-    # and exact volume title before accepting a JP article's four images.
+def _sync_grab_bags(pack):
+    # Restore the original English title for copies synced as Lucky Bag.
+    # The service verifies the asset and exact title before accepting the images.
     for article in pack.get("jpOnly", []):
         volume = article["id"] - 1_909_100_124
         if volume not in (1, 2, 3) or article.get("asset") != f"limited_{124 + volume}":
             continue
-        if article.get("title") == f"Paid-Only New Year's Grab Bag Summons Vol. {volume}":
-            article["title"] = article["title"].replace("Grab Bag", "Lucky Bag")
-            article["body"] = article["body"].replace("Grab Bag", "Lucky Bag")
+        if article.get("title") == f"Paid-Only New Year's Lucky Bag Summons Vol. {volume}":
+            article["title"] = article["title"].replace("Lucky Bag", "Grab Bag")
+            article["body"] = article["body"].replace("Lucky Bag", "Grab Bag")
 
 
 def sync(pack, rules):
     """Rewrites pack (the parsed notices.json) in place; returns [(gacha, notice id)] changed."""
-    _sync_lucky_bags(pack)
+    _sync_grab_bags(pack)
     steps = rule_steps(rules)
     by_id = {n["id"]: n for n in pack["notices"]}
     changed = []

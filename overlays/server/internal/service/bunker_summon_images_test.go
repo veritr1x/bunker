@@ -47,17 +47,17 @@ func TestLegacyLuckyBagArticles(t *testing.T) {
 	for volume := int32(1); volume <= 3; volume++ {
 		id := 9100124 + volume
 		entry := store.GachaCatalogEntry{GachaId: id, JapaneseCampaign: true, BannerAssetName: fmt.Sprintf("limited_%d", 124+volume)}
-		old := fmt.Sprintf("Paid-Only New Year's Grab Bag Summons Vol. %d", volume)
+		old := fmt.Sprintf("Paid-Only New Year's Lucky Bag Summons Vol. %d", volume)
 		n := notice{Id: japaneseInfoBase + id, Asset: entry.BannerAssetName, Title: old, Body: old + " / " + old}
 		mismatch := n
 		mismatch.Asset = "limited_99"
-		correctLuckyBag(&mismatch)
+		normalizeGrabBag(&mismatch)
 		if mismatch.Title != old || mismatch.Body != n.Body {
 			t.Fatal("changed mismatched article")
 		}
-		correctLuckyBag(&n)
+		normalizeGrabBag(&n)
 		title, _, _ := masterdata.JapaneseTerms(entry)
-		if n.Title != title || n.Body != title+" / "+title {
+		if title != fmt.Sprintf("Paid-Only New Year's Grab Bag Summons Vol. %d", volume) || n.Title != title || n.Body != title+" / "+title {
 			t.Fatalf("volume %d does not match catalogue: %q", volume, n.Title)
 		}
 	}
@@ -77,7 +77,12 @@ func TestRealRegionalSummonImages(t *testing.T) {
 	defer s.zip.Close()
 	var campaigns []store.GachaCatalogEntry
 	for id, n := range s.jpOnly {
-		campaigns = append(campaigns, store.GachaCatalogEntry{JapaneseCampaign: true, GachaId: id, BannerAssetName: n.Asset})
+		entry := store.GachaCatalogEntry{JapaneseCampaign: true, GachaId: id, BannerAssetName: n.Asset}
+		if s.japaneseNotice(entry) != n {
+			title, _, _ := masterdata.JapaneseTerms(entry)
+			t.Errorf("notice %d (%s) rejected: title %q, catalogue %q", n.Id, n.Asset, n.Title, title)
+		}
+		campaigns = append(campaigns, entry)
 	}
 	images := s.SummonImages(campaigns)
 	if len(campaigns) != 26 || len(images) != 117 {

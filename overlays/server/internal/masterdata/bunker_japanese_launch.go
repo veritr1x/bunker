@@ -347,7 +347,7 @@ func (file *summonRulesFile) addJapaneseCampaigns(calendar bool) {
 			if r.JPCalendar != nil {
 				n.PoolThrough = r.JPCalendar.Start
 			} else if r.JPPoolThrough != 0 {
-				n.PoolThrough = r.JPPoolThrough // the Lucky Bags: art only, no dated sighting
+				n.PoolThrough = r.JPPoolThrough // the Grab Bags: art only, no dated sighting
 			}
 		}
 		n.Steps = append([]ruleStep(nil), n.Steps...)

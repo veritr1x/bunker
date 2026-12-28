@@ -217,7 +217,7 @@ class TestEntries:
             jp = cal.calendar_runs.schedule(native, [], True, offset, {})
             for ident, (asset, start, end) in windows.items():
                 assert jp[ident] == (asset, start + offset, end + offset)
-            # The Lucky Bags have no dated sighting: Everything Open only.
+            # The Grab Bags have no dated sighting: Everything Open only.
             assert not ({9100125, 9100126, 9100127} & jp.keys())
             gl = cal.calendar_runs.schedule({}, [], False, offset, {})
             assert not (windows.keys() & gl.keys())

@@ -6,7 +6,7 @@ not kept in this repository. notices.lock.json pins the published file by
 address, size and SHA-256; this downloads it to inputs/bunker-notices-pinned.zip
 and writes inputs/bunker-notices.zip from it, where scripts/build.py, the web
 builder and releases pick it up. That copy syncs summon prices and the three
-Lucky Bag article titles with the catalogue, and includes the reconstructed
+Grab Bag article titles with the catalogue, and includes the reconstructed
 Japanese Record posters from the Archive.
 
   notices.py            fetch the pinned pack (kept if the copy already matches) and sync it
@@ -88,7 +88,7 @@ def fetch_synced(lock=LOCK, pinned=PINNED, output=OUTPUT, rules=RULES):
         for n in JP_POSTERS
     }
     made = {
-        "format": 2,  # Includes the Lucky Bag title corrections.
+        "format": 3,  # Keep the English Grab Bag titles printed on the banners.
         "pinned": pin["sha256"],
         "rules": _sha256(rules),
         "posters": {name: hashlib.sha256(data).hexdigest() for name, data in posters.items()},

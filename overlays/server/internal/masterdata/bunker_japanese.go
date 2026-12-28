@@ -240,7 +240,7 @@ func selectJapanese(entries []store.GachaCatalogEntry, offers []japaneseOffer, c
 	}
 }
 
-// JapaneseMedalBonus keeps the advertised Lucky Bag award on the banner
+// JapaneseMedalBonus keeps the advertised Grab Bag award on the banner
 // until the original currency and exchange can be identified. Never expose
 // an unrelated consumable or an Exchange button without a working shop.
 func JapaneseMedalBonus(e store.GachaCatalogEntry) int32 {

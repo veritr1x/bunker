@@ -166,8 +166,9 @@ uv run --locked python scripts/notices.py
 It downloads the file named in `notices.lock.json` to `inputs/bunker-notices-pinned.zip`
 and writes `inputs/bunker-notices.zip` from it, after making the reconstructed notices'
 summon prices match `summon_rules.json` (`scripts/notice_tools/sync_notice_prices.py`).
-It also updates the three New Year's Lucky Bag articles from their previous
-English name, Grab Bag, so the catalogue can match each volume's four images.
+The three New Year's Grab Bag articles use the English title on the banners.
+The server also accepts older copies labeled Lucky Bag when the article ID,
+asset and volume match, so each volume keeps all four images.
 `build.py` does the same and uses that file. To use another path, pass `--notices`.
 
 The synced pack includes three reconstructed Japanese Record posters under

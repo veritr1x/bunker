@@ -159,7 +159,7 @@
   },
   {
     "asset": "limited_125",
-    "title": "Paid-Only New Year's Lucky Bag Summons Vol. 1",
+    "title": "Paid-Only New Year's Grab Bag Summons Vol. 1",
     "id": 9100125,
     "jp_pool_through": 1640962800000,
     "steps": [
@@ -171,7 +171,7 @@
   },
   {
     "asset": "limited_126",
-    "title": "Paid-Only New Year's Lucky Bag Summons Vol. 2",
+    "title": "Paid-Only New Year's Grab Bag Summons Vol. 2",
     "id": 9100126,
     "jp_pool_through": 1640962800000,
     "steps": [
@@ -183,7 +183,7 @@
   },
   {
     "asset": "limited_127",
-    "title": "Paid-Only New Year's Lucky Bag Summons Vol. 3",
+    "title": "Paid-Only New Year's Grab Bag Summons Vol. 3",
     "id": 9100127,
     "medalBonus": 10,
     "jp_pool_through": 1640962800000,
@@ -191,7 +191,7 @@
       {"cur": "paid", "draws": 10, "price": 3000, "guar": "r3w", "limit": 1, "total": true}
     ],
     "cards": [32000],
-    "note": "Includes 10 New Year's Lucky Bag Medals. The exchange for character ascension materials is unavailable."
+    "note": "Includes 10 New Year's Grab Bag Medals. The exchange for character ascension materials is unavailable."
   },
   {
     "asset": "limited_136",

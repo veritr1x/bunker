@@ -426,7 +426,7 @@ func (s *Notices) load() bool {
 	s.jpOnly = make(map[int32]*notice, len(index.JPOnly))
 	for _, n := range index.JPOnly {
 		if n != nil && n.Id > japaneseInfoBase && n.Type == 3 && n.Publish == 0 && s.byID[n.Id] == nil {
-			correctLuckyBag(n)
+			normalizeGrabBag(n)
 			s.jpOnly[n.Id-japaneseInfoBase] = n
 		}
 	}
@@ -435,14 +435,14 @@ func (s *Notices) load() bool {
 	return true
 }
 
-// Older copies of notice pack 9 called the New Year's Lucky Bags "Grab Bag".
+// One synced pack used "Lucky Bag" instead of the English title on the artwork.
 // Keep japaneseNotice's strict title check for every other article.
-func correctLuckyBag(n *notice) {
+func normalizeGrabBag(n *notice) {
 	volume := n.Id - japaneseInfoBase - 9100124
 	if volume >= 1 && volume <= 3 && n.Asset == fmt.Sprintf("limited_%d", 124+volume) &&
-		n.Title == fmt.Sprintf("Paid-Only New Year's Grab Bag Summons Vol. %d", volume) {
-		n.Title = strings.Replace(n.Title, "Grab Bag", "Lucky Bag", 1)
-		n.Body = strings.ReplaceAll(n.Body, "Grab Bag", "Lucky Bag")
+		n.Title == fmt.Sprintf("Paid-Only New Year's Lucky Bag Summons Vol. %d", volume) {
+		n.Title = strings.Replace(n.Title, "Lucky Bag", "Grab Bag", 1)
+		n.Body = strings.ReplaceAll(n.Body, "Lucky Bag", "Grab Bag")
 	}
 }
 

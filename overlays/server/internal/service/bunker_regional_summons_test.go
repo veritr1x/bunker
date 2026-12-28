@@ -143,8 +143,8 @@ func checkRegionalNotices(t *testing.T, enabled bool) {
 		"jpOnly": []notice{
 			{Id: japaneseInfoBase + 85, Title: title, Asset: "limited_85", Type: 3, Body: "fire article", Thumb: "banner"},
 			{Id: japaneseInfoBase + 9100010, Title: "Abstract Soldier Summons", Asset: "limited_10", Type: 3, Body: "Lars article"},
-			{Id: japaneseInfoBase + 9100125, Title: "Paid-Only New Year's Lucky Bag Summons Vol. 1", Asset: "limited_125", Type: 3, Body: "<!--related-summons-->"},
-			{Id: japaneseInfoBase + 9100126, Title: "Paid-Only New Year's Lucky Bag Summons Vol. 2", Asset: "limited_126", Type: 3, Body: "<!--related-summons-->"},
+			{Id: japaneseInfoBase + 9100125, Title: "Paid-Only New Year's Grab Bag Summons Vol. 1", Asset: "limited_125", Type: 3, Body: "<!--related-summons-->"},
+			{Id: japaneseInfoBase + 9100126, Title: "Paid-Only New Year's Grab Bag Summons Vol. 2", Asset: "limited_126", Type: 3, Body: "<!--related-summons-->"},
 			{Id: japaneseInfoBase + 70, Title: "Paid Only: Light-Elemental Featured Summons", Asset: "limited_85", Type: 3, Body: "wrong asset"},
 		},
 	}
@@ -684,7 +684,7 @@ func checkRecordExchanges(t *testing.T, h *runtime.Holder, open bool) {
 func checkRegionalRates(t *testing.T, id int32, p store.GachaPricePhaseEntry, rates []itemRate, fixed bool, kinds, pairs map[int32]int32) {
 	t.Helper()
 	var total, four, characters float64
-	// Light constrains every 4★ result. Water and Lucky Bag only limit
+	// Light constrains every 4★ result. Water and Grab Bag only limit
 	// the category of the guaranteed slot.
 	allowed := map[int32][]int32{146: {1, 2, 4}, 9100147: {3, 5, 6}}[id]
 	if fixed && allowed == nil {
