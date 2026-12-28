@@ -17,8 +17,20 @@ final class GameFilterOptions {
     static final int FAMILY = DAILY | RECORD | VARIATION | TOWER | BOARD | DUNGEON | OTHER | CHARACTER | GUERRILLA;
     static final int EVENT = ONCE | COLLAB | CELEBRATION;
 
-    // GachaLabelType, with zero reserved for the separate Subquests presenter.
-    static final int SUBQUEST=0, PREMIUM=1, EVENT_SUMMON=2, CHAPTER=3;
+    // GachaLabelType occupies 1..3. The remaining tabs have separate presenters.
+    static final int SUBQUEST=0, PREMIUM=1, EVENT_SUMMON=2, CHAPTER=3, SHOP=4, EXCHANGE=5;
+    static final int SHOP_TYPE=255, REFRESH=3840; // filter_shop_tags in in_game_filter.h
+    static final int GAME_ORDER=0, NAME_ORDER=1, DATE_ORDER=2, END_ORDER=3;
+    static final class Detail {
+        final int flags;
+        final long end;
+        final String text;
+        final Detail next;
+        Detail(int flags,long end,String text,Detail next) {
+            this.flags=flags; this.end=end; this.text=text; this.next=next;
+        }
+    }
+    private static final int[] GROUPS={127<<12,15<<19,15<<23,15<<27};
     static final int GIRL=1, SUN=2, MOON=4, WORLD=8, MEMORIES=16;
     static final int STORY=GIRL | SUN | MOON | WORLD | MEMORIES;
     static final int CHAPTER_NUMBERS=0xfff << 5;
@@ -48,7 +60,10 @@ final class GameFilterOptions {
     String character = "", series = "";
     int weapons;
     int selected;
-    boolean alphabetical, descending;
+    int sort;
+    boolean descending;
+    int extra, year, month;
+    boolean pinned, soon, thisRun;
     String query = "";
 
     GameFilterOptions() {}
@@ -57,8 +72,14 @@ final class GameFilterOptions {
         series = other.series;
         weapons = other.weapons;
         selected = other.selected;
-        alphabetical = other.alphabetical;
+        sort = other.sort;
         descending = other.descending;
+        extra=other.extra;
+        year=other.year;
+        month=other.month;
+        pinned=other.pinned;
+        soon=other.soon;
+        thisRun=other.thisRun;
         query = other.query;
     }
 
@@ -66,12 +87,20 @@ final class GameFilterOptions {
         return !character.isEmpty() || !series.isEmpty() || weapons != 0;
     }
 
-    boolean active() { return selected != 0 || alphabetical || descending || characterFilter() || !query.trim().isEmpty(); }
+    boolean active() { return selected != 0 || sort != GAME_ORDER || descending || characterFilter() || !query.trim().isEmpty()
+            || extra!=0 || year!=0 || month!=0 || pinned || soon || thisRun; }
+
+    long selectedDate(long run, long first) {
+        return !thisRun && first>0 && first<run ? first : run;
+    }
 
     void reset() {
         character = series = query = "";
         weapons = selected = 0;
-        alphabetical = descending = false;
+        sort = GAME_ORDER;
+        extra=year=month=0;
+        pinned=soon=thisRun=false;
+        descending = false;
     }
 
     private boolean matchesCostume(Costume[] lineup) {
@@ -160,24 +189,56 @@ final class GameFilterOptions {
             case CHAPTER -> matches(tags,STORY) && matches(tags,CHAPTER_NUMBERS);
             case EVENT_SUMMON -> matches(tags,EVENT_SERIES) && matches(tags,TIER) && matches(tags,VOLUME);
             case SUBQUEST -> matches(tags,FAMILY) && matches(tags,EVENT);
+            case SHOP, EXCHANGE -> matches(tags,SHOP_TYPE) && matches(tags,REFRESH);
             default -> matches(tags,PRICE) && matches(tags,FORMAT) && matches(tags,CAMPAIGN);
         };
     }
 
-    int[] filter(int tab, String[] names, String[] search, int[] tags, Costume[][] lineups) {
+    int[] filter(int tab, String[] names, String[] search, int[] tags, Costume[][] lineups, long[] dates) {
+        return filter(tab,names,search,tags,lineups,dates,null,null,null);
+    }
+
+    int[] filter(int tab, String[] names, String[] search, int[] tags, Costume[][] lineups, long[] dates,
+                 Detail[] items, boolean[] favorites, int[] months) {
         String text = SPACES.matcher(query.trim().toLowerCase(Locale.ROOT)).replaceAll(" ");
         String[] words = text.split(" ");
         Integer[] result = new Integer[names.length];
+        long[] times=sort==END_ORDER ? new long[names.length] : dates;
         int n = 0;
-        outer: for (int i=0; i<names.length; i++) {
+        for (int i=0; i<names.length; i++) {
             if (!matchesRow(tab,tags[i])) continue;
+            if (pinned && (favorites==null || !favorites[i])) continue;
+            if (year!=0 && (months==null || months[i]/100!=year)) continue;
+            if (month!=0 && (months==null || months[i]%100!=month)) continue;
             if (tab == PREMIUM && characterFilter() && (lineups == null || !matchesCostume(lineups[i]))) continue;
-            for (String word : words) if (!search[i].contains(word)) continue outer;
-            result[n++] = i;
+            boolean match=extra==0 && !soon;
+            for (String word : words) if (!search[i].contains(word)) match=false;
+            if ((!match || sort==END_ORDER) && items!=null) {
+                int required=extra&0x80000fff;
+                item: for (Detail d=items[i];d!=null;d=d.next) {
+                    if (soon && (d.end<=0 || d.end>7L*86400000)) continue;
+                    if ((required&d.flags)!=required) continue;
+                    for (int g:GROUPS) if ((extra&g)!=0 && (extra&g&d.flags)==0) continue item;
+                    for (String word:words) if (!search[i].contains(word) && !d.text.contains(word)) continue item;
+                    match=true;
+                    if (sort==END_ORDER && d.end>0 && (times[i]==0 || d.end<times[i])) times[i]=d.end;
+                }
+            }
+            if (match) result[n++] = i;
         }
-        if (alphabetical) Arrays.sort(result,0,n,(a,b) -> names[a].compareToIgnoreCase(names[b]));
+        Arrays.sort(result,0,n,(a,b) -> {
+            if (favorites!=null && favorites[a]!=favorites[b]) return favorites[a] ? -1 : 1;
+            if (sort==GAME_ORDER) return descending ? b-a : a-b;
+            if (sort==NAME_ORDER) {
+                int cmp=names[a].compareToIgnoreCase(names[b]);
+                return descending ? (cmp==0 ? b-a : -cmp) : cmp;
+            }
+            // Preserve game order for ties, with undated groups last in both directions.
+            if (times[a] == 0 || times[b] == 0) return Long.compare(times[b], times[a]);
+            return descending ? Long.compare(times[b], times[a]) : Long.compare(times[a], times[b]);
+        });
         int[] visible = new int[n];
-        for (int i=0; i<n; i++) visible[i] = result[descending ? n-1-i : i];
+        for (int i=0; i<n; i++) visible[i] = result[i];
         return visible;
     }
 }

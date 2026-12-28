@@ -6,19 +6,21 @@
 #define FILTER_TAP_ADDRESS ((void *)tap)
 #endif
 
-static char filter_index_path[4096], filter_faces[4096];
+static char filter_index_path[4096], filter_date_path[4096], filter_faces[4096];
 
 void bunker_filter_directory(const char *path) {
     if (!path) return;
     bunker_select_directory(path);
     snprintf(filter_index_path, sizeof filter_index_path, "%s/summon-filter.json", path);
+    snprintf(filter_date_path, sizeof filter_date_path, "%s/filter-dates.json", path);
     snprintf(filter_faces, sizeof filter_faces, "%s/filter-faces", path);
 }
 
-enum { FILTER_BUTTONS=46 };
-enum FilterPage { OFFERS, CHARACTERS, SORTING, HEROES, SERIES, SEARCH };
+enum { FILTER_BUTTONS=50 };
+enum FilterPage { OFFERS, CHARACTERS, SORTING, HEROES, SERIES, SEARCH, MORE, LIST, DATES, RANGES };
 enum FilterAction { NONE, PAGE, TAG, WEAPON, HERO, FAMILY, CLEAR_TAG,
-                    CLEAR_WEAPON, ALPHA, DESCENDING, RESET, LETTER, NEXT, PREVIOUS };
+                    CLEAR_WEAPON, SORT_BY, DESCENDING, RESET, LETTER, NEXT, PREVIOUS,
+                    EXTRA, PIN, PINNED, YEAR, MONTH, SOON, LIST_MOVE, DATE_SOURCE };
 typedef struct {
     void *go, *text, *fill, *mark, *symbol;
     enum FilterAction action;
@@ -36,11 +38,14 @@ static struct {
     void *frame, *parent, *notice, *view;  // the last: the summon screen whose row holds the opener and Skills
     float places[4][2];  // the opener's place on Summons, by filter_skills
     uint8_t heroes[FILTER_SIZE(filter_heroes)], series[FILTER_SIZE(filter_series)];
-    int has_costumes;
+    int has_costumes, has_dates;
     float scale_ui;
     int used, offset, available, applied_mark, in_row, place;
     int generation, shown, open, waiting, tab, page, total, matches, ready;
     FilterRow *rows;
+    FilterDetail *details;
+    char *detail_data;
+    int live, calendar;
     char *index;
     FilterChoice applied, draft;
 } panel;
@@ -391,8 +396,8 @@ static void filter_trigger(void *header, int shown) {
     panel.applied_mark=active;
     if (!shown) { filter_visible(go,0); return; }
     // A copy of Rates belongs to one summon screen, which the game may keep,
-    // hidden, while another page shows; the header's copy belongs to Subquests.
-    void *view, *rates=shown==1 ? filter_rates(&view) : NULL;
+    // hidden, while another page shows. Vertical lists use the header.
+    void *view, *rates=shown==FILTER_SUMMONS ? filter_rates(&view) : NULL;
     void *row=rates ? filter_invoke(m_parent,rates,NULL) : NULL;
     if (go && (panel.in_row ? filter_invoke(m_parent,filter_invoke(m_go_tr,go,NULL),NULL)!=row : row!=NULL)) {
         filter_invoke(panel.destroy,NULL,(void *[]){go});
@@ -412,7 +417,7 @@ static void filter_trigger(void *header, int shown) {
     if (!go) {
         if (panel.trigger) search_ui.release(panel.trigger);
         panel.trigger=0;
-        panel.in_row=shown==1 && filter_make_rates(&panel.opener);
+        panel.in_row=shown==FILTER_SUMMONS && filter_make_rates(&panel.opener);
         if (!panel.in_row && !filter_make(&panel.opener,filter_go(notice),canvas)) return;
         go=panel.opener.go;
         filter_pill=NULL;
@@ -440,9 +445,11 @@ static void filter_trigger(void *header, int shown) {
     // On wide phones the HUD extends ten units into the horizontal safe
     // margin. The base 16:9 and tablet layouts have no such margin.
     inset=fmaxf(0,inset-10*unit);
-    int quests=shown==2;
+    int quests=shown!=FILTER_SUMMONS;
     int tablet=!quests && w*9<h*16;
-    float x=quests ? inset+252*unit-w/2 : w/2-inset-153*unit;
+    // Premium Shop has a longer title. Both shops leave room up to the
+    // currency counter, in place of the level shown on Subquests.
+    float x=quests ? inset+(shown==FILTER_QUESTS ? 252 : 324)*unit-w/2 : w/2-inset-153*unit;
     float y=h/2-(quests ? 31 : tablet ? 88.5f : 85)*unit;
     float width=quests ? 56 : tablet ? 84 : 78;
     float height=quests || tablet ? 28 : 26;
@@ -473,22 +480,22 @@ static void filter_trigger(void *header, int shown) {
     filter_visible(go,1);
 }
 
-static void filter_read_index(void) {
-    free(panel.index);
-    panel.index=NULL;
-    FILE *f=filter_index_path[0] ? fopen(filter_index_path,"rb") : NULL;
-    if (!f) return;
+static char *filter_read_index(const char *path) {
+    char *data=NULL;
+    FILE *f=path[0] ? fopen(path,"rb") : NULL;
+    if (!f) return NULL;
     if (!fseek(f,0,SEEK_END)) {
         long size=ftell(f);
-        if (size>0 && size<2*1024*1024 && !fseek(f,0,SEEK_SET)) {
-            panel.index=malloc(size+1);
-            if (panel.index) {
-                size_t n=fread(panel.index,1,size,f);
-                panel.index[n]=0;
+        if (size>0 && size<8*1024*1024 && !fseek(f,0,SEEK_SET)) {
+            data=malloc(size+1);
+            if (data) {
+                size_t n=fread(data,1,size,f);
+                data[n]=0;
             }
         }
     }
     fclose(f);
+    return data;
 }
 
 static void filter_utf8(void *s, char *out, size_t cap) {
@@ -508,33 +515,38 @@ static void filter_utf8(void *s, char *out, size_t cap) {
     out[at]=0;
 }
 
-static void unity_filter_rows(int kind, void *items, int count) {
-    void *manager=filter_invoke(search_ui.dialogs,NULL,NULL);
-    if (!manager || !count) return;
-    free(panel.rows);
+#include "filter_saved.h"
+
+static int unity_filter_rows(int kind, void *items, int count, int restore) {
+    void *manager=restore ? NULL : filter_invoke(search_ui.dialogs,NULL,NULL);
+    if ((!restore && !manager) || !count) return 0;
+    filter_free_rows();
     panel.rows=calloc(count,sizeof *panel.rows);
-    if (!panel.rows) return;
-    int tab=kind==2 ? QUEST_TAB : filter_number(array_item(items,0),"<GachaLabelType>k__BackingField");
-    panel.tab=tab>=0 && tab<=3 ? tab : PREMIUM_TAB;
+    if (!panel.rows) return 0;
+    if (kind==FILTER_SUMMONS) {
+        int tab=filter_number(array_item(items,0),"<GachaLabelType>k__BackingField");
+        panel.tab=tab==CHAPTER_TAB || tab==EVENT_TAB ? tab : PREMIUM_TAB;
+    } else panel.tab=kind==FILTER_QUESTS ? QUEST_TAB : kind==FILTER_SHOP ? SHOP_TAB : EXCHANGE_TAB;
     panel.total=count;
     panel.draft=panel.applied;
     panel.page=panel.draft.hero || panel.draft.weapon || panel.draft.series ? CHARACTERS : OFFERS;
-    panel.offset=panel.available=panel.has_costumes=0;
+    panel.offset=panel.available=panel.has_costumes=panel.has_dates=0;
     memset(panel.heroes,0,sizeof panel.heroes);
     memset(panel.series,0,sizeof panel.series);
-    if (panel.tab==PREMIUM_TAB) filter_read_index();
+    free(panel.index);
+    panel.index=panel.tab==PREMIUM_TAB ? filter_read_index(filter_index_path) : NULL;
+    char *dates=filter_read_index(filter_date_path);
     for (int i=0;i<count;i++) {
         FilterRow *r=panel.rows+i;
-        void *item=array_item(items,i);
-        void *name=filter_ref(item,kind==1 ? "<BannerAssetName>k__BackingField" : "<EventQuestName>k__BackingField");
-        if (!name && kind==1) name=filter_ref(item,"<GachaAssetName>k__BackingField");
+        int type;
+        void *name=filter_row_data(kind,array_item(items,i),&r->id,&type);
         filter_utf8(name,r->key,sizeof r->key);
-        r->id=filter_number(item,kind==1 ? "<GachaId>k__BackingField" : "<EventQuestChapterId>k__BackingField");
-        if (kind==1 && r->id>1000000000) r->id=(r->id-1000000000)/10;
-        r->info=kind==1 ? filter_title(r->key) : NULL;
+        filter_row_dates(r,dates,panel.tab);
+        if (r->run_start) panel.has_dates=1;
+        r->info=kind==FILTER_SUMMONS ? filter_title(r->key) : NULL;
         snprintf(r->name,sizeof r->name,"%s",r->info ? r->info->title : r->key);
         filter_lower(r->name);
-        r->tags=filter_tags(panel.tab,r,kind==1 ? filter_offer(item) : filter_number(item,"<EventQuestType>k__BackingField"));
+        r->tags=filter_tags(panel.tab,r,type);
         r->costumes=r->info ? r->info->costumes : NULL;
         if (panel.tab==PREMIUM_TAB && panel.index && strcmp(r->key,"bunker_all")) {
             char id[550];
@@ -557,12 +569,33 @@ static void unity_filter_rows(int kind, void *items, int count) {
             p=end+1;
         }
     }
+    free(dates);
+    filter_read_details();
+    filter_preferences(restore);
+    FilterChoice *c=&panel.draft;
+    if (!panel.calendar) {
+        c->soon=0;
+        if (c->sort==ORDER_END) c->sort=c->reverse=0;
+    }
+    if (!panel.live) c->extra=0;
+    if (restore) {
+        int indices[FILTER_MAX];
+        int len=filter_indices(c,panel.tab,panel.rows,count,indices);
+        // A different calendar week may have no matches. Leave the full list usable.
+        if (!len) return 0;
+        panel.applied=*c;
+        if (len!=count) return 1;
+        for (int i=0;i<count;i++) if (indices[i]!=i) return 1;
+        return 0;
+    }
     int size=1;
     uint8_t outside=0;
     panel.waiting=25;
-    static const char *const titles[]={"Filter Subquests","Filter Summons","Event Summons","Chapter Summons"};
+    static const char *const titles[]={"Filter Subquests","Filter Summons","Event Summons","Chapter Summons",
+                                       "Filter Premium Shop","Filter Exchange"};
     filter_invoke(panel.show,manager,(void *[]){&size,il2cpp.string_new(titles[panel.tab]),il2cpp.string_new(" "),
                                                il2cpp.string_new("OK"),il2cpp.string_new("Cancel"),&outside});
+    return 0;
 }
 
 // Coordinates match the 432-unit content area of the Android filter.
@@ -612,7 +645,7 @@ static void filter_group(const char *name, float y, enum FilterAction clear, int
 
 static void filter_check(enum FilterAction action, int value, const char *label, int on,
                          float x, float y, float width) {
-    int radio=action==ALPHA || action==DESCENDING || action==HERO || action==FAMILY;
+    int radio=action==SORT_BY || action==DESCENDING || action==DATE_SOURCE || action==HERO || action==FAMILY;
     int icon=radio ? (on ? SKIN_RADIO1 : SKIN_RADIO0) : (on ? SKIN_CHECK1 : SKIN_CHECK0);
     filter_cell(action,value,label,x,y,width,32,SKIN_CLEAR,icon,0);
 }
@@ -648,6 +681,11 @@ static void filter_offers(void) {
     static const FilterTag quests[]={{2,"Record"},{4,"Variation"},{1,"Daily"},{256,"Guerrilla"},
         {128,"Character"},{8,"Abyss Towers"},{16,"Fate Board"},{32,"Dungeon"},{64,"Other"},FILTER_END};
     static const FilterTag event[]={{512,"Once per Day"},{1024,"Crossover"},{2048,"Anniversary"},FILTER_END};
+    static const FilterTag shops[]={{1,"Gems"},{2,"Packs"},{4,"Missions"},{8,"Mama's Choice"},
+        {16,"Monthly Pass"},{32,"Other"},FILTER_END};
+    static const FilterTag exchanges[]={{2,"Medals"},{4,"Rare Medals"},{8,"Arena"},{16,"Event"},
+        {32,"Shards"},{64,"Subjugation"},{128,"Mama Points"},{1,"Other"},FILTER_END};
+    static const FilterTag refresh[]={{512,"Daily"},{1024,"Weekly"},{2048,"Monthly"},{256,"No Refresh"},FILTER_END};
     static const FilterTag series[]={{1,"Blazing"},{2,"Cascading"},{4,"Tempestuous"},{8,"Aurora"},
         {16,"Gloomy"},{32,"Crossover"},FILTER_END};
     static const FilterTag tier[]={{64,"Standard"},{128,"Bronze"},{256,"Silver"},{512,"Gold"},FILTER_END};
@@ -662,6 +700,10 @@ static void filter_offers(void) {
     } else if (panel.tab==QUEST_TAB) {
         y=filter_group_tags("Quest Type",quests,3,y,37);
         filter_group_tags("Campaign",event,2,y,37);
+    } else if (panel.tab==SHOP_TAB || panel.tab==EXCHANGE_TAB) {
+        if (panel.tab==SHOP_TAB) y=filter_group_tags("Shop Type",shops,3,y,37);
+        else y=filter_group_tags("Exchange Type",exchanges,3,y,37);
+        filter_group_tags("Refresh",refresh,2,y,37);
     } else if (panel.tab==EVENT_TAB) {
         y=filter_group_tags("Event Series",series,3,y,37);
         y=filter_group_tags("Summon Tier",tier,4,y,37);
@@ -708,14 +750,30 @@ static void filter_characters(void) {
     filter_selector(SERIES,"Costume Series",d->series ? filter_series[d->series-1] : "All",-98);
 }
 
+#include "filter_more.h"
+
 static void filter_order(void) {
     FilterChoice *d=&panel.draft;
+    int date=d->sort==ORDER_DATE;
+    float width=432.f/(2+panel.has_dates+panel.calendar);
     filter_group("Display Order",119,NONE,0,0);
-    filter_check(ALPHA,0,"Game Order",!d->alpha,0,77,216);
-    filter_check(ALPHA,1,"Name",d->alpha,216,77,216);
-    filter_group("Ascending/Descending",32,NONE,0,0);
-    filter_check(DESCENDING,0,"Asc.",!d->reverse,0,-10,216);
-    filter_check(DESCENDING,1,"Desc.",d->reverse,216,-10,216);
+    filter_check(SORT_BY,ORDER_GAME,"Game Order",d->sort==ORDER_GAME,0,77,width);
+    filter_check(SORT_BY,ORDER_NAME,"Name",d->sort==ORDER_NAME,width,77,width);
+    if (panel.has_dates) filter_check(SORT_BY,ORDER_DATE,"Date Added",date,2*width,77,width);
+    if (panel.calendar) filter_check(SORT_BY,ORDER_END,"Ending Soon",d->sort==ORDER_END,432-width,77,width);
+    filter_group("Ascending/Descending",40,NONE,0,0);
+    filter_check(DESCENDING,0,date ? "Oldest First" : d->sort==ORDER_END ? "Soonest First" : "Asc.",!d->reverse,0,4,216);
+    filter_check(DESCENDING,1,date ? "Newest First" : d->sort==ORDER_END ? "Latest First" : "Desc.",d->reverse,216,4,216);
+    if (panel.has_dates) {
+        char year[12]="Any";
+        if (d->year) snprintf(year,sizeof year,"%d",d->year);
+        const char *months[]={"Any","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+        filter_group("Date source",-33,NONE,0,0);
+        filter_check(DATE_SOURCE,0,"Original release",!d->this_run,0,-68,216);
+        filter_check(DATE_SOURCE,1,"This run",d->this_run,216,-68,216);
+        filter_link(DATES,"Year",year,0,-113,d->year);
+        filter_link(DATES,"Month",months[d->month],222,-113,d->month);
+    }
 }
 
 static void filter_picker(void) {
@@ -752,12 +810,16 @@ static void filter_keyboard(void) {
 
 static void filter_tab(int page, const char *name, float left, float width, int selected, int marked) {
     int fill=page==OFFERS ? (selected ? SKIN_TABLEFT1 : SKIN_TABLEFT0) :
-             page==SORTING ? (selected ? SKIN_TABRIGHT1 : SKIN_TABRIGHT0) :
+             page==LIST ? (selected ? SKIN_TABRIGHT1 : SKIN_TABRIGHT0) :
              selected ? SKIN_TAB1 : SKIN_TAB0;
     filter_cell(PAGE,page,name,left,159,width,29,fill,-1,1);
     if (!marked) return;
     FilterControl *c=panel.controls+panel.used-1;
-    filter_place(filter_go(c->mark),width*.5f-15,0,9,9,1);
+    // Five tabs leave less than 87 units each. Reserve the trailing edge
+    // for the selection diamond, especially on the Characters tab.
+    if (width<100 && page==CHARACTERS)
+        filter_caption(c,name,-5,width-20,11.5f,0,selected);
+    filter_place(filter_go(c->mark),width*.5f-(width<100 && page!=LIST ? 9 : 15),0,9,9,1);
     filter_paint(c->mark,selected ? SKIN_DOT1 : SKIN_DOT0);
     filter_visible(filter_go(c->mark),1);
 }
@@ -768,21 +830,29 @@ static void filter_render(void) {
     panel.matches=filter_indices(&panel.draft,panel.tab,panel.rows,panel.total,indices);
     panel.used=0;
     int tab=panel.page==HEROES || panel.page==SERIES ? CHARACTERS : panel.page;
+    if (tab==DATES) tab=SORTING;
+    if (tab==RANGES) tab=MORE;
     int third=panel.tab==PREMIUM_TAB && panel.has_costumes;
-    float width=third ? 144 : 216;
+    float width=432.f/(3+third+panel.live);
     FilterChoice *d=&panel.draft;
     filter_tab(OFFERS,panel.tab==PREMIUM_TAB ? "Banners" : "Filter",0,width,tab==OFFERS,d->tags);
-    if (third) filter_tab(CHARACTERS,"Characters",144,width,tab==CHARACTERS,
+    if (third) filter_tab(CHARACTERS,"Characters",width,width,tab==CHARACTERS,
                          d->hero || d->series || d->weapon);
-    filter_tab(SORTING,"Sort",432-width,width,tab==SORTING,d->alpha || d->reverse);
+    if (panel.live) filter_tab(MORE,"More",432-3*width,width,tab==MORE,d->extra || d->soon);
+    filter_tab(SORTING,"Sort",432-2*width,width,tab==SORTING,d->sort || d->reverse || d->year || d->month || d->this_run);
+    filter_tab(LIST,"Results",432-width,width,tab==LIST,d->pinned);
     switch (panel.page) {
         case CHARACTERS: filter_characters(); break;
         case SORTING: filter_order(); break;
+        case MORE: case RANGES: filter_more(); break;
+        case DATES: filter_dates(); break;
+        case LIST: filter_preview(indices); break;
         case HEROES: case SERIES: filter_picker(); break;
         case SEARCH: filter_keyboard(); break;
         default: filter_offers(); break;
     }
-    static const char *const hints[]={"Subquest name or ID","Banner, character or ID","Event name or ID","Story, chapter or ID"};
+    static const char *const hints[]={"Quest, reward or ID","Banner, character or ID","Event, reward or ID","Story, reward or ID",
+                                      "Shop, item or ID","Exchange, item or ID"};
     const char *query=panel.draft.query;
     filter_cell(PAGE,SEARCH,*query ? query : hints[panel.tab],0,-177,241,31,SKIN_FIELD,SKIN_SEARCH,0);
     snprintf(label,sizeof label,"%d / %d",panel.matches,panel.total);
@@ -841,9 +911,20 @@ static void filter_select(FilterControl c) {
             panel.offset=0;
             break;
         case TAG: d->tags^=v; break;
+        case EXTRA: d->extra^=1u<<v; break;
+        case SOON: d->soon=!d->soon; break;
+        case PIN: filter_pin(panel.rows+v); break;
+        case PINNED: d->pinned=!d->pinned; panel.offset=0; break;
+        case LIST_MOVE: panel.offset+=v; break;
+        case YEAR: d->year=d->year==v ? 0 : v; break;
+        case MONTH: d->month=d->month==v ? 0 : v; break;
         case WEAPON: d->weapon^=v; break;
-        case ALPHA: d->alpha=v; break;
+        case SORT_BY:
+            if (d->sort!=v && (v>=ORDER_DATE || d->sort>=ORDER_DATE)) d->reverse=v==ORDER_DATE;
+            d->sort=v;
+            break;
         case DESCENDING: d->reverse=v; break;
+        case DATE_SOURCE: d->this_run=v; break;
         case CLEAR_TAG: d->tags&=~v; break;
         case CLEAR_WEAPON: d->weapon=0; break;
         case HERO: d->hero=v; panel.page=CHARACTERS; break;
@@ -919,7 +1000,7 @@ static int unity_filter_poll(void *header, int shown) {
         panel.generation=search_ui.generation;
         panel.dialog=panel.open=panel.waiting=0;
         panel.applied=(FilterChoice){0};
-        free(panel.rows); panel.rows=NULL;
+        filter_free_rows();
         free(panel.index); panel.index=NULL;
         if (panel.trigger) {
             void *old=filter_object(panel.trigger);
@@ -933,7 +1014,7 @@ static int unity_filter_poll(void *header, int shown) {
     // Keep the opener under our modal scrim. The underlying page still
     // reports shown=0, so taps and list changes stay blocked until close.
     if (shown || !(panel.waiting || filter_object(panel.dialog))) filter_trigger(header,shown);
-    if (shown==1) filter_row_place();
+    if (shown==FILTER_SUMMONS) filter_row_place();
     if (panel.waiting) {
         --panel.waiting;
         void *dialog=filter_screen(panel.presenter);
@@ -947,6 +1028,7 @@ static int unity_filter_poll(void *header, int shown) {
         panel.dialog=0;
         if (accepted && panel.matches) {
             panel.applied=panel.draft;
+            filter_save_preferences();
             return -2;
         }
     } else if (panel.open && shown) {

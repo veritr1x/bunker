@@ -6,17 +6,22 @@
 extern JNIEnv *bunker_filter_env(jclass *filter);
 #endif
 
+// Page kinds cross the JNI boundary. The three vertical lists all use
+// DarkTab's original indices, even after the visible order changes.
+enum { FILTER_SUMMONS=1, FILTER_QUESTS, FILTER_SHOP, FILTER_EXCHANGE };
+
 static struct {
     void *(*object_class)(void *);
     const char *(*class_name)(void *);
     Method *dialogs, *dialog_open, *find, *active, *snap, *select, *scroll, *change;
-    void *summons, *quests;
+    void *summons, *quests, *shop, *exchange;
+    Method *find_go;
     void *(*element_class)(void *);
     void (*assign)(void *, void **, void *);
     uint32_t (*hold)(void *, int);
     void *(*target)(uint32_t);
     void (*release)(uint32_t);
-    uint32_t full, quest_page;
+    uint32_t full, page;
     int applied, order[2048];
     int64_t finish_quest, check_title;
     int quest_index, quest_matches;
@@ -70,25 +75,33 @@ static int filter_active(void *component) {
     return enabled && FIELD(enabled, 16, uint8_t);
 }
 
+#ifndef __ANDROID__
 static void *filter_screen(void *klass) {
     if (!klass) return NULL;
     void *result = filter_invoke(search_ui.find, NULL, (void *[]){type_of(klass)});
     return filter_active(result) ? result : NULL;
 }
+#endif
 
-// The game can open a page over Subquests or Summons and leave the old one
+// The game can open a page over a filtered list and leave the old one
 // enabled underneath. Pages are siblings, and the last active one is on top.
-static int filter_covered(void *page) {
-    void *own = filter_invoke(m_component_tr, page, NULL);
-    void *pages = own ? filter_invoke(m_parent, own, NULL) : NULL;
+// Return the front window only if it differs from the cached page.
+static void *filter_front_window(void *page) {
+    void *own = page ? filter_invoke(m_component_tr, page, NULL) : NULL;
+    void *pages;
+    if (own) pages = filter_invoke(m_parent, own, NULL);
+    else {
+        void *root = filter_invoke(search_ui.find_go, NULL, (void *[]){il2cpp.string_new("/containers/window_system")});
+        pages = root ? filter_invoke(m_go_tr, root, NULL) : NULL;
+    }
     void *count = pages ? filter_invoke(m_child_count, pages, NULL) : NULL;
     for (int i = count ? FIELD(count,16,int)-1 : -1; i >= 0; i--) {
         void *other = filter_invoke(m_child, pages, (void *[]){&i});
-        if (!other || other == own) return 0;
+        if (!other || other == own) return NULL;
         void *go = filter_invoke(m_component_go, other, NULL);
-        if (go && unboxed_bool(filter_invoke(m_active_self, go, NULL))) return 1;
+        if (go && unboxed_bool(filter_invoke(m_active_self, go, NULL))) return go;
     }
-    return 0;
+    return NULL;
 }
 
 static int filter_fading_in(void *fader) {
@@ -144,7 +157,7 @@ static int filter_passing(void *header, void *klass) {
 }
 
 // Mission and limited-sale messages slide over the page title.
-// Only Subquests puts the button there; the one on Summons is on the right.
+// Summons alone puts the button on the right.
 static int filter_notified(void *header) {
     static void *klass;
     if (!klass) klass = find_class("Dark.View.HeadUpDisplay.Mission", "MissionAchievementNotificationAction");
@@ -176,6 +189,9 @@ static void filter_setup(void) {
     search_ui.active = find_method(k_behaviour, "get_isActiveAndEnabled", 0, NULL);
     search_ui.summons = find_class("Dark.View.UserInterface", "GachaTopScreenPresenter");
     search_ui.quests = find_class("Dark.View.UserInterface.Outgame.Quest", "EventQuestTopScreenPresenter");
+    search_ui.find_go = find_method(k_gameobject, "Find", 1, NULL);
+    search_ui.shop = find_class("Dark.View.UserInterface.OutGame", "ShopPremiumScreenPresenter");
+    search_ui.exchange = find_class("Dark.View.UserInterface.OutGame", "ShopExchangeScreenPresenter");
     void *rect = find_class("Dark.View.UserInterface.ScrollView", "DarkScrollRect");
     void *tab = find_class("Dark.View.UserInterface.Outgame", "VerticalTab");
     search_ui.snap = find_method(rect, "ForceSnapFocus", 2, NULL);
@@ -187,8 +203,8 @@ static void filter_setup(void) {
     search_ui.rebuild = find_method(find_class("UnityEngine.UI","LayoutRebuilder"), "ForceRebuildLayoutImmediate",1,NULL);
     if (!search_ui.snap || !search_ui.select || !search_ui.refresh || !search_ui.hold ||
         !search_ui.target || !search_ui.release || !search_ui.assign || !search_ui.element_class) search_ui.summons = NULL;
-    if (!search_ui.scroll || !search_ui.change) search_ui.quests = NULL;
-    if (search_ui.find && search_ui.active) search_ui.ready = 1;
+    if (!search_ui.scroll || !search_ui.change) search_ui.quests = search_ui.shop = search_ui.exchange = NULL;
+    if (search_ui.find && search_ui.find_go && search_ui.active) search_ui.ready = 1;
 }
 
 // Classify the currently shown offer from DataGacha, including the switch
@@ -214,8 +230,48 @@ static int filter_offer(void *data) {
     return flags;
 }
 
+// Use the DataShop enums even when several tabs have the same translated name.
+// Bits 0..7 select a type and 8..11 select a refresh period.
+static int filter_shop_tags(int kind, int type, int refresh) {
+    int tags;
+    if (kind == FILTER_EXCHANGE) {
+        tags = type >= 1 && type <= 8 ? 1 << (type-1) : 1;
+    } else {
+        switch (type) {
+            case 1: tags=1; break;       // gems
+            case 7: case 8: tags=2; break; // packs
+            case 9: tags=4; break;       // missions
+            case 10: tags=8; break;      // Mama's Choice
+            case 11: tags=16; break;     // monthly pass
+            default: tags=32; break;
+        }
+    }
+    if (refresh >= 1 && refresh <= 4) tags |= 256 << (refresh-1);
+    return tags;
+}
+
+static void *filter_row_data(int kind, void *row, int *id, int *type) {
+    if (kind == FILTER_SUMMONS) {
+        *id = filter_number(row, "<GachaId>k__BackingField");
+        if (*id > 1000000000) *id = (*id - 1000000000) / 10;
+        *type = filter_offer(row);
+        void *name = filter_ref(row, "<BannerAssetName>k__BackingField");
+        return name ? name : filter_ref(row, "<GachaAssetName>k__BackingField");
+    }
+    if (kind == FILTER_QUESTS) {
+        *id = filter_number(row, "<EventQuestChapterId>k__BackingField");
+        *type = filter_number(row, "<EventQuestType>k__BackingField");
+        return filter_ref(row, "<EventQuestName>k__BackingField");
+    }
+    *id = filter_number(row, "<ShopId>k__BackingField");
+    *type = filter_shop_tags(kind, filter_number(row, kind == FILTER_EXCHANGE ?
+        "<ShopExchangeType>k__BackingField" : "<ShopType>k__BackingField"),
+        filter_number(row, "<ShopUpdatableLabelType>k__BackingField"));
+    return filter_ref(row, "<Name>k__BackingField");
+}
+
 #ifdef __ANDROID__
-static void filter_rows(JNIEnv *env, jclass cls, int kind, void *rows, void *gachas, int count) {
+static void filter_rows(JNIEnv *env, jclass cls, int kind, void *rows, int count, int restore, int live) {
     if ((*env)->PushLocalFrame(env, 12) < 0) { (*env)->ExceptionClear(env); return; }
     jclass string = (*env)->FindClass(env, "java/lang/String");
     jobjectArray labels = string ? (*env)->NewObjectArray(env, count, string, NULL) : NULL;
@@ -225,21 +281,13 @@ static void filter_rows(JNIEnv *env, jclass cls, int kind, void *rows, void *gac
     jint types[2048] = {0};
     // The presenter supplies only the active tab. A few premium assets also
     // start with "chapter_", so use its label instead of the filename.
-    int label = gachas && count ? filter_number(array_item(gachas,0), "<GachaLabelType>k__BackingField") : 0;
+    int label = kind == FILTER_SUMMONS && count ? filter_number(array_item(rows,0), "<GachaLabelType>k__BackingField") : 0;
+    // The low byte is the game's label. Higher bits describe the snapshot.
+    if (restore) label|=256;
+    if (live) label|=512;
     if (categories) {
         for (int i = 0; i < count; i++) {
-            void *row = array_item(rows, i);
-            void *name = filter_ref(row, kind == 1 ? "<BannerAssetName>k__BackingField" : "<EventQuestName>k__BackingField");
-            if (kind == 1 && gachas) {
-                void *data = array_item(gachas, i);
-                if (!name) name = filter_ref(data, "<GachaAssetName>k__BackingField");
-                types[i] = filter_offer(data);
-                int id = filter_number(data, "<GachaId>k__BackingField");
-                numbers[i] = id > 1000000000 ? (id - 1000000000) / 10 : id;
-            } else if (kind == 2) {
-                types[i] = filter_number(row, "<EventQuestType>k__BackingField");
-                numbers[i] = filter_number(row, "<EventQuestChapterId>k__BackingField");
-            }
+            void *name = filter_row_data(kind, array_item(rows,i), &numbers[i], &types[i]);
             if (!name || strcmp(search_ui.class_name(search_ui.object_class(name)), "String")) continue;
             int length = il2cpp.string_length(name);
             if (length < 1 || length > 512) continue;
@@ -325,13 +373,14 @@ static int filter_summons(void *page, void *list, void *source, void *items, int
 }
 
 #include "summon_select.h"
+#include "filter_request.h"
 #include "subquest_rows.h"
 #include "quest_pace.h"
 #include "ui_lists.h"
 
-// VerticalTab registers each click against the original chapter index.
+// VerticalTab registers each click against the original chapter or shop index.
 // Change only visibility and sibling order, preserving the original callbacks.
-static int filter_quests(void *page, void *list, int *indices, int len, int count, int reset) {
+static int filter_vertical(void *page, void *list, int *indices, int len, int count, int reset) {
     void *content = filter_ref(list,"_content");
     if (!content) return 0;
     const char *class_name = search_ui.class_name(search_ui.object_class(content));
@@ -350,11 +399,14 @@ static int filter_quests(void *page, void *list, int *indices, int len, int coun
         objects[slot] = children[slot] ? filter_invoke(m_component_go,children[slot],NULL) : NULL;
         if (!objects[slot]) return 0;
     }
-    for (int i=0; i<len; i++) visible[indices[i]]=1;
-    int position = 0, current = quest_selected(list, page);
-    // Keep the same chapter when it still matches, including on Reset.
-    for (int i=0; i<len; ++i) if (indices[i] == current) position = i;
-    int target = indices[position];
+    int sorted = 0, current = quest_selected(list, page);
+    for (int i=0; i<len; i++) {
+        visible[indices[i]]=1;
+        if (i && indices[i] < indices[i-1]) sorted = 1;
+    }
+    // Show the first result after sorting. Filtering in game order and
+    // resetting keep the current tab if possible.
+    int target = !sorted && current >= 0 && current < n && visible[current] ? current : indices[0];
 #ifdef BUNKER_MOBILE_QUEST_ROWS
     quest_row_restore(target, 1);
 #endif
@@ -393,7 +445,8 @@ static int filter_quests(void *page, void *list, int *indices, int len, int coun
     quest_rows.dirty = 1;
 #endif
     filter_invoke(search_ui.rebuild,NULL,(void *[]){content});
-    filter_invoke(search_ui.scroll,list,(void *[]){&position});
+    // ForceScroll looks up the original button, even after moving siblings.
+    filter_invoke(search_ui.scroll,list,(void *[]){&target});
     return 1;
 }
 
@@ -431,8 +484,8 @@ static void filter_apply(
         if (indices[i]<0 || indices[i]>=count || used[indices[i]]) return;
         used[indices[i]] = 1;
     }
-    int ok = kind == 1 ? filter_summons(page,list,source,items,indices,len,reset) :
-                         filter_quests(page,list,indices,len,count,reset);
+    int ok = kind == FILTER_SUMMONS ? filter_summons(page,list,source,items,indices,len,reset) :
+                                     filter_vertical(page,list,indices,len,count,reset);
     if (ok == 2) return; // pending tab animation
     if (!ok) {
         say("Filter: could not refresh this screen");
@@ -440,10 +493,30 @@ static void filter_apply(
     }
     if (reset) filter_release();
     else search_ui.applied = 1;
-    if (kind == 1) {
+    if (kind == FILTER_SUMMONS) {
         int n = 0;
         void *active = filter_array(filter_ref(page,GACHA_LIST), &n);
         search_ui.identity = filter_identity(page,active,n);
+    }
+}
+
+// Switching to another filterable page replaces the one saved order. Restore
+// the covered list first so returning to it never leaves rows hidden or moved.
+static void filter_restore_page(void *page) {
+    int kind = search_ui.last_kind, count;
+    const char *field = kind == FILTER_SUMMONS ? GACHA_LIST :
+                        kind == FILTER_QUESTS ? "_eventQuestChapterDataList" : "_dataShops";
+    void *items = filter_array(filter_ref(page,field), &count);
+    if (!items || filter_identity(page,items,count) != search_ui.identity) return;
+    if (kind == FILTER_SUMMONS) {
+        void *full = search_ui.target(search_ui.full);
+        if (filter_array(full,&count))
+            filter_summons(page,filter_ref(page,"_gachaButtonScrollRect"),full,full,NULL,count,1);
+    } else {
+        void *list = filter_ref(page, kind == FILTER_QUESTS ? "_eventQuestVerticalTab" : "_shopVerticalTab");
+        int order[FILTER_MAX];
+        for (int i=0; i<count; ++i) order[i] = i;
+        filter_vertical(page,list,order,count,count,1);
     }
 }
 
@@ -477,73 +550,84 @@ static void filter_tick(void *header) {
 #endif
     if (search_ui.ready < 0) return;
 
-    // Modal Unity dialogs temporarily cover the page, without changing its filter.
-    // Scanning every Unity object twice per poll is expensive on the full
-    // Subquests page. Reuse its presenter only while Unity keeps it enabled.
-    void *cached = search_ui.quest_page ? search_ui.target(search_ui.quest_page) : NULL;
+    // Inspect only the front window. Other menus and dialogs can temporarily
+    // cover a list without taking over the filter.
+    void *cached = search_ui.page ? search_ui.target(search_ui.page) : NULL;
     if (!cached || !FIELD(cached,16,void *) || !filter_active(cached)) cached = NULL;
-    void *page = cached ? NULL : filter_screen(search_ui.summons);
+    void *page = cached;
+    void *front = filter_front_window(cached);
+    if (front) {
+        void *classes[] = {search_ui.summons, search_ui.quests, search_ui.shop, search_ui.exchange};
+        for (int i=0; i<4; ++i) {
+            if (!classes[i]) continue;
+            void *candidate = filter_invoke(m_get_component,front,(void *[]){type_of(classes[i])});
+            if (filter_active(candidate)) { page = candidate; break; }
+        }
+    }
     void *list = NULL, *source = NULL, *items = NULL;
     int count = 0, kind = 0;
-    if (page) {
+    void *klass = page ? search_ui.object_class(page) : NULL;
+    if (page && klass == search_ui.summons) {
         list = filter_ref(page, "_gachaButtonScrollRect");
         if (filter_active(list)) {
             source = filter_ref(page,GACHA_LIST);
             items = filter_array(source,&count);
-            if (items && source == items) kind = 1;
+            if (items && source == items) kind = FILTER_SUMMONS;
         }
-    } else if ((page = cached ? cached : filter_screen(search_ui.quests)) &&
-               filter_number(page, "_menuCategoryType") != 2) {
+    } else if (page && (klass != search_ui.quests || filter_number(page, "_menuCategoryType") != 2)) {
         // CharacterExQuest (2) shares the presenter with Subquests. Its
         // character grid has no filterable chapter list, even with a live tab.
-        list = filter_ref(page, "_eventQuestVerticalTab");
+        int quest = klass == search_ui.quests;
+        list = filter_ref(page, quest ? "_eventQuestVerticalTab" : "_shopVerticalTab");
         uint8_t *ready = filter_field(list,"_isEndSetup");
         if (ready && *ready && filter_active(list)) {
-            source = filter_ref(page,"_eventQuestChapterDataList");
+            source = filter_ref(page, quest ? "_eventQuestChapterDataList" : "_dataShops");
             items = filter_array(source,&count);
-            if (items) kind = 2;
+            if (items) kind = quest ? FILTER_QUESTS : klass == search_ui.shop ? FILTER_SHOP : FILTER_EXCHANGE;
         }
     }
-    if (kind == 1) select_tick(page);
+    if (kind == FILTER_SUMMONS) select_tick(page);
     if (!kind && !search_ui.last_kind) return;
     uintptr_t identity = filter_identity(page,items,count);
     if (identity != search_ui.identity || kind != search_ui.last_kind) {
+        if (cached && cached != page && search_ui.applied) filter_restore_page(cached);
         filter_release();
-        if (search_ui.quest_page) search_ui.release(search_ui.quest_page);
-        search_ui.quest_page = kind == 2 && search_ui.hold && search_ui.target && search_ui.release
+        if (search_ui.page) search_ui.release(search_ui.page);
+        search_ui.page = kind && search_ui.hold && search_ui.target && search_ui.release
             ? search_ui.hold(page, 0) : 0;
         search_ui.identity = identity;
         search_ui.generation++;
         search_ui.last_kind = kind;
+        filter_io_reset(kind,ms);
         search_ui.quest_index = -1;
         search_ui.check_title = 0;
 #ifdef BUNKER_MOBILE_QUEST_ROWS
-        quest_rows_bind(kind == 2 ? list : NULL, count, ms);
+        quest_rows_bind(kind == FILTER_QUESTS ? list : NULL, count, ms);
         if (quest_rows.list) quest_pace_bind();
 #endif
     }
 #ifndef BUNKER_MOBILE_QUEST_ROWS
-    if (kind == 2) quest_rows_watch(list, count, ms);
+    if (kind == FILTER_QUESTS) quest_rows_watch(list, count, ms);
 #endif
-    // Keep the button beside the Subquests title when the selected quest changes.
+    // Keep the button beside the title when the selected tab changes.
     int shown = kind;
-    if (kind && filter_covered(page)) shown = 0;
+    if (front && page == cached) shown = 0;
     else if (kind) {
         void *dialogs = filter_invoke(search_ui.dialogs, NULL, NULL);
         if (dialogs && unboxed_bool(filter_invoke(search_ui.dialog_open, dialogs, NULL))) shown = 0;
     }
 #ifdef __ANDROID__
-    int skills = shown == 1 ? filter_skills(filter_ref(page, "_view")) : 0;
-    int covered = shown == 2 ? filter_notified(header) : skills && filter_film(header);
+    int skills = shown == FILTER_SUMMONS ? filter_skills(filter_ref(page, "_view")) : 0;
+    int covered = shown >= FILTER_QUESTS ? filter_notified(header) : skills && filter_film(header);
     int request = (*env)->CallStaticIntMethod(env, cls, search_ui.poll, shown, search_ui.generation,
                                                 (jboolean)covered, skills);
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
 #else
     int request = unity_filter_poll(header, shown);
 #endif
-    if (kind == 2 && search_ui.applied && !search_ui.finish_quest)
+    if (kind >= FILTER_QUESTS && search_ui.applied && !search_ui.finish_quest)
         quest_check_title(list, quest_selected(list, page), ms);
-    if (kind == 2 && search_ui.finish_quest) {
+    if (kind >= FILTER_QUESTS && search_ui.finish_quest) {
         if (request) search_ui.finish_quest = 0;
         else if (shown && ms >= search_ui.finish_quest) {
             filter_apply(FILTER_ENV kind,page,list,source,items,count);
@@ -551,18 +635,24 @@ static void filter_tick(void *header) {
             return;
         }
     }
-    if (!shown || !request) return;
-    if (kind == 1 && search_ui.full) {
+    if (!shown) return;
+    if (!request && filter_io.restore && ms>=filter_io.restore) request=-3;
+    if (!request && !filter_io.request) return;
+    if (kind == FILTER_SUMMONS && search_ui.full) {
         source = search_ui.target(search_ui.full);
         items = filter_array(source,&count);
         if (!items) return;
     }
-    if (request == -1) {
+    if (request == -1 || request == -3) filter_query(kind,items,count,request,ms);
+    if (filter_io.request) {
+        request=filter_reply(ms);
+        if (!request) return;
         // The unfiltered DataGacha list is also the source of the banner names.
 #ifdef __ANDROID__
-        filter_rows(env, cls, kind, items, kind == 1 ? items : NULL, count);
+        filter_rows(env, cls, kind, items, count, request==-3, filter_io.token!=0);
 #else
-        unity_filter_rows(kind, items, count);
+        if (unity_filter_rows(kind, items, count, request==-3))
+            filter_apply(kind,page,list,source,items,count);
 #endif
     } else if (request == -2) {
         filter_apply(FILTER_ENV kind,page,list,source,items,count);

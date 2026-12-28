@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assemble generated build sources from the exact submodule commits."""
 
+from datetime import datetime
 from pathlib import Path
 import ast
 import csv
@@ -107,6 +108,35 @@ def write_calendar_summons(server, path):
     path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
+def write_filter_origins(path):
+    """Index archived debuts even when the installed master has only the final run."""
+    regions = {}
+    for region, suffix in (("global", ""), ("jp", "_jp")):
+        history = json.loads((ROOT / "app" / f"calendar_history{suffix}.json").read_bytes())
+        events = history["tables"]["m_event_quest_chapter"]["rows"]
+        regions[region] = {"q" + key: min(r[0] for r in runs) for key, runs in events.items() if len(runs) > 1}
+
+    # A Record's shop and a Variation's ticket boxes change IDs between
+    # editions. Use the schedule's links, never the translated titles.
+    for schedule, prefix, ident, date in (
+        ("docs/record-exchanges.csv", "shop", "Shop", "Start"),
+        ("app/variation_schedule.csv", "s", "Summon", "SummonStart"),
+    ):
+        with (ROOT / schedule).open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        first = {}
+        for row in rows:
+            if row["Run"] == "1":
+                key = row["Region"], row["Chapter"]
+                start = int(datetime.fromisoformat(row[date]).timestamp() * 1000)
+                first[key] = min(first.get(key, start), start)
+        for row in rows:
+            if int(row["Run"]) > 1:
+                region, chapter = row["Region"], row["Chapter"]
+                regions[region][prefix + row[ident]] = first[region, chapter]
+    path.write_text(json.dumps(regions, sort_keys=True, separators=(",", ":")), encoding="ascii")
+
+
 def bundle_event_tables(python):
     """Bundle the same quest and prize transforms for offline, browser and Pod Programs builds."""
     app = ROOT / "app"
@@ -192,6 +222,7 @@ def prepare():
         shutil.copyfile(output / "server/internal/masterdata/japanese_campaigns.json",
                         python / "japanese_campaigns.json")
         write_calendar_summons(output / "server/internal/masterdata", python / "calendar_summons.json")
+        write_filter_origins(output / "server/internal/masterdata/filter_origins.json")
         shutil.copyfile(ROOT / "docs/record-exchanges.csv", python / "record_exchanges.csv")
         # The server embeds the approved quest art from the same files the Archive serves.
         shutil.copytree(ROOT / "app/archive/static/quest_art",

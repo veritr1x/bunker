@@ -468,6 +468,7 @@ func applyContent(entries []store.GachaCatalogEntry, file summonRulesFile, dataI
 	}
 	bannered, patched := homeBanners()
 	governed := beyondHomeBanners(entries, dataIds, bannered)
+	writeFilterDates(dir, entries, file)
 	if !calendarOn {
 		// Content is chosen with the calendar off; its list is what that shows.
 		list := summonList(entries, governed, twinsOfHomeBanners(file, dataIds, bannered), firstRuns(entries, file))

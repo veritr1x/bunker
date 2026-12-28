@@ -21,10 +21,16 @@ STUBS = r"""
 typedef const char Method;
 typedef struct Node { const char *name; struct Node *parent, *child[8]; int count, active, message; } Node;
 static struct { uint64_t header[2]; int value; } box;
+static Node *windows;
+static struct { Method *find_go; } search_ui={"find"};
+static void *string_new(const char *s) { return (void *)s; }
+static struct { void *(*string_new)(const char *); } il2cpp={string_new};
+static Method *m_go_tr="self";
 static Method *m_component_tr="self", *m_component_go="self", *m_parent="parent", *m_child_count="count",
               *m_child="child", *m_active_self="active", *m_get_component="message";
 static void *filter_invoke(Method *m, void *o, void **args) {
     Node *n=o;
+    if (!strcmp(m,"find")) return !strcmp(args[0],"/containers/window_system") ? windows : NULL;
     if (!n) return NULL;
     if (!strcmp(m,"parent")) return n->parent;
     if (!strcmp(m,"count")) { box.value=n->count; return &box; }
@@ -45,11 +51,18 @@ int main(void) {
     Node pages={"window_system"}, block={"block",.active=1}, home={"home",.active=1};
     Node subquests={"event_quest_top",.active=1}, quests={"quest_top",.active=1};
     add(&pages,&block); add(&pages,&home); add(&pages,&subquests);
-    assert(!filter_covered(&subquests));
+    windows=&pages;
+    assert(filter_front_window(NULL)==&subquests);
+    assert(!filter_front_window(&subquests));
     add(&pages,&quests);  // the Quests menu, opened over a live Subquests page
-    assert(filter_covered(&subquests) && !filter_covered(&quests));
+    assert(filter_front_window(&subquests)==&quests && !filter_front_window(&quests));
     quests.active=0;      // a page being closed no longer covers anything
-    assert(!filter_covered(&subquests));
+    assert(!filter_front_window(&subquests));
+    Node exchange={"shop_exchange",.active=1}, summons={"gacha_top_collection",.active=1};
+    add(&pages,&exchange); add(&pages,&summons);
+    assert(filter_front_window(&subquests)==&summons && filter_front_window(&exchange)==&summons);
+    summons.active=0;
+    assert(filter_front_window(&subquests)==&exchange);
 
     Node hud={"headupdisplay"}, top={"outgame_header",.active=1}, all={"all",.active=1}, buttons={"buttons",.active=1};
     Node footer={"footer",.active=1}, message={"mission_achievement",.active=1,.message=1};
@@ -78,8 +91,8 @@ class TestFilterVisibility:
     def test_covered_pages_and_messages(self):
         source = SOURCE.read_text(encoding="utf-8")
         code = [
-            re.search(rf"^static int {name}\(.*?^}}\n", source, re.MULTILINE | re.DOTALL)[0]
-            for name in ("filter_covered", "filter_passing", "filter_notified", "filter_film")
+            re.search(rf"^static (?:int |void \*){name}\(.*?^}}\n", source, re.MULTILINE | re.DOTALL)[0]
+            for name in ("filter_front_window", "filter_passing", "filter_notified", "filter_film")
         ]
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

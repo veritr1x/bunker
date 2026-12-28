@@ -7,6 +7,7 @@ import static org.veritr1x.bunker.GameFilterOptions.*;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.app.Dialog;
@@ -38,6 +39,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
@@ -46,6 +51,8 @@ import java.util.function.BooleanSupplier;
 // persisted selection or synthetic taps. Only the list currently on screen
 // can answer a search request or accept the result.
 final class GameFilter {
+    // Page kinds sent by in_game_filter.h, independent of Summons' own tabs.
+    private static final int SUMMON_PAGE=1, QUEST_PAGE=2, SHOP_PAGE=3, EXCHANGE_PAGE=4;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static volatile WeakReference<GameFilter> current = new WeakReference<>(null);
     private final Activity game;
@@ -175,20 +182,20 @@ final class GameFilter {
         if (kind != 0) open.setVisibility(covered ? View.GONE : View.VISIBLE);
     }
 
-    // Subquests stays beside its title. Summons sits between Collection and Rates,
+    // Vertical lists stay beside their title. Summons sits between Collection and Rates,
     // where the game shows its Skills button on some summons: there the Filter
     // stands under Collection (1) or under Rates (3), whichever Mama's words do not
     // hang from, or in Collection's place where Collection is hidden (2).
     private void place() {
         if (kind == 0 || open.getParent() == null) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)open.getLayoutParams();
-        boolean quests = kind == 2;
-        params.gravity = Gravity.TOP | (quests ? Gravity.LEFT : Gravity.RIGHT);
-        params.leftMargin = quests ? unit(224) : 0;
-        params.width = unit(quests ? 56 : 84);
-        params.height = unit(quests ? 29 : 28);
-        params.rightMargin = quests ? 0 : unit(skills == 0 ? 111 : skills == 3 ? 26 : 229);
-        params.topMargin = unit(quests ? 16 : skills == 1 || skills == 3 ? 116 : 74);
+        boolean header = kind != SUMMON_PAGE;
+        params.gravity = Gravity.TOP | (header ? Gravity.LEFT : Gravity.RIGHT);
+        params.leftMargin = header ? unit(kind==QUEST_PAGE ? 224 : 296) : 0;
+        params.width = unit(header ? 56 : 84);
+        params.height = unit(header ? 29 : 28);
+        params.rightMargin = header ? 0 : unit(skills == 0 ? 111 : skills == 3 ? 26 : 229);
+        params.topMargin = unit(header ? 16 : skills == 1 || skills == 3 ? 116 : 74);
         open.setLayoutParams(params);
     }
 
@@ -207,8 +214,7 @@ final class GameFilter {
         boolean entering = open.getVisibility() != View.VISIBLE;
         open.setVisibility(page == 0 || covered ? View.GONE : View.VISIBLE);
         if (page == 0) return;
-        boolean quests = page == 2;
-        open.setAutoSizeTextTypeUniformWithConfiguration(unit(10),unit(quests?13:16),1,TypedValue.COMPLEX_UNIT_PX);
+        open.setAutoSizeTextTypeUniformWithConfiguration(unit(10),unit(page==SUMMON_PAGE?16:13),1,TypedValue.COMPLEX_UNIT_PX);
         open.setBackground(new FilterFrame(scale(),BUTTON));
         open.setSelected(applied.active());
         open.bringToFront();
@@ -226,7 +232,11 @@ final class GameFilter {
         main.post(() -> {
             GameFilter f = current.get();
             if (f != null && f.generation == token && kind == f.kind && f.dialog == null
-                    && !f.game.isFinishing() && !f.game.isDestroyed()) f.new Options(label,rows,ids,types).show();
+                    && !f.game.isFinishing() && !f.game.isDestroyed()) {
+                Options options=f.new Options(label&255,rows,ids,types,(label&512)!=0);
+                if ((label&256)!=0) options.restore();
+                else options.show();
+            }
         });
     }
 
@@ -251,17 +261,17 @@ final class GameFilter {
         return f != null && f.generation == token ? f.indices : null;
     }
 
-    private void submit(GameFilterOptions changes, int[] visible) {
+    private void submit(GameFilterOptions changes, int[] visible, boolean favorites) {
         applied = changes;
-        indices = changes.active() ? visible : new int[0];
-        open.setSelected(applied.active());
+        indices = changes.active() || favorites ? visible : new int[0];
+        open.setSelected(indices.length>0);
         request(-2);
     }
 
     // Local catalog data wins over the packaged cross-region fallback.
     // Read once per dialog so switching calendars can update featured sets.
-    private JSONObject featured() {
-        File file = new File(FilesStore.data(game),"summon-filter.json");
+    private JSONObject filterIndex(String name) {
+        File file = new File(FilesStore.data(game),name);
         try {
             if (file.isFile() && file.length() <= 1024*1024)
                 return new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
@@ -275,6 +285,16 @@ final class GameFilter {
         final String[] names, search;
         final String[] chapterNames = new String[12];
         final int[] tags;
+        final long[] dates, runDates, firstDates;
+        final String[] titles, keys, release;
+        final int[] months;
+        final boolean[] favorites;
+        final Detail[] details;
+        final SharedPreferences prefs;
+        final HashSet<String> pins;
+        boolean live, calendar;
+        int offset;
+        boolean hasDates;
         final Costume[][] lineups;
         final TreeSet<String> characters = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         final TreeSet<String> series = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -293,7 +313,7 @@ final class GameFilter {
                 canvas.drawRect(w-unit(3),top,w,top+size,bar);
             }
         };
-        static final int OFFERS=0, COSTUMES=1, ORDER=2, HERO=3, SERIES=4;
+        static final int OFFERS=0, COSTUMES=1, ORDER=2, HERO=3, SERIES=4, MORE=5, RESULTS=6;
         int page = -1;
         final ArrayList<TextView> tabs = new ArrayList<>();
         final HashMap<String,Bitmap> portraits = new HashMap<>();
@@ -308,25 +328,57 @@ final class GameFilter {
         int[] matches;
         int available;
 
-        Options(int label, String[] rows, int[] ids, int[] types) {
-            tabType = kind == 2 ? SUBQUEST : (label == CHAPTER || label == EVENT_SUMMON ? label : PREMIUM);
-            boolean summons = tabType != SUBQUEST;
+        Options(int label, String[] rows, int[] ids, int[] types, boolean snapshot) {
+            tabType = switch (kind) {
+                case QUEST_PAGE -> SUBQUEST;
+                case SHOP_PAGE -> SHOP;
+                case EXCHANGE_PAGE -> EXCHANGE;
+                default -> label == CHAPTER || label == EVENT_SUMMON ? label : PREMIUM;
+            };
+            boolean summons = kind == SUMMON_PAGE;
+            prefs=game.getSharedPreferences("game-filter-"+tabType,Context.MODE_PRIVATE);
+            pins=new HashSet<>(prefs.getStringSet("pins",java.util.Collections.emptySet()));
+            titles=new String[rows.length];
+            keys=new String[rows.length];
+            release=new String[rows.length];
+            favorites=new boolean[rows.length];
+            details=new Detail[rows.length];
+            months=new int[rows.length];
+            if (snapshot) readDetails();
             names = new String[rows.length];
             search = new String[rows.length];
             tags = new int[rows.length];
+            dates = new long[rows.length];
+            runDates = new long[rows.length];
+            firstDates = new long[rows.length];
             lineups = new Costume[rows.length][];
             JSONObject traits = tabType==PREMIUM ? titles().optJSONObject("_traits") : null;
-            JSONObject featured = tabType==PREMIUM ? featured() : null;
+            JSONObject featured = tabType==PREMIUM ? filterIndex("summon-filter.json") : null;
+            JSONObject starts = filterIndex("filter-dates.json");
+            String datePrefix = summons ? "s" : tabType==SUBQUEST ? "q" : "shop";
             for (int i=0; i<rows.length; i++) {
                 String key = rows[i] == null ? "" : rows[i].replaceAll("<[^>]+>","").trim();
                 JSONArray info = summons ? titles().optJSONArray(key) : null;
                 String name = info != null ? info.optString(0) : key.replace('_',' ');
                 names[i] = name.toLowerCase(Locale.ROOT);
+                titles[i]=name.replace('\n',' ').replace('\r',' ');
+                keys[i]=ids[i]>0 ? String.valueOf(ids[i]) : key;
+                favorites[i]=pins.contains(keys[i]);
+                release[i]="—";
+                if (ids[i]>0) {
+                    String id=datePrefix+ids[i];
+                    runDates[i]=starts.optLong(id,0);
+                    firstDates[i]=starts.optLong("first."+id,0);
+                    hasDates |= runDates[i]>0;
+                    if (firstDates[i]>0 && firstDates[i]<runDates[i])
+                        titles[i]=Texts.t(game,"ingame.filter.rerun")+" · "+titles[i];
+                }
                 String extra = info != null ? info.optString(1) : "";
                 tags[i] = switch (tabType) {
                     case CHAPTER -> chapterTags(key);
                     case EVENT_SUMMON -> eventTags(key,names[i]);
                     case SUBQUEST -> questTags(types[i],ids[i],names[i]);
+                    case SHOP, EXCHANGE -> types[i];
                     default -> summonTags(key,names[i],types[i]);
                 };
                 if (tabType==CHAPTER && (tags[i] & CHAPTER_NUMBERS)!=0) {
@@ -357,6 +409,68 @@ final class GameFilter {
                 search[i] = (name+" "+key+" #"+ids[i]+" "+extra).toLowerCase(Locale.ROOT);
             }
             body.setOrientation(LinearLayout.VERTICAL);
+        }
+
+        void readDetails() {
+            File file=new File(FilesStore.data(game),"filter-rows.tsv");
+            if (file.length()>8*1024*1024) return;
+            try (java.io.BufferedReader in=Files.newBufferedReader(file.toPath(),StandardCharsets.UTF_8)) {
+                String[] header=in.readLine().split("\\t");
+                long now=Long.parseLong(header[2]);
+                for (String line;(line=in.readLine())!=null;) {
+                    String[] fields=line.split("\\t",4);
+                    int slot=Integer.parseInt(fields[0]);
+                    if (slot<0 || slot>=details.length) continue;
+                    details[slot]=new Detail(Integer.parseUnsignedInt(fields[1]),
+                            Math.max(0,Long.parseLong(fields[2])-now),fields[3],details[slot]);
+                }
+                calendar=header[1].equals("1");
+                live=true;
+            } catch (Exception ignored) { java.util.Arrays.fill(details,null); }
+        }
+
+        int[] matching() {
+            // Keep the date column and the month filter in sync with sorting.
+            for (int i=0;i<dates.length;i++) {
+                long selected=draft.selectedDate(runDates[i],firstDates[i]);
+                if (dates[i]==selected) continue;
+                dates[i]=selected;
+                LocalDate date=Instant.ofEpochMilli(selected).atZone(ZoneOffset.UTC).toLocalDate();
+                months[i]=date.getYear()*100+date.getMonthValue();
+                release[i]=date.toString();
+            }
+            return draft.filter(tabType,names,search,tags,lineups,dates,details,favorites,months);
+        }
+
+        void restore() {
+            draft.character=prefs.getString("character","");
+            draft.series=prefs.getString("series","");
+            draft.query=prefs.getString("query","");
+            draft.weapons=prefs.getInt("weapons",0);
+            draft.selected=prefs.getInt("selected",0);
+            draft.extra=live ? prefs.getInt("extra",0) : 0;
+            draft.year=prefs.getInt("year",0);
+            draft.month=prefs.getInt("month",0);
+            draft.thisRun=prefs.getBoolean("thisRun",false);
+            draft.pinned=prefs.getBoolean("pinned",false);
+            draft.soon=calendar && prefs.getBoolean("soon",false);
+            draft.sort=prefs.getInt("sort",GAME_ORDER);
+            draft.descending=prefs.getBoolean("descending",false);
+            if (!calendar && draft.sort==END_ORDER) {draft.sort=GAME_ORDER; draft.descending=false;}
+            if (!draft.active() && pins.isEmpty()) return;
+            int[] visible=matching();
+            if (visible.length>0) submit(draft,visible,!pins.isEmpty());
+        }
+
+        void accept() {
+            prefs.edit().putStringSet("pins",pins).putString("character",draft.character)
+                    .putString("series",draft.series).putString("query",draft.query)
+                    .putInt("weapons",draft.weapons).putInt("selected",draft.selected)
+                    .putInt("extra",draft.extra).putInt("year",draft.year).putInt("month",draft.month)
+                    .putBoolean("thisRun",draft.thisRun)
+                    .putInt("sort",draft.sort).putBoolean("descending",draft.descending)
+                    .putBoolean("pinned",draft.pinned).putBoolean("soon",draft.soon).apply();
+            submit(draft,matches,!pins.isEmpty());
         }
 
         static final int ROW=36;
@@ -467,9 +581,30 @@ final class GameFilter {
                     Texts.t(game,"ingame.filter.volume_n","n",3));
         }
 
+        void shops() {
+            if (tabType==SHOP) {
+                options(Texts.t(game,"ingame.filter.shop_type"),SHOP_TYPE,3,
+                        new int[]{1,2,4,8,16,32},
+                        Texts.t(game,"ingame.filter.gems"),Texts.t(game,"ingame.filter.packs"),
+                        Texts.t(game,"ingame.filter.missions"),Texts.t(game,"ingame.filter.mama_choice"),
+                        Texts.t(game,"ingame.filter.pass"),Texts.t(game,"ingame.filter.other"));
+            } else {
+                options(Texts.t(game,"ingame.filter.exchange_type"),SHOP_TYPE,3,
+                        new int[]{2,4,8,16,32,64,128,1},
+                        Texts.t(game,"ingame.filter.medals"),Texts.t(game,"ingame.filter.rare_medals"),
+                        Texts.t(game,"ingame.filter.arena"),Texts.t(game,"ingame.filter.event"),
+                        Texts.t(game,"ingame.filter.shards"),Texts.t(game,"ingame.filter.subjugation"),
+                        Texts.t(game,"ingame.filter.mama_points"),Texts.t(game,"ingame.filter.other"));
+            }
+            options(Texts.t(game,"ingame.filter.refresh"),REFRESH,2,new int[]{512,1024,2048,256},
+                    Texts.t(game,"ingame.filter.daily"),Texts.t(game,"ingame.filter.weekly"),
+                    Texts.t(game,"ingame.filter.monthly"),Texts.t(game,"ingame.filter.no_refresh"));
+        }
+
         void groups() {
             if (tabType==CHAPTER) chapters();
             else if (tabType==EVENT_SUMMON) events();
+            else if (tabType==SHOP || tabType==EXCHANGE) shops();
             else if (tabType==PREMIUM) {
                 options(Texts.t(game,"ingame.filter.cost"),PRICE,4,
                         new int[]{FREE,GEMS,PAID,TICKETS},
@@ -497,15 +632,108 @@ final class GameFilter {
             }
         }
 
+        void sortBy(int sort) {
+            if (draft.sort==sort) return;
+            if (sort>=DATE_ORDER || draft.sort>=DATE_ORDER) draft.descending=sort==DATE_ORDER;
+            draft.sort=sort;
+            rebuild(ORDER);
+        }
+
         void order() {
             group(Texts.t(game,"ingame.filter.order"),null,null);
             LinearLayout row=line(46);
-            add(row,choice(Texts.t(game,"ingame.filter.original"),RADIO,() -> !draft.alphabetical,() -> draft.alphabetical=false));
-            add(row,choice(Texts.t(game,"ingame.filter.alpha"),RADIO,() -> draft.alphabetical,() -> draft.alphabetical=true));
+            add(row,choice(Texts.t(game,"ingame.filter.original"),RADIO,() -> draft.sort==GAME_ORDER,() -> sortBy(GAME_ORDER)));
+            add(row,choice(Texts.t(game,"ingame.filter.alpha"),RADIO,() -> draft.sort==NAME_ORDER,() -> sortBy(NAME_ORDER)));
+            boolean date=draft.sort==DATE_ORDER;
+            if (hasDates) add(row,choice(Texts.t(game,"ingame.filter.date"),RADIO,() -> date,() -> sortBy(DATE_ORDER)));
+            if (calendar) add(row,choice(Texts.t(game,"ingame.filter.ending"),RADIO,() -> draft.sort==END_ORDER,() -> sortBy(END_ORDER)));
             group(Texts.t(game,"ingame.filter.direction"),null,null);
             row=line(46);
-            add(row,choice(Texts.t(game,"ingame.filter.asc"),RADIO,() -> !draft.descending,() -> draft.descending=false));
-            add(row,choice(Texts.t(game,"ingame.filter.desc"),RADIO,() -> draft.descending,() -> draft.descending=true));
+            add(row,choice(date ? Texts.t(game,"ingame.filter.oldest") : draft.sort==END_ORDER ? Texts.t(game,"ingame.filter.soonest") : Texts.t(game,"ingame.filter.asc"),
+                    RADIO,() -> !draft.descending,() -> draft.descending=false));
+            add(row,choice(date ? Texts.t(game,"ingame.filter.newest") : draft.sort==END_ORDER ? Texts.t(game,"ingame.filter.latest") : Texts.t(game,"ingame.filter.desc"),
+                    RADIO,() -> draft.descending,() -> draft.descending=true));
+            if (!hasDates) return;
+            group(Texts.t(game,"ingame.filter.date_source"),null,null);
+            row=line(ROW);
+            add(row,choice(Texts.t(game,"ingame.filter.first_release"),RADIO,() -> !draft.thisRun,() -> draft.thisRun=false));
+            add(row,choice(Texts.t(game,"ingame.filter.this_run"),RADIO,() -> draft.thisRun,() -> draft.thisRun=true));
+            group(Texts.t(game,"ingame.filter.year"),() -> draft.year==0,() -> draft.year=0);
+            row=line(ROW);
+            for (int i=2021;i<=2024;i++) {
+                int y=i;
+                add(row,choice(String.valueOf(y),CHECK,() -> draft.year==y,() -> draft.year=draft.year==y ? 0 : y));
+            }
+            group(Texts.t(game,"ingame.filter.month"),() -> draft.month==0,() -> draft.month=0);
+            String[] labels=java.text.DateFormatSymbols.getInstance().getShortMonths();
+            for (int i=0;i<12;i++) {
+                if (i%4==0) row=line(ROW);
+                int m=i+1;
+                add(row,choice(labels[i],CHECK,() -> draft.month==m,() -> draft.month=draft.month==m ? 0 : m));
+            }
+        }
+
+        void flags(int[] bits, int columns, String... labels) {
+            LinearLayout row=null;
+            for (int i=0;i<bits.length;i++) {
+                if (i%columns==0) row=line(ROW);
+                int bit=1<<bits[i];
+                add(row,choice(labels[i],CHECK,() -> (draft.extra&bit)!=0,() -> draft.extra^=bit));
+            }
+            if (row!=null) while (row.getChildCount()<columns) add(row,new View(game));
+        }
+
+        void more() {
+            if (tabType==SUBQUEST) {
+                flags(new int[]{5,6},2,Texts.t(game,"ingame.filter.uncleared"),Texts.t(game,"ingame.filter.unfinished"));
+                group(Texts.t(game,"ingame.filter.difficulty"),null,null);
+                flags(new int[]{19,20,21,22},4,Texts.t(game,"ingame.filter.normal"),Texts.t(game,"ingame.filter.hard"),Texts.t(game,"ingame.filter.very_hard"),Texts.t(game,"ingame.filter.ex_hard"));
+                group(Texts.t(game,"ingame.filter.stamina"),null,null);
+                flags(new int[]{23,24,25,26},4,"0","1-10","11-20","21+");
+                group(Texts.t(game,"ingame.filter.force"),null,null);
+                flags(new int[]{27,28,29,30},2,Texts.t(game,"ingame.filter.up_to"),"30k-100k","100k-200k",Texts.t(game,"ingame.filter.over"));
+            } else if (tabType==SHOP) {
+                flags(new int[]{9,10,1,11},2,Texts.t(game,"ingame.filter.free"),Texts.t(game,"ingame.filter.sale"),Texts.t(game,"ingame.filter.stock"),Texts.t(game,"ingame.filter.limited"));
+                group(Texts.t(game,"ingame.filter.price"),null,null);
+                flags(new int[]{23,24,25,26},4,"1-999","1000-2999","3000-5999","6000+");
+            } else if (tabType==EXCHANGE) {
+                flags(new int[]{7,0,1,2,8},2,Texts.t(game,"ingame.filter.currency"),Texts.t(game,"ingame.filter.afford"),Texts.t(game,"ingame.filter.stock"),Texts.t(game,"ingame.filter.unowned"),Texts.t(game,"ingame.filter.miss_weapon"));
+            } else {
+                flags(new int[]{0,1},2,Texts.t(game,"ingame.filter.afford"),Texts.t(game,"ingame.filter.draws"));
+                if (tabType==PREMIUM) flags(new int[]{3,2,31,4},2,Texts.t(game,"ingame.filter.four"),Texts.t(game,"ingame.filter.unowned"),Texts.t(game,"ingame.filter.has_pity"),Texts.t(game,"ingame.filter.pity"));
+            }
+            if (calendar) add(line(ROW),choice(Texts.t(game,"ingame.filter.soon"),CHECK,() -> draft.soon,() -> draft.soon=!draft.soon));
+            if (tabType!=PREMIUM) {
+                group(tabType==SHOP ? Texts.t(game,"ingame.filter.contents") : Texts.t(game,"ingame.filter.rewards"),null,null);
+                flags(new int[]{12,13,14,15,16,17,18},3,Texts.t(game,"ingame.filter.gems"),Texts.t(game,"ingame.filter.reward_weapons"),Texts.t(game,"ingame.filter.reward_costumes"),
+                        Texts.t(game,"ingame.filter.reward_materials"),Texts.t(game,"ingame.filter.reward_items"),Texts.t(game,"ingame.filter.reward_companions"),Texts.t(game,"ingame.filter.other"));
+            }
+        }
+
+        void preview() {
+            matches=matching();
+            if (offset>=matches.length) offset=Math.max(0,(matches.length-1)/6*6);
+            LinearLayout top=line(ROW);
+            add(top,choice(Texts.t(game,"ingame.filter.favorites"),CHECK,() -> draft.pinned,() -> {
+                draft.pinned=!draft.pinned;offset=0;rebuild(RESULTS);
+            }));
+            add(top,label(draft.thisRun ? Texts.t(game,"ingame.filter.pin_run") : Texts.t(game,"ingame.filter.pin"),SAND,13));
+            for (int j=offset;j<Math.min(matches.length,offset+6);j++) {
+                int i=matches[j];
+                LinearLayout row=line(ROW);
+                add(row,choice(titles[i],CHECK,() -> favorites[i],() -> {
+                    if (favorites[i]) pins.remove(keys[i]); else pins.add(keys[i]);
+                    favorites[i]=!favorites[i]; rebuild(RESULTS);
+                }));
+                row.addView(label(release[i],SAND,14),unit(103),-1);
+            }
+            LinearLayout nav=line(ROW);
+            for (int step:new int[]{-6,6}) {
+                TextView move=button(step<0 ? Texts.t(game,"ingame.filter.prev") : Texts.t(game,"ingame.filter.next"),BUTTON,14);
+                move.setVisibility(offset+step>=0 && offset+step<matches.length ? View.VISIBLE : View.INVISIBLE);
+                move.setOnClickListener(v -> {offset+=step;rebuild(RESULTS);});
+                add(nav,move);
+            }
         }
 
         void costumes() {
@@ -595,6 +823,8 @@ final class GameFilter {
                 case HERO:
                 case SERIES: choose(page==HERO); break;
                 case ORDER: order(); break;
+                case MORE: more(); break;
+                case RESULTS: preview(); break;
                 default: groups();
             }
             refresh();
@@ -616,14 +846,16 @@ final class GameFilter {
 
         void refresh() {
             draft.query=query.getText().toString();
-            matches=draft.filter(tabType,names,search,tags,lineups);
+            matches=matching();
             for (int i=0;i<tabs.size();i++) {
                 TextView tab=tabs.get(i);
                 int target=(int)tab.getTag();
                 boolean current=target==(page==HERO || page==SERIES ? COSTUMES : page);
-                boolean hasSelection=target==ORDER ? draft.alphabetical || draft.descending
+                boolean hasSelection=target==ORDER ? draft.sort!=GAME_ORDER || draft.descending || draft.year!=0 || draft.month!=0 || draft.thisRun
+                        : target==MORE ? draft.extra!=0 || draft.soon : target==RESULTS ? draft.pinned
                         : target==COSTUMES ? draft.characterFilter() : draft.selected!=0;
                 tab.setSelected(current);
+                tab.setPadding(unit(hasSelection ? 6 : 12),0,unit(hasSelection ? 21 : 12),0);
                 tab.setTextColor(current ? INK : SAND);
                 ((FilterFrame)tab.getBackground()).edges((i==0 ? LEFT : 0)
                         | (i==tabs.size()-1 ? RIGHT : 0) | (hasSelection ? WARNING : 0));
@@ -638,7 +870,7 @@ final class GameFilter {
         void finish(boolean accept) {
             if (closing || dialog!=box) return;
             closing=true;
-            if (accept) submit(draft,matches);
+            if (accept) accept();
             if (!ValueAnimator.areAnimatorsEnabled()) {
                 box.dismiss();
                 return;
@@ -656,6 +888,8 @@ final class GameFilter {
                 case CHAPTER -> Texts.t(game,"ingame.filter.chapter_hint");
                 case EVENT_SUMMON -> Texts.t(game,"ingame.filter.event_hint");
                 case SUBQUEST -> Texts.t(game,"ingame.filter.quest_hint");
+                case SHOP -> Texts.t(game,"ingame.filter.shop_hint");
+                case EXCHANGE -> Texts.t(game,"ingame.filter.exchange_hint");
                 default -> Texts.t(game,"ingame.filter.summon_hint");
             });
             query.setBackground(new FilterFrame(scale(),SEARCH));
@@ -679,7 +913,10 @@ final class GameFilter {
             content.addView(bar,-1,unit(44));
             query.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-                public void afterTextChanged(Editable s) { refresh(); }
+                public void afterTextChanged(Editable s) {
+                    draft.query=s.toString();
+                    if (page==RESULTS) {offset=0;rebuild(RESULTS);} else refresh();
+                }
                 public void onTextChanged(CharSequence s,int start,int before,int count) {}
             });
         }
@@ -707,6 +944,8 @@ final class GameFilter {
                 case CHAPTER -> Texts.t(game,"ingame.filter.chapters");
                 case EVENT_SUMMON -> Texts.t(game,"ingame.filter.events");
                 case SUBQUEST -> Texts.t(game,"ingame.filter.quests");
+                case SHOP -> Texts.t(game,"ingame.filter.shop");
+                case EXCHANGE -> Texts.t(game,"ingame.filter.exchange");
                 default -> Texts.t(game,"ingame.filter.summons");
             };
             TextView title=label(heading,SAND,22);
@@ -720,7 +959,9 @@ final class GameFilter {
             tab(tabs,tabType==PREMIUM ? Texts.t(game,"ingame.filter.banners") : Texts.t(game,"ingame.filter.open"),OFFERS);
             boolean hasCostumes=tabType==PREMIUM && !characters.isEmpty();
             if (hasCostumes) tab(tabs,Texts.t(game,"ingame.filter.costumes"),COSTUMES);
+            if (live) tab(tabs,Texts.t(game,"ingame.filter.more"),MORE);
             tab(tabs,Texts.t(game,"ingame.filter.sort"),ORDER);
+            tab(tabs,Texts.t(game,"ingame.filter.results"),RESULTS);
             content.addView(tabs,-1,unit(29));
             content.addView(new View(game),-1,unit(12));
             scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);

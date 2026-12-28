@@ -89,6 +89,26 @@ depend on your score, and fixed-party story fights keep their original difficult
   **Reset** goes back to the full list. Like other Summons mods, it pauses challenge
   bonuses while enabled.
 
+## Filtering in the game
+
+Open **Filter** in Subquests, Premium Summons, Premium Shop or Exchange.
+In both **Everything open** and **Original calendar**, **Results** shows
+matches among the tabs available now. Pin a match to keep it at the top.
+**OK** saves your choices separately for each screen. **Cancel** discards
+your edits and **Reset → OK** clears the filters and sort order.
+
+On a local server, open **More** to narrow down quests by progress, rewards,
+stamina or force. Check Summons for affordable draws and missing costumes,
+Premium Shop for price and stock, or Exchange for currency and rewards.
+In a calendar replay, **Ends in 7 days** uses your in-game date.
+
+Under **Sort → Date Added**, choose **Oldest First** or **Newest First**.
+**Original release** uses the earliest known release in your region by
+default. **This run** uses the date that particular edition opened. The
+same choice controls the year and month filters and the UTC dates shown
+in **Results**. **Rerun** marks entries linked to an earlier release.
+When there's no known link, both choices use the same date.
+
 ## Battles and camera
 
 - **Real-time battles** is a switch under **Pod Programs › Mods › Battle**. Check it

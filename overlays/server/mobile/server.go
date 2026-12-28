@@ -400,6 +400,13 @@ func Start(dataRoot, assetRoot string) (err error) {
 	}
 	notices.LinkSummons(summonNotices)
 	service.SetArchiveRoot(dataRoot)
+	if multi == nil {
+		// The launcher may supply its tools directory after server startup.
+		service.KeepGameFilters(arenaCtx, dataRoot, base, holder, func() string {
+			tools, _ := deviceTools.Load().(string)
+			return tools
+		})
+	}
 	gacha.SetRatesPath(filepath.Join(dataRoot, "gacha_rates.json"))
 	gacha.SetRouletteRatesPath(filepath.Join(dataRoot, "roulette_rates.json"))
 	gametime.SetDayStartPath(filepath.Join(dataRoot, "day-start.json")) // Pod Programs > Content > Start a new day
