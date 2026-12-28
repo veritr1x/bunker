@@ -49,7 +49,20 @@ If the player reports missing assets, verify that `list.bin`, `assetbundle` and 
 
 ## Build and serve a local page
 
-From a prepared Bunker checkout, provide empty Switch runtime templates and the matching regional Windows browser kits. The kits supply the existing master-data worker and its dependencies. For a single region, omit the other pair of flags. Choose an empty output directory.
+Use a prepared Bunker checkout and the empty NRO templates built from the matching reincomp source. Choose an empty output directory. For a single edition, omit the other runtime. To use the patcher from your current checkout, point `--switch-source` at reincomp and `--switch-pyodide` at a local Pyodide mirror.
+
+```sh
+python web/build_site.py --switch-only \
+  --switch-source ../reincomp --switch-pyodide "$PYODIDE" \
+  --switch-runtime ../reincomp/switch/BunkerGlobal.nro \
+  --switch-jp-runtime ../reincomp/switch/BunkerJP.nro \
+  --output .build/switch-site
+python web/serve_switch.py .build/switch-site
+```
+
+The mirror needs `pyodide.js`, `pyodide.asm.js`, `pyodide.asm.wasm`, `python_stdlib.zip`, `pyodide-lock.json` and the locked wheels for lz4, msgpack and pycryptodome. The `pyodide/` directory from a compatible Windows browser kit also works. Both editions share this one offline copy. The worker checks each patched master against the edition's fingerprints in `game/regions.json`. After updating the source, prepare Bunker again and rebuild the runtime templates and the page together.
+
+If you already have both Windows browser kits from the matching release, you can use their bundled patchers instead. Omit the other pair of flags for a single edition.
 
 ```sh
 python web/build_site.py --switch-only \

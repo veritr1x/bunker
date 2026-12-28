@@ -1,6 +1,29 @@
 import {verifyDesktopInputs} from "./desktop-inputs.js";
 import {buildSwitchNro, switchApk} from "./switch-nro.mjs";
 
+async function prepareMaster(release, master, region, kit) {
+  // Full sites and older standalone sites use their signed-off desktop kit.
+  if (!release.master) {
+    const {patchMaster} = await import(`./${kit}/compiler.mjs`);
+    return patchMaster(master, region);
+  }
+  if (release.region !== region ||
+      ![release.master.patchedMasterSHA256, release.master.masterTablesSHA256]
+        .every(pin => typeof pin === "string" && /^[0-9a-f]{64}$/.test(pin))) {
+    throw new Error("Missing master data checksums for this edition.");
+  }
+  const worker = new Worker(new URL("./switch/master/master-worker.js", import.meta.url));
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = ({data}) => data.error ? reject(new Error(data.error)) : resolve(data.blob);
+      worker.onerror = event => reject(new Error(event.message));
+      worker.postMessage({master, profile: release.master});
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
 async function loadRuntime(release, region, separateSite) {
   if (!release || release.region !== region || ![1, 2].includes(release.format) ||
       !Number.isSafeInteger(release.size) || release.size < 4096 || release.size > (release.format === 2 ? 256 : 100) * 1024 * 1024 ||
@@ -31,11 +54,11 @@ self.onmessage = async ({data}) => {
     log("Checking your game and master data…");
     const {region, label, kit} = await verifyDesktopInputs(data.game, data.master, data.separateSite);
     log("Loading the " + label + " Switch player…");
-    const [runtime, {patchMaster}] = await Promise.all([
-      loadRuntime(data.switchRelease, region, data.separateSite), import(`./${kit}/compiler.mjs`)
-    ]);
+    const runtime = await loadRuntime(data.switchRelease, region, data.separateSite);
     log("Preparing the game and applying Bunker’s master data patch…");
-    const [apk, master] = await Promise.all([switchApk(data.game, region), patchMaster(data.master, region)]);
+    const [apk, master] = await Promise.all([
+      switchApk(data.game, region), prepareMaster(data.switchRelease, data.master, region, kit)
+    ]);
     log("Packing your NRO…");
     const value = await buildSwitchNro(runtime, apk, master, region);
     self.postMessage({type: "done", value});

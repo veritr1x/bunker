@@ -1,6 +1,8 @@
 """The Switch builder only publishes game-free templates of the right type."""
 import hashlib
+import json
 import struct
+import zipfile
 
 import build_site
 import pytest
@@ -114,3 +116,88 @@ def test_web_template_parts_and_pin(tmp_path, monkeypatch):
     assert b"".join(parts) == source.read_bytes()
     assert pin["format"] == 2
     assert pin["sha256"] == hashlib.sha256(b"".join(parts)).hexdigest()
+
+
+@pytest.fixture
+def offline_tools(tmp_path, monkeypatch):
+    """A prepared checkout, two edition profiles and a tiny Pyodide mirror."""
+    root = tmp_path / "bunker"
+    monkeypatch.setattr(build_site, "ROOT", root)
+    (root / "app/patcher").mkdir(parents=True)
+    (root / "app/patcher/patch_masterdata.py").write_text("current patch")
+    (root / "VERSION").write_text("2.14.0")
+    (root / "web").mkdir()
+    for name in ("index.html", "app_identity.js", "app.js", "desktop-inputs.js", "game-apk.js",
+                 "switch-worker.js", "switch-nro.mjs"):
+        (root / "web" / name).write_text(name)
+    source = tmp_path / "reincomp"
+    (source / "launcher").mkdir(parents=True)
+    (source / "launcher/VERSION").write_text("1.13.0")
+    (source / "bunker.lock.json").write_text(json.dumps({"bunker": {"release": "v2.14.0"}}))
+    (source / "recompiler/web").mkdir(parents=True)
+    for name in ("master-worker.js", "master_digest.py"):
+        (source / "recompiler/web" / name).write_text(name)
+    profiles = {}
+    for region, apk in build_site.DESKTOP_APKS.items():
+        name, master = build_site.DESKTOP_MASTERS[region]
+        profiles[region] = dict(apkSHA256=apk, masterName=name, masterSHA256=master,
+                                patchedMasterSHA256=apk, masterTablesSHA256=master)
+    (source / "game").mkdir()
+    (source / "game/regions.json").write_text(json.dumps(profiles))
+    mirror = tmp_path / "pyodide"
+    mirror.mkdir()
+    for name in ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "unrelated.apk"):
+        (mirror / name).write_text(name)
+    with zipfile.ZipFile(mirror / "python_stdlib.zip", "w") as lib:
+        lib.writestr("os.py", "")
+    packages = {}
+    for name in ("lz4", "msgpack", "pycryptodome"):
+        wheel = mirror / (name + "-1.0.whl")
+        wheel.write_bytes(name.encode())
+        packages[name] = dict(file_name=wheel.name, sha256=hashlib.sha256(wheel.read_bytes()).hexdigest())
+    (mirror / "pyodide-lock.json").write_text(json.dumps({"packages": packages}))
+    return source, mirror
+
+
+@pytest.mark.parametrize("regions", [("global",), ("jp",), ("global", "jp")])
+def test_switch_site_from_checkout(tmp_path, offline_tools, regions):
+    source, mirror = offline_tools
+    out = tmp_path / "site"
+    inputs = {r: (None, template(tmp_path / (r + ".nro"), r)) for r in regions}
+    assert build_site.switch_site(out, inputs, source=source, pyodide=mirror) > 0
+    metadata = json.loads((out / "version.json").read_bytes())
+    for region in regions:
+        pin = (metadata if region == "global" else metadata["jp"])["switchRelease"]
+        assert pin["region"] == region
+        assert pin["master"]["masterTablesSHA256"] == build_site.DESKTOP_MASTERS[region][1]
+    assert len(list(out.rglob("pyodide.js"))) == 1
+    assert not list(out.rglob("*.apk"))
+    assert not list(out.rglob("compiler.mjs"))
+    assert (out / "switch/master/patch_masterdata.py").read_text() == "current patch"
+
+
+@pytest.mark.parametrize("damage", ["release", "apk", "master", "tables", "wheel", "path", "unpaired", "both"])
+def test_switch_site_rejects_mismatched_tools(tmp_path, offline_tools, damage):
+    source, mirror = offline_tools
+    inputs = {"jp": (None, template(tmp_path / "jp.nro", "jp"))}
+    if damage == "release":
+        (source / "bunker.lock.json").write_text(json.dumps({"bunker": {"release": "v1.0.0"}}))
+    elif damage in ("apk", "master", "tables"):
+        path = source / "game/regions.json"
+        profiles = json.loads(path.read_bytes())
+        key = {"apk": "apkSHA256", "master": "masterSHA256", "tables": "masterTablesSHA256"}[damage]
+        profiles["jp"][key] = "bad"
+        path.write_text(json.dumps(profiles))
+    elif damage == "wheel":
+        (mirror / "lz4-1.0.whl").write_bytes(b"bad")
+    elif damage == "path":
+        path = mirror / "pyodide-lock.json"
+        lock = json.loads(path.read_bytes())
+        lock["packages"]["lz4"]["file_name"] = "../bad.whl"
+        path.write_text(json.dumps(lock))
+    elif damage == "unpaired":
+        mirror = None
+    else:
+        inputs["jp"] = (tmp_path, inputs["jp"][1])
+    with pytest.raises(ValueError):
+        build_site.switch_site(tmp_path / "site", inputs, source=source, pyodide=mirror)

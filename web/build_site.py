@@ -411,26 +411,81 @@ def check_output(out):
     return total
 
 
-def switch_site(out, inputs, *, emulator=False):
+def switch_master_tools(out, source, pyodide, regions, version):
+    """Share one offline worker between editions, using the current patcher's fingerprints."""
+    release = json.loads((source / "bunker.lock.json").read_bytes())["bunker"]["release"]
+    if release != "v" + version:
+        raise ValueError(f"Switch source expects Bunker {release}")
+    reincomp = (source / "launcher/VERSION").read_text().strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", reincomp):
+        raise ValueError("Invalid reincomp release version")
+    game = json.loads((source / "game/regions.json").read_bytes())
+    profiles = {}
+    for region in regions:
+        profile = game[region]
+        if (profile["apkSHA256"] != DESKTOP_APKS[region]
+                or (profile["masterName"], profile["masterSHA256"]) != DESKTOP_MASTERS[region]):
+            raise ValueError(f"Switch source expects a different {region} APK or master")
+        pins = {key: profile[key] for key in ("patchedMasterSHA256", "masterTablesSHA256")}
+        if not all(isinstance(pin, str) and re.fullmatch(r"[0-9a-f]{64}", pin) for pin in pins.values()):
+            raise ValueError(f"Missing checksums for the patched {region} master")
+        profiles[region] = pins
+
+    target = out / "switch/master"
+    vendor = target / "pyodide"
+    vendor.mkdir(parents=True)
+    shutil.copyfile(ROOT / "app/patcher/patch_masterdata.py", target / "patch_masterdata.py")
+    for name in ("master-worker.js", "master_digest.py"):
+        shutil.copyfile(source / "recompiler/web" / name, target / name)
+    # Copy the same files as recompiler/web/assemble_kit.py. Never publish the
+    # whole directory. A local Pyodide mirror may contain unrelated packages.
+    for name in ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"):
+        shutil.copyfile(pyodide / name, vendor / name)
+    packages = json.loads((vendor / "pyodide-lock.json").read_bytes())["packages"]
+    for package in ("lz4", "msgpack", "pycryptodome"):
+        entry = packages[package]
+        name = entry["file_name"]
+        if not re.fullmatch(package + r"-[A-Za-z0-9_.+-]+\.whl", name):
+            raise ValueError(f"Invalid Pyodide wheel for {package}")
+        path = (pyodide / name).resolve(strict=True)
+        if path.parent != pyodide.resolve() or path.stat().st_size > PAGES_LIMIT:
+            raise ValueError(f"Invalid Pyodide wheel for {package}")
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
+                raise ValueError(f"Pyodide checksum mismatch for {package}")
+        shutil.copyfile(path, vendor / name)
+    return reincomp, profiles
+
+
+def switch_site(out, inputs, *, emulator=False, source=None, pyodide=None):
     """Build just the Switch page and the existing browser master-data tools."""
     if not inputs:
-        raise ValueError("Supply a Switch runtime and its matching browser kit")
+        raise ValueError("Supply at least one Switch runtime")
+    if bool(source) != bool(pyodide):
+        raise ValueError("Supply --switch-source and --switch-pyodide together")
+    if source and any(kit for kit, _ in inputs.values()):
+        raise ValueError("Choose either the current Switch source or Windows browser kits")
     if out.exists() and any(out.iterdir()):
         raise ValueError("Choose an empty directory for the Switch builder")
     out.mkdir(parents=True, exist_ok=True)
     version = (ROOT / "VERSION").read_text().strip()
     metadata = {"version": version, "switchOnly": True, "emulator": emulator}
+    if source:
+        reincomp, profiles = switch_master_tools(out, source, pyodide, inputs, version)
     for region, (kit, runtime) in inputs.items():
-        if not kit or not runtime:
+        if not (source or kit) or not runtime:
             raise ValueError(f"Supply the matching {region} Switch runtime and browser kit")
-        target = out / ("windows-jp" if region == "jp" else "windows")
-        reincomp = windows_bundle(kit, target, version, region, master_only=True)
-        if not all((target / name).is_file() for name in ["compiler.mjs", "master-worker.js", "patch_masterdata.py",
-                                                          "master_digest.py", "pyodide/pyodide.js"]):
-            raise ValueError("The kit has no browser master-data tools")
+        if not source:
+            target = out / ("windows-jp" if region == "jp" else "windows")
+            reincomp = windows_bundle(kit, target, version, region, master_only=True)
+            if not all((target / name).is_file() for name in ["compiler.mjs", "master-worker.js", "patch_masterdata.py",
+                                                              "master_digest.py", "pyodide/pyodide.js"]):
+                raise ValueError("The kit has no browser master-data tools")
         release = metadata if region == "global" else metadata.setdefault("jp", {})
         release["reincompVersion"] = reincomp
         release["switchRelease"] = switch_release(out, runtime, region, emulator=emulator)
+        if source:
+            release["switchRelease"]["master"] = profiles[region]
     if "global" in inputs and "jp" in inputs and metadata["reincompVersion"] != metadata["jp"]["reincompVersion"]:
         raise ValueError("Global and Japanese kits must match the same re[in]comp release")
     for name in ("index.html", "app_identity.js", "app.js", "desktop-inputs.js", "game-apk.js",
@@ -458,12 +513,14 @@ def main():
     p.add_argument("--switch-jp-runtime", type=Path, help="Japanese Switch NRO template without game data")
     p.add_argument("--switch-only", action="store_true", help="Build a standalone Switch site with matching browser kits")
     p.add_argument("--switch-emulator", action="store_true", help="Use emulator templates for a local Switch-only site")
+    p.add_argument("--switch-source", type=Path, help="Prepared reincomp checkout for a standalone Switch builder")
+    p.add_argument("--switch-pyodide", type=Path, help="Local Pyodide directory for --switch-source")
     p.add_argument("--jp-output", type=Path, help="Stage JP separately for the same-origin /reincomp/ project site")
     p.add_argument("--jp-companion", type=Path, help="Verified desktop-jp.json of the published /reincomp/ site")
     p.add_argument("--notices", type=Path, default=ROOT / "inputs/bunker-notices.zip", help="Pinned notice pack (scripts/notices.py)")
     args = p.parse_args()
     local_kit = ROOT / ".build/windows-kit"
-    if args.windows_kit is None and (local_kit / "kit.json").is_file():
+    if args.windows_kit is None and not args.switch_source and (local_kit / "kit.json").is_file():
         args.windows_kit = local_kit
     if args.switch_only:
         out = (args.output or ROOT / ".build/switch-site").resolve()
@@ -473,13 +530,16 @@ def main():
         if args.switch_jp_runtime:
             inputs["jp"] = args.windows_jp_kit, args.switch_jp_runtime
         try:
-            total = switch_site(out, inputs, emulator=args.switch_emulator)
+            total = switch_site(out, inputs, emulator=args.switch_emulator,
+                                source=args.switch_source, pyodide=args.switch_pyodide)
         except (KeyError, OSError, ValueError) as error:
             p.error(str(error))
         print(f"Switch builder ready at {out} ({total / 1048576:.0f} MB)")
         return
     if args.switch_emulator:
         p.error("--switch-emulator is only available with --switch-only")
+    if args.switch_source or args.switch_pyodide:
+        p.error("--switch-source and --switch-pyodide are only available with --switch-only")
     if not all((args.companion_apk, args.framework, args.python)):
         p.error("The full site requires --companion-apk, --framework and --python")
     if (args.switch_runtime and not args.windows_kit) or (args.switch_jp_runtime and not args.windows_jp_kit):
