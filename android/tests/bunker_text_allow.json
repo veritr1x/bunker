@@ -15,6 +15,7 @@
     "Bundled Android server (9e88aeb)",
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
     "story jump",
+    "story rewind",
     "deck builder",
     "mission editor",
     "not needed"
@@ -75,6 +76,9 @@
     "pods.lunar.packs_none",
     "pods.lunar.packs_working",
     "pods.lunar.preview_done",
+    "pods.lunar.rewind_counts",
+    "pods.lunar.rewind_done",
+    "pods.lunar.rewind_info",
     "pods.lunar.story_working",
     "pods.lunar.title_next",
     "pods.lunar.working"

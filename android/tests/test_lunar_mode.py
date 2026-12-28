@@ -126,6 +126,7 @@ class TestForwarder:
     def test_the_scripts_words_keep_their_fields(self):
         words = android_lunar._words()
         assert "{level}" in words["mirror_done"] and "{left}" in words["claim_left"]
+        assert "{reset}" in words["rewind_counts"] and "{carried}" in words["rewind_counts"]
         assert all(not text.startswith("pods.lunar.") for text in words.values())
 
 
