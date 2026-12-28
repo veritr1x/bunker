@@ -6,8 +6,8 @@ Use a Switch-enabled Bunker builder. The page says which editions it supports. A
 
 1. Choose Switch. Select your original 3.7.1 ARM64 APK and the original master file from the same edition. Keep the resource dump on your computer for now.
 2. Choose **Build**, then download the NRO. The page checks your files, prepares the master data, and packages both inputs locally.
-3. Copy the NRO into its own directory under `switch` on the SD card. Put the extracted assets from that edition beside it. Leave at least 1 GB free for setup and saves.
-4. Run the NRO in full-memory homebrew mode. The game installs its local files and indexes the assets on first launch. This can take several minutes.
+3. Copy the NRO into its own directory under `switch` on the SD card. Put the extracted assets from that edition beside it. Allow 4 GB after copying for setup, caches and saves.
+4. Run the NRO in full-memory homebrew mode. On first launch the game installs its local files, indexes the assets and prepares the shader library. This can take several minutes. Press **B** during shader preparation to start playing. The next launch resumes from disk.
 
 | Edition | Original master file | Output |
 | --- | --- | --- |
@@ -29,7 +29,9 @@ Use `BunkerJP/` and `BunkerJP.nro` for JP. Both `revision/0` and `revisions/0` w
 
 ## Open Bunker
 
-Tap the Bunker icon or press **+ and − together** to open Overview. A keyboard connected to the game can also use **Ctrl+B**. Select **Pod Programs** from Overview. The standalone player runs Bunker locally and uses the web Overview and Pod Programs directory. The program pages have a smaller set of controls for an active game. Some desktop editing tools are only available as read-only summaries.
+Tap the Bunker icon or press **+ and − together** to open Overview. A keyboard connected to the game can also use **Ctrl+B**. Select **Pod Programs** or **Archive** from Overview. The NRO serves the original Bunker pages, including their scripts, forms and help. Keep the server local. Desktop deployment, server configuration and operating-system file dialogs are unavailable in this build.
+
+The console version requests the system web applet. It needs permission to reach the NRO's local web server and has yet to be verified on hardware. The Ryujinx browser applet exits immediately. For emulator builds use the Windows launcher and Chromium bridge described in `switch/tools/ryujinx/README.md` in the matching reincomp checkout. The following controls apply to the emulator browser.
 
 | In Bunker | Control |
 | --- | --- |

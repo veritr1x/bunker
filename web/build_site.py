@@ -154,9 +154,54 @@ def published_jp(info, metadata):
     return release
 
 
+SWITCH_LIMIT = 256 * 1024 * 1024
+SWITCH_PART = 64 * 1024 * 1024
+
+
+def check_web_romfs(image):
+    """Verify elf2nro's web-app RomFS and reject a filled or truncated image."""
+    invalid = "Expected a Switch web runtime without game data"
+    if len(image) < 512:
+        raise ValueError(invalid)
+    header = struct.unpack_from("<10Q", image)
+    if (header[0] != 80 or header[9] != 512 or header[1] < header[9]
+            or any(not header[i + 1] or header[i] + header[i + 1] != header[i + 2] for i in (1, 3, 5))
+            or header[7] + header[8] != len(image) or header[8] > 8 * 1024 * 1024):
+        raise ValueError(invalid)
+    inputs = {b"base.apk", b"master.bin", b"region.txt"}
+    required = inputs | {b"packages.bin", b"stdlib.zip", b"resource-setup.html", b"bootstrap.py"}
+    seen = set()
+    at = header[7]
+    while at < len(image):
+        if at + 32 > len(image):
+            raise ValueError(invalid)
+        parent, _, start, size, _, length = struct.unpack_from("<IIQQII", image, at)
+        at += 32
+        if (not length or at + length > len(image) or header[9] + start + size > header[1]
+                or parent >= header[4] or start % 16):
+            raise ValueError(invalid)
+        name = bytes(image[at:at + length])
+        next_entry = at + ((length + 3) & ~3)
+        if any(image[at + length:next_entry]):
+            raise ValueError(invalid)
+        at = next_entry
+        if name in inputs or name.lower().endswith(b".apk"):
+            slot = b"BUNKER_NX_INPUT/" + name + b"\n"
+            begin = header[9] + start
+            if parent or name not in inputs or size != len(slot) or image[begin:begin + size] != slot:
+                raise ValueError(invalid)
+        if parent == 0:
+            if name in seen:
+                raise ValueError(invalid)
+            seen.add(name)
+    if at != len(image) or not required <= seen:
+        raise ValueError(invalid)
+
+
 def check_switch_release(pin, region):
-    if (not isinstance(pin, dict) or pin.get("region") != region or pin.get("format") != 1
-            or not isinstance(pin.get("size"), int) or not 4096 <= pin["size"] <= PAGES_LIMIT
+    if (not isinstance(pin, dict) or pin.get("region") != region or pin.get("format") not in (1, 2)
+            or not isinstance(pin.get("size"), int) or not 4096 <= pin["size"] <= SWITCH_LIMIT
+            or (pin["format"] == 1 and pin["size"] > PAGES_LIMIT)
             or not isinstance(pin.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])):
         raise ValueError("The Switch runtime must match the game region")
     return {key: pin[key] for key in ("region", "format", "size", "sha256")}
@@ -164,25 +209,32 @@ def check_switch_release(pin, region):
 
 def switch_release(out, source, region="global", *, emulator=False):
     """Only accept a matching player template, never a player's downloaded game."""
-    if region not in DESKTOP_APKS or not 4096 <= source.stat().st_size <= PAGES_LIMIT:
+    if region not in DESKTOP_APKS or not 4096 <= source.stat().st_size <= SWITCH_LIMIT:
         raise ValueError("Expected a Switch runtime without game data")
     data = source.read_bytes()
     offset = struct.unpack_from("<I", data, 24)[0]
     if data[16:20] != b"NRO0" or offset < 4096 or offset % 4096 or offset + 56 > len(data):
         raise ValueError("Invalid Switch NRO header")
     magic, version, icon, icon_size, nacp, nacp_size, romfs, size = struct.unpack_from("<4sI6Q", data, offset)
-    if (magic != b"ASET" or version or romfs or size or icon != 56 or nacp != icon + icon_size
-            or nacp_size != 0x4000 or offset + nacp + nacp_size != len(data)):
+    if (magic != b"ASET" or version or icon != 56 or nacp != icon + icon_size or nacp_size != 0x4000
+            or bool(romfs) != bool(size) or (romfs and romfs != nacp + nacp_size)
+            or offset + nacp + nacp_size + size != len(data)):
         raise ValueError("Expected a Switch runtime without game data")
+    if size:
+        check_web_romfs(memoryview(data)[offset + romfs:])
     kind = "emu" if emulator else "device"
     marker = f"BUNKER_NX_RUNTIME/1/{region}/{kind}\0".encode()
     if data.count(marker, 0, offset) != 1:
         raise ValueError(f"Expected the {region} Switch {kind} runtime")
-    pin = check_switch_release({"region": region, "format": 1, "size": len(data),
+    pin = check_switch_release({"region": region, "format": 2 if size else 1, "size": len(data),
                                 "sha256": hashlib.sha256(data).hexdigest()}, region)
     folder = out / "switch"
     folder.mkdir(exist_ok=True, parents=True)
-    (folder / f"{region}.nro").write_bytes(data)
+    if pin["format"] == 2:
+        for part, at in enumerate(range(0, len(data), SWITCH_PART)):
+            (folder / f"{region}.nro.{part}").write_bytes(memoryview(data)[at:at + SWITCH_PART])
+    else:
+        (folder / f"{region}.nro").write_bytes(data)
     return pin
 
 

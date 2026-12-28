@@ -128,6 +128,55 @@ export function switchRomfs(apk, master, region) {
   return new Blob([...parts, new Uint8Array(align(data, 4) - data), directories, hashes, ...entries]);
 }
 
+// A full player already contains the immutable original Bunker web app.
+// Keep the directory tree, file hashes, siblings and data intact. Replace
+// only the three *root* input slots. Only the small metadata tables need
+// to be copied, even for an APK hundreds of megabytes in size.
+async function fillInputs(rom, apk, master, region) {
+  if (!Object.hasOwn(profiles, region)) throw new Error("Unknown Switch build");
+  const slots = new Map([["base.apk", apk], ["master.bin", master],
+    ["region.txt", new Blob([region + "\n"])]]);
+  const invalid = () => { throw new Error("Invalid or already filled Switch template"); };
+  const header = await read(rom, 0, 80);
+  if (header.byteLength !== 80) invalid();
+  const h = Array.from({length: 10}, (_, i) => Number(header.getBigUint64(8 * i, true)));
+  if (h[0] !== 80 || h[9] !== 512 || !h.every(Number.isSafeInteger) ||
+      h[1] < h[9] || h[7] + h[8] !== rom.size || h[8] > 8 * 1024 * 1024) invalid();
+  for (const i of [1, 3, 5]) if (!h[i + 1] || h[i] + h[i + 1] !== h[i + 2]) invalid();
+  const table = await read(rom, h[7], h[8]);
+  const parts = [], seen = new Set();
+  const decoder = new TextDecoder("utf-8", {fatal: true});
+  let cursor = h[1] - h[9];
+  for (let at = 0; at < table.byteLength;) {
+    if (at + 32 > table.byteLength) invalid();
+    const length = table.getUint32(at + 28, true);
+    const start = Number(table.getBigUint64(at + 8, true));
+    const size = Number(table.getBigUint64(at + 16, true));
+    if (!length || at + 32 + length > table.byteLength || h[9] + start + size > h[1]) invalid();
+    const name = decoder.decode(new Uint8Array(table.buffer, at + 32, length));
+    if (!table.getUint32(at, true) && slots.has(name)) {
+      const file = slots.get(name);
+      const marker = "BUNKER_NX_INPUT/" + name + "\n";
+      if (seen.has(name) || size !== marker.length ||
+          await rom.slice(h[9] + start, h[9] + start + size).text() !== marker) invalid();
+      if (!(file instanceof Blob) || !file.size) throw new Error("Missing " + name);
+      seen.add(name);
+      const offset = align(cursor, 16);
+      parts.push(new Uint8Array(offset - cursor), file);
+      table.setBigUint64(at + 8, BigInt(offset), true);
+      table.setBigUint64(at + 16, BigInt(file.size), true);
+      cursor = offset + file.size;
+    }
+    at += 32 + align(length, 4);
+  }
+  if (slots.size !== seen.size) invalid();
+  const padding = align(cursor, 4) - cursor;
+  const delta = h[9] + cursor + padding - h[1];
+  for (const i of [1, 3, 5, 7]) header.setBigUint64(8 * i, BigInt(h[i] + delta), true);
+  return new Blob([header, rom.slice(80, h[1]), ...parts, new Uint8Array(padding),
+    rom.slice(h[1], h[7]), table]);
+}
+
 export async function buildSwitchNro(runtime, gameData, master, region) {
   const head = await read(runtime, 0, 128);
   if (head.byteLength !== 128 || head.getUint32(16, true) !== 0x304f524e)
@@ -135,13 +184,19 @@ export async function buildSwitchNro(runtime, gameData, master, region) {
   const start = head.getUint32(24, true);
   const assets = await read(runtime, start, 56);
   if (start < 128 || start % 4096 || assets.byteLength !== 56 || assets.getUint32(0, true) !== 0x54455341 ||
-      assets.getUint32(4, true) !== 0 || assets.getBigUint64(40, true) || assets.getBigUint64(48, true))
+      assets.getUint32(4, true) !== 0)
     throw new Error("Expected a Switch runtime without game data");
-  const romfs = switchRomfs(gameData, master, region);
-  const offset = align(runtime.size, 16);
+  const current = Number(assets.getBigUint64(40, true));
+  const size = Number(assets.getBigUint64(48, true));
+  if (!!current !== !!size || (current && (current < 56 || start + current + size !== runtime.size)))
+    throw new Error("Invalid Switch runtime assets");
+  const prefix = current ? start + current : runtime.size;
+  const romfs = current ? await fillInputs(runtime.slice(prefix), gameData, master, region) :
+    switchRomfs(gameData, master, region);
+  const offset = align(prefix, 16);
   assets.setBigUint64(40, BigInt(offset - start), true);
   assets.setBigUint64(48, BigInt(romfs.size), true);
-  const blob = new Blob([runtime.slice(0, start), assets, runtime.slice(start + 56),
-    new Uint8Array(offset - runtime.size), romfs], {type: "application/octet-stream"});
+  const blob = new Blob([runtime.slice(0, start), assets, runtime.slice(start + 56, prefix),
+    new Uint8Array(offset - prefix), romfs], {type: "application/octet-stream"});
   return {blob, name: profiles[region].folder + ".nro"};
 }
