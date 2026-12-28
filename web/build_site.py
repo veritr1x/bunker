@@ -10,6 +10,7 @@ The optional Windows runtime contains translated game code. Serve the output fol
 """
 
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -60,6 +61,7 @@ PYTHON = [
 # Mirror paths served from another file of the repository.
 SOURCES = {"LICENSE": "upstream/lunar-tear/LICENSE"}
 PAGES_LIMIT = 100 * 1024 * 1024  # GitHub Pages refuses larger files.
+PAGES_SITE_LIMIT = 1_000_000_000
 NOTICE_PART_SIZE = 64 * 1024 * 1024
 WINDOWS_FILES = {
     "compiler.mjs",
@@ -158,7 +160,7 @@ SWITCH_LIMIT = 256 * 1024 * 1024
 SWITCH_PART = 64 * 1024 * 1024
 
 
-def check_web_romfs(image):
+def check_web_romfs(image, versions=None):
     """Verify elf2nro's web-app RomFS and reject a filled or truncated image."""
     invalid = "Expected a Switch web runtime without game data"
     if len(image) < 512:
@@ -170,6 +172,10 @@ def check_web_romfs(image):
         raise ValueError(invalid)
     inputs = {b"base.apk", b"master.bin", b"region.txt"}
     required = inputs | {b"packages.bin", b"stdlib.zip", b"resource-setup.html", b"bootstrap.py"}
+    expected = {}
+    if versions:
+        expected = {b"bunker.txt": versions[0].encode(), b"player.txt": versions[1].encode()}
+        required.update(expected)
     seen = set()
     at = header[7]
     while at < len(image):
@@ -193,13 +199,17 @@ def check_web_romfs(image):
         if parent == 0:
             if name in seen:
                 raise ValueError(invalid)
+            if name in expected:
+                begin = header[9] + start
+                if image[begin:begin + size] != expected[name]:
+                    raise ValueError("Switch template belongs to another Bunker or player release")
             seen.add(name)
     if at != len(image) or not required <= seen:
         raise ValueError(invalid)
 
 
 def check_switch_release(pin, region):
-    if (not isinstance(pin, dict) or pin.get("region") != region or pin.get("format") not in (1, 2)
+    if (not isinstance(pin, dict) or pin.get("region") != region or pin.get("format") not in (1, 2, 3)
             or not isinstance(pin.get("size"), int) or not 4096 <= pin["size"] <= SWITCH_LIMIT
             or (pin["format"] == 1 and pin["size"] > PAGES_LIMIT)
             or not isinstance(pin.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])):
@@ -207,7 +217,7 @@ def check_switch_release(pin, region):
     return {key: pin[key] for key in ("region", "format", "size", "sha256")}
 
 
-def switch_release(out, source, region="global", *, emulator=False):
+def switch_release(out, source, region="global", *, emulator=False, pages=False, versions=None):
     """Only accept a matching player template, never a player's downloaded game."""
     if region not in DESKTOP_APKS or not 4096 <= source.stat().st_size <= SWITCH_LIMIT:
         raise ValueError("Expected a Switch runtime without game data")
@@ -221,16 +231,24 @@ def switch_release(out, source, region="global", *, emulator=False):
             or offset + nacp + nacp_size + size != len(data)):
         raise ValueError("Expected a Switch runtime without game data")
     if size:
-        check_web_romfs(memoryview(data)[offset + romfs:])
+        check_web_romfs(memoryview(data)[offset + romfs:], versions)
     kind = "emu" if emulator else "device"
     marker = f"BUNKER_NX_RUNTIME/1/{region}/{kind}\0".encode()
     if data.count(marker, 0, offset) != 1:
         raise ValueError(f"Expected the {region} Switch {kind} runtime")
-    pin = check_switch_release({"region": region, "format": 2 if size else 1, "size": len(data),
+    if pages and (emulator or not size):
+        raise ValueError("Pages requires a console template with the embedded web application")
+    pin = check_switch_release({"region": region, "format": 3 if pages else 2 if size else 1, "size": len(data),
                                 "sha256": hashlib.sha256(data).hexdigest()}, region)
     folder = out / "switch"
     folder.mkdir(exist_ok=True, parents=True)
-    if pin["format"] == 2:
+    if pages:
+        # The browser verifies the original NRO, independent of the gzip implementation.
+        packed = gzip.compress(data, compresslevel=6, mtime=0)
+        if len(packed) > PAGES_LIMIT:
+            raise ValueError("The compressed Switch template is too large for Pages")
+        (folder / f"{region}.nro.pack").write_bytes(packed)
+    elif pin["format"] == 2:
         for part, at in enumerate(range(0, len(data), SWITCH_PART)):
             (folder / f"{region}.nro.{part}").write_bytes(memoryview(data)[at:at + SWITCH_PART])
     else:
@@ -238,7 +256,7 @@ def switch_release(out, source, region="global", *, emulator=False):
     return pin
 
 
-def windows_bundle(source, target, bunker_version, region="global", *, master_only=False):
+def windows_bundle(source, target, bunker_version, region="global", *, master_only=False, prepared_only=False):
     source = source.resolve(strict=True)
     manifest = json.loads((source / "kit.json").read_text(encoding="utf-8"))
     files = manifest.get("files")
@@ -276,6 +294,15 @@ def windows_bundle(source, target, bunker_version, region="global", *, master_on
         with member.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                 raise ValueError(f"Windows compiler file does not match its manifest: {name}")
+        # A pinned prepared runtime bypasses the compiler and linker. Check the
+        # complete signed-off kit above, then omit those tools from Pages only.
+        # Keep the JS import graph, player, Pyodide and master-data tools.
+        if prepared_only and (
+            name.startswith("sources/") or (name.startswith("link/") and name != "link/runtime-link.json")
+            or name in {"lift.wasm", "poll.wasm", "coff.wasm", "gnu-link.wasm", "aarch64.bc",
+                        "heads-il2cpp.txt", "heads-unity.txt", "spring_group.entries"}
+        ):
+            continue
         dest = target / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(member, dest)
@@ -292,10 +319,12 @@ def windows_bundle(source, target, bunker_version, region="global", *, master_on
     return reincomp
 
 
-def desktop_release(out, version, kit, runtime=None, linux=None, region="global", *, first_launch=False):
+def desktop_release(out, version, kit, runtime=None, linux=None, region="global", *, first_launch=False, pages=False):
     target = out / ("windows-jp" if region == "jp" else "windows")
     release = {"windows": True}
-    reincomp = windows_bundle(kit, target, version, region)
+    if pages and (not runtime or first_launch):
+        raise ValueError("Pages requires a prepared Windows runtime")
+    reincomp = windows_bundle(kit, target, version, region, prepared_only=pages)
     if reincomp:
         release["reincompVersion"] = reincomp
     if runtime:
@@ -362,7 +391,9 @@ def android_bundle(companion_apk, target):
                 or name.startswith(("lib/arm64-v8a/", "assets/chaquopy/", "assets/lunar/"))
             )
             if wanted and not is_master(name):
-                out.writestr(name, source.read(name))
+                # The same bundle is built for both local rehearsal and Pages.
+                # ZipInfo keeps the build machine's wall clock out of the archive.
+                out.writestr(zipfile.ZipInfo(name), source.read(name), compress_type=zipfile.ZIP_DEFLATED)
 
 
 def folder_bundle(folder, target, prefix=""):
@@ -395,7 +426,7 @@ def notice_bundle(source, folder, part_size=NOTICE_PART_SIZE):
     (folder / "notices.json").write_text(json.dumps({"parts": parts, "size": size, "sha256": digest.hexdigest()}))
 
 
-def check_output(out):
+def check_output(out, *, pages=False):
     total = 0
     for path in out.rglob("*"):
         if not path.is_file():
@@ -408,10 +439,12 @@ def check_output(out):
                 if any(is_master(n) for n in bundle.namelist()):
                     raise SystemExit(f"{path.name} contains master data")
         total += size
+    if pages and total > PAGES_SITE_LIMIT:
+        raise ValueError(f"The site exceeds the Pages size limit ({total:,} bytes)")
     return total
 
 
-def switch_master_tools(out, source, pyodide, regions, version):
+def switch_master_tools(out, source, pyodide, regions, version, *, share_windows=False):
     """Share one offline worker between editions, using the current patcher's fingerprints."""
     release = json.loads((source / "bunker.lock.json").read_bytes())["bunker"]["release"]
     if release != "v" + version:
@@ -431,17 +464,14 @@ def switch_master_tools(out, source, pyodide, regions, version):
             raise ValueError(f"Missing checksums for the patched {region} master")
         profiles[region] = pins
 
-    target = out / "switch/master"
-    vendor = target / "pyodide"
-    vendor.mkdir(parents=True)
-    shutil.copyfile(ROOT / "app/patcher/patch_masterdata.py", target / "patch_masterdata.py")
+    files = {"patch_masterdata.py": ROOT / "app/patcher/patch_masterdata.py"}
     for name in ("master-worker.js", "master_digest.py"):
-        shutil.copyfile(source / "recompiler/web" / name, target / name)
+        files[name] = source / "recompiler/web" / name
     # Copy the same files as recompiler/web/assemble_kit.py. Never publish the
     # whole directory. A local Pyodide mirror may contain unrelated packages.
     for name in ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"):
-        shutil.copyfile(pyodide / name, vendor / name)
-    packages = json.loads((vendor / "pyodide-lock.json").read_bytes())["packages"]
+        files["pyodide/" + name] = pyodide / name
+    packages = json.loads((pyodide / "pyodide-lock.json").read_bytes())["packages"]
     for package in ("lz4", "msgpack", "pycryptodome"):
         entry = packages[package]
         name = entry["file_name"]
@@ -453,7 +483,21 @@ def switch_master_tools(out, source, pyodide, regions, version):
         with path.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
                 raise ValueError(f"Pyodide checksum mismatch for {package}")
-        shutil.copyfile(path, vendor / name)
+        files["pyodide/" + name] = path
+
+    # The main Pages site already serves Pyodide for Windows. Only reuse the
+    # worker if its patch, digest code and every dependency match this checkout.
+    # Older desktop kits must keep their own version of the patch.
+    if share_windows and all((out / "windows" / name).is_file()
+                             and (out / "windows" / name).read_bytes() == path.read_bytes()
+                             for name, path in files.items()):
+        for pins in profiles.values():
+            pins["sharedWorker"] = True
+    else:
+        target = out / "switch/master"
+        (target / "pyodide").mkdir(parents=True)
+        for name, path in files.items():
+            shutil.copyfile(path, target / name)
     return reincomp, profiles
 
 
@@ -495,6 +539,20 @@ def switch_site(out, inputs, *, emulator=False, source=None, pyodide=None):
     return check_output(out)
 
 
+def check_pages_targets(metadata):
+    """Both projects must be ready before replacing the public builder."""
+    if metadata.get("switchOnly") or not metadata.get("jp", {}).get("separateSite"):
+        raise ValueError("Publish the full builder with its separate Japanese project")
+    for region, release in (("global", metadata), ("jp", metadata["jp"])):
+        if not (release.get("windows") and release.get("windowsRuntime") and release.get("linuxRelease")):
+            raise ValueError(f"Missing {region} Windows or Linux release")
+        pin = check_switch_release(release.get("switchRelease"), region)
+        if pin["format"] != 3:
+            raise ValueError(f"Missing compressed {region} Switch template")
+        if region not in metadata.get("switchProfiles", {}):
+            raise ValueError(f"Missing {region} Switch master-data profile")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--companion-apk", type=Path, help="android/app build output")
@@ -512,8 +570,9 @@ def main():
     p.add_argument("--switch-runtime", type=Path, help="Global Switch NRO template without game data")
     p.add_argument("--switch-jp-runtime", type=Path, help="Japanese Switch NRO template without game data")
     p.add_argument("--switch-only", action="store_true", help="Build a standalone Switch site with matching browser kits")
+    p.add_argument("--pages", action="store_true", help="Build and check both regions for all five published platforms")
     p.add_argument("--switch-emulator", action="store_true", help="Use emulator templates for a local Switch-only site")
-    p.add_argument("--switch-source", type=Path, help="Prepared reincomp checkout for a standalone Switch builder")
+    p.add_argument("--switch-source", type=Path, help="Matching reincomp checkout with the Switch master-data profiles")
     p.add_argument("--switch-pyodide", type=Path, help="Local Pyodide directory for --switch-source")
     p.add_argument("--jp-output", type=Path, help="Stage JP separately for the same-origin /reincomp/ project site")
     p.add_argument("--jp-companion", type=Path, help="Verified desktop-jp.json of the published /reincomp/ site")
@@ -522,6 +581,8 @@ def main():
     local_kit = ROOT / ".build/windows-kit"
     if args.windows_kit is None and not args.switch_source and (local_kit / "kit.json").is_file():
         args.windows_kit = local_kit
+    if args.pages and (args.switch_only or not (args.jp_output or args.jp_companion)):
+        p.error("--pages needs the full site and a separate Japanese project")
     if args.switch_only:
         out = (args.output or ROOT / ".build/switch-site").resolve()
         inputs = {}
@@ -538,8 +599,12 @@ def main():
         return
     if args.switch_emulator:
         p.error("--switch-emulator is only available with --switch-only")
-    if args.switch_source or args.switch_pyodide:
-        p.error("--switch-source and --switch-pyodide are only available with --switch-only")
+    if args.switch_pyodide:
+        p.error("--switch-pyodide is only needed with --switch-only")
+    if args.pages and not (args.switch_source and args.switch_runtime):
+        p.error("--pages requires --switch-source and --switch-runtime")
+    if args.switch_source and not (args.switch_runtime or args.switch_jp_runtime):
+        p.error("--switch-source needs a Switch template")
     if not all((args.companion_apk, args.framework, args.python)):
         p.error("The full site requires --companion-apk, --framework and --python")
     if (args.switch_runtime and not args.windows_kit) or (args.switch_jp_runtime and not args.windows_jp_kit):
@@ -575,6 +640,7 @@ def main():
         args.linux_jp_release,
         args.switch_runtime,
         args.switch_jp_runtime,
+        args.switch_source,
         args.jp_companion,
         args.companion_apk,
         args.framework,
@@ -614,30 +680,45 @@ def main():
     try:
         if args.windows_kit:
             metadata.update(desktop_release(out, version, args.windows_kit, args.windows_runtime, args.linux_release,
-                                            first_launch=args.windows_first_launch))
+                                            first_launch=args.windows_first_launch, pages=args.pages))
             if args.switch_runtime:
-                metadata["switchRelease"] = switch_release(out, args.switch_runtime)
+                metadata["switchRelease"] = switch_release(
+                    out, args.switch_runtime, pages=args.pages,
+                    versions=(version, metadata["reincompVersion"]) if args.pages else None)
         if args.jp_companion:
             metadata["jp"] = published_jp(json.loads(args.jp_companion.read_bytes()), metadata)
         if args.windows_jp_kit:
             metadata["jp"] = desktop_release(jp_out, version, args.windows_jp_kit, args.windows_jp_runtime,
-                                             args.linux_jp_release, "jp", first_launch=args.windows_jp_first_launch)
+                                             args.linux_jp_release, "jp", first_launch=args.windows_jp_first_launch, pages=args.pages)
             if args.switch_jp_runtime:
-                metadata["jp"]["switchRelease"] = switch_release(jp_out, args.switch_jp_runtime, "jp")
+                metadata["jp"]["switchRelease"] = switch_release(
+                    jp_out, args.switch_jp_runtime, "jp", pages=args.pages,
+                    versions=(version, metadata["jp"]["reincompVersion"]) if args.pages else None)
             if args.windows_kit and metadata.get("reincompVersion") != metadata["jp"].get("reincompVersion"):
                 raise ValueError("Global and Japanese kits must match the same re[in]comp release")
             if args.jp_output:
                 metadata["jp"]["separateSite"] = True
                 notice_bundle(args.notices, jp_out / "bundles")
+        if args.switch_source:
+            regions = [key for key, entry in (("global", metadata), ("jp", metadata.get("jp", {})))
+                       if entry.get("switchRelease")]
+            kit = args.windows_kit or args.windows_jp_kit
+            reincomp, profiles = switch_master_tools(out, args.switch_source, kit / "pyodide", regions, version,
+                                                      share_windows=args.pages)
+            if reincomp != metadata.get("reincompVersion", metadata.get("jp", {}).get("reincompVersion")):
+                raise ValueError("The Switch source and desktop kits target different releases")
+            metadata["switchProfiles"] = profiles
+        if args.pages:
+            check_pages_targets(metadata)
     except (KeyError, OSError, ValueError) as error:
         p.error(str(error))
-    (out / "version.json").write_text(json.dumps(metadata))
+    (out / "version.json").write_text(json.dumps(metadata, sort_keys=args.pages))
     folder_bundle(args.framework, out / "bundles/ios-framework.zip", "LunarTear.framework/")
     folder_bundle(args.python, out / "bundles/ios-python.zip")
     notice_bundle(args.notices, out / "bundles")
-    total = check_output(out)
+    total = check_output(out, pages=args.pages)
     if args.jp_output:
-        jp_size = check_output(jp_out)
+        jp_size = check_output(jp_out, pages=args.pages)
         print(f"Japanese desktop files ready: {jp_out} ({jp_size / 1048576:.0f} MB)")
     base = out.parent if args.jp_output or args.jp_companion else out
     print(f"Site ready: {out} ({total / 1048576:.0f} MB). Test with: uv run python -m http.server -d {base}")

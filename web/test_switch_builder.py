@@ -1,4 +1,5 @@
 """The Switch builder only publishes game-free templates of the right type."""
+import gzip
 import hashlib
 import json
 import struct
@@ -66,6 +67,8 @@ def web_template(path, *, filled=False):
         "stdlib.zip": b"pyc",
         "packages.bin": b"modules",
         "resource-setup.html": b"<html>Original launcher</html>",
+        "bunker.txt": b"2.14.0",
+        "player.txt": b"1.13.0",
     }
     image = bytearray(512)
     table = bytearray()
@@ -116,6 +119,47 @@ def test_web_template_parts_and_pin(tmp_path, monkeypatch):
     assert b"".join(parts) == source.read_bytes()
     assert pin["format"] == 2
     assert pin["sha256"] == hashlib.sha256(b"".join(parts)).hexdigest()
+
+
+def test_public_template_is_verified_before_and_after_compression(tmp_path, monkeypatch):
+    template_file = web_template(tmp_path / "web.nro")
+    site = tmp_path / "site"
+    versions = ("2.14.0", "1.13.0")
+    for bad in (("2.0.0", "1.13.0"), ("2.14.0", "1.0.0")):
+        with pytest.raises(ValueError, match="another"):
+            build_site.switch_release(site, template_file, pages=True, versions=bad)
+    with pytest.raises(ValueError, match="console"):
+        build_site.switch_release(site, template(tmp_path / "old.nro"), pages=True)
+    with pytest.raises(ValueError):
+        build_site.switch_release(site, web_template(tmp_path / "game.nro", filled=True), pages=True)
+    assert not site.exists()
+    pin = build_site.switch_release(site, template_file, pages=True, versions=versions)
+    packed = site / "switch/global.nro.pack"
+    raw = gzip.decompress(packed.read_bytes())
+    assert raw == template_file.read_bytes()
+    assert pin == {"format": 3, "region": "global", "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    monkeypatch.setattr(build_site, "PAGES_SITE_LIMIT", packed.stat().st_size - 1)
+    with pytest.raises(ValueError, match="size limit"):
+        build_site.check_output(site, pages=True)
+    assert build_site.check_output(site) == packed.stat().st_size
+
+
+@pytest.mark.parametrize("region", ["global", "jp"])
+@pytest.mark.parametrize("missing", ["windowsRuntime", "linuxRelease", "switchRelease", "master"])
+def test_publish_requires_every_player_in_both_regions(region, missing):
+    def release(name):
+        pin = dict(region=name, format=3, size=10000, sha256="a" * 64)
+        return dict(windows=True, windowsRuntime="b" * 64, linuxRelease={"size": 100}, switchRelease=pin)
+
+    info = dict(**release("global"), jp=dict(**release("jp"), separateSite=True),
+                switchProfiles={"global": {}, "jp": {}})
+    build_site.check_pages_targets(info)
+    if missing == "master":
+        del info["switchProfiles"][region]
+    else:
+        del (info if region == "global" else info["jp"])[missing]
+    with pytest.raises(ValueError):
+        build_site.check_pages_targets(info)
 
 
 @pytest.fixture
@@ -174,6 +218,27 @@ def test_switch_site_from_checkout(tmp_path, offline_tools, regions):
     assert not list(out.rglob("*.apk"))
     assert not list(out.rglob("compiler.mjs"))
     assert (out / "switch/master/patch_masterdata.py").read_text() == "current patch"
+
+
+@pytest.mark.parametrize("changed", [None, "patch_masterdata.py", "master_digest.py", "master-worker.js",
+                                     "pyodide/pyodide.asm.wasm"])
+def test_pages_only_share_matching_master_worker(tmp_path, offline_tools, changed):
+    source, mirror = offline_tools
+    out = tmp_path / "site"
+    args = out, source, mirror, ("global", "jp"), "2.14.0"
+    build_site.switch_master_tools(*args)
+    tools = out / "switch/master"
+    tools.rename(out / "windows")
+    if changed:
+        (out / "windows" / changed).write_bytes(b"older kit")
+    _, profiles = build_site.switch_master_tools(*args, share_windows=True)
+    for region in ("global", "jp"):
+        assert profiles[region].get("sharedWorker", False) is (changed is None)
+    if changed:
+        assert (tools / changed).read_bytes() != b"older kit"
+        assert (out / "windows" / changed).read_bytes() == b"older kit"
+    else:
+        assert not tools.exists()
 
 
 @pytest.mark.parametrize("damage", ["release", "apk", "master", "tables", "wheel", "path", "unpaired", "both"])

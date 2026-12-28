@@ -40,3 +40,35 @@ def test_switch_site(tmp_path):
         finally:
             http.shutdown()
             thread.join()
+
+
+def test_full_builder_only_serves_the_two_projects(tmp_path):
+    site = tmp_path / "bunker"
+    site.mkdir()
+    (site / "version.json").write_text('{"jp":{"separateSite":true}}')
+    (site / "index.html").write_text("All platforms")
+    (tmp_path / "private.apk").write_text("private")
+    for path in ("bundles/android.zip", "bundles/ios-framework.zip", "bundles/ios-python.zip",
+                 "switch/global.nro.pack"):
+        (site / path).parent.mkdir(exist_ok=True)
+        (site / path).touch()
+    with pytest.raises(ValueError, match="complete"):
+        local_builder(tmp_path, full=True)
+    jp = tmp_path / "reincomp/switch/jp.nro.pack"
+    jp.parent.mkdir(parents=True)
+    jp.write_bytes(b"jp")
+    with local_builder(tmp_path, full=True) as http:
+        assert http.start_path == "/bunker/"
+        thread = Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with closing(HTTPConnection(*http.server_address)) as client:
+                for url, expected in (("/bunker/?test", b"All platforms"), ("/reincomp/switch/jp.nro.pack", b"jp")):
+                    client.request("GET", url)
+                    assert client.getresponse().read() == expected
+                for url in ("/", "/private.apk", "/bunker/%2e%2e/private.apk", "/reincomp/"):
+                    client.request("GET", url)
+                    assert client.getresponse().status == 404
+        finally:
+            http.shutdown()
+            thread.join()

@@ -1,5 +1,5 @@
 # Pushes to main check the builds. Only a dispatch from the desktop publisher
-# or a maintainer can deploy, after all four platforms are available.
+# or a maintainer can deploy, after all five platforms are available.
 # Pages runs on main and uses a released tag plus main's tested desktop pins.
 name: Web builder
 
@@ -190,7 +190,7 @@ jobs:
           path: .publisher
           sparse-checkout: web
           persist-credentials: false
-      - name: Require matching Windows and Linux releases
+      - name: Require matching Windows, Linux and Switch releases
         id: windows
         env:
           GH_TOKEN: ${{ github.token }}
@@ -205,11 +205,27 @@ jobs:
             fi
           done
           tag="v$(jq -er .reincompVersion "$linux")"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           gh api "repos/veritr1x/reincomp/releases/tags/$tag" > "$RUNNER_TEMP/reincomp-release.json"
           jq -e --slurpfile pin "$linux" '
             ((.draft or .prerelease) | not) and any(.assets[];
               .state == "uploaded" and .name == $pin[0].asset and .size == $pin[0].size and
               .digest == ("sha256:" + $pin[0].sha256))' "$RUNNER_TEMP/reincomp-release.json" >/dev/null
+          # Template names are derived from the release, never from a user-supplied URL.
+          for region in global jp; do
+            template="reincomp-switch-$region-template-${tag#v}.nro.bin"
+            pin=$(jq -ce --arg region "$region" '
+              (if $region == "jp" then .jp else . end) | .switchRelease |
+              select(.region == $region and .format == 3 and (.sha256 | test("^[0-9a-f]{64}$")))' "$windows")
+            jq -e --arg name "$template" --argjson pin "$pin" 'any(.assets[];
+              .name == $name and .state == "uploaded" and .size == $pin.size and
+              .digest == ("sha256:" + $pin.sha256))' "$RUNNER_TEMP/reincomp-release.json" >/dev/null
+            if [ "$region" = global ]; then
+              gh release download "$tag" -R veritr1x/reincomp --pattern "$template" --output bundles/switch-global.nro
+              echo "$(jq -r .sha256 <<< "$pin")  bundles/switch-global.nro" | sha256sum --check
+            fi
+          done
           if jq -e '.jp' "$windows" >/dev/null; then
             jp="$RUNNER_TEMP/desktop-jp.json"
             curl --fail --silent --show-error --retry 3 "https://veritr1x.github.io/reincomp/desktop-jp.json?$tag" -o "$jp"
@@ -220,9 +236,26 @@ jobs:
                 .digest == ("sha256:" + $linux.sha256))' "$RUNNER_TEMP/reincomp-release.json" >/dev/null
             curl --fail --silent --show-error --retry 3 "https://veritr1x.github.io/reincomp/windows-jp/runtime/runtime.json?$tag" -o "$RUNNER_TEMP/jp-runtime.json"
             echo "$(jq -er .windowsRuntime "$jp")  $RUNNER_TEMP/jp-runtime.json" | sha256sum --check
+            curl --fail --silent --show-error --retry 3 "https://veritr1x.github.io/reincomp/switch/jp.nro.pack?$tag" -o "$RUNNER_TEMP/jp.nro.pack"
+            gzip -dc "$RUNNER_TEMP/jp.nro.pack" > "$RUNNER_TEMP/jp.nro"
+            echo "$(jq -er .switchRelease.sha256 "$jp")  $RUNNER_TEMP/jp.nro" | sha256sum --check
           fi
-          cp -r .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,game-apk.js,originals,linux-worker.js,linux-play.sh} web/
+          cp -r .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,game-apk.js,originals,linux-worker.js,linux-play.sh,switch-worker.js,switch-nro.mjs} web/
           echo "revision=$(jq -er .runtimeRevision "$windows")" >> "$GITHUB_OUTPUT"
+      - name: Read the matching Switch master-data profiles and browser worker
+        uses: actions/checkout@v7
+        with:
+          repository: veritr1x/reincomp
+          ref: ${{ steps.windows.outputs.tag }}
+          path: .switch-source
+          sparse-checkout: |
+            game/regions.json
+            launcher/VERSION
+            bunker.lock.json
+            recompiler/web/master-worker.js
+            recompiler/web/master_digest.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Fetch the approved translated runtime
         uses: actions/checkout@v7
         with:
@@ -253,20 +286,21 @@ jobs:
           unzip -qo bundles/windows-kit.zip -d .build/windows-kit
           notices=()
           if [ -f notices.lock.json ]; then uv run --locked --project .ci python scripts/notices.py; notices=(--notices inputs/bunker-notices.zip); fi
-          jp=()
-          if jq -e '.jp' "$lock" >/dev/null; then jp=(--jp-companion "$RUNNER_TEMP/desktop-jp.json"); fi
           uv run --locked --project .ci python web/build_site.py \
+            --pages --switch-source .switch-source --switch-runtime bundles/switch-global.nro \
+            --jp-companion "$RUNNER_TEMP/desktop-jp.json" \
             --companion-apk bundles/android/app-debug.apk \
             --framework bundles/ios/LunarTear.framework \
             --python bundles/ios/python-bundle \
             --windows-runtime .build/windows-runtime \
             --windows-kit .build/windows-kit \
             --linux-release .publisher/web/linux-release.json \
-            --output site "${notices[@]}" "${jp[@]}"
+            --output site "${notices[@]}"
           jq -e --arg v "$version" --slurpfile win "$lock" --slurpfile lin .publisher/web/linux-release.json '
             .version == $v and .windows and .windowsRuntime == $win[0].runtimeManifestSHA256 and
             .reincompVersion == $lin[0].reincompVersion and .linuxRelease == $lin[0] and
-            .jp == $win[0].jp' site/version.json >/dev/null
+            .switchRelease == $win[0].switchRelease and .jp == $win[0].jp and
+            (.switchProfiles | keys) == ["global", "jp"] and (.switchOnly | not)' site/version.json >/dev/null
           for bundle in android ios-framework ios-python; do
             unzip -tq "site/bundles/$bundle.zip"
           done

@@ -187,6 +187,8 @@ $("build").addEventListener("click", () => {
   const selection = desktop ? desktopSelection() : {};
   if (desktop && !selection.ready) return;
   const {windowsRuntime, windowsFirstLaunch, linuxRelease, switchRelease} = selection.release || {};
+  const switchPlayer = switchRelease && site?.switchProfiles
+    ? {...switchRelease, master: site.switchProfiles[selection.game.region]} : switchRelease;
   if (ios && !game.name.toLowerCase().endsWith(".ipa")) { log("Choose the game .ipa file."); return; }
   if (!desktop && game.name === master.name) { log("Choose two different files."); return; }
   const portOffset = desktop ? 0 : Number($("port-offset").value || 0);
@@ -207,7 +209,7 @@ $("build").addEventListener("click", () => {
   });
   worker.onerror = (event) => endBuild("Build failed: " + event.message);
   worker.onmessage = handleMessage;
-  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, windowsFirstLaunch, linuxRelease, switchRelease,
+  worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, windowsFirstLaunch, linuxRelease, switchRelease: switchPlayer,
     separateSite: selection.release?.separateSite === true, appId: identity.appId, appName: identity.appName });
 });
 

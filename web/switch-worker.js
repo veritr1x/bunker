@@ -2,17 +2,20 @@ import {verifyDesktopInputs} from "./desktop-inputs.js";
 import {buildSwitchNro, switchApk} from "./switch-nro.mjs";
 
 async function prepareMaster(release, master, region, kit) {
-  // Full sites and older standalone sites use their signed-off desktop kit.
-  if (!release.master) {
+  // Only legacy kits use the desktop patcher. A published template needs
+  // the table checksums from the matching Switch source.
+  if (!release.master && release.format !== 3) {
     const {patchMaster} = await import(`./${kit}/compiler.mjs`);
     return patchMaster(master, region);
   }
-  if (release.region !== region ||
+  if (!release.master || release.region !== region ||
       ![release.master.patchedMasterSHA256, release.master.masterTablesSHA256]
         .every(pin => typeof pin === "string" && /^[0-9a-f]{64}$/.test(pin))) {
     throw new Error("Missing master data checksums for this edition.");
   }
-  const worker = new Worker(new URL("./switch/master/master-worker.js", import.meta.url));
+  const workerPath = release.master.sharedWorker === true
+    ? "./windows/master-worker.js" : "./switch/master/master-worker.js";
+  const worker = new Worker(new URL(workerPath, import.meta.url));
   try {
     return await new Promise((resolve, reject) => {
       worker.onmessage = ({data}) => data.error ? reject(new Error(data.error)) : resolve(data.blob);
@@ -24,19 +27,37 @@ async function prepareMaster(release, master, region, kit) {
   }
 }
 
+async function unpackRuntime(response, size) {
+  // Pages stores the game-free template as a single gzip stream. Limit
+  // expansion to the exact NRO size before checking its release digest.
+  const reader = response.body.pipeThrough(new DecompressionStream("gzip")).getReader();
+  const pieces = [];
+  let length = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) return new Blob(pieces);
+    length += value.byteLength;
+    if (length > size) {
+      await reader.cancel();
+      throw new Error("Invalid Switch runtime size. Refresh the builder.");
+    }
+    pieces.push(value);
+  }
+}
+
 async function loadRuntime(release, region, separateSite) {
-  if (!release || release.region !== region || ![1, 2].includes(release.format) ||
-      !Number.isSafeInteger(release.size) || release.size < 4096 || release.size > (release.format === 2 ? 256 : 100) * 1024 * 1024 ||
+  if (!release || release.region !== region || ![1, 2, 3].includes(release.format) ||
+      !Number.isSafeInteger(release.size) || release.size < 4096 || release.size > (release.format === 1 ? 100 : 256) * 1024 * 1024 ||
       !/^[0-9a-f]{64}$/.test(release.sha256)) throw new Error("Missing Switch runtime for this region.");
   const base = region === "jp" && separateSite ? "../reincomp/" : "./";
   const step = release.format === 2 ? 64 * 1024 * 1024 : release.size;
   const pieces = [];
   for (let at = 0; at < release.size; at += step) {
-    const suffix = release.format === 2 ? "." + pieces.length : "";
+    const suffix = release.format === 3 ? ".pack" : release.format === 2 ? "." + pieces.length : "";
     const url = new URL(base + "switch/" + region + ".nro" + suffix, import.meta.url);
     const response = await fetch(url, {mode: "same-origin", redirect: "error"});
     if (!response.ok) throw new Error("Could not download the Switch runtime. Try again.");
-    const piece = await response.blob();
+    const piece = release.format === 3 ? await unpackRuntime(response, release.size) : await response.blob();
     if (piece.size !== Math.min(step, release.size - at)) throw new Error("Incomplete Switch runtime. Refresh this page and retry.");
     pieces.push(piece);
   }

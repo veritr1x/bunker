@@ -74,4 +74,26 @@ python web/serve_switch.py .build/switch-site
 
 The launcher binds only to `127.0.0.1` and opens the local address in the default browser. Keep it running while building. For headless use, pass `--no-open` and open the printed URL. Use a separate output directory with `--switch-emulator` and `BunkerGlobal-emu.nro` or `BunkerJP-emu.nro` for emulator tests.
 
-For a full Bunker page, add the runtime options to the normal site build with the corresponding Windows kits. Only the console runtime is accepted there. Publish only the generated game-free site. The site builder rejects a runtime that already contains a mounted game image.
+## Full platform page
+
+The published builder offers Android, iPhone/iPad/Mac, Windows, Linux and Switch. To rehearse it locally,
+add these flags to the normal site build with both mobile bundles, the regional Windows kits and prepared
+runtimes, the Linux release pins and the notice bundle.
+
+```sh
+--pages --switch-source ../reincomp \
+  --switch-runtime ../reincomp/switch/BunkerGlobal.nro \
+  --switch-jp-runtime ../reincomp/switch/BunkerJP.nro \
+  --output preview/bunker --jp-output preview/reincomp
+```
+
+When using a staged JP companion, replace the JP kit, runtime, Linux pin and output flags with
+`--jp-companion preview/reincomp/desktop-jp.json`. Serve both directories from the same origin.
+To preview them together, run `python web/serve_switch.py --full preview` and keep the window open.
+The local launcher only serves the two generated directories on loopback.
+Use the matching re[in]comp source so the worker checks the current master-data profiles for each region.
+The two editions can reuse the Windows worker files when the contents match.
+
+Pages accepts only empty console templates built for the same release. Each site stores its template
+compressed. The browser verifies the expanded size and SHA-256 before adding the player's local inputs.
+Keep the downloaded NRO, APK, master file and extracted resources off the public site.

@@ -20,6 +20,20 @@ import webbuild
 from game_apk_testlib import BEFORE, CHOSEN, CODE, COMPLETE, DATA, LIBRARIES
 
 
+def test_android_site_bundle_omits_build_time(tmp_path):
+    source = tmp_path / "mobile.apk"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("classes.dex", b"class" * 1024)
+        archive.writestr("assets/lunar/original.bin.e", b"private")
+    build_site.android_bundle(source, tmp_path / "bundle.zip")
+    with zipfile.ZipFile(tmp_path / "bundle.zip") as bundle:
+        assert bundle.namelist() == ["classes.dex"]
+        entry = bundle.getinfo("classes.dex")
+        assert entry.date_time == (1980, 1, 1, 0, 0, 0)
+        assert entry.compress_type == zipfile.ZIP_DEFLATED
+        assert bundle.read(entry) == b"class" * 1024
+
+
 def added_paths(source):
     """Folders a file puts on sys.path as Path(__file__).resolve().parents[N] / "name"."""
     folders = [
@@ -137,6 +151,14 @@ class TestSiteFiles:
         manifest.write_text(json.dumps(info))
         assert build_site.windows_bundle(kit, target, "1.2.3") == "0.2.6"
         assert (target / "coff.wasm").read_bytes() == b"coff.wasm"
+        compact = root / "published"
+        build_site.windows_bundle(kit, compact, "1.2.3", prepared_only=True)
+        assert not (compact / "coff.wasm").exists()
+        assert (compact / "compiler.mjs").is_file()
+        assert (compact / "player.part01").is_file()
+        assert (compact / "pyodide/pyodide.asm.wasm").is_file()
+        with pytest.raises(ValueError, match="prepared Windows runtime"):
+            build_site.desktop_release(root / "no-runtime", "1.2.3", kit, pages=True)
         release = build_site.desktop_release(root / "legacy", "1.2.3", kit)
         assert "windowsFirstLaunch" not in release
         with pytest.raises(ValueError, match="offline compiler"):
@@ -152,6 +174,8 @@ class TestSiteFiles:
         assert "windowsRuntime" not in release
         assert (root / "local/windows/compiler.part01").read_bytes() == b"compiler"
         (kit / "coff.wasm").write_bytes(b"changed")
+        with pytest.raises(ValueError, match="does not match"):
+            build_site.windows_bundle(kit, compact, "1.2.3", prepared_only=True)
         with pytest.raises(ValueError, match="does not match"):
             build_site.windows_bundle(kit, target, "1.2.3")
 
