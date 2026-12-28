@@ -31,7 +31,7 @@ def test_pages_uses_checked_local_python_for_mobile(tmp_path, damage):
         data = name.encode()
         wheel = (mirror if name == "fonttools" else target) / f"{name}-1.0.whl"
         wheel.write_bytes(data)
-        packages[name] = dict(file_name=wheel.name, sha256=hashlib.sha256(data).hexdigest(), depends=[])
+        packages[name] = {"file_name": wheel.name, "sha256": hashlib.sha256(data).hexdigest(), "depends": []}
     (mirror / "other.whl").write_bytes(b"unrelated")
     font = packages["fonttools"]
     if damage == "name":

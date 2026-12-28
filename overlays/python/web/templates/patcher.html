@@ -618,12 +618,12 @@
 {% endif %}
 {% if home_placements %}
 <details class="panel" id="jp-home-banners">
-  <summary data-toc>{{ t("archive.schedule.banners") }} · JP</summary>
+  <summary data-toc>{{ t("archive.schedule.banners") }} · {{ t("pods.patcher.jp_only") }}</summary>
   <div class="cp-home-grid">
     {% for card,first,last in home_placements %}
     <figure>
       <div><img loading="lazy" src="/patcher/calendar/art?path={{ card.art }}" alt="{{ card.name }}"></div>
-      <figcaption><strong lang="ja">{{ card.name }}</strong><small>{{ first }} – {{ last }} JST</small></figcaption>
+      <figcaption><strong lang="ja">{{ card.name }}</strong><small>{{ first }} – {{ last }} {{ t("archive.summons.jst") }}</small></figcaption>
     </figure>
     {% endfor %}
   </div>

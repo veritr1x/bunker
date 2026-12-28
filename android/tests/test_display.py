@@ -181,9 +181,16 @@ class TestSettings:
         assert self.conf.read_text() == previous
         values = {"fps": "60", "resolution": "640", "frame_stats": "top_right", "shadow_strength": "110"}
         for key, bad in (
-            ("fps", "90"), ("resolution", "native200"), ("screen", "safe"),
-            ("idle", "on"), ("heat", "on"), ("textures", "half"), ("upscale", "fsr"),
-            ("hdr", "on"), ("hdr_color", "150"), ("shadow_detail", "25"),
+            ("fps", "90"),
+            ("resolution", "native200"),
+            ("screen", "safe"),
+            ("idle", "on"),
+            ("heat", "on"),
+            ("textures", "half"),
+            ("upscale", "fsr"),
+            ("hdr", "on"),
+            ("hdr_color", "150"),
+            ("shadow_detail", "25"),
         ):
             result = client.post("/display", data={**values, key: bad}, follow_redirects=False)
             assert result.status_code == 303 and "error=" in result.headers["location"]

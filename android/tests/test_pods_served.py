@@ -232,9 +232,7 @@ class TestPlatformSettings:
 
     @pytest.mark.parametrize("platform", ["android", "ios"])
     def test_unlimited_for_a_phone_on_the_server(self, platform):
-        response = self.c.post(
-            "/display", data={"platform": platform, "fps": "1000", "resolution": "native"}, follow_redirects=False
-        )
+        response = self.c.post("/display", data={"platform": platform, "fps": "1000", "resolution": "native"}, follow_redirects=False)
         assert response.status_code == 303 and "error=" not in response.headers["location"]
         assert self.settings.read_display(platform)["fps"] == "1000"
         page = self.c.get("/display", params={"platform": platform}).text

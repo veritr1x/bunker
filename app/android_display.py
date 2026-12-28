@@ -136,10 +136,7 @@ SWITCH_OPTIONS = {
 def options(platform):
     """The settings a platform's game takes, each with its choices there; one choice is written, not shown."""
     if platform == "switch":
-        return {
-            key: [(c.value, c.words) for c in SETTINGS[key].choices if c.value in values]
-            for key, values in SWITCH_OPTIONS.items()
-        }
+        return {key: [(c.value, c.words) for c in SETTINGS[key].choices if c.value in values] for key, values in SWITCH_OPTIONS.items()}
     return {
         key: [(choice.value, choice.words) for choice in setting.choices if platform in choice.platforms]
         for key, setting in SETTINGS.items()

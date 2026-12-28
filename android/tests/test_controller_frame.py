@@ -315,7 +315,8 @@ static void *resolve(const char *name) {
         assert out == ["2", "0", "0", "4", "0", "1", "0", "0", "2", "1", "0", "4", "0", "0", "0", "0", "0"]
 
     def test_destroyed_badges_stop_managed_calls_until_recreated(self):
-        out = run(r"""
+        out = run(
+            r"""
             bunker_pad_prepare(resolve);
             FILE *f = fopen("skip_startup.conf", "w");
             fputs("hide_reward_counts=on\n", f); fclose(f);
@@ -328,7 +329,9 @@ static void *resolve(const char *name) {
             badges_gone = 0;
             bunker_startup_header(&header);
             printf("%d %d", counts, badge_queries);
-        """, WORLD)
+        """,
+            WORLD,
+        )
         assert out == ["2", "2", "2", "2", "4", "4"]
 
     def test_startup_off_does_no_lookups(self):

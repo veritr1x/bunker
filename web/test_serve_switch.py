@@ -11,7 +11,7 @@ from serve_switch import local_builder
 def test_refuse_general_site(tmp_path):
     (tmp_path / "version.json").write_text('{"version":"1"}')
     (tmp_path / "index.html").write_text("Builder")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="switch-only"):
         local_builder(tmp_path)
 
 
@@ -48,8 +48,7 @@ def test_full_builder_only_serves_the_two_projects(tmp_path):
     (site / "version.json").write_text('{"jp":{"separateSite":true}}')
     (site / "index.html").write_text("All platforms")
     (tmp_path / "private.apk").write_text("private")
-    for path in ("bundles/android.zip", "bundles/ios-framework.zip", "bundles/ios-python.zip",
-                 "switch/global.nro.pack"):
+    for path in ("bundles/android.zip", "bundles/ios-framework.zip", "bundles/ios-python.zip", "switch/global.nro.pack"):
         (site / path).parent.mkdir(exist_ok=True)
         (site / path).touch()
     with pytest.raises(ValueError, match="complete"):

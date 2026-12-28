@@ -186,7 +186,7 @@ with (
     rebuilds: list[bool] = []
     original_prepare_data = android_runtime.prepare_data
 
-    def failing_prepare_data():
+    def failing_prepare_data(*, single_process=False):
         rebuilds.append(True)
         if len(rebuilds) == 1:
             raise RuntimeError("injected catalog failure")

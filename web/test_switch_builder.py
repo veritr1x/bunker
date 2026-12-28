@@ -1,4 +1,5 @@
 """The Switch builder only publishes game-free templates of the right type."""
+
 import gzip
 import hashlib
 import json
@@ -26,12 +27,16 @@ def test_switch_runtime_pin(tmp_path, region, emulator):
     runtime = template(tmp_path / "player.nro", region, "emu" if emulator else "device")
     site = tmp_path / "out"
     pin = build_site.switch_release(site, runtime, region, emulator=emulator)
-    assert pin == dict(region=region, format=1, size=runtime.stat().st_size,
-                       sha256=hashlib.sha256(runtime.read_bytes()).hexdigest())
+    assert pin == {
+        "region": region,
+        "format": 1,
+        "size": runtime.stat().st_size,
+        "sha256": hashlib.sha256(runtime.read_bytes()).hexdigest(),
+    }
     assert (site / "switch" / f"{region}.nro").read_bytes() == runtime.read_bytes()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Switch (emu|device) runtime"):
         build_site.switch_release(site, runtime, region, emulator=not emulator)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Switch (emu|device) runtime"):
         build_site.switch_release(site, runtime, "jp" if region == "global" else "global", emulator=emulator)
 
 
@@ -44,15 +49,15 @@ def test_no_malformed_or_bundled_runtime(tmp_path, offset):
     else:
         data[offset] ^= 1
     runtime.write_bytes(data)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Switch (NRO header|runtime without game data)"):
         build_site.switch_release(tmp_path, runtime)
     assert not (tmp_path / "switch").exists()
 
 
 @pytest.mark.parametrize("change", [{"size": 1}, {"region": "jp"}, {"format": 7}, {"sha256": "a" * 63}])
 def test_invalid_pin(change):
-    pin = dict(region="global", format=1, size=65536, sha256="c" * 64)
-    with pytest.raises(ValueError):
+    pin = {"region": "global", "format": 1, "size": 65536, "sha256": "c" * 64}
+    with pytest.raises(ValueError, match="must match the game region"):
         build_site.check_switch_release({**pin, **change}, "global")
 
 
@@ -105,7 +110,7 @@ def test_web_template_rejects_game_and_invalid_metadata(tmp_path, damage):
     if damage == "end":
         data[-1] ^= 1
     file.write_bytes(data)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Switch (web )?runtime without game data"):
         build_site.switch_release(tmp_path, file)
     assert not (tmp_path / "switch").exists()
 
@@ -130,7 +135,7 @@ def test_public_template_is_verified_before_and_after_compression(tmp_path, monk
             build_site.switch_release(site, template_file, pages=True, versions=bad)
     with pytest.raises(ValueError, match="console"):
         build_site.switch_release(site, template(tmp_path / "old.nro"), pages=True)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Switch (web )?runtime without game data"):
         build_site.switch_release(site, web_template(tmp_path / "game.nro", filled=True), pages=True)
     assert not site.exists()
     pin = build_site.switch_release(site, template_file, pages=True, versions=versions)
@@ -148,17 +153,16 @@ def test_public_template_is_verified_before_and_after_compression(tmp_path, monk
 @pytest.mark.parametrize("missing", ["windowsRuntime", "linuxRelease", "switchRelease", "master"])
 def test_publish_requires_every_player_in_both_regions(region, missing):
     def release(name):
-        pin = dict(region=name, format=3, size=10000, sha256="a" * 64)
-        return dict(windows=True, windowsRuntime="b" * 64, linuxRelease={"size": 100}, switchRelease=pin)
+        pin = {"region": name, "format": 3, "size": 10000, "sha256": "a" * 64}
+        return {"windows": True, "windowsRuntime": "b" * 64, "linuxRelease": {"size": 100}, "switchRelease": pin}
 
-    info = dict(**release("global"), jp=dict(**release("jp"), separateSite=True),
-                switchProfiles={"global": {}, "jp": {}})
+    info = dict(**release("global"), jp=dict(**release("jp"), separateSite=True), switchProfiles={"global": {}, "jp": {}})
     build_site.check_pages_targets(info)
     if missing == "master":
         del info["switchProfiles"][region]
     else:
         del (info if region == "global" else info["jp"])[missing]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Windows or Linux release|must match the game region|master-data profile"):
         build_site.check_pages_targets(info)
 
 
@@ -171,8 +175,7 @@ def offline_tools(tmp_path, monkeypatch):
     (root / "app/patcher/patch_masterdata.py").write_text("current patch")
     (root / "VERSION").write_text("2.14.0")
     (root / "web").mkdir()
-    for name in ("index.html", "app_identity.js", "app.js", "desktop-inputs.js", "game-apk.js",
-                 "switch-worker.js", "switch-nro.mjs"):
+    for name in ("index.html", "app_identity.js", "app.js", "desktop-inputs.js", "game-apk.js", "switch-worker.js", "switch-nro.mjs"):
         (root / "web" / name).write_text(name)
     source = tmp_path / "reincomp"
     (source / "launcher").mkdir(parents=True)
@@ -184,8 +187,13 @@ def offline_tools(tmp_path, monkeypatch):
     profiles = {}
     for region, apk in build_site.DESKTOP_APKS.items():
         name, master = build_site.DESKTOP_MASTERS[region]
-        profiles[region] = dict(apkSHA256=apk, masterName=name, masterSHA256=master,
-                                patchedMasterSHA256=apk, masterTablesSHA256=master)
+        profiles[region] = {
+            "apkSHA256": apk,
+            "masterName": name,
+            "masterSHA256": master,
+            "patchedMasterSHA256": apk,
+            "masterTablesSHA256": master,
+        }
     (source / "game").mkdir()
     (source / "game/regions.json").write_text(json.dumps(profiles))
     mirror = tmp_path / "pyodide"
@@ -198,7 +206,7 @@ def offline_tools(tmp_path, monkeypatch):
     for name in ("lz4", "msgpack", "pycryptodome"):
         wheel = mirror / (name + "-1.0.whl")
         wheel.write_bytes(name.encode())
-        packages[name] = dict(file_name=wheel.name, sha256=hashlib.sha256(wheel.read_bytes()).hexdigest())
+        packages[name] = {"file_name": wheel.name, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
     (mirror / "pyodide-lock.json").write_text(json.dumps({"packages": packages}))
     return source, mirror
 
@@ -220,8 +228,7 @@ def test_switch_site_from_checkout(tmp_path, offline_tools, regions):
     assert (out / "switch/master/patch_masterdata.py").read_text() == "current patch"
 
 
-@pytest.mark.parametrize("changed", [None, "patch_masterdata.py", "master_digest.py", "master-worker.js",
-                                     "pyodide/pyodide.asm.wasm"])
+@pytest.mark.parametrize("changed", [None, "patch_masterdata.py", "master_digest.py", "master-worker.js", "pyodide/pyodide.asm.wasm"])
 def test_pages_only_share_matching_master_worker(tmp_path, offline_tools, changed):
     source, mirror = offline_tools
     out = tmp_path / "site"
@@ -264,5 +271,8 @@ def test_switch_site_rejects_mismatched_tools(tmp_path, offline_tools, damage):
         mirror = None
     else:
         inputs["jp"] = (tmp_path, inputs["jp"][1])
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError,
+        match=r"Switch source expects|checksums for the patched|Pyodide|Supply --switch-source|Choose either the current Switch source",
+    ):
         build_site.switch_site(tmp_path / "site", inputs, source=source, pyodide=mirror)

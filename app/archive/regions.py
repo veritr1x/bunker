@@ -154,9 +154,7 @@ JP_HOME_IMAGES = {home_bundle(asset): CAMPAIGN_IMAGES[HOME_BANNERS[asset]] for a
 # Shared with Content. Restrict the media route to the packaged card names.
 _SUMMON_DIR = _STATIC.parent.parent / "campaign_art"
 SUMMON_IMAGES = {
-    image.stem: image
-    for pattern in ("limited_*.webp", "limited_*.png", "step_up_*.png")
-    for image in _SUMMON_DIR.glob(pattern)
+    image.stem: image for pattern in ("limited_*.webp", "limited_*.png", "step_up_*.png") for image in _SUMMON_DIR.glob(pattern)
 }
 CAMPAIGN_IMAGES.update((image.name, image) for image in SUMMON_IMAGES.values())
 
