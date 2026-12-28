@@ -1061,13 +1061,13 @@ func TestFreeFestivalSummons(t *testing.T) {
 // Rates page lists each step, so the later steps do not show them.
 func TestAbyssalMultiStepRates(t *testing.T) {
 	es, h := catalogById(t)
-	if japaneseMaster(t) {
-		t.Skip("Global's summon IDs")
-	}
 	old := bunkerHolder
 	bunkerHolder = loadMaster(t)
 	t.Cleanup(func() { bunkerHolder = old })
-	for id, abyssal := range map[int32]int{590001: 16, 609001: 19} {
+	// Both original catalogs use these IDs, in release order. Each adds
+	// one character to the first step's guaranteed set.
+	for n, id := range []int32{570001, 584001, 590001, 602001, 603001, 609001} {
+		abyssal := 14 + n
 		e, bp := es[id], h.Pool.BannerPools[id]
 		if bp == nil || len(e.PricePhases) != 4 {
 			t.Fatal("summon", id)
@@ -1108,10 +1108,13 @@ func TestAbyssalMultiStepRates(t *testing.T) {
 				}
 			}
 		}
-		page := httptest.NewRecorder()
-		serveGachaDetailsPage(page, httptest.NewRequest("GET", fmt.Sprintf("/web/en/gacha-details?gachaId=%d&tab=Rate", id), nil))
-		if body := page.Body.String(); strings.Count(body, "<details>") < 7 || !strings.Contains(body, "Step 4") {
-			t.Fatal("rates page", id, strings.Count(body, "<details>"))
+		for _, lang := range []string{"en", "ja"} {
+			page := httptest.NewRecorder()
+			path := fmt.Sprintf("/web/%s/gacha-details?gachaId=%d&tab=Rate", lang, id)
+			serveGachaDetailsPage(page, httptest.NewRequest("GET", path, nil))
+			if body := page.Body.String(); page.Code != 200 || strings.Count(body, "<details>") < 7 || !strings.Contains(body, "Step 4") {
+				t.Fatal("rates page", lang, id, page.Code, strings.Count(body, "<details>"))
+			}
 		}
 	}
 }
