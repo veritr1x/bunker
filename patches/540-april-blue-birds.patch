@@ -1,0 +1,33 @@
+Give the April 2023 birds their fixed prizes once per ornament. These
+birds use the same type as ordinary Fickle Black Birds.
+
+diff --git a/server/internal/service/gimmick.go b/server/internal/service/gimmick.go
+--- a/server/internal/service/gimmick.go
++++ b/server/internal/service/gimmick.go
+@@ -141,6 +141,12 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *pb.UpdateGimmickProgressRequest) (*pb.UpdateGimmickProgressResponse, error) {
+ 			GimmickOrnamentIndex:      req.GimmickOrnamentIndex,
+ 		}
+ 		ornament, tapped := user.Gimmick.OrnamentProgress[ornamentKey]
++		prize, blue := aprilBlueBirds[req.GimmickId]
++		if blue && (tapped || req.GimmickSequenceScheduleId != prize.sequence ||
++			req.GimmickSequenceId != prize.sequence || req.GimmickOrnamentIndex != 1 ||
++			req.ProgressValueBit != 1) {
++			return
++		}
+ 		before := ornament // Bunker: the pile's last tap (bunker_lost_items.go)
+ 		ornament.Key = ornamentKey
+ 		ornament.ProgressValueBit = req.ProgressValueBit
+@@ -203,6 +209,13 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *pb.UpdateGimmickProgressRequest) (*pb.UpdateGimmickProgressResponse, error) {
+ 		case model.GimmickTypeCageTreasureHunt,
+ 			model.GimmickTypeCageIntervalDropItem,
+ 			model.GimmickTypeMapOnlyCageIntervalDrop:
++			if blue {
++				cat.QuestHandler.Granter.GrantFull(user, prize.kind, prize.id, prize.qty, nowMillis)
++				ornamentRewards = []*pb.GimmickReward{{
++					PossessionType: int32(prize.kind), PossessionId: prize.id, Count: prize.qty,
++				}}
++				break
++			}
+ 			// Per-tap drops with no per-gimmick reward in master data:
+ 			//   * type 1 — "Fickle Black Birds" in the cage
+ 			//   * type 2 — "Lost Items" in the cage
