@@ -36,11 +36,14 @@ from archive import calendar_runs, editions
 from archive.media import Textures
 from archive.regions import (
     EVENT_TITLE_FALLBACKS,
+    JP_HOME_IMAGES,
+    JP_HOME_TITLES,
     SUMMON_IMAGES,
     art_variants,
     event_bundles,
     event_campaign,
     event_poster_path,
+    home_bundle,
     revision_root,
 )
 from archive.schedule import ART_TITLES, FIXED_TITLES
@@ -1606,6 +1609,30 @@ def summon_art(asset):
     return f"ui/gacha/en/{asset}/mom_banner.assetbundle" if asset else ""
 
 
+def home_placements():
+    """Original JP display windows, even when the active preset has closed these ads."""
+    if region_timeline() is not JAPAN:
+        return ()
+    origin = origin_file()
+    return _home_placements(origin, pod_file_cache.version(origin))
+
+
+@lru_cache(maxsize=2)
+def _home_placements(origin, version):
+    toc, blob = read_master(origin)
+    if "m_mom_banner" not in toc:
+        return ()
+    rows = table_rows(toc, blob, {}, dump_masterdata.load_schemas(), "m_mom_banner")
+    found = []
+    for row in rows:
+        asset = row["BannerAssetName"]
+        start, end = row["StartDatetime"], row["EndDatetime"]
+        if asset in JP_HOME_TITLES and JAPAN.launch <= start < end < FOREVER:
+            ref = f"/schedule?tab=banners#banner-{row['MomBannerId']}"
+            found.append(Entry("banner", JP_HOME_TITLES[asset], start, end, ref, home_bundle(asset)))
+    return tuple(sorted(found, key=lambda e: e.start))
+
+
 _SCHEDULE_TABLES = (
     "EventQuestChapter",
     "GachaMedal",
@@ -2010,12 +2037,12 @@ def timeline_hidden():
     """The timeline rows the player hid. Kept here, not in the page: iOS keeps no page storage between sessions."""
     data = runtime.read_json(timeline_file(), {})
     hidden = data.get("hidden", []) if isinstance(data, dict) else []
-    return [k for k in hidden if k in TIMELINE_KINDS] if isinstance(hidden, list) else []
+    return [k for k in hidden if k in (*TIMELINE_KINDS, "banner")] if isinstance(hidden, list) else []
 
 
 def set_timeline_hidden(kinds):
     """Save which timeline kinds the player hid."""
-    runtime.write_json(timeline_file(), {"hidden": [k for k in kinds if k in TIMELINE_KINDS]})
+    runtime.write_json(timeline_file(), {"hidden": [k for k in kinds if k in (*TIMELINE_KINDS, "banner")]})
 
 
 class UpdateDay(NamedTuple):
@@ -2126,6 +2153,9 @@ def available_banners():
 
 def banner_paths(path):
     """Return candidate bundle paths for a timeline banner path."""
+    if path in JP_HOME_IMAGES:
+        asset = path.removeprefix("ui/mom_banner/ja/mom_banner_")
+        return path, f"ui/quest/ja/mom_banner/{asset}"
     event = re.fullmatch(r"ui/quest/(?:en|ja)/banner/event_banner_(\d{1,8})\.assetbundle", path)
     if event:
         if int(event[1]) == 900:
@@ -2234,7 +2264,7 @@ def campaign_thumb(path):
         return event_campaign(int(event[1]))
     match = re.fullmatch(r"ui/gacha/en/((?:limited|step_up)_[0-9]{1,8})/(?:mom_)?banner[.]assetbundle", path)
     if not match:
-        return None
+        return JP_HOME_IMAGES.get(path)
     file = SUMMON_IMAGES.get(match[1])
     if file and file.suffix == ".png":
         return file

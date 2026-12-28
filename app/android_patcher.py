@@ -7,7 +7,7 @@ import json
 import os
 import re
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
@@ -31,6 +31,7 @@ from pod_template_cache import page_templates as templates
 from tools import dump_masterdata
 
 router = APIRouter()
+JST = timezone(timedelta(hours=9))
 # Each preset: its name for the patcher, and its words' key in Bunker's catalogue (a split's takes its number, n).
 PRESETS = [
     ("Full", "pods.patcher.label.full"),
@@ -652,6 +653,10 @@ def view(request: Request, message: str = "", error: str = ""):
             "message": message,
             "error": error,
             "calendar": schedule,
+            "home_placements": [
+                (card, datetime.fromtimestamp(card.start / 1000, JST).date(), datetime.fromtimestamp(card.end / 1000, JST).date())
+                for card in calendar.home_placements()
+            ],
             "start": start,
             "loop_weeks": calendar.loop_weeks(state) if state else calendar.region_timeline().weeks,
             "new_design": visual,

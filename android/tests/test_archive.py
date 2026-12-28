@@ -360,6 +360,38 @@ class TestParsing:
             card = s.find("banners", 99)
             assert card["art"] == expected and card["target"] == 739
 
+    def test_restored_jp_home_cards_keep_their_dates_and_links(self):
+        marker = self._jp_marker()
+        dates = {"StartDatetime": 1623682800000, "EndDatetime": 1624892399000}
+        homes = [marker]
+        for key, domain, target, asset in (
+            (42, 23, 178, "item_921"),
+            (302, 2, 1037, "shop_mom_banner_985"),
+            (312, 23, 683, "campaign_976"),
+            (350, 23, 740, "event_mom_banner_994"),
+        ):
+            homes.append(dict(MomBannerId=key, DestinationDomainType=domain, DestinationDomainId=target, BannerAssetName=asset, **dates))
+        tables = {
+            "m_mom_banner": homes,
+            "m_login_bonus": [dict(LoginBonusId=15, LoginBonusAssetName="login_bonus_921", **dates)],
+            "m_shop": [dict(ShopId=1037, ShopType=1, NameShopTextId=109, ShopItemCellGroupId=1, **dates)],
+        }
+        notice = "ui/information/ja/banner.assetbundle"
+        s = Schedule(lambda name: tables.get(name, []), lambda prefix: {}, lambda path: path == notice)
+        assert s.find("banners", 312)["art"] == notice
+        rows = [item for group in s.timeline() for item in group["items"]]
+        expected = {
+            "/schedule?tab=other#login": "home_item_921.png",
+            "/schedule?tab=shops#shop-1037": "home_shop_985.png",
+            "/schedule?tab=banners#banner-350": "home_event_994.png",
+        }
+        for link, art in expected.items():
+            (row,) = [item for item in rows if item["link"] == link]
+            assert row["art"] == art
+            assert (row["start"], row["end"]) == (dates["StartDatetime"], dates["EndDatetime"])
+            assert "15 Jun 2021" in resolve(row["home_date"]) and resolve(row["home_date"]).endswith(" JST")
+        assert sum("home" in item for item in rows) == len(expected)
+
     def test_archive_summon_fallbacks_and_placeholder_dates(self):
         marker = self._jp_marker()
         home = dict(marker, MomBannerId=98, DestinationDomainId=22, BannerAssetName="limited_22", EndDatetime=1620000000000)

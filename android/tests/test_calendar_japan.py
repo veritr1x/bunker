@@ -6,11 +6,13 @@ Needs the uv environment (fastapi, msgpack).
 """
 
 import json
+import os
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 import android_calendar as cal
+import bunker_content
 import pytest
 from lunar_base.web import config
 
@@ -20,6 +22,24 @@ def ms(text):
 
 
 class TestTimelines:
+    @pytest.mark.skipif(not os.environ.get("BUNKER_TEST_JP_MASTER"), reason="needs JP master")
+    def test_home_cards_have_packaged_art_and_replay_only_on_jp(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(cal, "origin_file", lambda: Path(os.environ["BUNKER_TEST_JP_MASTER"]))
+        monkeypatch.setattr(config, "ASSETS_DIR", tmp_path / "assets")
+        cards = cal.home_placements()
+        assert len(cards) == len(cal.JP_HOME_IMAGES) == 14
+        assert {c.art for c in cards} == set(cal.JP_HOME_IMAGES)
+        available = cal.available_banners()
+        assert all(available(c.art) and cal.campaign_thumb(c.art).is_file() for c in cards)
+        now = ms("2026-12-19T12:00:00")
+        state = cal.new_state(now, cal.JAPAN)
+        shift = state["loopStart"] - cal.JAPAN.launch
+        data = bunker_content.calendar_data(state, [], now)
+        assert data["rows"] == [["banner", c.name, c.start + shift, c.end + shift, c.ref, c.art] for c in cards]
+        assert not bunker_content.calendar_data(cal.new_state(now, cal.GLOBAL), [], now)["rows"]
+        monkeypatch.setattr(cal, "region_timeline", lambda: cal.GLOBAL)
+        assert not cal.home_placements()
+
     def test_japan_starts_on_the_global_grid_at_its_launch(self):
         assert cal.JAPAN.launch == ms("2021-02-17T02:00:00")
         assert (cal.LAUNCH - cal.JAPAN.launch) % cal.WEEK == 0

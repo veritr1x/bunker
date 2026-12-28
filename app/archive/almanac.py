@@ -36,7 +36,7 @@ def _launch(archive):
 
 
 def _regional(dates, launch):
-    if dates and launch != LAUNCH and dates["start"] < LAUNCH:
+    if dates and not dates.get("jst") and launch != LAUNCH and dates["start"] < LAUNCH:
         return dict(dates, label=resolve(when(dates["start"], dates["end"], launch)["label"]))
     return dates
 
@@ -329,8 +329,10 @@ def timeline(groups, by_tab, archive=None):
             target = (fragment, item["title"] if entry.get("icon") == "other" else "", item["label"])
             periods = dates.get(target)
             start, end = periods.popleft() if periods else (0, 0)
+            if "home" in item:
+                start, end = item["start"], item["end"]
             span = _window({"start": start, "end": end}, launch)
-            month = _month(start, launch) if span else group["key"]
+            month = _month(start, launch) if span and "home" not in item else group["key"]
             label = _regional({"start": start, "end": end, "label": item["label"]}, launch)["label"] if span else item["label"]
             if span and start == end:
                 label = resolve(day(start)) + " · " + t("archive.schedule.date_only")
@@ -343,8 +345,8 @@ def timeline(groups, by_tab, archive=None):
                     "end": min(end, LAST) if span else None,
                     "lane": "arena" if fragment == "arena" else entry.get("icon", "other"),
                     "title": item["title"],
-                    "date": label,
-                    "art": entry.get("art", ""),
+                    "date": item.get("home_date", label),
+                    "art": item["art"] if "home" in item else entry.get("art", ""),
                     "icon": entry.get("icon", "other"),
                     "href": href,
                     "badges": [],

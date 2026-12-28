@@ -116,6 +116,7 @@
     }
     const tile=make("div","ad-thumb");
     if(r.art && browser.dataset.art){
+      if(r.art.startsWith("home_")||r.art.includes("/mom_banner/ja/"))frame.classList.add("ad-home");
       const img=make("img");
       img.src=browser.dataset.art.replace("__asset__",r.art);
       img.alt="";img.loading="lazy";img.decoding="async";tile.append(img);

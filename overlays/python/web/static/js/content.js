@@ -97,7 +97,8 @@
       return wrap;
     };
     const month=(ms)=>date(ms-(C.original?C.start-C.launch:0),false);
-    const events=C?C.rows.map(([kind,name,start,end,ref,art])=>({kind,name,start,end,ref,art})):[];
+    const calendarRows=C?C.rows.map(([kind,name,start,end,ref,art])=>({kind,name,start,end,ref,art})):[];
+    const events=calendarRows.filter(e=>e.kind!=="banner");
     const openAt=ms=>events.filter(e=>e.start<=ms && ms<e.end).sort((a,b)=>a.end-b.end);
     const kindLabel=k=>k==="pass"?w.pass:C.labels[k];
     const subset=(rows,p)=>rows.filter(e=>p==="all"||e.kind===p);
@@ -254,6 +255,11 @@
         accept:M.off,onAccept:()=>submit(stop).click()
       });
     }
+    const homeBanners=$("#jp-home-banners",original);
+    function showBanners(){
+      paint("banners",heading(w.content,showHome,label(clean($("summary",homeBanners))),note(M.follow)),
+        box("p-list",$(".cp-home-grid",homeBanners).cloneNode(true)));
+    }
     function showHome(){
       const examples=cat.summons.filter(r=>r.art);
       const active=C?"calendar":data?.known?(every(data.choices)?"all":"custom"):"";
@@ -286,7 +292,7 @@
         option("calendar",calendar,M.follow,M.followInfo,C?w.inspectCurrent:w.preview,C?schedule:follow));
       const today=form("new-day");
       const now=C?weekLabel(C.week)+" · "+openAt(C.now).length+" "+w.openCount:data.known?modeName(data.choices)+" · "+total(data.choices)+" "+w.openCount:M.current;
-      paint("modes",bar(title(M.choose),note(now),chooseInfo),items,
+      paint("modes",bar(title(M.choose),note(now),homeBanners&&plain(clean($("summary",homeBanners)),showBanners),chooseInfo),items,
         M.pending&&note(M.notYet),foot(note(M.always),plain(M.previous,historyView),plain(M.source,files),
         C?plain(M.off,stopPreview):plain(clean(submit(today)),()=>dialog(clean($("strong",today)),box("co-section",note(clean($(".note",today))),note(clean($("details.info>div",today)))),{accept:clean(submit(today)),onAccept:()=>submit(today).click()}))),
         credit);
@@ -1226,13 +1232,14 @@
       };
       const status=e=>e.end<=C.now?words.ended:e.start>C.now?words.opens.replace("{time}",duration(e.start-C.now)):
         e.end>C.end?w.open:words.left.replace("{time}",duration(e.end-C.now));
-      const runs=events.filter(e=>calKinds.includes(e.kind)).map((e,i)=>({
+      const chartKinds=C.labels.banner?[...calKinds,"banner"]:calKinds;
+      const runs=calendarRows.filter(e=>chartKinds.includes(e.kind)).map((e,i)=>({
         ...e,key:"calendar-"+i,start:wall(e.start),end:wall(e.end),art:e.art?banner(e.art):"",
         status:status(e),soon:e.start<=C.now&&e.end>C.now&&e.end<=C.now+7*C.day,
         date:date(shift(e.start))+" – "+(e.end<=C.end?date(shift(e.end-1)):w.open)
       }));
       runChart=window.BunkerTimeline(host,{
-        events:runs,kinds:calKinds.map(k=>[k,kindLabel(k)]),words:M.timelineWords,hidden,
+        events:runs,kinds:chartKinds.map(k=>[k,kindLabel(k)]),words:M.timelineWords,hidden,
         state:timelineState,now:wall(C.now),start:wall(C.start),end:wall(C.end),allowList:true,
         link:e=>book(e.ref,e.name,false),
         onHidden:()=>{
@@ -1315,6 +1322,7 @@
       undo.push(...saved.undo);redo.push(...saved.redo);
       if(rawConfig)rawConfig.value=saved.config;
       if(saved.view==="custom"){returning=saved;custom(family)}
+      else if(saved.view==="banners"&&homeBanners)showBanners();
       else if(saved.view==="review"){showReview();$(".co-diff",work).scrollTop=saved.diff}
       else if(!C&&saved.view==="follow"){launchIndex=saved.launchIndex||0;follow()}
       else if(C&&saved.view==="schedule")schedule();

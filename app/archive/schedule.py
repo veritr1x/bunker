@@ -15,7 +15,17 @@ from pathlib import Path
 
 from . import calendar_runs, editions
 from .memo import memo
-from .regions import CAMPAIGN_DOORS, EVENT_TITLE_FALLBACKS, HOME_BANNERS, SUMMON_IMAGES, art_variants, event_bundles, event_campaign
+from .regions import (
+    CAMPAIGN_DOORS,
+    EVENT_TITLE_FALLBACKS,
+    HOME_BANNERS,
+    JP_HOME_TITLES,
+    SUMMON_IMAGES,
+    art_variants,
+    event_bundles,
+    event_campaign,
+    home_bundle,
+)
 from .words import number, resolve, t, t_count
 
 LAUNCH = int(datetime(2021, 7, 28, 2, tzinfo=UTC).timestamp() * 1000)  # global launch
@@ -197,6 +207,14 @@ def day(ms: int) -> str:
 def month(ms: int, launch=LAUNCH) -> str:
     """A month (a reference: July 2021)."""
     return datetime.fromtimestamp(max(ms, launch) / 1000, UTC).strftime("%Y-%m")
+
+
+JST_OFFSET = 9 * 60 * 60 * 1000
+
+
+def home_date(start, end):
+    """Match the Japanese notice dates without moving the game's timestamps."""
+    return t("archive.schedule.range", start=day(start + JST_OFFSET), end=day(end + JST_OFFSET)) + " JST"
 
 
 def month_label(key: str) -> str:
@@ -721,7 +739,8 @@ class Schedule:
     def by_month(self, items: list[dict], field: str, launch=LAUNCH) -> list[dict]:
         months = defaultdict(list)
         for it in sorted(items, key=lambda i: (i[field], i["id"])):
-            months[month(it[field], launch) if it[field] < FOREVER else "never"].append(it)
+            shown = it[field] + JST_OFFSET if it.get("when", {}).get("jst") else it[field]
+            months[month(shown, launch) if it[field] < FOREVER else "never"].append(it)
         return [
             {"key": k, "label": UNDATED if k == "never" else month_label(k), "items": v}
             for k, v in sorted(months.items(), key=lambda kv: (kv[0] == "never", kv[0]))
@@ -869,8 +888,9 @@ class Schedule:
                 else ""
             )
             if self.region == "jp" and kind != SUMMON and (source := HOME_BANNERS.get(asset)):
-                native = self.art(f"ui/mom_banner/ja/mom_banner_{asset}.assetbundle", f"ui/quest/ja/mom_banner/{asset}.assetbundle")
-                art = native or art or (source if source.endswith(".png") else self.art(source + ".assetbundle"))
+                native = self.art(home_bundle(asset), f"ui/quest/ja/mom_banner/{asset}.assetbundle")
+                art = native or (source if source.endswith(".png") else art or self.art(source + ".assetbundle"))
+                name = JP_HOME_TITLES.get(asset, name)
             if not art and kind == SUMMON and self.region == "jp":
                 if asset == "limited_11" and target == 11:
                     art = self.art("ui/gacha/ja/limited_05/mom_banner.assetbundle")
@@ -882,6 +902,10 @@ class Schedule:
                     art = door.name
             if not art and self.region == "jp" and asset == "item_917" and b["StartDatetime"] == b["EndDatetime"]:
                 art = self.art("ui/information/ja/banner.assetbundle")
+            window = when(b["StartDatetime"], b["EndDatetime"], self.launch)
+            if self.region == "jp" and asset in JP_HOME_TITLES and window["limited"] and window["start"] < window["end"]:
+                window["label"] = home_date(window["start"], window["end"])
+                window["jst"] = True
             found.append(
                 {
                     "id": b["MomBannerId"],
@@ -892,11 +916,11 @@ class Schedule:
                     "name": name,
                     "asset": asset,
                     "art": art,
-                    "when": when(b["StartDatetime"], b["EndDatetime"]),
+                    "when": window,
                     "also": b["StartDatetime"] >= FOREVER and (kind, target) in dated,
                 }
             )
-        return self.by_month(found, "first")
+        return self.by_month(found, "first", self.launch)
 
     # ---- Other ------------------------------------------------------------------
     @memo
@@ -1060,25 +1084,52 @@ class Schedule:
                     for season in e["seasons"]
                     if season["limited"]
                 )
+        # Home art belongs to a specific run. Reuse matching shop and login
+        # rows so a banner never adds a second copy of an existing opening.
+        homes = {}
+        if self.region == "jp":
+            for group in self.banners():
+                for b in group["items"]:
+                    period = b["when"]
+                    if b["asset"] in JP_HOME_TITLES and period["limited"] and period["start"] < period["end"]:
+                        homes[b["domain"], b["target"], period["start"], period["end"]] = b
+        slots = {}
         for m in self.shops():
             # An exchange runs with its summon.
-            entries.extend(
-                (s["when"]["start"], s["kind"], s["name"], s["when"]["label"], f"/schedule?tab=shops#shop-{s['id']}")
-                for s in m["items"]
-                if s["when"]["limited"] and s["type"] != 4
-            )
+            for s in m["items"]:
+                window = s["when"]
+                if window["limited"] and s["type"] != 4:
+                    link = f"/schedule?tab=shops#shop-{s['id']}"
+                    if home := homes.pop((SHOP, s["id"], window["start"], window["end"]), None):
+                        slots[link, window["start"], s["name"]] = home
+                    entries.append((window["start"], s["kind"], s["name"], window["label"], link))
+        chapter_login = {r["LoginBonusId"] for r in self.m("m_login_bonus") if r["LoginBonusAssetName"] == "login_bonus_921"}
         for section in self.other():
             if section["key"] == "campaigns":
                 continue
-            entries.extend(
-                (i["when"]["start"], section["label"], i["title"], i["when"]["label"], f"/schedule?tab=other#{section['key']}")
-                for i in section["items"]
-                if i["when"]["limited"]
-            )
+            link = f"/schedule?tab=other#{section['key']}"
+            for i in section["items"]:
+                window = i["when"]
+                if not window["limited"]:
+                    continue
+                if (
+                    section["key"] == "login"
+                    and i["id"] in chapter_login
+                    and (home := homes.pop((23, 178, window["start"], window["end"]), None))
+                ):
+                    slots[link, window["start"], i["title"]] = home
+                entries.append((window["start"], section["label"], i["title"], window["label"], link))
+        for home in homes.values():
+            window = home["when"]
+            link = f"/schedule?tab=banners#banner-{home['id']}"
+            slots[link, window["start"], home["name"]] = home
+            entries.append((window["start"], home["kind"], home["name"], window["label"], link))
         months = defaultdict(list)
         for start, kind, title, label, link in sorted(entries, key=lambda e: (e[0], e[1], e[2])):
             entry = {"kind": kind, "title": title, "label": label, "link": link}
             if link in posters:
                 entry["art"] = posters[link]
-            months[month(start, self.launch)].append(entry)
+            if home := slots.get((link, start, title)):
+                entry.update(art=home["art"], home=home["id"], start=start, end=home["when"]["end"], home_date=home["when"]["label"])
+            months[month(start + JST_OFFSET if home else start, self.launch)].append(entry)
         return [{"key": k, "label": month_label(k), "items": v} for k, v in sorted(months.items())]

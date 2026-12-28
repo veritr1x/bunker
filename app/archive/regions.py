@@ -112,6 +112,33 @@ CAMPAIGN_IMAGES = {
 HOME_BANNERS = json.loads((_QUEST_ART / "home_banners.json").read_bytes())
 CAMPAIGN_IMAGES.update((name, _QUEST_ART / name) for name in HOME_BANNERS.values() if name.endswith(".png"))
 
+# Japanese display copy for the restored home placements. The master supplies
+# the row, link and period. Never infer a destination from a numeric suffix.
+JP_HOME_TITLES = {
+    "shop_mom_banner_911_01": "期間限定パック",
+    "item_921": "十二章準備応援ログインボーナス",
+    "mission_mom_banner_922": "ニーアの日 Half Anniversary 前夜祭 イベントミッション",
+    "campaign_919": "1202107期ママメダル イベントマラソン",
+    "mission_mom_banner_919": "1202107期ママメダル ミッション",
+    "shop_mom_banner_930": "Half Anniversary カウントダウンパック",
+    "mission_mom_banner_950": "「タタリガミの碑」解放応援ミッション",
+    "mission_mom_banner_975": "1202202期ママメダル ミッション",
+    "mission_mom_banner_974": "ニーアの日 1st Anniversary 直前ミッション",
+    "mission_mom_banner_981": "1202203期ママメダル ミッション",
+    "shop_mom_banner_984": "プレミアムパック",
+    "shop_mom_banner_985": "ママの1st Anniversary感謝祭パック",
+    "campaign_987": "1202204期ママメダル イベントマラソン",
+    "event_mom_banner_994": "奈落の塔：五方解禁",
+}
+
+
+def home_bundle(asset):
+    """Use the game's lookup key for the picker as well as the Archive."""
+    return f"ui/mom_banner/ja/mom_banner_{asset}.assetbundle"
+
+
+JP_HOME_IMAGES = {home_bundle(asset): CAMPAIGN_IMAGES[HOME_BANNERS[asset]] for asset in JP_HOME_TITLES}
+
 
 # Shared with Content. Restrict the media route to the packaged card names.
 _SUMMON_DIR = _STATIC.parent.parent / "campaign_art"

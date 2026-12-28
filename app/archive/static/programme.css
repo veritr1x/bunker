@@ -36,6 +36,8 @@
 .ad-ticket:is(.ad-summon,.ad-banner) .ad-thumb {width:29%;aspect-ratio:1.94}
 .ad-ticket.ad-event .ad-thumb {width:20%;aspect-ratio:1.15}
 .ad-thumb img {width:100%;height:100%;object-fit:contain;min-height:0;transition:transform .37s ease-out}
+.ad-ticket.ad-home .ad-thumb {width:29%;aspect-ratio:2}
+.ad-ticket.ad-home .ad-thumb img {object-fit:cover;transform:scale(1.13)}
 a.ad-ticket:hover img {transform:scale(1.05)}
 .ad-thumb.ad-emblem {color:var(--muted);background:linear-gradient(145deg,var(--tint),transparent);border:1px solid var(--line)}
 .ad-emblem .v-icon {width:36%;height:48%}

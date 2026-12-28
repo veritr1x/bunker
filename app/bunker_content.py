@@ -242,6 +242,14 @@ def calendar_data(state, items, now):
                 e.art if e.art and available(e.art) else "",
             ]
         )
+    # These are advertisements, not extra selectable events. Add them only
+    # to the JP replay view, keeping the playable presets unchanged.
+    kinds = {k: labels[k][0] for k in cal.TIMELINE_KINDS}
+    if cal.timeline_of(state) is cal.JAPAN:
+        shift = start - cal.launch_of(state)
+        for card in cal.home_placements():
+            kinds["banner"] = t("archive.schedule.banners")
+            rows.append([card.kind, card.name, card.start + shift, card.end + shift, card.ref, card.art])
     return {
         "now": now,
         "start": start,
@@ -252,7 +260,7 @@ def calendar_data(state, items, now):
         "loop": state["loop"],
         "original": bool(state.get("originalDates")),
         "day": cal.DAY,
-        "labels": {k: labels[k][0] for k in cal.TIMELINE_KINDS},
+        "labels": kinds,
         "rows": rows,
     }
 

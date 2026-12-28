@@ -616,6 +616,28 @@
 </script>
 {% endif %}
 {% endif %}
+{% if home_placements %}
+<details class="panel" id="jp-home-banners">
+  <summary data-toc>{{ t("archive.schedule.banners") }} · JP</summary>
+  <div class="cp-home-grid">
+    {% for card,first,last in home_placements %}
+    <figure>
+      <div><img loading="lazy" src="/patcher/calendar/art?path={{ card.art }}" alt="{{ card.name }}"></div>
+      <figcaption><strong lang="ja">{{ card.name }}</strong><small>{{ first }} – {{ last }} JST</small></figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+</details>
+<style>
+  .cp-home-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,255px),1fr));gap:20px 16px;padding:12px 4px}
+  .cp-home-grid figure{margin:0;min-width:0;display:flex;flex-direction:column}
+  .cp-home-grid figure>div{aspect-ratio:2;overflow:hidden;position:relative}
+  .cp-home-grid img{position:absolute;left:50%;top:50%;width:113%;height:auto;max-width:none;transform:translate(-50%,-50%)}
+  .cp-home-grid figcaption{display:flex;flex:1;flex-direction:column;gap:3px;margin-top:6px;line-height:1.4}
+  .cp-home-grid strong{text-wrap:balance}
+  .cp-home-grid small{margin-top:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+</style>
+{% endif %}
 <details class="panel"><summary data-toc>{{ t("pods.patcher.previous_versions") }}</summary>
   {% if history %}<form action="/patcher/restore" method="post" data-busy>
     <select name="filename" aria-label="{{ t("pods.patcher.previous_version") }}">{% for item in history %}<option value="{{ item }}">{{ item }}</option>{% endfor %}</select>
