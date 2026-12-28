@@ -482,6 +482,10 @@ func (cat *Catalog) stateValue(m *Mission, u *store.UserState) int64 {
 		for _, n := range u.DeckTypeNotes {
 			best = max(best, int64(n.MaxDeckPower))
 		}
+		// Imported saves can have a party but no matching high score.
+		for _, deck := range u.Decks {
+			best = max(best, int64(deck.Power))
+		}
 	case "costume_collect":
 		// The costumes m_complete_mission_group lists, owned. The client shows
 		// them from the master data (IUserMissionCompletionProgress has no
@@ -660,6 +664,7 @@ func (cat *Catalog) Track(before, after *store.UserState, method string, req any
 	recordLogin(after, now, today)
 	recordLastDeck(after, req)
 	c := collect(before, after, method, req)
+	var bestForce int64 = -1
 	for _, m := range cat.Missions {
 		if m.Rule.Kind == "" || m.Rule.Kind == "mission_clear" || m.Rule.Kind == "all_daily" || !cat.active(m, after, now) {
 			continue
@@ -677,6 +682,13 @@ func (cat *Catalog) Track(before, after *store.UserState, method string, req any
 			if score, ok := cat.runScore(m.Rule, before, after); ok {
 				set(after, m, score, now)
 			}
+		case m.Rule.Kind == "max_deck_power":
+			// All force targets share one scan. Keep credit if the player
+			// later replaces a party whose high score was missing.
+			if bestForce < 0 {
+				bestForce = cat.stateValue(m, after)
+			}
+			set(after, m, max(bestForce, int64(rec.ProgressValue)), now)
 		case stateKinds[m.Rule.Kind]:
 			set(after, m, cat.stateValue(m, after), now)
 		case tracked < kindVersion[m.Rule.Kind] && !m.Daily():
