@@ -13,7 +13,7 @@ import (
 // main-story quest: every main-flow quest before it is cleared the way the
 // server clears a quest the story moves past (finalizeChainPreviousQuest:
 // exp, gold and first-clear items once, missions marked clear without their
-// rewards, no drops), the scene-gated tutorials before it are finished, and
+// rewards, no drops), the story tutorials before it are finished, and
 // the story pointer is put on the quest's first scene. Forward only.
 
 type StoryTarget struct {
@@ -39,9 +39,12 @@ var (
 	ErrNoOpening   = errors.New("play the game's opening first")
 )
 
-// The phase each scene-gated tutorial ends on, from a save that played past
-// them; others end on 10.
-var storyTutorialFinished = map[int32]int32{2: 20, 3: 30, 4: 10, 5: 10, 6: 10, 8: 40, 25: 50}
+// Scene tutorials normally finish at phase 10. The ticket and noise wall
+// events in scenes 2230–2232 check phase 10 but write phase 20.
+var storyTutorialFinished = map[int32]int32{
+	2: 20, 3: 30, 8: 40, 25: 50,
+	1901: 20, 1902: 20, 1906: 20, 1907: 20,
+}
 
 const starterScene = 2 // MUserQuestSceneGrantPossession: the starter costume and weapons
 
@@ -228,6 +231,7 @@ func (h *QuestHandler) JumpMainStory(user *store.UserState, p *masterdata.StoryP
 		user.Tutorials[c.TutorialType] = cur
 	}
 
+	h.finishStoryEventTutorials(user, nowMillis)
 	m := &user.MainQuest
 	m.CurrentQuestFlowType = int32(model.QuestFlowTypeMainFlow)
 	m.CurrentMainQuestRouteId = p.RouteOf[t.QuestId]

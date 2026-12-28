@@ -33,7 +33,12 @@ def server_program():
         tools = ROOT / ".build" / "bin"
         env = dict(os.environ, GOBIN=str(tools), PATH=str(tools) + os.pathsep + os.environ["PATH"])
         steps = [["go", "build", "-o", str(built), "./cmd/bunker-server"]]
-        if not (ROOT / "server/gen/proto").is_dir():  # a new checkout: its generated code first, as scripts/build.py
+        # A checkout prepared before Story Rewind already has gen/proto.
+        generated = ROOT / "server/gen/proto"
+        required = ["gacha.pb.go", "gacha_grpc.pb.go"]
+        if (ROOT / "server/proto/bunker_rewind.proto").is_file():
+            required.extend(["bunker_rewind.pb.go", "bunker_rewind_grpc.pb.go"])
+        if not all((generated / name).is_file() for name in required):
             steps = [
                 ["go", "install", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"],
                 ["go", "install", "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1"],

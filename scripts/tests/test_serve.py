@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
+import serve
 
 HERE = Path(__file__).resolve().parents[1]
 # Must match serve.PACKAGES.
@@ -33,8 +34,29 @@ with log.open("a") as f:
     f.write("stopped\\n")
 """
 
-# serve.py launches --server directly; the fake server relies on a POSIX #! shebang.
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="the stand-in server is a script run by its #! line")
+
+def test_build_refreshes_protocols_after_rewind_is_added(tmp_path, monkeypatch):
+    generated = tmp_path / "server/gen/proto"
+    generated.mkdir(parents=True)
+    (generated / "gacha.pb.go").touch()
+    (generated / "gacha_grpc.pb.go").touch()
+    commands = []
+    monkeypatch.setattr(serve, "ROOT", tmp_path)
+    monkeypatch.setattr(serve.subprocess, "run", lambda command, **kwargs: commands.append(command[:2]))
+
+    serve.server_program()
+    assert commands == [["go", "build"]]
+    protocol = tmp_path / "server/proto/bunker_rewind.proto"
+    protocol.parent.mkdir()
+    protocol.touch()
+    commands.clear()
+    serve.server_program()
+    assert commands[-2:] == [["make", "proto"], ["go", "build"]]
+    for name in ("bunker_rewind.pb.go", "bunker_rewind_grpc.pb.go"):
+        (generated / name).touch()
+    commands.clear()
+    serve.server_program()
+    assert commands == [["go", "build"]]
 
 
 def stand_in(name, start=""):
@@ -47,6 +69,8 @@ def read_log(root, name):
 
 @pytest.fixture
 def serve_tree(tmp_path):
+    if os.name == "nt":
+        pytest.skip("the stand-in server is a script run by its #! line")
     (tmp_path / "scripts").mkdir()
     shutil.copy2(HERE / "serve.py", tmp_path / "scripts/serve.py")
     (tmp_path / "server").mkdir()

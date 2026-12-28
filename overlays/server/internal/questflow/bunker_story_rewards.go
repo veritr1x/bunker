@@ -48,8 +48,9 @@ func (h *QuestHandler) ReturnFirstClearRewardsFromGiftBox(user *store.UserState,
 // RepairOnGameStart fixes saves made by older versions: story weapons in the
 // gift box, the default deck's empty slot, memoirs without a sub-status,
 // ten or more of a piece not yet combined into its item, element tickets in
-// a stack per issue.
+// a stack per issue, and story events missed by earlier jumps.
 func (h *QuestHandler) RepairOnGameStart(user *store.UserState, nowMillis int64) {
+	h.finishStoryEventTutorials(user, nowMillis)
 	h.ReturnFirstClearRewardsFromGiftBox(user, nowMillis)
 	h.Granter.RepairMemoirSubStatuses(user, nowMillis)
 	store.CombineAllPieces(user)
