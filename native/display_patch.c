@@ -22,7 +22,7 @@
 // - Field movement: ActorController moves characters in FixedUpdate by its
 //   time step, but runs once per rendered frame while physics keeps the 1/30 s
 //   step, so at 60 frames characters move twice as fast. Once per frame the
-//   physics step is set to that frame's duration (1/240 to 1/30 s); measured
+//   physics step follows frame duration (down to 1 ms for Unlimited); measured
 //   on a Galaxy Fold at 60, walking then matches 30 fps (3.7 m/s).
 // - Story-event zones: a zone the player walks through while an event's
 //   balloon fades out still counts (see the notes above state_changing). This
@@ -160,6 +160,7 @@ static float (*time_fixed_delta)(void *method);
 static void (*time_set_fixed_delta)(float value, void *method);
 static int (*time_frame_count)(void *method);
 static int last_frame = -1;
+static int field_target;
 
 static char title_marker[1024];  // DisplayPatch.titleMarker
 static char battle_mods_path[1024];  // DisplayPatch.battleModsPath
@@ -175,9 +176,8 @@ __attribute__((visibility("hidden"), used)) void follow_frame_time(void) {
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Flying Mama: unsupported game binary (%d); it runs faster above 30 fps", flying_mom_state);
     float step = time_unscaled_delta(NULL);
     follower_pace_frame(step);
-    if (step < 1 / 240.f) step = 1 / 240.f;
-    if (step > 1 / 30.f) step = 1 / 30.f;
-    if (time_fixed_delta(NULL) != step) time_set_fixed_delta(step, NULL);
+    step = render_pace_step(step, field_target);
+    if (step && time_fixed_delta(NULL) != step) time_set_fixed_delta(step, NULL);
 }
 
 static double battle_time;
@@ -479,6 +479,9 @@ static void hook_roulette_ads(uint8_t *base) {
 // called on Unity's thread with the class found here (on the app's own class loader).
 static JavaVM *java;
 static jclass game_process, game_filter;
+// Unlimited is a render target. Idle and heat divide the screen's update rate.
+// Only the Android launcher supplies it. Switch disables both pacing options.
+static int android_refresh;
 
 JNIEnv *bunker_filter_env(jclass *filter) {
     JNIEnv *env = NULL;
@@ -627,6 +630,7 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         snprintf(message, length, "Could not write the game's story-event code");
         return message;
     }
+    field_target = fps;
     if (fps > 30 && hook_frame_rate(base)) {
         snprintf(message, length, "Could not write the game's frame timing code");
         return message;
@@ -653,14 +657,16 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
     }
     frame_stats_picture(picture_scaled);
     frame_stats_show(overlay);
+    int cadence = render_pace_cadence(fps, android_refresh);
     if ((fps > 30 || effects_off || lighting || supersample || overlay) &&
-        render_pace_init(game_symbol, bunker_log, fps, idle, heat, (effects_off || lighting || supersample || overlay) ? every_frame : NULL))
+        render_pace_init(game_symbol, bunker_log, cadence, idle, heat,
+                         (effects_off || lighting || supersample || overlay) ? every_frame : NULL))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Frame pacing: the game's IL2CPP API is missing; it draws every frame");
     return "";
 }
 
 /** Applies the choices; 0 keeps the game's own value. Returns "" or an error. */
-JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *env, jclass cls, jint fps, jint size, jboolean idle, jboolean heat,
+JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *env, jclass cls, jint fps, jint refresh, jint size, jboolean idle, jboolean heat,
                                                                   jint effects_off, jint upscale, jint supersample, jstring display_path) {
     (void)cls;
     char message[160];
@@ -672,11 +678,13 @@ JNIEXPORT jstring JNICALL Java_org_veritr1x_bunker_DisplayPatch_apply(JNIEnv *en
         if (found) game_filter = (*env)->NewGlobalRef(env, found);
         else (*env)->ExceptionClear(env);
     }
-    if ((fps && (fps < 30 || fps > 240)) || (size && (size < H540 || size > DeviceMax || size == 5))
+    if ((fps == FRAME_STATS_UNLIMITED ? refresh <= 0 || refresh > FRAME_STATS_UNLIMITED : fps && (fps < 30 || fps > 240))
+        || (size && (size < H540 || size > DeviceMax || size == 5))
         || (supersample && ((supersample != 150 && supersample != 200) || size != DeviceMax)))
         return (*env)->NewStringUTF(env, "Unsupported display setting");
     const char *path = (*env)->GetStringUTFChars(env, display_path, NULL);
     if (!path) return NULL;
+    android_refresh = refresh;
     const char *result = apply(fps, size, idle, heat, effects_off, upscale, supersample, path, message, sizeof message);
     (*env)->ReleaseStringUTFChars(env, display_path, path);
     return (*env)->NewStringUTF(env, result);

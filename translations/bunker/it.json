@@ -1297,7 +1297,7 @@
   "pods.display.effects": "Effetti",
   "pods.display.failed": "Il gioco non ha potuto usare queste impostazioni: {error}",
   "pods.display.frame_rate": "Frame rate",
-  "pods.display.frame_rate_info": "Su telefoni e tablet ogni scelta si ferma alla frequenza di aggiornamento dello schermo. Sul computer, Illimitato la supera e consuma più energia.",
+  "pods.display.frame_rate_info": "Con Illimitato il gioco genera tutti i fotogrammi consentiti dal dispositivo e può consumare più energia. Su telefoni e tablet il limite resta la frequenza di aggiornamento dello schermo.",
   "pods.display.heat": "Con surriscaldamento",
   "pods.display.heat_info": "60 fps quando il dispositivo è caldo, 30 quando è molto caldo, poi risale quando si raffredda.",
   "pods.display.idle": "In inattività",

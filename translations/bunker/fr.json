@@ -1334,7 +1334,7 @@
   "pods.display.effects": "Effets",
   "pods.display.failed": "Le jeu n'a pas pu utiliser ces réglages : {error}",
   "pods.display.frame_rate": "Images par seconde",
-  "pods.display.frame_rate_info": "Sur téléphone et tablette, tous les choix s'arrêtent à la fréquence de l'écran. Sur ordinateur, Illimité la dépasse et consomme plus d'énergie.",
+  "pods.display.frame_rate_info": "Le mode Illimité permet au jeu d’afficher autant d’images que possible et peut consommer plus d’énergie. Sur téléphone et tablette, la fréquence de l’écran reste la limite.",
   "pods.display.fsr_quality": "Qualité de la mise à l'échelle",
   "pods.display.fsr_quality_info": "FSR 4 nécessite une carte Radeon RX 7000 ou 9000. Les autres cartes utilisent FSR 3.1 à la place. DLSS nécessite une carte GeForce RTX et reste désactivé sur les cartes AMD et Intel.",
   "pods.display.fsr_sharpness": "Netteté (0 à 100 ; sauf avec DLSS)",

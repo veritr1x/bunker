@@ -4,8 +4,8 @@
 // iOS does not let an app change its code, so this does the same with data and
 // calls, through the game's IL2CPP API, once per frame on Unity's main thread:
 //
-// - Frame rate: Application.targetFrameRate becomes the chosen rate (capped at
-//   the screen's maximum), and the performance presets (Config.LevelConfigs)
+// - Frame rate: Application.targetFrameRate takes the desktop Unlimited value
+//   or a rate capped at the screen's maximum. The presets (Config.LevelConfigs)
 //   ask OnDemandRendering for it instead of 30, or of 10 in power saving and on Low.
 // - Resolution: the presets with effects on (the start preset, Highest and
 //   High) use the chosen RenderTargetSize; 540p and 640p go below the game's 720p.
@@ -460,8 +460,8 @@ static void CaptureGPU(void) {
     if (!render_pace_active() && game.render_interval(NULL) > 1) game.set_render_interval(1, NULL);
     float delta = game.unscaled_delta(NULL);
     follower_pace_frame(delta);
-    float physics = fminf(fmaxf(delta, 1 / 240.f), 1 / 30.f);
-    if (game.fixed_delta(NULL) != physics) game.set_fixed_delta(physics, NULL);
+    float physics = render_pace_step(delta, gFps);
+    if (physics && game.fixed_delta(NULL) != physics) game.set_fixed_delta(physics, NULL);
     StepBattle(delta);
     if (!gFlyingMom && (gFlyingMom = flying_mom_route()) < 0)
         NSLog(@"[LunarTear] Flying Mama: not available in this game build (%d); it runs faster above 30 fps", gFlyingMom);
@@ -542,7 +542,7 @@ void LTDisplayStart(NSString *toolsRoot) {
         NSString *value = [pair[1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         if ([key isEqual:@"fps"]) {
             NSInteger rate = [value isEqual:@"max"] ? screen : MIN(value.integerValue, screen);
-            gFps = rate > 30 ? (int)MIN(rate, 240) : 0;
+            gFps = [value isEqual:@"1000"] ? FRAME_STATS_UNLIMITED : (rate > 30 ? (int)MIN(rate, 240) : 0);
         }
         if ([key isEqual:@"resolution"]) {
             gSize = RenderTargetSize(value);
@@ -624,7 +624,9 @@ void LTDisplayStart(NSString *toolsRoot) {
     frame_stats_picture(PictureShown);
     frame_stats_show(overlay);
     if ((gFps && (idle || heat)) || overlay) {
-        if (render_pace_init(IL2CPPSymbol, GameLog, gFps, idle, heat, overlay ? frame_stats_frame : NULL))
+        // Divide the screen cadence for idle and heat, even when the target is Unlimited.
+        int cadence = render_pace_cadence(gFps, (int)screen);
+        if (render_pace_init(IL2CPPSymbol, GameLog, cadence, idle, heat, overlay ? frame_stats_frame : NULL))
             NSLog(@"[LunarTear] Frame pacing: the game's IL2CPP API is missing");
         // thermalState: 0 nominal, 1 fair, 2 serious, 3 critical, as render_pace_set_thermal takes it.
         render_pace_set_thermal((int)NSProcessInfo.processInfo.thermalState);

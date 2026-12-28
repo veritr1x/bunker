@@ -1542,7 +1542,7 @@
   "pods.display.enhance_shadows": "增强阴影",
   "pods.display.failed": "游戏无法应用此显示设置：{error}",
   "pods.display.frame_rate": "帧率",
-  "pods.display.frame_rate_info": "在手机和平板上，所有选项都以屏幕刷新率为上限。在电脑上，“无限制”可以超过它，但更耗电。",
+  "pods.display.frame_rate_info": "选择“无限制”后，游戏会以设备允许的最高帧率运行，可能会增加耗电量。手机和平板电脑仍以屏幕刷新率为上限。",
   "pods.display.fsr_quality": "超分画质",
   "pods.display.fsr_quality_info": "FSR 4 需要 Radeon RX 7000 或 9000 系列显卡，其他显卡会改用 FSR 3.1。DLSS 需要 GeForce RTX 显卡，在 AMD 和 Intel 显卡上不会启用。",
   "pods.display.fsr_sharpness": "锐化强度（%）",

@@ -28,8 +28,8 @@ import java.util.List;
 
 /**
  * Frame rate, resolution, screen area and texture size chosen in Pod Programs (android_display.py writes
- * tools/display.conf). The frame rate is capped at the screen's highest
- * refresh rate, which the game's window then asks for. Applied in the game's
+ * tools/display.conf). Unlimited uses the desktop target and asks the window
+ * for its fastest refresh mode. Android controls presentation. Applied in the game's
  * process before Unity starts, so
  * a change takes effect the next time the game opens. The outcome is written
  * to tools/display.status for Pod Programs to show. The library also carries
@@ -38,10 +38,12 @@ import java.util.List;
 final class DisplayPatch {
     private DisplayPatch() {}
 
+    static final int UNLIMITED = 1000;  // FRAME_STATS_UNLIMITED in frame_stats.h
+
     static void apply(Application context) {
         File tools = new File(context.getFilesDir(), "tools");
         File status = new File(tools, "display.status");
-        int fps = 0, size = 0;
+        int fps = 0, size = 0, refresh = 0;
         boolean hdr = false;
         boolean full = true;  // the game's own setting leaves a black bar beside the camera
         boolean idle = false, heat = false;  // Idle and heat pacing are opt-in (render_pace.c).
@@ -53,7 +55,13 @@ final class DisplayPatch {
                 String[] pair = line.split("=", 2);
                 if (pair.length != 2) continue;
                 String value = pair[1].trim();
-                if (pair[0].trim().equals("fps")) fps = frameRate(value, maxMode(context));
+                if (pair[0].trim().equals("fps")) {
+                    Display.Mode mode = maxMode(context);
+                    int screen = mode == null ? 60 : Math.round(mode.getRefreshRate());
+                    fps = frameRate(value, screen);
+                    // Idle and heat divide the actual update rate, never the Unlimited marker.
+                    refresh = fps == UNLIMITED ? screen : fps;
+                }
                 if (pair[0].trim().equals("resolution")) {
                     size = size(value);
                     supersample = supersample(value);
@@ -82,13 +90,13 @@ final class DisplayPatch {
             battleLivePaths(new File(context.getFilesDir(), "saves/second.on").getPath(), new File(context.getFilesDir(), "saves/battle.now").getPath());
             // map_live.c: the same marker, and the player's place the second screen's map reads
             mapLivePaths(new File(context.getFilesDir(), "saves/second.on").getPath(), new File(context.getFilesDir(), "saves/map.now").getPath());
-            result = apply(fps, size, idle, heat, effectsOff, upscale, supersample, new File(tools, "display.conf").getPath());
+            result = apply(fps, refresh, size, idle, heat, effectsOff, upscale, supersample, new File(tools, "display.conf").getPath());
             if (result.isEmpty() && fps > 30 && heat) followHeat(context);
         } catch (Throwable error) {
             result = String.valueOf(error);
         }
         if (!result.isEmpty()) Log.w("Bunker", "Display settings not applied: " + result);
-        else if (fps > 0) requestRefreshRate(context, fps);
+        else if (fps > 0) requestRefreshRate(context, refresh);
         wrapWindows(context, full, hdr && result.isEmpty());
         if (fps == 0 && size == 0) {
             status.delete();  // Pod Programs reports on chosen settings only.
@@ -99,9 +107,9 @@ final class DisplayPatch {
         } catch (Exception ignored) {}
     }
 
-    /** The chosen rate ("60", "90", "120" or "max"), capped at the screen; 0 keeps the game's 30. */
-    static int frameRate(String value, Display.Mode max) {
-        int screen = max == null ? 60 : Math.round(max.getRefreshRate());
+    /** Fixed rates and "max" respect the screen. Zero keeps the game's 30. */
+    static int frameRate(String value, int screen) {
+        if (value.equals("1000")) return UNLIMITED;
         int rate;
         if (value.equals("max")) rate = screen;
         else {
@@ -309,7 +317,7 @@ final class DisplayPatch {
         return null;
     }
 
-    private static native String apply(int fps, int size, boolean idle, boolean heat, int effectsOff, int upscale, int supersample, String displayPath);
+    private static native String apply(int fps, int refresh, int size, boolean idle, boolean heat, int effectsOff, int upscale, int supersample, String displayPath);
 
     /** render_scale.h's upscaler for display.conf's upscale value; 0 is plain stretching. */
     static int upscaler(String value) {

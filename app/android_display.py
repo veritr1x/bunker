@@ -52,8 +52,7 @@ NOT_LINUX = ("android", "ios", "windows")  # reflections, bloom and idle follow 
 # Not here: scene colour and shadows (SCENE_LEVELS below, the same on every platform), and what works only where the
 # player runs its own server (reincomp's desktop_display.py): its graphics cards and preparing shaders.
 SETTINGS = {
-    # Unlimited (1000) is the most reincomp's players take. A phone's own limit is its screen (DisplayPatch.frameRate,
-    # LunarDisplay.m), also in an app from before this choice, which reads the number.
+    # The players use 1000 for Unlimited. Older phone builds read it as the screen's maximum.
     "fps": Setting(
         "30",
         [
@@ -124,7 +123,7 @@ SETTINGS = {
 # separate from PLATFORMS, which also defines the remote server's profiles.
 # Full HD reserves a 1920x1080 window on the next launch.
 SWITCH_OPTIONS = {
-    "fps": ("30", "60"),
+    "fps": ("30", "60", "1000"),
     "resolution": ("540", "640", "default", "1080"),
     "screen": ("full",),
     "shadows": ("on", "off"),

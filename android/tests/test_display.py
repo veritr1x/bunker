@@ -104,16 +104,37 @@ class TestSettings:
             "frame_stats": "off",
         }
 
-    def test_unlimited_is_a_number_that_phones_stop_at_their_screen(self):
-        # reincomp's players take up to 1000. A phone reads the number and takes the screen's own rate when that is
-        # lower, also in an app from before the choice.
-        assert dict(self.display.FPS)["1000"] == "pods.display.option.fps_unlimited"
-        self.display.write_settings("1000", "native", "full", self.conf)
+    @pytest.mark.parametrize("platform", ["android", "ios", "switch"])
+    def test_unlimited_round_trips_on_the_display_page(self, monkeypatch, platform):
+        monkeypatch.setattr(self.display, "PLATFORM", platform)
+        monkeypatch.setattr(self.display, "config", SimpleNamespace(DATA_DIR=self.conf.parent))
+        monkeypatch.setattr(self.display, "DEFAULTS", self.display.defaults(platform))
+        app = FastAPI()
+        app.include_router(self.display.router)
+        client = TestClient(app)
+        assert dict(self.display.options(platform)["fps"])["1000"] == "pods.display.option.fps_unlimited"
+        assert '<option value="1000">Unlimited</option>' in client.get("/display").text
+        answer = client.post("/display", data={"fps": "1000", "resolution": "default"}, follow_redirects=False)
+        assert answer.status_code == 303 and "message=" in answer.headers["location"]
         assert "fps=1000\n" in self.conf.read_text()
         assert self.display.read_settings(self.conf)["fps"] == "1000"
+        assert '<option value="1000" selected>Unlimited</option>' in client.get("/display").text
+        assert all(self.display.read_settings(self.conf)[key] == "on" for key in ("bloom", "reflections", "shadows"))
+        answer = client.post("/display", data={"fps": "60", "resolution": "default"}, follow_redirects=False)
+        assert answer.status_code == 303 and self.display.read_settings(self.conf)["fps"] == "60"
+
+    def test_unlimited_preserves_the_physical_rate_for_idle_and_heat(self):
         java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
+        assert 'if (value.equals("1000")) return UNLIMITED;' in java
+        assert "refresh = fps == UNLIMITED ? screen : fps;" in java
         assert "rate = Math.min(Math.min(rate, screen), 240);" in java
+        native = (ROOT / "native/display_patch.c").read_text()
+        assert "render_pace_cadence(fps, android_refresh)" in native
+        assert "render_pace_step(step, field_target)" in native
         ios = (ROOT / "ios/launcher/LunarDisplay.m").read_text()
+        assert '[value isEqual:@"1000"] ? FRAME_STATS_UNLIMITED' in ios
+        assert "render_pace_cadence(gFps, (int)screen)" in ios
+        assert "render_pace_step(delta, gFps)" in ios
         assert '[value isEqual:@"max"] ? screen : MIN(value.integerValue, screen);' in ios
 
     def test_scene_controls_are_optional_and_survive_older_forms(self):
@@ -138,7 +159,7 @@ class TestSettings:
     def test_switch_only_offers_settings_the_player_applies(self, monkeypatch):
         offered = self.display.options("switch")
         assert "switch" not in self.display.PLATFORMS  # no remote profile
-        assert [v for v, _ in offered["fps"]] == ["30", "60"]
+        assert [v for v, _ in offered["fps"]] == ["30", "60", "1000"]
         assert [v for v, _ in offered["resolution"]] == ["540", "640", "default", "1080"]
         monkeypatch.setattr(self.display, "PLATFORM", "switch")
         monkeypatch.setattr(self.display, "DEFAULTS", {**self.display.defaults("switch"), "fps": "60"})
@@ -406,7 +427,7 @@ int main(void) {
 
     def test_english_letters_come_at_the_games_pace(self):
         # The English wait is zero: one letter a frame at 30 fps, and no more above it.
-        out = [int(n) for n in run_pace("story_pace.c", self.HARNESS, "30 2 0\n60 2 0\n90 2 0\n120 2 0\n240 2 0\n")]
+        out = [int(n) for n in run_pace("story_pace.c", self.HARNESS, "30 2 0\n60 2 0\n90 2 0\n120 2 0\n240 2 0\n700 2 0\n1000 2 0\n")]
         assert out[0] == 60
         assert all(59 <= n <= 61 for n in out[1:]), out  # the first letter is never held
 
@@ -436,7 +457,7 @@ int main(void) {
 """
 
     def test_the_same_speed_counts_as_moving_at_every_rate(self):
-        rates = (30, 60, 90, 120, 240)
+        rates = (30, 60, 90, 120, 240, 700, 1000)
         text = "".join(f"{fps} {speed}\n" for fps in rates for speed in (1.6, 3, 6, 1.4, 0.2))
         assert run_pace("follower_pace.c", self.HARNESS, text) == ["1", "1", "1", "0", "0"] * len(rates) + ["1"]
 
@@ -508,9 +529,20 @@ def render_pace_binary():
         harness.write_text(r"""
 #include <stdio.h>
 #include "render/render_pace.h"
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argv;
     RenderPace pace = {0};
     int fps, current, touching, battle, thermal, idle, heat; float delta;
+    if (argc > 1) {
+        int screen;
+        while (scanf("%d %d %f", &fps, &screen, &delta) == 3) {
+            int rate = render_pace_cadence(fps, screen);
+            int hot = render_pace_decide(&pace, rate, 1, delta, 1, 0, 2, 0, 1);
+            int still = render_pace_decide(&pace, rate, 1, 3, 0, 0, 0, 1, 0);
+            printf("%d %d %d %.9f\n", rate, hot, still, render_pace_step(delta, fps));
+        }
+        return 0;
+    }
     while (scanf("%d %d %f %d %d %d %d %d", &fps, &current, &delta, &touching, &battle, &thermal, &idle, &heat) == 8)
         printf("%d\n", render_pace_decide(&pace, fps, current, delta, touching, battle, thermal, idle, heat)), fflush(stdout);
     return 0;
@@ -528,6 +560,25 @@ int main(void) {
 @pytest.mark.skipif(not HAVE_CC, reason="needs a C compiler")
 class TestRenderPace:
     """render_pace.c's choice of how often to draw, built for this computer."""
+
+    def test_unlimited_physics_and_mobile_cadence(self, render_pace_binary):
+        rows = [
+            # target, screen, elapsed, expected update rate, heat divisor, idle divisor, physics step
+            (1000, 120, 1 / 120, 120, 2, 4, 1 / 120),
+            (1000, 60, 1 / 60, 60, 1, 2, 1 / 60),
+            (60, 120, 1 / 500, 60, 1, 2, 1 / 240),
+            (1000, 0, 1 / 300, 1000, 17, 34, 1 / 300),
+            (1000, 0, 1 / 700, 1000, 17, 34, 1 / 700),
+            (1000, 0, 1 / 1500, 1000, 17, 34, 1 / 1000),
+            (1000, 120, 0.75, 120, 2, 4, 1 / 30),
+            (1000, 120, 0, 120, 2, 4, 0),
+        ]
+        data = "".join(f"{target} {screen} {elapsed}\n" for target, screen, elapsed, *_ in rows)
+        result = subprocess.run(  # noqa: S603
+            [str(render_pace_binary), "rates"], input=data, capture_output=True, text=True, check=True
+        )
+        for line, (_, _, _, *expected) in zip(result.stdout.splitlines(), rows, strict=True):
+            assert list(map(float, line.split())) == pytest.approx(expected)
 
     def run_frames(self, binary, frames, fps=120, idle=1, heat=1):
         """frames: (current, delta, touching, battle, thermal) per frame; current None follows the last answer."""
@@ -669,7 +720,7 @@ class TestSupersampling:
         java = (ROOT / "android/app/src/main/java/org/veritr1x/bunker/DisplayPatch.java").read_text()
         assert "if (supersample != 0) upscale = 0;" in java
         assert java.index("if (supersample != 0) upscale = 0;") < java.index(
-            'result = apply(fps, size, idle, heat, effectsOff, upscale, supersample, new File(tools, "display.conf").getPath());'
+            'result = apply(fps, refresh, size, idle, heat, effectsOff, upscale, supersample, new File(tools, "display.conf").getPath());'
         )
         ios = (ROOT / "ios/launcher/LunarDisplay.m").read_text()
         assert ios.index("if (supersample) upscale = NO;") < ios.index("if (upscale || LTSceneRequested()) LTUpscaleStart(upscale);")

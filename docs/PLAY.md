@@ -125,9 +125,11 @@ depend on your score, and fixed-party story fights keep their original difficult
 
 ## Display
 
-- **Display**: frame rate up to the screen's maximum refresh rate, or **Unlimited** on a computer
-  (a phone or tablet stops at its screen's rate), and resolution up to the
-  screen's own, or one and a half or two times it. For those, the game draws larger and shrinks
+- **Display** offers **Unlimited** on desktop, Android, iOS and Switch. This lets the game draw as
+  fast as the device allows and can increase power use. Phones and tablets still stop at the
+  screen's refresh rate. Switch defaults to 60 FPS and supports up to 1080p. On phones and
+  tablets you can choose the screen's resolution or one and a half or two times it. At the two
+  higher resolutions the game draws larger and shrinks
   the picture to the screen. This smooths the stair-stepped edges of its 3D at the cost of that
   many more pixels every frame. Walking, battles and the Flying Mama minigame keep their normal speed.
   Experimental: it uses more battery.

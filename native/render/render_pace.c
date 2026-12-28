@@ -17,11 +17,26 @@
 // bunker_button.c does; the original runs first. If anything is missing the
 // game draws as it did.
 #include "render_pace.h"
+#include "frame_stats.h"
 
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <unistd.h>
+
+float render_pace_step(float elapsed, int target) {
+    if (!isfinite(elapsed) || elapsed <= 0) return 0;
+    // Retain the original guard at fixed rates. Unlimited follows the desktop
+    // player down to a millisecond so walking never uses a longer step at 300+ fps.
+    float fastest = target == FRAME_STATS_UNLIMITED ? 1.f / FRAME_STATS_UNLIMITED : 1.f / 240;
+    if (elapsed < fastest) return fastest;
+    return elapsed > 1.f / 30 ? 1.f / 30 : elapsed;
+}
+
+int render_pace_cadence(int target, int refresh) {
+    return target == FRAME_STATS_UNLIMITED && refresh > 0 ? refresh : target;
+}
 
 int render_pace_decide(RenderPace *pace, int fps, int current, float delta, int touching, int battle, int thermal, int idle, int heat) {
     (void)current;  // Only the game's presets set it, and they all draw every frame, power saving too.

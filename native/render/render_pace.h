@@ -4,6 +4,12 @@
 /** Seconds without a touch (outside battles) before drawing slows to 30 a second. */
 #define RENDER_PACE_IDLE_SECONDS 2.0
 
+/** Time for one step in the field. A zero result leaves the previous step intact. */
+float render_pace_step(float elapsed, int target);
+
+/** The rate divided by the idle and heat controls. Zero refresh means no screen constraint. */
+int render_pace_cadence(int target, int refresh);
+
 /**
  * Loads the IL2CPP API through resolve ("il2cpp_domain_get", ...) and, once the
  * game has started, takes over EventSystem.Update to pace drawing each frame.

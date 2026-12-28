@@ -230,6 +230,16 @@ class TestPlatformSettings:
         for path in ("/", "/display"):
             assert 'href="/controller"' in self.c.get(path).text, path
 
+    @pytest.mark.parametrize("platform", ["android", "ios"])
+    def test_unlimited_for_a_phone_on_the_server(self, platform):
+        response = self.c.post(
+            "/display", data={"platform": platform, "fps": "1000", "resolution": "native"}, follow_redirects=False
+        )
+        assert response.status_code == 303 and "error=" not in response.headers["location"]
+        assert self.settings.read_display(platform)["fps"] == "1000"
+        page = self.c.get("/display", params={"platform": platform}).text
+        assert '<option value="1000" selected>Unlimited</option>' in page
+
     def test_all_platforms_keep_frame_rate_by_default_and_respect_saved_choices(self):
         for platform in self.settings.PLATFORMS:
             defaults = self.settings.read_display(platform)
