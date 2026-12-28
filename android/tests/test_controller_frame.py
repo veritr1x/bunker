@@ -69,6 +69,7 @@ static int opening, title, loaded, hidden, taps, movies;
 static char splash, canvas, table, yes = 1, movie[2];
 static void *screen[] = {&splash}, *rows[] = {movie, movie + 1};
 static char news_table, daily, introduction, header, gift, mission, action, roulette;
+static int badges_gone, badge_queries;
 static void *news_rows[] = {&daily, &introduction}, *actions[] = {&action};
 static int announcements, introductions, counts, buttons, unexpected;
 static uintptr_t length(void *a) {
@@ -96,6 +97,8 @@ static Method *method_from_name(void *k, const char *name, int count) {
 static void *field_from_name(void *k, const char *name) { (void)k; return (void *)name; }
 static void field_get_value(void *obj, void *f, void *out) {
     if (obj == &table && !strcmp(f, "data")) *(void **)out = rows;
+    if (!strcmp(f, "m_CachedPtr"))
+        *(void **)out = badges_gone && (obj == &gift || obj == &mission) ? NULL : obj;
     if (obj == &news_table && !strcmp(f, "data")) *(void **)out = news_rows;
     if (!strcmp(f, "<DokanType>k__BackingField")) *(int *)out = obj == &daily ? 1 : 3;
     if (obj == &header && !strcmp(f, "_giftBadge")) *(void **)out = &gift;
@@ -129,7 +132,10 @@ static void *runtime_invoke(Method *m, void *obj, void **args, void **error) {
         else if (obj == &introduction) ++introductions;
         else ++movies;
     }
-    if (!strcmp(name, "get_gameObject")) return obj;
+    if (!strcmp(name, "get_gameObject")) {
+        if (obj == &gift || obj == &mission) ++badge_queries;
+        return obj;
+    }
     if (!strcmp(name, "get_activeSelf")) return &yes;
     if (!strcmp(name, "SetActive") && !*(uint8_t *)args[0]) {
         if (obj == &gift || obj == &mission) ++counts;
@@ -307,6 +313,23 @@ static void *resolve(const char *name) {
             WORLD,
         )
         assert out == ["2", "0", "0", "4", "0", "1", "0", "0", "2", "1", "0", "4", "0", "0", "0", "0", "0"]
+
+    def test_destroyed_badges_stop_managed_calls_until_recreated(self):
+        out = run(r"""
+            bunker_pad_prepare(resolve);
+            FILE *f = fopen("skip_startup.conf", "w");
+            fputs("hide_reward_counts=on\n", f); fclose(f);
+            bunker_startup_load("skip_startup.conf");
+            bunker_startup_header(&header);
+            printf("%d %d ", counts, badge_queries);
+            badges_gone = 1;
+            for (int i = 0; i < 120; ++i) bunker_startup_header(&header);
+            printf("%d %d ", counts, badge_queries);
+            badges_gone = 0;
+            bunker_startup_header(&header);
+            printf("%d %d", counts, badge_queries);
+        """, WORLD)
+        assert out == ["2", "2", "2", "2", "4", "4"]
 
     def test_startup_off_does_no_lookups(self):
         out = run(r"""

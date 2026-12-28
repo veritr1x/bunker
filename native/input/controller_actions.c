@@ -518,6 +518,9 @@ static int skip_scheduled(void *master, const char *getter, int news) {
 
 // Return false if a scene change destroyed a previously remembered button.
 static int hide_component(void *component) {
+    // The managed badge may outlive its Unity object across scene changes.
+    // Calling get_gameObject on that shell would raise on every header update.
+    if (!component || destroyed(component)) return 0;
     void *object = get(component, "get_gameObject", 0, NULL);
     if (!object) return 0;
     uint8_t off = 0;
