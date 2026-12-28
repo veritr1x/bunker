@@ -41,8 +41,19 @@ def installed(bundles: Path, family: str) -> tuple[str, ...]:
     return tuple(key for key in LANGUAGES if (bundles / family / key).is_dir())
 
 
+_revision_override: tuple[Path, Path] | None = None
+
+
+def set_revision_root(asset_root: Path, revision: Path) -> None:
+    """Let a standalone player keep the extracted revision beside its executable."""
+    global _revision_override  # noqa: PLW0603 - one installed game per process
+    _revision_override = (asset_root, revision)
+
+
 def revision_root(asset_root: Path) -> Path:
     """Revision 0 of the imported files; some dumps keep it under an android/ or ios/ folder."""
+    if _revision_override and asset_root == _revision_override[0]:
+        return _revision_override[1]
     revision = asset_root / "assets" / "revisions" / "0"
     for platform in ("android", "ios"):
         if (revision / platform / "assetbundle").is_dir():

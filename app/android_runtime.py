@@ -356,9 +356,9 @@ def _preparing():
         yield
 
 
-def prepare_data():
-    """Prepare the unpacked game tables and register a known builder installation."""
-    with _preparing():
+def prepare_data(*, single_process=False):
+    """Prepare the unpacked tables. A standalone host has one startup and no flock."""
+    with contextlib.nullcontext() if single_process else _preparing():
         _prepare_data()
         import android_patcher  # noqa: PLC0415 - avoids circular import with android_patcher
 

@@ -224,12 +224,14 @@ def install(target) -> None:
 
 
 _compiled_folder: Path | None = None
+_compiled_read_only = False
 
 
-def keep_compiled(folder: Path | None) -> None:
-    """Keep compiled templates in folder between runs (see install_everywhere); None keeps them for this run only."""
-    global _compiled_folder  # noqa: PLW0603 - set once, as the runtime learns where its data is
+def keep_compiled(folder: Path | None, *, read_only: bool = False) -> None:
+    """Keep compiled templates in folder. On read-only media, compile any misses in memory only."""
+    global _compiled_folder, _compiled_read_only  # noqa: PLW0603 - set once, as the runtime learns where its data is
     _compiled_folder = Path(folder) if folder else None
+    _compiled_read_only = read_only
 
 
 _shared = []  # the environments that share what they compile (install_everywhere)
@@ -297,6 +299,8 @@ def install_everywhere() -> None:
 
         def dump_bytecode(self, bucket):
             self.code[bucket.key, bucket.checksum] = bucket.code
+            if _compiled_read_only:
+                return
             path = self._file(bucket)
             if path:
                 pending = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")

@@ -318,6 +318,19 @@ class TestTemplates:
         finally:
             bunker_text.keep_compiled(None)
 
+    def test_read_only_cache_miss_keeps_compiled_page_in_memory(self, tmp_path):
+        bunker_text.install_everywhere()
+        directory = tmp_path / "templates"
+        bunker_text.keep_compiled(directory, read_only=True)
+        try:
+            (self.dir / "script.js").write_text("{{ name }}", encoding="utf-8")
+            for _ in range(2):
+                env = Jinja2Templates(directory=str(self.dir)).env
+                assert env.get_template("script.js").render(name="hello") == "hello"
+            assert not directory.exists()
+        finally:
+            bunker_text.keep_compiled(None)
+
     def test_install_one(self):
         env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(self.dir)), autoescape=True)
         bunker_text.install(env)

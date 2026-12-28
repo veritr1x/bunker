@@ -326,14 +326,14 @@ def marked(key, names):
 
 
 def platform(state):
-    """Where these pages run, for the controller: "phone", "windows", "linux", or None.
+    """Where these pages run, for the controller: "phone", "windows", "linux", "switch", or None.
 
     None is a Windows or Linux player that has not said it has the controls (an older reincomp on a newer Bunker).
     """
     if not getattr(state, "desktop_pods", False):
         return "phone"
     desktop = getattr(state, "desktop_controller", None)
-    return desktop if desktop in ("windows", "linux") else None
+    return desktop if desktop in ("windows", "linux", "switch") else None
 
 
 def topic_keys(topic, names):
@@ -471,7 +471,7 @@ def desktop(request):
     if where is None:
         raise HTTPException(status_code=404)
     # Windows reads the DualSense touchpad; Linux does not. A phone keeps its own answer (TOUCHPAD).
-    return (None, False) if where == "phone" else (where == "windows", True)
+    return (None, False) if where in ("phone", "switch") else (where == "windows", True)
 
 
 def redirect(pad, **kwargs):
