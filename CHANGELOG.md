@@ -4,11 +4,13 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.15.0 (2026-12-28)
+
+The next [re[in]comp 1.14.0](https://github.com/veritr1x/reincomp/releases/tag/v1.14.0) desktop release brings the updated web builder. Switch support is experimental. Testing used the local emulator. The console browser still needs hardware verification.
 
 ### New
 
-- Added [Switch homebrew](docs/SWITCH.md) to the web builder alongside Android, iPhone/iPad/Mac, Windows and Linux. The Switch tab packages your own matching Global or Japanese APK and master file locally.
+- Added [Switch homebrew](https://github.com/veritr1x/bunker/blob/v2.15.0/docs/SWITCH.md) to the web builder alongside Android, iPhone/iPad/Mac, Windows and Linux. The Switch tab packages your own matching Global or Japanese APK and master file locally.
 - Added **Unlimited** to Display on Switch, Android and iOS. The screen, driver and available processing power still affect the frame rate.
 - The five-platform builder now includes the Python tools for Android and Apple builds. Once the site is available locally, those builds can run without a connection to the Python package server.
 - Restored Japanese home cards, event posters, regional summon groups, replay strips and Anecdotes media. Content and the Archive timeline now show when cards appeared.
