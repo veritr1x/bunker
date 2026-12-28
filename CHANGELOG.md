@@ -4,17 +4,20 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.15.1 (2026-12-28)
 
-- **Abyssal and Divine characters are limited-time, as in the original game.** The 19 Abyssal and 5 Divine 4★ characters no longer come from every summon or from the ★★★+ and ★★★★ Premium Summon Tickets. The official notices list them as limited-time characters. They stay on their own summons and on the summons that feature them. From Abyssal Assassin on, each new Abyssal summon also brings back the earlier Abyssal characters, as its notice says. On the six paid Abyssal multi-step summons (Abyssal Boor to Abyssal Songstress), the earlier Abyssal characters appear on Step 1 only, whose tenth slot gives any Abyssal character at equal odds. The last four of these now follow their notices: before, their Step 1 guaranteed nothing and Steps 2 to 4 could give a 4★ that was not featured. Their Rates page lists each step separately. The two 48-Hour Jumpstart summons keep Abyssal Girl in their guaranteed slot, since she is on their banner. The side weapons of these summons stay in the general pool. Characters you already own are not affected.
+The [re[in]comp 1.14.0](https://github.com/veritr1x/reincomp/releases/tag/v1.14.0) desktop release brings the five-platform web builder. Switch support is experimental. We tested it in Ryujinx. The system browser and performance on physical hardware still need verification.
 
-## 2.15.0 (2026-12-28)
+### Summons
 
-The next [re[in]comp 1.14.0](https://github.com/veritr1x/reincomp/releases/tag/v1.14.0) desktop release brings the updated web builder. Switch support is experimental. Testing used the local emulator. The console browser still needs hardware verification.
+- The 19 Abyssal and 5 Divine 4★ characters are limited-time. They no longer appear in the general pool or on ★★★+ and ★★★★ Premium Summon Tickets. Their side weapons remain in the general pool. Characters you already own are unaffected.
+- Starting with Abyssal Assassin, each new Abyssal summon also brings back earlier Abyssal characters. They appear alongside the featured characters at their regular rates.
+- On the six paid multi-step summons from Abyssal Boor through Abyssal Songstress, earlier Abyssal characters appear only on Step 1. Its tenth draw guarantees an Abyssal character, with equal odds for each. On Steps 2 through 4, every 4★ is featured. The Rates page shows each step separately.
+- Both 48-Hour Jumpstart summons keep Abyssal Girl in the guaranteed slot, as shown on their banners.
 
 ### New
 
-- Added [Switch homebrew](https://github.com/veritr1x/bunker/blob/v2.15.0/docs/SWITCH.md) to the web builder alongside Android, iPhone/iPad/Mac, Windows and Linux. The Switch tab packages your own matching Global or Japanese APK and master file locally.
+- Added [Switch homebrew](https://github.com/veritr1x/bunker/blob/v2.15.1/docs/SWITCH.md) to the web builder alongside Android, iPhone/iPad/Mac, Windows and Linux. The Switch tab packages your own matching Global or Japanese APK and master file locally.
 - Added **Unlimited** to Display on Switch, Android and iOS. The screen, driver and available processing power still affect the frame rate.
 - The five-platform builder now includes the Python tools for Android and Apple builds. Once the site is available locally, those builds can run without a connection to the Python package server.
 - Restored Japanese home cards, event posters, regional summon groups, replay strips and Anecdotes media. Content and the Archive timeline now show when cards appeared.
@@ -25,6 +28,10 @@ The next [re[in]comp 1.14.0](https://github.com/veritr1x/reincomp/releases/tag/v
 - Maximum Force missions now count saved parties.
 - Archive Schedule keeps the selected run when the window changes size and fits the list to the available space.
 - Corrected the New Year's Grab Bag titles and kept support for older Lucky Bag notices.
+
+## 2.15.0 (2026-12-28)
+
+The 2.15.0 tag was superseded before publication. Its changes are included in 2.15.1.
 
 ## 2.14.0 (2026-12-27)
 
