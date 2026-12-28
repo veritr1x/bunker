@@ -31,6 +31,8 @@ Use `BunkerJP/` and `BunkerJP.nro` for JP. Both `revision/0` and `revisions/0` w
 
 Tap the Bunker icon or press **+ and − together** to open Overview. A keyboard connected to the game can also use **Ctrl+B**. Select **Pod Programs** or **Archive** from Overview. The NRO serves the original Bunker pages, including their scripts, forms and help. Keep the server local. Desktop deployment, server configuration and operating-system file dialogs are unavailable in this build.
 
+**Pod Programs → Display** uses the same form as the other players. On Switch you can set the frame rate to 30 or 60 FPS and the resolution to 540p, 640p, 720p (default) or 1080p. The overlay, reflections, bloom, shadows, shadow-map size and cast strength are available. Save and restart the game to apply changes. The 1080p mode reserves a larger drawing surface and uses more memory.
+
 The console version requests the system web applet. It needs permission to reach the NRO's local web server and has yet to be verified on hardware. The Ryujinx browser applet exits immediately. For emulator builds use the Windows launcher and Chromium bridge described in `switch/tools/ryujinx/README.md` in the matching reincomp checkout. The following controls apply to the emulator browser.
 
 | In Bunker | Control |

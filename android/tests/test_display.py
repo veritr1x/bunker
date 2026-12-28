@@ -135,6 +135,48 @@ class TestSettings:
                 self.display.write_settings("60", "native", "full", self.conf, scene={key: value})
             assert previous == self.conf.read_bytes()
 
+    def test_switch_only_offers_settings_the_player_applies(self, monkeypatch):
+        offered = self.display.options("switch")
+        assert "switch" not in self.display.PLATFORMS  # no remote profile
+        assert [v for v, _ in offered["fps"]] == ["30", "60"]
+        assert [v for v, _ in offered["resolution"]] == ["540", "640", "default", "1080"]
+        monkeypatch.setattr(self.display, "PLATFORM", "switch")
+        monkeypatch.setattr(self.display, "DEFAULTS", {**self.display.defaults("switch"), "fps": "60"})
+        monkeypatch.setattr(self.display, "config", SimpleNamespace(DATA_DIR=self.conf.parent))
+        app = FastAPI()
+        app.include_router(self.display.router)
+        client = TestClient(app)
+        # Earlier builds showed all Android settings. Loading a stale value
+        # must leave the Switch with a valid selection and keep the file intact.
+        previous = "fps=120\nresolution=1440\nheat=on\nupscale=sgsr\nhdr=on\nshadow_map=2048\n"
+        self.conf.write_text(previous)
+        page = client.get("/display")
+        assert page.status_code == 200
+        fields = set(re.findall(r'<(?:select|input) [^>]*name="([^"]+)"', page.text))
+        assert fields == {"fps", "resolution", "shadows", "reflections", "bloom", "frame_stats", "shadow_map", "shadow_strength"}
+        assert '<option value="60" selected>' in page.text
+        assert '<option value="default" selected>' in page.text
+        assert '<option value="2048" selected>' in page.text
+        assert self.conf.read_text() == previous
+        values = {"fps": "60", "resolution": "640", "frame_stats": "top_right", "shadow_strength": "110"}
+        for key, bad in (
+            ("fps", "90"), ("resolution", "native200"), ("screen", "safe"),
+            ("idle", "on"), ("heat", "on"), ("textures", "half"), ("upscale", "fsr"),
+            ("hdr", "on"), ("hdr_color", "150"), ("shadow_detail", "25"),
+        ):
+            result = client.post("/display", data={**values, key: bad}, follow_redirects=False)
+            assert result.status_code == 303 and "error=" in result.headers["location"]
+            assert self.conf.read_text() == previous
+        saved = client.post("/display", data=values, follow_redirects=False)
+        assert saved.status_code == 303 and "message=" in saved.headers["location"]
+        lines = dict(line.split("=", 1) for line in self.conf.read_text().splitlines())
+        assert lines == {**values, "shadows": "on", "reflections": "on", "bloom": "on", "shadow_map": "2048", "screen": "full"}
+        assert '<option value="640" selected>' in client.get("/display").text
+        saved = client.post("/display", data={**values, "resolution": "1080"})
+        assert '<option value="1080" selected>' in saved.text
+        assert "Close Pod Programs, then restart the game." in saved.text
+        assert "tap Deploy" not in saved.text
+
     def test_keep_shape_is_ios_only_and_saved_when_offered(self, monkeypatch):
         # Android offers stretching only; iPhone and iPad add "fit" (ios_runtime).
         with pytest.raises(ValueError, match="Unknown display setting"):

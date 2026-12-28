@@ -120,8 +120,27 @@ SETTINGS = {
 }
 
 
+# The standalone Switch uses this same local form. Keep its capabilities
+# separate from PLATFORMS, which also defines the remote server's profiles.
+# Full HD reserves a 1920x1080 window on the next launch.
+SWITCH_OPTIONS = {
+    "fps": ("30", "60"),
+    "resolution": ("540", "640", "default", "1080"),
+    "screen": ("full",),
+    "shadows": ("on", "off"),
+    "reflections": ("on", "off"),
+    "bloom": ("on", "off"),
+    "frame_stats": ("off", "top_left", "top_right", "bottom_left", "bottom_right"),
+}
+
+
 def options(platform):
     """The settings a platform's game takes, each with its choices there; one choice is written, not shown."""
+    if platform == "switch":
+        return {
+            key: [(c.value, c.words) for c in SETTINGS[key].choices if c.value in values]
+            for key, values in SWITCH_OPTIONS.items()
+        }
     return {
         key: [(choice.value, choice.words) for choice in setting.choices if platform in choice.platforms]
         for key, setting in SETTINGS.items()
@@ -134,7 +153,7 @@ def defaults(platform):
     return {key: (platform in DESKTOP and SETTINGS[key].desktop) or SETTINGS[key].default for key in options(platform)}
 
 
-PLATFORM = "android"  # this device's own page; ios_runtime makes it "ios"
+PLATFORM = "android"  # the local player sets this to "ios" or "switch" at startup
 # For the Display page of reincomp 1.12.1 and older, which puts its own choices in DEFAULTS, FPS, RESOLUTIONS and UPSCALE
 # and shows the rest. Anything newer takes options() and defaults().
 DEFAULTS = defaults(PLATFORM)
@@ -145,7 +164,7 @@ FPS, RESOLUTIONS, UPSCALE, TEXTURES, IDLE, EFFECT, FRAME_STATS = map(
 
 def _offered():
     """The choices on this device's own page."""
-    if PLATFORM == "ios":
+    if PLATFORM in ("ios", "switch"):
         return options(PLATFORM)
     return {**options(PLATFORM), "fps": FPS, "resolution": RESOLUTIONS, "upscale": UPSCALE}
 
@@ -241,19 +260,26 @@ def _stored_scene(path):
     return saved
 
 
-def scene_options(path):
+def scene_options(path, platform=None):
     """Return the scene settings and choices for the display page."""
     choices = {key: options[0] for key, options in SCENE_CHOICES.items()}
     choices.update({key: str(level[0]) for key, level in SCENE_LEVELS.items()})
     choices.update(_stored_scene(path))
-    return {"scene": choices, "scene_levels": SCENE_LEVELS}
+    return {"scene": choices, "scene_levels": SCENE_LEVELS, "scene_grading": platform != "switch"}
 
 
-def scene_lines(path, changes):
+def scene_lines(path, changes, platform=None):
     """Build display.conf scene lines from stored settings and validated changes."""
     # Preserve settings when a pre-upgrade form is submitted. Validate the
     # whole group before writing anything to the temporary file.
     saved = _stored_scene(path)
+    # Switch can change the light and its shadow atlas in Unity. HDR, scene
+    # colour and dark detail require the separate output pass it lacks.
+    if platform == "switch":
+        supported = {"shadow_map", "shadow_strength"}
+        if changes and not supported.issuperset(changes):
+            raise ValueError(bunker_text.t("pods.display.unknown_setting"))
+        saved = {key: value for key, value in saved.items() if key in supported}
     for key, value in (changes or {}).items():
         if not _valid_scene(key, value):
             raise ValueError(bunker_text.t("pods.display.unknown_setting"))
@@ -285,7 +311,7 @@ def write_settings(fps, resolution, screen, path=None, scene=None, **choices):
     lines = conf_lines(DEFAULTS, _offered(), {"fps": fps, "resolution": resolution, "screen": screen, **choices})
     path = path or conf_path()
     pending = path.with_name(path.name + ".tmp")
-    pending.write_text(lines + scene_lines(path, scene))
+    pending.write_text(lines + scene_lines(path, scene, PLATFORM))
     pending.replace(path)
 
 
@@ -313,7 +339,7 @@ def view(request: Request, message: str = "", error: str = ""):
         request,
         "display.html",
         {
-            **scene_options(conf_path()),
+            **scene_options(conf_path(), PLATFORM),
             "active": "display",
             "settings": read_settings(),
             "offered": _offered(),
@@ -333,7 +359,9 @@ def save(choices: DisplayForm, fps: str = Form(...), resolution: str = Form(...)
         (config.DATA_DIR / "display.status").unlink(missing_ok=True)
     except Exception as exc:
         return redirect(error=str(exc))
-    return redirect(message=bunker_text.t("pods.runtime.saved", next=bunker_text.t("pods.runtime.deploy")))
+    # Neither the Switch nor iOS player has a Deploy button.
+    step = "pods.runtime.restart_ios" if PLATFORM in ("switch", "ios") else "pods.runtime.deploy"
+    return redirect(message=bunker_text.t("pods.runtime.saved", next=bunker_text.t(step)))
 
 
 def redirect(**kwargs):

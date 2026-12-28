@@ -1,6 +1,5 @@
 """Check the sections and the Scene color divider in the real Display template, without game data."""
 
-from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -21,8 +20,8 @@ HEADING = '<h2 class="bracket-header"'
 
 
 @pytest.fixture
-def display(page_factory):
-    def open_page(width, height, theme="dark", section="", extra=""):
+def display(page_factory, tmp_path):
+    def open_page(width, height, theme="dark", section="", extra="", platform="android"):
         env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
         bunker_text.install(env)
         request_data = SimpleNamespace(
@@ -35,10 +34,9 @@ def display(page_factory):
             .render(
                 active="display",
                 request=request_data,
-                settings={},
-                offered=android_display.options("android"),
-                scene=defaultdict(lambda: 100),
-                scene_levels=defaultdict(lambda: (100, 0, 200)),
+                settings=android_display.defaults(platform),
+                offered=android_display.options(platform),
+                **android_display.scene_options(tmp_path / "display.conf", platform),
             )
             .replace(HEADING, extra + HEADING, 1)
         )
@@ -80,6 +78,26 @@ class TestSections:
 
     def test_a_phone_keeps_its_few_settings_together(self, display):
         assert self.names(display(1280, 860)) == ["Screen & performance", "Scene color", "3D shadows"]
+
+    def test_switch_uses_the_same_tabs_and_shadow_controls_without_output_grading(self, display):
+        page = display(1280, 720, platform="switch")
+        assert self.names(page) == ["Screen & performance", "3D shadows"]
+        for name in ("hdr", "hdr_color", "screen", "textures", "upscale", "idle", "heat", "supersample", "shadow_detail"):
+            assert not page.locator("#" + name).count()
+        assert page.locator("#fps").is_visible()
+        assert page.locator("#frame_stats").is_visible()
+        assert page.locator("#reflections").is_visible()
+        page.locator(".p-context .p-tab").last.click()
+        page.locator("#improve-shadow").click()
+        assert page.locator("#shadow_map").input_value() == "2048"
+        assert page.locator("#shadow_strength").input_value() == "120"
+        page.locator("#reset-shadow").click()
+        assert page.locator("#shadow_map").input_value() == "0"
+        assert page.locator("#shadow_strength").input_value() == "100"
+        page.locator("#shadows").select_option("off")
+        assert not page.locator("#cast-shadow").is_visible()
+        page.locator("#shadows").select_option("on")
+        assert page.locator("#cast-shadow").is_visible()
 
     def test_the_graphics_card_gets_a_section_of_its_own(self, display):
         page = display(1280, 860, extra=CARDS)

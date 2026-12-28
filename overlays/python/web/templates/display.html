@@ -70,6 +70,7 @@
     .scene-panel select { max-width: 100%; min-width: 0; }
     .scene-panel [hidden] { display: none; }
   </style>
+  {% if scene_grading is not false %}
   <h2 class="bracket-header" data-toc>{{ t("pods.display.hdr") }}</h2>
   <div class="panel scene-panel">
     <div class="setting">
@@ -95,6 +96,7 @@
     {{ level("hdr_contrast", t("pods.display.hdr_contrast")) }}{{ level("hdr_midtones", t("pods.display.hdr_midtones")) }}
     <div class="scene-tools"><button class="secondary" id="reset-color" type="button">{{ t("pods.display.reset_color") }}</button></div>
   </div>
+  {% endif %}
   <h2 class="bracket-header" data-toc>{{ t("pods.display.scene_shadows") }}</h2>
   <div class="panel scene-panel">
     {{ choice("shadows", t("pods.display.shadows")) }}
@@ -111,8 +113,10 @@
       {{ level("shadow_strength", t("pods.display.shadow_strength")) }}
       <p>{{ t("pods.display.shadow_cost") }}</p>
     </div>
+    {% if scene_grading is not false %}
     {{ level("shadow_detail", t("pods.display.shadow_detail")) }}
     <p>{{ t("pods.display.shadow_detail_info") }}</p>
+    {% endif %}
     <div class="scene-tools">
       <button type="button" class="secondary" id="improve-shadow">{{ t("pods.display.enhance_shadows") }}</button>
       <button type="button" class="secondary" id="reset-shadow">{{ t("pods.display.reset_shadows") }}</button>
@@ -132,17 +136,18 @@
       }
       const change = (key, value) => {
         const input = byId(key);
+        if (!input) return;
         input.value = value;
         input.dispatchEvent(new Event('input'));
       };
       const update = () => {
-        byId('hdr-levels').hidden = byId('hdr').value !== 'on';
+        if (byId('hdr')) byId('hdr-levels').hidden = byId('hdr').value !== 'on';
         byId('cast-shadow').hidden = byId('shadows').value !== 'on';
       };
-      for (const key of ['hdr', 'shadows']) byId(key).addEventListener('change', update);
-      byId('reset-color').onclick = () => {
+      for (const key of ['hdr', 'shadows']) byId(key)?.addEventListener('change', update);
+      byId('reset-color')?.addEventListener('click', () => {
         for (const input of byId('scene-color').querySelectorAll('input')) change(input.id, input.dataset.default);
-      };
+      });
       const preset = (map, strength, detail) => {
         byId('shadows').value = 'on';
         byId('shadow_map').value = map;
