@@ -594,7 +594,16 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		r, _ := masterdata.PhaseRuleFor(entry.PricePhases[0].PhaseId)
 		paidTwin = r.Feat4 && r.Guar == "r3w"
 	}
-	if paidTwin || masterdata.IsDatedJPSummon(*entry) || entry.JapaneseCampaign || entry.JumpstartHours > 0 || freeFestival || dailyWeapon || entry.SharedDrawId != 0 || (entry.GachaId == 59 && entry.PoolThrough == 1629252000000) {
+	// Earlier Abyssal characters come on Step 1 alone: list each step.
+	abyssalSteps := false
+	for _, p := range entry.PricePhases {
+		r, _ := masterdata.PhaseRuleFor(p.PhaseId)
+		abyssalSteps = abyssalSteps || (p.StepNumber > 0 && r.Guar == "set10:abyssal")
+	}
+	if abyssalSteps && names == nil {
+		names = campaignNames{}
+	}
+	if abyssalSteps || paidTwin || masterdata.IsDatedJPSummon(*entry) || entry.JapaneseCampaign || entry.JumpstartHours > 0 || freeFestival || dailyWeapon || entry.SharedDrawId != 0 || (entry.GachaId == 59 && entry.PoolThrough == 1629252000000) {
 		writeJapaneseRates(&b, t, entry, bp, pool, names)
 		b.WriteString("</body></html>")
 		writeHTML(w, b.String())

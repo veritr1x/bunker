@@ -17,19 +17,28 @@ import (
 // limited Mechanical costumes and event costumes, and nothing added later.
 //
 // Bunker builds it from what the game data does say:
-//   - ★4 characters of the regular series. Fan guides name them: Abstract,
-//     Abyssal, Bloody, Bloodless, Divine, Fractured, Lacrima and Shadowbound;
-//     the seasonal (Summer, Celebratory, Holy Night, New Year's, Festive),
-//     limited (Mechanical, Intoner, Fabled, Phantasmal, Oathbound) and
+//   - ★4 characters of the regular series: Abstract, Bloody, Bloodless,
+//     Fractured, Lacrima and Shadowbound. The official notices say of these
+//     that they "will also appear in future summons". The seasonal (Summer,
+//     Celebratory, Holy Night, New Year's, Festive), limited (Abyssal,
+//     Divine, Mechanical, Intoner, Fabled, Phantasmal, Oathbound) and
 //     crossover (Divergent, Alternate, Simulacrum) series stay on their own
 //     summons. A costume's series is its emblem (CostumeEmblemAssetId).
+//     Abyssal and Divine are limited too, though fan guides list them as
+//     regular: every notice from September 2022 on has them under
+//     "Limited-Time Characters" and says they "will not appear when using
+//     ★★★+ Premium Summon Tickets or ★★★★ Premium Summon Tickets". Earlier
+//     Abyssal characters come back on each new Abyssal summon
+//     (addReturningAbyssal).
 //   - ★3 characters that no event exchange sold, except the NieR:Automata
 //     crossover's: the Dissenting series. The others (Guardian and the like)
 //     came from events.
 //   - Weapons that are no character's: the launch set (term 1), the weapons
 //     the regular series' summons offered in their medal exchanges, and the
 //     weapons any summon's exchange sold without a character (the general
-//     weapons it also listed). Event exchange weapons stay out.
+//     weapons it also listed, an Abyssal or Divine summon's too: its notice
+//     calls them "not limited-time weapons"). Event exchange weapons stay
+//     out.
 //
 // Each item joins on its catalog date, so the pool grows with the calendar,
 // to the whole end-of-service pool when every date is open (AsOf).
@@ -39,10 +48,17 @@ var generalEmblems = map[int32]bool{
 	3:  true, // Lacrima
 	4:  true, // Bloodless
 	5:  true, // Abstract
-	14: true, // Abyssal
 	16: true, // Shadowbound
-	19: true, // Divine
 }
+
+// The Abyssal series, and its first character whose notice says "Past Abyssal
+// weapons will be reappearing in this summons": Abyssal Assassin, September
+// 2022. Every Abyssal notice after it says the same; the four before it and
+// the Divine notices do not.
+const (
+	abyssalEmblem         = 14
+	firstReturningAbyssal = 33017
+)
 
 // summonMedalItemType is the consumable type of summon medals and shards.
 const summonMedalItemType = 120
@@ -127,20 +143,7 @@ func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 		}
 	}
 
-	// Catalog dates; term 1 is launch day: always in.
-	since := map[int64]int64{}
-	for _, t := range pool.TermById {
-		start := t.StartDatetime
-		if t.TermId == StandardPoolTermId {
-			start = 0
-		}
-		for _, c := range t.Costumes {
-			since[int64(c.PossessionId)] = start
-		}
-		for _, w := range t.Weapons {
-			since[-int64(w.PossessionId)] = start
-		}
-	}
+	since := pool.catalogDates()
 
 	pool.applyJPSeries(entries, emblem, since)
 
@@ -230,6 +233,100 @@ func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 	pool.StandardWeaponsByRarity = weaponsBy
 	log.Printf("[GachaPool] general pool: %d ★4 and %d ★3 characters, %d weapons",
 		len(costumesBy[model.RaritySSRare]), len(costumesBy[model.RaritySRare]), len(weaponIds))
+}
+
+// catalogDates is when each item joined the catalog, costumes by id and
+// weapons by id negated. Term 1 is launch day: always in.
+func (pool *GachaCatalog) catalogDates() map[int64]int64 {
+	since := map[int64]int64{}
+	for _, t := range pool.TermById {
+		start := t.StartDatetime
+		if t.TermId == StandardPoolTermId {
+			start = 0
+		}
+		for _, c := range t.Costumes {
+			since[int64(c.PossessionId)] = start
+		}
+		for _, w := range t.Weapons {
+			since[-int64(w.PossessionId)] = start
+		}
+	}
+	return since
+}
+
+// addReturningAbyssal puts the earlier Abyssal characters into each new
+// Abyssal summon, as its notice says: off the pickup, at the odds of the
+// summon's other ★4 characters (the original gave them more; by how much is
+// not known). A new Abyssal summon is one whose featured ★4 characters are
+// all Abyssal and that has no fixed lineup; the reruns and guaranteed summons
+// have one (onlyLineups). The paid multi-step summons are left alone: there
+// the earlier characters came on step 1 only.
+func (pool *GachaCatalog) addReturningAbyssal(entries []store.GachaCatalogEntry) {
+	costumes, err := utils.ReadTable[EntityMCostume]("m_costume")
+	if err != nil || len(pool.TermById) == 0 {
+		return
+	}
+	since := pool.catalogDates()
+	from, ok := since[firstReturningAbyssal]
+	if !ok {
+		return
+	}
+	var abyssal []GachaPoolItem
+	isAbyssal := map[int32]bool{}
+	for _, row := range costumes {
+		c, known := pool.CostumeById[row.CostumeId]
+		start, dated := since[int64(row.CostumeId)]
+		if row.CostumeEmblemAssetId != abyssalEmblem || !known || !dated || c.RarityType != model.RaritySSRare ||
+			pool.CostumeWeaponMap[row.CostumeId] == 0 || pool.eventCostumes[row.CostumeId] {
+			continue
+		}
+		c.Since = start
+		abyssal = append(abyssal, c)
+		isAbyssal[row.CostumeId] = true
+	}
+	sort.Slice(abyssal, func(a, b int) bool { return abyssal[a].PossessionId < abyssal[b].PossessionId })
+	for _, e := range entries {
+		bp := pool.BannerPools[e.GachaId]
+		if bp == nil || onlyLineups[e.GachaId] || (e.MaxStepNumber > 0 && !abyssalStepOne(e)) || e.JapaneseCampaign || e.JapanesePreview {
+			continue
+		}
+		newest, all := int64(-1), true
+		for _, c := range pool.FeaturedByGacha[e.GachaId].Costumes {
+			if c.RarityType != model.RaritySSRare {
+				continue
+			}
+			all = all && isAbyssal[c.PossessionId]
+			newest = max(newest, since[int64(c.PossessionId)])
+		}
+		if !all || newest < from {
+			continue
+		}
+		have := map[int32]bool{}
+		for _, c := range bp.CostumesByRarity[model.RaritySSRare] {
+			have[c.PossessionId] = true
+		}
+		tier := append([]GachaPoolItem(nil), bp.CostumesByRarity[model.RaritySSRare]...)
+		for _, c := range abyssal {
+			if c.Since < newest && !have[c.PossessionId] {
+				tier = append(tier, c)
+			}
+		}
+		bp.CostumesByRarity[model.RaritySSRare] = tier
+	}
+}
+
+// abyssalStepOne is whether a multi-step summon guarantees an Abyssal
+// character on a step: "Previously released Abyssal characters can only
+// appear in Step 1" (notice 1243 and the later ones). The other steps make
+// every ★4 a featured one, so the shared pool gives the earlier characters
+// on that step alone.
+func abyssalStepOne(e store.GachaCatalogEntry) bool {
+	for _, p := range e.PricePhases {
+		if phaseRules[p.PhaseId].Guar == "set10:abyssal" {
+			return true
+		}
+	}
+	return false
 }
 
 // Filter every featured lineup, including the regional overrides.

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	pb "lunar-tear/server/gen/proto"
@@ -624,7 +626,7 @@ func TestJumpstartSummons(t *testing.T) {
 				wanted[c.PossessionId] = true
 			}
 		}
-		if len(wanted) != 59 || wanted[34027] {
+		if len(wanted) != 48 || wanted[34027] {
 			t.Fatal("regular pool", len(wanted))
 		}
 		for _, m := range []map[int32][]masterdata.GachaPoolItem{bp.CostumesByRarity, bp.WeaponsByRarity} {
@@ -637,7 +639,7 @@ func TestJumpstartSummons(t *testing.T) {
 			}
 		}
 		if v.id == 492 {
-			wanted[34027] = true
+			wanted[34027], wanted[34026] = true, true // limited; slot ten only
 		}
 		for _, id := range v.cards {
 			if !wanted[id] || h.Pool.CostumeWeaponMap[id] == 0 {
@@ -805,7 +807,7 @@ func TestEarlyJumpstartSummons(t *testing.T) {
 		}
 		count := 13
 		if id == 411 {
-			count = 47
+			count = 44
 		}
 		rates := japaneseRates(p, bp, h.Pool, true)
 		if len(rates) != count {
@@ -1054,6 +1056,66 @@ func TestFreeFestivalSummons(t *testing.T) {
 	}
 }
 
+// "Previously released Abyssal characters can only appear in Step 1", and
+// the step's tenth slot has no featured rate (notice 1405 and its like). The
+// Rates page lists each step, so the later steps do not show them.
+func TestAbyssalMultiStepRates(t *testing.T) {
+	es, h := catalogById(t)
+	if japaneseMaster(t) {
+		t.Skip("Global's summon IDs")
+	}
+	old := bunkerHolder
+	bunkerHolder = loadMaster(t)
+	t.Cleanup(func() { bunkerHolder = old })
+	for id, abyssal := range map[int32]int{590001: 16, 609001: 19} {
+		e, bp := es[id], h.Pool.BannerPools[id]
+		if bp == nil || len(e.PricePhases) != 4 {
+			t.Fatal("summon", id)
+		}
+		set := map[int32]bool{}
+		first, _ := masterdata.PhaseRuleFor(e.PricePhases[0].PhaseId)
+		for _, c := range first.Set {
+			set[c] = true
+		}
+		for i, p := range e.PricePhases {
+			earlier, plain := 0, 0
+			for _, r := range japaneseRates(p, bp, h.Pool, false) {
+				if r.item.RarityType != model.RaritySSRare || r.featured {
+					continue
+				}
+				plain++
+				if r.item.PossessionType == int32(model.PossessionTypeCostume) && set[r.item.PossessionId] {
+					earlier++
+				}
+			}
+			if i == 0 && (earlier != abyssal-1 || plain <= earlier) || i > 0 && plain != 0 {
+				t.Fatal("regular slots", id, i+1, earlier, plain)
+			}
+			slot := japaneseRates(p, bp, h.Pool, true)
+			switch i {
+			case 0:
+				if len(slot) != abyssal {
+					t.Fatal("step 1 slot", id, len(slot))
+				}
+				for _, r := range slot {
+					if !set[r.item.PossessionId] || math.Abs(r.percent-100/float64(abyssal)) > 1e-7 {
+						t.Fatal("step 1 slot", id, r)
+					}
+				}
+			case 3:
+				if len(slot) != 1 || !slot[0].featured || !set[slot[0].item.PossessionId] || math.Abs(slot[0].percent-100) > 1e-7 {
+					t.Fatal("step 4 slot", id, slot)
+				}
+			}
+		}
+		page := httptest.NewRecorder()
+		serveGachaDetailsPage(page, httptest.NewRequest("GET", fmt.Sprintf("/web/en/gacha-details?gachaId=%d&tab=Rate", id), nil))
+		if body := page.Body.String(); strings.Count(body, "<details>") < 7 || !strings.Contains(body, "Step 4") {
+			t.Fatal("rates page", id, strings.Count(body, "<details>"))
+		}
+	}
+}
+
 func TestCountdownDailyOffers(t *testing.T) {
 	es, h := catalogById(t)
 	japan := japaneseMaster(t)
@@ -1101,7 +1163,7 @@ func TestCountdownDailyOffers(t *testing.T) {
 					}
 				}
 			}
-			if math.Abs(total-100) > 1e-6 || chars != map[int32]int{162: 0, 499: 53, 500: 8}[id] || eligible[34038] {
+			if math.Abs(total-100) > 1e-6 || chars != map[int32]int{162: 0, 499: 41, 500: 8}[id] || eligible[34038] {
 				t.Fatal("pool", id, total, four, chars)
 			}
 			if id == 162 {

@@ -50,6 +50,40 @@ func addMissingStepItems(entries []store.GachaCatalogEntry, file summonRulesFile
 	}
 }
 
+// The last four paid Abyssal multi-step summons are in the original catalog,
+// which holds their prices and Step 4's ★4 slot but not what their notices
+// add: an Abyssal character in Step 1's tenth slot and only featured ★4s on
+// Steps 2-4. Take those from the matching notice, as the two recovered
+// summons before them do.
+func addMissingStepRules(entries []store.GachaCatalogEntry, file summonRulesFile) {
+	for _, n := range file.New {
+		if len(n.Steps) == 0 || n.Steps[0].Guar != "set10:abyssal" {
+			continue
+		}
+		for _, e := range entries {
+			if e.GachaId != n.Id || e.GachaModeType != model.GachaModeStepup || e.BannerAssetName != n.Asset {
+				continue
+			}
+			for i := range e.PricePhases {
+				p := &e.PricePhases[i]
+				if _, ruled := phaseRules[p.PhaseId]; ruled {
+					continue
+				}
+				for _, s := range n.Steps {
+					if s.Step != p.StepNumber || s.Draws != p.DrawCount {
+						continue
+					}
+					phaseRules[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W}
+					if min := guaranteeRarity(s.Guar); min > p.FixedRarityMin {
+						p.FixedRarityMin, p.FixedCount = min, 1
+					}
+					break
+				}
+			}
+		}
+	}
+}
+
 type panelItem struct{ id, count int32 }
 
 func panelBonuses(asset string, id, step int32) []store.GachaBonusEntry {

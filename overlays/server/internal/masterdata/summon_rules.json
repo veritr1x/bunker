@@ -5659,7 +5659,7 @@
    "id": 570001,
    "notice": 1243,
    "pair": 522,
-   "src": "notice 1243",
+   "src": "notice 1243. Step 1 has no featured-weapon guarantee: the notice gives it to Steps 2-4, and earlier Abyssal characters appear in Step 1 only.",
    "start": 1690164000000,
    "steps": [
     {
@@ -5668,7 +5668,6 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "feat4": true,
      "guar": "set10:abyssal",
      "items": [
       {
@@ -6449,7 +6448,7 @@
    "id": 584001,
    "notice": 1355,
    "pair": 552,
-   "src": "notice 1355",
+   "src": "notice 1355. Step 1 has no featured-weapon guarantee: the notice gives it to Steps 2-4, and earlier Abyssal characters appear in Step 1 only.",
    "start": 1695607200000,
    "steps": [
     {
@@ -6458,7 +6457,6 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "feat4": true,
      "guar": "set10:abyssal",
      "items": [
       {
@@ -6931,7 +6929,7 @@
    "id": 590001,
    "notice": 1405,
    "pair": 567,
-   "src": "notice 1405",
+   "src": "notice 1405. Step 1 has no featured-weapon guarantee: the notice gives it to Steps 2-4, and earlier Abyssal characters appear in Step 1 only.",
    "start": 1698026400000,
    "steps": [
     {
@@ -6940,7 +6938,6 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "feat4": true,
      "guar": "set10:abyssal",
      "items": [
       {
@@ -7173,7 +7170,7 @@
    "id": 602001,
    "notice": 1444,
    "pair": 572,
-   "src": "notice 1444",
+   "src": "notice 1444. Step 1 has no featured-weapon guarantee: the notice gives it to Steps 2-4, and earlier Abyssal characters appear in Step 1 only.",
    "start": 1700186400000,
    "steps": [
     {
@@ -7182,7 +7179,6 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "feat4": true,
      "guar": "set10:abyssal",
      "items": [
       {
@@ -7275,7 +7271,7 @@
    "id": 603001,
    "notice": 1455,
    "pair": 574,
-   "src": "notice 1455",
+   "src": "notice 1455. Step 1 has no featured-weapon guarantee: the notice gives it to Steps 2-4, and earlier Abyssal characters appear in Step 1 only.",
    "start": 1700791200000,
    "steps": [
     {
@@ -7284,7 +7280,6 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "feat4": true,
      "guar": "set10:abyssal",
      "items": [
       {
@@ -7683,7 +7678,7 @@
    "id": 609001,
    "notice": 1573,
    "pair": 591,
-   "src": "notice 1573",
+   "src": "notice 1573. Step 1 has no featured-weapon guarantee: the notice gives it to Steps 2-4, and earlier Abyssal characters appear in Step 1 only.",
    "start": 1705024800000,
    "steps": [
     {
@@ -7692,7 +7687,6 @@
      ],
      "cur": "paid",
      "draws": 10,
-     "feat4": true,
      "guar": "set10:abyssal",
      "items": [
       {
@@ -10364,7 +10358,8 @@
      "limit": 1,
      "total": true,
      "set": [
-      34027
+      34027,
+      34026
      ],
      "items": [
       {
@@ -10378,7 +10373,7 @@
      ]
     }
    ],
-   "src": "Global Jumpstart notice 1072 and limited_492 panel. Loadout tutorial plus 48 hours. General pool at launch. No announced end, bounded by service closure. Slot ten includes Summer Witch Saryu from the illustration. Other limited costumes unconfirmed.",
+   "src": "Global Jumpstart notice 1072 and limited_492 panel. Loadout tutorial plus 48 hours. General pool at launch. No announced end, bounded by service closure. Slot ten includes Summer Witch Saryu and Abyssal Girl Fio from the illustration. Other limited costumes unconfirmed.",
    "jp_start": 1680487200000,
    "jp_end": 1714456800000
   },
@@ -10426,7 +10421,8 @@
      "limit": 1,
      "total": true,
      "set": [
-      34027
+      34027,
+      34026
      ],
      "items": [
       {
@@ -10440,7 +10436,7 @@
      ]
     }
    ],
-   "src": "Global 48-hour offer 411. Text group 1019, same release as 410. Native panel confirms one paid ten, slot ten, no pickups and 50 Skip Tickets. Price and tutorial inferred from 42 and 492. Dates inferred from 410 and 492. Only illustrated Summer Witch added to slot ten.",
+   "src": "Global 48-hour offer 411. Text group 1019, same release as 410. Native panel confirms one paid ten, slot ten, no pickups and 50 Skip Tickets. Price and tutorial inferred from 42 and 492. Dates inferred from 410 and 492. Only the illustrated Summer Witch and Abyssal Girl added to slot ten.",
    "retired_jumpstart": true,
    "jp_start": 1662688800000,
    "jp_end": 1680487200000
@@ -19090,7 +19086,7 @@
    }
   },
   "411": {
-   "src": "Global 48-hour offer 411. Text group 1019, same release as 410. Native panel confirms one paid ten, slot ten, no pickups and 50 Skip Tickets. Price and tutorial inferred from 42 and 492. Dates inferred from 410 and 492. Only illustrated Summer Witch added to slot ten.",
+   "src": "Global 48-hour offer 411. Text group 1019, same release as 410. Native panel confirms one paid ten, slot ten, no pickups and 50 Skip Tickets. Price and tutorial inferred from 42 and 492. Dates inferred from 410 and 492. Only the illustrated Summer Witch and Abyssal Girl added to slot ten.",
    "featured": {
     "none": true,
     "src": "No featured items per limited_411 panel"

@@ -4,6 +4,10 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+- **Abyssal and Divine characters are limited-time, as in the original game.** The 19 Abyssal and 5 Divine 4★ characters no longer come from every summon or from the ★★★+ and ★★★★ Premium Summon Tickets. The official notices list them as limited-time characters. They stay on their own summons and on the summons that feature them. From Abyssal Assassin on, each new Abyssal summon also brings back the earlier Abyssal characters, as its notice says. On the six paid Abyssal multi-step summons (Abyssal Boor to Abyssal Songstress), the earlier Abyssal characters appear on Step 1 only, whose tenth slot gives any Abyssal character at equal odds. The last four of these now follow their notices: before, their Step 1 guaranteed nothing and Steps 2 to 4 could give a 4★ that was not featured. Their Rates page lists each step separately. The two 48-Hour Jumpstart summons keep Abyssal Girl in their guaranteed slot, since she is on their banner. The side weapons of these summons stay in the general pool. Characters you already own are not affected.
+
 ## 2.15.0 (2026-12-28)
 
 The next [re[in]comp 1.14.0](https://github.com/veritr1x/reincomp/releases/tag/v1.14.0) desktop release brings the updated web builder. Switch support is experimental. Testing used the local emulator. The console browser still needs hardware verification.

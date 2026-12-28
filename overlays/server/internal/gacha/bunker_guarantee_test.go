@@ -57,6 +57,23 @@ func TestGuaranteedListedSet(t *testing.T) {
 	}
 }
 
+// The Abyssal slot has no featured rate: a featured roll is drawn again
+// from the whole set, at equal odds.
+func TestAbyssalSlotIgnoresTheFeaturedRoll(t *testing.T) {
+	rule := masterdata.PhaseRule{Guar: "set10:abyssal", Set: []int32{1001, 1002}}
+	seen := map[int32]bool{}
+	for range 200 {
+		got := lastAfter(t, rule, ssrCostumeB)
+		if got != drawn(ssrCostumeA) && got != drawn(ssrCostumeB) {
+			t.Fatalf("outside the set: %+v", got)
+		}
+		seen[got.PossessionId] = true
+	}
+	if len(seen) != 2 {
+		t.Fatalf("the featured roll was kept every time: %v", seen)
+	}
+}
+
 func TestGuaranteedWeaponAndCharacter(t *testing.T) {
 	if got := lastAfter(t, masterdata.PhaseRule{Guar: "r4w"}, ssrCostumeA); got != drawn(ssrWeapon) {
 		t.Fatalf("★4 weapon guarantee gave %+v", got)

@@ -305,6 +305,7 @@ func countdownCharacter(id, character int32) bool {
 // featured, so the draws keep the pool's odds. Elements come from
 // ApplyRuleFeatured, which runs first.
 func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog) {
+	pool.addReturningAbyssal(entries) // before the fixed lineups, which replace the ★4 characters
 	pool.applyOnlyLineups()
 	for _, e := range entries {
 		bp := pool.BannerPools[e.GachaId]
@@ -693,6 +694,7 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 		applyPremiumTickets(&entries[i])
 	}
 	addMissingStepItems(entries, file)
+	addMissingStepRules(entries, file)
 	entries = withoutFalseSales(AddEventSummons(entries))
 	return withSummonMovies(applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())) // bunker_summon_movies.go
 }

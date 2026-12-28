@@ -63,7 +63,9 @@ func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterda
 	for i := max(len(items)-fixedCount, 0); i < len(items); i++ {
 		// The limited inclusion is exclusive to slot ten. Draw uniformly
 		// from its own pool, including when the regular roll was a costume.
-		if rule.Guar != "r4c:jumpstart" && rule.Guar != "set_unowned_equal" && in[items[i].PossessionId] {
+		// So does the Abyssal slot: "Abyssal Boor will not have featured
+		// rates on the 10th summon of Step 1" (notice 1243).
+		if rule.Guar != "r4c:jumpstart" && rule.Guar != "set_unowned_equal" && rule.Guar != "set10:abyssal" && in[items[i].PossessionId] {
 			continue
 		}
 		from := allowed

@@ -332,7 +332,7 @@ func japaneseRates(p store.GachaPricePhaseEntry, bp *masterdata.BannerPool, pool
 	rule, _ := masterdata.PhaseRuleFor(p.PhaseId)
 	bp = bp.ForPhase(rule)
 	tiers := gacha.BannerTiers(bp, rule.Rate)
-	if rule.Feat4 && rule.Guar == "r3w" {
+	if rule.Feat4 && (rule.Guar == "r3w" || (!fixed && rule.Guar == "set10:feat")) {
 		// Paid twins keep existing featured rolls and redistribute the
 		// remaining four stars uniformly within their own result type,
 		// just like featureEveryFourStar. Both types have a pickup here.
@@ -369,7 +369,7 @@ func japaneseRates(p store.GachaPricePhaseEntry, bp *masterdata.BannerPool, pool
 		return rates
 	}
 	if fixed {
-		if rule.Guar == "r4c:jumpstart" || rule.Guar == "set_unowned_equal" {
+		if rule.Guar == "r4c:jumpstart" || rule.Guar == "set_unowned_equal" || rule.Guar == "set10:abyssal" {
 			lineup := gacha.GuaranteeCandidates(bp, pool, rule)
 			rates := make([]itemRate, 0, len(lineup))
 			for _, it := range lineup {
