@@ -339,6 +339,38 @@ class TestParsing:
                 schedule = Schedule(lambda name: [home] if name == "m_mom_banner" else [], lambda prefix: {}, files.__contains__)
                 assert schedule.find("banners", 79)["art"] == expected
 
+    @staticmethod
+    def _jp_marker():
+        return {
+            "MomBannerId": 27,
+            "DestinationDomainType": 1,
+            "DestinationDomainId": 34,
+            "BannerAssetName": "limited_34",
+            "StartDatetime": 1620000000000,
+            "EndDatetime": 1621000000000,
+        }
+
+    def test_japanese_home_strips_prefer_native_art_and_keep_their_targets(self):
+        marker = self._jp_marker()
+        home = dict(marker, MomBannerId=99, DestinationDomainType=23, DestinationDomainId=739, BannerAssetName="event_mom_banner_529")
+        native = "ui/mom_banner/ja/mom_banner_event_mom_banner_529.assetbundle"
+        source = "ui/mom_banner/ja/mom_banner_event_mom_banner_508.assetbundle"
+        for files, expected in [({native, source}, native), ({source}, source), (set(), "")]:
+            s = Schedule(lambda name: [marker, home] if name == "m_mom_banner" else [], lambda prefix: {}, files.__contains__)
+            card = s.find("banners", 99)
+            assert card["art"] == expected and card["target"] == 739
+
+    def test_archive_summon_fallbacks_and_placeholder_dates(self):
+        marker = self._jp_marker()
+        home = dict(marker, MomBannerId=98, DestinationDomainId=22, BannerAssetName="limited_22", EndDatetime=1620000000000)
+        s = Schedule(lambda name: [marker, home] if name == "m_mom_banner" else [], lambda prefix: {}, lambda path: False)
+        assert not s.find("summons", 22)["ran"]
+        assert s.art("ui/gacha/en/limited_12/banner.assetbundle") == "limited_12.png"
+        assert s.art("ui/gacha/en/limited_70/mom_banner.assetbundle") == "limited_70.webp"
+        assert s.art("ui/gacha/en/../limited_12/banner.assetbundle") == ""
+        assert "September" in s.summon_title(69, "limited_69")
+        assert "October" in s.summon_title(81, "limited_81")
+
     def test_summon_titles_fix_the_game_text(self):
         texts = {
             "gacha.title.limited_416": "Paid Only: Abstract Ruler Summons",

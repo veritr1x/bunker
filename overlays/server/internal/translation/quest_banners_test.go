@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	xdraw "golang.org/x/image/draw"
+
 	"lunar-tear/server/mobile/unityasset"
 )
 
@@ -120,7 +122,11 @@ func TestRealQuestBanners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range specs {
+	homes, err := homeBannerSpecs()
+	if err != nil || len(homes) != 29 {
+		t.Fatalf("Japanese home sources: %d, %v", len(homes), err)
+	}
+	for _, s := range append(specs, homes...) {
 		t.Run(s.Path, func(t *testing.T) {
 			e, ok := added[s.Path]
 			if _, err := os.Stat(bannerBundlePath(assets, s.Path)); err == nil {
@@ -147,6 +153,21 @@ func TestRealQuestBanners(t *testing.T) {
 			tex, err := bundle.Textures()
 			if err != nil || len(tex) != 1 || tex[0].Name != s.New {
 				t.Fatalf("bad texture %v", err)
+			}
+			if s.HomeSource != "" {
+				src, err := panelTexture(assets, s.HomeSource, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if src.Bounds().Dx() == 256 {
+					full := image.NewNRGBA(image.Rect(0, 0, 512, 512))
+					xdraw.CatmullRom.Scale(full, full.Bounds(), src, src.Bounds(), draw.Src, nil)
+					src = full
+				}
+				if tex[0].Width != 512 || tex[0].Height != 512 || !bytes.Equal(tex[0].RGBA, src.Pix) {
+					t.Fatalf("wrong pixels for %s", s.HomeSource)
+				}
+				return
 			}
 			src, err := png.Decode(bytes.NewReader(s.QuestPNG))
 			if err != nil {

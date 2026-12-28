@@ -1,6 +1,7 @@
 """Select installed game bundles, independently of the Bunker interface language."""
 
 import contextvars
+import json
 from pathlib import Path
 
 LANGUAGES = ("en", "ja", "ko")
@@ -105,6 +106,21 @@ CAMPAIGN_IMAGES = {
         *CAMPAIGN_DOORS.values(),
     )
 }
+
+
+# Same source table as the server's missing Japanese replay strips.
+HOME_BANNERS = json.loads((_QUEST_ART / "home_banners.json").read_bytes())
+CAMPAIGN_IMAGES.update((name, _QUEST_ART / name) for name in HOME_BANNERS.values() if name.endswith(".png"))
+
+
+# Shared with Content. Restrict the media route to the packaged card names.
+_SUMMON_DIR = _STATIC.parent.parent / "campaign_art"
+SUMMON_IMAGES = {
+    image.stem: image
+    for pattern in ("limited_*.webp", "limited_*.png", "step_up_*.png")
+    for image in _SUMMON_DIR.glob(pattern)
+}
+CAMPAIGN_IMAGES.update((image.name, image) for image in SUMMON_IMAGES.values())
 
 
 def event_campaign(banner):

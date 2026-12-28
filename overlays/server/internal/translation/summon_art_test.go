@@ -12,7 +12,7 @@ import (
 )
 
 func TestJapaneseSummonArt(t *testing.T) {
-	for _, part := range []string{"banner", "title_logo", "mom_banner"} {
+	for _, part := range []string{"banner", "title_logo", "mom_banner", "appeal)0001"} {
 		t.Run(part, func(t *testing.T) {
 			r := bannerRoots(t)
 			suffix := ")limited_9019)" + part
@@ -38,7 +38,7 @@ func TestJapaneseSummonArt(t *testing.T) {
 					raw := get(t, h, "/rrrrr/unso-1-assetbundle/"+e.ObjectID+"?generation=1&alt=media")
 					b := openBanner(t, raw, e.Path)
 					if !bytes.Equal(b.nodes[1].data, pixels) || !bytes.Contains(b.nodes[0].data, []byte(e.Path)) ||
-						!bytes.Contains(b.nodes[0].data, []byte("ui/gacha/ja/limited_9019/"+part)) {
+						!bytes.Contains(b.nodes[0].data, []byte("ui/gacha/ja/limited_9019/"+strings.ReplaceAll(part, ")", "/"))) {
 						t.Fatal("wrong artwork or asset path")
 					}
 				}
@@ -105,6 +105,34 @@ func TestLaunchSummonPanels(t *testing.T) {
 	tags, err := os.ReadFile(filepath.Join(cache, built.ID, "tag.txt"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Compare the served fallback pixels to the actual localized bundle, so a
+	// broken Unity filename repair cannot silently fall through to another language.
+	for target, source := range map[string]string{
+		"ko)event_317_01)mom_banner":  "ko)event_317_01)mom_banner_",
+		"ko)event_320_01)mom_banner":  "ko)event_320_01)mom_banner_event_mom_banner",
+		"en)event_320_01)mom_banner":  "en)event_320_01)mom_banner_event_mom_banner",
+		"en)event_312_01)mom_banner":  "ja)event_312_01)mom_banner",
+		"ko)event_312_01)mom_banner":  "ja)event_312_01)mom_banner",
+		"ja)limited_11)mom_banner":    "ja)limited_05)mom_banner",
+		"ja)limited_9019)appeal)0001": "en)limited_9019)appeal)0001",
+	} {
+		path := "ui)gacha)" + target
+		if _, err := os.Stat(bannerBundlePath(assets, path)); err == nil {
+			if _, ok := added[path]; ok {
+				t.Fatal("shadowed native art", path)
+			}
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(cache, built.ID, added[path].ObjectID+".assetbundle"))
+		if err != nil {
+			t.Fatal(path, err)
+		}
+		got := openBanner(t, raw, path)
+		want, err := bannerPixels(assets, "ui)gacha)"+source)
+		if err != nil || !bytes.Equal(got.nodes[1].data, want) || !bytes.Contains(got.nodes[0].data, []byte(path)) {
+			t.Fatalf("wrong asset path or original pixels for %s: %v", path, err)
+		}
 	}
 	for path, s := range panels {
 		body, err := os.ReadFile(filepath.Join(cache, built.ID, added[path].ObjectID+".assetbundle"))

@@ -155,19 +155,94 @@ func summonTexture(serialized []byte, rgba *image.NRGBA, guid [16]byte) ([]byte,
 	return pixels, nil
 }
 
-// The game discovers appeal panels by tag, even when their bundles are
-// already listed. Serve an augmented copy, keeping every original row.
-func buildSummonTags(assets, folder string, template []byte, entries map[string]Entry, used map[string]bool) (*Entry, error) {
-	panels := map[string][]string{}
-	for _, e := range entries {
-		if prefix, _, ok := strings.Cut(e.Path, ")appeal)"); ok && strings.HasPrefix(prefix, "ui)gacha)") {
-			tag := strings.ReplaceAll(prefix, ")", "/") + "/appeal"
-			panels[tag] = append(panels[tag], e.Path)
+// Match the client's lookup key to the path in list.bin. A stock bundle
+// can be present even when the original tag is incomplete or misfiled.
+func repairSummonTags(data []byte, native map[string][]byte, entries map[string]Entry) []byte {
+	groups := map[string][]string{}
+	add := func(path string) {
+		if strings.HasPrefix(path, "ui)help)") {
+			if fields := strings.SplitN(path, ")", 4); len(fields) == 4 {
+				key := "ui/help/" + fields[2]
+				groups[key] = append(groups[key], path)
+			}
+			return
+		}
+		if !strings.HasPrefix(path, "ui)gacha)") {
+			return
+		}
+		fields := strings.SplitN(path, ")", 5)
+		if len(fields) != 5 {
+			return
+		}
+		key := "ui/gacha/" + fields[2] + "/" + fields[3]
+		groups[key] = append(groups[key], path)
+		if strings.HasPrefix(fields[4], "appeal)") {
+			groups[key+"/appeal"] = append(groups[key+"/appeal"], path)
 		}
 	}
-	if len(panels) == 0 {
-		return nil, nil
+	for path := range native {
+		add(path)
 	}
+	for _, e := range entries {
+		add(e.Path)
+	}
+	// Keep the order of original members and unrelated records. Repair
+	// campaign folders only where they already exist. The narrower appeal
+	// tags are required even when the dump provided just the parent folder.
+	seen := map[string]bool{}
+	var out bytes.Buffer
+	for line := range bytes.Lines(data) {
+		key, members, ok := strings.Cut(strings.TrimRight(string(line), "\r\n"), ",")
+		paths := groups[key]
+		// The broad Japanese tag is a curated subset. Remove foreign
+		// members here without expanding it to every bundle in the dump.
+		root := key == "ui/gacha/ja" || key == "ui/gacha/en" || key == "ui/gacha/ko"
+		if !ok || (!root && len(paths) == 0) {
+			out.Write(line)
+			continue
+		}
+		seen[key] = true
+		prefix := strings.ReplaceAll(key, "/", ")") + ")"
+		allowed := make(map[string]bool, len(paths))
+		for _, p := range paths {
+			allowed[p] = true
+		}
+		var fixed []string
+		for _, p := range strings.Split(members, ",") {
+			if root && strings.HasPrefix(p, "ui)gacha)") {
+				if strings.HasPrefix(p, prefix) {
+					fixed = append(fixed, p)
+				}
+				continue
+			}
+			if allowed[p] || (!strings.HasPrefix(p, "ui)gacha)") && !strings.HasPrefix(p, "ui)help)")) {
+				fixed = append(fixed, p)
+				delete(allowed, p)
+			}
+		}
+		fixed = append(fixed, slices.Sorted(maps.Keys(allowed))...)
+		joined := strings.Join(fixed, ",")
+		if joined == members {
+			out.Write(line)
+		} else {
+			fmt.Fprintf(&out, "%s,%s\n", key, joined)
+		}
+	}
+	for _, tag := range slices.Sorted(maps.Keys(groups)) {
+		// Both Global chapter 22 folders were filed under chapter 16.
+		if seen[tag] || !(strings.HasSuffix(tag, "/appeal") || strings.HasSuffix(tag, "/chapter_22")) {
+			continue
+		}
+		if out.Len() != 0 && out.Bytes()[out.Len()-1] != '\n' {
+			out.WriteByte('\n')
+		}
+		slices.Sort(groups[tag])
+		fmt.Fprintf(&out, "%s,%s\n", tag, strings.Join(slices.Compact(groups[tag]), ","))
+	}
+	return out.Bytes()
+}
+
+func buildSummonTags(assets, folder string, template []byte, native map[string][]byte, entries map[string]Entry, used map[string]bool) (*Entry, error) {
 	data, err := os.ReadFile(filepath.Join(assets, "resources", "tag.txt"))
 	if err != nil {
 		return nil, err
@@ -176,20 +251,11 @@ func buildSummonTags(assets, folder string, template []byte, entries map[string]
 	if !ok || uint64(len(data)) != e.Size || fmt.Sprintf("%x", md5.Sum(data)) != e.MD5 {
 		return nil, errors.New("tag.txt differs from list.bin")
 	}
-	for line := range bytes.Lines(data) {
-		tag, _, _ := bytes.Cut(line, []byte(","))
-		delete(panels, string(tag))
-	}
-	if len(panels) == 0 {
+	fixed := repairSummonTags(data, native, entries)
+	if bytes.Equal(data, fixed) {
 		return nil, nil
 	}
-	if !bytes.HasSuffix(data, []byte("\n")) {
-		data = append(data, '\n')
-	}
-	for _, tag := range slices.Sorted(maps.Keys(panels)) {
-		slices.Sort(panels[tag])
-		data = append(data, tag+","+strings.Join(panels[tag], ",")+"\n"...)
-	}
+	data = fixed
 	if err := writeFileAtomic(filepath.Join(folder, "tag.txt"), data, 0644); err != nil {
 		return nil, err
 	}

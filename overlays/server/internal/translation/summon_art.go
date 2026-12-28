@@ -18,7 +18,7 @@ func japaneseSummonArt() []bannerSpec {
 		9001, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9011, 9012, 9013, 9014,
 		9015, 9017, 9018, 9019, 9020, 9021, 9022, 9023, 9025, 9026, 9027, 9028,
 	} {
-		for _, part := range []string{"banner", "title_logo", "mom_banner"} {
+		for _, part := range []string{"banner", "title_logo", "mom_banner", "appeal)0001"} {
 			suffix := fmt.Sprintf(")limited_%d)%s", id, part)
 			specs = append(specs, bannerSpec{
 				Path: "ui)gacha)ja" + suffix, Template: "ui)gacha)en" + suffix,
@@ -57,6 +57,38 @@ func japaneseSummonArt() []bannerSpec {
 			}
 		}
 	}
+	// Older box summons used a different filename for the localized strip.
+	// Keep that language's pixels before trying the same campaign in Japanese.
+	for _, lang := range []string{"en", "ko"} {
+		for _, asset := range []string{"event_312_01", "event_317_01", "event_320_01"} {
+			folder := "ui)gacha)" + lang + ")" + asset + ")"
+			target := folder + "mom_banner"
+			old := ""
+			switch {
+			case asset == "event_320_01":
+				old = "mom_banner_event_mom_banner"
+			case asset == "event_317_01" && lang == "ko":
+				old = "mom_banner_"
+			}
+			if old != "" {
+				names := [][2]string{{old, "mom_banner"}}
+				if old == "mom_banner_" {
+					// The Korean sprite stores a trailing space. The bundle path uses an underscore.
+					names = append([][2]string{{"mom_banner ", old}}, names...)
+				}
+				specs = append(specs, bannerSpec{Path: target, Template: folder + old, Also: names, ResizeNames: true})
+			}
+			specs = append(specs, bannerSpec{
+				Path: target, Template: "ui)gacha)ja)" + asset + ")mom_banner",
+				Old: ")ja)", New: ")" + lang + ")", Also: [][2]string{{"/ja/", "/" + lang + "/"}},
+			})
+		}
+	}
+	// Original replay rows still point directly to 11, before the Fio alias.
+	specs = append(specs, bannerSpec{
+		Path: "ui)gacha)ja)limited_11)mom_banner", Template: "ui)gacha)ja)limited_05)mom_banner",
+		Old: "limited_05", New: "limited_11",
+	})
 	return specs
 }
 

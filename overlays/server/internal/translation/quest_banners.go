@@ -15,7 +15,7 @@ import (
 // prepare.py copies the same approved files that Archive and Calendar use.
 // Original game bundles always take precedence over these missing JP assets.
 //
-//go:embed quest_art/*.png
+//go:embed quest_art/*.png quest_art/home_banners.json
 var questArt embed.FS
 
 // Older packs don't carry JP posters. Keep the embedded image for missing,

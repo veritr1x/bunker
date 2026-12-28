@@ -69,6 +69,24 @@ class TestSyncedTest:
         with zipfile.ZipFile(self.out) as z:
             return json.loads(z.read("notices.json"))["notices"][0]["body"]
 
+    def test_panel_media_preserves_good_originals_and_replaces_html(self):
+        root = "web/web/images/common/"
+        png = b"\x89PNG\r\n\x1a\n"
+        wav = b"RIFF0000WAVEdata"
+        with zipfile.ZipFile(self.pack, "a") as z:
+            z.writestr("web/css/main.bundle.css", "")
+            z.writestr("web/images/common/button/webview_parts_btn_back.png", png + b"back")
+            z.writestr("web/audio/se_ui_panel_panelopen.wav", wav)
+            z.writestr("web/audio/se_ui_common_panelopen.wav", b"<!doctype html>")
+            z.writestr(root + "header_rhombus.png", b"<!doctype html>")
+            z.writestr(root + "header_gradation_01.png", png + b"original")
+        repaired = notices.web_repairs(self.pack)
+        assert repaired["web/audio/se_ui_common_panelopen.wav"] == wav
+        assert repaired[root + "button/btn_history_back.png"] == png + b"back"
+        assert repaired[root + "information/img_ui_swiper_arrow.png"].startswith(png)
+        assert repaired[root + "header_rhombus.png"].startswith(png)
+        assert root + "header_gradation_01.png" not in repaired
+
     def test_the_build_gets_the_synced_copy(self):
         assert notices.fetch_synced(self.lock, self.pinned, self.out, self.rules) == self.out
         assert "3,000 paid gems" in self.body()

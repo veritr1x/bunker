@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "18"
+const bannerVersion = "20"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -72,6 +72,8 @@ type bannerSpec struct {
 	Items          []int       // original step panel with local reward icons
 	WebP           string      // SHA-256 of a lossless image in the notice pack
 	QuestPNG       []byte      // local quest art, used only when this path is missing
+	HomeSource     string      // exact home pixels or a documented same-campaign fallback
+	ResizeNames    bool        // rebuild length-prefixed Unity names for nonstandard filenames
 	MissingOnly    bool        // never replace an existing localized bundle
 }
 
@@ -287,7 +289,7 @@ func buildBannerIn(assets string, raw []byte, spec bannerSpec, pixels []byte) (o
 		renames = append([][2]string{{spec.Old, spec.New}}, spec.Also...)
 	}
 	for _, r := range renames {
-		if spec.QuestPNG == nil && (len(r[0]) != len(r[1]) || len(spec.Path) != len(spec.Template)) {
+		if spec.QuestPNG == nil && !spec.ResizeNames && (len(r[0]) != len(r[1]) || len(spec.Path) != len(spec.Template)) {
 			return nil, 0, fmt.Errorf("%s: names must keep their length", spec.Path)
 		}
 	}
@@ -335,6 +337,11 @@ func buildBannerIn(assets string, raw []byte, spec bannerSpec, pixels []byte) (o
 			return nil, 0, err
 		}
 		resS.data, err = summonTexture(serialized.data, panel, sum)
+		if err != nil {
+			return nil, 0, err
+		}
+	} else if spec.HomeSource != "" {
+		resS.data, err = homeTexture(assets, spec.HomeSource, serialized.data, sum)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -450,7 +457,7 @@ func listTemplates(data []byte, paths map[string]bool) (templates map[string][]b
 			switch {
 			case f.number == listBundleField && g.number == entryNumber && g.wire == 0:
 				top = max(top, g.varint)
-			case g.number == entryPath && g.wire == 2 && paths[string(g.bytes)]:
+			case g.number == entryPath && g.wire == 2 && (paths[string(g.bytes)] || bytes.HasPrefix(g.bytes, []byte("ui)gacha)")) || bytes.HasPrefix(g.bytes, []byte("ui)help)"))):
 				templates[string(g.bytes)] = f.bytes
 			case g.number == entryObjectID && g.wire == 2:
 				ids[string(g.bytes)] = true
@@ -491,6 +498,11 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 		return nil, err
 	}
 	specs = append(specs, quests...)
+	homes, err := homeBannerSpecs()
+	if err != nil {
+		return nil, err
+	}
+	specs = append(specs, homes...)
 	specs = append(specs, japaneseSummonArt()...)
 	launch, err := launchSummonArt()
 	if err != nil {
@@ -502,6 +514,10 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	key := sha256.New()
 	key.Write([]byte(bannerVersion + ":" + listMD5))
 	for _, s := range specs {
+		if s.HomeSource != "" {
+			key.Write([]byte(":" + s.Path + ":" + s.HomeSource))
+			continue
+		}
 		if s.QuestPNG != nil {
 			sum := sha256.Sum256(s.QuestPNG)
 			key.Write([]byte(":" + s.Path + ":" + hex.EncodeToString(sum[:])))
@@ -540,6 +556,9 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	want := map[string]bool{mapNewsPath: true}
 	for _, s := range specs {
 		want[s.Template] = true
+		if s.HomeSource != "" {
+			want[s.HomeSource] = true
+		}
 		if s.MissingOnly || s.QuestPNG != nil || strings.HasPrefix(s.Path, "ui)gacha)") {
 			want[s.Path] = true
 		}
@@ -567,7 +586,7 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	for _, s := range specs {
 		// Prefer a successful notice translation to a later cross-language
 		// fallback. A missing pack member still leaves the fallback available.
-		if added[s.Path] {
+		if added[s.Path] || s.HomeSource != "" && templates[s.HomeSource] == nil {
 			continue
 		}
 		// Reward panels need their original bundle. Missing-art fallbacks
@@ -640,13 +659,13 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 		b.Added = append(b.Added, newEntry(template, e, top))
 		added[s.Path] = true
 	}
-	if len(b.Entries) == 0 && len(b.Rewards) == 0 {
-		return nil, nil
-	}
 	if template := templates["tag.txt"]; template != nil {
-		if b.Tags, err = buildSummonTags(assets, folder, template, b.Entries, used); err != nil {
+		if b.Tags, err = buildSummonTags(assets, folder, template, templates, b.Entries, used); err != nil {
 			log.Printf("[Banners] summon panel tags: %v", err)
 		}
+	}
+	if len(b.Entries) == 0 && len(b.Rewards) == 0 && b.Tags == nil {
+		return nil, nil
 	}
 	data, err := json.Marshal(b)
 	if err != nil {

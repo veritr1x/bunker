@@ -34,7 +34,15 @@ import msgpack
 import pod_file_cache
 from archive import calendar_runs, editions
 from archive.media import Textures
-from archive.regions import EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign, event_poster_path, revision_root
+from archive.regions import (
+    EVENT_TITLE_FALLBACKS,
+    SUMMON_IMAGES,
+    art_variants,
+    event_bundles,
+    event_campaign,
+    event_poster_path,
+    revision_root,
+)
 from archive.schedule import ART_TITLES, FIXED_TITLES
 from bunker_text import t, t_count
 from Crypto.Cipher import AES
@@ -2227,16 +2235,17 @@ def campaign_thumb(path):
     match = re.fullmatch(r"ui/gacha/en/((?:limited|step_up)_[0-9]{1,8})/(?:mom_)?banner[.]assetbundle", path)
     if not match:
         return None
-    file = Path(__file__).with_name("campaign_art") / (match[1] + ".png")
-    if file.is_file():
+    file = SUMMON_IMAGES.get(match[1])
+    if file and file.suffix == ".png":
         return file
     directory = config.ASSETS_DIR.parent / "notices"
     pack = directory / "notices.zip"
     if not pack.is_file():
         try:
             lines = (directory / "source.txt").read_text("utf-8").splitlines()
-        except (OSError, UnicodeError):
-            return None
+        except (OSError, UnicodeError) as exc:
+            # Only use the packaged original when there is no notice source.
+            return file.read_bytes() if file and isinstance(exc, FileNotFoundError) else None
         if not lines or lines[1:] not in ([], ["assets/notices/"]):
             return None
         pack = Path(lines[0])

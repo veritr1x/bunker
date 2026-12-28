@@ -7,4 +7,4 @@
   </article>
   {% else %}<p class="note">{{ t("archive.schedule.nothing_for_sale") }}</p>{% endfor %}
 {% endmacro %}
-{% macro banner(art, alt="") %}{% if images and art %}<a class="art promo" href="/image?path={{ art|urlencode }}"><img src="{{ img("view", art) }}" alt="{{ alt }}" loading="lazy"></a>{% endif %}{% endmacro %}
+{% macro banner(art, alt="") %}{% if art and (images or art in campaign_images) %}<a class="art promo" href="{% if art in campaign_images %}{{ img('view', art) }}{% else %}/image?path={{ art|urlencode }}{% endif %}"><img src="{{ img("view", art) }}" alt="{{ alt }}" loading="lazy"></a>{% endif %}{% endmacro %}

@@ -9,6 +9,36 @@ import (
 	"testing"
 )
 
+func TestRegionalDirectoryTags(t *testing.T) {
+	native := map[string][]byte{
+		"ui)help)ja)page": nil, "ui)help)ko)page": nil,
+		"ui)gacha)en)chapter_16)banner": nil, "ui)gacha)en)chapter_22)banner": nil,
+	}
+	old := []byte("ui/gacha/ja,ui)gacha)en)limited_02)appeal)0002,ui)gacha)ja)limited_02)appeal)0002\nui/help/ja,ui)help)ko)page\nui/help/ko,ui)help)ko)page\nui/help/ja,ui)help)ko)page\nui/gacha/en/chapter_16,ui)gacha)en)chapter_22)banner\n")
+	want := "ui/gacha/ja,ui)gacha)ja)limited_02)appeal)0002\nui/help/ja,ui)help)ja)page\nui/help/ko,ui)help)ko)page\nui/help/ja,ui)help)ja)page\nui/gacha/en/chapter_16,ui)gacha)en)chapter_16)banner\nui/gacha/en/chapter_22,ui)gacha)en)chapter_22)banner\n"
+	if got := repairSummonTags(old, native, nil); string(got) != want {
+		t.Fatalf("unexpected folders: %s", got)
+	}
+}
+
+func TestNativeSummonPanelTags(t *testing.T) {
+	const (
+		cross   = "ui)gacha)ja)step_up_537001)appeal)0001"
+		xmas    = "ui)gacha)ja)step_up_539001)appeal)"
+		missing = "ui)gacha)en)step_up_507001)appeal)0001"
+	)
+	native := map[string][]byte{cross: nil, xmas + "0003": nil, xmas + "0001": nil, missing: nil}
+	data := []byte("other,unchanged\r\nui/gacha/ja/step_up_537001/appeal," + cross + "," + xmas + "0003\n" +
+		"ui/gacha/en/step_up_507001," + missing)
+	want := "other,unchanged\r\nui/gacha/ja/step_up_537001/appeal," + cross + "\n" +
+		"ui/gacha/en/step_up_507001," + missing + "\nui/gacha/en/step_up_507001/appeal," + missing + "\n" +
+		"ui/gacha/ja/step_up_539001/appeal," + xmas + "0001," + xmas + "0003\n"
+	got := repairSummonTags(data, native, nil)
+	if string(got) != want || !bytes.Equal(got, repairSummonTags(got, native, nil)) {
+		t.Fatalf("incorrect or unstable groups: %s", got)
+	}
+}
+
 func TestSummonPanelTags(t *testing.T) {
 	r := newRoots(t)
 	rev := filepath.Join(r.asset, "assets/revisions/0")
@@ -32,7 +62,7 @@ func TestSummonPanelTags(t *testing.T) {
 		"two":    {Path: "ui)gacha)ko)step_up_500001)appeal)0002"},
 		"one":    {Path: "ui)gacha)ko)step_up_500001)appeal)0001"},
 	}
-	tags, err := buildSummonTags(rev, filepath.Join(tr.bannersDir, "summons"), template, entries, map[string]bool{"oldTag": true})
+	tags, err := buildSummonTags(rev, filepath.Join(tr.bannersDir, "summons"), template, nil, entries, map[string]bool{"oldTag": true})
 	if err != nil || tags == nil || tags.ObjectID == "oldTag" {
 		t.Fatalf("panel tags: %+v, %v", tags, err)
 	}
@@ -44,7 +74,7 @@ func TestSummonPanelTags(t *testing.T) {
 	}
 	url := "/rrrrr/unso-1-resources/"
 	got := get(t, h, url+tags.ObjectID+"?alt=media")
-	want := string(old) + "ui/gacha/en/limited_80/appeal,ui)gacha)en)limited_80)appeal)0001\n" +
+	want := string(old[:len(old)-1]) + ",ui)gacha)en)limited_10)appeal)0001\n" + "ui/gacha/en/limited_80/appeal,ui)gacha)en)limited_80)appeal)0001\n" +
 		"ui/gacha/ko/step_up_500001/appeal,ui)gacha)ko)step_up_500001)appeal)0001,ui)gacha)ko)step_up_500001)appeal)0002\n"
 	if string(got) != want || uint64(len(got)) != tags.Size || fmt.Sprintf("%x", md5.Sum(got)) != tags.MD5 {
 		t.Fatalf("panel tags: %s", got)

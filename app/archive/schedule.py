@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import calendar_runs, editions
 from .memo import memo
-from .regions import CAMPAIGN_DOORS, CAMPAIGN_IMAGES, EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign
+from .regions import CAMPAIGN_DOORS, EVENT_TITLE_FALLBACKS, HOME_BANNERS, SUMMON_IMAGES, art_variants, event_bundles, event_campaign
 from .words import number, resolve, t, t_count
 
 LAUNCH = int(datetime(2021, 7, 28, 2, tzinfo=UTC).timestamp() * 1000)  # global launch
@@ -392,7 +392,14 @@ class Schedule:
         return value if value and value != "-" else default
 
     def art(self, *paths) -> str:
-        return next((p for p in art_variants(*paths) if self.has(p)), "")
+        for path in art_variants(*paths):
+            if self.has(path):
+                return path
+        if paths and (match := re.fullmatch(r"ui/gacha/en/([^/]+)/(?:mom_)?banner[.]assetbundle", paths[0])):
+            card = SUMMON_IMAGES.get(match[1])
+            if card:
+                return card.name
+        return ""
 
     # ---- Items ------------------------------------------------------------------
     def item(self, kind: int, ident: int, count: int = 1) -> dict:
@@ -556,10 +563,12 @@ class Schedule:
     def summon_title(self, gacha: int, asset: str) -> str:
         if asset in FIXED_TITLES:
             return FIXED_TITLES[asset]
+        if asset in {"limited_69", "limited_81"} and (title := calendar_runs.rules()["titles"].get(asset)):
+            return title  # The game uses "Bonus Summons" for both months.
         for key in (asset, f"limited_{gacha}", f"limited_{gacha:02d}"):
             if key and self.text("gacha.title.", key):
                 return self.text("gacha.title.", key)
-        return ART_TITLES.get(asset, "")
+        return ART_TITLES.get(asset, "") or (calendar_runs.rules()["titles"].get(asset, "") if asset in SUMMON_IMAGES else "")
 
     @memo
     def summons(self) -> list[dict]:
@@ -622,6 +631,8 @@ class Schedule:
                 asset = window[0]
             medal = medals.get(gacha)
             shard = self.item(6, medal["ConsumableItemId"])["name"] if medal else ""
+            if not asset and gacha == 10016 and medal and medal["GachaMedalId"] == 8063:
+                asset = "limited_10016"
             title = calendar_runs.RERUN_TITLES.get(gacha) or self.summon_title(gacha, asset)
             if window and not title:
                 title = calendar_runs.rules()["titles"].get(asset)
@@ -629,7 +640,14 @@ class Schedule:
                 label = shard[shard.find("(") + 1 : shard.rfind(")")] if "(" in shard else re.sub(r" Medal$", "", shard)
                 title = label if "summon" in label.lower() else t("archive.schedule.summons_named", name=label)
             shops = sorted(sells.get(medal["ConsumableItemId"], []) if medal else [], key=lambda s: s["StartDatetime"])
-            dated = [when(b["StartDatetime"], b["EndDatetime"], launch) for b in banners]
+            # A zero-duration placement never opened. Keep the original row on
+            # Banners and its detail link without inventing a day on the timeline.
+            dated = [
+                when(b["StartDatetime"], b["EndDatetime"], launch)
+                if not (jp and gacha in (22, 32) and b["StartDatetime"] == b["EndDatetime"])
+                else when(FOREVER, FOREVER, launch)
+                for b in banners
+            ]
             # No banner, or only placeholder rows: the shard's exchange shop dates the summon, as on the
             # server (bannerlessSummons, parkedReruns): from its opening to two days before the shards convert.
             exchange = (
@@ -649,7 +667,18 @@ class Schedule:
             first = min((d["start"] for d in details), default=FOREVER)
             # mom_banner is the home-screen banner (cards), banner the summon screen's (the summon's page).
             art = self.art(f"ui/gacha/en/{asset}/mom_banner.assetbundle", f"ui/gacha/en/{asset}/banner.assetbundle") if asset else ""
-            hero = self.art(f"ui/gacha/en/{asset}/banner.assetbundle") or art if asset else ""
+            # The exchange destination and paid Yuletide summon share an opening
+            # and shards. Keep the exchange title, ID and any surviving native art.
+            if not art and medal and medal["GachaMedalId"] == 8021 and gacha == (9000035 if jp else 9000040):
+                paid = runs.get(503001 if jp else 9000035, ())
+                if any(b["BannerAssetName"] == "step_up_503001" and b["StartDatetime"] == first < b["EndDatetime"] for b in paid):
+                    art = self.art("ui/gacha/en/step_up_503001/mom_banner.assetbundle", "ui/gacha/en/step_up_503001/banner.assetbundle")
+            if not art and jp and gacha in (22, 32) and banners and not any(d["ran"] for d in details):
+                art = self.art("ui/information/ja/banner.assetbundle")
+            if not art and gacha == 617 and medal and medal["ConsumableItemId"] == 8170:
+                # Only the Healer/Support shard exchange survives.
+                art = self.art("ui/consumable_item/consumable118170/consumable118170_standard.assetbundle")
+            hero = (self.art(f"ui/gacha/en/{asset}/banner.assetbundle") or art) if asset else art
             found.append(
                 {
                     "id": gacha,
@@ -839,10 +868,20 @@ class Schedule:
                 if asset
                 else ""
             )
-            if not art and (door := CAMPAIGN_DOORS.get(asset)):
+            if self.region == "jp" and kind != SUMMON and (source := HOME_BANNERS.get(asset)):
+                native = self.art(f"ui/mom_banner/ja/mom_banner_{asset}.assetbundle", f"ui/quest/ja/mom_banner/{asset}.assetbundle")
+                art = native or art or (source if source.endswith(".png") else self.art(source + ".assetbundle"))
+            if not art and kind == SUMMON and self.region == "jp":
+                if asset == "limited_11" and target == 11:
+                    art = self.art("ui/gacha/ja/limited_05/mom_banner.assetbundle")
+                elif target in (22, 32) and b["StartDatetime"] == b["EndDatetime"]:
+                    art = self.art("ui/information/ja/banner.assetbundle")
+            if not art and asset and asset.startswith("event_mom_banner_"):
                 art = self.art(f"ui/quest/en/mom_banner/{asset}.assetbundle")
-                if not art and door.is_file():
+                if not art and (door := CAMPAIGN_DOORS.get(asset)) and door.is_file():
                     art = door.name
+            if not art and self.region == "jp" and asset == "item_917" and b["StartDatetime"] == b["EndDatetime"]:
+                art = self.art("ui/information/ja/banner.assetbundle")
             found.append(
                 {
                     "id": b["MomBannerId"],
@@ -995,6 +1034,8 @@ class Schedule:
         posters = {}
         for m in self.summons():
             for s in m["items"]:
+                if s.get("art"):
+                    posters[f"/schedule?tab=summons#summon-{s['id']}"] = s["art"]
                 entries.extend(
                     (r["start"], BANNER_TARGETS[SUMMON], s["title"], r["label"], f"/schedule?tab=summons#summon-{s['id']}")
                     for r in s["runs"]
@@ -1005,7 +1046,7 @@ class Schedule:
                 if e.get("optional"):
                     continue
                 event_link = f"/schedule?tab=events#event-{e['id']}"
-                if e.get("art") in CAMPAIGN_IMAGES:
+                if e.get("art"):
                     posters[event_link] = e["art"]
                 entries.extend((run["start"], e["kind"], e["title"], run["label"], event_link) for run in e["runs"] if run["limited"])
                 entries.extend(
