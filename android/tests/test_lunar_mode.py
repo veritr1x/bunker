@@ -8,6 +8,7 @@ import contextlib
 import re
 import sqlite3
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import android_lunar
 import android_players
@@ -89,6 +90,20 @@ class TestForwarder:
         assert client.post("/lunar/api/gems?target=5000").json()["bought"] == 2
         assert calls[-2:] == ["POST gems?target=5000", "POST mirror"]
 
+    def test_rewind_refreshes_the_copy_only_after_confirmation(self, lunar):
+        client, calls, answers, _ = lunar
+        answers["story/review"] = {"ok": True, "reset": 64, "ticket": "preview"}
+        query = "?quest=401&route=3"
+        assert client.post("/lunar/api/story/review" + query).json()["reset"] == 64
+        assert calls[-1] == "POST story/review" + query
+        confirm = "story/rewind" + query + "&ticket=preview"
+        answers["story/rewind"] = {"ok": False, "error": "stale"}
+        assert not client.post("/lunar/api/" + confirm).json()["ok"]
+        assert calls[-1] == "POST " + confirm
+        answers["story/rewind"] = {"ok": True}
+        assert client.post("/lunar/api/" + confirm).json()["ok"]
+        assert calls[-2:] == ["POST " + confirm, "POST mirror"]
+
     def test_not_after_one_that_failed_or_changed_nothing_on_the_server(self, lunar):
         client, calls, answers, _ = lunar
         answers["gems"] = {"ok": False, "error": "the server refused"}
@@ -128,6 +143,50 @@ class TestPlayer:
 
 
 class TestPages:
+    def test_story_rewind_reviews_the_start_and_discards_old_confirmation(self, lunar, page_factory):
+        client, calls, answers, _ = lunar
+        answers["status"]["ready"] = True
+        answers["story/targets"] = {
+            "ok": True,
+            "targets": [
+                {"quest": 305, "start": 301, "route": 2, "label": "Hina"},
+                {"quest": 405, "start": 401, "route": 3, "label": "Yuzuki"},
+            ],
+        }
+        answers["story/review"] = {"ok": True, "ticket": "test", "reset": 64, "carried": 0}
+        page = page_factory(viewport={"width": 390, "height": 760})
+        page.set_default_timeout(5000)
+
+        def respond(route):
+            url = urlsplit(route.request.url)
+            if url.path.startswith("/lunar/"):
+                result = client.request(route.request.method, url.path + "?" + url.query)
+                route.fulfill(body=result.content, content_type=result.headers["content-type"])
+            elif url.path.startswith("/static/") and (TEMPLATES.parent / url.path[1:]).is_file():
+                route.fulfill(path=str(TEMPLATES.parent / url.path[1:]))
+            else:
+                route.fulfill(json={})
+
+        page.route("**/*", respond)
+        page.goto("http://bunker.test/lunar/story")
+        page.locator("#target").select_option(label="Hina")
+        page.locator("#reviewRewind").click()
+        page.locator("#confirmRewind").wait_for()
+        assert "Hina" in page.locator("#out").inner_text()
+        page.locator("#target").select_option(label="Yuzuki")
+        assert not page.locator("#confirmRewind").is_visible()
+        page.locator("#reviewRewind").click()
+        page.locator("#confirmRewind").wait_for()
+        assert "Yuzuki" in page.locator("#out").inner_text()
+        assert "64" in page.locator("#out").inner_text()
+        page.locator("#confirmRewind").click()
+        page.get_by_text("Story rewound.", exact=False).wait_for()
+        assert calls[-3:] == [
+            "POST story/review?quest=401&route=3",
+            "POST story/rewind?quest=401&route=3&ticket=test",
+            "POST mirror",
+        ]
+
     def test_the_list_puts_the_lunar_programs_first_and_turns_the_rest_off(self):
         page = (TEMPLATES / "index.html").read_text(encoding="utf-8")
         for view in android_lunar.VIEWS:
@@ -157,7 +216,7 @@ class TestPages:
 
     def test_every_program_has_its_part_of_the_page_and_its_words(self):
         page = (TEMPLATES / "lunar.html").read_text(encoding="utf-8")
-        for button in ("mirror", "adopt", "gems", "packs", "levelup", "preview", "jump", "claim"):
+        for button in ("mirror", "adopt", "gems", "packs", "levelup", "preview", "jump", "reviewRewind", "confirmRewind", "claim"):
             assert f'id="{button}"' in page
         for key in set(re.findall(r'"(pods\.lunar\.[a-z_]+)"', page + (TEMPLATES / "index.html").read_text(encoding="utf-8"))):
             assert bunker_text.t(key) != key, key

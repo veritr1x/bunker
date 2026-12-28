@@ -1,0 +1,8 @@
+diff --git a/server/cmd/lunar-tear/grpc.go b/server/cmd/lunar-tear/grpc.go
+--- a/server/cmd/lunar-tear/grpc.go
++++ b/server/cmd/lunar-tear/grpc.go
+@@ -105,3 +105,4 @@
+ 	pb.RegisterGimmickServiceServer(srv, service.NewGimmickServiceServer(userStore, userStore, holder))
+ 	pb.RegisterQuestServiceServer(srv, service.NewQuestServiceServer(userStore, userStore, holder))
++	registerStoryRewind(srv, userStore, holder)
+ 	pb.RegisterNotificationServiceServer(srv, service.NewNotificationServiceServer(userStore, userStore, userStore))

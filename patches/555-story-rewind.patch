@@ -1,0 +1,16 @@
+Keep a server-only first-clear receipt when Story Jump rewinds a quest.
+The client should see an unplayed quest until the new playthrough starts.
+
+diff --git a/server/internal/userdata/proj_quest.go b/server/internal/userdata/proj_quest.go
+--- a/server/internal/userdata/proj_quest.go
++++ b/server/internal/userdata/proj_quest.go
+@@ -28,6 +28,9 @@ func sortedQuestRecords(user store.UserState) []map[string]any {
+ 	for _, id := range ids {
+ 		row := user.Quests[int32(id)]
+ 		stateType := row.QuestStateType
++		if stateType == model.UserQuestStateTypeUnknown && row.IsRewardGranted && row.ClearCount == 0 {
++			continue // Story Rewind: a paid reward, no current quest progress
++		}
+ 		if replayQuestId != 0 {
+ 			switch {
+ 			case int32(id) == replayQuestId:

@@ -37,7 +37,7 @@ _OPS = ""
 # The Lunar Tear programs, in the list's order: each is a page at /lunar/<name>.
 VIEWS = ("copy", "gems", "packs", "levelup", "story", "missions")
 # The requests that change the save on the server: the copy is taken again after one.
-CHANGES = frozenset(("gems", "packs", "levelup", "story/jump", "missions"))
+CHANGES = frozenset(("gems", "packs", "levelup", "story/jump", "story/rewind", "missions"))
 # What may still be changed here: this device's own settings, and the Lunar Tear programs.
 # The Deck Builder's preparation only reads the save; writing a deck into it is refused like any change.
 OWN = ("/display", "/controller", "/lunar", "/bunker", "/decks/prepare")
@@ -65,6 +65,9 @@ SCRIPT_WORDS = (
     "packs_none",
     "packs_working",
     "preview_done",
+    "rewind_counts",
+    "rewind_done",
+    "rewind_info",
     "story_working",
     "title_next",
     "working",

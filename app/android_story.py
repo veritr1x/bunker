@@ -1,7 +1,8 @@
-"""Pod Programs › Story Jump: brings a save forward in the main story.
+"""Pod Programs › Story Jump: move ahead or rewind the main story.
 
 Brings a save forward to the start of a main-story chapter, or a quest in one, as if everything before
-it had been played.
+it had been played. Rewinding is a separate, explicit edit which preserves
+first-clear receipts and never grants or reclaims possessions.
 
 The page reads where the save is from the save itself (read-only); the jump
 is the editing shim's "story_jump" (bunker_story.go), which clears each quest
@@ -62,10 +63,10 @@ def _shim(payload):
         raise StoryError(str(exc)) from exc
 
 
-def _backup():
+def _backup(reason="story jump"):
     from lunar_base.web.services import backup_service  # noqa: PLC0415 - Lunar Base service deferred: only needed when backing up before a jump
 
-    return backup_service.create_backup(reason="story jump").filename
+    return backup_service.create_backup(reason=reason).filename
 
 
 def _name(possession_type, possession_id):
@@ -178,7 +179,8 @@ def _taken_route(seasons, chapters, route_of, head, cleared):
 def chapters(user_id: int, season2_route: int | None = None) -> dict:
     """The page's list: each season's chapters on the chosen season-2 route, each chapter and quest "cleared", "here", "ahead" (can be jumped to) or "passed" (behind the save, not cleared).
 
-    A save still in season 2 can switch to the other route; "settled" is one past it, whose route no longer matters.
+    A save past season 2 keeps its route for forward jumps. Rewinding to
+    season 2 can select either route, including the unplayed one.
     """
     seasons, season_of, chapter_rows = _story()
     route_of = {q: c["route"] for cs in chapter_rows.values() for c in cs for q in c["quests"]}
@@ -213,9 +215,18 @@ def chapters(user_id: int, season2_route: int | None = None) -> dict:
                 continue
             for c in chapter_rows.get(r, []):
                 t = titles.get(c["id"], {})
-                quests = [
-                    {"id": q, "name": bunker_text.t("pods.story.quest_n", n=i), "state": state(q)} for i, q in enumerate(c["quests"], 1)
-                ]
+                quests = []
+                for i, q in enumerate(c["quests"], 1):
+                    status = state(q)
+                    earlier = s < season or (s == season and (r != route_of[head] or path.index(q) <= at))
+                    quests.append(
+                        {
+                            "id": q,
+                            "name": bunker_text.t("pods.story.quest_n", n=i),
+                            "state": status,
+                            "rewind": earlier and status in ("passed", "cleared"),
+                        }
+                    )
                 states = {q["state"] for q in quests}
                 cstate = "cleared" if states == {"cleared"} else "here" if "here" in states else quests[0]["state"] if quests else "passed"
                 rows.append(
@@ -251,13 +262,16 @@ def chapters(user_id: int, season2_route: int | None = None) -> dict:
 # --- Preview and jump -------------------------------------------------------------
 
 
-def _request(user_id, quest_id, season2_route, dry_run):
+def _request(user_id, quest_id, season2_route, dry_run, *, rewind_from=None):
+    target = {"quest_id": int(quest_id), "season2_route": int(season2_route), "dry_run": bool(dry_run)}
+    if rewind_from is not None:
+        target.update(rewind=True, from_quest_id=int(rewind_from))
     return {
         "action": "story_jump",
         "db_path": str(config.GAME_DB_PATH),
         "master_data_path": str(config.find_master_data_bin()),
         "user_id": int(user_id),
-        "story": {"quest_id": int(quest_id), "season2_route": int(season2_route), "dry_run": bool(dry_run)},
+        "story": target,
     }
 
 
@@ -284,24 +298,39 @@ def _summary(data):
     return {"cleared_count": len(data.get("cleared", [])), "chapters": span, "grants": grants, "refs": refs, "gems": data.get("gems", 0)}
 
 
-def preview(user_id: int, quest_id: int, season2_route: int) -> dict:
+def preview(user_id: int, quest_id: int, season2_route: int, *, rewind_from=None) -> dict:
     """What a jump would clear and give, without writing."""
-    result = _shim(_request(user_id, quest_id, season2_route, True)) or {}
+    result = _shim(_request(user_id, quest_id, season2_route, True, rewind_from=rewind_from)) or {}
+    if rewind_from is not None:
+        return _rewind_summary(result)
     return dict({"ok": True}, **_summary(result.get("data") or {}))
 
 
-def jump(user_id: int, quest_id: int, season2_route: int) -> dict:
+def _rewind_summary(result):
+    data = result.get("data") or {}
+    if data.get("rewind") is not True:
+        raise StoryError(bunker_text.t("pods.story.rewind_unsupported"))
+    return {"ok": True, "rewind": True, "reset_count": data["reset_count"], "carried_count": data["carried_count"]}
+
+
+def jump(user_id: int, quest_id: int, season2_route: int, *, rewind_from=None) -> dict:
     """Back up the save, jump, then open the chapter under the Original calendar.
 
     A trial run comes first, so a refused jump leaves no backup behind.
     """
-    _shim(_request(user_id, quest_id, season2_route, True))
-    backup = _backup()
-    result = _shim(_request(user_id, quest_id, season2_route, False)) or {}
+    trial = _shim(_request(user_id, quest_id, season2_route, True, rewind_from=rewind_from)) or {}
+    if rewind_from is not None:
+        _rewind_summary(trial)  # An older server must never interpret a rewind as a forward jump.
+        backup = _backup("story rewind")
+    else:
+        backup = _backup()
+    result = _shim(_request(user_id, quest_id, season2_route, False, rewind_from=rewind_from)) or {}
     try:
         calendar = "rebuilt" if cal.reopen_reached_chapters() else "not needed"
     except Exception as exc:  # the jump stands; the next calendar rebuild opens the chapter
         calendar = f"failed: {exc}"
+    if rewind_from is not None:
+        return dict(_rewind_summary(result), backup=backup, calendar=calendar)
     out = dict({"ok": True, "backup": backup, "calendar": calendar}, **_summary(result.get("data") or {}))
     out["message"] = bunker_text.t_count("pods.story.cleared_message", out["cleared_count"], backup=backup)
     return out
@@ -312,6 +341,13 @@ def jump(user_id: int, quest_id: int, season2_route: int) -> dict:
 
 def _body(payload):
     return int(payload.get("quest_id") or 0), int(payload.get("season2_route") or 0)
+
+
+def _rewind_from(payload):
+    head = payload.get("from_quest_id")
+    if type(head) is not int or head <= 0:
+        raise StoryError(bunker_text.t("pods.story.rewind_refresh"))
+    return head
 
 
 @router.get("/story")
@@ -331,7 +367,8 @@ def page(request: Request, user_id: int, route: int = 0):
 def preview_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - FastAPI body dependency marker
     """Preview a story jump and report what it would change."""
     try:
-        out = JSONResponse(preview(user_id, *_body(payload)))
+        rewind_from = _rewind_from(payload) if payload.get("rewind") is True else None
+        out = JSONResponse(preview(user_id, *_body(payload), rewind_from=rewind_from))
     except StoryError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     out.headers["X-Bunker-Unchanged"] = "1"  # a preview writes nothing: the game keeps playing
@@ -352,5 +389,14 @@ def jump_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - FastAPI
     """Jump the save forward to the requested story point."""
     try:
         return jump(user_id, *_body(payload))
+    except StoryError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+
+@router.post("/users/{user_id}/story/rewind")
+def rewind_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - FastAPI body dependency marker
+    """Rewind to an earlier main quest, after a fresh validation and backup."""
+    try:
+        return jump(user_id, *_body(payload), rewind_from=_rewind_from(payload))
     except StoryError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)

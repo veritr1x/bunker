@@ -1,5 +1,19 @@
 # Validation
 
+## Remote Lunar Tear › Rewind Story — 2026-12-28
+
+- On Windows, the Bunker forwarder connected over loopback to a Lunar Tear v1.0.5 game server built with the extension. A test HTTP service supplied the Global catalog. Chromium exercised review, cancel and confirmation in the visual and classic pages. On signing in again, one player moved from Season 3 scene 2029 to Yuzuki's scene 1201 and the other to Hina's scene 601. Both used the main story flow.
+- Each player retained 10,980 gems and identical inventory rows. Only the login, main quest, Cage, quest and quest mission tables changed among the player tables. Both device copies kept all 126 paid quest records. The offline restore tool returned both players to Season 3.
+- With Global and Japanese data, the server tests played each route through Season 3, rewound, reconnected and completed all 62 quests on the opposite route over authenticated game RPCs. There were no repeat first-clear or completed mission rewards. The tests also checked refusal of stale, reused and cross-player confirmations, and rollback on backup failure.
+- A stock server refused the preview and still supported Save copy. The Linux server tools were cross-compiled. These checks did not include the remote game client on a physical device.
+
+## Pod Programs › Story Jump › Rewind Story — 2026-12-28
+
+- On the Windows Global player, two isolated saves reached Season 3 quest 502 by jumping through opposite routes. Each rewind preview showed 64 cleared quests to reset. Both edits created backups. Comparing the database before and after each rewind showed changes only to main-story position, quests, quest missions and the Cage location. Both saves kept 10,520 gems, 16 costumes, 17 weapons and 5 companions.
+- After **Continue**, the game started Yuzuki's prologue (401) on the save that had finished Hina's route and Hina's prologue (301) on the save that had finished Yuzuki's route. Both used the main story flow. The Windows checks covered the prologues.
+- With Global (20240404193219) and Japanese (20240405123139) data, `TestRewindStorySave` reloaded each rewind from SQLite and ran all 62 quests on the other route through the server's quest handlers. No first-clear or previously completed mission reward paid again. Jumping forward to quest 502 from the same checkpoint also gave zero gems and no items.
+- The Story Jump page tests covered the classic layout and the visual layout at four viewport sizes, including preview, confirmation and backup feedback. These were browser tests. Mobile devices were not tested.
+
 ## Texture packs on the Windows and Linux players, and an upload another view of the page deleted — 2026-12-13
 
 - On: one Windows computer (Windows 11, GeForce RTX 4090) and its Linux side (WSL 2, Ubuntu 24.04, same GPU through Mesa's d3d12 driver, game in a 1280×720 Xvfb window). Players: those of reincomp 0.7.3, with the server and Pod Programs built from this commit's parent; no release was made. No phone, iPhone or iPad, and no Linux computer without WSL.

@@ -53,7 +53,8 @@
       if(a){a.title+=" · "+c.title;a.setAttribute("aria-label",a.title)}
       return a;
     };
-    const allowed=q=>q.state==="ahead";
+    const ahead=q=>q.state==="ahead";
+    const allowed=q=>ahead(q)||q.rewind;
     const progress=c=>{
       const completed=c.quests.filter(q=>q.state==="cleared").length;
       const bits=box("st-progress",...c.quests.map(q=>make("i","st-"+q.state)));
@@ -73,8 +74,8 @@
         list.append(box("st-entry",b,book(c)));
       }
       list.scrollTop=0;
-      const first=rows.find(c=>c.start)||rows.find(c=>c.quests.some(allowed))||
-        rows.find(c=>c.state==="here")||rows[0];
+      const first=rows.find(c=>c.start)||rows.find(c=>c.quests.some(ahead))||
+        rows.find(c=>c.state==="here")||rows.find(c=>c.quests.some(allowed))||rows[0];
       if(first){
         selectChapter(first);
         requestAnimationFrame(()=>scrollActive(chosen.button.parentElement,list));
@@ -98,7 +99,7 @@
       const rail=box("st-steps");
       rail.setAttribute("role","group");rail.setAttribute("aria-label",w.destination);
       const candidates=c.quests.filter(allowed);
-      const jump=optionList(w.goTo,candidates.map(q=>[q.id,q.id===c.start?w.chapterStart:q.name]),
+      const jump=optionList(w.goTo,candidates.map(q=>[q.id,q===c.quests[0]?w.chapterStart:q.name]),
         id=>chooseQuest(c.quests.find(q=>q.id===+id)));
       for(const [i,q] of c.quests.entries()){
         const b=button("p-outline st-step st-"+q.state,String(i+1),()=>chooseQuest(q));
@@ -113,7 +114,7 @@
       const line=box("st-jump",note(subtitle),candidates.length&&make("span","",w.goTo)||null,candidates.length?jump:null);
       const detail=box("st-destination",title(w.destination),hero,rail,line,previewBody);
       stage.replaceChildren(detail);
-      if(candidates.length)chooseQuest(candidates[0]);
+      if(candidates.length)chooseQuest(candidates.find(ahead)||candidates[0]);
       else {
         const next=season.chapters.find(ch=>ch.quests.some(allowed));
         previewBody.append(note(w.noJump));
@@ -125,16 +126,24 @@
         quest=q;jump.value=String(q.id);
         for(const target of c.quests)selected(target.button,target===q);
         stopPreview();
+        const action=q.rewind?TXT.rewindReview:w.reviewJump;
+        review.title=action;review.setAttribute("aria-label",action);
+        review.replaceChildren(icon(q.rewind?"back":"forward"),make("span","",action));
         const token=version;
         previewBody.append(note(TXT.working));
         timer=setTimeout(async()=>{
-          const r=await post("preview",q.id);
+          const r=await post("preview",q.id,q.rewind);
           if(token!==version)return;
           if(!r.ok){
             previewBody.replaceChildren(note(r.error),button("p-outline",w.retry,()=>chooseQuest(q)));
             return;
           }
           preview=r;review.disabled=false;
+          if(r.rewind){
+            previewBody.replaceChildren(box("st-route-note",heading(TXT.rewind),note(api.rewindDetails(r))),note(TXT.rewindInfo));
+            animate(previewBody);
+            return;
+          }
           const totals=box("st-totals",box("st-skip",heading(count(r.cleared_count)),note(w.skips)),
             box("st-gems",image(art("symbol","gem"),"",true),heading(count(r.gems)),note(w.gems)));
           const glance=box("st-glance",...r.refs.slice(0,4).map(ref=>itemArt(...ref)));
@@ -149,6 +158,7 @@
       // Use the same translated plurals and descriptions as the classic sheet.
       const text=box("st-summary");
       text.innerHTML=api.summary(result,done);
+      if(result.rewind)return text;
       const lines=$$("li",text);
       for(const [i,ref] of result.refs.entries()){
         const li=lines[i];
@@ -163,23 +173,24 @@
     function openReview(){
       if(!preview||review.disabled)return;
       const dest=quest.id,entry=destination(chosen,quest);
-      const confirmation=fill(TXT.jumpTo,{label:entry});
-      // The route is only a choice until the save is past season 2.
+      const back=preview.rewind===true;
+      const confirmation=fill(back?TXT.rewindTo:TXT.jumpTo,{label:entry});
       const change=taken===route?"":taken?w.routeSwitch:w.routeFirst;
-      const routeNote=season.season>=2&&!settled&&routeText?box("st-route-note",heading(routeName(routeText)),change&&note(change)):null;
-      const content=box("st-review-body",routeNote,note(model.forward),note(TXT.notPaid),summary(preview));
-      const dlg=dialog(confirmation,content,{wide:true,accept:w.confirmJump,onAccept:async()=>{
+      const showRoute=back?season.season===2:season.season>=2&&!settled;
+      const routeNote=showRoute&&routeText?box("st-route-note",heading(routeName(routeText)),!back&&change&&note(change)):null;
+      const content=box("st-review-body",routeNote,note(back?w.backup:model.forward),!back&&note(TXT.notPaid),summary(preview));
+      const dlg=dialog(confirmation,content,{wide:true,accept:back?TXT.rewindConfirm:w.confirmJump,onAccept:async()=>{
         dlg.setAttribute("aria-busy","true");
         for(const b of $$("button",dlg))b.disabled=true;
-        content.replaceChildren(note(TXT.jumping));
-        const r=await post("jump",dest);
+        content.replaceChildren(note(back?TXT.rewindRunning:TXT.jumping));
+        const r=await post("apply",dest,back);
         dlg.close("complete");
         if(!r.ok){
           dialog(confirmation,note(r.error));return;
         }
         const result=box("st-review-body",note(fill(TXT.backup,{name:r.backup})),summary(r,true));
         if(r.calendar?.startsWith("failed"))result.append(note(fill(TXT.opens,{reason:r.calendar.slice(8)})));
-        dialog(fill(TXT.jumpedTo,{label:entry}),result,{wide:true,close:()=>location.reload()});
+        dialog(fill(back?TXT.rewoundTo:TXT.jumpedTo,{label:entry}),result,{wide:true,close:()=>location.reload()});
       }});
       dlg.addEventListener("cancel",e=>{if(dlg.hasAttribute("aria-busy"))e.preventDefault()});
       dlg.addEventListener("click",e=>{if(dlg.hasAttribute("aria-busy"))e.stopImmediatePropagation()},true);

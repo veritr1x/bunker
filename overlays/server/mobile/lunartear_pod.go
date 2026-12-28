@@ -156,6 +156,7 @@ func podAllowed(req *http.Request) string {
 	}
 	switch req.URL.Path {
 	case "/bunker/lunar/mirror", "/bunker/lunar/gems", "/bunker/lunar/story/jump",
+		"/bunker/lunar/story/review", "/bunker/lunar/story/rewind",
 		"/bunker/lunar/packs", "/bunker/lunar/levelup", "/bunker/lunar/adopt", "/bunker/lunar/missions", "/bunker/lunar/device/set":
 		if req.Method != http.MethodPost || req.Header.Get(podHeader) == "" {
 			return "this action comes from the Pod Programs page only"
@@ -202,6 +203,7 @@ func (f *forwarder) podOp(req *http.Request) string {
 	}
 	switch req.URL.Path {
 	case "/bunker/lunar/mirror", "/bunker/lunar/gems", "/bunker/lunar/story/targets", "/bunker/lunar/story/preview", "/bunker/lunar/story/jump",
+		"/bunker/lunar/story/review", "/bunker/lunar/story/rewind",
 		"/bunker/lunar/packs", "/bunker/lunar/levelup", "/bunker/lunar/adopt", "/bunker/lunar/missions", "/bunker/lunar/look":
 	default:
 		return opError(fmt.Errorf("unknown Pod Programs request"))
@@ -217,7 +219,11 @@ func (f *forwarder) podOp(req *http.Request) string {
 		}
 		return MirrorSave("", deviceSaves())
 	}
-	switch req.URL.Path { // these two need no master data
+	switch req.URL.Path { // the remote server uses its own master data for rewind
+	case "/bunker/lunar/story/review":
+		return remoteRewind(number("quest"), number("route"), "", false)
+	case "/bunker/lunar/story/rewind":
+		return remoteRewind(number("quest"), number("route"), q.Get("ticket"), true)
 	case "/bunker/lunar/missions":
 		return ClaimMissions("")
 	case "/bunker/lunar/look":
@@ -249,14 +255,13 @@ func (f *forwarder) podOp(req *http.Request) string {
 
 type storyTarget struct {
 	Quest  int32  `json:"quest"`
+	Start  int32  `json:"start"`
 	Route  int32  `json:"route"`
 	Season int32  `json:"season"`
 	Label  string `json:"label"`
 }
 
-// storyTargetsJSON lists the end of each main-story chapter as a jump target,
-// in play order, for the page's story picker. Season 2 has two routes, marked
-// A and B; a target's route is carried so a season-2 jump takes the right one.
+// The same picker uses the chapter start for rewind and the end for jump.
 func storyTargetsJSON(masterDataPath string) string {
 	p, err := storyPath(masterDataPath)
 	if err != nil {
@@ -272,13 +277,17 @@ func storyTargetsJSON(masterDataPath string) string {
 				}
 				label := fmt.Sprintf("Season %d · Chapter %d", season, ci+1)
 				if len(routes) > 1 {
-					label = fmt.Sprintf("Season %d · Route %c · Chapter %d", season, 'A'+ri, ci+1)
+					name := map[int32]string{2: "Hina", 3: "Yuzuki"}[r]
+					label = fmt.Sprintf("S%d · %c · %s · Ch %d", season, 'A'+ri, name, ci+1)
+					if ci == 0 {
+						label = fmt.Sprintf("S%d · %c · %s · Prologue", season, 'A'+ri, name)
+					}
 				}
 				carry := int32(0)
 				if season == 2 {
 					carry = r
 				}
-				targets = append(targets, storyTarget{Quest: ch.QuestIds[len(ch.QuestIds)-1], Route: carry, Season: season, Label: label})
+				targets = append(targets, storyTarget{Quest: ch.QuestIds[len(ch.QuestIds)-1], Start: ch.QuestIds[0], Route: carry, Season: season, Label: label})
 			}
 		}
 	}
@@ -295,6 +304,9 @@ var lunarTearPodHTML string
 //go:embed lunartear_pod_new.html
 var lunarTearPodNewHTML string
 
+//go:embed lunar_rewind.js
+var lunarRewindScript string
+
 // lunarTearPodPage is Pod Programs for a Lunar Tear server, in the look of
 // Bunker's own: the programs that work there, which wait for the game to
 // sign in, and the ones that need Bunker's server, shown but off. It comes in Pod Programs'
@@ -309,5 +321,5 @@ func lunarTearPodPage(host string, dark, classic bool) string {
 	if classic {
 		page, fonts = lunarTearPodHTML, ""
 	}
-	return strings.NewReplacer("{{THEME}}", theme, "{{HOST}}", html.EscapeString(host), "{{FONTS}}", fonts).Replace(page)
+	return strings.NewReplacer("{{THEME}}", theme, "{{HOST}}", html.EscapeString(host), "{{FONTS}}", fonts, "{{REWIND}}", lunarRewindScript).Replace(page)
 }

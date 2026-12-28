@@ -325,6 +325,7 @@ REASONS = {
     "gift": "pods.backup.reason.gift",
     "deck builder": "pods.backup.reason.deck_builder",
     "story jump": "pods.backup.reason.story_jump",
+    "story rewind": "pods.backup.reason.story_rewind",
     "arena points": "pods.backup.reason.arena_points",
     "mission editor": "pods.backup.reason.mission_editor",
 }

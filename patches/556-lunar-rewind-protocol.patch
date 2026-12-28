@@ -1,0 +1,8 @@
+diff --git a/server/Makefile b/server/Makefile
+--- a/server/Makefile
++++ b/server/Makefile
+@@ -6,3 +6,4 @@
++PROTO_USED += proto/bunker_rewind.proto
+ PROTOC ?= protoc
+ GOOSE ?= goose
+ PYTHON ?= python3

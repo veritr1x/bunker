@@ -149,6 +149,17 @@ func MirrorSave(uuid, savesDir string) string {
 	if err != nil {
 		return opError(err)
 	}
+	// A rewind can leave paid quests invisible to the game. Keep those
+	// receipts if the player later adopts this copy for offline play.
+	receipts, err := pb.NewStoryRewindClient(c.grpc).Receipts(c.ctx, &emptypb.Empty{})
+	if err != nil && status.Code(err) != codes.Unimplemented {
+		return opError(fmt.Errorf("read story rewards: %w", err))
+	}
+	for _, id := range receipts.GetQuest() {
+		q := user.Quests[id]
+		q.QuestId, q.IsRewardGranted = id, true
+		user.Quests[id] = q
+	}
 	// The copy keeps the id the game signs in with, so a server on this device
 	// that is given this save (AdoptCopy) finds the game's player in it.
 	user.Uuid = c.uuid
@@ -368,6 +379,9 @@ func storyPlan(user *store.UserState, p *masterdata.StoryPath, questID, season2R
 // season2RouteOfSave reads which season-2 route a save took from its cleared
 // quests, or 0 before season 2.
 func season2RouteOfSave(user *store.UserState, p *masterdata.StoryPath) int32 {
+	if head := p.SceneQuest[user.MainQuest.HeadQuestSceneId]; p.SeasonOf(head) == 2 {
+		return p.RouteOf[head]
+	}
 	best := int32(0)
 	bestOrder := int32(-1)
 	for q, qs := range user.Quests {

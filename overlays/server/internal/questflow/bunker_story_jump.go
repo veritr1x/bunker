@@ -16,28 +16,17 @@ import (
 // rewards, no drops), the story tutorials before it are finished, and
 // the story pointer is put on the quest's first scene. Forward only.
 
-type StoryTarget struct {
-	QuestId int32
-	// 2 or 3; 0 picks the save's own season-2 route, else 2. A save still in
-	// season 2 may switch; one already in season 3 keeps the route it finished.
-	Season2Route int32
-}
-
 type StoryStatus struct {
 	RouteId, SeasonId, HeadQuestId, HeadChapterId int32
 	Cleared                                       []int32 // main-flow quests cleared at least once
 }
 
-type JumpResult struct {
-	Cleared []int32       // quests this jump cleared, in order
-	Grants  []RewardGrant // items given (first clears, starter grants, companion), gems excluded
-	Gems    int32
-}
+var ErrStoryBehind = errors.New("the save is already at or past that point")
 
-var (
-	ErrStoryBehind = errors.New("the save is already at or past that point")
-	ErrNoOpening   = errors.New("play the game's opening first")
-)
+func resetStoryExtras(user *store.UserState) {
+	user.Ext.Quest.ReplayResult = nil
+	ResetBattleStats(user)
+}
 
 // Scene tutorials normally finish at phase 10. The ticket and noise wall
 // events in scenes 2230–2232 check phase 10 but write phase 20.
@@ -66,32 +55,6 @@ func (h *QuestHandler) StoryStatusOf(user *store.UserState, p *masterdata.StoryP
 		}
 	}
 	return st
-}
-
-// season2RouteOf is the season-2 route the save has taken: its head's, else
-// the one it finished, else one with a cleared quest; 0 if none.
-func season2RouteOf(user *store.UserState, p *masterdata.StoryPath) int32 {
-	head := p.SceneQuest[user.MainQuest.HeadQuestSceneId]
-	if p.SeasonOf(head) == 2 {
-		return p.RouteOf[head]
-	}
-	for _, r := range p.Seasons[2] {
-		if cs := p.Chapters[r]; len(cs) > 0 {
-			if last := cs[len(cs)-1].QuestIds; len(last) > 0 && user.Quests[last[len(last)-1]].ClearCount > 0 {
-				return r
-			}
-		}
-	}
-	for _, r := range p.Seasons[2] {
-		for _, c := range p.Chapters[r] {
-			for _, q := range c.QuestIds {
-				if user.Quests[q].ClearCount > 0 {
-					return r
-				}
-			}
-		}
-	}
-	return 0
 }
 
 // owns: a costume or companion the save already has (a second copy isn't
@@ -232,22 +195,7 @@ func (h *QuestHandler) JumpMainStory(user *store.UserState, p *masterdata.StoryP
 	}
 
 	h.finishStoryEventTutorials(user, nowMillis)
-	m := &user.MainQuest
-	m.CurrentQuestFlowType = int32(model.QuestFlowTypeMainFlow)
-	m.CurrentMainQuestRouteId = p.RouteOf[t.QuestId]
-	m.MainQuestSeasonId = targetSeason
-	m.CurrentQuestSceneId = targetScene
-	m.HeadQuestSceneId = targetScene
-	m.IsReachedLastQuestScene = false
-	m.ProgressQuestSceneId, m.ProgressHeadQuestSceneId, m.ProgressQuestFlowType = 0, 0, 0
-	m.SavedContext = store.SavedQuestContext{}
-	m.LatestVersion = nowMillis
-	if user.SideStoryActiveProgress.CurrentSideStoryQuestId != 0 {
-		user.SideStoryActiveProgress = store.SideStoryActiveProgress{LatestVersion: nowMillis}
-	}
-	user.PortalCageStatus.IsCurrentProgress = false
-	user.PortalCageStatus.LatestVersion = nowMillis
-
+	setStoryPosition(user, p, t.QuestId, nowMillis)
 	for _, k := range order {
 		res.Grants = append(res.Grants, RewardGrant{PossessionType: model.PossessionType(k[0]), PossessionId: k[1], Count: given[k]})
 	}

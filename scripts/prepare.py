@@ -180,6 +180,8 @@ def prepare():
         for package in ("remotefile", "bundleplatform"):
             shutil.copytree(ROOT / "windows" / package, output / "server/mobile" / package)
         shutil.copytree(ROOT / "overlays/python", python, dirs_exist_ok=True)
+        # The small remote page embedded in the forwarder and the full mobile page share the rewind controls.
+        shutil.copyfile(python / "web/static/js/lunar_rewind.js", output / "server/mobile/lunar_rewind.js")
         # The non-JNI Unity UI uses the same labels and traits as the Android view.
         generate(ROOT / "android/summon-search.json", output / "native/ui/filter_catalog.h")
         # Keep the desktop and iOS portrait cache restricted to the same roster.

@@ -316,6 +316,11 @@ func TestLunarTearPodRefusesOtherPages(t *testing.T) {
 	}{
 		{"POST", "http://127.0.0.1:8090/bunker/lunar/gems?target=5", true, true},
 		{"POST", "http://localhost:8090/bunker/lunar/story/jump?quest=1", true, true},
+		{"POST", "http://localhost:8090/bunker/lunar/story/review?quest=401", true, true},
+		{"POST", "http://localhost:8090/bunker/lunar/story/rewind?quest=401", true, true},
+		{"POST", "http://localhost:8090/bunker/lunar/story/rewind?quest=401", false, false},
+		{"GET", "http://localhost:8090/bunker/lunar/story/rewind?quest=401", true, false},
+		{"POST", "http://evil.example:8090/bunker/lunar/story/review?quest=401", true, false},
 		{"POST", "http://127.0.0.1:8090/bunker/lunar/gems?target=5", false, false}, // a form on another page
 		{"GET", "http://127.0.0.1:8090/bunker/lunar/story/jump?quest=1", true, false},
 		{"GET", "http://127.0.0.1:8090/bunker/lunar/mirror", false, false}, // an image tag

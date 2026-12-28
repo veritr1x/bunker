@@ -11,6 +11,7 @@
   .lt-acts+.lt-acts{margin-top:10px}
   .lt-acts label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .lt-acts button{width:auto}
+  .lt-acts button[hidden]{display:none!important}
   .lt-acts input[type=number]{width:9rem}
   .lt-acts select{width:100%;max-width:420px}
   .panel>p:first-child{margin-top:0}
@@ -50,9 +51,16 @@
 <div class="panel">
   <p>{{ t("pods.lunar.story_text") }}</p>
   <div class="lt-acts"><select id="target" aria-label="{{ title }}"><option value="">{{ t("pods.lunar.loading_chapters") }}</option></select></div>
-  <div class="lt-acts"><button type="button" id="preview" class="secondary" disabled>{{ t("pods.lunar.preview") }}</button><button type="button" id="jump" disabled>{{ t("pods.lunar.jump") }}</button></div>
+  <div class="lt-acts"><button type="button" id="preview" class="secondary" disabled>{{ t("pods.lunar.preview") }}</button><button type="button" id="jump" disabled>{{ t("pods.lunar.jump") }}</button>
+    <button type="button" id="reviewRewind" class="secondary" disabled>{{ t("pods.story.rewind_review") }}</button>
+  </div>
   <div class="banner lt-out" id="out" hidden></div>
+  <div class="lt-acts">
+    <button type="button" id="cancelRewind" class="secondary" hidden>{{ t("common.cancel") }}</button>
+    <button type="button" id="confirmRewind" hidden>{{ t("pods.story.rewind_confirm") }}</button>
+  </div>
 </div>
+<script src="/static/js/lunar_rewind.js"></script>
 {% else %}
 <div class="panel">
   <p>{{ t("pods.lunar.missions_text") }}</p>
@@ -69,7 +77,7 @@
   function get(p){return fetch(B+p).then(function(r){return r.json()})}
   function post(p){return fetch(B+p,{method:"POST",headers:{"Accept":"application/json"}}).then(function(r){return r.json()})}
   function show(id,text,error){var e=$(id);e.textContent=text?"> "+text:"";e.hidden=!text;e.classList.toggle("error",!!error)}
-  var buttons=["mirror","adopt","gems","packs","levelup","preview","jump","claim"].map($).filter(Boolean);
+  var buttons=["mirror","adopt","gems","packs","levelup","preview","jump","reviewRewind","cancelRewind","confirmRewind","claim"].map($).filter(Boolean);
   function busy(on){buttons.forEach(function(b){b.disabled=on||!ready})}
   // An action: its button, what it asks, and what to say for its answer. The game then loads the change at its title screen.
   function action(id,ask,done,working,out){
@@ -82,6 +90,7 @@
     });
   }
   function title(text,changed){return changed?text+" "+say("title_next"):text}
+  if($("target"))installLunarRewind(post,busy,show,"out",W);
   action("mirror",function(){return "mirror"},function(r){$("adoptBox").hidden=false;return say("mirror_done",{level:r.level})});
   action("adopt",function(){return confirm(say(hasOwn?"adopt_confirm_replace":"adopt_confirm"))?"adopt":""},function(){adopted=true;return say("adopt_done")},"working","adoptOut");
   action("gems",function(){return "gems?target="+encodeURIComponent($("gemTarget").value)},function(r){return title(say("gems_done",{gems:r.paidGems,packs:r.bought}),r.bought)});
@@ -105,7 +114,7 @@
     get("story/targets").then(function(r){
       list.innerHTML="";
       if(!r.ok){show("out",r.error||say("failed"),true);return}
-      r.targets.forEach(function(c){var o=document.createElement("option");o.value=c.quest+":"+c.route;o.textContent=c.label;list.appendChild(o)});
+      r.targets.forEach(function(c){var o=document.createElement("option");o.value=c.quest+":"+c.route;if(c.start)o.dataset.start=c.start;o.textContent=c.label;list.appendChild(o)});
     }).catch(function(){});
   }
   // The programs wait until the game has signed in once: the forwarder acts as its player.

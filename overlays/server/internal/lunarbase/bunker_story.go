@@ -25,6 +25,8 @@ type storySpec struct {
 	QuestID      int32 `json:"quest_id"`
 	Season2Route int32 `json:"season2_route"`
 	DryRun       bool  `json:"dry_run"`
+	Rewind       bool  `json:"rewind"`
+	FromQuestID  int32 `json:"from_quest_id"`
 }
 
 type storyGrant struct {
@@ -121,24 +123,31 @@ func runStoryJump(req *request) (int, error) {
 	target := questflow.StoryTarget{QuestId: req.Story.QuestID, Season2Route: req.Story.Season2Route}
 	now := time.Now().UnixMilli()
 	var res questflow.JumpResult
+	move := h.JumpMainStory
+	if req.Story.Rewind {
+		move = h.RewindMainStory
+	}
+	apply := func(u *store.UserState) error {
+		if req.Story.Rewind && (req.Story.FromQuestID == 0 || req.Story.FromQuestID != p.SceneQuest[u.MainQuest.HeadQuestSceneId]) {
+			return errors.New("the story has moved, reopen Story Jump and review the rewind again")
+		}
+		var moveErr error
+		res, moveErr = move(u, p, target, now)
+		return moveErr
+	}
 	if req.Story.DryRun {
 		user, err := st.LoadUser(req.UserID)
 		if err != nil {
 			return 0, fmt.Errorf("load user: %w", err)
 		}
 		copy := store.CloneUserState(user)
-		res, err = h.JumpMainStory(&copy, p, target, now)
-		if err != nil {
+		if err := apply(&copy); err != nil {
 			return 0, err
 		}
 	} else {
 		var jumpErr error
 		_, err = st.UpdateUser(req.UserID, func(u *store.UserState) {
-			res, jumpErr = h.JumpMainStory(u, p, target, now)
-			if jumpErr != nil {
-				// Leave the save as it was: JumpMainStory refuses before changing anything.
-				return
-			}
+			jumpErr = apply(u)
 		})
 		if jumpErr != nil {
 			return 0, jumpErr
@@ -146,6 +155,10 @@ func runStoryJump(req *request) (int, error) {
 		if err != nil {
 			return 0, fmt.Errorf("story jump: %w", err)
 		}
+	}
+	if req.Story.Rewind {
+		readData = map[string]any{"rewind": true, "reset_count": res.Reset, "carried_count": res.Carried, "dry_run": req.Story.DryRun}
+		return res.Reset, nil
 	}
 	grants := []storyGrant{}
 	for _, g := range res.Grants {

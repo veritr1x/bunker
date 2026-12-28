@@ -122,7 +122,7 @@ label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.
   <a href="#gems">Gems <span>Top up from the free gem packs</span></a>
   <a href="#packs">Paid packs <span>Gold &amp; materials from the shop's packs</span></a>
   <a href="#levelup">Level up <span>Costumes &amp; weapons, with what you own</span></a>
-  <a href="#story">Story Jump <span>Skip ahead to a chapter</span></a>
+  <a href="#story">Story Jump <span>Jump ahead or rewind</span></a>
   <a href="#missions">Missions <span>Claim finished rewards</span></a>
   <a href="#players">Players <span>Your player · read only</span></a>
   <a href="#items">Items <span>What you own · read only</span></a>
@@ -194,10 +194,12 @@ label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.
 <section data-view="story" hidden>
 <h1>Story Jump</h1>
 <div class="panel">
-<p>Clear the main story up to a chapter by replaying each quest the way the game reports it. You get every quest's rewards along the way.</p>
+<p>Jump plays through the end of a chapter. Rewind Story returns to its start and requires the server extension.</p>
 <div class="actions"><select id="target"><option value="">Loading chapters&hellip;</option></select></div>
-<div class="actions"><button id="preview" class="secondary">Preview</button><button id="jump">Jump</button></div>
+<div class="actions"><button id="preview" class="secondary">Preview</button><button id="jump">Jump</button><button type="button" class="secondary" id="reviewRewind">Review rewind</button></div>
 <div class="banner out" id="storyOut" hidden></div>
+<div class="actions"><button type="button" id="cancelRewind" class="secondary" hidden>Cancel</button>
+<button type="button" id="confirmRewind" hidden>Confirm rewind</button></div>
 </div>
 <a class="back" href="#home">&lsaquo; Programs</a>
 </section>
@@ -264,7 +266,7 @@ var B="/bunker/lunar/";
 function get(p){return fetch(B+p).then(function(r){return r.json()})}
 function post(p){return fetch(B+p,{method:"POST",headers:{"X-Bunker-Pod":"1"}}).then(function(r){return r.json()})}
 function show(id,msg,err){var e=document.getElementById(id);e.textContent=msg;e.hidden=!msg;e.className="banner out"+(err?" error":"")}
-function busy(on){on=on||!ready;["mirror","gems","preview","jump","packs","levelup","adopt","claim"].forEach(function(i){document.getElementById(i).disabled=on})}
+function busy(on){on=on||!ready;["mirror","gems","preview","jump","reviewRewind","cancelRewind","confirmRewind","packs","levelup","adopt","claim"].forEach(function(i){document.getElementById(i).disabled=on})}
 
 var ready=false,hasOwn=false,adopted=false;
 function poll(){
@@ -284,11 +286,20 @@ function poll(){
   }).catch(function(){}).then(function(){setTimeout(poll,1500)})
 }
 
+{{REWIND}}
+installLunarRewind(post,busy,show,"storyOut",{
+  working:"Checking story progress…",
+  failed:"The server did not respond. Reconnect and check your story progress.",
+  rewind_counts:"Quest clears to reset: {reset}. Earlier clears carried over: {carried}.",
+  rewind_info:"Restart here as the main story. Later story progress resets and some content may lock again. You keep your inventory and level. First-clear rewards already earned on either route stay claimed. The server replaces this player's previous rewind backup.",
+  rewind_done:"Story rewound. The server saved a backup for this player. Sign in again from the title screen and choose Continue."
+});
+
 function loadTargets(){
   get("story/targets").then(function(r){
     var sel=document.getElementById("target");sel.innerHTML="";
     if(!r.ok){show("storyOut",r.error||"Could not read the chapters.",true);return}
-    r.targets.forEach(function(t){var o=document.createElement("option");o.value=t.quest+":"+t.route;o.textContent=t.label;sel.appendChild(o)})
+    r.targets.forEach(function(t){var o=document.createElement("option");o.value=t.quest+":"+t.route;o.dataset.start=t.start;o.textContent=t.label;sel.appendChild(o)})
   })
 }
 function picked(){var v=document.getElementById("target").value.split(":");return "quest="+v[0]+"&route="+v[1]}

@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+
+option go_package = "lunar-tear/server/gen/proto;proto";
+package bunker.story.v1;
+
+// Optional for a plain Lunar Tear server. The session selects the player.
+service StoryRewind {
+  rpc Preview(RewindTarget) returns (RewindPreview);
+  rpc Apply(RewindConfirmation) returns (RewindResult);
+  rpc Receipts(google.protobuf.Empty) returns (RewindReceipts);
+}
+
+// Paid quests with no current clear are deliberately absent from IUserQuest.
+message RewindReceipts {
+  repeated int32 quest = 1;
+}
+
+message RewindTarget {
+  int32 quest = 1;
+  int32 route = 2;
+}
+
+message RewindPreview {
+  string ticket = 1;
+  int32 reset_count = 2;
+  int32 carried = 3;
+}
+
+message RewindConfirmation {
+  RewindTarget target = 1;
+  string ticket = 2;
+}
+
+message RewindResult {
+  int32 quest = 1;
+  int32 scene = 2;
+  int32 reset_count = 3;
+}

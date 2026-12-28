@@ -35,12 +35,20 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
   you pick; a snapshot is taken first. All maxed ranks all 3.2 million decks that the playable
   costumes can form. Each was fought ahead of time in its best gear and karma.
 
-- **Story Jump**: bring a save forward to the start of a main-story chapter, or a quest in
-  one, without playing what comes before. Every quest before it counts as cleared and gives
-  its first-clear rewards (the characters, weapons, companions and gems the story gives), the
-  story tutorials before it are done, and the game picks up there. Season 2 asks which route, and a
-  save still in season 2 can switch to the other one.
-  A preview lists what a jump gives, and a snapshot is taken first. Forward only.
+- **Story Jump** lets you move to the start of a main-story chapter or quest. Jumping
+  forward completes earlier quests and story tutorials and gives any unclaimed first-clear
+  rewards. Bunker shows a preview and takes a snapshot before changing your save.
+
+  To play the other route from Season 3, open **Story Jump**, select the other character
+  in **The Sun and the Moon** and choose the prologue. Select **Review rewind**, then
+  **Confirm rewind**. In the classic layout, use **Rewind to start**. If the game asks
+  whether to resume, choose **Continue**.
+
+  Rewinding resets main-story clears from the selected quest onward. Switching routes
+  replaces your previous Season 2 progress. Some content may lock again until you reach
+  it. You keep your inventory, level and completed tutorials. First-clear rewards already
+  earned on either route stay claimed. To undo a rewind, restore the snapshot in
+  **Save data**. Restoring replaces the entire save, including any progress made since.
 
 - **Mission Editor**: every mission by category, with the save's progress on each. Tick one
   to complete it, ready to claim in the game or as already claimed; untick it to reset it.

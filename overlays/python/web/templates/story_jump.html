@@ -47,19 +47,12 @@
     {% endfor %}
   </div>
   {% endif %}
-  {% set cleared = season.chapters | selectattr("state", "equalto", "cleared") | list %}
-  {% if cleared | length > 1 %}
-  <details class="sj-ch">
-    <summary class="sj-row"><span class="t">{{ t("pods.story.ch_range", first=cleared[0].id, last=cleared[-1].id) }}</span><span class="sj-state">{{ t("pods.story.state.cleared") }}</span></summary>
-    {% for c in cleared %}<div class="sj-row sj-quests" data-chapter="{{ c.id }}"><span class="t">{{ t("pods.story.ch_n", n=c.id) }} · {{ c.title }}</span><span class="sj-state">{{ t("pods.story.state.cleared") }}</span></div>{% endfor %}
-  </details>
-  {% endif %}
   {% for c in season.chapters %}
-  {% if not (c.state == "cleared" and cleared | length > 1) %}
   <details class="sj-ch" data-chapter="{{ c.id }}"{% if c.state == "here" %} open{% endif %}>
     <summary class="sj-row">
       <span class="t">{{ t("pods.story.ch_n", n=c.id) }} · {{ c.title }}</span>
       {% if c.start %}<button type="button" data-quest="{{ c.start }}" data-label="{{ t("pods.story.label_start", n=c.id) }}">{{ t("pods.story.jump_to_start") }}</button>
+      {% elif c.quests and c.quests[0].rewind %}<button type="button" data-rewind data-quest="{{ c.quests[0].id }}" data-label="{{ t("pods.story.label_start", n=c.id) }}">{{ t("pods.story.rewind_start") }}</button>
       {% elif c.state == "here" %}<span class="sj-state here">&#9654; {{ t("pods.story.here") }}</span>
       {% else %}<span class="sj-state">{% set state_key = "pods.story.state." ~ c.state %}{{ t(state_key) }}</span>{% endif %}
     </summary>
@@ -67,13 +60,13 @@
       {% for q in c.quests %}
       <div class="sj-row"><span class="t">{{ q.name }}</span>
         {% if q.state == "ahead" %}<button type="button" data-quest="{{ q.id }}" data-label="{{ t("pods.story.label_quest", quest=q.name, n=c.id) }}">{{ t("pods.story.jump") }}</button>
+        {% elif q.rewind %}<button type="button" data-rewind data-quest="{{ q.id }}" data-label="{{ t("pods.story.label_quest", quest=q.name, n=c.id) }}">{{ t("pods.story.rewind") }}</button>
         {% elif q.state == "here" %}<span class="sj-state here">&#9654; {{ t("pods.story.here") }}</span>
         {% else %}<span class="sj-state">{% set state_key = "pods.story.state." ~ q.state %}{{ t(state_key) }}</span>{% endif %}
       </div>
       {% endfor %}
     </div>
   </details>
-  {% endif %}
   {% endfor %}
 </div>
 {% endfor %}
@@ -86,12 +79,18 @@
 
 <script>
 (() => {
-  const USER = {{ user_id }}, ROUTE = {{ view.route }};
+  const USER = {{ user_id }}, ROUTE = {{ view.route }}, HEAD = {{ view.head|default(0) }};
   const TXT = {
     clears: {{ plural_forms("pods.story.clears")|tojson }}, clearsCh: {{ plural_forms("pods.story.clears_chapters")|tojson }},
     cleared: {{ plural_forms("pods.story.cleared")|tojson }}, clearedCh: {{ plural_forms("pods.story.cleared_chapters")|tojson }},
     gems: {{ plural_forms("pods.story.gems")|tojson }}, expGold: {{ t("pods.story.exp_gold")|tojson }},
     jumpTo: {{ t("pods.story.jump_to", label="{label}")|tojson }}, jumpedTo: {{ t("pods.story.jumped_to", label="{label}")|tojson }},
+    jumpButton: {{ t("pods.story.jump_button")|tojson }}, rewind: {{ t("pods.story.rewind")|tojson }},
+    rewindTo: {{ t("pods.story.rewind_to", label="{label}")|tojson }}, rewoundTo: {{ t("pods.story.rewind_done", label="{label}")|tojson }},
+    rewindReview: {{ t("pods.story.rewind_review")|tojson }}, rewindConfirm: {{ t("pods.story.rewind_confirm")|tojson }},
+    rewindRunning: {{ t("pods.story.rewind_running")|tojson }}, rewindInfo: {{ t("pods.story.rewind_info")|tojson }},
+    rewindCount: {{ t("pods.story.rewind_count", n="{n}")|tojson }}, rewindCarried: {{ t("pods.story.rewind_carried", n="{n}")|tojson }},
+    rewindUndo: {{ t("pods.story.rewind_undo")|tojson }}, rewindUnsupported: {{ t("pods.story.rewind_unsupported")|tojson }},
     working: {{ t("pods.story.working_out")|tojson }}, cancel: {{ t("common.cancel")|tojson }},
     notPaid: {{ t("pods.story.not_paid")|tojson }}, jumping: {{ t("pods.story.jumping")|tojson }}, done: {{ t("common.done")|tojson }},
     opens: {{ t("pods.story.opens_later", reason="{reason}")|tojson }}, backup: {{ t("pods.story.backup", name="{name}")|tojson }}};
@@ -103,13 +102,21 @@
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => k in values ? values[k] : m);
   const sheet = document.getElementById("sj-sheet"), title = document.getElementById("sj-title"),
         body = document.getElementById("sj-body"), go = document.getElementById("sj-go"), cancel = document.getElementById("sj-cancel");
-  let quest = 0, done = false, label = "", previewVersion = 0;
+  let quest = 0, done = false, label = "", previewVersion = 0, rewind = false;
   const targets = document.querySelectorAll("button[data-quest]");
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   // A preview has a path of its own, which the game is not stopped for; the jump stops it.
-  const post = (path, q) => fetch(path === "preview" ? "/story/preview" : `/users/${USER}/story/${path}`, {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({user: USER, quest_id: q, season2_route: ROUTE})}).then(r => r.json()).catch(e => ({ok: false, error: String(e)}));
+  const post = (path, q, back=false) => fetch(path === "preview" ? "/story/preview" : `/users/${USER}/story/${back?"rewind":"jump"}`, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({user: USER, quest_id: q, season2_route: ROUTE, ...(back?{rewind:true,from_quest_id:HEAD}:{})})})
+    .then(r=>r.json()).then(r=>back&&r.ok&&!r.rewind?{ok:false,error:TXT.rewindUnsupported}:r)
+    .catch(e => ({ok: false, error: String(e)}));
+  function rewindDetails(r) {
+    const reset = fill(TXT.rewindCount, {n:num(r.reset_count)});
+    return r.carried_count ? reset+" · "+fill(TXT.rewindCarried,{n:num(r.carried_count)}) : reset;
+  }
   function summary(r, done) {
+    if(r.rewind) return done ? `<p>${esc(TXT.rewindUndo)}</p>` :
+      `<strong>${esc(rewindDetails(r))}</strong><p>${esc(TXT.rewindInfo)}</p><p class="sj-note">${esc(TXT.rewindUndo)}</p>`;
     const items = r.grants.map(g => `<li>${esc(g.kind)}: ${esc(g.name)}${g.count > 1 ? " ×" + g.count : ""}</li>`).join("");
     const forms = r.chapters ? (done ? TXT.clearedCh : TXT.clearsCh) : (done ? TXT.cleared : TXT.clears);
     const head = fill(esc(plural(forms, r.cleared_count)), {n: r.cleared_count, chapters: esc(r.chapters)});
@@ -117,29 +124,31 @@
       + `<ul>${items}${r.gems ? `<li>${esc(fill(plural(TXT.gems, r.gems), {n: num(r.gems)}))}</li>` : ""}<li>${esc(TXT.expGold)}</li></ul>`;
   }
   if(document.documentElement.dataset.design === "visual") {
-    window.storyPanel={post,summary,TXT,fill};
+    window.storyPanel={post,summary,rewindDetails,TXT,fill};
   }
   targets.forEach(b => b.addEventListener("click", async e => {
     e.preventDefault();
     quest = +b.dataset.quest; done = false;
     label = b.dataset.label;
-    title.textContent = fill(TXT.jumpTo, {label});
+    rewind = b.hasAttribute("data-rewind");
+    title.textContent = fill(rewind?TXT.rewindTo:TXT.jumpTo, {label});
+    go.textContent = rewind?TXT.rewindConfirm:TXT.jumpButton;
     body.textContent = TXT.working;
     go.disabled = true; go.hidden = false; cancel.textContent = TXT.cancel;
     sheet.hidden = false;
     const version = ++previewVersion;
-    const r = await post("preview", quest);
+    const r = await post("preview", quest, rewind);
     if (version !== previewVersion) return;
     if (!r.ok) { body.innerHTML = `<p>${esc(r.error)}</p>`; go.hidden = true; return; }
-    body.innerHTML = summary(r) + `<p class="sj-note">${esc(TXT.notPaid)}</p>`;
+    body.innerHTML = summary(r) + (rewind?"":`<p class="sj-note">${esc(TXT.notPaid)}</p>`);
     go.disabled = false;
   }));
   cancel.addEventListener("click", () => { ++previewVersion; sheet.hidden = true; if (done) location.reload(); });
   go.addEventListener("click", async () => {
     ++previewVersion;
     targets.forEach(b => { b.disabled = true; });
-    go.disabled = true; cancel.disabled = true; body.textContent = TXT.jumping;  // the jump can't be stopped part-way: wait for its result
-    const r = await post("jump", quest);
+    go.disabled = true; cancel.disabled = true; body.textContent = rewind?TXT.rewindRunning:TXT.jumping;
+    const r = await post("apply", quest, rewind);
     cancel.disabled = false;
     if (!r.ok) {
       targets.forEach(b => { b.disabled = false; });
@@ -149,7 +158,7 @@
     const cal = r.calendar.startsWith("failed")
       ? `<p>${esc(fill(TXT.opens, {reason: r.calendar.slice(8)}))}</p>`
       : "";
-    title.textContent = fill(TXT.jumpedTo, {label});
+    title.textContent = fill(rewind?TXT.rewoundTo:TXT.jumpedTo, {label});
     body.innerHTML = `<p>${esc(fill(TXT.backup, {name: r.backup}))}</p>` + summary(r, true) + cal;
   });
 })();

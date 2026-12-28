@@ -148,9 +148,9 @@ class TestPage:
                     raise self.shim_reply
                 return self.shim_reply
 
-            def backup():
-                self.calls.append(("backup",))
-                return "backup_x_story jump.db"
+            def backup(reason="story jump"):
+                self.calls.append(("backup", reason))
+                return f"backup_x_{reason}.db"
 
             def reopen():
                 self.calls.append(("reopen",))
@@ -243,6 +243,44 @@ class TestPage:
         assert quests[500] == "here"
         _, quests = self.states([1, 2, 301, 401], 500, 2)
         assert (quests[301], quests[305], quests[500]) == ("cleared", "passed", "here")
+
+    def test_rewind_to_other_route(self):
+        view, _ = self.states([1, 2, 301, 305, 306], 500, 3)
+        targets = {q["id"] for s in view["seasons"] for c in s["chapters"] for q in c["quests"] if q["rewind"]}
+        assert targets == {1, 2, 401}
+        self.shim_reply["data"] = {"rewind": True, "reset_count": 3, "carried_count": 0}
+        app = FastAPI()
+        app.include_router(self.story.router)
+        stops = []
+        android_runtime.install_game_guard(
+            app, lambda: True, lambda: "", pause=lambda: stops.append("pause") or "", resume=lambda title=True: stops.append("resume") or ""
+        )
+        client = TestClient(app)
+        payload = {"quest_id": 401, "season2_route": 3, "rewind": True, "from_quest_id": 500}
+        preview = client.post("/story/preview", json=payload)
+        assert preview.json() == {"ok": True, **self.shim_reply["data"]}
+        assert self.calls == [("shim", "story_jump", dict(payload, dry_run=True))]
+        assert stops == []
+        r = client.post("/users/1/story/rewind", json=payload)
+        assert r.json()["backup"] == "backup_x_story rewind.db"
+        assert self.calls[1:] == [
+            ("shim", "story_jump", dict(payload, dry_run=True)),
+            ("backup", "story rewind"),
+            ("shim", "story_jump", dict(payload, dry_run=False)),
+            ("reopen",),
+        ]
+        assert stops == ["pause", "resume"]
+
+    def test_rewind_requires_current_head_and_matching_server(self):
+        app = FastAPI()
+        app.include_router(self.story.router)
+        client = TestClient(app)
+        payload = {"quest_id": 301, "season2_route": 2}
+        assert client.post("/users/1/story/rewind", json=payload).status_code == 400
+        assert not self.calls
+        # An older server may return a forward preview for an unknown option.
+        assert client.post("/users/1/story/rewind", json=dict(payload, from_quest_id=305)).status_code == 400
+        assert len(self.calls) == 1 and self.calls[0][2]["dry_run"]
 
     def test_page_renders(self):
         app = FastAPI()
@@ -360,11 +398,11 @@ class TestRouteChoice:
         yield
         assert not self.errors
 
-    def open(self, view, width=1280, height=720, fragment=""):
+    def open(self, view, width=1280, height=720, fragment="", *, visual=True):
         env = Environment(loader=FileSystemLoader(str(WEB / "templates")))  # noqa: S701
         bunker_text.install(env)
         request = SimpleNamespace(
-            app=SimpleNamespace(state=SimpleNamespace()), state=SimpleNamespace(visual=True), cookies={"lunar_theme": "light"}
+            app=SimpleNamespace(state=SimpleNamespace()), state=SimpleNamespace(visual=visual), cookies={"lunar_theme": "light"}
         )
         html = env.get_template("story_jump.html").render(request=request, active="story", user_id=1, view=view)
         page = self.new_page(viewport={"width": width, "height": height})
@@ -374,6 +412,10 @@ class TestRouteChoice:
             path = urlparse(route.request.url).path
             if path == "/users/1/story":
                 route.fulfill(body=html, content_type="text/html")
+            elif path.endswith("/story/preview") and route.request.post_data_json.get("rewind"):
+                route.fulfill(json={"ok": True, "rewind": True, "reset_count": 62, "carried_count": 0})
+            elif path.endswith("/story/rewind"):
+                route.fulfill(json={"ok": True, "rewind": True, "backup": "before.db", "calendar": "not needed"})
             elif path.endswith("/story/preview"):
                 route.fulfill(json={"ok": True, "cleared_count": 3, "chapters": "16", "grants": [], "refs": [], "gems": 300})
             elif path.startswith("/static/") and (WEB / path[1:]).is_file():
@@ -388,7 +430,7 @@ class TestRouteChoice:
         page.set_default_timeout(6000)
         page.route("**/*", respond)
         page.goto("http://bunker.test/users/1/story" + fragment)
-        page.locator(".st-work .p-tab").first.wait_for()
+        page.locator(".st-work .p-tab" if visual else ".sj-ch").first.wait_for()
         return page
 
     @SIZES
@@ -431,3 +473,48 @@ class TestRouteChoice:
         assert "Yuzuki" in self.review(_story_view(3, 0), "#season-3")
         assert "moves the story" not in self.review(_story_view(2, 2), "#season-2")
         assert "Yuzuki" not in self.review(_story_view(3, 2, settled=True), "#season-3")
+
+    def rewind_view(self):
+        view = _story_view(3, 2, settled=True)
+        view["head"] = 500
+        ch = view["seasons"][1]["chapters"][0]
+        ch.update(state="passed", start=0)
+        for q in ch["quests"]:
+            q.update(state="passed", rewind=True)
+        return view
+
+    def test_classic_rewind(self):
+        page = self.open(self.rewind_view(), visual=False)
+        page.get_by_role("button", name="Rewind to start").click()
+        page.get_by_text("Quest clears to reset: 62").wait_for()
+        page.locator("#sj-cancel").click()
+        assert not page.locator("#sj-sheet").is_visible()
+        page.locator('[data-chapter="23"] summary .t').click()
+        page.locator('button[data-rewind][data-quest="2302"]').click()
+        with page.expect_request("**/story/rewind") as request:
+            page.get_by_role("button", name="Confirm rewind").click()
+        assert request.value.post_data_json["quest_id"] == 2302
+        assert request.value.post_data_json["from_quest_id"] == 500
+        page.get_by_text("Backup: before.db").wait_for()
+
+    @SIZES
+    def test_rewind_review_and_confirm(self, size):
+        view = self.rewind_view()
+        ch = view["seasons"][1]["chapters"][0]
+        page = self.open(view, *size, fragment="#season-2")
+        page.locator(".st-entry .st-row").first.click()
+        page.locator(".st-steps button").first.click()
+        page.get_by_role("button", name="Review rewind").click()
+        review = page.locator("dialog[open]")
+        assert "Yuzuki" in review.inner_text() and "62" in review.inner_text() and "inventory" in review.inner_text()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        with page.expect_request("**/story/rewind") as request:
+            review.get_by_role("button", name="Confirm rewind").click()
+        assert request.value.post_data_json == {
+            "user": 1,
+            "quest_id": ch["quests"][0]["id"],
+            "season2_route": 3,
+            "from_quest_id": 500,
+            "rewind": True,
+        }
+        page.get_by_text("Backup: before.db").wait_for()

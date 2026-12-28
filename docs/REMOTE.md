@@ -94,6 +94,7 @@ optional). Enter its name or IP address as above; Bunker detects automatically w
     materials), each as often as the server allows;
   - **level up** costumes and weapons with the materials and gold you own;
   - **jump the main story** to the end of any chapter by replaying each quest the way the game reports it;
+  - **[rewind the main story](#rewind-story-on-lunar-tear)** to the start of an earlier chapter if the server owner has enabled the extension;
   - **claim the rewards of finished missions**, all at once, with the game's own call. The server decides
     what each gives and leaves out the ones that have expired.
 
@@ -122,3 +123,23 @@ optional). Enter its name or IP address as above; Bunker detects automatically w
   Language, Texture packs and Save data need Bunker's own server and are listed but off. Without the game
   files, and on Windows and Linux, the simpler page described above is shown instead.
 - A build with a port offset reaches the Lunar Tear server on its ports plus the same offset.
+
+### Rewind Story on Lunar Tear
+
+Use an updated Bunker client and a Lunar Tear server built with [the rewind extension](../lunar-rewind/README.md).
+An unmodified Lunar Tear server can jump forward. It declines a rewind when you request the preview.
+If your host runs Bunker's own server, use [Story Jump in Pod Programs](PLAY.md#progress-and-inventory) directly.
+
+From Season 3, open **Pod Programs → Story Jump** and choose **S2 · A · Hina · Prologue**
+or **S2 · B · Yuzuki · Prologue**. Select **Review rewind**. Check the destination and clear
+counts, then **Confirm rewind**. After the game returns to the title screen, sign in and choose
+**Continue**. A review expires after five minutes or when the story moves.
+
+The selected chapter becomes the active main story. Switching routes replaces Season 2
+progress and clears later main-story progress. Some content may lock again. You keep your
+inventory, level, completed tutorials and previously earned first-clear rewards. The other
+route cannot pay those rewards a second time. Normal battles can still give drops, EXP and gold.
+
+The server keeps one automatic backup per player. A later rewind replaces it. To undo the
+change, ask the server owner to [restore your backup](../lunar-rewind/README.md#restore-one-player).
+Restoring rolls back that player's progress and inventory changes since the rewind.
