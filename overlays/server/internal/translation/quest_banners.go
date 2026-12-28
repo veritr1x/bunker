@@ -18,13 +18,13 @@ import (
 //go:embed quest_art/*.png quest_art/home_banners.json
 var questArt embed.FS
 
-// Older packs don't carry JP posters. Keep the embedded image for missing,
+// Older packs can lack JP posters or home cards. Keep the embedded image for missing,
 // damaged or incorrectly sized replacements, even when a notice pack is installed.
-func questPoster(name string, packFile func(string) ([]byte, error)) ([]byte, error) {
+func packedBanner(name string, width, height int, packFile func(string) ([]byte, error)) ([]byte, error) {
 	if packFile != nil {
 		if data, err := packFile("web/bunker/banners/ja/" + name); err == nil {
 			cfg, err := png.DecodeConfig(bytes.NewReader(data))
-			if err == nil && cfg.Width == 402 && cfg.Height == 490 {
+			if err == nil && cfg.Width == width && cfg.Height == height {
 				if _, err = png.Decode(bytes.NewReader(data)); err == nil {
 					return data, nil
 				}
@@ -37,7 +37,7 @@ func questPoster(name string, packFile func(string) ([]byte, error)) ([]byte, er
 func questBannerSpecs(packFile func(string) ([]byte, error)) ([]bannerSpec, error) {
 	var specs []bannerSpec
 	add := func(id, posterTemplate, doorTemplate string, home bool) error {
-		poster, err := questPoster("event_banner_"+id+".png", packFile)
+		poster, err := packedBanner("event_banner_"+id+".png", 402, 490, packFile)
 		if err != nil {
 			return err
 		}

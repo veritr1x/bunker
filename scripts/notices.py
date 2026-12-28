@@ -7,7 +7,7 @@ address, size and SHA-256; this downloads it to inputs/bunker-notices-pinned.zip
 and writes inputs/bunker-notices.zip from it, where scripts/build.py, the web
 builder and releases pick it up. That copy syncs summon prices and the three
 Grab Bag article titles with the catalogue, and includes the reconstructed
-Japanese Record posters from the Archive and repaired Anecdotes controls.
+Japanese Record posters, restored home cards and repaired Anecdotes controls.
 
   notices.py            fetch the pinned pack (kept if the copy already matches) and sync it
 """
@@ -106,7 +106,7 @@ def web_repairs(pinned):
 
 
 def fetch_synced(lock=LOCK, pinned=PINNED, output=OUTPUT, rules=RULES):
-    """Refresh the local pack when its source, rules or JP posters change."""
+    """Refresh the local pack when its source, rules or packaged artwork changes."""
     pin = json.loads(Path(lock).read_text())
     pinned, output = Path(pinned), Path(output)
     stamp = output.with_name(output.name + ".synced")
@@ -119,13 +119,14 @@ def fetch_synced(lock=LOCK, pinned=PINNED, output=OUTPUT, rules=RULES):
     ):
         output.replace(pinned)  # a copy fetched before the pack was synced
     fetch(lock, pinned)
-    posters = {
-        f"web/bunker/banners/ja/event_banner_{n}.png": (QUEST_ART / f"event_banner_{n}.png").read_bytes()
-        for n in JP_POSTERS
-    }
-    assets = {**posters, **web_repairs(pinned)}
+    # Home entries that point to installed game bundles stay in the game.
+    homes = json.loads((QUEST_ART / "home_banners.json").read_bytes())
+    names = {f"event_banner_{n}.png" for n in JP_POSTERS}
+    names.update(source for source in homes.values() if source.endswith(".png"))
+    assets = {f"web/bunker/banners/ja/{name}": (QUEST_ART / name).read_bytes() for name in sorted(names)}
+    assets.update(web_repairs(pinned))
     made = {
-        "format": 4,  # Include the panel app's recovered UI files.
+        "format": 5,  # Include the approved Japanese home cards.
         "pinned": pin["sha256"],
         "rules": _sha256(rules),
         "assets": {name: hashlib.sha256(data).hexdigest() for name, data in assets.items()},

@@ -101,15 +101,21 @@ class TestSyncedTest:
         notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
         assert "1,500 paid gems" in self.body()
 
-    def test_jp_posters_update_without_downloading_or_duplicating_an_entry(self, monkeypatch):
+    def test_jp_art_updates_without_downloading_or_duplicating_an_entry(self, monkeypatch):
         art = self.dir / "quest_art"
         art.mkdir()
-        posters = {f"event_banner_{n}.png": (notices.QUEST_ART / f"event_banner_{n}.png").read_bytes() for n in (518, 529, 533)}
-        for name, data in posters.items():
+        manifest = (notices.QUEST_ART / "home_banners.json").read_bytes()
+        (art / "home_banners.json").write_bytes(manifest)
+        homes = {name for name in json.loads(manifest).values() if name.endswith(".png")}
+        assert len(homes) == 14
+        names = homes | {f"event_banner_{n}.png" for n in (518, 529, 533)}
+        images = {name: (notices.QUEST_ART / name).read_bytes() for name in names}
+        for name, data in images.items():
             (art / name).write_bytes(data)
         monkeypatch.setattr(notices, "QUEST_ART", art)
         with zipfile.ZipFile(self.pack, "a") as z:
             z.writestr("web/bunker/banners/ja/event_banner_518.png", b"previous")
+            z.writestr("web/bunker/banners/ja/home_event_994.png", b"previous")
         lock = json.loads(self.lock.read_text())
         lock.update(size=self.pack.stat().st_size, sha256=notices._sha256(self.pack))
         self.lock.write_text(json.dumps(lock))
@@ -117,16 +123,16 @@ class TestSyncedTest:
         self.pack.unlink()
         original = self.out.read_bytes()
         with zipfile.ZipFile(self.out) as z:
-            for name, data in posters.items():
+            for name, data in images.items():
                 path = "web/bunker/banners/ja/" + name
                 assert z.namelist().count(path) == 1
                 assert z.read(path) == data
-        poster = art / "event_banner_518.png"
-        poster.write_bytes(b"updated")
-        notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
-        with zipfile.ZipFile(self.out) as z:
-            assert z.read("web/bunker/banners/ja/event_banner_518.png") == b"updated"
-        poster.write_bytes(posters[poster.name])
+        for name in ("event_banner_518.png", "home_event_994.png"):
+            (art / name).write_bytes(b"updated")
+            notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
+            with zipfile.ZipFile(self.out) as z:
+                assert z.read("web/bunker/banners/ja/" + name) == b"updated"
+            (art / name).write_bytes(images[name])
         notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
         assert self.out.read_bytes() == original
 

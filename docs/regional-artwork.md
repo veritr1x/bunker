@@ -47,7 +47,7 @@ Nine typeset shop and mission cards use the Japanese information card's original
 
 Only `campaign_976` still uses the generic notice card among those five missing notice images. JP row 312 links to notice 683 from March 28, 2022 at 11:00 through April 10 at 10:59:59 JST. Neither the JP bundle dump nor the exported artwork yielded the strip. The [March 28 footage](https://www.youtube.com/watch?v=MKwtlhl_Tcc&t=84s) shows the Arena step-up offer. That offer has its own row 314, which ends March 31. The [mission footage](https://www.youtube.com/watch?v=iU1b_vsUNi8&t=7s) does not identify the artwork for 683.
 
-The game uses the original JP display windows in calendar replay. **Content → Banners · JP** shows the 14 restored cards with their historical dates. The Archive timeline reuses matching shop and login entries and links standalone placements to their banner rows. The PNGs ship with the app and the game server through `scripts/prepare.py`. This update leaves the notice zip unchanged.
+The game uses the original JP display windows in calendar replay. **Content → Banners · JP** shows the 14 restored cards with their historical dates. The Archive timeline reuses matching shop and login entries and links standalone placements to their banner rows. The app and server include the PNGs from `app/archive/static/quest_art/`.
 
 ## Summons and tags
 
@@ -60,4 +60,6 @@ The game uses the original JP display windows in calendar replay. **Content → 
 
 ## Notice pack
 
-The rebuilt pack changes five Anecdotes files. It reuses the original panel-open effect and back button from elsewhere in the pack, and supplies three new decorations for missing or invalid headers and the carousel arrow. The 19 unreferenced images remain available. The game articles, Grab Bag titles, linked artwork and campaign data are unchanged from the Grab Bag pack. The launcher recognizes the preceding pack by size and SHA-256 and preserves customized archives. The server and Archives changes require an updated build as well as the pack.
+Running `python scripts/notices.py` adds the 14 home cards to `web/bunker/banners/ja/` alongside the three JP Record posters. The server reads these cards for missing JP bundles and uses its embedded copy if the packed image is absent, damaged or the wrong size. The launcher recognizes the preceding Anecdotes pack by size and SHA-256 and preserves customized archives. The server and Archives changes require an updated build as well as the pack.
+
+The pack retains the five Anecdotes repairs. It reuses the original panel-open effect and back button from elsewhere in the pack, and supplies three decorations for missing or invalid headers and the carousel arrow. The 19 unreferenced images remain available. The game articles, Grab Bag titles, linked artwork and campaign data are unchanged from the Grab Bag pack.

@@ -498,7 +498,7 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 		return nil, err
 	}
 	specs = append(specs, quests...)
-	homes, err := homeBannerSpecs()
+	homes, err := homeBannerSpecs(packFile)
 	if err != nil {
 		return nil, err
 	}

@@ -173,9 +173,11 @@ asset and volume match, so each volume keeps all four images.
 
 The synced pack includes three reconstructed Japanese Record posters under
 `web/bunker/banners/ja/` for Valley of Light (518), Coffin of Repose (529) and
-Rhythm's Citadel (533). They come from `app/archive/static/quest_art/`. A change
-to any of those PNGs refreshes the synced pack. Installed original bundles take
-priority. With an older pack the server uses its embedded copies.
+Rhythm's Citadel (533). The same folder contains the 14 restored Japanese
+home cards listed as PNGs in `app/archive/static/quest_art/home_banners.json`.
+Changes to the PNGs in `app/archive/static/quest_art/` refresh the synced pack.
+Installed original bundles take priority. The server uses its embedded copies
+if a pack lacks an image or supplies a damaged or incorrectly sized file.
 See the [rerun footage and master IDs](record-exchanges.md#japanese-rerun-posters).
 
 The pack also carries Record: Garden of

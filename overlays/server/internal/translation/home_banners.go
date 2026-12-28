@@ -14,7 +14,7 @@ import (
 // The replay master names these strips independently of the quest poster.
 // Use a standard Japanese home sprite for geometry only. No missing or
 // unreadable source may leak that template's artwork into another campaign.
-func homeBannerSpecs() ([]bannerSpec, error) {
+func homeBannerSpecs(packFile func(string) ([]byte, error)) ([]bannerSpec, error) {
 	data, err := questArt.ReadFile("quest_art/home_banners.json")
 	if err != nil {
 		return nil, err
@@ -31,7 +31,7 @@ func homeBannerSpecs() ([]bannerSpec, error) {
 		s := bannerSpec{Path: folder + name, Template: folder + old, Old: old, New: name, MissingOnly: true, ResizeNames: true}
 		source := sources[key]
 		if strings.HasSuffix(source, ".png") {
-			s.QuestPNG, err = questArt.ReadFile("quest_art/" + source)
+			s.QuestPNG, err = packedBanner(source, 512, 512, packFile)
 			if err != nil {
 				return nil, err
 			}

@@ -39,9 +39,41 @@ func TestRecordPosterFromPack(t *testing.T) {
 	for _, test := range []struct{ packed, want []byte }{
 		{replacement, replacement}, {nil, embedded}, {door, embedded}, {replacement[:64], embedded},
 	} {
-		got, err := questPoster(name, noticePack(map[string][]byte{member: test.packed}))
+		got, err := packedBanner(name, 402, 490, noticePack(map[string][]byte{member: test.packed}))
 		if err != nil || !bytes.Equal(got, test.want) {
 			t.Fatalf("wrong poster for %d-byte pack entry: %v", len(test.packed), err)
+		}
+	}
+}
+
+func TestHomeBannerFromPack(t *testing.T) {
+	const member = "web/bunker/banners/ja/home_event_994.png"
+	const path = "ui)mom_banner)ja)mom_banner_event_mom_banner_994"
+	read := func(name string) []byte {
+		data, err := questArt.ReadFile("quest_art/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	embedded := read("home_event_994.png")
+	replacement := read("home_item_921.png")
+	poster := read("event_banner_518.png")
+	for _, test := range []struct{ packed, want []byte }{
+		{replacement, replacement}, {nil, embedded}, {poster, embedded}, {replacement[:64], embedded},
+	} {
+		homes, err := homeBannerSpecs(noticePack(map[string][]byte{member: test.packed}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []byte
+		for _, s := range homes {
+			if s.Path == path && s.MissingOnly {
+				got = s.QuestPNG
+			}
+		}
+		if !bytes.Equal(got, test.want) {
+			t.Fatalf("wrong home banner for %d-byte pack entry", len(test.packed))
 		}
 	}
 }
@@ -122,7 +154,7 @@ func TestRealQuestBanners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	homes, err := homeBannerSpecs()
+	homes, err := homeBannerSpecs(nil)
 	if err != nil || len(homes) != 29 {
 		t.Fatalf("Japanese home sources: %d, %v", len(homes), err)
 	}
