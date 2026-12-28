@@ -1,32 +1,32 @@
 {
-  "bunkerVersion": "2.15.1",
-  "kitAsset": "bunker-windows-browser-2.15.1-reincomp-1.14.0.zip",
-  "runtimeRevision": "bea466327691d0176f66cb5be1d3b9c8b5f7fc18",
-  "runtimeManifestSHA256": "bf4e2252d763c9de4d8611947384a734b94982f62b8768a93d365c476c327796",
-  "kitArchiveSHA256": "b064a739916edc21da803ed31e98d31c890af9b7a369254f4ae6813964d2db4e",
+  "bunkerVersion": "2.16.0",
+  "kitAsset": "bunker-windows-browser-2.16.0-reincomp-1.15.0.zip",
+  "runtimeRevision": "58e23ea5ef9e47ad4a796b91433a34096ad7c386",
+  "runtimeManifestSHA256": "625a410cbc6bca798672788b97928fad357fdd12ce06232bec06186afcb05afe",
+  "kitArchiveSHA256": "b7393979d8e69d06d0be2d067ddbfc6574b3ee79944e8ddef865ba875dd5d854",
   "switchRelease": {
     "region": "global",
     "format": 3,
-    "size": 162729363,
-    "sha256": "64213d1a67673615b4e2866f238568867377d9f6d6d892255243e4f8d18d47fa"
+    "size": 162900223,
+    "sha256": "b72fa24f3f9c53ea53158d96d7c49f29c60280770b4dff11f9d84a814404ca8f"
   },
   "jp": {
     "windows": true,
-    "reincompVersion": "1.14.0",
-    "windowsRuntime": "34d7036b5d5a5aff35394f4754541d7c80d95b76218cc849fa510af3b6c1139c",
+    "reincompVersion": "1.15.0",
+    "windowsRuntime": "23e94b53b03c9c4d41f6e52a965b636cad08dc9c00e2262c51f556db0af7d20b",
     "linuxRelease": {
-      "reincompVersion": "1.14.0",
-      "bunkerVersion": "2.15.1",
-      "asset": "reincomp-linux-jp-x86_64-1.14.0.tar.gz",
-      "sha256": "1b4e8bcb365faa91a28f6f3867ae1c436a149faef748fde8fc08238bf5d6c60d",
-      "size": 522734333
+      "reincompVersion": "1.15.0",
+      "bunkerVersion": "2.16.0",
+      "asset": "reincomp-linux-jp-x86_64-1.15.0.tar.gz",
+      "sha256": "43bbe11285481893ebdacff1063ce1d58f7eff52f4f72abe7b7a37ea9b76158e",
+      "size": 522792152
     },
     "separateSite": true,
     "switchRelease": {
       "region": "jp",
       "format": 3,
-      "size": 162729363,
-      "sha256": "8e37dac6371d08137a9c3254cad4616b8fe6ce42fd87f73af0a0470865cae449"
+      "size": 162900223,
+      "sha256": "a5c5c6fecd929e8e173425f3498d39e273d383aaae9b4402ee8e927ee6f6cf28"
     }
   }
 }
