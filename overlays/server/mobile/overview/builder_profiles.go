@@ -40,3 +40,14 @@ var builderSelections = map[string]string{
 	"67084386e75b8a14ba1fb86c67ee137d1ed4c1b8f22cb71ce5baaecb7711fd82": "{\"choices\":{\"summons\":{\"mode\":\"all\",\"ids\":[]},\"record\":{\"mode\":\"all\",\"ids\":[]},\"variation\":{\"mode\":\"all\",\"ids\":[]},\"bonus\":{\"mode\":\"all\",\"ids\":[]},\"shops\":{\"summons\":true,\"record\":true}},\"server\":{\"summons\":{\"mode\":\"all\",\"open\":[200003]}}}",
 	"ae3243b37962b14a63db5a64318aef7e100b8502cf614da10ad2c53982e11a4a": "{\"choices\":{\"summons\":{\"mode\":\"all\",\"ids\":[]},\"record\":{\"mode\":\"all\",\"ids\":[]},\"variation\":{\"mode\":\"all\",\"ids\":[]},\"bonus\":{\"mode\":\"all\",\"ids\":[]},\"shops\":{\"summons\":true,\"record\":true}},\"server\":{\"summons\":{\"mode\":\"all\",\"open\":[200003]}}}",
 }
+
+// The latest-only builds keep the regional home IDs and opt-in selections.
+func init() {
+	builderProfiles["1ab6a7373aa55931bd12c4abdfc99fbe253b74ae26e048a31ce6fd08e70fb10b"] = builderProfiles["4a77afcdb6fd0c59a0fcf08d091359dd7483cfaf2099373a320fe290e1beec9e"]
+	builderSelections["1ab6a7373aa55931bd12c4abdfc99fbe253b74ae26e048a31ce6fd08e70fb10b"] = builderSelections["4a77afcdb6fd0c59a0fcf08d091359dd7483cfaf2099373a320fe290e1beec9e"]
+	jp := builderProfiles["00f00bd0f119d0c91ce7c9b34a57856f16b68912ead0f7b864e566623b0bbce8"]
+	jp.summons = 577 // The server catalogue also includes three supplementary entries.
+	jp.fallback = "limited_12"
+	builderProfiles["7f8bcf0b71c840f43a624bb573a974e98f2852673cc4daaf4862a9560303a15d"] = jp
+	builderSelections["7f8bcf0b71c840f43a624bb573a974e98f2852673cc4daaf4862a9560303a15d"] = builderSelections["00f00bd0f119d0c91ce7c9b34a57856f16b68912ead0f7b864e566623b0bbce8"]
+}

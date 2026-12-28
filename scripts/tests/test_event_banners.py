@@ -11,6 +11,11 @@ EVERY = {f"ui)quest){lang})banner)event_banner_{i}" for lang in eb.LANGUAGES for
 
 
 class TestChapters:
+    def test_cage_2022_has_an_english_fallback_for_japanese(self):
+        paths = EVERY - {"ui)quest)ja)banner)event_banner_982"}
+        assert eb.has_banner(paths, 982)
+        assert not eb.has_banner(paths - {"ui)quest)en)banner)event_banner_982"}, 982)
+
     def at(self, banners):
         """A master lookup: the banner of chapter 509 from a time on."""
         return lambda t: {509: next(b for since, b in sorted(banners, reverse=True) if since <= t)}

@@ -1,0 +1,23 @@
+--- a/app/patcher/patch_masterdata.py
++++ b/app/patcher/patch_masterdata.py
+@@ -1130,4 +1130,6 @@
+     parser.add_argument("--banners", nargs="?", const="", default=None, metavar="IDS",
+                         help="Gacha banner (MomBannerId) ids to keep visible, in display order; empty string hides all; overrides SELECTED_IDS")
++    parser.add_argument("--latest-events", action="store_true",
++                        help="Use the final regional Record and Variation runs, including all their ticket tiers")
+     parser.add_argument("--all-premium-shops", action="store_true",
+                         help="Open the regional premium catalogue after the preferred shop IDs")
+@@ -1171,4 +1173,5 @@
+         vars(args).update(defaults)
+         args.all_premium_shops = True
++        args.latest_events = True
+     print(f"  Encrypted size: {len(encrypted)} bytes")
+ 
+@@ -1626,4 +1629,7 @@
+                 print(f"    WARNING: rule(s) matched nothing: {', '.join(fmt(r) for r in missing)}")
+ 
++    if args.latest_events:
++        apply_latest_events(toc, data_blob, new_blobs)
++
+     if args.dry_run:
+         print("\n[DRY RUN] Skipping rebuild and encryption.")

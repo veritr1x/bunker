@@ -58,10 +58,73 @@ class TestTables:
 
 
 class TestChoices(TestTables):
+    @pytest.mark.parametrize("marker", [32, 27])
+    def test_cage_500_and_its_exchange_are_opt_in_only_on_global(self, marker, monkeypatch):
+        monkeypatch.setattr(config, "NAMES_DIR", self.dir, raising=False)
+        homes = [{"MomBannerId": marker, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"}]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(homes))
+        shops = [{"ShopId": s, "ShopGroupType": 4} for s in (6001, 6008, 6020, 6064)]
+        (self.dir / "EntityMShopTable.json").write_text(json.dumps(shops))
+        chapters = [
+            {
+                "EventQuestChapterId": 500,
+                "EventQuestType": 1,
+                "BannerAssetId": 500,
+                "EventQuestLinkId": 1,
+                "EventQuestSequenceGroupId": 200001,
+                "StartDatetime": 4070937600000 if marker == 32 else 1613617200000,
+            },
+            {"EventQuestChapterId": 510, "EventQuestType": 1, "BannerAssetId": 559, "StartDatetime": 1680228000000},
+        ]
+        path = self.dir / "EntityMEventQuestChapterTable.json"
+        path.write_text(json.dumps(chapters))
+        cfg = ap._record_editions(CONFIG, CONFIG, {s["ShopId"] for s in shops})
+        all_records = content.keys(cfg, "record")
+        assert 500 in all_records
+        for preset in ("Full", "Rec", "Rec_1"):
+            args = lists(ap.arguments(preset, cfg))
+            assert (500 in args["--event-quests"]) == (6001 in args["--exchange-shops"]) == (marker == 27)
+            assert 510 in args["--event-quests"]
+            assert {6008, 6020, 6064} <= args["--exchange-shops"]
+            assert args == lists(content.arguments(content.normal(content.from_preset(preset, cfg), cfg), cfg))
+        latest = [i for i in all_records if i < 1_000_000]
+        assert content.counts(content.everything(), cfg)["record"] == (len(latest) - (marker == 32), len(all_records))
+        entries = {r["id"]: r for r in content.catalogue(cfg, browse=True)["record"]}
+        assert bool(entries[500].get("jpOnly")) == (marker == 32)
+        if marker == 32:
+            assert entries[500]["start"] == 1613617200000
+            assert entries[510]["start"] == 1680228000000
+            assert entries[510]["art"].endswith("event_banner_559.assetbundle")
+            cage = [entries[key] for key in (1000510, 2000510, 510)]
+            assert [row["editions"][0]["shop"] for row in cage] == [6008, 6020, 6064]
+            assert [row["editions"][0]["dates"] for row in cage] == [
+                "28 Jul 2021 – 7 Sep 2021",
+                "22 Feb 2022 – 14 Mar 2022",
+                "30 Mar 2023 – 7 May 2023",
+            ]
+        choices = content.everything()
+        choices["record"] = {"mode": "choose", "ids": latest}
+        # An already opened #500 no longer has a placeholder date.
+        chapters[0]["StartDatetime"] = 1613617200000
+        path.write_text(json.dumps(chapters))
+        saved = content.normal(choices, cfg)
+        assert saved["record"]["mode"] == ("choose" if marker == 32 else "all")
+        args = content.arguments(saved, cfg)
+        assert "--latest-events" in args
+        assert "--all-premium-shops" in args
+        assert 500 in lists(args)["--event-quests"] and 6001 in lists(args)["--exchange-shops"]
+        choices["record"]["ids"] = [500]
+        chosen = lists(content.arguments(content.normal(choices, cfg), cfg))
+        assert chosen["--event-quests"] & {500, 510} == {500}
+        assert chosen["--exchange-shops"] & {6001, 6008, 6020, 6064} == {6001}
+        choices["shops"]["record"] = False
+        assert 6001 not in lists(content.arguments(choices, cfg))["--exchange-shops"]
+
     def test_full_premium_catalogue_is_scoped_to_everything(self):
         assert "--all-premium-shops" in ap.arguments("Full", CONFIG)
         assert "--all-premium-shops" in content.arguments(content.everything(), CONFIG)
         explicit = ap.arguments("Full", dict(CONFIG, SHOP_PREM="1080"))
+        assert "--latest-events" in explicit
         assert "--all-premium-shops" not in explicit
         assert lists(explicit)["--premium-shops"] == {1080}
         custom = content.everything()
@@ -72,6 +135,7 @@ class TestChoices(TestTables):
             content.arguments(custom, CONFIG),
         ):
             assert "--all-premium-shops" not in args
+            assert "--latest-events" not in args
             assert lists(args)["--premium-shops"] == set(content.ids(CONFIG, "SHOP_PREM"))
 
     def test_premium_shops_use_local_dates_group_and_order(self):
@@ -104,14 +168,19 @@ class TestChoices(TestTables):
         shops = [3001, 4001, 5003, 5008, 11001, 8001, 6013, 6025, 6027, 6030]
         (self.dir / "EntityMShopTable.json").write_text(json.dumps([{"ShopId": i, "ShopGroupType": 4} for i in shops]))
         selection = content.everything()
-        selection["record"] = {"mode": "choose", "ids": [501, 508]}
         for home, jp in ((32, False), (27, True)):
             homes.write_text(
                 json.dumps([{"MomBannerId": home, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"}])
             )
+            selection["record"] = {"mode": "choose", "ids": [501, 508]}
             result = self.build(selection)["--exchange-shops"]
-            assert {3001, 4001, 5003, 5008, 11001, 6013, 6076, 6005} <= result
-            assert ({8001, 6025, 6027, 6030} & result) == ({8001, 6025} if jp else set())
+            assert {3001, 4001, 5003, 5008, 11001} <= result
+            editions = {8001, 6013, 6025, 6027, 6030, 6076, 6005}
+            assert editions & result == {6076, 6025 if jp else 6005}
+            selection["record"]["ids"] = [1000501, 1000508] if jp else [1000501]
+            assert editions & self.build(selection)["--exchange-shops"] == ({8001, 6005} if jp else {6013})
+            selection["record"]["ids"] = [1000501, 501]
+            assert editions & self.build(selection)["--exchange-shops"] == {6076, 8001 if jp else 6013}
         selection["shops"]["record"] = False
         assert not ({6013, 8001, 6025, 6076, 6005} & self.build(selection)["--exchange-shops"])
 
@@ -739,6 +808,22 @@ class TestActive:
 
     The server's content.json beside the save follows them.
     """
+
+    def test_saved_grouped_choices_restore_only_previously_open_copies(self, monkeypatch):
+        tables = {"MomBanner": [{"MomBannerId": 32, "BannerAssetName": "limited_34"}]}
+        monkeypatch.setattr(content, "_table", lambda name: tables.get(name, []))
+        choices = content.everything()
+        choices["record"] = {"mode": "choose", "ids": [510]}
+        choices["variation"] = {"mode": "choose", "ids": [317]}
+        assert content.saved_choices(choices, CONFIG) == choices
+        tables["EventQuestChapter"] = [
+            {"EventQuestChapterId": key, "EndDatetime": content.TARGET_END_MS} for key in (510, 10000510, 20000510, 317, 10000317)
+        ]
+        migrated = content.saved_choices(choices, CONFIG)
+        assert migrated["record"]["ids"] == [510, 1000510, 2000510]
+        assert migrated["variation"]["ids"] == [317, 1000317]
+        assert content.saved_choices(migrated, CONFIG) == migrated
+        assert content.saved_choices(content.everything(), CONFIG) == content.everything()
 
     def test_activate_keeps_the_choices(self, tmp_path, monkeypatch):
         folder = tmp_path

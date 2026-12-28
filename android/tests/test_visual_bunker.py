@@ -67,16 +67,24 @@ class TestVisualDesign:
         assert list(bunker_ui.pictures("symbol", "gem", False, ("ja",))) == ["gem/gem/gem_standard"]
         assert list(bunker_ui.pictures("symbol", "../gem", True, ("en",))) == []
 
-    @pytest.mark.parametrize(
-        ("rerun", "original"),
-        [(518, 503), (525, 507), (529, 508), (533, 513)],
-        ids=("518-503", "525-507", "529-508", "533-513"),
-    )
-    def test_record_uses_its_original_poster_if_the_rerun_art_is_missing(self, rerun, original):
+    @pytest.mark.parametrize(("rerun", "original"), [(518, 503), (529, 508), (533, 513)])
+    def test_jp_reconstructed_poster_never_reuses_first_run_art(self, rerun, original):
         choices = list(art_variants(*event_bundles(rerun)))
-        base = "ui/quest/ja/banner/event_banner_{}.assetbundle"
-        assert choices.index(base.format(rerun)) < choices.index(base.format(original))
+        assert choices[0] == f"ui/quest/ja/banner/event_banner_{rerun}.assetbundle"
+        assert all(path.endswith(f"_{rerun}.assetbundle") for path in choices)
+        assert event_campaign(rerun).name == f"event_banner_{rerun}.png"
+        assert event_campaign(original) is None
+        assert event_campaign(575) is None
         assert len(event_bundles(575)) == 2
+
+    @pytest.mark.parametrize(("rerun", "later"), [(520, 577), (523, 559), (525, 579)])
+    def test_jp_record_prefers_original_then_japanese_rerun_poster(self, rerun, later):
+        choices = list(art_variants(*event_bundles(rerun)))
+        jp = "ui/quest/ja/banner/event_banner_{}.assetbundle"
+        installed = {jp.format(later), jp.format(later).replace("/ja/", "/en/")}
+        assert next(path for path in choices if path in installed) == jp.format(later)
+        installed.add(jp.format(rerun))
+        assert next(path for path in choices if path in installed) == jp.format(rerun)
 
     def test_golden_week_uses_its_own_posters(self):
         for banner in (993, 996, 997, 998, *range(91101, 91108)):
@@ -92,6 +100,7 @@ class TestVisualDesign:
 
     def test_programs_campaign_previews_use_posters_without_bundles(self, monkeypatch):
         banners = dict(enumerate([*range(91101, 91108), 930, 993, 996, 997, 998], start=400003))
+        banners.update({503: 518, 508: 529, 513: 533})
         names = {k: {"BannerAssetId": v} for k, v in banners.items()}
         with monkeypatch.context() as patch_ui:
             patch_ui.setattr(bunker_ui, "_textures", lambda *args, **kwargs: None)

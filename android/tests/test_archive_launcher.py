@@ -67,7 +67,7 @@ class TestLauncherIndex:
     def _fresh_builders(self):
         app._builders.clear()
 
-    @pytest.mark.parametrize("previous", [19, 20, 21, 22, 29])
+    @pytest.mark.parametrize("previous", [19, 20, 21, 22, 29, 30, 31, 32, 33])
     def test_existing_index_refreshes_schedule_titles_and_record_tables(self, previous, monkeypatch):
         with tempfile.TemporaryDirectory() as d:
             assets, archive = game_files(Path(d))
@@ -106,18 +106,21 @@ class TestLauncherIndex:
             monkeypatch.setattr(index, "build_search_index", build_search_index)
             assert index.build(revision, master, path) == {"scenes": 123}
             with closing(sqlite3.connect(path)) as db:
-                assert db.execute("SELECT * FROM movie").fetchall() == [("mv101", "mv101.mp4", 3)]
-                assert db.execute("SELECT * FROM subtitle").fetchall() == []
-            if previous == 29:  # its movies alone were out of date
-                assert load_calls == schedule_calls == search_calls == []
+                if previous < 30:
+                    assert db.execute("SELECT * FROM movie").fetchall() == [("mv101", "mv101.mp4", 3)]
+                    assert db.execute("SELECT * FROM subtitle").fetchall() == []
+                else:
+                    assert db.execute("SELECT * FROM movie").fetchall() == [("gone", "gone.mp4", 1)]
+                assert dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")) == dict(tabs)
+            assert schedule_calls == [(path, revision)]
+            if previous >= 29:
+                assert load_calls == search_calls == []
                 assert index.is_current(path, revision, master)
                 return
             assert load_calls == [(master, index.RECORD_TABLES)]
-            assert schedule_calls == [(path, revision)]
             assert len(search_calls) == int(previous == 19)
             assert index.is_current(path, revision, master)
             with closing(sqlite3.connect(path)) as db:
-                assert dict(db.execute("SELECT key, value FROM meta WHERE key GLOB 'schedule*'")) == dict(tabs)
                 for table, expected in tables.items():
                     row = db.execute("SELECT value FROM meta WHERE key=?", ("master:" + table,)).fetchone()
                     assert json.loads(row[0]) == expected

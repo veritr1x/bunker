@@ -18,10 +18,26 @@ import (
 //go:embed quest_art/*.png
 var questArt embed.FS
 
-func questBannerSpecs() ([]bannerSpec, error) {
+// Older packs don't carry JP posters. Keep the embedded image for missing,
+// damaged or incorrectly sized replacements, even when a notice pack is installed.
+func questPoster(name string, packFile func(string) ([]byte, error)) ([]byte, error) {
+	if packFile != nil {
+		if data, err := packFile("web/bunker/banners/ja/" + name); err == nil {
+			cfg, err := png.DecodeConfig(bytes.NewReader(data))
+			if err == nil && cfg.Width == 402 && cfg.Height == 490 {
+				if _, err = png.Decode(bytes.NewReader(data)); err == nil {
+					return data, nil
+				}
+			}
+		}
+	}
+	return questArt.ReadFile("quest_art/" + name)
+}
+
+func questBannerSpecs(packFile func(string) ([]byte, error)) ([]bannerSpec, error) {
 	var specs []bannerSpec
 	add := func(id, posterTemplate, doorTemplate string, home bool) error {
-		poster, err := questArt.ReadFile("quest_art/event_banner_" + id + ".png")
+		poster, err := questPoster("event_banner_"+id+".png", packFile)
 		if err != nil {
 			return err
 		}
@@ -46,6 +62,13 @@ func questBannerSpecs() ([]bannerSpec, error) {
 			}
 		}
 		return nil
+	}
+	// JP Record reruns. The first runs supply only the Unity sprite layout.
+	// Both Valley reruns (December 2021 and September 2023) request 518.
+	for _, pair := range [][2]string{{"518", "503"}, {"529", "508"}, {"533", "513"}} {
+		if err := add(pair[0], pair[1], "", false); err != nil {
+			return nil, err
+		}
 	}
 	// Countdown 2022 has the same geometry as the August 2021 quest.
 	if err := add("930", "938", "938", true); err != nil {

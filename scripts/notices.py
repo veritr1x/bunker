@@ -5,9 +5,9 @@ The pack (the official notices recovered from archives, with their images) is
 not kept in this repository. notices.lock.json pins the published file by
 address, size and SHA-256; this downloads it to inputs/bunker-notices-pinned.zip
 and writes inputs/bunker-notices.zip from it, where scripts/build.py, the web
-builder and releases pick it up. That copy has the reconstructed notices'
-summon prices brought in line with the summon rules (notice_tools/sync_notice_prices.py),
-so a price corrected there reaches the Notices screen without a new pack.
+builder and releases pick it up. That copy syncs summon prices and the three
+Lucky Bag article titles with the catalogue, and includes the reconstructed
+Japanese Record posters from the Archive.
 
   notices.py            fetch the pinned pack (kept if the copy already matches) and sync it
 """
@@ -30,6 +30,8 @@ LOCK = ROOT / "notices.lock.json"
 OUTPUT = ROOT / "inputs/bunker-notices.zip"
 PINNED = ROOT / "inputs/bunker-notices-pinned.zip"
 RULES = ROOT / "overlays/server/internal/masterdata/summon_rules.json"
+QUEST_ART = ROOT / "app/archive/static/quest_art"
+JP_POSTERS = (518, 529, 533)
 
 
 def _sha256(path):
@@ -68,8 +70,7 @@ def fetch(lock=LOCK, output=OUTPUT):
 
 
 def fetch_synced(lock=LOCK, pinned=PINNED, output=OUTPUT, rules=RULES):
-    """The pinned pack (fetch) with its notices synced to the summon rules, at
-    output. Written again only when the pinned pack or the rules change."""
+    """Refresh the local pack when its source, rules or JP posters change."""
     pin = json.loads(Path(lock).read_text())
     pinned, output = Path(pinned), Path(output)
     stamp = output.with_name(output.name + ".synced")
@@ -82,11 +83,20 @@ def fetch_synced(lock=LOCK, pinned=PINNED, output=OUTPUT, rules=RULES):
     ):
         os.replace(output, pinned)  # a copy fetched before the pack was synced
     fetch(lock, pinned)
-    made = {"pinned": pin["sha256"], "rules": _sha256(rules)}
+    posters = {
+        f"web/bunker/banners/ja/event_banner_{n}.png": (QUEST_ART / f"event_banner_{n}.png").read_bytes()
+        for n in JP_POSTERS
+    }
+    made = {
+        "format": 2,  # Includes the Lucky Bag title corrections.
+        "pinned": pin["sha256"],
+        "rules": _sha256(rules),
+        "posters": {name: hashlib.sha256(data).hexdigest() for name, data in posters.items()},
+    }
     if output.is_file() and stamp.is_file() and json.loads(stamp.read_text()) == made:
         return output
     stamp.unlink(missing_ok=True)
-    sync_notice_prices.write(pinned, output, rules)
+    sync_notice_prices.write(pinned, output, rules, assets=posters)
     stamp.write_text(json.dumps(made))
     return output
 

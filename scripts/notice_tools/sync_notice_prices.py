@@ -171,8 +171,21 @@ def render(steps, old_rows):
     )
 
 
+def _sync_lucky_bags(pack):
+    # Pack 9 used the old English name. The service also checks the asset
+    # and exact volume title before accepting a JP article's four images.
+    for article in pack.get("jpOnly", []):
+        volume = article["id"] - 1_909_100_124
+        if volume not in (1, 2, 3) or article.get("asset") != f"limited_{124 + volume}":
+            continue
+        if article.get("title") == f"Paid-Only New Year's Grab Bag Summons Vol. {volume}":
+            article["title"] = article["title"].replace("Grab Bag", "Lucky Bag")
+            article["body"] = article["body"].replace("Grab Bag", "Lucky Bag")
+
+
 def sync(pack, rules):
     """Rewrites pack (the parsed notices.json) in place; returns [(gacha, notice id)] changed."""
+    _sync_lucky_bags(pack)
     steps = rule_steps(rules)
     by_id = {n["id"]: n for n in pack["notices"]}
     changed = []
@@ -194,7 +207,7 @@ def sync(pack, rules):
 RULES = Path(__file__).resolve().parents[2] / "overlays/server/internal/masterdata/summon_rules.json"
 
 
-def write(source, output, rules=RULES):
+def write(source, output, rules=RULES, *, assets=None):
     """Writes source's pack to output with its notices synced; returns [(gacha, notice id)] changed."""
     output = Path(output)
     partial = output.with_name(output.name + ".partial")
@@ -204,8 +217,16 @@ def write(source, output, rules=RULES):
             changed = sync(pack, json.loads(Path(rules).read_text(encoding="utf-8")))
             with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as out:
                 for info in src.infolist():
+                    if assets and info.filename in assets:
+                        continue
                     data = json.dumps(pack, ensure_ascii=False).encode() if info.filename == "notices.json" else src.read(info.filename)
                     out.writestr(info, data)
+                for name, data in sorted((assets or {}).items()):
+                    # Keep the digest identical across hosts and build times.
+                    info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    out.writestr(info, data, compress_type=zipfile.ZIP_STORED)
         os.replace(partial, output)
     finally:
         partial.unlink(missing_ok=True)

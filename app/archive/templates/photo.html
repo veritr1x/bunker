@@ -9,14 +9,14 @@
   {{ pager(prev,next,image.position,image.count,back) }}
 </div>
 <div class="ag-window">
-  {% if images %}
+  {% if images or image.path in campaign_images %}
   <div class="ag-stage" tabindex="0" aria-label="{{ image.heading }}">
     <img draggable="false" alt="{{ image.heading }}" src="{{ img('full',image.path) }}">
   </div>
   {% endif %}
   <div class="ag-meta">
     <h1>{{ image.heading }}</h1>
-    {% if images %}
+    {% if images or image.path in campaign_images %}
     <div class="ag-controls">
       <button type="button" data-shrink data-icon="minus" aria-label="{{ t('archive.visual.zoom_out') }}"></button>
       <button type="button" data-reset aria-label="{{ t('archive.visual.zoom_reset') }}" title="{{ t('archive.visual.zoom_reset') }}">100%</button>

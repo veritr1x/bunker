@@ -247,6 +247,30 @@ func TestEventSummonForOneRun(t *testing.T) {
 	}
 }
 
+func TestVariationDrawDeadline(t *testing.T) {
+	const hour = int64(3600000)
+	start, end := 10*hour, 100*hour
+	chapters := map[int32]EntityMEventQuestChapter{340: {EventQuestChapterId: 340, StartDatetime: start, EndDatetime: end}}
+	f := testEventFile()
+	for _, window := range [][2]int64{{start, end + 44*hour}, {start, end}, {start - hour, end + hour}} {
+		f.Events[0].routeWindow = window
+		want := window[1]
+		if window[0] != start {
+			want = end + eventSummonGrace
+		}
+		got := addEventSummons(nil, f, chapters)
+		if len(got) != 1 || got[0].EndDatetime != want || EventSummonRuns(340001)[0][1] != want {
+			t.Fatalf("wrong draw window for %v", window)
+		}
+		if _, open, _ := EventSummonRunAt(340001, want-1); !open {
+			t.Fatal("closed before the ticket expired")
+		}
+		if _, open, _ := EventSummonRunAt(340001, want); open {
+			t.Fatal("still open after the ticket expired")
+		}
+	}
+}
+
 // A summon added partway through its event (Vol. 2, Vol. 3) opens that many
 // days after each run starts and closes with the event.
 func TestEventSummonOpensDaysIntoTheRun(t *testing.T) {

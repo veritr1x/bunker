@@ -104,7 +104,10 @@ def bundle_paths(list_bin: Path) -> set[str]:
 
 
 def has_banner(paths, banner_id):
-    return all(f"ui)quest){lang})banner)event_banner_{banner_id}" in paths for lang in LANGUAGES)
+    # Global's 2022 Cage used 982. The server supplies the missing Japanese
+    # bundle from the English poster (translation/banners.go).
+    languages = ("en", "ko") if banner_id == 982 else LANGUAGES
+    return all(f"ui)quest){lang})banner)event_banner_{banner_id}" in paths for lang in languages)
 
 
 def has_home(paths, name):

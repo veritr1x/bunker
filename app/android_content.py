@@ -6,8 +6,8 @@ The patcher takes lists of IDs; the configuration (patcher/config.json) groups
 them in sets: GACHA_PREM_1..5 are home-banner IDs (m_mom_banner), and
 SHOPS_GACHA_n lists each of those summons' medal exchange in the same order;
 EVENTS_REC_n are event chapters with their medal exchanges in SHOPS_EVENT_n,
-also in order. The page's choices ("choices" below) are turned into those
-lists here, so the configuration stays the one source of IDs.
+also in order. The configuration determines which chapters are available.
+The regional edition catalogue supplies each run's exchange or summon tiers.
 
 choices: {"summons" | "record" | "variation" | "bonus": {"mode": "all" | "none" | "choose", "ids": [...]},
           "shops": {"summons": bool, "record": bool}}
@@ -32,12 +32,13 @@ import android_runtime as runtime
 import bunker_ui
 import patcher
 import pod_file_cache
-from archive.regions import game_text
+from archive import editions
+from archive.regions import event_poster_path, game_text
 from archive.schedule import LAUNCH, MEDAL_ITEMS, SHARED_MEDALS, day, event_title, month_short
 from archive.words import said
 from bunker_text import t
 from lunar_base.web import config
-from patcher.patch_masterdata import parse_id_list
+from patcher.patch_masterdata import COPY_STEP, TARGET_END_MS, parse_id_list
 from tools import extract_names
 
 # (family, configuration prefix, number of sets)
@@ -66,17 +67,64 @@ def ids(cfg, key):
 JP_BONUS = {400001, *range(400003, 400011), *range(400014, 400018), 400046}
 
 
+def _catalogue_marker():
+    """The regional marker survives opening, closing and replaying an event."""
+    return next(
+        (r["MomBannerId"] for r in _table("MomBanner") if r.get("BannerAssetName") == "limited_34" and r.get("MomBannerId") in (27, 32)),
+        None,
+    )
+
+
+def global_catalogue():
+    """Identify Global even when the installed events have been reopened."""
+    return _catalogue_marker() == 32
+
+
+def regional_editions():
+    """The picker and the Archive use the same keys even after changing presets."""
+    return editions.catalogue({27: "jp", 32: "global"}.get(_catalogue_marker()))
+
+
+def optional_records():
+    """The February 2021 Cage is a normal Record in Japan, but never ran on Global."""
+    return {500} if global_catalogue() else set()
+
+
 def optional_bonus():
     # The active table loses its 2099 start once selected. Identify the
     # region independently so re-opening the picker preserves check marks.
     """The optional Japanese bonus chapters currently marked in the active master data."""
-    if not any(r.get("MomBannerId") == 32 and r.get("BannerAssetName") == "limited_34" for r in _table("MomBanner")):
+    if not global_catalogue():
         return set()
     return {
         r["EventQuestChapterId"]
         for r in _table("EventQuestChapter")
         if r.get("EventQuestChapterId") in JP_BONUS and r.get("EventQuestType") == 9
     }
+
+
+def optional_ids(family):
+    """Entries that require a deliberate selection, even when all ordinary entries are open."""
+    if family == "summons":
+        return set(japanese_campaigns())
+    if family in ("record", "variation"):
+        return {
+            r.key
+            for runs in regional_editions().values()
+            for r in runs
+            if bool(r.shop) == (family == "record") and (r.optional or r.number < r.total)
+        }
+    return optional_bonus() if family == "bonus" else set()
+
+
+def record_preset(cfg, suffix):
+    """Keep #500 and its exchange selectable in saved configs without opening them in Global presets."""
+    from android_patcher import expand  # noqa: PLC0415 - circular import
+
+    events, shops = expand(cfg, "EVENTS_REC_" + suffix), expand(cfg, "SHOPS_EVENT_" + suffix)
+    if not optional_records():
+        return events, shops
+    return ", ".join(str(n) for n in parse_id_list(events) if n != 500), ", ".join(str(n) for n in parse_id_list(shops) if n != 6001)
 
 
 def members(cfg, family):
@@ -268,7 +316,8 @@ def keys(cfg, family):
     if family == "summons":
         extra = extra_summons(cfg)
         return [item for item, _, _ in home_summons(cfg)] + [e["key"] for e in extra] if extra is not None else None
-    return [item for item, _, _ in members(cfg, family)]
+    runs = regional_editions() if family in ("record", "variation") else {}
+    return [key for item, _, _ in members(cfg, family) for key in (item, *(r.key for r in runs.get(item, ())[:-1]))]
 
 
 def server_choice(choices, cfg):
@@ -354,9 +403,9 @@ def normal(choices, cfg):
         )
         if mode == "choose" and not chosen:
             mode = "none"
-        # "Everything" never opts into a JP only summon. Selecting all
+        # "Everything" never opts into a JP-only entry. Selecting all
         # ordinary entries can still be stored as All, even after this upgrade.
-        optional = set(japanese_campaigns()) if family == "summons" else optional_bonus() if family == "bonus" else set()
+        optional = optional_ids(family)
         if (
             mode == "choose"
             and not optional.intersection(chosen)
@@ -368,6 +417,24 @@ def normal(choices, cfg):
     shops = choices.get("shops") if isinstance(choices.get("shops"), dict) else {}
     out["shops"] = {"summons": shops.get("summons", True) is not False, "record": shops.get("record", True) is not False}
     return out
+
+
+def saved_choices(choices, cfg):
+    """Recover explicitly selected chapters from the old grouped picker when their copies are still open."""
+    saved = normal(choices, cfg)
+    selected = [saved[f] for f in ("record", "variation") if saved[f]["mode"] == "choose"]
+    if not selected or any(i >= editions.RUN_KEY for entry in selected for i in entry["ids"]):
+        return saved
+    active = {r["EventQuestChapterId"] for r in _table("EventQuestChapter") if r.get("EndDatetime") == TARGET_END_MS}
+    regional = regional_editions()
+    for entry in selected:
+        earlier = []
+        for chapter in entry["ids"]:
+            periods = regional.get(chapter, ())
+            if len(periods) > 1 and chapter + (len(periods) - 1) * COPY_STEP in active:
+                earlier.extend(run.key for n, run in enumerate(periods[:-1]) if chapter + n * COPY_STEP in active)
+        entry["ids"] = sorted(entry["ids"] + earlier)
+    return saved
 
 
 def from_preset(preset, cfg):
@@ -388,9 +455,17 @@ def from_preset(preset, cfg):
             choices[f] = {"mode": "all", "ids": []}
     elif family in names:
         key = names[family]
+        excluded = optional_ids(key)
         choices[key] = (
-            {"mode": "choose", "ids": [i for i, n, _ in members(cfg, key) if n == int(index)]} if index else {"mode": "all", "ids": []}
+            {"mode": "choose", "ids": [i for i, n, _ in members(cfg, key) if n == int(index) and i not in excluded]}
+            if index
+            else {"mode": "all", "ids": []}
         )
+        # Legacy Rec/Var presets installed every edition of each chapter.
+        if key in ("record", "variation") and regional_editions():
+            chapters = choices[key]["ids"] if index else [i for i, _, _ in members(cfg, key) if i not in excluded]
+            runs = regional_editions()
+            choices[key] = {"mode": "choose", "ids": [i for ch in chapters for i in (ch, *(r.key for r in runs.get(ch, ())[:-1]))]}
     shops = {"summons": preset == "Full" or family == "Gacha", "record": preset == "Full" or family == "Rec"}
     return {**choices, "shops": shops}
 
@@ -413,10 +488,8 @@ def counts(choices, cfg):
         total = len(listed if listed is not None else members(cfg, family))
         mode = choices[family]["mode"]
         default = total
-        if family == "summons" and listed is not None:
-            default -= len(set(listed).intersection(japanese_campaigns()))
-        elif family == "bonus":
-            default -= len(set(listed).intersection(optional_bonus()))
+        if listed is not None:
+            default -= len(set(listed).intersection(optional_ids(family)))
         out[family] = (default if mode == "all" else 0 if mode == "none" else len(choices[family]["ids"]), total)
     return out
 
@@ -429,15 +502,23 @@ def arguments(choices, cfg):
     join = lambda *parts: ", ".join(p for p in parts if p)
     listed = lambda numbers: ", ".join(str(n) for n in numbers)
     events = get("EVENTS_MAIN")
+    record_events, record_shops = record_preset(cfg, "ALL")
     for family, prefix, _ in FAMILIES[1:]:
         mode = choices[family]["mode"]
         if mode == "all":
-            if family == "bonus" and (optional := optional_bonus()):
+            if family == "record":
+                events = join(events, record_events)
+            elif family == "bonus" and (optional := optional_bonus()):
                 events = join(events, listed(i for i in ids(cfg, prefix + "_ALL") if i not in optional))
             else:
                 events = join(events, get(prefix + "_ALL"))
         elif mode == "choose":
-            events = join(events, listed(choices[family]["ids"]))
+            selected = choices[family]["ids"]
+            if family in ("record", "variation"):
+                # Only base chapters exist in the original master. Apply the
+                # individual checkboxes after making the historical copies.
+                selected = dict.fromkeys(i % editions.RUN_KEY for i in selected)
+            events = join(events, listed(selected))
     summons = choices["summons"]["mode"]
     homes = [i for i in choices["summons"]["ids"] if i < SUMMON_KEY]  # the others are the server's (publish)
     # Adding a JP only summon to Everything must also keep the extra
@@ -472,10 +553,7 @@ def arguments(choices, cfg):
             # gives its shard only while its exchange is open (android_patcher.medal_exchanges).
             shops = join(shops, listed(medal_exchanges()))
     record = choices["record"]["mode"]
-    if choices["shops"]["record"] and record != "none":
-        chapters = ids(cfg, "EVENTS_REC_ALL") if record == "all" else choices["record"]["ids"]
-        current = get("SHOPS_EVENT_ALL") if record == "all" else listed(paired_shops(cfg, "record", "SHOPS_EVENT", chapters))
-        shops = join(shops, current, listed(record_exchanges(chapters)))
+    earlier = any(i >= editions.RUN_KEY for family in ("record", "variation") for i in choices[family]["ids"])
     permanent = permanent_chapters()
     if permanent:
         events = join(events, listed(permanent))
@@ -489,10 +567,23 @@ def arguments(choices, cfg):
         full
         and all_bonus
         and all(choices["shops"].values())
-        and choices["record"]["mode"] == choices["variation"]["mode"] == "all"
-        and stock_premium_shops(cfg)
+        and (record == "all" or (record == "choose" and set(parse_id_list(record_events)) <= set(choices["record"]["ids"])))
+        and choices["variation"]["mode"] == "all"
     )
-    return [
+    if choices["shops"]["record"] and record != "none":
+        chapters = parse_id_list(record_events) if record == "all" else choices["record"]["ids"]
+        if open_all and not earlier:
+            # Retain the builder's order and legacy exchanges for saved medals.
+            current = record_shops if record == "all" else listed(paired_shops(cfg, "record", "SHOPS_EVENT", chapters))
+            shops = join(shops, current, listed(record_exchanges(chapters)))
+        else:
+            exchanges = {r.key: r.shop for runs in regional_editions().values() for r in runs if r.shop}
+            shops = join(
+                shops,
+                listed(exchanges[i] for i in chapters if i in exchanges),
+                listed(paired_shops(cfg, "record", "SHOPS_EVENT", [i for i in chapters if i not in exchanges])),
+            )
+    args = [
         "--event-quests",
         events,
         "--banners",
@@ -509,7 +600,12 @@ def arguments(choices, cfg):
         get("SHOPCOUNT"),
         "--rewrite-shop-type",
         get("SHOPTYPE"),
-    ] + (["--all-premium-shops"] if open_all else [])
+    ]
+    if open_all and stock_premium_shops(cfg):
+        args.append("--all-premium-shops")
+    if not earlier and (open_all or _catalogue_marker() in (27, 32)):
+        args.append("--latest-events")
+    return args
 
 
 def stock_premium_shops(cfg):
@@ -678,6 +774,42 @@ def _told_apart(tiles, runs, paid):
             tile["name"] += " · " + (by_month or by_day or t("pods.patcher.summon_numbered", n=runs[tile["id"]][0]))
 
 
+def _original_period(start, end, jp):
+    offset = (9 if jp else -8) * 3600000  # original service dates in JST / PST
+    return {
+        "start": start,
+        "end": end,
+        "dates": t("archive.schedule.range", start=said(day(start + offset)), end=said(day(end + offset))),
+    }
+
+
+def _edition_tile(row, run, item_names, jp):
+    """Each checkbox owns one run, its dates and its exact exchange or ticket volumes."""
+    window = _original_period(run.start, run.end, jp or run.optional)
+    art = event_poster_path(run.banner)
+    detail = {**window, "art": art}
+    if run.shop:
+        medals = [_plain(item_names.get(item)) or f"#{item}" for item in run.medals]
+        detail.update(shop=run.shop, exchange=t("archive.schedule.exchange") + f" #{run.shop} · " + ", ".join(medals))
+    else:
+        detail["summons"] = [
+            {
+                **_original_period(start, end, jp),
+                "id": box,
+                "art": f"ui/gacha/en/{asset}/banner.assetbundle",
+                "ticket": ticket,
+                "name": _plain(item_names.get(ticket)) or f"#{ticket}",
+            }
+            for box, ticket, asset, start, end in run.summons
+        ]
+    tile = dict(row, id=run.key, chapter=run.chapter, ref=f"/schedule/event/{run.key}", art=art, editions=[detail])
+    if run.total > 1:
+        stamp = run.start + (9 if jp else -8) * 3600000
+        label = t("pods.patcher.event_run", n=run.number) + " · " + said(day(stamp))
+        tile.update(runLabel=label, earlier=run.number < run.total, name=row["name"] + " · " + label)
+    return tile
+
+
 def catalogue(cfg, *, browse=False):
     """{family: [{"id", "name", "art"}]} in the configuration's order; art is a bundle path for the timeline's art route."""
     titles = _summon_titles()
@@ -774,6 +906,9 @@ def catalogue(cfg, *, browse=False):
 
     earlier = {chapter for pairs in RECORD_EDITIONS.values() for chapter, _ in pairs}
     jp_bonus = optional_bonus()
+    jp_records = optional_records()
+    regional = regional_editions()
+    jp = _catalogue_marker() == 27
     for family in EVENTS:
         out[family] = []
         for item, _, _ in members(cfg, family):
@@ -783,7 +918,7 @@ def catalogue(cfg, *, browse=False):
                 "id": item,
                 "ref": f"/schedule/event/{item}",
                 "name": event_title(name),
-                "art": f"ui/quest/en/banner/event_banner_{banner:03d}.assetbundle" if banner else "",
+                "art": event_poster_path(banner),
             }
             if family == "bonus" and item in jp_bonus:
                 row["jpBonus"] = True
@@ -795,9 +930,15 @@ def catalogue(cfg, *, browse=False):
                     }.get(item, "NieR Day: Golden Week Special Quest" if item < 400010 else "Golden Week Challenge Quest")
             if family == "record" and item in earlier:
                 row["name"] += f" · #{item}"
+            if family == "record" and item in jp_records:
+                row["jpOnly"] = True
+                row["name"] = t("pods.patcher.jp_only") + " · " + row["name"]
             if browse and row["name"] != name:
                 row["alias"] = name
-            out[family].append(row)
+            if family in ("record", "variation") and item in regional:
+                out[family].extend(_edition_tile(row, run, item_names, jp) for run in reversed(regional[item]))
+            else:
+                out[family].append(row)
     if browse:
         import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
@@ -941,6 +1082,20 @@ GEM_KINDS = (12, 11)
 REWARD_ORDER = {13: 0, 12: 1, 11: 2, 3: 3, 4: 4, 6: 5, 5: 6}
 
 
+def quest_layout(entry, chapter, groups, sequences):
+    """Read the chosen edition's layout, even when the installed base is an earlier copy."""
+    group = chapter.get("EventQuestSequenceGroupId", 0)
+    if "chapter" in entry:
+        run = next(r for r in regional_editions()[entry["chapter"]] if r.key == entry["id"])
+        if run.layout:
+            return run.layout
+        group %= COPY_STEP
+    return [
+        (g.get("DifficultyType"), sequences.get(g.get("EventQuestSequenceId"), ()))
+        for g in sorted(groups.get(group, ()), key=lambda g: g.get("DifficultyType", 0))
+    ]
+
+
 def details(cfg, family, item):
     """What an item holds, for its popup: {"name", "art", "summary", "cards", "rewards"}."""
     rows = catalogue(cfg)[family]
@@ -959,10 +1114,11 @@ def details(cfg, family, item):
         out["cards"] = _cards(p for p in _shop_possessions(dict.fromkeys(shops)) if p[0] in (COSTUME, WEAPON))
         out.update(bunker_content.summon_info(entry, rows))
         return out
-    chapter = next((r for r in _table("EventQuestChapter") if r.get("EventQuestChapterId") == item), {})
-    groups = [
-        r for r in _table("EventQuestSequenceGroup") if r.get("EventQuestSequenceGroupId") == chapter.get("EventQuestSequenceGroupId")
-    ]
+    base = entry.get("chapter", item)
+    chapter = next((r for r in _table("EventQuestChapter") if r.get("EventQuestChapterId") == base), {})
+    groups = {}
+    for r in _table("EventQuestSequenceGroup"):
+        groups.setdefault(r["EventQuestSequenceGroupId"], []).append(r)
     sequences = {}
     for r in _table("EventQuestSequence"):
         sequences.setdefault(r["EventQuestSequenceId"], []).append(r["QuestId"])
@@ -972,10 +1128,9 @@ def details(cfg, family, item):
         first.setdefault(r["QuestFirstClearRewardGroupId"], []).append(r)
     out["levels"], out["prizes"] = [], []
     levels, total, rewards = [], 0, {}
-    for group in sorted(groups, key=lambda g: g["DifficultyType"]):
-        found = sequences.get(group["EventQuestSequenceId"], [])
+    for difficulty, found in quest_layout(entry, chapter, groups, sequences):
         total += len(found)
-        level = _level(group["DifficultyType"])
+        level = _level(difficulty)
         levels.append(t("pods.patcher.level_count", level=level, n=len(found)))
         attempts = [quests.get(q, {}) for q in found]
         power = [q["RecommendedDeckPower"] for q in attempts if q.get("RecommendedDeckPower")]
@@ -996,9 +1151,8 @@ def details(cfg, family, item):
         enhanced = {r["CostumeEnhancedId"]: r["CostumeId"] for r in _table("CostumeEnhanced")}
         possessions += [(COSTUME, enhanced[i]) for k, i in rewards if k == 7 and i in enhanced]
     if family == "record":
-        possessions = [
-            p for p in _shop_possessions(paired_shops(cfg, "record", "SHOPS_EVENT", [item])) if p[0] in (COSTUME, WEAPON)
-        ] + possessions
+        shops = [run["shop"] for run in entry.get("editions", ())] or paired_shops(cfg, "record", "SHOPS_EVENT", [item])
+        possessions = [p for p in _shop_possessions(dict.fromkeys(shops)) if p[0] in (COSTUME, WEAPON)] + possessions
     out["cards"] = _cards(possessions)
 
     names = {kind: _names(source) for kind, source in REWARD_NAMES.items()}

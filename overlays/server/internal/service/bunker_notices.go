@@ -426,12 +426,24 @@ func (s *Notices) load() bool {
 	s.jpOnly = make(map[int32]*notice, len(index.JPOnly))
 	for _, n := range index.JPOnly {
 		if n != nil && n.Id > japaneseInfoBase && n.Type == 3 && n.Publish == 0 && s.byID[n.Id] == nil {
+			correctLuckyBag(n)
 			s.jpOnly[n.Id-japaneseInfoBase] = n
 		}
 	}
 	s.loaded = true
 	log.Printf("[Notices] %d notices from %s", len(s.list), s.path)
 	return true
+}
+
+// Older copies of notice pack 9 called the New Year's Lucky Bags "Grab Bag".
+// Keep japaneseNotice's strict title check for every other article.
+func correctLuckyBag(n *notice) {
+	volume := n.Id - japaneseInfoBase - 9100124
+	if volume >= 1 && volume <= 3 && n.Asset == fmt.Sprintf("limited_%d", 124+volume) &&
+		n.Title == fmt.Sprintf("Paid-Only New Year's Grab Bag Summons Vol. %d", volume) {
+		n.Title = strings.Replace(n.Title, "Grab Bag", "Lucky Bag", 1)
+		n.Body = strings.ReplaceAll(n.Body, "Grab Bag", "Lucky Bag")
+	}
 }
 
 // PackFile is a file of the notice pack (os.ErrNotExist when it has none),

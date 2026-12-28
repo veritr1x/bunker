@@ -16,7 +16,8 @@ from urllib.parse import urlencode
 
 from bunker_text import t, t_count
 
-from .schedule import DAY, FOREVER, LAUNCH, day, month_label, month_short, when
+from . import calendar_runs, editions
+from .schedule import FOREVER, LAUNCH, day, month_label, month_short, when
 from .words import resolve
 
 LAST = int(datetime(2024, 5, 1, tzinfo=UTC).timestamp() * 1000)
@@ -26,7 +27,9 @@ KINDS = {"summons": "summon", "shops": "shop", "events": "event", "banners": "ba
 def _launch(archive):
     # Match the original calendar's first week. Older Archive indexes have
     # no region field. Japan has completed arena seasons before Global opened.
-    japan = LAUNCH - 23 * 7 * DAY
+    japan = calendar_runs.JP_LAUNCH
+    if archive and calendar_runs.region(archive.master("m_mom_banner")) == "jp":
+        return japan
     if archive and any(japan < r.get("SeasonEndDatetime", 0) < LAUNCH for r in archive.master("m_pvp_season") if not r.get("IsInvalid")):
         return japan
     return LAUNCH
@@ -85,6 +88,8 @@ class Stock:
         self.possessions = defaultdict(list)
         self.cover = {}
         self.exchanges = _event_exchanges()
+        region = calendar_runs.region(master("m_mom_banner"))
+        self.exchanges.update({r.key: r.shop for runs in editions.catalogue(region).values() for r in runs if r.shop and not r.optional})
         self.to_event = {v: k for k, v in self.exchanges.items()}
 
         cells = {r["ShopItemCellId"]: r["ShopItemId"] for r in master("m_shop_item_cell")}
@@ -226,6 +231,8 @@ def _row(tab, item, group, stock):
                 tags.append(t("archive.schedule.no_english_art"))
         art = art or item.get("hero", "")
     elif tab == "events":
+        if item.get("number"):
+            tags.append(t("pods.patcher.event_run", n=item["number"]))
         if item.get("season_count"):
             tags.append(t_count("archive.schedule.season_count", item["season_count"]))
     elif tab == "shops":
@@ -293,7 +300,7 @@ def _run_dates(archive):
             for group in archive.schedule(tab).tabs[tab]:
                 for item in group["items"]:
                     target = (group["key"], resolve(item["title"])) if tab == "other" else (f"{KINDS[tab]}-{item['id']}", "")
-                    periods = item["runs"] if tab == "summons" else [item["when"], *item.get("seasons", ())]
+                    periods = item["runs"] if tab == "summons" else [*(item.get("runs") or [item["when"]]), *item.get("seasons", ())]
                     for period in periods:
                         if period["limited"]:
                             dates[(*target, resolve(period["label"]))].append((period["start"], period["end"]))
@@ -456,12 +463,12 @@ def entry(stock, archive, item, rows, tab, story, summons, summon_list=None):
             )
     else:
         for chapter in story["dialogue"].get("vid", {}).get("rows", []):
-            if chapter.get("related") == lead["href"]:
+            if chapter.get("related") == f"/schedule/event/{item.get('chapter', item['id'])}":
                 links.append((t("archive.visual.read_story"), chapter["href"]))
                 if chapter.get("partner"):
                     links.append((t("archive.visual.written"), chapter["partner"]))
                 break
-        exchange = stock.exchanges.get(item["id"])
+        exchange = item.get("shop") or stock.exchanges.get(item["id"])
         if exchange:
             found = archive.schedule("shops").find("shops", exchange)
             if found:

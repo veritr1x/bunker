@@ -2,16 +2,18 @@ package masterdata
 
 import "strings"
 
-// withVariationBoxes restores the original ticket boxes on masters
-// with the corresponding first-run quests. The live master's acquisition
-// routes identify each level, its art and every prize, including materials
+// withVariationBoxes restores the ticket boxes for the playable editions.
+// The live master's routes identify each level, artwork and prize, including materials
 // absent from the final master. The two volumes do not share stock.
-func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitionRoute, rarity map[int32]int32) eventSummonsFile {
+func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitionRoute, rarity map[int32]int32, latest bool) eventSummonsFile {
 	byLevel := map[int32][]EntityMPossessionAcquisitionRoute{}
 	for _, r := range routes {
 		if r.AcquisitionRouteType == acquisitionRouteSummon && strings.HasPrefix(r.RelationValue, "2/event_") {
 			byLevel[r.RouteId] = append(byLevel[r.RouteId], r)
 		}
+	}
+	if latest && len(byLevel[302001]) == 0 {
+		return f // Older installations without the restored level routes.
 	}
 	// Small Stamina Recovery is present in the first JP box only. Calendar
 	// replay can shift dates, so use the regional routes to identify it.
@@ -26,12 +28,16 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 		prior[box.Base] = box
 	}
 	var restored []EventSummon
-	for _, spec := range []struct{ chapter, base, ticket, levels, day int32 }{
+	firstRuns := []struct{ chapter, base, ticket, levels, day int32 }{
 		{300, 300001, 1007, 7, 0},
 		{301, 301001, 6001, 7, 0},
 		{317, 317001, 6029, 7, 0}, {317, 317011, 6030, 8, 0}, {317, 317021, 6031, 4, 0},
 		{317, 319001, 6029, 4, 7}, {317, 319011, 6030, 4, 7}, {317, 319021, 6031, 3, 7},
-	} {
+	}
+	if latest {
+		firstRuns = nil
+	}
+	for _, spec := range firstRuns {
 		box := EventSummon{Chapter: spec.chapter, Base: spec.base, Run: 1, OpensDays: spec.day,
 			Tickets: []int32{spec.ticket}, OwnPool: true, Src: "First-run routes and recorded pickups, remaining stock and odds estimated"}
 		box.Notice = map[int32]int32{300: 1600091051, 301: 1600000214, 317: 812, 319: 822}[spec.base/1000]
@@ -65,17 +71,27 @@ func withVariationBoxes(f eventSummonsFile, routes []EntityMPossessionAcquisitio
 	for _, box := range f.Events {
 		switch box.Base {
 		case 301001, 317001, 319001:
-			continue // replaced above
+			continue // Original-only, restored above when those chapters are present.
 		case 329001:
 			box.Run = 2
 		case 324001:
 			box.Notice = 1116
+		}
+		if latest && (box.Base == 324001 || box.Base == 329001 || box.Base == 331001) {
+			// The final edition is the only row, at the base chapter ID.
+			box.Run = 1
 		}
 		if tiers := variationTiers(box, byLevel, rarity, shared); len(tiers) != 0 {
 			restored = append(restored, tiers...)
 			continue
 		}
 		restored = append(restored, box)
+	}
+	for i := range restored {
+		box := &restored[i]
+		if rows := byLevel[box.Base]; box.OwnPool && len(rows) > 0 {
+			box.routeWindow = [2]int64{rows[0].StartDatetime, rows[0].EndDatetime}
+		}
 	}
 	f.Events = restored
 	return f

@@ -274,6 +274,59 @@ func listItemBody(id, path string, size, crc uint64, md5 string) []byte {
 	return e
 }
 
+func TestJapaneseRecordPosterSources(t *testing.T) {
+	const jp = "ui)quest)ja)banner)event_banner_"
+	want := map[string]string{
+		jp + "520": jp + "577", jp + "523": jp + "559", jp + "525": jp + "579",
+		jp + "982": "ui)quest)en)banner)event_banner_982",
+	}
+	for _, s := range bannerSpecs() {
+		if source, ok := want[s.Path]; ok {
+			if !s.MissingOnly || s.Template != source {
+				t.Errorf("%s should use %s only when missing, got %+v", s.Path, source, s)
+			}
+			delete(want, s.Path)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing poster fallbacks: %v", want)
+	}
+}
+
+func TestRegionalRecordFallbacks(t *testing.T) {
+	assets := dumpRevision(t)
+	count := 0
+	for _, s := range bannerSpecs() {
+		if !s.MissingOnly || !strings.Contains(s.Path, ")banner)event_banner_") {
+			continue
+		}
+		count++
+		raw, err := os.ReadFile(bannerBundlePath(assets, s.Template))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _, err := buildBanner(raw, s, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, err := unityasset.Unmask(out, s.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := unityasset.ParseBundle(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		textures, err := b.Textures()
+		if err != nil || len(textures) != 1 || !strings.HasSuffix(s.Path, ")"+textures[0].Name) {
+			t.Fatalf("bad poster %s: %v, %d textures", s.Path, err, len(textures))
+		}
+	}
+	if count != 10 {
+		t.Fatalf("expected one Japanese Cage fallback and three JP Records in three languages, got %d", count)
+	}
+}
+
 // With the game files (ARCHIVE_DUMP, an extracted revisions/0) and the
 // recreated image (BANNER_IMAGE, scripts/notice_tools/recreate_banners.py's en .astc).
 func TestRealBannersOpenInTheGame(t *testing.T) {

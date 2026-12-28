@@ -83,6 +83,35 @@ class TestSyncedTest:
         notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
         assert "1,500 paid gems" in self.body()
 
+    def test_jp_posters_update_without_downloading_or_duplicating_an_entry(self, monkeypatch):
+        art = self.dir / "quest_art"
+        art.mkdir()
+        posters = {f"event_banner_{n}.png": (notices.QUEST_ART / f"event_banner_{n}.png").read_bytes() for n in (518, 529, 533)}
+        for name, data in posters.items():
+            (art / name).write_bytes(data)
+        monkeypatch.setattr(notices, "QUEST_ART", art)
+        with zipfile.ZipFile(self.pack, "a") as z:
+            z.writestr("web/bunker/banners/ja/event_banner_518.png", b"previous")
+        lock = json.loads(self.lock.read_text())
+        lock.update(size=self.pack.stat().st_size, sha256=notices._sha256(self.pack))
+        self.lock.write_text(json.dumps(lock))
+        notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
+        self.pack.unlink()
+        original = self.out.read_bytes()
+        with zipfile.ZipFile(self.out) as z:
+            for name, data in posters.items():
+                path = "web/bunker/banners/ja/" + name
+                assert z.namelist().count(path) == 1
+                assert z.read(path) == data
+        poster = art / "event_banner_518.png"
+        poster.write_bytes(b"updated")
+        notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
+        with zipfile.ZipFile(self.out) as z:
+            assert z.read("web/bunker/banners/ja/event_banner_518.png") == b"updated"
+        poster.write_bytes(posters[poster.name])
+        notices.fetch_synced(self.lock, self.pinned, self.out, self.rules)
+        assert self.out.read_bytes() == original
+
     def test_a_copy_fetched_before_needs_no_download(self):
         self.out.parent.mkdir(parents=True)
         self.out.write_bytes(self.pack.read_bytes())  # what fetch() used to leave

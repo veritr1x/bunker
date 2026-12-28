@@ -349,6 +349,27 @@ func TestContentTotals(t *testing.T) {
 		t.Fatal(err)
 	}
 	verify(p, 2, 1, "other")
+	cat.banners = append(cat.banners, md.EntityMMomBanner{MomBannerId: 32, DestinationDomainType: 1, DestinationDomainId: 34, BannerAssetName: "limited_34"})
+	config["EVENTS_REC_1"] = "500"
+	raw, _ = json.Marshal(config)
+	write(t, filepath.Join(dir, "patcher", "config.json"), string(raw))
+	verify(patch{Label: "Full"}, 6, 2, "other")
+	p.Choices.Record = choice{Mode: "choose", IDs: []int{500}}
+	if items, _, _ := cat.contentCount(dir, dir, p); items.Done != 3 || items.Total != 7 {
+		t.Fatalf("explicit JP Cage missing from Global counts: %+v", items)
+	}
+	config["EVENTS_REC_1"] = "500,510"
+	config["EVENTS_VAR_1"] = "317"
+	raw, _ = json.Marshal(config)
+	write(t, filepath.Join(dir, "patcher", "config.json"), string(raw))
+	p.Choices.Record = choice{Mode: "choose", IDs: []int{510, 1000510, 2000510}}
+	p.Choices.Variation = choice{Mode: "choose", IDs: []int{1000317}}
+	if items, _, _ := cat.contentCount(dir, dir, p); items.Done != 6 || items.Total != 12 {
+		t.Fatalf("custom run counts: %+v", items)
+	}
+	if items, _, _ := cat.contentCount(dir, dir, patch{Label: "Full"}); items.Done != 8 || items.Total != 8 {
+		t.Fatalf("Everything included an earlier run: %+v", items)
+	}
 }
 
 func TestOverviewIncludesDistinctReruns(t *testing.T) {

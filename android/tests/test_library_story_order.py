@@ -7,7 +7,6 @@ master data (inputs/20240404193219.bin.e, or BUNKER_TEST_MASTER); skipped withou
 """
 
 import os
-import shutil
 from pathlib import Path
 
 import android_calendar as cal
@@ -35,8 +34,9 @@ def built(tmp_path_factory):
     patched = folder / "patched.bin.e"
     android_runtime.cli(pm, ["--input", ORIGINAL, "--output", patched])  # the verified default, as a new install has it
     expanded = folder / "expanded.bin.e"
-    shutil.copyfile(patched, expanded)
-    cal.expand_open_runs(expanded)  # what Pod Programs and an update build
+    # A partial selection keeps the historical editions and separate currencies.
+    android_runtime.cli(pm, ["--input", ORIGINAL, "--output", expanded, "--event-quests", "501,510", "--exchange-shops", "6008,6020,6064"])
+    cal.expand_open_runs(expanded)
     return chapters(ORIGINAL), patched, expanded
 
 
@@ -50,7 +50,53 @@ def test_the_patcher_ranks_only_the_place_in_the_lists(built):
 
 def test_a_new_installation_is_still_recognised(built):
     _, patched, _ = built
-    assert table_digest(patched.read_bytes()) in BUILDER_SELECTIONS
+    fresh = patched.read_bytes()
+    assert table_digest(fresh) in BUILDER_SELECTIONS
+    cal.expand_open_runs(patched)
+    assert patched.read_bytes() == fresh
+
+
+def test_global_open_cage_runs(built):
+    original, patched, expanded = built
+    if original[500][8] < 4000000000000:
+        pytest.skip("Japanese master")
+    fresh = chapters(patched)
+    assert fresh[510][4:6] == [559, 84]
+    assert fresh[510][8:10] == [1680228000000, pm.TARGET_END_MS]
+    assert not any(key >= cal.COPY_STEP for key in fresh)
+    for path in (patched, expanded):
+        toc, blob = cal.read_master(path)
+        shops = {r[0]: r for r in pm._load_decoded_table(toc, blob, "m_shop")}
+        assert shops[6001][10] == chapters(path)[500][9] == pm.EXPIRED_END_MS
+    links = {r[0]: r for r in pm._load_decoded_table(toc, blob, "m_event_quest_link")}
+    rows = chapters(expanded)
+    for chapter, poster, start, shop, medal in (
+        (510, 510, 1627509600000, 6008, 25),
+        (10000510, 982, 1645581600000, 6020, 46),
+        (20000510, 559, 1680228000000, 6064, 149),
+    ):
+        row = rows[chapter]
+        assert (row[4], row[8], row[9]) == (poster, start, pm.TARGET_END_MS)
+        assert links[row[5]][2:] == [shop, 6, medal]
+        assert shops[shop][9:11] == [start, pm.TARGET_END_MS]
+
+
+@pytest.mark.parametrize("exchange", [False, True])
+def test_opted_in_cage_preserves_the_exchange_switch(built, tmp_path, exchange):
+    original, _, _ = built
+    if original[500][8] < 4000000000000:
+        pytest.skip("Japanese master")
+    out = tmp_path / "chosen.bin.e"
+    android_runtime.cli(pm, ["--input", ORIGINAL, "--output", out, "--event-quests", "500", "--exchange-shops", "6001" if exchange else ""])
+    cal.expand_open_runs(out)
+    rows = chapters(out)
+    assert rows[500][8:10] == [cal.JP_CAGE_DATES[0], pm.TARGET_END_MS]
+    assert all(rows[510 + n * cal.COPY_STEP][9] == pm.EXPIRED_END_MS for n in range(3))
+    toc, blob = cal.read_master(out)
+    shop = next(r for r in pm._load_decoded_table(toc, blob, "m_shop") if r[0] == 6001)
+    assert shop[10] == (pm.TARGET_END_MS if exchange else pm.EXPIRED_END_MS)
+    terms = {r[0]: r[1:] for r in pm._load_decoded_table(toc, blob, "m_consumable_item_term")}
+    assert all(terms[m] == [cal.JP_CAGE_DATES[0], pm.TARGET_END_MS] for m in (5, 6, 7))
 
 
 def test_an_edition_keeps_its_chapters_story(built):

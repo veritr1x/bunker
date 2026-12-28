@@ -63,6 +63,7 @@ ios/devtools/LunarDevice.xcodeproj/
 /app/desktop_runtime.py
 /app/japanese_campaigns.json
 /app/calendar_summons.json
+/app/record_exchanges.csv
 /native/ui/filter_catalog.h
 
 # Design notes and plans stay out of the repo

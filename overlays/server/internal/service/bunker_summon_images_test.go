@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -38,6 +40,26 @@ func TestBonusSummonImages(t *testing.T) {
 	closed.EndDatetime, native.JapaneseCampaign, wrong.BannerAssetName = 1, false, "limited_81"
 	if len(s.SummonImages([]store.GachaCatalogEntry{closed, native, wrong})) != 0 {
 		t.Fatal("gave an unrelated or closed summon the Bonus Summons images")
+	}
+}
+
+func TestLegacyLuckyBagArticles(t *testing.T) {
+	for volume := int32(1); volume <= 3; volume++ {
+		id := 9100124 + volume
+		entry := store.GachaCatalogEntry{GachaId: id, JapaneseCampaign: true, BannerAssetName: fmt.Sprintf("limited_%d", 124+volume)}
+		old := fmt.Sprintf("Paid-Only New Year's Grab Bag Summons Vol. %d", volume)
+		n := notice{Id: japaneseInfoBase + id, Asset: entry.BannerAssetName, Title: old, Body: old + " / " + old}
+		mismatch := n
+		mismatch.Asset = "limited_99"
+		correctLuckyBag(&mismatch)
+		if mismatch.Title != old || mismatch.Body != n.Body {
+			t.Fatal("changed mismatched article")
+		}
+		correctLuckyBag(&n)
+		title, _, _ := masterdata.JapaneseTerms(entry)
+		if n.Title != title || n.Body != title+" / "+title {
+			t.Fatalf("volume %d does not match catalogue: %q", volume, n.Title)
+		}
 	}
 }
 
@@ -134,7 +156,16 @@ func checkSummonBundles(t *testing.T, s *Notices, dump string, images map[string
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(dump, filepath.Join(parent, "0")); err != nil {
+	link := filepath.Join(parent, "0")
+	if runtime.GOOS == "windows" {
+		// Directory junctions don't require Windows' symlink privilege.
+		cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+			"$ErrorActionPreference = 'Stop'; New-Item -ItemType Junction -Path $env:TEST_REVISION -Target $env:ARCHIVE_DUMP | Out-Null")
+		cmd.Env = append(os.Environ(), "TEST_REVISION="+link, "ARCHIVE_DUMP="+dump)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("link test revision: %v: %s", err, out)
+		}
+	} else if err := os.Symlink(dump, link); err != nil {
 		t.Fatal(err)
 	}
 	tr := translation.New(root, t.TempDir(), "android")
@@ -165,6 +196,9 @@ func checkSummonBundles(t *testing.T, s *Notices, dump string, images map[string
 	}
 	byPath := map[string]translation.Entry{}
 	for _, e := range entries {
+		if _, exists := byPath[e.Path]; exists && strings.HasPrefix(e.Path, "ui)gacha)") {
+			t.Fatalf("duplicate summon image in served list: %s", e.Path)
+		}
 		byPath[e.Path] = e
 	}
 	for part, hash := range images {

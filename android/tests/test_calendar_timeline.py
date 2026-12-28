@@ -422,6 +422,26 @@ class TestArt:
                 assert (response.media_type, response.body) == ("image/webp", payload)
             assert self.calls == []
 
+    @pytest.mark.parametrize(("rerun", "original"), [(518, 503), (529, 508), (533, 513)])
+    def test_record_rerun_poster_precedes_first_run_but_not_native_art(self, rerun, original, monkeypatch):
+        root = self.dir / "assets/revisions/0/assetbundle"
+        path = cal.event_poster_path(rerun)
+        assert path == f"ui/quest/ja/banner/event_banner_{rerun}.assetbundle"
+        for lang in ("en", "ja"):
+            first = root / f"ui/quest/{lang}/banner/event_banner_{original}.assetbundle"
+            first.parent.mkdir(parents=True)
+            first.write_bytes(b"first run")
+        assert cal.available_banners()(path)
+        for route in (path, path.replace("/ja/", "/en/")):
+            assert cal.calendar_art(route).path == cal.event_campaign(rerun)
+        with monkeypatch.context() as no_decoder:
+            no_decoder.setattr(android_runtime, "TEXTURE", None)
+            assert cal.art_file(path) == cal.event_campaign(rerun)
+        assert not self.calls
+        (root / path).write_bytes(b"original rerun")
+        assert cal.art_file(path) != cal.event_campaign(rerun)
+        assert len(self.calls) == 1
+
     def test_golden_week_uses_distinct_posters_when_native_art_is_missing(self, monkeypatch):
         pattern = "ui/quest/en/banner/event_banner_{}.assetbundle"
         available = cal.available_banners()

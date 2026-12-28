@@ -3,7 +3,10 @@
   <details class="panel fold"{% if loop.first %} open{% endif %}>
     <summary>{{ m.label }}&nbsp;<span class="note">· {{ m["items"]|length }}</span></summary>
     {% for e in m["items"] %}
-    <a class="sched-row" href="{{ e.link }}"><span class="kind">{{ e.kind }}</span><strong>{{ e.title }}</strong><span class="note">{{ e.label }}</span></a>
+    <a class="sched-row{% if e.art %} with-art{% endif %}" href="{{ e.link }}">
+      {% if e.art %}<img src="{{ img('thumb', e.art) }}" width="41" height="50" alt="" loading="lazy">{% endif %}
+      <span class="kind">{{ e.kind }}</span><strong>{{ e.title }}</strong><span class="note">{{ e.label }}</span>
+    </a>
     {% endfor %}
   </details>
   {% endfor %}
@@ -40,8 +43,8 @@
     <div class="cards wide">
     {% for e in k["items"] %}
       <a class="card" id="event-{{ e.id }}" href="/schedule/event/{{ e.id }}">
-        <span class="art promo">{% if images and e.art %}<img src="{{ img("thumb", e.art) }}" alt="" loading="lazy">{% endif %}</span>
-        <strong>{{ e.title }}</strong>
+        <span class="art promo">{% if e.art and (images or e.art in campaign_images) %}<img src="{{ img("thumb", e.art) }}" alt="" loading="lazy">{% endif %}</span>
+        <strong>{{ e.title }}{% if e.number %} · {{ t("pods.patcher.event_run", n=e.number) }}{% endif %}{% if e.optional %} · {{ t("pods.patcher.jp_only") }}{% endif %}</strong>
         <span class="note">{% for run in e.runs or [e.when] %}{{ run.label }}{% if not loop.last %} · {% endif %}{% endfor %}{% if e.season_count %} · {{ t_count("archive.schedule.season_count", e.season_count) }}{% endif %}</span>
       </a>
     {% endfor %}

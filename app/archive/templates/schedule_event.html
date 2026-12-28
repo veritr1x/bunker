@@ -9,11 +9,20 @@
 {{ s.banner(item.art, item.title) }}
 {% endif %}
 <div class="panel">
+  {% if item.number %}<h3>{{ t("pods.patcher.event_run", n=item.number) }}</h3>{% endif %}
+  {% if item.shop %}<a href="/schedule/shop/{{ item.shop }}">{{ t("archive.schedule.exchange") }} #{{ item.shop }}</a>{% endif %}
   <article class="record"><h3>{{ item.kind }}</h3><p>{% for run in item.runs or [item.when] %}{{ run.label }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p></article>
   {% if item.seasons %}
   <article class="record"><h3>{{ t("archive.schedule.seasons") }}</h3><p>{% for x in item.seasons %}{{ t("archive.schedule.season_dates", n=x.number, dates=x.label) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p></article>
   {% endif %}
 </div>
+{% for box in item.boxes %}
+<article class="panel">
+  {{ s.banner(box.art, box.name) }}
+  <h3>{{ box.name }} #{{ box.ticket }}</h3>
+  <p>{{ t("archive.schedule.summons") }} #{{ box.id }} · {{ box.when.label }}</p>
+</article>
+{% endfor %}
 {% for level in item.levels %}
 <details class="panel fold"{% if loop.first %} open{% endif %}>
   <summary>{{ level.name }}&nbsp;<span class="note">· {{ t_count("archive.schedule.quest_count", level.quests|length) }}</span></summary>

@@ -1128,6 +1128,11 @@ def install_archive_app(
             cards = almanac.timeline(groups, tabs, archive)
         else:
             cards = almanac.cards(groups, tab, stock(version))
+        if decode is None:
+            # Bundled quest posters are PNGs. Only Unity assets need a texture decoder.
+            for card in cards:
+                if card.get("art") not in CAMPAIGN_IMAGES:
+                    card["art"] = ""
         return almanac.shelf(tab, cards, groups)
 
     @lru_cache(maxsize=len(SCHEDULE_TABS))

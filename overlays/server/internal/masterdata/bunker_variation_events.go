@@ -9,7 +9,7 @@ import "strings"
 func variationTiers(template EventSummon, byLevel map[int32][]EntityMPossessionAcquisitionRoute, rarity map[int32]int32, shared map[int32]BoxPrize) []EventSummon {
 	set := template.Base / 1000
 	if set < 302 || set > 340 || set == 320 || set == 326 || len(byLevel[302001]) == 0 {
-		return nil // standalone modes and calendars generated before the new routes
+		return nil // Masters generated before the new routes.
 	}
 	notices := map[int32]int32{
 		316: 682, 318: 756, 321: 857, 322: 918, 323: 1015, 324: 1116, 325: 1122, 327: 1176,

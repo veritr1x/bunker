@@ -26,7 +26,7 @@ from archive.app_movies import AppMovies
 from archive.content import Archive, plain, prose, quoted, rich
 from archive.exhibits import collection
 from archive.media import Models
-from archive.regions import CHOICE, event_campaign
+from archive.regions import CHOICE, art_variants, event_bundles, event_campaign
 from archive.schedule import LAUNCH, Schedule, away, span
 from archive.search_index import build_search_index
 from archive.words import resolve, said
@@ -917,6 +917,36 @@ class TestInfoIcon:
 
 @pytest.mark.skipif(not (os.environ.get("ARCHIVE_DUMP") and os.environ.get("ARCHIVE_MASTER")), reason="set ARCHIVE_DUMP and ARCHIVE_MASTER")
 class TestRealDump:
+    @pytest.mark.skipif(not os.environ.get("BUNKER_TEST_JP_MASTER"), reason="needs JP master")
+    def test_jp_record_posters_reach_timeline_and_detail_pages(self, tmp_path):
+        revision = Path(os.environ["ARCHIVE_DUMP"])
+        master = Path(os.environ["BUNKER_TEST_JP_MASTER"])
+        index.build(revision, master, tmp_path / "archive.db")
+        expected = {2000503: 518, 503: 518, 508: 529, 513: 533}
+        # Only exercise replacements missing from this dump. Original art wins.
+        missing = {
+            key: event_campaign(banner)
+            for key, banner in expected.items()
+            if not any((revision / "assetbundle" / path).is_file() for path in art_variants(*event_bundles(banner)))
+        }
+        if not missing:
+            pytest.skip("JP originals installed")
+        app = create_app(revision, master, tmp_path, ROOT / "overlays/python/web/static")
+        with TestClient(app) as client:
+            timeline = client.get("/schedule?tab=timeline").text
+            assert "/media/image/thumb/__asset__" in timeline
+            rows = json.loads(re.search(r'id="ad-schedule">(.+?)</script>', timeline, re.DOTALL)[1])["rows"]
+            for key, png in missing.items():
+                link = f"/schedule/event/{key}"
+                assert [row["art"] for row in rows if row["href"] == link] == [png.name]
+                assert f"/media/image/view/{png.name}" in client.get(link).text
+                assert f"/media/image/full/{png.name}" in client.get(link + "?art=1").text
+                assert client.get(f"/media/image/thumb/{png.name}").content == png.read_bytes()
+            client.cookies.set("lunar_design", "old")
+            classic = client.get("/schedule?tab=timeline").text
+            for png in missing.values():
+                assert f"/media/image/thumb/{png.name}" in classic
+
     def test_build_and_open_every_page(self):
         revision, master = Path(os.environ["ARCHIVE_DUMP"]), Path(os.environ["ARCHIVE_MASTER"])
         # ARCHIVE_SCENARIO: the JSON the Go library's ScenarioToJSON writes for eventmap/main.
@@ -968,6 +998,10 @@ class TestRealDump:
                 "/schedule?tab=other",
                 "/schedule/summon/45",
                 "/schedule/event/500",
+                "/schedule/event/1000510",
+                "/schedule/event/2000510",
+                "/schedule/event/1000317",
+                "/schedule/event/317",
                 "/schedule/shop/1007",
             ):
                 assert client.get(path).status_code == 200, path
@@ -1007,6 +1041,10 @@ class TestRealDump:
             assert "Mock Type-4O Sword" in gets
             assert not ([g for g in gets if g.startswith("Weapon ")])
             assert plan.find("events", 500)["title"] == "Record: The Cage of Reincarnation"
+            assert [plan.find("events", i)["shop"] for i in (1000510, 2000510, 510)] == [6008, 6020, 6064]
+            assert [b["ticket"] for b in plan.find("events", 317)["boxes"]] == [6042, 6043, 6044]
+            assert [b["ticket"] for b in plan.find("events", 1000317)["boxes"]] == [6029, 6030, 6031] * 2
+            assert plan.find("events", 1000317)["boxes"][0]["name"] == "Parrah-Noya Bronze Summons Ticket"
             assert plan.timeline()[0]["label"] == "July 2021"
             # Rows parked at a 2099 placeholder are undated, not "never ran"; a shard exchange dates them as on the server.
             assert plan.find("summons", 159)["runs"][0]["label"] == "10 May 2022 – 13 Jun 2022"

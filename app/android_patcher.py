@@ -26,6 +26,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from lunar_base.web import config
 from patcher import patch_masterdata as pm
 from patcher.master_digest import BUILDER_SELECTIONS, table_digest
+from patcher.patch_masterdata import monthly_mama_shops
 from pod_template_cache import page_templates as templates
 from tools import dump_masterdata
 
@@ -217,13 +218,6 @@ def _regional_banners(stock):
     return cfg
 
 
-def monthly_mama_shops(shops):
-    """One shop per Mama Medal, in consumable order (7001 through 7018)."""
-    # Global replaced the Japanese April 2022 shop but kept its unused row.
-    april = 98015 if 98015 in shops else 110
-    return [*range(101, 110), april, *range(111, 119)]
-
-
 # The earlier editions have separate quest IDs and medal currencies. Keep
 # each chapter paired with its own exchange in the chronological split.
 RECORD_EDITIONS = {
@@ -237,8 +231,8 @@ RECORD_EDITIONS = {
 def _record_editions(cfg, stock, shops):
     records = [r for r in content._table("EventQuestChapter") if r.get("EventQuestType") == 1 and r.get("EventQuestChapterId")]  # noqa: SLF001 - shared read-only android_content helper
     chapters = {r["EventQuestChapterId"] for r in records if 0 < (r.get("StartDatetime") or 0) < content.FAR_FUTURE}
-    # Global parked the first Cage run in 2099. Only opt in the original
-    # sequence and exchange link. The later run uses chapter 510 and link 84.
+    # Global parked Japan's original Cage in 2099. Keep the pair in the
+    # picker for explicit selection. Global's runs all belong to chapter 510.
     if any(
         (r["EventQuestChapterId"], r.get("BannerAssetId"), r.get("EventQuestLinkId"), r.get("EventQuestSequenceGroupId"))
         == (500, 500, 1, 200001)
@@ -377,11 +371,17 @@ def arguments(preset, cfg):
     shops = join("SHOPS_MAIN", "SHOPS_EXTRA")
     if preset == "Full":
         return content.arguments(content.normal(content.everything(), cfg), cfg)
+    if preset.partition("_")[0] in ("Rec", "Var") and content.regional_editions():
+        return content.arguments(content.normal(content.from_preset(preset, cfg), cfg), cfg)
     if preset == "Gacha":
         shops += ", " + get("SHOPS_GACHA_ALL")
-    elif preset == "Rec":
-        events += ", " + get("EVENTS_REC_ALL")
-        shops += ", " + get("SHOPS_EVENT_ALL")
+    elif preset == "Rec" or preset.startswith("Rec_"):
+        records, exchanges = content.record_preset(cfg, preset.partition("_")[2] or "ALL")
+        events += ", " + records
+        shops += ", " + exchanges
+        restored = content.record_exchanges(pm.parse_id_list(records))
+        if restored:
+            shops += ", " + ", ".join(map(str, restored))
     elif preset in ("Var", "Bonus"):
         events += ", " + get("EVENTS_" + preset.upper() + "_ALL")
     elif "_" in preset:
@@ -391,8 +391,6 @@ def arguments(preset, cfg):
             shops += ", " + get("SHOPS_GACHA_" + index)
         else:
             events += ", " + get("EVENTS_" + family.upper() + "_" + index)
-            if family == "Rec":
-                shops += ", " + get("SHOPS_EVENT_" + index)
     if preset == "Gacha" or preset.startswith("Gacha_"):
         if preset.startswith("Gacha_"):
             # One part of the summons: its own exchanges only, as Content's Choose opens them.
@@ -403,8 +401,6 @@ def arguments(preset, cfg):
         if exchanges:
             shops = ", ".join(filter(None, [shops, ", ".join(str(s) for s in exchanges)]))
     extra = content.earlier_main_shops(cfg)
-    if preset == "Rec" or preset.startswith("Rec_"):
-        extra += content.record_exchanges(content.ids(cfg, "EVENTS_REC_" + (preset.partition("_")[2] or "ALL")))
     if extra:
         shops = ", ".join(filter(None, [shops, *map(str, extra)]))
     permanent = permanent_chapters()
@@ -703,7 +699,7 @@ def current_choices(cfg):
     if isinstance(active, dict) and master.is_file() and active.get("sha256") == runtime.fingerprint(master):
         try:
             if active.get("label") == CUSTOM and isinstance(active.get("choices"), dict):
-                return content.normal(active["choices"], cfg), True
+                return content.saved_choices(active["choices"], cfg), True
             legacy = content.from_preset(active.get("label"), cfg)
             if legacy:
                 return content.normal(legacy, cfg), True
@@ -728,7 +724,11 @@ def _build(args, label, choices=None):
         (folder() / "last-patch.log").write_text(log)
         from android_calendar import expand_open_runs  # noqa: PLC0415 - avoids circular import with android_calendar
 
-        expand_open_runs(candidate)
+        if "--latest-events" not in args:
+            if choices is None:
+                expand_open_runs(candidate)
+            else:
+                expand_open_runs(candidate, choices)
         activate(candidate, label, choices)
     finally:
         candidate.unlink(missing_ok=True)
@@ -763,7 +763,8 @@ def reapply_preset():
     if not master.is_file() or runtime.fingerprint(master) != active.get("sha256"):
         return False  # Imported, restored or changed since.
     if custom:
-        apply_choices(active["choices"], get_config())
+        cfg = get_config()
+        apply_choices(content.saved_choices(active["choices"], cfg), cfg)
     else:
         apply_preset(active["label"], get_config())
     return True

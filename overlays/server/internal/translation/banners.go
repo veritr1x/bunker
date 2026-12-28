@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "13"
+const bannerVersion = "18"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -72,6 +72,7 @@ type bannerSpec struct {
 	Items          []int       // original step panel with local reward icons
 	WebP           string      // SHA-256 of a lossless image in the notice pack
 	QuestPNG       []byte      // local quest art, used only when this path is missing
+	MissingOnly    bool        // never replace an existing localized bundle
 }
 
 func bannerSpecs() []bannerSpec {
@@ -85,6 +86,22 @@ func bannerSpecs() []bannerSpec {
 			Path: "ui)quest)" + lang + ")mom_banner)event_mom_banner_900", Template: "ui)quest)" + lang + ")mom_banner)event_mom_banner_512",
 			Old: "event_mom_banner_512", New: "event_mom_banner_900", FromBundle: "ui)mom_banner)" + lang + ")mom_banner_event_mom_banner_512",
 		})
+	}
+	// Global's 2022 Cage poster only shipped in English and Korean.
+	specs = append(specs, bannerSpec{
+		Path: "ui)quest)ja)banner)event_banner_982", Template: "ui)quest)en)banner)event_banner_982",
+		Old: ")en)", New: ")ja)", Also: [][2]string{{"/en/", "/ja/"}}, MissingOnly: true,
+	})
+	// These three JP Record posters survive under later rerun IDs.
+	// The other missing posters use the approved PNGs in questBannerSpecs.
+	for _, pair := range [][2]string{{"520", "577"}, {"523", "559"}, {"525", "579"}} {
+		for _, lang := range bannerLanguages {
+			old, name := "event_banner_"+pair[1], "event_banner_"+pair[0]
+			specs = append(specs, bannerSpec{
+				Path: "ui)quest)" + lang + ")banner)" + name, Template: "ui)quest)" + lang + ")banner)" + old,
+				Old: old, New: name, MissingOnly: true,
+			})
+		}
 	}
 	return append(specs, promotionSpecs()...)
 }
@@ -469,7 +486,7 @@ func objectID(content []byte, used map[string]bool) string {
 func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) ([]byte, error), summons map[string]string) (*Banners, error) {
 	specs := append(bannerSpecs(), summonSpecs(summons)...)
 	specs = append(specs, mapNewsTemplate)
-	quests, err := questBannerSpecs()
+	quests, err := questBannerSpecs(packFile)
 	if err != nil {
 		return nil, err
 	}
@@ -523,7 +540,7 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	want := map[string]bool{mapNewsPath: true}
 	for _, s := range specs {
 		want[s.Template] = true
-		if s.QuestPNG != nil || strings.HasPrefix(s.Path, "ui)gacha)") {
+		if s.MissingOnly || s.QuestPNG != nil || strings.HasPrefix(s.Path, "ui)gacha)") {
 			want[s.Path] = true
 		}
 		if s.WebP != "" {
@@ -546,11 +563,17 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 	}
 	os.RemoveAll(dir)
 	b := &Banners{ID: id, Entries: map[string]Entry{}, Rewards: map[string]Entry{}}
+	added := make(map[string]bool)
 	for _, s := range specs {
+		// Prefer a successful notice translation to a later cross-language
+		// fallback. A missing pack member still leaves the fallback available.
+		if added[s.Path] {
+			continue
+		}
 		// Reward panels need their original bundle. Missing-art fallbacks
 		// must never replace existing localized files in either direction.
 		summonFallback := len(s.Items) == 0 && strings.HasPrefix(s.Path, "ui)gacha)")
-		fallback := s.QuestPNG != nil || s.Path == mapNewsPath || summonFallback
+		fallback := s.MissingOnly || s.QuestPNG != nil || s.Path == mapNewsPath || summonFallback
 		if (fallback && templates[s.Path] != nil) || s.WebP != "" && (templates[s.Path] != nil || packFile == nil) {
 			continue // never shadow installed artwork
 		}
@@ -615,6 +638,7 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 		top++
 		b.Entries[e.ObjectID] = e
 		b.Added = append(b.Added, newEntry(template, e, top))
+		added[s.Path] = true
 	}
 	if len(b.Entries) == 0 && len(b.Rewards) == 0 {
 		return nil, nil

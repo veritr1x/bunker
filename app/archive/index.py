@@ -34,7 +34,7 @@ from .regions import LANGUAGES, language_root
 from .search_index import build_search_index
 from .words import clean, t
 
-FORMAT = 31  # Story lines in every installed language.
+FORMAT = 34  # Refresh Schedule entries that previously used first-run JP art.
 RECORD_TABLES = ("m_catalog_weapon", "m_event_quest_display_item_group")
 SCENE_AREAS = ("main", "sub", "side")
 # Languages besides English whose words the pages can show (the Anecdotes' panel sheets in the game's
@@ -858,22 +858,24 @@ def _upgrade_index(path: Path, revision: Path, master: Path, expected: dict, pro
             db.execute("BEGIN IMMEDIATE")
             meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('signature', 'summary')"))
             old = json.loads(meta["signature"])
-            if old not in ({**expected, "format": v} for v in (19, 20, 21, 22, 23, 24, 25, 29, 30)):
+            if old not in ({**expected, "format": v} for v in (19, 20, 21, 22, 23, 24, 25, 29, 30, 31, 32, 33)):
                 return None
             summary = json.loads(meta["summary"])
-            if old["format"] < 29:
+            if old["format"] < 34:
                 # Read through Archive before writing, while its other connections can still read.
                 rows = _schedule_rows(path, revision)
                 if old["format"] == 19:
                     build_search_index(db)
                 db.execute("DELETE FROM meta WHERE key='schedule' OR key GLOB 'schedule:*'")
                 db.executemany("INSERT INTO meta VALUES (?, ?)", rows)
+            if old["format"] < 29:
                 for table, rows in load_tables(master, RECORD_TABLES).items():
                     db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", ("master:" + table, json.dumps(rows)))
             if old["format"] < 30:  # its movies are out of date
                 index_movies(db, revision)
-            assetbundle = revision / "assetbundle"
-            index_local_text(db, assetbundle, progress=progress, base=language_root(assetbundle, "text").name, story_only=True)
+            if old["format"] < 31:
+                assetbundle = revision / "assetbundle"
+                index_local_text(db, assetbundle, progress=progress, base=language_root(assetbundle, "text").name, story_only=True)
             db.execute("UPDATE meta SET value = ? WHERE key = 'signature'", (json.dumps(expected),))
             return summary
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError):

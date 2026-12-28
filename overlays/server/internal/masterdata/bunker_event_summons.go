@@ -85,6 +85,8 @@ type EventSummon struct {
 	Tickets   []int32      `json:"tickets"`
 	Levels    []EventLevel `json:"levels"`
 	Src       string       `json:"src"`
+	// Restored Variation routes carry the exact, already shifted draw window.
+	routeWindow [2]int64
 }
 
 type eventSummonsFile struct {
@@ -112,6 +114,7 @@ var eventSummons struct {
 type eventRun struct {
 	chapter    int32
 	start, end int64
+	drawEnd    int64
 }
 
 // EventSummonRunAt is the event run open at nowMillis for an event summon (its
@@ -123,11 +126,14 @@ func EventSummonRunAt(gachaId int32, nowMillis int64) (chapter int32, open, isEv
 	runs, isEvent := eventSummons.runs[gachaId]
 	// A run that is on comes first: back-to-back chapters (Chapters) would
 	// otherwise give the one before during its grace.
-	for _, grace := range []int64{0, eventSummonGrace} {
-		for _, r := range runs {
-			if r.start <= nowMillis && nowMillis < r.end+grace {
-				return r.chapter, true, true
-			}
+	for _, r := range runs {
+		if r.start <= nowMillis && nowMillis < r.end {
+			return r.chapter, true, true
+		}
+	}
+	for _, r := range runs {
+		if r.start <= nowMillis && nowMillis < r.drawEnd {
+			return r.chapter, true, true
 		}
 	}
 	return 0, false, isEvent
@@ -160,13 +166,13 @@ func EventSummonFor(gachaId int32) (EventSummon, int32, bool) {
 	return EventSummon{}, 0, false
 }
 
-// EventSummonRuns is an event summon's runs (start, end), in date order.
+// EventSummonRuns gives full draw windows, including time after the quests close.
 func EventSummonRuns(gachaId int32) [][2]int64 {
 	eventSummons.RLock()
 	defer eventSummons.RUnlock()
 	out := make([][2]int64, 0, len(eventSummons.runs[gachaId]))
 	for _, r := range eventSummons.runs[gachaId] {
-		out = append(out, [2]int64{r.start, r.end})
+		out = append(out, [2]int64{r.start, r.drawEnd})
 	}
 	return out
 }
@@ -178,7 +184,7 @@ func EventSummonUnlimited() []BoxPrize {
 	return eventSummons.file.Unlimited
 }
 
-// eventSummonGrace: the summons stay open this long after their event ends.
+// Default draw window after an event ends when no exact route is available.
 const eventSummonGrace = 2 * 24 * 60 * 60 * 1000
 
 // chapterRunStep: the Original calendar gives an event's later runs chapter
@@ -235,14 +241,21 @@ func summonRuns(chapters map[int32]EntityMEventQuestChapter, ev EventSummon) (ru
 	}
 	const day = int64(24 * 60 * 60 * 1000)
 	for i := range runs {
-		runs[i].start += int64(ev.OpensDays) * day
-	}
-	for i, r := range runs {
+		r := &runs[i]
+		r.start += int64(ev.OpensDays) * day
+		// Most draws close two days later. JP Blazing Daemon had 44 hours.
+		// Reject stale routes from other calendars and keep disabled runs closed.
+		r.drawEnd = r.end + eventSummonGrace
+		if r.start >= r.end {
+			r.drawEnd = r.end
+		} else if r.start == ev.routeWindow[0] && ev.routeWindow[1] >= r.end && ev.routeWindow[1] <= r.drawEnd {
+			r.drawEnd = ev.routeWindow[1]
+		}
 		if i == 0 || r.start < start {
 			start = r.start
 		}
-		if i == 0 || r.end > end {
-			end = r.end
+		if i == 0 || r.drawEnd > end {
+			end = r.drawEnd
 		}
 	}
 	return runs, start, end, len(runs) > 0
@@ -267,12 +280,13 @@ func AddEventSummons(entries []store.GachaCatalogEntry) []store.GachaCatalogEntr
 	}
 	rarity := materialRarity()
 	f = withListedPrizes(f, eventSummonListed(), rarity)
-	if chapters[300].EventQuestLinkId == 5 && chapters[300+chapterRunStep].EventQuestLinkId == 100 {
+	latest := chapters[300].EventQuestLinkId == 100
+	if latest || (chapters[300].EventQuestLinkId == 5 && chapters[300+chapterRunStep].EventQuestLinkId == 100) {
 		routes, err := utils.ReadTable[EntityMPossessionAcquisitionRoute]("m_possession_acquisition_route")
 		if err != nil {
 			log.Printf("Variation summon routes: %v", err)
 		} else {
-			f = withVariationBoxes(f, routes, rarity)
+			f = withVariationBoxes(f, routes, rarity, latest)
 		}
 	}
 	f = withFeaturedLastLevels(f)
@@ -311,7 +325,7 @@ func addEventSummons(entries []store.GachaCatalogEntry, f eventSummonsFile, chap
 			GachaAutoResetType:  model.GachaAutoResetNone,
 			IsUserGachaUnlock:   true,
 			StartDatetime:       start,
-			EndDatetime:         end + eventSummonGrace,
+			EndDatetime:         end,
 			GachaDecorationType: model.GachaDecorationNormal,
 			SortOrder:           ev.Chapter,
 			BannerAssetName:     ev.Assets[0],
@@ -371,7 +385,7 @@ func SetEventSummonRunsForTest(gachaId int32, runs map[int32][2]int64) {
 	}
 	var rs []eventRun
 	for chapter, w := range runs {
-		rs = append(rs, eventRun{chapter: chapter, start: w[0], end: w[1]})
+		rs = append(rs, eventRun{chapter: chapter, start: w[0], end: w[1], drawEnd: w[1] + eventSummonGrace})
 	}
 	sort.Slice(rs, func(i, j int) bool { return rs[i].start < rs[j].start })
 	eventSummons.runs[gachaId] = rs

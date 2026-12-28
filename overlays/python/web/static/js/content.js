@@ -72,14 +72,15 @@
       work.replaceChildren(...parts.filter(Boolean));animate(work);
       window.scrollTo(0,0);
     }
+    const jpOnlyEntry=r=>!!(r?.japanese||r?.jpBonus||r?.jpOnly);
     const poster=(item,cls="")=>{
       const wrap=box("co-art "+cls);
       // Some restored summons have artwork in only one regional dump.
       // Keep the date and Archive ID legible without borrowing another banner.
       const reference=()=>{
-        const id=item?.campaign||item?.ref?.match(/\/(?:summon|event)\/(\d+)/)?.[1];
+        const id=item?.chapter||item?.campaign||item?.ref?.match(/\/(?:summon|event)\/(\d+)/)?.[1];
         const stamp=box("co-reference",icon("diamond"));
-        if(item?.japanese||item?.jpBonus)stamp.append(make("b","",w.jpOnly));
+        if(jpOnlyEntry(item))stamp.append(make("b","",w.jpOnly));
         if(item?.start)stamp.append(make("b","",date(item.start)));
         if(id)stamp.append(make("small","","#"+id));
         wrap.append(stamp);
@@ -118,8 +119,7 @@
     const shopKeys=["summons","record"];
     const cat=data?.catalogue||Object.fromEntries(families.map(f=>[f,[]]));
     const japanese=(cat.summons||[]).filter(r=>r.japanese).sort((a,b)=>a.campaign-b.campaign);
-    const bonusJP=(cat.bonus||[]).filter(r=>r.jpBonus);
-    const optional={summons:new Set(japanese.map(r=>r.id)),bonus:new Set(bonusJP.map(r=>r.id))};
+    const optional=Object.fromEntries(families.map(k=>[k,new Set((cat[k]||[]).filter(r=>r.earlier||jpOnlyEntry(r)).map(r=>r.id))]));
     const records=new Map((cat.record||[]).map(r=>[r.id,r]));
     const paired=japanese.filter(r=>r.record&&records.has(r.record));
     // Only a Record added by this draft can be removed along with a summon.
@@ -306,14 +306,15 @@
     const drafts=families.map(()=>({text:"",id:null,filters:defaults(),offset:0}));
     const collator=new Intl.Collator(document.documentElement.lang||undefined,{numeric:true,sensitivity:"base"});
     const fold=value=>String(value).normalize("NFKC").toLocaleLowerCase().trim();
-    const itemNumber=r=>r.campaign||Number(r.ref?.split("/").pop())||r.id;
+    const itemNumber=r=>r.chapter||r.campaign||Number(r.ref?.split("/").pop())||r.id;
     const campaignTitle=r=>r.japanese?r.name.slice(w.jpOnly.length+3):r.name;
     const shortTitle=(r,f,tile=false)=>{
       if(f==="summons"){
         const name=campaignTitle(r).replace(/^Paid[- ]Only:?\s*/i,"");
         return (tile?name.replace(/\s+Summons$/i,""):name)||r.name;
       }
-      return r.name.replace(/^(Record|Variation|Bonus):\s*/i,"")||r.name;
+      const name=tile&&r.runLabel?r.name.slice(0,-r.runLabel.length-3):r.jpOnly?r.name.slice(w.jpOnly.length+3).replace(/ · #\d+$/,""):r.name;
+      return name.replace(/^(Record|Variation|Bonus):\s*/i,"")||r.name;
     };
     const yearOf=r=>r.start?String(new Date(r.start).getUTCFullYear()):"?";
     const release=r=>r.start?new Date(r.start).toLocaleDateString(undefined,{month:"short",year:"numeric",timeZone:"UTC"}):"";
@@ -346,7 +347,7 @@
       const hero=button("co-enlarge",w.inspect+" · "+r.name,()=>dialog(r.name,
         poster(r,"co-feature co-large "+(summon?"summon":"event"))));
       hero.replaceChildren(pic);
-      const hint=note([(r.japanese||r.jpBonus)?w.jpOnly:release(r),"#"+itemNumber(r)].filter(Boolean).join(" · "));
+      const hint=note([jpOnlyEntry(r)?w.jpOnly:release(r),"#"+itemNumber(r)].filter(Boolean).join(" · "));
       const badge=make("small","co-state");
       const stamps=bar(badge,hint,book(r.ref,r.name));stamps.classList.add("co-stamps");
       const record=summon&&r.japanese&&records.get(r.record), pairing=record&&note("");
@@ -363,6 +364,19 @@
       const name=label(shortTitle(r,f)),caption=box("co-caption",name);
       if(!summon&&r.quests)caption.append(note(count(r.quests)+" "+(r.quests===1?w.oneQuest:w.quests)));
       const summary=box("co-preview-head",stamps,box("co-hero "+(summon?"":"is-cover"),hero,caption));
+      for(const run of r.editions||[]){
+        const line=button("p-row co-interval",run.dates,()=>dialog(r.name+" · "+run.dates,poster(run,"co-feature co-large event")));
+        line.replaceChildren(poster(run,"event"),make("span","",run.dates));
+        if(run.exchange)line.lastElementChild.append(note(run.exchange));
+        summary.append(line);
+        for(const box of run.summons||[]){
+          const title=box.name+(box.ticket?" #"+box.ticket:"")+" · #"+box.id;
+          const draw=button("p-row co-interval co-box",title,()=>dialog(title+" · "+box.dates,poster(box,"co-feature co-large summon")));
+          draw.replaceChildren(poster(box,"summon"),make("span","",title));
+          draw.lastChild.append(note(box.dates));
+          summary.append(draw);
+        }
+      }
       if(r.japanese)summary.append(note(r.japanese));
       if(pairing)summary.append(pairing);
       panel.replaceChildren(summary,detail);
@@ -538,24 +552,25 @@
       }
       const series=unique([...prefixes.keys()].filter(k=>prefixes.get(k)>=3));
       const groups=new Map(items.map(r=>[r,series.includes(titles.get(r))?titles.get(r):"?"]));
-      const names=new Map(items.map(r=>[r,fold([r.name,r.alias,r.id,itemNumber(r),release(r),r.japanese&&"JP",r.japanese&&r.art,r.japanese].join(" "))]));
+      const names=new Map(items.map(r=>[r,fold([r.name,r.alias,r.id,itemNumber(r),release(r),r.japanese&&"JP",r.japanese&&r.art,r.japanese,
+        ...((r.editions||[]).flatMap(e=>[e.dates,e.exchange,...(e.summons||[]).flatMap(s=>[s.name,s.ticket,s.id])]))].join(" "))]));
       const normalizedTitles=new Map(items.map(r=>[r,fold(r.name)]));
-      const years=unique(items.map(yearOf)).reverse().map(y=>[y,y==="?"?w.undated:y]);
+      const years=unique(items.flatMap(r=>r.editions?.length?r.editions.map(yearOf):[yearOf(r)])).reverse().map(y=>[y,y==="?"?w.undated:y]);
       const levels=unique(items.flatMap(r=>r.levels||[]));
       const lengths=unique(items.map(r=>r.quests).filter(Boolean).map(String));
       const flexible=()=>st.filters.pick||st.filters.order==="picked"||st.filters.order==="unpicked";
       function matching(filters,text,isOpen=hasItem){
         // Treat the label as a phrase. A paid JP anniversary banner can
         // match the two words separately without belonging to this set.
-        const query=fold(text), jpOnly=((summon&&japanese.length)||(f==="bonus"&&bonusJP.length))&&/\bjp[\s-]+only\b/.test(query);
+        const query=fold(text), jpOnly=items.some(jpOnlyEntry)&&/\bjp[\s-]+only\b/.test(query);
         const terms=(jpOnly?query.replace(/\bjp[\s-]+only\b/g," "):query).split(/\s+/).filter(Boolean);
         const {pick,year,series,paid,cast,featured,kind,exchange,level,quests}=filters;
         const exact=terms.length&&terms.every(t=>/^#\d+$/.test(t))?new Set(terms.map(t=>Number(t.slice(1)))):null;
         return items.filter(r=>{
           if(pick&&(pick==="yes")!==isOpen(r))return false;
-          if(jpOnly&&!r.japanese&&!r.jpBonus)return false;
-          if(filters.japanese&&(filters.japanese==="only")!==!!(r.japanese||r.jpBonus))return false;
-          if(year&&year!==yearOf(r))return false;
+          if(jpOnly&&!jpOnlyEntry(r))return false;
+          if(filters.japanese&&(filters.japanese==="only")!==jpOnlyEntry(r))return false;
+          if(year&&year!==yearOf(r)&&!r.editions?.some(run=>year===yearOf(run)))return false;
           if(series&&groups.get(r)!==series)return false;
           if(paid&&r.paid!==(paid==="yes"))return false;
           if(level&&!r.levels?.includes(level))return false;
@@ -662,7 +677,7 @@
         }
         const any=["",w.allChoices];
         if(years.length)field("year",w.year,[any,...years]);
-        if(f==="bonus"&&bonusJP.length)field("japanese",w.jpOnly,[any,["only",w.jpShow],["hide",w.hide]]);
+        if(!summon&&items.some(jpOnlyEntry))field("japanese",w.jpOnly,[any,["only",w.jpShow],["hide",w.hide]]);
         if(summon){
           if(items.some(r=>typeof r.paid==="boolean"))field("paid",w.payment,[any,["yes",w.paidOnly],["no",w.notPaidOnly]]);
           if(series.length)field("series",w.series,[any,...series.map(v=>[v,v]),["?",w.otherSeries]]);
@@ -726,7 +741,7 @@
       }
       function batch(on){
         // Use this rendered result set even if a later search returns more rows.
-        const matched=rows.map(o=>o.r).filter(r=>(!on||(!r.japanese&&!r.jpBonus))&&hasItem(r)!==on);
+        const matched=rows.map(o=>o.r).filter(r=>(!on||!optional[f].has(r.id))&&hasItem(r)!==on);
         if(!matched.length)return;
         edit(()=>setOpen(f,matched,on));draw();
       }
@@ -748,7 +763,7 @@
         const n=changes().length;
         tally.textContent=n?w.changes+" · "+count(n):w.emptyDraft;
         history.replaceChildren(historyButtons());
-        openAll.disabled=!rows.some(o=>!o.r.japanese&&!o.r.jpBonus&&!hasItem(o.r));
+        openAll.disabled=!rows.some(o=>!optional[f].has(o.r.id)&&!hasItem(o.r));
         closeAll.disabled=!rows.some(o=>hasItem(o.r));
         empty.hidden=!!items.length;
         panel.updateState?.();
@@ -800,7 +815,7 @@
         const n=labels.length;
         const limited=n||st.text.trim()||st.filters.pick||(summon&&M.pending);
         describe(openAll,limited?w.openShown:w.openAll);
-        if(matches.some(r=>r.japanese||r.jpBonus)){
+        if(matches.some(jpOnlyEntry)){
           openAll.title+=" · "+w.jpIndividual;
           openAll.setAttribute("aria-label",openAll.title);
         }
@@ -823,7 +838,8 @@
           const tick=make("label","co-tick");tick.append(cb);
           const copy=b.firstElementChild;
           copy.replaceChildren(V.soft(shortTitle(r,f,true)));
-          if(r.japanese||r.jpBonus){
+          if(r.runLabel)copy.append(note(r.runLabel));
+          if(jpOnlyEntry(r)){
             const tag=note(w.jpOnly+" · "+(r.paid?w.paidShort:"#"+itemNumber(r)));
             if(r.paid)tag.title=w.paidOnly;
             copy.append(tag);
@@ -836,6 +852,7 @@
           b.prepend(cover);
           const cell=box("co-entry",b,tick);
           cell.dataset.entry=itemNumber(r);
+          if(r.runLabel)cell.dataset.run=String(r.id);
           const row={r,cb,cell,b};
           entriesById.set(r.id,row);
           return row;

@@ -472,6 +472,13 @@
 .co-inspector .p-dialog-body {padding-top:6px}
 .co-inspector .co-detail {overflow:visible}
 .co-preview-head {display:flex;flex:none;flex-direction:column;min-width:0;gap:inherit}
+:root[data-design] .co-preview-head .co-interval {flex:none;white-space:normal;text-align:left;font-size:var(--fs-small)}
+.co-preview-head .co-interval>.co-art {width:36px;height:44px}
+.co-preview-head .co-interval .v-img {object-fit:contain}
+.co-preview-head .co-box>.co-art.summon {width:76px;height:44px}
+.co-preview-head .co-box .co-art.summon .v-img {object-fit:contain;transform:none}
+.co-preview-head .co-box>span {min-width:0;overflow-wrap:anywhere}
+.co-inspector .co-preview-head:has(.co-box) {position:static}
 .co-work[data-view=review] .co-diff {display:flex;gap:0;flex-direction:column;overflow-y:auto;max-height:max(200px,calc(var(--room) - 76px))}
 .co-diff-row {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--soft);padding:10px 0;flex:none}
 .co-diff-row .co-art {width:86px}

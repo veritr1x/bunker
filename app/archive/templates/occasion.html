@@ -42,14 +42,14 @@
 </div>
 <div class="au-split ad-detail ad-{{ tab }}">
   <section class="au-lead ad-summary">
-    {% if art and images %}
+    {% if art and (images or art in campaign_images) %}
     <a href="{{ lead.href }}?art=1" class="au-art ad-hero" aria-label="{{ t('archive.visual.view_art') }} · {{ lead.title }}">
       <img src="{{ img('view',art) }}" alt="{{ lead.title }}">
       <span data-icon="fit"></span>
     </a>
     {% else %}<div class="ad-identity" data-icon="{{ 'case' if tab == 'shops' else ('story' if tab == 'events' else 'diamond') }}"></div>{% endif %}
     <div class="au-titles">
-      <small>{{ lead.tag }} · #{{ item.id }}</small>
+      <small>{{ lead.tag }} · #{{ item.chapter or item.id }}{% if item.chapter and item.number %} · {{ t("pods.patcher.event_run", n=item.number) }}{% endif %}</small>
       <h1>{{ lead.title }}</h1>
     </div>
     <div class="ad-dates">
@@ -107,6 +107,15 @@
         </div>
       </div>
     {% elif tab == "events" %}
+      {% if item.boxes %}
+      <h2 class="v-label">{{ t("archive.schedule.summons") }}</h2>
+      {% for box in item.boxes %}
+      <div class="ad-shards">
+        {% if images and box.art %}<img src="{{ img('thumb',box.art) }}" alt="">{% endif %}
+        <div><strong>{{ box.name }} #{{ box.ticket }}</strong><span>{{ t("archive.schedule.summons") }} #{{ box.id }} · {{ box.when.label }}</span></div>
+      </div>
+      {% endfor %}
+      {% endif %}
       {% if item.seasons %}
       <h2 class="v-label">{{ t("archive.schedule.seasons") }}</h2>
       {% for season in item.seasons %}<p>{{ t("archive.schedule.season_dates",n=season.number,dates=season.label) }}</p>{% endfor %}

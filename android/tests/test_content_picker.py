@@ -53,6 +53,53 @@ def content_picker_templates():
     choices["summons"] = {"mode": "all", "ids": []}
     first_run_html = template.render(**model, summons_pending=True)
     catalogue["bonus"].append(dict(row(400010, "Countdown Quest", False), jpBonus=True))
+    catalogue["record"] = [
+        dict(
+            row(key, f"Record: The Cage of Reincarnation · Run {number}", False),
+            chapter=510,
+            earlier=number < 3,
+            runLabel=f"Run {number}",
+            editions=[{"art": f"ui/{art}.assetbundle", "dates": str(year), "exchange": f"Exchange #{shop}"}],
+        )
+        for key, number, art, year, shop in ((510, 3, 559, 2023, 6064), (2000510, 2, 982, 2022, 6020), (1000510, 1, 510, 2021, 6008))
+    ]
+    catalogue["record"].append(dict(row(500, "JP only · Record: The Cage of Reincarnation · #500", False), jpOnly=True))
+    catalogue["variation"] = [
+        dict(
+            row(1000317, "Variation: Puppets Parrah-Noya · Run 1", False),
+            chapter=317,
+            earlier=True,
+            runLabel="Run 1",
+            editions=[
+                {
+                    "art": "ui/317.assetbundle",
+                    "dates": "10 Nov 2022 – 11 Dec 2022",
+                    "summons": [
+                        {
+                            "art": f"ui/{i}.assetbundle",
+                            "dates": f"{day} Nov 2022 – 13 Dec 2022",
+                            "id": i,
+                            "ticket": 6029,
+                            "name": "Parrah-Noya Bronze Summons Ticket",
+                        }
+                        for i, day in ((317001, 10), (319001, 17))
+                    ],
+                }
+            ],
+        ),
+        dict(
+            row(317, "Variation: Puppets Parrah-Noya · Run 2", False),
+            chapter=317,
+            runLabel="Run 2",
+            editions=[
+                {
+                    "art": "ui/324.assetbundle",
+                    "dates": "2023",
+                    "summons": [{"art": "ui/324001.assetbundle", "dates": "2023", "id": 324001, "name": "Second ticket"}],
+                }
+            ],
+        ),
+    ]
     bonus_html = template.render(**model)
     return SimpleNamespace(html=html, first_run_html=first_run_html, bonus_html=bonus_html)
 
@@ -114,6 +161,57 @@ def picker(page_factory, content_picker_templates):
 
 
 class TestContentPicker:
+    @pytest.mark.parametrize(("width", "height"), [(1280, 720), (390, 844), (845, 395)])
+    def test_variation_summon_images_and_dates(self, picker, width, height):
+        page = picker.open(width=width, height=height, bonus=True)
+        page.locator(".co-browse-head .p-tab").nth(2).click()
+        page.locator('.co-entry[data-run="1000317"] .co-inspect').click()
+        boxes = page.locator(".co-preview-head:visible .co-box")
+        assert boxes.count() == 2
+        assert "10 Nov 2022" in boxes.first.inner_text()
+        assert "319001" in boxes.last.inner_text()
+        assert "17 Nov 2022" in boxes.last.inner_text()
+        boxes.last.click()
+        artwork = page.locator("dialog[open]").last
+        assert "Parrah-Noya Bronze Summons Ticket #6029 · #319001 · 17 Nov 2022 – 13 Dec 2022" in artwork.text_content()
+        artwork.locator(".co-large.summon img").wait_for()
+
+    def test_global_record_open_all_excludes_the_japanese_cage(self, picker):
+        page = picker.open(bonus=True)
+        tabs = page.locator(".co-browse-head .p-tab")
+        tabs.nth(1).click()
+        option = page.locator('.co-entry[data-entry="500"]')
+        assert "JP only" in option.inner_text()
+        check = option.locator("input")
+        assert not check.is_checked()
+        assert page.locator('.co-entry[data-entry="510"]').count() == 3
+        first = page.locator('.co-entry[data-run="1000510"]')
+        first.locator(".co-inspect").click()
+        assert "Exchange #6008" in page.locator(".co-preview-head .co-interval").inner_text()
+        assert not first.locator("input").is_checked()
+        first.locator("input").check()
+        page.locator('.co-entry[data-run="510"] input').uncheck()
+        tabs.nth(2).click()
+        assert not page.locator('.co-entry[data-run="1000317"] input').is_checked()
+        assert page.locator('.co-entry[data-run="317"] input').is_checked()
+        page.locator('.co-entry[data-run="1000317"] input').check()
+        tabs.nth(1).click()
+        assert first.locator("input").is_checked()
+        assert not page.locator('.co-entry[data-run="510"] input').is_checked()
+        page.locator(".co-direct button").last.click()
+        page.locator(".co-direct button").first.click()
+        assert page.locator('.co-entry[data-run="510"] input').is_checked()
+        assert not first.locator("input").is_checked()
+        assert not check.is_checked()
+        check.check()
+        tabs.first.click()
+        tabs.nth(1).click()
+        assert check.is_checked()
+        page.locator(".co-refine").click()
+        page.locator("dialog[open] select[name=japanese]").select_option("only")
+        page.locator("dialog[open] .p-foot .p-main").click()
+        assert page.locator(".co-entry").get_attribute("data-entry") == "500"
+
     def test_global_bonus_requires_opt_in_and_survives_navigation(self, picker):
         page = picker.open(bonus=True)
         tabs = page.locator(".co-browse-head .p-tab")

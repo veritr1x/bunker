@@ -339,9 +339,10 @@
   for (const k of FAMILIES) { mode[k] = D.choices[k].mode; chosen[k] = new Set(D.choices[k].ids); }
   const shops = {...D.choices.shops};
   // Choose… starts from what is open: All ticks every item, None none.
-  const startChoosing = k => { if (mode[k] === "all") chosen[k] = new Set(D.catalogue[k].filter(r => !r.japanese).map(r => r.id)); if (mode[k] === "none") chosen[k] = new Set(); };
+  const ordinary = r => !r.japanese && !r.jpOnly && !r.jpBonus && !r.earlier;
+  const startChoosing = k => { if (mode[k] === "all") chosen[k] = new Set(D.catalogue[k].filter(ordinary).map(r => r.id)); if (mode[k] === "none") chosen[k] = new Set(); };
   const total = k => D.catalogue[k].length;
-  const standard = k => D.catalogue[k].filter(r => !r.japanese).length;
+  const standard = k => D.catalogue[k].filter(ordinary).length;
   const count = k => mode[k] === "all" ? standard(k) : mode[k] === "none" ? 0 : chosen[k].size;
   // Classic has its own family controls. Track only Records this draft
   // added, so clearing a summon preserves saved and manual selections.
@@ -426,7 +427,7 @@
     {% if new_design %}
     const size = FAMILIES.reduce((n, k) => n + total(k), 0);
     const selected = FAMILIES.reduce((n, k) => n + count(k), 0);
-    document.getElementById("all-metric").textContent = size ? fill(MSG.count, {n:size, total:size}) : MSG.everything;
+    document.getElementById("all-metric").textContent = size ? fill(MSG.count, {n:FAMILIES.reduce((n,k)=>n+standard(k),0), total:size}) : MSG.everything;
     document.getElementById("custom-metric").textContent = size && !allOpen() ? fill(MSG.ticked, {n:selected, total:size}) : MSG.choose;
     document.querySelectorAll(".cp-sample .cp-frame").forEach(frame => {
       frame.classList.toggle("on", mode.summons === "all" || mode.summons === "choose" && chosen.summons.has(Number(frame.dataset.id)));
@@ -482,6 +483,19 @@
     document.body.append(shade); close.focus({preventScroll:true});
     fetch(`/patcher/content/item?family=${k}&id=${item.id}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
       body.replaceChildren();
+      for (const run of item.editions || []) {
+        const line = el("div", "cp-pop-head"), frame = el("span", "cp-banner tall"), img = el("img");
+        img.src = art(run.art); img.alt = ""; img.onerror = () => frame.remove();
+        frame.append(img); line.append(frame, el("span", "", run.dates)); body.append(line);
+        if (run.exchange) body.append(el("p", "note", run.exchange));
+        for (const box of run.summons || []) {
+          const draw = el("div", "cp-pop-head"), banner = el("span", "cp-banner"), pic = el("img");
+          pic.src = art(box.art); pic.alt = ""; pic.onerror = () => banner.remove();
+          banner.append(pic);
+          draw.append(banner, el("span", "", box.name + (box.ticket ? " #" + box.ticket : "") + " · #" + box.id + " · " + box.dates));
+          body.append(draw);
+        }
+      }
       if (d.summary) body.append(el("p", "note", d.summary));
       const section = (label, cards) => {
         if (!cards.length) return;
@@ -507,10 +521,12 @@
     const stats = el("span", "tab-stats");
     const tally = () => { stats.textContent = fill(MSG.ticked, {n: chosen[k].size, total: total(k)}); };
     row.append(input, stats); box.append(row); tally();
-    if (k === "summons" && D.catalogue[k].some(r => r.japanese)) {
+    if (D.catalogue[k].some(r => r.japanese || r.jpOnly)) {
       const jp = el("button", "tl-chip", MSG.jpOnly); jp.type = "button";
       jp.onclick = () => { input.value = input.value === MSG.jpOnly ? "" : MSG.jpOnly; input.oninput(); };
       row.append(jp);
+    }
+    if (k === "summons" && D.catalogue[k].some(r => r.japanese)) {
       box.append(el("p", "note", MSG.jpHint));
       const links = el("div"); links.id = "cp-paired"; links.setAttribute("aria-live", "polite"); box.append(links);
     }
@@ -536,6 +552,7 @@
         const foot = el("div", "tile-foot");
         const tick = el("span", "row-checkbox"); tick.append(cb);
         const name = el("label", "tile-name"); name.htmlFor = id; name.append(el("span", "", r.name));
+        if (r.runLabel) name.title = r.name;
         const more = el("details", "info"); const sum = el("summary", "", "i"); sum.setAttribute("aria-label", MSG.contains);
         sum.onclick = e => { e.preventDefault(); popup(k, r); }; more.append(sum, el("div"));
         foot.append(tick, name, more);

@@ -101,13 +101,7 @@ func (c *catalog) supplementSelection(data string, home map[int]int, selection c
 	optionalHome := map[int]bool{}
 	// The editions reuse home IDs. Match the same Global marker as the picker
 	// before treating a cached Japanese offer as optional.
-	global := false
-	for _, b := range c.banners {
-		if b.MomBannerId == 32 && b.DestinationDomainType == 1 && b.DestinationDomainId == 34 && b.BannerAssetName == "limited_34" {
-			global = true
-			break
-		}
-	}
+	global := c.globalContent()
 	for _, offer := range listed.Japanese {
 		if global || offer.Archive {
 			if offer.Home != 0 {
@@ -203,12 +197,25 @@ func (p patch) selection() []choice {
 	return selected
 }
 
+func (c *catalog) globalContent() bool {
+	for _, b := range c.banners {
+		if b.MomBannerId == 32 && b.DestinationDomainType == 1 && b.DestinationDomainId == 34 && b.BannerAssetName == "limited_34" {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *catalog) contentCount(data, tools string, p patch) (count, map[int]bool, string) {
 	groups, ok := contentSets(tools)
 	if !ok {
 		return count{}, nil, ""
 	}
 	selections := p.selection()
+	// Global keeps the original Japanese Cage in the picker only for opt-in.
+	if selections[1].Mode != "choose" && c.globalContent() {
+		delete(groups[1], 500)
+	}
 	extra := c.supplementSelection(data, groups[0], selections[0])
 	var result count
 	homes := map[int]bool{}
@@ -218,6 +225,13 @@ func (c *catalog) contentCount(data, tools string, p patch) (count, map[int]bool
 		chosen := map[int]bool{}
 		for _, id := range selected.IDs {
 			chosen[id] = true
+			// Earlier editions are opt-in. Content keeps the base ID for
+			// the last run and offsets earlier choices by one million per run.
+			if (i == 1 || i == 2) && selected.Mode == "choose" && id >= 1_000_000 {
+				if set, ok := groups[i][id%1_000_000]; ok {
+					groups[i][id] = set
+				}
+			}
 		}
 		for id, set := range groups[i] {
 			result.Total++

@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"lunar-tear/server/internal/masterdata"
@@ -15,9 +16,17 @@ import (
 
 // Run with a generated calendar, in a fresh process for each master.
 func TestCalendarVariationBoxes(t *testing.T) {
-	path := os.Getenv("REINCOMP_TEST_CALENDAR")
+	checkVariationBoxes(t, os.Getenv("REINCOMP_TEST_CALENDAR"), false)
+}
+
+func TestOpenVariationBoxes(t *testing.T) {
+	checkVariationBoxes(t, os.Getenv("BUNKER_TEST_OPEN_MASTER"), true)
+}
+
+func checkVariationBoxes(t *testing.T, path string, latest bool) {
+	t.Helper()
 	if path == "" {
-		t.Skip("requires a generated calendar")
+		t.Skip("requires a generated regional master")
 	}
 	if err := memorydb.Init(path); err != nil {
 		t.Fatal(err)
@@ -36,17 +45,40 @@ func TestCalendarVariationBoxes(t *testing.T) {
 		if r.AcquisitionRouteType != 3 {
 			continue
 		}
-		if r.RouteId >= 302001 && r.RouteId <= 340005 {
+		if r.RouteId >= 300001 && r.RouteId <= 340005 && strings.HasPrefix(r.RelationValue, "2/event_") {
 			base := r.RouteId - r.RouteId%10 + 1
-			if box, ok := catalog[base]; ok && box.BannerAssetName != "" &&
-				(box.StartDatetime != r.StartDatetime || box.EndDatetime != r.EndDatetime) {
+			box, ok := catalog[base]
+			if !ok || box.StartDatetime != r.StartDatetime || box.EndDatetime != r.EndDatetime {
 				t.Fatalf("level %d acquisition dates do not match box %d", r.RouteId, base)
+			}
+			ev, _, ok := masterdata.EventSummonFor(base)
+			art := strings.Split(r.RelationValue, "/")[1]
+			if !ok || int(r.RouteId-base) >= len(ev.Assets) || ev.Assets[r.RouteId-base] != art || box.BannerAssetName != ev.Assets[0] {
+				t.Fatalf("level %d should show %s in box %d", r.RouteId, art, base)
 			}
 		}
 		if want[r.RouteId] == nil {
 			want[r.RouteId] = map[key]bool{}
 		}
 		want[r.RouteId][key{r.PossessionType, r.PossessionId}] = true
+	}
+	if latest {
+		for _, base := range []int32{300001, 301001, 317001, 317011, 317021, 319001, 319011, 319021} {
+			if _, ok := catalog[base]; ok {
+				t.Fatalf("first-run box %d in Everything", base)
+			}
+		}
+		links, err := utils.ReadTable[masterdata.EntityMEventQuestLink]("m_event_quest_link")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, link := range links {
+			if link.EventQuestLinkId == 7 {
+				checkVariationTiers(t, catalog, want, link.PossessionId == 11, true)
+				return
+			}
+		}
+		t.Fatal("missing regional event link")
 	}
 	user := store.SeedUserState(1, "u", 0, model.DefaultPlatform)
 	user.Gacha.BannerStates[329001] = store.GachaBannerState{BoxNumber: 4, BoxDrewCounts: map[int32]int32{0: 1}}
@@ -164,7 +196,7 @@ func TestCalendarVariationBoxes(t *testing.T) {
 		t.Fatalf("%d level prizes", total)
 	}
 	checkRecordedStock(t, total == 1505)
-	checkVariationTiers(t, catalog, want, total == 1505)
+	checkVariationTiers(t, catalog, want, total == 1505, false)
 	t.Logf("8 boxes, 44 levels, %d level prizes", total)
 }
 
@@ -185,7 +217,7 @@ func TestVariationCompanionAndDuplicate(t *testing.T) {
 	}
 }
 
-func checkVariationTiers(t *testing.T, catalog map[int32]store.GachaCatalogEntry, want map[int32]map[variationKey]bool, japanese bool) {
+func checkVariationTiers(t *testing.T, catalog map[int32]store.GachaCatalogEntry, want map[int32]map[variationKey]bool, japanese, latest bool) {
 	t.Helper()
 	// The ticket columns are in original Bronze, Silver, Gold order.
 	tickets := map[int32][]int32{
@@ -241,7 +273,7 @@ func checkVariationTiers(t *testing.T, catalog map[int32]store.GachaCatalogEntry
 				t.Fatalf("tier window %d", base)
 			}
 			chapter := box.Chapter
-			if set == 324 || set == 329 || set == 331 {
+			if !latest && (set == 324 || set == 329 || set == 331) {
 				chapter += 10_000_000
 			}
 			if ch, open, _ := masterdata.EventSummonRunAt(base, entry.StartDatetime); !open || ch != chapter {
@@ -346,7 +378,7 @@ func checkVariationTiers(t *testing.T, catalog map[int32]store.GachaCatalogEntry
 	}
 	checkEarlyPanels(t)
 	t.Logf("Verified %d Variation tiers and %d levels", boxes, levels)
-	checkVariationUpgrade(t, japanese)
+	checkVariationUpgrade(t, japanese, latest)
 }
 
 // Bronze levels 3 to 6 of the 2021-22 volumes and the first Silver box, as
@@ -395,7 +427,7 @@ func checkEarlyPanels(t *testing.T) {
 	}
 }
 
-func checkVariationUpgrade(t *testing.T, japanese bool) {
+func checkVariationUpgrade(t *testing.T, japanese, latest bool) {
 	t.Helper()
 	find := func(id, kind, item int32) masterdata.BoxPrize {
 		t.Helper()
@@ -421,7 +453,9 @@ func checkVariationUpgrade(t *testing.T, japanese bool) {
 		find(id, 5, 200004)
 	}
 	find(315001, 3, 39)
-	find(317001, 3, 47)
+	if !latest {
+		find(317001, 3, 47)
+	}
 	find(324001, 3, 47)
 	find(324002, 5, 312026)
 	find(324004, 5, 321007)

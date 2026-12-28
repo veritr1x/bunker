@@ -13,9 +13,9 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import calendar_runs
+from . import calendar_runs, editions
 from .memo import memo
-from .regions import CAMPAIGN_DOORS, EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign
+from .regions import CAMPAIGN_DOORS, CAMPAIGN_IMAGES, EVENT_TITLE_FALLBACKS, art_variants, event_bundles, event_campaign
 from .words import number, resolve, t, t_count
 
 LAUNCH = int(datetime(2021, 7, 28, 2, tzinfo=UTC).timestamp() * 1000)  # global launch
@@ -263,6 +263,7 @@ class Stored:
                 summary["item_count"] = len(summary.pop("items", ()))
             elif tab == "events":
                 summary.pop("levels", None)
+                summary.pop("boxes", None)
                 summary["season_count"] = len(summary.pop("seasons", None) or ())
             else:
                 summary.pop("shops", None)
@@ -698,6 +699,14 @@ class Schedule:
         ]
 
     # ---- Events -----------------------------------------------------------------
+    def _event_art(self, banner):
+        if not banner:
+            return ""
+        art = self.art(*event_bundles(banner))
+        if not art and (campaign := event_campaign(banner)):
+            return campaign.name
+        return art
+
     @memo
     def events(self) -> list[dict]:
         """Event chapters by type, each with its quests by difficulty."""
@@ -718,34 +727,74 @@ class Schedule:
         }
         kinds = defaultdict(list)
         history = calendar_runs.event_history(self.region)
+        regional = editions.catalogue(self.region)
+
+        def level(kind, quest_ids):
+            return {
+                "name": difficulty.get(kind) or t("archive.schedule.numbered", kind=DIFFICULTY, n=kind),
+                "quests": [
+                    self.text("quest.name.", self.quests.get(q, {}).get("NameQuestTextId", 0))
+                    or t("archive.schedule.numbered", kind=QUEST, n=q)
+                    for q in quest_ids
+                ],
+            }
+
         for c in sorted(
             self.m("m_event_quest_chapter"), key=lambda r: (r["StartDatetime"], r["DisplaySortOrder"], r["EventQuestChapterId"])
         ):
             ident = c["EventQuestChapterId"]
+            # Custom masters contain synthetic copies. Use the local history
+            # once per chapter, regardless of which copies are playable.
+            if ident >= editions.CHAPTER_STEP and ident % editions.CHAPTER_STEP in regional:
+                continue
+            group = c["EventQuestSequenceGroupId"]
+            if ident in regional:
+                group %= editions.CHAPTER_STEP
             levels = []
-            for g in sorted(groups[c["EventQuestSequenceGroupId"]], key=lambda r: r["DifficultyType"]):
-                quests = []
-                for s in sorted(sequences[g["EventQuestSequenceId"]], key=lambda r: r["SortOrder"]):
-                    q = self.quests.get(s["QuestId"], {})
-                    quests.append(
-                        self.text("quest.name.", q.get("NameQuestTextId", 0)) or t("archive.schedule.numbered", kind=QUEST, n=s["QuestId"])
-                    )
-                levels.append(
-                    {
-                        "name": difficulty.get(g["DifficultyType"])
-                        or t("archive.schedule.numbered", kind=DIFFICULTY, n=g["DifficultyType"]),
-                        "quests": quests,
-                    }
-                )
+            for g in sorted(groups[group], key=lambda r: r["DifficultyType"]):
+                ordered = sorted(sequences[g["EventQuestSequenceId"]], key=lambda r: r["SortOrder"])
+                levels.append(level(g["DifficultyType"], [s["QuestId"] for s in ordered]))
             kind = EVENT_TYPES.get(c["EventQuestType"]) or t("archive.schedule.numbered", kind=TYPE, n=c["EventQuestType"])
             text_id = c.get("NameEventQuestTextId") or ident
             title = event_title(self.text("quest.event.chapter_title.", text_id) or EVENT_TITLE_FALLBACKS.get(text_id, ""))
             if not title:
                 title = levels[0]["quests"][0] if levels and levels[0]["quests"] else t("archive.schedule.numbered", kind=kind, n=ident)
+            if ident in regional:
+                for run in regional[ident]:
+                    # Preserve the optional Cage's detail link without assigning it a Global timeline slot.
+                    window = when(run.start, run.end, calendar_runs.JP_LAUNCH if run.optional else self.launch)
+                    art = self._event_art(run.banner)
+                    if not art and run.banner == 900:
+                        art = self.art(*event_bundles(512))
+                    kinds[kind].append(
+                        {
+                            "id": run.key,
+                            "chapter": ident,
+                            "number": run.number if run.total > 1 else None,
+                            "title": title,
+                            "kind": kind + " · " + t("pods.patcher.jp_only") if run.optional else kind,
+                            "optional": run.optional,
+                            "when": window,
+                            "runs": [window],
+                            "art": art,
+                            "seasons": [],
+                            "shop": run.shop,
+                            "levels": [level(d, ids) for d, ids in run.layout] if run.layout else levels,
+                            "boxes": [
+                                {
+                                    "id": box,
+                                    "ticket": ticket,
+                                    "name": self.item(6, ticket)["name"],
+                                    "art": self.art(f"ui/gacha/en/{asset}/banner.assetbundle"),
+                                    "when": when(start, end, self.launch),
+                                }
+                                for box, ticket, asset, start, end in run.summons
+                            ],
+                        }
+                    )
+                continue
             banner = c["BannerAssetId"]
-            art = self.art(*event_bundles(banner)) if banner else ""
-            if banner and not art and (campaign := event_campaign(banner)):
-                art = campaign.name
+            art = self._event_art(banner)
             dates = calendar_runs.date_ranges(
                 (c["StartDatetime"], c["EndDatetime"]), history.get(str(ident)), keep_runs=c["EventQuestType"] == 10
             )
@@ -943,6 +992,7 @@ class Schedule:
     def timeline(self) -> list[dict]:
         """What started each month, across every tab, linked to its entry."""
         entries = []
+        posters = {}
         for m in self.summons():
             for s in m["items"]:
                 entries.extend(
@@ -952,18 +1002,19 @@ class Schedule:
                 )
         for k in self.events():
             for e in k["items"]:
-                entries.extend(
-                    (run["start"], e["kind"], e["title"], run["label"], f"/schedule?tab=events#event-{e['id']}")
-                    for run in e["runs"]
-                    if run["limited"]
-                )
+                if e.get("optional"):
+                    continue
+                event_link = f"/schedule?tab=events#event-{e['id']}"
+                if e.get("art") in CAMPAIGN_IMAGES:
+                    posters[event_link] = e["art"]
+                entries.extend((run["start"], e["kind"], e["title"], run["label"], event_link) for run in e["runs"] if run["limited"])
                 entries.extend(
                     (
                         season["start"],
                         e["kind"],
                         t("archive.schedule.event_season", title=e["title"], n=season["number"]),
                         season["label"],
-                        f"/schedule?tab=events#event-{e['id']}",
+                        event_link,
                     )
                     for season in e["seasons"]
                     if season["limited"]
@@ -985,5 +1036,8 @@ class Schedule:
             )
         months = defaultdict(list)
         for start, kind, title, label, link in sorted(entries, key=lambda e: (e[0], e[1], e[2])):
-            months[month(start, self.launch)].append({"kind": kind, "title": title, "label": label, "link": link})
+            entry = {"kind": kind, "title": title, "label": label, "link": link}
+            if link in posters:
+                entry["art"] = posters[link]
+            months[month(start, self.launch)].append(entry)
         return [{"key": k, "label": month_label(k), "items": v} for k, v in sorted(months.items())]

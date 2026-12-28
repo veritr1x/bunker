@@ -1,5 +1,7 @@
 # Original Variation summons in calendar mode
 
+See [Variation mapping](variation-mapping.md) for the regional quest and summon windows, ticket IDs and timestamped footage for each run.
+
 The 2021 and 2022 client masters identify the prize IDs in each level. The server supplied the draw quantities, remaining stock, promotion flags and probabilities. These corrections use first-run footage, supplemented by contemporary notices and player reports. The later reruns have different summon IDs and keep their existing settings.
 
 ## Puppets Parrah-Noya
@@ -49,10 +51,10 @@ The Global events ran later with different item lists. [March 1, 2022 player rep
 
 One channel, 姫乃りる, recorded the Japanese summon screens for each run and tier. The panels give the draw price and the counters on the featured prizes.
 
-- **Price.** Runs 302 to 309 cost one ticket per draw. Runs 314, 316, 318 and 321 cost five. Runs 312, 313 and 315 share the later layout.
+- **Price.** The [first-tier draw buttons](variation-mapping.md#japanese-footage-20212022) show one ticket per draw for sets 302 through 311 and five for sets 312 through 319 and 321.
 - **Bronze levels 3 to 6.** The counters for 306 to 315 were read from the panels. From 312 on, each prize holds the same quantity in fewer, larger stacks.
 - **Silver box 311.** Its six levels have their own counters, so it no longer borrows the 313 layout.
-- **Still open.** No Japanese recording shows the summon screen for boxes 322 to 331, the 2023 runs. Only 324, 329 and 331 are reruns (of 317, 300 and 301). The rest are new events. Their ticket drops match the five-ticket runs from 314 on, which hints at five tickets in Japan too, but does not prove it. Bunker keeps one ticket on JP and five on Global.
+- **Still open.** The Japanese footage located for sets 322 to 331 shows the quests. The draw price remains unverified. Only 324, 329 and 331 are reruns (of 317, 300 and 301). The rest are new events. Bunker keeps one ticket on JP and five on Global.
 
 The Global lists contain the same prizes, so Global uses the same counters. That is an inference.
 

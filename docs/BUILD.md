@@ -166,9 +166,18 @@ uv run --locked python scripts/notices.py
 It downloads the file named in `notices.lock.json` to `inputs/bunker-notices-pinned.zip`
 and writes `inputs/bunker-notices.zip` from it, after making the reconstructed notices'
 summon prices match `summon_rules.json` (`scripts/notice_tools/sync_notice_prices.py`).
+It also updates the three New Year's Lucky Bag articles from their previous
+English name, Grab Bag, so the catalogue can match each volume's four images.
 `build.py` does the same and uses that file. To use another path, pass `--notices`.
 
-The pack also carries the one event banner no game file kept: Record: Garden of
+The synced pack includes three reconstructed Japanese Record posters under
+`web/bunker/banners/ja/` for Valley of Light (518), Coffin of Repose (529) and
+Rhythm's Citadel (533). They come from `app/archive/static/quest_art/`. A change
+to any of those PNGs refreshes the synced pack. Installed original bundles take
+priority. With an older pack the server uses its embedded copies.
+See the [rerun footage and master IDs](record-exchanges.md#japanese-rerun-posters).
+
+The pack also carries Record: Garden of
 Benediction's 2021 banner, recreated by `scripts/notice_tools/recreate_banners.py` from the
 resource dump (`web/bunker/banners/<language>/event_banner_900.astc`: Android launchers accept only
 `notices.json`, `img/*.webp` and `web/` files in a pack they update from, and each release checks

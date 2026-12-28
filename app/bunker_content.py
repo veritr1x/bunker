@@ -4,7 +4,7 @@ Keep the choices, calendar clock and interval arithmetic in the same modules
 that apply them. This layer only adds presentation metadata and links.
 """
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from functools import lru_cache
 
 import android_calendar as cal
@@ -133,18 +133,21 @@ def browse_info(catalogue, runs, paid, chapters):
 
     # Count each sequence once. Opening the details of every event would
     # read all of the first-clear rewards over a hundred times.
-    counts = Counter(r["EventQuestSequenceId"] for r in c._table("EventQuestSequence") if "EventQuestSequenceId" in r)  # noqa: SLF001 - shared read-only android_content helpers
+    sequences = defaultdict(list)
+    for r in c._table("EventQuestSequence"):  # noqa: SLF001 - shared read-only android_content helpers
+        if "EventQuestSequenceId" in r:
+            sequences[r["EventQuestSequenceId"]].append(r.get("QuestId"))
     groups = defaultdict(list)
     for group in c._table("EventQuestSequenceGroup"):  # noqa: SLF001 - shared read-only android_content helpers
         groups[group.get("EventQuestSequenceGroupId")].append(group)
     for family in c.EVENTS:
         for row in catalogue[family]:
-            chapter = chapters.get(row["id"], {})
-            date(row, chapter.get("StartDatetime"))
-            levels = groups.get(chapter.get("EventQuestSequenceGroupId"), ())
+            chapter = chapters.get(row.get("chapter", row["id"]), {})
+            date(row, row["editions"][-1]["start"] if row.get("editions") else chapter.get("StartDatetime"))
+            levels = c.quest_layout(row, chapter, groups, sequences)
             if levels:
-                row["levels"] = [c._level(n) for n in sorted({g["DifficultyType"] for g in levels if g.get("DifficultyType")})]  # noqa: SLF001 - shared read-only android_content helpers
-                row["quests"] = sum(counts[g.get("EventQuestSequenceId")] for g in levels)
+                row["levels"] = [c._level(n) for n in sorted({n for n, _ in levels if n})]  # noqa: SLF001 - shared read-only android_content helpers
+                row["quests"] = sum(len(quests) for _, quests in levels)
 
 
 def search_index(cfg, *, facets=False):

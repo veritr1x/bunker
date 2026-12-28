@@ -2,6 +2,8 @@
 """Assemble generated build sources from the exact submodule commits."""
 
 from pathlib import Path
+import ast
+import csv
 import hashlib
 import io
 import json
@@ -105,6 +107,31 @@ def write_calendar_summons(server, path):
     path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
+def bundle_event_tables(python):
+    """Bundle the same quest and prize transforms for offline, browser and Pod Programs builds."""
+    app = ROOT / "app"
+    source = (ROOT / "scripts/patcher_events.py").read_text(encoding="utf-8")
+    raw = json.loads((python / "tools/schemas.json").read_bytes())
+    # Only carry the schemas referenced by the event transforms into the single-file builder.
+    tables = {node.value for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Constant) and isinstance(node.value, str)
+              and node.value.startswith("m_")}
+    schemas = {name: (entry["class"], entry["columns"]) for name, entry in raw.items() if name in tables}
+    records = {}
+    for region, name in (("global", "event_runs.json"), ("jp", "event_runs_jp.json")):
+        chapters = json.loads((app / name).read_bytes())["chapters"]
+        # A null final entry means the installed master already carries this run.
+        records[region] = {key: [runs[-1]] for key, runs in chapters.items() if runs[-1]}
+    with (app / "variation_schedule.csv").open(encoding="utf-8", newline="") as stream:
+        tiers = list(csv.DictReader(stream))
+    catalog = json.loads((app / "variation_levels.json").read_bytes())
+    target = python / "patcher/patch_masterdata.py"
+    before, guard, after = target.read_text(encoding="utf-8").partition('if __name__ == "__main__":')
+    if not guard:
+        raise RuntimeError("Missing standalone patcher entry point")
+    data = f"def _event_data():\n    return {schemas!r}, {records!r}, {tiers!r}, {catalog!r}\n\n\n"
+    target.write_text(before + source + "\n\n" + data + guard + after, encoding="utf-8", newline="\n")
+
+
 def prepare():
     pins = json.loads((ROOT / "upstream.lock.json").read_text())
     for name, expected in pins.items():
@@ -163,6 +190,7 @@ def prepare():
         shutil.copyfile(output / "server/internal/masterdata/japanese_campaigns.json",
                         python / "japanese_campaigns.json")
         write_calendar_summons(output / "server/internal/masterdata", python / "calendar_summons.json")
+        shutil.copyfile(ROOT / "docs/record-exchanges.csv", python / "record_exchanges.csv")
         # The server embeds the approved quest art from the same files the Archive serves.
         shutil.copytree(ROOT / "app/archive/static/quest_art",
                         output / "server/internal/translation/quest_art")
@@ -180,6 +208,7 @@ def prepare():
         shutil.copyfile(ROOT / "translations/bunker/en.json", output / "server/internal/bunkertext/en.json")
         for patch in sorted((ROOT / "patches").glob("*.patch")):
             subprocess.run(["git", "apply", "--directory=" + output.relative_to(ROOT).as_posix(), str(patch)], cwd=ROOT, check=True)
+        bundle_event_tables(python)
         relabel_lunar_base(python)
 
         files = {str(path.relative_to(output)): digest(path) for path in output.rglob("*") if path.is_file()}

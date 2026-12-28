@@ -42,7 +42,7 @@
            "open":t("common.visual.view_details"),"all":t("pods.visual.common.all")}
 }|tojson }}</script>
 {% endif %}
-<div class="ad-browser ad-{{ mode }}" data-art="{% if images %}{{ img('thumb','__asset__') }}{% endif %}">
+<div class="ad-browser ad-{{ mode }}" data-art="{{ img('thumb','__asset__') }}">
   <nav class="ad-side" aria-label="{{ directory_name }}">
     <h2 class="v-label">{{ directory_name }}</h2>
     <div class="ad-sidebar">

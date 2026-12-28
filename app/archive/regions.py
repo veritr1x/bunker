@@ -70,14 +70,11 @@ def art_variants(*paths):
                 yield path.replace("/en/", "/" + language + "/", 1)
 
 
-# Only try the matching edition when the requested poster is missing.
-_POSTER_FALLBACKS = {
-    # Record reruns whose original posters match the chapter title.
-    518: 503,
-    525: 507,
-    529: 508,
-    533: 513,
-}
+# These JP-only poster IDs have surviving Japanese artwork from a later rerun.
+_JP_RERUN_POSTERS = {520: 577, 523: 559, 525: 579}
+
+# These JP-only IDs use the approved reconstructions if a dump lacks the original.
+_JP_RECREATED_POSTERS = (518, 529, 533)
 
 # These daily quests have their own folder. Other numbers may identify
 # different content there, so only use the matches confirmed on both masters.
@@ -97,7 +94,7 @@ _QUEST_ART = _STATIC / "quest_art"
 _DOORS = (930, *range(91101, 91108))
 # 993 and 996-998 are Golden Week 2022: the 2023 rerun art (1028, 1029, 1030,
 # 1031) without "Vol. N", as recorded that week. No door strips were found.
-_CAMPAIGNS = {n: _QUEST_ART / f"event_banner_{n}.png" for n in (*_DOORS, 993, 996, 997, 998)}
+_CAMPAIGNS = {n: _QUEST_ART / f"event_banner_{n}.png" for n in (*_JP_RECREATED_POSTERS, *_DOORS, 993, 996, 997, 998)}
 CAMPAIGN_DOORS = {f"event_mom_banner_{n}": _QUEST_ART / f"event_mom_banner_{n}.png" for n in _DOORS}
 CAMPAIGN_IMAGES = {
     image.name: image
@@ -121,16 +118,28 @@ def event_campaign(banner):
 def event_art(banner, language="en"):
     """Yield candidate art paths for an event banner, including verified original posters."""
 
-    def variants(number):
-        yield f"quest/{language}/banner/event_banner_{number:03d}"
-        yield f"quest/{language}/list_banner/event_list_banner_{number}"
+    def variants(number, locale=language):
+        yield f"quest/{locale}/banner/event_banner_{number:03d}"
+        yield f"quest/{locale}/list_banner/event_list_banner_{number}"
 
+    if banner in _JP_RECREATED_POSTERS and language != "ja":
+        yield from variants(banner, "ja")
     yield from variants(banner)
+    if banner in _JP_RERUN_POSTERS:
+        # Check the JP original before any substitute, even in a mixed pack.
+        if language != "ja":
+            yield from variants(banner, "ja")
+        yield from variants(_JP_RERUN_POSTERS[banner], "ja")
+        if language != "ja":
+            yield from variants(_JP_RERUN_POSTERS[banner])
     if banner in _DAILY_POSTERS:
         yield f"quest/{language}/daily_banner/event_daily_banner_{banner}"
         yield f"quest/{language}/mom_banner/event_mom_banner_{banner}"
-    if banner in _POSTER_FALLBACKS:
-        yield from variants(_POSTER_FALLBACKS[banner])
+
+
+def event_poster_path(banner):
+    """Use the first candidate as the picker and calendar URL to avoid stale first-run thumbnails."""
+    return f"ui/{next(event_art(banner))}.assetbundle" if banner else ""
 
 
 def event_bundles(banner):

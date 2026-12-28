@@ -4,6 +4,7 @@ Needs the uv environment (fastapi, msgpack).
 """
 
 import json
+import os
 import struct
 import tempfile
 from pathlib import Path
@@ -536,7 +537,7 @@ class TestExchanges:
         assert out == {"m_shop": {}, "m_shop_item_cell_term": {}, "m_consumable_item_term": {}}
 
 
-ORIGINAL = Path(__file__).resolve().parents[2] / "inputs/20240404193219.bin.e"
+ORIGINAL = Path(os.environ.get("BUNKER_TEST_MASTER") or Path(__file__).resolve().parents[2] / "inputs/20240404193219.bin.e")
 
 
 def _rows(schemas, master, table, *names):

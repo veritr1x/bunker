@@ -78,13 +78,29 @@ func TestContentReruns(t *testing.T) {
 	for _, link := range table[masterdata.EntityMEventQuestLink]("m_event_quest_link") {
 		links[link.EventQuestLinkId] = link
 	}
-	for _, r := range []struct{ chapter, quest, shop, medal, item, cost int32 }{
+	type run struct{ chapter, quest, shop, medal, item, cost int32 }
+	runs := []run{
 		{512, 200331, 6037, 83, 603717, 2}, {522, 200551, 6038, 86, 603818, 2},
 		{542, 200825, 6058, 134, 605824, 2}, {549, 201012, 6049, 114, 604925, 2},
 		{556, 201129, 6060, 138, 606032, 2}, {572, 201360, 6083, 196, 608326, 2},
-		{573, 201395, 6084, 200, 608437, 2}, {500, 200001, 6001, 7, 600053, 30},
-		{510, 200271, 6064, 149, 606451, 2},
-	} {
+		{573, 201395, 6084, 200, 608437, 2},
+	}
+	// These original quest IDs belong to the final edition after expansion.
+	for i := range runs {
+		for chapters[runs[i].chapter+10000000] != 0 {
+			runs[i].chapter += 10000000
+		}
+	}
+	if chapters[500] != 0 {
+		runs = append(runs, run{500, 200001, 6001, 7, 600053, 30})
+	}
+	if chapters[20000510] != 0 {
+		runs = append(runs, run{510, 1000200271, 6008, 25, 600836, 2},
+			run{10000510, 1010200271, 6020, 46, 602037, 2}, run{20000510, 200271, 6064, 149, 606451, 2})
+	} else {
+		runs = append(runs, run{510, 200271, 6064, 149, 606451, 2})
+	}
+	for _, r := range runs {
 		link := links[chapters[r.chapter]]
 		if link.DestinationDomainId != r.shop || link.PossessionId != r.medal {
 			t.Fatalf("wrong exchange link for %d: %+v", r.chapter, link)

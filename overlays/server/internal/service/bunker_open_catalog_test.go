@@ -13,7 +13,7 @@ import (
 )
 
 // Run against either region after applying Everything in Pod Programs.
-// Check both sides of the shared-art 317/324 pair and both ticket volumes.
+// Each latest run has all its ticket tiers and no earlier boxes.
 func TestOpenEventTickets(t *testing.T) {
 	path := os.Getenv("BUNKER_TEST_OPEN_MASTER")
 	if path == "" {
@@ -52,13 +52,17 @@ func TestOpenEventTickets(t *testing.T) {
 			}
 		}
 	}
-	if boxes != 79 {
-		t.Fatalf("listed %d Event boxes, want 76 ticket boxes and three Dream boxes", boxes)
+	if boxes != 71 {
+		t.Fatalf("listed %d Event boxes, want 68 ticket boxes and three Dream boxes", boxes)
+	}
+	for _, id := range []int32{300001, 301001, 317001, 317011, 317021, 319001, 319011, 319021} {
+		if visible[id] != 0 {
+			t.Fatalf("first-run box %d is still visible", id)
+		}
 	}
 	for _, x := range []struct{ id, chapter, quest, ticket int32 }{
-		{300001, 300, 1000220006, 1007}, {329001, 10000300, 220256, 6055},
-		{317001, 317, 1000220191, 6029}, {319011, 317, 1000220191, 6030}, {319021, 317, 1000220191, 6031},
-		{324001, 10000317, 220191, 6042}, {324011, 10000317, 220191, 6043}, {324021, 10000317, 220191, 6044},
+		{329001, 300, 220256, 6055}, {329011, 300, 220256, 6056}, {329021, 300, 220256, 6057},
+		{324001, 317, 220191, 6042}, {324011, 317, 220191, 6043}, {324021, 317, 220191, 6044},
 	} {
 		t.Run(fmt.Sprint(x.id), func(t *testing.T) {
 			ch, open, _ := masterdata.EventSummonRunAt(x.id, gametime.NowMillis())
@@ -107,12 +111,11 @@ func TestOpenJPExchangeAndDrawLimits(t *testing.T) {
 	// JP keeps the original Record medals for these reruns. The Global
 	// conversion to medals 22 and 29 would make both shops unusable.
 	for _, x := range []struct{ shop, chapter, quest, medal, item, cost int32 }{
-		{8001, 501, 1000200060, 9, 800043, 3},
-		{6025, 10000508, 200654, 53, 602514, 2},
-		{6025, 10000508, 200654, 54, 602508, 3},
-		{6030, 10000513, 200737, 63, 603021, 2},
-		{6030, 10000513, 200737, 64, 603014, 2},
-		{6030, 10000513, 200737, 65, 603009, 2},
+		{6025, 508, 200654, 53, 602514, 2},
+		{6025, 508, 200654, 54, 602508, 3},
+		{6030, 513, 200737, 63, 603021, 2},
+		{6030, 513, 200737, 64, 603014, 2},
+		{6030, 513, 200737, 65, 603009, 2},
 	} {
 		t.Run(fmt.Sprintf("exchange-%d-medal-%d", x.shop, x.medal), func(t *testing.T) {
 			player := newMemUsers()

@@ -1,12 +1,15 @@
 package translation
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/md5"
 	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
+	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,13 +18,39 @@ import (
 	"lunar-tear/server/mobile/unityasset"
 )
 
-func TestQuestBannerImages(t *testing.T) {
-	specs, err := questBannerSpecs()
+func TestRecordPosterFromPack(t *testing.T) {
+	const name = "event_banner_518.png"
+	const member = "web/bunker/banners/ja/" + name
+	embedded, err := questArt.ReadFile("quest_art/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(specs) != 66 {
-		t.Fatalf("expected 22 slots for 3 UI languages, got %d", len(specs))
+	// A distinct valid poster proves the reader uses the supplied bytes.
+	replacement, err := questArt.ReadFile("quest_art/event_banner_529.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	door, err := questArt.ReadFile("quest_art/event_mom_banner_930.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ packed, want []byte }{
+		{replacement, replacement}, {nil, embedded}, {door, embedded}, {replacement[:64], embedded},
+	} {
+		got, err := questPoster(name, noticePack(map[string][]byte{member: test.packed}))
+		if err != nil || !bytes.Equal(got, test.want) {
+			t.Fatalf("wrong poster for %d-byte pack entry: %v", len(test.packed), err)
+		}
+	}
+}
+
+func TestQuestBannerImages(t *testing.T) {
+	specs, err := questBannerSpecs(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(specs) != 75 {
+		t.Fatalf("expected 25 slots for 3 UI languages, got %d", len(specs))
 	}
 	paths := map[string]bool{}
 	for _, s := range specs {
@@ -42,6 +71,18 @@ func TestQuestBannerImages(t *testing.T) {
 			t.Fatalf("%s: invalid artwork %v, %v", s.Path, cfg, err)
 		}
 	}
+	for _, s := range bannerSpecs() {
+		if paths[s.Path] {
+			t.Errorf("duplicate fallback would shadow quest artwork: %s", s.Path)
+		}
+	}
+	for _, lang := range bannerLanguages {
+		for _, id := range []string{"518", "529", "533"} {
+			if !paths["ui)quest)"+lang+")banner)event_banner_"+id] {
+				t.Errorf("missing JP rerun poster %s in %s", id, lang)
+			}
+		}
+	}
 }
 
 // Use real Unity sprite layouts and the actual list. Verify the content of
@@ -49,15 +90,33 @@ func TestQuestBannerImages(t *testing.T) {
 func TestRealQuestBanners(t *testing.T) {
 	assets := dumpRevision(t)
 	cache := t.TempDir()
-	list, err := buildBanners(assets, filepath.Join(assets, "list.bin"), "quest-banners", cache, nil, nil)
+	var packFile func(string) ([]byte, error)
+	if path := os.Getenv("BUNKER_TEST_NOTICES"); path != "" {
+		pack, err := zip.OpenReader(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pack.Close()
+		packFile = func(name string) ([]byte, error) { return fs.ReadFile(pack, name) }
+		for _, n := range []string{"518", "529", "533"} {
+			name := "event_banner_" + n + ".png"
+			got, err := packFile("web/bunker/banners/ja/" + name)
+			want, embeddedErr := questArt.ReadFile("quest_art/" + name)
+			if err != nil || embeddedErr != nil || !bytes.Equal(got, want) {
+				t.Fatalf("%s must match in the synced pack and the server", name)
+			}
+		}
+	}
+	list, err := buildBanners(assets, filepath.Join(assets, "list.bin"), "quest-banners", cache, packFile, nil)
 	if err != nil || list == nil {
 		t.Fatalf("missing generated entries: %v", err)
 	}
 	added := map[string]Entry{}
+	handler := (&Translator{bannersDir: cache, banners: list}).Wrap(http.NotFoundHandler())
 	for _, e := range list.Entries {
 		added[e.Path] = e
 	}
-	specs, err := questBannerSpecs()
+	specs, err := questBannerSpecs(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,9 +132,9 @@ func TestRealQuestBanners(t *testing.T) {
 			if !ok {
 				t.Fatal("missing quest banner")
 			}
-			body, err := os.ReadFile(filepath.Join(cache, list.ID, e.ObjectID+".assetbundle"))
-			if err != nil || uint64(len(body)) != e.Size || e.MD5 != fmt.Sprintf("%x", md5.Sum(body)) {
-				t.Fatalf("bad listed bundle %v", err)
+			body := get(t, handler, "/rrrrr/unso-1-assetbundle/"+e.ObjectID+"?generation=1&alt=media")
+			if uint64(len(body)) != e.Size || e.MD5 != fmt.Sprintf("%x", md5.Sum(body)) {
+				t.Fatal("served quest bundle differs from its listing")
 			}
 			plain, err := unityasset.Unmask(body, s.Path)
 			if err != nil {
