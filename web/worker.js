@@ -1,5 +1,4 @@
 // Runs the build in a background thread so the page stays responsive.
-importScripts("https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js");
 
 let ready = null;
 const post = (type, value) => self.postMessage({ type, value });
@@ -72,7 +71,15 @@ function writeFile(pyodide, path, bytes) {
 
 async function setup() {
   post("log", "Loading Python…");
-  const pyodide = await loadPyodide();
+  // The full site already ships the same Python runtime for the desktop
+  // and Switch builders. Mobile-only sites can still use the pinned CDN.
+  const release = await fetch("version.json", { cache: "no-cache" });
+  if (!release.ok) throw new Error("Could not load the builder version.");
+  const indexURL = (await release.json()).localMobilePython
+    ? new URL("windows/pyodide/", self.location.href).href
+    : "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
+  importScripts(indexURL + "pyodide.js");
+  const pyodide = await loadPyodide({ indexURL });
   await pyodide.loadPackage(["pycryptodome", "msgpack", "lz4", "fonttools"]);
   pyodide.setStdout({ batched: (line) => post("log", line) });
   pyodide.setStderr({ batched: (line) => post("log", line) });

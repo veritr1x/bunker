@@ -444,6 +444,30 @@ def check_output(out, *, pages=False):
     return total
 
 
+def pyodide_wheel(directory, package, entry):
+    name = entry["file_name"]
+    if not re.fullmatch(package + r"-[A-Za-z0-9_.+-]+\.whl", name) or entry.get("depends"):
+        raise ValueError(f"Invalid or incomplete Pyodide wheel for {package}")
+    path = (directory / name).resolve(strict=True)
+    if path.parent != directory.resolve() or path.stat().st_size > PAGES_LIMIT:
+        raise ValueError(f"Invalid Pyodide wheel for {package}")
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
+            raise ValueError(f"Pyodide checksum mismatch for {package}")
+    return path
+
+
+def mobile_python(out, mirror):
+    """Serve mobile builds from the checked desktop runtime, including the font patcher's wheel."""
+    target = out / "windows/pyodide"
+    packages = json.loads((target / "pyodide-lock.json").read_bytes())["packages"]
+    for package in ("lz4", "msgpack", "pycryptodome"):
+        pyodide_wheel(target, package, packages[package])
+    font = packages["fonttools"]
+    wheel = pyodide_wheel(mirror, "fonttools", font)
+    shutil.copyfile(wheel, target / font["file_name"])
+
+
 def switch_master_tools(out, source, pyodide, regions, version, *, share_windows=False):
     """Share one offline worker between editions, using the current patcher's fingerprints."""
     release = json.loads((source / "bunker.lock.json").read_bytes())["bunker"]["release"]
@@ -474,16 +498,7 @@ def switch_master_tools(out, source, pyodide, regions, version, *, share_windows
     packages = json.loads((pyodide / "pyodide-lock.json").read_bytes())["packages"]
     for package in ("lz4", "msgpack", "pycryptodome"):
         entry = packages[package]
-        name = entry["file_name"]
-        if not re.fullmatch(package + r"-[A-Za-z0-9_.+-]+\.whl", name):
-            raise ValueError(f"Invalid Pyodide wheel for {package}")
-        path = (pyodide / name).resolve(strict=True)
-        if path.parent != pyodide.resolve() or path.stat().st_size > PAGES_LIMIT:
-            raise ValueError(f"Invalid Pyodide wheel for {package}")
-        with path.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
-                raise ValueError(f"Pyodide checksum mismatch for {package}")
-        files["pyodide/" + name] = path
+        files["pyodide/" + entry["file_name"]] = pyodide_wheel(pyodide, package, entry)
 
     # The main Pages site already serves Pyodide for Windows. Only reuse the
     # worker if its patch, digest code and every dependency match this checkout.
@@ -710,6 +725,8 @@ def main():
             metadata["switchProfiles"] = profiles
         if args.pages:
             check_pages_targets(metadata)
+            mobile_python(out, args.windows_kit / "pyodide")
+            metadata["localMobilePython"] = True
     except (KeyError, OSError, ValueError) as error:
         p.error(str(error))
     (out / "version.json").write_text(json.dumps(metadata, sort_keys=args.pages))

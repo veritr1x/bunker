@@ -240,7 +240,7 @@ jobs:
             gzip -dc "$RUNNER_TEMP/jp.nro.pack" > "$RUNNER_TEMP/jp.nro"
             echo "$(jq -er .switchRelease.sha256 "$jp")  $RUNNER_TEMP/jp.nro" | sha256sum --check
           fi
-          cp -r .publisher/web/{app.js,index.html,build_site.py,windows-worker.js,desktop-inputs.js,game-apk.js,originals,linux-worker.js,linux-play.sh,switch-worker.js,switch-nro.mjs} web/
+          cp -r .publisher/web/{app.js,index.html,build_site.py,worker.js,windows-worker.js,desktop-inputs.js,game-apk.js,originals,linux-worker.js,linux-play.sh,switch-worker.js,switch-nro.mjs} web/
           echo "revision=$(jq -er .runtimeRevision "$windows")" >> "$GITHUB_OUTPUT"
       - name: Read the matching Switch master-data profiles and browser worker
         uses: actions/checkout@v7
@@ -284,6 +284,11 @@ jobs:
           echo "$digest  bundles/windows-kit.zip" | sha256sum --check
           mkdir -p .build/windows-kit
           unzip -qo bundles/windows-kit.zip -d .build/windows-kit
+          # Use one copy of Pyodide for all five targets. Only the mobile
+          # builders need FontTools. build_site.py checks it against this lock.
+          pyodide=.build/windows-kit/pyodide
+          font=$(jq -er '.packages.fonttools.file_name | select(test("^fonttools-[a-zA-Z0-9._+-]+\\.whl$"))' "$pyodide/pyodide-lock.json")
+          curl --fail --silent --show-error --retry 3 "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/$font" -o "$pyodide/$font"
           notices=()
           if [ -f notices.lock.json ]; then uv run --locked --project .ci python scripts/notices.py; notices=(--notices inputs/bunker-notices.zip); fi
           uv run --locked --project .ci python web/build_site.py \
@@ -297,7 +302,7 @@ jobs:
             --linux-release .publisher/web/linux-release.json \
             --output site "${notices[@]}"
           jq -e --arg v "$version" --slurpfile win "$lock" --slurpfile lin .publisher/web/linux-release.json '
-            .version == $v and .windows and .windowsRuntime == $win[0].runtimeManifestSHA256 and
+            .version == $v and .localMobilePython and .windows and .windowsRuntime == $win[0].runtimeManifestSHA256 and
             .reincompVersion == $lin[0].reincompVersion and .linuxRelease == $lin[0] and
             .switchRelease == $win[0].switchRelease and .jp == $win[0].jp and
             (.switchProfiles | keys) == ["global", "jp"] and (.switchOnly | not)' site/version.json >/dev/null

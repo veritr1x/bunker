@@ -78,7 +78,11 @@ The launcher binds only to `127.0.0.1` and opens the local address in the defaul
 
 The published builder offers Android, iPhone/iPad/Mac, Windows, Linux and Switch. To rehearse it locally,
 add these flags to the normal site build with both mobile bundles, the regional Windows kits and prepared
-runtimes, the Linux release pins and the notice bundle.
+runtimes, the Linux release pins and the notice bundle. In the Global Windows kit, place
+the [FontTools wheel for Pyodide 0.28.3](https://cdn.jsdelivr.net/pyodide/v0.28.3/full/fonttools-4.56.0-py3-none-any.whl)
+next to `pyodide/pyodide-lock.json`. The Pages workflow downloads this wheel automatically.
+The builder checks its name and SHA-256 against the lock before including it. This lets Android
+and Apple builds use the same local Python runtime as the other platforms.
 
 ```sh
 --pages --switch-source ../reincomp \

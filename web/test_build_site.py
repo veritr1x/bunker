@@ -20,6 +20,41 @@ import webbuild
 from game_apk_testlib import BEFORE, CHOSEN, CODE, COMPLETE, DATA, LIBRARIES
 
 
+@pytest.mark.parametrize("damage", [None, "name", "checksum", "missing", "dependency", "desktop"])
+def test_pages_uses_checked_local_python_for_mobile(tmp_path, damage):
+    mirror = tmp_path / "mirror"
+    mirror.mkdir()
+    target = tmp_path / "site/windows/pyodide"
+    target.mkdir(parents=True)
+    packages = {}
+    for name in ("msgpack", "lz4", "pycryptodome", "fonttools"):
+        data = name.encode()
+        wheel = (mirror if name == "fonttools" else target) / f"{name}-1.0.whl"
+        wheel.write_bytes(data)
+        packages[name] = dict(file_name=wheel.name, sha256=hashlib.sha256(data).hexdigest(), depends=[])
+    (mirror / "other.whl").write_bytes(b"unrelated")
+    font = packages["fonttools"]
+    if damage == "name":
+        font["file_name"] = "../other.whl"
+    elif damage == "checksum":
+        font["sha256"] = "0" * 64
+    elif damage == "missing":
+        (mirror / font["file_name"]).unlink()
+    elif damage == "dependency":
+        font["depends"] = ["another-package"]
+    elif damage == "desktop":
+        (target / packages["lz4"]["file_name"]).write_bytes(b"wrong")
+    (target / "pyodide-lock.json").write_text(json.dumps({"packages": packages}))
+    if damage:
+        with pytest.raises((ValueError, FileNotFoundError)):
+            build_site.mobile_python(tmp_path / "site", mirror)
+        assert not (target / "fonttools-1.0.whl").exists()
+    else:
+        build_site.mobile_python(tmp_path / "site", mirror)
+        assert (target / font["file_name"]).read_bytes() == b"fonttools"
+    assert not (target / "other.whl").exists()
+
+
 def test_android_site_bundle_omits_build_time(tmp_path):
     source = tmp_path / "mobile.apk"
     with zipfile.ZipFile(source, "w") as archive:
@@ -520,7 +555,7 @@ class TestChosenGame:
             r"cp -r \.publisher/web/\{(.+?)\} web/", (HERE.parent / ".github/workflows/pages.yml").read_text(encoding="utf-8")
         )
         names = published[1].split(",")
-        for name in ["app.js", *re.findall(r'from "\./(.+?)"', app)]:
+        for name in ["app.js", "worker.js", *re.findall(r'from "\./(.+?)"', app)]:
             assert name in names and f'"{name}"' in site
         assert "originals" in names and 'ROOT / "web/originals"' in site
 
